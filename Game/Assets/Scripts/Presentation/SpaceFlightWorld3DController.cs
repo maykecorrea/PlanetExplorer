@@ -350,9 +350,11 @@ namespace PlanetDiscover.Presentation
                     {
                         _deferredStoryActAfterLaunchVideo = null;
                         bool startedStoryAct = StartCosmicStoryAct(pendingStoryAct);
-                        if (startedStoryAct && savedToReapply != null)
+                        bool isAct1IntroPending = isAct1 && (_session?.Journey?.IsCosmicAct01Pending == true);
+                        if (startedStoryAct && savedToReapply != null && !isAct1IntroPending)
                         {
-                            // Preserva pose e vitais do save recarregado mesmo quando o Ato I/II ainda está pendente.
+                            // Preserva pose e vitais do save recarregado para Atos II+ e saves pós-intro do Ato I,
+                            // sem sobrescrever o posicionamento da introdução quando o Ato I ainda está pendente.
                             RestoreShipFromSpaceSnapshot(savedToReapply, isRewind: false);
                             SyncAllVisuals(0f);
                             SnapCameraBehindShip();
@@ -389,6 +391,11 @@ namespace PlanetDiscover.Presentation
                 ResetMothershipDefenseState();
                 if (IsInsideSecretPlanetSanctuary)
                     ExitSecretPlanetSanctuary();
+                if (IsCosmicStoryBattleActive || ActiveCosmicMechanicState != null)
+                {
+                    AbortCosmicStoryBattle();
+                    ClearCosmicActMechanics();
+                }
                 IsCosmicAct1IntroPaused = false;
                 SetAct1CutscenePlaying(false);
                 _pendingAct1AfterTutorial = false;

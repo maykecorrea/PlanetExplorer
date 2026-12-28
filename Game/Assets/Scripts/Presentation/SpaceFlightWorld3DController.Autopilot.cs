@@ -224,6 +224,18 @@ namespace PlanetDiscover.Presentation
                     : SpaceAutopilotRules.PlanetClearance(b.SurfaceRadius, b.AtmosphereRadius);
                 _autopilotObstacles.Add(new AutopilotObstacle(b.Position, r));
             }
+            if (pw.OrbitalHubs != null)
+            {
+                for (int i = 0; i < pw.OrbitalHubs.Count; i++)
+                {
+                    var hub = pw.OrbitalHubs[i];
+                    if (hub == null || string.Equals(hub.BodyId, targetId, StringComparison.OrdinalIgnoreCase)) continue;
+                    float r = string.Equals(hub.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase)
+                        ? SpaceFlightPhysicsWorld.PlanetaryMothershipCollisionRadius
+                        : hub.SurfaceRadius + 7f;
+                    _autopilotObstacles.Add(new AutopilotObstacle(hub.Position, r));
+                }
+            }
             for (int i = 0; i < pw.BlackHoles.Count; i++)
             {
                 var bh = pw.BlackHoles[i];

@@ -55,6 +55,7 @@ namespace PlanetDiscover.Core.Cosmos
         public byte Alive;
         public int LastAttackerIndex;
         public float LastAttackerTimer;
+        public float PlayerTagTimer;
     }
 
     public struct SpaceFleetShotEvent
@@ -189,6 +190,18 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>Quando true (durante modal/diálogo de abertura do Ato I), o combate visual rola solto mas nenhuma nave morre antes do jogador assumir.</summary>
         public bool PreventHostileKillsDuringIntro { get; set; }
 
+        /// <summary>Posição real (local espacial) da Nave-Mãe Planetária para desvio suave e colisão sólida em qualquer modo.</summary>
+        public CosmicVec3 RealMothershipPos;
+
+        /// <summary>Raio real de colisão da Nave-Mãe Planetária em metros (0 desativa o obstáculo).</summary>
+        public float RealMothershipCollisionRadius;
+
+        public void SetPlanetaryMothershipObstacle(CosmicVec3 pos, float radiusMeters)
+        {
+            RealMothershipPos = pos;
+            RealMothershipCollisionRadius = radiusMeters > 0f ? radiusMeters : 0f;
+        }
+
         public void SetAlliedStoryDamageCapMult(float mult)
         {
             _alliedStoryDamageCapMult = Math.Max(0.10f, Math.Min(3.0f, mult));
@@ -267,6 +280,24 @@ namespace PlanetDiscover.Core.Cosmos
             return true;
         }
 
+        public void TagAgentByPlayer(int agentIndex, float durationSeconds = 12f)
+        {
+            if (agentIndex < 0 || agentIndex >= _count || durationSeconds <= 0f) return;
+            var cur = CurrentAgents;
+            var other = _readingFromA ? _bufB : _bufA;
+            var a = cur[agentIndex];
+            if (a.Alive == 0) return;
+            a.PlayerTagTimer = Math.Max(a.PlayerTagTimer, durationSeconds);
+            cur[agentIndex] = a;
+            other[agentIndex] = a;
+        }
+
+        public bool WasRecentlyTaggedByPlayer(int agentIndex)
+        {
+            if (agentIndex < 0 || agentIndex >= _count) return false;
+            return CurrentAgents[agentIndex].PlayerTagTimer > 0f;
+        }
+
         public int HealAllAllies(float fractionOfMaxHp)
         {
             if (fractionOfMaxHp <= 0f) return 0;
@@ -313,6 +344,11 @@ namespace PlanetDiscover.Core.Cosmos
 
         public void Clear()
         {
+            for (int i = 0; i < _count; i++)
+            {
+                _bufA[i].PlayerTagTimer = 0f;
+                _bufB[i].PlayerTagTimer = 0f;
+            }
             _count = 0;
             _shotCount = 0;
             _frameCounter = 0;
@@ -321,6 +357,8 @@ namespace PlanetDiscover.Core.Cosmos
             PauseCombatForIntro = false;
             HostilesPrioritizeMothership = false;
             MothershipHullRadiusMeters = 0f;
+            RealMothershipPos = CosmicVec3.Zero;
+            RealMothershipCollisionRadius = 0f;
             PreventHostileKillsDuringIntro = false;
             AliveAlliedCount = 0;
             AliveHostileCount = 0;
@@ -424,7 +462,8 @@ namespace PlanetDiscover.Core.Cosmos
                 AiTurnSign = (sbyte)((idx & 1) == 0 ? 1 : -1),
                 Alive = 1,
                 LastAttackerIndex = -1,
-                LastAttackerTimer = 0f
+                LastAttackerTimer = 0f,
+                PlayerTagTimer = 0f
             };
 
             _bufA[idx] = agent;
@@ -450,6 +489,7 @@ namespace PlanetDiscover.Core.Cosmos
                 a.AiStateTimer = 0f;
                 a.LastAttackerIndex = -1;
                 a.LastAttackerTimer = 0f;
+                a.PlayerTagTimer = 0f;
 
                 if (a.Faction == SpaceFleetFaction.AlliedAnu)
                 {
@@ -538,6 +578,11 @@ namespace PlanetDiscover.Core.Cosmos
                         self.LastAttackerTimer = 0f;
                         self.LastAttackerIndex = -1;
                     }
+                }
+                if (self.PlayerTagTimer > 0f)
+                {
+                    self.PlayerTagTimer -= safeDt;
+                    if (self.PlayerTagTimer < 0f) self.PlayerTagTimer = 0f;
                 }
 
                 bool hasLiveAttacker = self.LastAttackerTimer > 0f
@@ -722,6 +767,26 @@ namespace PlanetDiscover.Core.Cosmos
                     }
                 }
 
+                // Desvio suave da Nave-Mãe Planetária real mesmo quando mothershipPos acompanha o jogador/objetivo
+                if (RealMothershipCollisionRadius > 1f)
+                {
+                    CosmicVec3 fromRealMs = Sub(self.Position, RealMothershipPos);
+                    float realMsDist = fromRealMs.Magnitude;
+                    float realKeepOut = RealMothershipCollisionRadius + 8f;
+                    float realSteerOuter = RealMothershipCollisionRadius + 55f;
+                    float realSpan = realSteerOuter - realKeepOut;
+                    if (realMsDist < realSteerOuter && realMsDist > 0.1f)
+                    {
+                        float push = Clamp01((realSteerOuter - realMsDist) / realSpan);
+                        CosmicVec3 outDir = Scale(fromRealMs, 1f / realMsDist);
+                        desiredDir = LerpNormalized(desiredDir, outDir, push * 0.96f);
+                    }
+                    else if (realMsDist <= 0.1f)
+                    {
+                        desiredDir = self.Forward.SqrMagnitude > 0.0001f ? self.Forward.Normalized : new CosmicVec3(0f, 1f, 0f);
+                    }
+                }
+
                 if (planetKeepOutRadius > 1f)
                 {
                     CosmicVec3 fromPlanet = Sub(self.Position, nearestPlanetCenter);
@@ -739,6 +804,28 @@ namespace PlanetDiscover.Core.Cosmos
                 self.Forward = RotateTowardsUnit(self.Forward, desiredDir, self.TurnSpeedRad * safeDt);
                 self.Velocity = Scale(self.Forward, self.CruiseSpeed);
                 self.Position = Add(self.Position, Scale(self.Velocity, safeDt));
+
+                // Colisão sólida de casco da Nave-Mãe (clamp radial + deflexão tangencial suave para qualquer agente vivo)
+                if (MothershipHullRadiusMeters >= 100f)
+                {
+                    ApplyMothershipHardClamp(
+                        ref self.Position,
+                        ref self.Forward,
+                        ref self.Velocity,
+                        self.CruiseSpeed,
+                        mothershipPos,
+                        MothershipHullRadiusMeters + 8f);
+                }
+                if (RealMothershipCollisionRadius > 1f)
+                {
+                    ApplyMothershipHardClamp(
+                        ref self.Position,
+                        ref self.Forward,
+                        ref self.Velocity,
+                        self.CruiseSpeed,
+                        RealMothershipPos,
+                        RealMothershipCollisionRadius + 8f);
+                }
 
                 // 5. Disparo hitscan em cone de tiro por classe (torretas/costados) com dispersão sutil (pausado durante a introdução cinemática se solicitado)
                 if (!PauseCombatForIntro && hasCombatTarget && self.FireCooldown <= 0f && _shotCount < _shots.Length)
@@ -905,6 +992,50 @@ namespace PlanetDiscover.Core.Cosmos
             if (neighbors == 0) return CosmicVec3.Zero;
             float invN = 1f / neighbors;
             return new CosmicVec3(rx * invN, ry * invN, rz * invN);
+        }
+
+        private static void ApplyMothershipHardClamp(
+            ref CosmicVec3 position,
+            ref CosmicVec3 forward,
+            ref CosmicVec3 velocity,
+            float cruiseSpeed,
+            CosmicVec3 center,
+            float minRadius)
+        {
+            CosmicVec3 fromCenter = Sub(position, center);
+            float distSq = fromCenter.SqrMagnitude;
+            if (distSq >= minRadius * minRadius) return;
+
+            CosmicVec3 outDir;
+            if (distSq > 0.0001f)
+            {
+                float invDist = 1f / (float)Math.Sqrt(distSq);
+                outDir = Scale(fromCenter, invDist);
+            }
+            else
+            {
+                outDir = forward.SqrMagnitude > 0.0001f ? forward.Normalized : new CosmicVec3(1f, 0f, 0f);
+            }
+
+            position = Add(center, Scale(outDir, minRadius));
+
+            float vn = Dot(velocity, outDir);
+            if (vn < 0f)
+            {
+                float speed = velocity.Magnitude;
+                CosmicVec3 tangent = Sub(velocity, Scale(outDir, vn));
+                if (tangent.SqrMagnitude < 0.0001f)
+                {
+                    CosmicVec3 ortho = Cross(outDir, new CosmicVec3(0f, 1f, 0f));
+                    if (ortho.SqrMagnitude < 0.0001f)
+                        ortho = Cross(outDir, new CosmicVec3(1f, 0f, 0f));
+                    tangent = ortho;
+                }
+                CosmicVec3 deflected = Add(tangent.Normalized, Scale(outDir, 0.20f)).Normalized;
+                float targetSpeed = speed > 0.01f ? speed : cruiseSpeed;
+                velocity = Scale(deflected, targetSpeed);
+                forward = deflected;
+            }
         }
 
         private static CosmicVec3 Add(CosmicVec3 a, CosmicVec3 b) => new CosmicVec3(a.X + b.X, a.Y + b.Y, a.Z + b.Z);

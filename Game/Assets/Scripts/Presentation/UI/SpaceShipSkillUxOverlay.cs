@@ -347,8 +347,11 @@ namespace PlanetDiscover.Presentation.UI
         private Label _storyPlayerKillsLbl;
 
         private VisualElement _radioCard;
+        private Image _radioPortraitImg;
         private Label _radioSpeakerLbl;
         private Label _radioMsgLbl;
+        private Texture2D _captainBustTex;
+        private bool _captainBustLoadTried;
 
         private VisualElement _resultBackdrop;
         private Label _resultKicker;
@@ -625,12 +628,44 @@ namespace PlanetDiscover.Presentation.UI
             _radioCard = new VisualElement { pickingMode = PickingMode.Ignore };
             _radioCard.AddToClassList("story-radio-card");
             _radioCard.style.display = DisplayStyle.None;
+            _radioCard.style.flexDirection = FlexDirection.Row;
+            _radioCard.style.alignItems = Align.Center;
+
+            _radioPortraitImg = new Image { pickingMode = PickingMode.Ignore, name = "StoryRadioPortrait" };
+            _radioPortraitImg.scaleMode = ScaleMode.ScaleToFit;
+            _radioPortraitImg.style.width = 56;
+            _radioPortraitImg.style.height = 56;
+            _radioPortraitImg.style.flexShrink = 0;
+            _radioPortraitImg.style.marginRight = 10;
+            _radioPortraitImg.style.borderTopLeftRadius = 8;
+            _radioPortraitImg.style.borderTopRightRadius = 8;
+            _radioPortraitImg.style.borderBottomLeftRadius = 8;
+            _radioPortraitImg.style.borderBottomRightRadius = 8;
+            _radioPortraitImg.style.borderTopWidth = 1.5f;
+            _radioPortraitImg.style.borderBottomWidth = 1.5f;
+            _radioPortraitImg.style.borderLeftWidth = 1.5f;
+            _radioPortraitImg.style.borderRightWidth = 1.5f;
+            _radioPortraitImg.style.borderTopColor = new Color(0.95f, 0.80f, 0.36f, 0.82f);
+            _radioPortraitImg.style.borderBottomColor = new Color(0.95f, 0.80f, 0.36f, 0.82f);
+            _radioPortraitImg.style.borderLeftColor = new Color(0.95f, 0.80f, 0.36f, 0.82f);
+            _radioPortraitImg.style.borderRightColor = new Color(0.95f, 0.80f, 0.36f, 0.82f);
+            _radioPortraitImg.style.backgroundColor = new Color(0.03f, 0.07f, 0.16f, 0.94f);
+            _radioPortraitImg.style.display = DisplayStyle.None;
+
+            var radioTextCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            radioTextCol.style.flexGrow = 1;
+            radioTextCol.style.flexShrink = 1;
+            radioTextCol.style.minWidth = 0;
+
             _radioSpeakerLbl = new Label("") { pickingMode = PickingMode.Ignore };
             _radioSpeakerLbl.AddToClassList("story-radio-speaker");
             _radioMsgLbl = new Label("") { pickingMode = PickingMode.Ignore };
             _radioMsgLbl.AddToClassList("story-radio-msg");
-            _radioCard.Add(_radioSpeakerLbl);
-            _radioCard.Add(_radioMsgLbl);
+            radioTextCol.Add(_radioSpeakerLbl);
+            radioTextCol.Add(_radioMsgLbl);
+
+            _radioCard.Add(_radioPortraitImg);
+            _radioCard.Add(radioTextCol);
             _root.Add(_radioCard);
 
             _resultBackdrop = new VisualElement { pickingMode = PickingMode.Position };
@@ -691,7 +726,7 @@ namespace PlanetDiscover.Presentation.UI
                 UIInputBlocker.SwallowPointer();
                 _resultDismissed = true;
                 _resultBackdrop.style.display = DisplayStyle.None;
-                if (_flightCtrl != null && _flightCtrl.IsMothershipDefenseMissionActive && _flightCtrl.CosmicStoryVictory)
+                if (IsAct1DockVictory())
                     _flightCtrl.DockAndBoardMotherShipNow();
                 else
                     _onOpenCosmicStory?.Invoke();
@@ -980,13 +1015,20 @@ namespace PlanetDiscover.Presentation.UI
                         _storyMsHpFill.style.backgroundColor = hPct < 0.30f
                             ? new Color(1.00f, 0.24f, 0.34f)
                             : (hPct < 0.60f ? new Color(1.00f, 0.72f, 0.22f) : new Color(0.28f, 0.91f, 0.64f));
-                        _storyPlayerKillsLbl.text = LocalizationCatalog.T(
-                            $"SEUS ABATES: {_flightCtrl.CosmicStoryPlayerKills}/{_flightCtrl.CosmicStoryPlayerKillsRequired}",
-                            $"YOUR KILLS: {_flightCtrl.CosmicStoryPlayerKills}/{_flightCtrl.CosmicStoryPlayerKillsRequired}", lang);
+                        bool hasKillQuota = _flightCtrl.CosmicStoryPlayerKillsRequired > 0;
+                        _storyPlayerKillsLbl.style.display = hasKillQuota ? DisplayStyle.Flex : DisplayStyle.None;
+                        if (hasKillQuota)
+                        {
+                            _storyPlayerKillsLbl.text = LocalizationCatalog.T(
+                                $"SEUS ABATES: {_flightCtrl.CosmicStoryPlayerKills}/{_flightCtrl.CosmicStoryPlayerKillsRequired}",
+                                $"YOUR KILLS: {_flightCtrl.CosmicStoryPlayerKills}/{_flightCtrl.CosmicStoryPlayerKillsRequired}", lang);
+                        }
                     }
                 }
 
-                if (_flightCtrl.CosmicStoryBattleResolved && !_flightCtrl.IsAct1CutscenePlaying && !_resultDismissed)
+                bool suppressedByCaptainModal = CaptainMissionModalOverlay.IsAnyOpen
+                    || _flightCtrl.LastCosmicMissionCompletionEvent != null;
+                if (_flightCtrl.CosmicStoryBattleResolved && !_flightCtrl.IsAct1CutscenePlaying && !_resultDismissed && !suppressedByCaptainModal)
                 {
                     _resultBackdrop.style.display = DisplayStyle.Flex;
                     _resultTitle.text = _flightCtrl.CosmicStoryVictory
@@ -1025,13 +1067,13 @@ namespace PlanetDiscover.Presentation.UI
                         CosmicUi.SetButtonIconAndText(
                             _resultNextBtn,
                             "Textures/UI/Icons/icon_ui_launch_ship",
-                            (msDef && _flightCtrl.CosmicStoryVictory)
+                            IsAct1DockVictory()
                                 ? LocalizationCatalog.T("EMBARCAR NA NAVE-MÃE [F]", "BOARD MOTHERSHIP [F]", lang)
                                 : LocalizationCatalog.T("SELECIONAR PRÓXIMO ATO", "SELECT NEXT ACT", lang),
                             15f, 6f);
                     }
                 }
-                else if (!_flightCtrl.CosmicStoryBattleResolved || _flightCtrl.IsAct1CutscenePlaying)
+                else if (!_flightCtrl.CosmicStoryBattleResolved || _flightCtrl.IsAct1CutscenePlaying || suppressedByCaptainModal)
                 {
                     if (!_flightCtrl.CosmicStoryBattleResolved)
                     {
@@ -1053,10 +1095,48 @@ namespace PlanetDiscover.Presentation.UI
             _radioCard.style.display = showRadio ? DisplayStyle.Flex : DisplayStyle.None;
             if (showRadio)
             {
-                _radioSpeakerLbl.text = $"{_flightCtrl.LastRadioSpeaker}";
+                string speaker = _flightCtrl.LastRadioSpeaker ?? "";
+                Color accentColor = ParseHex(_flightCtrl.LastRadioAccentHex, new Color(0.22f, 0.88f, 1.00f));
+                bool isCaptain = CaptainAldenVanceCatalog.IsMothershipBridgeSpeaker(speaker);
+                if (isCaptain && _captainBustTex == null && !_captainBustLoadTried)
+                {
+                    _captainBustLoadTried = true;
+                    _captainBustTex = Resources.Load<Texture2D>(CaptainAldenVanceCatalog.PortraitBustResource);
+                }
+                bool showPortrait = isCaptain && _captainBustTex != null;
+                if (_radioPortraitImg != null)
+                {
+                    _radioPortraitImg.style.display = showPortrait ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (showPortrait)
+                    {
+                        if (_radioPortraitImg.image != _captainBustTex)
+                            _radioPortraitImg.image = _captainBustTex;
+                        _radioPortraitImg.style.borderTopColor = accentColor;
+                        _radioPortraitImg.style.borderBottomColor = accentColor;
+                        _radioPortraitImg.style.borderLeftColor = accentColor;
+                        _radioPortraitImg.style.borderRightColor = accentColor;
+                    }
+                    else
+                    {
+                        _radioPortraitImg.image = null;
+                    }
+                }
+                _radioCard.style.width = showPortrait ? 396 : 340;
+                _radioSpeakerLbl.text = isCaptain
+                    ? CaptainAldenVanceCatalog.ResolveDisplayName(lang.ToString())
+                    : speaker;
                 _radioMsgLbl.text = _flightCtrl.LastRadioMessage;
-                _radioCard.style.borderLeftColor = ParseHex(_flightCtrl.LastRadioAccentHex, new Color(0.22f, 0.88f, 1.00f));
+                _radioCard.style.borderLeftColor = accentColor;
             }
+        }
+
+        private bool IsAct1DockVictory()
+        {
+            var act = _flightCtrl?.ActiveCosmicStoryAct;
+            return _flightCtrl != null
+                && _flightCtrl.CosmicStoryVictory
+                && act != null
+                && string.Equals(act.ActId, CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase);
         }
 
         private static void AddResultRewardChip(VisualElement parent, string iconPath, string text)
@@ -1108,6 +1188,9 @@ namespace PlanetDiscover.Presentation.UI
             }
             _slots.Clear();
             _renderedShipId = "";
+            _radioPortraitImg = null;
+            _captainBustTex = null;
+            _captainBustLoadTried = false;
         }
     }
 }

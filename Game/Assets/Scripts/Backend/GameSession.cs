@@ -137,6 +137,8 @@ namespace PlanetDiscover.Backend
         public StoryBackendHttpClient StoryBackendApi => _storyBackendApi ?? (_storyBackendApi = new StoryBackendHttpClient());
         /// <summary>Ato do Modo História Cósmico selecionado no Hangar para iniciar automaticamente ao decolar para o Espaço 3D.</summary>
         public string PendingCosmicStoryActId { get; set; } = "";
+        public event Action<CosmicMissionCompletionEvent> OnCosmicMissionCompleted;
+        public CosmicMissionCompletionEvent LastCosmicMissionCompletedEvent { get; private set; }
         public event Action<ColonyFoundingReward> OnPlanetConquestCompleted;
         public event Action<string, PlanetConquestStage> OnPlanetConquestStageChanged;
         public bool IsPlanetaryBaseUnlocked => Journey != null && Journey.IsPlanetaryBaseUnlocked;
@@ -432,6 +434,7 @@ namespace PlanetDiscover.Backend
 
             CosmicStory = new CosmicStoryCampaignProgressState();
             PendingCosmicStoryActId = "";
+            LastCosmicMissionCompletedEvent = null;
             DailyMissions = new DailyMissionBoardState();
             LastSyncedDailyUtcDay = "";
             SpaceBounties = new SpaceBountyBoardState();
@@ -8333,7 +8336,13 @@ namespace PlanetDiscover.Backend
             return res;
         }
 
-        public CosmicStoryCompletionResult CompleteCosmicStoryAct(string actId, int enemyShipsDestroyed)
+        public CosmicStoryCompletionResult CompleteCosmicStoryAct(
+            string actId,
+            int enemyShipsDestroyed,
+            float objectiveIntegrity01 = 1f,
+            float durationSeconds = 0f,
+            int playerKills = -1,
+            bool devOverride = false)
         {
             if (CosmicStory == null) CosmicStory = new CosmicStoryCampaignProgressState();
             if (Hangar == null) Hangar = new HangarFleetManager();
@@ -8344,7 +8353,8 @@ namespace PlanetDiscover.Backend
                 Inventory,
                 actId,
                 enemyShipsDestroyed,
-                dust => CrystalDust += dust);
+                dust => CrystalDust += dust,
+                devOverride);
             if (res.Ok)
             {
                 // Registra batalha sobrevivida para todas as naves embarcadas na frota!
@@ -8361,20 +8371,35 @@ namespace PlanetDiscover.Backend
                     if (string.IsNullOrEmpty(res.SummaryMessage) || !res.SummaryMessage.Contains(revealName))
                         res.SummaryMessage = (res.SummaryMessage ?? "") + revealNote;
                 }
+                int resolvedPlayerKills = playerKills >= 0 ? playerKills : enemyShipsDestroyed;
+                float clampedIntegrity = float.IsNaN(objectiveIntegrity01) || float.IsInfinity(objectiveIntegrity01)
+                    ? 1f
+                    : Math.Clamp(objectiveIntegrity01, 0f, 1f);
+                float clampedDuration = float.IsNaN(durationSeconds) || float.IsInfinity(durationSeconds)
+                    ? 0f
+                    : Math.Max(0f, durationSeconds);
                 var body = new CosmicActCompleteBody
                 {
                     accountId = ActiveAccountId ?? "",
                     actId = res.ActId,
                     enemyShipsDestroyed = Math.Max(0, enemyShipsDestroyed),
-                    playerKills = Math.Max(0, enemyShipsDestroyed),
-                    objectiveIntegrity01 = 1f,
-                    durationSeconds = 0f
+                    playerKills = Math.Max(0, resolvedPlayerKills),
+                    objectiveIntegrity01 = clampedIntegrity,
+                    durationSeconds = clampedDuration
                 };
                 TrySyncStoryOnline((api, token) => api.CompleteCosmicAct(token, body, blocking: false, null));
                 Log(res.SummaryMessage);
                 OnStateChanged?.Invoke();
             }
             return res;
+        }
+
+        public void NotifyCosmicMissionCompleted(CosmicMissionCompletionEvent evt)
+        {
+            LastCosmicMissionCompletedEvent = evt;
+            if (evt != null && !string.IsNullOrEmpty(evt.StatusSummary))
+                Log(evt.StatusSummary);
+            OnCosmicMissionCompleted?.Invoke(evt);
         }
 
         public MothershipComputedStats GetMothershipStats()

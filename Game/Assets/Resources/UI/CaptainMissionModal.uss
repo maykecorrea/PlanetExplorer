@@ -1,0 +1,977 @@
+/* ============================================================================
+   Planet Discover — Modal Cinematografico do Capitao Alden Vance (Missao Espacial)
+   Namespace isolado: .pd-cm-* (zero colisao com outros modais).
+   Tipografia: PlanetDiscoverCosmicTitle (kicker / titulo / CTAs / patente)
+               PlanetDiscoverRunic (dialogo / telemetria / recompensas / atalhos).
+   Paleta oficial (Navy / Ivory / Champagne-Gold / Tactical-Cyan):
+     - Cosmic Navy abissal:   #050a18 / #0c1320
+     - Ivory (uniforme/texto): #f2efe6 / #dcd7c9
+     - Champagne Gold:         #e0c588 / #f2dda8
+     - Tactical Cyan:          #49def8 / #8cf0ff
+     - Victory Mint-Cyan:      #4de6b5
+     - Defeat Command Coral:   #ff6e62
+   Zero bordas duplas (card 9-slice limpo + acentos de aresta unica internos).
+   Zero emojis / glifos-icone Unicode (todos os icones sao PNGs reais).
+   ============================================================================ */
+
+/* ---------- Raiz Full-Screen & Blindagem contra estilos globais ---------- */
+.pd-cm-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.30s;
+    transition-timing-function: ease-out;
+}
+
+.pd-cm-root--entering {
+    opacity: 0;
+}
+
+.pd-cm-root--closing {
+    opacity: 0;
+    transition-duration: 0.20s;
+    transition-timing-function: ease-in;
+}
+
+.pd-cm-root Label {
+    margin: 0;
+    padding: 0;
+    color: #f2efe6;
+}
+
+.pd-cm-root Button {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0;
+    background-image: none;
+    background-color: transparent;
+    color: #f2efe6;
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    opacity: 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pd-cm-root Button:hover {
+    background-color: transparent;
+    border-color: transparent;
+    color: #ffffff;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pd-cm-root Button:active {
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+/* ---------- Scrim Cosmico & Camadas Atmosfericas ---------- */
+.pd-cm-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(3, 6, 16, 0.72);
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.30s;
+    transition-timing-function: ease-out;
+}
+
+.pd-cm-scrim--entering {
+    opacity: 0;
+}
+
+.pd-cm-scrim--closing {
+    opacity: 0;
+    transition-duration: 0.20s;
+    transition-timing-function: ease-in;
+}
+
+.pd-cm-backdrop-fx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-cm-particles-fx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+/* ---------- Card Principal 9-Slice Limpo (Zero Bordas Duplas) ---------- */
+.pd-cm-card {
+    position: relative;
+    width: 94%;
+    max-width: 1120px;
+    max-height: 86%;
+    min-height: 500px;
+    padding: 20px 26px 18px 20px;
+    flex-direction: column;
+    align-items: stretch;
+    background-image: resource("Textures/UI/Tutorial/frame_tut_modal_clean_9s");
+    -unity-slice-left: 64;
+    -unity-slice-right: 64;
+    -unity-slice-top: 64;
+    -unity-slice-bottom: 64;
+    -unity-slice-scale: 0.45;
+    background-color: transparent;
+    border-width: 0;
+    border-radius: 0;
+    overflow: hidden;
+    scale: 1 1;
+    translate: 0 0;
+    opacity: 1;
+    transition-property: scale, translate, opacity;
+    transition-duration: 0.36s, 0.34s, 0.28s;
+    transition-timing-function: ease-out-back, ease-out, ease-out;
+}
+
+.pd-cm-card--entering {
+    scale: 0.92 0.92;
+    translate: 0 12px;
+    opacity: 0;
+}
+
+.pd-cm-card--closing {
+    scale: 0.95 0.95;
+    translate: 0 8px;
+    opacity: 0;
+    transition-duration: 0.18s, 0.18s, 0.18s;
+    transition-timing-function: ease-in, ease-in, ease-in;
+}
+
+/* Sutileza luminosa interna contida dentro do chanfro do 9-slice */
+.pd-cm-card-rim-fx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+
+/* ---------- Botao Fechar [X] PNG Real no Canto Superior Direito ---------- */
+.pd-cm-close-btn,
+.pd-cm-root Button.pd-cm-close-btn {
+    position: absolute;
+    right: 16px;
+    top: 14px;
+    width: 32px;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    background-color: rgba(12, 22, 42, 0.72);
+    border-width: 1px;
+    border-color: rgba(224, 197, 136, 0.34);
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+}
+
+.pd-cm-close-btn:hover,
+.pd-cm-root Button.pd-cm-close-btn:hover {
+    background-color: rgba(28, 52, 86, 0.92);
+    border-color: rgba(73, 222, 248, 0.78);
+    scale: 1.06 1.06;
+}
+
+.pd-cm-close-btn:active,
+.pd-cm-root Button.pd-cm-close-btn:active {
+    background-color: rgba(16, 36, 64, 0.96);
+    scale: 0.94 0.94;
+}
+
+.pd-cm-close-icon {
+    width: 14px;
+    height: 14px;
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.90;
+}
+
+/* ---------- Grade Duas Colunas: Retrato (Esquerda) + Briefing/Dialogo (Direita) ---------- */
+.pd-cm-layout {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-shrink: 1;
+    align-items: stretch;
+    min-height: 0;
+}
+
+/* ---------- Coluna Esquerda: Retrato 2D AAA Capitao Alden Vance ---------- */
+.pd-cm-left {
+    width: 332px;
+    flex-shrink: 0;
+    margin-right: 22px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-end;
+    position: relative;
+    overflow: hidden;
+    background-color: rgba(7, 13, 28, 0.62);
+    border-right-width: 1px;
+    border-right-color: rgba(224, 197, 136, 0.24);
+    border-top-left-radius: 6px;
+    border-bottom-left-radius: 6px;
+}
+
+.pd-cm-portrait-stage {
+    position: relative;
+    flex-grow: 1;
+    width: 100%;
+    min-height: 330px;
+    align-items: center;
+    justify-content: flex-end;
+    overflow: hidden;
+}
+
+.pd-cm-portrait-halo-fx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-cm-portrait-astrolabe-fx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-cm-portrait-img {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    top: 10px;
+    bottom: -4px;
+    -unity-background-scale-mode: scale-to-fit;
+    scale: 1 1;
+    translate: 0 0;
+    opacity: 1;
+    transition-property: opacity, scale;
+    transition-duration: 0.22s, 0.22s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pd-cm-portrait-img--swap {
+    opacity: 0.35;
+    scale: 0.985 0.985;
+}
+
+/* Equalizador de voz de 9 barras na base do retrato */
+.pd-cm-eq-strip {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: center;
+    height: 26px;
+    padding-bottom: 4px;
+    margin-bottom: 0;
+    background-color: rgba(6, 11, 24, 0.72);
+    border-top-width: 1px;
+    border-top-color: rgba(73, 222, 248, 0.20);
+}
+
+.pd-cm-eq-bar {
+    width: 4px;
+    height: 6px;
+    margin-left: 3px;
+    margin-right: 3px;
+    border-radius: 2px;
+    background-color: rgba(73, 222, 248, 0.88);
+}
+
+/* Plaqueta de patente e funcao (flush bottom, sem borda 4-lados) */
+.pd-cm-nameplate {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 12px 12px 12px;
+    background-color: rgba(8, 15, 32, 0.94);
+    border-top-width: 1.5px;
+    border-top-color: rgba(224, 197, 136, 0.62);
+}
+
+.pd-cm-radio-badge-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 4px;
+}
+
+.pd-cm-radio-badge-icon {
+    width: 13px;
+    height: 13px;
+    margin-right: 6px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-cm-root .pd-cm-radio-badge-text {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 2.0px;
+    color: #49def8;
+    -unity-text-align: middle-center;
+}
+
+.pd-cm-root .pd-cm-captain-name {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 16.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.6px;
+    color: #f2dda8;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.pd-cm-root .pd-cm-captain-role {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 11px;
+    color: rgba(242, 239, 230, 0.78);
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-top: 2px;
+}
+
+/* ---------- Coluna Direita: Cabecalho, Dialogo, Telemetria, Recompensas e Acoes ---------- */
+.pd-cm-right {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    padding-top: 4px;
+    padding-right: 2px;
+    min-width: 0;
+    min-height: 0;
+}
+
+.pd-cm-header {
+    flex-direction: column;
+    align-items: stretch;
+    padding-right: 38px;
+    margin-bottom: 8px;
+}
+
+.pd-cm-kicker-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    margin-bottom: 4px;
+}
+
+.pd-cm-status-pill {
+    flex-direction: row;
+    align-items: center;
+    padding: 3px 11px;
+    border-radius: 999px;
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+
+.pd-cm-status-pill--victory {
+    background-color: rgba(16, 62, 60, 0.85);
+    border-left-width: 2.5px;
+    border-left-color: #4de6b5;
+}
+
+.pd-cm-status-pill--defeat {
+    background-color: rgba(68, 20, 26, 0.86);
+    border-left-width: 2.5px;
+    border-left-color: #ff6e62;
+}
+
+.pd-cm-status-pill-icon {
+    width: 14px;
+    height: 14px;
+    margin-right: 6px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-cm-root .pd-cm-kicker {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 2.4px;
+    color: #4de6b5;
+}
+
+.pd-cm-root .pd-cm-kicker--defeat {
+    color: #ff9c8e;
+}
+
+.pd-cm-root .pd-cm-act-code {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 2.0px;
+    color: #e0c588;
+    white-space: normal;
+}
+
+.pd-cm-root .pd-cm-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 27px;
+    -unity-font-style: bold;
+    letter-spacing: 1.6px;
+    color: #f2efe6;
+    white-space: normal;
+    margin-top: 2px;
+    margin-bottom: 6px;
+}
+
+.pd-cm-divider-fx {
+    width: 100%;
+    height: 10px;
+    margin-bottom: 4px;
+}
+
+/* ---------- Caixa Interativa de Dialogo (Click-to-Skip, Acento Unico Esquerdo) ---------- */
+.pd-cm-dialogue-box {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 13px 16px 11px 18px;
+    margin-bottom: 10px;
+    background-color: rgba(11, 20, 38, 0.80);
+    border-left-width: 3px;
+    border-left-color: #49def8;
+    border-top-right-radius: 6px;
+    border-bottom-right-radius: 6px;
+    flex-shrink: 0;
+    min-height: 118px;
+    transition-property: background-color, border-left-color;
+    transition-duration: 0.16s, 0.18s;
+}
+
+.pd-cm-dialogue-box:hover {
+    background-color: rgba(16, 28, 52, 0.88);
+}
+
+.pd-cm-dialogue-box--defeat {
+    border-left-color: #ff6e62;
+}
+
+.pd-cm-dialogue-box--proud {
+    border-left-color: #e0c588;
+}
+
+.pd-cm-dialogue-meta {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 7px;
+}
+
+.pd-cm-root .pd-cm-dialogue-speaker {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    color: #49def8;
+}
+
+.pd-cm-root .pd-cm-dialogue-speaker--defeat {
+    color: #ff9c8e;
+}
+
+.pd-cm-root .pd-cm-dialogue-speaker--proud {
+    color: #f2dda8;
+}
+
+.pd-cm-counter-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pd-cm-step-pip {
+    width: 18px;
+    height: 4px;
+    margin-left: 4px;
+    border-radius: 2px;
+    background-color: rgba(242, 239, 230, 0.22);
+    transition-property: background-color, width;
+    transition-duration: 0.18s, 0.18s;
+}
+
+.pd-cm-step-pip--done {
+    background-color: rgba(224, 197, 136, 0.65);
+}
+
+.pd-cm-step-pip--active {
+    width: 28px;
+    background-color: #49def8;
+}
+
+.pd-cm-step-pip--active-defeat {
+    width: 28px;
+    background-color: #ff6e62;
+}
+
+.pd-cm-root .pd-cm-line-counter {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    color: rgba(242, 221, 168, 0.90);
+    margin-left: 10px;
+}
+
+.pd-cm-root .pd-cm-dialogue-text {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 15.5px;
+    color: #f2efe6;
+    white-space: normal;
+    -unity-text-align: upper-left;
+    flex-grow: 1;
+    min-height: 54px;
+    margin-bottom: 6px;
+}
+
+.pd-cm-root .pd-cm-dialogue-hint {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 11px;
+    letter-spacing: 0.8px;
+    color: rgba(140, 240, 255, 0.72);
+    -unity-text-align: middle-right;
+}
+
+/* ---------- Scroll de Telemetria, Recompensas, Naves e Proximo Destino ---------- */
+.pd-cm-summary-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    margin-bottom: 10px;
+    background-color: transparent;
+}
+
+.pd-cm-summary-scroll .unity-scroll-view__vertical-scroller {
+    width: 6px;
+    margin-left: 4px;
+}
+
+.pd-cm-summary-scroll .unity-base-slider__tracker {
+    background-color: rgba(12, 20, 40, 0.45);
+    border-width: 0;
+    border-radius: 3px;
+}
+
+.pd-cm-summary-scroll .unity-base-slider__dragger {
+    background-color: rgba(224, 197, 136, 0.52);
+    border-width: 0;
+    border-radius: 3px;
+}
+
+/* Faixa de telemetria (abates / integridade / duracao) */
+.pd-cm-telemetry-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+    margin-bottom: 10px;
+}
+
+.pd-cm-telemetry-chip {
+    flex-direction: row;
+    align-items: center;
+    padding: 7px 13px;
+    margin-right: 8px;
+    margin-bottom: 6px;
+    background-color: rgba(10, 19, 36, 0.78);
+    border-bottom-width: 2px;
+    border-bottom-color: rgba(73, 222, 248, 0.52);
+    border-top-left-radius: 4px;
+    border-top-right-radius: 4px;
+    flex-shrink: 0;
+}
+
+.pd-cm-telemetry-chip--gold {
+    border-bottom-color: rgba(224, 197, 136, 0.65);
+}
+
+.pd-cm-telemetry-chip--defeat {
+    border-bottom-color: rgba(255, 110, 98, 0.65);
+}
+
+.pd-cm-telemetry-icon {
+    width: 20px;
+    height: 20px;
+    margin-right: 8px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-cm-telemetry-col {
+    flex-direction: column;
+    justify-content: center;
+}
+
+.pd-cm-root .pd-cm-telemetry-label {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 9px;
+    letter-spacing: 1.4px;
+    color: rgba(220, 215, 201, 0.72);
+}
+
+.pd-cm-root .pd-cm-telemetry-val {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 14.5px;
+    -unity-font-style: bold;
+    color: #f2efe6;
+}
+
+/* Recompensas */
+.pd-cm-root .pd-cm-section-kicker {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 2.0px;
+    color: #e0c588;
+    margin-bottom: 5px;
+}
+
+.pd-cm-rewards-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.pd-cm-reward-chip {
+    flex-direction: row;
+    align-items: center;
+    padding: 5px 11px;
+    margin-right: 8px;
+    margin-bottom: 6px;
+    border-radius: 4px;
+    background-color: rgba(18, 28, 48, 0.80);
+    border-left-width: 2px;
+    border-left-color: rgba(224, 197, 136, 0.72);
+    flex-shrink: 0;
+}
+
+.pd-cm-reward-chip--cyan {
+    border-left-color: rgba(73, 222, 248, 0.76);
+}
+
+.pd-cm-reward-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 7px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-cm-root .pd-cm-reward-val {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: #f2efe6;
+}
+
+.pd-cm-root .pd-cm-replay-note {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12px;
+    color: rgba(220, 215, 201, 0.76);
+    white-space: normal;
+    margin-bottom: 8px;
+}
+
+/* Naves desbloqueadas */
+.pd-cm-unlock-bar {
+    flex-direction: row;
+    align-items: center;
+    padding: 7px 12px;
+    margin-bottom: 8px;
+    border-radius: 4px;
+    background-color: rgba(26, 42, 62, 0.74);
+    border-left-width: 2.5px;
+    border-left-color: #4de6b5;
+}
+
+.pd-cm-unlock-icon {
+    width: 22px;
+    height: 22px;
+    margin-right: 10px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-cm-unlock-col {
+    flex-direction: column;
+    flex-shrink: 1;
+}
+
+.pd-cm-root .pd-cm-unlock-kicker {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 9.5px;
+    letter-spacing: 1.8px;
+    color: #4de6b5;
+}
+
+.pd-cm-root .pd-cm-unlock-names {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: #f2dda8;
+    white-space: normal;
+}
+
+/* Proximo destino */
+.pd-cm-next-bar {
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 12px;
+    margin-bottom: 4px;
+    border-radius: 4px;
+    background-color: rgba(14, 24, 44, 0.76);
+    border-left-width: 2.5px;
+    border-left-color: #e0c588;
+}
+
+.pd-cm-next-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 9px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-cm-next-col {
+    flex-direction: column;
+    flex-shrink: 1;
+}
+
+.pd-cm-root .pd-cm-next-kicker {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 9px;
+    letter-spacing: 1.6px;
+    color: #e0c588;
+}
+
+.pd-cm-root .pd-cm-next-text {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12.5px;
+    color: #f2efe6;
+    white-space: normal;
+}
+
+/* ---------- Botoes de Acao ---------- */
+.pd-cm-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    padding-top: 8px;
+    border-top-width: 1px;
+    border-top-color: rgba(224, 197, 136, 0.22);
+    flex-shrink: 0;
+}
+
+.pd-cm-btn,
+.pd-cm-root Button.pd-cm-btn {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    min-width: 164px;
+    height: 44px;
+    padding-left: 18px;
+    padding-right: 18px;
+    margin-left: 8px;
+    margin-top: 4px;
+    border-radius: 5px;
+    border-width: 1px;
+    transition-property: background-color, border-color, translate, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-cm-btn-gold,
+.pd-cm-root Button.pd-cm-btn-gold {
+    background-color: rgba(212, 178, 102, 0.94);
+    border-color: #f4e2b4;
+    color: #0d1424;
+}
+
+.pd-cm-btn-gold:hover,
+.pd-cm-root Button.pd-cm-btn-gold:hover {
+    background-color: rgba(238, 208, 132, 0.98);
+    border-color: #ffffff;
+    translate: 0 -1px;
+    scale: 1.025 1.025;
+}
+
+.pd-cm-btn-gold:active,
+.pd-cm-root Button.pd-cm-btn-gold:active {
+    background-color: rgba(190, 154, 82, 1.0);
+    translate: 0 1px;
+    scale: 0.975 0.975;
+}
+
+.pd-cm-btn-cyan,
+.pd-cm-root Button.pd-cm-btn-cyan {
+    background-color: rgba(14, 58, 88, 0.92);
+    border-color: rgba(73, 222, 248, 0.80);
+    color: #f2efe6;
+}
+
+.pd-cm-btn-cyan:hover,
+.pd-cm-root Button.pd-cm-btn-cyan:hover {
+    background-color: rgba(22, 86, 128, 0.98);
+    border-color: #b4f4ff;
+    translate: 0 -1px;
+    scale: 1.025 1.025;
+}
+
+.pd-cm-btn-cyan:active,
+.pd-cm-root Button.pd-cm-btn-cyan:active {
+    background-color: rgba(12, 48, 76, 1.0);
+    translate: 0 1px;
+    scale: 0.975 0.975;
+}
+
+.pd-cm-btn-slate,
+.pd-cm-root Button.pd-cm-btn-slate {
+    background-color: rgba(18, 28, 48, 0.88);
+    border-color: rgba(224, 197, 136, 0.36);
+    color: #dcd7c9;
+    min-width: 128px;
+}
+
+.pd-cm-btn-slate:hover,
+.pd-cm-root Button.pd-cm-btn-slate:hover {
+    background-color: rgba(30, 46, 74, 0.95);
+    border-color: rgba(242, 221, 168, 0.72);
+    translate: 0 -1px;
+    scale: 1.02 1.02;
+}
+
+.pd-cm-btn-slate:active,
+.pd-cm-root Button.pd-cm-btn-slate:active {
+    translate: 0 1px;
+    scale: 0.98 0.98;
+}
+
+.pd-cm-btn-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-cm-root .pd-cm-btn-label {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    -unity-text-align: middle-center;
+    color: #f2efe6;
+}
+
+.pd-cm-root .pd-cm-btn-label--dark {
+    color: #0e1628;
+}
+
+/* ---------- Responsividade (1280x720 e menores) ---------- */
+.pd-cm-root--compact .pd-cm-card {
+    width: 96%;
+    max-width: 980px;
+    max-height: 90%;
+    min-height: 440px;
+    padding: 16px 20px 14px 16px;
+}
+
+.pd-cm-root--compact .pd-cm-left {
+    width: 262px;
+    margin-right: 16px;
+}
+
+.pd-cm-root--compact .pd-cm-portrait-stage {
+    min-height: 270px;
+}
+
+.pd-cm-root--compact .pd-cm-captain-name {
+    font-size: 14px;
+}
+
+.pd-cm-root--compact .pd-cm-title {
+    font-size: 22px;
+}
+
+.pd-cm-root--compact .pd-cm-dialogue-box {
+    padding: 10px 14px 9px 14px;
+    min-height: 100px;
+    margin-bottom: 8px;
+}
+
+.pd-cm-root--compact .pd-cm-dialogue-text {
+    font-size: 14px;
+    min-height: 44px;
+}
+
+.pd-cm-root--compact .pd-cm-btn,
+.pd-cm-root--compact Button.pd-cm-btn {
+    height: 40px;
+    min-width: 140px;
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+.pd-cm-root--narrow .pd-cm-left {
+    width: 210px;
+    margin-right: 12px;
+}
+
+.pd-cm-root--narrow .pd-cm-title {
+    font-size: 19px;
+}

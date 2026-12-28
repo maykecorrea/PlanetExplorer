@@ -561,9 +561,12 @@ namespace PlanetDiscover.Presentation
             if (_fleetEngine == null || index < 0 || index >= _fleetEngine.AgentCount) return;
             var agents = _fleetEngine.CurrentAgents;
             Vector3 wp = SpaceOriginOffset + new Vector3(agents[index].Position.X, agents[index].Position.Y, agents[index].Position.Z);
+            bool wasPlayerTagged = _fleetEngine.WasRecentlyTaggedByPlayer(index);
             if (_fleetEngine.DamageAgent(index, damage, out bool killed))
             {
-                bool isBoss = index < _fleetShipMetas.Count && _fleetShipMetas[index].IsBoss;
+                FleetShipRuntimeMeta meta = index < _fleetShipMetas.Count ? _fleetShipMetas[index] : null;
+                bool isBoss = meta != null && meta.IsBoss;
+                bool isPlayerCredit = fromPlayer || wasPlayerTagged;
                 if (fromPlayer)
                 {
                     HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
@@ -573,43 +576,48 @@ namespace PlanetDiscover.Presentation
 
                 if (killed)
                 {
-                    if (fromPlayer)
-                    {
-                        TotalSpaceKills++;
-                        CurrentKillStreak++;
-                    }
-                    NotifyHostileFleetAgentKilled(fromPlayer);
                     if (_lockedFleetHostileIndex == index) _lockedFleetHostileIndex = -1;
                     if (index < _fleetShipObjects.Count && _fleetShipObjects[index] != null)
                         _fleetShipObjects[index].SetActive(false);
                     SpawnSpaceExplosion(wp, scale: isBoss ? 3.2f : 1.35f, isBossExplosion: isBoss);
-                    if (fromPlayer && _session != null)
+                    if (isPlayerCredit)
                     {
-                        int enemyLv = TerraNovaOrbitalEntryRules.ResolveSpaceEnemyLevel(
-                            PhysicsWorld?.Telemetry.DominantBodyId,
-                            _session.Galaxy,
-                            ResolveMainHeroLevel(),
-                            isBoss,
-                            isRoamer: true);
-                        var fleetRank = isBoss ? MonsterCombatRank.UniqueBoss : MonsterCombatRank.Soldier;
-                        var snap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(enemyLv, fleetRank);
-                        if (_session.Inventory != null)
-                            _session.Inventory.Gold += snap.SovereignsReward;
-                        _session.CrystalDust += snap.CrystalDustReward;
-                        if (_session.PlayerSquad != null)
-                        {
-                            for (int si = 0; si < _session.PlayerSquad.Count; si++)
-                            {
-                                var member = _session.PlayerSquad[si];
-                                if (member != null && member.IsAlive)
-                                    ExperienceSystem.AwardExperience(member, snap.XpReward, snap.JobPointsReward, null);
-                            }
-                        }
+                        TotalSpaceKills++;
+                        CurrentKillStreak++;
+                        GrantHostileFleetAgentKillRewards(isBoss);
                     }
+                    NotifyHostileFleetAgentKilled(isPlayerCredit);
                 }
                 else
                 {
+                    if (fromPlayer)
+                        _fleetEngine.TagAgentByPlayer(index, 12f);
                     SpawnSpaceExplosion(wp, scale: 0.45f, isBossExplosion: false);
+                }
+            }
+        }
+
+        private void GrantHostileFleetAgentKillRewards(bool isBoss)
+        {
+            if (_session == null) return;
+            int enemyLv = TerraNovaOrbitalEntryRules.ResolveSpaceEnemyLevel(
+                PhysicsWorld?.Telemetry.DominantBodyId,
+                _session.Galaxy,
+                ResolveMainHeroLevel(),
+                isBoss,
+                isRoamer: true);
+            var fleetRank = isBoss ? MonsterCombatRank.UniqueBoss : MonsterCombatRank.Soldier;
+            var snap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(enemyLv, fleetRank);
+            if (_session.Inventory != null)
+                _session.Inventory.Gold += snap.SovereignsReward;
+            _session.CrystalDust += snap.CrystalDustReward;
+            if (_session.PlayerSquad != null)
+            {
+                for (int si = 0; si < _session.PlayerSquad.Count; si++)
+                {
+                    var member = _session.PlayerSquad[si];
+                    if (member != null && member.IsAlive)
+                        ExperienceSystem.AwardExperience(member, snap.XpReward, snap.JobPointsReward, null);
                 }
             }
         }
@@ -744,6 +752,19 @@ namespace PlanetDiscover.Presentation
                 ? new CosmicVec3(objectiveAnchorLocal.x, objectiveAnchorLocal.y, objectiveAnchorLocal.z)
                 : shipLocal;
 
+            bool hasRealMothership = GetPlanetaryMothershipHub() != null || _planetaryMothershipVisual != null;
+            if (hasRealMothership)
+            {
+                Vector3 realMsLocal = GetMothershipLocalPosition();
+                _fleetEngine.SetPlanetaryMothershipObstacle(
+                    new CosmicVec3(realMsLocal.x, realMsLocal.y, realMsLocal.z),
+                    SpaceFlightPhysicsWorld.PlanetaryMothershipCollisionRadius);
+            }
+            else
+            {
+                _fleetEngine.SetPlanetaryMothershipObstacle(CosmicVec3.Zero, 0f);
+            }
+
             bool invuln = InvulnerabilityGuard.IsInvulnerable;
             bool showcaseBattle = invuln || IsCosmicAct1IntroPaused || IsAct1CutscenePlaying;
             bool prevPreventKills = _fleetEngine.PreventHostileKillsDuringIntro;
@@ -783,9 +804,20 @@ namespace PlanetDiscover.Presentation
                     go.SetActive(alive);
                     if (!alive)
                     {
-                        bool isBoss = i < _fleetShipMetas.Count && _fleetShipMetas[i].IsBoss;
+                        FleetShipRuntimeMeta meta = i < _fleetShipMetas.Count ? _fleetShipMetas[i] : null;
+                        bool isBoss = meta != null && meta.IsBoss;
                         Vector3 boomWorld = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
                         SpawnSpaceExplosion(boomWorld, scale: isBoss ? 3.2f : (agents[i].ShipClass == SpaceFleetShipClass.SiegeCruiser ? 1.65f : 0.90f), isBossExplosion: isBoss);
+                        if (_lockedFleetHostileIndex == i) _lockedFleetHostileIndex = -1;
+                        if (agents[i].Faction == SpaceFleetFaction.HostileArchon
+                            && _fleetEngine.WasRecentlyTaggedByPlayer(i))
+                        {
+                            TotalSpaceKills++;
+                            CurrentKillStreak++;
+                            GrantHostileFleetAgentKillRewards(isBoss);
+                            if (IsCosmicStoryBattleActive)
+                                NotifyHostileFleetAgentKilled(fromPlayer: true);
+                        }
                     }
                 }
                 if (!alive) continue;
@@ -873,7 +905,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if (!showcaseBattle)
                     {
-                        DamageSingleHostileFleetAgent(_lockedFleetHostileIndex, Mathf.Max(4f, shot.Damage * 0.55f), isCrit: false, fromPlayer: false);
+                        DamageSingleHostileFleetAgent(_lockedFleetHostileIndex, Mathf.Max(4f, shot.Damage * 0.55f), isCrit: false, fromPlayer: true);
                         hasLockedFleetFoe = _lockedFleetHostileIndex >= 0
                             && _lockedFleetHostileIndex < _fleetEngine.AgentCount
                             && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1;

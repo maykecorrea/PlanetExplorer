@@ -1560,8 +1560,8 @@ namespace PlanetDiscover.Presentation
                     {
                         if (nonPlayerDist <= 480f)
                         {
-                            // Passagem orbital ampla para não atravessar o casco gigante da Nave-Mãe (raio ~145m)
-                            float outward = nonPlayerDist < 260f ? 0.72f : 0.24f;
+                            // Passagem orbital ampla para não atravessar o casco gigante da Nave-Mãe (raio sólido ~187m)
+                            float outward = nonPlayerDist < 245f ? 0.92f : (nonPlayerDist < 310f ? 0.56f : 0.24f);
                             Vector3 orbitPass = -toTargetDir * outward + lateral * (guard.AiTurnSign * 0.90f) + Vector3.up * (0.08f * guard.AiTurnSign);
                             desiredFlyDir = orbitPass.sqrMagnitude > 0.0001f ? orbitPass.normalized : lateral;
                             speedMult = 0.92f;
@@ -1604,6 +1604,9 @@ namespace PlanetDiscover.Presentation
                             }
                         }
                     }
+
+                    if (hasMothershipTarget)
+                        ApplyMothershipOutwardSteer(guard.Root.position, msWorldPos, guard.AiTurnSign, ref desiredFlyDir);
 
                     Quaternion targetRot = Quaternion.LookRotation(desiredFlyDir, Vector3.up);
                     guard.Root.rotation = Quaternion.RotateTowards(guard.Root.rotation, targetRot, (guard.IsBoss ? 22f : 32f) * dt);
@@ -1682,6 +1685,9 @@ namespace PlanetDiscover.Presentation
                         }
                     }
 
+                    if (hasMothershipTarget)
+                        ApplyMothershipOutwardSteer(guard.Root.position, msWorldPos, guard.AiTurnSign, ref desiredFlyDir);
+
                     Quaternion targetRot = Quaternion.LookRotation(desiredFlyDir, Vector3.up);
                     // DS-224: giro limitado em graus/s -> curvas amplas (antes Slerp 2.8 podia virar fechado)
                     guard.Root.rotation = Quaternion.RotateTowards(guard.Root.rotation, targetRot, (guard.IsBoss ? 22f : 32f) * dt);
@@ -1721,21 +1727,125 @@ namespace PlanetDiscover.Presentation
                     {
                         // Volta à órbita mais rápido quando foi arrastada para longe pela perseguição
                         float returnSpd = moveDir.sqrMagnitude > 150f * 150f ? 58f : 32f;
-                        guard.Root.position = Vector3.MoveTowards(guard.Root.position, desiredPos, returnSpd * dt);
-                        Quaternion rot = Quaternion.LookRotation(moveDir.normalized, Vector3.up);
-                        guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, rot, Mathf.Clamp01(dt * 3.5f));
+                        Vector3 orbitDir = moveDir.normalized;
+                        bool steeredFromMs = hasMothershipTarget && ApplyMothershipOutwardSteer(guard.Root.position, msWorldPos, guard.AiTurnSign, ref orbitDir);
+                        guard.Root.position = steeredFromMs
+                            ? guard.Root.position + orbitDir * (returnSpd * dt)
+                            : Vector3.MoveTowards(guard.Root.position, desiredPos, returnSpd * dt);
+                        Quaternion rot = Quaternion.LookRotation(orbitDir, Vector3.up);
+                        guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, rot, Mathf.Clamp01(dt * (steeredFromMs ? 6.0f : 3.5f)));
                     }
                     guard.ThrusterRig?.ApplyState(0.78f, 0f, guard.Root.position, now, 0f);
                 }
 
+                // Colisão sólida e desvio orbital da Nave-Mãe em TODOS os estados de IA (ataque, perseguição e órbita)
+                Vector3 unclampedPos = guard.Root.position;
+                bool clampedToMothership = false;
+                Vector3 msHullNormal = Vector3.up;
+                if (hasMothershipTarget)
+                {
+                    const float msSteerRadius = 245f;
+                    float msHardClampRadius = SpaceFlightPhysicsWorld.PlanetaryMothershipCollisionRadius + 10f;
+                    Vector3 fromMs = guard.Root.position - msWorldPos;
+                    float msDistSq = fromMs.sqrMagnitude;
+                    if (msDistSq < msSteerRadius * msSteerRadius)
+                    {
+                        float msDist = Mathf.Sqrt(msDistSq);
+                        msHullNormal = msDist > 0.001f
+                            ? (fromMs / msDist)
+                            : (guard.Root.forward.sqrMagnitude > 0.001f ? guard.Root.forward.normalized : Vector3.up);
+                        float turnSign = guard.AiTurnSign >= 0f ? 1f : -1f;
+                        Vector3 hullTangent = Vector3.Cross(msHullNormal, Vector3.up);
+                        if (hullTangent.sqrMagnitude < 0.001f) hullTangent = Vector3.right;
+                        else hullTangent.Normalize();
+                        hullTangent *= turnSign;
+
+                        float proximity = Mathf.Clamp01((msSteerRadius - msDist) / Mathf.Max(1f, msSteerRadius - msHardClampRadius));
+                        float stepInward = Vector3.Dot(guard.Root.position - prevPos, msHullNormal);
+                        if (stepInward < 0f)
+                        {
+                            guard.Root.position -= msHullNormal * (stepInward * (0.45f + 0.55f * proximity));
+                            fromMs = guard.Root.position - msWorldPos;
+                            msDist = fromMs.magnitude;
+                            if (msDist > 0.001f) msHullNormal = fromMs / msDist;
+                        }
+
+                        if (msDist < msHardClampRadius)
+                        {
+                            clampedToMothership = true;
+                            guard.Root.position = msWorldPos + msHullNormal * msHardClampRadius;
+                        }
+
+                        if (Vector3.Dot(guard.Root.forward, msHullNormal) < 0.45f)
+                        {
+                            Vector3 escapeDir = msHullNormal * 0.70f + hullTangent * 0.71f;
+                            if (escapeDir.sqrMagnitude > 0.0001f)
+                            {
+                                Quaternion escapeRot = Quaternion.LookRotation(escapeDir.normalized, Vector3.up);
+                                float turnRateDeg = (clampedToMothership || msDist < msHardClampRadius + 15f) ? 110f : 68f;
+                                guard.Root.rotation = Quaternion.RotateTowards(guard.Root.rotation, escapeRot, turnRateDeg * dt);
+                            }
+                        }
+                    }
+                }
+
                 if (dt > 0.0001f)
-                    guard.Velocity = (guard.Root.position - prevPos) / dt;
+                {
+                    if (clampedToMothership)
+                    {
+                        Vector3 baseVel = (unclampedPos - prevPos) / dt;
+                        float vn = Vector3.Dot(baseVel, msHullNormal);
+                        if (vn < 0f)
+                            baseVel -= msHullNormal * (vn * 1.25f);
+                        float outSpeed = Vector3.Dot(baseVel, msHullNormal);
+                        if (outSpeed < 10f)
+                            baseVel += msHullNormal * (10f - outSpeed);
+                        guard.Velocity = baseVel;
+                    }
+                    else
+                    {
+                        guard.Velocity = (guard.Root.position - prevPos) / dt;
+                    }
+                }
                 guard.LastPos = guard.Root.position;
             }
 
             UpdateTargetLockSnapshot(playerPos);
             TickActiveLasers(dt);
             TickCosmicMinesAndExplosions(dt);
+        }
+
+        private static bool ApplyMothershipOutwardSteer(
+            Vector3 shipPos,
+            Vector3 msWorldPos,
+            float turnSign,
+            ref Vector3 desiredFlyDir)
+        {
+            const float steerRadius = 245f;
+            Vector3 fromMs = shipPos - msWorldPos;
+            float distSq = fromMs.sqrMagnitude;
+            if (distSq >= steerRadius * steerRadius)
+                return false;
+
+            float dist = Mathf.Sqrt(distSq);
+            Vector3 outward = dist > 0.001f ? (fromMs / dist) : Vector3.up;
+            if (Vector3.Dot(desiredFlyDir, outward) >= 0.55f)
+                return false;
+
+            float sign = turnSign >= 0f ? 1f : -1f;
+            Vector3 tangent = Vector3.Cross(outward, Vector3.up);
+            if (tangent.sqrMagnitude < 0.001f) tangent = Vector3.right;
+            else tangent.Normalize();
+            tangent *= sign;
+
+            float hardClampRadius = SpaceFlightPhysicsWorld.PlanetaryMothershipCollisionRadius + 10f;
+            float proximity = Mathf.Clamp01((steerRadius - dist) / Mathf.Max(1f, steerRadius - hardClampRadius));
+            float outwardWeight = Mathf.Lerp(0.55f, 1.0f, proximity);
+            Vector3 avoidDir = outward * outwardWeight + tangent * Mathf.Lerp(0.84f, 0.45f, proximity) + Vector3.up * (0.08f * sign);
+            avoidDir = avoidDir.sqrMagnitude > 0.0001f ? avoidDir.normalized : outward;
+
+            desiredFlyDir = Vector3.Slerp(desiredFlyDir, avoidDir, Mathf.Lerp(0.65f, 1.0f, proximity)).normalized;
+            return true;
         }
 
         private void UpdateTargetLockSnapshot(Vector3 playerPos)
@@ -2081,7 +2191,7 @@ namespace PlanetDiscover.Presentation
                         if (hub == null) continue;
                         Vector3 hPos = _worldRoot.TransformPoint(ToV3(hub.Position));
                         float hRad = string.Equals(hub.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase)
-                            ? 145f
+                            ? 180f
                             : Mathf.Max(40f, hub.SurfaceRadius);
                         if (TryIntersectRaySphere(origin, dir, hPos, hRad, best.Distance, out float t, out Vector3 pt, out Vector3 nrm))
                         {
@@ -3454,6 +3564,23 @@ namespace PlanetDiscover.Presentation
                             SpawnMissileImpactVfxAndSplash(pos, bolt.Damage, bolt.IsCrit, directGuard: null);
                     }
 
+                    if (!hit && hasMothership)
+                    {
+                        const float hRad = 180f;
+                        if (DistSqPointToSegment(prevBoltPos, pos, msWorld) <= hRad * hRad)
+                        {
+                            Vector3 normal = pos - msWorld;
+                            if (normal.sqrMagnitude < 0.01f) normal = Vector3.up;
+                            else normal.Normalize();
+                            Vector3 ripplePos = msWorld + normal * hRad;
+                            SpawnStarFlash(ripplePos, new Color(0.28f, 0.92f, 1.00f), 3.6f, 0.16f, lightIntensity: 1.8f);
+                            SpawnSpaceShockwaveRing(ripplePos, Quaternion.LookRotation(normal, Vector3.up),
+                                new Color(0.28f, 0.92f, 1.00f), 1.4f, 10.5f, 0.28f);
+                            SpawnSparkBurst(ripplePos, new Color(0.36f, 0.94f, 1.00f), 6, speed: 12f);
+                            hit = true;
+                        }
+                    }
+
                     if (hit)
                     {
                         ReleaseBoltWithCometTail(bolt);
@@ -3544,7 +3671,7 @@ namespace PlanetDiscover.Presentation
 
                     if (!hit && hasMothership)
                     {
-                        const float hRad = 145f;
+                        const float hRad = 180f;
                         if (DistSqPointToSegment(prevBoltPos, pos, msWorld) <= hRad * hRad)
                         {
                             if (bolt.SourceGuard != null)

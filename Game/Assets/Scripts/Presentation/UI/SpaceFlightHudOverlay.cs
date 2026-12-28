@@ -241,6 +241,7 @@ namespace PlanetDiscover.Presentation.UI
         private Button _cosmicActSummaryRetryBtn;
         private Button _cosmicActSummaryMothershipBtn;
         private CosmicActCompletionSummary _lastCosmicActSummary;
+        private CosmicMissionCompletionEvent _pendingCaptainCompletionEvt;
 
         private VisualElement _telCard;
 
@@ -358,9 +359,11 @@ namespace PlanetDiscover.Presentation.UI
                 _flightCtrl.OnHardcoreKillEvent -= HandleHardcoreKillEvent;
                 _flightCtrl.OnCosmicStoryModalRequested -= OpenCosmicStoryModal;
                 _flightCtrl.OnCosmicActSummaryReady -= HandleCosmicActSummaryReady;
+                _flightCtrl.OnCosmicStoryMissionCompleted -= HandleCosmicStoryMissionCompleted;
                 _flightCtrl.OnSpaceBountiesChanged -= RefreshBountiesDrawer;
                 _flightCtrl.OnRadarDiscoveryChanged -= RebuildRadarList;
             }
+            _pendingCaptainCompletionEvt = null;
 
             _session = session;
             _flightCtrl = flightCtrl;
@@ -374,6 +377,7 @@ namespace PlanetDiscover.Presentation.UI
                 _flightCtrl.OnHardcoreKillEvent += HandleHardcoreKillEvent;
                 _flightCtrl.OnCosmicStoryModalRequested += OpenCosmicStoryModal;
                 _flightCtrl.OnCosmicActSummaryReady += HandleCosmicActSummaryReady;
+                _flightCtrl.OnCosmicStoryMissionCompleted += HandleCosmicStoryMissionCompleted;
                 _flightCtrl.OnSpaceBountiesChanged += RefreshBountiesDrawer;
                 _flightCtrl.OnRadarDiscoveryChanged += RebuildRadarList;
             }
@@ -425,6 +429,9 @@ namespace PlanetDiscover.Presentation.UI
             if (evt.IsPlayerShipBreakup && _flightCtrl != null && _flightCtrl.IsSpaceShipDead)
             {
                 _hardcoreKillHud.HideImmediate();
+                _pendingCaptainCompletionEvt = null;
+                if (CaptainMissionModalOverlay.IsAnyOpen)
+                    CaptainMissionModalOverlay.EnsureInstance().Close();
                 if (_cosmicActSummaryBackdrop != null && _cosmicActSummaryBackdrop.style.display == DisplayStyle.Flex)
                     CloseCosmicActSummaryModal();
                 return;
@@ -513,6 +520,7 @@ namespace PlanetDiscover.Presentation.UI
                 || UIInputBlocker.IsModalOpen
                 || IsPropulsionModalOpen
                 || IsTutorialOpen
+                || CaptainMissionModalOverlay.IsAnyOpen
                 || (_cosmicActSummaryBackdrop != null && _cosmicActSummaryBackdrop.style.display == DisplayStyle.Flex)
                 || (_flightCtrl != null && (_flightCtrl.IsCosmicAct1IntroPaused || _flightCtrl.IsAct1CutscenePlaying));
         }
@@ -574,11 +582,20 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_isBuilt || !_isVisible) return;
             RefreshInvulnerableBadge();
-            if (_flightCtrl != null && _flightCtrl.IsSpaceShipDead
-                && _cosmicActSummaryBackdrop != null
-                && _cosmicActSummaryBackdrop.style.display == DisplayStyle.Flex)
+            if (_flightCtrl != null && _flightCtrl.IsSpaceShipDead)
             {
-                CloseCosmicActSummaryModal();
+                _pendingCaptainCompletionEvt = null;
+                if (CaptainMissionModalOverlay.IsAnyOpen)
+                    CaptainMissionModalOverlay.EnsureInstance().Close();
+                if (_cosmicActSummaryBackdrop != null
+                    && _cosmicActSummaryBackdrop.style.display == DisplayStyle.Flex)
+                {
+                    CloseCosmicActSummaryModal();
+                }
+            }
+            else
+            {
+                TryFlushPendingCaptainCompletionModal();
             }
             if (_flightCtrl?.PhysicsWorld == null) return;
 
@@ -1652,9 +1669,11 @@ namespace PlanetDiscover.Presentation.UI
                 _flightCtrl.OnHardcoreKillEvent -= HandleHardcoreKillEvent;
                 _flightCtrl.OnCosmicStoryModalRequested -= OpenCosmicStoryModal;
                 _flightCtrl.OnCosmicActSummaryReady -= HandleCosmicActSummaryReady;
+                _flightCtrl.OnCosmicStoryMissionCompleted -= HandleCosmicStoryMissionCompleted;
                 _flightCtrl.OnSpaceBountiesChanged -= RefreshBountiesDrawer;
                 _flightCtrl.OnRadarDiscoveryChanged -= RebuildRadarList;
             }
+            _pendingCaptainCompletionEvt = null;
             _uniqueSkillUxOverlay?.Dispose();
             _uniqueSkillUxOverlay = null;
             _spaceMonsterSkillUxOverlay?.Dispose();
@@ -3585,9 +3604,88 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private void HandleCosmicStoryMissionCompleted(CosmicMissionCompletionEvent evt)
+        {
+            if (evt == null) return;
+            if (_flightCtrl != null && _flightCtrl.IsSpaceShipDead)
+            {
+                _pendingCaptainCompletionEvt = null;
+                return;
+            }
+            CloseCosmicActSummaryModal();
+            if (_flightCtrl != null && _flightCtrl.IsAct1CutscenePlaying)
+            {
+                _pendingCaptainCompletionEvt = evt;
+                return;
+            }
+            _pendingCaptainCompletionEvt = null;
+            OpenCaptainMissionModal(evt);
+        }
+
+        private void TryFlushPendingCaptainCompletionModal()
+        {
+            if (_pendingCaptainCompletionEvt == null) return;
+            if (_flightCtrl != null && _flightCtrl.IsSpaceShipDead)
+            {
+                _pendingCaptainCompletionEvt = null;
+                return;
+            }
+            if (_flightCtrl != null && _flightCtrl.IsAct1CutscenePlaying)
+                return;
+            var evt = _pendingCaptainCompletionEvt;
+            _pendingCaptainCompletionEvt = null;
+            OpenCaptainMissionModal(evt);
+        }
+
+        private void OpenCaptainMissionModal(CosmicMissionCompletionEvent evt)
+        {
+            if (evt == null) return;
+            CloseCosmicActSummaryModal();
+            Action onBoardMothership = (_flightCtrl != null || _onReturnToMotherShip != null)
+                ? (Action)HandleCaptainBoardMothershipRequested
+                : null;
+            Action onNextAct = (evt.IsVictory && _session != null)
+                ? (Action)HandleCaptainNextActRequested
+                : null;
+            CaptainMissionModalOverlay.EnsureInstance().Open(
+                evt,
+                onBoardMothership,
+                onNextAct,
+                () => SyncPickAreas(_isVisible));
+        }
+
+        private void HandleCaptainBoardMothershipRequested()
+        {
+            if (CaptainMissionModalOverlay.IsAnyOpen)
+                CaptainMissionModalOverlay.EnsureInstance().Close();
+            if (_flightCtrl == null)
+            {
+                _onReturnToMotherShip?.Invoke();
+                return;
+            }
+            bool hasMothershipBody = _flightCtrl.PhysicsWorld?.GetBody(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId) != null;
+            if (_flightCtrl.IsDockedAtPlanetaryMothership || !hasMothershipBody)
+            {
+                _flightCtrl.DockAndBoardMotherShipNow();
+            }
+            else
+            {
+                ActivateStarMapBody(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId);
+            }
+        }
+
+        private void HandleCaptainNextActRequested()
+        {
+            if (CaptainMissionModalOverlay.IsAnyOpen)
+                CaptainMissionModalOverlay.EnsureInstance().Close();
+            if (_session == null) return;
+            OpenCosmicStoryModal();
+        }
+
         private void HandleCosmicActSummaryReady(CosmicActCompletionSummary summary)
         {
             if (_flightCtrl != null && _flightCtrl.IsSpaceShipDead) return;
+            if (CaptainMissionModalOverlay.IsAnyOpen || _pendingCaptainCompletionEvt != null) return;
             if (summary == null || !_isBuilt || _cosmicActSummaryBackdrop == null) return;
             _lastCosmicActSummary = summary;
             bool en = AtlasEnglish;

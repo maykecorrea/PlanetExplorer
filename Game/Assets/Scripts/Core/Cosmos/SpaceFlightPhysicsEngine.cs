@@ -508,6 +508,8 @@ namespace PlanetDiscover.Core.Cosmos
         public const string PlanetaryMothershipHubId = "hub_planetary_mothership";
         public const string PlanetaryMothershipShipId = "ship_anu_ark_planetary";
         public const string PlanetaryMothershipModelResource = "Models/Ships/Armada/ship_anu_ark_planetary";
+        /// <summary>Raio de colisao solida nao-letal da Nave-Mae Planetaria (SurfaceRadius 180m + ShipHullRadius 7m).</summary>
+        public const float PlanetaryMothershipCollisionRadius = 187.0f;
         private const float CosmicHubSemiMajor = 7600f;
         private const float CosmicHubStartAngle = 5.60f;
         private const float PlanetaryMothershipSemiMajor = 2650f;
@@ -1174,6 +1176,35 @@ namespace PlanetDiscover.Core.Cosmos
                 Ship.Velocity = CosmicVec3.Zero;
                 Ship.LocalAngularVelocity = CosmicVec3.Zero;
                 OnWarpMaterializedInsidePlanet?.Invoke(fatalBody);
+            }
+            else if (wasWarpActive)
+            {
+                PushOutsidePlanetaryMothershipIfInside();
+            }
+        }
+
+        private void PushOutsidePlanetaryMothershipIfInside()
+        {
+            for (int i = 0; i < OrbitalHubs.Count; i++)
+            {
+                var h = OrbitalHubs[i];
+                if (h == null || !string.Equals(h.BodyId, PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase)) continue;
+                CosmicVec3 offset = Ship.Position - h.Position;
+                float dist = offset.Magnitude;
+                if (dist >= PlanetaryMothershipCollisionRadius) return;
+
+                CosmicVec3 normal;
+                if (dist > 0.001f)
+                {
+                    normal = offset * (1f / dist);
+                }
+                else
+                {
+                    CosmicVec3 back = Ship.Orientation.Forward * -1f;
+                    normal = back.SqrMagnitude > 0.001f ? back.Normalized : new CosmicVec3(0f, 1f, 0f);
+                }
+                Ship.Position = h.Position + normal * (PlanetaryMothershipCollisionRadius + 0.05f);
+                return;
             }
         }
 
@@ -1883,19 +1914,41 @@ namespace PlanetDiscover.Core.Cosmos
             for (int i = 0; i < OrbitalHubs.Count; i++)
             {
                 var h = OrbitalHubs[i];
-                if (!IsSolidPlanetaryHub(h)) continue;
-                float keepOut = SpacePlanetKeepOutRules.KeepOutRadius(h.SurfaceRadius, h.AtmosphereRadius, isStar: false);
-                CosmicVec3 kp = Ship.Position;
-                CosmicVec3 kv = Ship.Velocity;
-                if (SpacePlanetKeepOutRules.ResolveSegment(h.Position, keepOut, prevShipPos, ref kp, ref kv, h.Velocity, out float impact))
+                if (IsSolidPlanetaryHub(h))
                 {
-                    Ship.Position = kp;
-                    Ship.Velocity = kv;
-                    if (impact > Ship.LastCollisionImpulse) Ship.LastCollisionImpulse = impact;
-                    if (SpaceShieldFieldVisualRules.ShouldEmitRepulsorCollisionImpact(impact, _collisionImpactEventCooldown, isAsteroid: false))
+                    float keepOut = SpacePlanetKeepOutRules.KeepOutRadius(h.SurfaceRadius, h.AtmosphereRadius, isStar: false);
+                    CosmicVec3 kp = Ship.Position;
+                    CosmicVec3 kv = Ship.Velocity;
+                    if (SpacePlanetKeepOutRules.ResolveSegment(h.Position, keepOut, prevShipPos, ref kp, ref kv, h.Velocity, out float impact))
                     {
-                        _collisionImpactEventCooldown = SpaceShieldFieldVisualRules.RepulsorEventCooldownSeconds;
-                        OnCollisionImpact?.Invoke(impact);
+                        Ship.Position = kp;
+                        Ship.Velocity = kv;
+                        if (impact > Ship.LastCollisionImpulse) Ship.LastCollisionImpulse = impact;
+                        if (SpaceShieldFieldVisualRules.ShouldEmitRepulsorCollisionImpact(impact, _collisionImpactEventCooldown, isAsteroid: false))
+                        {
+                            _collisionImpactEventCooldown = SpaceShieldFieldVisualRules.RepulsorEventCooldownSeconds;
+                            OnCollisionImpact?.Invoke(impact);
+                        }
+                    }
+                    continue;
+                }
+
+                // Nave-Mãe Planetária: casco sólido não-letal (não mata na rematerialização de Dobra).
+                // Fora da Dobra, rebate com restituição 0.45 e desliza tangencialmente ao longo da esfera de 187 m.
+                if (h != null && string.Equals(h.BodyId, PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
+                {
+                    CosmicVec3 kp = Ship.Position;
+                    CosmicVec3 kv = Ship.Velocity;
+                    if (SpacePlanetKeepOutRules.ResolveSegment(h.Position, PlanetaryMothershipCollisionRadius, prevShipPos, ref kp, ref kv, h.Velocity, out float impact))
+                    {
+                        Ship.Position = kp;
+                        Ship.Velocity = kv;
+                        if (impact > Ship.LastCollisionImpulse) Ship.LastCollisionImpulse = impact;
+                        if (impact > 0.01f && _collisionImpactEventCooldown <= 0f)
+                        {
+                            _collisionImpactEventCooldown = SpaceShieldFieldVisualRules.RepulsorEventCooldownSeconds;
+                            OnCollisionImpact?.Invoke(impact);
+                        }
                     }
                 }
             }

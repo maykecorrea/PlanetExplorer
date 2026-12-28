@@ -736,7 +736,8 @@ namespace PlanetDiscover.Presentation
                         maxHp * (target.IsRetaliation ? 0.14f : 0.12f),
                         18f,
                         target.IsRetaliation ? 58f : 48f);
-                    // fromPlayer: false -> apoio da Nave-Mae nao contabiliza kills exigidas do jogador.
+                    // fromPlayer: false indica origem apenas das torres da Nave-Mae (sem hitmarker/popup do jogador).
+                    // DamageSingleHostileFleetAgent concede credito de kill ao jogador se o alvo foi marcado recentemente (TagAgentByPlayer).
                     DamageSingleHostileFleetAgent(target.FleetAgentIndex, dmg, isCrit: false, fromPlayer: false);
                     break;
                 }

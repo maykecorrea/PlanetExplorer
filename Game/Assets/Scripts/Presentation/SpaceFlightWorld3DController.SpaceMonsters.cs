@@ -64,6 +64,7 @@ namespace PlanetDiscover.Presentation
         private const float SpaceMonsterRespawnNormalSec = 35f;
         private const float SpaceMonsterRespawnEliteSec = 55f;
         private const float SpaceMonsterRespawnApexSec = 90f;
+        private const float SpaceMonsterMothershipHullRadius = 180f;
 
         private sealed class SpaceMonsterHitTag
         {
@@ -581,8 +582,8 @@ namespace PlanetDiscover.Presentation
             bool blockPlayerCombat = invuln || _isSpaceShipDead;
             RefreshSpaceMonsterKeepOutZones();
 
-            Vector3 msLocal = GetMothershipLocalPosition();
-            Vector3 msWorld = SpaceOriginOffset + msLocal;
+            bool hasMothership = TryGetMothershipWorldCenter(out Vector3 msWorld);
+            Vector3 msLocal = hasMothership ? (msWorld - SpaceOriginOffset) : Vector3.zero;
             Vector3 playerWorldPos = _shipRoot.transform.position;
             CosmicVec3 playerLocalPos = PhysicsWorld != null && PhysicsWorld.Ship != null
                 ? PhysicsWorld.Ship.Position
@@ -647,7 +648,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if (m.AttackingMothership)
                     {
-                        if (Vector3.Distance(ToV3(m.Loco.Position), msLocal) <= 1450f)
+                        if (hasMothership && Vector3.Distance(ToV3(m.Loco.Position), msLocal) <= 1450f)
                         {
                             retaliating = true;
                             retaliateLocalPos = new CosmicVec3(msLocal.x, msLocal.y, msLocal.z);
@@ -796,7 +797,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if (m.AttackingMothership)
                     {
-                        if (Vector3.Distance(ToV3(m.Loco.Position), msLocal) <= 1450f)
+                        if (hasMothership && Vector3.Distance(ToV3(m.Loco.Position), msLocal) <= 1450f)
                         {
                             retaliatingMsNow = true;
                             retalTargetWorldPos = msWorld;
@@ -1195,6 +1196,23 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        private bool TryGetMothershipWorldCenter(out Vector3 msWorld)
+        {
+            var hub = GetPlanetaryMothershipHub();
+            if (hub != null)
+            {
+                msWorld = SpaceOriginOffset + ToV3(hub.Position);
+                return true;
+            }
+            if (_planetaryMothershipVisual != null)
+            {
+                msWorld = _planetaryMothershipVisual.position;
+                return true;
+            }
+            msWorld = Vector3.zero;
+            return false;
+        }
+
         private void FireSpaceMonsterRetaliationAtMothership(SpaceMonsterEntity m, Vector3 msWorld, bool showcaseOnly)
         {
             if (m == null || !m.IsAlive || m.Root == null || m.Species == null) return;
@@ -1207,7 +1225,9 @@ namespace PlanetDiscover.Presentation
             RecordMothershipMonsterThreat(m);
 
             Vector3 dir = dist > 0.1f ? (toMs / dist) : m.Root.forward;
-            Vector3 impactWorld = dist > 140f ? msWorld - dir * 125f : msWorld;
+            Vector3 impactWorld = dist > SpaceMonsterMothershipHullRadius
+                ? msWorld - dir * SpaceMonsterMothershipHullRadius
+                : origin;
 
             if (m.AnimDriver != null) m.AnimDriver.TriggerAttack();
             float playerDist = _shipRoot != null ? Vector3.Distance(m.Root.position, _shipRoot.transform.position) : 9999f;
@@ -1353,11 +1373,23 @@ namespace PlanetDiscover.Presentation
                 {
                     if (dist > Mathf.Max(sk.RangeMeters * 1.20f, 220f)) break;
                     int meteors = sk.IsUltimate ? 7 : 5;
+                    bool hasMsForMeteor = TryGetMothershipWorldCenter(out Vector3 msWorldForMeteor);
+                    float minMeteorR = SpaceMonsterMothershipHullRadius + 12f;
                     for (int i = 0; i < meteors; i++)
                     {
                         float ang = (i / (float)meteors) * Mathf.PI * 2f;
                         Vector3 offset = new Vector3(Mathf.Cos(ang) * 95f, 85f + (i % 3) * 38f, Mathf.Sin(ang) * 95f);
                         Vector3 start = playerWorldPos + offset + (origin - playerWorldPos).normalized * 90f;
+                        if (hasMsForMeteor)
+                        {
+                            Vector3 fromMs = start - msWorldForMeteor;
+                            if (fromMs.sqrMagnitude < minMeteorR * minMeteorR)
+                            {
+                                Vector3 outDir = fromMs.sqrMagnitude > 0.01f ? fromMs.normalized : (origin - msWorldForMeteor).normalized;
+                                if (outDir.sqrMagnitude < 0.01f) outDir = Vector3.up;
+                                start = msWorldForMeteor + outDir * minMeteorR;
+                            }
+                        }
                         Vector3 mDir = (playerWorldPos - start).normalized;
                         SpawnSmProjectile(m, start, mDir, speed: 94f + i * 8f, dmg: dmg / 2.6f, pierce01: sk.ShieldPierce01,
                             homing: false, turnRate: 0f, life: 5.5f, hitRad: 15f, scale: 5.2f + (i % 2) * 2.1f,
@@ -1599,6 +1631,8 @@ namespace PlanetDiscover.Presentation
         private void TickSpaceMonsterSkillVfx(float dt, Vector3 playerWorldPos)
         {
             if (InvulnerabilityGuard.IsInvulnerable || _isSpaceShipDead) return;
+            bool hasMothership = TryGetMothershipWorldCenter(out Vector3 msWorld);
+            float msHullRadSq = SpaceMonsterMothershipHullRadius * SpaceMonsterMothershipHullRadius;
 
             // Projeteis
             for (int i = _smProjectiles.Count - 1; i >= 0; i--)
@@ -1622,12 +1656,46 @@ namespace PlanetDiscover.Presentation
                     p.Go.transform.rotation = Quaternion.LookRotation(nextDir, Vector3.up);
                 }
 
-                p.Go.transform.position += p.Velocity * dt;
-                if ((p.Go.transform.position - playerWorldPos).sqrMagnitude <= p.HitRadius * p.HitRadius)
+                Vector3 prevPos = p.Go.transform.position;
+                Vector3 nextPos = prevPos + p.Velocity * dt;
+                if (hasMothership)
                 {
-                    ApplySpaceMonsterDamageToPlayer(p.Damage, p.ShieldPierce01, p.Go.transform.position, p.Color,
+                    Vector3 seg = nextPos - prevPos;
+                    float segLen = seg.magnitude;
+                    Vector3 msHitPt = Vector3.zero;
+                    Vector3 msHitNrm = Vector3.up;
+                    bool hitByRay = segLen > 0.001f && TryIntersectRaySphere(
+                        prevPos, seg / segLen, msWorld, SpaceMonsterMothershipHullRadius, segLen, out _, out msHitPt, out msHitNrm);
+                    bool insideHull = (nextPos - msWorld).sqrMagnitude <= msHullRadSq;
+                    if (hitByRay || insideHull)
+                    {
+                        Vector3 impactPt;
+                        Vector3 impactNrm;
+                        if (hitByRay)
+                        {
+                            impactPt = msHitPt;
+                            impactNrm = msHitNrm.sqrMagnitude > 0.001f ? msHitNrm : Vector3.up;
+                        }
+                        else
+                        {
+                            Vector3 fromMs = nextPos - msWorld;
+                            impactNrm = fromMs.sqrMagnitude > 0.01f ? fromMs.normalized : Vector3.up;
+                            impactPt = msWorld + impactNrm * SpaceMonsterMothershipHullRadius;
+                        }
+                        SpawnStarFlash(impactPt, p.Color, 2.8f, 0.20f, lightIntensity: 2.8f);
+                        SpawnSpaceShockwaveRing(impactPt, Quaternion.LookRotation(impactNrm, Vector3.up), p.Color, 1.4f, 10f, 0.30f);
+                        SafeDestroy(p.Go);
+                        _smProjectiles.RemoveAt(i);
+                        continue;
+                    }
+                }
+
+                p.Go.transform.position = nextPos;
+                if ((nextPos - playerWorldPos).sqrMagnitude <= p.HitRadius * p.HitRadius)
+                {
+                    ApplySpaceMonsterDamageToPlayer(p.Damage, p.ShieldPierce01, nextPos, p.Color,
                         p.Status, p.StatusDuration, p.SkillIconPath, p.AccentHex, p.Source);
-                    SpawnStarFlash(p.Go.transform.position, p.Color, 3.0f, 0.22f, lightIntensity: 3.2f);
+                    SpawnStarFlash(nextPos, p.Color, 3.0f, 0.22f, lightIntensity: 3.2f);
                     SafeDestroy(p.Go);
                     _smProjectiles.RemoveAt(i);
                 }
@@ -1649,16 +1717,27 @@ namespace PlanetDiscover.Presentation
 
                 Vector3 start = b.Source.Root.position + b.Source.Root.forward * (b.Source.Species.HitRadiusMeters * 0.85f);
                 b.CurrentDir = (Quaternion.AngleAxis(Mathf.Rad2Deg * b.SweepSpeedRad * dt, b.SweepAxis) * b.CurrentDir).normalized;
+                float effectiveLen = b.Length;
+                if (hasMothership)
+                {
+                    if ((start - msWorld).sqrMagnitude <= msHullRadSq)
+                        effectiveLen = 0f;
+                    else if (TryIntersectRaySphere(start, b.CurrentDir, msWorld, SpaceMonsterMothershipHullRadius, effectiveLen, out float msHitDist, out _, out _))
+                        effectiveLen = msHitDist;
+                }
                 b.Root.transform.position = start;
                 b.Root.transform.rotation = Quaternion.LookRotation(b.CurrentDir, Vector3.up);
+                b.Root.transform.localScale = new Vector3(1f, 1f, Mathf.Clamp01(effectiveLen / Mathf.Max(1f, b.Length)));
 
                 b.TickTimer -= dt;
                 if (b.TickTimer <= 0f)
                 {
                     b.TickTimer = 0.25f;
+                    if (effectiveLen < b.Length && effectiveLen > 0.01f)
+                        SpawnStarFlash(start + b.CurrentDir * effectiveLen, b.Color, 2.8f, 0.18f, lightIntensity: 2.6f);
                     Vector3 toP = playerWorldPos - start;
                     float proj = Vector3.Dot(toP, b.CurrentDir);
-                    if (proj >= 0f && proj <= b.Length)
+                    if (proj >= 0f && proj <= effectiveLen)
                     {
                         Vector3 closest = start + b.CurrentDir * proj;
                         if ((playerWorldPos - closest).sqrMagnitude <= (b.Width + 10f) * (b.Width + 10f))

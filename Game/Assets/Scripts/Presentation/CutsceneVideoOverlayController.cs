@@ -414,8 +414,9 @@ namespace PlanetDiscover.Presentation
                     _lastPlaybackTime = curTime;
                     _stallTimer = 0f;
                 }
-                else if (Application.isFocused)
+                else
                 {
+                    // Avança mesmo sem foco para evitar deadlock permanente (ex.: OnAct1VictoryVideoFinished nunca chamado).
                     _stallTimer += dt;
                 }
 
@@ -437,14 +438,36 @@ namespace PlanetDiscover.Presentation
         {
             if (_invulnerableOwnerId != null)
                 InvulnerabilityGuard.Release(_invulnerableOwnerId);
-            // Troca de cena no meio do vídeo: devolve HUD/cursor sem chamar callbacks de objetos que estão sumindo
-            if (!_isPlaying) return;
+            // Troca de cena ou desativação no meio do vídeo: devolve HUD/cursor e conclui callback pendente
+            // para evitar flags presas (ex.: IsAct1CutscenePlaying == true com HUD oculta).
+            bool wasPlaying = _isPlaying;
             _isPlaying = false;
-            AnyPlaying = false;
-            RestoreBgmIfSuspended();
-            RestoreHudAndCursor();
+            if (wasPlaying)
+            {
+                AnyPlaying = false;
+                try
+                {
+                    RestoreBgmIfSuspended();
+                }
+                finally
+                {
+                    RestoreHudAndCursor();
+                }
+            }
             _onFinished = null;
-            _onStoryCompleted = null;
+            if (_onStoryCompleted != null)
+            {
+                var cb = _onStoryCompleted;
+                _onStoryCompleted = null;
+                try
+                {
+                    cb?.Invoke(StoryCutsceneOutcome.PlaybackError);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[CutsceneVideoOverlay] Erro ao invocar callback de história em OnDisable: {ex.Message}");
+                }
+            }
         }
 
         private void EnsureOverlayUi()
@@ -599,6 +622,7 @@ namespace PlanetDiscover.Presentation
         private void OnDestroy()
         {
             if (_isPlaying) AnyPlaying = false;
+            _isPlaying = false;
             if (_invulnerableOwnerId != null)
                 InvulnerabilityGuard.Release(_invulnerableOwnerId);
             if (_videoPlayer != null && _videoPlayer.targetTexture == _renderTexture)
@@ -610,6 +634,20 @@ namespace PlanetDiscover.Presentation
                 _renderTexture.Release();
                 Destroy(_renderTexture);
                 _renderTexture = null;
+            }
+            _onFinished = null;
+            if (_onStoryCompleted != null)
+            {
+                var cb = _onStoryCompleted;
+                _onStoryCompleted = null;
+                try
+                {
+                    cb?.Invoke(StoryCutsceneOutcome.PlaybackError);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[CutsceneVideoOverlay] Erro ao invocar callback de história em OnDestroy: {ex.Message}");
+                }
             }
         }
     }
