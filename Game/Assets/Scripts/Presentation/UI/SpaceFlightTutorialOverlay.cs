@@ -46,6 +46,34 @@ namespace PlanetDiscover.Presentation.UI
         public const string IllusWeaponsWarp = TexRoot + "illus_space_tut_weapons_warp";
         public const string IllusSensitivityCurve = TexRoot + "illus_space_tut_sensitivity_curve";
 
+        public const string TutorialTexRoot = "Textures/UI/Tutorial/";
+        public const string CardBgPath = TutorialTexRoot + "aura_syron_card_bg";
+        public const string AuraNebulaPath = TutorialTexRoot + "aura_syron_nebula_glow";
+        public const string AuraAstroOuterPath = TutorialTexRoot + "aura_syron_astrolabe_outer";
+        public const string AuraAstroInnerPath = TutorialTexRoot + "aura_syron_astrolabe_inner";
+        public const string BtnSlatePlatePath = TutorialTexRoot + "btn_tut_plate_slate_aaa";
+        public const string BtnGoldPlatePath = TutorialTexRoot + "btn_tut_plate_gold_aaa";
+        public const string BtnCloseXPath = TutorialTexRoot + "btn_tut_close_x_aaa";
+        public const string IconManualGridPath = TutorialTexRoot + "icon_tut_manual_grid";
+        public const string IconCheckOkPath = TutorialTexRoot + "icon_tut_check_ok";
+        public const string IconAudioReplayPath = TutorialTexRoot + "icon_tut_audio_replay";
+
+        private const float SyronPortraitAspect = 640f / 853f;
+        private const float PortraitPadTop = 10f;
+        private const float PortraitPadSide = 6f;
+        private const float PortraitPadBottom = 0f;
+        private const int VoiceBarCount = 9;
+
+        private static readonly Color SlateTextColor = new Color(0xE2 / 255f, 0xF2 / 255f, 1.00f);
+        private static readonly Color SubtleSlateTextColor = new Color(0xC8 / 255f, 0xDC / 255f, 0xF2 / 255f);
+        private static readonly Color GoldPlateInkColor = new Color(0x18 / 255f, 0x0F / 255f, 0x02 / 255f);
+        private static readonly Color PresetActiveBg = new Color(24f / 255f, 104f / 255f, 152f / 255f, 0.95f);
+        private static readonly Color PresetActiveBorder = new Color(239f / 255f, 200f / 255f, 107f / 255f, 0.88f);
+        private static readonly Color PresetInactiveBg = new Color(10f / 255f, 22f / 255f, 42f / 255f, 0.90f);
+        private static readonly Color PresetInactiveHoverBg = new Color(16f / 255f, 42f / 255f, 74f / 255f, 0.94f);
+        private static readonly Color PresetInactiveBorder = new Color(68f / 255f, 118f / 255f, 168f / 255f, 0.38f);
+        private static readonly Color PresetInactiveHoverBorder = new Color(108f / 255f, 196f / 255f, 240f / 255f, 0.68f);
+
         private static readonly Dictionary<string, Texture2D> _texCache =
             new Dictionary<string, Texture2D>(StringComparer.Ordinal);
 
@@ -62,6 +90,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _hdrTitleLbl;
         private Label _stepCounterLbl;
         private Button _manualToggleBtn;
+        private Label _manualToggleLbl;
         private readonly VisualElement[] _progressSegs = new VisualElement[AnuAiGuideTutorialCatalog.SpaceFlightStepCount];
 
         // View modes
@@ -70,10 +99,15 @@ namespace PlanetDiscover.Presentation.UI
 
         // SYRON Column
         private VisualElement _syraaPortraitFrame;
+        private VisualElement _auraStage;
+        private Image _auraNebula;
+        private Image _auraAstroOuter;
+        private Image _auraAstroInner;
         private VisualElement _syraaPortraitImg;
         private Label _syraaNameLbl;
         private Label _syraaRoleLbl;
-        private readonly VisualElement[] _voiceBars = new VisualElement[5];
+        private Button _replayVoiceBtn;
+        private readonly VisualElement[] _voiceBars = new VisualElement[VoiceBarCount];
 
         // Right Step Column
         private VisualElement _stepIllusFrame;
@@ -83,6 +117,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _stepTitleLbl;
         private Label _stepSpeechLbl;
         private VisualElement _practiceBar;
+        private VisualElement _practiceIcon;
         private Label _practiceLbl;
         private VisualElement _sensHostGuided;
         private VisualElement _sensHostManual;
@@ -290,22 +325,6 @@ namespace PlanetDiscover.Presentation.UI
             BuildManualOverview();
             BuildFooter();
 
-            var tutFrameTex = LoadTutorialTexture("Textures/UI/SpaceCombat/frame_space_tutorial_modal");
-            if (tutFrameTex != null)
-            {
-                var tutFrame = new VisualElement { name = "SpaceFlightTutorialFrame9Slice", pickingMode = PickingMode.Ignore };
-                tutFrame.style.position = Position.Absolute;
-                tutFrame.style.left = -2; tutFrame.style.right = -2; tutFrame.style.top = -2; tutFrame.style.bottom = -2;
-                tutFrame.style.backgroundImage = new StyleBackground(tutFrameTex);
-                tutFrame.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
-                tutFrame.style.unitySliceLeft = 196;
-                tutFrame.style.unitySliceRight = 196;
-                tutFrame.style.unitySliceTop = 168;
-                tutFrame.style.unitySliceBottom = 168;
-                tutFrame.style.unitySliceScale = 0.26f;
-                _card.Add(tutFrame);
-            }
-
             _backdrop.Add(_card);
             _hostRoot.Add(_backdrop);
 
@@ -322,8 +341,8 @@ namespace PlanetDiscover.Presentation.UI
             hdr.style.alignItems = Align.Center;
             hdr.style.marginBottom = 10;
             hdr.style.paddingBottom = 10;
-            hdr.style.borderBottomWidth = 1.6f;
-            hdr.style.borderBottomColor = new Color(0.92f, 0.76f, 0.36f, 0.44f);
+            hdr.style.borderBottomWidth = 1f;
+            hdr.style.borderBottomColor = new Color(0.92f, 0.76f, 0.36f, 0.34f);
             hdr.style.flexShrink = 0;
 
             var titleWrap = new VisualElement();
@@ -332,7 +351,7 @@ namespace PlanetDiscover.Presentation.UI
             titleWrap.style.flexShrink = 1;
             titleWrap.style.minWidth = 0;
 
-            var crestWrap = CreateIconMedallion(IconFlight6Dof, 48f, TutorialAaaTheme.CyanGlow, "SpaceTutorialHeaderCrest");
+            var crestWrap = CreateIconMedallion(IconFlight6Dof, 46f, TutorialAaaTheme.CyanGlow, "SpaceTutorialHeaderCrest");
             crestWrap.style.marginRight = 12;
             crestWrap.style.flexShrink = 0;
             titleWrap.Add(crestWrap);
@@ -343,14 +362,14 @@ namespace PlanetDiscover.Presentation.UI
 
             _hdrKickerLbl = new Label { name = "SpaceTutorialHeaderKicker" };
             _hdrKickerLbl.userData = PreLocalizedText.Marker;
-            _hdrKickerLbl.style.fontSize = 11.5f;
+            _hdrKickerLbl.style.fontSize = 10.5f;
             _hdrKickerLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _hdrKickerLbl.style.letterSpacing = 1.4f;
+            _hdrKickerLbl.style.letterSpacing = 1.5f;
             _hdrKickerLbl.style.color = TutorialAaaTheme.CyanGlow;
 
             _hdrTitleLbl = new Label { name = "SpaceTutorialHeaderTitle" };
             _hdrTitleLbl.userData = PreLocalizedText.Marker;
-            _hdrTitleLbl.style.fontSize = 24f;
+            _hdrTitleLbl.style.fontSize = 21.5f;
             _hdrTitleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _hdrTitleLbl.style.color = TutorialAaaTheme.GoldBright;
             _hdrTitleLbl.style.marginTop = 1;
@@ -365,32 +384,60 @@ namespace PlanetDiscover.Presentation.UI
             rightCluster.style.flexShrink = 0;
 
             _manualToggleBtn = new Button(ToggleManualMode) { name = "SpaceTutorialManualToggleBtn", text = string.Empty, focusable = false };
-            TutorialAaaTheme.ApplySecondaryButton(_manualToggleBtn, height: 36f, minWidth: 168f, cyanTint: true);
-            _manualToggleBtn.style.fontSize = 11.5f;
+            ApplyCleanSlatePlateButton(_manualToggleBtn, height: 40f, minWidth: 238f, padLR: 22f, sliceScale: 0.36f);
             _manualToggleBtn.style.marginRight = 10;
-            _manualToggleBtn.style.paddingLeft = 14;
-            _manualToggleBtn.style.paddingRight = 14;
             _manualToggleBtn.userData = PreLocalizedText.Marker;
+            _manualToggleLbl = PopulateIconButtonContent(
+                _manualToggleBtn, IconManualGridPath, 18f, string.Empty, 11.5f, SlateTextColor);
+            _manualToggleLbl.style.whiteSpace = WhiteSpace.NoWrap;
             rightCluster.Add(_manualToggleBtn);
 
             _stepCounterLbl = new Label { name = "SpaceTutorialStepCounter" };
             _stepCounterLbl.userData = PreLocalizedText.Marker;
-            _stepCounterLbl.style.fontSize = 12.5f;
+            _stepCounterLbl.style.height = 36f;
+            _stepCounterLbl.style.fontSize = 12f;
             _stepCounterLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _stepCounterLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             _stepCounterLbl.style.color = TutorialAaaTheme.GoldBright;
-            _stepCounterLbl.style.backgroundColor = new Color(0.055f, 0.105f, 0.21f, 0.94f);
-            _stepCounterLbl.style.paddingLeft = 12; _stepCounterLbl.style.paddingRight = 12;
-            _stepCounterLbl.style.paddingTop = 6; _stepCounterLbl.style.paddingBottom = 6;
-            SetBorder(_stepCounterLbl, 1.2f, new Color(0.96f, 0.78f, 0.34f, 0.62f), 8f);
+            _stepCounterLbl.style.backgroundColor = new Color(8f / 255f, 18f / 255f, 38f / 255f, 0.92f);
+            _stepCounterLbl.style.paddingLeft = 13; _stepCounterLbl.style.paddingRight = 13;
+            _stepCounterLbl.style.paddingTop = 0; _stepCounterLbl.style.paddingBottom = 0;
+            SetBorder(_stepCounterLbl, 1f, new Color(0.94f, 0.78f, 0.34f, 0.48f), 7f);
             _stepCounterLbl.style.marginRight = 10;
+            _stepCounterLbl.style.flexShrink = 0;
             rightCluster.Add(_stepCounterLbl);
 
-            var closeX = new Button(() => Close(markSeen: true)) { name = "SpaceTutorialCloseX", text = "X", focusable = false };
+            var closeX = new Button(() => Close(markSeen: true)) { name = "SpaceTutorialCloseX", text = string.Empty, focusable = false };
             closeX.style.width = 40; closeX.style.height = 40;
-            closeX.style.fontSize = 16; closeX.style.unityFontStyleAndWeight = FontStyle.Bold;
-            closeX.style.color = new Color(0.94f, 0.97f, 1.00f);
-            closeX.style.backgroundColor = new Color(0.10f, 0.16f, 0.28f, 0.94f);
-            SetBorder(closeX, 1.3f, new Color(0.92f, 0.76f, 0.36f, 0.60f), 10f);
+            closeX.style.minWidth = 40; closeX.style.minHeight = 40;
+            closeX.style.paddingLeft = 0; closeX.style.paddingRight = 0;
+            closeX.style.paddingTop = 0; closeX.style.paddingBottom = 0;
+            closeX.style.flexShrink = 0;
+            var closeTex = LoadTutorialTexture(BtnCloseXPath);
+            if (closeTex != null)
+            {
+                closeX.AddToClassList("pd-has-art-bg");
+                closeX.style.backgroundImage = new StyleBackground(closeTex);
+                closeX.style.backgroundColor = Color.clear;
+                closeX.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                closeX.style.unityBackgroundImageTintColor = Color.white;
+                SetBorder(closeX, 0f, Color.clear, 0f);
+                AttachCleanHoverFx(
+                    closeX,
+                    Color.white,
+                    new Color(1.12f, 1.12f, 1.12f, 1f),
+                    new Color(0.86f, 0.86f, 0.86f, 1f),
+                    hoverScale: 1.07f,
+                    downScale: 0.94f);
+            }
+            else
+            {
+                closeX.text = "X";
+                closeX.style.fontSize = 16; closeX.style.unityFontStyleAndWeight = FontStyle.Bold;
+                closeX.style.color = new Color(0.94f, 0.97f, 1.00f);
+                closeX.style.backgroundColor = new Color(0.10f, 0.16f, 0.28f, 0.94f);
+                SetBorder(closeX, 1.2f, new Color(0.92f, 0.76f, 0.36f, 0.56f), 10f);
+            }
             rightCluster.Add(closeX);
 
             hdr.Add(titleWrap);
@@ -403,6 +450,7 @@ namespace PlanetDiscover.Presentation.UI
             var bar = new VisualElement { name = "SpaceTutorialProgressBar" };
             bar.style.flexDirection = FlexDirection.Row;
             bar.style.alignItems = Align.Center;
+            bar.style.height = 8;
             bar.style.marginBottom = 14;
             bar.style.flexShrink = 0;
 
@@ -411,11 +459,11 @@ namespace PlanetDiscover.Presentation.UI
                 int idx = i;
                 var seg = new VisualElement { name = $"SpaceTutorialSeg_{i}" };
                 seg.style.flexGrow = 1;
-                seg.style.height = 7;
-                seg.style.marginRight = i < _progressSegs.Length - 1 ? 7 : 0;
+                seg.style.height = 4;
+                seg.style.marginRight = i < _progressSegs.Length - 1 ? 6 : 0;
                 seg.style.borderTopLeftRadius = seg.style.borderTopRightRadius =
-                    seg.style.borderBottomLeftRadius = seg.style.borderBottomRightRadius = 4;
-                seg.style.backgroundColor = new Color(0.20f, 0.30f, 0.48f, 0.56f);
+                    seg.style.borderBottomLeftRadius = seg.style.borderBottomRightRadius = 3;
+                seg.style.backgroundColor = new Color(0.18f, 0.28f, 0.44f, 0.56f);
                 seg.RegisterCallback<PointerDownEvent>(_ => GoToStep(idx));
                 _progressSegs[i] = seg;
                 bar.Add(seg);
@@ -434,45 +482,72 @@ namespace PlanetDiscover.Presentation.UI
 
             // ---- Left column: SYRON AI Guide Portrait Stage ----
             var syraaCol = new VisualElement { name = "SpaceTutorialSyraaColumn" };
-            syraaCol.style.width = 390;
+            syraaCol.style.width = 396;
             syraaCol.style.maxWidth = Length.Percent(34);
             syraaCol.style.flexShrink = 0;
             syraaCol.style.marginRight = 18;
             syraaCol.style.flexDirection = FlexDirection.Column;
             syraaCol.style.justifyContent = Justify.FlexEnd;
-            syraaCol.style.backgroundColor = new Color(0.025f, 0.062f, 0.145f, 0.92f);
-            SetBorder(syraaCol, 1.6f, new Color(0.32f, 0.86f, 1.00f, 0.52f), 16f);
+            syraaCol.style.backgroundColor = new Color(0.015f, 0.036f, 0.088f, 0.96f);
+            SetBorder(syraaCol, 1.2f, new Color(0.88f, 0.72f, 0.36f, 0.46f), 14f);
             syraaCol.style.overflow = Overflow.Hidden;
 
-            // Subtle concentric astrolabe halo rings behind SYRON
-            var auraOuter = new VisualElement { pickingMode = PickingMode.Ignore };
-            auraOuter.style.position = Position.Absolute;
-            auraOuter.style.left = 32; auraOuter.style.right = 32;
-            auraOuter.style.top = 24; auraOuter.style.height = 326;
-            auraOuter.style.backgroundColor = new Color(0.14f, 0.62f, 0.88f, 0.045f);
-            SetBorder(auraOuter, 1.2f, new Color(0.32f, 0.86f, 1.00f, 0.22f), 163f);
-            syraaCol.Add(auraOuter);
+            var cardBgTex = LoadTutorialTexture(CardBgPath);
+            if (cardBgTex != null)
+            {
+                var cardBg = new Image
+                {
+                    name = "SpaceTutorialSyronCardBg",
+                    image = cardBgTex,
+                    scaleMode = ScaleMode.ScaleAndCrop,
+                    pickingMode = PickingMode.Ignore
+                };
+                cardBg.style.position = Position.Absolute;
+                cardBg.style.left = 0; cardBg.style.right = 0;
+                cardBg.style.top = 0; cardBg.style.bottom = 0;
+                syraaCol.Add(cardBg);
+            }
 
-            var auraInner = new VisualElement { pickingMode = PickingMode.Ignore };
-            auraInner.style.position = Position.Absolute;
-            auraInner.style.left = 58; auraInner.style.right = 58;
-            auraInner.style.top = 50; auraInner.style.height = 274;
-            auraInner.style.backgroundColor = Color.clear;
-            SetBorder(auraInner, 1f, new Color(0.94f, 0.78f, 0.34f, 0.20f), 137f);
-            syraaCol.Add(auraInner);
-
-            _syraaPortraitFrame = new VisualElement { name = "SpaceTutorialSyraaPortraitFrame", pickingMode = PickingMode.Ignore };
+            string replayTooltip = LocalizationCatalog.T("Clique para ouvir novamente", "Click to replay voice");
+            _syraaPortraitFrame = new VisualElement
+            {
+                name = "SpaceTutorialSyraaPortraitFrame",
+                pickingMode = PickingMode.Position,
+                tooltip = replayTooltip
+            };
             _syraaPortraitFrame.style.flexGrow = 1;
             _syraaPortraitFrame.style.minHeight = 290;
             _syraaPortraitFrame.style.alignItems = Align.Center;
             _syraaPortraitFrame.style.justifyContent = Justify.FlexEnd;
-            _syraaPortraitFrame.style.paddingTop = 10;
-            _syraaPortraitFrame.style.paddingLeft = 6;
-            _syraaPortraitFrame.style.paddingRight = 6;
+            _syraaPortraitFrame.style.paddingTop = PortraitPadTop;
+            _syraaPortraitFrame.style.paddingLeft = PortraitPadSide;
+            _syraaPortraitFrame.style.paddingRight = PortraitPadSide;
+            _syraaPortraitFrame.style.paddingBottom = PortraitPadBottom;
+            _syraaPortraitFrame.style.overflow = Overflow.Hidden;
+            _syraaPortraitFrame.RegisterCallback<PointerDownEvent>(_ => ReplayCurrentStepVoice());
+            _syraaPortraitFrame.RegisterCallback<GeometryChangedEvent>(_ => UpdateSyronAuraGeometry());
+
+            // Rotating astrolabe + breathing nebula aura locked behind SYRON's golden halo
+            _auraStage = new VisualElement { name = "SpaceTutorialSyronAuraStage", pickingMode = PickingMode.Ignore };
+            _auraStage.style.position = Position.Absolute;
+            _auraStage.style.left = 0; _auraStage.style.right = 0;
+            _auraStage.style.top = 0; _auraStage.style.bottom = 0;
+            _auraStage.style.overflow = Overflow.Hidden;
+
+            _auraNebula = CreateAuraLayer("SpaceTutorialAuraNebula", AuraNebulaPath);
+            _auraAstroOuter = CreateAuraLayer("SpaceTutorialAuraAstroOuter", AuraAstroOuterPath);
+            _auraAstroInner = CreateAuraLayer("SpaceTutorialAuraAstroInner", AuraAstroInnerPath);
+            _auraStage.Add(_auraNebula);
+            _auraStage.Add(_auraAstroOuter);
+            _auraStage.Add(_auraAstroInner);
+            _syraaPortraitFrame.Add(_auraStage);
 
             _syraaPortraitImg = new VisualElement { name = "SpaceTutorialSyraaPortrait", pickingMode = PickingMode.Ignore };
-            _syraaPortraitImg.style.width = Length.Percent(100);
-            _syraaPortraitImg.style.height = Length.Percent(100);
+            _syraaPortraitImg.style.position = Position.Absolute;
+            _syraaPortraitImg.style.left = PortraitPadSide;
+            _syraaPortraitImg.style.right = PortraitPadSide;
+            _syraaPortraitImg.style.top = PortraitPadTop;
+            _syraaPortraitImg.style.bottom = PortraitPadBottom;
             _syraaPortraitImg.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
             _syraaPortraitFrame.Add(_syraaPortraitImg);
             syraaCol.Add(_syraaPortraitFrame);
@@ -485,29 +560,98 @@ namespace PlanetDiscover.Presentation.UI
             nameplate.style.justifyContent = Justify.SpaceBetween;
             nameplate.style.paddingLeft = 16; nameplate.style.paddingRight = 16;
             nameplate.style.paddingTop = 10; nameplate.style.paddingBottom = 11;
-            nameplate.style.backgroundColor = new Color(0.018f, 0.038f, 0.092f, 0.97f);
-            nameplate.style.borderTopWidth = 1.6f;
-            nameplate.style.borderTopColor = new Color(0.94f, 0.78f, 0.34f, 0.64f);
+            nameplate.style.backgroundColor = new Color(5f / 255f, 11f / 255f, 24f / 255f, 0.95f);
+            nameplate.style.borderTopWidth = 1.4f;
+            nameplate.style.borderTopColor = new Color(0.92f, 0.76f, 0.34f, 0.58f);
 
             var npText = new VisualElement();
+            npText.style.flexShrink = 1;
+            npText.style.minWidth = 0;
+            npText.style.marginRight = 8;
+
             _syraaNameLbl = new Label(AnuAiGuideTutorialCatalog.GuideName) { name = "SpaceTutorialSyraaName" };
             _syraaNameLbl.userData = PreLocalizedText.Marker;
-            _syraaNameLbl.style.fontSize = 19f;
-            _syraaNameLbl.style.letterSpacing = 2.4f;
+            _syraaNameLbl.style.fontSize = 18.5f;
+            _syraaNameLbl.style.letterSpacing = 2.8f;
             _syraaNameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _syraaNameLbl.style.color = TutorialAaaTheme.GoldBright;
 
             _syraaRoleLbl = new Label { name = "SpaceTutorialSyraaRole" };
             _syraaRoleLbl.userData = PreLocalizedText.Marker;
-            _syraaRoleLbl.style.fontSize = 10.5f;
-            _syraaRoleLbl.style.letterSpacing = 1.2f;
+            _syraaRoleLbl.style.fontSize = 10f;
+            _syraaRoleLbl.style.letterSpacing = 1.3f;
             _syraaRoleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _syraaRoleLbl.style.color = TutorialAaaTheme.CyanGlow;
-            _syraaRoleLbl.style.marginTop = 1;
+            _syraaRoleLbl.style.color = new Color(0x6C / 255f, 0xE4 / 255f, 0xFF / 255f);
+            _syraaRoleLbl.style.marginTop = 2;
 
             npText.Add(_syraaNameLbl);
             npText.Add(_syraaRoleLbl);
             nameplate.Add(npText);
+
+            var voiceCluster = new VisualElement();
+            voiceCluster.style.flexDirection = FlexDirection.Row;
+            voiceCluster.style.alignItems = Align.Center;
+            voiceCluster.style.flexShrink = 0;
+
+            _replayVoiceBtn = new Button(ReplayCurrentStepVoice)
+            {
+                name = "SpaceTutorialReplayVoiceBtn",
+                text = string.Empty,
+                focusable = false,
+                tooltip = replayTooltip
+            };
+            _replayVoiceBtn.AddToClassList("pd-has-art-bg");
+            _replayVoiceBtn.style.width = 26;
+            _replayVoiceBtn.style.height = 26;
+            _replayVoiceBtn.style.minWidth = 26;
+            _replayVoiceBtn.style.minHeight = 26;
+            _replayVoiceBtn.style.paddingLeft = 0; _replayVoiceBtn.style.paddingRight = 0;
+            _replayVoiceBtn.style.paddingTop = 0; _replayVoiceBtn.style.paddingBottom = 0;
+            _replayVoiceBtn.style.marginRight = 6;
+            _replayVoiceBtn.style.backgroundColor = Color.clear;
+            _replayVoiceBtn.style.alignItems = Align.Center;
+            _replayVoiceBtn.style.justifyContent = Justify.Center;
+            SetBorder(_replayVoiceBtn, 0f, Color.clear, 0f);
+            var replayTex = LoadTutorialTexture(IconAudioReplayPath);
+            Image replayImg = null;
+            if (replayTex != null)
+            {
+                replayImg = new Image
+                {
+                    name = "SpaceTutorialReplayVoiceIcon",
+                    image = replayTex,
+                    scaleMode = ScaleMode.ScaleToFit,
+                    pickingMode = PickingMode.Ignore
+                };
+                replayImg.style.width = 20;
+                replayImg.style.height = 20;
+                replayImg.tintColor = Color.white;
+                _replayVoiceBtn.Add(replayImg);
+            }
+            bool replayHovered = false;
+            _replayVoiceBtn.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                replayHovered = true;
+                _replayVoiceBtn.style.scale = new Scale(new Vector3(1.10f, 1.10f, 1f));
+                if (replayImg != null) replayImg.tintColor = new Color(1.16f, 1.18f, 1.22f, 1f);
+            });
+            _replayVoiceBtn.RegisterCallback<MouseLeaveEvent>(_ =>
+            {
+                replayHovered = false;
+                _replayVoiceBtn.style.scale = new Scale(Vector3.one);
+                if (replayImg != null) replayImg.tintColor = Color.white;
+            });
+            _replayVoiceBtn.RegisterCallback<PointerDownEvent>(_ =>
+            {
+                _replayVoiceBtn.style.scale = new Scale(new Vector3(0.92f, 0.92f, 1f));
+                if (replayImg != null) replayImg.tintColor = new Color(0.84f, 0.92f, 1.00f, 1f);
+            });
+            _replayVoiceBtn.RegisterCallback<PointerUpEvent>(_ =>
+            {
+                _replayVoiceBtn.style.scale = replayHovered ? new Scale(new Vector3(1.10f, 1.10f, 1f)) : new Scale(Vector3.one);
+                if (replayImg != null) replayImg.tintColor = replayHovered ? new Color(1.16f, 1.18f, 1.22f, 1f) : Color.white;
+            });
+            voiceCluster.Add(_replayVoiceBtn);
 
             var eqRow = new VisualElement { name = "SpaceTutorialVoiceEqualizer", pickingMode = PickingMode.Ignore };
             eqRow.style.flexDirection = FlexDirection.Row;
@@ -516,16 +660,17 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < _voiceBars.Length; i++)
             {
                 var b = new VisualElement { pickingMode = PickingMode.Ignore };
-                b.style.width = 4;
-                b.style.height = 8;
-                b.style.marginLeft = 3;
+                b.style.width = 3f;
+                b.style.height = 6f;
+                b.style.marginLeft = i == 0 ? 0f : 2.5f;
                 b.style.borderTopLeftRadius = b.style.borderTopRightRadius =
-                    b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = 2;
-                b.style.backgroundColor = new Color(0.32f, 0.94f, 1.00f, 0.88f);
+                    b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = 1.5f;
+                b.style.backgroundColor = new Color(0.92f, 0.78f, 0.36f, 0.56f);
                 _voiceBars[i] = b;
                 eqRow.Add(b);
             }
-            nameplate.Add(eqRow);
+            voiceCluster.Add(eqRow);
+            nameplate.Add(voiceCluster);
             syraaCol.Add(nameplate);
 
             _guidedStage.Add(syraaCol);
@@ -538,11 +683,11 @@ namespace PlanetDiscover.Presentation.UI
             rightScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
 
             _stepIllusFrame = new VisualElement { name = "SpaceTutorialStepIllus", pickingMode = PickingMode.Ignore };
-            _stepIllusFrame.style.height = 200;
+            _stepIllusFrame.style.height = 184;
             _stepIllusFrame.style.marginBottom = 12;
             _stepIllusFrame.style.overflow = Overflow.Hidden;
             _stepIllusFrame.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
-            SetBorder(_stepIllusFrame, 1.4f, new Color(0.34f, 0.88f, 1.00f, 0.56f), 12f);
+            SetBorder(_stepIllusFrame, 1f, new Color(0.58f, 0.80f, 0.72f, 0.42f), 10f);
             rightScroll.Add(_stepIllusFrame);
 
             var stepHdr = new VisualElement();
@@ -550,7 +695,7 @@ namespace PlanetDiscover.Presentation.UI
             stepHdr.style.alignItems = Align.Center;
             stepHdr.style.marginBottom = 10;
 
-            _stepIconWrap = CreateIconMedallion(IconQuickTune, 46f, TutorialAaaTheme.CyanGlow, "SpaceTutorialStepIconWrap");
+            _stepIconWrap = CreateIconMedallion(IconQuickTune, 48f, TutorialAaaTheme.CyanGlow, "SpaceTutorialStepIconWrap");
             _stepIconWrap.style.marginRight = 12;
             _stepIconWrap.style.flexShrink = 0;
             _stepIconImg = _stepIconWrap.childCount > 0 ? _stepIconWrap[0] : null;
@@ -564,21 +709,22 @@ namespace PlanetDiscover.Presentation.UI
             _stepBadgeLbl = new Label { name = "SpaceTutorialStepBadge" };
             _stepBadgeLbl.userData = PreLocalizedText.Marker;
             _stepBadgeLbl.style.alignSelf = Align.FlexStart;
-            _stepBadgeLbl.style.fontSize = 11f;
+            _stepBadgeLbl.style.fontSize = 10.5f;
             _stepBadgeLbl.style.letterSpacing = 1.0f;
             _stepBadgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _stepBadgeLbl.style.color = new Color(0.32f, 0.94f, 1.00f);
             _stepBadgeLbl.style.backgroundColor = new Color(0.05f, 0.16f, 0.28f, 0.95f);
             _stepBadgeLbl.style.paddingLeft = 10; _stepBadgeLbl.style.paddingRight = 10;
             _stepBadgeLbl.style.paddingTop = 3; _stepBadgeLbl.style.paddingBottom = 3;
-            SetBorder(_stepBadgeLbl, 1f, new Color(0.32f, 0.88f, 1.00f, 0.50f), 6f);
+            SetBorder(_stepBadgeLbl, 1f, new Color(0.32f, 0.88f, 1.00f, 0.40f), 5f);
             _stepBadgeLbl.style.marginBottom = 4;
 
             _stepTitleLbl = new Label { name = "SpaceTutorialStepTitle" };
             _stepTitleLbl.userData = PreLocalizedText.Marker;
-            _stepTitleLbl.style.fontSize = 22f;
+            _stepTitleLbl.style.fontSize = 21f;
             _stepTitleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _stepTitleLbl.style.color = new Color(0.98f, 0.95f, 0.82f);
+            _stepTitleLbl.style.color = new Color(0xFC / 255f, 0xF6 / 255f, 0xE3 / 255f);
+            _stepTitleLbl.style.marginTop = 2;
             _stepTitleLbl.style.whiteSpace = WhiteSpace.Normal;
 
             stepTitleCol.Add(_stepBadgeLbl);
@@ -588,40 +734,51 @@ namespace PlanetDiscover.Presentation.UI
 
             // Speech panel (SYRON monologue with rich-text invisible tail typewriter)
             var speechBox = new VisualElement { name = "SpaceTutorialSpeechBox" };
-            speechBox.style.backgroundColor = new Color(0.036f, 0.082f, 0.175f, 0.94f);
-            SetBorder(speechBox, 1.4f, new Color(0.94f, 0.78f, 0.34f, 0.48f), 12f);
-            speechBox.style.borderLeftWidth = 4f;
-            speechBox.style.borderLeftColor = TutorialAaaTheme.CyanGlow;
-            speechBox.style.paddingLeft = 18; speechBox.style.paddingRight = 18;
-            speechBox.style.paddingTop = 14; speechBox.style.paddingBottom = 14;
+            speechBox.style.backgroundColor = new Color(9f / 255f, 20f / 255f, 44f / 255f, 0.90f);
+            SetBorder(speechBox, 1f, new Color(110f / 255f, 200f / 255f, 255f / 255f, 0.16f), 8f);
+            speechBox.style.borderLeftWidth = 3.5f;
+            speechBox.style.borderLeftColor = TutorialAaaTheme.GoldWarm;
+            speechBox.style.paddingLeft = 20; speechBox.style.paddingRight = 20;
+            speechBox.style.paddingTop = 16; speechBox.style.paddingBottom = 16;
             speechBox.style.marginBottom = 12;
             speechBox.RegisterCallback<PointerDownEvent>(_ => FinishTypewriter());
 
             _stepSpeechLbl = new Label { name = "SpaceTutorialStepSpeech" };
             _stepSpeechLbl.userData = PreLocalizedText.Marker;
             _stepSpeechLbl.enableRichText = true;
-            _stepSpeechLbl.style.fontSize = 15.5f;
-            _stepSpeechLbl.style.color = new Color(0.92f, 0.96f, 1.00f);
+            _stepSpeechLbl.style.fontSize = 15f;
+            _stepSpeechLbl.style.color = new Color(0xEB / 255f, 0xF4 / 255f, 1.00f);
             _stepSpeechLbl.style.whiteSpace = WhiteSpace.Normal;
             speechBox.Add(_stepSpeechLbl);
             rightScroll.Add(speechBox);
 
-            // Live practice feedback bar
+            // Live practice feedback status pill
             _practiceBar = new VisualElement { name = "SpaceTutorialPracticeBar" };
+            _practiceBar.style.alignSelf = Align.FlexStart;
+            _practiceBar.style.maxWidth = Length.Percent(100);
             _practiceBar.style.flexDirection = FlexDirection.Row;
             _practiceBar.style.alignItems = Align.Center;
-            _practiceBar.style.paddingLeft = 16; _practiceBar.style.paddingRight = 16;
-            _practiceBar.style.paddingTop = 11; _practiceBar.style.paddingBottom = 11;
+            _practiceBar.style.paddingLeft = 12; _practiceBar.style.paddingRight = 14;
+            _practiceBar.style.paddingTop = 8; _practiceBar.style.paddingBottom = 8;
             _practiceBar.style.marginBottom = 12;
-            _practiceBar.style.backgroundColor = new Color(0.045f, 0.115f, 0.225f, 0.94f);
-            SetBorder(_practiceBar, 1.4f, new Color(0.32f, 0.86f, 1.00f, 0.54f), 10f);
+            _practiceBar.style.backgroundColor = new Color(10f / 255f, 26f / 255f, 52f / 255f, 0.78f);
+            SetBorder(_practiceBar, 1f, new Color(0.32f, 0.86f, 1.00f, 0.28f), 7f);
+
+            _practiceIcon = new VisualElement { name = "SpaceTutorialPracticeIcon", pickingMode = PickingMode.Ignore };
+            _practiceIcon.style.width = 16;
+            _practiceIcon.style.height = 16;
+            _practiceIcon.style.marginRight = 8;
+            _practiceIcon.style.flexShrink = 0;
+            _practiceIcon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+            _practiceBar.Add(_practiceIcon);
 
             _practiceLbl = new Label { name = "SpaceTutorialPracticeLbl" };
             _practiceLbl.userData = PreLocalizedText.Marker;
-            _practiceLbl.style.fontSize = 13.5f;
+            _practiceLbl.style.fontSize = 13f;
             _practiceLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _practiceLbl.style.color = new Color(0.62f, 0.94f, 1.00f);
+            _practiceLbl.style.color = new Color(0.68f, 0.94f, 1.00f);
             _practiceLbl.style.whiteSpace = WhiteSpace.Normal;
+            _practiceLbl.style.flexShrink = 1;
             _practiceBar.Add(_practiceLbl);
             rightScroll.Add(_practiceBar);
 
@@ -685,10 +842,10 @@ namespace PlanetDiscover.Presentation.UI
         private void BuildSensitivityBox()
         {
             _sensBox = new VisualElement { name = "SpaceTutorialSensitivityBox" };
-            _sensBox.style.backgroundColor = new Color(0.045f, 0.105f, 0.215f, 0.95f);
-            SetBorder(_sensBox, 1.5f, new Color(0.96f, 0.78f, 0.32f, 0.68f), 14f);
+            _sensBox.style.backgroundColor = new Color(9f / 255f, 22f / 255f, 48f / 255f, 0.88f);
+            SetBorder(_sensBox, 1f, new Color(235f / 255f, 198f / 255f, 108f / 255f, 0.34f), 10f);
             _sensBox.style.paddingLeft = 18; _sensBox.style.paddingRight = 18;
-            _sensBox.style.paddingTop = 12; _sensBox.style.paddingBottom = 12;
+            _sensBox.style.paddingTop = 14; _sensBox.style.paddingBottom = 14;
 
             var sensTop = new VisualElement();
             sensTop.style.flexDirection = FlexDirection.Row;
@@ -731,6 +888,8 @@ namespace PlanetDiscover.Presentation.UI
                 focusable = false
             };
             _sensSlider.style.marginBottom = 10;
+            StyleSensitivitySlider();
+            _sensSlider.RegisterCallback<AttachToPanelEvent>(_ => StyleSensitivitySlider());
             _sensSlider.RegisterValueChangedCallback(evt =>
             {
                 GameSettingsManager.SetSpaceShipSensitivity(evt.newValue);
@@ -762,10 +921,18 @@ namespace PlanetDiscover.Presentation.UI
                 pb.userData = PreLocalizedText.Marker;
                 pb.style.flexGrow = 1;
                 pb.style.flexBasis = 0;
-                pb.style.height = 36;
-                pb.style.fontSize = 12.5f;
+                pb.style.height = 38;
+                pb.style.fontSize = 12f;
                 pb.style.unityFontStyleAndWeight = FontStyle.Bold;
-                SetBorder(pb, 1.2f, new Color(0.24f, 0.44f, 0.66f, 0.55f), 8f);
+                SetBorder(pb, 1f, PresetInactiveBorder, 7f);
+                pb.RegisterCallback<MouseEnterEvent>(_ =>
+                {
+                    if (Mathf.Abs(GameSettingsManager.SpaceShipSensitivity - pv) < 0.08f) return;
+                    pb.style.backgroundColor = PresetInactiveHoverBg;
+                    SetBorder(pb, 1f, PresetInactiveHoverBorder, 7f);
+                    pb.style.color = new Color(0.92f, 0.97f, 1.00f);
+                });
+                pb.RegisterCallback<MouseLeaveEvent>(_ => SyncSensitivityWidgets());
                 if (i < values.Length - 1) pb.style.marginRight = 9;
                 _presetBtns.Add((pv, pb));
                 presetRow.Add(pb);
@@ -780,9 +947,9 @@ namespace PlanetDiscover.Presentation.UI
             footer.style.justifyContent = Justify.SpaceBetween;
             footer.style.alignItems = Align.Center;
             footer.style.flexShrink = 0;
-            footer.style.paddingTop = 8;
+            footer.style.paddingTop = 10;
             footer.style.borderTopWidth = 1f;
-            footer.style.borderTopColor = new Color(0.32f, 0.78f, 0.98f, 0.28f);
+            footer.style.borderTopColor = new Color(0.68f, 0.80f, 0.62f, 0.22f);
 
             var leftGroup = new VisualElement();
             leftGroup.style.flexDirection = FlexDirection.Row;
@@ -792,15 +959,15 @@ namespace PlanetDiscover.Presentation.UI
 
             _skipBtn = new Button(() => Close(markSeen: true)) { name = "SpaceTutorialSkipBtn", text = string.Empty, focusable = false };
             _skipBtn.userData = PreLocalizedText.Marker;
-            TutorialAaaTheme.ApplySecondaryButton(_skipBtn, height: 42f, minWidth: 108f, cyanTint: false);
-            _skipBtn.style.fontSize = 12.5f;
+            ApplyCleanSlatePlateButton(_skipBtn, height: 42f, minWidth: 118f, padLR: 22f, sliceScale: 0.38f, subtle: true);
+            _skipBtn.style.fontSize = 12f;
             _skipBtn.style.marginRight = 12;
             leftGroup.Add(_skipBtn);
 
             _voiceHintLbl = new Label { name = "SpaceTutorialVoiceHint" };
             _voiceHintLbl.userData = PreLocalizedText.Marker;
-            _voiceHintLbl.style.fontSize = 11.5f;
-            _voiceHintLbl.style.color = new Color(0.70f, 0.84f, 0.96f, 0.90f);
+            _voiceHintLbl.style.fontSize = 11f;
+            _voiceHintLbl.style.color = new Color(168f / 255f, 198f / 255f, 228f / 255f, 0.78f);
             _voiceHintLbl.style.whiteSpace = WhiteSpace.Normal;
             leftGroup.Add(_voiceHintLbl);
 
@@ -821,28 +988,24 @@ namespace PlanetDiscover.Presentation.UI
                     text = string.Empty,
                     focusable = false
                 };
-                TutorialAaaTheme.ApplySecondaryButton(_settingsBtn, height: 44f, minWidth: 204f, cyanTint: true);
+                ApplyCleanSlatePlateButton(_settingsBtn, height: 44f, minWidth: 236f, padLR: 22f, sliceScale: 0.40f);
                 _settingsBtn.style.marginRight = 10;
-                _settingsBtn.style.paddingLeft = 16;
-                _settingsBtn.style.paddingRight = 18;
                 _settingsBtnLbl = PopulateIconButtonContent(
-                    _settingsBtn, IconSettingsGear, 20f, string.Empty, 12.5f, new Color(0.92f, 0.97f, 1.00f));
+                    _settingsBtn, IconSettingsGear, 18f, string.Empty, 12f, SlateTextColor);
                 rightGroup.Add(_settingsBtn);
             }
 
             _prevBtn = new Button(() => GoToStep(_currentStep - 1)) { name = "SpaceTutorialPrevBtn", text = string.Empty, focusable = false };
             _prevBtn.userData = PreLocalizedText.Marker;
-            TutorialAaaTheme.ApplySecondaryButton(_prevBtn, height: 46f, minWidth: 132f, cyanTint: true);
-            _prevBtn.style.fontSize = 13f;
+            ApplyCleanSlatePlateButton(_prevBtn, height: 44f, minWidth: 138f, padLR: 22f, sliceScale: 0.40f);
+            _prevBtn.style.fontSize = 12f;
             _prevBtn.style.marginRight = 10;
             rightGroup.Add(_prevBtn);
 
             _nextBtn = new Button(OnPrimaryButtonClicked) { name = "SpaceTutorialConfirmBtn", text = string.Empty, focusable = false };
-            TutorialAaaTheme.ApplyPrimaryButton(_nextBtn, height: 48f, minWidth: 268f);
-            _nextBtn.style.paddingLeft = 22;
-            _nextBtn.style.paddingRight = 24;
+            ApplyCleanGoldPlateButton(_nextBtn, height: 46f, minWidth: 228f, padLR: 26f, sliceScale: 0.42f);
             _nextBtnLbl = PopulateIconButtonContent(
-                _nextBtn, IconLaunchThruster, 22f, string.Empty, 13.5f, new Color(0.08f, 0.05f, 0.01f));
+                _nextBtn, IconLaunchThruster, 20f, string.Empty, 13f, GoldPlateInkColor);
             rightGroup.Add(_nextBtn);
 
             footer.Add(leftGroup);
@@ -890,6 +1053,8 @@ namespace PlanetDiscover.Presentation.UI
                     _sensHostGuided.Add(_sensBox);
                 _sensBox.style.display = (_manualMode || _currentStep == 0) ? DisplayStyle.Flex : DisplayStyle.None;
             }
+            if (!_manualMode)
+                UpdateSyronAuraGeometry();
             UpdateFooterButtons();
         }
 
@@ -905,6 +1070,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var expr = _stepConfirmed[_currentStep] ? AnuAiGuideExpression.Proud : step.Expression;
             SetSyraaPortrait(expr);
+            UpdateSyronAuraGeometry();
 
             if (_stepIllusFrame != null)
             {
@@ -976,18 +1142,42 @@ namespace PlanetDiscover.Presentation.UI
             if (done)
             {
                 string praise = string.IsNullOrEmpty(step.CompletePraise) ? ui.ManeuverDoneLabel : step.CompletePraise;
+                praise = praise != null ? praise.TrimStart() : string.Empty;
+                if (praise.StartsWith("\u2713 ", StringComparison.Ordinal))
+                    praise = praise.Substring(2).TrimStart();
+                else if (praise.StartsWith("\u2713", StringComparison.Ordinal))
+                    praise = praise.Substring(1).TrimStart();
+
+                if (_practiceIcon != null)
+                {
+                    var okTex = LoadTutorialTexture(IconCheckOkPath);
+                    _practiceIcon.style.backgroundImage = okTex != null ? new StyleBackground(okTex) : StyleKeyword.Null;
+                    _practiceIcon.style.width = 18;
+                    _practiceIcon.style.height = 18;
+                    _practiceIcon.style.opacity = 1f;
+                    _practiceIcon.style.display = okTex != null ? DisplayStyle.Flex : DisplayStyle.None;
+                }
                 _practiceLbl.text = praise;
-                _practiceLbl.style.color = new Color(0.56f, 1.00f, 0.76f);
-                _practiceBar.style.backgroundColor = new Color(0.04f, 0.19f, 0.12f, 0.94f);
-                SetBorder(_practiceBar, 1.6f, new Color(0.32f, 0.98f, 0.64f, 0.85f), 10f);
+                _practiceLbl.style.color = new Color(0.60f, 1.00f, 0.78f);
+                _practiceBar.style.backgroundColor = new Color(10f / 255f, 42f / 255f, 28f / 255f, 0.92f);
+                SetBorder(_practiceBar, 1f, new Color(0.28f, 0.96f, 0.62f, 0.62f), 7f);
             }
             else
             {
+                if (_practiceIcon != null)
+                {
+                    var pendingTex = LoadTutorialTexture(IconQuickTune);
+                    _practiceIcon.style.backgroundImage = pendingTex != null ? new StyleBackground(pendingTex) : StyleKeyword.Null;
+                    _practiceIcon.style.width = 16;
+                    _practiceIcon.style.height = 16;
+                    _practiceIcon.style.opacity = 0.65f;
+                    _practiceIcon.style.display = pendingTex != null ? DisplayStyle.Flex : DisplayStyle.None;
+                }
                 string prefix = step.TriggerKind == SpaceFlightTutorialTriggerKind.None ? string.Empty : ui.ManeuverPendingLabel;
                 _practiceLbl.text = prefix + step.PracticeHint;
                 _practiceLbl.style.color = new Color(0.68f, 0.94f, 1.00f);
-                _practiceBar.style.backgroundColor = new Color(0.045f, 0.115f, 0.225f, 0.94f);
-                SetBorder(_practiceBar, 1.4f, new Color(0.32f, 0.86f, 1.00f, 0.56f), 10f);
+                _practiceBar.style.backgroundColor = new Color(10f / 255f, 26f / 255f, 52f / 255f, 0.78f);
+                SetBorder(_practiceBar, 1f, new Color(0.32f, 0.86f, 1.00f, 0.28f), 7f);
             }
         }
 
@@ -1000,22 +1190,22 @@ namespace PlanetDiscover.Presentation.UI
                 if (i == _currentStep)
                 {
                     seg.style.backgroundColor = TutorialAaaTheme.GoldBright;
-                    seg.style.height = 9;
+                    seg.style.height = 6;
                 }
                 else if (_stepConfirmed[i])
                 {
-                    seg.style.backgroundColor = new Color(0.28f, 0.94f, 0.66f, 0.92f);
-                    seg.style.height = 7;
+                    seg.style.backgroundColor = new Color(0.26f, 0.94f, 0.66f, 0.94f);
+                    seg.style.height = 4;
                 }
                 else if (i < _currentStep)
                 {
                     seg.style.backgroundColor = TutorialAaaTheme.CyanGlow;
-                    seg.style.height = 7;
+                    seg.style.height = 4;
                 }
                 else
                 {
-                    seg.style.backgroundColor = new Color(0.20f, 0.30f, 0.48f, 0.56f);
-                    seg.style.height = 7;
+                    seg.style.backgroundColor = new Color(0.18f, 0.28f, 0.44f, 0.56f);
+                    seg.style.height = 4;
                 }
             }
         }
@@ -1023,8 +1213,11 @@ namespace PlanetDiscover.Presentation.UI
         private void UpdateFooterButtons()
         {
             var ui = AnuAiGuideTutorialCatalog.GetSpaceFlightUiText(LocalizationCatalog.ActiveLanguage);
-            if (_manualToggleBtn != null)
-                _manualToggleBtn.text = _manualMode ? ui.ManualToggleHide : ui.ManualToggleShow;
+            string manualLabel = _manualMode ? ui.ManualToggleHide : ui.ManualToggleShow;
+            if (_manualToggleLbl != null)
+                _manualToggleLbl.text = manualLabel;
+            else if (_manualToggleBtn != null)
+                _manualToggleBtn.text = manualLabel;
             if (_prevBtn != null)
             {
                 _prevBtn.text = ui.PrevLabel;
@@ -1048,6 +1241,10 @@ namespace PlanetDiscover.Presentation.UI
             if (_voiceHintLbl != null) _voiceHintLbl.text = ui.VoiceHint;
             if (_skipBtn != null) _skipBtn.text = ui.SkipLabel;
             if (_settingsBtnLbl != null) _settingsBtnLbl.text = ui.OpenSettingsLabel;
+
+            string replayTooltip = LocalizationCatalog.T("Clique para ouvir novamente", "Click to replay voice");
+            if (_syraaPortraitFrame != null) _syraaPortraitFrame.tooltip = replayTooltip;
+            if (_replayVoiceBtn != null) _replayVoiceBtn.tooltip = replayTooltip;
 
             string[] presetLabels = { ui.PresetSmooth, ui.PresetDefault, ui.PresetAgile, ui.PresetFighter };
             for (int i = 0; i < _presetBtns.Count && i < presetLabels.Length; i++)
@@ -1146,24 +1343,51 @@ namespace PlanetDiscover.Presentation.UI
                 ApplySpeechText();
             }
 
-            // Gentle breathing bob for SYRON portrait + live neural equalizer bars
-            if (!_manualMode && _syraaPortraitImg != null)
-            {
-                float bobY = Mathf.Sin(now * 1.55f) * 3.5f;
-                _syraaPortraitImg.style.translate = new Translate(0f, bobY);
-            }
+            // Gentle breathing bob for SYRON portrait + rotating astrolabe aura + 9-bar neural equalizer
             bool speaking = !_manualMode && (_typedChars < _fullSpeechText.Length || (VoiceLineService.Instance != null && VoiceLineService.Instance.IsPlaying));
+            if (!_manualMode)
+            {
+                if (_syraaPortraitImg != null)
+                {
+                    // Range 0..+3.5px keeps SYRON's torso tucked cleanly behind the gold nameplate bar with zero gap.
+                    float bobY = (0.5f + 0.5f * Mathf.Sin(now * 1.55f)) * 3.5f;
+                    _syraaPortraitImg.style.translate = new Translate(0f, bobY);
+                }
+
+                float speakBoost = speaking ? 1f : 0f;
+                if (_auraAstroOuter != null)
+                {
+                    _auraAstroOuter.style.rotate = new Rotate(Angle.Degrees((now * 4.5f) % 360f));
+                    float outerWave = 0.5f + 0.5f * Mathf.Sin(now * 1.1f);
+                    _auraAstroOuter.style.opacity = Mathf.Clamp01(Mathf.Lerp(0.60f, 0.84f, outerWave) + speakBoost * 0.08f);
+                }
+                if (_auraAstroInner != null)
+                {
+                    _auraAstroInner.style.rotate = new Rotate(Angle.Degrees((-now * 7.5f) % 360f));
+                    float innerWave = 0.5f + 0.5f * Mathf.Sin(now * 1.7f + 1.2f);
+                    _auraAstroInner.style.opacity = Mathf.Clamp01(Mathf.Lerp(0.50f, 0.88f, innerWave) + speakBoost * 0.06f);
+                }
+                if (_auraNebula != null)
+                {
+                    float nebWave = Mathf.Sin(now * 1.35f);
+                    float nebScale = 1.0f + nebWave * 0.045f + (speaking ? 0.025f * (0.5f + 0.5f * Mathf.Sin(now * 6.0f)) : 0f);
+                    _auraNebula.style.scale = new Scale(new Vector3(nebScale, nebScale, 1f));
+                    float nebAlphaWave = 0.5f + 0.5f * nebWave;
+                    _auraNebula.style.opacity = Mathf.Clamp01(Mathf.Lerp(0.64f, 0.90f, nebAlphaWave) + speakBoost * 0.08f);
+                }
+            }
             for (int i = 0; i < _voiceBars.Length; i++)
             {
                 var bar = _voiceBars[i];
                 if (bar == null) continue;
+                float centerWeight = 1f - Mathf.Abs(i - 4f) / 4.8f;
                 float amp = speaking
-                    ? (6f + 16f * Mathf.Abs(Mathf.Sin(now * (7.5f + i * 1.9f) + i * 1.1f)))
-                    : (4f + 3f * Mathf.Abs(Mathf.Sin(now * 2.2f + i * 0.7f)));
+                    ? (4.5f + (18f * centerWeight) * (0.28f + 0.72f * Mathf.Abs(Mathf.Sin(now * (7.2f + i * 1.65f) + i * 0.95f))))
+                    : (3.5f + (4.5f * centerWeight) * (0.35f + 0.65f * Mathf.Abs(Mathf.Sin(now * 2.1f + i * 0.65f))));
                 bar.style.height = amp;
                 bar.style.backgroundColor = speaking
-                    ? new Color(0.32f, 0.96f, 1.00f, 0.96f)
-                    : new Color(0.92f, 0.78f, 0.36f, 0.52f);
+                    ? new Color(0.32f, 0.96f, 1.00f, 0.94f)
+                    : new Color(0.92f, 0.78f, 0.36f, 0.56f);
             }
 
             // Keyboard navigation + live maneuver checks
@@ -1280,14 +1504,260 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var (pv, btn) = _presetBtns[i];
                 bool active = Mathf.Abs(s - pv) < 0.08f;
-                btn.style.backgroundColor = active
-                    ? new Color(0.16f, 0.56f, 0.78f, 0.96f)
-                    : new Color(0.08f, 0.14f, 0.26f, 0.92f);
+                btn.style.backgroundColor = active ? PresetActiveBg : PresetInactiveBg;
                 btn.style.color = active ? Color.white : new Color(0.76f, 0.88f, 0.98f);
-                Color bc = active ? new Color(0.42f, 0.94f, 1.00f) : new Color(0.24f, 0.44f, 0.66f, 0.55f);
-                btn.style.borderTopColor = bc; btn.style.borderBottomColor = bc;
-                btn.style.borderLeftColor = bc; btn.style.borderRightColor = bc;
+                SetBorder(btn, active ? 1.2f : 1f, active ? PresetActiveBorder : PresetInactiveBorder, 7f);
             }
+        }
+
+        private void ReplayCurrentStepVoice()
+        {
+            if (!_isOpen || _manualMode) return;
+            var lang = LocalizationCatalog.ActiveLanguage;
+            var step = AnuAiGuideTutorialCatalog.GetSpaceFlightStep(_currentStep, lang);
+            var voiceSvc = VoiceLineService.EnsureGlobal();
+            if (voiceSvc != null)
+            {
+                _startedVoiceLine = true;
+                _lastSpokenLang = lang;
+                _hasSpokenLang = true;
+                voiceSvc.PlayLine(AnuAiGuideTutorialCatalog.GuideId, step.SpokenLine ?? string.Empty, step.AudioId);
+            }
+            _lastTickTime = Time.unscaledTime;
+        }
+
+        private void UpdateSyronAuraGeometry()
+        {
+            if (_syraaPortraitFrame == null) return;
+            var cr = _syraaPortraitFrame.contentRect;
+            float contentW = cr.width;
+            float contentH = cr.height;
+            if (float.IsNaN(contentW) || float.IsNaN(contentH) || contentW <= 1f || contentH <= 1f) return;
+
+            float fitW, fitH;
+            if (contentW / contentH > SyronPortraitAspect)
+            {
+                fitH = contentH;
+                fitW = contentH * SyronPortraitAspect;
+            }
+            else
+            {
+                fitW = contentW;
+                fitH = contentW / SyronPortraitAspect;
+            }
+
+            // _auraStage fills the padding box; contentRect is relative to the border box.
+            float borderL = float.IsNaN(_syraaPortraitFrame.resolvedStyle.borderLeftWidth) ? 0f : _syraaPortraitFrame.resolvedStyle.borderLeftWidth;
+            float borderT = float.IsNaN(_syraaPortraitFrame.resolvedStyle.borderTopWidth) ? 0f : _syraaPortraitFrame.resolvedStyle.borderTopWidth;
+            float originX = cr.x - borderL;
+            float originY = cr.y - borderT;
+            float fitX = originX + (contentW - fitW) * 0.5f;
+            // Dock SYRON flush onto the nameplate pedestal so tall viewports never leave him floating.
+            float fitY = originY + (contentH - fitH);
+
+            if (_syraaPortraitImg != null)
+            {
+                _syraaPortraitImg.style.left = fitX;
+                _syraaPortraitImg.style.top = fitY;
+                _syraaPortraitImg.style.right = StyleKeyword.Auto;
+                _syraaPortraitImg.style.bottom = StyleKeyword.Auto;
+                _syraaPortraitImg.style.width = fitW;
+                _syraaPortraitImg.style.height = fitH;
+            }
+
+            float haloCenterX = fitX + fitW * 0.499f;
+            float haloCenterY = fitY + fitH * 0.257f;
+
+            PlaceCenteredSquare(_auraNebula, haloCenterX, haloCenterY, fitW * 1.24f);
+            PlaceCenteredSquare(_auraAstroOuter, haloCenterX, haloCenterY, fitW * 1.06f);
+            PlaceCenteredSquare(_auraAstroInner, haloCenterX, haloCenterY, fitW * 0.90f);
+        }
+
+        private static void PlaceCenteredSquare(VisualElement el, float cx, float cy, float size)
+        {
+            if (el == null) return;
+            float half = size * 0.5f;
+            el.style.width = size;
+            el.style.height = size;
+            el.style.left = cx - half;
+            el.style.top = cy - half;
+        }
+
+        private static Image CreateAuraLayer(string name, string texPath)
+        {
+            var img = new Image
+            {
+                name = name,
+                image = LoadTutorialTexture(texPath),
+                scaleMode = ScaleMode.ScaleToFit,
+                pickingMode = PickingMode.Ignore
+            };
+            img.style.position = Position.Absolute;
+            img.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50));
+            return img;
+        }
+
+        private void StyleSensitivitySlider()
+        {
+            if (_sensSlider == null) return;
+            var tracker = _sensSlider.Q("unity-tracker");
+            if (tracker != null)
+            {
+                tracker.style.height = 6;
+                tracker.style.top = Length.Percent(50);
+                tracker.style.marginTop = -3;
+                tracker.style.backgroundColor = new Color(0.03f, 0.08f, 0.18f, 0.96f);
+                SetBorder(tracker, 1f, new Color(0.32f, 0.72f, 0.96f, 0.36f), 3f);
+            }
+
+            var draggerBorder = _sensSlider.Q("unity-dragger-border");
+            if (draggerBorder != null)
+            {
+                draggerBorder.style.backgroundColor = Color.clear;
+                SetBorder(draggerBorder, 0f, Color.clear, 0f);
+            }
+
+            var dragger = _sensSlider.Q("unity-dragger");
+            if (dragger != null)
+            {
+                dragger.style.width = 16;
+                dragger.style.height = 16;
+                dragger.style.top = Length.Percent(50);
+                dragger.style.marginTop = -8;
+                dragger.style.backgroundColor = TutorialAaaTheme.GoldBright;
+                SetBorder(dragger, 1.5f, new Color(0.98f, 0.96f, 0.86f, 0.92f), 5f);
+            }
+        }
+
+        private static void ApplyCleanSlatePlateButton(Button btn, float height, float minWidth, float padLR, float sliceScale, bool subtle = false)
+        {
+            if (btn == null) return;
+            const float sliceLR = 46f;
+            const float sliceTB = 30f;
+            float safePadLR = Mathf.Max(padLR, Mathf.Ceil(sliceLR * sliceScale + 6f));
+
+            btn.AddToClassList("pd-has-art-bg");
+            btn.style.width = StyleKeyword.Auto;
+            btn.style.flexShrink = 0;
+            btn.style.height = height;
+            btn.style.minHeight = height;
+            btn.style.minWidth = minWidth;
+            btn.style.paddingLeft = safePadLR;
+            btn.style.paddingRight = safePadLR;
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+            btn.style.color = subtle ? SubtleSlateTextColor : SlateTextColor;
+
+            var tex = LoadTutorialTexture(BtnSlatePlatePath);
+            if (tex != null)
+            {
+                btn.style.backgroundImage = new StyleBackground(tex);
+                btn.style.backgroundColor = Color.clear;
+                btn.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                btn.style.unitySliceLeft = (int)sliceLR;
+                btn.style.unitySliceRight = (int)sliceLR;
+                btn.style.unitySliceTop = (int)sliceTB;
+                btn.style.unitySliceBottom = (int)sliceTB;
+                btn.style.unitySliceScale = sliceScale;
+                SetBorder(btn, 0f, Color.clear, 0f);
+                Color idleTint = subtle ? new Color(0.84f, 0.88f, 0.94f, 0.88f) : Color.white;
+                Color hoverTint = subtle ? new Color(1.04f, 1.08f, 1.14f, 1f) : new Color(1.12f, 1.18f, 1.24f, 1f);
+                Color downTint = subtle ? new Color(0.76f, 0.82f, 0.88f, 0.96f) : new Color(0.84f, 0.90f, 0.96f, 1f);
+                btn.style.unityBackgroundImageTintColor = idleTint;
+                AttachCleanHoverFx(btn, idleTint, hoverTint, downTint, hoverScale: 1.02f, downScale: 0.975f);
+            }
+            else
+            {
+                btn.style.backgroundColor = subtle
+                    ? new Color(0.06f, 0.11f, 0.20f, 0.90f)
+                    : new Color(0.07f, 0.14f, 0.26f, 0.94f);
+                SetBorder(btn, 1f, new Color(0.88f, 0.72f, 0.36f, subtle ? 0.36f : 0.56f), 7f);
+            }
+        }
+
+        private static void ApplyCleanGoldPlateButton(Button btn, float height, float minWidth, float padLR, float sliceScale)
+        {
+            if (btn == null) return;
+            const float sliceLR = 50f;
+            const float sliceTB = 30f;
+            float safePadLR = Mathf.Max(padLR, Mathf.Ceil(sliceLR * sliceScale + 6f));
+
+            btn.AddToClassList("pd-has-art-bg");
+            btn.style.width = StyleKeyword.Auto;
+            btn.style.flexShrink = 0;
+            btn.style.height = height;
+            btn.style.minHeight = height;
+            btn.style.minWidth = minWidth;
+            btn.style.paddingLeft = safePadLR;
+            btn.style.paddingRight = safePadLR;
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+            btn.style.color = GoldPlateInkColor;
+
+            var tex = LoadTutorialTexture(BtnGoldPlatePath);
+            if (tex != null)
+            {
+                btn.style.backgroundImage = new StyleBackground(tex);
+                btn.style.backgroundColor = Color.clear;
+                btn.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                btn.style.unitySliceLeft = (int)sliceLR;
+                btn.style.unitySliceRight = (int)sliceLR;
+                btn.style.unitySliceTop = (int)sliceTB;
+                btn.style.unitySliceBottom = (int)sliceTB;
+                btn.style.unitySliceScale = sliceScale;
+                SetBorder(btn, 0f, Color.clear, 0f);
+                Color idleTint = Color.white;
+                Color hoverTint = new Color(1.09f, 1.06f, 0.98f, 1f);
+                Color downTint = new Color(0.88f, 0.84f, 0.76f, 1f);
+                btn.style.unityBackgroundImageTintColor = idleTint;
+                AttachCleanHoverFx(btn, idleTint, hoverTint, downTint, hoverScale: 1.02f, downScale: 0.975f);
+            }
+            else
+            {
+                btn.style.backgroundColor = new Color(0.92f, 0.72f, 0.24f, 0.98f);
+                SetBorder(btn, 1.2f, TutorialAaaTheme.GoldBright, 7f);
+            }
+        }
+
+        private static void AttachCleanHoverFx(
+            Button btn,
+            Color idleTint,
+            Color hoverTint,
+            Color downTint,
+            float hoverScale = 1.02f,
+            float downScale = 0.975f)
+        {
+            if (btn == null || btn.ClassListContains("pd-tut-clean-hover-wired")) return;
+            btn.AddToClassList("pd-tut-clean-hover-wired");
+            bool hovered = false;
+            btn.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                hovered = true;
+                btn.style.unityBackgroundImageTintColor = hoverTint;
+                btn.style.scale = new Scale(new Vector3(hoverScale, hoverScale, 1f));
+            });
+            btn.RegisterCallback<MouseLeaveEvent>(_ =>
+            {
+                hovered = false;
+                btn.style.unityBackgroundImageTintColor = idleTint;
+                btn.style.scale = new Scale(Vector3.one);
+            });
+            btn.RegisterCallback<PointerDownEvent>(_ =>
+            {
+                btn.style.unityBackgroundImageTintColor = downTint;
+                btn.style.scale = new Scale(new Vector3(downScale, downScale, 1f));
+            });
+            btn.RegisterCallback<PointerUpEvent>(_ =>
+            {
+                btn.style.unityBackgroundImageTintColor = hovered ? hoverTint : idleTint;
+                btn.style.scale = hovered ? new Scale(new Vector3(hoverScale, hoverScale, 1f)) : new Scale(Vector3.one);
+            });
         }
 
         private VisualElement CreateTipCard(int cardIdx, string badge, Color badgeColor, string iconPath, string illustrationPath, float marginRight)
@@ -1298,7 +1768,7 @@ namespace PlanetDiscover.Presentation.UI
             card.style.minWidth = 0;
             card.style.marginRight = marginRight;
             card.style.backgroundColor = new Color(0.042f, 0.088f, 0.185f, 0.94f);
-            SetBorder(card, 1.4f, new Color(badgeColor.r, badgeColor.g, badgeColor.b, 0.52f), 12f);
+            SetBorder(card, 1f, new Color(badgeColor.r, badgeColor.g, badgeColor.b, 0.32f), 10f);
             card.style.paddingLeft = 14; card.style.paddingRight = 14;
             card.style.paddingTop = 12; card.style.paddingBottom = 14;
 
@@ -1311,7 +1781,7 @@ namespace PlanetDiscover.Presentation.UI
                 illusFrame.style.overflow = Overflow.Hidden;
                 illusFrame.style.backgroundImage = new StyleBackground(illusTex);
                 illusFrame.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
-                SetBorder(illusFrame, 1.2f, badgeColor, 8f);
+                SetBorder(illusFrame, 1f, new Color(badgeColor.r, badgeColor.g, badgeColor.b, 0.42f), 8f);
                 card.Add(illusFrame);
             }
 
@@ -1435,6 +1905,7 @@ namespace PlanetDiscover.Presentation.UI
             row.style.alignItems = Align.Center;
             row.style.justifyContent = Justify.Center;
             row.style.flexGrow = 1;
+            row.style.flexShrink = 0;
 
             var icon = CreateInlineIcon(iconPath, iconSizePx, btn.name + "_Icon");
             if (icon != null)
@@ -1449,6 +1920,7 @@ namespace PlanetDiscover.Presentation.UI
             lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             lbl.style.color = textColor;
             lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            lbl.style.whiteSpace = WhiteSpace.NoWrap;
             row.Add(lbl);
 
             btn.Add(row);
