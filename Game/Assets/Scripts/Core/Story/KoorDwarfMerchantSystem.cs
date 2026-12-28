@@ -347,7 +347,10 @@ namespace PlanetDiscover.Core.Story
             inventory.Gold -= totalCostGold;
             if (isLimited)
                 entry.RemainingStock -= quantity;
-            RecordTradeAffinity(totalCostGold);
+            if (protDef == null || protDef.EquipSlot != EquipmentSlot.Backpack)
+                RecordTradeAffinity(totalCostGold);
+            else
+                RecordTradeAffinity(Math.Min(totalCostGold, 500));
 
             string stockInfo = isLimited ? $" (restam {entry.RemainingStock}/{entry.MaxStock})" : " (estoque ilimitado)";
             message = $"Comprou {quantity}× {entry.DisplayName} de {DisplayName} por {totalCostGold} SOB{stockInfo}.";
@@ -385,7 +388,9 @@ namespace PlanetDiscover.Core.Story
             }
             if (!def.CanSell)
             {
-                message = HistoricalItemRules.SellRefusal(def, true);
+                message = def.EquipSlot == EquipmentSlot.Backpack
+                    ? $"{def.Name} é uma Mochila Médica pessoal e não pode ser vendida."
+                    : HistoricalItemRules.SellRefusal(def, true);
                 return false;
             }
 
@@ -532,6 +537,14 @@ namespace PlanetDiscover.Core.Story
         public static bool IsAlwaysUnlimitedPotion(string itemId) =>
             string.Equals(itemId, AlwaysHealthPotionId, StringComparison.OrdinalIgnoreCase)
             || string.Equals(itemId, AlwaysManaPotionId, StringComparison.OrdinalIgnoreCase);
+
+        // Mochilas Médicas de upgrade fixas na loja do Anão (eq_backpack_t1 já vem equipada no início do jogo).
+        public const string UpgradeBackpackTier2Id = "eq_backpack_t2";
+        public const string UpgradeBackpackTier3Id = "eq_backpack_t3";
+
+        public static bool IsAlwaysUpgradeBackpack(string itemId) =>
+            string.Equals(itemId, UpgradeBackpackTier2Id, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(itemId, UpgradeBackpackTier3Id, StringComparison.OrdinalIgnoreCase);
         public const int CuratedMaxRequiredLevel = 15;
 
         public DwarfMerchantLocation Location = DwarfMerchantLocation.KharDunCavern;
@@ -593,11 +606,17 @@ namespace PlanetDiscover.Core.Story
             if (Stock == null)
                 return false;
             int alwaysPotions = 0;
+            int alwaysBackpacks = 0;
+            var seenBackpacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < Stock.Count; i++)
-                if (Stock[i] != null && IsAlwaysUnlimitedPotion(Stock[i].ItemId)) alwaysPotions++;
-            // As 2 poções fixas podem ter vindo da própria rotação (contam como consumíveis) ou ser extras:
-            // por isso o total curado aceita até 2 itens a menos.
-            int curatedCount = Stock.Count - alwaysPotions;
+            {
+                if (Stock[i] == null) continue;
+                if (IsAlwaysUnlimitedPotion(Stock[i].ItemId)) alwaysPotions++;
+                else if (IsAlwaysUpgradeBackpack(Stock[i].ItemId)) alwaysBackpacks++;
+            }
+            // As 2 poções fixas podem ter vindo da própria rotação (contam como consumíveis) ou ser extras;
+            // as 2 mochilas de upgrade são sempre extras (excluídas do sorteio aleatório).
+            int curatedCount = Stock.Count - alwaysPotions - alwaysBackpacks;
             int curatedMin = CuratedMinItemsPerType * 3 - alwaysPotions;
             if (curatedCount < curatedMin || curatedCount > CuratedMaxItemsPerType * 3)
                 return false;
@@ -620,6 +639,13 @@ namespace PlanetDiscover.Core.Story
                     consumables++;
                     continue;
                 }
+                if (IsAlwaysUpgradeBackpack(entry.ItemId))
+                {
+                    if (entry.MaxStock != CuratedBuyLimitPerItem || !seenBackpacks.Add(entry.ItemId))
+                        return false;
+                    equipment++;
+                    continue;
+                }
                 if (entry.MaxStock != CuratedBuyLimitPerItem)
                     return false;
                 var def = ItemCatalog.Get(entry.ItemId);
@@ -637,7 +663,7 @@ namespace PlanetDiscover.Core.Story
 
             return rareCount <= CuratedMaxRareItemsTotal
                    && consumables >= CuratedMinItemsPerType && consumables <= CuratedMaxItemsPerType + alwaysPotions
-                   && equipment >= CuratedMinItemsPerType && equipment <= CuratedMaxItemsPerType
+                   && equipment >= CuratedMinItemsPerType && equipment <= CuratedMaxItemsPerType + alwaysBackpacks
                    && materials >= CuratedMinItemsPerType && materials <= CuratedMaxItemsPerType;
         }
 
@@ -663,6 +689,7 @@ namespace PlanetDiscover.Core.Story
             if (LastRotationCosmicDay == day && IsCurrentStockValidCuratedRotation())
             {
                 RepriceCurrentStockForLocation();
+                EnsureAlwaysUpgradeBackpacks(); // migra saves antigos sem rerrolar a vitrine
                 EnsureAlwaysUnlimitedPotions(); // migra saves antigos sem rerrolar a vitrine
                 return 0;
             }
@@ -832,8 +859,63 @@ namespace PlanetDiscover.Core.Story
             {
                 AddStockEntry(chosen[i].Id, maxStock: CuratedBuyLimitPerItem);
             }
+            EnsureAlwaysUpgradeBackpacks();
             EnsureAlwaysUnlimitedPotions();
             return Stock.Count;
+        }
+
+        /// <summary>
+        /// Garante que as mochilas de upgrade (eq_backpack_t2 e eq_backpack_t3) estejam sempre à venda no Anão
+        /// (Cidade do Koor e Sala de Máquinas) com limite 1× e preço atualizado do catálogo, preservando
+        /// RemainingStock quando já compradas na mesma rotação de 24h. eq_backpack_t1 (inicial) nunca entra.
+        /// Idempotente: pode ser chamada em qualquer sincronização.
+        /// </summary>
+        public void EnsureAlwaysUpgradeBackpacks()
+        {
+            if (Stock == null) Stock = new List<MerchantStockEntry>();
+            EnsureOneUpgradeBackpack(UpgradeBackpackTier2Id);
+            EnsureOneUpgradeBackpack(UpgradeBackpackTier3Id);
+        }
+
+        private void EnsureOneUpgradeBackpack(string itemId)
+        {
+            MerchantStockEntry found = null;
+            for (int i = Stock.Count - 1; i >= 0; i--)
+            {
+                var e = Stock[i];
+                if (e == null) { Stock.RemoveAt(i); continue; }
+                if (!string.Equals(e.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (found == null) found = e;
+                else Stock.RemoveAt(i); // remove duplicata
+            }
+
+            var def = ItemCatalog.Get(itemId);
+            if (found == null)
+            {
+                int basePrice = def != null ? Math.Max(1, def.BasePrice) : 25000;
+                found = new MerchantStockEntry
+                {
+                    ItemId = itemId,
+                    DisplayName = def != null ? def.Name : itemId,
+                    NormalBasePrice = basePrice,
+                    MaxStock = CuratedBuyLimitPerItem,
+                    RemainingStock = CuratedBuyLimitPerItem
+                };
+            }
+            else
+            {
+                Stock.Remove(found);
+                found.MaxStock = CuratedBuyLimitPerItem;
+                found.RemainingStock = Math.Max(0, Math.Min(CuratedBuyLimitPerItem, found.RemainingStock));
+            }
+
+            if (def != null)
+            {
+                found.DisplayName = def.Name;
+                found.NormalBasePrice = Math.Max(1, def.BasePrice);
+            }
+            found.MerchantUnitPrice = ComputeBuyPrice(found.NormalBasePrice, BuyMarkupMultiplier);
+            Stock.Add(found);
         }
 
         /// <summary>
@@ -926,6 +1008,7 @@ namespace PlanetDiscover.Core.Story
                 RotateDailyCuratedStock(LastRotationCosmicDay > 0 ? LastRotationCosmicDay : 1, forceReroll: true);
             else
                 RepriceCurrentStockForLocation();
+            EnsureAlwaysUpgradeBackpacks();
             EnsureAlwaysUnlimitedPotions();
         }
 
@@ -947,6 +1030,7 @@ namespace PlanetDiscover.Core.Story
                 RotateDailyCuratedStock(LastRotationCosmicDay > 0 ? LastRotationCosmicDay : 1, forceReroll: true);
             else
                 RepriceCurrentStockForLocation();
+            EnsureAlwaysUpgradeBackpacks();
             EnsureAlwaysUnlimitedPotions();
         }
 

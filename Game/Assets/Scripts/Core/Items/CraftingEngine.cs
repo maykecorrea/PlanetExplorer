@@ -233,46 +233,7 @@ namespace PlanetDiscover.Core.Items
                 }
             },
 
-            // --- MOCHILAS MÉDICAS (20 / 50 / 150) ---
-            new CraftingRecipe
-            {
-                RecipeId = "craft_backpack_t1",
-                ResultItemId = "eq_backpack_t1",
-                ResultQuantity = 1,
-                RequiredArmoryLevel = 1,
-                Ingredients = new List<CraftingIngredient>
-                {
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 2 },
-                    new CraftingIngredient { ItemId = "res_metals", Quantity = 1 }
-                }
-            },
-            new CraftingRecipe
-            {
-                RecipeId = "craft_backpack_t2",
-                ResultItemId = "eq_backpack_t2",
-                ResultQuantity = 1,
-                RequiredArmoryLevel = 2,
-                Ingredients = new List<CraftingIngredient>
-                {
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 4 },
-                    new CraftingIngredient { ItemId = "res_metals", Quantity = 3 },
-                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 }
-                }
-            },
-            new CraftingRecipe
-            {
-                RecipeId = "craft_backpack_t3",
-                ResultItemId = "eq_backpack_t3",
-                ResultQuantity = 1,
-                RequiredArmoryLevel = 3,
-                Ingredients = new List<CraftingIngredient>
-                {
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 6 },
-                    new CraftingIngredient { ItemId = "res_metals", Quantity = 5 },
-                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 5 },
-                    new CraftingIngredient { ItemId = "ore_crystal", Quantity = 2 }
-                }
-            },
+            // --- MOCHILAS MÉDICAS (t1 inicial; t2/t3 vendidas apenas no Shopping do Anão por preço altíssimo — sem craft barato anti-exploit) ---
 
             // --- ARMAS & ESCUDO ---
             new CraftingRecipe

@@ -338,8 +338,8 @@ namespace PlanetDiscover.Core.Quests
                 RewardCrystalDust = 135,
                 RewardXp = 240,
                 RewardJp = 160,
-                RewardItemId = "eq_backpack_t2",
-                RewardItemQty = 1,
+                RewardItemId = "pot_crystal_luck",
+                RewardItemQty = 2,
                 BonusEquipmentRewardItemId = "ring_prot_t3"
             });
 

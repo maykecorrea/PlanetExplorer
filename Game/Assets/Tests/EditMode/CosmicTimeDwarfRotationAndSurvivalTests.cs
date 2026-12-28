@@ -66,7 +66,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.GreaterOrEqual(consumables, 3, "Mínimo 3 Consumíveis.");
                 Assert.LessOrEqual(consumables, 7, "Máximo 5 Consumíveis da rotação + 2 poções fixas ilimitadas.");
                 Assert.GreaterOrEqual(equipment, 3, "Mínimo 3 Equipamentos.");
-                Assert.LessOrEqual(equipment, 5, "Máximo 5 Equipamentos.");
+                Assert.LessOrEqual(equipment, 7, "Máximo 5 Equipamentos da rotação + 2 mochilas fixas.");
                 Assert.GreaterOrEqual(materials, 3, "Mínimo 3 Materiais.");
                 Assert.LessOrEqual(materials, 5, "Máximo 5 Materiais.");
                 Assert.LessOrEqual(rareCount, 1, "No máximo 1 item Raro por rotação.");
@@ -362,6 +362,166 @@ namespace PlanetDiscover.Tests.EditMode
             var healRow = rows.First(r => r.ItemId == "pot_heal");
             int maxQty = UniversalShopLogic.ComputeMaxActionQuantity(healRow, new InventorySystem { Gold = 1000000 });
             Assert.Greater(maxQty, 99, "MAX das poções ilimitadas não pode ficar preso no teto de 99.");
+        }
+
+        [Test]
+        public void DwarfMerchant_UpgradeBackpacks_AlwaysListedExtremelyExpensive_EquipAndAntiExploitGuards()
+        {
+            var bp1 = ItemCatalog.Get("eq_backpack_t1");
+            var bp2 = ItemCatalog.Get(KoorDwarfMerchantSystem.UpgradeBackpackTier2Id);
+            var bp3 = ItemCatalog.Get(KoorDwarfMerchantSystem.UpgradeBackpackTier3Id);
+            Assert.NotNull(bp1);
+            Assert.NotNull(bp2);
+            Assert.NotNull(bp3);
+
+            // 1. Todas as mochilas extremamente caras (e coerentes com a economia real).
+            Assert.GreaterOrEqual(bp1.BasePrice, 10000, "eq_backpack_t1 deve ser extremamente cara.");
+            Assert.GreaterOrEqual(bp2.BasePrice, 25000, "eq_backpack_t2 deve ser extremamente cara.");
+            Assert.GreaterOrEqual(bp3.BasePrice, 85000, "eq_backpack_t3 deve ser extremamente cara.");
+            Assert.Less(bp1.BasePrice, bp2.BasePrice);
+            Assert.Less(bp2.BasePrice, bp3.BasePrice);
+            Assert.IsTrue(bp2.CanBeSoldByShop && bp3.CanBeSoldByShop);
+            Assert.IsFalse(bp1.IsHistorical || bp2.IsHistorical || bp3.IsHistorical, "Mochilas não são itens históricos.");
+            Assert.IsFalse(bp1.IsSellProtected || bp2.IsSellProtected || bp3.IsSellProtected);
+
+            // 2. Sempre à venda no Anão (Caverna +50%, Nave 0%, Sobrevivente hostil +15%), sem listar t1 e sem duplicatas.
+            foreach (int mode in new[] { 0, 1, 2 })
+            {
+                var shop = new KoorDwarfMerchantSystem();
+                if (mode == 1) shop.RelocateToShipEngineRoomAfterRescue();
+                else if (mode == 2) shop.RelocateToShipEngineRoomAsBitterSurvivor();
+
+                for (int day = 1; day <= 4; day++)
+                {
+                    shop.EnsureCuratedStockForCosmicDay(day);
+                    Assert.IsTrue(shop.IsCurrentStockValidCuratedRotation(), $"Rotação inválida (mode={mode}, day={day}).");
+                    Assert.IsNull(shop.GetEntry("eq_backpack_t1"), "Mochila inicial t1 não deve estar à venda.");
+                    Assert.IsFalse(KoorDwarfMerchantSystem.IsEligibleForCuratedDwarfShop(bp1));
+                    Assert.IsFalse(KoorDwarfMerchantSystem.IsEligibleForCuratedDwarfShop(bp2));
+                    Assert.IsFalse(KoorDwarfMerchantSystem.IsEligibleForCuratedDwarfShop(bp3));
+
+                    int expectedT2 = mode == 0 ? 37500 : (mode == 1 ? 25000 : 28750);
+                    int expectedT3 = mode == 0 ? 127500 : (mode == 1 ? 85000 : 97750);
+
+                    var e2 = shop.GetEntry("eq_backpack_t2");
+                    var e3 = shop.GetEntry("eq_backpack_t3");
+                    Assert.NotNull(e2, $"eq_backpack_t2 ausente (mode={mode}, day={day}).");
+                    Assert.NotNull(e3, $"eq_backpack_t3 ausente (mode={mode}, day={day}).");
+                    Assert.AreEqual(1, shop.Stock.Count(x => x.ItemId == "eq_backpack_t2"));
+                    Assert.AreEqual(1, shop.Stock.Count(x => x.ItemId == "eq_backpack_t3"));
+                    Assert.AreEqual(1, e2.MaxStock);
+                    Assert.AreEqual(1, e3.MaxStock);
+                    Assert.AreEqual(expectedT2, shop.GetBuyPrice("eq_backpack_t2"));
+                    Assert.AreEqual(expectedT3, shop.GetBuyPrice("eq_backpack_t3"));
+                }
+
+                // Garante que o primeiro item limitado da rotação continua sendo um item curado barato (não mochila).
+                Assert.IsFalse(KoorDwarfMerchantSystem.IsAlwaysUpgradeBackpack(shop.Stock.First(e => e.MaxStock > 0).ItemId));
+            }
+
+            // 3. Formatação e projeção da UI (sem overflow / MAX travado em 1).
+            Assert.AreEqual("127.500", ShopLayoutMath.FormatAmount(127500, true));
+            Assert.AreEqual("127,500", ShopLayoutMath.FormatAmount(127500, false));
+            var cavernShop = new KoorDwarfMerchantSystem();
+            var richInv = new InventorySystem { Gold = 500000 };
+            var eqRows = UniversalShopLogic.BuildRows(cavernShop, richInv, ShopModeTab.Buy,
+                ShopCategoryFilter.Equipment, ShopSortMode.PriceDesc, null);
+            var rowT3 = eqRows.First(r => r.ItemId == "eq_backpack_t3");
+            var rowT2 = eqRows.First(r => r.ItemId == "eq_backpack_t2");
+            Assert.AreEqual(127500, rowT3.EffectiveUnitPrice);
+            Assert.AreEqual(37500, rowT2.EffectiveUnitPrice);
+            Assert.AreEqual(1, UniversalShopLogic.ComputeMaxActionQuantity(rowT3, richInv));
+            Assert.AreEqual(1, UniversalShopLogic.ComputeMaxActionQuantity(rowT2, richInv));
+
+            // 4. Migração de save antigo: mochilas ausentes ou preço antigo são normalizados sem perder estoque curado nem restocar 0/1 no mesmo dia.
+            var legacy = new KoorDwarfMerchantSystem();
+            legacy.Stock.RemoveAll(e => KoorDwarfMerchantSystem.IsAlwaysUpgradeBackpack(e.ItemId));
+            int beforeLegacy = legacy.Stock.Count;
+            Assert.IsTrue(legacy.IsCurrentStockValidCuratedRotation());
+            legacy.EnsureCuratedStockForCosmicDay(legacy.LastRotationCosmicDay);
+            Assert.AreEqual(beforeLegacy + 2, legacy.Stock.Count);
+            Assert.AreEqual(37500, legacy.GetBuyPrice("eq_backpack_t2"));
+            Assert.AreEqual(127500, legacy.GetBuyPrice("eq_backpack_t3"));
+
+            var oldPriceEntry = legacy.GetEntry("eq_backpack_t2");
+            oldPriceEntry.NormalBasePrice = 350;
+            oldPriceEntry.MerchantUnitPrice = 525;
+            oldPriceEntry.RemainingStock = 0;
+            legacy.EnsureCuratedStockForCosmicDay(legacy.LastRotationCosmicDay);
+            Assert.AreEqual(25000, oldPriceEntry.NormalBasePrice);
+            Assert.AreEqual(37500, oldPriceEntry.MerchantUnitPrice);
+            Assert.AreEqual(0, oldPriceEntry.RemainingStock, "Não deve restocar mochila já comprada no mesmo dia cósmico.");
+
+            // Save legado contendo eq_backpack_t1 é rejeitado e re-rolado sem t1.
+            var withStarter = new KoorDwarfMerchantSystem();
+            withStarter.Stock.Add(new MerchantStockEntry { ItemId = "eq_backpack_t1", MaxStock = 1, RemainingStock = 1, NormalBasePrice = 10000, MerchantUnitPrice = 15000 });
+            Assert.IsFalse(withStarter.IsCurrentStockValidCuratedRotation());
+            withStarter.EnsureCuratedStockForCosmicDay(withStarter.LastRotationCosmicDay);
+            Assert.IsNull(withStarter.GetEntry("eq_backpack_t1"));
+
+            // 5. Compra + equip + teto de afinidade (evita pular do Nv. 1 para Nv. 4/5 em uma compra).
+            using (var session = new GameSession())
+            {
+                session.KoorDwarfMerchant.RelocateToShipEngineRoomAfterRescue();
+                session.Inventory.Gold = 200000;
+                Assert.AreEqual(1, session.MedicalBackpack.Tier);
+                Assert.AreEqual(20, session.MedicalBackpack.Capacity);
+
+                Assert.IsTrue(session.TryBuyFromKoorDwarf("eq_backpack_t2", 1).Ok);
+                Assert.AreEqual(200000 - 25000, session.Inventory.Gold);
+                Assert.AreEqual(0, session.KoorDwarfMerchant.GetRemainingStock("eq_backpack_t2"));
+                Assert.IsFalse(session.TryBuyFromKoorDwarf("eq_backpack_t2", 1).Ok);
+                Assert.AreEqual(1, session.KoorDwarfMerchant.AffinityLevel, "Compra de mochila não pode subir afinidade instantaneamente.");
+                Assert.LessOrEqual(session.KoorDwarfMerchant.AffinityXp, 25.01f);
+
+                Assert.IsTrue(session.EquipMedicalBackpack("eq_backpack_t2").Ok);
+                Assert.AreEqual(2, session.MedicalBackpack.Tier);
+                Assert.AreEqual(50, session.MedicalBackpack.Capacity);
+                Assert.AreEqual(1, session.Inventory.GetCount("eq_backpack_t1"), "Mochila inicial volta para o inventário ao trocar.");
+
+                Assert.IsTrue(session.TryBuyFromKoorDwarf("eq_backpack_t3", 1).Ok);
+                Assert.AreEqual(200000 - 25000 - 85000, session.Inventory.Gold);
+                Assert.IsTrue(session.EquipMedicalBackpack("eq_backpack_t3").Ok);
+                Assert.AreEqual(3, session.MedicalBackpack.Tier);
+                Assert.AreEqual(150, session.MedicalBackpack.Capacity);
+                Assert.LessOrEqual(session.KoorDwarfMerchant.AffinityXp, 50.01f);
+                Assert.AreEqual(1, session.KoorDwarfMerchant.AffinityLevel);
+
+                // 6. Anti-exploit: revenda, Sell tab, VENDER SUCATA, tooltip, craft e quest grátis bloqueados.
+                session.Inventory.AddItem("eq_backpack_t2", 1);
+                session.Inventory.AddItem("eq_backpack_t3", 1);
+                int goldBeforeExploit = session.Inventory.Gold;
+                foreach (var id in new[] { "eq_backpack_t1", "eq_backpack_t2", "eq_backpack_t3" })
+                {
+                    var def = ItemCatalog.Get(id);
+                    Assert.IsFalse(def.CanSell, $"{id} não pode ser vendida.");
+                    Assert.AreEqual(0, NpcMerchantShop.ComputeSellValue(id));
+                    Assert.IsFalse(session.KoorDwarfMerchant.TrySellItem(session.Inventory, id, 1, out int got, out _));
+                    Assert.AreEqual(0, got);
+                    Assert.IsFalse(UniversalShopLogic.IsQuickSellJunk(def), $"{id} nunca pode entrar em VENDER SUCATA.");
+                    var cmp = ItemHoverComparisonEngine.BuildComparison(def, null, 1);
+                    Assert.AreEqual(0, cmp.SellPriceSovereigns);
+                }
+
+                var sellRows = UniversalShopLogic.BuildRows(session.KoorDwarfMerchant, session.Inventory,
+                    ShopModeTab.Sell, ShopCategoryFilter.All, ShopSortMode.Name, null);
+                Assert.IsFalse(sellRows.Any(r => r.ItemId.StartsWith("eq_backpack_", StringComparison.OrdinalIgnoreCase)),
+                    "Mochilas não devem aparecer na aba VENDER.");
+                Assert.IsFalse(UniversalShopLogic.TrySellAllJunk(session.KoorDwarfMerchant, session.Inventory, out _, out _, out _));
+                Assert.AreEqual(goldBeforeExploit, session.Inventory.Gold);
+                Assert.AreEqual(0, session.KoorDwarfMerchant.BuybackItems.Count);
+                Assert.AreEqual(1, session.Inventory.GetCount("eq_backpack_t1"));
+                Assert.AreEqual(1, session.Inventory.GetCount("eq_backpack_t2"));
+                Assert.AreEqual(1, session.Inventory.GetCount("eq_backpack_t3"));
+
+                // Sem receita de craft para nenhuma mochila e sem mochila grátis na quest sq_world_galactic_merchant.
+                Assert.IsFalse(CraftingEngine.Recipes.Any(r => r.ResultItemId != null && r.ResultItemId.StartsWith("eq_backpack_", StringComparison.OrdinalIgnoreCase)),
+                    "Não deve existir receita barata de craft para mochilas.");
+                var merchantQuest = PlanetDiscover.Core.Quests.SideQuestCatalog.Get("sq_world_galactic_merchant");
+                Assert.NotNull(merchantQuest);
+                Assert.IsFalse((merchantQuest.RewardItemId ?? string.Empty).StartsWith("eq_backpack_", StringComparison.OrdinalIgnoreCase),
+                    "Contrato de Cap. 1 não pode entregar mochila grátis.");
+            }
         }
     }
 }

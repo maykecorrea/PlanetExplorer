@@ -1492,7 +1492,7 @@ namespace PlanetDiscover.Presentation.UI
             coin.style.marginRight = 7;
             priceLine.Add(coin);
             string priceStr = ShopLayoutMath.FormatAmount(row.EffectiveUnitPrice, ShopText.IsPt);
-            float priceFontSize = priceStr.Length >= 9 ? 19f : (priceStr.Length >= 7 ? 22f : 28f);
+            float priceFontSize = priceStr.Length >= 9 ? 17f : (priceStr.Length >= 7 ? 20f : (priceStr.Length >= 6 ? 23f : 28f));
             c.PriceValue = ShopUi.MakeLabel(priceStr, priceFontSize,
                 row.Mode == ShopModeTab.Sell ? ShopUi.Jade : new Color(0.98f, 0.92f, 0.76f), true);
             c.PriceValue.style.flexShrink = 1;

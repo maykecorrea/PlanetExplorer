@@ -192,7 +192,7 @@ namespace PlanetDiscover.Core.Items
                     foreach (var kv in counts)
                     {
                         var def = ItemCatalog.Get(kv.Key);
-                        if (def == null || !HistoricalItemRules.CanListInShop(def)) continue; // históricos/Pets fora da lista de venda
+                        if (def == null || !HistoricalItemRules.CanListInShop(def) || !def.CanSell) continue; // históricos/Pets/Mochilas fora da lista de venda
                         var cat = ClassifyCategory(def);
                         string name = Tr(def.Name);
                         string desc = Tr(def.Description ?? string.Empty);
@@ -331,6 +331,7 @@ namespace PlanetDiscover.Core.Items
             if (def.Category == ItemCategory.Consumable || def.Category == ItemCategory.Food) return false;
             if (def.Category == ItemCategory.Seed || def.Category == ItemCategory.Crop) return false;
             if (def.Category == ItemCategory.ShipPart) return false;
+            if (def.EquipSlot == EquipmentSlot.Backpack) return false;
 
             string idLow = (def.Id ?? string.Empty).ToLowerInvariant();
             if (idLow.Contains("crystal") || idLow.Contains("relic") || idLow.Contains("key") || idLow.Contains("quest"))

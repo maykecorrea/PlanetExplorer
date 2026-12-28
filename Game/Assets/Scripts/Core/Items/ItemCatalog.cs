@@ -153,7 +153,7 @@ namespace PlanetDiscover.Core.Items
         public bool IsBossUnique => BossUniqueItemRules.IsBossExclusive(this);
         /// <summary>Histórico ou Pet: não vende, não descarta, não aparece em loja (regra de dado — UIs herdam).</summary>
         public bool IsSellProtected => HistoricalItemRules.IsProtected(this);
-        public bool CanSell => HistoricalItemRules.CanSell(this);
+        public bool CanSell => HistoricalItemRules.CanSell(this) && EquipSlot != EquipmentSlot.Backpack;
         public bool CanDiscard => HistoricalItemRules.CanDiscard(this);
         /// <summary>Pode aparecer à venda na vitrine/compra de qualquer loja NPC?</summary>
         public bool CanBeSoldByShop => HistoricalItemRules.CanListInShop(this) && BossUniqueItemRules.CanAppearInShopForSale(this);
@@ -972,7 +972,7 @@ namespace PlanetDiscover.Core.Items
                 Name = "Mochila Médica Nível 1 (20 slots)",
                 Description = "Compartimento tático inicial com espaço para 20 itens de cura.",
                 Category = ItemCategory.Equipment,
-                BasePrice = 100,
+                BasePrice = 10000,
                 MaxStack = 1,
                 Weight = 3.5f,
                 GridWidth = 2,
@@ -989,7 +989,7 @@ namespace PlanetDiscover.Core.Items
                 Name = "Mochila Médica Nível 2 (50 slots)",
                 Description = "Mochila expandida com compartimento térmico para 50 itens de cura.",
                 Category = ItemCategory.Equipment,
-                BasePrice = 350,
+                BasePrice = 25000,
                 MaxStack = 1,
                 Weight = 4.5f,
                 GridWidth = 2,
@@ -1006,7 +1006,7 @@ namespace PlanetDiscover.Core.Items
                 Name = "Mochila Médica Nível 3 (150 slots)",
                 Description = "Mochila de expedição orbital com capacidade máxima para 150 itens de cura.",
                 Category = ItemCategory.Equipment,
-                BasePrice = 850,
+                BasePrice = 85000,
                 MaxStack = 1,
                 Weight = 5.5f,
                 GridWidth = 2,
