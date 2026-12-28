@@ -420,7 +420,7 @@ namespace PlanetDiscover.Presentation.UI
 
         /// <summary>
         /// Roda o guia (se aberto) e decide o disparo automático da 1ª vez. Devolve true quando o guia é dono do teclado
-        /// neste frame (então [ENTER]/[ESC] normais do chat não valem).
+        /// neste frame (então o [ESC] normal do chat não vale).
         /// </summary>
         private bool TickChatTutorial(bool dockVisible)
         {
@@ -518,32 +518,14 @@ namespace PlanetDiscover.Presentation.UI
             bool dockVisible = _dock != null && _dock.style.display == DisplayStyle.Flex;
             bool tutorialOwnsKeys = TickChatTutorial(dockVisible);
 
-            // Atalho [ENTER] para abrir/focar o chat rapidamente quando nenhum modal estiver aberto
+            // [ESC] sai do campo de texto do chat quando focado (Enter não abre, expande nem foca o chat).
             var kb = Keyboard.current;
-            if (dockVisible && kb != null && !tutorialOwnsKeys)
+            if (dockVisible && kb != null && !tutorialOwnsKeys && _isInputFocused)
             {
-                if (_isInputFocused)
+                if (kb.escapeKey.wasPressedThisFrame)
                 {
-                    if (kb.escapeKey.wasPressedThisFrame)
-                    {
-                        _inputField?.Blur();
-                        SetInputFocus(false);
-                    }
-                }
-                else if (!UIInputBlocker.IsModalOpen
-                         && !ClanManagementModalPanel.IsAnyOpen
-                         && !SaveLoadAlertModal.IsAnyOpen
-                         && !PotionActivationAlertModal.IsAnyOpen)
-                {
-                    if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
-                    {
-                        if (_collapsed) SetCollapsed(false);
-                        NotifyUserActivity(includeChrome: true);
-                        _chromeAlpha = 1f;
-                        _feedAlpha = 1f;
-                        ApplyAutoFadeVisuals();
-                        _inputField?.Focus();
-                    }
+                    _inputField?.Blur();
+                    SetInputFocus(false);
                 }
             }
 
@@ -1617,7 +1599,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _channelHintLabel.text = ch == OnlineChatChannel.Trade
                     ? (pt ? "Anexe item abaixo" : "Attach item below")
-                    : (pt ? "[ENTER] Digitar" : "[ENTER] Type");
+                    : (pt ? "Clique para digitar" : "Click to type");
             }
 
             if (_inputPlaceholder != null)
@@ -1752,8 +1734,8 @@ namespace PlanetDiscover.Presentation.UI
                 var t = new Label(IsPt ? "Nenhuma mensagem neste canal ainda." : "No messages in this channel yet.");
                 t.AddToClassList("pd-chat-empty-state-title");
                 var s = new Label(IsPt
-                    ? "Pressione ENTER ou clique abaixo para enviar a primeira mensagem.\nAtalhos: /chat · /trade · /clan"
-                    : "Press ENTER or click below to send the first message.\nShortcuts: /chat · /trade · /clan");
+                    ? "Clique abaixo para enviar a primeira mensagem.\nAtalhos: /chat · /trade · /clan"
+                    : "Click below to send the first message.\nShortcuts: /chat · /trade · /clan");
                 s.AddToClassList("pd-chat-empty-state-sub");
                 empty.Add(t);
                 empty.Add(s);

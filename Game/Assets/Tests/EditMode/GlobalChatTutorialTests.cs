@@ -66,5 +66,19 @@ namespace PlanetDiscover.Tests
                 if (had) GlobalChatTutorial.MarkSeen(); else GlobalChatTutorial.ClearSeenForTests();
             }
         }
+
+        [Test]
+        public void Content_DoesNotPromiseEnterToOpenOrWakeChat_PreservesEnterToSend()
+        {
+            var step7 = GlobalChatTutorialContent.Get(7);
+            var step8 = GlobalChatTutorialContent.Get(8);
+            var step10 = GlobalChatTutorialContent.Get(10);
+
+            Assert.IsFalse(step7.Body.Contains("[ENTER]"), "Passo 7 não deve prometer acordar o chat com [ENTER].");
+            Assert.IsFalse(step8.Body.Contains("[ENTER]"), "Passo 8 não deve citar atalho [ENTER] para digitar.");
+            Assert.IsFalse(step10.Tip.Contains("[ENTER] digitar") || step10.Tip.Contains("[ENTER] type"),
+                "Passo 10 não deve instruir abrir/focar o campo com [ENTER].");
+            Assert.IsTrue(step10.Tip.Contains("[ENTER]"), "Passo 10 deve preservar [ENTER] para enviar.");
+        }
     }
 }

@@ -300,5 +300,76 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.Greater(new FileInfo(pngPath).Length, 50_000, $"Portrait PNG suspeitamente pequeno: {pngPath}");
             }
         }
+
+        [Test]
+        public void GlobalChat_EnterDoesNotOpenOrFocus_ButStillSendsWhenFocused_AndGuidesStayAccurate()
+        {
+            string resDir = ResolveResourcesDir();
+            string assetsDir = Path.GetFullPath(Path.Combine(resDir, ".."));
+
+            string overlayPath = Path.Combine(assetsDir, "Scripts", "Presentation", "UI", "GlobalOnlineChatOverlay.cs");
+            Assert.IsTrue(File.Exists(overlayPath), $"Arquivo ausente: {overlayPath}");
+            string overlaySrc = File.ReadAllText(overlayPath);
+
+            // Bloco Update() nao pode mais abrir/expandir/acordar/focar o chat com Enter
+            int updateStart = overlaySrc.IndexOf("private void Update()", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(updateStart, 0, "Metodo Update() nao encontrado em GlobalOnlineChatOverlay.cs");
+            int updateEnd = overlaySrc.IndexOf("private void UpdatePointerHoverFromMouse()", updateStart, StringComparison.Ordinal);
+            Assert.Greater(updateEnd, updateStart, "Delimitador de Update() nao encontrado em GlobalOnlineChatOverlay.cs");
+            string updateBody = overlaySrc.Substring(updateStart, updateEnd - updateStart);
+
+            Assert.IsFalse(updateBody.Contains("enterKey"), "Update() nao pode mais abrir/focar o chat via enterKey.");
+            Assert.IsFalse(updateBody.Contains("numpadEnterKey"), "Update() nao pode mais abrir/focar o chat via numpadEnterKey.");
+            Assert.IsTrue(updateBody.Contains("_isInputFocused") && updateBody.Contains("escapeKey"),
+                "Update() deve preservar ESC para sair do campo quando focado.");
+
+            // Envio com Enter dentro do _inputField focado permanece intacto
+            int keyDownStart = overlaySrc.IndexOf("_inputField.RegisterCallback<KeyDownEvent>", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(keyDownStart, 0, "Handler KeyDownEvent de _inputField nao encontrado.");
+            string keyDownBody = overlaySrc.Substring(keyDownStart, Math.Min(600, overlaySrc.Length - keyDownStart));
+            Assert.IsTrue(
+                keyDownBody.Contains("KeyCode.Return") && keyDownBody.Contains("KeyCode.KeypadEnter") && keyDownBody.Contains("SubmitCurrentInput()"),
+                "Enter/KeypadEnter dentro do campo focado deve continuar enviando a mensagem.");
+
+            // Dicas de UI nao podem mais prometer Enter para abrir/digitar
+            Assert.IsFalse(overlaySrc.Contains("[ENTER] Digitar"), "Dica '[ENTER] Digitar' deve ser removida.");
+            Assert.IsFalse(overlaySrc.Contains("[ENTER] Type"), "Dica '[ENTER] Type' deve ser removida.");
+            Assert.IsFalse(overlaySrc.Contains("Pressione ENTER ou clique abaixo"), "Empty state PT nao deve citar Enter para abrir/iniciar.");
+            Assert.IsFalse(overlaySrc.Contains("Press ENTER or click below"), "Empty state EN nao deve citar Enter para abrir/iniciar.");
+
+            string tutorialPath = Path.Combine(assetsDir, "Scripts", "Presentation", "UI", "GlobalChatTutorialContent.cs");
+            Assert.IsTrue(File.Exists(tutorialPath), $"Arquivo ausente: {tutorialPath}");
+            string tutorialSrc = File.ReadAllText(tutorialPath);
+            Assert.IsFalse(tutorialSrc.Contains("apertar [ENTER]"), "Tutorial PT nao deve citar acordar o chat com [ENTER].");
+            Assert.IsFalse(tutorialSrc.Contains("or [ENTER]"), "Tutorial EN nao deve citar acordar o chat com [ENTER].");
+            Assert.IsFalse(tutorialSrc.Contains("[ENTER] Digitar"), "Tutorial PT nao deve citar '[ENTER] Digitar'.");
+            Assert.IsFalse(tutorialSrc.Contains("[ENTER] Type"), "Tutorial EN nao deve citar '[ENTER] Type'.");
+            Assert.IsFalse(tutorialSrc.Contains("Aperte [ENTER] (ou clique no campo)"), "Tutorial PT passo 10 nao deve instruir abrir campo com Enter.");
+            Assert.IsFalse(tutorialSrc.Contains("Press [ENTER] (or click the field)"), "Tutorial EN passo 10 nao deve instruir abrir campo com Enter.");
+            Assert.IsFalse(tutorialSrc.Contains("[ENTER] digitar"), "Dica PT passo 10 nao deve instruir '[ENTER] digitar'.");
+            Assert.IsFalse(tutorialSrc.Contains("[ENTER] type"), "Dica EN passo 10 nao deve instruir '[ENTER] type'.");
+            Assert.IsTrue(tutorialSrc.Contains("[ENTER] enviar") && tutorialSrc.Contains("[ENTER] send"),
+                "Tutorial deve continuar documentando [ENTER] para enviar.");
+
+            // Todos os 7 idiomas em AnuAiGuideTutorialCatalog (passos 7, 8 e 10)
+            foreach (var lang in AllLanguages)
+            {
+                string step7 = AnuAiGuideTutorialCatalog.GetCompanionLine(AnuAiCompanionTutorialId.GlobalChat, 7, lang).SpokenLine;
+                string step8 = AnuAiGuideTutorialCatalog.GetCompanionLine(AnuAiCompanionTutorialId.GlobalChat, 8, lang).SpokenLine;
+                string step10 = AnuAiGuideTutorialCatalog.GetCompanionLine(AnuAiCompanionTutorialId.GlobalChat, 10, lang).SpokenLine;
+
+                Assert.IsFalse(HasEnterWord(step7), $"GlobalChat[7,{lang}] nao deve dizer para acordar chat com Enter: '{step7}'");
+                Assert.IsFalse(HasEnterWord(step8), $"GlobalChat[8,{lang}] nao deve dizer para pressionar Enter para digitar: '{step8}'");
+                Assert.IsTrue(HasEnterWord(step10), $"GlobalChat[10,{lang}] deve continuar mencionando Enter para enviar: '{step10}'");
+            }
+        }
+
+        private static bool HasEnterWord(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            return text.IndexOf("Enter", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("Entrée", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("回车", StringComparison.Ordinal) >= 0;
+        }
     }
 }

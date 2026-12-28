@@ -150,8 +150,8 @@ namespace PlanetDiscover.Presentation.UI
                         Target = ChatTutorialTarget.SizeButtons, Channel = OnlineChatChannel.Chat, Accent = gold,
                         Title = T("Ampliar, esconder e fade-out", "Enlarge, hide and auto-fade"),
                         Body = T(
-                            "O primeiro botão alterna entre o tamanho padrão e a janela ampliada. O segundo botão esconde o chat completamente, deixando apenas o pequeno ícone móvel: clique nele para abrir ou arraste para mover. Quando aberto e sem uso, o chat sem fundo faz fade-out automático e volta ao passar o mouse ou apertar [ENTER].",
-                            "The first button toggles between default and enlarged window size. The second button hides the chat completely, leaving only the small movable icon: click it to open or drag to reposition. When open and idle, the frameless chat automatically fades out and wakes on hover or [ENTER]."),
+                            "O primeiro botão alterna entre o tamanho padrão e a janela ampliada. O segundo botão esconde o chat completamente, deixando apenas o pequeno ícone móvel: clique nele para abrir ou arraste para mover. Quando aberto e sem uso, o chat sem fundo faz fade-out automático e volta ao passar o mouse ou clicar nele.",
+                            "The first button toggles between default and enlarged window size. The second button hides the chat completely, leaving only the small movable icon: click it to open or drag to reposition. When open and idle, the frameless chat automatically fades out and wakes on hover or click."),
                         Tip = T("Ampliar · Esconder no ícone móvel · Auto fade-out", "Enlarge · Hide to movable icon · Auto fade-out")
                     };
                 case 8:
@@ -160,8 +160,8 @@ namespace PlanetDiscover.Presentation.UI
                         Target = ChatTutorialTarget.ChannelStrip, Channel = OnlineChatChannel.Chat, Accent = cyan,
                         Title = T("Em que canal você está", "Which channel you're on"),
                         Body = T(
-                            "A faixa de título diz o canal atual, por exemplo CHAT GLOBAL · Exploradores da galáxia, e lembra o atalho [ENTER] Digitar. Ela também pode ser arrastada para mover a janela.",
-                            "The title strip names the current channel, for example GLOBAL CHAT · Explorers across the galaxy, and reminds you of the [ENTER] Type shortcut. You can also drag it to move the window."),
+                            "A faixa de título diz o canal atual, por exemplo CHAT GLOBAL · Exploradores da galáxia, e lembra de clicar no campo abaixo para digitar. Ela também pode ser arrastada para mover a janela.",
+                            "The title strip names the current channel, for example GLOBAL CHAT · Explorers across the galaxy, and reminds you to click the field below to type. You can also drag it to move the window."),
                         Tip = T("Na aba TRADE a dica vira: Anexe item abaixo.", "On the TRADE tab the hint becomes: Attach item below.")
                     };
                 case 9:
@@ -180,9 +180,9 @@ namespace PlanetDiscover.Presentation.UI
                         Target = ChatTutorialTarget.InputBar, Channel = OnlineChatChannel.Chat, Accent = cyan,
                         Title = T("Escrevendo e enviando", "Writing and sending"),
                         Body = T(
-                            "Aperte [ENTER] (ou clique no campo), digite e aperte [ENTER] de novo, ou clique em ENVIAR, para mandar. O limite é de 280 caracteres. [ESC] sai do campo sem enviar. Enquanto você digita, os atalhos do jogo ficam travados para não disparar nada sem querer.",
-                            "Press [ENTER] (or click the field), type, then press [ENTER] again, or click SEND, to post. The limit is 280 characters. [ESC] leaves the field without sending. While you type, game shortcuts are locked so nothing fires by accident."),
-                        Tip = T("[ENTER] digitar  →  [ENTER] enviar  ·  [ESC] sair do campo", "[ENTER] type  →  [ENTER] send  ·  [ESC] leave the field")
+                            "Clique no campo, digite e aperte [ENTER] ou clique em ENVIAR para mandar. O limite é de 280 caracteres. [ESC] sai do campo sem enviar. Enquanto você digita, os atalhos do jogo ficam travados para não disparar nada sem querer.",
+                            "Click the field, type, then press [ENTER] or click SEND to post. The limit is 280 characters. [ESC] leaves the field without sending. While you type, game shortcuts are locked so nothing fires by accident."),
+                        Tip = T("Clique para digitar  →  [ENTER] enviar  ·  [ESC] sair do campo", "Click to type  →  [ENTER] send  ·  [ESC] leave the field")
                     };
                 case 11:
                     return new ChatTutorialStep

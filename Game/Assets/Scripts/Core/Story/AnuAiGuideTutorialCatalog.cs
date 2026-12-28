@@ -1006,23 +1006,23 @@ namespace PlanetDiscover.Core.Story
                     break;
                 case 7:
                     line = Pick(lang,
-                        "Estes dois botões cuidam do espaço na tela: o primeiro alterna entre o tamanho padrão e a janela ampliada, e o segundo esconde o chat em um pequeno ícone móvel que você clica para abrir ou arrasta para mover. Quando fica aberto sem uso, o chat sem fundo esmaece sozinho e volta ao passar o mouse ou apertar Enter.",
-                        "Estes dois botões cuidam do espaço no ecrã: o primeiro alterna entre o tamanho padrão e a janela ampliada, e o segundo esconde o chat num pequeno ícone móvel que clicas para abrir ou arrastas para mover. Quando fica aberto sem uso, o chat sem fundo desvanece sozinho e volta ao passar o rato ou premir Enter.",
-                        "These two buttons manage screen space: the first toggles between default and enlarged size, and the second hides the chat into a compact movable icon you can click to reopen or drag anywhere. When idle, the frameless chat fades out automatically and wakes on hover or Enter.",
-                        "Ces deux boutons gèrent l'espace à l'écran : le premier agrandit ou réduit la fenêtre, et le second masque le chat en une petite icône mobile à cliquer ou déplacer. Inactif, le chat sans cadre s'efface en fondu et réapparaît au survol ou avec Entrée.",
-                        "Diese zwei Knöpfe sparen Platz: Der erste schaltet zwischen normaler und vergrößerter Ansicht um, der zweite minimiert den Chat auf ein bewegliches Symbol. Im Leerlauf blendet sich der rahmenlose Chat sanft aus und erwacht bei Mauskontakt oder Enter.",
-                        "这两个按钮方便您管理屏幕空间：第一个在默认大小与放大窗口间切换，第二个把聊天窗收起为可拖动的小图标，点击即可重新打开。闲置时无边框聊天窗会自动淡出，移入鼠标或按回车即可唤醒。",
-                        "هذان الزران يتحكمان في المساحة: الأول يبدّل بين الحجم العادي والمكبّر، والثاني يخفي الدردشة في أيقونة صغيرة قابلة للسحب والنقر. وعند الخمول تتلاشى النافذة تلقائياً وتعود عند تمرير الفأرة أو ضغط Enter.");
+                        "Estes dois botões cuidam do espaço na tela: o primeiro alterna entre o tamanho padrão e a janela ampliada, e o segundo esconde o chat em um pequeno ícone móvel que você clica para abrir ou arrasta para mover. Quando fica aberto sem uso, o chat sem fundo esmaece sozinho e volta ao passar o mouse ou clicar nele.",
+                        "Estes dois botões cuidam do espaço no ecrã: o primeiro alterna entre o tamanho padrão e a janela ampliada, e o segundo esconde o chat num pequeno ícone móvel que clicas para abrir ou arrastas para mover. Quando fica aberto sem uso, o chat sem fundo desvanece sozinho e volta ao passar o rato ou clicar nele.",
+                        "These two buttons manage screen space: the first toggles between default and enlarged size, and the second hides the chat into a compact movable icon you can click to reopen or drag anywhere. When idle, the frameless chat fades out automatically and wakes on hover or click.",
+                        "Ces deux boutons gèrent l'espace à l'écran : le premier agrandit ou réduit la fenêtre, et le second masque le chat en une petite icône mobile à cliquer ou déplacer. Inactif, le chat sans cadre s'efface en fondu et réapparaît au survol ou au clic.",
+                        "Diese zwei Knöpfe sparen Platz: Der erste schaltet zwischen normaler und vergrößerter Ansicht um, der zweite minimiert den Chat auf ein bewegliches Symbol. Im Leerlauf blendet sich der rahmenlose Chat sanft aus und erwacht bei Mauskontakt oder Klick.",
+                        "这两个按钮方便您管理屏幕空间：第一个在默认大小与放大窗口间切换，第二个把聊天窗收起为可拖动的小图标，点击即可重新打开。闲置时无边框聊天窗会自动淡出，移入鼠标或点击即可唤醒。",
+                        "هذان الزران يتحكمان في المساحة: الأول يبدّل بين الحجم العادي والمكبّر، والثاني يخفي الدردشة في أيقونة صغيرة قابلة للسحب والنقر. وعند الخمول تتلاشى النافذة تلقائياً وتعود عند تمرير الفأرة أو النقر عليها.");
                     break;
                 case 8:
                     line = Pick(lang,
-                        "A faixa de título sempre informa em qual canal você está falando e lembra o atalho Enter para digitar — e na aba Trade ela avisa para anexar um item logo abaixo. Você também pode segurar e arrastar essa faixa para mover a janela.",
-                        "A faixa de título informa sempre em que canal estás a falar e lembra o atalho Enter para escrever — e no separador Trade avisa para anexar um item logo abaixo. Também podes segurar e arrastar esta faixa para mover a janela.",
-                        "The title strip always tells you which channel you are in and reminds you to press Enter to type — switching to an item-attachment hint on the Trade tab. You can also drag right on this strip to reposition the window.",
-                        "La barre de titre indique toujours votre canal actif et rappelle le raccourci Entrée pour écrire — ou comment joindre un objet dans l'onglet Trade. Vous pouvez aussi la saisir pour déplacer toute la fenêtre.",
-                        "Die Titelleiste zeigt stets deinen aktiven Kanal und erinnert an Enter zum Tippen — im Trade-Reiter erscheint stattdessen der Hinweis zum Anhängen von Items. Du kannst die Leiste ebenfalls zum Verschieben ziehen.",
-                        "标题条会随时显示您所在的当前频道，并提醒您按回车键发言；切换到 Trade 交易频道时还会提示您在下方附加物品。您也可以直接拖动这条标题栏来移动窗口。",
-                        "يوضح لك شريط العنوان دائماً القناة النشطة ويذكّرك بضغط Enter للكتابة، ويتحوّل في تبويب Trade لتنبيه إرفاق عنصر بالأسفل. كما يمكنك سحبه لتحريك النافذة.");
+                        "A faixa de título sempre informa em qual canal você está falando e lembra de clicar no campo abaixo para digitar — e na aba Trade ela avisa para anexar um item logo abaixo. Você também pode segurar e arrastar essa faixa para mover a janela.",
+                        "A faixa de título informa sempre em que canal estás a falar e lembra de clicar no campo abaixo para escrever — e no separador Trade avisa para anexar um item logo abaixo. Também podes segurar e arrastar esta faixa para mover a janela.",
+                        "The title strip always tells you which channel you are in and reminds you to click the field below to type — switching to an item-attachment hint on the Trade tab. You can also drag right on this strip to reposition the window.",
+                        "La barre de titre indique toujours votre canal actif et vous rappelle de cliquer dans le champ pour écrire — ou comment joindre un objet dans l'onglet Trade. Vous pouvez aussi la saisir pour déplacer toute la fenêtre.",
+                        "Die Titelleiste zeigt stets deinen aktiven Kanal und erinnert daran, unten ins Feld zu klicken — im Trade-Reiter erscheint stattdessen der Hinweis zum Anhängen von Items. Du kannst die Leiste ebenfalls zum Verschieben ziehen.",
+                        "标题条会随时显示您所在的当前频道，并提醒您点击下方输入框发言；切换到 Trade 交易频道时还会提示您在下方附加物品。您也可以直接拖动这条标题栏来移动窗口。",
+                        "يوضح لك شريط العنوان دائماً القناة النشطة ويذكّرك بالنقر على الحقل بالأسفل للكتابة، ويتحوّل في تبويب Trade لتنبيه إرفاق عنصر بالأسفل. كما يمكنك سحبه لتحريك النافذة.");
                     break;
                 case 9:
                     line = Pick(lang,
@@ -1036,13 +1036,13 @@ namespace PlanetDiscover.Core.Story
                     break;
                 case 10:
                     line = Pick(lang,
-                        "Para escrever, aperte Enter ou clique no campo de texto, digite até duzentos e oitenta caracteres e aperte Enter novamente — ou clique em Enviar. Esc cancela sem mandar nada. Enquanto você digita, os atalhos do jogo ficam travados para não disparar nenhuma magia sem querer.",
-                        "Para escrever, prime Enter ou clica no campo de texto, escreve até duzentos e oitenta caracteres e prime Enter de novo — ou clica em Enviar. Esc cancela sem mandar nada. Enquanto escreves, os atalhos do jogo ficam bloqueados para não disparar magias sem querer.",
-                        "To write a message, press Enter or click the input box, type up to two hundred and eighty characters, and press Enter again — or click Send. Esc exits without posting. While you type, game hotkeys stay safely locked so no abilities fire by accident.",
-                        "Pour écrire, appuyez sur Entrée ou cliquez dans la zone, tapez jusqu'à deux cent quatre-vingts caractères et validez avec Entrée ou Envoyer. Échap quitte sans envoyer. Pendant la saisie, les raccourcis du jeu sont verrouillés pour éviter tout geste involontaire.",
-                        "Zum Schreiben drücke Enter oder klicke ins Eingabefeld, tippe bis zu zweihundertachtzig Zeichen und sende mit Enter oder Senden. Esc bricht ohne Versand ab. Beim Tippen bleiben Spieltasten sicher gesperrt, damit nichts versehentlich auslöst.",
-                        "发言只需按回车或点击输入框，输入最多两百八十个字符，再按回车或点击发送即可。按 Esc 可取消并退出输入。打字期间游戏快捷键会自动锁定，避免误触技能。",
-                        "للكتابة اضغط Enter أو انقر خانة النص، اكتب حتى مئتين وثمانين حرفاً، ثم اضغط Enter مجدداً أو انقر إرسال. المفتاح Esc يخرج دون إرسال، وتُقفل اختصارات اللعبة أثناء الكتابة لمنع تفعيل المهارات خطأً.");
+                        "Para escrever, clique no campo de texto, digite até duzentos e oitenta caracteres e aperte Enter — ou clique em Enviar. Esc cancela sem mandar nada. Enquanto você digita, os atalhos do jogo ficam travados para não disparar nenhuma magia sem querer.",
+                        "Para escrever, clica no campo de texto, escreve até duzentos e oitenta caracteres e prime Enter — ou clica em Enviar. Esc cancela sem mandar nada. Enquanto escreves, os atalhos do jogo ficam bloqueados para não disparar magias sem querer.",
+                        "To write a message, click the input box, type up to two hundred and eighty characters, and press Enter — or click Send. Esc exits without posting. While you type, game hotkeys stay safely locked so no abilities fire by accident.",
+                        "Pour écrire, cliquez dans la zone, tapez jusqu'à deux cent quatre-vingts caractères et validez avec Entrée ou Envoyer. Échap quitte sans envoyer. Pendant la saisie, les raccourcis du jeu sont verrouillés pour éviter tout geste involontaire.",
+                        "Zum Schreiben klicke ins Eingabefeld, tippe bis zu zweihundertachtzig Zeichen und sende mit Enter oder Senden. Esc bricht ohne Versand ab. Beim Tippen bleiben Spieltasten sicher gesperrt, damit nichts versehentlich auslöst.",
+                        "发言只需点击输入框，输入最多两百八十个字符，再按回车或点击发送即可。按 Esc 可取消并退出输入。打字期间游戏快捷键会自动锁定，避免误触技能。",
+                        "للكتابة انقر خانة النص، اكتب حتى مئتين وثمانين حرفاً، ثم اضغط Enter أو انقر إرسال. المفتاح Esc يخرج دون إرسال، وتُقفل اختصارات اللعبة أثناء الكتابة لمنع تفعيل المهارات خطأً.");
                     break;
                 case 11:
                     line = Pick(lang,
