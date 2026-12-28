@@ -571,15 +571,15 @@ namespace PlanetDiscover.Core.Story
             Add("Z6_Citadel_ColossusBladeNE", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
                 "Models/KharDun/prop_sword_rock_a", 18.5f, 20.5f, -120f, 5.0f);
             Add("Z6_Citadel_ColossusBladeNW", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
-                "Models/KharDun/prop_sword_rock_b", 6.4f, 22.8f, 120f, 5.0f);
+                "Models/KharDun/prop_sword_rock_b", 3.0f, 23.0f, 90f, 5.0f);
             Add("Z6_Citadel_ColossusBladeSE", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
                 "Models/KharDun/prop_sword_rock_a", 18.6f, 51.0f, -55f, 4.8f);
             Add("Z6_Citadel_MagmaCrystalA", Z6, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/Stage01Props/prop_orange_crystal_03", 5.4f, 44.2f, 20f, 2.8f, -0.06f, "amber");
             Add("Z6_Citadel_MagmaCrystalB", Z6, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/Stage01Props/prop_orange_crystal_06", 5.2f, 51.0f, 155f, 2.9f, -0.06f, "amber");
+                "Models/Stage01Props/prop_orange_crystal_06", 4.2f, 55.4f, 155f, 2.9f, -0.06f, "amber");
             Add("Z6_Citadel_CrystalNorthRim", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/prop_crystal_cluster", 12.6f, 21.4f, -40f, 2.8f, -0.08f, "violet");
+                "Models/KharDun/prop_crystal_cluster", 15.0f, 20.4f, -40f, 2.8f, -0.08f, "violet");
             Add("Z6_Citadel_CrystalWestRim", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/KharDun/prop_crystal_cluster", 3.6f, 34.0f, 90f, 2.9f, -0.08f, "cyan");
             Add("Z6_Gallery_EscapeArch", Z6, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.OverheadArch,
@@ -660,7 +660,7 @@ namespace PlanetDiscover.Core.Story
             AddDrive("Z6_Drive_BasaltWallN", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "kd_basalt_column_wall", 3.8f, 17.6f, 180f, 6.2f, -0.14f);
             AddDrive("Z6_Drive_BasaltWallS", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "kd_basalt_column_wall", 12.2f, 48.2f, 0f, 5.8f, -0.14f);
+                "kd_basalt_column_wall", 19.4f, 56.4f, 0f, 5.8f, -0.14f);
             AddDrive("Z6_Drive_ObeliskXulazarN", Z6, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CitadelSentinel,
                 "kd_obelisk_xulazar", 15.8f, 22.8f, 180f, 5.2f, -0.08f);
             AddDrive("Z6_Drive_ObeliskXulazarS", Z6, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CitadelSentinel,
@@ -745,14 +745,14 @@ namespace PlanetDiscover.Core.Story
             new Dictionary<string, (float X, float Y, float Z)>(StringComparer.OrdinalIgnoreCase)
             {
                 { "Models/AureaNexo/Architecture/arch_duct_outfall_wall", (10.000f, 6.564f, 3.892f) },
-                { "Models/AureaNexo/Architecture/arch_duct_pipes_wall", (9.048f, 6.300f, 2.562f) },
+                { "Models/AureaNexo/Architecture/arch_duct_pipes_wall", (8.999f, 6.215f, 2.500f) },
                 { "Models/AureaNexo/Architecture/arch_floor_bridge_grate", (10.000f, 1.756f, 10.260f) },
                 { "Models/AureaNexo/Architecture/arch_floor_star_inlay", (10.000f, 1.406f, 9.917f) },
-                { "Models/AureaNexo/Architecture/arch_pillar_corinthian", (3.286f, 9.066f, 3.380f) },
+                { "Models/AureaNexo/Architecture/arch_pillar_corinthian", (3.226f, 9.000f, 3.273f) },
                 { "Models/AureaNexo/Props/prop_crystal_lantern_cage", (1.659f, 2.413f, 1.526f) },
-                { "Models/AureaNexo/Props/prop_district_crystal_fountain", (6.917f, 4.654f, 6.777f) },
-                { "Models/AureaNexo/Props/prop_energy_floor_grate", (4.784f, 1.453f, 4.702f) },
-                { "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk", (20.541f, 28.384f, 19.983f) },
+                { "Models/AureaNexo/Props/prop_district_crystal_fountain", (6.799f, 4.480f, 6.768f) },
+                { "Models/AureaNexo/Props/prop_energy_floor_grate", (4.800f, 1.454f, 4.605f) },
+                { "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk", (20.045f, 28.009f, 19.855f) },
                 { "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", (1.174f, 5.210f, 2.107f) },
                 { "Models/AureaNexo/Props/prop_winged_guardian_statue", (4.817f, 6.876f, 4.907f) },
                 { "Models/AureaNexo/Tech/tech_astral_brass_telescope", (2.034f, 3.661f, 3.711f) },
@@ -779,7 +779,7 @@ namespace PlanetDiscover.Core.Story
                 { "Models/EnvironmentKit/Phase1/kd_crystal_violet", (0.970f, 1.125f, 0.857f) },
                 { "Models/EnvironmentKit/Phase1/kd_mushroom_cluster", (1.374f, 2.000f, 1.148f) },
                 { "Models/EnvironmentKit/Phase1/kd_obelisk_xulazar", (3.034f, 6.950f, 2.977f) },
-                { "Models/EnvironmentKit/Phase1/kd_sanctuary_braziers", (40.000f, 29.107f, 16.236f) },
+                { "Models/EnvironmentKit/Phase1/kd_sanctuary_braziers", (3.298f, 2.400f, 1.339f) },
                 { "Models/EnvironmentKit/Phase1/kd_stone_fire_pit", (1.448f, 0.388f, 1.433f) },
                 { "Models/Hangar/Props/hangar_forge_console", (0.896f, 1.078f, 2.099f) },
                 { "Models/Hangar/Props/hangar_tactical_desk", (1.902f, 3.022f, 3.980f) },

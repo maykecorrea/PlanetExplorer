@@ -125,9 +125,9 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 switch (assetFile)
                 {
-                    case "arch_wall_straight": return (12.070f, 2.438f);
-                    case "building_cosmic_apothecary_house1": return (11.988f, 13.661f);
-                    case "building_noble_spire_house2": return (14.353f, 14.879f);
+                    case "arch_wall_straight": return (11.997f, 2.342f);
+                    case "building_cosmic_apothecary_house1": return (11.935f, 13.697f);
+                    case "building_noble_spire_house2": return (14.654f, 14.870f);
                     case "building_conclave_citadel_north": return (31.000f, 33.574f);
                     case "arch_flying_buttress": return (5.513f, 10.896f);
                     default: throw new ArgumentException($"Dimensão não cadastrada para {assetFile}");
@@ -173,7 +173,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(walkable, $"{wallId} fora de piso caminhável.");
                 Assert.AreEqual(AureaNexoWorldData.NorthDistrictFloorY, floorY, 0.05f, $"{wallId} deve repousar no terraço Norte.");
 
-                float halfLen = 12.070f * w.Scale * 0.5f;
+                float halfLen = 11.997f * w.Scale * 0.5f;
                 float ux = (float)Math.Cos(w.YawDegrees * Deg2Rad);
                 float uz = -(float)Math.Sin(w.YawDegrees * Deg2Rad);
                 foreach (float sign in new[] { -1f, 0f, 1f })
@@ -202,12 +202,82 @@ namespace PlanetDiscover.Tests.EditMode
 
                 float obbGap = KharDunCenarioCEpicDressingCatalog.ComputeHorizontalObbGapMeters(
                     gate.PosX, gate.PosZ, 9.968f * gate.Scale * 0.5f, 3.972f * gate.Scale * 0.5f, gate.YawDegrees,
-                    bridge.PosX, bridge.PosZ, 16.195f * bridge.Scale * 0.5f, 8.557f * bridge.Scale * 0.5f, bridge.YawDegrees);
+                    bridge.PosX, bridge.PosZ, 15.997f * bridge.Scale * 0.5f, 8.222f * bridge.Scale * 0.5f, bridge.YawDegrees);
 
-                // Encaixe arquitetônico intencional (~1.58m) soldando a soleira do portal à ponte sobre o canal (R=38..55m)
+                // Encaixe arquitetônico intencional (~1.48m) soldando a soleira do portal à ponte sobre o canal (R=38..55m)
                 Assert.GreaterOrEqual(obbGap, -2.00f, $"{gate.SlotId} <-> {bridge.SlotId} encaixe profundo demais ({obbGap:F2}m).");
                 Assert.LessOrEqual(obbGap, -1.00f, $"{gate.SlotId} <-> {bridge.SlotId} perdeu o encaixe arquitetônico esperado ({obbGap:F2}m).");
             }
+        }
+
+        [Test]
+        public void KharDunCenarioC_AllProps_ClearProceduralBossGatePylons()
+        {
+            var props = KharDunCenarioCEpicDressingCatalog.BuildAllProps();
+            var pylons = new List<(string Name, float Wx, float Wz, float HalfX, float HalfZ, float YawDeg)>();
+
+            for (int g = 0; g < KharDunCenarioCGridData.BossArenaGateCount; g++)
+            {
+                KharDunCenarioCGridData.GetBossArenaGate(g, out int gx0, out int gy0, out _, out int gy1);
+                KharDunCenarioCEpicDressingCatalog.GetBossGatePylonSpec(
+                    g, out string resPath, out _, out float targetH, out float extraZ);
+
+                var pylonSpec = new KharDunCenarioCEpicPropSpec
+                {
+                    Id = $"BossGate{g}_Pylon",
+                    Role = KharDunCenarioCPropRole.CitadelSentinel,
+                    ResourcePath = resPath,
+                    TargetHeightMeters = targetH
+                };
+                Assert.IsTrue(
+                    KharDunCenarioCEpicDressingCatalog.ComputePropFootprint(pylonSpec, out float phx, out float phz, out _),
+                    $"Dimensão medida ausente para o pilar procedural '{resPath}' (portão {g}).");
+
+                // Espelha exatamente o posicionamento em KharDunCenarioCExpansionBuilder (linhas 878-884)
+                float gxW = KharDunCenarioCGridData.GridToWorldX(gx0) + 0.35f;
+                float zNorth = KharDunCenarioCGridData.GridToWorldZ(gy0) + extraZ;
+                float zSouth = KharDunCenarioCGridData.GridToWorldZ(gy1) - extraZ;
+
+                pylons.Add(($"BossGate{g}_Pylon_North", gxW, zNorth, phx, phz, 180f));
+                pylons.Add(($"BossGate{g}_Pylon_South", gxW, zSouth, phx, phz, 0f));
+            }
+
+            Assert.AreEqual(4, pylons.Count);
+
+            var issues = new List<string>();
+            float minGapSeen = float.PositiveInfinity;
+            string minGapPair = string.Empty;
+
+            foreach (var p in props)
+            {
+                if (p.Role == KharDunCenarioCPropRole.FloorInlay) continue;
+
+                float pWx = KharDunCenarioCGridData.GridToWorldX(p.GridX);
+                float pWz = KharDunCenarioCGridData.GridToWorldZ(p.GridY);
+                Assert.IsTrue(
+                    KharDunCenarioCEpicDressingCatalog.ComputePropFootprint(p, out float hx, out float hz, out _),
+                    $"Dimensão medida ausente para '{p.Id}'.");
+
+                foreach (var pylon in pylons)
+                {
+                    float obbGap = KharDunCenarioCEpicDressingCatalog.ComputeHorizontalObbGapMeters(
+                        pWx, pWz, hx, hz, p.YawDegrees,
+                        pylon.Wx, pylon.Wz, pylon.HalfX, pylon.HalfZ, pylon.YawDeg);
+                    if (obbGap < minGapSeen)
+                    {
+                        minGapSeen = obbGap;
+                        minGapPair = $"{p.Id} <-> {pylon.Name}";
+                    }
+                    if (obbGap < KharDunCenarioCEpicDressingCatalog.MinSolidObbGapMeters)
+                    {
+                        issues.Add($"{p.Id} <-> {pylon.Name}: folga OBB {obbGap:F3}m < {KharDunCenarioCEpicDressingCatalog.MinSolidObbGapMeters:F2}m.");
+                    }
+                }
+            }
+
+            Assert.IsEmpty(issues,
+                $"Colisão/folga OBB insuficiente contra pilares procedurais dos portões do Boss (menor folga: {minGapPair} = {minGapSeen:F3}m):\n"
+                + string.Join("\n", issues));
         }
     }
 }
