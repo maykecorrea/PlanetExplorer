@@ -660,6 +660,7 @@ namespace PlanetDiscover.Presentation
             SetAlpha(_ring, DarkSpawnVfxAssets.MiasmaDark, 0f);
             SetAlpha(_portal, DarkSpawnVfxAssets.MiasmaDark, 0f);
             SetAlpha(_portalRim, DarkSpawnVfxAssets.SigilViolet, 0f);
+            ReleaseLight();
             _hasLight = !_earth && ActiveLights < MaxLights;
             if (_hasLight) { ActiveLights++; _light.gameObject.SetActive(true); _light.range = _boss ? 11f : 6f; }
             gameObject.SetActive(true);
@@ -828,18 +829,52 @@ namespace PlanetDiscover.Presentation
             r.SetPropertyBlock(_mpb);
         }
 
+        private void ReleaseLight()
+        {
+            if (!_hasLight) return;
+            _hasLight = false;
+            ActiveLights = Mathf.Max(0, ActiveLights - 1);
+            if (_light != null)
+            {
+                _light.intensity = 0f;
+                _light.gameObject.SetActive(false);
+            }
+        }
+
+        private void StopParticles()
+        {
+            if (_smoke != null) _smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (_embers != null) _embers.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (_debris != null) _debris.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (_pebbles != null) _pebbles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (_lowSmoke != null) _lowSmoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (_motes != null) _motes.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
+        private void OnDisable()
+        {
+            ReleaseLight();
+            if (_playing)
+            {
+                _playing = false;
+                if (_earthFx != null) _earthFx.Stop();
+                StopParticles();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            ReleaseLight();
+            _playing = false;
+        }
+
         public void Stop()
         {
             if (!_playing) return;
             _playing = false;
             if (_earthFx != null) _earthFx.Stop();
-            if (_hasLight) { _hasLight = false; ActiveLights = Mathf.Max(0, ActiveLights - 1); _light.gameObject.SetActive(false); }
-            _smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            _embers.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            _debris.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            _pebbles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            _lowSmoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            _motes.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ReleaseLight();
+            StopParticles();
             gameObject.SetActive(false);
             DarkSpawnVfxPool.Release(this);
         }

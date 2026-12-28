@@ -156,6 +156,19 @@ namespace PlanetDiscover.Presentation
             "PlanetDiscover/VFX/RealityDistortionWave"
         };
 
+        public static readonly string[] ShaderResourcePaths =
+        {
+            "Shaders/VFX/VFX_ErosionSlash",
+            "Shaders/VFX/VFX_EnergyFresnel",
+            "Shaders/VFX/VFX_GroundRuneDecal",
+            "Shaders/VFX/VFX_ShockwaveRing",
+            "Shaders/VFX/VFX_TacticalGroundField",
+            "Shaders/VFX/VFX_RefractionOrb",
+            "Shaders/VFX/VFX_FractalLightningArc",
+            "Shaders/VFX/VFX_StatusOverheadSigil",
+            "Shaders/VFX/VFX_RealityDistortionWave"
+        };
+
         private static readonly Texture2D[] _textures = new Texture2D[TextureResourcePaths.Length];
         private static readonly Mesh[] _meshes = new Mesh[MeshResourcePaths.Length];
         private static readonly Material[] _templates = new Material[MaterialTemplatePaths.Length];
@@ -455,6 +468,9 @@ namespace PlanetDiscover.Presentation
             return mesh;
         }
 
+        private static bool IsUsableShader(Shader sh) =>
+            sh != null && sh.isSupported && !string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal);
+
         public static Material GetTemplateMaterial(VfxShaderKind kind)
         {
             int idx = (int)kind;
@@ -464,10 +480,18 @@ namespace PlanetDiscover.Presentation
                 _templates[idx] = Resources.Load<Material>(MaterialTemplatePaths[idx]);
                 if (_templates[idx] == null)
                 {
-                    Shader sh = Shader.Find(ShaderNames[idx])
-                        ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                        ?? Shader.Find("Sprites/Default");
-                    if (sh != null)
+                    Shader sh = idx < ShaderResourcePaths.Length
+                        ? Resources.Load<Shader>(ShaderResourcePaths[idx])
+                        : null;
+                    if (!IsUsableShader(sh))
+                        sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                    if (!IsUsableShader(sh))
+                        sh = Shader.Find("Universal Render Pipeline/Unlit");
+                    if (!IsUsableShader(sh))
+                        sh = Shader.Find(ShaderNames[idx]);
+                    if (!IsUsableShader(sh))
+                        sh = Shader.Find("Sprites/Default");
+                    if (IsUsableShader(sh))
                     {
                         _templates[idx] = new Material(sh);
                         _templates[idx].name = $"RuntimeFallback_{kind}";

@@ -116,6 +116,8 @@ namespace PlanetDiscover.Presentation
         private Transform _debrisPlane;
         private ColossoVfxPool<ImpactInstance> _impactPool;
         private readonly List<ImpactInstance> _liveImpacts = new List<ImpactInstance>();
+        private readonly List<Material> _ownedMaterials = new List<Material>();
+        private CrabBossEnergyOrbZone _boundOrb;
 
         private static Mesh _sphereMesh, _cubeMesh, _quadMesh, _ringMesh, _rockMesh;
         private const int MaxArcs = 6;
@@ -134,9 +136,41 @@ namespace PlanetDiscover.Presentation
         /// <summary>Raio visual do telegraph para uma zona do Brain — sempre igual ao raio de dano.</summary>
         public static float TelegraphRadiusFor(CrabBossEnergyOrbZone orb) => orb != null ? orb.RadiusMeters : CrabBossCombatBrain.SpecialOrbRadiusMeters;
 
+        /// <summary>Limpa carga, partículas e impactos ativos (rewind, troca de cérebro ou disable).</summary>
+        public void ResetVfxState()
+        {
+            _charging = false;
+            _holdFired = false;
+            _appear = 0f;
+            _dissipate = 0f;
+            _lastBurstTime = -99f;
+            _arcTimer = 0f;
+            ChargeNormalized = 0f;
+            HoldNormalized = 0f;
+            CurrentPhase = Phase.Idle;
+            ActiveArcCount = 0;
+            EndChargeVisuals();
+            for (int n = _liveImpacts.Count - 1; n >= 0; n--)
+            {
+                var inst = _liveImpacts[n];
+                if (inst == null) continue;
+                inst.Age = 0f;
+                if (inst.Flash != null) { inst.Flash.intensity = 0f; inst.Flash.enabled = false; }
+                _impactPool?.Release(inst);
+            }
+            _liveImpacts.Clear();
+            if (_sparks != null) _sparks.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (_debris != null) _debris.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (_dust != null) _dust.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
         /// <summary>Avança tudo pelo estado do Brain. listener = alvo/herói (tremor pela distância).</summary>
         public void Tick(CrabBossEnergyOrbZone orb, float dt, Vector3 listener)
         {
+            if (orb != null && _boundOrb != null && !ReferenceEquals(_boundOrb, orb))
+                ResetVfxState();
+            if (orb != null) _boundOrb = orb;
+
             _time += dt;
             Shader.SetGlobalFloat(TimeId, _time);
             bool active = orb != null && orb.IsActive && !orb.HasDetonated;
@@ -528,11 +562,11 @@ namespace PlanetDiscover.Presentation
 
         private void EndChargeVisuals()
         {
-            for (int i = 0; i < _arcs.Count; i++) _arcs[i].enabled = false;
+            for (int i = 0; i < _arcs.Count; i++) if (_arcs[i] != null) _arcs[i].enabled = false;
             ActiveArcCount = 0;
-            _suck.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            _rise.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-            _chargeRoot.gameObject.SetActive(false);
+            if (_suck != null) _suck.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (_rise != null) _rise.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            if (_chargeRoot != null) _chargeRoot.gameObject.SetActive(false);
         }
 
         private void UpdateDissipate(float dt)
@@ -670,14 +704,16 @@ namespace PlanetDiscover.Presentation
 
         public static Texture2D LoadSlot(string slot) => Resources.Load<Texture2D>(TextureDir + slot);
 
-        private static Material NewMat(string res, string shaderName, string name)
+        private Material NewMat(string res, string shaderName, string name)
         {
             var s = LoadShader(res, shaderName);
             if (s == null) { Debug.LogWarning("[ColossoPowerVfx] shader ausente: " + shaderName); return null; }
-            return new Material(s) { name = name };
+            var m = new Material(s) { name = name };
+            _ownedMaterials.Add(m);
+            return m;
         }
 
-        private static Material ParticleMat(string name, float shape, Color tintHdr, bool soft)
+        private Material ParticleMat(string name, float shape, Color tintHdr, bool soft)
         {
             var m = NewMat("PD_ColossoParticle", "PlanetDiscover/VFX/ColossoParticle", name);
             if (m == null) return null;
@@ -774,9 +810,21 @@ namespace PlanetDiscover.Presentation
             if (Application.isPlaying) Destroy(o); else DestroyImmediate(o);
         }
 
+        private void OnDisable()
+        {
+            ResetVfxState();
+        }
+
         private void OnDestroy()
         {
-            Kill(_telegraphMat); Kill(_orbMat); Kill(_hazeMat); Kill(_haloMat);
+            ResetVfxState();
+            for (int i = 0; i < _ownedMaterials.Count; i++) Kill(_ownedMaterials[i]);
+            _ownedMaterials.Clear();
+            _telegraphMat = null;
+            _orbMat = null;
+            _hazeMat = null;
+            _haloMat = null;
+            _boundOrb = null;
         }
     }
 

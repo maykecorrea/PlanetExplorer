@@ -22,12 +22,17 @@ namespace PlanetDiscover.Presentation.Combat
         private static readonly int ZWriteId = Shader.PropertyToID("_ZWrite");
         private static readonly int SrcBlendId = Shader.PropertyToID("_SrcBlend");
         private static readonly int DstBlendId = Shader.PropertyToID("_DstBlend");
+        private static readonly int SrcBlendAlphaId = Shader.PropertyToID("_SrcBlendAlpha");
+        private static readonly int DstBlendAlphaId = Shader.PropertyToID("_DstBlendAlpha");
+        private static readonly int AlphaClipId = Shader.PropertyToID("_AlphaClip");
         private static readonly int CullId = Shader.PropertyToID("_Cull");
         private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
         private static readonly int MetallicId = Shader.PropertyToID("_Metallic");
 
         private static readonly Color WardCyan = new Color(0.24f, 0.90f, 1.00f, 1f);
         private static readonly Color WardGold = new Color(1.00f, 0.84f, 0.38f, 1f);
+        private const float ConeBreathHalfAngleDeg = 22.0f;
+        private static readonly float ConeBreathWidthRatio = 2f * Mathf.Tan(ConeBreathHalfAngleDeg * Mathf.Deg2Rad);
 
         private static Material _sharedAdditiveMat;
         private static Material _sharedAdditiveRingMat;
@@ -47,7 +52,7 @@ namespace PlanetDiscover.Presentation.Combat
         public static void SpawnEmergenceRing(Transform parent, Vector3 worldPos, float radius, Color accent)
         {
             float r = Mathf.Max(0.6f, radius);
-            GameObject root = CreateRoot("PM_Vfx_Emergence", parent, worldPos + Vector3.up * 0.08f);
+            GameObject root = CreateRoot("PM_Vfx_Emergence", parent, worldPos);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(0.95f);
 
@@ -56,13 +61,13 @@ namespace PlanetDiscover.Presentation.Combat
                 "Ring_Ground",
                 GetRingMesh(),
                 GetAdditiveRingMaterial(),
-                Vector3.zero,
+                Vector3.up * 0.02f,
                 Quaternion.identity,
                 Vector3.one * (r * 0.3f));
             runner.AddItem(groundRing, accent, new VfxTrack
             {
                 Kind = VfxMotionKind.ExpandFade,
-                StartPos = Vector3.zero,
+                StartPos = Vector3.up * 0.02f,
                 EndPos = Vector3.up * 0.06f,
                 StartScale = Vector3.one * (r * 0.25f),
                 EndScale = Vector3.one * (r * 2.15f),
@@ -75,14 +80,14 @@ namespace PlanetDiscover.Presentation.Combat
                 "Ring_Rise",
                 GetRingMesh(),
                 GetAdditiveRingMaterial(),
-                Vector3.zero,
+                Vector3.up * 0.04f,
                 Quaternion.identity,
                 Vector3.one * (r * 0.8f));
             Color secondary = Color.Lerp(accent, Color.white, 0.45f);
             runner.AddItem(riseRing, secondary, new VfxTrack
             {
                 Kind = VfxMotionKind.ExpandFade,
-                StartPos = Vector3.up * 0.05f,
+                StartPos = Vector3.up * 0.04f,
                 EndPos = Vector3.up * (r * 0.95f),
                 StartScale = Vector3.one * (r * 0.75f),
                 EndScale = Vector3.one * (r * 1.45f),
@@ -117,6 +122,7 @@ namespace PlanetDiscover.Presentation.Combat
                 Vector3 startP = dir * startR;
                 Vector3 endP = dir * (startR * 1.25f) + Vector3.up * (r * (0.9f + (i % 4) * 0.25f));
                 float shardScale = Mathf.Clamp(r * 0.12f, 0.08f, 0.32f);
+                float delay01 = (i % 4) * 0.06f;
 
                 MeshRenderer shard = CreateMeshNode(
                     root.transform,
@@ -134,7 +140,8 @@ namespace PlanetDiscover.Presentation.Combat
                     StartScale = Vector3.one * shardScale,
                     EndScale = Vector3.one * (shardScale * 0.15f),
                     SpinY = 240f + i * 22f,
-                    Delay01 = (i % 4) * 0.06f,
+                    Delay01 = delay01,
+                    DurationScale01 = 1f - delay01,
                     PeakAlpha = 0.85f
                 });
             }
@@ -147,26 +154,38 @@ namespace PlanetDiscover.Presentation.Combat
             Vector3 origin = followTarget != null ? followTarget.position : Vector3.zero;
 
             // Sem parenting direto para evitar distorcao por escala nao-uniforme durante Spawn/Death.
-            GameObject root = CreateRoot("PM_Vfx_WardDome", null, origin + Vector3.up * (r * 0.55f));
+            GameObject root = CreateRoot("PM_Vfx_WardDome", null, origin);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
-            runner.Initialize(dur, followTarget, Vector3.up * (r * 0.55f), destroyWhenTargetLost: followTarget != null);
+            runner.Initialize(dur, followTarget, Vector3.zero, destroyWhenTargetLost: followTarget != null);
 
+            PopulateWardDomeItems(root.transform, runner, r, accent, domeCenterY: r * 0.52f);
+            return root;
+        }
+
+        private static void PopulateWardDomeItems(
+            Transform container,
+            PlanetaryMonsterVfxRunner runner,
+            float r,
+            Color accent,
+            float domeCenterY)
+        {
             Color cyanGold = Color.Lerp(WardCyan, WardGold, 0.32f);
             Color shellColor = Color.Lerp(cyanGold, accent, 0.25f);
+            Vector3 domeCenter = Vector3.up * domeCenterY;
 
             MeshRenderer dome = CreateMeshNode(
-                root.transform,
+                container,
                 "Ward_Shell",
                 GetSphereMesh(),
                 GetAlphaMaterial(),
-                Vector3.zero,
+                domeCenter,
                 Quaternion.identity,
                 Vector3.one * (r * 2.0f));
             runner.AddItem(dome, shellColor, new VfxTrack
             {
                 Kind = VfxMotionKind.PulseHoldFade,
-                StartPos = Vector3.zero,
-                EndPos = Vector3.zero,
+                StartPos = domeCenter,
+                EndPos = domeCenter,
                 StartScale = Vector3.one * (r * 1.92f),
                 EndScale = Vector3.one * (r * 2.08f),
                 SpinY = 36f,
@@ -175,18 +194,18 @@ namespace PlanetDiscover.Presentation.Combat
             });
 
             MeshRenderer bandA = CreateMeshNode(
-                root.transform,
+                container,
                 "Ward_HexBandA",
                 GetRingMesh(),
                 GetAdditiveRingMaterial(),
-                Vector3.zero,
+                domeCenter,
                 Quaternion.Euler(14f, 0f, 0f),
                 Vector3.one * (r * 2.05f));
             runner.AddItem(bandA, WardCyan, new VfxTrack
             {
                 Kind = VfxMotionKind.PulseHoldFade,
-                StartPos = Vector3.zero,
-                EndPos = Vector3.zero,
+                StartPos = domeCenter,
+                EndPos = domeCenter,
                 StartScale = Vector3.one * (r * 2.02f),
                 EndScale = Vector3.one * (r * 2.12f),
                 SpinY = 115f,
@@ -196,18 +215,18 @@ namespace PlanetDiscover.Presentation.Combat
             });
 
             MeshRenderer bandB = CreateMeshNode(
-                root.transform,
+                container,
                 "Ward_HexBandB",
                 GetRingMesh(),
                 GetAdditiveRingMaterial(),
-                Vector3.zero,
+                domeCenter,
                 Quaternion.Euler(-22f, 45f, 18f),
                 Vector3.one * (r * 1.96f));
             runner.AddItem(bandB, WardGold, new VfxTrack
             {
                 Kind = VfxMotionKind.PulseHoldFade,
-                StartPos = Vector3.zero,
-                EndPos = Vector3.zero,
+                StartPos = domeCenter,
+                EndPos = domeCenter,
                 StartScale = Vector3.one * (r * 1.94f),
                 EndScale = Vector3.one * (r * 2.04f),
                 SpinY = -98f,
@@ -216,27 +235,26 @@ namespace PlanetDiscover.Presentation.Combat
                 PulseFreq = 4.6f
             });
 
+            Vector3 basePos = Vector3.up * 0.03f;
             MeshRenderer baseRing = CreateMeshNode(
-                root.transform,
+                container,
                 "Ward_BaseRing",
                 GetRingMesh(),
                 GetAdditiveRingMaterial(),
-                Vector3.down * (r * 0.48f),
+                basePos,
                 Quaternion.identity,
                 Vector3.one * (r * 2.10f));
             runner.AddItem(baseRing, Color.Lerp(WardGold, accent, 0.25f), new VfxTrack
             {
                 Kind = VfxMotionKind.PulseHoldFade,
-                StartPos = Vector3.down * (r * 0.48f),
-                EndPos = Vector3.down * (r * 0.48f),
+                StartPos = basePos,
+                EndPos = basePos,
                 StartScale = Vector3.one * (r * 2.05f),
                 EndScale = Vector3.one * (r * 2.18f),
                 SpinY = -48f,
                 PeakAlpha = 0.70f,
                 PulseFreq = 4.0f
             });
-
-            return root;
         }
 
         public static void SpawnHitSpark(Transform parent, Vector3 worldPos, Color accent)
@@ -323,6 +341,29 @@ namespace PlanetDiscover.Presentation.Combat
             Color secondary,
             float durationSec)
         {
+            SpawnSkillPayload(
+                parent,
+                delivery,
+                origin,
+                targetPos,
+                rangeMeters,
+                primary,
+                secondary,
+                durationSec,
+                PlanetaryMonsterThreatTier.Normal);
+        }
+
+        public static void SpawnSkillPayload(
+            Transform parent,
+            PlanetaryMonsterSkillDelivery delivery,
+            Vector3 origin,
+            Vector3 targetPos,
+            float rangeMeters,
+            Color primary,
+            Color secondary,
+            float durationSec,
+            PlanetaryMonsterThreatTier threatTier)
+        {
             float range = Mathf.Max(1.4f, rangeMeters);
             float dur = Mathf.Max(0.45f, durationSec);
 
@@ -332,13 +373,13 @@ namespace PlanetDiscover.Presentation.Combat
                     BuildGroundNova(parent, origin, range, primary, secondary, dur);
                     break;
                 case PlanetaryMonsterSkillDelivery.ProjectileVolley:
-                    BuildProjectileVolley(parent, origin, targetPos, primary, secondary, dur);
+                    BuildProjectileVolley(parent, origin, targetPos, range, primary, secondary, dur);
                     break;
                 case PlanetaryMonsterSkillDelivery.ConeBreath:
                     BuildConeBreath(parent, origin, targetPos, range, primary, secondary, dur);
                     break;
                 case PlanetaryMonsterSkillDelivery.LungeRush:
-                    BuildLungeRush(parent, origin, targetPos, range, primary, secondary, dur);
+                    BuildLungeRush(parent, origin, targetPos, range, primary, secondary, dur, threatTier);
                     break;
                 case PlanetaryMonsterSkillDelivery.HazardZone:
                     BuildHazardZone(parent, targetPos, range, primary, secondary, dur);
@@ -361,7 +402,7 @@ namespace PlanetDiscover.Presentation.Combat
         public static void SpawnDeathDissolveBurst(Transform parent, Vector3 worldPos, float radius, Color primary, Color secondary)
         {
             float r = Mathf.Max(0.8f, radius);
-            GameObject root = CreateRoot("PM_Vfx_DeathDissolve", parent, worldPos + Vector3.up * 0.2f);
+            GameObject root = CreateRoot("PM_Vfx_DeathDissolve", parent, worldPos);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(1.35f);
 
@@ -388,14 +429,14 @@ namespace PlanetDiscover.Presentation.Combat
                 "Death_ShockRing",
                 GetRingMesh(),
                 GetAdditiveRingMaterial(),
-                Vector3.zero,
+                Vector3.up * 0.03f,
                 Quaternion.identity,
                 Vector3.one * (r * 0.5f));
             runner.AddItem(shockRing, primary, new VfxTrack
             {
                 Kind = VfxMotionKind.ExpandFade,
-                StartPos = Vector3.zero,
-                EndPos = Vector3.up * 0.12f,
+                StartPos = Vector3.up * 0.03f,
+                EndPos = Vector3.up * 0.08f,
                 StartScale = Vector3.one * (r * 0.3f),
                 EndScale = Vector3.one * (r * 2.8f),
                 SpinY = 110f,
@@ -407,18 +448,19 @@ namespace PlanetDiscover.Presentation.Combat
                 "Death_MistHalo",
                 GetDiscMesh(),
                 GetAlphaMaterial(),
-                Vector3.up * 0.15f,
+                Vector3.up * 0.08f,
                 Quaternion.identity,
                 Vector3.one * (r * 0.9f));
             runner.AddItem(mistHalo, secondary, new VfxTrack
             {
                 Kind = VfxMotionKind.ExpandFade,
-                StartPos = Vector3.up * 0.1f,
+                StartPos = Vector3.up * 0.08f,
                 EndPos = Vector3.up * (r * 1.55f),
                 StartScale = Vector3.one * (r * 0.75f),
                 EndScale = Vector3.one * (r * 1.85f),
                 SpinY = -65f,
                 Delay01 = 0.12f,
+                DurationScale01 = 0.85f,
                 PeakAlpha = 0.42f
             });
 
@@ -433,6 +475,7 @@ namespace PlanetDiscover.Presentation.Combat
                     r * Random.Range(1.05f, 2.35f),
                     Mathf.Sin(angle) * (ringDist + r * Random.Range(0.45f, 1.35f)));
                 float s = Mathf.Clamp(r * Random.Range(0.08f, 0.19f), 0.08f, 0.42f);
+                float delay01 = (i % 6) * 0.05f;
 
                 Color c = Color.Lerp(primary, secondary, i / (float)(shardCount - 1));
                 MeshRenderer shard = CreateMeshNode(
@@ -453,7 +496,8 @@ namespace PlanetDiscover.Presentation.Combat
                     SpinX = Random.Range(-180f, 180f),
                     SpinY = Random.Range(120f, 340f),
                     SpinZ = Random.Range(-160f, 160f),
-                    Delay01 = (i % 6) * 0.05f,
+                    Delay01 = delay01,
+                    DurationScale01 = 1f - delay01,
                     PeakAlpha = 0.92f
                 });
             }
@@ -461,51 +505,54 @@ namespace PlanetDiscover.Presentation.Combat
 
         private static void BuildGroundNova(Transform parent, Vector3 origin, float range, Color primary, Color secondary, float dur)
         {
-            GameObject root = CreateRoot("PM_Vfx_GroundNova", parent, origin + Vector3.up * 0.12f);
+            float visualRadius = Mathf.Clamp(range * 0.72f, 2.2f, 9.5f);
+            GameObject root = CreateRoot("PM_Vfx_GroundNova", parent, origin);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(Mathf.Clamp(dur, 0.65f, 1.65f));
 
             MeshRenderer outerRing = CreateMeshNode(
                 root.transform, "Nova_OuterRing", GetRingMesh(), GetAdditiveRingMaterial(),
-                Vector3.zero, Quaternion.identity, Vector3.one * 0.5f);
+                Vector3.up * 0.03f, Quaternion.identity, Vector3.one * 0.5f);
             runner.AddItem(outerRing, primary, new VfxTrack
             {
                 Kind = VfxMotionKind.ExpandFade,
-                StartPos = Vector3.zero,
-                EndPos = Vector3.up * 0.08f,
+                StartPos = Vector3.up * 0.03f,
+                EndPos = Vector3.up * 0.06f,
                 StartScale = Vector3.one * 0.45f,
-                EndScale = Vector3.one * (range * 2.0f),
+                EndScale = Vector3.one * (visualRadius * 2.0f),
                 SpinY = 90f,
                 PeakAlpha = 0.95f
             });
 
             MeshRenderer innerPulse = CreateMeshNode(
                 root.transform, "Nova_InnerPulse", GetDiscMesh(), GetAdditiveMaterial(),
-                Vector3.up * 0.04f, Quaternion.identity, Vector3.one * 0.4f);
+                Vector3.up * 0.05f, Quaternion.identity, Vector3.one * 0.4f);
             runner.AddItem(innerPulse, secondary, new VfxTrack
             {
                 Kind = VfxMotionKind.ExpandFade,
-                StartPos = Vector3.up * 0.04f,
-                EndPos = Vector3.up * 0.14f,
+                StartPos = Vector3.up * 0.05f,
+                EndPos = Vector3.up * 0.12f,
                 StartScale = Vector3.one * 0.35f,
-                EndScale = Vector3.one * (range * 1.65f),
+                EndScale = Vector3.one * (visualRadius * 1.65f),
                 SpinY = -75f,
                 Delay01 = 0.12f,
+                DurationScale01 = 0.85f,
                 PeakAlpha = 0.62f
             });
 
             MeshRenderer secondWave = CreateMeshNode(
                 root.transform, "Nova_SecondWave", GetRingMesh(), GetAdditiveRingMaterial(),
-                Vector3.up * 0.25f, Quaternion.identity, Vector3.one * 0.4f);
+                Vector3.up * 0.08f, Quaternion.identity, Vector3.one * 0.4f);
             runner.AddItem(secondWave, Color.Lerp(secondary, Color.white, 0.4f), new VfxTrack
             {
                 Kind = VfxMotionKind.ExpandFade,
-                StartPos = Vector3.up * 0.2f,
-                EndPos = Vector3.up * 0.75f,
+                StartPos = Vector3.up * 0.08f,
+                EndPos = Vector3.up * 0.55f,
                 StartScale = Vector3.one * 0.4f,
-                EndScale = Vector3.one * (range * 1.45f),
+                EndScale = Vector3.one * (visualRadius * 1.45f),
                 SpinY = -140f,
                 Delay01 = 0.22f,
+                DurationScale01 = 0.76f,
                 PeakAlpha = 0.78f
             });
 
@@ -521,7 +568,7 @@ namespace PlanetDiscover.Presentation.Combat
                 {
                     Kind = VfxMotionKind.DriftFade,
                     StartPos = dir * 0.3f,
-                    EndPos = dir * (range * 0.96f) + Vector3.up * (0.45f + (i % 3) * 0.22f),
+                    EndPos = dir * (visualRadius * 0.96f) + Vector3.up * (0.45f + (i % 3) * 0.22f),
                     StartScale = new Vector3(0.24f, 0.46f, 0.24f),
                     EndScale = new Vector3(0.06f, 0.14f, 0.06f),
                     SpinY = 200f,
@@ -530,27 +577,39 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
-        private static void BuildProjectileVolley(Transform parent, Vector3 origin, Vector3 targetPos, Color primary, Color secondary, float dur)
+        private static void BuildProjectileVolley(Transform parent, Vector3 origin, Vector3 targetPos, float range, Color primary, Color secondary, float dur)
         {
             float runDur = Mathf.Clamp(dur, 0.75f, 1.85f);
-            GameObject root = CreateRoot("PM_Vfx_ProjectileVolley", parent, Vector3.zero);
+            GameObject root = CreateRoot("PM_Vfx_ProjectileVolley", parent, origin, Quaternion.identity);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(runDur);
 
             Vector3 forward = targetPos - origin;
             forward.y = 0f;
-            if (forward.sqrMagnitude < 0.01f) forward = Vector3.forward;
-            forward.Normalize();
+            if (forward.sqrMagnitude < 0.04f)
+            {
+                forward = Vector3.forward;
+                targetPos = origin + forward * Mathf.Clamp(range * 0.6f, 2.0f, 8.0f);
+            }
+            else
+            {
+                forward.Normalize();
+            }
             Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+            float impactClusterRadius = Mathf.Clamp(range * 0.30f, 1.8f, 4.5f);
+            float impactRingScale = Mathf.Clamp(impactClusterRadius * 0.65f, 1.6f, 2.6f);
 
             const int count = 5;
             for (int i = 0; i < count; i++)
             {
-                float spread = (i - (count - 1) * 0.5f) * 0.85f;
-                Vector3 startP = origin + Vector3.up * (0.9f + (i % 2) * 0.25f) + right * (spread * 0.65f);
-                Vector3 endP = targetPos + Vector3.up * 0.55f + right * (spread * 0.95f) + forward * ((i % 2) * 0.35f);
-                float arcHeight = 1.25f + (i % 3) * 0.45f;
-                float delay = i * 0.09f;
+                float frac = (i / (float)(count - 1)) * 2f - 1f;
+                float spread = frac * (impactClusterRadius * 0.68f);
+                Vector3 startWorld = origin + Vector3.up * (0.35f + (i % 2) * 0.18f) + right * (spread * 0.42f);
+                Vector3 impactWorld = targetPos + Vector3.up * 0.03f + right * spread + forward * ((i % 2 == 0 ? 1f : -1f) * impactClusterRadius * 0.16f);
+                Vector3 startP = root.transform.InverseTransformPoint(startWorld);
+                Vector3 endP = root.transform.InverseTransformPoint(impactWorld);
+                float arcHeight = 1.25f + (i % 3) * 0.42f;
+                float delay = i * 0.06f;
 
                 MeshRenderer bolt = CreateMeshNode(
                     root.transform, "Bolt_" + i, GetSphereMesh(), GetAdditiveMaterial(),
@@ -559,12 +618,12 @@ namespace PlanetDiscover.Presentation.Combat
                 {
                     Kind = VfxMotionKind.ArcProjectile,
                     StartPos = startP,
-                    EndPos = endP,
+                    EndPos = endP + Vector3.up * 0.10f,
                     ArcHeight = arcHeight,
                     StartScale = Vector3.one * 0.32f,
                     EndScale = Vector3.one * 0.58f,
                     Delay01 = delay,
-                    DurationScale01 = 0.62f,
+                    DurationScale01 = 0.48f,
                     PeakAlpha = 0.96f
                 });
 
@@ -575,12 +634,12 @@ namespace PlanetDiscover.Presentation.Combat
                 {
                     Kind = VfxMotionKind.ExpandFade,
                     StartPos = endP,
-                    EndPos = endP + Vector3.up * 0.12f,
+                    EndPos = endP + Vector3.up * 0.08f,
                     StartScale = Vector3.one * 0.2f,
-                    EndScale = Vector3.one * 1.85f,
+                    EndScale = Vector3.one * impactRingScale,
                     SpinY = 160f,
-                    Delay01 = Mathf.Clamp01(delay + 0.56f),
-                    DurationScale01 = 0.32f,
+                    Delay01 = delay + 0.46f,
+                    DurationScale01 = 0.28f,
                     PeakAlpha = 0.88f
                 });
             }
@@ -594,34 +653,37 @@ namespace PlanetDiscover.Presentation.Combat
             dir.Normalize();
 
             float runDur = Mathf.Clamp(dur, 0.70f, 2.10f);
-            GameObject root = CreateRoot("PM_Vfx_ConeBreath", parent, origin + Vector3.up * 0.85f, Quaternion.LookRotation(dir));
+            float coneLen = Mathf.Clamp(range * 0.88f, 2.4f, 10.5f);
+            float coneWidth = coneLen * ConeBreathWidthRatio;
+            float coneHeight = Mathf.Clamp(coneLen * 0.36f, 1.4f, 3.8f);
+            GameObject root = CreateRoot("PM_Vfx_ConeBreath", parent, origin, Quaternion.LookRotation(dir));
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(runDur);
 
             MeshRenderer outerCone = CreateMeshNode(
                 root.transform, "Breath_OuterCone", GetConeMesh(), GetAlphaMaterial(),
-                Vector3.zero, Quaternion.identity, new Vector3(range * 0.65f, range * 0.42f, range));
+                Vector3.zero, Quaternion.identity, new Vector3(coneWidth * 0.85f, coneHeight * 0.82f, coneLen));
             runner.AddItem(outerCone, secondary, new VfxTrack
             {
                 Kind = VfxMotionKind.PulseHoldFade,
                 StartPos = Vector3.zero,
-                EndPos = Vector3.forward * 0.35f,
-                StartScale = new Vector3(range * 0.35f, range * 0.28f, range * 0.4f),
-                EndScale = new Vector3(range * 0.76f, range * 0.50f, range * 1.04f),
+                EndPos = Vector3.forward * 0.30f,
+                StartScale = new Vector3(coneWidth * 0.46f, coneHeight * 0.54f, coneLen * 0.4f),
+                EndScale = new Vector3(coneWidth * 1.02f, coneHeight, coneLen * 1.02f),
                 PeakAlpha = 0.36f,
                 PulseFreq = 8.0f
             });
 
             MeshRenderer innerCone = CreateMeshNode(
                 root.transform, "Breath_InnerPlume", GetConeMesh(), GetAdditiveMaterial(),
-                Vector3.zero, Quaternion.identity, new Vector3(range * 0.42f, range * 0.28f, range * 0.88f));
+                Vector3.zero, Quaternion.identity, new Vector3(coneWidth * 0.56f, coneHeight * 0.55f, coneLen * 0.88f));
             runner.AddItem(innerCone, primary, new VfxTrack
             {
                 Kind = VfxMotionKind.PulseHoldFade,
                 StartPos = Vector3.zero,
-                EndPos = Vector3.forward * 0.45f,
-                StartScale = new Vector3(range * 0.22f, range * 0.16f, range * 0.35f),
-                EndScale = new Vector3(range * 0.48f, range * 0.32f, range * 0.92f),
+                EndPos = Vector3.forward * 0.38f,
+                StartScale = new Vector3(coneWidth * 0.28f, coneHeight * 0.32f, coneLen * 0.35f),
+                EndScale = new Vector3(coneWidth * 0.64f, coneHeight * 0.64f, coneLen * 0.90f),
                 PeakAlpha = 0.68f,
                 PulseFreq = 11.0f
             });
@@ -629,8 +691,8 @@ namespace PlanetDiscover.Presentation.Combat
             const int streams = 10;
             for (int i = 0; i < streams; i++)
             {
-                float yaw = Random.Range(-22f, 22f) * Mathf.Deg2Rad;
-                float pitch = Random.Range(-8f, 10f) * Mathf.Deg2Rad;
+                float yaw = Random.Range(-ConeBreathHalfAngleDeg, ConeBreathHalfAngleDeg) * Mathf.Deg2Rad;
+                float pitch = Random.Range(-6f, 8f) * Mathf.Deg2Rad;
                 Vector3 streamDir = new Vector3(Mathf.Sin(yaw), Mathf.Sin(pitch), Mathf.Cos(yaw)).normalized;
                 MeshRenderer mote = CreateMeshNode(
                     root.transform, "BreathStream_" + i, GetShardMesh(), GetAdditiveMaterial(),
@@ -639,7 +701,7 @@ namespace PlanetDiscover.Presentation.Combat
                 {
                     Kind = VfxMotionKind.DriftFade,
                     StartPos = streamDir * 0.45f,
-                    EndPos = streamDir * (range * Random.Range(0.75f, 1.08f)),
+                    EndPos = streamDir * (coneLen * Random.Range(0.75f, 1.04f)),
                     StartScale = new Vector3(0.14f, 0.14f, 0.50f),
                     EndScale = new Vector3(0.28f, 0.28f, 0.22f),
                     Delay01 = (i % 5) * 0.10f,
@@ -649,27 +711,45 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
-        private static void BuildLungeRush(Transform parent, Vector3 origin, Vector3 targetPos, float range, Color primary, Color secondary, float dur)
+        private static float ResolveLungeSlamRadius(PlanetaryMonsterThreatTier threatTier)
+        {
+            float baseR = threatTier == PlanetaryMonsterThreatTier.Apex ? 3.8f
+                : (threatTier == PlanetaryMonsterThreatTier.Elite ? 3.2f : 2.6f);
+            return Mathf.Clamp(baseR, 2.4f, 4.2f);
+        }
+
+        private static void BuildLungeRush(
+            Transform parent,
+            Vector3 origin,
+            Vector3 targetPos,
+            float range,
+            Color primary,
+            Color secondary,
+            float dur,
+            PlanetaryMonsterThreatTier threatTier = PlanetaryMonsterThreatTier.Normal)
         {
             Vector3 delta = targetPos - origin;
+            delta.y = 0f;
             if (delta.sqrMagnitude < 0.04f)
                 delta = Vector3.forward * Mathf.Max(2.5f, range * 0.7f);
             float dist = delta.magnitude;
             Vector3 dir = delta / dist;
 
             float runDur = Mathf.Clamp(dur, 0.55f, 1.35f);
-            GameObject root = CreateRoot("PM_Vfx_LungeRush", parent, origin + Vector3.up * 0.55f, Quaternion.LookRotation(dir));
+            float slamRadius = ResolveLungeSlamRadius(threatTier);
+            GameObject root = CreateRoot("PM_Vfx_LungeRush", parent, origin, Quaternion.LookRotation(dir));
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(runDur);
 
+            Vector3 streakPos = Vector3.up * 0.15f;
             MeshRenderer streak = CreateMeshNode(
                 root.transform, "Rush_Streak", GetBeamMesh(), GetAdditiveMaterial(),
-                Vector3.zero, Quaternion.identity, new Vector3(0.42f, 0.42f, dist));
+                streakPos, Quaternion.identity, new Vector3(0.42f, 0.42f, dist));
             runner.AddItem(streak, primary, new VfxTrack
             {
                 Kind = VfxMotionKind.PulseHoldFade,
-                StartPos = Vector3.zero,
-                EndPos = Vector3.forward * (dist * 0.15f),
+                StartPos = streakPos,
+                EndPos = streakPos + Vector3.forward * (dist * 0.15f),
                 StartScale = new Vector3(0.58f, 0.58f, dist * 0.85f),
                 EndScale = new Vector3(0.12f, 0.12f, dist * 1.02f),
                 PeakAlpha = 0.78f,
@@ -680,14 +760,15 @@ namespace PlanetDiscover.Presentation.Combat
             for (int i = 0; i < wakes; i++)
             {
                 float z = (i / (float)wakes) * dist;
+                Vector3 wakePos = Vector3.forward * z + Vector3.up * 0.15f;
                 MeshRenderer wake = CreateMeshNode(
                     root.transform, "Rush_Wake_" + i, GetRingMesh(), GetAdditiveRingMaterial(),
-                    Vector3.forward * z, Quaternion.Euler(90f, 0f, 0f), Vector3.one * 0.8f);
+                    wakePos, Quaternion.Euler(90f, 0f, 0f), Vector3.one * 0.8f);
                 runner.AddItem(wake, i % 2 == 0 ? secondary : primary, new VfxTrack
                 {
                     Kind = VfxMotionKind.ExpandFade,
-                    StartPos = Vector3.forward * z,
-                    EndPos = Vector3.forward * (z + 0.5f),
+                    StartPos = wakePos,
+                    EndPos = wakePos + Vector3.forward * 0.5f,
                     StartScale = Vector3.one * 0.55f,
                     EndScale = Vector3.one * 2.15f,
                     SpinY = 180f,
@@ -697,16 +778,17 @@ namespace PlanetDiscover.Presentation.Combat
                 });
             }
 
+            Vector3 slamPos = Vector3.forward * dist + Vector3.up * 0.03f;
             MeshRenderer slamRing = CreateMeshNode(
                 root.transform, "Rush_SlamRing", GetRingMesh(), GetAdditiveRingMaterial(),
-                Vector3.forward * dist + Vector3.down * 0.42f, Quaternion.identity, Vector3.one * 0.5f);
+                slamPos, Quaternion.identity, Vector3.one * 0.5f);
             runner.AddItem(slamRing, Color.Lerp(primary, Color.white, 0.4f), new VfxTrack
             {
                 Kind = VfxMotionKind.ExpandFade,
-                StartPos = Vector3.forward * dist + Vector3.down * 0.42f,
-                EndPos = Vector3.forward * dist + Vector3.down * 0.35f,
+                StartPos = slamPos,
+                EndPos = slamPos + Vector3.up * 0.05f,
                 StartScale = Vector3.one * 0.5f,
-                EndScale = Vector3.one * 3.4f,
+                EndScale = Vector3.one * (slamRadius * 2.0f),
                 SpinY = -120f,
                 Delay01 = 0.38f,
                 DurationScale01 = 0.55f,
@@ -717,36 +799,38 @@ namespace PlanetDiscover.Presentation.Combat
         private static void BuildHazardZone(Transform parent, Vector3 centerPos, float range, Color primary, Color secondary, float dur)
         {
             float runDur = Mathf.Clamp(dur, 1.4f, 6.0f);
-            float radius = Mathf.Clamp(range * 0.55f, 1.6f, 6.5f);
-            GameObject root = CreateRoot("PM_Vfx_HazardZone", parent, centerPos + Vector3.up * 0.07f);
+            float radius = Mathf.Clamp(range * 0.72f, 2.0f, 9.5f);
+            GameObject root = CreateRoot("PM_Vfx_HazardZone", parent, centerPos);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(runDur);
 
+            Vector3 poolPos = Vector3.up * 0.02f;
             MeshRenderer pool = CreateMeshNode(
                 root.transform, "Hazard_Pool", GetDiscMesh(), GetAlphaMaterial(),
-                Vector3.zero, Quaternion.identity, Vector3.one * (radius * 2f));
+                poolPos, Quaternion.identity, Vector3.one * (radius * 1.96f));
             runner.AddItem(pool, secondary, new VfxTrack
             {
                 Kind = VfxMotionKind.PulseHoldFade,
-                StartPos = Vector3.zero,
-                EndPos = Vector3.zero,
+                StartPos = poolPos,
+                EndPos = poolPos,
                 StartScale = Vector3.one * (radius * 1.90f),
-                EndScale = Vector3.one * (radius * 2.04f),
+                EndScale = Vector3.one * (radius * 2.00f),
                 SpinY = 26f,
                 PeakAlpha = 0.44f,
                 PulseFreq = 3.2f
             });
 
+            Vector3 borderPos = Vector3.up * 0.04f;
             MeshRenderer border = CreateMeshNode(
                 root.transform, "Hazard_Border", GetRingMesh(), GetAdditiveRingMaterial(),
-                Vector3.up * 0.04f, Quaternion.identity, Vector3.one * (radius * 2.05f));
+                borderPos, Quaternion.identity, Vector3.one * (radius * 2.02f));
             runner.AddItem(border, primary, new VfxTrack
             {
                 Kind = VfxMotionKind.PulseHoldFade,
-                StartPos = Vector3.up * 0.04f,
-                EndPos = Vector3.up * 0.04f,
-                StartScale = Vector3.one * (radius * 1.98f),
-                EndScale = Vector3.one * (radius * 2.12f),
+                StartPos = borderPos,
+                EndPos = borderPos,
+                StartScale = Vector3.one * (radius * 1.96f),
+                EndScale = Vector3.one * (radius * 2.06f),
                 SpinY = -42f,
                 PeakAlpha = 0.85f,
                 PulseFreq = 4.5f
@@ -786,16 +870,16 @@ namespace PlanetDiscover.Presentation.Combat
             anchorRunner.Initialize(runDur);
 
             Color accent = Color.Lerp(WardCyan, Color.Lerp(primary, secondary, 0.4f), 0.4f);
-            SpawnWardDome(anchor.transform, domeRadius, accent, runDur);
+            PopulateWardDomeItems(anchor.transform, anchorRunner, domeRadius, accent, domeCenterY: domeRadius * 0.45f);
 
             MeshRenderer sigilRing = CreateMeshNode(
                 anchor.transform, "Bastion_GroundRing", GetRingMesh(), GetAdditiveRingMaterial(),
-                Vector3.up * 0.10f, Quaternion.identity, Vector3.one * (domeRadius * 2.4f));
+                Vector3.up * 0.05f, Quaternion.identity, Vector3.one * (domeRadius * 2.4f));
             anchorRunner.AddItem(sigilRing, WardGold, new VfxTrack
             {
                 Kind = VfxMotionKind.PulseHoldFade,
-                StartPos = Vector3.up * 0.10f,
-                EndPos = Vector3.up * 0.14f,
+                StartPos = Vector3.up * 0.05f,
+                EndPos = Vector3.up * 0.09f,
                 StartScale = Vector3.one * (domeRadius * 1.4f),
                 EndScale = Vector3.one * (domeRadius * 2.65f),
                 SpinY = 64f,
@@ -829,25 +913,31 @@ namespace PlanetDiscover.Presentation.Combat
         private static void BuildMultiBeam(Transform parent, Vector3 origin, Vector3 targetPos, float range, Color primary, Color secondary, float dur)
         {
             float runDur = Mathf.Clamp(dur, 0.65f, 1.85f);
-            GameObject root = CreateRoot("PM_Vfx_MultiBeam", parent, Vector3.zero);
+            GameObject root = CreateRoot("PM_Vfx_MultiBeam", parent, origin, Quaternion.identity);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(runDur);
 
             Vector3 baseForward = targetPos - origin;
             baseForward.y = 0f;
             if (baseForward.sqrMagnitude < 0.01f) baseForward = Vector3.forward;
-            baseForward.Normalize();
+            else baseForward.Normalize();
             Vector3 right = Vector3.Cross(Vector3.up, baseForward).normalized;
+
+            float zoneRadius = Mathf.Clamp(range * 0.32f, 2.0f, 4.8f);
+            float spreadStep = Mathf.Clamp(zoneRadius * 0.32f, 0.7f, 1.25f);
+            float impactRingScale = Mathf.Clamp(zoneRadius * 0.85f, 1.8f, 3.6f);
 
             const int beamCount = 3;
             for (int i = 0; i < beamCount; i++)
             {
-                float offset = (i - 1) * 0.95f;
-                Vector3 beamOrigin = origin + Vector3.up * (1.1f + (i == 1 ? 0.35f : 0f)) + right * offset;
-                Vector3 beamTarget = targetPos + Vector3.up * 0.65f + right * (offset * 0.25f);
-                Vector3 delta = beamTarget - beamOrigin;
-                float length = Mathf.Max(range * 0.4f, delta.magnitude);
-                Quaternion rot = delta.sqrMagnitude > 0.001f ? Quaternion.LookRotation(delta.normalized) : Quaternion.LookRotation(baseForward);
+                float offset = (i - 1) * spreadStep;
+                Vector3 beamOriginWorld = origin + Vector3.up * (0.25f + (i == 1 ? 0.20f : 0f)) + right * offset;
+                Vector3 beamTargetWorld = targetPos + Vector3.up * 0.03f + right * (offset * 0.35f);
+                Vector3 beamOrigin = root.transform.InverseTransformPoint(beamOriginWorld);
+                Vector3 beamTarget = root.transform.InverseTransformPoint(beamTargetWorld);
+                Vector3 deltaWorld = beamTargetWorld - beamOriginWorld;
+                float length = Mathf.Clamp(Mathf.Max(range * 0.4f, deltaWorld.magnitude), 1.5f, Mathf.Max(range * 1.15f, deltaWorld.magnitude));
+                Quaternion rot = deltaWorld.sqrMagnitude > 0.001f ? Quaternion.LookRotation(deltaWorld.normalized) : Quaternion.LookRotation(baseForward);
 
                 MeshRenderer coreBeam = CreateMeshNode(
                     root.transform, "Beam_Core_" + i, GetBeamMesh(), GetAdditiveMaterial(),
@@ -888,9 +978,9 @@ namespace PlanetDiscover.Presentation.Combat
                 {
                     Kind = VfxMotionKind.ExpandFade,
                     StartPos = beamTarget,
-                    EndPos = beamTarget + Vector3.up * 0.12f,
+                    EndPos = beamTarget + Vector3.up * 0.08f,
                     StartScale = Vector3.one * 0.3f,
-                    EndScale = Vector3.one * 2.1f,
+                    EndScale = Vector3.one * impactRingScale,
                     SpinY = 220f,
                     Delay01 = i * 0.07f + 0.05f,
                     DurationScale01 = 0.65f,
@@ -902,8 +992,8 @@ namespace PlanetDiscover.Presentation.Combat
         private static void BuildVortexPull(Transform parent, Vector3 centerPos, float range, Color primary, Color secondary, float dur)
         {
             float runDur = Mathf.Clamp(dur, 0.95f, 2.60f);
-            float radius = Mathf.Clamp(range * 0.65f, 2.0f, 6.5f);
-            GameObject root = CreateRoot("PM_Vfx_VortexPull", parent, centerPos + Vector3.up * 0.25f);
+            float radius = Mathf.Clamp(range * 0.72f, 2.2f, 9.5f);
+            GameObject root = CreateRoot("PM_Vfx_VortexPull", parent, centerPos);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(runDur);
 
@@ -924,13 +1014,13 @@ namespace PlanetDiscover.Presentation.Combat
 
             MeshRenderer swirlOuter = CreateMeshNode(
                 root.transform, "Vortex_SwirlOuter", GetRingMesh(), GetAdditiveRingMaterial(),
-                Vector3.zero, Quaternion.identity, Vector3.one * (radius * 2f));
+                Vector3.up * 0.03f, Quaternion.identity, Vector3.one * (radius * 2f));
             runner.AddItem(swirlOuter, primary, new VfxTrack
             {
                 Kind = VfxMotionKind.ExpandFade,
-                StartPos = Vector3.zero,
-                EndPos = Vector3.up * 0.15f,
-                StartScale = Vector3.one * (radius * 2.1f),
+                StartPos = Vector3.up * 0.03f,
+                EndPos = Vector3.up * 0.12f,
+                StartScale = Vector3.one * (radius * 2.0f),
                 EndScale = Vector3.one * 0.45f,
                 SpinY = 380f,
                 PeakAlpha = 0.92f
@@ -938,13 +1028,13 @@ namespace PlanetDiscover.Presentation.Combat
 
             MeshRenderer swirlInner = CreateMeshNode(
                 root.transform, "Vortex_SwirlInner", GetRingMesh(), GetAdditiveRingMaterial(),
-                Vector3.up * 0.18f, Quaternion.identity, Vector3.one * (radius * 1.5f));
+                Vector3.up * 0.12f, Quaternion.identity, Vector3.one * (radius * 1.5f));
             runner.AddItem(swirlInner, secondary, new VfxTrack
             {
                 Kind = VfxMotionKind.ExpandFade,
-                StartPos = Vector3.up * 0.2f,
-                EndPos = Vector3.up * 0.45f,
-                StartScale = Vector3.one * (radius * 1.7f),
+                StartPos = Vector3.up * 0.12f,
+                EndPos = Vector3.up * 0.35f,
+                StartScale = Vector3.one * (radius * 1.65f),
                 EndScale = Vector3.one * 0.3f,
                 SpinY = -460f,
                 Delay01 = 0.12f,
@@ -956,19 +1046,21 @@ namespace PlanetDiscover.Presentation.Combat
             for (int i = 0; i < motes; i++)
             {
                 float ang = (i / (float)motes) * Mathf.PI * 2f;
+                float delay01 = (i % 5) * 0.04f;
                 MeshRenderer mote = CreateMeshNode(
                     root.transform, "Vortex_Shard_" + i, GetShardMesh(), GetAdditiveMaterial(),
                     Vector3.zero, Quaternion.identity, Vector3.one * 0.18f);
                 runner.AddItem(mote, i % 2 == 0 ? primary : secondary, new VfxTrack
                 {
                     Kind = VfxMotionKind.InwardSpiral,
-                    OrbitRadius = radius * Random.Range(0.75f, 1.08f),
+                    OrbitRadius = radius * Random.Range(0.75f, 1.02f),
                     OrbitHeight = Random.Range(0.1f, 0.95f),
                     OrbitStartAngleRad = ang,
                     OrbitSpeedRad = 5.4f + (i % 3) * 0.9f,
                     StartScale = Vector3.one * 0.22f,
                     EndScale = Vector3.one * 0.04f,
-                    Delay01 = (i % 5) * 0.04f,
+                    Delay01 = delay01,
+                    DurationScale01 = 1f - delay01,
                     PeakAlpha = 0.90f
                 });
             }
@@ -1014,28 +1106,48 @@ namespace PlanetDiscover.Presentation.Combat
 
         private static Shader FindValidUnlitShader(bool particlePreferred)
         {
-            Shader s = particlePreferred
-                ? (Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Universal Render Pipeline/Unlit"))
-                : (Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+            Shader s;
+            if (particlePreferred)
+            {
+                s = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                if (!IsBrokenShader(s)) return s;
+                s = Shader.Find("Universal Render Pipeline/Unlit");
+                if (!IsBrokenShader(s)) return s;
+            }
+            else
+            {
+                s = Shader.Find("Universal Render Pipeline/Unlit");
+                if (!IsBrokenShader(s)) return s;
+                s = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                if (!IsBrokenShader(s)) return s;
+            }
 
-            if (IsBrokenShader(s)) s = Shader.Find("Sprites/Default");
-            if (IsBrokenShader(s)) s = Shader.Find("Unlit/Transparent");
-            if (IsBrokenShader(s)) s = Shader.Find("Unlit/Color");
-            return s;
+            s = Shader.Find("Universal Render Pipeline/Lit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Sprites/Default");
+            if (!IsBrokenShader(s)) return s;
+            return null;
         }
 
         private static Shader FindValidLitShader()
         {
-            Shader s = Shader.Find("Universal Render Pipeline/Lit")
-                    ?? Shader.Find("Standard")
-                    ?? Shader.Find("Universal Render Pipeline/Unlit");
-            if (IsBrokenShader(s)) s = Shader.Find("Sprites/Default");
-            return s;
+            Shader s = Shader.Find("Universal Render Pipeline/Lit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Universal Render Pipeline/Unlit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Sprites/Default");
+            if (!IsBrokenShader(s)) return s;
+            return null;
         }
 
         private static bool IsBrokenShader(Shader s)
         {
-            return s == null || string.IsNullOrEmpty(s.name) || s.name == "Hidden/InternalErrorShader";
+            return s == null
+                || !s.isSupported
+                || string.IsNullOrEmpty(s.name)
+                || s.name == "Hidden/InternalErrorShader";
         }
 
         private static Material GetAdditiveMaterial()
@@ -1066,6 +1178,7 @@ namespace PlanetDiscover.Presentation.Combat
         {
             if (_sharedLitCrystalMat != null) return _sharedLitCrystalMat;
             Shader s = FindValidLitShader();
+            if (s == null) return null;
             var m = new Material(s)
             {
                 name = "PM_VFX_LitCrystal",
@@ -1073,6 +1186,15 @@ namespace PlanetDiscover.Presentation.Combat
             };
             if (m.HasProperty(BaseColorId)) m.SetColor(BaseColorId, Color.white);
             if (m.HasProperty(ColorId)) m.SetColor(ColorId, Color.white);
+            if (m.HasProperty(SurfaceId)) m.SetFloat(SurfaceId, 1f);
+            if (m.HasProperty(BlendId)) m.SetFloat(BlendId, 0f);
+            if (m.HasProperty(AlphaClipId)) m.SetFloat(AlphaClipId, 0f);
+            if (m.HasProperty(ZWriteId)) m.SetFloat(ZWriteId, 0f);
+            if (m.HasProperty(CullId)) m.SetInt(CullId, (int)CullMode.Off);
+            if (m.HasProperty(SrcBlendId)) m.SetInt(SrcBlendId, (int)BlendMode.SrcAlpha);
+            if (m.HasProperty(DstBlendId)) m.SetInt(DstBlendId, (int)BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty(SrcBlendAlphaId)) m.SetInt(SrcBlendAlphaId, (int)BlendMode.One);
+            if (m.HasProperty(DstBlendAlphaId)) m.SetInt(DstBlendAlphaId, (int)BlendMode.OneMinusSrcAlpha);
             if (m.HasProperty(SmoothnessId)) m.SetFloat(SmoothnessId, 0.78f);
             if (m.HasProperty(MetallicId)) m.SetFloat(MetallicId, 0.25f);
             if (m.HasProperty(EmissionColorId))
@@ -1080,12 +1202,22 @@ namespace PlanetDiscover.Presentation.Combat
                 m.EnableKeyword("_EMISSION");
                 m.SetColor(EmissionColorId, Color.white * 0.75f);
             }
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.DisableKeyword("_BLENDMODE_ADD");
+            m.DisableKeyword("_BLENDMODE_MULTIPLY");
+            m.SetShaderPassEnabled("DepthOnly", false);
+            m.SetShaderPassEnabled("SHADOWCASTER", false);
+            m.renderQueue = (int)RenderQueue.Transparent + 5;
             _sharedLitCrystalMat = m;
             return _sharedLitCrystalMat;
         }
 
         private static Material BuildTransparentMaterial(string name, Shader shader, Texture2D tex, bool additive)
         {
+            if (shader == null) return null;
             var m = new Material(shader)
             {
                 name = name,
@@ -1100,13 +1232,23 @@ namespace PlanetDiscover.Presentation.Combat
             if (m.HasProperty(ColorId)) m.SetColor(ColorId, Color.white);
             if (m.HasProperty(SurfaceId)) m.SetFloat(SurfaceId, 1f);
             if (m.HasProperty(BlendId)) m.SetFloat(BlendId, additive ? 2f : 0f);
+            if (m.HasProperty(AlphaClipId)) m.SetFloat(AlphaClipId, 0f);
             if (m.HasProperty(ZWriteId)) m.SetFloat(ZWriteId, 0f);
             if (m.HasProperty(CullId)) m.SetInt(CullId, (int)CullMode.Off);
             if (m.HasProperty(SrcBlendId)) m.SetInt(SrcBlendId, (int)BlendMode.SrcAlpha);
             if (m.HasProperty(DstBlendId))
                 m.SetInt(DstBlendId, (int)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            if (m.HasProperty(SrcBlendAlphaId)) m.SetInt(SrcBlendAlphaId, (int)BlendMode.One);
+            if (m.HasProperty(DstBlendAlphaId))
+                m.SetInt(DstBlendAlphaId, (int)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            m.SetOverrideTag("RenderType", "Transparent");
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            if (additive) m.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.DisableKeyword("_BLENDMODE_ADD");
+            m.DisableKeyword("_BLENDMODE_MULTIPLY");
+            m.SetShaderPassEnabled("DepthOnly", false);
+            m.SetShaderPassEnabled("SHADOWCASTER", false);
             m.renderQueue = (int)RenderQueue.Transparent + (additive ? 10 : 0);
             return m;
         }
@@ -1199,11 +1341,11 @@ namespace PlanetDiscover.Presentation.Combat
                 int v = i * 2;
                 int t = i * 6;
                 tris[t] = v;
-                tris[t + 1] = v + 1;
-                tris[t + 2] = v + 3;
+                tris[t + 1] = v + 3;
+                tris[t + 2] = v + 1;
                 tris[t + 3] = v;
-                tris[t + 4] = v + 3;
-                tris[t + 5] = v + 2;
+                tris[t + 4] = v + 2;
+                tris[t + 5] = v + 3;
             }
             _ringMesh = FinalizeMesh("PM_VFX_RingMesh", verts, uvs, tris);
             return _ringMesh;
@@ -1297,8 +1439,8 @@ namespace PlanetDiscover.Presentation.Combat
                 int next = i + 2 <= seg ? i + 2 : 1;
                 int t = i * 3;
                 tris[t] = 0;
-                tris[t + 1] = i + 1;
-                tris[t + 2] = next;
+                tris[t + 1] = next;
+                tris[t + 2] = i + 1;
             }
             _coneMesh = FinalizeMesh("PM_VFX_ConeMesh", verts, uvs, tris);
             return _coneMesh;
@@ -1353,8 +1495,8 @@ namespace PlanetDiscover.Presentation.Combat
                 uvs[i] = new Vector2(0.5f, 0.5f);
             var tris = new int[]
             {
-                0, 2, 3,  0, 3, 4,  0, 4, 5,  0, 5, 2,
-                1, 3, 2,  1, 4, 3,  1, 5, 4,  1, 2, 5
+                0, 3, 2,  0, 4, 3,  0, 5, 4,  0, 2, 5,
+                1, 2, 3,  1, 3, 4,  1, 4, 5,  1, 5, 2
             };
             _shardMesh = FinalizeMesh("PM_VFX_ShardMesh", verts, uvs, tris);
             return _shardMesh;
@@ -1441,8 +1583,12 @@ namespace PlanetDiscover.Presentation.Combat
             public void AddItem(MeshRenderer renderer, Color color, VfxTrack track)
             {
                 if (renderer == null) return;
+                track.Delay01 = Mathf.Clamp(track.Delay01, 0f, 0.90f);
+                float maxDur = Mathf.Max(0.05f, 1f - track.Delay01);
                 if (track.DurationScale01 <= 0.01f)
-                    track.DurationScale01 = 1f;
+                    track.DurationScale01 = maxDur;
+                else
+                    track.DurationScale01 = Mathf.Clamp(track.DurationScale01, 0.05f, maxDur);
                 if (track.PeakAlpha <= 0f)
                     track.PeakAlpha = 1f;
 
@@ -1565,12 +1711,18 @@ namespace PlanetDiscover.Presentation.Combat
                 if (dt > 0f && (Mathf.Abs(tr.SpinX) > 0.01f || Mathf.Abs(tr.SpinY) > 0.01f || Mathf.Abs(tr.SpinZ) > 0.01f))
                     item.Transform.Rotate(tr.SpinX * dt, tr.SpinY * dt, tr.SpinZ * dt, Space.Self);
 
+                float clampedAlpha = Mathf.Clamp01(alpha);
                 Color c = item.BaseColor;
-                c.a = Mathf.Clamp01(alpha);
+                c.a = clampedAlpha;
+                Color emissive = new Color(
+                    item.BaseColor.r * clampedAlpha * 1.15f,
+                    item.BaseColor.g * clampedAlpha * 1.15f,
+                    item.BaseColor.b * clampedAlpha * 1.15f,
+                    clampedAlpha);
                 item.Renderer.GetPropertyBlock(_mpb);
                 _mpb.SetColor(BaseColorId, c);
                 _mpb.SetColor(ColorId, c);
-                _mpb.SetColor(EmissionColorId, c * 1.15f);
+                _mpb.SetColor(EmissionColorId, emissive);
                 item.Renderer.SetPropertyBlock(_mpb);
             }
         }

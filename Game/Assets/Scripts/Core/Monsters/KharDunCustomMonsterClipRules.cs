@@ -32,7 +32,8 @@ namespace PlanetDiscover.Core.Monsters
         ExpandingGroundPulse = 0,
         DirectionalBreathJet = 1,
         ProjectileVolley = 2,
-        DashSlashTrail = 3
+        DashSlashTrail = 3,
+        SelfShieldWard = 4
     }
 
     public struct CustomMonsterClipMix
@@ -183,11 +184,8 @@ namespace PlanetDiscover.Core.Monsters
                 return true;
             }
 
-            if (string.Equals(n, "defend", StringComparison.OrdinalIgnoreCase))
-            {
-                clip = CustomMonsterClip.Hit;
-                return true;
-            }
+            // Nao mapear "defend" para Hit: este controlador de 7 slots nao possui slot Defend
+            // (modelos de 8 clipes usam PlanetaryMonsterAnimRules.TryParseClipName).
 
             if (string.Equals(n, "dea", StringComparison.OrdinalIgnoreCase))
             {
@@ -224,18 +222,23 @@ namespace PlanetDiscover.Core.Monsters
         public static MonsterSkillVfxDelivery ResolveVfxDelivery(MonsterSkillSpec spec)
         {
             if (spec == null) return MonsterSkillVfxDelivery.ExpandingGroundPulse;
+            if (string.Equals(spec.StatusEffect, "Shield", StringComparison.OrdinalIgnoreCase))
+                return MonsterSkillVfxDelivery.SelfShieldWard;
             return ResolveVfxDelivery(spec.SkillId);
         }
 
         public static MonsterSkillVfxDelivery ResolveVfxDelivery(string skillId)
         {
             string s = (skillId ?? string.Empty).ToLowerInvariant();
-            if (s.Contains("sopro") || s.Contains("cristal_jade") || s.Contains("varredura_laser"))
+            if (s.Contains("muralha") || s.Contains("couraca") || s.Contains("shield"))
+                return MonsterSkillVfxDelivery.SelfShieldWard;
+            if (s.Contains("sopro") || s.Contains("cristal_jade") || s.Contains("varredura_laser") || s.Contains("fenda_solar"))
                 return MonsterSkillVfxDelivery.DirectionalBreathJet;
-            if (s.Contains("enxame") || s.Contains("esporo") || s.Contains("cauda_prisma") || s.Contains("lanca_veneno"))
+            if (s.Contains("enxame") || s.Contains("lanca_veneno") || s.Contains("orbita_arcana"))
                 return MonsterSkillVfxDelivery.ProjectileVolley;
-            if (s.Contains("rasante") || s.Contains("corte_vazio"))
+            if (s.Contains("rasante") || s.Contains("corte_vazio") || s.Contains("cauda_prisma"))
                 return MonsterSkillVfxDelivery.DashSlashTrail;
+            // Mordida corpo a corpo (ms_planta_esporo_acido) e impactos radiais usam pulso no chao/alvo
             return MonsterSkillVfxDelivery.ExpandingGroundPulse;
         }
 

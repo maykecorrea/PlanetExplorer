@@ -17,6 +17,8 @@ namespace PlanetDiscover.Presentation.Combat
     {
         private const int SlotCount = PlanetaryMonsterAnimRules.ClipCount;
         private const float CrossfadeDurationSec = 0.12f;
+        private const float CrossfadeTimeConstantSec = 0.04f;
+        private const float DefendAuraPulseSpeed = 2.1f;
         private const float DefaultSpawnDurationSec = 1.50f;
         private const float DefaultAttackDurationSec = 1.07f;
         private const float DefaultDefendDurationSec = 1.20f;
@@ -122,6 +124,9 @@ namespace PlanetDiscover.Presentation.Combat
         private float _defendElapsed;
         private float _defendDuration = DefaultDefendDurationSec;
         private bool _defendActive;
+        private bool _defendAuraActive;
+        private bool _defendAuraFromActive;
+        private float _defendAuraClock;
 
         private float _castElapsed;
         private float _castDuration = DefaultCastMagicDurationSec;
@@ -211,6 +216,9 @@ namespace PlanetDiscover.Presentation.Combat
             _defendActive = false;
             _defendElapsed = 0f;
             _defendDuration = DefaultDefendDurationSec;
+            _defendAuraActive = false;
+            _defendAuraFromActive = false;
+            _defendAuraClock = 0f;
 
             _castActive = false;
             _castElapsed = 0f;
@@ -286,10 +294,7 @@ namespace PlanetDiscover.Presentation.Combat
             SpeciesTextureSet texSet = LoadSpeciesTextures(texPrefix);
             Texture2D derivedSmoothness = texSet.Roughness != null ? TryGetOrBuildSmoothnessMap(texPrefix, texSet.Roughness) : null;
 
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit")
-                         ?? Shader.Find("Standard")
-                         ?? Shader.Find("Universal Render Pipeline/Simple Lit")
-                         ?? Shader.Find("Unlit/Texture");
+            Shader urpLit = FindUsableUrpLitShader();
 
             bool isTranslucentSpecies = _isTranslucentJelly || _isTranslucentCathedral;
             _baseEmissionColors.Clear();
@@ -502,7 +507,25 @@ namespace PlanetDiscover.Presentation.Combat
             if (mat.HasProperty(SrcBlendId)) mat.SetInt(SrcBlendId, (int)BlendMode.SrcAlpha);
             if (mat.HasProperty(DstBlendId)) mat.SetInt(DstBlendId, (int)BlendMode.OneMinusSrcAlpha);
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
             mat.renderQueue = (int)RenderQueue.Transparent;
+        }
+
+        private static Shader FindUsableUrpLitShader()
+        {
+            Shader s = Shader.Find("Universal Render Pipeline/Lit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Universal Render Pipeline/Simple Lit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Universal Render Pipeline/Unlit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            return IsBrokenShader(s) ? null : s;
+        }
+
+        private static bool IsBrokenShader(Shader s)
+        {
+            return s == null || string.IsNullOrEmpty(s.name) || string.Equals(s.name, "Hidden/InternalErrorShader", StringComparison.Ordinal);
         }
 
         private static SpeciesTextureSet LoadSpeciesTextures(string texPrefix)
@@ -732,13 +755,22 @@ namespace PlanetDiscover.Presentation.Combat
             return 0;
         }
 
-        public void TriggerSpawn()
+        private void ClearCompetingActionFlags()
         {
-            _isDead = false;
+            _spawnActive = false;
             _attackActive = false;
             _defendActive = false;
             _castActive = false;
             _skillActive = false;
+            _defendAuraActive = false;
+            _defendAuraFromActive = false;
+            _defendAuraClock = 0f;
+        }
+
+        public void TriggerSpawn()
+        {
+            _isDead = false;
+            ClearCompetingActionFlags();
 
             _spawnActive = true;
             _spawnElapsed = 0f;
@@ -750,37 +782,49 @@ namespace PlanetDiscover.Presentation.Combat
         public void TriggerAttack(float durationSec = DefaultAttackDurationSec)
         {
             if (_isDead) return;
+            ClearCompetingActionFlags();
             _attackActive = true;
             _attackElapsed = 0f;
             _attackDuration = Mathf.Max(0.25f, durationSec);
+            _activeState = PlanetaryMonsterAnimState.Attack;
             ResetPlayableTime(PlanetaryMonsterAnimState.Attack);
+            ResetRedirectedPlayableTime(PlanetaryMonsterAnimState.Attack);
         }
 
         public void TriggerDefend(float durationSec = DefaultDefendDurationSec)
         {
             if (_isDead) return;
+            ClearCompetingActionFlags();
             _defendActive = true;
             _defendElapsed = 0f;
             _defendDuration = Mathf.Max(0.30f, durationSec);
+            _activeState = PlanetaryMonsterAnimState.Defend;
             ResetPlayableTime(PlanetaryMonsterAnimState.Defend);
+            ResetRedirectedPlayableTime(PlanetaryMonsterAnimState.Defend);
         }
 
         public void TriggerCastMagic(float castDurationSec = DefaultCastMagicDurationSec)
         {
             if (_isDead) return;
+            ClearCompetingActionFlags();
             _castActive = true;
             _castElapsed = 0f;
             _castDuration = Mathf.Max(0.25f, castDurationSec);
+            _activeState = PlanetaryMonsterAnimState.CastMagic;
             ResetPlayableTime(PlanetaryMonsterAnimState.CastMagic);
+            ResetRedirectedPlayableTime(PlanetaryMonsterAnimState.CastMagic);
         }
 
         public void TriggerSkill(float skillDurationSec = DefaultSkillDurationSec)
         {
             if (_isDead) return;
+            ClearCompetingActionFlags();
             _skillActive = true;
             _skillElapsed = 0f;
             _skillDuration = Mathf.Max(0.25f, skillDurationSec);
+            _activeState = PlanetaryMonsterAnimState.Skill;
             ResetPlayableTime(PlanetaryMonsterAnimState.Skill);
+            ResetRedirectedPlayableTime(PlanetaryMonsterAnimState.Skill);
         }
 
         public void TriggerHitFlash()
@@ -792,11 +836,7 @@ namespace PlanetDiscover.Presentation.Combat
         {
             if (_isDead) return;
             _isDead = true;
-            _spawnActive = false;
-            _attackActive = false;
-            _defendActive = false;
-            _castActive = false;
-            _skillActive = false;
+            ClearCompetingActionFlags();
             _deathElapsed = 0f;
             _deathDuration = Mathf.Max(0.60f, _clipDurations[(int)PlanetaryMonsterAnimState.Death]);
             _activeState = PlanetaryMonsterAnimState.Death;
@@ -827,6 +867,16 @@ namespace PlanetDiscover.Presentation.Combat
                 _playables[idx].SetTime(0.0);
         }
 
+        private void ResetRedirectedPlayableTime(PlanetaryMonsterAnimState slot)
+        {
+            int idx = (int)slot;
+            if (!_graphReady || !_graph.IsValid() || idx < 0 || idx >= SlotCount || _hasClip[idx])
+                return;
+            int target = _redirectSlot[idx];
+            if (target >= 0 && target < SlotCount && _hasClip[target])
+                _playables[target].SetTime(0.0);
+        }
+
         public void TickAnimation(float dt, float normalizedSpeed01, float rollDeg = 0f, bool isDefendingAura = false, float phaseOffset = 0f)
         {
             float safeDt = (float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f) ? 0f : dt;
@@ -836,13 +886,13 @@ namespace PlanetDiscover.Presentation.Combat
             _idleLoopClock += safeDt;
             _walkLoopClock += safeDt * Mathf.Lerp(0.78f, 1.38f, speed01);
 
-            AdvanceTimers(safeDt);
+            AdvanceTimers(safeDt, isDefendingAura);
 
             float death01 = _isDead ? 1f : 0f;
             float spawn01 = (!_isDead && _spawnActive) ? 1f : 0f;
             float skill01 = (!_isDead && _skillActive) ? 1f : 0f;
             float cast01 = (!_isDead && _castActive) ? 1f : 0f;
-            float defend01 = (!_isDead && (_defendActive || isDefendingAura)) ? 1f : 0f;
+            float defend01 = (!_isDead && (_defendActive || _defendAuraActive)) ? 1f : 0f;
             float attack01 = (!_isDead && _attackActive) ? 1f : 0f;
 
             PlanetaryMonsterAnimRules.EvaluateMix8(
@@ -857,8 +907,8 @@ namespace PlanetDiscover.Presentation.Combat
 
             _activeState = ResolveDominantState(_isDead, _targetWeights);
 
-            // Crossfade suave de 0.12s entre os 8 slots com soma sempre normalizada em 1.0
-            float blendAlpha = safeDt > 0f ? Mathf.Clamp01(safeDt / CrossfadeDurationSec) : 1f;
+            // Crossfade suave independente de frame-rate (~95% em 0.12s) entre os 8 slots com soma sempre normalizada em 1.0
+            float blendAlpha = safeDt > 0f ? (1f - Mathf.Exp(-safeDt / CrossfadeTimeConstantSec)) : 1f;
             float weightSum = 0f;
             for (int i = 0; i < SlotCount; i++)
             {
@@ -884,14 +934,14 @@ namespace PlanetDiscover.Presentation.Combat
             ApplyDynamicEmission(isDefendingAura, phaseOffset);
         }
 
-        private void AdvanceTimers(float dt)
+        private void AdvanceTimers(float dt, bool isDefendingAura)
         {
             if (_hitFlashRemaining > 0f)
                 _hitFlashRemaining = Mathf.Max(0f, _hitFlashRemaining - dt);
 
             if (_isDead)
             {
-                // Mantem o ultimo quadro de Death enquanto morto — nunca volta para Idle
+                // Mantem o ultimo quadro de Death enquanto morto - nunca volta para Idle
                 _deathElapsed = Mathf.Min(_deathDuration, _deathElapsed + dt);
                 return;
             }
@@ -916,16 +966,6 @@ namespace PlanetDiscover.Presentation.Combat
                 }
             }
 
-            if (_defendActive)
-            {
-                _defendElapsed += dt;
-                if (_defendElapsed >= _defendDuration)
-                {
-                    _defendActive = false;
-                    _defendElapsed = 0f;
-                }
-            }
-
             if (_castActive)
             {
                 _castElapsed += dt;
@@ -944,6 +984,54 @@ namespace PlanetDiscover.Presentation.Combat
                     _skillActive = false;
                     _skillElapsed = 0f;
                 }
+            }
+
+            if (_defendActive)
+            {
+                _defendElapsed += dt;
+                if (_defendElapsed >= _defendDuration)
+                {
+                    _defendActive = false;
+                    _defendElapsed = 0f;
+                    if (isDefendingAura)
+                    {
+                        // Transicao continua do fim do clip (1.0) para guarda pulsante sem travar no frame 0.0
+                        _defendAuraActive = true;
+                        _defendAuraFromActive = true;
+                        _defendAuraClock = 0f;
+                    }
+                    else
+                    {
+                        _defendAuraActive = false;
+                        _defendAuraFromActive = false;
+                        _defendAuraClock = 0f;
+                    }
+                }
+                else
+                {
+                    _defendAuraActive = false;
+                    _defendAuraFromActive = false;
+                    _defendAuraClock = 0f;
+                }
+            }
+            else if (isDefendingAura && !_spawnActive && !_attackActive && !_castActive && !_skillActive)
+            {
+                if (!_defendAuraActive)
+                {
+                    _defendAuraActive = true;
+                    _defendAuraFromActive = false;
+                    _defendAuraClock = 0f;
+                }
+                else
+                {
+                    _defendAuraClock += dt;
+                }
+            }
+            else
+            {
+                _defendAuraActive = false;
+                _defendAuraFromActive = false;
+                _defendAuraClock = 0f;
             }
         }
 
@@ -990,45 +1078,103 @@ namespace PlanetDiscover.Presentation.Combat
 
                 float dur = _clipDurations[i];
                 float maxTime = Mathf.Max(0.005f, dur - 0.005f);
-                double sampleTime;
+                var slot = (PlanetaryMonsterAnimState)i;
 
-                switch ((PlanetaryMonsterAnimState)i)
+                if (slot == PlanetaryMonsterAnimState.Idle)
                 {
-                    case PlanetaryMonsterAnimState.Idle:
-                        sampleTime = PositiveMod(_idleLoopClock + phaseOffset, dur);
-                        break;
-                    case PlanetaryMonsterAnimState.Walk:
-                        sampleTime = PositiveMod(_walkLoopClock + phaseOffset * 0.65f, dur);
-                        break;
-                    case PlanetaryMonsterAnimState.Spawn:
-                        sampleTime = Mathf.Clamp01(_spawnElapsed / Mathf.Max(0.10f, _spawnDuration)) * maxTime;
-                        break;
-                    case PlanetaryMonsterAnimState.Attack:
-                        sampleTime = Mathf.Clamp01(_attackElapsed / Mathf.Max(0.10f, _attackDuration)) * maxTime;
-                        break;
-                    case PlanetaryMonsterAnimState.Defend:
-                        sampleTime = Mathf.Clamp01(_defendElapsed / Mathf.Max(0.10f, _defendDuration)) * maxTime;
-                        break;
-                    case PlanetaryMonsterAnimState.CastMagic:
-                        sampleTime = Mathf.Clamp01(_castElapsed / Mathf.Max(0.10f, _castDuration)) * maxTime;
-                        break;
-                    case PlanetaryMonsterAnimState.Skill:
-                        sampleTime = Mathf.Clamp01(_skillElapsed / Mathf.Max(0.10f, _skillDuration)) * maxTime;
-                        break;
-                    case PlanetaryMonsterAnimState.Death:
-                        sampleTime = Mathf.Clamp01(_deathElapsed / Mathf.Max(0.10f, _deathDuration)) * maxTime;
-                        break;
-                    default:
-                        sampleTime = 0.0;
-                        break;
+                    _playables[i].SetTime(PositiveMod(_idleLoopClock + phaseOffset, dur));
                 }
+                else if (slot == PlanetaryMonsterAnimState.Walk)
+                {
+                    _playables[i].SetTime(PositiveMod(_walkLoopClock + phaseOffset * 0.65f, dur));
+                }
+                else if (TryResolveActiveOneShotSample(slot, dur, maxTime, out double sampleTime))
+                {
+                    // Speed=0 garante tempo deterministico controlado por SetTime mesmo com Evaluate(dt)
+                    _playables[i].SetTime(sampleTime);
+                }
+                // One-shots inativos mantem o ultimo quadro avaliado durante o crossfade de saida (sem snap para 0.0)
 
-                // Speed=0 garante tempo deterministico controlado por SetTime mesmo com Evaluate(dt)
-                _playables[i].SetTime(sampleTime);
                 _mixer.SetInputWeight(i, _mixerWeights[i] * inv);
             }
 
             _graph.Evaluate(dt);
+        }
+
+        private bool TryResolveActiveOneShotSample(PlanetaryMonsterAnimState slot, float dur, float maxTime, out double sampleTime)
+        {
+            sampleTime = 0.0;
+
+            // Primeiro verifica o estado proprio do slot
+            if (TrySampleDirectOneShot(slot, dur, maxTime, out sampleTime))
+                return true;
+
+            // Se outro slot sem clipe estiver ativo e redirecionar para este slot, usa o timer dele
+            for (int src = 0; src < SlotCount; src++)
+            {
+                if (_hasClip[src] || _redirectSlot[src] != (int)slot)
+                    continue;
+                if (TrySampleDirectOneShot((PlanetaryMonsterAnimState)src, dur, maxTime, out sampleTime))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private bool TrySampleDirectOneShot(PlanetaryMonsterAnimState slot, float dur, float maxTime, out double sampleTime)
+        {
+            sampleTime = 0.0;
+            switch (slot)
+            {
+                case PlanetaryMonsterAnimState.Spawn:
+                    if (!_spawnActive) return false;
+                    sampleTime = Mathf.Clamp01(_spawnElapsed / Mathf.Max(0.10f, _spawnDuration)) * maxTime;
+                    return true;
+                case PlanetaryMonsterAnimState.Attack:
+                    if (!_attackActive) return false;
+                    sampleTime = Mathf.Clamp01(_attackElapsed / Mathf.Max(0.10f, _attackDuration)) * maxTime;
+                    return true;
+                case PlanetaryMonsterAnimState.Defend:
+                    if (_defendActive)
+                    {
+                        sampleTime = Mathf.Clamp01(_defendElapsed / Mathf.Max(0.10f, _defendDuration)) * maxTime;
+                        return true;
+                    }
+                    if (_defendAuraActive)
+                    {
+                        float safeDur = Mathf.Max(0.30f, dur);
+                        if (_defendAuraFromActive)
+                        {
+                            float loopWave = 0.71f + 0.29f * Mathf.Cos(_defendAuraClock * DefendAuraPulseSpeed);
+                            sampleTime = loopWave * maxTime;
+                        }
+                        else if (_defendAuraClock < safeDur)
+                        {
+                            sampleTime = Mathf.Clamp01(_defendAuraClock / safeDur) * maxTime;
+                        }
+                        else
+                        {
+                            float loopWave = 0.71f + 0.29f * Mathf.Cos((_defendAuraClock - safeDur) * DefendAuraPulseSpeed);
+                            sampleTime = loopWave * maxTime;
+                        }
+                        return true;
+                    }
+                    return false;
+                case PlanetaryMonsterAnimState.CastMagic:
+                    if (!_castActive) return false;
+                    sampleTime = Mathf.Clamp01(_castElapsed / Mathf.Max(0.10f, _castDuration)) * maxTime;
+                    return true;
+                case PlanetaryMonsterAnimState.Skill:
+                    if (!_skillActive) return false;
+                    sampleTime = Mathf.Clamp01(_skillElapsed / Mathf.Max(0.10f, _skillDuration)) * maxTime;
+                    return true;
+                case PlanetaryMonsterAnimState.Death:
+                    if (!_isDead) return false;
+                    sampleTime = Mathf.Clamp01(_deathElapsed / Mathf.Max(0.10f, _deathDuration)) * maxTime;
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         private void ApplyProceduralOffsetsAndBanking(float dt, float speed01, float targetRollDeg, float phaseOffset)

@@ -150,6 +150,111 @@ namespace PlanetDiscover.Presentation.Combat
             return go;
         }
 
+        private static readonly Dictionary<ulong, Material> _telegraphMatCache = new Dictionary<ulong, Material>(16);
+        private const int MaxCachedTelegraphMaterials = 64;
+
+        private sealed class TelegraphMaterialOwner : MonoBehaviour
+        {
+            public Material Material;
+
+            private void OnDestroy()
+            {
+                if (Material != null)
+                {
+                    Destroy(Material);
+                    Material = null;
+                }
+            }
+        }
+
+        private static bool IsBrokenShader(Shader s)
+        {
+            return s == null || !s.isSupported || string.IsNullOrEmpty(s.name) || s.name == "Hidden/InternalErrorShader";
+        }
+
+        private static Shader ResolveTelegraphShader()
+        {
+            Shader s = Resources.Load<Shader>("Shaders/VFX/VFX_EnergyFresnel");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("PlanetDiscover/VFX/EnergyFresnel");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Universal Render Pipeline/Unlit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Sprites/Default");
+            if (!IsBrokenShader(s)) return s;
+            return null;
+        }
+
+        private static Material CreateConfiguredTelegraphMaterial(Shader sh, Color tint, string name)
+        {
+            var mat = new Material(sh)
+            {
+                name = name,
+                hideFlags = HideFlags.DontSave
+            };
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
+            if (mat.HasProperty("_RimColor")) mat.SetColor("_RimColor", new Color(tint.r * 1.8f, tint.g * 1.8f, tint.b * 1.8f, 1f));
+            if (mat.HasProperty("_Alpha")) mat.SetFloat("_Alpha", Mathf.Clamp(tint.a, 0.25f, 0.72f));
+            if (mat.HasProperty("_Surface"))
+            {
+                mat.SetFloat("_Surface", 1f);
+                if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+                if (mat.HasProperty("_AlphaClip")) mat.SetFloat("_AlphaClip", 0f);
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                mat.DisableKeyword("_ALPHATEST_ON");
+                mat.DisableKeyword("_BLENDMODE_ADD");
+            }
+            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_SrcBlendAlpha")) mat.SetInt("_SrcBlendAlpha", (int)UnityEngine.Rendering.BlendMode.One);
+            if (mat.HasProperty("_DstBlendAlpha")) mat.SetInt("_DstBlendAlpha", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+            if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.SetShaderPassEnabled("DepthOnly", false);
+            mat.SetShaderPassEnabled("SHADOWCASTER", false);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 100;
+            return mat;
+        }
+
+        private static Material GetOrCreateTelegraphMaterial(Shader sh, Color tint, string name, GameObject ownerGo)
+        {
+            if (sh == null) return null;
+
+            Color32 c32 = tint;
+            uint qr = (uint)(c32.r >> 2);
+            uint qg = (uint)(c32.g >> 2);
+            uint qb = (uint)(c32.b >> 2);
+            uint qa = (uint)(c32.a >> 2);
+            ulong colorKey = (qr << 18) | (qg << 12) | (qb << 6) | qa;
+            ulong cacheKey = ((ulong)(uint)sh.GetInstanceID() << 32) | colorKey;
+
+            if (_telegraphMatCache.TryGetValue(cacheKey, out Material cached) && cached != null)
+                return cached;
+
+            var quantizedColor = new Color(
+                Mathf.Clamp01((qr * 4 + 2) / 255f),
+                Mathf.Clamp01((qg * 4 + 2) / 255f),
+                Mathf.Clamp01((qb * 4 + 2) / 255f),
+                tint.a < 1f ? Mathf.Clamp01((qa * 4 + 2) / 255f) : 1f);
+
+            if (_telegraphMatCache.Count < MaxCachedTelegraphMaterials)
+            {
+                var mat = CreateConfiguredTelegraphMaterial(sh, quantizedColor, "VFX_TelegraphRing_Shared_" + colorKey.ToString("X"));
+                _telegraphMatCache[cacheKey] = mat;
+                return mat;
+            }
+
+            var owned = CreateConfiguredTelegraphMaterial(sh, tint, "VFX_TelegraphRing_" + name);
+            var owner = ownerGo.AddComponent<TelegraphMaterialOwner>();
+            owner.Material = owned;
+            return owned;
+        }
+
         /// <summary>Anel de telegrafia shader-driven no chão (malha de disco anelar + Fresnel/Unlit transparente).</summary>
         public static GameObject CreateTelegraphDisc(string name, Transform parent, Vector3 worldPos, float radius, Color tint)
         {
@@ -161,26 +266,11 @@ namespace PlanetDiscover.Presentation.Combat
             var mr = go.AddComponent<MeshRenderer>();
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            var sh = Resources.Load<Shader>("Shaders/VFX/VFX_EnergyFresnel")
-                  ?? Shader.Find("PlanetDiscover/VFX/EnergyFresnel")
-                  ?? Shader.Find("Universal Render Pipeline/Unlit")
-                  ?? Shader.Find("Sprites/Default");
-            var mat = new Material(sh) { name = "VFX_TelegraphRing_" + name };
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
-            if (mat.HasProperty("_RimColor")) mat.SetColor("_RimColor", new Color(tint.r * 1.8f, tint.g * 1.8f, tint.b * 1.8f, 1f));
-            if (mat.HasProperty("_Alpha")) mat.SetFloat("_Alpha", Mathf.Clamp(tint.a, 0.25f, 0.72f));
-            if (mat.HasProperty("_Surface"))
-            {
-                mat.SetFloat("_Surface", 1f);
-                mat.SetOverrideTag("RenderType", "Transparent");
-                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-                mat.SetInt("_ZWrite", 0);
-                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            }
-            mat.renderQueue = 3100;
-            mr.sharedMaterial = mat;
+            mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            var sh = ResolveTelegraphShader();
+            var mat = GetOrCreateTelegraphMaterial(sh, tint, name, go);
+            if (mat != null) mr.sharedMaterial = mat;
             return go;
         }
 
@@ -298,7 +388,11 @@ namespace PlanetDiscover.Presentation.Combat
         {
             if (_telegraphRingMesh != null) return _telegraphRingMesh;
             const int segs = 40;
-            var m = new Mesh { name = "VFX_TelegraphRing_Disc" };
+            var m = new Mesh
+            {
+                name = "VFX_TelegraphRing_Disc",
+                hideFlags = HideFlags.DontSave
+            };
             var verts = new List<Vector3>();
             var uvs = new List<Vector2>();
             var tris = new List<int>();

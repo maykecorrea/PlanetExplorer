@@ -36,6 +36,7 @@ namespace PlanetDiscover.Presentation.Combat
         private float _visualHeight = 2f;
 
         private MonsterAnimationController _legacy;
+        private Animation _legacyAnim;
         private MonsterProceduralCombatStance _stance;
 
         private PlayableGraph _graph;
@@ -43,6 +44,7 @@ namespace PlanetDiscover.Presentation.Combat
         private readonly AnimationClipPlayable[] _playables = new AnimationClipPlayable[KharDunCustomMonsterClipRules.ClipCount];
         private readonly bool[] _hasClip = new bool[KharDunCustomMonsterClipRules.ClipCount];
         private readonly float[] _clipDurations = new float[KharDunCustomMonsterClipRules.ClipCount];
+        private readonly float[] _weights = new float[KharDunCustomMonsterClipRules.ClipCount];
 
         private Vector3 _baseLocalPos;
         private Quaternion _baseLocalRot = Quaternion.identity;
@@ -64,8 +66,10 @@ namespace PlanetDiscover.Presentation.Combat
         private float _attackDur = KharDunCustomMonsterClipRules.DefaultAttackDuration;
         private float _skillT = -1f;
         private float _skillDur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
+        private float _skillBaseDur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
         private float _skill2T = -1f;
         private float _skill2Dur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
+        private float _skill2BaseDur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
         private float _hitT = -1f;
         private float _hitDur = KharDunCustomMonsterClipRules.DefaultHitDuration;
         private float _deathT = -1f;
@@ -127,6 +131,7 @@ namespace PlanetDiscover.Presentation.Combat
             var legacyAnim = visualInst.GetComponent<Animation>() ?? visualInst.GetComponentInChildren<Animation>(true);
             if (legacyAnim != null)
             {
+                _legacyAnim = legacyAnim;
                 _legacy = visualInst.GetComponent<MonsterAnimationController>() ?? visualInst.AddComponent<MonsterAnimationController>();
                 _legacy.Initialize(_modelId);
                 _path = AnimPath.Legacy;
@@ -163,6 +168,8 @@ namespace PlanetDiscover.Presentation.Combat
                     _clipDurations[i] = KharDunCustomMonsterClipRules.DefaultSkillDuration;
                 else _clipDurations[i] = KharDunCustomMonsterClipRules.DefaultAttackDuration;
             }
+            _skillBaseDur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
+            _skill2BaseDur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
         }
 
         private static AnimationClip[] LoadIndexedClips(string modelResourcePath)
@@ -243,9 +250,11 @@ namespace PlanetDiscover.Presentation.Combat
             _skillDur = _hasClip[(int)CustomMonsterClip.Skill]
                 ? Mathf.Clamp(_clipDurations[(int)CustomMonsterClip.Skill], 0.45f, 1.85f)
                 : KharDunCustomMonsterClipRules.DefaultSkillDuration;
+            _skillBaseDur = _skillDur;
             _skill2Dur = _hasClip[(int)CustomMonsterClip.Skill2]
                 ? Mathf.Clamp(_clipDurations[(int)CustomMonsterClip.Skill2], 0.45f, 1.85f)
                 : _skillDur;
+            _skill2BaseDur = _skill2Dur;
             _hitDur = _hasClip[(int)CustomMonsterClip.Hit]
                 ? Mathf.Clamp(_clipDurations[(int)CustomMonsterClip.Hit], 0.22f, 0.70f)
                 : KharDunCustomMonsterClipRules.DefaultHitDuration;
@@ -260,6 +269,13 @@ namespace PlanetDiscover.Presentation.Combat
             for (int i = 0; i < clips.Length; i++)
                 if (clips[i] != null) return i;
             return 0;
+        }
+
+        private int FindFirstValidLoadedSlot()
+        {
+            for (int i = 0; i < _hasClip.Length; i++)
+                if (_hasClip[i]) return i;
+            return -1;
         }
 
         public void SetMoving(bool isMoving, float speedMps = 0f)
@@ -292,6 +308,9 @@ namespace PlanetDiscover.Presentation.Combat
             _attackT = 0f;
             if (_path == AnimPath.Legacy && _legacy != null)
             {
+                string attackStateName = FindLegacyClipStateName(_legacyAnim, "Attack");
+                if (!string.IsNullOrEmpty(attackStateName) && _legacyAnim != null && _legacyAnim[attackStateName] != null)
+                    _legacyAnim[attackStateName].speed = 1f;
                 _legacy.TriggerAction("Attack", _attackDur);
                 return;
             }
@@ -301,26 +320,110 @@ namespace PlanetDiscover.Presentation.Combat
 
         public void PlaySkill(bool isSecondSkill = false)
         {
+            PlaySkill(isSecondSkill, 0f);
+        }
+
+        public void PlaySkill(bool isSecondSkill, float telegraphDurationSec)
+        {
             if (_isDead) return;
+
+            bool explicitTelegraph = !float.IsNaN(telegraphDurationSec)
+                && !float.IsInfinity(telegraphDurationSec)
+                && telegraphDurationSec > 0.05f;
+            float baseDur = isSecondSkill ? _skill2BaseDur : _skillBaseDur;
+            float effectiveDur = explicitTelegraph
+                ? Mathf.Clamp(telegraphDurationSec, 0.25f, 4.0f)
+                : baseDur;
+
             _attackT = -1f;
             if (isSecondSkill)
             {
                 _skillT = -1f;
                 _skill2T = 0f;
+                _skill2Dur = effectiveDur;
             }
             else
             {
                 _skill2T = -1f;
                 _skillT = 0f;
+                _skillDur = effectiveDur;
             }
 
             if (_path == AnimPath.Legacy && _legacy != null)
             {
-                _legacy.TriggerAction(isSecondSkill ? "Skill2" : "Skill", isSecondSkill ? _skill2Dur : _skillDur);
+                string chosen = ResolveLegacySkillActionName(isSecondSkill, out string matchedStateName);
+                if (!string.IsNullOrEmpty(matchedStateName) && _legacyAnim != null)
+                {
+                    AnimationState st = _legacyAnim[matchedStateName];
+                    if (st != null)
+                        st.speed = explicitTelegraph && st.length > 0.05f
+                            ? Mathf.Clamp(st.length / effectiveDur, 0.35f, 3.0f)
+                            : 1f;
+                }
+                _legacy.TriggerAction(chosen, effectiveDur);
                 return;
             }
             if (_path == AnimPath.GenericPlayable)
-                ResetPlayableTime(isSecondSkill ? CustomMonsterClip.Skill2 : CustomMonsterClip.Skill);
+                ResetPlayableTime(ResolveEffectiveSkillSlot(isSecondSkill));
+        }
+
+        private CustomMonsterClip ResolveEffectiveSkillSlot(bool isSecondSkill)
+        {
+            if (isSecondSkill && _hasClip[(int)CustomMonsterClip.Skill2])
+                return CustomMonsterClip.Skill2;
+            if (_hasClip[(int)CustomMonsterClip.Skill])
+                return CustomMonsterClip.Skill;
+            if (_hasClip[(int)CustomMonsterClip.Attack])
+                return CustomMonsterClip.Attack;
+            return isSecondSkill ? CustomMonsterClip.Skill2 : CustomMonsterClip.Skill;
+        }
+
+        private string ResolveLegacySkillActionName(bool isSecondSkill, out string matchedStateName)
+        {
+            matchedStateName = null;
+            if (_legacyAnim == null)
+                return isSecondSkill ? "Skill2" : "Skill";
+
+            if (isSecondSkill)
+            {
+                matchedStateName = FindLegacyClipStateName(_legacyAnim, "Skill2");
+                if (!string.IsNullOrEmpty(matchedStateName))
+                    return matchedStateName;
+            }
+
+            matchedStateName = FindLegacyClipStateName(_legacyAnim, "Skill");
+            if (!string.IsNullOrEmpty(matchedStateName))
+                return matchedStateName;
+
+            matchedStateName = FindLegacyClipStateName(_legacyAnim, "Attack");
+            if (!string.IsNullOrEmpty(matchedStateName))
+                return matchedStateName;
+
+            return "Skill";
+        }
+
+        private static string FindLegacyClipStateName(Animation anim, string desired)
+        {
+            if (anim == null || string.IsNullOrEmpty(desired))
+                return null;
+
+            if (anim[desired] != null)
+                return desired;
+
+            foreach (AnimationState st in anim)
+            {
+                if (st == null || string.IsNullOrEmpty(st.name))
+                    continue;
+                if (KharDunCustomMonsterClipRules.TryParseClipName(st.name, out CustomMonsterClip parsed))
+                {
+                    if ((string.Equals(desired, "Skill2", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Skill2)
+                        || (string.Equals(desired, "Skill", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Skill)
+                        || (string.Equals(desired, "Attack", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Attack))
+                        return st.name;
+                }
+            }
+
+            return null;
         }
 
         public void PlayHit()
@@ -376,6 +479,8 @@ namespace PlanetDiscover.Presentation.Combat
             _attackT = -1f;
             _skillT = -1f;
             _skill2T = -1f;
+            _skillDur = _skillBaseDur;
+            _skill2Dur = _skill2BaseDur;
             _hitT = -1f;
             _deathT = -1f;
             _idleLoopClock = _phase;
@@ -395,14 +500,18 @@ namespace PlanetDiscover.Presentation.Combat
                 if (_legacy == null)
                     _legacy = gameObject.AddComponent<MonsterAnimationController>();
                 _legacy.Initialize(_modelId);
+                _legacyAnim = GetComponent<Animation>() ?? GetComponentInChildren<Animation>(true);
             }
             else if (_path == AnimPath.GenericPlayable && _graph.IsValid())
             {
+                int defaultSlot = _hasClip[(int)CustomMonsterClip.Idle]
+                    ? (int)CustomMonsterClip.Idle
+                    : FindFirstValidLoadedSlot();
                 for (int i = 0; i < KharDunCustomMonsterClipRules.ClipCount; i++)
                 {
                     if (!_hasClip[i]) continue;
-                    _playables[i].SetTime(i == (int)CustomMonsterClip.Idle ? (_idleLoopClock % _clipDurations[i]) : 0.0);
-                    _mixer.SetInputWeight(i, i == (int)CustomMonsterClip.Idle ? 1f : 0f);
+                    _playables[i].SetTime(i == defaultSlot ? (_idleLoopClock % _clipDurations[i]) : 0.0);
+                    _mixer.SetInputWeight(i, i == defaultSlot ? 1f : 0f);
                 }
                 _graph.Evaluate(0f);
             }
@@ -490,107 +599,119 @@ namespace PlanetDiscover.Presentation.Combat
             _idleLoopClock += dt;
             _walkLoopClock += dt * mix.WalkRate;
 
-            float[] weights = new float[KharDunCustomMonsterClipRules.ClipCount];
-            weights[(int)CustomMonsterClip.Idle] = mix.Idle;
-            weights[(int)CustomMonsterClip.Walk] = mix.Walk;
-            weights[(int)CustomMonsterClip.Attack] = mix.Attack;
-            weights[(int)CustomMonsterClip.Skill] = mix.Skill;
-            weights[(int)CustomMonsterClip.Skill2] = mix.Skill2;
-            weights[(int)CustomMonsterClip.Hit] = mix.Hit;
-            weights[(int)CustomMonsterClip.Death] = mix.Death;
+            _weights[(int)CustomMonsterClip.Idle] = mix.Idle;
+            _weights[(int)CustomMonsterClip.Walk] = mix.Walk;
+            _weights[(int)CustomMonsterClip.Attack] = mix.Attack;
+            _weights[(int)CustomMonsterClip.Skill] = mix.Skill;
+            _weights[(int)CustomMonsterClip.Skill2] = mix.Skill2;
+            _weights[(int)CustomMonsterClip.Hit] = mix.Hit;
+            _weights[(int)CustomMonsterClip.Death] = mix.Death;
 
             // Redireciona pesos de slots ausentes para o melhor slot existente (sem nunca cair em bind/T-pose)
             if (!_hasClip[(int)CustomMonsterClip.Skill2])
             {
-                weights[(int)CustomMonsterClip.Skill] += weights[(int)CustomMonsterClip.Skill2];
-                weights[(int)CustomMonsterClip.Skill2] = 0f;
+                _weights[(int)CustomMonsterClip.Skill] += _weights[(int)CustomMonsterClip.Skill2];
+                _weights[(int)CustomMonsterClip.Skill2] = 0f;
             }
             if (!_hasClip[(int)CustomMonsterClip.Skill])
             {
-                weights[(int)CustomMonsterClip.Attack] += weights[(int)CustomMonsterClip.Skill];
-                weights[(int)CustomMonsterClip.Skill] = 0f;
+                _weights[(int)CustomMonsterClip.Attack] += _weights[(int)CustomMonsterClip.Skill];
+                _weights[(int)CustomMonsterClip.Skill] = 0f;
             }
             if (!_hasClip[(int)CustomMonsterClip.Attack])
             {
-                weights[(int)CustomMonsterClip.Idle] += weights[(int)CustomMonsterClip.Attack];
-                weights[(int)CustomMonsterClip.Attack] = 0f;
+                _weights[(int)CustomMonsterClip.Idle] += _weights[(int)CustomMonsterClip.Attack];
+                _weights[(int)CustomMonsterClip.Attack] = 0f;
             }
             if (!_hasClip[(int)CustomMonsterClip.Hit])
             {
-                weights[(int)CustomMonsterClip.Idle] += weights[(int)CustomMonsterClip.Hit];
-                weights[(int)CustomMonsterClip.Hit] = 0f;
+                _weights[(int)CustomMonsterClip.Idle] += _weights[(int)CustomMonsterClip.Hit];
+                _weights[(int)CustomMonsterClip.Hit] = 0f;
             }
             if (!_hasClip[(int)CustomMonsterClip.Walk])
             {
-                weights[(int)CustomMonsterClip.Idle] += weights[(int)CustomMonsterClip.Walk];
-                weights[(int)CustomMonsterClip.Walk] = 0f;
+                _weights[(int)CustomMonsterClip.Idle] += _weights[(int)CustomMonsterClip.Walk];
+                _weights[(int)CustomMonsterClip.Walk] = 0f;
             }
             if (!_hasClip[(int)CustomMonsterClip.Death])
             {
-                weights[(int)CustomMonsterClip.Idle] += weights[(int)CustomMonsterClip.Death];
-                weights[(int)CustomMonsterClip.Death] = 0f;
+                _weights[(int)CustomMonsterClip.Idle] += _weights[(int)CustomMonsterClip.Death];
+                _weights[(int)CustomMonsterClip.Death] = 0f;
             }
 
             float total = 0f;
-            for (int i = 0; i < weights.Length; i++)
-                if (_hasClip[i]) total += weights[i];
+            for (int i = 0; i < _weights.Length; i++)
+                if (_hasClip[i]) total += _weights[i];
 
             if (total <= 1e-4f)
             {
-                int fallbackSlot = _hasClip[(int)CustomMonsterClip.Idle] ? (int)CustomMonsterClip.Idle : -1;
-                if (fallbackSlot >= 0) { weights[fallbackSlot] = 1f; total = 1f; }
+                int fallbackSlot = _hasClip[(int)CustomMonsterClip.Idle]
+                    ? (int)CustomMonsterClip.Idle
+                    : FindFirstValidLoadedSlot();
+                if (fallbackSlot >= 0) { _weights[fallbackSlot] = 1f; total = 1f; }
             }
 
             float invTotal = total > 1e-4f ? 1f / total : 1f;
+            bool redirectSkill2ToSkill = _skill2T >= 0f && !_hasClip[(int)CustomMonsterClip.Skill2] && _hasClip[(int)CustomMonsterClip.Skill];
+            bool redirectSkillToAttack = _skillT >= 0f && !_hasClip[(int)CustomMonsterClip.Skill] && _hasClip[(int)CustomMonsterClip.Attack];
+            bool redirectSkill2ToAttack = _skill2T >= 0f && !_hasClip[(int)CustomMonsterClip.Skill2] && !_hasClip[(int)CustomMonsterClip.Skill] && _hasClip[(int)CustomMonsterClip.Attack];
 
             for (int i = 0; i < KharDunCustomMonsterClipRules.ClipCount; i++)
             {
                 if (!_hasClip[i]) continue;
                 var slot = (CustomMonsterClip)i;
                 float dur = _clipDurations[i];
-                double sampleTime;
+                float maxTime = Mathf.Max(0.01f, dur - 0.01f);
                 switch (slot)
                 {
                     case CustomMonsterClip.Idle:
-                        sampleTime = _idleLoopClock % dur;
+                        _playables[i].SetTime(_idleLoopClock % dur);
                         break;
                     case CustomMonsterClip.Walk:
-                        sampleTime = _walkLoopClock % dur;
+                        _playables[i].SetTime(_walkLoopClock % dur);
                         break;
                     case CustomMonsterClip.Attack:
-                        sampleTime = _attackT >= 0f ? Mathf.Min(_attackT, dur - 0.001f) : 0f;
+                        if (_attackT >= 0f)
+                            _playables[i].SetTime(Mathf.Clamp01(_attackT / Mathf.Max(0.10f, _attackDur)) * maxTime);
+                        else if (redirectSkillToAttack)
+                            _playables[i].SetTime(Mathf.Clamp01(_skillT / Mathf.Max(0.10f, _skillDur)) * maxTime);
+                        else if (redirectSkill2ToAttack)
+                            _playables[i].SetTime(Mathf.Clamp01(_skill2T / Mathf.Max(0.10f, _skill2Dur)) * maxTime);
                         break;
                     case CustomMonsterClip.Skill:
-                        sampleTime = _skillT >= 0f ? Mathf.Min(_skillT, dur - 0.001f) : 0f;
+                        if (_skillT >= 0f)
+                            _playables[i].SetTime(Mathf.Clamp01(_skillT / Mathf.Max(0.10f, _skillDur)) * maxTime);
+                        else if (redirectSkill2ToSkill)
+                            _playables[i].SetTime(Mathf.Clamp01(_skill2T / Mathf.Max(0.10f, _skill2Dur)) * maxTime);
                         break;
                     case CustomMonsterClip.Skill2:
-                        sampleTime = _skill2T >= 0f ? Mathf.Min(_skill2T, dur - 0.001f) : 0f;
+                        if (_skill2T >= 0f)
+                            _playables[i].SetTime(Mathf.Clamp01(_skill2T / Mathf.Max(0.10f, _skill2Dur)) * maxTime);
                         break;
                     case CustomMonsterClip.Hit:
-                        sampleTime = _hitT >= 0f ? Mathf.Min(_hitT, dur - 0.001f) : 0f;
+                        if (_hitT >= 0f)
+                            _playables[i].SetTime(Mathf.Clamp01(_hitT / Mathf.Max(0.10f, _hitDur)) * maxTime);
                         break;
                     case CustomMonsterClip.Death:
                         // Mantem o ultimo frame no cadaver!
-                        sampleTime = _deathT >= 0f ? Mathf.Min(_deathT, Mathf.Max(0f, dur - 0.01f)) : 0f;
-                        break;
-                    default:
-                        sampleTime = 0f;
+                        if (_deathT >= 0f)
+                            _playables[i].SetTime(Mathf.Min(_deathT, maxTime));
                         break;
                 }
 
-                _playables[i].SetTime(sampleTime);
-                _mixer.SetInputWeight(i, weights[i] * invTotal);
+                _mixer.SetInputWeight(i, _weights[i] * invTotal);
             }
 
             _graph.Evaluate(0f);
 
-            // Fallback procedural sutil SOMENTE se um slot especifico estiver ausente
+            // Fallback procedural sutil SOMENTE se nenhum clipe (incluindo redirecionados) atender ao estado
+            bool hasAnySkillClip = _hasClip[(int)CustomMonsterClip.Skill] || _hasClip[(int)CustomMonsterClip.Attack];
             ApplyProceduralOffsets(
                 applyIdle: false,
                 applyWalk: _isMoving && !_hasClip[(int)CustomMonsterClip.Walk],
                 applyAttack: _attackT >= 0f && !_hasClip[(int)CustomMonsterClip.Attack],
-                applySkill: (_skillT >= 0f && !_hasClip[(int)CustomMonsterClip.Skill])
-                            || (_skill2T >= 0f && !_hasClip[(int)CustomMonsterClip.Skill2] && !_hasClip[(int)CustomMonsterClip.Skill]),
+                applySkill: (_skillT >= 0f && !hasAnySkillClip)
+                            || (_skill2T >= 0f && !_hasClip[(int)CustomMonsterClip.Skill2] && !hasAnySkillClip),
                 applyHit: _hitT >= 0f && !_hasClip[(int)CustomMonsterClip.Hit],
                 applyDeath: _deathT >= 0f && !_hasClip[(int)CustomMonsterClip.Death]);
         }

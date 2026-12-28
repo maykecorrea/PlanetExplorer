@@ -281,11 +281,22 @@ namespace PlanetDiscover.Presentation
                 return;
 
             string resolved = ResolveClipName(clipName);
-            float clipLen = (resolved != null && _anim != null && _anim[resolved] != null)
-                ? Mathf.Clamp(_anim[resolved].length, 0.35f, 1.25f)
-                : lockDuration;
+            AnimationState st = (resolved != null && _anim != null) ? _anim[resolved] : null;
+            float maxClipCap = lockDuration > 1.25f ? 3.5f : 1.25f;
+            float clipLen = lockDuration;
+            bool stretched = false;
+            if (st != null)
+            {
+                float absSpeed = (float.IsNaN(st.speed) || float.IsInfinity(st.speed)) ? 1f : Mathf.Abs(st.speed);
+                float effectiveLen = st.length / Mathf.Max(0.01f, absSpeed);
+                stretched = absSpeed > 0.01f && Mathf.Abs(absSpeed - 1f) > 0.01f;
+                if (stretched)
+                    maxClipCap = 3.5f;
+                clipLen = Mathf.Clamp(effectiveLen, 0.35f, maxClipCap);
+            }
 
-            _oneShotLockTimer = Mathf.Max(0.28f, Mathf.Min(lockDuration, clipLen));
+            float targetLock = stretched ? Mathf.Max(lockDuration, clipLen) : Mathf.Min(lockDuration, clipLen);
+            _oneShotLockTimer = Mathf.Max(0.28f, Mathf.Min(targetLock, maxClipCap));
             PlayClipInternal(clipName, 0.10f, isDeath: false);
         }
 

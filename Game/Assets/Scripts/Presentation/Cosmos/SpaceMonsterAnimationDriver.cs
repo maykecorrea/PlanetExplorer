@@ -18,6 +18,7 @@ namespace PlanetDiscover.Presentation.Cosmos
         private const float DefaultAttackDuration = 1.07f;
         private const float DefaultSkillDuration = 1.80f;
         private const float DefaultDeathDuration = 1.75f;
+        private const float CrossfadeTimeConstantSec = 0.04f;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -60,6 +61,7 @@ namespace PlanetDiscover.Presentation.Cosmos
         private readonly bool[] _hasClip = new bool[SlotCount];
         private readonly float[] _clipDurations = new float[SlotCount];
         private readonly float[] _weights = new float[SlotCount];
+        private readonly float[] _currentWeights = new float[SlotCount];
         private bool _graphReady;
         private int _validClipCount;
 
@@ -80,6 +82,7 @@ namespace PlanetDiscover.Presentation.Cosmos
         private float _oneShotElapsed;
         private float _oneShotDuration = DefaultAttackDuration;
         private float _activeSkillCastDur = DefaultSkillDuration;
+        private float _smoothedSkillCharge01;
         private bool _isDead;
         private bool _initialized;
 
@@ -130,6 +133,7 @@ namespace PlanetDiscover.Presentation.Cosmos
             _currentState = SpaceMonsterAnimState.Idle;
             _isDead = false;
             _oneShotElapsed = 0f;
+            _smoothedSkillCharge01 = 0f;
             _initialized = true;
         }
 
@@ -187,9 +191,7 @@ namespace PlanetDiscover.Presentation.Cosmos
                 string.Equals(speciesId, "sm_leviathan_evo", StringComparison.OrdinalIgnoreCase);
 
             SpeciesTextureSet texSet = LoadSpeciesTextures(speciesId);
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit")
-                         ?? Shader.Find("Standard")
-                         ?? Shader.Find("Unlit/Texture");
+            Shader urpLit = FindUsableUrpLitShader();
 
             _baseEmissionColors.Clear();
 
@@ -308,6 +310,7 @@ namespace PlanetDiscover.Presentation.Cosmos
                 if (mat.HasProperty(SrcBlendId)) mat.SetInt(SrcBlendId, (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
                 if (mat.HasProperty(DstBlendId)) mat.SetInt(DstBlendId, (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
                 mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.SetOverrideTag("RenderType", "Transparent");
                 mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             }
 
@@ -317,6 +320,23 @@ namespace PlanetDiscover.Presentation.Cosmos
                 float emisBoost = makeTranslucent ? 0.95f : (isMultiSlot ? 0.25f : 0.40f);
                 mat.SetColor(EmissionColorId, Color.Lerp(_primaryColor, _secondaryColor, 0.35f) * emisBoost);
             }
+        }
+
+        private static Shader FindUsableUrpLitShader()
+        {
+            Shader s = Shader.Find("Universal Render Pipeline/Lit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Universal Render Pipeline/Simple Lit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Universal Render Pipeline/Unlit");
+            if (!IsBrokenShader(s)) return s;
+            s = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            return IsBrokenShader(s) ? null : s;
+        }
+
+        private static bool IsBrokenShader(Shader s)
+        {
+            return s == null || string.IsNullOrEmpty(s.name) || string.Equals(s.name, "Hidden/InternalErrorShader", StringComparison.Ordinal);
         }
 
         private static bool ShouldApplyEtherTranslucency(string matName, string speciesId)
@@ -398,6 +418,7 @@ namespace PlanetDiscover.Presentation.Cosmos
 
             for (int i = 0; i < SlotCount; i++)
             {
+                _currentWeights[i] = 0f;
                 var clip = clips[i];
                 if (clip == null) continue;
                 var playable = AnimationClipPlayable.Create(_graph, clip);
@@ -409,6 +430,8 @@ namespace PlanetDiscover.Presentation.Cosmos
                 _hasClip[i] = true;
                 _clipDurations[i] = Mathf.Max(0.25f, clip.length);
             }
+            if (defaultSlot >= 0 && defaultSlot < SlotCount && _hasClip[defaultSlot])
+                _currentWeights[defaultSlot] = 1f;
 
             _validClipCount = found;
             _graphReady = true;
@@ -483,9 +506,21 @@ namespace PlanetDiscover.Presentation.Cosmos
             return 0;
         }
 
+        private int FindFirstValidLoadedSlot()
+        {
+            for (int i = 0; i < SlotCount; i++)
+                if (_hasClip[i]) return i;
+            return -1;
+        }
+
         public void SetState(SpaceMonsterAnimState state, float moveSpeed01 = 0f)
         {
-            if (_isDead && state != SpaceMonsterAnimState.Spawn) return;
+            if (_isDead)
+            {
+                if (state != SpaceMonsterAnimState.Spawn) return;
+                TriggerSpawn();
+                return;
+            }
             _currentState = state;
             if (state == SpaceMonsterAnimState.Idle || state == SpaceMonsterAnimState.Move)
                 _oneShotElapsed = 0f;
@@ -497,6 +532,7 @@ namespace PlanetDiscover.Presentation.Cosmos
             _currentState = SpaceMonsterAnimState.Spawn;
             _oneShotElapsed = 0f;
             _oneShotDuration = Mathf.Max(0.8f, _clipDurations[(int)SpaceMonsterAnimState.Spawn]);
+            _smoothedSkillCharge01 = 0f;
             ResetPlayableTime(SpaceMonsterAnimState.Spawn);
         }
 
@@ -516,9 +552,14 @@ namespace PlanetDiscover.Presentation.Cosmos
             _currentState = SpaceMonsterAnimState.Skill;
             _skillAccentColor = accentColor;
             _oneShotElapsed = 0f;
-            _activeSkillCastDur = Mathf.Max(0.65f, castDurationSec);
-            _oneShotDuration = Mathf.Max(_activeSkillCastDur + 0.35f, _clipDurations[(int)SpaceMonsterAnimState.Skill]);
+            float safeCast = (float.IsNaN(castDurationSec) || float.IsInfinity(castDurationSec) || castDurationSec <= 0f)
+                ? _clipDurations[(int)SpaceMonsterAnimState.Skill]
+                : castDurationSec;
+            _activeSkillCastDur = Mathf.Max(0.45f, safeCast);
+            _oneShotDuration = _activeSkillCastDur;
             ResetPlayableTime(SpaceMonsterAnimState.Skill);
+            if (!_hasClip[(int)SpaceMonsterAnimState.Skill] && _hasClip[(int)SpaceMonsterAnimState.Attack])
+                ResetPlayableTime(SpaceMonsterAnimState.Attack);
         }
 
         public void TriggerDeath()
@@ -528,6 +569,7 @@ namespace PlanetDiscover.Presentation.Cosmos
             _currentState = SpaceMonsterAnimState.Death;
             _oneShotElapsed = 0f;
             _oneShotDuration = Mathf.Max(0.8f, _clipDurations[(int)SpaceMonsterAnimState.Death]);
+            _smoothedSkillCharge01 = 0f;
             ResetPlayableTime(SpaceMonsterAnimState.Death);
         }
 
@@ -538,8 +580,18 @@ namespace PlanetDiscover.Presentation.Cosmos
             transform.localScale = _baseLocalScale;
             _isDead = false;
             _oneShotElapsed = 0f;
+            _smoothedSkillCharge01 = 0f;
             _idleLoopClock = _phase;
             _moveLoopClock = _phase * 0.65f;
+            for (int i = 0; i < SlotCount; i++)
+                _currentWeights[i] = 0f;
+            int spawnSlot = _hasClip[(int)SpaceMonsterAnimState.Spawn]
+                ? (int)SpaceMonsterAnimState.Spawn
+                : (_hasClip[(int)SpaceMonsterAnimState.Idle]
+                    ? (int)SpaceMonsterAnimState.Idle
+                    : FindFirstValidLoadedSlot());
+            if (spawnSlot >= 0)
+                _currentWeights[spawnSlot] = 1f;
             TriggerSpawn();
         }
 
@@ -552,7 +604,7 @@ namespace PlanetDiscover.Presentation.Cosmos
 
         public void TickAnimation(float dt, bool isMoving, float moveSpeed01, float skillCharge01, float hitFlash01)
         {
-            if (dt <= 0f) return;
+            if (float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0f) return;
             _clock += dt;
             _idleLoopClock += dt;
             _moveLoopClock += dt * Mathf.Lerp(0.75f, 1.45f, Mathf.Clamp01(moveSpeed01));
@@ -576,14 +628,27 @@ namespace PlanetDiscover.Presentation.Cosmos
                 _currentState = isMoving ? SpaceMonsterAnimState.Move : SpaceMonsterAnimState.Idle;
             }
 
-            if (_graphReady && _graph.IsValid())
-                EvaluatePlayableGraph(moveSpeed01);
+            float targetCharge = _isDead ? 0f : Mathf.Clamp01(float.IsNaN(skillCharge01) ? 0f : skillCharge01);
+            if (targetCharge >= _smoothedSkillCharge01)
+            {
+                _smoothedSkillCharge01 = targetCharge;
+            }
+            else
+            {
+                float decayAlpha = 1f - Mathf.Exp(-dt * 7.5f);
+                _smoothedSkillCharge01 = Mathf.Lerp(_smoothedSkillCharge01, targetCharge, decayAlpha);
+                if (targetCharge <= 0f && _smoothedSkillCharge01 <= 0.005f)
+                    _smoothedSkillCharge01 = 0f;
+            }
 
-            ApplyProceduralMotionAndScale(isMoving, moveSpeed01, skillCharge01);
-            ApplyDynamicEmission(skillCharge01, hitFlash01);
+            if (_graphReady && _graph.IsValid())
+                EvaluatePlayableGraph(dt, moveSpeed01);
+
+            ApplyProceduralMotionAndScale(isMoving, moveSpeed01, _smoothedSkillCharge01);
+            ApplyDynamicEmission(_smoothedSkillCharge01, hitFlash01);
         }
 
-        private void EvaluatePlayableGraph(float moveSpeed01)
+        private void EvaluatePlayableGraph(float dt, float moveSpeed01)
         {
             for (int i = 0; i < SlotCount; i++)
                 _weights[i] = 0f;
@@ -621,33 +686,78 @@ namespace PlanetDiscover.Presentation.Cosmos
             RedirectMissing(SpaceMonsterAnimState.Move, SpaceMonsterAnimState.Idle);
             RedirectMissing(SpaceMonsterAnimState.Death, SpaceMonsterAnimState.Idle);
 
-            float total = 0f;
+            float targetTotal = 0f;
             for (int i = 0; i < SlotCount; i++)
-                if (_hasClip[i]) total += _weights[i];
-            if (total <= 1e-4f)
+                if (_hasClip[i]) targetTotal += _weights[i];
+            if (targetTotal <= 1e-4f)
             {
-                int fallback = _hasClip[(int)SpaceMonsterAnimState.Idle] ? (int)SpaceMonsterAnimState.Idle : -1;
-                if (fallback >= 0) { _weights[fallback] = 1f; total = 1f; }
+                int fallback = _hasClip[(int)SpaceMonsterAnimState.Idle]
+                    ? (int)SpaceMonsterAnimState.Idle
+                    : FindFirstValidLoadedSlot();
+                if (fallback >= 0) { _weights[fallback] = 1f; targetTotal = 1f; }
             }
-            float inv = total > 1e-4f ? 1f / total : 1f;
+            float targetInv = targetTotal > 1e-4f ? 1f / targetTotal : 1f;
+
+            // Crossfade independente de frame-rate (~95% em 0.12s) entre estados
+            float blendAlpha = dt > 0f ? (1f - Mathf.Exp(-dt / CrossfadeTimeConstantSec)) : 1f;
+            float weightSum = 0f;
+            for (int i = 0; i < SlotCount; i++)
+            {
+                if (!_hasClip[i])
+                {
+                    _currentWeights[i] = 0f;
+                    continue;
+                }
+                float targetW = _weights[i] * targetInv;
+                _currentWeights[i] = Mathf.Lerp(_currentWeights[i], targetW, blendAlpha);
+                weightSum += _currentWeights[i];
+            }
+            if (weightSum <= 1e-4f)
+            {
+                int fallback = _hasClip[(int)SpaceMonsterAnimState.Idle]
+                    ? (int)SpaceMonsterAnimState.Idle
+                    : FindFirstValidLoadedSlot();
+                if (fallback >= 0) { _currentWeights[fallback] = 1f; weightSum = 1f; }
+            }
+            float inv = weightSum > 1e-4f ? 1f / weightSum : 1f;
+
+            bool redirectingSkillToAttack = _currentState == SpaceMonsterAnimState.Skill
+                && !_hasClip[(int)SpaceMonsterAnimState.Skill]
+                && _hasClip[(int)SpaceMonsterAnimState.Attack];
 
             for (int i = 0; i < SlotCount; i++)
             {
                 if (!_hasClip[i]) continue;
                 float dur = _clipDurations[i];
-                double sampleTime;
+                float maxTime = Mathf.Max(0.01f, dur - 0.01f);
                 var slot = (SpaceMonsterAnimState)i;
                 if (slot == SpaceMonsterAnimState.Idle)
-                    sampleTime = _idleLoopClock % dur;
+                {
+                    _playables[i].SetTime(_idleLoopClock % dur);
+                }
                 else if (slot == SpaceMonsterAnimState.Move)
-                    sampleTime = _moveLoopClock % dur;
+                {
+                    _playables[i].SetTime(_moveLoopClock % dur);
+                }
                 else if (slot == SpaceMonsterAnimState.Skill)
-                    sampleTime = Mathf.Clamp01(_oneShotElapsed / Mathf.Max(0.15f, _oneShotDuration)) * Mathf.Max(0.01f, dur - 0.01f);
-                else
-                    sampleTime = Mathf.Min(_oneShotElapsed, Mathf.Max(0.01f, dur - 0.01f));
+                {
+                    if (_currentState == SpaceMonsterAnimState.Skill)
+                        _playables[i].SetTime(Mathf.Clamp01(_oneShotElapsed / Mathf.Max(0.15f, _activeSkillCastDur)) * maxTime);
+                }
+                else if (slot == SpaceMonsterAnimState.Attack)
+                {
+                    if (redirectingSkillToAttack)
+                        _playables[i].SetTime(Mathf.Clamp01(_oneShotElapsed / Mathf.Max(0.15f, _activeSkillCastDur)) * maxTime);
+                    else if (_currentState == SpaceMonsterAnimState.Attack)
+                        _playables[i].SetTime(Mathf.Min(_oneShotElapsed, maxTime));
+                }
+                else if (slot == _currentState)
+                {
+                    _playables[i].SetTime(Mathf.Min(_oneShotElapsed, maxTime));
+                }
+                // One-shots inativos mantem o ultimo quadro durante o crossfade de saida (sem snap para 0.0)
 
-                _playables[i].SetTime(sampleTime);
-                _mixer.SetInputWeight(i, _weights[i] * inv);
+                _mixer.SetInputWeight(i, _currentWeights[i] * inv);
             }
 
             _graph.Evaluate(0f);
@@ -670,6 +780,7 @@ namespace PlanetDiscover.Presentation.Cosmos
             Vector3 rotOff = Vector3.zero;
             float scaleMult = 1f;
             bool fullProc = !HasRealClips;
+            float smoothCharge = Mathf.Clamp01(skillCharge01);
 
             float t = _clock + _phase;
             if (_currentState == SpaceMonsterAnimState.Death)
@@ -695,12 +806,11 @@ namespace PlanetDiscover.Presentation.Cosmos
             }
             else if (_currentState == SpaceMonsterAnimState.Skill)
             {
-                float pulse = 1f + Mathf.Sin(t * 9.5f) * 0.035f + Mathf.Clamp01(skillCharge01) * 0.075f;
-                scaleMult = pulse;
+                scaleMult = 1f + Mathf.Sin(t * 9.5f) * 0.035f * smoothCharge + smoothCharge * 0.075f;
                 if (fullProc)
                 {
                     posOff.y = Mathf.Sin(t * 3.8f) * 0.04f * _scaleMeters;
-                    rotOff.x = -Mathf.Clamp01(skillCharge01) * 14f;
+                    rotOff.x = -smoothCharge * 14f;
                     rotOff.z = Mathf.Sin(t * 5.2f) * 6.5f;
                 }
             }
@@ -713,7 +823,7 @@ namespace PlanetDiscover.Presentation.Cosmos
                     posOff.z = lunge * 0.18f * _scaleMeters;
                     rotOff.x = lunge * 16f;
                 }
-                scaleMult = 1f + lunge * 0.06f;
+                scaleMult = 1f + lunge * 0.06f + smoothCharge * 0.075f;
             }
             else
             {
@@ -725,6 +835,9 @@ namespace PlanetDiscover.Presentation.Cosmos
                 rotOff.x = Mathf.Cos(t * 0.72f) * 2.4f * amp;
                 if (isMoving && fullProc)
                     rotOff.y = Mathf.Sin(t * 3.4f) * (5.5f + moveSpeed01 * 4.5f);
+                // Decaimento suave do swell pos-cast sem snap de 1 quadro
+                if (smoothCharge > 0.001f)
+                    scaleMult = 1f + smoothCharge * 0.075f + Mathf.Sin(t * 9.5f) * 0.035f * smoothCharge;
             }
 
             transform.localPosition = _baseLocalPos + posOff;
@@ -779,6 +892,13 @@ namespace PlanetDiscover.Presentation.Cosmos
         {
             if (_graph.IsValid())
                 _graph.Destroy();
+            for (int i = 0; i < SlotCount; i++)
+            {
+                _hasClip[i] = false;
+                _weights[i] = 0f;
+                _currentWeights[i] = 0f;
+                _playables[i] = default;
+            }
             _graphReady = false;
             _validClipCount = 0;
         }
