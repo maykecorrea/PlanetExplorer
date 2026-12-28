@@ -125,7 +125,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             LootFeedOverlay.Ensure();
 
-            // 4. Modais Globais ([I] Inventario, [C] Equipamento, [K] Skills, [B] Bestiario, [J] Missoes, [ESC] Config, [F5] Salvar)
+            // 4. Modais Globais ([I] Inventario, [C] Equipamento, [K] Skills, [J] Missoes, [ESC] Config, [F5] Salvar; Bestiario via menu/UI)
             _gameplayUi = EnsureGameplayUi();
             SuppressLowHpBloodOverlayForTruceMode();
 

@@ -3463,7 +3463,7 @@ namespace PlanetDiscover.Presentation
                        (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing) || // fechando ainda segura o input
                        (_balloonDialogue != null && _balloonDialogue.IsActive) ||          // balões (só sem party: ver abaixo)
                        (_pillarPuzzle != null && _pillarPuzzle.IsBlockingInput) ||         // modal do Enigma dos 4 Pilares
-                       (gameplayUi != null && gameplayUi.IsBlockingWorld()) ||            // ficha/diário/bestiário (I, C, J, B…)
+                       (gameplayUi != null && gameplayUi.IsBlockingWorld()) ||            // ficha/diário/bestiário (I, C, J…)
                        HudShortcutsMenu.IsAnyBlockingInput ||                             // menu Atalhos
                        (_knightIntro != null && _knightIntro.IsBlockingInput);            // fade/encenação do encontro com Valerius
             }

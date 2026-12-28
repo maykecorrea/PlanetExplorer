@@ -733,7 +733,7 @@ namespace PlanetDiscover.Core
             ["Descanso & Colônia"] = "Rest & Colony",
             ["Espaço & Nave"] = "Space & Ship",
             ["CÓDICE BESTIÁRIO"] = "BESTIARY CODEX",
-            ["Códice Bestiário [B]"] = "Bestiary Codex [B]",
+            ["Códice Bestiário"] = "Bestiary Codex",
             ["??? · Não descoberto"] = "??? · Undiscovered",
             ["não descoberto"] = "undiscovered",
             ["Nível ???"] = "Level ???",
@@ -1788,7 +1788,7 @@ namespace PlanetDiscover.Core
             new RegexRule(@"^Sempre que algo interativo estiver ao alcance, o aviso \[(.+?)\] aparece acima das barras de vida e mana\.$", "Whenever something interactive is in reach, the [$1] prompt appears above your health and mana bars."),
             new RegexRule(@"^Clique no cartão do herói no topo esquerdo ou aperte (.+?) \(Inventário 10×8\), (.+?) \(Ficha\), (.+?) \(Equip\.\), (.+?) \(Habilidades\), (.+?) \(Atributos\) ou (.+?) \(Clã\)\.$", "Click your hero card at the top left or press $1 (10×8 Bag), $2 (Sheet), $3 (Gear), $4 (Skills), $5 (Stats), or $6 (Clan)."),
             new RegexRule(@"^Dentro da ficha, use (.+?)/(.+?) \(ou LB/RB\) para trocar de aba e clique direito nos itens para usar, equipar ou mandar ao Uso Rápido\.$", "Inside the sheet, use $1/$2 (or LB/RB) to switch tabs and right-click items to use, equip or assign to Quick Use."),
-            new RegexRule(@"^À direita ficam o Minimapa \((.+?) alterna / (.+?) expande\) e as Crônicas de ANU \((.+?)\)\. (.+?) abre o bestiário e (.+?) controla a IA dos parceiros\.$", "On the right sit the Minimap ($1 toggles / $2 expands) and ANU Chronicles ($3). $4 opens the bestiary and $5 controls partner AI."),
+            new RegexRule(@"^À direita ficam o Minimapa \((.+?) alterna / (.+?) expande\) e as Crônicas de ANU \((.+?)\)\. O bestiário abre pelo menu e (.+?) controla a IA dos parceiros\.$", "On the right sit the Minimap ($1 toggles / $2 expands) and ANU Chronicles ($3). The bestiary opens from the menu and $4 controls partner AI."),
             new RegexRule(@"^Aperte (.+?) a qualquer momento para abrir os 4 slots de save manual\.$", "Press $1 anytime to open the 4 manual save slots."),
 
             // Ficha, Atributos, Árvore de Habilidades & Modal Skill Lvl Up

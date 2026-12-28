@@ -64,10 +64,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.P, map.GetKey(GameInputAction.Attributes));
             Assert.AreEqual(Key.O, map.GetKey(GameInputAction.Equipment));
             Assert.AreEqual(Key.F6, map.GetKey(GameInputAction.Consumables));
-            Assert.AreEqual(Key.B, map.GetKey(GameInputAction.Bestiary));
+            Assert.AreEqual(Key.None, map.GetKey(GameInputAction.Bestiary));
+            Assert.AreEqual("Clique", map.KeycapOf(GameInputAction.Bestiary));
             Assert.AreEqual(Key.J, map.GetKey(GameInputAction.Journal));
             Assert.AreEqual(Key.M, map.GetKey(GameInputAction.Map));
             Assert.AreEqual(Key.F5, map.GetKey(GameInputAction.QuickSave));
+
+            var legadoBestiary = new InputBindingMap();
+            legadoBestiary.LoadJson("{\"accountId\":\"legado_best\",\"keys\":{\"Bestiary\":\"B\"}}");
+            Assert.AreEqual(Key.None, legadoBestiary.GetKey(GameInputAction.Bestiary));
             Assert.AreEqual("F", map.KeycapOf(GameInputAction.Interact));
             Assert.AreEqual("Espaço", map.KeycapOf(GameInputAction.Attack));
             Assert.AreEqual("'/~", map.KeycapOf(GameInputAction.Jump));

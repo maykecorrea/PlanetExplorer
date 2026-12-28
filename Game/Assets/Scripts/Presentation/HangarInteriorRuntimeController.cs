@@ -1465,7 +1465,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Atalhos globais unificados ([I] Inventário, [C] Ficha, [K] Skills, [B] Bestiário, [J] Missões, [N] Minimapa, [F5] Salvar, [ESC] Config)
+            // Atalhos globais unificados ([I] Inventário, [C] Ficha, [K] Skills, [J] Missões, [N] Minimapa, [F5] Salvar, [ESC] Config; Bestiário via menu/UI)
             PollGlobalShortcutsInHangar();
 
             bool anyModal = IsAnyModalOpen;

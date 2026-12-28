@@ -892,13 +892,13 @@ namespace PlanetDiscover.Core.Story
                     break;
                 case 9:
                     line = Pick(lang,
-                        "No lado direito ficam o Minimapa — N alterna e M expande — e as Crônicas de ANU na tecla J. Use B para abrir o Bestiário, Y para ajustar a inteligência dos parceiros e Esc para abrir as Configurações ou fechar o painel aberto. Lá você revê este guia quando quiser.",
-                        "No lado direito ficam o Minimapa — N alterna e M expande — e as Crónicas de ANU na tecla J. Usa B para abrir o Bestiário, Y para ajustar a inteligência dos parceiros e Esc para abrir as Definições ou fechar o painel aberto. Lá podes rever este guia quando quiseres.",
-                        "On the right sit the Minimap — N toggles it and M expands it — alongside ANU Chronicles on J. Press B for the Bestiary, Y to tune partner AI, and Esc to open Settings or close active panels. You can always replay this guide from Settings.",
-                        "Sur la droite se trouvent la Minicarte — N l'affiche et M l'agrandit — ainsi que les Chroniques d'ANU sur J. Appuyez sur B pour le Bestiaire, Y pour l'IA des alliés et Échap pour les Paramètres ou fermer le panneau actif.",
-                        "Rechts findest du die Minikarte — N schaltet um und M vergrößert — sowie die Chroniken von ANU auf J. B öffnet das Bestiarium, Y steuert die Partner-KI und Esc öffnet Einstellungen oder schließt geöffnete Fenster.",
-                        "画面右侧是小地图（按 N 开关，按 M 展开）以及阿努编年史（按 J）。按 B 打开怪物图鉴，按 Y 调整伙伴 AI，按 Esc 打开设置或关闭当前面板，随时可在设置中重温本教程。",
-                        "على اليمين تجد الخريطة المصغرة (N للتبديل وM للتوسيع) وسجلات أنو على J. اضغط B لموسوعة الوحوش، وY لضبط ذكاء الرفاق، وEsc للإعدادات أو إغلاق النافذة المفتوحة حيث يمكنك إعادة الدليل.");
+                        "No lado direito ficam o Minimapa — N alterna e M expande — e as Crônicas de ANU na tecla J. O Bestiário pode ser aberto pelo menu, Y ajusta a inteligência dos parceiros e Esc abre as Configurações ou fecha o painel aberto. Lá você revê este guia quando quiser.",
+                        "No lado direito ficam o Minimapa — N alterna e M expande — e as Crónicas de ANU na tecla J. O Bestiário pode ser aberto pelo menu, Y ajusta a inteligência dos parceiros e Esc abre as Definições ou fecha o painel aberto. Lá podes rever este guia quando quiseres.",
+                        "On the right sit the Minimap — N toggles it and M expands it — alongside ANU Chronicles on J. You can open the Bestiary from the menu, press Y to tune partner AI, and Esc to open Settings or close active panels. You can always replay this guide from Settings.",
+                        "Sur la droite se trouvent la Minicarte — N l'affiche et M l'agrandit — ainsi que les Chroniques d'ANU sur J. Le Bestiaire s'ouvre depuis le menu, Y gère l'IA des alliés et Échap ouvre les Paramètres ou ferme le panneau actif.",
+                        "Rechts findest du die Minikarte — N schaltet um und M vergrößert — sowie die Chroniken von ANU auf J. Das Bestiarium öffnest du über das Menü, Y steuert die Partner-KI und Esc öffnet Einstellungen oder schließt geöffnete Fenster.",
+                        "画面右侧是小地图（按 N 开关，按 M 展开）以及阿努编年史（按 J）。怪物图鉴可在菜单中打开，按 Y 调整伙伴 AI，按 Esc 打开设置或关闭当前面板，随时可在设置中重温本教程。",
+                        "على اليمين تجد الخريطة المصغرة (N للتبديل وM للتوسيع) وسجلات أنو على J. يمكنك فتح موسوعة الوحوش من القائمة، وY لضبط ذكاء الرفاق، وEsc للإعدادات أو إغلاق النافذة المفتوحة حيث يمكنك إعادة الدليل.");
                     break;
                 case 10:
                     line = Pick(lang,

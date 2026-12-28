@@ -139,7 +139,7 @@ namespace PlanetDiscover.Presentation
             LootFeedOverlay.Ensure();
             LowHpBloodOverlay.Ensure().BindSession(_session);
 
-            // 4. Modais Globais ([I] Inventário, [C] Ficha/Equip, [K] Skills, [B] Bestiário, [J] Missões, [F5] Salvar, [ESC] Config)
+            // 4. Modais Globais ([I] Inventário, [C] Ficha/Equip, [K] Skills, [J] Missões, [F5] Salvar, [ESC] Config; Bestiário via menu/UI)
             _gameplayUi = EnsureGameplayUi();
             var shortcutsMenu = _hudCanvas.GetComponentInChildren<HudShortcutsMenu>(true)
                              ?? FindFirstObjectByType<HudShortcutsMenu>();

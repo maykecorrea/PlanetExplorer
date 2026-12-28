@@ -138,7 +138,7 @@ namespace PlanetDiscover.Core.Story
                     new[] { L(TutorialKeyAction.PadInventory), L(TutorialKeyAction.PadInventoryPs) },
                     "Inventário, ficha, skills, atributos, equip. e Clã"),
                 Row(TutorialSummaryGroup.Interface, "Diário e mapa",
-                    new[] { L(TutorialKeyAction.Bestiary), L(TutorialKeyAction.Journal), L(TutorialKeyAction.Map), L(TutorialKeyAction.Minimap) },
+                    new[] { L(TutorialKeyAction.Journal), L(TutorialKeyAction.Map), L(TutorialKeyAction.Minimap) },
                     Array.Empty<string>(),
                     "Bestiário, Crônicas (J), mapa e minimapa"),
                 Row(TutorialSummaryGroup.Interface, "Salvar",
@@ -303,9 +303,9 @@ namespace PlanetDiscover.Core.Story
                     return new GameplayTutorialStepCopy(
                         step, Tx("Mapa e menus", "Map and menus"),
                         Tx(
-                            $"À direita ficam o Minimapa ({L(TutorialKeyAction.Minimap)} alterna / {L(TutorialKeyAction.Map)} expande) e as Crônicas de ANU ({L(TutorialKeyAction.Journal)}). {L(TutorialKeyAction.Bestiary)} abre o bestiário e {L(TutorialKeyAction.PartyAI)} controla a IA dos parceiros.",
-                            $"On the right sit the Minimap ({L(TutorialKeyAction.Minimap)} toggles / {L(TutorialKeyAction.Map)} expands) and ANU Chronicles ({L(TutorialKeyAction.Journal)}). {L(TutorialKeyAction.Bestiary)} opens the bestiary and {L(TutorialKeyAction.PartyAI)} controls partner AI."),
-                        new[] { L(TutorialKeyAction.Map), L(TutorialKeyAction.Minimap), L(TutorialKeyAction.Journal), L(TutorialKeyAction.Bestiary), L(TutorialKeyAction.PartyAI), L(TutorialKeyAction.Cancel) },
+                            $"À direita ficam o Minimapa ({L(TutorialKeyAction.Minimap)} alterna / {L(TutorialKeyAction.Map)} expande) e as Crônicas de ANU ({L(TutorialKeyAction.Journal)}). O bestiário abre pelo menu e {L(TutorialKeyAction.PartyAI)} controla a IA dos parceiros.",
+                            $"On the right sit the Minimap ({L(TutorialKeyAction.Minimap)} toggles / {L(TutorialKeyAction.Map)} expands) and ANU Chronicles ({L(TutorialKeyAction.Journal)}). The bestiary opens from the menu and {L(TutorialKeyAction.PartyAI)} controls partner AI."),
+                        new[] { L(TutorialKeyAction.Map), L(TutorialKeyAction.Minimap), L(TutorialKeyAction.Journal), L(TutorialKeyAction.PartyAI), L(TutorialKeyAction.Cancel) },
                         new[] { L(TutorialKeyAction.PadCancel), L(TutorialKeyAction.PadCancelPs) },
                         Tx(
                             $"{L(TutorialKeyAction.Cancel)} abre as Configurações (e fecha o painel aberto). Lá, o botão Rever tutorial / Atalhos mostra este guia de novo.",

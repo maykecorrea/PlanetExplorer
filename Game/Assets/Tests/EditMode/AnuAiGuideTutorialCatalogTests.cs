@@ -371,5 +371,65 @@ namespace PlanetDiscover.Tests.EditMode
                 || text.IndexOf("Entrée", StringComparison.OrdinalIgnoreCase) >= 0
                 || text.IndexOf("回车", StringComparison.Ordinal) >= 0;
         }
+
+        [Test]
+        public void Bestiary_BShortcutRemoved_ButUiAndApiAndSpaceTurboPreserved()
+        {
+            string resDir = ResolveResourcesDir();
+            string assetsDir = Path.GetFullPath(Path.Combine(resDir, ".."));
+
+            // GameplayTutorial passo 9 (todos os 7 idiomas) nao pode mais instruir tecla B para Bestiario
+            foreach (var lang in AllLanguages)
+            {
+                string step9 = AnuAiGuideTutorialCatalog.GetCompanionLine(AnuAiCompanionTutorialId.Gameplay, 9, lang).SpokenLine;
+                Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(step9, @"(?<![A-Za-z])B(?![A-Za-z])"),
+                    $"Gameplay[9,{lang}] nao deve citar tecla B para o Bestiario: '{step9}'");
+
+                string lyceumBtn = PlanetDiscover.Core.AureaNexoLocalizationCatalog.GetLyceumOpenBestiaryButton(lang);
+                Assert.IsFalse(lyceumBtn.Contains("[B]"),
+                    $"LyceumOpenBestiaryButton[{lang}] nao deve conter [B]: '{lyceumBtn}'");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(lyceumBtn),
+                    $"LyceumOpenBestiaryButton[{lang}] deve continuar preenchido.");
+            }
+
+            // Voo espacial preserva [B] para Turbo Ionico
+            foreach (var lang in AllLanguages)
+            {
+                string spaceTurbo = AnuAiGuideTutorialCatalog.GetSpaceFlightStep(3, lang).SpokenLine;
+                Assert.IsTrue(spaceTurbo.Contains("B"), $"Voo espacial[{lang}] deve preservar Turbo Ionico na tecla B: '{spaceTurbo}'");
+            }
+
+            // EnglishTextCatalog nao traduz mais "Códice Bestiário [B]" com [B]
+            Assert.AreEqual("Bestiary Codex", PlanetDiscover.Core.EnglishTextCatalog.Translate("Códice Bestiário"));
+            StringAssert.Contains("The bestiary opens from the menu",
+                PlanetDiscover.Core.EnglishTextCatalog.Translate(
+                    "À direita ficam o Minimapa (N alterna / M expande) e as Crônicas de ANU (J). O bestiário abre pelo menu e Y controla a IA dos parceiros."));
+
+            // TutorialKeyLabels espelha "Clique"
+            Assert.AreEqual("Clique", PlanetDiscover.Core.Story.TutorialKeyLabels.GetDefault(PlanetDiscover.Core.Story.TutorialKeyAction.Bestiary));
+
+            // Guardas estaticos em Presentation
+            string routerSrc = File.ReadAllText(Path.Combine(assetsDir, "Scripts", "Presentation", "Input", "GameplayShortcutRouter.cs"));
+            int pollStart = routerSrc.IndexOf("public static bool Poll(GameplayShortcutHost host)", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(pollStart, 0);
+            string pollBody = routerSrc.Substring(pollStart);
+            Assert.IsFalse(pollBody.Contains("GameInputAction.Bestiary"), "Poll() nao deve mais acionar Bestiary pelo teclado.");
+            Assert.IsTrue(routerSrc.Contains("case GameInputAction.Bestiary:\n                    host.ToggleBestiary?.Invoke();")
+                || routerSrc.Contains("case GameInputAction.Bestiary:\r\n                    host.ToggleBestiary?.Invoke();"),
+                "TryInvokeSafe deve preservar abertura do Bestiario pelo menu ATALHOS.");
+
+            string settingsSrc = File.ReadAllText(Path.Combine(assetsDir, "Scripts", "Presentation", "UI", "SettingsModalPanel.cs"));
+            Assert.IsTrue(settingsSrc.Contains("InputBindingMap.SupportsKeyboardShortcut(action)"),
+                "SettingsModalPanel deve impedir rebind de acoes sem atalho de teclado (Bestiary).");
+
+            string tutorialOverlaySrc = File.ReadAllText(Path.Combine(assetsDir, "Scripts", "Presentation", "UI", "GameplayTutorialOverlay.cs"));
+            Assert.IsFalse(tutorialOverlaySrc.Contains("GameInputAction.Bestiary"),
+                "GameplayTutorialOverlay nao deve mais avancar passo com GameInputAction.Bestiary.");
+
+            string suiteSrc = File.ReadAllText(Path.Combine(assetsDir, "Scripts", "Presentation", "UI", "ExclusiveUISuiteController.cs"));
+            Assert.IsFalse(suiteSrc.Contains("BESTIÁRIO (B)"), "Dock nao deve mais rotular Bestiario com (B).");
+            Assert.IsTrue(suiteSrc.Contains("AddDockButton(dock, \"BESTIÁRIO\", ExclusivePanelId.BestiaryCodex);"));
+            Assert.IsTrue(suiteSrc.Contains("public void ToggleBestiaryCodex()"));
+        }
     }
 }

@@ -5,9 +5,9 @@ using UnityEngine.InputSystem;
 namespace PlanetDiscover.Presentation.Input
 {
     /// <summary>
-    /// Um único lugar para atalhos de interface (abas da ficha, bestiário, missões, mapa, salvar, configurações).
+    /// Um único lugar para atalhos de interface (abas da ficha, missões, mapa, salvar, configurações).
     /// GameBootstrap, Khar-Dûn e a Nave-Mãe chamam <see cref="Poll"/> — nada de tecla hardcoded
-    /// nem dois listeners no mesmo frame (o que abria e fechava o bestiário no mesmo toque).
+    /// nem dois listeners no mesmo frame. O Bestiário abre apenas pela UI/menu (sem atalho de teclado [B]).
     /// </summary>
     public static class GameplayShortcutRouter
     {
@@ -160,12 +160,6 @@ namespace PlanetDiscover.Presentation.Input
             if (gp != null && gp.selectButton.wasPressedThisFrame)
             {
                 host.ToggleCharacterTab?.Invoke(UI.CharacterModalTab.Inventory);
-                return true;
-            }
-
-            if (GameInputBindings.WasPressed(GameInputAction.Bestiary))
-            {
-                host.ToggleBestiary?.Invoke();
                 return true;
             }
 

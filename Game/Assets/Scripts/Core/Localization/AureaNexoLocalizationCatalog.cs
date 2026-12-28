@@ -1468,13 +1468,13 @@ namespace PlanetDiscover.Core
         public static string GetLyceumOpenBestiaryButton(GameLanguage language)
         {
             return Pick(language,
-                "Abrir Bestiário Cósmico Completo [B]",
-                "Abrir Bestiário Cósmico Completo [B]",
-                "Open Full Cosmic Bestiary [B]",
-                "Ouvrir le Bestiaire Cosmique Complet [B]",
-                "Vollständiges Bestiarium öffnen [B]",
-                "打开完整星界图鉴 [B]",
-                "فتح الموسوعة الكونية الكاملة [B]");
+                "Abrir Bestiário Cósmico Completo",
+                "Abrir Bestiário Cósmico Completo",
+                "Open Full Cosmic Bestiary",
+                "Ouvrir le Bestiaire Cosmique Complet",
+                "Vollständiges Bestiarium öffnen",
+                "打开完整星界图鉴",
+                "فتح الموسوعة الكونية الكاملة");
         }
 
         public static string GetLyceumOpenJournalButton(GameLanguage language)

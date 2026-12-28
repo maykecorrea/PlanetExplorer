@@ -415,7 +415,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             EnsureSurfaceCombatOverlay();
             EnsureVaelMoraPartyUiAndPrompt(cGo.transform, font);
 
-            // 5) Modais completos do jogo ([I] Ficha/Inventário, [C] Ficha, [K] Skills, [B] Bestiário, [J] Missões, [Y] IA Party, [ESC] Config, [F5] Save)
+            // 5) Modais completos do jogo ([I] Ficha/Inventário, [C] Ficha, [K] Skills, [J] Missões, [Y] IA Party, [ESC] Config, [F5] Save; Bestiário via menu/UI)
             if (_vmSaveSlots == null)
                 _vmSaveSlots = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
             GameplayUiRuntime.Ensure(gameObject, Session);
@@ -483,7 +483,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         /// <summary>
-        /// Lê todos os atalhos universais do jogo ([I], [C], [K], [B], [F6], [J], [M], [N], [Y], [F5], [ESC])
+        /// Lê todos os atalhos universais do jogo ([I], [C], [K], [F6], [J], [M], [N], [Y], [F5], [ESC])
         /// e mantém o UIInputBlocker alinhado com os modais abertos (exatamente como em Khar-Dûn).
         /// </summary>
         private void PollUnifiedShortcutsAndMenuGate()

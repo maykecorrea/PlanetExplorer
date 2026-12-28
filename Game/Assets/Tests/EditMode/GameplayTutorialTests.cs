@@ -240,8 +240,10 @@ namespace PlanetDiscover.Tests.EditMode
             CollectionAssert.Contains(sprint.Keycaps, "Alt");
 
             var mapMenus = GameplayTutorialCopy.Get(GameplayTutorialStep.MapMenus);
-            foreach (var k in new[] { "M", "N", "J", "B", "Y", "Esc" })
+            foreach (var k in new[] { "M", "N", "J", "Y", "Esc" })
                 CollectionAssert.Contains(mapMenus.Keycaps, k);
+            CollectionAssert.DoesNotContain(mapMenus.Keycaps, "B");
+            StringAssert.Contains("menu", mapMenus.Body.ToLowerInvariant());
 
             var move = GameplayTutorialCopy.Get(GameplayTutorialStep.Move);
             Assert.AreEqual(GameplayTutorialCopy.MoveBody, move.Body);
@@ -263,11 +265,12 @@ namespace PlanetDiscover.Tests.EditMode
             var grid = GameplayTutorialCopy.SummaryGrid;
             Assert.AreEqual(12, grid.Length);
             CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Câmera").KeyboardCaps, "Home");
-            // Resumo mostra todos os atalhos de interface: I, C, K, P, O, F6 (Clã), B, J, M, N, F5, Esc, Y e Tab.
+            // Resumo mostra todos os atalhos de interface: I, C, K, P, O, F6 (Clã), J, M, N, F5, Esc, Y e Tab (Bestiário abre pelo menu, sem tecla B).
             var allCaps = new System.Collections.Generic.List<string>();
             foreach (var r in grid) if (r.Group == TutorialSummaryGroup.Interface) allCaps.AddRange(r.KeyboardCaps);
-            foreach (var k in new[] { "I", "C", "K", "P", "O", "F6", "B", "J", "M", "N", "F5", "Esc", "Y", "Tab" })
+            foreach (var k in new[] { "I", "C", "K", "P", "O", "F6", "J", "M", "N", "F5", "Esc", "Y", "Tab" })
                 CollectionAssert.Contains(allCaps, k, "Faltou a tecla " + k + " no resumo.");
+            CollectionAssert.DoesNotContain(allCaps, "B", "Bestiário não deve listar atalho B no resumo.");
             Assert.AreEqual(TutorialSummaryGroup.Movement, grid[0].Group);
             var potionRow = System.Array.Find(grid, r => r.ActionName == "Poção");
             Assert.AreEqual(TutorialSummaryGroup.Combat, potionRow.Group);

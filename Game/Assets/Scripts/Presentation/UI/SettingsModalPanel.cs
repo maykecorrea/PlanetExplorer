@@ -1591,7 +1591,14 @@ namespace PlanetDiscover.Presentation.UI
                                 nameLbl.tooltip = info.TooltipText;
 
                             var action = info.Action;
-                            var btn = CreateKeycapButton(GameInputBindings.KeycapOf(action), () => BeginRebind(action));
+                            bool canRebind = InputBindingMap.SupportsKeyboardShortcut(action);
+                            var btn = CreateKeycapButton(GameInputBindings.KeycapOf(action), canRebind ? (() => BeginRebind(action)) : (Action)null);
+                            if (!canRebind)
+                            {
+                                btn.SetEnabled(false);
+                                if (!string.IsNullOrEmpty(info.TooltipText))
+                                    btn.tooltip = info.TooltipText;
+                            }
                             _bindButtons[action] = btn;
                             row.Add(nameLbl);
                             row.Add(btn);
@@ -1616,6 +1623,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BeginRebind(GameInputAction action)
         {
+            if (!InputBindingMap.SupportsKeyboardShortcut(action)) return;
             HideBindConflict();
             GameInputBindings.BeginListen(action);
             if (_bindHintLbl != null)

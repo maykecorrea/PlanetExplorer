@@ -154,7 +154,7 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.Attributes, "Atributos", "Interface", Key.P, GameInputContext.Always, "", "Abre os atributos e a aba Nível. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Equipment, "Equipamentos", "Interface", Key.O, GameInputContext.Always, "", "Abre a aba de equipamentos da ficha. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Consumables, "Organização do Clã", "Interface", Key.F6, GameInputContext.Always, "", "Abre a aba do Clã (Organização, Facções e Guerras). Aperte de novo para fechar. A tecla H é só da Detonação Remota de Minas no voo espacial."),
-            new GameInputActionInfo(GameInputAction.Bestiary, "Bestiário", "Interface", Key.B, GameInputContext.Always, "", "Abre o códice do bestiário. Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.Bestiary, "Bestiário", "Interface", Key.None, GameInputContext.Always, "", "Abre o códice do bestiário pelo menu (sem atalho de teclado)."),
             new GameInputActionInfo(GameInputAction.Journal, "Missões / Crônicas", "Interface", Key.J, GameInputContext.Always, "", "Abre o diário de missões e as Crônicas de ANU. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Map, "Mapa da fase", "Interface", Key.M, GameInputContext.Always, "", "Abre ou fecha o mapa expandido da fase atual. Na Nave-Mãe, abre o mapa estelar/cósmico."),
             new GameInputActionInfo(GameInputAction.Minimap, "Minimapa (ciclo)", "Interface", Key.N, GameInputContext.Always, "", "Alterna o modo de exibição do minimapa."),
@@ -162,6 +162,9 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.PartyAI, "Controle da IA (parceiros)", "Interface", Key.Y, GameInputContext.WorldCombat, "D-pad ↑ no controle. Só com um parceiro no grupo.", "Abre o painel Controle da IA: modo, alvo, habilidade, poção e distância dos parceiros. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.CycleUnit, "Ciclar unidade", "Interface", Key.Tab, GameInputContext.TacticalArena, "", "Troca a unidade ativa no combate tático."),
         };
+
+        /// <summary>True quando a ação aceita atalho e remapeamento por teclado (Bestiário abre apenas pela UI/menu).</summary>
+        public static bool SupportsKeyboardShortcut(GameInputAction action) => action != GameInputAction.Bestiary;
 
         private readonly Dictionary<GameInputAction, Key> _keys = new Dictionary<GameInputAction, Key>();
 
@@ -183,8 +186,10 @@ namespace PlanetDiscover.Presentation.Input
             int n = 0;
             for (int i = 0; i < Catalog.Length; i++)
             {
+                if (Catalog[i].DefaultKey == Key.None) continue;
                 for (int j = i + 1; j < Catalog.Length; j++)
                 {
+                    if (Catalog[j].DefaultKey == Key.None) continue;
                     if (Catalog[i].DefaultKey == Catalog[j].DefaultKey && ContextsOverlap(Catalog[i].Action, Catalog[j].Action))
                         n++;
                 }
@@ -236,6 +241,11 @@ namespace PlanetDiscover.Presentation.Input
         /// <summary>Aplica o rebind. Se houver conflito, devolve a outra ação e não altera nada (o UI pergunta se troca).</summary>
         public bool TryRebind(GameInputAction action, Key key, out GameInputAction conflict)
         {
+            if (!SupportsKeyboardShortcut(action))
+            {
+                conflict = action;
+                return false;
+            }
             if (TryFindConflict(action, key, out conflict))
                 return false;
             _keys[action] = key;
@@ -371,6 +381,8 @@ namespace PlanetDiscover.Presentation.Input
         void MigrateLegacyDefaults()
         {
             MigrateReservedDetonateKey();
+            if (GetKey(GameInputAction.Bestiary) != Key.None)
+                _keys[GameInputAction.Bestiary] = Key.None;
             if (GetKey(GameInputAction.Walk) == Key.LeftCtrl)
                 _keys[GameInputAction.Walk] = Key.LeftAlt;
             if (GetKey(GameInputAction.Sprint) == Key.LeftCtrl)

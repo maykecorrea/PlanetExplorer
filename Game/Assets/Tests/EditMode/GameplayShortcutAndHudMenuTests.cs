@@ -33,7 +33,13 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.P, map.GetKey(GameInputAction.Attributes));
             Assert.AreEqual(Key.O, map.GetKey(GameInputAction.Equipment));
             Assert.AreEqual(Key.F6, map.GetKey(GameInputAction.Consumables));
-            Assert.AreEqual(Key.B, map.GetKey(GameInputAction.Bestiary));
+            Assert.AreEqual(Key.None, map.GetKey(GameInputAction.Bestiary));
+            Assert.IsFalse(InputBindingMap.SupportsKeyboardShortcut(GameInputAction.Bestiary));
+            Assert.AreEqual("Clique", map.KeycapOf(GameInputAction.Bestiary));
+            Assert.IsFalse(map.TryRebind(GameInputAction.Bestiary, Key.B, out _));
+            Assert.AreEqual(Key.None, map.GetKey(GameInputAction.Bestiary));
+            map.LoadJson("{\"accountId\":\"legacy\",\"keys\":{\"Bestiary\":\"B\"}}");
+            Assert.AreEqual(Key.None, map.GetKey(GameInputAction.Bestiary));
             Assert.AreEqual(Key.J, map.GetKey(GameInputAction.Journal));
             Assert.AreEqual(Key.M, map.GetKey(GameInputAction.Map));
             Assert.AreEqual(Key.N, map.GetKey(GameInputAction.Minimap));

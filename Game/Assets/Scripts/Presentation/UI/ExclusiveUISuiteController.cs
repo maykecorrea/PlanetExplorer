@@ -198,7 +198,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Painéis de Produto Limpo (Apenas telas modernas padronizadas AAA — telas legadas duplicadas movidas p/ DEV!)
             AddDockButton(dock, "FICHA / INV 10x8 / SKILLS", ExclusivePanelId.SplitCharacterModal);
-            AddDockButton(dock, "BESTIÁRIO (B)", ExclusivePanelId.BestiaryCodex);
+            AddDockButton(dock, "BESTIÁRIO", ExclusivePanelId.BestiaryCodex);
             AddDockButton(dock, "ANÃO: LOJA & FERREIRO", ExclusivePanelId.DwarfMerchantAndBlacksmith);
             AddDockButton(dock, "MAPA ESTELAR", ExclusivePanelId.StarMapTrade);
             AddDockButton(dock, "HANGAR", ExclusivePanelId.HangarFleet);
@@ -654,9 +654,8 @@ namespace PlanetDiscover.Presentation.UI
                     2.6f);
             }
 
-            // Bestiário (B) e Esc NÃO são lidos aqui: GameplayShortcutRouter.Poll é a única fonte.
-            // Dois listeners no mesmo frame abriam e fechavam o bestiário, e o Esc fechava um painel
-            // e abria as configurações em seguida.
+            // O Bestiário abre apenas pela UI/menu (sem atalho de teclado [B]). Esc é lido somente em GameplayShortcutRouter.Poll
+            // para evitar fechar um painel e abrir as configurações no mesmo frame.
         }
 
         public void ToggleBestiaryCodex()

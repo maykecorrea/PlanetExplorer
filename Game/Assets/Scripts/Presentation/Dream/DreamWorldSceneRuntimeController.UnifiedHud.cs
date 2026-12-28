@@ -308,7 +308,7 @@ namespace PlanetDiscover.Presentation.Dream
             }
             RefreshDreamPartyHud(force: true);
 
-            // 5) Modais completos do jogo ([I], [C], [E], [K], [B], [J], [M], [N], [Y], [F5], [ESC])
+            // 5) Modais completos do jogo ([I], [C], [E], [K], [J], [M], [N], [Y], [F5], [ESC])
             if (_dreamSaveSlots == null)
                 _dreamSaveSlots = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
             GameplayUiRuntime.Ensure(gameObject, _session);

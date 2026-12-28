@@ -181,7 +181,7 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.Crouch: return "X";
                 case TutorialKeyAction.WeaponCombo: return "G";
                 case TutorialKeyAction.ShipLanding: return "L";
-                case TutorialKeyAction.Bestiary: return "B";
+                case TutorialKeyAction.Bestiary: return "Clique";
                 case TutorialKeyAction.Minimap: return "N";
                 case TutorialKeyAction.SkillTree: return "K";
                 case TutorialKeyAction.Attributes: return "P";
