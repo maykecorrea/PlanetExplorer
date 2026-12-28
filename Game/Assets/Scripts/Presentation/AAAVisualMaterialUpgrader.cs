@@ -316,7 +316,24 @@ namespace PlanetDiscover.Presentation
                 return false;
             }
 
-            Material charMat = GetOrCreateCharacterPbrMaterial(charKey, resourceBasePath);
+            bool doubleSided = false;
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                var smr = skinned[i];
+                if (smr == null) continue;
+                var existing = smr.sharedMaterials;
+                var m0 = (existing != null && existing.Length > 0) ? existing[0] : smr.sharedMaterial;
+                if (!ShouldPreserveCharacterMaterialSlot(m0)
+                    && m0 != null
+                    && m0.HasProperty("_Cull")
+                    && m0.GetFloat("_Cull") < 0.5f)
+                {
+                    doubleSided = true;
+                    break;
+                }
+            }
+
+            Material charMat = GetOrCreateCharacterPbrMaterial(charKey, resourceBasePath, doubleSided);
             if (charMat == null) return false;
 
             string faceProbe = BuildFaceMaterialProbe(root, modelHint, skinned);
@@ -599,9 +616,9 @@ namespace PlanetDiscover.Presentation
             return tex;
         }
 
-        private static Material GetOrCreateCharacterPbrMaterial(string charKey, string resourceBasePath)
+        private static Material GetOrCreateCharacterPbrMaterial(string charKey, string resourceBasePath, bool doubleSided = false)
         {
-            string cacheKey = "CHAR_PBR_2K_" + charKey;
+            string cacheKey = "CHAR_PBR_2K_" + charKey + (doubleSided ? "_DS" : "");
             if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
                 return cached;
 
@@ -616,7 +633,7 @@ namespace PlanetDiscover.Presentation
             var mat = new Material(GetLitTemplate());
             mat.name = "AAA_CharPBR_" + charKey;
             mat.SetFloat("_Surface", 0f);
-            mat.SetFloat("_Cull", 2f);
+            mat.SetFloat("_Cull", doubleSided ? 0f : 2f);
             mat.SetInt("_ZWrite", 1);
             mat.renderQueue = (int)RenderQueue.Geometry;
 
