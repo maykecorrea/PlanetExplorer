@@ -302,19 +302,19 @@ namespace PlanetDiscover.Core.SquadBattle
         public static string[] GetDefaultCreepPoolForBiome(PlanetBiome biome, int dangerLevel)
         {
             if (dangerLevel >= 4)
-                return new[] { "creep_cao", "creep_espreitador", "creep_wyvern" };
+                return new[] { "creep_cao", "creep_espreitador", "creep_farol", "creep_wyvern", "creep_dragao_3cab" };
             switch (biome)
             {
                 case PlanetBiome.Volcanic:
-                    return new[] { "creep_cao", "creep_espreitador", "creep_guaxinim" };
+                    return new[] { "creep_ferrum_sapo", "creep_cao", "creep_ferrum_tardigrado", "creep_escorp_carm" };
                 case PlanetBiome.Oceanic:
-                    return new[] { "creep_sapo", "creep_wyvern", "creep_espreitador" };
+                    return new[] { "creep_sapo", "creep_nevoa_boia", "creep_nevoa_sifao", "creep_wyvern" };
                 case PlanetBiome.Crystalline:
-                    return new[] { "creep_wyvern", "creep_cao", "creep_espreitador" };
+                    return new[] { "creep_trilobita", "creep_calice", "creep_nozero_sentinela", "creep_farol" };
                 case PlanetBiome.Arid:
-                    return new[] { "creep_guaxinim", "creep_cao", "creep_sapo" };
+                    return new[] { "creep_guaxinim", "creep_miragem_peao", "creep_miragem_tripode", "creep_goblin" };
                 default:
-                    return new[] { "creep_sapo", "creep_guaxinim", "creep_cao" };
+                    return new[] { "creep_sapo", "creep_trilobita", "creep_guaxinim", "creep_pangolim" };
             }
         }
 
@@ -391,7 +391,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 HazardRadius = 0f,
                 HazardDamage = 0,
                 Palette = GetPaletteForLayout(SquadTheaterLayoutKind.FendaDeAurora),
-                CreepPool = new[] { "creep_sapo", "creep_guaxinim", "creep_cao" },
+                CreepPool = new[] { "creep_sapo", "creep_trilobita", "creep_guaxinim", "creep_khardun_besouro", "creep_cao" },
                 BossCreepId = "creep_dragao",
                 StartMinerals = 650,
                 StartMetals = 320,
@@ -416,7 +416,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 HazardRadius = 8.5f,
                 HazardDamage = 60,
                 Palette = GetPaletteForLayout(SquadTheaterLayoutKind.ArquipelagoAbissal),
-                CreepPool = new[] { "creep_sapo", "creep_espreitador", "creep_wyvern" },
+                CreepPool = new[] { "creep_sapo", "creep_nevoa_boia", "creep_nevoa_sifao", "creep_farol", "creep_wyvern" },
                 BossCreepId = "creep_wyvern",
                 StartMinerals = 680,
                 StartMetals = 330,
@@ -449,8 +449,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     Rock = new SquadRgbFloat(0.23f, 0.19f, 0.18f),
                     Crystal = new SquadRgbFloat(0.98f, 0.48f, 0.20f)
                 },
-                CreepPool = new[] { "creep_guaxinim", "creep_cao", "creep_espreitador" },
-                BossCreepId = "creep_dragao",
+                CreepPool = new[] { "creep_ferrum_sapo", "creep_ferrum_coruja", "creep_ferrum_tardigrado", "creep_ferrum_espreitador", "creep_goblin" },
+                BossCreepId = "creep_escorp_carm",
                 StartMinerals = 680,
                 StartMetals = 380,
                 StartOrganic = 120,
@@ -474,8 +474,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 HazardRadius = 8.5f,
                 HazardDamage = 85,
                 Palette = GetPaletteForLayout(SquadTheaterLayoutKind.LabirintoPrismas),
-                CreepPool = new[] { "creep_cao", "creep_espreitador", "creep_wyvern" },
-                BossCreepId = "creep_wyvern",
+                CreepPool = new[] { "creep_trilobita", "creep_calice", "creep_nozero_anemona", "creep_nozero_sentinela", "creep_nozero_orbe" },
+                BossCreepId = "creep_nozero_rei_coruja",
                 StartMinerals = 700,
                 StartMetals = 340,
                 StartOrganic = 130,
@@ -499,7 +499,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 HazardRadius = 9.0f,
                 HazardDamage = 95,
                 Palette = GetPaletteForLayout(SquadTheaterLayoutKind.CaldeiraVulcanica),
-                CreepPool = new[] { "creep_cao", "creep_espreitador", "creep_wyvern" },
+                CreepPool = new[] { "creep_cao", "creep_ferrum_sapo", "creep_ferrum_leviata", "creep_khardun_juggernaut", "creep_escorp_carm" },
                 BossCreepId = "creep_dragao",
                 StartMinerals = 720,
                 StartMetals = 400,
@@ -524,8 +524,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 HazardRadius = 9.2f,
                 HazardDamage = 90,
                 Palette = GetPaletteForLayout(SquadTheaterLayoutKind.CanyonDunas),
-                CreepPool = new[] { "creep_guaxinim", "creep_cao", "creep_espreitador" },
-                BossCreepId = "creep_dragao",
+                CreepPool = new[] { "creep_miragem_peao", "creep_miragem_tripode", "creep_miragem_balanca", "creep_miragem_fole", "creep_goblin" },
+                BossCreepId = "creep_devorador_fauces",
                 StartMinerals = 740,
                 StartMetals = 380,
                 StartOrganic = 150,
@@ -557,8 +557,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     Rock = new SquadRgbFloat(0.25f, 0.29f, 0.22f),
                     Crystal = new SquadRgbFloat(0.46f, 0.96f, 0.50f)
                 },
-                CreepPool = new[] { "creep_sapo", "creep_espreitador", "creep_wyvern" },
-                BossCreepId = "creep_dragao",
+                CreepPool = new[] { "creep_vyr_favo", "creep_vyr_bexiga", "creep_vyr_sino", "creep_vael_arac_veneno", "creep_vyr_altar" },
+                BossCreepId = "creep_hidra_orq",
                 StartMinerals = 730,
                 StartMetals = 360,
                 StartOrganic = 180,
@@ -590,8 +590,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     Rock = new SquadRgbFloat(0.27f, 0.28f, 0.34f),
                     Crystal = new SquadRgbFloat(0.45f, 0.78f, 1.00f)
                 },
-                CreepPool = new[] { "creep_cao", "creep_espreitador", "creep_wyvern" },
-                BossCreepId = "creep_dragao",
+                CreepPool = new[] { "creep_fenda_mola", "creep_fenda_quilha", "creep_fenda_vertebra", "creep_fenda_mandibula", "creep_farol" },
+                BossCreepId = "creep_cosmo_leviata",
                 StartMinerals = 780,
                 StartMetals = 420,
                 StartOrganic = 160,
@@ -615,8 +615,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 HazardRadius = 9.8f,
                 HazardDamage = 120,
                 Palette = GetPaletteForLayout(SquadTheaterLayoutKind.CidadelaEclipse),
-                CreepPool = new[] { "creep_cao", "creep_espreitador", "creep_wyvern" },
-                BossCreepId = "creep_dragao",
+                CreepPool = new[] { "creep_eclipse_turibulo", "creep_eclipse_estalagmite", "creep_eclipse_coluna", "creep_khardun_cavaleiro", "creep_espreitador" },
+                BossCreepId = "creep_cosmo_hierof",
                 StartMinerals = 800,
                 StartMetals = 440,
                 StartOrganic = 170,
@@ -648,8 +648,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     Rock = new SquadRgbFloat(0.24f, 0.22f, 0.30f),
                     Crystal = new SquadRgbFloat(1.00f, 0.82f, 0.34f)
                 },
-                CreepPool = new[] { "creep_cao", "creep_espreitador", "creep_wyvern" },
-                BossCreepId = "creep_dragao",
+                CreepPool = new[] { "creep_sm_bird", "creep_sm_whale", "creep_khardun_cavaleiro", "creep_khardun_colosso", "creep_cosmo_hierof" },
+                BossCreepId = "creep_cosmo_dragon",
                 StartMinerals = 850,
                 StartMetals = 480,
                 StartOrganic = 190,
@@ -684,8 +684,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     Rock = new SquadRgbFloat(0.22f, 0.28f, 0.38f),
                     Crystal = new SquadRgbFloat(0.68f, 0.98f, 0.92f)
                 },
-                CreepPool = new[] { "creep_wyvern", "creep_cao", "creep_espreitador" },
-                BossCreepId = "creep_dragao",
+                CreepPool = new[] { "creep_nozero_orbe", "creep_sm_jelly", "creep_sm_bird", "creep_sm_sakura_drake", "creep_farol" },
+                BossCreepId = "creep_cosmo_dragon",
                 StartMinerals = 850,
                 StartMetals = 480,
                 StartOrganic = 190,
@@ -699,23 +699,23 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private static void RegisterCosmosExtraTheaters()
         {
-            var extras = new (string Id, string Name, PlanetBiome Biome, int Danger, PlanetRarity Rarity, SquadTheaterLayoutKind Layout, SquadBiomeHazardKind Hazard)[]
+            var extras = new (string Id, string Name, PlanetBiome Biome, int Danger, PlanetRarity Rarity, SquadTheaterLayoutKind Layout, SquadBiomeHazardKind Hazard, string[] Pool, string Boss)[]
             {
-                ("cosmos_planet_12", "Vespera Prime",      PlanetBiome.Temperate,   1, PlanetRarity.Common,    SquadTheaterLayoutKind.FendaDeAurora,      SquadBiomeHazardKind.None),
-                ("cosmos_planet_13", "Kaelor Abissal",     PlanetBiome.Oceanic,     3, PlanetRarity.Rare,      SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.IonicTide),
-                ("cosmos_planet_14", "Orbe de Obsidiana",  PlanetBiome.Volcanic,    3, PlanetRarity.Rare,      SquadTheaterLayoutKind.CaldeiraVulcanica,  SquadBiomeHazardKind.MagmaPulse),
-                ("cosmos_planet_15", "Zefíria IV",         PlanetBiome.Temperate,   2, PlanetRarity.Rare,      SquadTheaterLayoutKind.CanyonDunas,        SquadBiomeHazardKind.SporeStorm),
-                ("cosmos_planet_16", "Cinturão de Ágata",  PlanetBiome.Crystalline, 2, PlanetRarity.Common,    SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.AetherFissure),
-                ("cosmos_planet_17", "Nébula Draconis",    PlanetBiome.Volcanic,    4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.MagmaPulse),
-                ("cosmos_planet_18", "Tálassa Gelada",     PlanetBiome.Oceanic,     3, PlanetRarity.Rare,      SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.IonicTide),
-                ("cosmos_planet_19", "Forja de Éter",      PlanetBiome.Volcanic,    3, PlanetRarity.Rare,      SquadTheaterLayoutKind.CaldeiraVulcanica,  SquadBiomeHazardKind.AetherFissure),
-                ("cosmos_planet_20", "Santuário de Jade",  PlanetBiome.Temperate,   2, PlanetRarity.Rare,      SquadTheaterLayoutKind.FendaDeAurora,      SquadBiomeHazardKind.SporeStorm),
-                ("cosmos_planet_21", "Escarpa Carmesim",   PlanetBiome.Arid,        2, PlanetRarity.Common,    SquadTheaterLayoutKind.CanyonDunas,        SquadBiomeHazardKind.MagmaPulse),
-                ("cosmos_planet_22", "Aurelia Nova",       PlanetBiome.Crystalline, 3, PlanetRarity.Rare,      SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.IonicTide),
-                ("cosmos_planet_23", "Bastião de Quartzo", PlanetBiome.Crystalline, 3, PlanetRarity.Rare,      SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.AetherFissure),
-                ("cosmos_planet_24", "Horizonte Cinza",    PlanetBiome.Arid,        4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.SporeStorm),
-                ("cosmos_planet_25", "Trono das Estrelas", PlanetBiome.Crystalline, 4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.AetherFissure),
-                ("cosmos_planet_jupiter", "Júpiter Titã",  PlanetBiome.Oceanic,     4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.IonicTide)
+                ("cosmos_planet_12", "Vespera Prime",      PlanetBiome.Temperate,   1, PlanetRarity.Common,    SquadTheaterLayoutKind.FendaDeAurora,      SquadBiomeHazardKind.None,          new[] { "creep_sapo", "creep_trilobita", "creep_khardun_sapo", "creep_guaxinim" }, "creep_dragao"),
+                ("cosmos_planet_13", "Kaelor Abissal",     PlanetBiome.Oceanic,     3, PlanetRarity.Rare,      SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.IonicTide,     new[] { "creep_nevoa_boia", "creep_nevoa_sifao", "creep_nevoa_vela", "creep_nevoa_quilha" }, "creep_cosmo_leviata"),
+                ("cosmos_planet_14", "Orbe de Obsidiana",  PlanetBiome.Volcanic,    3, PlanetRarity.Rare,      SquadTheaterLayoutKind.CaldeiraVulcanica,  SquadBiomeHazardKind.MagmaPulse,    new[] { "creep_cao", "creep_escorp_carm", "creep_devorador_fauces", "creep_khardun_juggernaut" }, "creep_cosmo_hierof"),
+                ("cosmos_planet_15", "Zefíria IV",         PlanetBiome.Temperate,   2, PlanetRarity.Rare,      SquadTheaterLayoutKind.CanyonDunas,        SquadBiomeHazardKind.SporeStorm,    new[] { "creep_vael_arac_osseo", "creep_khardun_golem", "creep_pangolim", "creep_goblin" }, "creep_vael_serpente"),
+                ("cosmos_planet_16", "Cinturão de Ágata",  PlanetBiome.Crystalline, 2, PlanetRarity.Common,    SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.AetherFissure, new[] { "creep_fenda_mola", "creep_fenda_quilha", "creep_khardun_besouro", "creep_farol" }, "creep_wyvern"),
+                ("cosmos_planet_17", "Nébula Draconis",    PlanetBiome.Volcanic,    4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.MagmaPulse,    new[] { "creep_wyvern", "creep_dragao_3cab", "creep_sm_obsidian_drake", "creep_sm_sakura_drake" }, "creep_cosmo_dragon"),
+                ("cosmos_planet_18", "Tálassa Gelada",     PlanetBiome.Oceanic,     3, PlanetRarity.Rare,      SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.IonicTide,     new[] { "creep_nevoa_boia", "creep_eclipse_estalagmite", "creep_nevoa_vela", "creep_nevoa_quilha" }, "creep_cosmo_leviata"),
+                ("cosmos_planet_19", "Forja de Éter",      PlanetBiome.Volcanic,    3, PlanetRarity.Rare,      SquadTheaterLayoutKind.CaldeiraVulcanica,  SquadBiomeHazardKind.AetherFissure, new[] { "creep_ferrum_tardigrado", "creep_khardun_juggernaut", "creep_nozero_sentinela", "creep_goblin" }, "creep_dragao_3cab"),
+                ("cosmos_planet_20", "Santuário de Jade",  PlanetBiome.Temperate,   2, PlanetRarity.Rare,      SquadTheaterLayoutKind.FendaDeAurora,      SquadBiomeHazardKind.SporeStorm,    new[] { "creep_vyr_favo", "creep_vyr_bexiga", "creep_vael_arac_veneno", "creep_khardun_golem" }, "creep_hidra_orq"),
+                ("cosmos_planet_21", "Escarpa Carmesim",   PlanetBiome.Arid,        2, PlanetRarity.Common,    SquadTheaterLayoutKind.CanyonDunas,        SquadBiomeHazardKind.MagmaPulse,    new[] { "creep_miragem_peao", "creep_miragem_tripode", "creep_ferrum_sapo", "creep_ferrum_espreitador" }, "creep_escorp_carm"),
+                ("cosmos_planet_22", "Aurelia Nova",       PlanetBiome.Crystalline, 3, PlanetRarity.Rare,      SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.IonicTide,     new[] { "creep_nozero_anemona", "creep_nozero_sentinela", "creep_nozero_orbe", "creep_sm_bird" }, "creep_nozero_rei_coruja"),
+                ("cosmos_planet_23", "Bastião de Quartzo", PlanetBiome.Crystalline, 3, PlanetRarity.Rare,      SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.AetherFissure, new[] { "creep_calice", "creep_nozero_anemona", "creep_pangolim", "creep_nozero_sentinela" }, "creep_nozero_rei_coruja"),
+                ("cosmos_planet_24", "Horizonte Cinza",    PlanetBiome.Arid,        4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.SporeStorm,    new[] { "creep_eclipse_turibulo", "creep_eclipse_coluna", "creep_miragem_fole", "creep_khardun_cavaleiro" }, "creep_cosmo_hierof"),
+                ("cosmos_planet_25", "Trono das Estrelas", PlanetBiome.Crystalline, 4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.AetherFissure, new[] { "creep_sm_bird", "creep_sm_jelly", "creep_sm_whale", "creep_cosmo_hierof" }, "creep_cosmo_dragon"),
+                ("cosmos_planet_jupiter", "Júpiter Titã",  PlanetBiome.Oceanic,     4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.IonicTide,     new[] { "creep_nevoa_quilha", "creep_nevoa_vela", "creep_sm_whale", "creep_cosmo_leviata" }, "creep_cosmo_dragon")
             };
 
             for (int i = 0; i < extras.Length; i++)
@@ -726,6 +726,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 spec.HazardKind = ex.Hazard;
                 spec.HazardIntervalSeconds = ex.Hazard == SquadBiomeHazardKind.None ? 0f : Math.Max(16f, 25f - ex.Danger * 2f);
                 spec.Palette = GetPaletteForLayout(ex.Layout);
+                spec.CreepPool = ex.Pool;
+                spec.BossCreepId = ex.Boss;
                 spec.DescriptionPt = $"Teatro extra do Cosmos: {ex.Name} ({ex.Layout}). Controle os 2 Relés Táticos para dominar o setor.";
                 spec.DescriptionEn = $"Extra Cosmos theater: {ex.Name} ({ex.Layout}). Capture both Tactical Relays to dominate the sector.";
                 Register(spec);

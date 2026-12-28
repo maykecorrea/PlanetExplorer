@@ -14,6 +14,33 @@ namespace PlanetDiscover.Core.SquadBattle
     public static class SquadStructureUpgradeRules
     {
         public const int MaxLevel = 5;
+        public const int CosmicShipRequiredStructureLevel = 3;
+        public const int TowerAntiCosmicLevel = 4;
+
+        /// <summary>Nivel minimo de estrutura para treinar a unidade (unidades Cosmic exigem Hangar/Doca Nv.3+).</summary>
+        public static int RequiredBuildingLevelForUnit(SquadUnitDef unitDef)
+        {
+            if (unitDef == null) return 1;
+            int req = Math.Max(1, unitDef.RequiredStructureLevel);
+            if (unitDef.ResolveAltitudeLayer() == SquadAltitudeLayer.Cosmic)
+                req = Math.Max(req, CosmicShipRequiredStructureLevel);
+            return req;
+        }
+
+        /// <summary>Indica se a unidade pode ser treinada no nivel informado da estrutura.</summary>
+        public static bool CanTrainUnitAtLevel(SquadUnitDef unitDef, int structureLevel)
+        {
+            if (unitDef == null) return false;
+            return Math.Max(1, structureLevel) >= RequiredBuildingLevelForUnit(unitDef);
+        }
+
+        /// <summary>Camadas de altitude atingidas por uma torre no nivel informado (Nv.4+ inclui Cosmic).</summary>
+        public static SquadAltitudeLayer GetTowerTargetLayersForLevel(int level)
+        {
+            var layers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air;
+            if (level >= TowerAntiCosmicLevel) layers |= SquadAltitudeLayer.Cosmic;
+            return layers;
+        }
 
         public sealed class UpgradeSpec
         {
@@ -233,7 +260,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     return next switch
                     {
                         2 => "Libera Águia Solar ANU & Fragata Astrolábio Aegis (cura frota)",
-                        3 => "Libera Bombardeiro Titan Aegis & Destróier Railgun Hélios",
+                        3 => "Libera Bombardeiro Titan Aegis, Destróier Railgun Hélios e camada Orbital (Cosmic)",
                         4 => "Libera Tempestade de Órion (18 Mísseis) & Ziggurat de Núcleo",
                         5 => "Libera Fortaleza Suprema: Arca Planetária ANU!",
                         _ => "Caça Falcon & Interceptador Vyper"
@@ -242,7 +269,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     return next switch
                     {
                         3 => "Ativa projéteis explosivos de área (2,0m) contra hordas!",
-                        5 => "Canhão Solar Supremo (3,2m Splash + anti-aéreo letal)!",
+                        4 => "Ativa alcance orbital anti-Cosmic contra naves de alta altitude!",
+                        5 => "Canhão Solar Supremo (3,2m Splash + anti-aéreo/orbital letal)!",
                         _ => "Aumenta alcance, poder de fogo e blindagem de todas as torres"
                     };
                 case SquadStructureBranch.MineRefinery:

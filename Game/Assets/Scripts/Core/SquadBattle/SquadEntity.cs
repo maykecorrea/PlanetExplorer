@@ -130,6 +130,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public int Level = 1;
         public int Xp;
         public readonly float[] AbilityCooldowns = new float[4];
+        public readonly bool[] AbilityAutocast = new bool[4] { true, true, true, true };
         public float UnitSkillCheckTimer;
         public bool HeroDead;
         public float ReviveTimer;
@@ -138,6 +139,30 @@ namespace PlanetDiscover.Core.SquadBattle
         public float StunTimer;
         public float RallyBuffTimer;
         public float HealTimer;
+        public float SlowTimer;
+        public float SlowFactor;          // fracao de lentidao [0..0.80]: 0.35 = -35% velocidade
+        public float AttackSlowTimer;
+        public float AttackSlowFactor;    // fracao de lentidao de ataque [0..0.75]: 0.30 = -30% vel. ataque
+        public float PoisonTimer;
+        public float PoisonDps;
+        public int PoisonSourceId;
+        public float ArmorShredTimer;
+        public float ArmorShredAmount;    // magnitude positiva removida da armadura enquanto ativo
+        public float SilenceTimer;
+        public float ShieldHp;
+        public float ShieldTimer;
+        public float TauntTimer;
+        public int TauntTargetId;
+        public float EnsnareTimer;
+        public float GravityPulledTimer;
+        public float RevealedTimer;
+        public float CloakDelayTimer;
+        public bool SiegeModeActive;
+        public float StimpackTimer;
+        public bool IsSummoned;
+        public float SummonLifeTimer;
+        public float CreepLastSwitchTimer;
+        public float AutocastTickCooldown;
         public float LastDamagedAt = -999f;
         public int LastAttackerId;
 
@@ -151,12 +176,88 @@ namespace PlanetDiscover.Core.SquadBattle
         public bool IsResource => Kind == SquadEntityKind.Resource;
         public bool IsHero => Kind == SquadEntityKind.Hero;
         public bool IsWorker => Unit != null && Unit.Role == SquadUnitRole.Worker;
-        public bool IsFlying => Unit != null && Unit.IsFlying;
+        public bool IsFlying => Unit != null && (Unit.IsFlying || Unit.ResolveAltitudeLayer() != SquadAltitudeLayer.Ground);
+
+        /// <summary>Camada vertical efetiva: Cosmic -> Air sob GravityPull; Air -> Ground sob Ensnare.</summary>
+        public SquadAltitudeLayer EffectiveAltitudeLayer
+        {
+            get
+            {
+                if (Unit == null) return SquadAltitudeLayer.Ground;
+                SquadAltitudeLayer baseLayer = Unit.ResolveAltitudeLayer();
+                if (baseLayer == SquadAltitudeLayer.Cosmic)
+                    return GravityPulledTimer > 0f ? SquadAltitudeLayer.Air : SquadAltitudeLayer.Cosmic;
+                if (baseLayer == SquadAltitudeLayer.Air)
+                    return EnsnareTimer > 0f ? SquadAltitudeLayer.Ground : SquadAltitudeLayer.Air;
+                return SquadAltitudeLayer.Ground;
+            }
+        }
+
+        /// <summary>Camadas de altitude atingiveis pela entidade (torres Nv.4+ incluem Cosmic).</summary>
+        public SquadAltitudeLayer EffectiveTargetLayers
+        {
+            get
+            {
+                if (Building != null) return Building.ResolveDefaultTargetLayers(StructureLevel);
+                if (Unit != null) return Unit.ResolveDefaultTargetLayers();
+                return SquadAltitudeLayer.None;
+            }
+        }
+
+        public bool IsEffectivelyFlying => EffectiveAltitudeLayer != SquadAltitudeLayer.Ground;
         public bool IsCreep => Faction == SquadFaction.Neutral && Kind == SquadEntityKind.Unit;
         public bool Alive => IsResource ? ResourceAmount > 0 : (Hp > 0f && !HeroDead);
         public bool IsCompleteBuilding => IsBuilding && !UnderConstruction && Alive;
         public float Hp01 => MaxHp <= 0f ? 0f : Math.Max(0f, Hp) / MaxHp;
         public string RoleKey => IsHero ? "hero" : IsBuilding ? "b:" + DefId : DefId;
+        public SquadUnitTags Tags => Unit != null ? Unit.Tags : (Building != null ? SquadUnitTags.Structure | SquadUnitTags.ArmoredTag : SquadUnitTags.None);
+        public bool IsMagicImmune => Unit != null && (Unit.Tags & SquadUnitTags.MagicImmune) != 0;
+        public bool IsCurrentlyCloaked =>
+            Unit != null
+            && (Unit.StartsCloaked || (Unit.Tags & SquadUnitTags.Cloaked) != 0)
+            && RevealedTimer <= 0f
+            && CloakDelayTimer <= 0f;
+
+        public float EffectiveArmor
+        {
+            get
+            {
+                float a = Building != null ? Building.Armor : (Unit != null ? Unit.Armor : 0f);
+                if (IsHero) a += (Level - 1) * 0.5f;
+                if (ArmorShredTimer > 0f) a -= Math.Abs(ArmorShredAmount);
+                return a;
+            }
+        }
+
+        public float EffectiveMoveSpeed
+        {
+            get
+            {
+                if (Unit == null) return 0f;
+                if (SiegeModeActive || EnsnareTimer > 0f) return 0f;
+                float spd = Unit.MoveSpeed;
+                if (RallyBuffTimer > 0f) spd *= 1.15f;
+                if (StimpackTimer > 0f) spd *= 1.40f;
+                if (SlowTimer > 0f) spd *= 1f - Math.Max(0f, Math.Min(0.80f, SlowFactor));
+                return Math.Max(0f, spd);
+            }
+        }
+
+        public float EffectiveAttackCooldownFactor
+        {
+            get
+            {
+                float f = 1f;
+                if (RallyBuffTimer > 0f) f *= 0.75f;
+                if (StimpackTimer > 0f) f /= 1.40f;
+                if (AttackSlowTimer > 0f)
+                {
+                    float slow = Math.Max(0f, Math.Min(0.75f, AttackSlowFactor));
+                    f /= 1f - slow;
+                }
+                return f;
+            }
+        }
 
         public float SightRange
         {

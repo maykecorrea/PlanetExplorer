@@ -41,10 +41,48 @@ namespace PlanetDiscover.Core.SquadBattle
     /// <summary>Módulos estruturais evoluíveis (Nv.1→Nv.5) de cada base na Conquista Planetária.</summary>
     public enum SquadStructureBranch { None = 0, Citadel = 1, Tower = 2, GroundBarracks = 3, MonsterDen = 4, ShipHangar = 5, MineRefinery = 6, GeneralAltar = 7 }
     /// <summary>Tipos de ataque e armadura ao estilo Warcraft 3 (tabela em <see cref="SquadCombatRules"/>).</summary>
-    public enum SquadAttackType { Normal, Pierce, Siege, Magic, Chaos, Hero }
-    public enum SquadArmorType { Light, Medium, Heavy, Fortified, Hero, Unarmored }
+    public enum SquadAttackType { Normal, Pierce, Siege, Magic, Chaos, Hero, Spell }
+    public enum SquadArmorType { Light, Medium, Heavy, Fortified, Hero, Unarmored, Divine }
     public enum SquadUpgradeEffect { MeleeDamage, RangedDamage, UnitArmor, WorkerCarry, CasterPower }
-    public enum SquadAbilityKind { Damage, AreaDamage, Heal, Rally, Stun }
+    public enum SquadAbilityKind
+    {
+        Damage, AreaDamage, Heal, Rally, Stun,
+        Slow, ArmorShred, Silence, Shield, Taunt, Ensnare, Reveal, Dispel,
+        ManaBurn, Summon, BlinkStrike, SuicideDetonate, SiegeToggle, PoisonDoT, Stimpack,
+        GravityPull
+    }
+
+    /// <summary>Camada vertical de combate RTS em 3 niveis: Solo, Ar e Orbita/Cosmica.</summary>
+    [Flags]
+    public enum SquadAltitudeLayer
+    {
+        None = 0,
+        Ground = 1,
+        Air = 2,
+        Cosmic = 4,
+    }
+
+    /// <summary>Atributos/tags taticos ao estilo StarCraft 2 para bonus de dano, filtros e IA.</summary>
+    [Flags]
+    public enum SquadUnitTags
+    {
+        None = 0,
+        Biological = 1 << 0,
+        Mechanical = 1 << 1,
+        Psionic = 1 << 2,
+        Massive = 1 << 3,
+        LightTag = 1 << 4,
+        ArmoredTag = 1 << 5,
+        Structure = 1 << 6,
+        Heroic = 1 << 7,
+        Summoned = 1 << 8,
+        Detector = 1 << 9,
+        Cloaked = 1 << 10,
+        MagicImmune = 1 << 11,
+        Suicide = 1 << 12,
+        AirTransport = 1 << 13,
+        Hover = 1 << 14,
+    }
 
     public sealed class SquadUnitDef
     {
@@ -77,6 +115,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public string RequiresBuilding;
         public int RequiredStructureLevel = 1;
         public string ModelPath;
+        public string FallbackModelPath;
         public float ModelHeight = 1.8f;
         public string IconKey;
         public string PortraitPath;
@@ -84,16 +123,48 @@ namespace PlanetDiscover.Core.SquadBattle
         public bool IsUniqueHeroClass;
         public bool IsFlying;
         public float FlightAltitude;
+        public SquadAltitudeLayer AltitudeLayer = SquadAltitudeLayer.Ground;
+        public SquadAltitudeLayer TargetLayers = SquadAltitudeLayer.None;
         public bool CanTargetAir = true;
+        public bool CanTargetGround = true;
         public int Level = 1;
         public int XpValue = 25;
         public int BountyMinerals;
         public int HealPower;
         public float HealCooldown = 2.5f;
         public int HealManaCost = 5;
+        public SquadUnitTags Tags = SquadUnitTags.None;
+        public int BonusDamageAmount;
+        public SquadUnitTags BonusVsTags = SquadUnitTags.None;
+        public bool IsDetector;
+        public float DetectionRadius;
+        public bool StartsCloaked;
+        public float SpellResistanceFactor = 1f;
+        public SquadUnitTags PreferredTargetTags = SquadUnitTags.None;
         /// <summary>Skills reais do jogo que esta tropa / monstro / nave conjura automaticamente em combate.</summary>
         public SquadAbilityDef[] UnitAbilities = Array.Empty<SquadAbilityDef>();
         public bool IsRanged => AttackRange > 3f;
+
+        /// <summary>Resolve a camada vertical base da unidade mantendo compatibilidade com <see cref="IsFlying"/>.</summary>
+        public SquadAltitudeLayer ResolveAltitudeLayer()
+        {
+            if (AltitudeLayer == SquadAltitudeLayer.Cosmic) return SquadAltitudeLayer.Cosmic;
+            if (AltitudeLayer == SquadAltitudeLayer.Air || IsFlying) return SquadAltitudeLayer.Air;
+            return SquadAltitudeLayer.Ground;
+        }
+
+        /// <summary>Resolve as camadas atingiveis (usa <see cref="TargetLayers"/> se definido; senao deriva de dominio).</summary>
+        public SquadAltitudeLayer ResolveDefaultTargetLayers()
+        {
+            if (TargetLayers != SquadAltitudeLayer.None) return TargetLayers;
+            var layers = SquadAltitudeLayer.None;
+            if (CanTargetGround) layers |= SquadAltitudeLayer.Ground;
+            if (CanTargetAir && (IsFlying || IsRanged || Role == SquadUnitRole.Hero))
+                layers |= SquadAltitudeLayer.Air;
+            if (ResolveAltitudeLayer() == SquadAltitudeLayer.Cosmic && CanTargetAir)
+                layers |= SquadAltitudeLayer.Cosmic;
+            return layers;
+        }
     }
 
     public sealed class SquadBuildingDef
@@ -117,6 +188,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public bool RevivesHeroes;
         public bool SpawnsAutoWaves;
         public bool CanAttackAir = true;
+        public SquadAltitudeLayer TargetLayers = SquadAltitudeLayer.None;
         public string RequiresBuilding;
         public string[] Trains = Array.Empty<string>();
         public string[] Researches = Array.Empty<string>();
@@ -132,6 +204,20 @@ namespace PlanetDiscover.Core.SquadBattle
         public string IconKey;
         public string ThumbnailPath;
         public int XpValue = 80;
+
+        /// <summary>Resolve as camadas atingiveis pela estrutura (torres Nv.4+ ganham alcance Orbital/Cosmic).</summary>
+        public SquadAltitudeLayer ResolveDefaultTargetLayers(int structureLevel = 1)
+        {
+            var layers = TargetLayers;
+            if (layers == SquadAltitudeLayer.None)
+            {
+                layers = SquadAltitudeLayer.Ground;
+                if (CanAttackAir) layers |= SquadAltitudeLayer.Air;
+            }
+            if (CanAttackAir && AttackDamage > 0 && structureLevel >= SquadStructureUpgradeRules.TowerAntiCosmicLevel)
+                layers |= SquadAltitudeLayer.Cosmic;
+            return layers;
+        }
     }
 
     public sealed class SquadUpgradeDef
@@ -166,10 +252,29 @@ namespace PlanetDiscover.Core.SquadBattle
         public float Radius;
         public int Power;
         public float Duration;
+        public float DurationSeconds;
+        public float EffectValue;
         public int RequiredHeroLevel = 1;
         public bool IsUltimate;
-        public bool NeedsTarget => Kind == SquadAbilityKind.Damage || Kind == SquadAbilityKind.Stun;
-        public bool NeedsPoint => Kind == SquadAbilityKind.AreaDamage;
+        public bool AutocastEnabled = true;
+        public int AutocastMinEnemies = 1;
+        public float AutocastHpThreshold = 0.68f;
+        public float AutocastManaReserve = 0f;
+        public int AutocastPriority = 0;
+        public SquadUnitTags TargetTags = SquadUnitTags.None;
+        public string SummonUnitId;
+        public int SummonCount = 1;
+        public bool IsAura;
+        public SquadUnitTags BonusVsTags = SquadUnitTags.None;
+        public bool NeedsTarget =>
+            Kind == SquadAbilityKind.Damage || Kind == SquadAbilityKind.Stun
+            || Kind == SquadAbilityKind.Slow || Kind == SquadAbilityKind.ArmorShred
+            || Kind == SquadAbilityKind.Silence || Kind == SquadAbilityKind.Ensnare
+            || Kind == SquadAbilityKind.ManaBurn || Kind == SquadAbilityKind.BlinkStrike
+            || Kind == SquadAbilityKind.PoisonDoT || Kind == SquadAbilityKind.GravityPull;
+        public bool NeedsPoint =>
+            Kind == SquadAbilityKind.AreaDamage || Kind == SquadAbilityKind.Reveal
+            || Kind == SquadAbilityKind.Dispel;
     }
 
     public sealed class SquadHeroDef

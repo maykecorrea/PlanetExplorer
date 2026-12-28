@@ -164,11 +164,17 @@ namespace PlanetDiscover.Core.SquadBattle
             AddCreep("creep_espreitador", "Espreitador Venenoso", "Models/Monsters/monster_venom_stalker", 4, 620, 20, 1.7f, 85, 32, 1.6f);
             var wyvern = AddCreep("creep_wyvern", "Serpe de Cristal", "Models/Monsters/monster_crystal_wyvern", 6, 1000, 30, 6.5f, 150, 55, 2.6f);
             wyvern.AttackType = SquadAttackType.Pierce;
+            wyvern.IsFlying = true;
+            wyvern.AltitudeLayer = SquadAltitudeLayer.Air;
+            wyvern.FlightAltitude = 5.2f;
+            wyvern.TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air;
             var dragon = AddCreep("creep_dragao", "Dragão Mecânico Ancestral", "Models/Monsters/monster_mechanical_dragon", 8, 2600, 52, 3.2f, 420, 150, 5.5f);
             dragon.AttackType = SquadAttackType.Chaos; dragon.SplashRadius = 3f; dragon.Armor = 4; dragon.ArmorType = SquadArmorType.Heavy; dragon.Radius = 1.6f;
 
             // Registra o elenco completo da Conquista Planetária (22 Classes + 13 Únicas + Monstros + Naves + Base ANU/Arconde + 6 Generais)
             SquadConquestCatalog.RegisterAll(AddUnit, AddBuilding, Building);
+            // Registra as expansoes WC3+SC2 (Arconde exclusivas, ANU taticas, tokens Summon, 18 creeps neutros + variantes planetarias) e aplica tags/autocast
+            SquadExpandedRosterCatalog.ApplyEnrichmentsAndRegister(AddUnit, Building, _units);
         }
 
         private static SquadUnitDef AddCreep(string id, string name, string model, int level, int hp, int dmg, float range, int xp, int bounty, float height)
@@ -181,6 +187,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Radius = 0.6f + height * 0.12f, Supply = 0, ModelPath = model, ModelHeight = height, IconKey = "squad_" + id, Level = level, XpValue = xp, BountyMinerals = bounty,
                 HpRegen = 1.0f
             };
+            SquadCombatRules.ApplyCreepTierRules(d);
             AddUnit(d);
             return d;
         }

@@ -12,15 +12,17 @@ namespace PlanetDiscover.Core.SquadBattle
         public const float HeroXpShareRadius = 14f;
         public static readonly int[] HeroXpThresholds = { 0, 200, 500, 900, 1400, 2000, 2700, 3500, 4400, 5400 };
 
-        // Linhas: ataque (Normal, Pierce, Siege, Magic, Chaos, Hero); colunas: armadura (Light, Medium, Heavy, Fortified, Hero, Unarmored)
+        // Linhas: ataque (Normal, Pierce, Siege, Magic, Chaos, Hero, Spell)
+        // Colunas: armadura (Light, Medium, Heavy, Fortified, Hero, Unarmored, Divine)
         private static readonly float[,] Table =
         {
-            { 1.00f, 1.50f, 1.00f, 0.70f, 1.00f, 1.00f },
-            { 2.00f, 0.75f, 0.90f, 0.35f, 0.50f, 1.50f },
-            { 1.00f, 0.50f, 1.00f, 1.50f, 0.50f, 1.50f },
-            { 1.25f, 0.75f, 2.00f, 0.35f, 0.50f, 1.00f },
-            { 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f },
-            { 1.00f, 1.00f, 1.00f, 0.50f, 1.00f, 1.00f },
+            { 1.00f, 1.50f, 1.00f, 0.70f, 1.00f, 1.00f, 0.05f }, // Normal
+            { 2.00f, 0.75f, 0.90f, 0.35f, 0.50f, 1.50f, 0.05f }, // Pierce
+            { 1.00f, 0.50f, 1.00f, 1.50f, 0.50f, 1.50f, 0.05f }, // Siege
+            { 1.25f, 0.75f, 2.00f, 0.35f, 0.50f, 1.00f, 0.05f }, // Magic
+            { 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f }, // Chaos
+            { 1.00f, 1.00f, 1.00f, 0.50f, 1.00f, 1.00f, 0.05f }, // Hero
+            { 1.00f, 1.00f, 1.00f, 0.60f, 0.70f, 1.00f, 0.05f }, // Spell
         };
 
         public static float TypeMultiplier(SquadAttackType a, SquadArmorType r) => Table[(int)a, (int)r];
@@ -36,6 +38,56 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             float d = Math.Max(0, rawDamage) * TypeMultiplier(attack, armorType) * ArmorDamageFactor(armor);
             return Math.Max(1, (int)Math.Round(d));
+        }
+
+        /// <summary>
+        /// Resolucao completa WC3+SC2: bonus contra tags aplicado ANTES da armadura e da matriz 7x7;
+        /// imunidade magica bloqueia ataques <see cref="SquadAttackType.Magic"/> (sem bloquear Chaos/Normal/Siege/Spell especial).
+        /// </summary>
+        public static int ResolveDamageWithTags(
+            int raw,
+            SquadAttackType atk,
+            SquadArmorType armType,
+            float armor,
+            SquadUnitTags targetTags,
+            int bonusDmg,
+            SquadUnitTags bonusVsTags,
+            bool isMagicImmune,
+            float spellResistanceFactor = 1f)
+        {
+            bool immune = isMagicImmune || (targetTags & SquadUnitTags.MagicImmune) != 0;
+            if (immune && atk == SquadAttackType.Magic) return 0;
+
+            int totalRaw = Math.Max(0, raw);
+            if (bonusDmg > 0 && bonusVsTags != SquadUnitTags.None && (targetTags & bonusVsTags) != 0)
+                totalRaw += bonusDmg;
+
+            float mult = TypeMultiplier(atk, armType);
+            if (atk == SquadAttackType.Spell)
+            {
+                float resist = Math.Max(0f, spellResistanceFactor);
+                if (resist <= 0f) return 0;
+                mult *= resist;
+            }
+
+            float d = totalRaw * mult * ArmorDamageFactor(armor);
+            return Math.Max(1, (int)Math.Round(d));
+        }
+
+        /// <summary>Multiplicador de manutencao (Upkeep WC3): 0-50=1.0, 51-80=0.7, 81+=0.4.</summary>
+        public static float UpkeepMultiplier(int supplyUsed, bool upkeepEnabled)
+        {
+            if (!upkeepEnabled || supplyUsed <= 50) return 1.0f;
+            if (supplyUsed <= 80) return 0.7f;
+            return 0.4f;
+        }
+
+        /// <summary>Regras de escalonamento WC3 para creeps: Nv.6+ ganha resistencia magica 30%; Nv.7+ ataque Chaos.</summary>
+        public static void ApplyCreepTierRules(SquadUnitDef def)
+        {
+            if (def == null) return;
+            if (def.Level >= 6) def.SpellResistanceFactor = Math.Min(def.SpellResistanceFactor, 0.7f);
+            if (def.Level >= 7) def.AttackType = SquadAttackType.Chaos;
         }
 
         public static int LevelForXp(int xp)
@@ -131,6 +183,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 IconKey = "squad_hero_" + heroId,
                 XpValue = 100,
                 BountyMinerals = 60,
+                Tags = SquadUnitTags.Heroic,
             };
             var hero = new SquadHeroDef { HeroId = heroId, NamePt = name, ClassId = classId, Faction = faction, Body = body };
             List<ClassSkillBarSlotData> slots = null;

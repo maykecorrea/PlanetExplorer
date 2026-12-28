@@ -137,6 +137,8 @@ namespace PlanetDiscover.Core.SquadBattle
             if (spider != null)
             {
                 spider.Branch = SquadTroopBranch.Worker;
+                spider.ModelPath = "Models/SquadBattle/Units/exp_coletor";
+                spider.FallbackModelPath = "Models/Props/collector_concept_01_spider_rover";
                 spider.PortraitPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine";
             }
 
@@ -147,7 +149,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 MaxHp = 210, Armor = 1, ArmorType = SquadArmorType.Light, Damage = 6, AttackRange = 1.6f, AttackCooldown = 1.3f,
                 MoveSpeed = 5.2f, SightRange = 10f, Radius = 0.5f, Supply = 1, CostMinerals = 65, CostMetals = 15, TrainSeconds = 13f,
                 RequiredStructureLevel = 2, IsFlying = true, FlightAltitude = 2.6f,
-                ModelPath = "Models/Props/collector_concept_02_hover_drone", ModelHeight = 1.2f,
+                ModelPath = "Models/SquadBattle/Units/exp_coletor_drone",
+                FallbackModelPath = "Models/Props/collector_concept_02_hover_drone",
+                ModelHeight = 1.2f,
                 IconKey = "icon_mod_harvester_mine", PortraitPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine",
                 XpValue = 18, BountyMinerals = 6
             });
@@ -159,7 +163,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 MaxHp = 380, Armor = 3, ArmorType = SquadArmorType.Heavy, Damage = 10, AttackRange = 1.5f, AttackCooldown = 1.4f,
                 MoveSpeed = 3.9f, SightRange = 9f, Radius = 0.62f, Supply = 1, CostMinerals = 80, CostMetals = 25, TrainSeconds = 15f,
                 RequiredStructureLevel = 3,
-                ModelPath = "Models/Props/collector_concept_03_indigenous_golem", ModelHeight = 1.55f,
+                ModelPath = "Models/SquadBattle/Units/exp_coletor_golem",
+                FallbackModelPath = "Models/Props/collector_concept_03_indigenous_golem",
+                ModelHeight = 1.55f,
                 IconKey = "icon_mod_harvester_mine", PortraitPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine",
                 XpValue = 22, BountyMinerals = 8
             });
@@ -254,7 +260,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
             AddCls("cibermonge", "Cibermonge", "T2 · Ordem · Lutador cinético de combos rápidos e choque.", 2, SquadUnitRole.Melee,
                 480, 120, 3, SquadArmorType.Medium, 22, SquadAttackType.Normal, 1.6f, 1.05f, 4.9f, 130, 30, 2, "Class_08_Cibermonge",
-                Ab("mon_shock", "Onda de Choque", SquadAbilityKind.AreaDamage, 54, 8.5f, 4.5f, 2.8f),
+                Ab("mon_shock", "Onda de Choque", SquadAbilityKind.Stun, 54, 8.5f, 4.5f, 2.8f, 25, 1.6f),
                 Ab("mon_chakra", "Fluxo Interno — Chakra", SquadAbilityKind.Heal, 65, 11f, 0f, 3.5f));
 
             AddCls("psionico", "Psiônico", "T2 · Equilíbrio · Controlador mental com paralisia e dreno.", 2, SquadUnitRole.Caster,
@@ -262,20 +268,22 @@ namespace PlanetDiscover.Core.SquadBattle
                 Ab("psi_drain", "Sifão Vital & de Éter", SquadAbilityKind.Damage, 58, 7.5f, 8f),
                 Ab("psi_petrify", "Cristalização", SquadAbilityKind.Stun, 45, 12f, 7.5f, 0f, 35, 2.5f));
 
-            AddCls("saqueador", "Saqueador", "T2 · Caos · Infiltrador ágil de flanco e dano crítico.", 2, SquadUnitRole.Melee,
+            AddCls("saqueador", "Saqueador", "T2 · Caos · Infiltrador ágil furtivo com golpe de fase e controle.", 2, SquadUnitRole.Melee,
                 390, 110, 2, SquadArmorType.Light, 24, SquadAttackType.Pierce, 1.7f, 1.0f, 5.2f, 125, 25, 2, "Class_12_Saqueador",
-                Ab("saq_backstab", "Corte nas Costas", SquadAbilityKind.Damage, 68, 7f, 3.5f),
+                Ab("saq_backstab", "Corte nas Costas", SquadAbilityKind.BlinkStrike, 68, 7f, 5.5f),
                 Ab("saq_phantom_heist", "Roubo Quântico", SquadAbilityKind.Stun, 44, 11f, 4.5f, 0f, 25, 1.8f));
+            _anuGroundClasses[_anuGroundClasses.Count - 1].StartsCloaked = true;
 
             AddCls("atirador_fotons", "Atirador de Fótons", "T2 · Caos · Atirador de precisão anti-aéreo de longo alcance.", 2, SquadUnitRole.Ranged,
                 340, 110, 1, SquadArmorType.Medium, 22, SquadAttackType.Pierce, 9.0f, 1.35f, 4.5f, 130, 30, 2, "Class_16_AtiradorFotons",
                 Ab("ati_headshot_aim", "Mira Craniana", SquadAbilityKind.Damage, 76, 8.5f, 10f),
                 Ab("ati_photon_rain", "Chuva de Fótons Orbitais", SquadAbilityKind.AreaDamage, 54, 12f, 9.5f, 3.2f));
 
-            AddCls("lancador_orbital", "Lançador Orbital", "T3 · Ordem · Artilharia de cerco devastadora contra torres e bases.", 3, SquadUnitRole.Siege,
+            AddCls("lancador_orbital", "Lançador Orbital", "T3 · Ordem · Artilharia de cerco devastadora contra torres e bases (apenas solo).", 3, SquadUnitRole.Siege,
                 490, 140, 3, SquadArmorType.Heavy, 52, SquadAttackType.Siege, 12.5f, 2.8f, 3.8f, 195, 85, 3, "Class_07_LancadorOrbital",
                 Ab("lan_orbital_drop", "Salto Orbital", SquadAbilityKind.AreaDamage, 95, 11f, 11f, 3.6f),
                 Ab("lan_meteor_lance", "Lança do Cometa", SquadAbilityKind.Damage, 115, 13f, 12.5f), splash: 2.6f);
+            _anuGroundClasses[_anuGroundClasses.Count - 1].CanTargetAir = false;
 
             AddCls("cronomante_estelar", "Cronomante Estelar", "T3 · Equilíbrio · Arquiteto do tempo com meteoros e aceleração.", 3, SquadUnitRole.Caster,
                 420, 220, 2, SquadArmorType.Light, 24, SquadAttackType.Magic, 8.5f, 1.45f, 4.5f, 185, 80, 3, "Class_10_CronomanteEstelar",
@@ -309,7 +317,13 @@ namespace PlanetDiscover.Core.SquadBattle
 
             AddCls("invocador_cosmico", "Invocador Cósmico", "T4 · Caos · Arauto das constelações que conjura Titã Solar e Bahamut.", 4, SquadUnitRole.Siege,
                 540, 280, 3, SquadArmorType.Unarmored, 38, SquadAttackType.Chaos, 10.0f, 1.85f, 4.3f, 265, 140, 4, "Class_19_InvocadorCosmico",
-                Ab("inv_titan_solar", "Invocar: Titã Solar", SquadAbilityKind.AreaDamage, 115, 11f, 10f, 3.8f),
+                new SquadAbilityDef
+                {
+                    SkillId = "inv_titan_solar", NamePt = "Invocar: Titã Solar", IconKey = "inv_titan_solar",
+                    Kind = SquadAbilityKind.Summon, Power = 0, Cooldown = 18f, Range = 6.0f, Radius = 0f, ManaCost = 45,
+                    Duration = 22f, DurationSeconds = 22f, SummonUnitId = "sum_titan_solar", SummonCount = 1,
+                    AutocastEnabled = true, AutocastPriority = 2, RequiredHeroLevel = 1
+                },
                 Ab("inv_bahamut", "Dragão de Nébulas — Bahamut", SquadAbilityKind.AreaDamage, 165, 16f, 11f, 4.6f), splash: 2.2f);
 
             AddCls("holografico", "Holográfico", "T4 · Equilíbrio · Espelho quântico com feixes refratados e clones.", 4, SquadUnitRole.Elite,
@@ -962,13 +976,13 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private static void ConfigureBaseBuildingsAndNewModules(Action<SquadBuildingDef> addBuilding, Func<string, SquadBuildingDef> getBuilding)
         {
-            // ── 1) BASE ANU: vincula modelos 3D REAIS da Terra Nova (Stage01Props) & Cidade Principal (Áurea-Nexo) ──
+            // ── 1) BASE ANU: modelos 3D AAA dedicados do Drive (Models/SquadBattle/Base/anu_*) com fallback TerraNova/Hangar ──
             var expMain = getBuilding(SquadCatalog.ExpMain);
             if (expMain != null)
             {
                 expMain.NamePt = "Cidadela Soberana ANU";
                 expMain.StructureBranch = SquadStructureBranch.Citadel;
-                expMain.ModelPath = "Models/AureaNexo/Macro/building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire";
+                expMain.ModelPath = "Models/SquadBattle/Base/anu_citadel";
                 expMain.FallbackModelPath = "Models/TerraNova/tn_rts_nexus_core";
                 expMain.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel";
                 expMain.Trains = new[] { SquadCatalog.ExpWorker, ExpWorkerDrone, ExpWorkerGolem };
@@ -984,7 +998,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 expBarracks.DescriptionPt = "Base Terrena evoluível (Nv.1→5): treina e lança em ondas todas as 22 Classes + Heróis Únicos.";
                 expBarracks.StructureBranch = SquadStructureBranch.GroundBarracks;
                 expBarracks.SpawnsAutoWaves = true;
-                expBarracks.ModelPath = "Models/AureaNexo/Buildings/building_conclave_citadel_north";
+                expBarracks.ModelPath = "Models/SquadBattle/Base/anu_barracks";
                 expBarracks.FallbackModelPath = "Models/TerraNova/tn_rts_archon_bastion";
                 expBarracks.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_barracks_classes";
                 var trains = new List<string>(expBarracks.Trains);
@@ -997,7 +1011,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (expForge != null)
             {
                 expForge.NamePt = "Forja Hidro-Éter ANU";
-                expForge.ModelPath = "Models/AureaNexo/Buildings/building_hydro_aether_forge";
+                expForge.ModelPath = "Models/SquadBattle/Base/anu_forge";
                 expForge.FallbackModelPath = "Models/Hangar/Props/hangar_ship_forge";
                 expForge.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_barracks_classes";
             }
@@ -1006,7 +1020,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (expSanctum != null)
             {
                 expSanctum.NamePt = "Liceu Astral ANU";
-                expSanctum.ModelPath = "Models/AureaNexo/Macro/building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome";
+                expSanctum.ModelPath = "Models/SquadBattle/Base/anu_astral_lyceum";
                 expSanctum.FallbackModelPath = "Models/TerraNova/tn_rts_ascension_pillar";
                 expSanctum.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel";
             }
@@ -1015,7 +1029,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (expSupply != null)
             {
                 expSupply.NamePt = "Obelisco de Éter ANU";
-                expSupply.ModelPath = "Models/AureaNexo/Macro/prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire";
+                expSupply.ModelPath = "Models/SquadBattle/Base/anu_supply_pylon";
                 expSupply.FallbackModelPath = "Models/TerraNova/tn_colony_beacon";
                 expSupply.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel";
             }
@@ -1027,7 +1041,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 expTower.DescriptionPt = "Defesa anti-solo e anti-aérea evoluível (Nv.1→5) com feixe solar e splash em níveis altos.";
                 expTower.StructureBranch = SquadStructureBranch.Tower;
                 expTower.CanAttackAir = true;
-                expTower.ModelPath = "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk";
+                expTower.ModelPath = "Models/SquadBattle/Base/anu_defense_turret";
                 expTower.FallbackModelPath = "Models/TerraNova/tn_rts_turret_pylon";
                 expTower.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_tower_upgrade";
             }
@@ -1042,7 +1056,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Expedition, StructureBranch = SquadStructureBranch.MonsterDen, Hotkey = "M",
                 MaxHp = 1350, Armor = 5, FootprintTiles = 3, CostMinerals = 180, CostMetals = 60, BuildSeconds = 36f,
                 SpawnsAutoWaves = true, Trains = anuMonIds.ToArray(), SightRange = 12f,
-                ModelPath = "Models/Stage01Props/base_cosmic_bonsai",
+                ModelPath = "Models/SquadBattle/Base/anu_monster_sanctuary",
                 FallbackModelPath = "Models/TerraNova/tn_magnetic_ore_pod",
                 ModelHeight = 6.5f, IconKey = "icon_mod_monster_den",
                 ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_monster_den", XpValue = 110
@@ -1057,7 +1071,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = SquadFaction.Expedition, StructureBranch = SquadStructureBranch.ShipHangar, Hotkey = "H",
                 MaxHp = 1450, Armor = 5, FootprintTiles = 3, CostMinerals = 210, CostMetals = 110, BuildSeconds = 40f,
                 SpawnsAutoWaves = true, Trains = anuShipIds.ToArray(), SightRange = 13f,
-                ModelPath = "Models/Stage01Props/base_hangar_crown",
+                ModelPath = "Models/SquadBattle/Base/anu_ship_hangar",
                 FallbackModelPath = "Models/TerraNova/tn_base_pad",
                 ModelHeight = 7.2f, IconKey = "icon_mod_ship_hangar",
                 ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_ship_hangar", XpValue = 125
@@ -1071,7 +1085,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 MaxHp = 1150, Armor = 5, FootprintTiles = 3, CostMinerals = 160, CostMetals = 40, BuildSeconds = 28f,
                 IsDropoff = true, SupplyProvided = 4, Trains = new[] { SquadCatalog.ExpWorker, ExpWorkerDrone, ExpWorkerGolem },
                 SightRange = 12f,
-                ModelPath = "Models/Stage01Props/base_singularity_mine",
+                ModelPath = "Models/SquadBattle/Base/anu_mine_refinery",
                 FallbackModelPath = "Models/TerraNova/tn_collector_rig",
                 ModelHeight = 6.2f, IconKey = "icon_mod_harvester_mine",
                 ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine", XpValue = 95
@@ -1187,6 +1201,20 @@ namespace PlanetDiscover.Core.SquadBattle
                 ModelHeight = 6.2f, IconKey = "icon_mod_archon_citadel",
                 ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel", XpValue = 95
             });
+            // ── 3) TROPAS BASE ARCONDE: caminhos plug-and-play Models/ArchonBase/Units/* com FallbackModelPath real ──
+            void SetArchonBaseUnitPath(string unitId, string fallbackModelPath)
+            {
+                var u = SquadCatalog.Unit(unitId);
+                if (u == null) return;
+                u.ModelPath = "Models/ArchonBase/Units/" + unitId;
+                u.FallbackModelPath = fallbackModelPath;
+            }
+            SetArchonBaseUnitPath(SquadCatalog.VoidWorker, "Models/Props/collector_concept_02_hover_drone");
+            SetArchonBaseUnitPath(SquadCatalog.VoidMelee, "Models/Characters/Classes/Class_12_Saqueador");
+            SetArchonBaseUnitPath(SquadCatalog.VoidRanged, "Models/Characters/Classes/Class_18_EspectroFase");
+            SetArchonBaseUnitPath(SquadCatalog.VoidCaster, "Models/Characters/Classes/Class_17_TecelaNeon");
+            SetArchonBaseUnitPath(SquadCatalog.VoidSiege, "Models/Characters/Classes/Class_15_ArcanistaPlasma");
+            SetArchonBaseUnitPath(SquadCatalog.VoidElite, "Models/Characters/Classes/Class_20_Holografico");
         }
     }
 }

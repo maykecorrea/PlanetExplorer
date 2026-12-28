@@ -56,12 +56,15 @@ namespace PlanetDiscover.Core.SquadBattle
         private float _supplyTimer;
         private readonly float[] _lastUnderAttackAlert = { -99f, -99f, -99f };
         private readonly bool[] _everHadBuilding = new bool[3];
+        private readonly Dictionary<int, float> _poisonAccum = new Dictionary<int, float>();
+        private readonly Dictionary<int, float> _siegeDeployTimer = new Dictionary<int, float>();
 
         public float Time { get; private set; }
         public bool IsOver { get; private set; }
         public SquadFaction Winner { get; private set; } = SquadFaction.Neutral;
         public SquadFaction HumanFaction = SquadFaction.Expedition;
         public bool FogEnabled = true;
+        public bool UpkeepEnabled = false;
         public bool IsPlanetaryConquestMode;
         public string TargetPlanetId = "";
         public string TargetPlanetName = "";
@@ -126,13 +129,19 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private SquadEntity SpawnUnitDef(SquadUnitDef def, SquadFaction faction, Vec2 pos, SquadEntityKind kind, SquadHeroDef hero)
         {
-            var p = def.IsFlying ? ClampToWorld(pos) : Grid.NearestWalkable(pos);
+            var p = (def.IsFlying || def.ResolveAltitudeLayer() != SquadAltitudeLayer.Ground) ? ClampToWorld(pos) : Grid.NearestWalkable(pos);
             var e = new SquadEntity
             {
                 Id = _nextId++, Kind = kind, Faction = faction, DefId = def.Id, NamePt = def.NamePt, Unit = def, Hero = hero,
                 Pos = p, Radius = def.Radius, MaxHp = def.MaxHp, Hp = def.MaxHp, MaxMana = def.MaxMana, Mana = def.MaxMana,
                 HomePos = p, FacingDeg = faction == SquadFaction.Void ? 225f : 45f,
             };
+            if (def.UnitAbilities != null)
+            {
+                int acCount = Math.Min(e.AbilityAutocast.Length, def.UnitAbilities.Length);
+                for (int i = 0; i < acCount; i++)
+                    if (def.UnitAbilities[i] != null) e.AbilityAutocast[i] = def.UnitAbilities[i].AutocastEnabled;
+            }
             Add(e);
             return e;
         }
@@ -238,17 +247,22 @@ namespace PlanetDiscover.Core.SquadBattle
             return dmg;
         }
 
+        public bool IsSiegeDeployed(SquadEntity e)
+        {
+            if (e == null || !e.SiegeModeActive) return false;
+            return !_siegeDeployTimer.TryGetValue(e.Id, out float rem) || rem <= 0f;
+        }
+
         public float EffectiveArmor(SquadEntity e)
         {
             if (e.Building != null)
             {
                 int lv = Math.Max(e.StructureLevel, Player(e.Faction).GetStructureLevel(e.Building.StructureBranch));
-                return e.Building.Armor + SquadStructureUpgradeRules.BuildingArmorBonus(lv);
+                return e.EffectiveArmor + SquadStructureUpgradeRules.BuildingArmorBonus(lv);
             }
             if (e.Unit == null) return 0f;
-            float a = e.Unit.Armor;
-            if (e.IsHero) a += (e.Level - 1) * 0.5f;
-            else if (e.Faction != SquadFaction.Neutral) a += Player(e.Faction).SumEffect(SquadUpgradeEffect.UnitArmor);
+            float a = e.EffectiveArmor;
+            if (!e.IsHero && e.Faction != SquadFaction.Neutral) a += Player(e.Faction).SumEffect(SquadUpgradeEffect.UnitArmor);
             return a;
         }
 
@@ -261,20 +275,23 @@ namespace PlanetDiscover.Core.SquadBattle
                 int lv = Math.Max(e.StructureLevel, Player(e.Faction).GetStructureLevel(e.Building.StructureBranch));
                 return e.Building.AttackRange + SquadStructureUpgradeRules.TowerRangeBonus(lv);
             }
-            return e.Unit != null ? e.Unit.AttackRange : 0f;
+            if (e.Unit == null) return 0f;
+            float r = e.Unit.AttackRange;
+            if (IsSiegeDeployed(e)) r += 2.5f;
+            return r;
         }
         public float AttackCooldownOf(SquadEntity e)
         {
             float cd = e.Building != null
                 ? e.Building.AttackCooldown * SquadStructureUpgradeRules.TowerCooldownMultiplier(Math.Max(e.StructureLevel, Player(e.Faction).GetStructureLevel(e.Building.StructureBranch)))
                 : e.Unit != null ? e.Unit.AttackCooldown : 1f;
-            if (e.RallyBuffTimer > 0f) cd *= 0.75f;
-            return cd;
+            return cd * e.EffectiveAttackCooldownFactor;
         }
         public float MoveSpeedOf(SquadEntity e)
         {
             if (e.Unit == null) return 0f;
-            float spd = e.Unit.MoveSpeed * (e.RallyBuffTimer > 0f ? 1.15f : 1f);
+            float spd = e.EffectiveMoveSpeed;
+            if (spd <= 0f) return 0f;
             if (e.IsWorker && e.Faction != SquadFaction.Neutral)
             {
                 var wp = Player(e.Faction);
@@ -313,13 +330,38 @@ namespace PlanetDiscover.Core.SquadBattle
 
         // ── Visibilidade ────────────────────────────────────────────────
 
+        public bool IsDetectedBy(SquadFaction viewer, SquadEntity target)
+        {
+            if (target == null || !target.Alive) return false;
+            if (target.RevealedTimer > 0f) return true;
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var d = Entities[i];
+                if (!d.Alive || d.Faction != viewer || d.Unit == null) continue;
+                if (!d.Unit.IsDetector && (d.Tags & SquadUnitTags.Detector) == 0) continue;
+                float radius = d.Unit.DetectionRadius > 0f ? d.Unit.DetectionRadius : d.SightRange;
+                if (Vec2.SqrDistance(d.Pos, target.Pos) <= radius * radius) return true;
+            }
+            return false;
+        }
+
         public bool IsVisibleTo(SquadFaction viewer, SquadEntity e)
         {
             if (e == null) return false;
-            if (!FogEnabled || viewer == SquadFaction.Neutral || e.Faction == viewer) return true;
-            int x = Grid.TileX(e.Pos.X), z = Grid.TileZ(e.Pos.Z);
-            if (e.IsBuilding || e.IsResource) return Fog.IsExplored(viewer, x, z);
-            return Fog.IsVisible(viewer, x, z);
+            if (e.Faction == viewer) return true;
+            if (viewer != SquadFaction.Neutral && FogEnabled)
+            {
+                int x = Grid.TileX(e.Pos.X), z = Grid.TileZ(e.Pos.Z);
+                if (e.IsBuilding || e.IsResource) return Fog.IsExplored(viewer, x, z);
+                if (!Fog.IsVisible(viewer, x, z)) return false;
+            }
+            else if (e.IsBuilding || e.IsResource)
+            {
+                return true;
+            }
+            if (e.IsUnitLike && e.IsCurrentlyCloaked && e.RevealedTimer <= 0f)
+                return IsDetectedBy(viewer, e);
+            return true;
         }
 
         public bool IsTileVisible(SquadFaction viewer, int x, int z) => !FogEnabled || Fog.IsVisible(viewer, x, z);
@@ -331,11 +373,19 @@ namespace PlanetDiscover.Core.SquadBattle
                 var fac = (SquadFaction)f;
                 Fog.BeginUpdate(fac);
                 foreach (var e in Entities)
-                    if (e.Faction == fac && e.Alive && !e.IsResource) Fog.Reveal(fac, e.Pos, e.SightRange);
+                {
+                    if (e.Faction != fac || !e.Alive || e.IsResource) continue;
+                    float sight = e.Unit != null && (e.Unit.IsDetector || (e.Tags & SquadUnitTags.Detector) != 0)
+                        ? Math.Max(e.SightRange, e.Unit.DetectionRadius)
+                        : e.SightRange;
+                    Fog.Reveal(fac, e.Pos, sight);
+                }
             }
         }
 
         // ── Economia e suprimento ───────────────────────────────────────
+
+        public int GetSupplyUsed(SquadFaction f) => f == SquadFaction.Neutral ? 0 : Player(f).SupplyUsed;
 
         public void RecomputeSupply()
         {
@@ -344,7 +394,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 if (e.Faction == SquadFaction.Neutral) continue;
                 var p = Players[(int)e.Faction];
-                if (e.IsUnitLike && e.Alive && e.Unit != null && !e.IsWaveUnit) p.SupplyUsed += e.Unit.Supply;
+                if (e.IsUnitLike && e.Alive && e.Unit != null && !e.IsWaveUnit && !e.IsSummoned) p.SupplyUsed += e.Unit.Supply;
                 if (e.IsBuilding && e.Alive)
                 {
                     if (!e.UnderConstruction)
@@ -395,10 +445,11 @@ namespace PlanetDiscover.Core.SquadBattle
             if (u == null) return SquadCommandResult.Invalid;
             if (!HasCompleted(building.Faction, u.RequiresBuilding)) return SquadCommandResult.MissingRequirement;
             var p = Player(building.Faction);
-            if (u.RequiredStructureLevel > 1)
+            int reqLv = SquadStructureUpgradeRules.RequiredBuildingLevelForUnit(u);
+            if (reqLv > 1)
             {
                 var reqBranch = u.Role == SquadUnitRole.Worker ? SquadStructureBranch.MineRefinery : building.Building.StructureBranch;
-                if (reqBranch != SquadStructureBranch.None && p.GetStructureLevel(reqBranch) < u.RequiredStructureLevel)
+                if (reqBranch != SquadStructureBranch.None && !SquadStructureUpgradeRules.CanTrainUnitAtLevel(u, p.GetStructureLevel(reqBranch)))
                     return SquadCommandResult.MissingRequirement;
             }
             if (building.Production.Count >= MaxProductionQueue) return SquadCommandResult.QueueFull;
@@ -491,6 +542,8 @@ namespace PlanetDiscover.Core.SquadBattle
             Grid.Release(building.Id);
             Entities.Remove(building);
             _byId.Remove(building.Id);
+            _poisonAccum.Remove(building.Id);
+            _siegeDeployTimer.Remove(building.Id);
             RecomputeSupply();
             Emit(new SquadEvent { Type = SquadEventType.Died, SourceId = building.Id, Point = building.Pos, Faction = building.Faction, Text = building.NamePt });
             Alert(building.Faction, $"Construção cancelada: {building.NamePt} (+{refundMin} cristais, +{refundMet} metal).", building.Pos);
@@ -684,6 +737,7 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             if (hero == null || !hero.IsHero || !hero.Alive || hero.Hero == null) return SquadCommandResult.Invalid;
             if (slot < 0 || slot >= hero.Hero.Abilities.Count) return SquadCommandResult.Invalid;
+            if (hero.SilenceTimer > 0f || hero.StunTimer > 0f) return SquadCommandResult.NotReady;
             var a = hero.Hero.Abilities[slot];
             if (hero.Level < a.RequiredHeroLevel) return SquadCommandResult.MissingRequirement;
             if (hero.AbilityCooldowns[slot] > 0f) return SquadCommandResult.NotReady;
@@ -696,7 +750,8 @@ namespace PlanetDiscover.Core.SquadBattle
             var r = CanCast(hero, slot);
             if (r != SquadCommandResult.Ok)
             {
-                string msg = r == SquadCommandResult.MissingRequirement ? "Habilidade ainda bloqueada: suba o nível do campeão."
+                string msg = hero != null && hero.SilenceTimer > 0f ? "Silenciado: não pode conjurar agora."
+                    : r == SquadCommandResult.MissingRequirement ? "Habilidade ainda bloqueada: suba o nível do campeão."
                     : hero != null && hero.Hero != null && slot >= 0 && slot < hero.Hero.Abilities.Count && hero.Mana < hero.Hero.Abilities[slot].ManaCost ? "Mana insuficiente."
                     : "Habilidade em recarga.";
                 if (hero != null) Alert(hero.Faction, msg);
@@ -708,7 +763,13 @@ namespace PlanetDiscover.Core.SquadBattle
                 var t = GetAlive(targetId);
                 if (t == null || !AreEnemies(hero.Faction, t.Faction) || t.IsResource) { Alert(hero.Faction, "Escolha um inimigo como alvo."); return SquadCommandResult.Invalid; }
             }
-            IssueOrder(hero, SquadOrder.Cast(slot, targetId, a.NeedsPoint ? point : hero.Pos), queue);
+            Vec2 castPoint = a.NeedsPoint ? point : hero.Pos;
+            if (!a.NeedsTarget && !a.NeedsPoint && targetId != 0 && (a.Kind == SquadAbilityKind.Heal || a.Kind == SquadAbilityKind.Shield))
+            {
+                var ally = GetAlive(targetId);
+                if (ally != null && ally.Faction == hero.Faction && ally.IsUnitLike) castPoint = ally.Pos;
+            }
+            IssueOrder(hero, SquadOrder.Cast(slot, targetId, castPoint), queue);
             return SquadCommandResult.Ok;
         }
 
@@ -721,37 +782,503 @@ namespace PlanetDiscover.Core.SquadBattle
             int power = (int)Math.Round(a.Power * scale);
             Vec2 at = target != null ? target.Pos : point;
             Emit(new SquadEvent { Type = SquadEventType.Cast, SourceId = hero.Id, TargetId = target?.Id ?? 0, Point = at, Text = a.SkillId, Amount = slot, Faction = hero.Faction });
+            ApplyAbilityEffect(hero, a, target, point, power, scale, isHeroCast: true);
+        }
+
+        private static float GetAbilityDuration(SquadAbilityDef a, float fallback)
+            => a.DurationSeconds > 0f ? a.DurationSeconds : (a.Duration > 0f ? a.Duration : fallback);
+
+        private void ApplyAbilityEffect(SquadEntity caster, SquadAbilityDef a, SquadEntity target, Vec2 point, int power, float scale, bool isHeroCast)
+        {
             switch (a.Kind)
             {
                 case SquadAbilityKind.Damage:
-                    if (target != null) ApplySpellDamage(hero, target, power);
+                    if (target != null && target.Alive) ApplySpellDamage(caster, target, power, a.BonusVsTags);
                     break;
                 case SquadAbilityKind.Stun:
-                    if (target != null) { ApplySpellDamage(hero, target, (int)(power * 0.6f)); target.StunTimer = Math.Max(target.StunTimer, a.Duration); }
+                    if (target != null && target.Alive)
+                    {
+                        ApplySpellDamage(caster, target, (int)(power * (isHeroCast ? 0.6f : 0.65f)), a.BonusVsTags);
+                        float stunDur = GetAbilityDuration(a, 1.5f);
+                        if (target.Alive && !target.IsMagicImmune)
+                            target.StunTimer = Math.Max(target.StunTimer, isHeroCast ? stunDur : Math.Max(0.8f, stunDur));
+                    }
                     break;
                 case SquadAbilityKind.AreaDamage:
+                {
+                    float rad = isHeroCast ? Math.Max(1.5f, a.Radius) : Math.Max(2f, a.Radius);
                     foreach (var e in Snapshot())
-                        if (e.Alive && !e.IsResource && AreEnemies(hero.Faction, e.Faction) && Vec2.Distance(e.Pos, point) <= a.Radius + e.Radius)
-                            ApplySpellDamage(hero, e, e.IsBuilding ? power / 2 : power);
+                        if (e.Alive && !e.IsResource && AreEnemies(caster.Faction, e.Faction) && CanHitDomain(caster, e) && Vec2.Distance(e.Pos, point) <= rad + e.Radius)
+                            ApplySpellDamage(caster, e, e.IsBuilding ? (isHeroCast ? power / 2 : (int)(power * 0.6f)) : power, a.BonusVsTags);
                     break;
+                }
                 case SquadAbilityKind.Heal:
+                {
+                    Vec2 healCenter = target != null ? target.Pos : point;
+                    float hrad = isHeroCast ? Math.Max(2f, a.Radius) : Math.Max(3.5f, a.Radius);
                     foreach (var e in Entities)
-                        if (e.Alive && e.IsUnitLike && e.Faction == hero.Faction && Vec2.Distance(e.Pos, hero.Pos) <= a.Radius)
+                        if (e.Alive && e.IsUnitLike && e.Faction == caster.Faction && Vec2.Distance(e.Pos, healCenter) <= hrad)
                             e.Hp = Math.Min(e.MaxHp, e.Hp + power);
                     break;
+                }
                 case SquadAbilityKind.Rally:
+                {
+                    float rrad = isHeroCast ? a.Radius + 2f : Math.Max(4f, a.Radius);
+                    float rdur = isHeroCast ? GetAbilityDuration(a, 8f) : Math.Max(3f, GetAbilityDuration(a, 8f));
                     foreach (var e in Entities)
-                        if (e.Alive && e.IsUnitLike && e.Faction == hero.Faction && Vec2.Distance(e.Pos, hero.Pos) <= a.Radius + 2f)
-                            e.RallyBuffTimer = Math.Max(e.RallyBuffTimer, a.Duration);
+                        if (e.Alive && e.IsUnitLike && e.Faction == caster.Faction && Vec2.Distance(e.Pos, caster.Pos) <= rrad)
+                            e.RallyBuffTimer = Math.Max(e.RallyBuffTimer, rdur);
                     break;
+                }
+                case SquadAbilityKind.Slow:
+                {
+                    float dur = GetAbilityDuration(a, 4f);
+                    float slowFrac = a.EffectValue > 0f ? Math.Min(0.80f, a.EffectValue > 1f ? a.EffectValue / 100f : a.EffectValue) : 0.35f;
+                    float atkSlowFrac = Math.Min(0.75f, slowFrac * 0.65f);
+                    if (a.Radius >= 1.5f)
+                    {
+                        Vec2 center = target != null ? target.Pos : point;
+                        foreach (var e in Snapshot())
+                        {
+                            if (!e.Alive || !e.IsUnitLike || !AreEnemies(caster.Faction, e.Faction) || e.IsMagicImmune) continue;
+                            if (Vec2.Distance(e.Pos, center) > a.Radius + e.Radius) continue;
+                            e.SlowTimer = Math.Max(e.SlowTimer, dur);
+                            e.SlowFactor = Math.Max(e.SlowFactor, slowFrac);
+                            e.AttackSlowTimer = Math.Max(e.AttackSlowTimer, dur);
+                            e.AttackSlowFactor = Math.Max(e.AttackSlowFactor, atkSlowFrac);
+                            if (a.Power > 0) ApplySpellDamage(caster, e, power, a.BonusVsTags);
+                        }
+                    }
+                    else if (target != null && target.Alive && !target.IsMagicImmune)
+                    {
+                        target.SlowTimer = Math.Max(target.SlowTimer, dur);
+                        target.SlowFactor = Math.Max(target.SlowFactor, slowFrac);
+                        target.AttackSlowTimer = Math.Max(target.AttackSlowTimer, dur);
+                        target.AttackSlowFactor = Math.Max(target.AttackSlowFactor, atkSlowFrac);
+                        if (a.Power > 0) ApplySpellDamage(caster, target, power, a.BonusVsTags);
+                    }
+                    break;
+                }
+                case SquadAbilityKind.ArmorShred:
+                {
+                    float dur = GetAbilityDuration(a, 6f);
+                    float shred = a.EffectValue > 0f
+                        ? Math.Abs(a.EffectValue)
+                        : (a.Power > 0 ? Math.Min(12f, Math.Max(2f, a.Power * 0.1f)) : 4f);
+                    if (a.Radius >= 1.5f)
+                    {
+                        Vec2 center = target != null ? target.Pos : point;
+                        foreach (var e in Snapshot())
+                        {
+                            if (!e.Alive || e.IsResource || !AreEnemies(caster.Faction, e.Faction) || e.IsMagicImmune) continue;
+                            if (Vec2.Distance(e.Pos, center) > a.Radius + e.Radius) continue;
+                            e.ArmorShredTimer = Math.Max(e.ArmorShredTimer, dur);
+                            e.ArmorShredAmount = Math.Max(e.ArmorShredAmount, shred);
+                            if (a.Power > 0 && a.EffectValue > 0f) ApplySpellDamage(caster, e, power, a.BonusVsTags);
+                        }
+                    }
+                    else if (target != null && target.Alive && !target.IsResource && !target.IsMagicImmune)
+                    {
+                        target.ArmorShredTimer = Math.Max(target.ArmorShredTimer, dur);
+                        target.ArmorShredAmount = Math.Max(target.ArmorShredAmount, shred);
+                        if (a.Power > 0 && a.EffectValue > 0f) ApplySpellDamage(caster, target, power, a.BonusVsTags);
+                    }
+                    break;
+                }
+                case SquadAbilityKind.Silence:
+                {
+                    float dur = GetAbilityDuration(a, 3.5f);
+                    if (a.Radius >= 1.5f)
+                    {
+                        Vec2 center = target != null ? target.Pos : point;
+                        foreach (var e in Snapshot())
+                        {
+                            if (!e.Alive || !e.IsUnitLike || !AreEnemies(caster.Faction, e.Faction) || e.IsMagicImmune) continue;
+                            if (Vec2.Distance(e.Pos, center) > a.Radius + e.Radius) continue;
+                            e.SilenceTimer = Math.Max(e.SilenceTimer, dur);
+                            if (a.Power > 0) ApplySpellDamage(caster, e, power, a.BonusVsTags);
+                        }
+                    }
+                    else if (target != null && target.Alive && !target.IsMagicImmune)
+                    {
+                        target.SilenceTimer = Math.Max(target.SilenceTimer, dur);
+                        if (a.Power > 0) ApplySpellDamage(caster, target, power, a.BonusVsTags);
+                    }
+                    break;
+                }
+                case SquadAbilityKind.Shield:
+                {
+                    float dur = GetAbilityDuration(a, 8f);
+                    float shieldAmt = a.EffectValue > 0f ? a.EffectValue * scale : Math.Max(40f, power);
+                    Vec2 center = target != null ? target.Pos : point;
+                    if (a.IsAura || (target == null && a.Radius >= 2f))
+                    {
+                        float srad = Math.Max(3f, a.Radius);
+                        foreach (var e in Entities)
+                        {
+                            if (!e.Alive || !e.IsUnitLike || e.Faction != caster.Faction) continue;
+                            if (Vec2.Distance(e.Pos, center) > srad) continue;
+                            e.ShieldHp = Math.Max(e.ShieldHp, shieldAmt);
+                            e.ShieldTimer = Math.Max(e.ShieldTimer, dur);
+                        }
+                    }
+                    else
+                    {
+                        var recipient = target != null && target.Alive && target.Faction == caster.Faction ? target : caster;
+                        recipient.ShieldHp = Math.Max(recipient.ShieldHp, shieldAmt);
+                        recipient.ShieldTimer = Math.Max(recipient.ShieldTimer, dur);
+                    }
+                    break;
+                }
+                case SquadAbilityKind.Taunt:
+                {
+                    float dur = GetAbilityDuration(a, 3.0f);
+                    float rad = Math.Max(6.5f, a.Radius);
+                    foreach (var e in Entities)
+                    {
+                        if (!e.Alive || !e.IsUnitLike || !AreEnemies(caster.Faction, e.Faction)) continue;
+                        if (e.IsHero || (e.Tags & SquadUnitTags.Heroic) != 0) continue;
+                        if (DistanceEdge(caster, e) > rad) continue;
+                        e.TauntTargetId = caster.Id;
+                        e.TauntTimer = Math.Max(e.TauntTimer, dur);
+                        e.TargetId = caster.Id;
+                    }
+                    break;
+                }
+                case SquadAbilityKind.Ensnare:
+                {
+                    float dur = GetAbilityDuration(a, 4.5f);
+                    if (a.Radius >= 1.5f)
+                    {
+                        Vec2 center = target != null ? target.Pos : point;
+                        foreach (var e in Snapshot())
+                        {
+                            if (!e.Alive || !e.IsUnitLike || !AreEnemies(caster.Faction, e.Faction)) continue;
+                            if (e.EffectiveAltitudeLayer == SquadAltitudeLayer.Cosmic) continue;
+                            if (Vec2.Distance(e.Pos, center) > a.Radius + e.Radius) continue;
+                            e.EnsnareTimer = Math.Max(e.EnsnareTimer, dur);
+                            e.Path.Clear();
+                            e.Velocity = Vec2.Zero;
+                            if (a.Power > 0) ApplySpellDamage(caster, e, power, a.BonusVsTags);
+                        }
+                    }
+                    else if (target != null && target.Alive && target.EffectiveAltitudeLayer != SquadAltitudeLayer.Cosmic)
+                    {
+                        target.EnsnareTimer = Math.Max(target.EnsnareTimer, dur);
+                        target.Path.Clear();
+                        target.Velocity = Vec2.Zero;
+                        if (a.Power > 0) ApplySpellDamage(caster, target, power, a.BonusVsTags);
+                    }
+                    break;
+                }
+                case SquadAbilityKind.Reveal:
+                {
+                    float dur = GetAbilityDuration(a, 8f);
+                    float rad = Math.Max(10f, a.Radius);
+                    Vec2 center = target != null ? target.Pos : point;
+                    if (caster.Faction != SquadFaction.Neutral) Fog.Reveal(caster.Faction, center, rad);
+                    foreach (var e in Entities)
+                    {
+                        if (!e.Alive || !e.IsUnitLike || !AreEnemies(caster.Faction, e.Faction)) continue;
+                        if (Vec2.Distance(e.Pos, center) <= rad + e.Radius)
+                            e.RevealedTimer = Math.Max(e.RevealedTimer, dur);
+                    }
+                    break;
+                }
+                case SquadAbilityKind.Dispel:
+                {
+                    Vec2 center = target != null ? target.Pos : point;
+                    float rad = a.Radius >= 1.0f ? a.Radius : 0f;
+                    var list = Snapshot();
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        var e = list[i];
+                        if (!e.Alive || !e.IsUnitLike) continue;
+                        if (rad > 0f)
+                        {
+                            if (Vec2.Distance(e.Pos, center) > rad + e.Radius) continue;
+                        }
+                        else if (e != target)
+                        {
+                            continue;
+                        }
+                        if (AreEnemies(caster.Faction, e.Faction))
+                        {
+                            e.RallyBuffTimer = 0f;
+                            e.ShieldHp = 0f;
+                            e.ShieldTimer = 0f;
+                            e.StimpackTimer = 0f;
+                            if (e.IsSummoned || (e.Tags & SquadUnitTags.Summoned) != 0)
+                            {
+                                int summonBonus = Math.Max(100, Math.Max(power, (int)Math.Round(a.EffectValue * scale)));
+                                ApplySpellDamage(caster, e, summonBonus, a.BonusVsTags);
+                            }
+                        }
+                        else if (e.Faction == caster.Faction)
+                        {
+                            e.StunTimer = 0f;
+                            e.SlowTimer = 0f;
+                            e.SlowFactor = 0f;
+                            e.AttackSlowTimer = 0f;
+                            e.AttackSlowFactor = 0f;
+                            e.ArmorShredTimer = 0f;
+                            e.ArmorShredAmount = 0f;
+                            e.SilenceTimer = 0f;
+                            e.PoisonTimer = 0f;
+                            e.PoisonDps = 0f;
+                            e.PoisonSourceId = 0;
+                            _poisonAccum.Remove(e.Id);
+                            e.EnsnareTimer = 0f;
+                            e.GravityPulledTimer = 0f;
+                            e.TauntTimer = 0f;
+                            e.TauntTargetId = 0;
+                        }
+                    }
+                    break;
+                }
+                case SquadAbilityKind.ManaBurn:
+                    if (target != null && target.Alive && !target.IsResource && !target.IsMagicImmune)
+                    {
+                        float burnCap = a.EffectValue > 0f ? a.EffectValue * scale : Math.Max(20f, power);
+                        float burned = Math.Min(target.Mana, burnCap);
+                        target.Mana = Math.Max(0f, target.Mana - burned);
+                        int burnDmg = (int)Math.Round(burned);
+                        if (burnDmg > 0) DealDamage(caster, target, burnDmg);
+                    }
+                    break;
+                case SquadAbilityKind.Summon:
+                {
+                    if (string.IsNullOrEmpty(a.SummonUnitId)) break;
+                    var sDef = SquadCatalog.Unit(a.SummonUnitId);
+                    if (sDef == null) break;
+                    int count = Math.Max(1, a.SummonCount);
+                    float life = GetAbilityDuration(a, 25f);
+                    Vec2 basePos = Vec2.Distance(caster.Pos, point) <= Math.Max(3f, a.Range) ? point : caster.Pos;
+                    for (int i = 0; i < count; i++)
+                    {
+                        float ang = (float)(i * Math.PI * 2.0 / Math.Max(1, count));
+                        Vec2 offset = new Vec2((float)Math.Cos(ang), (float)Math.Sin(ang)) * 1.6f;
+                        var su = SpawnUnitDef(sDef, caster.Faction, basePos + offset, SquadEntityKind.Unit, null);
+                        su.IsSummoned = true;
+                        su.SummonLifeTimer = life;
+                        if (caster.TargetId != 0) su.TargetId = caster.TargetId;
+                    }
+                    RecomputeSupply();
+                    break;
+                }
+                case SquadAbilityKind.BlinkStrike:
+                {
+                    if (caster.EnsnareTimer > 0f) break;
+                    if (target == null || !target.Alive || !AreEnemies(caster.Faction, target.Faction))
+                    {
+                        caster.Pos = caster.IsFlying ? ClampToWorld(point) : Grid.NearestWalkable(point);
+                        caster.Path.Clear();
+                        caster.Velocity = Vec2.Zero;
+                    }
+                    else
+                    {
+                        Vec2 towardCaster = caster.Pos - target.Pos;
+                        Vec2 dir = towardCaster.SqrLength > 1e-4f ? towardCaster.Normalized : new Vec2(-1f, 0f);
+                        Vec2 dest = target.Pos + dir * Math.Max(0.8f, caster.Radius + target.Radius + 0.2f);
+                        caster.Pos = caster.IsFlying ? ClampToWorld(dest) : Grid.NearestWalkable(dest);
+                        caster.Path.Clear();
+                        caster.Velocity = Vec2.Zero;
+                        Face(caster, target.Pos);
+                        caster.TargetId = target.Id;
+                        if (caster.Unit != null && (caster.Unit.StartsCloaked || (caster.Tags & SquadUnitTags.Cloaked) != 0))
+                            caster.CloakDelayTimer = Math.Max(caster.CloakDelayTimer, 1.5f);
+                        ApplySpellDamage(caster, target, Math.Max(1, power), a.BonusVsTags);
+                    }
+                    break;
+                }
+                case SquadAbilityKind.SuicideDetonate:
+                    ExecuteSuicideDetonate(caster, a, power, scale);
+                    break;
+                case SquadAbilityKind.SiegeToggle:
+                    caster.SiegeModeActive = !caster.SiegeModeActive;
+                    if (caster.SiegeModeActive)
+                    {
+                        caster.Path.Clear();
+                        caster.Velocity = Vec2.Zero;
+                        _siegeDeployTimer[caster.Id] = 2.0f;
+                    }
+                    else
+                    {
+                        _siegeDeployTimer.Remove(caster.Id);
+                    }
+                    break;
+                case SquadAbilityKind.PoisonDoT:
+                {
+                    float dur = GetAbilityDuration(a, 6f);
+                    float dps = a.EffectValue > 0f ? a.EffectValue * scale : Math.Max(4f, power / Math.Max(1f, dur));
+                    if (a.Radius >= 1.5f)
+                    {
+                        Vec2 center = target != null ? target.Pos : point;
+                        foreach (var e in Snapshot())
+                        {
+                            if (!e.Alive || !e.IsUnitLike || !AreEnemies(caster.Faction, e.Faction) || e.IsMagicImmune) continue;
+                            if (Vec2.Distance(e.Pos, center) > a.Radius + e.Radius) continue;
+                            e.PoisonTimer = Math.Max(e.PoisonTimer, dur);
+                            e.PoisonDps = Math.Max(e.PoisonDps, dps);
+                            e.PoisonSourceId = caster.Id;
+                            if (a.Power > 0 && a.EffectValue > 0f) ApplySpellDamage(caster, e, power, a.BonusVsTags);
+                        }
+                    }
+                    else if (target != null && target.Alive && !target.IsMagicImmune)
+                    {
+                        target.PoisonTimer = Math.Max(target.PoisonTimer, dur);
+                        target.PoisonDps = Math.Max(target.PoisonDps, dps);
+                        target.PoisonSourceId = caster.Id;
+                        if (a.Power > 0 && a.EffectValue > 0f) ApplySpellDamage(caster, target, power, a.BonusVsTags);
+                    }
+                    break;
+                }
+                case SquadAbilityKind.Stimpack:
+                {
+                    float dur = GetAbilityDuration(a, 8f);
+                    float hpCost = Math.Max(0f, Math.Min(caster.Hp - 1f, caster.Hp * 0.10f));
+                    caster.Hp -= hpCost;
+                    caster.StimpackTimer = Math.Max(caster.StimpackTimer, dur);
+                    break;
+                }
+                case SquadAbilityKind.GravityPull:
+                {
+                    float dur = GetAbilityDuration(a, 5.5f);
+                    float slowFrac = a.EffectValue > 0f ? Math.Min(0.80f, a.EffectValue > 1f ? a.EffectValue / 100f : a.EffectValue) : 0f;
+                    if (a.Radius >= 1.5f)
+                    {
+                        Vec2 center = target != null ? target.Pos : point;
+                        foreach (var e in Snapshot())
+                        {
+                            if (!e.Alive || !e.IsUnitLike || !AreEnemies(caster.Faction, e.Faction)) continue;
+                            if (Vec2.Distance(e.Pos, center) > a.Radius + e.Radius) continue;
+                            e.GravityPulledTimer = Math.Max(e.GravityPulledTimer, dur);
+                            if (slowFrac > 0f)
+                            {
+                                e.SlowTimer = Math.Max(e.SlowTimer, dur);
+                                e.SlowFactor = Math.Max(e.SlowFactor, slowFrac);
+                            }
+                            if (a.Power > 0) ApplySpellDamage(caster, e, power, a.BonusVsTags);
+                        }
+                    }
+                    else if (target != null && target.Alive && target.IsUnitLike && AreEnemies(caster.Faction, target.Faction))
+                    {
+                        target.GravityPulledTimer = Math.Max(target.GravityPulledTimer, dur);
+                        if (slowFrac > 0f)
+                        {
+                            target.SlowTimer = Math.Max(target.SlowTimer, dur);
+                            target.SlowFactor = Math.Max(target.SlowFactor, slowFrac);
+                        }
+                        if (a.Power > 0) ApplySpellDamage(caster, target, power, a.BonusVsTags);
+                    }
+                    break;
+                }
             }
         }
 
-        private void ApplySpellDamage(SquadEntity src, SquadEntity t, int power)
+        private void ExecuteSuicideDetonate(SquadEntity caster, SquadAbilityDef a, int power, float scale)
         {
-            float dmg = power * SquadCombatRules.ArmorDamageFactor(EffectiveArmor(t) * 0.5f);
-            if (t.IsHero) dmg *= 0.75f;
-            DealDamage(src, t, Math.Max(1, (int)Math.Round(dmg)));
+            float rad = Math.Max(2.0f, a.Radius);
+            int raw = Math.Max(1, power > 0 ? power : (int)Math.Round(a.EffectValue * scale));
+            string meta = ((a.SkillId ?? "") + " " + (a.NamePt ?? "")).ToLowerInvariant();
+            bool isEmp = meta.Contains("emp") || meta.Contains("spark") || meta.Contains("choque") || meta.Contains("shock") || meta.Contains("mana");
+            bool isAcid = meta.Contains("acid") || meta.Contains("corros") || meta.Contains("shred") || meta.Contains("armor") || meta.Contains("armad") || meta.Contains("volatil");
+            bool isStun = isEmp || meta.Contains("stun") || meta.Contains("paralis");
+            float dur = GetAbilityDuration(a, 0f);
+            var bonusTags = a.BonusVsTags != SquadUnitTags.None
+                ? a.BonusVsTags
+                : (caster.Unit != null ? caster.Unit.BonusVsTags : SquadUnitTags.None);
+            int bonusDmg = caster.Unit != null ? caster.Unit.BonusDamageAmount : 0;
+            var atkType = caster.Unit != null ? caster.Unit.AttackType : SquadAttackType.Spell;
+
+            foreach (var e in Snapshot())
+            {
+                if (e == caster || !e.Alive || e.IsResource || !AreEnemies(caster.Faction, e.Faction)) continue;
+                if (!CanHitDomain(caster, e)) continue;
+                if (Vec2.Distance(e.Pos, caster.Pos) > rad + e.Radius) continue;
+
+                float resist = e.Unit != null ? e.Unit.SpellResistanceFactor : 1f;
+                int dmg = SquadCombatRules.ResolveDamageWithTags(raw, atkType, ArmorTypeOf(e), EffectiveArmor(e), e.Tags, bonusDmg, bonusTags, e.IsMagicImmune, resist);
+                if (dmg > 0) DealDamage(caster, e, dmg);
+                if (!e.Alive) continue;
+
+                if (isAcid && (dur > 0f || a.EffectValue > 0f))
+                {
+                    e.ArmorShredTimer = Math.Max(e.ArmorShredTimer, dur > 0f ? dur : 5f);
+                    e.ArmorShredAmount = Math.Max(e.ArmorShredAmount, a.EffectValue > 0f ? Math.Abs(a.EffectValue) : 4f);
+                }
+                if (isEmp)
+                {
+                    float drain = Math.Min(e.Mana, Math.Max(30f, a.EffectValue > 0f ? a.EffectValue : 50f));
+                    e.Mana = Math.Max(0f, e.Mana - drain);
+                }
+                if (isStun && (dur > 0f || isEmp) && !e.IsMagicImmune)
+                {
+                    e.StunTimer = Math.Max(e.StunTimer, dur > 0f ? dur : 1.5f);
+                }
+            }
+
+            SelfDestruct(caster);
+        }
+
+        private void SelfDestruct(SquadEntity e)
+        {
+            if (e == null || !e.Alive) return;
+            e.Hp = 0f;
+            Emit(new SquadEvent { Type = SquadEventType.Died, SourceId = e.Id, TargetId = 0, Point = e.Pos, Faction = e.Faction });
+            if (e.Faction != SquadFaction.Neutral) Player(e.Faction).Losses++;
+            RemoveNonHeroEntity(e, null);
+        }
+
+        private void ExpireSummon(SquadEntity e)
+        {
+            if (e == null || !e.Alive) return;
+            e.Hp = 0f;
+            Emit(new SquadEvent { Type = SquadEventType.Died, SourceId = e.Id, TargetId = 0, Point = e.Pos, Faction = e.Faction });
+            RemoveNonHeroEntity(e, null);
+        }
+
+        private void RemoveNonHeroEntity(SquadEntity t, SquadEntity killer)
+        {
+            if (t.IsCreep)
+            {
+                var camp = Camps.Find(c => c.Id == t.CampId);
+                if (camp != null)
+                {
+                    camp.Members.Remove(t.Id);
+                    if (camp.Members.Count == 0 && !camp.Cleared)
+                    {
+                        camp.Cleared = true;
+                        Alert(killer?.Faction ?? HumanFaction, "Acampamento limpo: " + camp.NamePt, camp.Center);
+                    }
+                }
+            }
+            Entities.Remove(t);
+            _byId.Remove(t.Id);
+            _poisonAccum.Remove(t.Id);
+            _siegeDeployTimer.Remove(t.Id);
+            RecomputeSupply();
+        }
+
+        private bool CanHitDomain(SquadEntity attacker, SquadEntity target)
+            => SquadUnitAutocastAi.CanHitDomain(attacker, target);
+
+        private void ApplySpellDamage(SquadEntity src, SquadEntity t, int power, SquadUnitTags bonusVsTags = SquadUnitTags.None)
+        {
+            if (t == null || !t.Alive || t.IsResource) return;
+            int bonus = (bonusVsTags != SquadUnitTags.None && (t.Tags & bonusVsTags) != 0) ? (int)Math.Round(power * 0.4f) : 0;
+            float resist = t.Unit != null ? t.Unit.SpellResistanceFactor : 1f;
+            int dmg = SquadCombatRules.ResolveDamageWithTags(
+                power,
+                SquadAttackType.Spell,
+                ArmorTypeOf(t),
+                EffectiveArmor(t) * 0.5f,
+                t.Tags,
+                bonus,
+                bonusVsTags,
+                t.IsMagicImmune,
+                resist);
+            if (dmg > 0) DealDamage(src, t, dmg);
         }
 
         // ── Relés Táticos, Ataque Orbital e Relatório da Partida ────────

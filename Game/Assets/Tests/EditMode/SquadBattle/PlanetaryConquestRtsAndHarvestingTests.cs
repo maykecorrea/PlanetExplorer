@@ -74,20 +74,21 @@ namespace PlanetDiscover.Tests
         {
             SquadConquestCatalog.EnsureInitialized();
 
-            var expMain = SquadCatalog.Building(SquadCatalog.ExpMain);
-            var expRax = SquadCatalog.Building(SquadCatalog.ExpBarracks);
-            var expMon = SquadCatalog.Building(SquadConquestCatalog.ExpMonsterDen);
-            var expShip = SquadCatalog.Building(SquadConquestCatalog.ExpShipHangar);
-            var expMine = SquadCatalog.Building(SquadConquestCatalog.ExpMineRefinery);
-            var expTower = SquadCatalog.Building(SquadCatalog.ExpTower);
-
-            Assert.IsTrue(expMain.ModelPath.StartsWith("Models/AureaNexo/"));
-            Assert.IsTrue(expMain.FallbackModelPath.StartsWith("Models/Stage01Props/"));
-            Assert.IsTrue(expRax.ModelPath.StartsWith("Models/AureaNexo/"));
-            Assert.IsTrue(expMon.ModelPath.StartsWith("Models/Stage01Props/"));
-            Assert.IsTrue(expShip.ModelPath.StartsWith("Models/Stage01Props/"));
-            Assert.IsTrue(expMine.ModelPath.StartsWith("Models/Stage01Props/"));
-            Assert.IsTrue(expTower.ModelPath.StartsWith("Models/AureaNexo/"));
+            string[] anuIds =
+            {
+                SquadCatalog.ExpMain, SquadCatalog.ExpBarracks, SquadCatalog.ExpForge,
+                SquadCatalog.ExpSanctum, SquadCatalog.ExpSupply, SquadCatalog.ExpTower,
+                SquadConquestCatalog.ExpMonsterDen, SquadConquestCatalog.ExpShipHangar, SquadConquestCatalog.ExpMineRefinery
+            };
+            foreach (var id in anuIds)
+            {
+                var b = SquadCatalog.Building(id);
+                Assert.IsNotNull(b, $"Prédio ANU '{id}' ausente.");
+                Assert.IsTrue(b.ModelPath.StartsWith("Models/SquadBattle/Base/anu_"), $"{id} deve usar Models/SquadBattle/Base/anu_* (atual: {b.ModelPath})");
+                Assert.IsTrue(
+                    b.FallbackModelPath.StartsWith("Models/TerraNova/") || b.FallbackModelPath.StartsWith("Models/Hangar/"),
+                    $"{id} deve manter fallback em TerraNova/Hangar (atual: {b.FallbackModelPath})");
+            }
 
             // Base Arconde aponta para caminhos plug-and-play Models/ArchonBase/*
             string[] archonIds =

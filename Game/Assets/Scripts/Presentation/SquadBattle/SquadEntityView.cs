@@ -1,47 +1,141 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Presentation.Combat;
+using PlanetDiscover.Presentation.Cosmos;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.SquadBattle
 {
     /// <summary>
     /// Visual 3D de uma entidade da simulação: modelo (FBX existente ou placeholder), anel de seleção, brilho de facção,
-    /// animação humanoide via <see cref="HeroAnimationController"/> ou balanço procedural para robôs/criaturas.
+    /// animação humanoide via <see cref="HeroAnimationController"/>, drivers de monstros planetários/espaciais
+    /// (<see cref="PlanetaryMonsterAnimationDriver"/> / <see cref="SpaceMonsterAnimationDriver"/> /
+    /// <see cref="UniversalMonsterIdleAndCombatAnimator"/>) ou balanço procedural, e feedback de status via
+    /// <see cref="MaterialPropertyBlock"/> (sem vazamento de renderer.material).
     /// </summary>
     public sealed class SquadEntityView : MonoBehaviour
     {
+        private const float HoverFlightAltitude = 2.6f;
+        private const float AirMinAltitude = 4.5f;
+        private const float AirMaxAltitude = 7.5f;
+        private const float CosmicMinAltitude = 12.0f;
+        private const float CosmicMaxAltitude = 16.5f;
+        private const float GravityPulledAltitude = 6.0f;
+        private const float EnsnaredFlightAltitude = 0.25f;
+
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+
+        private static readonly Color CloakedAllyTint = new Color(0.56f, 0.72f, 0.90f, 0.42f);
+        private static readonly Color CloakedAllyEmission = new Color(0.16f, 0.30f, 0.46f);
+        private static readonly Color RevealCyan = new Color(0.24f, 0.95f, 1.00f);
+        private static readonly Color RevealGold = new Color(1.00f, 0.86f, 0.38f);
+        private static readonly Color ShieldCyan = new Color(0.28f, 0.90f, 1.00f);
+        private static readonly Color ShieldGold = new Color(1.00f, 0.84f, 0.42f);
+        private static readonly Color GravityPullTint = new Color(0.66f, 0.60f, 1.00f, 1f);
+        private static readonly Color GravityPullEmission = new Color(0.26f, 0.16f, 0.56f);
+        private static readonly Color EnsnareTint = new Color(0.68f, 0.86f, 0.82f, 1f);
+        private static readonly Color EnsnareEmission = new Color(0.14f, 0.32f, 0.28f);
+        private static readonly Color PoisonTint = new Color(0.58f, 0.96f, 0.44f, 1f);
+        private static readonly Color PoisonEmission = new Color(0.18f, 0.46f, 0.12f);
+        private static readonly Color ArmorShredTint = new Color(1.00f, 0.56f, 0.38f, 1f);
+        private static readonly Color ArmorShredEmission = new Color(0.46f, 0.18f, 0.08f);
+        private static readonly Color SilenceTint = new Color(0.76f, 0.56f, 1.00f, 1f);
+        private static readonly Color SilenceEmission = new Color(0.28f, 0.14f, 0.48f);
+        private static readonly Color SiegeEmission = new Color(1.00f, 0.62f, 0.18f);
+
+        private static Texture2D _shadowDiscTex;
+
+        private static Texture2D ShadowDiscTexture
+        {
+            get
+            {
+                if (_shadowDiscTex != null) return _shadowDiscTex;
+                const int n = 64;
+                _shadowDiscTex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+                {
+                    name = "SquadAirShadowDisc",
+                    wrapMode = TextureWrapMode.Clamp
+                };
+                var px = new Color32[n * n];
+                for (int y = 0; y < n; y++)
+                {
+                    for (int x = 0; x < n; x++)
+                    {
+                        float dx = (x + 0.5f) / n * 2f - 1f;
+                        float dy = (y + 0.5f) / n * 2f - 1f;
+                        float r = Mathf.Sqrt(dx * dx + dy * dy);
+                        float a = 1f - Mathf.SmoothStep(0.68f, 0.96f, r);
+                        px[y * n + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
+                    }
+                }
+                _shadowDiscTex.SetPixels32(px);
+                _shadowDiscTex.Apply(false, true);
+                return _shadowDiscTex;
+            }
+        }
+
         public int EntityId;
         public SquadEntityKind Kind;
         public SquadFaction Faction;
+        public SquadFaction ViewerFaction = SquadFaction.Expedition;
         public float PickRadius = 0.8f;
         public float VisualHeight = 1.8f;
         public bool IsDying;
 
+        private Transform _motionRoot;
         private Transform _model;
         private GameObject _ring;
         private GameObject _teamGlow;
+        private GameObject _airShadow;
+        private GameObject _cosmicShadow;
+        private GameObject _groundAnchorDisc;
         private GameObject _buildVisual;
         private HeroAnimationController _anim;
         private UniversalMonsterIdleAndCombatAnimator _monsterAnim;
+        private PlanetaryMonsterAnimationDriver _planetaryAnim;
+        private SpaceMonsterAnimationDriver _spaceAnim;
         private Renderer[] _renderers;
+        private bool[] _isBodyRenderer;
+        private Color[] _initialBaseColors;
+        private Color[] _initialEmissionColors;
+        private bool[] _hasBaseColorProp;
+        private bool[] _hasColorProp;
+        private bool[] _hasEmissionProp;
         private bool _visible = true;
         private bool _selected;
+        private bool _airShadowActive;
+        private bool _cosmicShadowActive;
+        private bool _anchorActive;
         private float _bobPhase;
+        private float _statusClock;
         private float _dyingTimer;
         private Vector3 _lastPos;
+        private float _lastYawDeg;
         private float _attackKick;
         private float _rangedAttackRange;
         private bool _wasUnderConstruction;
         private float _memoryTint = 1f;
+        private float _baseFlightAltitude;
+        private float _baseShadowSize = 1.6f;
+        private SquadAltitudeLayer _baseAltitudeLayer = SquadAltitudeLayer.Ground;
+        private float _siegeBlend;
+        private bool _hadStatusMpb;
         private MaterialPropertyBlock _mpb;
         private List<Material> _ownedMaterials;
 
         public float FlightAltitude;
         public HeroAnimationController Anim => _anim;
         public Vector3 TopPosition => transform.position + Vector3.up * (FlightAltitude + VisualHeight + 0.35f);
+
+        public void SetViewerFaction(SquadFaction viewerFaction)
+        {
+            ViewerFaction = viewerFaction;
+        }
 
         private void OnDestroy()
         {
@@ -66,6 +160,101 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return null;
         }
 
+        private static string NormalizePath(string path)
+        {
+            return string.IsNullOrEmpty(path) ? string.Empty : path.Replace('\\', '/');
+        }
+
+        private static string ExtractModelId(string modelPath)
+        {
+            string s = NormalizePath(modelPath).Trim();
+            int slash = s.LastIndexOf('/');
+            if (slash >= 0) s = s.Substring(slash + 1);
+            if (s.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
+                s = s.Substring(0, s.Length - 4);
+            return s.Replace("(Clone)", string.Empty).Trim();
+        }
+
+        private static PlanetaryMonsterSpeciesDef ClonePlanetarySpeciesForRts(
+            PlanetaryMonsterSpeciesDef src, float targetHeightMeters, bool isFlying)
+        {
+            if (src == null) return null;
+            return new PlanetaryMonsterSpeciesDef
+            {
+                SpeciesId = src.SpeciesId,
+                MapId = src.MapId,
+                PlanetId = src.PlanetId,
+                NamePt = src.NamePt,
+                NameEn = src.NameEn,
+                LocomotionMode = isFlying && src.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded
+                    ? PlanetaryMonsterLocomotionMode.Hovering
+                    : src.LocomotionMode,
+                HoverHeightMeters = src.HoverHeightMeters,
+                ScaleMeters = Mathf.Max(0.8f, targetHeightMeters),
+                HitRadiusMeters = Mathf.Max(0.5f, targetHeightMeters * 0.5f),
+                PrimaryHex = src.PrimaryHex,
+                SecondaryHex = src.SecondaryHex,
+                ModelResourcePath = src.ModelResourcePath,
+                TexturePrefix = src.TexturePrefix
+            };
+        }
+
+        private static SpaceMonsterSpeciesDef CloneSpaceSpeciesForRts(
+            SpaceMonsterSpeciesDef src, float targetHeightMeters)
+        {
+            if (src == null) return null;
+            return new SpaceMonsterSpeciesDef
+            {
+                SpeciesId = src.SpeciesId,
+                NamePt = src.NamePt,
+                NameEn = src.NameEn,
+                ThreatTier = src.ThreatTier,
+                ScaleMeters = Mathf.Clamp(targetHeightMeters, 1f, 8f),
+                HitRadiusMeters = Mathf.Max(0.5f, targetHeightMeters * 0.5f),
+                PrimaryHex = src.PrimaryHex,
+                SecondaryHex = src.SecondaryHex,
+                ModelResourcePath = src.ModelResourcePath
+            };
+        }
+
+        private static float ComputeBaseAltitude(SquadEntity e)
+        {
+            if (e == null || e.Unit == null) return 0f;
+            var layer = e.Unit.ResolveAltitudeLayer();
+            if (layer == SquadAltitudeLayer.Cosmic)
+                return Mathf.Clamp(e.Unit.FlightAltitude, CosmicMinAltitude, CosmicMaxAltitude);
+            if (layer == SquadAltitudeLayer.Air)
+                return Mathf.Clamp(e.Unit.FlightAltitude, AirMinAltitude, AirMaxAltitude);
+            if ((e.Unit.Tags & SquadUnitTags.Hover) != 0)
+                return HoverFlightAltitude;
+            return 0f;
+        }
+
+        private float ComputeTargetAltitude(SquadEntity e)
+        {
+            if (e == null || e.Unit == null) return 0f;
+            var eff = e.EffectiveAltitudeLayer;
+            if (_baseAltitudeLayer == SquadAltitudeLayer.Cosmic)
+            {
+                if (eff == SquadAltitudeLayer.Ground && e.EnsnareTimer > 0f)
+                    return EnsnaredFlightAltitude;
+                if (e.GravityPulledTimer > 0f || eff == SquadAltitudeLayer.Air)
+                    return GravityPulledAltitude;
+                return _baseFlightAltitude;
+            }
+            if (_baseAltitudeLayer == SquadAltitudeLayer.Air)
+            {
+                if (e.EnsnareTimer > 0f || eff == SquadAltitudeLayer.Ground)
+                    return EnsnaredFlightAltitude;
+                return _baseFlightAltitude;
+            }
+            if (_baseFlightAltitude > 0.1f)
+            {
+                return e.EnsnareTimer > 0f ? EnsnaredFlightAltitude : _baseFlightAltitude;
+            }
+            return 0f;
+        }
+
         public static SquadEntityView Create(SquadEntity e, Transform parent)
         {
             var go = new GameObject(e.Kind + "_" + e.DefId + "_" + e.Id);
@@ -74,8 +263,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             go.transform.rotation = Quaternion.Euler(0f, e.FacingDeg, 0f);
             var v = go.AddComponent<SquadEntityView>();
             v.EntityId = e.Id; v.Kind = e.Kind; v.Faction = e.Faction;
-            v.FlightAltitude = e.IsFlying && e.Unit != null ? Mathf.Max(4.5f, e.Unit.FlightAltitude) : 0f;
+            v._baseAltitudeLayer = e.Unit != null ? e.Unit.ResolveAltitudeLayer() : SquadAltitudeLayer.Ground;
+            v._baseFlightAltitude = ComputeBaseAltitude(e);
+            v.FlightAltitude = v.ComputeTargetAltitude(e);
             v._bobPhase = (e.Id * 0.37f) % 6.28f;
+            v._lastYawDeg = e.FacingDeg;
             v.Build(e);
             v._lastPos = go.transform.position;
             return v;
@@ -128,14 +320,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var def = e.Unit;
                 VisualHeight = def.ModelHeight;
-                var catalogShip = def.IsFlying ? FindCatalogShipByModelPath(def.ModelPath) : null;
+                bool isAirOrCosmic = def.IsFlying || _baseAltitudeLayer != SquadAltitudeLayer.Ground;
+                var pivotGo = new GameObject("MotionPivot");
+                pivotGo.transform.SetParent(transform, false);
+                _motionRoot = pivotGo.transform;
+                _motionRoot.localPosition = FlightAltitude > 0.1f ? new Vector3(0f, FlightAltitude, 0f) : Vector3.zero;
+                _motionRoot.localRotation = Quaternion.identity;
+                _motionRoot.localScale = Vector3.one;
+
+                var catalogShip = isAirOrCosmic ? FindCatalogShipByModelPath(def.ModelPath) : null;
                 GameObject m;
                 if (catalogShip != null)
                 {
                     _ownedMaterials = new List<Material>();
                     m = PlayableShipVisualHelper.InstantiateFittedShip(
                         catalogShip,
-                        transform,
+                        _motionRoot,
                         targetRadius: Mathf.Max(0.95f, def.ModelHeight * 0.58f),
                         lockedHologram: false,
                         disableShadows: false,
@@ -151,6 +351,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         prefab = dedicated;
                         usedModelPath = "Models/SquadBattle/Units/" + def.Id;
                     }
+                    if (prefab == null && !string.IsNullOrEmpty(def.FallbackModelPath))
+                    {
+                        prefab = Resources.Load<GameObject>(def.FallbackModelPath);
+                        usedModelPath = def.FallbackModelPath;
+                    }
                     if (prefab == null && e.IsHero && e.Hero != null)
                     {
                         var genDef = SquadConquestCatalog.GetArchonGeneral(e.Hero.HeroId);
@@ -162,11 +367,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                     if (prefab != null)
                     {
-                        m = Instantiate(prefab, transform);
+                        m = Instantiate(prefab, _motionRoot);
                         m.transform.localPosition = Vector3.zero;
                         m.transform.localRotation = Quaternion.identity;
                         var animator = m.GetComponentInChildren<Animator>(true);
-                        bool humanoid = !def.IsFlying && animator != null && animator.avatar != null && animator.avatar.isHuman;
+                        bool humanoid = !isAirOrCosmic && animator != null && animator.avatar != null && animator.avatar.isHuman;
                         if (humanoid)
                         {
                             HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(m.transform, def.ModelHeight);
@@ -177,8 +382,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         else
                         {
                             SquadVisualKit.FitToHeight(m.transform, def.ModelHeight);
-                            if (!def.IsFlying && catalogShip == null)
-                                _monsterAnim = UniversalMonsterIdleAndCombatAnimator.Attach(m, usedModelPath, def.ModelHeight);
+                            AttachMonsterAnimationDriver(m, usedModelPath, def.ModelHeight, isAirOrCosmic);
                         }
                     }
                     else
@@ -186,7 +390,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         var chassisPrefab = Resources.Load<GameObject>("Models/TerraNova/tn_rts_unit_chassis");
                         if (chassisPrefab != null)
                         {
-                            m = Instantiate(chassisPrefab, transform);
+                            m = Instantiate(chassisPrefab, _motionRoot);
                             foreach (var col in m.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
                             SquadVisualKit.FitToHeight(m.transform, def.ModelHeight);
                             TintEmissive(m.transform, team, 1.15f);
@@ -194,22 +398,201 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         else
                         {
                             var bodyMat = SquadVisualKit.Lit(Color.Lerp(team, Color.gray, 0.5f), 0.4f, 0.5f, team * 0.45f);
-                            m = SquadVisualKit.CreateFallbackMeshObject("UnitChassisFallback", transform, Vector3.zero,
+                            m = SquadVisualKit.CreateFallbackMeshObject("UnitChassisFallback", _motionRoot, Vector3.zero,
                                 new Vector3(def.Radius * 1.5f, Mathf.Max(0.8f, def.ModelHeight), def.Radius * 1.5f), bodyMat);
                         }
                     }
                 }
                 _model = m.transform;
-                if (FlightAltitude > 0.1f)
-                    _model.localPosition = new Vector3(0f, FlightAltitude, 0f);
-                PickRadius = Mathf.Max(0.7f, def.Radius * (def.IsFlying ? 2.1f : 1.6f));
+                PickRadius = Mathf.Max(0.7f, def.Radius * (isAirOrCosmic ? 2.1f : 1.6f));
                 _rangedAttackRange = def.AttackRange;
                 float ringSize = e.IsHero ? 2.6f : Mathf.Max(1.4f, def.Radius * 3.2f);
                 _ring = SquadVisualKit.GroundQuad("SelectRing", transform, ringSize, SquadVisualKit.Transparent(e.IsHero ? SquadVisualKit.FactionAccent(e.Faction) : team, SquadVisualKit.RingTexture, true, 2));
                 _teamGlow = SquadVisualKit.GroundQuad("TeamGlow", transform, ringSize * (e.IsHero ? 1.4f : 1.1f), SquadVisualKit.Transparent(new Color(team.r, team.g, team.b, e.IsHero ? 0.45f : 0.22f), SquadVisualKit.GlowTexture, true, 1), 0.025f);
+
+                bool isHover = _baseFlightAltitude > 0.1f;
+                if (isAirOrCosmic || isHover)
+                {
+                    _baseShadowSize = Mathf.Max(1.4f, def.Radius * 2.8f);
+                    _airShadow = SquadVisualKit.GroundQuad(
+                        "AirShadow",
+                        transform,
+                        _baseShadowSize * 1.0f,
+                        SquadVisualKit.Transparent(new Color(0.01f, 0.02f, 0.05f, 0.38f), ShadowDiscTexture, false, 0),
+                        0.015f);
+                    if (_baseAltitudeLayer == SquadAltitudeLayer.Cosmic)
+                    {
+                        _cosmicShadow = SquadVisualKit.GroundQuad(
+                            "CosmicShadow",
+                            transform,
+                            _baseShadowSize * 1.85f,
+                            SquadVisualKit.Transparent(new Color(0.01f, 0.02f, 0.05f, 0.22f), SquadVisualKit.GlowTexture, false, -1),
+                            0.012f);
+                        Color anchorCol = SquadVisualKit.FactionAccent(e.Faction);
+                        _groundAnchorDisc = SquadVisualKit.GroundQuad(
+                            "GroundAnchorDisc",
+                            transform,
+                            _baseShadowSize * 1.15f,
+                            SquadVisualKit.Transparent(new Color(anchorCol.r, anchorCol.g, anchorCol.b, 0.36f), SquadVisualKit.RingTexture, true, 1),
+                            0.022f);
+                    }
+                    UpdateGroundProjectionVisuals(e);
+                }
             }
             if (_ring != null) _ring.SetActive(false);
             _renderers = GetComponentsInChildren<Renderer>(true);
+            CaptureInitialRendererColors();
+        }
+
+        private void AttachMonsterAnimationDriver(GameObject modelGo, string usedModelPath, float modelHeight, bool isFlying)
+        {
+            if (modelGo == null) return;
+            string normalized = NormalizePath(usedModelPath);
+            string speciesId = ExtractModelId(normalized);
+
+            bool isMiniBoss = normalized.IndexOf("StrategicMiniBosses/", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isPlanetary = normalized.IndexOf("PlanetaryMonsters/", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (isMiniBoss || isPlanetary)
+            {
+                PlanetaryMonsterSpeciesDef rawSpecies = isMiniBoss
+                    ? StrategicMiniBossCatalog.GetBySpeciesId(speciesId)?.Species
+                    : PlanetaryMonsterCatalog.GetSpecies(speciesId);
+                if (rawSpecies != null)
+                {
+                    var hostGo = _motionRoot != null ? _motionRoot.gameObject : gameObject;
+                    var driver = hostGo.AddComponent<PlanetaryMonsterAnimationDriver>();
+                    driver.Initialize(ClonePlanetarySpeciesForRts(rawSpecies, modelHeight, isFlying), modelGo.transform);
+                    _planetaryAnim = driver;
+                    return;
+                }
+            }
+
+            bool isSpaceMonster = normalized.IndexOf("SpaceMonsters/", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (isSpaceMonster)
+            {
+                SpaceMonsterSpeciesDef rawSpace = SpaceMonsterCatalog.GetSpecies(speciesId);
+                if (rawSpace != null)
+                {
+                    _spaceAnim = SpaceMonsterAnimationDriver.Attach(modelGo, CloneSpaceSpeciesForRts(rawSpace, modelHeight));
+                    return;
+                }
+            }
+
+            _monsterAnim = UniversalMonsterIdleAndCombatAnimator.Attach(modelGo, usedModelPath, modelHeight);
+        }
+
+        private void CaptureInitialRendererColors()
+        {
+            if (_renderers == null || _renderers.Length == 0)
+            {
+                _isBodyRenderer = Array.Empty<bool>();
+                _initialBaseColors = Array.Empty<Color>();
+                _initialEmissionColors = Array.Empty<Color>();
+                _hasBaseColorProp = Array.Empty<bool>();
+                _hasColorProp = Array.Empty<bool>();
+                _hasEmissionProp = Array.Empty<bool>();
+                return;
+            }
+
+            int n = _renderers.Length;
+            _isBodyRenderer = new bool[n];
+            _initialBaseColors = new Color[n];
+            _initialEmissionColors = new Color[n];
+            _hasBaseColorProp = new bool[n];
+            _hasColorProp = new bool[n];
+            _hasEmissionProp = new bool[n];
+
+            if (_mpb == null) _mpb = new MaterialPropertyBlock();
+
+            for (int i = 0; i < n; i++)
+            {
+                var r = _renderers[i];
+                bool isHelperQuad = r != null && (
+                    r.gameObject == _ring ||
+                    r.gameObject == _teamGlow ||
+                    r.gameObject == _airShadow ||
+                    r.gameObject == _cosmicShadow ||
+                    r.gameObject == _groundAnchorDisc);
+                bool isBody = r != null && !isHelperQuad;
+                _isBodyRenderer[i] = isBody;
+                Color baseCol = Color.white;
+                Color emisCol = Color.black;
+                bool hasBase = false;
+                bool hasCol = false;
+                bool hasEmis = false;
+
+                if (isBody)
+                {
+                    Material shared = r.sharedMaterial;
+                    if (shared != null)
+                    {
+                        hasBase = shared.HasProperty(BaseColorId);
+                        hasCol = shared.HasProperty(ColorId);
+                        hasEmis = shared.HasProperty(EmissionColorId);
+                        if (hasBase) baseCol = shared.GetColor(BaseColorId);
+                        else if (hasCol) baseCol = shared.GetColor(ColorId);
+                        if (hasEmis) emisCol = shared.GetColor(EmissionColorId);
+                    }
+                    r.GetPropertyBlock(_mpb);
+                    Color blockEmis = _mpb.GetColor(EmissionColorId);
+                    if (blockEmis.maxColorComponent > 0.001f)
+                    {
+                        emisCol = blockEmis;
+                        hasEmis = true;
+                    }
+                }
+
+                _initialBaseColors[i] = baseCol;
+                _initialEmissionColors[i] = emisCol;
+                _hasBaseColorProp[i] = hasBase;
+                _hasColorProp[i] = hasCol;
+                _hasEmissionProp[i] = hasEmis;
+            }
+        }
+
+        private void ApplyHelperQuadVisibility()
+        {
+            bool show = _visible && !IsDying;
+            if (_ring != null && _ring.activeSelf != (_selected && show))
+                _ring.SetActive(_selected && show);
+            if (_airShadow != null && _airShadow.activeSelf != (_airShadowActive && show))
+                _airShadow.SetActive(_airShadowActive && show);
+            if (_cosmicShadow != null && _cosmicShadow.activeSelf != (_cosmicShadowActive && show))
+                _cosmicShadow.SetActive(_cosmicShadowActive && show);
+            if (_groundAnchorDisc != null && _groundAnchorDisc.activeSelf != (_anchorActive && show))
+                _groundAnchorDisc.SetActive(_anchorActive && show);
+        }
+
+        private void UpdateGroundProjectionVisuals(SquadEntity e)
+        {
+            if (_airShadow == null && _cosmicShadow == null && _groundAnchorDisc == null) return;
+            var eff = e != null ? e.EffectiveAltitudeLayer : SquadAltitudeLayer.Ground;
+            if (eff == SquadAltitudeLayer.Cosmic)
+            {
+                _airShadowActive = false;
+                _cosmicShadowActive = true;
+                _anchorActive = true;
+                if (_groundAnchorDisc != null)
+                {
+                    float pulse = 0.96f + 0.04f * Mathf.Sin(_statusClock * 3.0f + _bobPhase);
+                    float s = _baseShadowSize * 1.15f * pulse;
+                    _groundAnchorDisc.transform.localScale = new Vector3(s, s, 1f);
+                }
+            }
+            else if (eff == SquadAltitudeLayer.Air)
+            {
+                _airShadowActive = true;
+                _cosmicShadowActive = false;
+                _anchorActive = false;
+            }
+            else
+            {
+                bool showHoverShadow = _baseFlightAltitude > 0.35f && FlightAltitude > 0.35f;
+                _airShadowActive = showHoverShadow;
+                _cosmicShadowActive = false;
+                _anchorActive = false;
+            }
+            ApplyHelperQuadVisibility();
         }
 
         private static void TintEmissive(Transform t, Color c, float k)
@@ -220,7 +603,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 if (r == null) continue;
                 r.GetPropertyBlock(mpb);
-                mpb.SetColor("_EmissionColor", c * k);
+                mpb.SetColor(EmissionColorId, c * k);
                 r.SetPropertyBlock(mpb);
             }
         }
@@ -236,8 +619,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_visible == on) return;
             _visible = on;
-            if (_renderers != null) foreach (var r in _renderers) if (r != null && (r.gameObject != _ring || _selected)) r.enabled = on;
-            if (_ring != null) _ring.SetActive(on && _selected);
+            if (_renderers != null)
+            {
+                foreach (var r in _renderers)
+                {
+                    if (r == null) continue;
+                    if (r.gameObject == _ring) r.enabled = on && _selected;
+                    else if (r.gameObject == _airShadow) r.enabled = on && _airShadowActive && !IsDying;
+                    else if (r.gameObject == _cosmicShadow) r.enabled = on && _cosmicShadowActive && !IsDying;
+                    else if (r.gameObject == _groundAnchorDisc) r.enabled = on && _anchorActive && !IsDying;
+                    else r.enabled = on;
+                }
+            }
+            ApplyHelperQuadVisibility();
         }
 
         /// <summary>Construções lembradas na névoa ficam escurecidas (memória do mapa, como no SC2).</summary>
@@ -246,19 +640,215 @@ namespace PlanetDiscover.Presentation.SquadBattle
             float target = remembered ? 0.45f : 1f;
             if (Mathf.Approximately(target, _memoryTint) || _renderers == null) return;
             _memoryTint = target;
+            if (_hadStatusMpb) return;
             if (_mpb == null) _mpb = new MaterialPropertyBlock();
-            foreach (var r in _renderers)
+            for (int i = 0; i < _renderers.Length; i++)
             {
-                if (r == null || r.gameObject == _ring || r.gameObject == _teamGlow) continue;
-                r.GetPropertyBlock(_mpb);
-                _mpb.SetColor("_BaseColor", Color.white * target);
-                if (remembered) r.SetPropertyBlock(_mpb); else r.SetPropertyBlock(null);
+                var r = _renderers[i];
+                if (r == null || !_isBodyRenderer[i]) continue;
+                if (remembered)
+                {
+                    r.GetPropertyBlock(_mpb);
+                    Color tinted = _initialBaseColors[i] * target;
+                    tinted.a = _initialBaseColors[i].a;
+                    _mpb.SetColor(BaseColorId, tinted);
+                    if (_hasColorProp[i]) _mpb.SetColor(ColorId, tinted);
+                    r.SetPropertyBlock(_mpb);
+                }
+                else
+                {
+                    RestoreRendererPropertyBlock(i, r);
+                }
             }
+        }
+
+        private void RestoreRendererPropertyBlock(int index, Renderer r)
+        {
+            if (r == null) return;
+            if (_planetaryAnim != null || _spaceAnim != null)
+            {
+                r.GetPropertyBlock(_mpb);
+                Color baseCol = _initialBaseColors[index];
+                if (_memoryTint < 0.999f)
+                {
+                    baseCol.r *= _memoryTint;
+                    baseCol.g *= _memoryTint;
+                    baseCol.b *= _memoryTint;
+                }
+                _mpb.SetColor(BaseColorId, baseCol);
+                if (_hasColorProp[index]) _mpb.SetColor(ColorId, baseCol);
+                r.SetPropertyBlock(_mpb);
+                return;
+            }
+            if (_initialEmissionColors[index].maxColorComponent > 0.001f)
+            {
+                r.GetPropertyBlock(_mpb);
+                Color baseCol = _initialBaseColors[index];
+                if (_memoryTint < 0.999f)
+                {
+                    baseCol.r *= _memoryTint;
+                    baseCol.g *= _memoryTint;
+                    baseCol.b *= _memoryTint;
+                }
+                _mpb.SetColor(BaseColorId, baseCol);
+                if (_hasColorProp[index]) _mpb.SetColor(ColorId, baseCol);
+                _mpb.SetColor(EmissionColorId, _initialEmissionColors[index]);
+                r.SetPropertyBlock(_mpb);
+            }
+            else if (_memoryTint < 0.999f)
+            {
+                r.GetPropertyBlock(_mpb);
+                Color baseCol = _initialBaseColors[index];
+                baseCol.r *= _memoryTint;
+                baseCol.g *= _memoryTint;
+                baseCol.b *= _memoryTint;
+                _mpb.SetColor(BaseColorId, baseCol);
+                if (_hasColorProp[index]) _mpb.SetColor(ColorId, baseCol);
+                r.SetPropertyBlock(_mpb);
+            }
+            else
+            {
+                r.SetPropertyBlock(null);
+            }
+        }
+
+        private void ApplyStatusVisuals(SquadEntity e, float dt)
+        {
+            if (_renderers == null || _renderers.Length == 0 || e == null) return;
+            _statusClock += dt;
+
+            bool cloaked = e.IsCurrentlyCloaked;
+            bool revealed = e.RevealedTimer > 0f;
+            bool shielded = e.ShieldHp > 0f;
+            bool gravityPulled = e.GravityPulledTimer > 0f;
+            bool ensnared = e.EnsnareTimer > 0f;
+            bool poisoned = e.PoisonTimer > 0f;
+            bool armorShred = e.ArmorShredTimer > 0f;
+            bool silenced = e.SilenceTimer > 0f;
+            bool siege = e.SiegeModeActive;
+
+            bool anyStatus = cloaked || revealed || shielded || gravityPulled || ensnared || poisoned || armorShred || silenced || siege;
+            if (!anyStatus)
+            {
+                if (_hadStatusMpb)
+                {
+                    if (_mpb == null) _mpb = new MaterialPropertyBlock();
+                    for (int i = 0; i < _renderers.Length; i++)
+                    {
+                        if (_isBodyRenderer[i])
+                            RestoreRendererPropertyBlock(i, _renderers[i]);
+                    }
+                    _hadStatusMpb = false;
+                }
+                return;
+            }
+
+            if (_mpb == null) _mpb = new MaterialPropertyBlock();
+            float pulse = 0.5f + 0.5f * Mathf.Sin(_statusClock * 5.2f + _bobPhase);
+
+            Color tintMul = Color.white;
+            float alphaMul = 1f;
+            Color emisAdd = Color.black;
+
+            if (cloaked)
+            {
+                if (e.Faction == ViewerFaction)
+                {
+                    tintMul = Color.Lerp(tintMul, new Color(CloakedAllyTint.r, CloakedAllyTint.g, CloakedAllyTint.b, 1f), 0.65f);
+                    alphaMul = CloakedAllyTint.a;
+                    emisAdd += CloakedAllyEmission * (0.75f + pulse * 0.35f);
+                }
+                else
+                {
+                    // Inimigo furtivo so fica com _visible=true quando revelado por Detector/Reveal.
+                    Color detected = Color.Lerp(RevealCyan, RevealGold, 0.35f + 0.35f * pulse);
+                    tintMul = Color.Lerp(tintMul, detected, 0.28f);
+                    emisAdd += detected * (0.38f + pulse * 0.22f);
+                }
+            }
+
+            if (revealed)
+            {
+                Color revCol = Color.Lerp(RevealCyan, RevealGold, 0.30f + 0.45f * pulse);
+                tintMul = Color.Lerp(tintMul, revCol, 0.25f);
+                emisAdd += revCol * (0.45f + pulse * 0.28f);
+            }
+
+            if (shielded)
+            {
+                Color shCol = Color.Lerp(ShieldCyan, ShieldGold, 0.35f + 0.30f * Mathf.Sin(_statusClock * 3.8f + _bobPhase));
+                emisAdd += shCol * (0.34f + pulse * 0.22f);
+            }
+
+            if (gravityPulled)
+            {
+                tintMul = Color.Lerp(tintMul, GravityPullTint, 0.28f);
+                emisAdd += GravityPullEmission * (0.85f + pulse * 0.45f);
+            }
+
+            if (ensnared)
+            {
+                tintMul = Color.Lerp(tintMul, EnsnareTint, 0.35f);
+                emisAdd += EnsnareEmission * (0.8f + pulse * 0.3f);
+            }
+
+            if (poisoned)
+            {
+                tintMul = Color.Lerp(tintMul, PoisonTint, 0.36f);
+                emisAdd += PoisonEmission * (0.75f + pulse * 0.55f);
+            }
+
+            if (armorShred)
+            {
+                tintMul = Color.Lerp(tintMul, ArmorShredTint, 0.32f);
+                emisAdd += ArmorShredEmission * (0.75f + pulse * 0.45f);
+            }
+
+            if (silenced)
+            {
+                tintMul = Color.Lerp(tintMul, SilenceTint, 0.30f);
+                emisAdd += SilenceEmission * (0.75f + pulse * 0.45f);
+            }
+
+            if (siege)
+            {
+                emisAdd += SiegeEmission * (0.26f + pulse * 0.14f);
+            }
+
+            bool hasDriverEmission = _planetaryAnim != null || _spaceAnim != null;
+            for (int i = 0; i < _renderers.Length; i++)
+            {
+                var r = _renderers[i];
+                if (r == null || !_isBodyRenderer[i]) continue;
+
+                r.GetPropertyBlock(_mpb);
+                Color baseCol = _initialBaseColors[i];
+                Color finalBase = new Color(
+                    baseCol.r * tintMul.r * _memoryTint,
+                    baseCol.g * tintMul.g * _memoryTint,
+                    baseCol.b * tintMul.b * _memoryTint,
+                    baseCol.a * alphaMul);
+
+                _mpb.SetColor(BaseColorId, finalBase);
+                if (_hasColorProp[i]) _mpb.SetColor(ColorId, finalBase);
+
+                Color currentEmis = hasDriverEmission ? _mpb.GetColor(EmissionColorId) : _initialEmissionColors[i];
+                _mpb.SetColor(EmissionColorId, currentEmis + emisAdd);
+                r.SetPropertyBlock(_mpb);
+            }
+
+            _hadStatusMpb = true;
         }
 
         public void TriggerAttack(SquadEntity e)
         {
             _attackKick = 1f;
+            if (_planetaryAnim != null)
+            {
+                float atkDur = Mathf.Clamp(e.Unit != null ? e.Unit.AttackCooldown * 0.75f : 0.9f, 0.35f, 1.35f);
+                _planetaryAnim.TriggerAttack(atkDur);
+            }
+            if (_spaceAnim != null) _spaceAnim.TriggerAttack();
             if (_monsterAnim != null) _monsterAnim.PlayAttack();
             if (_anim == null) return;
             HeroMotionState st;
@@ -271,6 +861,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void TriggerCast(string skillId, Vector3 at)
         {
             _attackKick = 1f;
+            if (_planetaryAnim != null)
+            {
+                string sid = skillId != null ? skillId.ToLowerInvariant() : string.Empty;
+                if (sid.Contains("shield") || sid.Contains("defend") || sid.Contains("taunt") || sid.Contains("ward"))
+                    _planetaryAnim.TriggerDefend(1.1f);
+                else if (sid.Contains("heal") || sid.Contains("reveal") || sid.Contains("dispel") || sid.Contains("cleanse") || sid.Contains("mana"))
+                    _planetaryAnim.TriggerCastMagic(1.1f);
+                else
+                    _planetaryAnim.TriggerSkill(1.25f);
+            }
+            if (_spaceAnim != null) _spaceAnim.TriggerSkill(1.1f, SquadVisualKit.FactionAccent(Faction));
             if (_monsterAnim != null) _monsterAnim.PlaySkill(false);
             if (_anim == null) return;
             if (skillId == "heal") { _anim.TriggerActionAnimation(HeroMotionState.MagicHeal, 0.9f); return; }
@@ -283,7 +884,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _dyingTimer = 0f;
             SetSelected(false);
             if (_teamGlow != null) _teamGlow.SetActive(false);
+            ApplyHelperQuadVisibility();
             if (_anim != null) _anim.TriggerDeath();
+            if (_planetaryAnim != null) _planetaryAnim.TriggerDeath();
+            if (_spaceAnim != null) _spaceAnim.TriggerDeath();
             if (_monsterAnim != null) _monsterAnim.PlayDeath();
         }
 
@@ -297,9 +901,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 transform.position += Vector3.down * dt * 2f;
                 return _dyingTimer < 1.6f;
             }
-            if (_anim == null && (_monsterAnim == null || !_monsterAnim.HasActiveAnimator))
+            if (_planetaryAnim != null) _planetaryAnim.TickAnimation(dt, 0f);
+            if (_spaceAnim != null) _spaceAnim.TickAnimation(dt, false, 0f, 0f, 0f);
+            if (_anim == null
+                && _planetaryAnim == null
+                && _spaceAnim == null
+                && (_monsterAnim == null || !_monsterAnim.HasActiveAnimator))
             {
-                if (_model != null) _model.localRotation = Quaternion.Slerp(_model.localRotation, Quaternion.Euler(80f, 0f, 0f), dt * 4f);
+                Transform rotTarget = _motionRoot != null ? _motionRoot : _model;
+                if (rotTarget != null) rotTarget.localRotation = Quaternion.Slerp(rotTarget.localRotation, Quaternion.Euler(80f, 0f, 0f), dt * 4f);
             }
             if (_dyingTimer > 2.2f) transform.position += Vector3.down * dt * 0.8f;
             return _dyingTimer < 4f;
@@ -319,43 +929,110 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 transform.rotation = Quaternion.Slerp(transform.rotation, rot, 1f - Mathf.Exp(-dt * 12f));
                 float speed = (pos - _lastPos).magnitude / Mathf.Max(0.0001f, dt);
                 _lastPos = pos;
+                float currentYaw = transform.eulerAngles.y;
+                float yawRate = Mathf.DeltaAngle(_lastYawDeg, currentYaw) / Mathf.Max(0.001f, dt);
+                _lastYawDeg = currentYaw;
                 float max = e.Unit != null ? e.Unit.MoveSpeed : 4f;
+                float speed01 = Mathf.Clamp01(speed / Mathf.Max(0.1f, max));
+
+                // Altitude em 3 camadas: Ground (0m) / Hover (2.6m) / Air (4.5-7.5m, 0.25m em Ensnare) / Cosmic (12-16.5m, ~6m em GravityPull)
+                var effLayer = e.EffectiveAltitudeLayer;
+                bool isGravityPulled = e.GravityPulledTimer > 0f;
+                bool isEnsnaredAir = e.EnsnareTimer > 0f && _baseFlightAltitude > 0.1f;
+                float targetAlt = ComputeTargetAltitude(e);
+                float altLerpRate = (_baseAltitudeLayer == SquadAltitudeLayer.Cosmic || isGravityPulled) ? 6.5f : 7f;
+                FlightAltitude = Mathf.Lerp(FlightAltitude, targetAlt, 1f - Mathf.Exp(-dt * altLerpRate));
+
+                // Ancoragem visual em modo assalto (SiegeModeActive)
+                float targetSiege = e.SiegeModeActive ? 1f : 0f;
+                _siegeBlend = Mathf.Lerp(_siegeBlend, targetSiege, 1f - Mathf.Exp(-dt * 8f));
+                float verticalDebuffPitch = isEnsnaredAir ? 6f : (isGravityPulled && _baseAltitudeLayer == SquadAltitudeLayer.Cosmic ? 8f : 0f);
+
+                _attackKick = Mathf.Max(0f, _attackKick - dt * 4f);
+                if (_motionRoot != null)
+                {
+                    _motionRoot.localScale = Vector3.Lerp(Vector3.one, new Vector3(1.08f, 0.88f, 1.08f), _siegeBlend);
+                }
+
                 if (_anim != null)
                 {
+                    if (_motionRoot != null)
+                    {
+                        _motionRoot.localPosition = new Vector3(0f, FlightAltitude, 0f);
+                        _motionRoot.localRotation = Quaternion.Euler(4.5f * _siegeBlend + verticalDebuffPitch, 0f, 0f);
+                    }
                     if (e.AttackAnimTimer <= 0f || speed > 0.5f)
-                        _anim.SetExplorationLocomotion(Mathf.Clamp01(speed / Mathf.Max(0.1f, max)), false, 0f, dt, speed);
+                        _anim.SetExplorationLocomotion(speed01, false, 0f, dt, speed);
                 }
-                else if (_monsterAnim != null && _monsterAnim.HasActiveAnimator)
+                else if (_planetaryAnim != null)
                 {
+                    if (_motionRoot != null)
+                    {
+                        _motionRoot.localPosition = new Vector3(0f, FlightAltitude, 0f);
+                        _motionRoot.localRotation = Quaternion.Euler(4.5f * _siegeBlend + verticalDebuffPitch, 0f, 0f);
+                    }
+                    float rollDeg = _baseFlightAltitude > 0.1f && !isEnsnaredAir && !isGravityPulled
+                        ? Mathf.Clamp(-yawRate * 0.14f, -22f, 22f)
+                        : 0f;
+                    _planetaryAnim.TickAnimation(dt, speed01, rollDeg, e.ShieldHp > 0f, _bobPhase);
+                }
+                else if (_spaceAnim != null)
+                {
+                    if (_motionRoot != null)
+                    {
+                        _motionRoot.localPosition = new Vector3(0f, FlightAltitude, 0f);
+                        _motionRoot.localRotation = Quaternion.Euler(4.5f * _siegeBlend + verticalDebuffPitch, 0f, 0f);
+                    }
+                    _spaceAnim.TickAnimation(dt, speed > 0.25f, speed01, e.AttackAnimTimer > 0f ? 0.35f : 0f, 0f);
+                }
+                else if (_monsterAnim != null)
+                {
+                    if (_motionRoot != null)
+                    {
+                        float hoverBob = 0f;
+                        if (_baseFlightAltitude > 0.1f && !isEnsnaredAir)
+                        {
+                            float bobFreq = effLayer == SquadAltitudeLayer.Cosmic ? 1.5f : 2.2f;
+                            float bobAmp = isGravityPulled ? 0.10f : (effLayer == SquadAltitudeLayer.Cosmic ? 0.24f : 0.18f);
+                            _bobPhase += dt * bobFreq;
+                            hoverBob = Mathf.Sin(_bobPhase) * bobAmp;
+                        }
+                        _motionRoot.localPosition = new Vector3(0f, FlightAltitude + hoverBob, 0f);
+                        _motionRoot.localRotation = Quaternion.Euler(4.5f * _siegeBlend + verticalDebuffPitch, 0f, 0f);
+                    }
                     _monsterAnim.SetMoving(speed > 0.25f, speed);
                     _monsterAnim.SetCombatAlert(e.AttackAnimTimer > 0f);
                 }
-                else if (_model != null)
+                else if (_motionRoot != null)
                 {
-                    if (_monsterAnim != null)
+                    if (_baseFlightAltitude > 0.1f)
                     {
-                        _monsterAnim.SetMoving(speed > 0.25f, speed);
-                        _monsterAnim.SetCombatAlert(e.AttackAnimTimer > 0f);
-                    }
-                    else if (FlightAltitude > 0.1f)
-                    {
-                        // Naves Aéreas: voo orbital elevado com bobbing suave e banking ao manobrar!
-                        _bobPhase += dt * 2.4f;
-                        float hoverY = FlightAltitude + Mathf.Sin(_bobPhase) * 0.42f;
-                        _attackKick = Mathf.Max(0f, _attackKick - dt * 4f);
-                        _model.localPosition = new Vector3(0f, hoverY, _attackKick * 0.45f);
-                        _model.localRotation = Quaternion.Euler(speed > 0.5f ? 8f : 0f, 0f, Mathf.Sin(_bobPhase * 0.7f) * (speed > 0.5f ? 11f : 3.5f));
+                        // Naves Aereas/Cosmicas/Hover: voo orbital elevado com bobbing suave e banking ao manobrar
+                        float bobFreq = isEnsnaredAir ? 1.1f : (effLayer == SquadAltitudeLayer.Cosmic ? 1.5f : 2.4f);
+                        float bobAmp = isEnsnaredAir ? 0.08f : (isGravityPulled ? 0.12f : (effLayer == SquadAltitudeLayer.Cosmic ? 0.28f : 0.42f));
+                        _bobPhase += dt * bobFreq;
+                        float hoverY = FlightAltitude + Mathf.Sin(_bobPhase) * bobAmp;
+                        _motionRoot.localPosition = new Vector3(0f, hoverY, _attackKick * 0.45f);
+                        _motionRoot.localRotation = Quaternion.Euler(
+                            (speed > 0.5f ? 8f : 0f) + 4.5f * _siegeBlend + verticalDebuffPitch,
+                            0f,
+                            (isEnsnaredAir || isGravityPulled) ? 0f : Mathf.Sin(_bobPhase * 0.7f) * (speed > 0.5f ? 11f : 3.5f));
                     }
                     else
                     {
                         _bobPhase += dt * (speed > 0.3f ? 10f : 2.2f);
-                        float bob = speed > 0.3f ? Mathf.Abs(Mathf.Sin(_bobPhase)) * 0.08f : Mathf.Sin(_bobPhase) * 0.03f;
+                        float bob = e.SiegeModeActive ? 0f : (speed > 0.3f ? Mathf.Abs(Mathf.Sin(_bobPhase)) * 0.08f : Mathf.Sin(_bobPhase) * 0.03f);
                         if (e.IsWorker) bob += 0.05f;
-                        _attackKick = Mathf.Max(0f, _attackKick - dt * 4f);
-                        _model.localPosition = new Vector3(0f, bob, _attackKick * 0.35f);
-                        _model.localRotation = Quaternion.Euler(speed > 0.3f ? 6f : 0f, 0f, Mathf.Sin(_bobPhase * 0.5f) * (speed > 0.3f ? 3f : 0.6f));
+                        _motionRoot.localPosition = new Vector3(0f, bob, _attackKick * 0.35f);
+                        _motionRoot.localRotation = Quaternion.Euler(
+                            (speed > 0.3f ? 6f : 0f) + 4.5f * _siegeBlend,
+                            0f,
+                            e.SiegeModeActive ? 0f : Mathf.Sin(_bobPhase * 0.5f) * (speed > 0.3f ? 3f : 0.6f));
                     }
                 }
+
+                ApplyStatusVisuals(e, dt);
+                UpdateGroundProjectionVisuals(e);
             }
             else if (e.IsBuilding && _buildVisual != null)
             {
@@ -364,6 +1041,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _buildVisual.transform.localScale = new Vector3(upgradeScale, k * upgradeScale, upgradeScale);
                 if (_wasUnderConstruction && !e.UnderConstruction) _buildVisual.transform.localScale = Vector3.one * upgradeScale;
                 _wasUnderConstruction = e.UnderConstruction;
+                ApplyStatusVisuals(e, dt);
             }
             else if (e.IsResource && _model != null && e.ResourceMax > 0)
             {
