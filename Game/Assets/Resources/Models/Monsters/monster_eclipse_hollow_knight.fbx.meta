@@ -3,7 +3,52 @@ guid: cf204e9d24fe0baf1f4d2d35355cdccc
 ModelImporter:
   serializedVersion: 23200
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Armor
+    second: {fileID: 2100000, guid: 69dc78cdc5010893443b84d8eb339b92, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ArmorRings
+    second: {fileID: 2100000, guid: 490a038276d4c301bdee5ba42922165c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Black
+    second: {fileID: 2100000, guid: b348af6ecd872397aed84425f81ec97a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Body
+    second: {fileID: 2100000, guid: 2b5dbfc0fd57a4f88f1fd38d2e2f37dd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cape
+    second: {fileID: 2100000, guid: 99b4e266b0ea7cbdf5622115525bd58b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Guard
+    second: {fileID: 2100000, guid: 039e3a586c136896ab03a6a2f42e8133, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: NeckCloth
+    second: {fileID: 2100000, guid: b65533fff6333673d4afa3b950dd3498, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Shell
+    second: {fileID: 2100000, guid: 6deccca7a912e90338c220031f075ff8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Sword
+    second: {fileID: 2100000, guid: 3c70d307d376348020aa5a86f2c54527, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

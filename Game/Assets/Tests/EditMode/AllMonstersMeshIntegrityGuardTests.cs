@@ -9,7 +9,9 @@ namespace PlanetDiscover.Tests.EditMode
     /// <summary>
     /// Guarda Core EditMode (puro C# / NUnit, sem dependencia de UnityEngine) cobrindo:
     /// - Todos os 142 FBXs de monstros/bosses em Resources/Models/ com .fbx.meta GUIDs validos e unicos;
-    /// - Zero sufixos ".001" em externalObjects de qualquer .fbx.meta de monstro/boss;
+    /// - Zero sufixos ".001" em externalObjects de qualquer .fbx.meta de monstro/boss
+    ///   (exceto allowlist explicita dos 4 slots nativos legados dos 3 FBXs classicos
+    ///   preservados bit-a-bit por causa de MonsterStrideTable.cs);
     /// - Os 6 monstros reconstruidos de Fase2/ e os 4 monstros Grupo 3B de KharDun/:
     ///   &lt; 4.5 MB, externalObjects apontando para Mat_&lt;stem&gt;.mat URP/Lit nativo
     ///   (instancing, _AlphaClip: 0, _Surface: 0, _NORMALMAP, _METALLICSPECGLOSSMAP)
@@ -70,6 +72,36 @@ namespace PlanetDiscover.Tests.EditMode
             "boss_colosso_subterraneo",
             "monster_colosso_pedra_general",
         };
+
+        // Allowlist explicita apenas para os 4 nomes de slots nativos legados dos 3 FBXs classicos
+        // preservados bit-a-bit por causa de MonsterStrideTable.cs. Qualquer outro ".001" nos demais
+        // 139 monstros (ou qualquer "Mat_*") continua sendo rejeitado.
+        private static readonly Dictionary<string, HashSet<string>> LegacyNative001SlotAllowlist =
+            new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
+            {
+                ["Monsters/monster_carnivore_plant.fbx"] = new HashSet<string>(StringComparer.Ordinal)
+                {
+                    "Floor Wood.001",
+                },
+                ["Monsters/monster_iron_general.fbx"] = new HashSet<string>(StringComparer.Ordinal)
+                {
+                    "defaultMat.001",
+                },
+                ["Monsters/monster_obsidian_hound.fbx"] = new HashSet<string>(StringComparer.Ordinal)
+                {
+                    "Default OBJ.001",
+                    "Material.001",
+                },
+            };
+
+        private static bool IsAllowedLegacy001Slot(string relFbxPath, string matName)
+        {
+            if (matName.StartsWith("Mat_", StringComparison.OrdinalIgnoreCase))
+                return false;
+            HashSet<string> allowed;
+            return LegacyNative001SlotAllowlist.TryGetValue(relFbxPath, out allowed)
+                && allowed.Contains(matName);
+        }
 
         private static string ResolveGameAssetsDir()
         {
@@ -302,7 +334,8 @@ namespace PlanetDiscover.Tests.EditMode
                 for (int r = 0; r < remaps.Count; r++)
                 {
                     string matName = remaps[r].Groups[1].Value;
-                    if (matName.IndexOf(".001", StringComparison.Ordinal) >= 0)
+                    if (matName.IndexOf(".001", StringComparison.Ordinal) >= 0
+                        && !IsAllowedLegacy001Slot(rel, matName))
                     {
                         errors.Add(rel + ": sufixo .001 em externalObjects: " + matName);
                     }

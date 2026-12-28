@@ -3,7 +3,32 @@ guid: 7dd4df553e15c5d8338ac49b41f80698
 ModelImporter:
   serializedVersion: 23200
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Floor Wood
+    second: {fileID: 2100000, guid: 62be6b1acf27d7c7623b32d5041686eb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Floor Wood.001
+    second: {fileID: 2100000, guid: d346ada25d47843aa163a5beeef90431, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Floor Wood.002
+    second: {fileID: 2100000, guid: 9a4880f85568eb856028679b29b0768f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Glass Glaze
+    second: {fileID: 2100000, guid: 51eeb8594fc87b9320b1170ba2af2ad2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Material.hojas
+    second: {fileID: 2100000, guid: ed7c24b8e15934d77cd29892f7eb794a, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

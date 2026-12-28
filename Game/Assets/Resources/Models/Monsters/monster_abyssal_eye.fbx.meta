@@ -3,7 +3,17 @@ guid: f42a83a88a346954791fbc23aa6c8b48
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_AbyssalEye_Body
+    second: {fileID: 2100000, guid: 2207ea0cf87d8fe49a53d05581745e36, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_AbyssalEye_Iris
+    second: {fileID: 2100000, guid: f6440965513960548b7493ff7ebf5d4d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

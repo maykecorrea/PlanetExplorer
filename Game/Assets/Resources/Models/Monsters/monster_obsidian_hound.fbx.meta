@@ -3,7 +3,42 @@ guid: 0575aaa714bcd44e52d8fd149598afd2
 ModelImporter:
   serializedVersion: 23200
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Default OBJ
+    second: {fileID: 2100000, guid: 1fb90360d4bcb6d82ac746c2885fed68, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Default OBJ.001
+    second: {fileID: 2100000, guid: 9fa27eb4ebd9031179674a22f0d0ec83, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: DientesSavrip
+    second: {fileID: 2100000, guid: ccaa595723bbde6958cef30096827e65, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Material.001
+    second: {fileID: 2100000, guid: 959be7be58eaf76c5193ae0879a80dc1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PeloSavrip
+    second: {fileID: 2100000, guid: eae956ad00ccd087e74d8f2058fab775, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Savrip
+    second: {fileID: 2100000, guid: d6065bfdb4ddb5e92d34d5e8900baeaa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: cinto
+    second: {fileID: 2100000, guid: c632532d80ebf90dd05323dac78e8e05, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
