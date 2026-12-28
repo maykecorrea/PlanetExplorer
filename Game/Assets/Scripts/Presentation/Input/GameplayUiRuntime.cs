@@ -248,6 +248,7 @@ namespace PlanetDiscover.Presentation.Input
 
         public bool IsBlockingWorld()
         {
+            if (UI.MenuOpenState.BigMapOpen) return true;
             if (Theme == null) return false;
             return Theme.IsPanelVisibleOrClosing(UI.ExclusivePanelId.SplitCharacterModal)
                 || Theme.IsPanelVisibleOrClosing(UI.ExclusivePanelId.BestiaryCodex)

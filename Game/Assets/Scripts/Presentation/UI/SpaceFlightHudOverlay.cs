@@ -214,6 +214,7 @@ namespace PlanetDiscover.Presentation.UI
         private SpaceFlightTutorialOverlay _tutorialOverlay;
         private SpaceShipSkillUxOverlay _uniqueSkillUxOverlay;
         private SpaceMonsterSkillUxOverlay _spaceMonsterSkillUxOverlay;
+        private VisualElement _smDebuffScreenFx;
         private CosmicStoryCampaignModalView _cosmicStoryModal;
         private Button _cosmicStoryShortcutBtn;
         private Button _bountiesShortcutBtn;
@@ -469,6 +470,12 @@ namespace PlanetDiscover.Presentation.UI
                 _starMapExpandedOpen = false;
                 if (_expandedMapOverlay != null) _expandedMapOverlay.style.display = DisplayStyle.None;
                 if (_flightCtrl != null) _flightCtrl.StarMapWantsCursor = false;
+                _spaceMonsterSkillUxOverlay?.SetVisible(false);
+                if (_smDebuffScreenFx != null) _smDebuffScreenFx.style.display = DisplayStyle.None;
+            }
+            else
+            {
+                _spaceMonsterSkillUxOverlay?.SetVisible(!ShouldSuppressSpaceMonsterOverlay());
             }
             SyncPickAreas(visible);
             if (visible)
@@ -478,6 +485,17 @@ namespace PlanetDiscover.Presentation.UI
                 if (Application.isPlaying && !CutsceneVideoOverlayController.AnyPlaying)
                     _tutorialOverlay?.ShowIfFirstTime();
             }
+        }
+
+        private bool ShouldSuppressSpaceMonsterOverlay()
+        {
+            return !_isVisible
+                || _starMapExpandedOpen
+                || UIInputBlocker.IsModalOpen
+                || IsPropulsionModalOpen
+                || IsTutorialOpen
+                || (_cosmicActSummaryBackdrop != null && _cosmicActSummaryBackdrop.style.display == DisplayStyle.Flex)
+                || (_flightCtrl != null && (_flightCtrl.IsCosmicAct1IntroPaused || _flightCtrl.IsAct1CutscenePlaying));
         }
 
         /// <summary>[M] abre/fecha o Mapa do Universo expandido (o compacto continua sempre ligado no canto).</summary>
@@ -507,7 +525,10 @@ namespace PlanetDiscover.Presentation.UI
             if (_hardcoreKillHud?.XpBottomLeftDock != null)
                 _hardcoreKillHud.XpBottomLeftDock.style.display = hudDisp;
             _uniqueSkillUxOverlay?.SetVisible(!open);
-            _spaceMonsterSkillUxOverlay?.SetVisible(!open);
+            bool suppressSm = ShouldSuppressSpaceMonsterOverlay();
+            _spaceMonsterSkillUxOverlay?.SetVisible(!suppressSm);
+            if (suppressSm && _smDebuffScreenFx != null)
+                _smDebuffScreenFx.style.display = DisplayStyle.None;
             if (open)
             {
                 if (_dockCard != null) _dockCard.style.display = DisplayStyle.None;
@@ -1505,7 +1526,89 @@ namespace PlanetDiscover.Presentation.UI
             RefreshNow();
             _propulsionControl?.TickPlasma(Time.unscaledDeltaTime);
             _uniqueSkillUxOverlay?.Sync(Time.unscaledDeltaTime);
-            _spaceMonsterSkillUxOverlay?.Sync(Time.unscaledDeltaTime, _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible);
+            bool suppressSm = ShouldSuppressSpaceMonsterOverlay();
+            _spaceMonsterSkillUxOverlay?.SetVisible(!suppressSm);
+            if (!suppressSm)
+                _spaceMonsterSkillUxOverlay?.Sync(Time.unscaledDeltaTime, _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible);
+            RefreshSpaceMonsterDebuffScreenFx(suppressSm);
+        }
+
+        private void RefreshSpaceMonsterDebuffScreenFx(bool suppressed)
+        {
+            if (_smDebuffScreenFx == null) return;
+            if (suppressed || _flightCtrl == null)
+            {
+                if (_smDebuffScreenFx.style.display != DisplayStyle.None)
+                    _smDebuffScreenFx.style.display = DisplayStyle.None;
+                return;
+            }
+
+            var debuffs = _flightCtrl.ActiveSpaceMonsterDebuffs;
+            bool hasInkBlind = false;
+            bool hasEmpDisrupt = false;
+            float inkStrength = 0f;
+            float empStrength = 0f;
+            if (debuffs != null)
+            {
+                for (int i = 0; i < debuffs.Count; i++)
+                {
+                    var d = debuffs[i];
+                    float frac = d.DurationSeconds > 0.01f ? Mathf.Clamp01(d.RemainingSeconds / d.DurationSeconds) : 0f;
+                    if (d.Effect == SpaceMonsterStatusEffect.InkBlind && d.RemainingSeconds > 0f)
+                    {
+                        hasInkBlind = true;
+                        inkStrength = Mathf.Max(inkStrength, Mathf.Clamp01(0.45f + frac * 0.55f));
+                    }
+                    else if (d.Effect == SpaceMonsterStatusEffect.EmpDisrupt && d.RemainingSeconds > 0f)
+                    {
+                        hasEmpDisrupt = true;
+                        empStrength = Mathf.Max(empStrength, Mathf.Clamp01(0.40f + frac * 0.60f));
+                    }
+                }
+            }
+
+            if (!hasInkBlind && !hasEmpDisrupt)
+            {
+                if (_smDebuffScreenFx.style.display != DisplayStyle.None)
+                    _smDebuffScreenFx.style.display = DisplayStyle.None;
+                return;
+            }
+
+            _smDebuffScreenFx.style.display = DisplayStyle.Flex;
+            float t = Mathf.Repeat(Time.unscaledTime, 60f);
+            if (hasInkBlind)
+            {
+                float pulse = 0.86f + 0.14f * Mathf.Sin(t * 4.5f);
+                _smDebuffScreenFx.style.backgroundColor = new Color(0.03f, 0.01f, 0.10f, 0.30f * inkStrength * pulse);
+                float bw = 82f * inkStrength;
+                _smDebuffScreenFx.style.borderTopWidth = bw;
+                _smDebuffScreenFx.style.borderBottomWidth = bw;
+                _smDebuffScreenFx.style.borderLeftWidth = bw;
+                _smDebuffScreenFx.style.borderRightWidth = bw;
+                Color rim = new Color(0.05f, 0.02f, 0.16f, 0.66f * inkStrength * pulse);
+                _smDebuffScreenFx.style.borderTopColor = rim;
+                _smDebuffScreenFx.style.borderBottomColor = rim;
+                _smDebuffScreenFx.style.borderLeftColor = rim;
+                _smDebuffScreenFx.style.borderRightColor = rim;
+            }
+            else
+            {
+                float flicker = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(t * 17f));
+                _smDebuffScreenFx.style.backgroundColor = new Color(0.18f, 0.06f, 0.34f, 0.09f * empStrength * flicker);
+                float bw = 5f;
+                _smDebuffScreenFx.style.borderTopWidth = bw;
+                _smDebuffScreenFx.style.borderBottomWidth = bw;
+                _smDebuffScreenFx.style.borderLeftWidth = bw;
+                _smDebuffScreenFx.style.borderRightWidth = bw;
+                Color rim = Color.Lerp(
+                    new Color(0.22f, 0.90f, 1.00f, 0.62f * empStrength * flicker),
+                    new Color(0.86f, 0.28f, 1.00f, 0.58f * empStrength * flicker),
+                    0.5f + 0.5f * Mathf.Sin(t * 11f));
+                _smDebuffScreenFx.style.borderTopColor = rim;
+                _smDebuffScreenFx.style.borderBottomColor = rim;
+                _smDebuffScreenFx.style.borderLeftColor = rim;
+                _smDebuffScreenFx.style.borderRightColor = rim;
+            }
         }
 
         private void OnDestroy()
@@ -1522,6 +1625,11 @@ namespace PlanetDiscover.Presentation.UI
             _uniqueSkillUxOverlay = null;
             _spaceMonsterSkillUxOverlay?.Dispose();
             _spaceMonsterSkillUxOverlay = null;
+            if (_smDebuffScreenFx != null)
+            {
+                _smDebuffScreenFx.RemoveFromHierarchy();
+                _smDebuffScreenFx = null;
+            }
             CloseCosmicStoryModal();
             CloseCosmicActSummaryModal();
             CloseBountiesDrawer();
@@ -2941,11 +3049,26 @@ namespace PlanetDiscover.Presentation.UI
                 });
             }
 
-                        _propulsionControl?.ModalScrim?.BringToFront();
             _uniqueSkillUxOverlay = new SpaceShipSkillUxOverlay();
             _uniqueSkillUxOverlay.Mount(_container, _flightCtrl, _session, OpenCosmicStoryModal);
             _spaceMonsterSkillUxOverlay = new SpaceMonsterSkillUxOverlay();
             _spaceMonsterSkillUxOverlay.Mount(_container, _flightCtrl);
+            var smRoot = _container.Q<VisualElement>("SpaceMonsterSkillUxRoot");
+            if (smRoot != null && _tacticalLayer != null && smRoot.parent == _container && _tacticalLayer.parent == _container)
+                smRoot.PlaceBehind(_tacticalLayer);
+            _smDebuffScreenFx = new VisualElement { name = "SpaceMonsterDebuffScreenFx", pickingMode = PickingMode.Ignore };
+            _smDebuffScreenFx.style.position = Position.Absolute;
+            _smDebuffScreenFx.style.left = 0;
+            _smDebuffScreenFx.style.right = 0;
+            _smDebuffScreenFx.style.top = 0;
+            _smDebuffScreenFx.style.bottom = 0;
+            _smDebuffScreenFx.style.display = DisplayStyle.None;
+            _container.Add(_smDebuffScreenFx);
+            if (smRoot != null && smRoot.parent == _container)
+                _smDebuffScreenFx.PlaceBehind(smRoot);
+            else if (_tacticalLayer != null && _smDebuffScreenFx.parent == _container && _tacticalLayer.parent == _container)
+                _smDebuffScreenFx.PlaceBehind(_tacticalLayer);
+            _propulsionControl?.ModalScrim?.BringToFront();
             _tutorialOverlay = new SpaceFlightTutorialOverlay(
                 _container,
                 onOpenSettings: () => _onOpenSettings?.Invoke(),

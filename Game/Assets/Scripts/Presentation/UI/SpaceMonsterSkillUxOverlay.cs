@@ -73,7 +73,7 @@ namespace PlanetDiscover.Presentation.UI
                             p.lineWidth = 2.6f * (1f - ph * 0.45f);
                             p.strokeColor = r % 2 == 0 ? c1 : c2;
                             p.BeginPath();
-                            p.Arc(new Vector2(cx, cy), rad, TimeSec * 28f + r * 60f, TimeSec * 28f + r * 60f + 260f);
+                            DrawOpenArc(p, new Vector2(cx, cy), rad, TimeSec * 28f + r * 60f, 260f);
                             p.Stroke();
                         }
                         for (int k = 0; k < 6; k++)
@@ -91,6 +91,7 @@ namespace PlanetDiscover.Presentation.UI
                             p.fillColor = cWhite;
                             p.BeginPath();
                             p.Arc(inner, 3.2f * pulse, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         break;
@@ -105,7 +106,7 @@ namespace PlanetDiscover.Presentation.UI
                             p.lineWidth = 2.8f;
                             p.strokeColor = k % 2 == 0 ? c1 : c2;
                             p.BeginPath();
-                            p.Arc(new Vector2(cx, cy), rad, ang, ang + 56f);
+                            DrawOpenArc(p, new Vector2(cx, cy), rad, ang, 56f);
                             p.Stroke();
                         }
                         for (int f = 0; f < 8; f++)
@@ -160,11 +161,13 @@ namespace PlanetDiscover.Presentation.UI
                             for (int wIdx = 0; wIdx < 4; wIdx++)
                             {
                                 float baseDeg = side > 0 ? -42f + wIdx * 16f : 222f - wIdx * 16f;
+                                float endDeg = baseDeg + (side > 0 ? 46f : -46f);
                                 float rad = minDim * (0.31f + wIdx * 0.045f);
                                 p.lineWidth = 2.8f - wIdx * 0.4f;
                                 p.strokeColor = wIdx % 2 == 0 ? c1 : c2;
                                 p.BeginPath();
-                                p.Arc(new Vector2(cx, cy), rad, baseDeg, baseDeg + (side > 0 ? 46f : -46f));
+                                p.Arc(new Vector2(cx, cy), rad, baseDeg, endDeg,
+                                    side > 0 ? ArcDirection.Clockwise : ArcDirection.CounterClockwise);
                                 p.Stroke();
                             }
                         }
@@ -205,6 +208,7 @@ namespace PlanetDiscover.Presentation.UI
                         p.strokeColor = cSoft;
                         p.BeginPath();
                         p.Arc(new Vector2(cx, cy), minDim * 0.33f, 0f, 360f);
+                        p.ClosePath();
                         p.Stroke();
                         break;
                     }
@@ -287,11 +291,12 @@ namespace PlanetDiscover.Presentation.UI
                         p.strokeColor = c1;
                         p.BeginPath();
                         p.Arc(new Vector2(cx, cy), ringR, 0f, 360f);
+                        p.ClosePath();
                         p.Stroke();
                         p.lineWidth = 1.4f;
                         p.strokeColor = c2;
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), ringR + 10f, TimeSec * 22f, TimeSec * 22f + 280f);
+                        DrawOpenArc(p, new Vector2(cx, cy), ringR + 10f, TimeSec * 22f, 280f);
                         p.Stroke();
 
                         for (int s = 0; s < 14; s++)
@@ -341,12 +346,12 @@ namespace PlanetDiscover.Presentation.UI
                         p.lineWidth = 3.6f * (1f - t * 0.35f);
                         p.strokeColor = c1;
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), rOut, -TimeSec * 38f, -TimeSec * 38f + 300f);
+                        DrawOpenArc(p, new Vector2(cx, cy), rOut, -TimeSec * 38f, 300f);
                         p.Stroke();
                         p.lineWidth = 2.6f;
                         p.strokeColor = c2;
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), rIn, TimeSec * 52f, TimeSec * 52f + 260f);
+                        DrawOpenArc(p, new Vector2(cx, cy), rIn, TimeSec * 52f, 260f);
                         p.Stroke();
                         for (int r = 0; r < 12; r++)
                         {
@@ -363,6 +368,13 @@ namespace PlanetDiscover.Presentation.UI
                         break;
                     }
                 }
+            }
+
+            private static void DrawOpenArc(Painter2D p, Vector2 center, float radius, float rawStartDeg, float sweepDeg)
+            {
+                float startDeg = Mathf.Repeat(rawStartDeg, 360f);
+                p.Arc(center, radius, startDeg, startDeg + sweepDeg,
+                    sweepDeg >= 0f ? ArcDirection.Clockwise : ArcDirection.CounterClockwise);
             }
 
             private static Vector2 Polar(float cx, float cy, float radAngle, float radius)
@@ -396,7 +408,7 @@ namespace PlanetDiscover.Presentation.UI
                 p.lineWidth = width;
                 p.strokeColor = col;
                 p.BeginPath();
-                for (int i = 0; i <= sides; i++)
+                for (int i = 0; i < sides; i++)
                 {
                     float a = (rotDeg * Mathf.Deg2Rad) + (i / (float)sides) * Mathf.PI * 2f;
                     Vector2 pt = Polar(c.x, c.y, a, r);
@@ -457,8 +469,25 @@ namespace PlanetDiscover.Presentation.UI
 
         private static readonly Dictionary<string, Texture2D> TexCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
+        private const float TargetCardHeight = 180f;
+        private const float TelegraphBannerHeight = 160f;
+        private const float DebuffRowHeight = 38f;
+        private const float ReticleHalfSize = 38f;
+        private const float ReticlePad = 8f;
+
         private SpaceFlightWorld3DController _flightCtrl;
         private VisualElement _root;
+        private int _lastParentChildCount = -1;
+
+        // Cached sibling HUD references for dynamic non-overlapping placement across all resolutions
+        private VisualElement _crosshairEl;
+        private VisualElement _combatDockEl;
+        private VisualElement _cosmicStripEl;
+        private VisualElement _autopilotPillEl;
+        private VisualElement _storyHudCardEl;
+        private VisualElement _shipUxBannerEl;
+        private VisualElement _armadaDockEl;
+        private VisualElement _armadaTooltipEl;
 
         // Target lock 3-skill tactical card
         private VisualElement _targetWrap;
@@ -474,13 +503,16 @@ namespace PlanetDiscover.Presentation.UI
         private Label _hpValLbl;
         private readonly SkillSlotWidgets[] _skillSlots = new SkillSlotWidgets[3];
         private string _renderedTargetSpeciesId = "";
+        private bool _renderedIsPt;
 
         // Fullscreen telegraph canvas + rotating PNG sigil + castbar banner
         private ThreatArchetypeCanvas _threatCanvas;
         private Image _sigilImg;
+        private VisualElement _telegraphBannerWrap;
         private VisualElement _telegraphBanner;
         private VisualElement _telegraphIconWrap;
         private Image _telegraphIconImg;
+        private VisualElement _telegraphMiniWrap;
         private Image _telegraphMiniPortraitImg;
         private Label _telegraphAlertTagLbl;
         private Label _telegraphSourceLbl;
@@ -494,6 +526,10 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<DebuffPillWidgets> _debuffPool = new List<DebuffPillWidgets>(6);
 
         private float _sigilAngleDeg;
+        private bool _wasTelegraphVisible;
+        private float _lastTargetTop = -1f;
+        private float _lastTelegraphTop = -1f;
+        private float _lastDebuffTop = -1f;
 
         public void Mount(VisualElement parent, SpaceFlightWorld3DController flightCtrl)
         {
@@ -520,12 +556,17 @@ namespace PlanetDiscover.Presentation.UI
             stage.AddToClassList("sm-telegraph-stage");
 
             _threatCanvas = new ThreatArchetypeCanvas();
+            _threatCanvas.style.display = DisplayStyle.None;
             stage.Add(_threatCanvas);
 
             _sigilImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
             _sigilImg.AddToClassList("sm-sigil-img");
             _sigilImg.style.display = DisplayStyle.None;
             stage.Add(_sigilImg);
+
+            _telegraphBannerWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            _telegraphBannerWrap.AddToClassList("sm-telegraph-banner-wrap");
+            _telegraphBannerWrap.style.display = DisplayStyle.None;
 
             _telegraphBanner = new VisualElement { name = "SpaceMonsterTelegraphBanner", pickingMode = PickingMode.Ignore };
             _telegraphBanner.AddToClassList("sm-telegraph-banner");
@@ -540,17 +581,21 @@ namespace PlanetDiscover.Presentation.UI
 
             _telegraphIconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             _telegraphIconWrap.AddToClassList("sm-telegraph-icon-wrap");
+
+            var iconClip = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconClip.AddToClassList("sm-telegraph-icon-clip");
             _telegraphIconImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
             _telegraphIconImg.AddToClassList("sm-telegraph-icon-img");
-            _telegraphIconWrap.Add(_telegraphIconImg);
+            iconClip.Add(_telegraphIconImg);
+            _telegraphIconWrap.Add(iconClip);
 
-            var miniWrap = new VisualElement { pickingMode = PickingMode.Ignore };
-            miniWrap.AddToClassList("sm-telegraph-portrait-mini");
+            _telegraphMiniWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            _telegraphMiniWrap.AddToClassList("sm-telegraph-portrait-mini");
             _telegraphMiniPortraitImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleAndCrop };
             _telegraphMiniPortraitImg.AddToClassList("sm-telegraph-portrait-mini-img");
-            miniWrap.Add(_telegraphMiniPortraitImg);
+            _telegraphMiniWrap.Add(_telegraphMiniPortraitImg);
+            _telegraphIconWrap.Add(_telegraphMiniWrap);
             content.Add(_telegraphIconWrap);
-            content.Add(miniWrap);
 
             var info = new VisualElement { pickingMode = PickingMode.Ignore };
             info.AddToClassList("sm-telegraph-info");
@@ -589,7 +634,8 @@ namespace PlanetDiscover.Presentation.UI
             content.Add(info);
 
             _telegraphBanner.Add(content);
-            stage.Add(_telegraphBanner);
+            _telegraphBannerWrap.Add(_telegraphBanner);
+            stage.Add(_telegraphBannerWrap);
             _root.Add(stage);
         }
 
@@ -675,8 +721,9 @@ namespace PlanetDiscover.Presentation.UI
             mid.Add(hRow);
             card.Add(mid);
 
-            // Live 3-Skill Icon Tray aligned over the 3 painted brackets in frame_sm_target_skills_tray.png
-            float[] slotLefts = { 468f, 527.5f, 586.5f };
+            // Live 3-Skill Icon Tray centered squarely over the 3 cyan brackets in frame_sm_target_skills_tray.png
+            // Bracket centers at 720x180: 494.7, 553.7, 612.8 -> slot width 54 => left: 468, 527, 586
+            float[] slotLefts = { 468f, 527f, 586f };
             for (int i = 0; i < 3; i++)
             {
                 var slotWrap = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -787,44 +834,196 @@ namespace PlanetDiscover.Presentation.UI
             return _debuffPool[index];
         }
 
+        private void EnsureSiblingRefs()
+        {
+            var parent = _root?.parent;
+            if (parent == null) return;
+            if (parent.childCount == _lastParentChildCount) return;
+            _lastParentChildCount = parent.childCount;
+
+            _crosshairEl = parent.Q("SpaceCrosshairArt");
+            _combatDockEl = parent.Q("SpaceShipSkillsAndVitalsDock");
+            _cosmicStripEl = parent.Q("CosmicActTacticalStrip");
+            _autopilotPillEl = parent.Q("SpaceAutopilotPill");
+            var shipUxRoot = parent.Q("ArmadaUniqueSkillUxRoot");
+            if (shipUxRoot != null)
+            {
+                _storyHudCardEl = shipUxRoot.Q(className: "story-hud-wrap");
+                _shipUxBannerEl = shipUxRoot.Q(className: "armada-ux-banner");
+                _armadaDockEl = shipUxRoot.Q(className: "armada-dock-wrap");
+                _armadaTooltipEl = shipUxRoot.Q(className: "armada-skill-tooltip");
+            }
+        }
+
+        private void ResolveVerticalLayout(
+            bool showTarget,
+            bool showTelegraph,
+            bool killBannerActive,
+            out float targetTop,
+            out float teleTop,
+            out float debuffTop)
+        {
+            float panelH = _root.resolvedStyle.height;
+            if (float.IsNaN(panelH) || panelH < 200f) panelH = 1080f;
+            float rootTopY = float.IsNaN(_root.worldBound.yMin) ? 0f : _root.worldBound.yMin;
+
+            float crossTop = panelH * 0.5f - ReticleHalfSize;
+            float crossBot = panelH * 0.5f + ReticleHalfSize;
+            if (IsElementVisible(_crosshairEl) && _crosshairEl.worldBound.height > 10f)
+            {
+                crossTop = _crosshairEl.worldBound.yMin - rootTopY;
+                crossBot = _crosshairEl.worldBound.yMax - rootTopY;
+            }
+            float crossGuardTop = crossTop - ReticlePad;
+            float crossGuardBot = crossBot + ReticlePad;
+
+            float bottomObstacleTop = panelH - 250f;
+            if (IsElementVisible(_combatDockEl) && _combatDockEl.worldBound.height > 10f)
+                bottomObstacleTop = Mathf.Min(bottomObstacleTop, _combatDockEl.worldBound.yMin - rootTopY);
+            if (IsElementVisible(_armadaDockEl) && _armadaDockEl.worldBound.height > 10f)
+                bottomObstacleTop = Mathf.Min(bottomObstacleTop, _armadaDockEl.worldBound.yMin - rootTopY);
+            if (IsElementVisible(_armadaTooltipEl) && _armadaTooltipEl.worldBound.height > 10f)
+                bottomObstacleTop = Mathf.Min(bottomObstacleTop, _armadaTooltipEl.worldBound.yMin - rootTopY);
+
+            float topObstacleBottom = 0f;
+            if (killBannerActive)
+                topObstacleBottom = Mathf.Max(topObstacleBottom, 195f);
+            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_cosmicStripEl, rootTopY, 114f));
+            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_autopilotPillEl, rootTopY, 80f));
+            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_storyHudCardEl, rootTopY, 106f));
+            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_shipUxBannerEl, rootTopY, 182f));
+
+            targetTop = topObstacleBottom > 0f ? topObstacleBottom + 6f : 16f;
+            float targetBot = targetTop + TargetCardHeight;
+
+            // Keep telegraph banner clear of target card, top banners, center reticle (even at 2560x1080 w/ kill banner), and bottom dock
+            float teleAbove = showTarget ? (targetBot + 4f) : (topObstacleBottom > 0f ? topObstacleBottom + 6f : 24f);
+            if (teleAbove + TelegraphBannerHeight <= crossGuardTop)
+            {
+                teleTop = teleAbove;
+            }
+            else
+            {
+                float teleBelow = crossGuardBot;
+                if (teleBelow + TelegraphBannerHeight <= bottomObstacleTop - 4f)
+                    teleTop = teleBelow;
+                else
+                    teleTop = Mathf.Max(16f, bottomObstacleTop - TelegraphBannerHeight - 4f);
+            }
+            float teleBot = teleTop + TelegraphBannerHeight;
+
+            // Pick highest-priority debuff row slot clear of reticle, target card, telegraph banner, and bottom dock/tooltip
+            float crossDebuffTop = crossTop - 4f;
+            float crossDebuffBot = crossBot + 4f;
+            float[] candidates =
+            {
+                crossBot + 12f,
+                teleBot + 4f,
+                showTarget ? (targetBot + 4f) : (topObstacleBottom > 0f ? topObstacleBottom + 6f : 24f),
+                bottomObstacleTop - DebuffRowHeight - 6f
+            };
+            debuffTop = candidates[0];
+            for (int c = 0; c < candidates.Length; c++)
+            {
+                float y0 = candidates[c];
+                float y1 = y0 + DebuffRowHeight;
+                if (y0 < 8f || y1 > bottomObstacleTop - 4f) continue;
+                if (OverlapsVertical(y0, y1, crossDebuffTop, crossDebuffBot)) continue;
+                if (showTarget && OverlapsVertical(y0, y1, targetTop, targetBot)) continue;
+                if (showTelegraph && OverlapsVertical(y0, y1, teleTop, teleBot)) continue;
+                debuffTop = y0;
+                break;
+            }
+        }
+
+        private static bool IsElementVisible(VisualElement el)
+        {
+            if (el == null || el.panel == null) return false;
+            for (var cur = el; cur != null; cur = cur.hierarchy.parent)
+            {
+                if (cur.style.display == DisplayStyle.None
+                    || cur.resolvedStyle.display == DisplayStyle.None
+                    || cur.resolvedStyle.opacity <= 0.01f
+                    || cur.resolvedStyle.visibility == Visibility.Hidden)
+                    return false;
+            }
+            return true;
+        }
+
+        private static float GetSiblingBottom(VisualElement el, float rootTopY, float fallbackBottom)
+        {
+            if (!IsElementVisible(el)) return 0f;
+            float h = el.worldBound.height;
+            if (!float.IsNaN(h) && h > 2f && !float.IsNaN(el.worldBound.yMax))
+                return el.worldBound.yMax - rootTopY;
+            return fallbackBottom;
+        }
+
+        private static bool OverlapsVertical(float aMin, float aMax, float bMin, float bMax)
+        {
+            return aMax > bMin && aMin < bMax;
+        }
+
         public void Sync(float dt, bool killBannerActive = false)
         {
             if (_root == null || _flightCtrl == null) return;
-            bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
-            bool isPt = !en;
+            bool isPt = LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+
+            EnsureSiblingRefs();
 
             var lockInfo = _flightCtrl.CurrentTargetLock;
             bool showTarget = lockInfo.HasTarget && lockInfo.IsSpaceMonster;
-            SyncTargetCard(lockInfo, showTarget, isPt, killBannerActive);
-
             var telegraph = _flightCtrl.ActiveSpaceMonsterTelegraph;
-            SyncTelegraph(telegraph, showTarget, isPt, killBannerActive, dt);
+            bool showTelegraph = telegraph.IsActive || telegraph.PostCastFade01 > 0.01f;
 
-            SyncDebuffs(_flightCtrl.ActiveSpaceMonsterDebuffs, isPt);
+            ResolveVerticalLayout(showTarget, showTelegraph, killBannerActive, out float targetTop, out float teleTop, out float debuffTop);
+
+            SyncTargetCard(lockInfo, showTarget, isPt, targetTop);
+            SyncTelegraph(telegraph, isPt, teleTop, dt);
+            SyncDebuffs(_flightCtrl.ActiveSpaceMonsterDebuffs, isPt, debuffTop);
         }
 
-        private void SyncTargetCard(SpaceTargetLockSnapshot lockInfo, bool show, bool isPt, bool killBannerActive)
+        private void SyncTargetCard(SpaceTargetLockSnapshot lockInfo, bool show, bool isPt, float targetTop)
         {
             if (_targetWrap == null) return;
             _targetWrap.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show) return;
 
-            _targetWrap.style.top = killBannerActive ? 174f : 84f;
+            if (Mathf.Abs(targetTop - _lastTargetTop) > 0.5f)
+            {
+                _lastTargetTop = targetTop;
+                _targetWrap.style.top = targetTop;
+            }
 
             string speciesId = lockInfo.SpaceMonsterSpeciesId ?? "";
             var def = SpaceMonsterCatalog.GetSpecies(speciesId);
             Color pri = ParseHex(lockInfo.AccentHex ?? def?.PrimaryHex, new Color(0.00f, 0.94f, 1.00f));
             Color sec = ParseHex(def?.SecondaryHex, new Color(0.45f, 0.25f, 1.00f));
 
-            if (!string.Equals(_renderedTargetSpeciesId, speciesId, StringComparison.OrdinalIgnoreCase))
+            bool speciesChanged = !string.Equals(_renderedTargetSpeciesId, speciesId, StringComparison.OrdinalIgnoreCase);
+            bool langChanged = _renderedIsPt != isPt;
+            if (speciesChanged || langChanged)
             {
                 _renderedTargetSpeciesId = speciesId;
-                _targetPortraitImg.image = def != null ? LoadTex(def.PortraitResourcePath) : null;
+                _renderedIsPt = isPt;
+
+                if (speciesChanged)
+                {
+                    var portraitTex = def != null ? LoadTex(def.PortraitResourcePath) : null;
+                    _targetPortraitImg.image = portraitTex;
+                    _targetPortraitImg.style.visibility = portraitTex != null ? Visibility.Visible : Visibility.Hidden;
+                }
+
                 for (int i = 0; i < 3; i++)
                 {
                     var sk = def?.GetSkill(i);
-                    string iconPath = sk != null ? sk.IconResourcePath : SpaceMonsterCatalog.GetSkillIconResourcePath(speciesId, i);
-                    _skillSlots[i].IconImg.image = LoadTex(iconPath);
+                    if (speciesChanged)
+                    {
+                        string iconPath = sk != null ? sk.IconResourcePath : SpaceMonsterCatalog.GetSkillIconResourcePath(speciesId, i);
+                        var iconTex = LoadTex(iconPath);
+                        _skillSlots[i].IconImg.image = iconTex;
+                        _skillSlots[i].IconImg.style.visibility = iconTex != null ? Visibility.Visible : Visibility.Hidden;
+                    }
                     string rawName = sk != null ? (isPt ? sk.NamePt : sk.NameEn) : $"S{i + 1}";
                     _skillSlots[i].ShortNameLbl.text = CompactSkillLabel(rawName);
                 }
@@ -839,8 +1038,10 @@ namespace PlanetDiscover.Presentation.UI
             else
                 _tierBadgeLbl.style.backgroundColor = StyleKeyword.Null;
 
-            _targetPortraitBezelImg.style.display = tier == SpaceMonsterThreatTier.Normal ? DisplayStyle.None : DisplayStyle.Flex;
-            _targetPortraitBezelImg.tintColor = tier == SpaceMonsterThreatTier.ApexBoss ? new Color(1.00f, 0.85f, 0.48f, 0.95f) : Color.Lerp(Color.white, pri, 0.35f);
+            bool showBezel = tier != SpaceMonsterThreatTier.Normal && _targetPortraitBezelImg.image != null;
+            _targetPortraitBezelImg.style.display = showBezel ? DisplayStyle.Flex : DisplayStyle.None;
+            if (showBezel)
+                _targetPortraitBezelImg.tintColor = tier == SpaceMonsterThreatTier.ApexBoss ? new Color(1.00f, 0.85f, 0.48f, 0.95f) : Color.Lerp(Color.white, pri, 0.35f);
 
             _levelPillLbl.text = isPt ? $"NV {Mathf.Max(1, lockInfo.SpaceMonsterLevel)}" : $"LV {Mathf.Max(1, lockInfo.SpaceMonsterLevel)}";
             _distPillLbl.text = $"{Mathf.Max(0f, lockInfo.DistanceMeters):0} m";
@@ -881,8 +1082,12 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else if (onCd)
                 {
+                    var sk = def?.GetSkill(i);
+                    float maxCd = sk != null && sk.CooldownSec > 0.05f ? sk.CooldownSec : 0f;
                     slot.CdCurtain.style.height = Length.Percent(cd01 * 100f);
-                    slot.StateLbl.text = $"{Mathf.RoundToInt(cd01 * 100f)}%";
+                    slot.StateLbl.text = maxCd > 0f
+                        ? $"{Mathf.Max(0.1f, cd01 * maxCd):0.0}s"
+                        : $"{Mathf.RoundToInt(cd01 * 100f)}%";
                     slot.CastBarBg.style.display = DisplayStyle.None;
                     SetBorderColor(slot.IconBox, new Color(0.45f, 0.54f, 0.68f, 0.48f));
                 }
@@ -893,48 +1098,56 @@ namespace PlanetDiscover.Presentation.UI
                     slot.CastBarBg.style.display = DisplayStyle.None;
                     SetBorderColor(slot.IconBox, i == 2 ? Color.Lerp(pri, sec, 0.45f) : pri);
                 }
-
-                // Keep compact localized name synced on language flip
-                var sk = def?.GetSkill(i);
-                if (sk != null)
-                    slot.ShortNameLbl.text = CompactSkillLabel(isPt ? sk.NamePt : sk.NameEn);
             }
         }
 
-        private void SyncTelegraph(SpaceMonsterSkillTelegraphSnapshot tele, bool targetCardVisible, bool isPt, bool killBannerActive, float dt)
+        private void SyncTelegraph(SpaceMonsterSkillTelegraphSnapshot tele, bool isPt, float teleTop, float dt)
         {
             bool visible = tele.IsActive || tele.PostCastFade01 > 0.01f;
             if (!visible)
             {
-                if (_telegraphBanner.style.display != DisplayStyle.None)
+                if (_wasTelegraphVisible || _telegraphBannerWrap.style.display != DisplayStyle.None)
                 {
+                    _wasTelegraphVisible = false;
+                    _telegraphBannerWrap.style.display = DisplayStyle.None;
                     _telegraphBanner.style.display = DisplayStyle.None;
                     _sigilImg.style.display = DisplayStyle.None;
                     _threatCanvas.Alpha = 0f;
+                    _threatCanvas.style.display = DisplayStyle.None;
                     _threatCanvas.MarkDirtyRepaint();
                 }
                 return;
             }
 
+            bool justShown = !_wasTelegraphVisible;
+            _wasTelegraphVisible = true;
+
             float fade = tele.IsActive ? 1f : Mathf.Clamp01(tele.PostCastFade01);
             Color pri = ParseHex(tele.PrimaryHex, new Color(0.00f, 0.94f, 1.00f));
             Color sec = ParseHex(tele.SecondaryHex, new Color(0.85f, 0.30f, 1.00f));
 
-            float baseTop = targetCardVisible
-                ? (killBannerActive ? 344f : 254f)
-                : (killBannerActive ? 182f : 108f);
+            _telegraphBannerWrap.style.display = DisplayStyle.Flex;
             _telegraphBanner.style.display = DisplayStyle.Flex;
-            _telegraphBanner.style.top = baseTop;
+            if (Mathf.Abs(teleTop - _lastTelegraphTop) > 0.5f)
+            {
+                _lastTelegraphTop = teleTop;
+                _telegraphBannerWrap.style.top = teleTop;
+            }
             _telegraphBanner.style.opacity = fade;
 
-            _telegraphIconImg.image = LoadTex(tele.IconResourcePath);
-            _telegraphMiniPortraitImg.image = LoadTex(tele.PortraitResourcePath);
+            var iconTex = LoadTex(tele.IconResourcePath);
+            _telegraphIconImg.image = iconTex;
+            _telegraphIconImg.style.visibility = iconTex != null ? Visibility.Visible : Visibility.Hidden;
+
+            var miniTex = LoadTex(tele.PortraitResourcePath);
+            _telegraphMiniPortraitImg.image = miniTex;
+            _telegraphMiniWrap.style.display = miniTex != null ? DisplayStyle.Flex : DisplayStyle.None;
             SetBorderColor(_telegraphIconWrap, tele.IsUltimate ? new Color(1.00f, 0.34f, 0.48f) : pri);
 
             _telegraphAlertTagLbl.EnableInClassList("sm-telegraph-alert-tag--ult", tele.IsUltimate);
             _telegraphAlertTagLbl.text = tele.IsUltimate
-                ? (isPt ? "ULTIMATE" : "ULTIMATE")
-                : (isPt ? "AMEACA" : "INCOMING");
+                ? "ULTIMATE"
+                : (isPt ? "AMEAÇA" : "INCOMING");
 
             string srcName = string.IsNullOrEmpty(tele.MonsterName) ? tele.SpeciesId : tele.MonsterName;
             _telegraphSourceLbl.text = $"{srcName} · {Mathf.Max(0f, tele.DistanceMeters):0} m";
@@ -947,7 +1160,7 @@ namespace PlanetDiscover.Presentation.UI
                 : Color.Lerp(pri, sec, castPct * 0.65f);
 
             _telegraphHintLbl.text = string.IsNullOrEmpty(tele.CounterplayHint)
-                ? (isPt ? "✦ Use impulso lateral ou evasao" : "✦ Strafe laterally or boost-evade")
+                ? (isPt ? "✦ Use impulso lateral ou evasão" : "✦ Strafe laterally or boost-evade")
                 : $"✦ {tele.CounterplayHint}";
 
             if (tele.StatusEffect != SpaceMonsterStatusEffect.None)
@@ -981,17 +1194,19 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Fullscreen Painter2D archetype signature
+            _threatCanvas.style.display = DisplayStyle.Flex;
             _threatCanvas.Archetype = tele.UxArchetype;
             _threatCanvas.Primary = pri;
             _threatCanvas.Secondary = sec;
             _threatCanvas.CastProgress01 = castPct;
             _threatCanvas.Alpha = fade;
-            _threatCanvas.TimeSec = Time.unscaledTime;
+            _threatCanvas.TimeSec = Mathf.Repeat(Time.unscaledTime, 3600f);
             _threatCanvas.IsUltimate = tele.IsUltimate;
-            _threatCanvas.MarkDirtyRepaint();
+            if (dt > 0f || justShown)
+                _threatCanvas.MarkDirtyRepaint();
         }
 
-        private void SyncDebuffs(IReadOnlyList<SpacePlayerMonsterDebuffSnapshot> debuffs, bool isPt)
+        private void SyncDebuffs(IReadOnlyList<SpacePlayerMonsterDebuffSnapshot> debuffs, bool isPt, float debuffTop)
         {
             if (_debuffRow == null) return;
             int count = debuffs != null ? debuffs.Count : 0;
@@ -1002,6 +1217,12 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             _debuffRow.style.display = DisplayStyle.Flex;
+            if (Mathf.Abs(debuffTop - _lastDebuffTop) > 0.5f)
+            {
+                _lastDebuffTop = debuffTop;
+                _debuffRow.style.top = debuffTop;
+            }
+
             int renderCount = Mathf.Min(count, 6);
             for (int i = 0; i < renderCount; i++)
             {
@@ -1010,7 +1231,9 @@ namespace PlanetDiscover.Presentation.UI
                 Color acc = ParseHex(d.AccentHex, new Color(1.00f, 0.34f, 0.48f));
                 pill.Root.style.display = DisplayStyle.Flex;
                 SetBorderColor(pill.Root, acc);
-                pill.Icon.image = LoadTex(d.SourceSkillIconPath);
+                var iconTex = LoadTex(d.SourceSkillIconPath);
+                pill.Icon.image = iconTex;
+                pill.Icon.style.visibility = iconTex != null ? Visibility.Visible : Visibility.Hidden;
                 string label = isPt
                     ? (!string.IsNullOrEmpty(d.LabelPt) ? d.LabelPt : SpaceMonsterCatalog.FormatStatusLabel(d.Effect, true))
                     : (!string.IsNullOrEmpty(d.LabelEn) ? d.LabelEn : SpaceMonsterCatalog.FormatStatusLabel(d.Effect, false));
@@ -1080,9 +1303,12 @@ namespace PlanetDiscover.Presentation.UI
         private static Texture2D LoadTex(string resPath)
         {
             if (string.IsNullOrEmpty(resPath)) return null;
-            if (TexCache.TryGetValue(resPath, out var cached)) return cached;
+            if (TexCache.TryGetValue(resPath, out var cached) && cached != null) return cached;
             var tex = Resources.Load<Texture2D>(resPath);
-            TexCache[resPath] = tex;
+            if (tex != null)
+                TexCache[resPath] = tex;
+            else
+                TexCache.Remove(resPath);
             return tex;
         }
 
@@ -1106,8 +1332,54 @@ namespace PlanetDiscover.Presentation.UI
                 _root.RemoveFromHierarchy();
                 _root = null;
             }
+            _flightCtrl = null;
+            _lastParentChildCount = -1;
+            _crosshairEl = null;
+            _combatDockEl = null;
+            _cosmicStripEl = null;
+            _autopilotPillEl = null;
+            _storyHudCardEl = null;
+            _shipUxBannerEl = null;
+            _armadaDockEl = null;
+            _armadaTooltipEl = null;
+
+            _targetWrap = null;
+            _targetPortraitImg = null;
+            _targetPortraitBezelImg = null;
+            _tierBadgeLbl = null;
+            _levelPillLbl = null;
+            _distPillLbl = null;
+            _targetNameLbl = null;
+            _shieldFill = null;
+            _shieldValLbl = null;
+            _hpFill = null;
+            _hpValLbl = null;
+            Array.Clear(_skillSlots, 0, _skillSlots.Length);
+
+            _threatCanvas = null;
+            _sigilImg = null;
+            _telegraphBannerWrap = null;
+            _telegraphBanner = null;
+            _telegraphIconWrap = null;
+            _telegraphIconImg = null;
+            _telegraphMiniWrap = null;
+            _telegraphMiniPortraitImg = null;
+            _telegraphAlertTagLbl = null;
+            _telegraphSourceLbl = null;
+            _telegraphTitleLbl = null;
+            _telegraphBarFill = null;
+            _telegraphHintLbl = null;
+            _telegraphEffectLbl = null;
+
+            _debuffRow = null;
             _debuffPool.Clear();
             _renderedTargetSpeciesId = "";
+            _renderedIsPt = false;
+            _sigilAngleDeg = 0f;
+            _wasTelegraphVisible = false;
+            _lastTargetTop = -1f;
+            _lastTelegraphTop = -1f;
+            _lastDebuffTop = -1f;
         }
     }
 }

@@ -141,11 +141,14 @@
 .pc-close-btn {
     width: 42px;
     height: 42px;
-    margin-left: 14px;
+    margin-left: 12px;
+    align-items: center;
+    justify-content: center;
     background-color: rgba(120, 28, 36, 0.88);
     border-width: 1px;
     border-color: rgba(255, 110, 125, 0.78);
     border-radius: 8px;
+    padding: 0;
     color: rgb(255, 230, 235);
     font-size: 20px;
     -unity-font-style: bold;
@@ -170,15 +173,18 @@
 }
 
 .pc-tab-btn {
-    height: 42px;
-    padding: 0 18px;
-    margin-right: 8px;
+    height: 40px;
+    padding: 0 13px;
+    margin-right: 6px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
     background-color: rgba(16, 26, 44, 0.88);
     border-width: 1px;
     border-color: rgba(92, 162, 208, 0.45);
     border-radius: 8px;
     color: rgb(186, 212, 234);
-    font-size: 14px;
+    font-size: 12px;
     -unity-font-style: bold;
 }
 
@@ -387,13 +393,17 @@
 }
 
 .pc-btn {
-    height: 34px;
-    padding: 0 14px;
+    height: 32px;
+    padding: 0 11px;
     border-radius: 7px;
     border-width: 1px;
-    font-size: 12px;
+    font-size: 11px;
     -unity-font-style: bold;
-    margin-right: 8px;
+    margin-right: 6px;
+    margin-bottom: 4px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
 }
 
 .pc-btn--gold {
@@ -565,35 +575,6 @@
     margin-right: 6px;
 }
 
-.pc-close-btn {
-    width: 42px;
-    height: 42px;
-    margin-left: 12px;
-    align-items: center;
-    justify-content: center;
-    background-color: rgba(120, 28, 36, 0.88);
-    border-width: 1px;
-    border-color: rgba(255, 110, 125, 0.78);
-    border-radius: 8px;
-    padding: 0;
-}
-
-.pc-tab-btn {
-    height: 40px;
-    padding: 0 13px;
-    margin-right: 6px;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    background-color: rgba(16, 26, 44, 0.88);
-    border-width: 1px;
-    border-color: rgba(92, 162, 208, 0.45);
-    border-radius: 8px;
-    color: rgb(186, 212, 234);
-    font-size: 12px;
-    -unity-font-style: bold;
-}
-
 .pc-tab-btn Label {
     color: rgb(186, 212, 234);
     font-size: 12px;
@@ -740,20 +721,6 @@
 
 .pc-actions-row--wrap {
     flex-wrap: wrap;
-}
-
-.pc-btn {
-    height: 32px;
-    padding: 0 11px;
-    border-radius: 7px;
-    border-width: 1px;
-    font-size: 11px;
-    -unity-font-style: bold;
-    margin-right: 6px;
-    margin-bottom: 4px;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
 }
 
 .pc-btn--batch {

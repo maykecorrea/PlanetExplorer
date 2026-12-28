@@ -97,6 +97,10 @@ namespace PlanetDiscover.Presentation.UI
             ("planet_anu_core", "CORAÇÃO ANU")
         };
 
+        public const string FilterStrategicMiniBosses = "STRATEGIC_MINIBOSSES";
+        public const string FilterPlanetaryAaa = "PLANETARY_AAA";
+        public const string FilterSpaceCosmic = "SPACE_COSMIC";
+
         public void Initialize(UIThemeAndPanelManager uiManager, BestiaryDiscoveryState discoveryState = null)
         {
             _ui = uiManager;
@@ -116,10 +120,12 @@ namespace PlanetDiscover.Presentation.UI
             if (_gridContainer == null || _detailContainer == null) return;
 
             MonsterBestiaryCodex.EnsureInitialized();
-            int total = MonsterBestiaryCodex.AllMonsters.Count;
-            int found = _bestiaryState != null ? _bestiaryState.DiscoveredCount : 0;
+            var allCodex = MonsterBestiaryCodex.AllCodexEntries;
+            int total = allCodex.Count;
+            int found = Mathf.Clamp(MonsterBestiaryCodex.CountDiscoveredIn(_bestiaryState, allCodex), 0, total);
+            int pct = Mathf.Clamp(MonsterBestiaryCodex.ComputeDiscoveryPercent(found, total), 0, 100);
             if (_progressLabel != null)
-                _progressLabel.text = $"Livro Bestiário de ANU  ·  Descobertos: {found} / {total} ({(total > 0 ? Mathf.RoundToInt((found * 100f) / total) : 0)}%)";
+                _progressLabel.text = $"Livro Bestiário de ANU  ·  Descobertos: {found} / {total} ({pct}%)";
 
             RebuildGrid();
             RebuildDetailPanel();
@@ -189,7 +195,7 @@ namespace PlanetDiscover.Presentation.UI
             titleBox.style.minWidth = 0;
             var title = NeonLabel("CÓDICE BESTIÁRIO", 20, CosmicNeonTheme.TextTitle, true);
             title.AddToClassList("pd-neon-title");
-            _progressLabel = NeonLabel($"Livro Bestiário de ANU  ·  Descobertos: 0 / {MonsterBestiaryCodex.AllMonsters.Count}", 12, CosmicNeonTheme.TextMuted);
+            _progressLabel = NeonLabel($"Livro Bestiário de ANU  ·  Descobertos: 0 / {MonsterBestiaryCodex.AllCodexEntries.Count} (0%)", 12, CosmicNeonTheme.TextMuted);
             _progressLabel.AddToClassList("pd-neon-subtitle");
             _progressLabel.style.marginTop = 2;
             _progressLabel.style.whiteSpace = WhiteSpace.NoWrap;
@@ -225,8 +231,11 @@ namespace PlanetDiscover.Presentation.UI
 
             MonsterBestiaryCodex.EnsureInitialized();
             _filterButtons.Clear();
-            AddTab("ALL", $"TODOS ({MonsterBestiaryCodex.AllMonsters.Count})");
+            AddTab("ALL", $"TODOS ({MonsterBestiaryCodex.AllCodexEntries.Count})");
             foreach (var f in PlanetFilters) AddTab(f.id, f.label);
+            AddTab(FilterStrategicMiniBosses, $"MINI-BOSSES ({MonsterBestiaryCodex.StrategicMiniBossCodexEntries.Count})");
+            AddTab(FilterPlanetaryAaa, $"PLANETÁRIOS ({MonsterBestiaryCodex.PlanetaryMonsterCodexEntries.Count})");
+            AddTab(FilterSpaceCosmic, $"ESPACIAIS ({MonsterBestiaryCodex.SpaceMonsterCodexEntries.Count})");
             window.Add(tabsRow);
 
             // ---------- corpo: grade (rolagem recortada pela moldura) | ficha da criatura em vidro neon ----------
@@ -297,6 +306,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (_gridScroll != null) _gridScroll.scrollOffset = Vector2.zero;
                 RefreshFilterButtonStyles();
                 RebuildGrid();
+                RebuildDetailPanel();
             }) { text = label };
             fBtn.AddToClassList("pd-neon-tab");
             fBtn.style.flexGrow = 1;
@@ -374,16 +384,48 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private static IReadOnlyList<BestiaryMonsterEntry> ResolveFilteredMonsters(string filterId)
+        {
+            MonsterBestiaryCodex.EnsureInitialized();
+            if (string.IsNullOrEmpty(filterId) || string.Equals(filterId, "ALL", StringComparison.OrdinalIgnoreCase))
+                return MonsterBestiaryCodex.AllCodexEntries;
+            if (string.Equals(filterId, FilterStrategicMiniBosses, StringComparison.OrdinalIgnoreCase))
+                return MonsterBestiaryCodex.StrategicMiniBossCodexEntries;
+            if (string.Equals(filterId, FilterPlanetaryAaa, StringComparison.OrdinalIgnoreCase))
+                return MonsterBestiaryCodex.PlanetaryMonsterCodexEntries;
+            if (string.Equals(filterId, FilterSpaceCosmic, StringComparison.OrdinalIgnoreCase))
+                return MonsterBestiaryCodex.SpaceMonsterCodexEntries;
+
+            var all = MonsterBestiaryCodex.AllCodexEntries;
+            var filtered = new List<BestiaryMonsterEntry>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (string.Equals(all[i].PlanetId, filterId, StringComparison.OrdinalIgnoreCase))
+                    filtered.Add(all[i]);
+            }
+            return filtered;
+        }
+
         private void RebuildGrid()
         {
             if (_gridContainer == null) return;
             _gridContainer.Clear();
 
-            var list = string.Equals(_activePlanetFilter, "ALL", StringComparison.OrdinalIgnoreCase)
-                ? MonsterBestiaryCodex.AllMonsters
-                : MonsterBestiaryCodex.GetMonstersForPlanet(_activePlanetFilter);
+            var list = ResolveFilteredMonsters(_activePlanetFilter);
 
-            if (string.IsNullOrEmpty(_selectedSpeciesId) && list.Count > 0)
+            bool selectedInList = false;
+            if (!string.IsNullOrEmpty(_selectedSpeciesId))
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (string.Equals(list[i].SpeciesId, _selectedSpeciesId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        selectedInList = true;
+                        break;
+                    }
+                }
+            }
+            if (!selectedInList && list.Count > 0)
                 _selectedSpeciesId = list[0].SpeciesId;
 
             float cardW = _cardW > 0f ? _cardW : MinCardWidth;
@@ -499,7 +541,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_detailContainer == null) return;
             _detailContainer.Clear();
 
-            var m = MonsterBestiaryCodex.GetMonster(_selectedSpeciesId);
+            var m = MonsterBestiaryCodex.GetCodexEntry(_selectedSpeciesId);
             if (m == null)
             {
                 _detailContainer.Add(NeonLabel("Selecione uma criatura para inspecionar.", 12, CosmicNeonTheme.TextBody));
@@ -614,6 +656,8 @@ namespace PlanetDiscover.Presentation.UI
             metaChips.Add(NeonChip(m.PlanetDisplayName, Color.white));
             metaChips.Add(NeonChip(m.LevelRangeLabel, Color.white));
             metaChips.Add(NeonChip(MonsterBestiaryCodex.GetMonsterTierLabel(m.Tier), tierCol));
+            if (m.Rank != MonsterCombatRank.Soldier)
+                metaChips.Add(NeonChip(MonsterBestiaryCodex.GetMonsterRankLabel(m.Rank), tierCol));
             metaChips.Add(NeonChip($"Resiste: {ElementDisplayNames.Pt(m.StrongElement)} −30%", new Color(0.62f, 0.78f, 1f)));
             metaChips.Add(NeonChip($"Fraco: {ElementDisplayNames.Pt(m.WeakElement)} +45%", new Color(1f, 0.62f, 0.55f)));
             metaChips.Add(NeonChip($"Abatidos: {kills}×", CosmicNeonTheme.TextAccent));
@@ -626,7 +670,96 @@ namespace PlanetDiscover.Presentation.UI
             lore.style.marginBottom = 16;
             _detailContainer.Add(lore);
 
+            var skills = MonsterBestiaryCodex.GetSkillsForSpecies(m.SpeciesId);
+            if (skills != null && skills.Count > 0)
+            {
+                _detailContainer.Add(SectionTitle("HABILIDADES · RECARGA & DICA"));
+                for (int i = 0; i < skills.Count; i++)
+                {
+                    var sk = skills[i];
+                    if (sk == null) continue;
+                    Color skCol = tierCol;
+                    if (!string.IsNullOrEmpty(sk.PrimaryHex) && ColorUtility.TryParseHtmlString(sk.PrimaryHex, out var parsedCol))
+                        skCol = parsedCol;
+
+                    var skRow = new VisualElement();
+                    skRow.style.flexDirection = FlexDirection.Row;
+                    skRow.style.alignItems = Align.FlexStart;
+                    skRow.style.marginBottom = 7;
+                    skRow.style.paddingLeft = 10; skRow.style.paddingRight = 10;
+                    skRow.style.paddingTop = 6; skRow.style.paddingBottom = 6;
+                    PDDesignSystem.SetUniformRadius(skRow, 4);
+                    skRow.style.backgroundColor = new Color(0.04f + skCol.r * 0.06f, 0.06f + skCol.g * 0.06f, 0.13f + skCol.b * 0.06f, 0.88f);
+                    skRow.style.borderLeftWidth = sk.IsUltimate ? 3f : 2f;
+                    skRow.style.borderLeftColor = skCol;
+
+                    Texture2D skTex = LoadBestiaryTexture(sk.IconResourcePath);
+                    if (skTex != null)
+                    {
+                        var icWrap = new VisualElement();
+                        icWrap.style.width = 30;
+                        icWrap.style.height = 30;
+                        icWrap.style.marginRight = 10;
+                        icWrap.style.flexShrink = 0;
+                        icWrap.style.overflow = Overflow.Hidden;
+                        PDDesignSystem.SetUniformRadius(icWrap, 4);
+                        PDDesignSystem.SetUniformBorder(icWrap, 1f, new Color(skCol.r, skCol.g, skCol.b, 0.72f));
+                        var skImg = new Image { image = skTex, scaleMode = ScaleMode.ScaleToFit };
+                        skImg.style.width = Length.Percent(100);
+                        skImg.style.height = Length.Percent(100);
+                        icWrap.Add(skImg);
+                        skRow.Add(icWrap);
+                    }
+
+                    var skBody = new VisualElement();
+                    skBody.style.flexGrow = 1;
+                    skBody.style.flexShrink = 1;
+                    skBody.style.minWidth = 0;
+
+                    var skTop = new VisualElement();
+                    skTop.style.flexDirection = FlexDirection.Row;
+                    skTop.style.justifyContent = Justify.SpaceBetween;
+                    skTop.style.alignItems = Align.Center;
+
+                    string skTitle = sk.IsUltimate ? $"{sk.Name}  [SUPREMA]" : sk.Name;
+                    var skNameLbl = NeonLabel(skTitle, 12, sk.IsUltimate ? new Color(1f, 0.86f, 0.42f) : Color.white, true);
+                    skNameLbl.style.whiteSpace = WhiteSpace.Normal;
+                    skNameLbl.style.flexShrink = 1;
+                    skNameLbl.style.minWidth = 0;
+                    skTop.Add(skNameLbl);
+
+                    string cdTxt = sk.CastTimeSec > 0.05f
+                        ? $"CD {sk.CooldownSec:0.#}s · {sk.CastTimeSec:0.0}s"
+                        : $"CD {sk.CooldownSec:0.#}s";
+                    var cdLbl = NeonLabel(cdTxt, 10, skCol, true);
+                    cdLbl.style.marginLeft = 8;
+                    cdLbl.style.flexShrink = 0;
+                    skTop.Add(cdLbl);
+                    skBody.Add(skTop);
+
+                    if (!string.IsNullOrWhiteSpace(sk.CounterplayHint))
+                    {
+                        var hintLbl = NeonLabel($"Dica: {sk.CounterplayHint}", 11, CosmicNeonTheme.TextMuted);
+                        hintLbl.style.whiteSpace = WhiteSpace.Normal;
+                        hintLbl.style.marginTop = 2;
+                        skBody.Add(hintLbl);
+                    }
+
+                    skRow.Add(skBody);
+                    _detailContainer.Add(skRow);
+                }
+            }
+
             _detailContainer.Add(SectionTitle("POSSÍVEIS DROPS · CHANCE REAL"));
+
+            if (m.Drops == null || m.Drops.Count == 0)
+            {
+                var emptyDrop = NeonLabel("Nenhum drop específico cadastrado para esta criatura.", 12, CosmicNeonTheme.TextMuted);
+                emptyDrop.style.whiteSpace = WhiteSpace.Normal;
+                emptyDrop.style.marginBottom = 8;
+                _detailContainer.Add(emptyDrop);
+                return;
+            }
 
             foreach (var d in m.Drops)
             {
@@ -687,10 +820,9 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Constrói o retrato 2D leve de qualquer monstro:
-        /// - Se DESCOBERTO: mostra a imagem 2D real colorida (`Textures/UI/Bestiary/<speciesId>`)
-        /// - Se NÃO DESCOBERTO: usa a silhueta 1-para-1 exata daquele monstro (`<speciesId>_silhouette`
-        ///   ou a própria imagem real escurecida em silhueta preta pura) + `?` luminoso centralizado!
+        /// Constrói o retrato 2D leve de qualquer monstro sem nunca deixar caixa vazia ou branca:
+        /// - Se DESCOBERTO: imagem dedicada, fallback real da criatura, ou brasão tintado do Bestiário
+        /// - Se NÃO DESCOBERTO: silhueta dedicada, arte real/fallback escurecida ou silhueta do brasão + `?` luminoso
         /// </summary>
         public static VisualElement BuildMonsterPortraitElement(BestiaryMonsterEntry monster, bool discovered, float size)
         {
@@ -709,29 +841,58 @@ namespace PlanetDiscover.Presentation.UI
 
             if (monster == null) return box;
 
+            Color tierCol = SplitCharacterModalPanel.GetTierHighlightColor(monster.AsEquipmentTier);
+            Texture2D realTex = LoadBestiaryTexture(monster.PortraitResourcePath);
+            Texture2D speciesFallbackTex = realTex == null
+                ? LoadBestiaryTexture(MonsterBestiaryCodex.ResolvePortraitFallbackPath(monster.SpeciesId))
+                : null;
+
             if (discovered)
             {
-                Texture2D realTex = LoadBestiaryTexture(monster.PortraitResourcePath);
-                if (realTex != null)
+                Texture2D displayTex = realTex ?? speciesFallbackTex;
+                if (displayTex != null)
                 {
-                    var img = new Image { image = realTex, scaleMode = ScaleMode.ScaleToFit };
+                    var img = new Image { image = displayTex, scaleMode = ScaleMode.ScaleToFit };
                     img.style.width = Length.Percent(100);
                     img.style.height = Length.Percent(100);
+                    if (realTex == null)
+                    {
+                        if (string.Equals(monster.SpeciesId, "monster_besouro_cristal_alfa", StringComparison.OrdinalIgnoreCase))
+                            img.tintColor = new Color(1.00f, 0.86f, 1.00f, 1.0f);
+                        else if (string.Equals(monster.SpeciesId, "monster_besouro_cristal_filhote", StringComparison.OrdinalIgnoreCase))
+                            img.tintColor = new Color(0.84f, 0.96f, 1.00f, 1.0f);
+                    }
                     box.Add(img);
                 }
                 else
                 {
-                    // Fallback limpo em 2D enquanto a imagem do monstro ainda está sendo gerada
-                    var badge = new Label(monster.IsBoss ? "★" : "◆");
-                    badge.style.fontSize = Mathf.Max(18, Mathf.RoundToInt(size * 0.42f));
-                    badge.style.color = SplitCharacterModalPanel.GetTierHighlightColor(monster.AsEquipmentTier);
-                    badge.style.unityFontStyleAndWeight = FontStyle.Bold;
-                    box.Add(badge);
+                    bool isLavaWolf = string.Equals(monster.SpeciesId, "khardun_lava_wolf", StringComparison.OrdinalIgnoreCase);
+                    Color accent = isLavaWolf ? new Color(1.00f, 0.50f, 0.18f, 0.95f) : tierCol;
+                    box.style.backgroundColor = new Color(0.05f + accent.r * 0.10f, 0.05f + accent.g * 0.08f, 0.10f + accent.b * 0.08f, 0.96f);
+                    PDDesignSystem.SetUniformBorder(box, 1.5f, new Color(accent.r, accent.g, accent.b, 0.65f));
+
+                    Texture2D crestTex = LoadBestiaryTexture(MonsterBestiaryCodex.BestiaryBookIconPath);
+                    if (crestTex != null)
+                    {
+                        var fbCrest = new Image { image = crestTex, scaleMode = ScaleMode.ScaleToFit };
+                        fbCrest.style.width = Length.Percent(72);
+                        fbCrest.style.height = Length.Percent(72);
+                        fbCrest.tintColor = accent;
+                        box.Add(fbCrest);
+                    }
+                    else
+                    {
+                        var badge = new Label(monster.IsBoss ? "★" : BuildMonogram(monster.Name));
+                        badge.style.fontSize = Mathf.Max(16, Mathf.RoundToInt(size * 0.34f));
+                        badge.style.color = accent;
+                        badge.style.unityFontStyleAndWeight = FontStyle.Bold;
+                        box.Add(badge);
+                    }
                 }
                 return box;
             }
 
-            // NÃO DESCOBERTO: 1-para-1 Silhueta Escura exclusiva daquele monstro + "?" luminoso!
+            // NÃO DESCOBERTO: silhueta dedicada, arte real/fallback escurecida ou brasão sombrio + "?" luminoso
             Texture2D perMonsterSil = LoadBestiaryTexture($"{monster.PortraitResourcePath}_silhouette");
             if (perMonsterSil != null)
             {
@@ -742,24 +903,27 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                Texture2D realTex = LoadBestiaryTexture(monster.PortraitResourcePath);
-                if (realTex != null)
+                Texture2D silSource = realTex ?? speciesFallbackTex;
+                if (silSource != null)
                 {
-                    // Tira 100% das cores da imagem real transformando o próprio monstro em silhueta escura!
-                    var darkImg = new Image { image = realTex, scaleMode = ScaleMode.ScaleToFit };
+                    var darkImg = new Image { image = silSource, scaleMode = ScaleMode.ScaleToFit };
                     darkImg.style.width = Length.Percent(100);
                     darkImg.style.height = Length.Percent(100);
-                    darkImg.tintColor = new Color(0.04f, 0.05f, 0.09f, 1.0f);
+                    darkImg.tintColor = new Color(0.05f, 0.07f, 0.12f, 1.0f);
                     box.Add(darkImg);
                 }
                 else
                 {
-                    Texture2D fallbackSil = LoadBestiaryTexture(MonsterBestiaryCodex.UnknownSilhouettePath);
+                    Texture2D fallbackSil = LoadBestiaryTexture(MonsterBestiaryCodex.UnknownSilhouettePath)
+                                            ?? LoadBestiaryTexture(MonsterBestiaryCodex.BestiaryBookIconPath);
+                    PDDesignSystem.SetUniformBorder(box, 1f, new Color(0.21f, 0.88f, 1f, 0.35f));
+                    box.style.backgroundColor = new Color(0.03f, 0.06f, 0.13f, 0.96f);
                     if (fallbackSil != null)
                     {
                         var fbImg = new Image { image = fallbackSil, scaleMode = ScaleMode.ScaleToFit };
-                        fbImg.style.width = Length.Percent(100);
-                        fbImg.style.height = Length.Percent(100);
+                        fbImg.style.width = Length.Percent(76);
+                        fbImg.style.height = Length.Percent(76);
+                        fbImg.tintColor = new Color(0.14f, 0.28f, 0.44f, 0.72f);
                         box.Add(fbImg);
                     }
                 }
@@ -780,6 +944,17 @@ namespace PlanetDiscover.Presentation.UI
             qMark.pickingMode = PickingMode.Ignore;
             box.Add(qMark);
             return box;
+        }
+
+        private static string BuildMonogram(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "?";
+            string[] parts = name.Trim().Split(new[] { ' ', '-' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2)
+                return $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[1][0])}";
+            return parts[0].Length >= 2
+                ? parts[0].Substring(0, 2).ToUpperInvariant()
+                : parts[0].ToUpperInvariant();
         }
 
         private static Texture2D LoadBestiaryTexture(string path)

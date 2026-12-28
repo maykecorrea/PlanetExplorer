@@ -49,6 +49,19 @@ namespace PlanetDiscover.Core.Monsters
     }
 
     [Serializable]
+    public sealed class BestiarySkillEntry
+    {
+        public string SkillId;
+        public string Name;
+        public float CooldownSec;
+        public float CastTimeSec;
+        public string CounterplayHint;
+        public string IconResourcePath;
+        public bool IsUltimate;
+        public string PrimaryHex;
+    }
+
+    [Serializable]
     public sealed class BestiaryMonsterEntry
     {
         public string SpeciesId;
@@ -69,6 +82,7 @@ namespace PlanetDiscover.Core.Monsters
         public string PortraitResourcePath; // "Textures/UI/Bestiary/<SpeciesId>"
         public string Concept3DResourcePath; // "Textures/UI/Bestiary/Concepts/<SpeciesId>_3d_ref"
         public List<MonsterDropEntry> Drops = new List<MonsterDropEntry>();
+        public List<BestiarySkillEntry> Skills = new List<BestiarySkillEntry>();
 
         public string LevelRangeLabel => $"Nv. {MinLevel}–{MaxLevel}";
         public EquipmentRarityTier AsEquipmentTier => (EquipmentRarityTier)Math.Max(1, Math.Min(6, (int)Tier));
@@ -131,6 +145,21 @@ namespace PlanetDiscover.Core.Monsters
                     if (Records[i] != null && Records[i].KillCount >= 1) c++;
                 return c;
             }
+        }
+
+        /// <summary>Retorna DiscoveredCount limitado a [0, maxTotal].</summary>
+        public int GetClampedDiscoveredCount(int maxTotal)
+        {
+            int cap = Math.Max(0, maxTotal);
+            int raw = DiscoveredCount;
+            if (raw <= 0) return 0;
+            return raw > cap ? cap : raw;
+        }
+
+        /// <summary>Percentual inteiro de descoberta limitado a [0, 100].</summary>
+        public int GetDiscoveryPercentage(int total)
+        {
+            return MonsterBestiaryCodex.ComputeDiscoveryPercent(GetClampedDiscoveredCount(total), total);
         }
 
         /// <summary>Registra 1 abate; retorna true somente quando é a PRIMEIRA descoberta do monstro!</summary>
@@ -236,6 +265,27 @@ namespace PlanetDiscover.Core.Monsters
                         ? MonsterCombatRank.General
                         : MonsterCombatRank.Soldier);
 
+                var spaceSkills = new List<BestiarySkillEntry>();
+                if (def.Skills != null)
+                {
+                    for (int s = 0; s < def.Skills.Count; s++)
+                    {
+                        var sk = def.Skills[s];
+                        if (sk == null) continue;
+                        spaceSkills.Add(new BestiarySkillEntry
+                        {
+                            SkillId = sk.SkillId,
+                            Name = sk.NamePt,
+                            CooldownSec = sk.CooldownSec,
+                            CastTimeSec = sk.CastTimeSec,
+                            CounterplayHint = sk.CounterplayHintPt,
+                            IconResourcePath = sk.IconResourcePath,
+                            IsUltimate = sk.IsUltimate,
+                            PrimaryHex = sk.PrimaryHex
+                        });
+                    }
+                }
+
                 result.Add(new BestiaryMonsterEntry
                 {
                     SpeciesId = def.SpeciesId,
@@ -255,10 +305,225 @@ namespace PlanetDiscover.Core.Monsters
                     HabitatNote = def.HabitatNotePt,
                     PortraitResourcePath = def.PortraitResourcePath,
                     Concept3DResourcePath = def.PortraitResourcePath,
-                    Drops = new List<MonsterDropEntry>()
+                    Drops = new List<MonsterDropEntry>(),
+                    Skills = spaceSkills
                 });
             }
             return result;
+        }
+
+        private static List<BestiaryMonsterEntry> _strategicMiniBossEntries;
+
+        /// <summary>
+        /// Entradas dedicadas dos 5 Mini-Bosses Estratégicos AAA de Khar-Dûn Cenário A (4 do Drive + General Hidra da Pedreira),
+        /// sem alterar <see cref="AllMonsters"/> nem invariantes dos 11 planetas.
+        /// </summary>
+        public static IReadOnlyList<BestiaryMonsterEntry> StrategicMiniBossCodexEntries
+        {
+            get
+            {
+                if (_strategicMiniBossEntries == null)
+                    _strategicMiniBossEntries = BuildStrategicMiniBossCodexEntries();
+                return _strategicMiniBossEntries;
+            }
+        }
+
+        public static BestiaryMonsterEntry GetStrategicMiniBossMonster(string speciesId)
+        {
+            if (string.IsNullOrWhiteSpace(speciesId)) return null;
+            var list = StrategicMiniBossCodexEntries;
+            string clean = speciesId.Trim();
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i].SpeciesId, clean, StringComparison.OrdinalIgnoreCase))
+                    return list[i];
+            }
+            return null;
+        }
+
+        private static List<BestiaryMonsterEntry> BuildStrategicMiniBossCodexEntries()
+        {
+            var placements = StrategicMiniBossCatalog.AllCenarioAMiniBosses;
+            var result = new List<BestiaryMonsterEntry>(placements.Count);
+            for (int i = 0; i < placements.Count; i++)
+            {
+                var p = placements[i];
+                var sp = p?.Species;
+                if (p == null || sp == null) continue;
+
+                bool isFire = string.Equals(p.SpeciesId, StrategicMiniBossCatalog.IdCaoBasaltoMagma, StringComparison.OrdinalIgnoreCase)
+                              || string.Equals(p.SpeciesId, StrategicMiniBossCatalog.IdHydraGeneral, StringComparison.OrdinalIgnoreCase);
+                bool isAbyss = string.Equals(p.SpeciesId, StrategicMiniBossCatalog.IdDevoradorFauces, StringComparison.OrdinalIgnoreCase);
+
+                var drops = new List<MonsterDropEntry>
+                {
+                    D("ore_crystal", 0.95f, 2, 4, 2),
+                    D("pot_heal_high", 0.70f, 1, 2, 2),
+                    D("eq_t2_hv_colosso", 0.30f, 1, 1, 2),
+                    D("ring_str_t2", 0.25f, 1, 1, 2)
+                };
+                if (p.Level >= 7)
+                    drops.Add(D("eq_t3_hv_basalto", 0.22f, 1, 1, 3));
+
+                result.Add(new BestiaryMonsterEntry
+                {
+                    SpeciesId = p.SpeciesId,
+                    Name = sp.NamePt,
+                    PlanetId = sp.PlanetId,
+                    PlanetDisplayName = "Khar-Dûn",
+                    Biome = PlanetBiome.Arid,
+                    MinLevel = p.Level,
+                    MaxLevel = p.Level,
+                    Tier = p.Level >= 7 ? MonsterTier.Tier3_Epic : MonsterTier.Tier2_Rare,
+                    Rank = MonsterCombatRank.General,
+                    IsBoss = false,
+                    ModelAssetId = p.SpeciesId,
+                    Behavior = MonsterBehaviorType.Aggressive,
+                    StrongElement = isFire ? ElementType.Fire : (isAbyss ? ElementType.Cosmic : ElementType.Earth),
+                    WeakElement = isFire ? ElementType.Water : (isAbyss ? ElementType.Light : ElementType.Ice),
+                    HabitatNote = $"{p.ArenaNamePt} · {sp.HabitatNotePt}",
+                    PortraitResourcePath = sp.PortraitResourcePath,
+                    Concept3DResourcePath = sp.PortraitResourcePath,
+                    Drops = drops,
+                    Skills = ConvertPlanetarySkills(sp.Skills)
+                });
+            }
+            return result;
+        }
+
+        private static List<BestiarySkillEntry> ConvertPlanetarySkills(List<PlanetaryMonsterSkillDef> skills)
+        {
+            var list = new List<BestiarySkillEntry>();
+            if (skills == null) return list;
+            for (int i = 0; i < skills.Count; i++)
+            {
+                var sk = skills[i];
+                if (sk == null) continue;
+                list.Add(new BestiarySkillEntry
+                {
+                    SkillId = sk.SkillId,
+                    Name = sk.NamePt,
+                    CooldownSec = sk.CooldownSec,
+                    CastTimeSec = sk.CastTimeSec,
+                    CounterplayHint = sk.CounterplayHintPt,
+                    IconResourcePath = sk.IconResourcePath,
+                    IsUltimate = sk.IsUltimate,
+                    PrimaryHex = sk.PrimaryHex
+                });
+            }
+            return list;
+        }
+
+        private static List<BestiaryMonsterEntry> _allCodexEntries;
+
+        /// <summary>
+        /// União deduplicada de todo o Códice exibível na UI (AllMonsters + Strategic Mini-Bosses + Planetários AAA + Espaciais AAA).
+        /// Mantém <see cref="AllMonsters"/> inalterado para compatibilidade com testes e regras de planetas.
+        /// </summary>
+        public static IReadOnlyList<BestiaryMonsterEntry> AllCodexEntries
+        {
+            get
+            {
+                EnsureInitialized();
+                if (_allCodexEntries == null)
+                {
+                    var list = new List<BestiaryMonsterEntry>(_entries.Count + 80);
+                    var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                    void AppendUnique(IReadOnlyList<BestiaryMonsterEntry> source)
+                    {
+                        if (source == null) return;
+                        for (int i = 0; i < source.Count; i++)
+                        {
+                            var e = source[i];
+                            if (e == null || string.IsNullOrWhiteSpace(e.SpeciesId)) continue;
+                            if (seen.Add(e.SpeciesId.Trim()))
+                                list.Add(e);
+                        }
+                    }
+
+                    AppendUnique(_entries);
+                    AppendUnique(StrategicMiniBossCodexEntries);
+                    AppendUnique(PlanetaryMonsterCodexEntries);
+                    AppendUnique(SpaceMonsterCodexEntries);
+                    _allCodexEntries = list;
+                }
+                return _allCodexEntries;
+            }
+        }
+
+        /// <summary>Busca uma criatura em todo o códice (clássicos, aliases, mini-bosses estratégicos, planetários e espaciais).</summary>
+        public static BestiaryMonsterEntry GetCodexEntry(string speciesId)
+        {
+            if (string.IsNullOrWhiteSpace(speciesId)) return null;
+            return GetMonster(speciesId)
+                ?? GetStrategicMiniBossMonster(speciesId)
+                ?? GetPlanetaryMonster(speciesId)
+                ?? GetSpaceMonster(speciesId);
+        }
+
+        public static IReadOnlyList<BestiarySkillEntry> GetSkillsForSpecies(string speciesId)
+        {
+            if (string.IsNullOrWhiteSpace(speciesId)) return Array.Empty<BestiarySkillEntry>();
+            var entry = GetCodexEntry(speciesId);
+            if (entry?.Skills != null && entry.Skills.Count > 0)
+                return entry.Skills;
+            var mb = StrategicMiniBossCatalog.GetBySpeciesId(speciesId);
+            if (mb?.Species?.Skills != null && mb.Species.Skills.Count > 0)
+                return ConvertPlanetarySkills(mb.Species.Skills);
+            return Array.Empty<BestiarySkillEntry>();
+        }
+
+        /// <summary>
+        /// Caminho de arte real de fallback para espécies cujo retrato dedicado ainda não existe em Textures/UI/Bestiary/.
+        /// Retorna apenas artes existentes correspondentes à criatura (nunca ícone genérico de livro).
+        /// </summary>
+        public static string ResolvePortraitFallbackPath(string speciesId)
+        {
+            if (string.IsNullOrWhiteSpace(speciesId)) return null;
+            string clean = speciesId.Trim();
+            if (string.Equals(clean, "monster_besouro_cristal_filhote", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clean, "monster_besouro_cristal_alfa", StringComparison.OrdinalIgnoreCase))
+                return "Textures/UI/Bestiary/monster_besouro_cristal";
+            if (string.Equals(clean, "khardun_crystal_scorpion", StringComparison.OrdinalIgnoreCase))
+                return "Textures/UI/Skills/Monsters/icon_ms_escorpiao_cauda_prisma";
+            if (string.Equals(clean, "khardun_garca_mecanica", StringComparison.OrdinalIgnoreCase))
+                return "Textures/UI/Skills/Monsters/icon_ms_garca_rasante_relojoeiro";
+            if (string.Equals(clean, "khardun_cavaleiro_espectral", StringComparison.OrdinalIgnoreCase))
+                return "Textures/UI/PlanetaryConquest/Units/creep_khardun_cavaleiro";
+
+            var mb = StrategicMiniBossCatalog.GetBySpeciesId(clean);
+            if (mb?.Species != null && !string.IsNullOrWhiteSpace(mb.Species.PortraitResourcePath))
+                return mb.Species.PortraitResourcePath;
+
+            return null;
+        }
+
+        /// <summary>Conta somente entradas descobertas que pertencem à coleção informada, sempre em [0, entries.Count].</summary>
+        public static int CountDiscoveredIn(BestiaryDiscoveryState state, IReadOnlyList<BestiaryMonsterEntry> entries)
+        {
+            if (state == null || entries == null || entries.Count == 0) return 0;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int found = 0;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var e = entries[i];
+                if (e == null || string.IsNullOrWhiteSpace(e.SpeciesId)) continue;
+                if (!seen.Add(e.SpeciesId.Trim())) continue;
+                if (state.IsDiscovered(e.SpeciesId))
+                    found++;
+            }
+            return found > entries.Count ? entries.Count : found;
+        }
+
+        /// <summary>Calcula o percentual inteiro de descoberta garantindo intervalo fechado [0, 100].</summary>
+        public static int ComputeDiscoveryPercent(int discovered, int total)
+        {
+            if (total <= 0 || discovered <= 0) return 0;
+            int clamped = discovered > total ? total : discovered;
+            int pct = (int)Math.Round((clamped * 100.0) / total);
+            if (pct < 0) return 0;
+            return pct > 100 ? 100 : pct;
         }
 
         private static List<BestiaryMonsterEntry> _planetaryEntries;
@@ -451,7 +716,8 @@ namespace PlanetDiscover.Core.Monsters
                     HabitatNote = def.HabitatNotePt,
                     PortraitResourcePath = def.PortraitResourcePath,
                     Concept3DResourcePath = def.PortraitResourcePath,
-                    Drops = drops
+                    Drops = drops,
+                    Skills = ConvertPlanetarySkills(def.Skills)
                 });
             }
             return result;

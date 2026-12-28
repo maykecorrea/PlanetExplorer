@@ -1,8 +1,8 @@
 /* =========================================================================
- * PLANETARY MONSTERS (MAP 3 & MAP 4) AAA COMBAT UI-UX
+ * PLANETARY MONSTERS (MAPAS 3-9 & MINI-BOSSES) AAA COMBAT UI-UX
  * - Top-Center Locked Monster 3-Skill Tactical Card (clears ZoneBanner top 5..43px)
- * - Incoming Enemy Skill Telegraph Castbar + Rotating Sigil + 16 Archetype VFX Canvas
- * - Active Player Debuff Pills Row (clears Bottom Vitals bar 0..235px)
+ * - Incoming Enemy Skill Telegraph Castbar + Rotating Sigil + 65 Archetype VFX Canvas
+ * - Active Player Debuff Pills Row (clears PlayerCastBarHud bottom 222..270px)
  * Zero emoji / broken unicode glyphs; real PNG frames, portraits, sigils & skill icons.
  * ========================================================================= */
 
@@ -30,7 +30,6 @@
     width: 480px;
     height: 480px;
     opacity: 0.30;
-    -unity-background-scale-mode: scale-to-fit;
 }
 
 /* ---- Top-Center Locked Planetary Monster 3-Skill Tactical Card (720 x 180, exact 4:1) ---- */
@@ -50,10 +49,10 @@
 
 .pm-target-portrait-clip {
     position: absolute;
-    left: 41px;
+    left: 40px;
     top: 37px;
-    width: 105px;
-    height: 105px;
+    width: 106px;
+    height: 106px;
     border-radius: 53px;
     overflow: hidden;
     background-color: rgba(6, 9, 16, 0.96);
@@ -64,7 +63,6 @@
 .pm-target-portrait-img {
     width: 100%;
     height: 100%;
-    -unity-background-scale-mode: scale-and-crop;
 }
 
 .pm-target-frame-bg {
@@ -73,25 +71,26 @@
     top: 0;
     width: 720px;
     height: 180px;
-    -unity-background-scale-mode: stretch-to-fill;
 }
 
+/* Scaled to 172x172 so the bezel hole (~103.8px) matches the tray cutout (~102-103px) without cropping or double-ring clash. */
 .pm-target-portrait-bezel {
     position: absolute;
-    left: 16px;
-    top: 12px;
-    width: 155px;
-    height: 155px;
-    -unity-background-scale-mode: scale-to-fit;
-    opacity: 0.94;
+    left: 7px;
+    top: 4px;
+    width: 172px;
+    height: 172px;
+    opacity: 0.96;
 }
 
+/* Inset neatly inside painted tray window (x=180..464, y=56..123px) clearing left diamond tip and right skill bracket. */
 .pm-target-mid {
     position: absolute;
-    left: 168px;
-    top: 53px;
-    width: 288px;
-    height: 80px;
+    left: 180px;
+    top: 56px;
+    width: 284px;
+    height: 67px;
+    overflow: hidden;
     flex-direction: column;
     justify-content: center;
 }
@@ -99,18 +98,20 @@
 .pm-target-badge-row {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 2px;
+    min-width: 0;
+    margin-bottom: 1px;
 }
 
 .pm-tier-badge {
-    font-size: 8.5px;
+    font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.6px;
     color: #0D0B08;
     background-color: #FF8C52;
     border-radius: 3px;
-    padding: 1px 6px;
-    margin-right: 5px;
+    padding: 0px 5px;
+    margin: 0px 5px 0px 0px;
+    flex-shrink: 0;
 }
 
 .pm-tier-badge--elite {
@@ -124,41 +125,49 @@
 }
 
 .pm-meta-pill {
-    font-size: 8.5px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: #F2E6D0;
     background-color: rgba(14, 16, 22, 0.88);
     border-width: 1px;
     border-color: rgba(235, 192, 118, 0.42);
     border-radius: 3px;
-    padding: 1px 5px;
-    margin-right: 4px;
+    padding: 0px 5px;
+    margin: 0px 4px 0px 0px;
+    flex-shrink: 0;
 }
 
 .pm-target-name {
-    font-size: 13.5px;
+    font-size: 11px;
     -unity-font-style: bold;
     color: #FFF6E8;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    margin-bottom: 4px;
+    min-width: 0;
+    flex-shrink: 1;
+    margin: 0px 0px 1px 0px;
+    padding: 0px;
     text-shadow: 0px 1px 3px rgba(0, 0, 0, 0.96);
 }
 
 .pm-bar-row {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 3px;
+    min-width: 0;
+    margin-bottom: 2px;
 }
 
 .pm-bar-tag {
-    width: 34px;
-    font-size: 8px;
+    width: 48px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: #9EE8FF;
-    letter-spacing: 0.4px;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
     flex-shrink: 0;
+    margin: 0px;
+    padding: 0px;
 }
 
 .pm-bar-tag--defend {
@@ -171,7 +180,9 @@
 
 .pm-bar-bg {
     flex-grow: 1;
-    height: 11px;
+    flex-shrink: 1;
+    min-width: 0;
+    height: 14px;
     border-radius: 3px;
     background-color: rgba(6, 8, 14, 0.95);
     border-width: 1px;
@@ -185,7 +196,7 @@
 }
 
 .pm-bar-bg--hp {
-    height: 13px;
+    height: 15px;
     border-color: rgba(255, 140, 140, 0.34);
 }
 
@@ -211,34 +222,38 @@
     right: 0;
     top: 0;
     bottom: 0;
-    font-size: 8px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: #FFFFFF;
     -unity-text-align: middle-center;
+    margin: 0px;
+    padding: 0px;
     text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.98);
 }
 
 /* ---- Live 3-Skill Slots inside Target Card (aligned over painted brackets!) ---- */
 .pm-skill-slot {
     position: absolute;
-    top: 51px;
+    top: 52px;
     width: 52px;
     height: 82px;
     align-items: center;
     flex-direction: column;
+    transform-origin: 50% 60%;
     transition-property: scale;
     transition-duration: 0.14s;
 }
 
+/* Gentle 1.06 scale anchored near icon base keeps ULT badge below tray top rim (42.2px) and labels clear of neighbors. */
 .pm-skill-slot--casting {
-    scale: 1.16 1.16;
+    scale: 1.06 1.06;
 }
 
 .pm-skill-icon-box {
     width: 48px;
     height: 48px;
     border-radius: 5px;
-    border-width: 1.8px;
+    border-width: 1px;
     border-color: #FF8C52;
     background-color: rgba(8, 10, 16, 0.95);
     overflow: hidden;
@@ -250,21 +265,20 @@
 }
 
 .pm-skill-icon-box--casting {
-    border-width: 2.2px;
+    border-width: 2px;
     border-color: #FFD166;
 }
 
 .pm-skill-icon-img {
     width: 100%;
     height: 100%;
-    -unity-background-scale-mode: scale-to-fit;
 }
 
 .pm-skill-cd-curtain {
     position: absolute;
     left: 0;
     right: 0;
-    top: 0;
+    bottom: 0;
     height: 0%;
     background-color: rgba(4, 6, 12, 0.80);
 }
@@ -275,10 +289,12 @@
     right: 0;
     top: 0;
     bottom: 0;
-    font-size: 9.5px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: #FFE494;
     -unity-text-align: middle-center;
+    margin: 0px;
+    padding: 0px;
     text-shadow: 0px 1px 2px rgba(0, 0, 0, 1);
 }
 
@@ -300,22 +316,24 @@
 
 .pm-skill-ult-badge {
     position: absolute;
-    top: -6px;
-    right: -3px;
-    padding: 0px 4px;
+    top: -4px;
+    right: -2px;
+    padding: 0px 3px;
+    margin: 0px;
     border-radius: 3px;
     background-color: #D9264B;
     border-width: 1px;
     border-color: #FFE296;
-    font-size: 7px;
+    font-size: 9px;
     -unity-font-style: bold;
     color: #FFFFFF;
 }
 
 .pm-skill-short-name {
-    width: 56px;
-    margin-top: 6px;
-    font-size: 7.5px;
+    width: 52px;
+    margin: 6px 0px 0px 0px;
+    padding: 0px;
+    font-size: 9px;
     -unity-font-style: bold;
     color: #F4E6CE;
     -unity-text-align: middle-center;
@@ -325,14 +343,12 @@
     text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.98);
 }
 
-/* ---- Incoming Enemy Skill Telegraph Castbar Banner (640 x 160, exact 4:1) ---- */
+/* ---- Incoming Enemy Skill Telegraph Castbar Banner (640 x 160, exact 4:1, flex-centered by .pm-telegraph-stage) ---- */
 .pm-telegraph-banner {
     position: absolute;
     top: 238px;
     width: 640px;
     height: 160px;
-    left: 50%;
-    translate: -50% 0;
 }
 
 .pm-telegraph-frame-bg {
@@ -341,46 +357,46 @@
     top: 0;
     width: 640px;
     height: 160px;
-    -unity-background-scale-mode: stretch-to-fill;
 }
 
+/* Centered on inner dark window (y=63.5..103.5, cy=84) and inset from right bevel (x=557.5..560). */
 .pm-telegraph-content {
     position: absolute;
-    left: 78px;
-    right: 78px;
-    top: 48px;
-    bottom: 48px;
+    left: 80px;
+    right: 84px;
+    top: 58px;
+    bottom: 50px;
     flex-direction: row;
     align-items: center;
 }
 
 .pm-telegraph-icon-wrap {
-    width: 64px;
-    height: 64px;
-    border-radius: 8px;
+    width: 48px;
+    height: 48px;
+    border-radius: 6px;
     border-width: 2px;
     border-color: #FF9E2C;
     background-color: rgba(8, 10, 16, 0.96);
-    margin-right: 12px;
+    margin-right: 10px;
     flex-shrink: 0;
     position: relative;
-    overflow: hidden;
+    overflow: visible;
 }
 
 .pm-telegraph-icon-img {
     width: 100%;
     height: 100%;
-    -unity-background-scale-mode: scale-to-fit;
+    border-radius: 5px;
 }
 
 .pm-telegraph-portrait-mini {
     position: absolute;
-    left: -8px;
+    left: -4px;
     top: -4px;
-    width: 28px;
-    height: 28px;
-    border-radius: 14px;
-    border-width: 1.6px;
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    border-width: 1px;
     border-color: #FFE48A;
     background-color: rgba(8, 10, 16, 0.96);
     overflow: hidden;
@@ -389,34 +405,38 @@
 .pm-telegraph-portrait-mini-img {
     width: 100%;
     height: 100%;
-    -unity-background-scale-mode: scale-and-crop;
 }
 
+/* Centered at y=84 with 1px vertical padding and max-height 46px: clears top/bottom diamonds (62.5/106.9) with 0 OS/2 clip. */
 .pm-telegraph-info {
     flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    max-height: 46px;
     flex-direction: column;
     justify-content: center;
     overflow: hidden;
-    background-color: rgba(10, 8, 12, 0.72);
+    background-color: rgba(10, 8, 12, 0.78);
     border-radius: 6px;
-    padding: 3px 8px;
+    padding: 1px 8px;
 }
 
 .pm-telegraph-kicker-row {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 1px;
+    min-width: 0;
+    margin: 0px;
 }
 
 .pm-telegraph-alert-tag {
-    font-size: 8.5px;
+    font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 1.0px;
+    letter-spacing: 0.8px;
     color: #140B04;
     background-color: #FFD166;
     border-radius: 3px;
     padding: 0px 5px;
-    margin-right: 6px;
+    margin: 0px 6px 0px 0px;
     flex-shrink: 0;
 }
 
@@ -426,34 +446,41 @@
 }
 
 .pm-telegraph-source {
-    font-size: 9px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: #F5DEC0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    min-width: 0;
+    flex-shrink: 1;
+    margin: 0px;
+    padding: 0px;
     text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.96);
 }
 
 .pm-telegraph-title {
-    font-size: 13.5px;
+    font-size: 12px;
     -unity-font-style: bold;
     color: #FFFFFF;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    margin-bottom: 3px;
+    min-width: 0;
+    flex-shrink: 1;
+    margin: 0px 0px 2px 0px;
+    padding: 0px;
     text-shadow: 0px 1px 3px rgba(0, 0, 0, 1);
 }
 
 .pm-telegraph-bar-bg {
-    height: 8px;
+    height: 7px;
     border-radius: 4px;
     background-color: rgba(6, 8, 12, 0.95);
     border-width: 1px;
     border-color: rgba(255, 224, 152, 0.42);
     overflow: hidden;
-    margin-bottom: 3px;
+    margin: 0px;
 }
 
 .pm-telegraph-bar-fill {
@@ -462,25 +489,37 @@
     background-color: #FF9E2C;
 }
 
+/* Dedicated strip tucked cleanly below castbar rim and outer wings (y=138px); still clears .pm-debuff-row on 32:9. */
 .pm-telegraph-hint-row {
+    position: absolute;
+    left: 72px;
+    right: 72px;
+    top: 138px;
     flex-direction: row;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
+    min-width: 0;
+    background-color: rgba(10, 8, 15, 0.92);
+    border-width: 1px;
+    border-color: rgba(255, 209, 117, 0.48);
+    border-radius: 5px;
+    padding: 2px 8px;
 }
 
 .pm-telegraph-hint {
-    font-size: 8.5px;
+    font-size: 10px;
     color: #FFE8A8;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    flex-grow: 1;
-    margin-right: 6px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    min-width: 0;
+    flex-shrink: 1;
+    margin: 0px 6px 0px 0px;
+    padding: 0px;
     text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.98);
 }
 
 .pm-telegraph-effect-pill {
-    font-size: 8px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: #FFFFFF;
     background-color: rgba(178, 42, 74, 0.85);
@@ -488,16 +527,20 @@
     border-color: rgba(255, 170, 190, 0.65);
     border-radius: 3px;
     padding: 0px 5px;
+    margin: 0px 0px 0px 4px;
     flex-shrink: 0;
 }
 
-/* ---- Active Player Debuff Pills Row (cleanly above Bottom Vitals bar 0..235px) ---- */
+/* ---- Active Player Debuff Pills Row (clears PlayerCastBarHud bottom 222..270px & 21:9 bottom dock) ---- */
 .pm-debuff-row {
     position: absolute;
-    bottom: 248px;
+    bottom: 288px;
     left: 0;
     right: 0;
+    margin-left: 24%;
+    margin-right: 24%;
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: center;
     align-items: center;
 }
@@ -505,13 +548,13 @@
 .pm-debuff-pill {
     flex-direction: row;
     align-items: center;
-    height: 36px;
-    padding: 3px 10px 5px 5px;
-    margin-left: 4px;
-    margin-right: 4px;
+    height: 40px;
+    max-width: 176px;
+    padding: 2px 10px 5px 5px;
+    margin: 2px 4px;
     border-radius: 7px;
     background-color: rgba(12, 11, 18, 0.92);
-    border-width: 1.5px;
+    border-width: 2px;
     border-color: #FF4D6D;
     position: relative;
     overflow: hidden;
@@ -525,25 +568,35 @@
     border-color: rgba(255, 232, 196, 0.42);
     margin-right: 6px;
     flex-shrink: 0;
-    -unity-background-scale-mode: scale-to-fit;
 }
 
 .pm-debuff-text-col {
     flex-direction: column;
     justify-content: center;
+    min-width: 0;
+    flex-shrink: 1;
 }
 
 .pm-debuff-label {
-    font-size: 8.5px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: #FFFFFF;
-    letter-spacing: 0.4px;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex-shrink: 1;
+    margin: 0px;
+    padding: 0px;
 }
 
 .pm-debuff-time {
-    font-size: 8px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: #FFE199;
+    margin: 0px;
+    padding: 0px;
 }
 
 .pm-debuff-timer-bg {

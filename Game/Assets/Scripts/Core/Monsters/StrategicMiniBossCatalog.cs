@@ -140,6 +140,30 @@ namespace PlanetDiscover.Core.Monsters
             return $"{TexturesRoot}/tex_{speciesId}";
         }
 
+        public static string GetSigilResourcePath(string speciesId)
+        {
+            EnsureInitialized();
+            if (string.IsNullOrWhiteSpace(speciesId)) return null;
+            string clean = speciesId.Trim();
+            if (_byId.TryGetValue(clean, out var def) && def?.Species != null && !string.IsNullOrWhiteSpace(def.Species.SigilResourcePath))
+                return def.Species.SigilResourcePath;
+
+            if (string.Equals(clean, IdDevoradorFauces, StringComparison.OrdinalIgnoreCase)) return SigilFauces;
+            if (string.Equals(clean, IdCerberoOssario, StringComparison.OrdinalIgnoreCase)) return SigilOssario;
+            if (string.Equals(clean, IdEscorpiaoCarmesim, StringComparison.OrdinalIgnoreCase)) return SigilCarmesim;
+            if (string.Equals(clean, IdCaoBasaltoMagma, StringComparison.OrdinalIgnoreCase)) return SigilBasalto;
+            if (string.Equals(clean, IdHydraGeneral, StringComparison.OrdinalIgnoreCase)) return SigilHidraForja;
+            return null;
+        }
+
+        public static IReadOnlyList<PlanetaryMonsterSkillDef> GetSkillsForSpecies(string speciesId)
+        {
+            var def = GetBySpeciesId(speciesId);
+            if (def?.Species?.Skills != null)
+                return def.Species.Skills;
+            return Array.Empty<PlanetaryMonsterSkillDef>();
+        }
+
         public static void EnsureInitialized()
         {
             if (_initialized) return;
@@ -400,8 +424,8 @@ namespace PlanetDiscover.Core.Monsters
                     "Wait out the reflective pulse or apply armor break to shatter the shield.",
                     PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra,
                     PlanetaryMonsterSkillDelivery.WardBastion, PlanetaryMonsterAnimState.Defend,
-                    StatusEffectType.Reflect, 4.5f, 0.95f, 13.5f, 9.0f, 0.85f, 0.40f, false,
-                    "#FFB703", "#FF5400"),
+                    StatusEffectType.Reflect, 4.5f, 0.95f, 13.5f, 9.0f, 0f, 0.40f, false,
+                    "#FF6B1A", "#FFD166"),
                 s2: BuildSkill(IdHydraGeneral, 2,
                     "Cataclismo das Três Cabeças", "Tri-Headed Cataclysm",
                     "Ergue o torso sobre a pedreira e desfere um golpe triplo sísmico que estilhaça o solo e atordoa quem ficar no raio.",
@@ -411,7 +435,7 @@ namespace PlanetDiscover.Core.Monsters
                     PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra,
                     PlanetaryMonsterSkillDelivery.GroundNova, PlanetaryMonsterAnimState.Skill,
                     StatusEffectType.Stun, 2.2f, 1.55f, 16.5f, 10.5f, 2.10f, 0f, true,
-                    "#FF2A1F", "#FFB703")
+                    "#FF6B1A", "#FFD166")
             );
         }
 

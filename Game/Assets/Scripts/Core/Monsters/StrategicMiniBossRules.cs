@@ -73,8 +73,9 @@ namespace PlanetDiscover.Core.Monsters
         }
 
         /// <summary>
-        /// Valida em C# puro que todas as 4 arenas estratégicas são andáveis, alcançáveis a partir de Socket_PlayerSpawn,
-        /// afastadas do spawn inicial e livres de conflito com baús, checkpoints e Generais existentes.
+        /// Valida em C# puro que todas as 5 arenas estratégicas (4 do Drive + General Hidra da Pedreira) são andáveis,
+        /// alcançáveis a partir de Socket_PlayerSpawn, afastadas do spawn inicial e livres de conflito com baús,
+        /// checkpoints e Generais existentes (permitindo o par da Pedreira (53,37) vs Socket_MiniBoss_B (53,38) em células distintas).
         /// </summary>
         public static bool ValidateStrategicPlacements(KharDunCenarioAGridData grid, out List<string> errors)
         {
@@ -85,10 +86,24 @@ namespace PlanetDiscover.Core.Monsters
                 return false;
             }
 
-            var placements = StrategicMiniBossCatalog.AllPlacements;
-            if (placements == null || placements.Count != 4)
+            var corePlacements = StrategicMiniBossCatalog.AllPlacements;
+            if (corePlacements == null || corePlacements.Count != 4)
             {
-                errors.Add($"Esperados 4 Mini-Bosses estratégicos, encontrados {placements?.Count ?? 0}.");
+                errors.Add($"Esperados 4 Mini-Bosses estratégicos base, encontrados {corePlacements?.Count ?? 0}.");
+                return false;
+            }
+
+            var placements = StrategicMiniBossCatalog.AllCenarioAMiniBosses;
+            if (placements == null || placements.Count != 5)
+            {
+                errors.Add($"Esperados 5 Mini-Bosses estratégicos ativos em Cenário A (incl. Hidra da Pedreira), encontrados {placements?.Count ?? 0}.");
+                return false;
+            }
+
+            var hydra = StrategicMiniBossCatalog.QuarryHydraPlacement;
+            if (hydra == null)
+            {
+                errors.Add("QuarryHydraPlacement (khardun_general_dragao_tres_cabecas) é nulo.");
                 return false;
             }
 
@@ -126,7 +141,7 @@ namespace PlanetDiscover.Core.Monsters
                 if (distSpawn < MinHeroSpawnClearanceMeters)
                     errors.Add($"{p.SpeciesId}: perto demais do spawn ({distSpawn:F1}m < {MinHeroSpawnClearanceMeters:F1}m).");
 
-                // Separação entre os 4 Mini-Bosses
+                // Separação entre os 5 Mini-Bosses
                 for (int j = i + 1; j < placements.Count; j++)
                 {
                     var q = placements[j];
@@ -137,6 +152,8 @@ namespace PlanetDiscover.Core.Monsters
                     if (d < MinPairwiseMiniBossSeparationMeters)
                         errors.Add($"{p.SpeciesId} e {q.SpeciesId} muito próximos ({d:F1}m).");
                 }
+
+                bool isHydra = string.Equals(p.SpeciesId, StrategicMiniBossCatalog.IdHydraGeneral, StringComparison.OrdinalIgnoreCase);
 
                 // Separação de baús, checkpoints, entrada da caverna e generais existentes
                 for (int s = 0; s < grid.Sockets.Count; s++)
@@ -149,6 +166,19 @@ namespace PlanetDiscover.Core.Monsters
                                         || sock.Category == KharDunSocketCategory.PersonagemLeste
                                         || sock.Category == KharDunSocketCategory.MiniBoss;
                     if (!protectedCat) continue;
+
+                    // O socket próprio da Hidra representa ela mesma no grid.
+                    if (isHydra && string.Equals(sock.Name, StrategicMiniBossCatalog.QuarryHydraSocketName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    // Na Pedreira do General, Hidra (53,37) e Socket_MiniBoss_B (53,38) dividem a arena em células adjacentes distintas.
+                    if (isHydra && string.Equals(sock.Name, "Socket_MiniBoss_B", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (p.GridX == sock.GridX && p.GridY == sock.GridY)
+                            errors.Add($"{p.SpeciesId}: ocupa a mesma célula que {sock.Name} ({p.GridX},{p.GridY}).");
+                        continue;
+                    }
+
                     float sx = KharDunCenarioAGridData.GridToWorldX(sock.GridX);
                     float sz = KharDunCenarioAGridData.GridToWorldZ(sock.GridY);
                     float d = FlatDist(wx, wz, sx, sz);

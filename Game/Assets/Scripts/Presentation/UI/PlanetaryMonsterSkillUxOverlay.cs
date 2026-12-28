@@ -2,17 +2,18 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Camada AAA de UI-UX em tempo real para os 35 Monstros Planetários articulados (Mapas 3 e 4: Ferrum-IX e Nó-Zero):
+    /// Camada AAA de UI-UX em tempo real para os 60 Monstros Planetários articulados (Mapas 3–9) e 5 Mini-Bosses Estratégicos (Khar-Dûn Cenário A):
     /// 1) Cartão Tático do Alvo Travado (topo-centro, top 52px, livre do ZoneBanner 5..43px) com moldura PNG real,
-    ///    retrato circular, aro ornamental para Elite/Apex, barras de Ward/Defesa e HP, e 3 slots vivos de skills PNG.
+    ///    retrato circular, aro ornamental para Elite/Apex/Mini-Boss, barras de Escudo/Defesa e HP, e 3 slots vivos de skills PNG.
     /// 2) Banner de Telemetria/Conjuração da Skill Inimiga + Sigilo PNG rotativo +
-    ///    Canvas Painter2D em tela cheia personalizado para TODOS os 64 arquétipos de PlanetaryMonsterSkillUxArchetype.
+    ///    Canvas Painter2D em tela cheia personalizado para TODOS os 65 arquétipos de PlanetaryMonsterSkillUxArchetype.
     /// 3) Faixa de até 6 Debuffs Ativos no Jogador (bottom 248px, livre da barra inferior 0..235px).
     /// Zero emojis ou glifos-ícone Unicode quebrados; apenas caracteres seguros e artes PNG reais.
     /// </summary>
@@ -78,6 +79,11 @@ namespace PlanetDiscover.Presentation.UI
                 generateVisualContent += OnGenerateVisualContent;
             }
 
+            public void Detach()
+            {
+                generateVisualContent -= OnGenerateVisualContent;
+            }
+
             private void OnGenerateVisualContent(MeshGenerationContext ctx)
             {
                 float w = contentRect.width;
@@ -93,7 +99,8 @@ namespace PlanetDiscover.Presentation.UI
                 float minDim = Mathf.Min(w, h);
                 float t = Mathf.Clamp01(CastProgress01);
                 float a = Mathf.Clamp01(Alpha);
-                float pulse = 0.86f + 0.14f * Mathf.Sin(TimeSec * (IsUltimate ? 12.5f : 7.0f));
+                float wrappedTime = Mathf.Repeat(TimeSec, 3600f);
+                float pulse = 0.86f + 0.14f * Mathf.Sin(wrappedTime * (IsUltimate ? 12.5f : 7.0f));
                 float maxStroke = IsUltimate ? 1.0f : 0.84f;
 
                 Color c1 = new Color(Primary.r, Primary.g, Primary.b, a * 0.58f * maxStroke * pulse);
@@ -111,12 +118,13 @@ namespace PlanetDiscover.Presentation.UI
                         p.strokeColor = c1;
                         p.BeginPath();
                         p.Arc(new Vector2(cx, cy), calderaR, 0f, 360f);
+                        p.ClosePath();
                         p.Stroke();
 
                         for (int f = 0; f < 10; f++)
                         {
                             float ang = f * (Mathf.PI * 0.2f) + 0.15f;
-                            Vector2 p0 = Polar(cx, cy, ang, minDim * 0.49f);
+                            Vector2 p0 = Polar(cx, cy, ang, minDim * 0.48f);
                             Vector2 p1 = Polar(cx, cy, ang + 0.07f, minDim * 0.42f);
                             Vector2 p2 = Polar(cx, cy, ang - 0.08f, minDim * 0.35f);
                             Vector2 p3 = Polar(cx, cy, ang + 0.03f, calderaR);
@@ -131,7 +139,7 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             float ang = e * (Mathf.PI / 6f) + TimeSec * 0.22f;
                             float lift = Mathf.Repeat(TimeSec * (0.35f + (e % 3) * 0.12f) + e * 0.23f, 1f);
-                            float rad = minDim * Mathf.Lerp(0.32f, 0.49f, lift);
+                            float rad = minDim * Mathf.Lerp(0.32f, 0.48f, lift);
                             Vector2 pt = Polar(cx, cy, ang, rad);
                             DrawDiamond(p, pt, 4.2f + (e % 2) * 2.0f, e % 3 == 0 ? cWhite : c2, true, 1.4f);
                         }
@@ -139,15 +147,15 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.CoralScythe:
                     {
-                        // Twin sweeping curved scythe crescents slashing inward + coral thorn arcs
+                        // Twin mirrored sweeping curved scythe crescents slashing inward + coral thorn arcs
                         float sweep = Mathf.Lerp(0f, 18f, t);
                         for (int side = -1; side <= 1; side += 2)
                         {
                             for (int blade = 0; blade < 2; blade++)
                             {
                                 float rad = minDim * (0.34f - blade * 0.045f - t * 0.04f);
-                                float aStart = side > 0 ? -62f + sweep + blade * 8f : 118f - sweep - blade * 8f;
-                                float aEnd = side > 0 ? 62f - sweep - blade * 8f : 242f + sweep + blade * 8f;
+                                float aStart = side > 0 ? (-62f + sweep + blade * 8f) : (118f + sweep + blade * 8f);
+                                float aEnd = side > 0 ? (62f - sweep - blade * 8f) : (242f - sweep - blade * 8f);
                                 p.lineWidth = blade == 0 ? 3.8f : 2.2f;
                                 p.strokeColor = blade == 0 ? c1 : c2;
                                 p.BeginPath();
@@ -177,7 +185,7 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             float ang = k * (Mathf.PI * 0.25f) + Mathf.PI * 0.125f;
                             float tipR = minDim * Mathf.Lerp(0.36f, 0.26f, t);
-                            float tailR = minDim * 0.50f;
+                            float tailR = minDim * 0.48f;
                             Vector2 tip = Polar(cx, cy, ang, tipR);
                             Vector2 tail = Polar(cx, cy, ang, tailR);
                             Vector2 perp = new Vector2(-Mathf.Sin(ang), Mathf.Cos(ang));
@@ -199,23 +207,24 @@ namespace PlanetDiscover.Presentation.UI
                             p.ClosePath();
                             p.Fill();
                         }
+                        float spearArc = Mathf.Repeat(-TimeSec * 20f, 360f);
                         p.lineWidth = 1.8f;
                         p.strokeColor = cSoft;
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), minDim * 0.30f, -TimeSec * 20f, -TimeSec * 20f + 290f);
+                        p.Arc(new Vector2(cx, cy), minDim * 0.30f, spearArc, spearArc + 290f);
                         p.Stroke();
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.MothDustVeil:
                     {
-                        // Sweeping bilateral moth-wing scalloped arcs + drifting luminous pollen scales
+                        // Sweeping bilateral moth-wing scalloped arcs + drifting luminous pollen scales reactive to cast progress
                         for (int side = -1; side <= 1; side += 2)
                         {
                             for (int lobe = 0; lobe < 3; lobe++)
                             {
-                                float flap = 0.03f * Mathf.Sin(TimeSec * 4.5f + lobe * 0.9f);
-                                float rad = minDim * (0.31f + lobe * 0.055f + flap);
-                                float startDeg = side > 0 ? -52f + lobe * 12f : 128f - lobe * 12f;
+                                float flap = (0.025f + 0.018f * t) * Mathf.Sin(TimeSec * (4.5f + 2.5f * t) + lobe * 0.9f);
+                                float rad = minDim * (0.30f + lobe * 0.052f + 0.02f * t + flap);
+                                float startDeg = side > 0 ? (-52f + lobe * 12f) : (128f - lobe * 12f);
                                 p.lineWidth = 2.8f - lobe * 0.5f;
                                 p.strokeColor = lobe % 2 == 0 ? c1 : c2;
                                 p.BeginPath();
@@ -226,9 +235,9 @@ namespace PlanetDiscover.Presentation.UI
                         for (int s = 0; s < 16; s++)
                         {
                             float ang = s * (Mathf.PI * 2f / 16f) + TimeSec * (s % 2 == 0 ? 0.25f : -0.18f);
-                            float rad = minDim * (0.28f + 0.17f * ((s * 29 % 11) / 11f));
+                            float rad = minDim * (0.28f + (0.16f - 0.04f * t) * ((s * 29 % 11) / 11f));
                             Vector2 pt = Polar(cx, cy, ang, rad);
-                            DrawDiamond(p, pt, 3.8f + (s % 3) * 1.4f, s % 2 == 0 ? c1 : c2, true, 1.0f);
+                            DrawDiamond(p, pt, (3.8f + (s % 3) * 1.4f) * (1f + 0.25f * t), s % 2 == 0 ? c1 : c2, true, 1.0f);
                         }
                         break;
                     }
@@ -251,9 +260,11 @@ namespace PlanetDiscover.Presentation.UI
                             p.strokeColor = i % 2 == 0 ? c1 : c2;
                             p.BeginPath();
                             p.Arc(anchor, podR, 0f, 360f);
+                            p.ClosePath();
                             p.Stroke();
+                            float sporeStart = Mathf.Repeat(TimeSec * 25f + i * 40f, 360f);
                             p.BeginPath();
-                            p.Arc(anchor, podR * (1.75f + 0.3f * t), TimeSec * 25f + i * 40f, TimeSec * 25f + i * 40f + 220f);
+                            p.Arc(anchor, podR * (1.75f + 0.3f * t), sporeStart, sporeStart + 220f);
                             p.Stroke();
 
                             for (int f = -1; f <= 1; f++)
@@ -261,7 +272,7 @@ namespace PlanetDiscover.Presentation.UI
                                 float rot = f * 0.42f;
                                 Vector2 fDir = RotateVec(dir, rot);
                                 Vector2 perp = new Vector2(-fDir.y, fDir.x);
-                                Vector2 ctrl = anchor + fDir * (minDim * 0.14f) + perp * (Mathf.Sin(TimeSec * 3f + i + f) * 18f);
+                                Vector2 ctrl = anchor + fDir * (minDim * 0.14f) + perp * (Mathf.Sin(TimeSec * 3f + i + f) * (minDim * 0.017f));
                                 Vector2 end = anchor + fDir * (minDim * 0.24f);
                                 p.lineWidth = 1.6f;
                                 p.strokeColor = f == 0 ? c1 : c2;
@@ -272,6 +283,7 @@ namespace PlanetDiscover.Presentation.UI
                                 p.fillColor = cWhite;
                                 p.BeginPath();
                                 p.Arc(end, 3.0f * pulse, 0f, 360f);
+                                p.ClosePath();
                                 p.Fill();
                             }
                         }
@@ -290,7 +302,7 @@ namespace PlanetDiscover.Presentation.UI
                             {
                                 float u = step / 18f;
                                 float ang = baseA + u * 2.15f;
-                                float rad = minDim * Mathf.Lerp(0.49f, 0.25f + (1f - t) * 0.05f, u);
+                                float rad = minDim * Mathf.Lerp(0.48f, 0.25f + (1f - t) * 0.05f, u);
                                 Vector2 pt = Polar(cx, cy, ang, rad);
                                 if (step == 0) p.MoveTo(pt); else p.LineTo(pt);
                             }
@@ -300,7 +312,7 @@ namespace PlanetDiscover.Presentation.UI
                             {
                                 float u = seg / 18f;
                                 float ang = baseA + u * 2.15f;
-                                float rad = minDim * Mathf.Lerp(0.49f, 0.25f + (1f - t) * 0.05f, u);
+                                float rad = minDim * Mathf.Lerp(0.48f, 0.25f + (1f - t) * 0.05f, u);
                                 Vector2 pt = Polar(cx, cy, ang, rad);
                                 Vector2 nrm = Polar(0f, 0f, ang, 1f);
                                 p.lineWidth = 2.0f;
@@ -315,16 +327,24 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.OrchidHydra:
                     {
-                        // Triad of wide-petaled orchid blooms (top, lower-left, lower-right) + converging petal beams
-                        float orbit = minDim * 0.34f;
+                        // Triad of wide-petaled orchid blooms positioned clear of top TargetCard & bottom DebuffRow + converging petal beams
+                        float pRad = minDim * (0.052f + 0.012f * t);
+                        float flankX = Mathf.Max(410f, minDim * 0.42f);
+                        Vector2[] blooms =
+                        {
+                            new Vector2(cx - flankX, cy - minDim * 0.12f),
+                            new Vector2(cx + flankX, cy - minDim * 0.12f),
+                            new Vector2(cx, Mathf.Min(h - 300f - pRad * 1.35f, cy + minDim * 0.22f))
+                        };
                         for (int b = 0; b < 3; b++)
                         {
-                            float ang = -Mathf.PI * 0.5f + b * (Mathf.PI * 2f / 3f) + Mathf.Sin(TimeSec * 1.1f) * 0.06f;
-                            Vector2 bloom = Polar(cx, cy, ang, orbit);
-                            float pRad = minDim * (0.055f + 0.012f * t);
+                            Vector2 bloom = blooms[b];
+                            float sway = Mathf.Sin(TimeSec * 1.1f + b) * 0.08f;
+                            Vector2 toC = (new Vector2(cx, cy) - bloom).normalized;
+                            float baseAng = Mathf.Atan2(toC.y, toC.x) + sway;
                             for (int pet = 0; pet < 5; pet++)
                             {
-                                float pa = ang + pet * (Mathf.PI * 2f / 5f) + TimeSec * 0.6f;
+                                float pa = baseAng + pet * (Mathf.PI * 2f / 5f) + TimeSec * 0.6f;
                                 Vector2 tip = bloom + Polar(0f, 0f, pa, pRad * 1.35f);
                                 Vector2 side = new Vector2(-Mathf.Sin(pa), Mathf.Cos(pa)) * (pRad * 0.42f);
                                 p.lineWidth = 2.0f;
@@ -333,10 +353,11 @@ namespace PlanetDiscover.Presentation.UI
                                 p.MoveTo(bloom);
                                 p.QuadraticCurveTo(bloom + Polar(0f, 0f, pa, pRad * 0.7f) + side, tip);
                                 p.QuadraticCurveTo(bloom + Polar(0f, 0f, pa, pRad * 0.7f) - side, bloom);
+                                p.ClosePath();
                                 p.Stroke();
                             }
 
-                            Vector2 beamEnd = Polar(cx, cy, ang, minDim * 0.23f);
+                            Vector2 beamEnd = bloom + toC * (Vector2.Distance(bloom, new Vector2(cx, cy)) * 0.34f);
                             p.lineWidth = 2.8f * pulse;
                             p.strokeColor = c2;
                             p.BeginPath();
@@ -348,6 +369,7 @@ namespace PlanetDiscover.Presentation.UI
                         p.strokeColor = cSoft;
                         p.BeginPath();
                         p.Arc(new Vector2(cx, cy), minDim * 0.27f, 0f, 360f);
+                        p.ClosePath();
                         p.Stroke();
                         break;
                     }
@@ -412,20 +434,21 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.HiveHexSwarm:
                     {
-                        // Honeycomb hexagonal tile clusters along left & right edges lighting with cast progress
+                        // Snug pointy-top honeycomb clusters along left & right edges lighting progressively 0..10 through t=1.0
                         float hexR = minDim * 0.044f;
-                        int totalLit = Mathf.RoundToInt(t * 10f);
+                        int totalLit = Mathf.FloorToInt(t * 10f);
                         int idx = 0;
                         for (int side = -1; side <= 1; side += 2)
                         {
                             for (int row = -2; row <= 2; row++)
                             {
                                 float ox = side < 0 ? w * 0.09f : w * 0.91f;
-                                float offsetCol = (Mathf.Abs(row) % 2) * (hexR * 1.45f) * -side;
-                                Vector2 hc = new Vector2(ox + offsetCol, cy + row * hexR * 1.65f);
-                                bool lit = (idx % 5) <= (totalLit / 2);
+                                float offsetCol = (Mathf.Abs(row) % 2) * (hexR * 0.866f) * -side;
+                                Vector2 hc = new Vector2(ox + offsetCol, cy + row * hexR * 1.5f);
+                                int order = (idx % 5) * 2 + (idx >= 5 ? 1 : 0);
+                                bool lit = t > 0f && order < totalLit;
                                 Color col = lit ? (idx % 2 == 0 ? c1 : c2) : cSoft;
-                                DrawPolygonOutline(p, hc, hexR * 0.88f, 6, 30f, col, lit ? 2.6f : 1.3f);
+                                DrawPolygonOutline(p, hc, hexR * 0.92f, 6, 30f, col, lit ? 2.6f : 1.3f);
                                 if (lit)
                                     DrawDiamond(p, hc, 4.0f * pulse, cWhite, true, 1.0f);
                                 idx++;
@@ -435,14 +458,14 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.CathedralMist:
                     {
-                        // Gothic pointed stained-glass lancet arches left/right + mist sine ribbons top/bottom
+                        // Gothic pointed stained-glass lancet arches left/right + mist sine ribbons reactive to cast progress
                         for (int side = -1; side <= 1; side += 2)
                         {
                             float baseX = side < 0 ? w * 0.06f : w * 0.94f;
-                            float peakX = baseX - side * minDim * 0.14f;
+                            float peakX = baseX - side * minDim * (0.14f + 0.03f * t);
                             for (int arch = 0; arch < 2; arch++)
                             {
-                                float spread = minDim * (0.28f - arch * 0.06f);
+                                float spread = minDim * (0.28f - arch * 0.06f + 0.015f * t);
                                 Vector2 top = new Vector2(baseX, cy - spread);
                                 Vector2 bot = new Vector2(baseX, cy + spread);
                                 Vector2 peak = new Vector2(peakX + side * arch * 20f, cy);
@@ -455,35 +478,37 @@ namespace PlanetDiscover.Presentation.UI
                                 p.Stroke();
                             }
                         }
+                        float botRibbonBase = Mathf.Min(h * 0.91f, h - 296f);
                         for (int band = 0; band < 2; band++)
                         {
                             Color bc = band == 0 ? c1 : c2;
-                            DrawSineRibbon(p, w, h * (0.09f + band * 0.035f), minDim * 0.022f, 2.2f + band * 0.4f, TimeSec * 1.4f + band, bc, 2.2f);
-                            DrawSineRibbon(p, w, h * (0.91f - band * 0.035f), minDim * 0.022f, 2.1f + band * 0.3f, -TimeSec * 1.3f + band, bc, 2.2f);
+                            float amp = minDim * (0.020f + 0.008f * t);
+                            DrawSineRibbon(p, w, h * (0.045f + band * 0.028f), amp, 2.2f + band * 0.4f, TimeSec * 1.4f + band, bc, 2.2f);
+                            DrawSineRibbon(p, w, botRibbonBase - band * (minDim * 0.028f), amp, 2.1f + band * 0.3f, -TimeSec * 1.3f + band, bc, 2.2f);
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.QuartzGaze:
                     {
-                        // Refractive iris arcs + diagonal prism flare rays + corner crystal brackets
+                        // Refractive iris arcs + diagonal prism flare rays contracting softly with cast progress
                         for (int r = 0; r < 3; r++)
                         {
-                            float rad = minDim * (0.28f + r * 0.045f);
-                            float rot = TimeSec * (r % 2 == 0 ? 28f : -36f) + r * 50f;
+                            float rad = minDim * (0.28f + r * 0.045f + 0.025f * (1f - t));
+                            float rot = Mathf.Repeat(TimeSec * (r % 2 == 0 ? 28f : -36f) + r * 50f, 360f);
                             p.lineWidth = r == 1 ? 2.6f : 1.8f;
                             p.strokeColor = r == 1 ? c2 : c1;
                             p.BeginPath();
                             p.Arc(new Vector2(cx, cy), rad, rot, rot + 140f);
                             p.Stroke();
                             p.BeginPath();
-                            p.Arc(new Vector2(cx, cy), rad, rot + 180f, rot + 320f);
+                            p.Arc(new Vector2(cx, cy), rad, Mathf.Repeat(rot + 180f, 360f), Mathf.Repeat(rot + 180f, 360f) + 140f);
                             p.Stroke();
                         }
                         for (int ray = 0; ray < 8; ray++)
                         {
                             float ang = ray * (Mathf.PI * 0.25f) + 0.39f + TimeSec * 0.16f;
-                            Vector2 p0 = Polar(cx, cy, ang, minDim * 0.31f);
-                            Vector2 p1 = Polar(cx, cy, ang, minDim * (ray % 2 == 0 ? 0.49f : 0.42f));
+                            Vector2 p0 = Polar(cx, cy, ang, minDim * (0.31f - 0.02f * t));
+                            Vector2 p1 = Polar(cx, cy, ang, minDim * (ray % 2 == 0 ? (0.47f - 0.02f * t) : 0.42f));
                             p.lineWidth = ray % 2 == 0 ? 2.4f : 1.4f;
                             p.strokeColor = ray % 2 == 0 ? cWhite : c2;
                             p.BeginPath();
@@ -499,7 +524,7 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             float x = w * (0.08f + i * 0.12f);
                             float spireH = minDim * (0.08f + (i % 3) * 0.03f + 0.03f * t);
-                            float halfW = 14f + (i % 2) * 8f;
+                            float halfW = minDim * (0.013f + (i % 2) * 0.007f);
                             Color col = i % 2 == 0 ? c1 : c2;
                             p.lineWidth = 2.0f;
                             p.strokeColor = col;
@@ -521,34 +546,41 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.PearlMedusa:
                     {
-                        // Flowing undulating pearl-strand tentacles + luminous nacre orb beads + bell arcs
+                        // Flowing undulating pearl-strand tentacles + beads sampled directly on the quadratic Bezier curve
+                        float bellGrow = 0.025f * t;
                         p.lineWidth = 2.8f;
                         p.strokeColor = c1;
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), minDim * 0.34f, 200f, 340f);
+                        p.Arc(new Vector2(cx, cy), minDim * (0.34f + bellGrow), 200f, 340f);
                         p.Stroke();
                         p.lineWidth = 1.8f;
                         p.strokeColor = c2;
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), minDim * 0.38f, 212f, 328f);
+                        p.Arc(new Vector2(cx, cy), minDim * (0.38f + bellGrow), 212f, 328f);
                         p.Stroke();
 
                         for (int s = 0; s < 6; s++)
                         {
                             float baseX = w * (s < 3 ? (0.08f + s * 0.06f) : (0.74f + (s - 3) * 0.06f));
-                            float wave = Mathf.Sin(TimeSec * 2.8f + s * 1.1f) * 28f;
+                            float wave = Mathf.Sin(TimeSec * 2.8f + s * 1.1f) * (minDim * (0.026f + 0.010f * t));
+                            Vector2 p0 = new Vector2(baseX, h * 0.14f);
+                            Vector2 p1 = new Vector2(baseX + wave, h * 0.48f);
+                            Vector2 p2 = new Vector2(baseX - wave * 0.7f, h * 0.86f);
                             p.lineWidth = 1.9f;
                             p.strokeColor = s % 2 == 0 ? c1 : c2;
                             p.BeginPath();
-                            p.MoveTo(new Vector2(baseX, h * 0.14f));
-                            p.QuadraticCurveTo(new Vector2(baseX + wave, h * 0.48f), new Vector2(baseX - wave * 0.7f, h * 0.86f));
+                            p.MoveTo(p0);
+                            p.QuadraticCurveTo(p1, p2);
                             p.Stroke();
 
-                            float orbY = h * Mathf.Repeat(0.18f + s * 0.15f + TimeSec * 0.16f, 0.70f);
-                            float orbX = baseX + Mathf.Sin(TimeSec * 2.8f + s + orbY * 0.008f) * 18f;
+                            // Exact quadratic Bezier position B(u) keeps every pearl bead attached to its strand
+                            float u = Mathf.Repeat(s * 0.19f + TimeSec * (0.20f + 0.10f * t), 1f);
+                            float inv = 1f - u;
+                            Vector2 orb = (inv * inv) * p0 + (2f * inv * u) * p1 + (u * u) * p2;
                             p.fillColor = cWhite;
                             p.BeginPath();
-                            p.Arc(new Vector2(orbX, orbY), 4.5f * pulse, 0f, 360f);
+                            p.Arc(orb, (4.5f + 1.5f * t) * pulse, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         break;
@@ -570,7 +602,7 @@ namespace PlanetDiscover.Presentation.UI
                         for (int i = 0; i < 3; i++)
                         {
                             Vector2 pos = i == 0 ? m0 : (i == 1 ? m1 : m2);
-                            bool lit = (t * 3f) >= i;
+                            bool lit = t > 0f && (t * 3f) > i;
                             Color sc = lit ? (i % 2 == 0 ? c1 : c2) : cSoft;
                             DrawPolygonOutline(p, pos, lit ? 28f * pulse : 22f, 6, -TimeSec * 36f + i * 40f, sc, lit ? 2.8f : 1.6f);
                             DrawPolygonOutline(p, pos, 13f, 3, TimeSec * 52f + i * 60f, lit ? cWhite : cSoft, 1.6f);
@@ -588,10 +620,11 @@ namespace PlanetDiscover.Presentation.UI
                                 float rad = minDim * (0.31f + wing * 0.055f);
                                 float baseDeg = side > 0 ? (-56f + wing * 18f) : (236f - wing * 18f);
                                 float span = side > 0 ? 52f : -52f;
+                                ArcDirection dir = span < 0f ? ArcDirection.CounterClockwise : ArcDirection.Clockwise;
                                 p.lineWidth = 3.0f - wing * 0.45f;
                                 p.strokeColor = wing % 2 == 0 ? c1 : c2;
                                 p.BeginPath();
-                                p.Arc(new Vector2(cx, cy), rad, baseDeg, baseDeg + span);
+                                p.Arc(new Vector2(cx, cy), rad, baseDeg, baseDeg + span, dir);
                                 p.Stroke();
                             }
                         }
@@ -601,26 +634,28 @@ namespace PlanetDiscover.Presentation.UI
                         p.strokeColor = cSoft;
                         p.BeginPath();
                         p.Arc(new Vector2(cx, cy), haloR, 0f, 360f);
+                        p.ClosePath();
                         p.Stroke();
 
                         for (int eye = 0; eye < 6; eye++)
                         {
                             float ang = eye * (Mathf.PI / 3f) + TimeSec * 0.34f - Mathf.PI * 0.5f;
                             Vector2 ep = Polar(cx, cy, ang, haloR);
-                            bool lit = (t * 6f) >= eye;
+                            bool lit = t > 0f && (t * 6f) > eye;
                             Color ec = lit ? (eye % 2 == 0 ? c1 : c2) : cSoft;
                             DrawDiamond(p, ep, lit ? 10f * pulse : 7f, ec, false, lit ? 2.2f : 1.4f);
                             p.fillColor = lit ? cWhite : cSoft;
                             p.BeginPath();
                             p.Arc(ep, lit ? 3.5f : 2.2f, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.MawCrownDevourer:
                     {
-                        // Closing circular ring of sharp teeth + 6 pulsing abyssal shoulder eyes + converging veins
-                        float mawR = minDim * Mathf.Lerp(0.46f, 0.30f, t);
+                        // Closing circular ring of sharp teeth + 6 pulsing abyssal flank eyes anchored to minDim (ultrawide-safe)
+                        float mawR = minDim * Mathf.Lerp(0.45f, 0.30f, t);
                         const int teeth = 16;
                         for (int i = 0; i < teeth; i++)
                         {
@@ -640,24 +675,27 @@ namespace PlanetDiscover.Presentation.UI
                         p.strokeColor = c2;
                         p.BeginPath();
                         p.Arc(new Vector2(cx, cy), mawR + 18f, 0f, 360f);
+                        p.ClosePath();
                         p.Stroke();
 
-                        // 6 pulsing abyssal eyes flanking left and right
+                        // 6 pulsing abyssal eyes flanking maw ring relative to minDim (prevents 2560x1080 detachment)
                         for (int side = -1; side <= 1; side += 2)
                         {
                             for (int e = 0; e < 3; e++)
                             {
-                                float ex = cx + side * w * (0.37f + (e == 1 ? 0.04f : 0f));
-                                float ey = cy + (e - 1) * h * 0.18f;
-                                float er = 13f + 5f * Mathf.Sin(TimeSec * 6.0f + e * 1.4f + side);
+                                float ex = cx + side * minDim * (0.50f + (e == 1 ? 0.045f : 0f));
+                                float ey = cy + (e - 1) * minDim * 0.18f;
+                                float er = minDim * (0.012f + 0.0046f * Mathf.Sin(TimeSec * 6.0f + e * 1.4f + side));
                                 p.lineWidth = 2.2f;
                                 p.strokeColor = c1;
                                 p.BeginPath();
                                 p.Arc(new Vector2(ex, ey), er, 0f, 360f);
+                                p.ClosePath();
                                 p.Stroke();
                                 p.fillColor = c2;
                                 p.BeginPath();
                                 p.Arc(new Vector2(ex, ey), er * 0.42f, 0f, 360f);
+                                p.ClosePath();
                                 p.Fill();
                             }
                         }
@@ -665,61 +703,66 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.TwinSkullOssuary:
                     {
-                        // Twin opposing skeletal jaws closing inward + radiating ivory ribcage arcs
+                        // Twin opposing skeletal jaws closing inward symmetrically + radiating ivory ribcage arcs
                         float close = Mathf.Lerp(0f, 16f, t);
                         for (int side = -1; side <= 1; side += 2)
                         {
                             for (int rib = 0; rib < 4; rib++)
                             {
                                 float rad = minDim * (0.30f + rib * 0.048f - t * 0.03f);
-                                float sDeg = side > 0 ? (-56f + close + rib * 6f) : (124f - close - rib * 6f);
-                                float eDeg = side > 0 ? (56f - close - rib * 6f) : (236f + close + rib * 6f);
+                                float sDeg = side > 0 ? (-56f + close + rib * 6f) : (124f + close + rib * 6f);
+                                float eDeg = side > 0 ? (56f - close - rib * 6f) : (236f - close - rib * 6f);
                                 p.lineWidth = rib == 0 ? 4.0f : 2.4f;
                                 p.strokeColor = rib % 2 == 0 ? cWhite : c2;
                                 p.BeginPath();
                                 p.Arc(new Vector2(cx, cy), rad, sDeg, eDeg);
                                 p.Stroke();
                             }
-                            Vector2 skullPt = new Vector2(cx + side * w * 0.36f, cy - h * 0.12f);
+                            // Anchor skulls relative to minDim right beside outer rib ring (prevents 2560x1080 detachment)
+                            Vector2 skullPt = new Vector2(cx + side * minDim * 0.50f, cy - minDim * 0.12f);
                             DrawDiamond(p, skullPt, 14f + 4f * t, c1, false, 2.6f);
                             p.fillColor = c2;
                             p.BeginPath();
                             p.Arc(skullPt + new Vector2(-4f, -2f), 3.2f, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                             p.BeginPath();
                             p.Arc(skullPt + new Vector2(4f, -2f), 3.2f, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.CrimsonScorpionArchon:
                     {
-                        // Twin crossed crimson scythe arcs + overhead segmented stinger tail arc
+                        // Twin mirrored crimson scythe arcs + flanking segmented stinger tails (clear of TargetCard)
+                        float sweep = Mathf.Lerp(0f, 22f, t);
                         for (int side = -1; side <= 1; side += 2)
                         {
-                            float sweep = Mathf.Lerp(0f, 22f, t);
                             for (int b = 0; b < 2; b++)
                             {
                                 float rad = minDim * (0.36f - b * 0.05f - t * 0.04f);
-                                float sDeg = side > 0 ? (-70f + sweep) : (110f - sweep);
-                                float eDeg = side > 0 ? (50f - sweep) : (250f + sweep);
+                                float sDeg = side > 0 ? (-70f + sweep) : (130f + sweep);
+                                float eDeg = side > 0 ? (50f - sweep) : (250f - sweep);
                                 p.lineWidth = b == 0 ? 4.2f : 2.2f;
                                 p.strokeColor = b == 0 ? c1 : cWhite;
                                 p.BeginPath();
                                 p.Arc(new Vector2(cx, cy), rad, sDeg, eDeg);
                                 p.Stroke();
                             }
+
+                            // Segmented stinger curve descending cleanly down left/right open flanks
+                            float baseX = cx + side * Mathf.Max(396f, minDim * 0.37f);
+                            float tipY = h * Mathf.Lerp(0.18f, 0.30f, t);
+                            for (int s = 0; s < 5; s++)
+                            {
+                                float f0 = s / 4f;
+                                Vector2 seg = new Vector2(
+                                    baseX + Mathf.Sin(f0 * 2.2f + TimeSec * 2f) * 10f * side,
+                                    h * 0.06f + f0 * (tipY - h * 0.06f));
+                                DrawDiamond(p, seg, 6f + s * 1.4f, s == 4 ? cWhite : c1, true, 1.5f);
+                            }
                         }
-                        // Segmented stinger curve from top edge downward
-                        Vector2 tip = new Vector2(cx, h * Mathf.Lerp(0.11f, 0.24f, t));
-                        for (int s = 0; s < 5; s++)
-                        {
-                            float f0 = s / 5f;
-                            Vector2 seg = new Vector2(cx + Mathf.Sin(f0 * 2.2f + TimeSec * 2f) * 10f, h * 0.03f + f0 * (tip.y - h * 0.03f));
-                            DrawDiamond(p, seg, 6f + s * 1.4f, s == 4 ? cWhite : c1, true, 1.5f);
-                        }
-                        p.lineWidth = 2.0f;
-                        p.strokeColor = cSoft;
                         DrawPolygonOutline(p, new Vector2(cx, cy), minDim * 0.42f, 6, TimeSec * 14f, cSoft, 2.0f);
                         break;
                     }
@@ -734,7 +777,7 @@ namespace PlanetDiscover.Presentation.UI
                             for (int g = -1; g <= 1; g++)
                             {
                                 float off = g * 0.055f;
-                                Vector2 pOut = Polar(cx, cy, ang + off, minDim * 0.50f);
+                                Vector2 pOut = Polar(cx, cy, ang + off, minDim * 0.48f);
                                 Vector2 pIn = Polar(cx, cy, ang + off * 0.6f, minDim * Mathf.Lerp(0.36f, 0.25f, t));
                                 p.lineWidth = g == 0 ? 3.8f : 2.2f;
                                 p.strokeColor = g == 0 ? cWhite : c1;
@@ -748,31 +791,33 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.SlagSpineDome:
                     {
-                        // Radial volcanic spine vents + concentric amber slag containment rings
-                        float innerR = minDim * (0.29f + 0.025f * pulse);
-                        float midR = minDim * (0.34f + 0.03f * t);
+                        // Radial volcanic spine vents (strictly inside viewport) + concentric amber slag containment rings
+                        float innerR = minDim * (0.26f + 0.020f * pulse);
+                        float midR = minDim * (0.31f + 0.025f * t);
+                        float innerDeg = Mathf.Repeat(TimeSec * 16f, 360f);
+                        float midDeg = Mathf.Repeat(-TimeSec * 22f, 360f);
                         p.lineWidth = 3.2f;
                         p.strokeColor = c1;
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), innerR, TimeSec * 16f, TimeSec * 16f + 150f);
+                        p.Arc(new Vector2(cx, cy), innerR, innerDeg, innerDeg + 150f);
                         p.Stroke();
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), innerR, TimeSec * 16f + 180f, TimeSec * 16f + 330f);
+                        p.Arc(new Vector2(cx, cy), innerR, Mathf.Repeat(innerDeg + 180f, 360f), Mathf.Repeat(innerDeg + 180f, 360f) + 150f);
                         p.Stroke();
 
                         p.lineWidth = 2.0f;
                         p.strokeColor = c2;
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), midR, -TimeSec * 22f, -TimeSec * 22f + 280f);
+                        p.Arc(new Vector2(cx, cy), midR, midDeg, midDeg + 280f);
                         p.Stroke();
 
                         const int spines = 12;
                         for (int i = 0; i < spines; i++)
                         {
                             float ang = i * (Mathf.PI * 2f / spines) + TimeSec * 0.14f;
-                            float ventPulse = 0.025f * Mathf.Sin(TimeSec * 6.5f + i * 1.1f);
-                            float baseR = minDim * 0.31f;
-                            float tipR = minDim * (0.44f + (i % 2 == 0 ? 0.05f : 0f) + 0.03f * t + ventPulse);
+                            float ventPulse = 0.015f * Mathf.Sin(TimeSec * 6.5f + i * 1.1f);
+                            float baseR = minDim * 0.27f;
+                            float tipR = minDim * (0.37f + (i % 2 == 0 ? 0.04f : 0f) + 0.025f * t + ventPulse);
                             Vector2 bL = Polar(cx, cy, ang - 0.07f, baseR);
                             Vector2 bR = Polar(cx, cy, ang + 0.07f, baseR);
                             Vector2 tip = Polar(cx, cy, ang, tipR);
@@ -785,47 +830,49 @@ namespace PlanetDiscover.Presentation.UI
                             p.Stroke();
 
                             float slagLift = Mathf.Repeat(TimeSec * 0.55f + i * 0.19f, 1f);
-                            Vector2 ember = Polar(cx, cy, ang, Mathf.Lerp(tipR, minDim * 0.52f, slagLift));
+                            Vector2 ember = Polar(cx, cy, ang, Mathf.Lerp(tipR, minDim * 0.485f, slagLift));
                             DrawDiamond(p, ember, 3.8f + (i % 2) * 1.6f, i % 3 == 0 ? cWhite : c2, true, 1.0f);
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.CyclopsRibForge:
                     {
-                        // Heavy furnace ribcage arcs closing inward + top scarlet cyclops iris
+                        // Heavy furnace ribcage arcs closing inward symmetrically + visible scarlet cyclops iris in lower pocket
                         float close = Mathf.Lerp(0f, 14f, t);
                         for (int side = -1; side <= 1; side += 2)
                         {
                             for (int rib = 0; rib < 5; rib++)
                             {
                                 float rad = minDim * (0.30f + rib * 0.042f - t * 0.025f);
-                                float sDeg = side > 0 ? (-50f + close + rib * 5f) : (130f - close - rib * 5f);
-                                float eDeg = side > 0 ? (64f - close - rib * 4f) : (230f + close + rib * 4f);
+                                float sDeg = side > 0 ? (-50f + close + rib * 5f) : (116f + close + rib * 4f);
+                                float eDeg = side > 0 ? (64f - close - rib * 4f) : (230f - close - rib * 5f);
                                 p.lineWidth = rib == 0 ? 4.4f : (rib % 2 == 0 ? 3.2f : 2.2f);
                                 p.strokeColor = rib % 2 == 0 ? c1 : c2;
                                 p.BeginPath();
                                 p.Arc(new Vector2(cx, cy), rad, sDeg, eDeg);
                                 p.Stroke();
 
-                                float rivetAng = (side > 0 ? 0.18f : Mathf.PI - 0.18f) + (rib - 2) * 0.12f;
+                                float rivetAng = (side > 0 ? 0.18f : Mathf.PI - 0.18f) + side * (rib - 2) * 0.12f;
                                 Vector2 rivet = Polar(cx, cy, rivetAng, rad);
                                 p.fillColor = cWhite;
                                 p.BeginPath();
                                 p.Arc(rivet, 3.0f, 0f, 360f);
+                                p.ClosePath();
                                 p.Fill();
                             }
                         }
 
-                        // Scarlet cyclops iris overhanging top center
-                        Vector2 eyeC = new Vector2(cx, cy - minDim * 0.34f);
-                        float eyeW = minDim * 0.088f;
-                        float eyeH = minDim * (0.040f + 0.012f * pulse);
+                        // Scarlet cyclops iris positioned in visible safe pocket below center and above DebuffRow
+                        Vector2 eyeC = new Vector2(cx, Mathf.Min(h - 332f, cy + minDim * 0.19f));
+                        float eyeW = minDim * 0.082f;
+                        float eyeH = minDim * (0.036f + 0.010f * pulse);
                         p.lineWidth = 3.0f;
                         p.strokeColor = c1;
                         p.BeginPath();
                         p.MoveTo(eyeC + new Vector2(-eyeW, 0f));
                         p.QuadraticCurveTo(eyeC + new Vector2(0f, -eyeH * 1.45f), eyeC + new Vector2(eyeW, 0f));
                         p.QuadraticCurveTo(eyeC + new Vector2(0f, eyeH * 1.45f), eyeC + new Vector2(-eyeW, 0f));
+                        p.ClosePath();
                         p.Stroke();
 
                         // Armored brow chevron
@@ -844,10 +891,12 @@ namespace PlanetDiscover.Presentation.UI
                         p.strokeColor = cWhite;
                         p.BeginPath();
                         p.Arc(irisC, irisR, 0f, 360f);
+                        p.ClosePath();
                         p.Stroke();
                         p.fillColor = c1;
                         p.BeginPath();
                         p.Arc(irisC, irisR * 0.56f, 0f, 360f);
+                        p.ClosePath();
                         p.Fill();
                         DrawDiamond(p, irisC, irisR * 0.42f, cWhite, true, 1.0f);
                         break;
@@ -890,6 +939,7 @@ namespace PlanetDiscover.Presentation.UI
                                 p.strokeColor = new Color(c2.r, c2.g, c2.b, c2.a * (1f - ventU));
                                 p.BeginPath();
                                 p.Arc(plume, 10f + ventU * 18f, 0f, 360f);
+                                p.ClosePath();
                                 p.Stroke();
                             }
                         }
@@ -901,11 +951,13 @@ namespace PlanetDiscover.Presentation.UI
                         p.strokeColor = c1;
                         p.BeginPath();
                         p.Arc(new Vector2(cx, cy), innerT, 0f, 360f);
+                        p.ClosePath();
                         p.Stroke();
                         p.lineWidth = 1.9f;
                         p.strokeColor = c2;
                         p.BeginPath();
                         p.Arc(new Vector2(cx, cy), outerT, 0f, 360f);
+                        p.ClosePath();
                         p.Stroke();
 
                         for (int b = 0; b < 12; b++)
@@ -940,7 +992,7 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.MosaicHexShell:
                     {
-                        // Tessellated interlocking hex mosaic ring + corner armor carapace tiles
+                        // Tessellated interlocking hex mosaic ring + packed flat-top corner honeycomb clusters
                         float orbitR = minDim * 0.36f;
                         float tileR = minDim * 0.048f;
                         int litCount = Mathf.RoundToInt(t * 12f);
@@ -948,41 +1000,45 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             float ang = i * (Mathf.PI * 2f / 12f) + TimeSec * 0.16f;
                             Vector2 hc = Polar(cx, cy, ang, orbitR);
-                            bool lit = i <= litCount;
+                            bool lit = t > 0f && i < litCount;
                             Color outerCol = lit ? (i % 2 == 0 ? c1 : c2) : cSoft;
                             DrawPolygonOutline(p, hc, tileR * 0.94f, 6, ang * Mathf.Rad2Deg, outerCol, lit ? 2.6f : 1.4f);
                             DrawPolygonOutline(p, hc, tileR * 0.54f, 6, ang * Mathf.Rad2Deg + 30f, lit ? cWhite : cSoft, lit ? 1.5f : 1.0f);
                         }
 
-                        // Packed corner mosaic hex clusters
+                        // Packed flat-top corner mosaic hex clusters (2 interlocking columns per side)
                         float sideR = minDim * 0.036f;
                         for (int side = -1; side <= 1; side += 2)
                         {
-                            for (int row = -2; row <= 2; row++)
+                            float ox = side < 0 ? w * 0.075f : w * 0.925f;
+                            for (int col = 0; col < 2; col++)
                             {
-                                float ox = side < 0 ? w * 0.085f : w * 0.915f;
-                                float offX = (Mathf.Abs(row) % 2) * sideR * 1.52f * -side;
-                                Vector2 tc = new Vector2(ox + offX, cy + row * sideR * 1.72f);
-                                bool glow = Mathf.Sin(TimeSec * 4.5f + row * 0.9f + side) > 0.15f;
-                                DrawPolygonOutline(p, tc, sideR * 0.90f, 6, 0f, glow ? c2 : c1, glow ? 2.3f : 1.5f);
+                                float colX = ox - side * (col * sideR * 1.5f);
+                                int rowMax = col == 0 ? 2 : 1;
+                                for (int row = -rowMax; row <= rowMax; row++)
+                                {
+                                    float rowY = cy + (row + (col == 1 ? 0.5f : 0f)) * sideR * 1.732f;
+                                    bool glow = Mathf.Sin(TimeSec * 4.5f + row * 0.9f + col * 1.1f + side) > 0.15f;
+                                    DrawPolygonOutline(p, new Vector2(colX, rowY), sideR * 0.90f, 6, 0f, glow ? c2 : c1, glow ? 2.3f : 1.5f);
+                                }
                             }
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.TumorBruteSpore:
                     {
-                        // Asymmetric pulsing rose-violet spore clusters connected by organic tendril veins
-                        float[] normX = { 0.11f, 0.16f, 0.24f, 0.88f, 0.82f, 0.76f, 0.52f };
-                        float[] normY = { 0.24f, 0.68f, 0.83f, 0.22f, 0.64f, 0.82f, 0.13f };
-                        float[] baseRad = { 0.052f, 0.044f, 0.036f, 0.056f, 0.042f, 0.038f, 0.046f };
+                        // Asymmetric pulsing rose-violet spore clusters along both flanks connected by continuous tendril chains
+                        float[] normX = { 0.11f, 0.16f, 0.24f, 0.88f, 0.86f, 0.82f, 0.76f };
+                        float[] normY = { 0.24f, 0.68f, 0.83f, 0.22f, 0.44f, 0.64f, 0.82f };
+                        float[] baseRad = { 0.052f, 0.044f, 0.036f, 0.056f, 0.046f, 0.042f, 0.038f };
 
-                        // Organic veins connecting adjacent cluster nodes
-                        for (int i = 0; i < normX.Length - 1; i++)
+                        // Organic veins connecting left chain (0-1-2) and right chain (3-4-5-6) with zero orphaned nodes
+                        int[,] edges = { { 0, 1 }, { 1, 2 }, { 3, 4 }, { 4, 5 }, { 5, 6 } };
+                        for (int e = 0; e < edges.GetLength(0); e++)
                         {
-                            Vector2 pA = new Vector2(w * normX[i], h * normY[i]);
-                            Vector2 pB = new Vector2(w * normX[(i + 1) % normX.Length], h * normY[(i + 1) % normX.Length]);
-                            if (Vector2.Distance(pA, pB) > minDim * 0.62f) continue;
-                            Vector2 mid = (pA + pB) * 0.5f + new Vector2(Mathf.Sin(TimeSec * 2.5f + i) * 18f, Mathf.Cos(TimeSec * 2.2f + i) * 18f);
+                            Vector2 pA = new Vector2(w * normX[edges[e, 0]], h * normY[edges[e, 0]]);
+                            Vector2 pB = new Vector2(w * normX[edges[e, 1]], h * normY[edges[e, 1]]);
+                            Vector2 mid = (pA + pB) * 0.5f + new Vector2(Mathf.Sin(TimeSec * 2.5f + e) * 18f, Mathf.Cos(TimeSec * 2.2f + e) * 18f);
                             p.lineWidth = 1.8f;
                             p.strokeColor = cSoft;
                             p.BeginPath();
@@ -1000,6 +1056,7 @@ namespace PlanetDiscover.Presentation.UI
                             p.strokeColor = i % 2 == 0 ? c1 : c2;
                             p.BeginPath();
                             p.Arc(nc, r, 0f, 360f);
+                            p.ClosePath();
                             p.Stroke();
 
                             for (int sub = 0; sub < 3; sub++)
@@ -1011,10 +1068,12 @@ namespace PlanetDiscover.Presentation.UI
                                 p.strokeColor = sub == 0 ? cWhite : c1;
                                 p.BeginPath();
                                 p.Arc(sp, sr, 0f, 360f);
+                                p.ClosePath();
                                 p.Stroke();
                                 p.fillColor = c2;
                                 p.BeginPath();
                                 p.Arc(sp, sr * 0.42f, 0f, 360f);
+                                p.ClosePath();
                                 p.Fill();
                             }
 
@@ -1025,6 +1084,7 @@ namespace PlanetDiscover.Presentation.UI
                             p.fillColor = i % 2 == 0 ? cWhite : c1;
                             p.BeginPath();
                             p.Arc(sporePt, 3.2f * (1f - drift * 0.5f), 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         break;
@@ -1078,14 +1138,14 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.CrackedBoneSpider:
                     {
-                        // Fractured bone sphere outline + 8 jagged radial cracks + crimson web threads
-                        float shellR = minDim * (0.33f - 0.02f * t);
+                        // Fractured bone sphere outline + 8 jagged radial cracks (clamped inside viewport) + crimson web threads
+                        float shellR = minDim * (0.32f - 0.02f * t);
                         DrawPolygonOutline(p, new Vector2(cx, cy), shellR, 16, TimeSec * 6f, c2, 2.4f);
 
                         // Concentric web thread octagons tightening with t
                         for (int wRing = 0; wRing < 2; wRing++)
                         {
-                            float wr = minDim * (0.39f + wRing * 0.07f - 0.025f * t);
+                            float wr = minDim * (0.37f + wRing * 0.055f - 0.02f * t);
                             DrawPolygonOutline(p, new Vector2(cx, cy), wr, 8, 22.5f, wRing == 0 ? c1 : cSoft, wRing == 0 ? 1.8f : 1.3f);
                         }
 
@@ -1093,9 +1153,9 @@ namespace PlanetDiscover.Presentation.UI
                         for (int i = 0; i < 8; i++)
                         {
                             float ang = i * (Mathf.PI * 0.25f) + 0.19f;
-                            Vector2 p0 = Polar(cx, cy, ang, minDim * 0.51f);
-                            Vector2 p1 = Polar(cx, cy, ang + 0.06f, minDim * 0.43f);
-                            Vector2 p2 = Polar(cx, cy, ang - 0.07f, minDim * 0.37f);
+                            Vector2 p0 = Polar(cx, cy, ang, minDim * 0.475f);
+                            Vector2 p1 = Polar(cx, cy, ang + 0.06f, minDim * 0.405f);
+                            Vector2 p2 = Polar(cx, cy, ang - 0.07f, minDim * 0.35f);
                             Vector2 p3 = Polar(cx, cy, ang + 0.03f, shellR * 0.92f);
                             p.lineWidth = i % 2 == 0 ? 2.8f : 1.9f;
                             p.strokeColor = i % 2 == 0 ? c1 : cWhite;
@@ -1109,16 +1169,18 @@ namespace PlanetDiscover.Presentation.UI
                             p.fillColor = c1;
                             p.BeginPath();
                             p.Arc(p1, 3.2f * pulse, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                             p.BeginPath();
                             p.Arc(p3, 2.8f, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.PetalMawLunge:
                     {
-                        // 4 snapping lamprey maw petals closing inward with serrated triangular teeth
+                        // 4 rounded lamprey maw petals closing inward with serrated triangular teeth
                         float snap = Mathf.Lerp(0.0f, 1.0f, t);
                         float petalDist = minDim * Mathf.Lerp(0.41f, 0.29f, snap);
                         float jawSpan = Mathf.Lerp(0.56f, 0.38f, snap);
@@ -1128,24 +1190,27 @@ namespace PlanetDiscover.Presentation.UI
                             Vector2 leftLip = Polar(cx, cy, baseAng - jawSpan, minDim * 0.47f);
                             Vector2 rightLip = Polar(cx, cy, baseAng + jawSpan, minDim * 0.47f);
                             Vector2 apex = Polar(cx, cy, baseAng, petalDist);
-                            Vector2 ctrl = Polar(cx, cy, baseAng, petalDist - minDim * 0.04f);
+                            // Separate lateral shoulder control points create smooth rounded petals instead of a pinched cusp
+                            float ctrlR = Mathf.Lerp(minDim * 0.47f, petalDist, 0.62f);
+                            Vector2 ctrlL = Polar(cx, cy, baseAng - jawSpan * 0.52f, ctrlR);
+                            Vector2 ctrlRgt = Polar(cx, cy, baseAng + jawSpan * 0.52f, ctrlR);
 
                             p.lineWidth = 3.8f;
                             p.strokeColor = i % 2 == 0 ? c1 : c2;
                             p.BeginPath();
                             p.MoveTo(leftLip);
-                            p.QuadraticCurveTo(ctrl, apex);
-                            p.QuadraticCurveTo(ctrl, rightLip);
+                            p.QuadraticCurveTo(ctrlL, apex);
+                            p.QuadraticCurveTo(ctrlRgt, rightLip);
                             p.Stroke();
 
                             // Serrated inner teeth lining the snapping petal rim
                             for (int tooth = -2; tooth <= 2; tooth++)
                             {
                                 float ta = baseAng + tooth * (jawSpan * 0.34f);
-                                float tBaseR = minDim * Mathf.Lerp(0.44f, 0.34f, snap) + Mathf.Abs(tooth) * 12f;
+                                float tBaseR = minDim * Mathf.Lerp(0.44f, 0.34f, snap) + Mathf.Abs(tooth) * (minDim * 0.011f);
                                 Vector2 tL = Polar(cx, cy, ta - 0.055f, tBaseR);
                                 Vector2 tR = Polar(cx, cy, ta + 0.055f, tBaseR);
-                                Vector2 tTip = Polar(cx, cy, ta, tBaseR - 18f - (tooth == 0 ? 8f : 0f));
+                                Vector2 tTip = Polar(cx, cy, ta, tBaseR - minDim * (0.017f + (tooth == 0 ? 0.007f : 0f)));
                                 p.fillColor = tooth == 0 ? cWhite : c2;
                                 p.BeginPath();
                                 p.MoveTo(tL);
@@ -1167,13 +1232,13 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.IronTardigradeRoll:
                     {
-                        // Pressurized segmented steel ring rolling + twin upper antenna electric arc sparks
+                        // Pressurized segmented steel ring rolling + twin flanking antenna electric arc sparks (clear of TargetCard)
                         float ringR = minDim * (0.34f - 0.025f * t);
-                        float rotOff = TimeSec * 0.55f;
+                        float rotDeg = Mathf.Repeat(TimeSec * 0.55f * Mathf.Rad2Deg, 360f);
                         const int segs = 10;
                         for (int i = 0; i < segs; i++)
                         {
-                            float aStart = (i * (360f / segs)) + rotOff * Mathf.Rad2Deg + 4f;
+                            float aStart = Mathf.Repeat((i * (360f / segs)) + rotDeg + 4f, 360f);
                             float aEnd = aStart + (360f / segs) - 8f;
                             p.lineWidth = 6.0f;
                             p.strokeColor = i % 2 == 0 ? c2 : c1;
@@ -1197,40 +1262,46 @@ namespace PlanetDiscover.Presentation.UI
                         p.strokeColor = cSoft;
                         p.BeginPath();
                         p.Arc(new Vector2(cx, cy), ringR + 18f, 0f, 360f);
+                        p.ClosePath();
                         p.Stroke();
 
-                        // Twin top antennae + crackling arc sparks between tips
-                        Vector2 tipL = new Vector2(cx - minDim * 0.22f, h * 0.12f);
-                        Vector2 tipR = new Vector2(cx + minDim * 0.22f, h * 0.12f);
+                        // Twin flanking electrodes + vertical crackling arc sparks clear of top-center cards
+                        float antFlankX = Mathf.Max(400f, minDim * 0.40f);
                         for (int side = -1; side <= 1; side += 2)
                         {
-                            Vector2 basePt = new Vector2(cx + side * minDim * 0.30f, h * 0.02f);
-                            Vector2 tipPt = side < 0 ? tipL : tipR;
+                            Vector2 upperTip = new Vector2(cx + side * antFlankX, h * 0.14f);
+                            Vector2 lowerTip = new Vector2(cx + side * (antFlankX + minDim * 0.04f), h * 0.40f);
+                            Vector2 basePt = new Vector2(cx + side * (antFlankX + minDim * 0.09f), h * 0.04f);
                             p.lineWidth = 3.2f;
                             p.strokeColor = c2;
                             p.BeginPath();
                             p.MoveTo(basePt);
-                            p.LineTo(tipPt);
+                            p.LineTo(upperTip);
                             p.Stroke();
                             p.fillColor = c1;
                             p.BeginPath();
-                            p.Arc(tipPt, 6.5f * pulse, 0f, 360f);
+                            p.Arc(upperTip, 6.5f * pulse, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
-                        }
+                            p.BeginPath();
+                            p.Arc(lowerTip, 5.5f * pulse, 0f, 360f);
+                            p.ClosePath();
+                            p.Fill();
 
-                        p.lineWidth = 2.6f * pulse;
-                        p.strokeColor = cWhite;
-                        p.BeginPath();
-                        const int bolts = 8;
-                        for (int b = 0; b <= bolts; b++)
-                        {
-                            float u = b / (float)bolts;
-                            Vector2 pt = Vector2.Lerp(tipL, tipR, u);
-                            if (b > 0 && b < bolts)
-                                pt.y += Mathf.Sin(TimeSec * 28f + b * 2.7f) * (10f + 10f * t);
-                            if (b == 0) p.MoveTo(pt); else p.LineTo(pt);
+                            p.lineWidth = 2.6f * pulse;
+                            p.strokeColor = cWhite;
+                            p.BeginPath();
+                            const int bolts = 8;
+                            for (int b = 0; b <= bolts; b++)
+                            {
+                                float u = b / (float)bolts;
+                                Vector2 pt = Vector2.Lerp(upperTip, lowerTip, u);
+                                if (b > 0 && b < bolts)
+                                    pt.x += Mathf.Sin(TimeSec * 28f + b * 2.7f + side) * (10f + 10f * t);
+                                if (b == 0) p.MoveTo(pt); else p.LineTo(pt);
+                            }
+                            p.Stroke();
                         }
-                        p.Stroke();
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.BipartiteRiftMaul:
@@ -1272,12 +1343,13 @@ namespace PlanetDiscover.Presentation.UI
                                 p.Stroke();
                             }
 
+                            // Anchor fang bases directly onto inner jaw=0 arc (0.31*minDim) so fangs never float detached
                             for (int fang = -2; fang <= 2; fang++)
                             {
                                 float ang = (side < 0 ? Mathf.PI : 0f) + fang * 0.34f;
-                                Vector2 fBaseL = Polar(cx, cy, ang - 0.08f, minDim * 0.34f);
-                                Vector2 fBaseR = Polar(cx, cy, ang + 0.08f, minDim * 0.34f);
-                                Vector2 fTip = Polar(cx, cy, ang, minDim * Mathf.Lerp(0.28f, 0.24f, t));
+                                Vector2 fBaseL = Polar(cx, cy, ang - 0.08f, minDim * 0.31f);
+                                Vector2 fBaseR = Polar(cx, cy, ang + 0.08f, minDim * 0.31f);
+                                Vector2 fTip = Polar(cx, cy, ang, minDim * Mathf.Lerp(0.25f, 0.21f, t));
                                 p.fillColor = fang == 0 ? cWhite : halfCol;
                                 p.BeginPath();
                                 p.MoveTo(fBaseL);
@@ -1291,7 +1363,7 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.CyanSpineSkitter:
                     {
-                        // Sweeping segmented carapace chevrons along flanks + row of 6 glowing cyan eyes at crest
+                        // Sweeping segmented carapace chevrons along flanks + twin flanking arcs of 3 glowing cyan eyes (clear of TargetCard)
                         for (int side = -1; side <= 1; side += 2)
                         {
                             for (int seg = 0; seg < 6; seg++)
@@ -1304,56 +1376,68 @@ namespace PlanetDiscover.Presentation.UI
                                 p.lineWidth = seg % 2 == 0 ? 3.2f : 2.2f;
                                 p.strokeColor = seg % 2 == 0 ? c1 : c2;
                                 p.BeginPath();
-                                p.MoveTo(new Vector2(outerX, y - 16f));
+                                p.MoveTo(new Vector2(outerX, y - 17f));
                                 p.LineTo(new Vector2(innerX, y + skew));
-                                p.LineTo(new Vector2(outerX, y + 18f));
+                                p.LineTo(new Vector2(outerX, y + 17f));
                                 p.Stroke();
                             }
                         }
 
-                        // Curved row of 6 glowing cyan trilobite micro-eyes above center
-                        int litEyes = Mathf.RoundToInt(t * 6f);
+                        // 6 glowing cyan trilobite eyes split 3 left / 3 right outside TargetCard & TelegraphBanner
+                        float eyeFlankX = Mathf.Max(396f, minDim * 0.38f);
                         for (int e = 0; e < 6; e++)
                         {
-                            float u = (e - 2.5f) / 2.5f;
-                            Vector2 ep = new Vector2(cx + u * minDim * 0.25f, cy - minDim * 0.34f + u * u * minDim * 0.045f);
-                            bool lit = e <= litEyes;
+                            int side = e < 3 ? -1 : 1;
+                            int k = e % 3;
+                            float curveOut = (k == 1 ? 18f : 0f) * side;
+                            Vector2 ep = new Vector2(cx + side * eyeFlankX + curveOut, h * (0.22f + k * 0.085f));
+                            bool lit = t > 0f && (t * 6f) > e;
                             p.lineWidth = lit ? 2.4f : 1.4f;
                             p.strokeColor = lit ? c1 : cSoft;
                             p.BeginPath();
                             p.Arc(ep, lit ? 10.5f * pulse : 8f, 0f, 360f);
+                            p.ClosePath();
                             p.Stroke();
                             p.fillColor = lit ? cWhite : cSoft;
                             p.BeginPath();
                             p.Arc(ep, lit ? 4.5f : 2.5f, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.GeodeChaliceBurst:
                     {
-                        // Tilted crystal chalice crown framing lower arc + radiating amethyst shards
-                        float tiltDeg = -14f + Mathf.Sin(TimeSec * 1.4f) * 4f;
+                        // Unified crystal chalice crown lifted above BottomHUD (y < h - 270f) with shards rooted directly onto the outer rim
+                        float tiltDeg = -10f + Mathf.Sin(TimeSec * 1.4f) * 3f;
+                        float innerCupR = minDim * 0.20f;
+                        float outerCupR = minDim * 0.23f;
+                        float maxTipR = minDim * 0.311f;
+                        float cupY = Mathf.Min(cy - minDim * 0.11f, h - 270f - 16f - maxTipR);
+                        float arcStart = 20f + tiltDeg;
+                        float arcEnd = 160f + tiltDeg;
+
                         p.lineWidth = 3.2f;
                         p.strokeColor = c1;
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), minDim * 0.31f, 20f + tiltDeg, 160f + tiltDeg);
+                        p.Arc(new Vector2(cx, cupY), innerCupR, arcStart, arcEnd);
                         p.Stroke();
                         p.lineWidth = 2.0f;
                         p.strokeColor = c2;
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), minDim * 0.36f, 28f + tiltDeg, 152f + tiltDeg);
+                        p.Arc(new Vector2(cx, cupY), outerCupR, arcStart + 6f, arcEnd - 6f);
                         p.Stroke();
 
-                        // 10 radiating amethyst crystal shards bursting upward and outward
+                        // 10 amethyst crystal shards sprouting directly from the chalice outer rim (no disconnected gap, max y < h - 270f)
                         for (int s = 0; s < 10; s++)
                         {
-                            float ang = Mathf.Lerp(-Mathf.PI * 0.92f, -Mathf.PI * 0.08f, s / 9f) + tiltDeg * Mathf.Deg2Rad;
-                            float bR = minDim * 0.29f;
-                            float tipR = minDim * (0.41f + (s % 2 == 0 ? 0.07f : 0.02f) + 0.04f * t);
-                            Vector2 bL = Polar(cx, cy, ang - 0.055f, bR);
-                            Vector2 bRgt = Polar(cx, cy, ang + 0.055f, bR);
-                            Vector2 tip = Polar(cx, cy, ang, tipR);
+                            float angDeg = Mathf.Lerp(arcStart + 8f, arcEnd - 8f, s / 9f);
+                            float ang = angDeg * Mathf.Deg2Rad;
+                            float bR = outerCupR;
+                            float tipR = minDim * (0.265f + (s % 2 == 0 ? 0.028f : 0.012f) + 0.018f * t);
+                            Vector2 bL = Polar(cx, cupY, ang - 0.048f, bR);
+                            Vector2 bRgt = Polar(cx, cupY, ang + 0.048f, bR);
+                            Vector2 tip = Polar(cx, cupY, ang, tipR);
                             p.lineWidth = s % 2 == 0 ? 2.6f : 1.9f;
                             p.strokeColor = s % 2 == 0 ? c1 : c2;
                             p.BeginPath();
@@ -1366,22 +1450,22 @@ namespace PlanetDiscover.Presentation.UI
                             p.lineWidth = 1.2f;
                             p.strokeColor = cWhite;
                             p.BeginPath();
-                            p.MoveTo(Polar(cx, cy, ang, bR));
+                            p.MoveTo(Polar(cx, cupY, ang, bR));
                             p.LineTo(tip);
                             p.Stroke();
                         }
 
-                        // Floating geode flecks
+                        // Floating geode flecks orbiting the lifted chalice safely inside viewport and above BottomHUD
                         for (int f = 0; f < 8; f++)
                         {
                             float ang = f * (Mathf.PI * 2f / 8f) + TimeSec * 0.25f;
-                            DrawDiamond(p, Polar(cx, cy, ang, minDim * (0.39f + 0.05f * Mathf.Sin(TimeSec * 3f + f))), 4.8f, f % 2 == 0 ? c2 : cWhite, true, 1.0f);
+                            DrawDiamond(p, Polar(cx, cupY, ang, minDim * (0.275f + 0.025f * Mathf.Sin(TimeSec * 3f + f))), 4.8f, f % 2 == 0 ? c2 : cWhite, true, 1.0f);
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.MobiusGazeLoop:
                     {
-                        // Outer figure-8 Mobius infinity ribbon (clipped around clear central safe circle) + glacial eye crest
+                        // Outer figure-8 Mobius infinity ribbon (clipped around clear central safe circle) + twin flanking glacial eyes
                         float safeR = minDim * 0.24f;
                         float rx = minDim * 0.45f;
                         float ry = minDim * 0.24f;
@@ -1418,7 +1502,7 @@ namespace PlanetDiscover.Presentation.UI
                             p.Stroke();
                         }
 
-                        // Orbiting Möbius marker diamonds
+                        // Orbiting Mobius marker diamonds
                         for (int m = 0; m < 4; m++)
                         {
                             float u = TimeSec * 0.9f + m * (Mathf.PI * 0.5f);
@@ -1427,26 +1511,33 @@ namespace PlanetDiscover.Presentation.UI
                                 DrawDiamond(p, pt, 5.5f * pulse, m % 2 == 0 ? cWhite : c2, true, 1.0f);
                         }
 
-                        // Piercing glacial eye at top apex
-                        Vector2 eyeC = new Vector2(cx, cy - minDim * 0.33f);
-                        p.lineWidth = 2.6f;
-                        p.strokeColor = cWhite;
-                        p.BeginPath();
-                        p.MoveTo(eyeC + new Vector2(-42f, 0f));
-                        p.QuadraticCurveTo(eyeC + new Vector2(0f, -26f), eyeC + new Vector2(42f, 0f));
-                        p.QuadraticCurveTo(eyeC + new Vector2(0f, 26f), eyeC + new Vector2(-42f, 0f));
-                        p.Stroke();
-                        p.lineWidth = 2.0f;
-                        p.strokeColor = c1;
-                        p.BeginPath();
-                        p.Arc(eyeC, 13f * pulse, 0f, 360f);
-                        p.Stroke();
-                        DrawDiamond(p, eyeC, 6.5f, cWhite, true, 1.0f);
+                        // Twin piercing glacial eyes seated cleanly inside the open left & right infinity lobes
+                        float eyeW = minDim * 0.036f;
+                        float eyeH = minDim * 0.022f;
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            Vector2 eyeC = new Vector2(cx + side * rx * 0.68f, cy);
+                            p.lineWidth = 2.6f;
+                            p.strokeColor = cWhite;
+                            p.BeginPath();
+                            p.MoveTo(eyeC + new Vector2(-eyeW, 0f));
+                            p.QuadraticCurveTo(eyeC + new Vector2(0f, -eyeH * 1.15f), eyeC + new Vector2(eyeW, 0f));
+                            p.QuadraticCurveTo(eyeC + new Vector2(0f, eyeH * 1.15f), eyeC + new Vector2(-eyeW, 0f));
+                            p.ClosePath();
+                            p.Stroke();
+                            p.lineWidth = 2.0f;
+                            p.strokeColor = c1;
+                            p.BeginPath();
+                            p.Arc(eyeC, eyeH * 0.58f * pulse, 0f, 360f);
+                            p.ClosePath();
+                            p.Stroke();
+                            DrawDiamond(p, eyeC, eyeH * 0.28f, cWhite, true, 1.0f);
+                        }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.ArchStriderGlare:
                     {
-                        // Tall vaulted gothic arch silhouette + violet glare lens beam along outer flanks
+                        // Tall vaulted gothic arch silhouette + twin flanking violet glare lenses clear of TargetCard/Telegraph
                         float baseL = cx - minDim * 0.38f;
                         float baseR = cx + minDim * 0.38f;
                         float archBot = h * 0.92f;
@@ -1464,33 +1555,36 @@ namespace PlanetDiscover.Presentation.UI
                             p.Stroke();
                         }
 
-                        // Violet glare lens inside the gothic crown
-                        Vector2 lens = new Vector2(cx, cy - minDim * 0.30f);
-                        p.lineWidth = 2.6f;
-                        p.strokeColor = c1;
-                        p.BeginPath();
-                        p.Arc(lens, 22f * pulse, 0f, 360f);
-                        p.Stroke();
-                        p.fillColor = cWhite;
-                        p.BeginPath();
-                        p.Arc(lens, 8f, 0f, 360f);
-                        p.Fill();
-
-                        // Diagonal focused glare beams sweeping outer edges outside hero zone
+                        // Twin flanking glare lenses + sweeping diagonal beams along outer flanks
+                        float lensFlankX = Mathf.Max(392f, minDim * 0.37f);
+                        float lensY = Mathf.Max(266f, cy - minDim * 0.14f);
                         for (int side = -1; side <= 1; side += 2)
                         {
-                            float sway = Mathf.Sin(TimeSec * 2.2f) * 32f * side;
-                            Vector2 edgeEnd = new Vector2(cx + side * w * 0.44f + sway, h * 0.88f);
+                            Vector2 lens = new Vector2(cx + side * lensFlankX, lensY);
+                            p.lineWidth = 2.6f;
+                            p.strokeColor = c1;
+                            p.BeginPath();
+                            p.Arc(lens, 20f * pulse, 0f, 360f);
+                            p.ClosePath();
+                            p.Stroke();
+                            p.fillColor = cWhite;
+                            p.BeginPath();
+                            p.Arc(lens, 7.5f, 0f, 360f);
+                            p.ClosePath();
+                            p.Fill();
+
+                            float sway = Mathf.Sin(TimeSec * 2.2f) * 28f * side;
+                            Vector2 edgeEnd = new Vector2(cx + side * w * 0.44f + sway, Mathf.Min(h * 0.88f, h - 294f));
                             p.lineWidth = 3.2f * pulse;
                             p.strokeColor = c1;
                             p.BeginPath();
-                            p.MoveTo(lens + new Vector2(side * 18f, 12f));
+                            p.MoveTo(lens + new Vector2(side * 12f, 16f));
                             p.LineTo(edgeEnd);
                             p.Stroke();
                             p.lineWidth = 1.4f;
                             p.strokeColor = cWhite;
                             p.BeginPath();
-                            p.MoveTo(lens + new Vector2(side * 18f, 12f));
+                            p.MoveTo(lens + new Vector2(side * 12f, 16f));
                             p.LineTo(edgeEnd);
                             p.Stroke();
                         }
@@ -1527,67 +1621,81 @@ namespace PlanetDiscover.Presentation.UI
                             for (int k = 0; k <= pts; k++)
                             {
                                 float u = k / (float)pts;
-                                float rad = minDim * Mathf.Lerp(0.30f, 0.49f, u);
+                                float rad = minDim * Mathf.Lerp(0.30f, 0.47f, u);
                                 float ripple = Mathf.Sin(u * 9f - TimeSec * 6.5f + i * 1.1f) * 0.045f;
                                 Vector2 pt = Polar(cx, cy, baseAng + ripple, rad);
                                 if (k == 0) p.MoveTo(pt); else p.LineTo(pt);
                             }
                             p.Stroke();
 
-                            Vector2 bead = Polar(cx, cy, baseAng, minDim * Mathf.Lerp(0.30f, 0.49f, wave));
+                            Vector2 bead = Polar(cx, cy, baseAng, minDim * Mathf.Lerp(0.30f, 0.47f, wave));
                             p.fillColor = cWhite;
                             p.BeginPath();
                             p.Arc(bead, 3.8f * pulse, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.AbyssalBeaconFlare:
                     {
-                        // Lighthouse dome at top emitting twin sweeping beams + 4 stacked depth rings below
-                        Vector2 dome = new Vector2(cx, h * 0.14f);
-                        p.lineWidth = 3.0f;
-                        p.strokeColor = c1;
-                        p.BeginPath();
-                        p.Arc(dome, minDim * 0.055f, 180f, 360f);
-                        p.Stroke();
-                        p.fillColor = cWhite;
-                        p.BeginPath();
-                        p.Arc(dome, 9f * pulse, 0f, 360f);
-                        p.Fill();
-
-                        // Sweeping twin lighthouse fan beams flanking left and right edges
+                        // Twin flanking lighthouse beacon domes emitting feathered sweeping fan beams + stacked depth rings above bottom HUD
                         float sweep = Mathf.Sin(TimeSec * 1.7f) * 0.14f;
+                        float domeFlankX = Mathf.Max(400f, minDim * 0.38f);
+                        float domeY = h * 0.16f;
                         for (int side = -1; side <= 1; side += 2)
                         {
-                            float ang = (side > 0 ? 0.56f : Mathf.PI - 0.56f) + sweep * side;
-                            Vector2 edgeA = dome + Polar(0f, 0f, ang - 0.12f, minDim * 0.58f);
-                            Vector2 edgeB = dome + Polar(0f, 0f, ang + 0.12f, minDim * 0.58f);
-                            p.fillColor = new Color(c1.r, c1.g, c1.b, a * 0.14f);
+                            Vector2 dome = new Vector2(cx + side * domeFlankX, domeY);
+                            p.lineWidth = 2.8f;
+                            p.strokeColor = c1;
                             p.BeginPath();
-                            p.MoveTo(dome);
-                            p.LineTo(edgeA);
-                            p.LineTo(edgeB);
+                            p.Arc(dome, minDim * 0.042f, 180f, 360f);
+                            p.Stroke();
+                            p.fillColor = cWhite;
+                            p.BeginPath();
+                            p.Arc(dome, 8f * pulse, 0f, 360f);
                             p.ClosePath();
                             p.Fill();
 
-                            p.lineWidth = 2.0f;
-                            p.strokeColor = c2;
+                            // Feathered multi-slice fan beam fading smoothly down distance so no hard polygon edge cuts mid-screen
+                            float ang = (side > 0 ? 1.18f : Mathf.PI - 1.18f) + sweep * side;
+                            for (int slice = 0; slice < 4; slice++)
+                            {
+                                float len = minDim * (0.20f + slice * 0.11f);
+                                float spread = 0.09f + slice * 0.015f;
+                                float sliceAlpha = a * (0.075f - slice * 0.016f);
+                                Vector2 edgeA = dome + Polar(0f, 0f, ang - spread, len);
+                                Vector2 edgeB = dome + Polar(0f, 0f, ang + spread, len);
+                                p.fillColor = new Color(c1.r, c1.g, c1.b, sliceAlpha);
+                                p.BeginPath();
+                                p.MoveTo(dome);
+                                p.LineTo(edgeA);
+                                p.LineTo(edgeB);
+                                p.ClosePath();
+                                p.Fill();
+                            }
+
+                            Vector2 rayA = dome + Polar(0f, 0f, ang - 0.10f, minDim * 0.44f);
+                            Vector2 rayB = dome + Polar(0f, 0f, ang + 0.10f, minDim * 0.44f);
+                            p.lineWidth = 1.6f;
+                            p.strokeColor = new Color(c2.r, c2.g, c2.b, c2.a * 0.65f);
                             p.BeginPath();
                             p.MoveTo(dome);
-                            p.LineTo(edgeA);
+                            p.LineTo(rayA);
                             p.MoveTo(dome);
-                            p.LineTo(edgeB);
+                            p.LineTo(rayB);
                             p.Stroke();
                         }
 
-                        // 4 stacked abyssal depth rings curving softly along lower frame
+                        // 4 stacked abyssal depth rings curving softly strictly above DebuffRow & bottom HUD
+                        float ringTopY = Mathf.Max(h * 0.58f, cy + 48f);
+                        float ringBotY = Mathf.Max(ringTopY + 36f, h - 296f);
                         for (int d = 0; d < 4; d++)
                         {
-                            float ry = h * (0.76f + d * 0.052f);
+                            float ry = Mathf.Lerp(ringTopY, ringBotY, d / 3f);
                             float halfSpan = w * (0.36f - d * 0.055f);
-                            float drop = 16f + d * 8f;
-                            p.lineWidth = d == 0 ? 2.8f : 1.9f;
+                            float drop = 10f + d * 4f;
+                            p.lineWidth = d == 0 ? 2.6f : 1.8f;
                             p.strokeColor = d % 2 == 0 ? c1 : c2;
                             p.BeginPath();
                             p.MoveTo(new Vector2(cx - halfSpan, ry));
@@ -1630,11 +1738,11 @@ namespace PlanetDiscover.Presentation.UI
                             }
                         }
 
-                        // Seismic earthquake fracture lines along top/bottom borders
-                        float jitter = Mathf.Sin(TimeSec * 36f) * (2.5f + 5.5f * t);
+                        // Seismic earthquake fracture lines along safe top & above-HUD bottom bands
+                        float jitter = Mathf.Sin(TimeSec * 18f) * (1.8f + 3.2f * t);
                         for (int edge = -1; edge <= 1; edge += 2)
                         {
-                            float baseY = edge < 0 ? h * 0.09f : h * 0.91f;
+                            float baseY = edge < 0 ? h * 0.038f : Mathf.Min(h * 0.91f, h - 296f);
                             p.lineWidth = 2.6f;
                             p.strokeColor = edge < 0 ? c1 : c2;
                             p.BeginPath();
@@ -1642,7 +1750,7 @@ namespace PlanetDiscover.Presentation.UI
                             for (int i = 0; i <= segs; i++)
                             {
                                 float x = Mathf.Lerp(w * 0.08f, w * 0.92f, i / (float)segs);
-                                float yOff = (i % 2 == 0 ? 1f : -1f) * (10f + (i % 3) * 6f) + jitter * (i % 2 == 0 ? 1f : -1f);
+                                float yOff = (i % 2 == 0 ? 1f : -1f) * (8f + (i % 3) * 4f) + jitter * (i % 2 == 0 ? 1f : -1f);
                                 if (i == 0) p.MoveTo(new Vector2(x, baseY + yOff));
                                 else p.LineTo(new Vector2(x, baseY + yOff));
                             }
@@ -1654,19 +1762,21 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         // 4 obsidian crown horns converging on pulsing plasma ring + orbiting rune arcs
                         float crownR = minDim * (0.29f + 0.025f * pulse + (IsUltimate ? 0.03f * t : 0f));
+                        float tipStart = Mathf.Max(crownR + minDim * 0.04f, minDim * 0.36f);
                         p.lineWidth = 3.2f;
                         p.strokeColor = c1;
                         p.BeginPath();
                         p.Arc(new Vector2(cx, cy), crownR, 0f, 360f);
+                        p.ClosePath();
                         p.Stroke();
 
                         for (int q = 0; q < 4; q++)
                         {
                             float ang = q * (Mathf.PI * 0.5f) + Mathf.PI * 0.25f + Mathf.Sin(TimeSec * 2.0f) * 0.03f;
                             Vector2 perp = new Vector2(-Mathf.Sin(ang), Mathf.Cos(ang));
-                            Vector2 tip = Polar(cx, cy, ang, Mathf.Lerp(minDim * 0.34f, crownR, t));
-                            Vector2 outerL = Polar(cx, cy, ang, minDim * 0.51f) - perp * 28f;
-                            Vector2 outerR = Polar(cx, cy, ang, minDim * 0.51f) + perp * 28f;
+                            Vector2 tip = Polar(cx, cy, ang, Mathf.Lerp(tipStart, crownR, t));
+                            Vector2 outerL = Polar(cx, cy, ang, minDim * 0.48f) - perp * 28f;
+                            Vector2 outerR = Polar(cx, cy, ang, minDim * 0.48f) + perp * 28f;
 
                             // Obsidian inner silhouette
                             p.fillColor = new Color(0.05f, 0.06f, 0.12f, a * 0.62f);
@@ -1693,7 +1803,7 @@ namespace PlanetDiscover.Presentation.UI
                         float runeR = minDim * 0.38f;
                         for (int r = 0; r < 4; r++)
                         {
-                            float sDeg = r * 90f + TimeSec * (IsUltimate ? 48f : 28f) + 12f;
+                            float sDeg = Mathf.Repeat(r * 90f + TimeSec * (IsUltimate ? 48f : 28f) + 12f, 360f);
                             p.lineWidth = 2.4f;
                             p.strokeColor = r % 2 == 0 ? c2 : c1;
                             p.BeginPath();
@@ -1732,7 +1842,7 @@ namespace PlanetDiscover.Presentation.UI
                             Vector2 ec = new Vector2(w * exNorm[e], h * eyNorm[e]);
                             float ew = eSize[e] * (0.94f + 0.12f * Mathf.Sin(TimeSec * 4.5f + e * 1.3f));
                             float eh = ew * 0.52f;
-                            bool lit = (t * 6f) >= e;
+                            bool lit = t > 0f && (t * 6f) > e;
 
                             p.lineWidth = lit ? 2.8f : 1.8f;
                             p.strokeColor = e % 2 == 0 ? c1 : c2;
@@ -1740,6 +1850,7 @@ namespace PlanetDiscover.Presentation.UI
                             p.MoveTo(ec + new Vector2(-ew, 0f));
                             p.QuadraticCurveTo(ec + new Vector2(0f, -eh * 1.4f), ec + new Vector2(ew, 0f));
                             p.QuadraticCurveTo(ec + new Vector2(0f, eh * 1.4f), ec + new Vector2(-ew, 0f));
+                            p.ClosePath();
                             p.Stroke();
 
                             Vector2 gaze = (new Vector2(cx, cy) - ec).normalized * (ew * 0.16f);
@@ -1747,30 +1858,39 @@ namespace PlanetDiscover.Presentation.UI
                             p.fillColor = lit ? c1 : cSoft;
                             p.BeginPath();
                             p.Arc(iris, eh * 0.62f, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                             p.fillColor = cWhite;
                             p.BeginPath();
                             p.Arc(iris, eh * 0.26f, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra:
                     {
-                        // 3 interlocking molten-bronze clockwork gear arcs framing the perimeter (center clear)
-                        float[] gAngle = { -90f, 150f, 30f };
-                        float gOrbit = minDim * 0.38f;
+                        // 3 interlocking molten-bronze clockwork head gears placed cleanly in visible flanking & lower-safe pockets
+                        float sideGr = minDim * 0.088f;
+                        float botGr = minDim * 0.072f;
+                        float botOuterR = botGr * 1.18f;
+                        Vector2[] gCenters =
+                        {
+                            new Vector2(cx - Mathf.Max(minDim * 0.54f, 440f), cy - minDim * 0.14f),
+                            new Vector2(cx + Mathf.Max(minDim * 0.54f, 440f), cy - minDim * 0.14f),
+                            new Vector2(cx, Mathf.Min(h - 338f - botOuterR, cy + minDim * 0.24f))
+                        };
+                        float[] gRadii = { sideGr, sideGr, botGr };
                         for (int g = 0; g < 3; g++)
                         {
-                            float baseRad = gAngle[g] * Mathf.Deg2Rad;
-                            Vector2 gc = Polar(cx, cy, baseRad, gOrbit);
-                            float gr = minDim * (g == 0 ? 0.13f : 0.11f);
-                            float rotOffset = TimeSec * (g == 0 ? 0.65f : -0.82f) + g * 1.05f;
-                            int teeth = g == 0 ? 12 : 10;
+                            Vector2 gc = gCenters[g];
+                            float gr = gRadii[g];
+                            float rotOffset = TimeSec * (g == 2 ? 0.68f : (g == 0 ? -0.82f : 0.82f)) + g * 1.05f;
+                            int teeth = g == 2 ? 12 : 10;
 
                             // Outer gear tooth ring
-                            p.lineWidth = g == 0 ? 2.6f : 2.1f;
-                            p.strokeColor = g == 0 ? c2 : c1;
+                            p.lineWidth = g == 2 ? 2.6f : 2.1f;
+                            p.strokeColor = g == 2 ? c2 : c1;
                             p.BeginPath();
                             for (int i = 0; i <= teeth * 4; i++)
                             {
@@ -1788,12 +1908,13 @@ namespace PlanetDiscover.Presentation.UI
                             p.strokeColor = cSoft;
                             p.BeginPath();
                             p.Arc(gc, gr * 0.56f, 0f, 360f);
+                            p.ClosePath();
                             p.Stroke();
 
                             // Twin fiery fang breath vectors directed toward viewport center
                             Vector2 toCenter = (new Vector2(cx, cy) - gc).normalized;
                             Vector2 perp = new Vector2(-toCenter.y, toCenter.x);
-                            float breathLen = minDim * (0.09f + 0.055f * Mathf.Sin(t * Mathf.PI));
+                            float breathLen = minDim * (0.068f + 0.042f * Mathf.Sin(t * Mathf.PI));
                             for (int side = -1; side <= 1; side += 2)
                             {
                                 Vector2 fangBase = gc + toCenter * (gr * 0.85f) + perp * (side * gr * 0.36f);
@@ -1807,36 +1928,53 @@ namespace PlanetDiscover.Presentation.UI
                                 p.Stroke();
                             }
 
-                            // Core ember spark per head gear
-                            p.fillColor = (t * 3f) >= g ? cWhite : c2;
+                            // Core ember spark per head gear (lights progressively as cast advances from t > 0)
+                            bool emberLit = t > 0f && (t * 3f) > g;
+                            p.fillColor = emberLit ? cWhite : c2;
                             p.BeginPath();
                             p.Arc(gc, gr * 0.14f * (0.85f + 0.3f * Mathf.Sin(TimeSec * 6f + g)), 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
 
-                        // Segmented furnace ring tying the three clockwork heads together
-                        float bridgeR = minDim * (0.43f + 0.012f * Mathf.Sin(TimeSec * 3.4f));
-                        for (int arc = 0; arc < 3; arc++)
-                        {
-                            float startDeg = gAngle[arc] + 24f;
-                            p.lineWidth = 2.2f;
-                            p.strokeColor = arc == 0 ? c2 : c1;
-                            p.BeginPath();
-                            p.Arc(new Vector2(cx, cy), bridgeR, startDeg, startDeg + 72f);
-                            p.Stroke();
-                        }
+                        // Curved furnace bridge conduits tying flank gears cleanly to the lower forge gear (stays clear of top cards & bottom HUD)
+                        float bridgePulse = 1.0f + 0.03f * Mathf.Sin(TimeSec * 3.4f);
+                        p.lineWidth = 2.2f;
+                        p.strokeColor = c1;
+                        p.BeginPath();
+                        p.MoveTo(gCenters[0] + new Vector2(0f, sideGr * 1.15f));
+                        p.QuadraticCurveTo(new Vector2(gCenters[0].x * 0.88f + cx * 0.12f, gCenters[2].y - 12f * bridgePulse), gCenters[2] + new Vector2(-botGr * 1.15f, 0f));
+                        p.Stroke();
+                        p.BeginPath();
+                        p.MoveTo(gCenters[1] + new Vector2(0f, sideGr * 1.15f));
+                        p.QuadraticCurveTo(new Vector2(gCenters[1].x * 0.88f + cx * 0.12f, gCenters[2].y - 12f * bridgePulse), gCenters[2] + new Vector2(botGr * 1.15f, 0f));
+                        p.Stroke();
+                        // Flanking outer fender arcs
+                        p.strokeColor = c2;
+                        p.BeginPath();
+                        p.Arc(gCenters[0], sideGr * 1.38f, 130f, 230f);
+                        p.Stroke();
+                        p.BeginPath();
+                        p.Arc(gCenters[1], sideGr * 1.38f, -50f, 50f);
+                        p.Stroke();
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.SilicaMirrorTripod:
                     {
-                        // 3 converging 120-deg tripod struts + faceted triangular silica mirror plates refracting cyan/gold rays
-                        float mirrorR = minDim * (0.34f - 0.03f * t);
+                        // 3 converging 120-deg tripod struts rotated clear of TargetCard/viewport edges + triangular silica mirror plates
+                        float mirrorR = minDim * (0.40f - 0.03f * t);
+                        float maxLegY = h - 338f;
+                        Vector2[] tips = new Vector2[3];
+                        Vector2[] feet = new Vector2[3];
                         for (int leg = 0; leg < 3; leg++)
                         {
-                            float ang = -Mathf.PI * 0.5f + leg * (Mathf.PI * 2f / 3f) + Mathf.Sin(TimeSec * 1.4f) * 0.04f;
-                            Vector2 outer = Polar(cx, cy, ang, minDim * 0.52f);
-                            Vector2 knee = Polar(cx, cy, ang + 0.08f, minDim * 0.43f);
+                            float ang = Mathf.PI * 0.5f + leg * (Mathf.PI * 2f / 3f) + Mathf.Sin(TimeSec * 1.4f) * 0.04f;
+                            Vector2 outer = Polar(cx, cy, ang, minDim * 0.45f);
+                            outer.y = Mathf.Clamp(outer.y, h * 0.04f, maxLegY);
+                            Vector2 knee = Polar(cx, cy, ang + 0.08f, minDim * 0.41f);
+                            knee.y = Mathf.Clamp(knee.y, h * 0.06f, maxLegY - 10f);
                             Vector2 foot = Polar(cx, cy, ang, mirrorR);
+                            foot.y = Mathf.Clamp(foot.y, h * 0.10f, maxLegY - 22f);
                             Vector2 perp = new Vector2(-Mathf.Sin(ang), Mathf.Cos(ang));
 
                             p.lineWidth = 3.2f;
@@ -1848,9 +1986,11 @@ namespace PlanetDiscover.Presentation.UI
                             p.Stroke();
 
                             // Faceted mirror triangle plate mounted at tripod apex
-                            Vector2 mL = foot - perp * 24f + Polar(0f, 0f, ang, 14f);
-                            Vector2 mR = foot + perp * 24f + Polar(0f, 0f, ang, 14f);
-                            Vector2 mTip = Polar(cx, cy, ang, mirrorR - 14f);
+                            Vector2 mL = foot - perp * 22f + Polar(0f, 0f, ang, 12f);
+                            Vector2 mR = foot + perp * 22f + Polar(0f, 0f, ang, 12f);
+                            Vector2 mTip = foot - Polar(0f, 0f, ang, 14f);
+                            tips[leg] = mTip;
+                            feet[leg] = foot;
                             p.fillColor = new Color(c2.r, c2.g, c2.b, a * 0.16f);
                             p.BeginPath();
                             p.MoveTo(mL); p.LineTo(mTip); p.LineTo(mR); p.ClosePath();
@@ -1860,24 +2000,26 @@ namespace PlanetDiscover.Presentation.UI
                             p.BeginPath();
                             p.MoveTo(mL); p.LineTo(mTip); p.LineTo(mR); p.ClosePath();
                             p.Stroke();
-
+                        }
+                        for (int leg = 0; leg < 3; leg++)
+                        {
                             // Refracted laser rays bouncing between adjacent mirror vertices
-                            float nextAng = ang + Mathf.PI * 2f / 3f;
-                            Vector2 nextFoot = Polar(cx, cy, nextAng, mirrorR);
                             p.lineWidth = 1.8f * pulse;
                             p.strokeColor = leg % 2 == 0 ? c2 : c1;
                             p.BeginPath();
-                            p.MoveTo(mTip);
-                            p.LineTo(nextFoot);
+                            p.MoveTo(tips[leg]);
+                            p.LineTo(feet[(leg + 1) % 3]);
                             p.Stroke();
                         }
-                        DrawPolygonOutline(p, new Vector2(cx, cy), minDim * (0.40f + 0.015f * pulse), 3, TimeSec * 14f - 90f, cSoft, 1.5f);
+                        DrawPolygonOutline(p, new Vector2(cx, cy), minDim * (0.37f + 0.015f * pulse), 3, TimeSec * 14f + 90f, cSoft, 1.5f);
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.OracleChaliceScale:
                     {
                         // Twin oracle balance beams rocking gently left/right with glowing chalices and rising prophecy orbs
                         float tilt = Mathf.Sin(TimeSec * 2.1f) * (minDim * 0.045f);
+                        float rimCos = Mathf.Cos(10f * Mathf.Deg2Rad);
+                        float rimSin = Mathf.Sin(10f * Mathf.Deg2Rad);
                         for (int side = -1; side <= 1; side += 2)
                         {
                             float bx = side < 0 ? w * 0.14f : w * 0.86f;
@@ -1898,12 +2040,14 @@ namespace PlanetDiscover.Presentation.UI
                             p.Arc(new Vector2(bx, by), cupR, 10f, 170f);
                             p.Stroke();
 
-                            // Rim ellipse chord
+                            // Rim ellipse chord anchored flush to the 10°..170° arc endpoints
+                            float rimHalfW = cupR * rimCos;
+                            float rimY = by + cupR * rimSin;
                             p.lineWidth = 1.8f;
                             p.strokeColor = cWhite;
                             p.BeginPath();
-                            p.MoveTo(new Vector2(bx - cupR, by + 6f));
-                            p.QuadraticCurveTo(new Vector2(bx, by - 14f), new Vector2(bx + cupR, by + 6f));
+                            p.MoveTo(new Vector2(bx - rimHalfW, rimY));
+                            p.QuadraticCurveTo(new Vector2(bx, rimY - 16f), new Vector2(bx + rimHalfW, rimY));
                             p.Stroke();
 
                             // Floating prophecy orb hovering above chalice
@@ -1911,21 +2055,23 @@ namespace PlanetDiscover.Presentation.UI
                             p.fillColor = new Color(c1.r, c1.g, c1.b, a * 0.30f);
                             p.BeginPath();
                             p.Arc(new Vector2(bx, orbY), cupR * 0.42f * pulse, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                             p.lineWidth = 2.0f;
                             p.strokeColor = cWhite;
                             p.BeginPath();
                             p.Arc(new Vector2(bx, orbY), cupR * 0.26f, 0f, 360f);
+                            p.ClosePath();
                             p.Stroke();
 
-                            // Hanging balance chains
+                            // Hanging balance chains attached flush to rim endpoints
                             p.lineWidth = 1.4f;
                             p.strokeColor = cSoft;
                             p.BeginPath();
                             p.MoveTo(new Vector2(bx, by - 46f));
-                            p.LineTo(new Vector2(bx - cupR * 0.88f, by + 4f));
+                            p.LineTo(new Vector2(bx - rimHalfW, rimY));
                             p.MoveTo(new Vector2(bx, by - 46f));
-                            p.LineTo(new Vector2(bx + cupR * 0.88f, by + 4f));
+                            p.LineTo(new Vector2(bx + rimHalfW, rimY));
                             p.Stroke();
                         }
                         p.lineWidth = 1.8f;
@@ -1957,7 +2103,7 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             float ang = e * (Mathf.PI * 2f / 5f) + TimeSec * 0.38f - Mathf.PI * 0.5f;
                             Vector2 ec = new Vector2(cx + Mathf.Cos(ang) * rx, cy + Mathf.Sin(ang) * ry);
-                            bool lit = (t * 5f) >= e;
+                            bool lit = t > 0f && (t * 5f) > e;
                             float sz = lit ? 24f * pulse : 18f;
                             // Stone hexagonal frame around each eye
                             DrawPolygonOutline(p, ec, sz, 6, ang * Mathf.Rad2Deg, lit ? c1 : cSoft, lit ? 2.4f : 1.5f);
@@ -1970,17 +2116,19 @@ namespace PlanetDiscover.Presentation.UI
                             p.MoveTo(ec - perp * (sz * 0.65f));
                             p.QuadraticCurveTo(ec + toC * (sz * 0.45f), ec + perp * (sz * 0.65f));
                             p.QuadraticCurveTo(ec - toC * (sz * 0.45f), ec - perp * (sz * 0.65f));
+                            p.ClosePath();
                             p.Stroke();
                             p.fillColor = lit ? cWhite : c2;
                             p.BeginPath();
                             p.Arc(ec + toC * (sz * 0.14f), lit ? 5.2f : 3.6f, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.WhisperGlassBellows:
                     {
-                        // 4 concentric breathing glass bellows rings + 3 vertical dorsal organ pipes along top edge
+                        // 4 concentric breathing glass bellows rings + flanking dorsal organ pipes (clear of TargetCard)
                         for (int r = 0; r < 4; r++)
                         {
                             float breath = Mathf.Sin(TimeSec * 3.6f - r * 0.7f) * (minDim * 0.018f);
@@ -1994,15 +2142,15 @@ namespace PlanetDiscover.Presentation.UI
                             p.Arc(new Vector2(cx, cy), rad, 198f, 342f);
                             p.Stroke();
                         }
-                        // 3 dorsal glass organ pipes descending from top rim
-                        float[] pipeOffsets = { -w * 0.24f, 0f, w * 0.24f };
-                        float[] pipeHeights = { h * 0.14f, h * 0.20f, h * 0.14f };
-                        for (int k = 0; k < 3; k++)
+                        // 4 flanking dorsal glass organ pipes descending from top rim
+                        float[] pipeOffsets = { -w * 0.31f, -w * 0.22f, w * 0.22f, w * 0.31f };
+                        float[] pipeHeights = { h * 0.13f, h * 0.19f, h * 0.19f, h * 0.13f };
+                        for (int k = 0; k < pipeOffsets.Length; k++)
                         {
                             float px = cx + pipeOffsets[k];
                             float ph = pipeHeights[k] * (0.88f + 0.18f * Mathf.Sin(TimeSec * 5.0f + k * 1.2f) + 0.10f * t);
                             p.lineWidth = 2.6f;
-                            p.strokeColor = k == 1 ? cWhite : c2;
+                            p.strokeColor = (k == 1 || k == 2) ? cWhite : c2;
                             p.BeginPath();
                             p.MoveTo(new Vector2(px - 14f, 0f));
                             p.LineTo(new Vector2(px - 10f, ph));
@@ -2011,9 +2159,10 @@ namespace PlanetDiscover.Presentation.UI
                             p.Stroke();
                             DrawDiamond(p, new Vector2(px, ph + 12f), 5.5f * pulse, c1, true, 1.0f);
                         }
-                        // Horizontal whisper sand wave along bottom edge
-                        DrawSineRibbon(p, w, h * 0.90f, minDim * 0.020f, 3.4f, TimeSec * 2.4f, c1, 2.2f);
-                        DrawSineRibbon(p, w, h * 0.94f, minDim * 0.015f, 4.2f, -TimeSec * 2.0f, c2, 1.6f);
+                        // Horizontal whisper sand wave kept above bottom HUD & DebuffRow
+                        float waveY = Mathf.Min(h * 0.90f, h - 296f);
+                        DrawSineRibbon(p, w, waveY - minDim * 0.025f, minDim * 0.020f, 3.4f, TimeSec * 2.4f, c1, 2.2f);
+                        DrawSineRibbon(p, w, waveY, minDim * 0.015f, 4.2f, -TimeSec * 2.0f, c2, 1.6f);
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.SporeTowerBladder:
@@ -2030,16 +2179,19 @@ namespace PlanetDiscover.Presentation.UI
                                 p.fillColor = new Color(c1.r, c1.g, c1.b, a * 0.16f);
                                 p.BeginPath();
                                 p.Arc(new Vector2(tx, by), br, 0f, 360f);
+                                p.ClosePath();
                                 p.Fill();
                                 p.lineWidth = 2.4f;
                                 p.strokeColor = b % 2 == 0 ? c1 : c2;
                                 p.BeginPath();
                                 p.Arc(new Vector2(tx, by), br, 0f, 360f);
+                                p.ClosePath();
                                 p.Stroke();
                                 p.lineWidth = 1.6f;
                                 p.strokeColor = cWhite;
                                 p.BeginPath();
-                                p.Arc(new Vector2(tx, by), br * 0.50f, TimeSec * 30f, TimeSec * 30f + 160f);
+                                float sporeArc = Mathf.Repeat(TimeSec * 30f, 360f);
+                                p.Arc(new Vector2(tx, by), br * 0.50f, sporeArc, sporeArc + 160f);
                                 p.Stroke();
                             }
                             // Ascending spore puffs drifting inward
@@ -2055,16 +2207,16 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.WalkingHiveBasket:
                     {
-                        // Woven golden honeycomb basket rim along bottom & side edges lighting with cast progress
-                        float hexR = minDim * 0.042f;
+                        // Woven golden honeycomb basket rim lifted clear of bottom HUD & DebuffRow, lighting with cast progress
+                        float hexR = minDim * 0.040f;
                         int cells = 9;
                         for (int i = 0; i < cells; i++)
                         {
                             float u = (i / (float)(cells - 1));
                             float hx = Mathf.Lerp(w * 0.10f, w * 0.90f, u);
-                            float arcDip = Mathf.Sin(u * Mathf.PI) * minDim * 0.06f;
-                            float hy = h * 0.86f + arcDip - minDim * 0.04f;
-                            bool lit = (t * cells) >= i;
+                            float arcDip = Mathf.Sin(u * Mathf.PI) * minDim * 0.04f;
+                            float hy = Mathf.Min(h * 0.82f, h - 306f) - arcDip;
+                            bool lit = t > 0f && (t * cells) > i;
                             Color col = lit ? (i % 2 == 0 ? c1 : c2) : cSoft;
                             DrawPolygonOutline(p, new Vector2(hx, hy), hexR * 0.84f, 6, 30f, col, lit ? 2.6f : 1.4f);
                             if (lit)
@@ -2081,7 +2233,7 @@ namespace PlanetDiscover.Presentation.UI
                                 p.strokeColor = rib % 2 == 0 ? c1 : c2;
                                 p.BeginPath();
                                 p.MoveTo(new Vector2(ox, h * 0.22f + rib * 30f));
-                                p.QuadraticCurveTo(new Vector2(spanX, h * 0.56f), new Vector2(ox - side * minDim * 0.08f, h * 0.92f));
+                                p.QuadraticCurveTo(new Vector2(spanX, h * 0.56f), new Vector2(ox - side * minDim * 0.08f, h * 0.88f));
                                 p.Stroke();
                             }
                         }
@@ -2112,15 +2264,17 @@ namespace PlanetDiscover.Presentation.UI
                             p.QuadraticCurveTo(new Vector2(rx + sway, h * 0.16f + len * 0.5f), new Vector2(rx - sway * 0.5f, h * 0.16f + len));
                             p.Stroke();
                         }
-                        // 3 luminescent eyes peering along lower rim curve
+                        // 3 luminescent eyes peering along lower safe curve above DebuffRow
+                        float eyeBaseY = Mathf.Min(h * 0.82f, h - 306f);
                         for (int e = -1; e <= 1; e++)
                         {
-                            Vector2 ec = new Vector2(cx + e * w * 0.24f, h * 0.87f - Mathf.Abs(e) * h * 0.05f);
+                            Vector2 ec = new Vector2(cx + e * w * 0.24f, eyeBaseY - Mathf.Abs(e) * h * 0.05f);
                             float er = 14f + 4f * pulse;
                             DrawDiamond(p, ec, er, e == 0 ? c2 : c1, false, 2.4f);
                             p.fillColor = cWhite;
                             p.BeginPath();
                             p.Arc(ec, 4.2f * pulse, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         break;
@@ -2149,10 +2303,11 @@ namespace PlanetDiscover.Presentation.UI
                                 p.fillColor = d % 2 == 0 ? c1 : c2;
                                 p.BeginPath();
                                 p.Arc(new Vector2(dx, dy), 5.0f * (1f - u * 0.35f) * pulse, 0f, 360f);
+                                p.ClosePath();
                                 p.Fill();
                             }
                         }
-                        DrawSineRibbon(p, w, h * 0.92f, minDim * 0.018f, 3.0f, TimeSec * 2.2f, c1, 2.4f);
+                        DrawSineRibbon(p, w, Mathf.Min(h * 0.92f, h - 296f), minDim * 0.018f, 3.0f, TimeSec * 2.2f, c1, 2.4f);
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.RootLeechDredger:
@@ -2215,11 +2370,13 @@ namespace PlanetDiscover.Presentation.UI
                                 p.MoveTo(bloom);
                                 p.QuadraticCurveTo(bloom + Polar(0f, 0f, pa, petR * 0.7f) + perp, tip);
                                 p.QuadraticCurveTo(bloom + Polar(0f, 0f, pa, petR * 0.7f) - perp, bloom);
+                                p.ClosePath();
                                 p.Stroke();
                             }
                             p.fillColor = cWhite;
                             p.BeginPath();
                             p.Arc(bloom, 7f * pulse, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         // Sacred altar double ring tying both corollas
@@ -2282,7 +2439,7 @@ namespace PlanetDiscover.Presentation.UI
                             {
                                 float u = step / 18f;
                                 float ang = baseA + u * 2.2f;
-                                float rad = minDim * Mathf.Lerp(0.50f, 0.28f - 0.03f * t, u);
+                                float rad = minDim * Mathf.Lerp(0.47f, 0.28f - 0.03f * t, u);
                                 Vector2 pt = Polar(cx, cy, ang, rad);
                                 if (step == 0) p.MoveTo(pt); else p.LineTo(pt);
                             }
@@ -2293,7 +2450,7 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             float ang = k * (Mathf.PI * 0.25f) + TimeSec * 0.2f;
                             float flow = Mathf.Repeat(TimeSec * 0.65f + k * 0.125f, 1f);
-                            float rr = minDim * Mathf.Lerp(0.49f, 0.30f, flow);
+                            float rr = minDim * Mathf.Lerp(0.47f, 0.30f, flow);
                             Vector2 pt = Polar(cx, cy, ang, rr);
                             Vector2 perp = new Vector2(-Mathf.Sin(ang), Mathf.Cos(ang));
                             Vector2 back = Polar(cx, cy, ang, rr + 14f);
@@ -2309,7 +2466,8 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.WalkingCathedralRib:
                     {
-                        // Twin towering gothic cathedral lancet arches left/right + vortex eye apex at top
+                        // Twin towering gothic cathedral lancet arches left/right + flanking vortex eye sigils (clear of TargetCard)
+                        float vortexDeg = Mathf.Repeat(TimeSec * 40f, 360f);
                         for (int side = -1; side <= 1; side += 2)
                         {
                             float outerX = side < 0 ? w * 0.04f : w * 0.96f;
@@ -2325,35 +2483,39 @@ namespace PlanetDiscover.Presentation.UI
                                 p.QuadraticCurveTo(new Vector2(peakX, cy + spread * 0.35f), new Vector2(outerX, cy + spread));
                                 p.Stroke();
                             }
+
+                            // Visible flanking vortex eye sigil perched above each cathedral lancet peak
+                            Vector2 apex = new Vector2(peakX, h * 0.22f);
+                            float aStart = side < 0 ? vortexDeg : Mathf.Repeat(-vortexDeg, 360f);
+                            p.lineWidth = 2.6f;
+                            p.strokeColor = c2;
+                            p.BeginPath();
+                            p.Arc(apex, 24f * pulse, aStart, aStart + 270f);
+                            p.Stroke();
+                            DrawDiamond(p, apex, 8f * pulse, cWhite, true, 1.0f);
                         }
-                        // Upper vortex eye sigil centered near top rim
-                        Vector2 apex = new Vector2(cx, h * 0.11f);
-                        p.lineWidth = 2.6f;
-                        p.strokeColor = c2;
-                        p.BeginPath();
-                        p.Arc(apex, 24f * pulse, TimeSec * 40f, TimeSec * 40f + 270f);
-                        p.Stroke();
-                        DrawDiamond(p, apex, 8f * pulse, cWhite, true, 1.0f);
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.VacuumBarometerPod:
                     {
-                        // Curved pressure-gauge dial arcs left/right with oscillating barometer needles and tick marks
+                        // Mirrored pressure-gauge dial arcs left/right: BOTH sweep symmetrically bottom -> top red danger zone
                         for (int side = -1; side <= 1; side += 2)
                         {
                             Vector2 dialC = new Vector2(side < 0 ? w * 0.06f : w * 0.94f, cy);
                             float dialR = minDim * 0.24f;
-                            float sDeg = side < 0 ? -68f : 112f;
-                            float eDeg = side < 0 ? 68f : 248f;
+                            float arcStart = side < 0 ? -68f : 112f;
+                            float arcEnd = side < 0 ? 68f : 248f;
+                            float lowDeg = side < 0 ? 68f : 112f;   // bottom
+                            float highDeg = side < 0 ? -68f : 248f; // top (mirror: 180 - (-68) = 248)
                             p.lineWidth = 2.8f;
                             p.strokeColor = c1;
                             p.BeginPath();
-                            p.Arc(dialC, dialR, sDeg, eDeg);
+                            p.Arc(dialC, dialR, arcStart, arcEnd);
                             p.Stroke();
 
                             for (int tick = 0; tick <= 6; tick++)
                             {
-                                float td = Mathf.Lerp(sDeg, eDeg, tick / 6f) * Mathf.Deg2Rad;
+                                float td = Mathf.Lerp(lowDeg, highDeg, tick / 6f) * Mathf.Deg2Rad;
                                 p.lineWidth = tick % 3 == 0 ? 2.6f : 1.5f;
                                 p.strokeColor = tick >= 5 ? c2 : cWhite;
                                 p.BeginPath();
@@ -2362,8 +2524,10 @@ namespace PlanetDiscover.Presentation.UI
                                 p.Stroke();
                             }
 
-                            // Sweeping pressure needle rising with cast progress
-                            float needleDeg = Mathf.Lerp(sDeg + 16f, eDeg - 10f, Mathf.Clamp01(t * 0.85f + 0.12f * Mathf.Sin(TimeSec * 8f)));
+                            // Sweeping pressure needle rising symmetrically from bottom toward top danger zone
+                            float nLow = side < 0 ? (lowDeg - 16f) : (lowDeg + 16f);
+                            float nHigh = side < 0 ? (highDeg + 10f) : (highDeg - 10f);
+                            float needleDeg = Mathf.Lerp(nLow, nHigh, Mathf.Clamp01(t * 0.85f + 0.12f * Mathf.Sin(TimeSec * 8f)));
                             float nRad = needleDeg * Mathf.Deg2Rad;
                             p.lineWidth = 3.0f;
                             p.strokeColor = c2;
@@ -2475,6 +2639,7 @@ namespace PlanetDiscover.Presentation.UI
                             p.fillColor = k % 2 == 0 ? c2 : c1;
                             p.BeginPath();
                             p.Arc(cap, 8f * pulse, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                             DrawPolygonOutline(p, cap, 14f, 6, ang * Mathf.Rad2Deg, cWhite, 1.4f);
                         }
@@ -2491,18 +2656,22 @@ namespace PlanetDiscover.Presentation.UI
                             p.strokeColor = c1;
                             p.BeginPath();
                             p.Arc(cen, minDim * 0.06f, 0f, 360f);
+                            p.ClosePath();
                             p.Stroke();
                             DrawPolygonOutline(p, cen, minDim * 0.088f, 4, TimeSec * 28f * side, c2, 2.0f);
                             p.fillColor = cWhite;
                             p.BeginPath();
                             p.Arc(cen, 6.5f * pulse, 0f, 360f);
+                            p.ClosePath();
                             p.Fill();
                         }
                         for (int b = 0; b < 3; b++)
                         {
                             Color bc = b == 0 ? c1 : (b == 1 ? c2 : cWhite);
-                            DrawSineRibbon(p, w, h * (0.07f + b * 0.028f), minDim * 0.022f, 2.0f + b * 0.4f, TimeSec * (1.2f + b * 0.3f), bc, 2.4f - b * 0.4f);
-                            DrawSineRibbon(p, w, h * (0.93f - b * 0.028f), minDim * 0.020f, 2.3f + b * 0.3f, -TimeSec * (1.4f + b * 0.2f), bc, 2.2f - b * 0.4f);
+                            float topY = h * (0.04f + b * 0.022f);
+                            float botY = Mathf.Min(h * (0.93f - b * 0.028f), h - 298f - b * (minDim * 0.022f));
+                            DrawSineRibbon(p, w, topY, minDim * 0.020f, 2.0f + b * 0.4f, TimeSec * (1.2f + b * 0.3f), bc, 2.4f - b * 0.4f);
+                            DrawSineRibbon(p, w, botY, minDim * 0.018f, 2.3f + b * 0.3f, -TimeSec * (1.4f + b * 0.2f), bc, 2.2f - b * 0.4f);
                         }
                         break;
                     }
@@ -2529,7 +2698,7 @@ namespace PlanetDiscover.Presentation.UI
                         // Blazing synaptic corona ring arcs around center
                         for (int q = 0; q < 6; q++)
                         {
-                            float sDeg = q * 60f + TimeSec * 24f;
+                            float sDeg = Mathf.Repeat(q * 60f + TimeSec * 24f, 360f);
                             p.lineWidth = q % 2 == 0 ? 3.2f : 2.0f;
                             p.strokeColor = q % 2 == 0 ? c1 : c2;
                             p.BeginPath();
@@ -2576,12 +2745,13 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.FrostFossilStalagmite:
                     {
-                        // Faceted ice-fossil stalagmites rising from bottom/corners + rotating 6-point frost filigree
-                        for (int i = 0; i < 7; i++)
+                        // Faceted ice-fossil stalagmites rising along flanking lower corners + rotating 6-point frost filigree
+                        float[] spireX = { w * 0.06f, w * 0.12f, w * 0.18f, w * 0.24f, w * 0.76f, w * 0.82f, w * 0.88f, w * 0.94f };
+                        for (int i = 0; i < spireX.Length; i++)
                         {
-                            float x = w * (0.09f + i * 0.136f);
-                            float sh = minDim * (0.08f + (i % 3) * 0.032f + 0.03f * t);
-                            float hw = 18f + (i % 2) * 8f;
+                            float x = spireX[i];
+                            float sh = minDim * (0.10f + (i % 3) * 0.036f + 0.03f * t);
+                            float hw = minDim * (0.017f + (i % 2) * 0.007f);
                             p.fillColor = new Color(c1.r, c1.g, c1.b, a * 0.14f);
                             p.BeginPath();
                             p.MoveTo(new Vector2(x - hw, h));
@@ -2646,7 +2816,7 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case PlanetaryMonsterSkillUxArchetype.BoneStormSail:
                     {
-                        // Swept curved bone-mast storm sails left/right + jagged forked lightning bolts from upper rim
+                        // Swept curved bone-mast storm sails left/right + jagged forked lightning bolts framing flanks
                         for (int side = -1; side <= 1; side += 2)
                         {
                             float mastX = side < 0 ? w * 0.06f : w * 0.94f;
@@ -2661,41 +2831,42 @@ namespace PlanetDiscover.Presentation.UI
                                 p.Stroke();
                             }
                         }
-                        // 3 jagged lightning bolts dropping from top horizon
-                        float[] boltX = { w * 0.22f, cx, w * 0.78f };
-                        for (int b = 0; b < 3; b++)
+                        // 4 jagged lightning bolts dropping from flanking sky (clear of top-center TargetCard)
+                        float[] boltX = { w * 0.16f, w * 0.26f, w * 0.74f, w * 0.84f };
+                        for (int b = 0; b < boltX.Length; b++)
                         {
-                            float jitter = Mathf.Sin(TimeSec * 28f + b * 2.1f) * 14f;
-                            p.lineWidth = b == 1 ? 3.0f * pulse : 2.2f * pulse;
-                            p.strokeColor = b == 1 ? c2 : cWhite;
+                            float jitter = Mathf.Sin(TimeSec * 28f + b * 2.1f) * (minDim * 0.013f);
+                            p.lineWidth = (b == 1 || b == 2) ? 3.0f * pulse : 2.2f * pulse;
+                            p.strokeColor = (b == 1 || b == 2) ? c2 : cWhite;
                             p.BeginPath();
                             p.MoveTo(new Vector2(boltX[b], 0f));
-                            p.LineTo(new Vector2(boltX[b] + jitter, h * 0.08f));
-                            p.LineTo(new Vector2(boltX[b] - jitter * 0.7f, h * 0.15f));
-                            p.LineTo(new Vector2(boltX[b] + jitter * 0.4f, h * (0.21f + 0.04f * t)));
+                            p.LineTo(new Vector2(boltX[b] + jitter, h * 0.09f));
+                            p.LineTo(new Vector2(boltX[b] - jitter * 0.7f, h * 0.17f));
+                            p.LineTo(new Vector2(boltX[b] + jitter * 0.4f, h * (0.24f + 0.05f * t)));
                             p.Stroke();
                         }
                         break;
                     }
                     case PlanetaryMonsterSkillUxArchetype.LivingTurbineSiphon:
                     {
-                        // Counter-rotating vortex turbine blade rings at perimeter corners + curling siphon streams
+                        // Counter-rotating vortex turbine blade rings at perimeter flanks + curling siphon streams
                         Vector2[] hubs =
                         {
-                            new Vector2(w * 0.10f, h * 0.18f),
-                            new Vector2(w * 0.90f, h * 0.18f),
-                            new Vector2(w * 0.10f, h * 0.82f),
-                            new Vector2(w * 0.90f, h * 0.82f)
+                            new Vector2(w * 0.10f, h * 0.20f),
+                            new Vector2(w * 0.90f, h * 0.20f),
+                            new Vector2(w * 0.10f, Mathf.Min(h * 0.72f, h - 300f)),
+                            new Vector2(w * 0.90f, Mathf.Min(h * 0.72f, h - 300f))
                         };
                         for (int i = 0; i < 4; i++)
                         {
                             Vector2 hub = hubs[i];
                             float dir = (i % 2 == 0) ? 1f : -1f;
-                            float hubR = minDim * 0.068f;
+                            float hubR = minDim * 0.064f;
                             p.lineWidth = 2.0f;
                             p.strokeColor = i % 2 == 0 ? c1 : c2;
                             p.BeginPath();
                             p.Arc(hub, hubR, 0f, 360f);
+                            p.ClosePath();
                             p.Stroke();
                             for (int blade = 0; blade < 5; blade++)
                             {
@@ -2711,13 +2882,14 @@ namespace PlanetDiscover.Presentation.UI
                             }
                         }
                         // Outer siphon containment ring arcs
+                        float turbDeg = Mathf.Repeat(TimeSec * 36f, 360f);
                         p.lineWidth = 2.4f;
                         p.strokeColor = c2;
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), minDim * 0.40f, TimeSec * 36f, TimeSec * 36f + 130f);
+                        p.Arc(new Vector2(cx, cy), minDim * 0.40f, turbDeg, turbDeg + 130f);
                         p.Stroke();
                         p.BeginPath();
-                        p.Arc(new Vector2(cx, cy), minDim * 0.40f, TimeSec * 36f + 180f, TimeSec * 36f + 310f);
+                        p.Arc(new Vector2(cx, cy), minDim * 0.40f, Mathf.Repeat(turbDeg + 180f, 360f), Mathf.Repeat(turbDeg + 180f, 360f) + 130f);
                         p.Stroke();
                         break;
                     }
@@ -2741,11 +2913,12 @@ namespace PlanetDiscover.Presentation.UI
                             p.QuadraticCurveTo(new Vector2(prowX - side * 24f, cy), new Vector2(baseX, h * 0.72f));
                             p.Stroke();
                         }
-                        // Crackling electro-wave crest ribbons top & bottom
-                        DrawSineRibbon(p, w, h * 0.09f, minDim * 0.022f, 4.0f, TimeSec * 4.2f, c1, 2.4f);
-                        DrawSineRibbon(p, w, h * 0.91f, minDim * 0.022f, 4.0f, -TimeSec * 4.2f, c2, 2.4f);
-                        DrawSineRibbon(p, w, h * 0.12f, minDim * 0.012f, 6.2f, TimeSec * 6.5f, cWhite, 1.4f);
-                        DrawSineRibbon(p, w, h * 0.88f, minDim * 0.012f, 6.2f, -TimeSec * 6.5f, cWhite, 1.4f);
+                        // Crackling electro-wave crest ribbons positioned clear of target card and bottom HUD
+                        float botWaveY = Mathf.Min(h * 0.91f, h - 296f);
+                        DrawSineRibbon(p, w, h * 0.045f, minDim * 0.018f, 4.0f, TimeSec * 4.2f, c1, 2.4f);
+                        DrawSineRibbon(p, w, botWaveY, minDim * 0.018f, 4.0f, -TimeSec * 4.2f, c2, 2.4f);
+                        DrawSineRibbon(p, w, h * 0.068f, minDim * 0.010f, 6.2f, TimeSec * 6.5f, cWhite, 1.4f);
+                        DrawSineRibbon(p, w, botWaveY - minDim * 0.024f, minDim * 0.010f, 6.2f, -TimeSec * 6.5f, cWhite, 1.4f);
                         break;
                     }
                 }
@@ -2765,6 +2938,7 @@ namespace PlanetDiscover.Presentation.UI
 
             private static void DrawDiamond(Painter2D p, Vector2 c, float r, Color col, bool fill, float width)
             {
+                if (r <= 0f) return;
                 p.BeginPath();
                 p.MoveTo(new Vector2(c.x, c.y - r));
                 p.LineTo(new Vector2(c.x + r * 0.72f, c.y));
@@ -2786,12 +2960,14 @@ namespace PlanetDiscover.Presentation.UI
 
             private static void DrawPolygonOutline(Painter2D p, Vector2 c, float r, int sides, float rotDeg, Color col, float width)
             {
+                if (sides < 3 || r <= 0f) return;
+                float baseRad = Mathf.Repeat(rotDeg, 360f) * Mathf.Deg2Rad;
                 p.lineWidth = width;
                 p.strokeColor = col;
                 p.BeginPath();
-                for (int i = 0; i <= sides; i++)
+                for (int i = 0; i < sides; i++)
                 {
-                    float a = (rotDeg * Mathf.Deg2Rad) + (i / (float)sides) * Mathf.PI * 2f;
+                    float a = baseRad + (i / (float)sides) * Mathf.PI * 2f;
                     Vector2 pt = Polar(c.x, c.y, a, r);
                     if (i == 0) p.MoveTo(pt); else p.LineTo(pt);
                 }
@@ -2801,10 +2977,10 @@ namespace PlanetDiscover.Presentation.UI
 
             private static void DrawSineRibbon(Painter2D p, float w, float baseY, float amp, float freq, float phase, Color col, float width)
             {
+                int segs = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(freq) * 16f), 28, 128);
                 p.lineWidth = width;
                 p.strokeColor = col;
                 p.BeginPath();
-                const int segs = 28;
                 for (int i = 0; i <= segs; i++)
                 {
                     float u = i / (float)segs;
@@ -2836,15 +3012,18 @@ namespace PlanetDiscover.Presentation.UI
             public Label NameLbl;
             public Label TimeLbl;
             public VisualElement TimerFill;
+            public string CachedIconPath;
         }
 
         private static readonly Dictionary<string, Texture2D> TexCache =
             new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+        private static int _activeInstances;
 
         private GameObject _docGo;
         private UIDocument _doc;
         private PanelSettings _ownedPanelSettings;
         private VisualElement _root;
+        private bool _countedActive;
 
         // Target lock 3-skill tactical card
         private VisualElement _targetWrap;
@@ -2876,9 +3055,13 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _telegraphBarFill;
         private Label _telegraphHintLbl;
         private Label _telegraphEffectLbl;
+        private string _lastTelegraphIconPath = "";
+        private string _lastTelegraphMiniPath = "";
+        private string _lastTelegraphSigilPath = "";
 
         // Debuff pills row
         private VisualElement _debuffRow;
+        private Label _debuffMoreLbl;
         private readonly List<DebuffPillWidgets> _debuffPool = new List<DebuffPillWidgets>(6);
 
         private float _sigilAngleDeg;
@@ -2904,26 +3087,24 @@ namespace PlanetDiscover.Presentation.UI
             _docGo.SetActive(false);
             _doc = _docGo.AddComponent<UIDocument>();
 
-            var sharedPs = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
-            _ownedPanelSettings = sharedPs != null
-                ? UnityEngine.Object.Instantiate(sharedPs)
-                : ScriptableObject.CreateInstance<PanelSettings>();
-            if (_ownedPanelSettings.themeStyleSheet == null)
-            {
-                var defTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
-                if (defTheme != null)
-                    _ownedPanelSettings.themeStyleSheet = defTheme;
-            }
+            _ownedPanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            var defTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+            if (defTheme != null)
+                _ownedPanelSettings.themeStyleSheet = defTheme;
             _ownedPanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             _ownedPanelSettings.referenceResolution = new Vector2Int(1920, 1080);
             _ownedPanelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
             _ownedPanelSettings.match = 0.5f;
-            _ownedPanelSettings.sortingOrder = 140; // Above uGUI HUD (100), below modals (200)
+            _ownedPanelSettings.sortingOrder = 104; // Above uGUI HUD (100), below KharDun_BossHudCanvas (105) & modals (200)
             _doc.panelSettings = _ownedPanelSettings;
             _docGo.SetActive(true);
 
             var hostRoot = _doc.rootVisualElement;
-            if (hostRoot == null) return;
+            if (hostRoot == null)
+            {
+                Dispose();
+                return;
+            }
             hostRoot.pickingMode = PickingMode.Ignore;
             hostRoot.style.position = Position.Absolute;
             hostRoot.style.left = 0;
@@ -2933,15 +3114,22 @@ namespace PlanetDiscover.Presentation.UI
 
             _root = new VisualElement { name = "PlanetaryMonsterSkillUxRoot", pickingMode = PickingMode.Ignore };
             _root.AddToClassList("pm-root");
+            _root.AddToClassList(CosmicThemeApplier.SkipClass);
+            _root.AddToClassList(SolidTextBackdrop.SkipClass);
 
             var sheet = Resources.Load<StyleSheet>("UI/PlanetaryMonsterSkillUx");
-            if (sheet != null) _root.styleSheets.Add(sheet);
+            if (sheet != null)
+                _root.styleSheets.Add(sheet);
+            else
+                Debug.LogWarning("[PlanetaryMonsterSkillUxOverlay] StyleSheet 'UI/PlanetaryMonsterSkillUx' not found in Resources.");
 
             BuildTelegraphStage();
             BuildTargetCard();
             BuildDebuffRow();
 
             hostRoot.Add(_root);
+            _countedActive = true;
+            _activeInstances++;
         }
 
         private void BuildTelegraphStage()
@@ -2950,6 +3138,7 @@ namespace PlanetDiscover.Presentation.UI
             stage.AddToClassList("pm-telegraph-stage");
 
             _threatCanvas = new PlanetaryThreatArchetypeCanvas();
+            _threatCanvas.style.display = DisplayStyle.None;
             stage.Add(_threatCanvas);
 
             _sigilImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
@@ -2975,25 +3164,36 @@ namespace PlanetDiscover.Presentation.UI
 
             _telegraphIconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             _telegraphIconWrap.AddToClassList("pm-telegraph-icon-wrap");
+
+            var iconClip = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconClip.style.width = Length.Percent(100f);
+            iconClip.style.height = Length.Percent(100f);
+            iconClip.style.borderTopLeftRadius = 5f;
+            iconClip.style.borderTopRightRadius = 5f;
+            iconClip.style.borderBottomLeftRadius = 5f;
+            iconClip.style.borderBottomRightRadius = 5f;
+            iconClip.style.overflow = Overflow.Hidden;
+
             _telegraphIconImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
             _telegraphIconImg.AddToClassList("pm-telegraph-icon-img");
-            _telegraphIconWrap.Add(_telegraphIconImg);
+            iconClip.Add(_telegraphIconImg);
+            _telegraphIconWrap.Add(iconClip);
 
             var miniWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             miniWrap.AddToClassList("pm-telegraph-portrait-mini");
             _telegraphMiniPortraitImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleAndCrop };
             _telegraphMiniPortraitImg.AddToClassList("pm-telegraph-portrait-mini-img");
             miniWrap.Add(_telegraphMiniPortraitImg);
+            _telegraphIconWrap.Add(miniWrap);
 
             content.Add(_telegraphIconWrap);
-            content.Add(miniWrap);
 
             var info = new VisualElement { pickingMode = PickingMode.Ignore };
             info.AddToClassList("pm-telegraph-info");
 
             var kickerRow = new VisualElement { pickingMode = PickingMode.Ignore };
             kickerRow.AddToClassList("pm-telegraph-kicker-row");
-            _telegraphAlertTagLbl = new Label("AMEACA") { pickingMode = PickingMode.Ignore };
+            _telegraphAlertTagLbl = new Label("AMEAÇA") { pickingMode = PickingMode.Ignore };
             _telegraphAlertTagLbl.AddToClassList("pm-telegraph-alert-tag");
             _telegraphSourceLbl = new Label("") { pickingMode = PickingMode.Ignore };
             _telegraphSourceLbl.AddToClassList("pm-telegraph-source");
@@ -3009,8 +3209,15 @@ namespace PlanetDiscover.Presentation.UI
             _telegraphBarFill.AddToClassList("pm-telegraph-bar-fill");
             barBg.Add(_telegraphBarFill);
 
+            info.Add(kickerRow);
+            info.Add(_telegraphTitleLbl);
+            info.Add(barBg);
+            content.Add(info);
+
+            // Dedicated full-width counterplay hint strip tucked right beneath the painted bar rim (styled via .pm-telegraph-hint-row).
             var hintRow = new VisualElement { pickingMode = PickingMode.Ignore };
             hintRow.AddToClassList("pm-telegraph-hint-row");
+
             _telegraphHintLbl = new Label("") { pickingMode = PickingMode.Ignore };
             _telegraphHintLbl.AddToClassList("pm-telegraph-hint");
             _telegraphEffectLbl = new Label("") { pickingMode = PickingMode.Ignore };
@@ -3018,13 +3225,8 @@ namespace PlanetDiscover.Presentation.UI
             hintRow.Add(_telegraphHintLbl);
             hintRow.Add(_telegraphEffectLbl);
 
-            info.Add(kickerRow);
-            info.Add(_telegraphTitleLbl);
-            info.Add(barBg);
-            info.Add(hintRow);
-            content.Add(info);
-
             _telegraphBanner.Add(content);
+            _telegraphBanner.Add(hintRow);
             stage.Add(_telegraphBanner);
             _root.Add(stage);
         }
@@ -3085,7 +3287,7 @@ namespace PlanetDiscover.Presentation.UI
             // Ward / Defend Bar
             var wRow = new VisualElement { pickingMode = PickingMode.Ignore };
             wRow.AddToClassList("pm-bar-row");
-            _wardTagLbl = new Label("WARD") { pickingMode = PickingMode.Ignore };
+            _wardTagLbl = new Label("ESCUDO") { pickingMode = PickingMode.Ignore };
             _wardTagLbl.AddToClassList("pm-bar-tag");
             _wardBg = new VisualElement { pickingMode = PickingMode.Ignore };
             _wardBg.AddToClassList("pm-bar-bg");
@@ -3137,6 +3339,7 @@ namespace PlanetDiscover.Presentation.UI
                 iconImg.AddToClassList("pm-skill-icon-img");
                 iconBox.Add(iconImg);
 
+                // Anchored bottom: 0 in USS so shrinking height drains top-to-bottom as cooldown ticks down.
                 var curtain = new VisualElement { pickingMode = PickingMode.Ignore };
                 curtain.AddToClassList("pm-skill-cd-curtain");
                 iconBox.Add(curtain);
@@ -3190,6 +3393,13 @@ namespace PlanetDiscover.Presentation.UI
             _debuffRow = new VisualElement { name = "PlanetaryMonsterDebuffRow", pickingMode = PickingMode.Ignore };
             _debuffRow.AddToClassList("pm-debuff-row");
             _debuffRow.style.display = DisplayStyle.None;
+
+            _debuffMoreLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _debuffMoreLbl.AddToClassList("pm-meta-pill");
+            _debuffMoreLbl.style.display = DisplayStyle.None;
+            _debuffMoreLbl.style.marginLeft = 4f;
+            _debuffRow.Add(_debuffMoreLbl);
+
             _root.Add(_debuffRow);
         }
 
@@ -3228,7 +3438,8 @@ namespace PlanetDiscover.Presentation.UI
                     Icon = icon,
                     NameLbl = nameLbl,
                     TimeLbl = timeLbl,
-                    TimerFill = tFill
+                    TimerFill = tFill,
+                    CachedIconPath = ""
                 });
             }
             return _debuffPool[index];
@@ -3247,9 +3458,16 @@ namespace PlanetDiscover.Presentation.UI
             in PlanetaryTelegraphData telegraph,
             IReadOnlyList<PlanetaryDebuffPillData> activeDebuffs)
         {
-            if (_root == null) return;
-            float safeDt = Mathf.Max(0f, dt);
-            _animClock += safeDt;
+            if (_root == null || _root.style.display == DisplayStyle.None) return;
+
+            if (MenuOpenState.BigMapOpen || UIInputBlocker.IsModalOpen)
+            {
+                HideAll();
+                return;
+            }
+
+            float safeDt = float.IsNaN(dt) || float.IsInfinity(dt) ? 0f : Mathf.Max(0f, dt);
+            _animClock = Mathf.Repeat(_animClock + safeDt, 3600f);
 
             bool showTarget = target.Visible && target.Species != null;
             SyncTargetCard(in target, showTarget, isPortuguese);
@@ -3259,17 +3477,30 @@ namespace PlanetDiscover.Presentation.UI
 
         public void HideAll()
         {
+            if (_root == null) return;
             if (_targetWrap != null) _targetWrap.style.display = DisplayStyle.None;
             if (_telegraphBanner != null) _telegraphBanner.style.display = DisplayStyle.None;
             if (_sigilImg != null) _sigilImg.style.display = DisplayStyle.None;
             if (_debuffRow != null) _debuffRow.style.display = DisplayStyle.None;
+            if (_debuffMoreLbl != null) _debuffMoreLbl.style.display = DisplayStyle.None;
             if (_threatCanvas != null)
             {
                 _threatCanvas.Alpha = 0f;
-                _threatCanvas.MarkDirtyRepaint();
+                if (_threatCanvas.style.display != DisplayStyle.None)
+                {
+                    _threatCanvas.style.display = DisplayStyle.None;
+                    _threatCanvas.MarkDirtyRepaint();
+                }
             }
+            _sigilAngleDeg = 0f;
+            _lastTelegraphIconPath = "";
+            _lastTelegraphMiniPath = "";
+            _lastTelegraphSigilPath = "";
             for (int i = 0; i < _debuffPool.Count; i++)
-                _debuffPool[i].Root.style.display = DisplayStyle.None;
+            {
+                if (_debuffPool[i]?.Root != null)
+                    _debuffPool[i].Root.style.display = DisplayStyle.None;
+            }
         }
 
         private void SyncTargetCard(in PlanetaryTargetCardData data, bool show, bool isPt)
@@ -3283,70 +3514,96 @@ namespace PlanetDiscover.Presentation.UI
             Color pri = ParseHex(def.PrimaryHex, new Color(1.00f, 0.55f, 0.32f));
             Color sec = ParseHex(def.SecondaryHex, new Color(1.00f, 0.85f, 0.42f));
 
-            if (!string.Equals(_renderedTargetSpeciesId, speciesId, StringComparison.OrdinalIgnoreCase))
+            bool speciesChanged = !string.Equals(_renderedTargetSpeciesId, speciesId, StringComparison.OrdinalIgnoreCase);
+            if (speciesChanged || _targetPortraitImg.image == null)
             {
                 _renderedTargetSpeciesId = speciesId;
-                _targetPortraitImg.image = LoadTex(def.PortraitResourcePath);
+                Texture2D pTex = LoadTex(def.PortraitResourcePath);
+                _targetPortraitImg.image = pTex;
+                _targetPortraitImg.style.display = pTex != null ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_targetPortraitImg.parent != null)
+                {
+                    _targetPortraitImg.parent.style.backgroundColor = pTex != null
+                        ? new StyleColor(StyleKeyword.Null)
+                        : new Color(pri.r * 0.28f, pri.g * 0.28f, pri.b * 0.28f, 0.96f);
+                }
+
                 for (int i = 0; i < 3; i++)
                 {
                     var sk = def.GetSkill(i);
-                    string iconPath = sk != null && !string.IsNullOrEmpty(sk.IconResourcePath)
-                        ? sk.IconResourcePath
-                        : PlanetaryMonsterCatalog.GetSkillIconResourcePath(speciesId, i);
-                    _skillSlots[i].IconImg.image = LoadTex(iconPath);
+                    string iconPath = ResolveSkillIconPath(def, i, sk);
+                    Texture2D sTex = LoadTex(iconPath);
+                    _skillSlots[i].IconImg.image = sTex;
+                    _skillSlots[i].IconImg.style.display = sTex != null ? DisplayStyle.Flex : DisplayStyle.None;
+                    _skillSlots[i].IconBox.style.backgroundColor = sTex != null
+                        ? new StyleColor(StyleKeyword.Null)
+                        : new Color(pri.r * 0.24f, pri.g * 0.24f, pri.b * 0.24f, 0.95f);
                 }
             }
 
+            bool isMiniBoss = StrategicMiniBossCatalog.IsStrategicMiniBossId(speciesId);
             var tier = def.ThreatTier;
-            _tierBadgeLbl.text = PlanetaryMonsterCatalog.FormatThreatLabel(tier, isPt);
-            _tierBadgeLbl.EnableInClassList("pm-tier-badge--elite", tier == PlanetaryMonsterThreatTier.Elite);
-            _tierBadgeLbl.EnableInClassList("pm-tier-badge--apex", tier == PlanetaryMonsterThreatTier.Apex);
-            if (tier == PlanetaryMonsterThreatTier.Normal)
+            _tierBadgeLbl.text = isMiniBoss
+                ? "MINI-BOSS"
+                : PlanetaryMonsterCatalog.FormatThreatLabel(tier, isPt);
+            _tierBadgeLbl.EnableInClassList("pm-tier-badge--elite", !isMiniBoss && tier == PlanetaryMonsterThreatTier.Elite);
+            _tierBadgeLbl.EnableInClassList("pm-tier-badge--apex", isMiniBoss || tier == PlanetaryMonsterThreatTier.Apex);
+            if (!isMiniBoss && tier == PlanetaryMonsterThreatTier.Normal)
                 _tierBadgeLbl.style.backgroundColor = pri;
             else
                 _tierBadgeLbl.style.backgroundColor = StyleKeyword.Null;
 
-            _targetPortraitBezelImg.style.display = tier == PlanetaryMonsterThreatTier.Normal ? DisplayStyle.None : DisplayStyle.Flex;
-            _targetPortraitBezelImg.tintColor = tier == PlanetaryMonsterThreatTier.Apex
+            _targetPortraitBezelImg.style.display = (isMiniBoss || tier != PlanetaryMonsterThreatTier.Normal)
+                ? DisplayStyle.Flex
+                : DisplayStyle.None;
+            _targetPortraitBezelImg.tintColor = (isMiniBoss || tier == PlanetaryMonsterThreatTier.Apex)
                 ? new Color(1.00f, 0.85f, 0.46f, 0.96f)
                 : Color.Lerp(Color.white, pri, 0.35f);
 
             int level = Mathf.Max(1, data.Level > 0 ? data.Level : def.MinLevel);
             _levelPillLbl.text = isPt ? $"NV {level}" : $"LV {level}";
-            _distPillLbl.text = $"{Mathf.Max(0f, data.DistanceMeters):0} m";
+            _distPillLbl.text = $"{Mathf.Max(0f, SafeFinite(data.DistanceMeters)):0} m";
 
             string displayName = isPt ? def.NamePt : def.NameEn;
-            _targetNameLbl.text = (string.IsNullOrEmpty(displayName) ? speciesId : displayName).ToUpperInvariant();
+            string upperName = (string.IsNullOrEmpty(displayName) ? speciesId : displayName).ToUpperInvariant();
+            _targetNameLbl.text = upperName;
+            _targetNameLbl.tooltip = upperName;
+            if (upperName.Length > 30)
+                _targetNameLbl.style.fontSize = 9.5f;
+            else if (upperName.Length > 26)
+                _targetNameLbl.style.fontSize = 10f;
+            else
+                _targetNameLbl.style.fontSize = StyleKeyword.Null;
 
             float maxWard = data.MaxWard > 0.1f ? data.MaxWard : def.MaxWard;
-            float wPct = maxWard > 0.1f ? Mathf.Clamp01(data.Ward / maxWard) : 0f;
+            float wPct = maxWard > 0.1f ? SafeClamp01(data.Ward / maxWard) : 0f;
             float maxHp = data.MaxHp > 0.1f ? data.MaxHp : def.MaxHp;
-            float hPct = maxHp > 0.1f ? Mathf.Clamp01(data.Hp / maxHp) : 0f;
+            float hPct = maxHp > 0.1f ? SafeClamp01(data.Hp / maxHp) : 0f;
 
             _wardFill.style.width = Length.Percent(wPct * 100f);
             _wardBg.EnableInClassList("pm-bar-bg--defend", data.IsDefendingStance);
             _wardTagLbl.EnableInClassList("pm-bar-tag--defend", data.IsDefendingStance);
             _wardFill.EnableInClassList("pm-bar-fill-ward--defend", data.IsDefendingStance);
+            _wardFill.style.backgroundColor = StyleKeyword.Null;
             _wardTagLbl.text = data.IsDefendingStance
                 ? (isPt ? "DEF★" : "GRD★")
-                : (isPt ? "WARD" : "WARD");
+                : (isPt ? "ESCUDO" : "WARD");
 
             if (data.IsDefendingStance)
             {
-                float pulse = 0.55f + 0.45f * Mathf.Sin(_animClock * 11f);
-                _wardFill.style.backgroundColor = Color.Lerp(new Color(0.09f, 0.58f, 0.72f), new Color(0.84f, 0.58f, 0.08f), pulse);
+                _wardFill.style.opacity = 0.78f + 0.22f * Mathf.Sin(_animClock * 11f);
                 _wardValLbl.text = isPt
                     ? $"DEFESA · {FormatCompact(data.Ward)} / {FormatCompact(maxWard)}"
                     : $"GUARD · {FormatCompact(data.Ward)} / {FormatCompact(maxWard)}";
             }
             else
             {
-                _wardFill.style.backgroundColor = Color.Lerp(new Color(0.11f, 0.56f, 0.68f), new Color(0.76f, 0.58f, 0.16f), 0.28f);
+                _wardFill.style.opacity = StyleKeyword.Null;
                 _wardValLbl.text = $"{FormatCompact(data.Ward)} / {FormatCompact(maxWard)}";
             }
 
             _hpFill.style.width = Length.Percent(hPct * 100f);
-            _hpFill.style.backgroundColor = Color.Lerp(new Color(0.92f, 0.20f, 0.34f), new Color(1.00f, 0.68f, 0.22f), 0.20f + 0.14f * (1f - hPct));
+            _hpFill.style.backgroundColor = StyleKeyword.Null;
             _hpValLbl.text = $"{FormatCompact(data.Hp)} / {FormatCompact(maxHp)}";
 
             float[] cds = { data.Skill0Cooldown01, data.Skill1Cooldown01, data.Skill2Cooldown01 };
@@ -3356,9 +3613,10 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < 3; i++)
             {
                 var slot = _skillSlots[i];
+                var sk = def.GetSkill(i);
                 bool casting = data.ActiveCastSlotIndex == i;
-                float cd01 = Mathf.Clamp01(cds[i]);
-                bool onCd = !casting && (!readyFlags[i] && cd01 > 0.005f || cd01 > 0.02f);
+                float cd01 = SafeClamp01(cds[i]);
+                bool onCd = !casting && (!readyFlags[i] || cd01 > 0.02f);
 
                 slot.SlotWrap.EnableInClassList("pm-skill-slot--casting", casting);
                 slot.IconBox.EnableInClassList("pm-skill-icon-box--casting", casting);
@@ -3369,7 +3627,7 @@ namespace PlanetDiscover.Presentation.UI
                     slot.CdCurtain.style.height = Length.Percent(0f);
                     slot.StateLbl.text = "";
                     slot.CastBarBg.style.display = DisplayStyle.Flex;
-                    slot.CastBarFill.style.width = Length.Percent(Mathf.Clamp01(data.ActiveCastProgress01) * 100f);
+                    slot.CastBarFill.style.width = Length.Percent(SafeClamp01(data.ActiveCastProgress01) * 100f);
                     Color baseCast = i == 2 ? new Color(1.00f, 0.26f, 0.42f) : new Color(1.00f, 0.82f, 0.30f);
                     Color hiCast = Color.Lerp(baseCast, Color.white, castPulse * 0.45f);
                     slot.CastBarFill.style.backgroundColor = hiCast;
@@ -3378,19 +3636,23 @@ namespace PlanetDiscover.Presentation.UI
                 else if (onCd)
                 {
                     slot.CdCurtain.style.height = Length.Percent(cd01 * 100f);
-                    slot.StateLbl.text = $"{Mathf.RoundToInt(cd01 * 100f)}%";
+                    if (sk != null && sk.CooldownSec > 0.01f && cd01 > 0.005f)
+                        slot.StateLbl.text = $"{sk.CooldownSec * cd01:0.0}s";
+                    else if (cd01 > 0.005f)
+                        slot.StateLbl.text = $"{Mathf.RoundToInt(cd01 * 100f)}%";
+                    else
+                        slot.StateLbl.text = "CD";
                     slot.CastBarBg.style.display = DisplayStyle.None;
                     SetBorderColor(slot.IconBox, new Color(0.50f, 0.54f, 0.62f, 0.50f));
                 }
                 else
                 {
                     slot.CdCurtain.style.height = Length.Percent(0f);
-                    slot.StateLbl.text = "";
+                    slot.StateLbl.text = slot.IconImg.image == null ? $"S{i + 1}" : "";
                     slot.CastBarBg.style.display = DisplayStyle.None;
                     SetBorderColor(slot.IconBox, i == 2 ? Color.Lerp(pri, sec, 0.45f) : pri);
                 }
 
-                var sk = def.GetSkill(i);
                 string rawName = sk != null ? (isPt ? sk.NamePt : sk.NameEn) : $"S{i + 1}";
                 slot.ShortNameLbl.text = CompactSkillLabel(rawName);
             }
@@ -3400,52 +3662,84 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!tele.Active || tele.Species == null || tele.Skill == null)
             {
-                if (_telegraphBanner.style.display != DisplayStyle.None)
+                if (_telegraphBanner.style.display != DisplayStyle.None || _threatCanvas.style.display != DisplayStyle.None)
                 {
                     _telegraphBanner.style.display = DisplayStyle.None;
                     _sigilImg.style.display = DisplayStyle.None;
                     _threatCanvas.Alpha = 0f;
+                    _threatCanvas.style.display = DisplayStyle.None;
                     _threatCanvas.MarkDirtyRepaint();
+                    _sigilAngleDeg = 0f;
+                    _lastTelegraphIconPath = "";
+                    _lastTelegraphMiniPath = "";
+                    _lastTelegraphSigilPath = "";
                 }
                 return;
             }
 
             var species = tele.Species;
             var skill = tele.Skill;
+            string speciesId = species.SpeciesId ?? "";
+            bool isMiniBoss = StrategicMiniBossCatalog.IsStrategicMiniBossId(speciesId);
             Color pri = ParseHex(!string.IsNullOrEmpty(skill.PrimaryHex) ? skill.PrimaryHex : species.PrimaryHex, new Color(1.00f, 0.55f, 0.32f));
             Color sec = ParseHex(!string.IsNullOrEmpty(skill.SecondaryHex) ? skill.SecondaryHex : species.SecondaryHex, new Color(1.00f, 0.85f, 0.42f));
 
+            bool wasHidden = _threatCanvas.style.display == DisplayStyle.None || _threatCanvas.Alpha <= 0.01f;
             float baseTop = targetCardVisible ? 238f : 64f;
             _telegraphBanner.style.display = DisplayStyle.Flex;
             _telegraphBanner.style.top = baseTop;
             _telegraphBanner.style.opacity = 1f;
 
-            string iconPath = !string.IsNullOrEmpty(skill.IconResourcePath)
-                ? skill.IconResourcePath
-                : PlanetaryMonsterCatalog.GetSkillIconResourcePath(species.SpeciesId, skill.SlotIndex);
-            _telegraphIconImg.image = LoadTex(iconPath);
-            _telegraphMiniPortraitImg.image = LoadTex(species.PortraitResourcePath);
+            string iconPath = ResolveSkillIconPath(species, skill.SlotIndex, skill);
+            if (!string.Equals(_lastTelegraphIconPath, iconPath, StringComparison.OrdinalIgnoreCase) || _telegraphIconImg.image == null)
+            {
+                _lastTelegraphIconPath = iconPath;
+                Texture2D icTex = LoadTex(iconPath);
+                _telegraphIconImg.image = icTex;
+                _telegraphIconImg.style.display = icTex != null ? DisplayStyle.Flex : DisplayStyle.None;
+                _telegraphIconWrap.style.backgroundColor = icTex != null
+                    ? new StyleColor(StyleKeyword.Null)
+                    : new Color(pri.r * 0.25f, pri.g * 0.25f, pri.b * 0.25f, 0.96f);
+            }
+
+            string miniPath = species.PortraitResourcePath ?? "";
+            if (!string.Equals(_lastTelegraphMiniPath, miniPath, StringComparison.OrdinalIgnoreCase) || _telegraphMiniPortraitImg.image == null)
+            {
+                _lastTelegraphMiniPath = miniPath;
+                Texture2D mpTex = LoadTex(miniPath);
+                _telegraphMiniPortraitImg.image = mpTex;
+                _telegraphMiniPortraitImg.style.display = mpTex != null ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_telegraphMiniPortraitImg.parent != null)
+                {
+                    _telegraphMiniPortraitImg.parent.style.backgroundColor = mpTex != null
+                        ? new StyleColor(StyleKeyword.Null)
+                        : new Color(pri.r * 0.35f, pri.g * 0.35f, pri.b * 0.35f, 0.96f);
+                }
+            }
             SetBorderColor(_telegraphIconWrap, skill.IsUltimate ? new Color(1.00f, 0.32f, 0.46f) : pri);
 
             _telegraphAlertTagLbl.EnableInClassList("pm-telegraph-alert-tag--ult", skill.IsUltimate);
-            _telegraphAlertTagLbl.text = skill.IsUltimate ? "ULTIMATE" : (isPt ? "AMEACA" : "INCOMING");
+            _telegraphAlertTagLbl.text = skill.IsUltimate ? "ULTIMATE" : (isPt ? "AMEAÇA" : "INCOMING");
 
-            string srcName = isPt ? species.NamePt : species.NameEn;
-            _telegraphSourceLbl.text = $"{srcName} · {Mathf.Max(0f, tele.DistanceMeters):0} m";
+            string srcTitle = isMiniBoss ? (isPt ? species.TitlePt : species.TitleEn) : null;
+            string srcName = !string.IsNullOrEmpty(srcTitle) ? srcTitle : (isPt ? species.NamePt : species.NameEn);
+            _telegraphSourceLbl.text = $"{srcName} · {Mathf.Max(0f, SafeFinite(tele.DistanceMeters)):0} m";
 
             string skillName = isPt ? skill.NamePt : skill.NameEn;
             _telegraphTitleLbl.text = (skillName ?? "").ToUpperInvariant();
 
-            float castPct = Mathf.Clamp01(tele.CastProgress01);
+            float castPct = SafeClamp01(tele.CastProgress01);
             _telegraphBarFill.style.width = Length.Percent(castPct * 100f);
             _telegraphBarFill.style.backgroundColor = skill.IsUltimate
                 ? Color.Lerp(pri, new Color(1.00f, 0.24f, 0.40f), castPct)
                 : Color.Lerp(pri, sec, castPct * 0.65f);
 
             string hint = isPt ? skill.CounterplayHintPt : skill.CounterplayHintEn;
-            _telegraphHintLbl.text = string.IsNullOrEmpty(hint)
+            string fullHint = string.IsNullOrEmpty(hint)
                 ? (isPt ? "✦ Esquive lateralmente antes do impacto" : "✦ Strafe laterally before impact")
                 : $"✦ {hint}";
+            _telegraphHintLbl.text = fullHint;
+            _telegraphHintLbl.tooltip = fullHint;
 
             if (skill.StatusEffect != StatusEffectType.None)
             {
@@ -3457,15 +3751,22 @@ namespace PlanetDiscover.Presentation.UI
                 _telegraphEffectLbl.style.display = DisplayStyle.None;
             }
 
-            // Rotating PNG sigil in background stage
-            string sigilPath = !string.IsNullOrEmpty(species.SigilResourcePath)
+            // Rotating PNG sigil in background stage (with graceful fallback to archetype sigil if custom path fails)
+            string primarySigilPath = !string.IsNullOrEmpty(species.SigilResourcePath)
                 ? species.SigilResourcePath
                 : ResolveFallbackSigilPath(skill.UxArchetype);
-            Texture2D sigilTex = LoadTex(sigilPath);
-            if (sigilTex != null)
+            if (!string.Equals(_lastTelegraphSigilPath, primarySigilPath, StringComparison.OrdinalIgnoreCase) || _sigilImg.image == null)
+            {
+                Texture2D sigilTex = LoadTex(primarySigilPath);
+                if (sigilTex == null && !string.IsNullOrEmpty(species.SigilResourcePath))
+                    sigilTex = LoadTex(ResolveFallbackSigilPath(skill.UxArchetype));
+                _lastTelegraphSigilPath = primarySigilPath;
+                _sigilImg.image = sigilTex;
+            }
+
+            if (_sigilImg.image != null)
             {
                 _sigilImg.style.display = DisplayStyle.Flex;
-                _sigilImg.image = sigilTex;
                 float spinSpeed = skill.IsUltimate ? 38f : 22f;
                 _sigilAngleDeg = Mathf.Repeat(_sigilAngleDeg + dt * spinSpeed, 360f);
                 _sigilImg.style.rotate = new Rotate(new Angle(_sigilAngleDeg, AngleUnit.Degree));
@@ -3479,7 +3780,16 @@ namespace PlanetDiscover.Presentation.UI
                 _sigilImg.style.display = DisplayStyle.None;
             }
 
-            // Fullscreen Painter2D archetype choreography
+            // Fullscreen Painter2D archetype choreography (only rebuild mesh when animating or state changes)
+            bool needsRepaint = dt > 0f
+                || wasHidden
+                || _threatCanvas.Archetype != skill.UxArchetype
+                || _threatCanvas.IsUltimate != skill.IsUltimate
+                || _threatCanvas.Primary != pri
+                || _threatCanvas.Secondary != sec
+                || Mathf.Abs(_threatCanvas.CastProgress01 - castPct) > 0.0005f;
+
+            _threatCanvas.style.display = DisplayStyle.Flex;
             _threatCanvas.Archetype = skill.UxArchetype;
             _threatCanvas.Primary = pri;
             _threatCanvas.Secondary = sec;
@@ -3487,7 +3797,8 @@ namespace PlanetDiscover.Presentation.UI
             _threatCanvas.Alpha = 1f;
             _threatCanvas.TimeSec = _animClock;
             _threatCanvas.IsUltimate = skill.IsUltimate;
-            _threatCanvas.MarkDirtyRepaint();
+            if (needsRepaint)
+                _threatCanvas.MarkDirtyRepaint();
         }
 
         private void SyncDebuffs(IReadOnlyList<PlanetaryDebuffPillData> debuffs, bool isPt)
@@ -3509,16 +3820,42 @@ namespace PlanetDiscover.Presentation.UI
                 Color acc = ParseHex(d.PrimaryHex, new Color(1.00f, 0.34f, 0.48f));
                 pill.Root.style.display = DisplayStyle.Flex;
                 SetBorderColor(pill.Root, acc);
-                pill.Icon.image = LoadTex(d.SkillIconResourcePath);
+
+                string iconPath = d.SkillIconResourcePath ?? "";
+                if (!string.Equals(pill.CachedIconPath, iconPath, StringComparison.OrdinalIgnoreCase) || pill.Icon.image == null)
+                {
+                    pill.CachedIconPath = iconPath;
+                    Texture2D dTex = LoadTex(iconPath);
+                    pill.Icon.image = dTex;
+                    pill.Icon.style.display = dTex != null ? DisplayStyle.Flex : DisplayStyle.None;
+                    pill.Root.style.backgroundColor = dTex != null
+                        ? new StyleColor(StyleKeyword.Null)
+                        : new Color(acc.r * 0.22f, acc.g * 0.22f, acc.b * 0.22f, 0.94f);
+                }
+
                 pill.NameLbl.text = PlanetaryMonsterCatalog.FormatStatusLabel(d.Effect, isPt);
-                pill.TimeLbl.text = $"{Mathf.Max(0f, d.RemainingSec):0.0}s";
-                float frac = d.TotalDurationSec > 0.01f ? Mathf.Clamp01(d.RemainingSec / d.TotalDurationSec) : 0f;
+                pill.TimeLbl.text = $"{Mathf.Max(0f, SafeFinite(d.RemainingSec)):0.0}s";
+                float frac = d.TotalDurationSec > 0.01f ? SafeClamp01(d.RemainingSec / d.TotalDurationSec) : 0f;
                 pill.TimerFill.style.width = Length.Percent(frac * 100f);
                 pill.TimerFill.style.backgroundColor = acc;
             }
 
             for (int i = renderCount; i < _debuffPool.Count; i++)
                 _debuffPool[i].Root.style.display = DisplayStyle.None;
+
+            if (_debuffMoreLbl != null)
+            {
+                if (count > 6)
+                {
+                    _debuffMoreLbl.text = $"+{count - 6}";
+                    _debuffMoreLbl.style.display = DisplayStyle.Flex;
+                    _debuffMoreLbl.BringToFront();
+                }
+                else
+                {
+                    _debuffMoreLbl.style.display = DisplayStyle.None;
+                }
+            }
         }
 
         private static string ResolveFallbackSigilPath(PlanetaryMonsterSkillUxArchetype archetype)
@@ -3561,6 +3898,14 @@ namespace PlanetDiscover.Presentation.UI
                 case PlanetaryMonsterSkillUxArchetype.AcousticDishPulse:
                 case PlanetaryMonsterSkillUxArchetype.MultiOcularPsiWave:
                     return PlanetaryMonsterCatalog.SigilPsychic;
+                case PlanetaryMonsterSkillUxArchetype.MawCrownDevourer:
+                    return StrategicMiniBossCatalog.SigilFauces;
+                case PlanetaryMonsterSkillUxArchetype.TwinSkullOssuary:
+                    return StrategicMiniBossCatalog.SigilOssario;
+                case PlanetaryMonsterSkillUxArchetype.CrimsonScorpionArchon:
+                    return StrategicMiniBossCatalog.SigilCarmesim;
+                case PlanetaryMonsterSkillUxArchetype.VolcanicBasaltHound:
+                    return StrategicMiniBossCatalog.SigilBasalto;
                 case PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra:
                     return StrategicMiniBossCatalog.SigilHidraForja;
                 case PlanetaryMonsterSkillUxArchetype.SilicaMirrorTripod:
@@ -3615,9 +3960,29 @@ namespace PlanetDiscover.Presentation.UI
             return second > 0 ? s.Substring(0, second) : s;
         }
 
+        private static string ResolveSkillIconPath(PlanetaryMonsterSpeciesDef species, int slotIndex, PlanetaryMonsterSkillDef sk)
+        {
+            if (sk != null && !string.IsNullOrEmpty(sk.IconResourcePath))
+                return sk.IconResourcePath;
+            string speciesId = species != null ? (species.SpeciesId ?? "") : "";
+            if (StrategicMiniBossCatalog.IsStrategicMiniBossId(speciesId))
+                return StrategicMiniBossCatalog.GetSkillIconResourcePath(speciesId, slotIndex);
+            return PlanetaryMonsterCatalog.GetSkillIconResourcePath(speciesId, slotIndex);
+        }
+
+        private static float SafeFinite(float val)
+        {
+            return (float.IsNaN(val) || float.IsInfinity(val)) ? 0f : val;
+        }
+
+        private static float SafeClamp01(float val)
+        {
+            return (float.IsNaN(val) || float.IsInfinity(val)) ? 0f : Mathf.Clamp01(val);
+        }
+
         private static string FormatCompact(float val)
         {
-            float v = Mathf.Max(0f, val);
+            float v = Mathf.Max(0f, SafeFinite(val));
             if (v >= 10000f) return $"{v / 1000f:0.0}k";
             return $"{v:0}";
         }
@@ -3634,10 +3999,18 @@ namespace PlanetDiscover.Presentation.UI
         private static Texture2D LoadTex(string resPath)
         {
             if (string.IsNullOrEmpty(resPath)) return null;
-            if (TexCache.TryGetValue(resPath, out var cached)) return cached;
+            if (TexCache.TryGetValue(resPath, out var cached) && cached != null) return cached;
             var tex = Resources.Load<Texture2D>(resPath);
-            TexCache[resPath] = tex;
+            if (tex != null)
+                TexCache[resPath] = tex;
+            else
+                TexCache.Remove(resPath);
             return tex;
+        }
+
+        public static void ClearTextureCache()
+        {
+            TexCache.Clear();
         }
 
         private static Color ParseHex(string hex, Color fallback)
@@ -3649,6 +4022,11 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Dispose()
         {
+            if (_threatCanvas != null)
+            {
+                _threatCanvas.Detach();
+                _threatCanvas = null;
+            }
             if (_root != null)
             {
                 _root.RemoveFromHierarchy();
@@ -3656,6 +4034,40 @@ namespace PlanetDiscover.Presentation.UI
             }
             _debuffPool.Clear();
             _renderedTargetSpeciesId = "";
+            _lastTelegraphIconPath = "";
+            _lastTelegraphMiniPath = "";
+            _lastTelegraphSigilPath = "";
+            _sigilAngleDeg = 0f;
+            _animClock = 0f;
+
+            _targetWrap = null;
+            _targetPortraitImg = null;
+            _targetPortraitBezelImg = null;
+            _tierBadgeLbl = null;
+            _levelPillLbl = null;
+            _distPillLbl = null;
+            _targetNameLbl = null;
+            _wardTagLbl = null;
+            _wardBg = null;
+            _wardFill = null;
+            _wardValLbl = null;
+            _hpFill = null;
+            _hpValLbl = null;
+            Array.Clear(_skillSlots, 0, _skillSlots.Length);
+
+            _sigilImg = null;
+            _telegraphBanner = null;
+            _telegraphIconWrap = null;
+            _telegraphIconImg = null;
+            _telegraphMiniPortraitImg = null;
+            _telegraphAlertTagLbl = null;
+            _telegraphSourceLbl = null;
+            _telegraphTitleLbl = null;
+            _telegraphBarFill = null;
+            _telegraphHintLbl = null;
+            _telegraphEffectLbl = null;
+            _debuffRow = null;
+            _debuffMoreLbl = null;
 
             if (_docGo != null)
             {
@@ -3670,6 +4082,14 @@ namespace PlanetDiscover.Presentation.UI
                 if (Application.isPlaying) UnityEngine.Object.Destroy(_ownedPanelSettings);
                 else UnityEngine.Object.DestroyImmediate(_ownedPanelSettings);
                 _ownedPanelSettings = null;
+            }
+
+            if (_countedActive)
+            {
+                _countedActive = false;
+                _activeInstances = Mathf.Max(0, _activeInstances - 1);
+                if (_activeInstances == 0)
+                    TexCache.Clear();
             }
         }
     }

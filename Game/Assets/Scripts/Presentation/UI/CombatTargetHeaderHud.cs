@@ -1036,15 +1036,36 @@ namespace PlanetDiscover.Presentation.UI
 
             if (showTelegraph)
             {
+                var teleSkill = target.ActiveTelegraph.Skill;
                 _telegraphBarBg.SetActive(true);
-                float totalSec = Mathf.Max(0.2f, target.ActiveTelegraph.Skill.TelegraphSeconds);
+                float totalSec = Mathf.Max(0.2f, teleSkill.TelegraphSeconds);
                 float castPct = 1f - Mathf.Clamp01(target.ActiveTelegraph.RemainingSeconds / totalSec);
                 _telegraphFillImage.fillAmount = castPct;
-                _telegraphLabelText.text = $"{target.ActiveTelegraph.Skill.DisplayName} ({target.ActiveTelegraph.RemainingSeconds:0.1}s)";
+                Color baseC = ResolveArenaTelegraphColor(teleSkill.Element);
+                if (target.ActiveTelegraph.RemainingSeconds <= 0.35f)
+                {
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 24f);
+                    baseC = Color.Lerp(baseC, Color.white, 0.32f * pulse);
+                }
+                _telegraphFillImage.color = baseC;
+                _telegraphLabelText.text = $"{teleSkill.DisplayName} ({target.ActiveTelegraph.RemainingSeconds:0.0}s)";
+
+                if (_telegraphIconRoot != null && _telegraphIconImg != null)
+                {
+                    Texture2D icTex = ResolveArenaTelegraphIconTexture(teleSkill);
+                    _telegraphIconRoot.SetActive(icTex != null);
+                    if (icTex != null)
+                    {
+                        _telegraphIconImg.texture = icTex;
+                        var icOut = _telegraphIconRoot.GetComponent<Outline>();
+                        if (icOut != null) icOut.effectColor = new Color(baseC.r, baseC.g, baseC.b, 0.95f);
+                    }
+                }
             }
             else
             {
                 _telegraphBarBg.SetActive(false);
+                if (_telegraphIconRoot != null) _telegraphIconRoot.SetActive(false);
             }
 
             RefreshStatusSquareBadges(target.Statuses, english: false);
@@ -1102,6 +1123,7 @@ namespace PlanetDiscover.Presentation.UI
                 ally?.UnitId, ally?.Name, ally != null ? Mathf.Max(1, ally.Level) : 1,
                 ally != null ? ally.CurrentHp : 0, ally != null ? Math.Max(1, ally.MaxHp) : 1, false);
             _telegraphBarBg.SetActive(false);
+            if (_telegraphIconRoot != null) _telegraphIconRoot.SetActive(false);
 
             RefreshStatusSquareBadges(target.Statuses, english: false);
             _statusSummaryText.text = EnemyCombatBarRules.FormatStatusSummaryRichText(_sortedStatusScratch, maxEntries: 4, english: false);
@@ -1201,7 +1223,7 @@ namespace PlanetDiscover.Presentation.UI
                     baseC = Color.Lerp(baseC, Color.white, 0.32f * pulse);
                 }
                 _telegraphFillImage.color = baseC;
-                _telegraphLabelText.text = $"{activeCastName}  ({activeCastRemaining:0.1}s)";
+                _telegraphLabelText.text = $"{activeCastName}  ({activeCastRemaining:0.0}s)";
 
                 // Seleciona automaticamente a moldura AAA de Vael-Mora (cristal turquesa/ouro) ou da Caverna
                 if (_telegraphFrameOverlay != null)
@@ -1259,6 +1281,68 @@ namespace PlanetDiscover.Presentation.UI
             var tex = Resources.Load<Texture2D>(resourcePath);
             _castIconTexCache[resourcePath] = tex;
             return tex;
+        }
+
+        private static Color ResolveArenaTelegraphColor(ElementType element)
+        {
+            switch (element)
+            {
+                case ElementType.Fire: return new Color(1.00f, 0.44f, 0.16f, 0.96f);
+                case ElementType.Ice:
+                case ElementType.Water: return new Color(0.28f, 0.78f, 1.00f, 0.96f);
+                case ElementType.Earth: return new Color(0.46f, 0.88f, 0.34f, 0.96f);
+                case ElementType.Lightning: return new Color(0.70f, 0.50f, 1.00f, 0.96f);
+                case ElementType.Light: return new Color(1.00f, 0.88f, 0.38f, 0.96f);
+                case ElementType.Dark:
+                case ElementType.Cosmic: return new Color(0.88f, 0.34f, 1.00f, 0.96f);
+                default: return new Color(1.00f, 0.72f, 0.18f, 0.96f);
+            }
+        }
+
+        private static Texture2D ResolveArenaTelegraphIconTexture(MonsterSkillDefinition skill)
+        {
+            if (skill == null) return null;
+
+            if (!string.IsNullOrEmpty(skill.SkillId))
+            {
+                var direct = LoadCastIconTexture("Textures/UI/Skills/Monsters/icon_" + skill.SkillId);
+                if (direct != null) return direct;
+            }
+
+            if (!string.IsNullOrEmpty(skill.VfxCueId))
+            {
+                var cueTex = LoadCastIconTexture("Textures/UI/Skills/" + skill.VfxCueId);
+                if (cueTex != null) return cueTex;
+            }
+
+            if (skill.InflictsStatus != StatusEffectType.None)
+            {
+                var stTex = LoadDebuffSigilTexture(skill.InflictsStatus);
+                if (stTex != null) return stTex;
+            }
+
+            if (skill.InflictsSelfStatus != StatusEffectType.None)
+            {
+                var selfTex = LoadDebuffSigilTexture(skill.InflictsSelfStatus);
+                if (selfTex != null) return selfTex;
+            }
+
+            string elemFallback;
+            switch (skill.Element)
+            {
+                case ElementType.Fire: elemFallback = "Textures/UI/Skills/arc_fire"; break;
+                case ElementType.Ice: elemFallback = "Textures/UI/StatusEffects/fx_stop"; break;
+                case ElementType.Water: elemFallback = "Textures/UI/StatusEffects/fx_float"; break;
+                case ElementType.Earth: elemFallback = "Textures/UI/StatusEffects/fx_poison"; break;
+                case ElementType.Lightning: elemFallback = "Textures/UI/Skills/arc_thun"; break;
+                case ElementType.Wind: elemFallback = "Textures/UI/Skills/mon_spin"; break;
+                case ElementType.Light: elemFallback = "Textures/UI/Skills/lum_holy"; break;
+                case ElementType.Dark: elemFallback = "Textures/UI/Skills/arc_death"; break;
+                case ElementType.Cosmic: elemFallback = "Textures/UI/StatusEffects/fx_pressagio"; break;
+                default: elemFallback = "Textures/UI/Skills/skill_basic_strike"; break;
+            }
+
+            return LoadCastIconTexture(elemFallback) ?? LoadCastIconTexture("Textures/UI/Skills/skill_basic_strike");
         }
 
         private void ApplyCoreTargetVisuals(
@@ -1635,20 +1719,34 @@ namespace PlanetDiscover.Presentation.UI
             {
                 int hashIdx = targetId.IndexOf('#');
                 string speciesLookup = hashIdx > 0 ? targetId.Substring(0, hashIdx) : targetId;
-                var entry = MonsterBestiaryCodex.GetMonster(speciesLookup);
+                var entry = MonsterBestiaryCodex.GetCodexEntry(speciesLookup);
                 var tex = LoadBestiaryPortrait(entry);
                 if (tex != null) return tex;
+
+                string fallbackPath = MonsterBestiaryCodex.ResolvePortraitFallbackPath(speciesLookup);
+                if (!string.IsNullOrEmpty(fallbackPath))
+                {
+                    tex = Resources.Load<Texture2D>(fallbackPath);
+                    if (tex != null) return tex;
+                }
+
                 tex = Resources.Load<Texture2D>("Textures/UI/Bestiary/" + speciesLookup);
                 if (tex != null) return tex;
             }
             if (!string.IsNullOrEmpty(targetName))
             {
-                var all = MonsterBestiaryCodex.AllMonsters;
+                var all = MonsterBestiaryCodex.AllCodexEntries;
                 for (int i = 0; i < all.Count; i++)
                 {
                     if (!string.Equals(all[i].Name, targetName, StringComparison.OrdinalIgnoreCase)) continue;
                     var tex = LoadBestiaryPortrait(all[i]);
                     if (tex != null) return tex;
+                    string fb = MonsterBestiaryCodex.ResolvePortraitFallbackPath(all[i].SpeciesId);
+                    if (!string.IsNullOrEmpty(fb))
+                    {
+                        tex = Resources.Load<Texture2D>(fb);
+                        if (tex != null) return tex;
+                    }
                 }
             }
             if (LooksLikeLavaCrab(targetId, targetName))

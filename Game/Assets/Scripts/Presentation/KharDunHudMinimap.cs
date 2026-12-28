@@ -727,14 +727,18 @@ namespace PlanetDiscover.Presentation
             HudRightRailStyle.Place(_baseTag, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(44f, 14f));
             _baseTag.gameObject.SetActive(false);
 
-            for (int ti = 0; ti < 4; ti++)
+            for (int ti = 0; ti < 8; ti++)
             {
                 var bt = HudRightRailStyle.AddText(_markers, "BossTag_" + ti, _font, "", 9, new Color(1f, 0.78f, 0.42f, 1f), TextAnchor.MiddleCenter);
-                bt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                bt.resizeTextForBestFit = true;
+                bt.resizeTextMinSize = 7;
+                bt.resizeTextMaxSize = 9;
+                bt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                bt.verticalOverflow = VerticalWrapMode.Truncate;
                 var btOut = bt.gameObject.AddComponent<Outline>();
                 btOut.effectColor = new Color(0.03f, 0.04f, 0.08f, 0.92f);
                 btOut.effectDistance = new Vector2(1f, -1f);
-                HudRightRailStyle.Place(bt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(76f, 14f));
+                HudRightRailStyle.Place(bt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(124f, 16f));
                 bt.gameObject.SetActive(false);
                 _alwaysVisibleTags.Add(bt);
             }
@@ -2169,8 +2173,13 @@ namespace PlanetDiscover.Presentation
                                 tag.text = m.Label;
                                 tag.gameObject.SetActive(true);
                                 var trt = (RectTransform)tag.transform;
-                                float tagY = p.y + (p.y > halfH - 20f ? -14f : 14f);
-                                float tagX = Mathf.Clamp(p.x, -Mathf.Max(12f, halfW - 38f), Mathf.Max(12f, halfW - 38f));
+                                float tagHalfW = Mathf.Min(trt.sizeDelta.x * 0.5f, Mathf.Max(tag.preferredWidth * 0.5f + 4f, m.Label.Length * 3.6f + 4f));
+                                float tagHalfH = trt.sizeDelta.y * 0.5f;
+                                float maxTagX = Mathf.Max(0f, halfW - tagHalfW - 2f);
+                                float minTagY = -Mathf.Max(0f, halfH - tagHalfH - 2f);
+                                float maxTagY = Mathf.Max(0f, halfH - tagHalfH - 2f);
+                                float tagY = Mathf.Clamp(p.y + (p.y > halfH - 22f ? -15f : 15f), minTagY, maxTagY);
+                                float tagX = Mathf.Clamp(p.x, -maxTagX, maxTagX);
                                 trt.anchoredPosition = new Vector2(tagX, tagY);
                             }
                             break;
