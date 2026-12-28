@@ -15,6 +15,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
     {
         private PlanetaryMonsterFieldDirector _planetaryDirector;
         private IWorldCombatTarget _selectedPlanetaryEnemy;
+        private bool _heroStatusesTickedThisUpdate;
+
+        private const float SelectedPlanetaryMaxKeepDistanceMeters = 48f;
 
         public PlanetaryMonsterFieldDirector PlanetaryMonsterDirector => _planetaryDirector;
 
@@ -44,10 +47,24 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private void TickPlanetaryMonsters(float dt, bool uiBlocked)
         {
-            if (_planetaryDirector == null || _heroActor == null) return;
+            if (_planetaryDirector == null || _heroActor == null)
+            {
+                _heroStatusesTickedThisUpdate = false;
+                return;
+            }
 
-            if (_selectedPlanetaryEnemy != null && !_selectedPlanetaryEnemy.Alive)
+            if (_selectedPlanetaryEnemy != null &&
+                (!_selectedPlanetaryEnemy.Alive
+                 || _selectedPlanetaryEnemy.Transform == null
+                 || Vector3.Distance(_heroActor.position, _selectedPlanetaryEnemy.Transform.position) > SelectedPlanetaryMaxKeepDistanceMeters))
+            {
                 _selectedPlanetaryEnemy = null;
+            }
+
+            // Mantem _heroUnit.Statuses sincronizado com a cadencia de debuffs mesmo se chamado sem UnifiedWorldCombatService.Tick
+            if (!uiBlocked && !_isRewindingDeath && !_heroStatusesTickedThisUpdate)
+                TickHeroStatusesFallback(Mathf.Clamp(dt, 0f, 0.1f));
+            _heroStatusesTickedThisUpdate = false;
 
             _planetaryDirector.Tick(
                 dt,
@@ -57,6 +74,39 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 isPortuguese: !IsEnglish,
                 activeSelectedTarget: _selectedPlanetaryEnemy,
                 isAutoAttacking: AutoAttackToggleState.Enabled);
+        }
+
+        private void TickHeroStatusesFallback(float dt)
+        {
+            if (dt <= 0f || _heroUnit == null || _heroUnit.Statuses == null || _heroUnit.Statuses.Count == 0)
+                return;
+
+            for (int i = _heroUnit.Statuses.Count - 1; i >= 0; i--)
+            {
+                var st = _heroUnit.Statuses[i];
+                if (st == null)
+                {
+                    _heroUnit.Statuses.RemoveAt(i);
+                    continue;
+                }
+                st.RemainingSeconds -= dt;
+                if (st.RemainingSeconds <= 0f)
+                    _heroUnit.Statuses.RemoveAt(i);
+            }
+        }
+
+        private void HidePlanetaryMonstersOverlay()
+        {
+            if (_planetaryDirector == null) return;
+            Vector3 heroPos = _heroActor != null ? _heroActor.position : transform.position;
+            _planetaryDirector.Tick(
+                0f,
+                heroPos,
+                combatAllowed: false,
+                uiBlocked: true,
+                isPortuguese: !IsEnglish,
+                activeSelectedTarget: null,
+                isAutoAttacking: false);
         }
 
         private bool TryHandlePlanetaryMonsterClick(Transform hit)
@@ -81,6 +131,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
         {
             if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null)
                 return false;
+
+            _selectedEnemy = null;
 
             if (!svc.IsPlanetTargetValidForAutoAttack(_selectedPlanetaryEnemy, AutoAttackToggleRules.LeashMeters))
             {
@@ -136,14 +188,17 @@ namespace PlanetDiscover.Presentation.FerrumIX
             float statusDurationSec,
             PlanetaryMonsterSkillDef skill)
         {
-            if (_heroUnit != null && status != StatusEffectType.None && statusDurationSec > 0f)
+            if (_isRewindingDeath) return;
+
+            if (_heroUnit != null && _heroUnit.Statuses != null && status != StatusEffectType.None && statusDurationSec > 0f)
             {
                 bool updated = false;
                 for (int i = 0; i < _heroUnit.Statuses.Count; i++)
                 {
-                    if (_heroUnit.Statuses[i].Type == status)
+                    var st = _heroUnit.Statuses[i];
+                    if (st != null && st.Type == status)
                     {
-                        _heroUnit.Statuses[i].RemainingSeconds = Mathf.Max(_heroUnit.Statuses[i].RemainingSeconds, statusDurationSec);
+                        st.RemainingSeconds = Mathf.Max(st.RemainingSeconds, statusDurationSec);
                         updated = true;
                         break;
                     }
@@ -254,6 +309,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private void DisposePlanetaryMonsters()
         {
             _selectedPlanetaryEnemy = null;
+            _heroStatusesTickedThisUpdate = false;
             if (_planetaryDirector != null)
                 _planetaryDirector.Dispose();
         }

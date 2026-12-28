@@ -19,6 +19,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public bool Enabled = true;
         public bool Highlight;
         public float Cooldown01;
+        public float CooldownRemaining;
+        public float CooldownDuration;
+        public Func<float> CooldownRemainingGetter;
         public bool SupportsAutocast;
         public bool AutocastEnabled;
         public Action OnClick;
@@ -149,6 +152,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly Text[] _cmdLabel = new Text[12];
         private readonly Text[] _cmdKey = new Text[12];
         private readonly Image[] _cmdCd = new Image[12];
+        private readonly Text[] _cmdCdText = new Text[12];
         private readonly Button[] _cmdBtn = new Button[12];
         private readonly SquadCommandRightClickRelay[] _cmdRightRelay = new SquadCommandRightClickRelay[12];
         private RectTransform _cmdPageBar;
@@ -160,12 +164,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private List<SquadCommandButton> _commands = new List<SquadCommandButton>();
         private RectTransform _tooltip;
         private Text _tooltipText;
+        private string _lastTooltipText;
+        private float _lastTooltipRootW, _lastTooltipRootH, _lastTooltipBaseY;
 
         // Selecao
         private RectTransform _singlePanel, _multiPanel, _selBadgeRow;
         private RawImage _portrait;
         private Text _portraitInitials, _selName, _selStats, _selHpText;
         private Image _selHpFill, _selMpFill, _selXpFill;
+        private sealed class BadgeChipWidgets
+        {
+            public GameObject Go;
+            public RectTransform Rt;
+            public Image Bg;
+            public Outline Outline;
+            public RawImage Icon;
+            public RectTransform IconRt;
+            public Text Label;
+            public RectTransform LabelRt;
+        }
+        private readonly List<BadgeChipWidgets> _badgePool = new List<BadgeChipWidgets>();
+        private bool _hasBadgeCache;
+        private SquadAltitudeLayer _lastBadgeLayer;
+        private SquadUnitTags _lastBadgeTags;
+        private SquadAttackType _lastBadgeAtk;
+        private SquadArmorType _lastBadgeArm;
+        private bool _lastBadgeEn;
         private readonly List<(Button btn, Image hp, Text label)> _multiCards = new List<(Button, Image, Text)>();
         private readonly List<(Button btn, Image fill, Text label)> _queueSlots = new List<(Button, Image, Text)>();
         private readonly List<int> _multiIds = new List<int>();
@@ -189,8 +213,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Text _modalTitle, _modalBody;
         private RectTransform _modalButtons;
 
-        private static Sprite _cardSlotSprite;
-        private static bool _cardSlotSpriteLoaded;
+        private static readonly Dictionary<string, Texture2D> TextureCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, Texture> CommandIconCache = new Dictionary<string, Texture>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, Sprite> FrameSpriteCache = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
 
         public static SquadHud Create(Transform parent)
         {
@@ -330,7 +355,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // Painel inferior com arte AAA gerada (`bg_conquest_hud_bar`)
             var bottom = Panel("BottomBar", Root, new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 248f), new Vector2(0.5f, 0f));
             bottom.offsetMin = new Vector2(0f, 0f); bottom.offsetMax = new Vector2(0f, 248f);
-            var hudBarTex = Resources.Load<Texture2D>(PcRoot + "bg_conquest_hud_bar");
+            var hudBarTex = LoadTextureCached(PcRoot + "bg_conquest_hud_bar");
             if (hudBarTex != null)
             {
                 var bgRaw = new GameObject("AaaDockBg", typeof(RectTransform), typeof(RawImage));
@@ -366,30 +391,41 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _portraitInitials = Label(portraitFrame, "Initials", "", 52, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(150f, 150f), new Color(1f, 1f, 1f, 0.85f));
             AddCardSlotFrame(portraitFrame, 0.65f);
 
-            _selName = Label(_singlePanel, "Name", "", 22, TextAnchor.UpperLeft, new Vector2(180f, -10f), new Vector2(560f, 28f), GoldText);
+            _selName = Label(_singlePanel, "Name", "", 21, TextAnchor.MiddleLeft, new Vector2(180f, -10f), new Vector2(560f, 28f), GoldText);
+            _selName.resizeTextForBestFit = true;
+            _selName.resizeTextMinSize = 13;
+            _selName.resizeTextMaxSize = 21;
             _selHpText = Label(_singlePanel, "HpText", "", 14, TextAnchor.UpperLeft, new Vector2(180f, -38f), new Vector2(560f, 20f), Color.white);
             _selHpFill = Bar(_singlePanel, "Hp", new Vector2(180f, -60f), new Vector2(360f, 11f), new Color(0.3f, 0.95f, 0.4f));
             _selMpFill = Bar(_singlePanel, "Mp", new Vector2(180f, -74f), new Vector2(360f, 7f), new Color(0.35f, 0.6f, 1f));
             _selXpFill = Bar(_singlePanel, "Xp", new Vector2(180f, -84f), new Vector2(360f, 5f), new Color(0.75f, 0.5f, 1f));
 
-            // Faixa de badges (Camada SOLO/AEREA/COSMICA, Tags SC2, Spell/Divine)
-            _selBadgeRow = NewRect("SelectionBadges", _singlePanel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(180f, -118f), new Vector2(742f, -94f));
+            // Faixa de badges (Camada SOLO/AEREA/COSMICA, Tags SC2, Spell/Divine) com RectMask2D contra overflow horizontal
+            _selBadgeRow = NewRect("SelectionBadges", _singlePanel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(180f, -116f), new Vector2(742f, -92f));
+            _selBadgeRow.gameObject.AddComponent<RectMask2D>();
             var hlg = _selBadgeRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 4f;
+            hlg.spacing = 3f;
             hlg.childControlWidth = false;
             hlg.childControlHeight = false;
             hlg.childForceExpandWidth = false;
             hlg.childForceExpandHeight = false;
             hlg.childAlignment = TextAnchor.MiddleLeft;
 
-            _selStats = Label(_singlePanel, "Stats", "", 13, TextAnchor.UpperLeft, new Vector2(180f, -122f), new Vector2(560f, 92f), new Color(0.85f, 0.9f, 1f));
-            _selStats.verticalOverflow = VerticalWrapMode.Overflow;
+            _selStats = Label(_singlePanel, "Stats", "", 13, TextAnchor.UpperLeft, new Vector2(180f, -120f), new Vector2(560f, 96f), new Color(0.85f, 0.9f, 1f));
+            _selStats.lineSpacing = 0.92f;
+            _selStats.resizeTextForBestFit = true;
+            _selStats.resizeTextMinSize = 10;
+            _selStats.resizeTextMaxSize = 13;
+            _selStats.verticalOverflow = VerticalWrapMode.Truncate;
             for (int i = 0; i < 5; i++)
             {
                 int idx = i;
-                var b = MakeButton(_singlePanel, "Queue" + i, new Vector2(180f + i * 74f, -158f), new Vector2(68f, 54f), () => OnQueueSlotClicked?.Invoke(idx));
-                var fill = Bar((RectTransform)b.transform, "Progress", new Vector2(4f, -44f), new Vector2(60f, 6f), new Color(0.4f, 1f, 0.6f));
-                var lbl = Label((RectTransform)b.transform, "Lbl", "", 11, TextAnchor.MiddleCenter, new Vector2(0f, -2f), new Vector2(68f, 40f), Color.white);
+                var b = MakeButton(_singlePanel, "Queue" + i, new Vector2(180f + i * 74f, -164f), new Vector2(68f, 50f), () => OnQueueSlotClicked?.Invoke(idx));
+                var fill = Bar((RectTransform)b.transform, "Progress", new Vector2(4f, -40f), new Vector2(60f, 6f), new Color(0.4f, 1f, 0.6f));
+                var lbl = Label((RectTransform)b.transform, "Lbl", "", 11, TextAnchor.MiddleCenter, new Vector2(2f, -2f), new Vector2(64f, 36f), Color.white);
+                lbl.resizeTextForBestFit = true;
+                lbl.resizeTextMinSize = 9;
+                lbl.resizeTextMaxSize = 11;
                 _queueSlots.Add((b, fill, lbl));
             }
             _multiPanel = NewRect("Multi", center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -397,7 +433,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 int idx = i;
                 var b = MakeButton(_multiPanel, "Card" + i, new Vector2(14f + (i % 8) * 92f, -14f - (i / 8) * 68f), new Vector2(86f, 62f), () => { if (idx < _multiIds.Count) OnSelectionCardClicked?.Invoke(_multiIds[idx]); });
-                var lbl = Label((RectTransform)b.transform, "Lbl", "", 12, TextAnchor.MiddleCenter, new Vector2(0f, -2f), new Vector2(86f, 46f), Color.white);
+                var lbl = Label((RectTransform)b.transform, "Lbl", "", 11, TextAnchor.MiddleCenter, new Vector2(2f, -2f), new Vector2(82f, 46f), Color.white);
+                lbl.resizeTextForBestFit = true;
+                lbl.resizeTextMinSize = 9;
+                lbl.resizeTextMaxSize = 11;
                 var hp = Bar((RectTransform)b.transform, "Hp", new Vector2(4f, -52f), new Vector2(78f, 6f), new Color(0.3f, 0.95f, 0.4f));
                 _multiCards.Add((b, hp, lbl));
             }
@@ -429,12 +468,54 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
                 var icon = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
                 icon.transform.SetParent(b.transform, false);
-                var irt = (RectTransform)icon.transform; irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one; irt.offsetMin = new Vector2(13, 13); irt.offsetMax = new Vector2(-13, -6);
+                var irt = (RectTransform)icon.transform; irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one; irt.offsetMin = new Vector2(15, 21); irt.offsetMax = new Vector2(-15, -6);
                 _cmdIcon[i] = icon.GetComponent<RawImage>(); _cmdIcon[i].raycastTarget = false;
-                _cmdLabel[i] = Label((RectTransform)b.transform, "Lbl", "", 11, TextAnchor.LowerCenter, new Vector2(2f, -4f), new Vector2(74f, 60f), Color.white);
-                _cmdKey[i] = Label((RectTransform)b.transform, "Key", "", 13, TextAnchor.UpperLeft, new Vector2(4f, -2f), new Vector2(30f, 18f), GoldText);
 
-                // Badge visual de Autocast no canto superior direito
+                // Sweep radial de recarga ATRAS do rotulo, hotkey e badge de autocast para manter legibilidade maxima
+                var cd = new GameObject("Cooldown", typeof(RectTransform), typeof(Image));
+                cd.transform.SetParent(b.transform, false);
+                var crt = (RectTransform)cd.transform; crt.anchorMin = Vector2.zero; crt.anchorMax = Vector2.one; crt.offsetMin = new Vector2(2f, 2f); crt.offsetMax = new Vector2(-2f, -2f);
+                _cmdCd[i] = cd.GetComponent<Image>(); _cmdCd[i].color = new Color(0f, 0f, 0f, 0.68f); _cmdCd[i].raycastTarget = false;
+                _cmdCd[i].type = Image.Type.Filled; _cmdCd[i].fillMethod = Image.FillMethod.Radial360; _cmdCd[i].fillOrigin = 2; _cmdCd[i].fillClockwise = false; _cmdCd[i].sprite = WhiteSprite;
+                _cmdCd[i].fillAmount = 0f;
+                _cmdCd[i].enabled = false;
+
+                // Faixa escura inferior (scrim) para alto contraste do rotulo sobre icones claros
+                var scrimGo = new GameObject("LabelScrim", typeof(RectTransform), typeof(Image));
+                scrimGo.transform.SetParent(b.transform, false);
+                var srt = (RectTransform)scrimGo.transform;
+                srt.anchorMin = new Vector2(0f, 0f); srt.anchorMax = new Vector2(1f, 0f);
+                srt.pivot = new Vector2(0.5f, 0f);
+                srt.offsetMin = new Vector2(2f, 2f); srt.offsetMax = new Vector2(-2f, 24f);
+                var scrimImg = scrimGo.GetComponent<Image>();
+                scrimImg.sprite = WhiteSprite;
+                scrimImg.color = new Color(0.02f, 0.04f, 0.09f, 0.80f);
+                scrimImg.raycastTarget = false;
+
+                _cmdCdText[i] = Label((RectTransform)b.transform, "CooldownTxt", "", 15, TextAnchor.MiddleCenter, new Vector2(4f, -12f), new Vector2(70f, 28f), new Color(1f, 0.94f, 0.72f));
+                _cmdCdText[i].fontStyle = FontStyle.Bold;
+                var cdOutline = _cmdCdText[i].gameObject.AddComponent<Outline>();
+                cdOutline.effectColor = new Color(0f, 0f, 0f, 0.95f);
+                cdOutline.effectDistance = new Vector2(1f, -1f);
+                _cmdCdText[i].enabled = false;
+
+                _cmdLabel[i] = Label((RectTransform)b.transform, "Lbl", "", 10, TextAnchor.MiddleCenter, new Vector2(3f, -42f), new Vector2(72f, 22f), Color.white);
+                _cmdLabel[i].fontStyle = FontStyle.Bold;
+                _cmdLabel[i].lineSpacing = 0.86f;
+                _cmdLabel[i].resizeTextForBestFit = true;
+                _cmdLabel[i].resizeTextMinSize = 8;
+                _cmdLabel[i].resizeTextMaxSize = 10;
+                var lblOutline = _cmdLabel[i].gameObject.AddComponent<Outline>();
+                lblOutline.effectColor = new Color(0f, 0f, 0f, 0.94f);
+                lblOutline.effectDistance = new Vector2(1f, -1f);
+
+                _cmdKey[i] = Label((RectTransform)b.transform, "Key", "", 12, TextAnchor.UpperLeft, new Vector2(4f, -2f), new Vector2(28f, 16f), GoldText);
+                _cmdKey[i].fontStyle = FontStyle.Bold;
+                var keyOutline = _cmdKey[i].gameObject.AddComponent<Outline>();
+                keyOutline.effectColor = new Color(0f, 0f, 0f, 0.95f);
+                keyOutline.effectDistance = new Vector2(1f, -1f);
+
+                // Badge visual de Autocast no canto superior direito (sempre nitido acima do sweep de cooldown)
                 var autoDotGo = new GameObject("AutocastBadge", typeof(RectTransform), typeof(Image));
                 autoDotGo.transform.SetParent(b.transform, false);
                 var adrt = (RectTransform)autoDotGo.transform;
@@ -454,23 +535,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _cmdAutocastIcon[i] = autoIconGo.GetComponent<RawImage>();
                 _cmdAutocastIcon[i].raycastTarget = false;
                 autoDotGo.SetActive(false);
-
-                var cd = new GameObject("Cooldown", typeof(RectTransform), typeof(Image));
-                cd.transform.SetParent(b.transform, false);
-                var crt = (RectTransform)cd.transform; crt.anchorMin = Vector2.zero; crt.anchorMax = Vector2.one; crt.offsetMin = Vector2.zero; crt.offsetMax = Vector2.zero;
-                _cmdCd[i] = cd.GetComponent<Image>(); _cmdCd[i].color = new Color(0f, 0f, 0f, 0.6f); _cmdCd[i].raycastTarget = false;
-                _cmdCd[i].type = Image.Type.Filled; _cmdCd[i].fillMethod = Image.FillMethod.Radial360; _cmdCd[i].fillOrigin = 2; _cmdCd[i].fillClockwise = false; _cmdCd[i].sprite = WhiteSprite;
             }
 
-            // Tooltip estilo WC3/SC2 (mais espacoso para dano/armadura/custos/pre-requisitos/Autocast)
-            _tooltip = Panel("Tooltip", Root, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-12f, 274f), new Vector2(460f, 178f), new Vector2(1f, 0f));
+            // Tooltip estilo WC3/SC2 com altura dinamica limitada a tela (nunca vaza sobre a CommandPageBar/BottomBar)
+            _tooltip = Panel("Tooltip", Root, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-12f, 256f), new Vector2(460f, 120f), new Vector2(1f, 0f));
             _tooltip.GetComponent<Image>().color = new Color(0.03f, 0.06f, 0.11f, 0.96f);
             _tooltip.gameObject.AddComponent<Outline>().effectColor = new Color(0.95f, 0.78f, 0.36f, 0.72f);
-            _tooltipText = Label(_tooltip, "Txt", "", 14, TextAnchor.UpperLeft, new Vector2(12f, -10f), new Vector2(436f, 158f), Color.white);
-            _tooltipText.verticalOverflow = VerticalWrapMode.Overflow;
+            _tooltipText = Label(_tooltip, "Txt", "", 14, TextAnchor.UpperLeft, new Vector2(12f, -10f), new Vector2(436f, 100f), Color.white);
+            _tooltipText.supportRichText = true;
+            _tooltipText.resizeTextForBestFit = true;
+            _tooltipText.resizeTextMinSize = 11;
+            _tooltipText.resizeTextMaxSize = 14;
+            _tooltipText.verticalOverflow = VerticalWrapMode.Truncate;
             _tooltip.gameObject.SetActive(false);
 
-            // Campeoes (topo-esquerda: F1 / F2 / F3 preservados, agora com retrato RawImage!)
+            // Campeoes (topo-esquerda: F1 / F2 / F3 preservados, agora com retrato RawImage e sem sobreposicao nome/nivel)
             for (int i = 0; i < 3; i++)
             {
                 var b = MakeButton(Root, "Hero" + i, Vector2.zero, new Vector2(236f, 74f), null);
@@ -489,11 +568,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var hPort = portGo.GetComponent<RawImage>(); hPort.raycastTarget = false; hPort.color = new Color(0.14f, 0.18f, 0.28f, 1f);
                 var hInit = Label(pf, "Initials", "", 18, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(54f, 56f), GoldText);
 
-                var name = Label(rt, "Name", "", 14, TextAnchor.UpperLeft, new Vector2(68f, -7f), new Vector2(126f, 22f), GoldText);
-                var lvl = Label(rt, "Level", "", 18, TextAnchor.MiddleRight, new Vector2(190f, -5f), new Vector2(38f, 26f), Color.white);
-                var hp = Bar(rt, "Hp", new Vector2(68f, -35f), new Vector2(158f, 10f), new Color(0.3f, 0.95f, 0.4f));
-                var mp = Bar(rt, "Mp", new Vector2(68f, -49f), new Vector2(158f, 7f), new Color(0.35f, 0.6f, 1f));
-                var xp = Bar(rt, "Xp", new Vector2(68f, -60f), new Vector2(158f, 5f), new Color(0.75f, 0.5f, 1f));
+                var name = Label(rt, "Name", "", 13, TextAnchor.MiddleLeft, new Vector2(68f, -6f), new Vector2(118f, 26f), GoldText);
+                name.lineSpacing = 0.88f;
+                name.resizeTextForBestFit = true;
+                name.resizeTextMinSize = 9;
+                name.resizeTextMaxSize = 13;
+                var lvl = Label(rt, "Level", "", 17, TextAnchor.MiddleRight, new Vector2(192f, -6f), new Vector2(36f, 24f), Color.white);
+                var hp = Bar(rt, "Hp", new Vector2(68f, -36f), new Vector2(158f, 10f), new Color(0.3f, 0.95f, 0.4f));
+                var mp = Bar(rt, "Mp", new Vector2(68f, -50f), new Vector2(158f, 7f), new Color(0.35f, 0.6f, 1f));
+                var xp = Bar(rt, "Xp", new Vector2(68f, -61f), new Vector2(158f, 5f), new Color(0.75f, 0.5f, 1f));
                 _heroCards.Add((b, hPort, hInit, name, hp, mp, xp, lvl, frame));
                 _heroIds.Add(0);
             }
@@ -587,32 +670,56 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return n;
         }
 
+        private static Texture2D LoadTextureCached(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (TextureCache.TryGetValue(resourcePath, out var cached) && (ReferenceEquals(cached, null) || cached != null))
+                return cached;
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            TextureCache[resourcePath] = tex;
+            return tex;
+        }
+
+        private static Texture LoadCommandIconCached(string iconKey)
+        {
+            if (string.IsNullOrEmpty(iconKey)) return null;
+            if (CommandIconCache.TryGetValue(iconKey, out var cached) && (ReferenceEquals(cached, null) || cached != null))
+                return cached;
+            var tex = SquadVisualKit.LoadIcon(iconKey);
+            CommandIconCache[iconKey] = tex;
+            return tex;
+        }
+
+        private static Sprite LoadSlicedFrameSprite(string resourcePath, Vector4 border)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (FrameSpriteCache.TryGetValue(resourcePath, out var cached) && cached != null)
+                return cached;
+            var tex = LoadTextureCached(resourcePath);
+            if (tex == null) return null;
+            var sprite = Sprite.Create(
+                tex,
+                new Rect(0f, 0f, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                border);
+            FrameSpriteCache[resourcePath] = sprite;
+            return sprite;
+        }
+
         private static void AddCardSlotFrame(Transform parent, float alpha)
         {
-            if (!_cardSlotSpriteLoaded)
-            {
-                _cardSlotSpriteLoaded = true;
-                var tex = Resources.Load<Texture2D>(CardSlotFramePath);
-                if (tex != null)
-                {
-                    _cardSlotSprite = Sprite.Create(
-                        tex,
-                        new Rect(0f, 0f, tex.width, tex.height),
-                        new Vector2(0.5f, 0.5f),
-                        100f,
-                        0,
-                        SpriteMeshType.FullRect,
-                        new Vector4(44f, 44f, 44f, 44f));
-                }
-            }
-            if (_cardSlotSprite == null) return;
+            var frameSprite = LoadSlicedFrameSprite(CardSlotFramePath, new Vector4(44f, 44f, 44f, 44f));
+            if (frameSprite == null) return;
             var go = new GameObject("CardSlotFrame", typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, false);
             var rt = (RectTransform)go.transform;
             rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
             rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
             var img = go.GetComponent<Image>();
-            img.sprite = _cardSlotSprite;
+            img.sprite = frameSprite;
             img.type = Image.Type.Sliced;
             img.color = new Color(1f, 1f, 1f, alpha);
             img.raycastTarget = false;
@@ -620,7 +727,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private static RawImage AddHudIcon(Transform parent, string name, string resourcePath, Vector2 pos, float size)
         {
-            var tex = Resources.Load<Texture2D>(resourcePath);
+            var tex = LoadTextureCached(resourcePath);
             var go = new GameObject(name, typeof(RectTransform), typeof(RawImage));
             go.transform.SetParent(parent, false);
             var rt = (RectTransform)go.transform;
@@ -977,7 +1084,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _upkeepTxt.text = $"{pct}% {bandSafe}";
                 if (_upkeepIcon != null)
                 {
-                    var uTex = Resources.Load<Texture2D>(PcIconsRoot + iconName);
+                    var uTex = LoadTextureCached(PcIconsRoot + iconName);
                     _upkeepIcon.texture = uTex;
                     _upkeepIcon.enabled = uTex != null;
                 }
@@ -1054,8 +1161,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         : $"PÁG. {_cmdPage + 1} / {totalPages}  ({_commands.Count} cmds)";
             }
 
-            var autoOnTex = Resources.Load<Texture2D>(PcIconsRoot + "icon_pc_autocast_on");
-            var autoOffTex = Resources.Load<Texture2D>(PcIconsRoot + "icon_pc_autocast_off");
+            var autoOnTex = LoadTextureCached(PcIconsRoot + "icon_pc_autocast_on");
+            var autoOffTex = LoadTextureCached(PcIconsRoot + "icon_pc_autocast_off");
 
             for (int i = 0; i < 12; i++)
             {
@@ -1063,7 +1170,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var c = cmdIdx < _commands.Count ? _commands[cmdIdx] : null;
                 _cmdBtn[i].gameObject.SetActive(c != null);
                 if (c == null) continue;
-                var icon = c.Icon != null ? c.Icon : SquadVisualKit.LoadIcon(c.IconKey);
+                var icon = c.Icon != null ? c.Icon : LoadCommandIconCached(c.IconKey);
                 _cmdIcon[i].texture = icon;
                 _cmdIcon[i].enabled = icon != null;
                 _cmdIcon[i].color = c.Enabled ? Color.white : new Color(0.35f, 0.35f, 0.35f);
@@ -1071,7 +1178,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _cmdLabel[i].color = c.Enabled ? Color.white : new Color(0.5f, 0.5f, 0.55f);
                 _cmdKey[i].text = c.Hotkey ?? "";
                 _cmdBg[i].color = c.Highlight ? new Color(0.25f, 0.42f, 0.3f, 0.95f) : c.Enabled ? new Color(0.12f, 0.17f, 0.26f, 0.95f) : new Color(0.08f, 0.09f, 0.12f, 0.95f);
-                _cmdCd[i].fillAmount = Mathf.Clamp01(c.Cooldown01);
+                ApplyCommandCooldownVisual(i, c);
 
                 bool showAuto = c.SupportsAutocast;
                 if (_cmdAutocastDot[i] != null)
@@ -1093,10 +1200,60 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        private void ApplyCommandCooldownVisual(int slotIdx, SquadCommandButton c)
+        {
+            if (slotIdx < 0 || slotIdx >= 12) return;
+            if (c == null)
+            {
+                if (_cmdCd[slotIdx] != null) { _cmdCd[slotIdx].fillAmount = 0f; _cmdCd[slotIdx].enabled = false; }
+                if (_cmdCdText[slotIdx] != null) _cmdCdText[slotIdx].enabled = false;
+                return;
+            }
+            float rem = c.CooldownRemainingGetter != null
+                ? Mathf.Max(0f, c.CooldownRemainingGetter())
+                : Mathf.Max(0f, c.CooldownRemaining);
+            float fill = c.CooldownDuration > 0f
+                ? Mathf.Clamp01(rem / c.CooldownDuration)
+                : Mathf.Clamp01(c.Cooldown01);
+
+            var cdImg = _cmdCd[slotIdx];
+            if (cdImg != null)
+            {
+                cdImg.fillAmount = fill;
+                cdImg.enabled = fill > 0.001f;
+            }
+
+            var cdTxt = _cmdCdText[slotIdx];
+            if (cdTxt != null)
+            {
+                bool showNum = rem > 0.05f && fill > 0.001f;
+                cdTxt.enabled = showNum;
+                if (showNum)
+                    cdTxt.text = rem >= 10f ? $"{Mathf.CeilToInt(rem)}s" : $"{rem:0.0}s";
+            }
+        }
+
         private static string ShortLabel(string s)
         {
-            if (string.IsNullOrEmpty(s)) return "";
-            return s.Length <= 11 ? s : s.Substring(0, 10) + ".";
+            if (string.IsNullOrWhiteSpace(s)) return "";
+            string clean = s.Trim();
+            while (clean.Contains("  ")) clean = clean.Replace("  ", " ");
+            const int maxLen = 22;
+            if (clean.Length <= maxLen) return clean;
+
+            string compact = clean
+                .Replace(" de ", " ")
+                .Replace(" do ", " ")
+                .Replace(" da ", " ")
+                .Replace(" dos ", " ")
+                .Replace(" das ", " ")
+                .Replace(" the ", " ")
+                .Replace(" of ", " ");
+            if (compact.Length <= maxLen) return compact;
+
+            int cut = compact.LastIndexOf(' ', maxLen);
+            if (cut >= 7) return compact.Substring(0, cut).TrimEnd();
+            return compact.Substring(0, maxLen - 1).TrimEnd() + ".";
         }
 
         private void ClickCommand(int slot)
@@ -1169,7 +1326,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _selXpFill.transform.parent.gameObject.SetActive(xp01 >= 0f); _selXpFill.fillAmount = Mathf.Max(0f, xp01);
             bool hasQueue = queue != null && queue.Count > 0;
             _selStats.text = stats;
-            _selStats.rectTransform.sizeDelta = new Vector2(560f, hasQueue ? 36f : 92f);
+            _selStats.rectTransform.sizeDelta = new Vector2(560f, hasQueue ? 40f : 96f);
             for (int i = 0; i < _queueSlots.Count; i++)
             {
                 bool on = hasQueue && i < queue.Count;
@@ -1178,35 +1335,111 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _queueSlots[i].label.text = queue[i].label;
                 _queueSlots[i].fill.fillAmount = queue[i].progress;
             }
-            ClearSelectionBadges();
         }
 
         public void SetSelectionBadges(SquadAltitudeLayer layer, SquadUnitTags tags, SquadAttackType atkType, SquadArmorType armType)
         {
-            ClearSelectionBadges();
             if (_selBadgeRow == null) return;
+            if (layer == SquadAltitudeLayer.None)
+            {
+                ClearSelectionBadges();
+                return;
+            }
             bool en = IsEnglish;
+            if (_hasBadgeCache
+                && _lastBadgeLayer == layer
+                && _lastBadgeTags == tags
+                && _lastBadgeAtk == atkType
+                && _lastBadgeArm == armType
+                && _lastBadgeEn == en)
+            {
+                return;
+            }
+
+            _hasBadgeCache = true;
+            _lastBadgeLayer = layer;
+            _lastBadgeTags = tags;
+            _lastBadgeAtk = atkType;
+            _lastBadgeArm = armType;
+            _lastBadgeEn = en;
+
+            const float maxRowWidth = 558f;
+            const float chipSpacing = 3f;
+            float usedWidth = 0f;
+            int poolUsed = 0;
+
+            void EmitChip(string iconPath, string text, Color bg, Color fg)
+            {
+                var tex = LoadTextureCached(iconPath);
+                float lblW = Mathf.Max(28f, text.Length * 6.6f + 8f);
+                var chip = GetOrCreateBadgeChip(poolUsed);
+                if (chip.Label != null && chip.Label.font != null && chip.Label.cachedTextGeneratorForLayout != null)
+                {
+                    try
+                    {
+                        var genSettings = chip.Label.GetGenerationSettings(Vector2.zero);
+                        genSettings.resizeTextForBestFit = false;
+                        genSettings.fontSize = 9;
+                        genSettings.fontStyle = FontStyle.Bold;
+                        genSettings.horizontalOverflow = HorizontalWrapMode.Overflow;
+                        genSettings.verticalOverflow = VerticalWrapMode.Overflow;
+                        genSettings.richText = false;
+                        float ppu = Mathf.Max(0.001f, chip.Label.pixelsPerUnit);
+                        float prefW = chip.Label.cachedTextGeneratorForLayout.GetPreferredWidth(text, genSettings) / ppu;
+                        if (prefW > 0.5f && !float.IsNaN(prefW) && !float.IsInfinity(prefW))
+                            lblW = Mathf.Max(lblW, Mathf.Ceil(prefW) + 4f);
+                    }
+                    catch (Exception)
+                    {
+                        // Keep length-based fallback width when TextGenerator is unavailable.
+                    }
+                }
+                float chromeW = tex != null ? 23f : 8f;
+                float chipW = Mathf.Ceil(lblW + chromeW);
+                if (chipW > maxRowWidth)
+                {
+                    chipW = maxRowWidth;
+                    lblW = Mathf.Max(28f, chipW - chromeW);
+                }
+                float gap = poolUsed > 0 ? chipSpacing : 0f;
+                if (poolUsed > 0 && usedWidth + gap + chipW > maxRowWidth) return;
+
+                poolUsed++;
+                chip.Go.SetActive(true);
+                chip.Bg.color = bg;
+                chip.Outline.effectColor = new Color(fg.r, fg.g, fg.b, 0.55f);
+
+                bool hasIcon = tex != null;
+                chip.Icon.gameObject.SetActive(hasIcon);
+                if (hasIcon) chip.Icon.texture = tex;
+
+                chip.Label.color = fg;
+                chip.Label.text = text;
+                chip.LabelRt.sizeDelta = new Vector2(lblW, 16f);
+                chip.Rt.sizeDelta = new Vector2(chipW, 20f);
+                usedWidth += gap + chipW;
+            }
 
             // Camada vertical
             if (layer == SquadAltitudeLayer.Cosmic)
-                AddBadgeChip(PcIconsRoot + "icon_pc_layer_cosmic", en ? "COSMIC" : "CÓSMICA", new Color(0.28f, 0.12f, 0.46f, 0.95f), new Color(0.90f, 0.72f, 1f));
+                EmitChip(PcIconsRoot + "icon_pc_layer_cosmic", en ? "COSMIC" : "CÓSMICA", new Color(0.28f, 0.12f, 0.46f, 0.95f), new Color(0.90f, 0.72f, 1f));
             else if (layer == SquadAltitudeLayer.Air)
-                AddBadgeChip(PcIconsRoot + "icon_pc_layer_air", en ? "AIR" : "AÉREA", new Color(0.10f, 0.30f, 0.46f, 0.95f), new Color(0.60f, 0.94f, 1f));
+                EmitChip(PcIconsRoot + "icon_pc_layer_air", en ? "AIR" : "AÉREA", new Color(0.10f, 0.30f, 0.46f, 0.95f), new Color(0.60f, 0.94f, 1f));
             else
-                AddBadgeChip(PcIconsRoot + "icon_pc_layer_ground", en ? "GROUND" : "SOLO", new Color(0.16f, 0.22f, 0.15f, 0.95f), new Color(0.80f, 0.92f, 0.68f));
+                EmitChip(PcIconsRoot + "icon_pc_layer_ground", en ? "GROUND" : "SOLO", new Color(0.16f, 0.22f, 0.15f, 0.95f), new Color(0.80f, 0.92f, 0.68f));
 
             // Novos tipos 7x7: Spell / Divine
             if (atkType == SquadAttackType.Spell)
-                AddBadgeChip(PcIconsRoot + "icon_pc_atk_spell", en ? "SPELL ATK" : "ATQ MAGIA", new Color(0.24f, 0.14f, 0.42f, 0.95f), new Color(0.82f, 0.68f, 1f));
+                EmitChip(PcIconsRoot + "icon_pc_atk_spell", en ? "SPELL ATK" : "ATQ MAGIA", new Color(0.24f, 0.14f, 0.42f, 0.95f), new Color(0.82f, 0.68f, 1f));
             if (armType == SquadArmorType.Divine)
-                AddBadgeChip(PcIconsRoot + "icon_pc_arm_divine", en ? "DIVINE ARM" : "ARM DIVINA", new Color(0.36f, 0.26f, 0.08f, 0.95f), GoldText);
+                EmitChip(PcIconsRoot + "icon_pc_arm_divine", en ? "DIVINE ARM" : "ARM DIVINA", new Color(0.36f, 0.26f, 0.08f, 0.95f), GoldText);
 
-            // Tags SC2 (max 5 visiveis para nao estourar a barra)
+            // Tags SC2 (max 5 e limitadas pela largura da barra para nunca estourar 562px)
             int added = 0;
             void TryTag(SquadUnitTags flag, string iconName, string labelPt, string labelEn)
             {
                 if (added >= 5 || (tags & flag) == 0) return;
-                AddBadgeChip(PcIconsRoot + iconName, en ? labelEn : labelPt, new Color(0.10f, 0.16f, 0.26f, 0.92f), new Color(0.80f, 0.90f, 1f));
+                EmitChip(PcIconsRoot + iconName, en ? labelEn : labelPt, new Color(0.10f, 0.16f, 0.26f, 0.92f), new Color(0.80f, 0.90f, 1f));
                 added++;
             }
 
@@ -1225,57 +1458,67 @@ namespace PlanetDiscover.Presentation.SquadBattle
             TryTag(SquadUnitTags.Structure, "icon_pc_tag_structure", "ESTRUT.", "STRUCT.");
             TryTag(SquadUnitTags.Summoned, "icon_pc_tag_summoned", "INVOC.", "SUMMON.");
             TryTag(SquadUnitTags.Hover, "icon_pc_tag_hover", "FLUTUA", "HOVER");
+
+            for (int i = poolUsed; i < _badgePool.Count; i++)
+                if (_badgePool[i].Go.activeSelf) _badgePool[i].Go.SetActive(false);
         }
 
         private void ClearSelectionBadges()
         {
-            if (_selBadgeRow == null) return;
-            for (int i = _selBadgeRow.childCount - 1; i >= 0; i--)
-                Destroy(_selBadgeRow.GetChild(i).gameObject);
+            _hasBadgeCache = false;
+            for (int i = 0; i < _badgePool.Count; i++)
+                if (_badgePool[i].Go != null && _badgePool[i].Go.activeSelf)
+                    _badgePool[i].Go.SetActive(false);
         }
 
-        private void AddBadgeChip(string iconPath, string text, Color bg, Color fg)
+        private BadgeChipWidgets GetOrCreateBadgeChip(int index)
         {
-            var go = new GameObject("Badge_" + text, typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup));
-            go.transform.SetParent(_selBadgeRow, false);
-            var img = go.GetComponent<Image>();
-            img.sprite = WhiteSprite;
-            img.color = bg;
-            img.raycastTarget = false;
-            go.AddComponent<Outline>().effectColor = new Color(fg.r, fg.g, fg.b, 0.55f);
-
-            var lg = go.GetComponent<HorizontalLayoutGroup>();
-            lg.padding = new RectOffset(4, 5, 2, 2);
-            lg.spacing = 3f;
-            lg.childControlWidth = false;
-            lg.childControlHeight = false;
-            lg.childAlignment = TextAnchor.MiddleCenter;
-
-            var tex = Resources.Load<Texture2D>(iconPath);
-            if (tex != null)
+            while (_badgePool.Count <= index)
             {
+                var go = new GameObject("BadgeChip_" + _badgePool.Count, typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup));
+                go.transform.SetParent(_selBadgeRow, false);
+                var img = go.GetComponent<Image>();
+                img.sprite = WhiteSprite;
+                img.raycastTarget = false;
+                var outline = go.AddComponent<Outline>();
+
+                var lg = go.GetComponent<HorizontalLayoutGroup>();
+                lg.padding = new RectOffset(4, 4, 2, 2);
+                lg.spacing = 3f;
+                lg.childControlWidth = false;
+                lg.childControlHeight = false;
+                lg.childAlignment = TextAnchor.MiddleCenter;
+
                 var ig = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
                 ig.transform.SetParent(go.transform, false);
                 var irt = (RectTransform)ig.transform;
-                irt.sizeDelta = new Vector2(13f, 13f);
+                irt.sizeDelta = new Vector2(12f, 12f);
                 var ri = ig.GetComponent<RawImage>();
-                ri.texture = tex;
                 ri.raycastTarget = false;
-            }
 
-            var lgGo = new GameObject("Lbl", typeof(RectTransform), typeof(Text));
-            lgGo.transform.SetParent(go.transform, false);
-            var t = lgGo.GetComponent<Text>();
-            t.font = _font;
-            t.fontSize = 9;
-            t.fontStyle = FontStyle.Bold;
-            t.color = fg;
-            t.alignment = TextAnchor.MiddleCenter;
-            t.text = text;
-            t.raycastTarget = false;
-            float w = Mathf.Max(28f, text.Length * 5.8f + 6f);
-            ((RectTransform)lgGo.transform).sizeDelta = new Vector2(w, 16f);
-            ((RectTransform)go.transform).sizeDelta = new Vector2(w + (tex != null ? 24f : 10f), 20f);
+                var lgGo = new GameObject("Lbl", typeof(RectTransform), typeof(Text));
+                lgGo.transform.SetParent(go.transform, false);
+                var lrt = (RectTransform)lgGo.transform;
+                var t = lgGo.GetComponent<Text>();
+                t.font = _font;
+                t.fontSize = 9;
+                t.fontStyle = FontStyle.Bold;
+                t.alignment = TextAnchor.MiddleCenter;
+                t.raycastTarget = false;
+
+                _badgePool.Add(new BadgeChipWidgets
+                {
+                    Go = go,
+                    Rt = (RectTransform)go.transform,
+                    Bg = img,
+                    Outline = outline,
+                    Icon = ri,
+                    IconRt = irt,
+                    Label = t,
+                    LabelRt = lrt
+                });
+            }
+            return _badgePool[index];
         }
 
         public void ShowMulti(List<(int id, string label, float hp01, bool active)> items)
@@ -1298,6 +1541,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void ShowNothing()
         {
             bool en = IsEnglish;
+            ClearSelectionBadges();
             ShowSingle(
                 en ? "ANU Expedition" : "Expedição ANU",
                 "ANU", null, 0f,
@@ -1357,30 +1601,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (_modalBgArt != null)
             {
-                var bgTex = Resources.Load<Texture2D>(bgResourcePath) ?? Resources.Load<Texture2D>(BgWarRoomPath);
+                var bgTex = LoadTextureCached(bgResourcePath) ?? LoadTextureCached(BgWarRoomPath);
                 _modalBgArt.texture = bgTex;
                 _modalBgArt.enabled = bgTex != null;
                 _modalBgArt.color = bgTex != null ? new Color(1f, 1f, 1f, 0.40f) : Color.clear;
             }
             if (_modalFrameOverlay != null)
             {
-                var fTex = Resources.Load<Texture2D>(frameResourcePath) ?? Resources.Load<Texture2D>(FrameAnuPath);
-                if (fTex != null)
-                {
-                    _modalFrameOverlay.sprite = Sprite.Create(
-                        fTex,
-                        new Rect(0f, 0f, fTex.width, fTex.height),
-                        new Vector2(0.5f, 0.5f),
-                        100f,
-                        0,
-                        SpriteMeshType.FullRect,
-                        new Vector4(88f, 88f, 88f, 88f));
-                    _modalFrameOverlay.enabled = true;
-                }
-                else
-                {
-                    _modalFrameOverlay.enabled = false;
-                }
+                var border = new Vector4(88f, 88f, 88f, 88f);
+                var frameSprite = LoadSlicedFrameSprite(frameResourcePath, border) ?? LoadSlicedFrameSprite(FrameAnuPath, border);
+                _modalFrameOverlay.sprite = frameSprite;
+                _modalFrameOverlay.enabled = frameSprite != null;
             }
 
             for (int i = _modalButtons.childCount - 1; i >= 0; i--) Destroy(_modalButtons.GetChild(i).gameObject);
@@ -1436,12 +1667,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 float age = Time.unscaledTime - _alertTimes[i];
                 var c = _alerts[i].color; c.a = Mathf.Clamp01(1f - (age - 4f) / 1.5f); _alerts[i].color = c;
             }
-            // Dica do botao sob o mouse (respeitando paginacao e exibindo Autocast!)
+
+            // Sweep radial e contagem de recarga suaves a cada frame
+            int start = _cmdPage * 12;
+            for (int i = 0; i < 12; i++)
+            {
+                int cmdIdx = start + i;
+                if (cmdIdx >= _commands.Count) { ApplyCommandCooldownVisual(i, null); continue; }
+                var c = _commands[cmdIdx];
+                if (c != null && _cmdBtn[i].gameObject.activeInHierarchy)
+                    ApplyCommandCooldownVisual(i, c);
+            }
+
+            // Dica do botao sob o mouse (respeitando paginacao, Autocast e limites da tela!)
             var mouse = UnityEngine.InputSystem.Mouse.current;
             if (mouse == null) return;
             var mp = mouse.position.ReadValue();
             string tip = null;
-            int start = _cmdPage * 12;
             bool en = IsEnglish;
             for (int i = 0; i < 12; i++)
             {
@@ -1462,8 +1704,42 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     break;
                 }
             }
-            _tooltip.gameObject.SetActive(tip != null);
-            if (tip != null) { _tooltipText.supportRichText = true; _tooltipText.text = tip; }
+            bool showTip = tip != null;
+            if (_tooltip.gameObject.activeSelf != showTip) _tooltip.gameObject.SetActive(showTip);
+            if (!showTip)
+            {
+                _lastTooltipText = null;
+                return;
+            }
+            float rootW = Root != null && Root.rect.width > 0f ? Root.rect.width : 1920f;
+            float rootH = Root != null && Root.rect.height > 0f ? Root.rect.height : 1080f;
+            float baseY = _cmdPageBar != null && _cmdPageBar.gameObject.activeSelf ? 274f : 256f;
+            bool textChanged = !string.Equals(tip, _lastTooltipText, StringComparison.Ordinal);
+            bool boundsChanged = Mathf.Abs(rootW - _lastTooltipRootW) > 0.5f
+                || Mathf.Abs(rootH - _lastTooltipRootH) > 0.5f
+                || Mathf.Abs(baseY - _lastTooltipBaseY) > 0.5f;
+            if (textChanged || boundsChanged)
+            {
+                _lastTooltipText = tip;
+                _lastTooltipRootW = rootW;
+                _lastTooltipRootH = rootH;
+                _lastTooltipBaseY = baseY;
+                _tooltipText.supportRichText = true;
+                _tooltipText.text = tip;
+
+                float panelW = Mathf.Min(460f, Mathf.Max(260f, rootW - 24f));
+                float textW = panelW - 24f;
+                var genSettings = _tooltipText.GetGenerationSettings(new Vector2(textW, 0f));
+                genSettings.resizeTextForBestFit = false;
+                genSettings.fontSize = 14;
+                float ppu = Mathf.Max(0.001f, _tooltipText.pixelsPerUnit);
+                float prefH = Mathf.Ceil(_tooltipText.cachedTextGeneratorForLayout.GetPreferredHeight(tip, genSettings) / ppu);
+                float maxPanelH = Mathf.Max(80f, rootH - baseY - 148f);
+                float panelH = Mathf.Clamp(prefH + 24f, 64f, maxPanelH);
+                _tooltip.anchoredPosition = new Vector2(-12f, baseY);
+                _tooltip.sizeDelta = new Vector2(panelW, panelH);
+                _tooltipText.rectTransform.sizeDelta = new Vector2(textW, Mathf.Max(40f, panelH - 20f));
+            }
         }
     }
 }

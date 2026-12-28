@@ -15,6 +15,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
     {
         private PlanetaryMonsterFieldDirector _planetaryDirector;
         private IWorldCombatTarget _selectedPlanetaryEnemy;
+        private bool _heroStatusesTickedThisUpdate;
 
         public PlanetaryMonsterFieldDirector PlanetaryMonsterDirector => _planetaryDirector;
 
@@ -34,7 +35,9 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 _world != null && _world.WorldRoot != null ? _world.WorldRoot.transform : transform,
                 this,
                 (float x, float z, out bool walkable) => FendaDestrocosWorldData.SampleWalkableFloorY(x, z, out walkable),
-                null,
+                (float curX, float curZ, float nextX, float nextZ) =>
+                    _progress != null && (IsFendaAirlockBlocked(new Vector3(curX, 0f, curZ), nextX, nextZ)
+                                       || IsFendaAirlockBlocked(new Vector3(nextX, 0f, nextZ), curX, curZ)),
                 keepOuts,
                 heroStart,
                 HandlePlanetaryMonsterDamageHero,
@@ -43,10 +46,19 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 
         private void TickPlanetaryMonsters(float dt, bool uiBlocked)
         {
-            if (_planetaryDirector == null || _heroActor == null) return;
+            if (_planetaryDirector == null || _heroActor == null)
+            {
+                _heroStatusesTickedThisUpdate = false;
+                return;
+            }
 
             if (_selectedPlanetaryEnemy != null && !_selectedPlanetaryEnemy.Alive)
                 _selectedPlanetaryEnemy = null;
+
+            // Mantem _heroUnit.Statuses sincronizado com a cadencia de debuffs mesmo se chamado sem UnifiedWorldCombatService.Tick
+            if (!uiBlocked && !_isRewindingDeath && !_heroStatusesTickedThisUpdate)
+                TickHeroStatusesFallback(Mathf.Clamp(dt, 0f, 0.1f));
+            _heroStatusesTickedThisUpdate = false;
 
             _planetaryDirector.Tick(
                 dt,
@@ -56,6 +68,39 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 isPortuguese: !IsEnglish,
                 activeSelectedTarget: _selectedPlanetaryEnemy,
                 isAutoAttacking: AutoAttackToggleState.Enabled);
+        }
+
+        private void TickHeroStatusesFallback(float dt)
+        {
+            if (dt <= 0f || _heroUnit == null || _heroUnit.Statuses == null || _heroUnit.Statuses.Count == 0)
+                return;
+
+            for (int i = _heroUnit.Statuses.Count - 1; i >= 0; i--)
+            {
+                var st = _heroUnit.Statuses[i];
+                if (st == null)
+                {
+                    _heroUnit.Statuses.RemoveAt(i);
+                    continue;
+                }
+                st.RemainingSeconds -= dt;
+                if (st.RemainingSeconds <= 0f)
+                    _heroUnit.Statuses.RemoveAt(i);
+            }
+        }
+
+        private void HidePlanetaryOverlay()
+        {
+            if (_planetaryDirector == null) return;
+            Vector3 heroPos = _heroActor != null ? _heroActor.position : Vector3.zero;
+            _planetaryDirector.Tick(
+                0f,
+                heroPos,
+                combatAllowed: false,
+                uiBlocked: true,
+                isPortuguese: !IsEnglish,
+                activeSelectedTarget: null,
+                isAutoAttacking: false);
         }
 
         private bool TryHandlePlanetaryMonsterClick(Transform hit)
@@ -135,7 +180,12 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             float statusDurationSec,
             PlanetaryMonsterSkillDef skill)
         {
-            if (_heroUnit != null && status != StatusEffectType.None && statusDurationSec > 0f)
+            if (_isRewindingDeath) return;
+
+            if (_heroUnit != null && _heroUnit.Statuses != null
+                && status != StatusEffectType.None
+                && statusDurationSec > 0.05f
+                && EnemyCombatBarRules.IsDebuffStatus(status))
             {
                 bool updated = false;
                 for (int i = 0; i < _heroUnit.Statuses.Count; i++)
@@ -253,6 +303,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
         private void DisposePlanetaryMonsters()
         {
             _selectedPlanetaryEnemy = null;
+            _heroStatusesTickedThisUpdate = false;
             if (_planetaryDirector != null)
                 _planetaryDirector.Dispose();
         }

@@ -1320,7 +1320,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     float rollDeg = _baseFlightAltitude > 0.1f && !isEnsnaredAir && !isGravityPulled
                         ? Mathf.Clamp(-yawRate * 0.14f, -22f, 22f)
                         : 0f;
-                    _planetaryAnim.TickAnimation(dt, speed01, rollDeg, e.ShieldHp > 0f, _bobPhase);
+                    _planetaryAnim.TickAnimation(dt, speed01, rollDeg, false, _bobPhase);
                 }
                 else if (_spaceAnim != null)
                 {

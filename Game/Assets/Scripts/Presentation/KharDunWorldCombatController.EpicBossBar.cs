@@ -389,6 +389,43 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void ClearEpicBossDebuffPills()
+        {
+            if (_bossDebuffRow != null) _bossDebuffRow.SetActive(false);
+            if (_bossDebuffSlots != null)
+            {
+                for (int i = 0; i < _bossDebuffSlots.Count; i++)
+                {
+                    var slot = _bossDebuffSlots[i];
+                    if (slot?.Root != null) slot.Root.SetActive(false);
+                    if (slot?.Icon != null) slot.Icon.texture = null;
+                    if (slot?.Timer != null) slot.Timer.text = string.Empty;
+                }
+            }
+            if (_bossDebuffSummary != null)
+            {
+                _bossDebuffSummary.text = string.Empty;
+                _bossDebuffSummary.gameObject.SetActive(false);
+            }
+        }
+
+        private void ResetEpicBossVisualState(bool clearBossRef, float groupAlpha)
+        {
+            _epicOutroT = -1f;
+            _epicHitFlash = 0f;
+            if (_epicBossFlash != null) _epicBossFlash.color = new Color(1f, 1f, 1f, 0f);
+            if (_epicBossRootRt != null) _epicBossRootRt.localScale = Vector3.one;
+            if (_epicBossGroup != null) _epicBossGroup.alpha = groupAlpha;
+            ClearEpicBossDebuffPills();
+            if (clearBossRef)
+            {
+                _epicLastBoss = null;
+                _epicLastHp = -1;
+                _epicIntroT = 99f;
+                _epicLastPostureActive = false;
+            }
+        }
+
         /// <summary>Chamado todo frame depois que o combate decide se a barra do Boss está ligada.</summary>
         private void UpdateEpicBossBar(bool bossOn, float dt)
         {
@@ -398,14 +435,20 @@ namespace PlanetDiscover.Presentation
 
             if (bossOn && (!_epicWasOn || _epicLastBoss != _boss))
             {
+                bool switchingBoss = _epicLastBoss != null && _epicLastBoss != _boss;
+                ResetEpicBossVisualState(clearBossRef: false, groupAlpha: CombatBarVisualRules.BossIntroAlpha(0f));
                 _epicIntroT = 0f;
-                _epicOutroT = -1f;
                 _epicLastBoss = _boss;
                 float hp0 = _boss != null && _boss.MaxHp > 0 ? Mathf.Clamp01((float)_boss.Hp / _boss.MaxHp) : 1f;
                 _epicBossTrail.Snap(hp0);
                 _epicLastHp = _boss != null ? _boss.Hp : -1;
+                if (switchingBoss) _epicLastPostureActive = false;
             }
-            if (!bossOn && _epicWasOn) _epicOutroT = 0f;
+            if (!bossOn && _epicWasOn)
+            {
+                _epicOutroT = 0f;
+                ClearEpicBossDebuffPills();
+            }
             _epicWasOn = bossOn;
 
             LayoutEpicBossAttachments();
@@ -418,10 +461,20 @@ namespace PlanetDiscover.Presentation
             else if (_epicOutroT >= 0f)
             {
                 _epicOutroT += dt;
-                if (_epicOutroT >= CombatBarVisualRules.BossOutroSeconds) { _epicOutroT = -1f; _bossBarRoot.SetActive(false); return; }
+                if (_epicOutroT >= CombatBarVisualRules.BossOutroSeconds)
+                {
+                    ResetEpicBossVisualState(clearBossRef: true, groupAlpha: 0f);
+                    _bossBarRoot.SetActive(false);
+                    return;
+                }
                 _bossBarRoot.SetActive(true);
             }
-            else return;
+            else
+            {
+                if (_epicLastBoss != null || (_bossDebuffRow != null && _bossDebuffRow.activeSelf) || _epicHitFlash > 0f)
+                    ResetEpicBossVisualState(clearBossRef: true, groupAlpha: 0f);
+                return;
+            }
 
             float hp01 = _boss != null && _boss.MaxHp > 0 ? Mathf.Clamp01((float)_boss.Hp / _boss.MaxHp) : 0f;
             if (!bossOn && _boss != null && _boss.Hp <= 0) hp01 = 0f;

@@ -22,10 +22,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         private readonly List<TreeEvent> _treeEv = new List<TreeEvent>();
         private readonly Dictionary<int, GameObject> _treeSoldierGo = new Dictionary<int, GameObject>();
         private Transform _treeArenaMin, _treeWall;
-        private float _treeFloorY, _treeSunBase = -1f, _treeGolpeBarkCd;
+        private float _treeFloorY, _treeSunBase = -1f, _treeGolpeBarkCd, _treeLastInvulnT;
         private Color _treeSunColor, _treeAmbient;
-        private bool _treeChoiceOpen, _treeChoiceVoicePlayed;
+        private bool _treeChoiceOpen, _treeChoiceVoicePlayed, _treeLightingApplied;
         private Vector3 _treeBaseScale;
+        private readonly List<TreeVfx.Fx> _treeActiveFx = new List<TreeVfx.Fx>();
 
         private Vector3 TreeCenter => VaelMoraVisuals.W(VaelMoraLayout.GiantTreeArena, _treeFloorY);
         private Vector3 TreeW(float x, float z, float up = 0f) => TreeCenter + new Vector3(x, up, z);
@@ -39,6 +40,16 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private int _pendingTreeClickedOption = -1;
 
+        private void CloseTreeChoiceUi(bool hideDialogue = true)
+        {
+            bool wasOpen = _treeChoiceOpen;
+            _treeChoiceOpen = false;
+            _treeChoiceVoicePlayed = false;
+            _pendingTreeClickedOption = -1;
+            if (_hud != null) _hud.OnDialogueOptionClicked -= HandleTreeDialogueOptionClicked;
+            if (wasOpen && hideDialogue) _hud?.HideDialogue();
+        }
+
         private void HandleTreeDialogueOptionClicked(int idx)
         {
             if (!_treeChoiceOpen) return;
@@ -48,6 +59,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void TickTreeChoice()
         {
             if (!_treeChoiceOpen) return;
+            if (Tree.Phase == GuardianPhase.Combate || Tree.IsResolved)
+            {
+                CloseTreeChoiceUi(hideDialogue: true);
+                return;
+            }
             if (_hud != null)
             {
                 _hud.OnDialogueOptionClicked -= HandleTreeDialogueOptionClicked;
@@ -61,7 +77,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 LocalizationCatalog.T("[Curvar-se e escutar] Aceitar o pacto e purificar as raízes (Rota Pacífica)", "[Bow and listen] Accept the pact and purify the roots (Peaceful Route)", Lang),
                 LocalizationCatalog.T("[Erguer a lâmina] Recusar e atacar a Árvore Ancestral (Rota de Ganância)", "[Raise blade] Refuse and attack the Ancestral Tree (Combat Route)", Lang)
             };
-            _hud.ShowDialogue(speaker, choiceLine.Direction(Lang, HeroName), body, opts, -1f);
+            _hud?.ShowDialogue(speaker, choiceLine.Direction(Lang, HeroName), body, opts, -1f);
             if (!_treeChoiceVoicePlayed && Application.isPlaying)
             {
                 _treeChoiceVoicePlayed = true;
@@ -72,19 +88,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             _pendingTreeClickedOption = -1;
             if (clicked == 0 || GameInputBindings.WasPressed(GameInputAction.Skill1))
             {
-                _treeChoiceOpen = false;
-                if (_hud != null) _hud.OnDialogueOptionClicked -= HandleTreeDialogueOptionClicked;
-                _hud.HideDialogue();
+                CloseTreeChoiceUi(hideDialogue: true);
                 Progress.SeenDialogueIds.Add(VaelMoraDialogueCatalog.Cena3GiganteArvore.Id);
                 SaveVaelMoraProgressToSession();
                 Tree.AcceptPeaceQuest();
-                _hud.Toast(Ui("vaelmora.ui.tree_quest"), 4.5f);
+                _hud?.Toast(Ui("vaelmora.ui.tree_quest"), 4.5f);
             }
             else if (clicked == 1 || GameInputBindings.WasPressed(GameInputAction.Skill2))
             {
-                _treeChoiceOpen = false;
-                if (_hud != null) _hud.OnDialogueOptionClicked -= HandleTreeDialogueOptionClicked;
-                _hud.HideDialogue();
+                CloseTreeChoiceUi(hideDialogue: true);
                 ChooseAttackTree();
             }
         }
@@ -92,15 +104,15 @@ namespace PlanetDiscover.Presentation.VaelMora
         /// <summary>[Atacar] — também usado por testes/capturas.</summary>
         public void ChooseAttackTree()
         {
-            _treeChoiceOpen = false;
-            if (_hud != null) _hud.OnDialogueOptionClicked -= HandleTreeDialogueOptionClicked;
+            CloseTreeChoiceUi(hideDialogue: true);
             if (Tree.IsResolved) return;
             Progress.SeenDialogueIds.Add(VaelMoraDialogueCatalog.Cena3GiganteArvore.Id);
             SaveVaelMoraProgressToSession();
             Tree.StartCombat();
             ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena3ArvoreCombateInicioLine, 5.0f);
             // intro em vídeo antes da luta; nos últimos 0,4 s cruza para a pose viva do boss
-            PlayBossVideo(BossVideoHook.TreeIntro, LocalizationCatalog.T("ÁRVORE ANCESTRAL", "ANCESTRAL TREE", Lang), () => { if (TreeFight == null) BeginTreeFight(DebugHeroFeet); }, null);
+            PlayBossVideo(BossVideoHook.TreeIntro, LocalizationCatalog.T("ÁRVORE ANCESTRAL", "ANCESTRAL TREE", Lang),
+                () => { if (TreeFight == null && Mode != VmMode.Dead && Tree.Phase == GuardianPhase.Combate && !Tree.IsResolved) BeginTreeFight(DebugHeroFeet); }, null);
         }
 
         // ---------------------------------------------------------------- vídeo de boss (Árvore: intro; Glob: forma 12x)
@@ -130,19 +142,71 @@ namespace PlanetDiscover.Presentation.VaelMora
             foreach (var e in _treeEv) PresentTreeEvent(e, DebugHeroFeet);
         }
 
+        private bool HasActiveTreeSoldierObjects()
+        {
+            foreach (var go in _treeSoldierGo.Values)
+                if (go != null && go.activeSelf) return true;
+            return false;
+        }
+
+        private TreeVfx.Fx TrackTreeFx(TreeVfx.Fx fx)
+        {
+            if (fx == null) return null;
+            for (int i = _treeActiveFx.Count - 1; i >= 0; i--)
+                if (_treeActiveFx[i] == null || !_treeActiveFx[i].Alive) _treeActiveFx.RemoveAt(i);
+            _treeActiveFx.Add(fx);
+            return fx;
+        }
+
+        private static void ExpireTreeFx(TreeVfx.Fx fx)
+        {
+            if (fx == null || !fx.Alive) return;
+            fx.Age = fx.Life;
+            if (fx.Shadow != null && fx.Shadow.Alive) fx.Shadow.Age = fx.Shadow.Life;
+        }
+
+        private void ClearTreeVfxAndTelegraphs()
+        {
+            for (int i = 0; i < _treeWaveFx.Count; i++) ExpireTreeFx(_treeWaveFx[i].Key);
+            _treeWaveFx.Clear();
+            for (int i = 0; i < _treeSpearFx.Count; i++) ExpireTreeFx(_treeSpearFx[i].Key);
+            _treeSpearFx.Clear();
+            for (int i = 0; i < _treeActiveFx.Count; i++) ExpireTreeFx(_treeActiveFx[i]);
+            _treeActiveFx.Clear();
+            _treeVfx?.Step(0f);
+
+            for (int i = _vmTelegraphs.Count - 1; i >= 0; i--)
+                ReturnVmLine(_vmTelegraphs[i].Lr);
+            _vmTelegraphs.Clear();
+        }
+
+        /// <summary>Reseta totalmente a luta da Árvore Ancestral em morte/rewind.</summary>
+        public void ResetTreeFightOnDeathRewind() => EndTreeFight();
+
         // ---------------------------------------------------------------- luta
         private void BeginTreeFight(Vector3 feet)
         {
             _treeFloorY = feet.y;
             _treeGolpeBarkCd = 4f;
+            _treeLastInvulnT = _invulnT;
             TreeFight = new AncestralTreeFight(TreeRematch);
             if (_treeVfx == null) { _treeVfx = TreeVfx.Ensure(World.SurfaceRoot); _treeVfx.Cam = _cam; }
             if (_treeHud == null) _treeHud = AncestralTreeHud.Create(_cam);
             HideOtherBossHuds("tree");
             _treeHud.Show(true);
             BuildTreeArenaMinimum();
-            if (RenderSettings.sun != null) { _treeSunColor = RenderSettings.sun.color; RenderSettings.sun.color = new Color(1f, 0.8f, 0.72f); } // crepúsculo do vídeo de intro
-            _treeAmbient = RenderSettings.ambientLight; RenderSettings.ambientLight = new Color(0.42f, 0.4f, 0.5f);
+            if (RenderSettings.sun != null)
+            {
+                if (!_treeLightingApplied)
+                {
+                    _treeSunBase = RenderSettings.sun.intensity;
+                    _treeSunColor = RenderSettings.sun.color;
+                    _treeAmbient = RenderSettings.ambientLight;
+                    _treeLightingApplied = true;
+                }
+                RenderSettings.sun.color = new Color(1f, 0.8f, 0.72f); // crepúsculo do vídeo de intro
+                RenderSettings.ambientLight = new Color(0.42f, 0.4f, 0.5f);
+            }
             if (World.GiantTree != null)
             {
                 if (_treeBaseScale == Vector3.zero) _treeBaseScale = World.GiantTree.localScale;
@@ -155,14 +219,31 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void EndTreeFight()
         {
+            CloseTreeChoiceUi(hideDialogue: true);
             if (_lockedBossKind == VmBossTargetKind.AncestralTree || _lockedBossKind == VmBossTargetKind.TreeSoldier)
                 ClearLockedBossTarget();
             if (_treeHud != null) _treeHud.Show(false);
-            foreach (var go in _treeSoldierGo.Values) if (go != null) go.SetActive(false);
+            foreach (var go in _treeSoldierGo.Values)
+            {
+                if (go == null) continue;
+                go.SetActive(false);
+                if (Application.isPlaying) Object.Destroy(go); else Object.DestroyImmediate(go);
+            }
+            _treeSoldierGo.Clear();
             if (_treeWall != null) _treeWall.gameObject.SetActive(false);
-            if (RenderSettings.sun != null && _treeSunBase >= 0f) RenderSettings.sun.intensity = _treeSunBase;
-            if (RenderSettings.sun != null && _treeSunColor.a > 0f) RenderSettings.sun.color = _treeSunColor;
-            if (_treeAmbient.a > 0f) RenderSettings.ambientLight = _treeAmbient;
+            if (_treeLightingApplied)
+            {
+                if (RenderSettings.sun != null)
+                {
+                    if (_treeSunBase >= 0f) RenderSettings.sun.intensity = _treeSunBase;
+                    RenderSettings.sun.color = _treeSunColor;
+                }
+                RenderSettings.ambientLight = _treeAmbient;
+                _treeSunBase = -1f;
+                _treeSunColor = default;
+                _treeAmbient = default;
+                _treeLightingApplied = false;
+            }
             if (World != null && World.GiantTree != null && _treeBaseScale != Vector3.zero)
                 World.GiantTree.localScale = _treeBaseScale;
             if (TreeModel != null && !TreeModel.IsDead)
@@ -170,15 +251,25 @@ namespace PlanetDiscover.Presentation.VaelMora
                 TreeModel.Rest = VaelMoraBossModels.Idle;
                 TreeModel.Play(VaelMoraBossModels.Idle, 0.25f);
             }
+            ClearTreeVfxAndTelegraphs();
+            _treeEv.Clear();
+            _treeGolpeBarkCd = 0f;
+            _treeLastInvulnT = _invulnT;
             TreeFight = null;
         }
 
         private void TickTreeBoss(float dt, Vector3 feet)
         {
+            bool rewound = _invulnT > 1.0f && _treeLastInvulnT <= 1.0f;
+            _treeLastInvulnT = _invulnT;
             TickTreeChoice();
-            if (Tree.Phase != GuardianPhase.Combate || World.GiantTree == null)
+            bool hasLeftoverState = TreeFight != null || _treeLightingApplied
+                || (_treeWall != null && _treeWall.gameObject.activeSelf)
+                || HasActiveTreeSoldierObjects()
+                || _treeWaveFx.Count > 0 || _treeSpearFx.Count > 0 || _treeActiveFx.Count > 0;
+            if (Mode == VmMode.Dead || rewound || Tree.Phase != GuardianPhase.Combate || World == null || World.GiantTree == null)
             {
-                if (TreeFight != null && Tree.IsResolved) EndTreeFight();
+                if (hasLeftoverState) EndTreeFight();
                 else if (_treeHud != null && _treeHud.Visible) _treeHud.Show(false);
                 return;
             }
@@ -206,7 +297,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             SyncTreeSoldiers();
             if (_treeWall != null) _treeWall.gameObject.SetActive(TreeFight.WallClosed);
             SetCanopyDark(TreeFight.CanopyDark);
-            _treeHud.Set(Tree.Hp / (float)Tree.MaxHp, TreeFight.AliveSoldiers, TreeFight.SoldierDefenseActive,
+            _treeHud?.Set(Tree.Hp / (float)Tree.MaxHp, TreeFight.AliveSoldiers, TreeFight.SoldierDefenseActive,
                 TreeRematch ? LocalizationCatalog.T("ÁRVORE ANCESTRAL — O QUE É ETERNO VOLTA", "ANCESTRAL TREE — WHAT IS ETERNAL RETURNS", Lang) : LocalizationCatalog.T("ÁRVORE ANCESTRAL", "ANCESTRAL TREE", Lang));
         }
 
@@ -233,12 +324,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             var v = _treeVfx; var p = TreeW(e.X, e.Z, 0.08f);
             var em = new Color(0.3f, 1.4f, 0.6f); var gold = new Color(1.4f, 1.1f, 0.4f); var glass = new Color(1.1f, 1.3f, 1.25f); var acid = new Color(0.55f, 1.4f, 0.2f);
             TreeModelEvent(e); TreeSoldierModelEvent(e);
+            if (v == null && e.Kind != TreeEventKind.HeroHit) return;
             switch (e.Kind)
             {
                 case TreeEventKind.SkillStart:
-                    if (e.Skill == TreeSkill.ChamadoClareira) v.Spawn("tree_call_column", TreeW(0f, 0f, 6f), 14f, em, 1.4f, TreeVfx.Facing.Billboard, 1.4f);
+                    if (e.Skill == TreeSkill.ChamadoClareira) TrackTreeFx(v.Spawn("tree_call_column", TreeW(0f, 0f, 6f), 14f, em, 1.4f, TreeVfx.Facing.Billboard, 1.4f));
                     if (e.Skill == TreeSkill.ChuvaFolhas) _audio.Play(_audio.Chime, 0.7f, 1.4f);
-                    if (e.Skill == TreeSkill.AcoiteGalhos) v.Spawn("tree_lash_halo", TreeW(0f, 0f, 0.1f), 26f, gold, 1.7f, TreeVfx.Facing.Ground, 0.8f);
+                    if (e.Skill == TreeSkill.AcoiteGalhos) TrackTreeFx(v.Spawn("tree_lash_halo", TreeW(0f, 0f, 0.1f), 26f, gold, 1.7f, TreeVfx.Facing.Ground, 0.8f));
                     PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_arvore_ancestral", PlanetDiscover.Core.Audio.MysticMonsterAction.Skill, TreeW(0f, 0f, 3f), 0.92f);
                     break;
                 case TreeEventKind.RootLine:
@@ -248,38 +340,38 @@ namespace PlanetDiscover.Presentation.VaelMora
                         _treeGolpeBarkCd = 11f;
                         ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena3ArvoreCombateGolpeLine, 3.8f);
                     }
-                    v.SpawnBeam("tree_root_fissure", TreeW(0f, 0f, 0.1f), p, 2.2f, em, AncestralTreeFight.RootTelegraphSeconds + 1f, 1.2f);
-                    v.Spawn("tree_root_veins", p, 4f, gold, AncestralTreeFight.RootTelegraphSeconds, TreeVfx.Facing.Ground, 1f);
+                    TrackTreeFx(v.SpawnBeam("tree_root_fissure", TreeW(0f, 0f, 0.1f), p, 2.2f, em, AncestralTreeFight.RootTelegraphSeconds + 1f, 1.2f));
+                    TrackTreeFx(v.Spawn("tree_root_veins", p, 4f, gold, AncestralTreeFight.RootTelegraphSeconds, TreeVfx.Facing.Ground, 1f));
                     break;
                 }
                 case TreeEventKind.RootSpike:
-                    v.Spawn("tree_root_spire", TreeW(e.X, e.Z, 2f), 4.5f, glass, 0.9f, TreeVfx.Facing.Billboard, 1.6f);
-                    v.Spawn("tree_root_scar", p, 4f, em, 2.5f, TreeVfx.Facing.Ground, 1f);
+                    TrackTreeFx(v.Spawn("tree_root_spire", TreeW(e.X, e.Z, 2f), 4.5f, glass, 0.9f, TreeVfx.Facing.Billboard, 1.6f));
+                    TrackTreeFx(v.Spawn("tree_root_scar", p, 4f, em, 2.5f, TreeVfx.Facing.Ground, 1f));
                     _audio.Play(_audio.DeepImpact, 0.5f, 1.2f);
                     break;
                 case TreeEventKind.LeafCircle:
                     // leitura da copa alta: sombra cristalina + anel no solo 1,2 s antes
-                    v.Spawn("tree_leaf_target", p, AncestralTreeFight.LeafCircleRadius * 2f, glass, e.Value, TreeVfx.Facing.Ground, 1.2f).UvFrom = 1.6f;
-                    v.Spawn("tree_leaf_falling", TreeW(e.X, e.Z, 9f), 6f, glass, e.Value + 0.3f, TreeVfx.Facing.Billboard, 0.9f);
+                    TrackTreeFx(v.Spawn("tree_leaf_target", p, AncestralTreeFight.LeafCircleRadius * 2f, glass, e.Value, TreeVfx.Facing.Ground, 1.2f)).UvFrom = 1.6f;
+                    TrackTreeFx(v.Spawn("tree_leaf_falling", TreeW(e.X, e.Z, 9f), 6f, glass, e.Value + 0.3f, TreeVfx.Facing.Billboard, 0.9f));
                     break;
                 case TreeEventKind.LeafImpact:
-                    v.Spawn("tree_leaf_impact", TreeW(e.X, e.Z, 1f), 5f, glass, 0.7f, TreeVfx.Facing.Billboard, 1.5f);
-                    v.Spawn("tree_leaf_shards", p, AncestralTreeFight.LeafCircleRadius * 2f, new Color(0.9f, 1.3f, 1f), e.Value, TreeVfx.Facing.Ground, 0.9f);
+                    TrackTreeFx(v.Spawn("tree_leaf_impact", TreeW(e.X, e.Z, 1f), 5f, glass, 0.7f, TreeVfx.Facing.Billboard, 1.5f));
+                    TrackTreeFx(v.Spawn("tree_leaf_shards", p, AncestralTreeFight.LeafCircleRadius * 2f, new Color(0.9f, 1.3f, 1f), e.Value, TreeVfx.Facing.Ground, 0.9f));
                     break;
                 case TreeEventKind.ShardFieldEnd:
-                    v.Spawn("tree_leaf_decay", p, 4f, glass, 0.6f, TreeVfx.Facing.Ground, 0.6f);
+                    TrackTreeFx(v.Spawn("tree_leaf_decay", p, 4f, glass, 0.6f, TreeVfx.Facing.Ground, 0.6f));
                     break;
                 case TreeEventKind.SoldierSpawn:
-                    v.Spawn("tree_call_ring", p, 4f, em, 1.2f, TreeVfx.Facing.Ground, 1.3f);
-                    v.Spawn("tree_call_burst", TreeW(e.X, e.Z, 1.5f), 4f, em, 0.8f, TreeVfx.Facing.Billboard, 1.4f);
-                    v.Spawn("tree_call_seed", p, 2f, em, 0.8f, TreeVfx.Facing.Ground, 1f);
+                    TrackTreeFx(v.Spawn("tree_call_ring", p, 4f, em, 1.2f, TreeVfx.Facing.Ground, 1.3f));
+                    TrackTreeFx(v.Spawn("tree_call_burst", TreeW(e.X, e.Z, 1.5f), 4f, em, 0.8f, TreeVfx.Facing.Billboard, 1.4f));
+                    TrackTreeFx(v.Spawn("tree_call_seed", p, 2f, em, 0.8f, TreeVfx.Facing.Ground, 1f));
                     break;
                 case TreeEventKind.SoldierAttack:
-                    if (e.Value > 0.5f) v.SpawnBeam("tree_call_beam", TreeW(e.X, e.Z, 1.4f), feet + Vector3.up, 0.5f, glass, 0.35f, 1f);
-                    else v.Spawn("tree_lash_glint", TreeW(e.X, e.Z, 1.2f), 1.6f, glass, 0.3f, TreeVfx.Facing.Billboard, 1f);
+                    if (e.Value > 0.5f) TrackTreeFx(v.SpawnBeam("tree_call_beam", TreeW(e.X, e.Z, 1.4f), feet + Vector3.up, 0.5f, glass, 0.35f, 1f));
+                    else TrackTreeFx(v.Spawn("tree_lash_glint", TreeW(e.X, e.Z, 1.2f), 1.6f, glass, 0.3f, TreeVfx.Facing.Billboard, 1f));
                     break;
                 case TreeEventKind.SoldierDied:
-                    v.Spawn("tree_root_spores", TreeW(e.X, e.Z, 1f), 3f, em, 1.2f, TreeVfx.Facing.Billboard, 0.9f);
+                    TrackTreeFx(v.Spawn("tree_root_spores", TreeW(e.X, e.Z, 1f), 3f, em, 1.2f, TreeVfx.Facing.Billboard, 0.9f));
                     break;
                 case TreeEventKind.WaveStart:
                 {
@@ -289,35 +381,34 @@ namespace PlanetDiscover.Presentation.VaelMora
                         ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena3ArvoreCombateGolpeLine, 3.8f);
                     }
                     float x0 = -e.Value * AncestralTreeFight.ArenaRadius;
-                    v.SpawnFlipbook(TreeVfx.TideSplashFrames, TreeW(x0, 0f, 1.5f), 6f, acid, 0.8f, TreeVfx.Facing.Billboard, 1.2f);
-                    var w = v.SpawnBeam("tree_tide_wave", TreeW(x0, -AncestralTreeFight.ArenaRadius, 0.9f), TreeW(x0, AncestralTreeFight.ArenaRadius, 0.9f), 2.2f, acid, AncestralTreeFight.ArenaRadius * 2f / AncestralTreeFight.WaveSpeed, 1.3f);
+                    TrackTreeFx(v.SpawnFlipbook(TreeVfx.TideSplashFrames, TreeW(x0, 0f, 1.5f), 6f, acid, 0.8f, TreeVfx.Facing.Billboard, 1.2f));
+                    var w = TrackTreeFx(v.SpawnBeam("tree_tide_wave", TreeW(x0, -AncestralTreeFight.ArenaRadius, 0.9f), TreeW(x0, AncestralTreeFight.ArenaRadius, 0.9f), 2.2f, acid, AncestralTreeFight.ArenaRadius * 2f / AncestralTreeFight.WaveSpeed, 1.3f));
                     _treeWaveFx.Add(new KeyValuePair<TreeVfx.Fx, int>(w, (int)e.Value));
                     break;
                 }
                 case TreeEventKind.BranchSweep:
                 {
-                    var dir = new Vector3(e.X, 0f, e.Z);
-                    var fx = v.Spawn(e.Index == 0 ? "tree_lash_sweep" : "tree_lash_crescent", TreeW(e.X * 6f, e.Z * 6f, e.Index == 0 ? 0.8f : 3f), 13f, glass, 0.45f, TreeVfx.Facing.Billboard, 1.6f);
+                    var fx = TrackTreeFx(v.Spawn(e.Index == 0 ? "tree_lash_sweep" : "tree_lash_crescent", TreeW(e.X * 6f, e.Z * 6f, e.Index == 0 ? 0.8f : 3f), 13f, glass, 0.45f, TreeVfx.Facing.Billboard, 1.6f));
                     fx.Spin = e.Index == 0 ? 0f : 40f;
-                    v.Spawn("tree_lash_mist", TreeW(e.X * 6f, e.Z * 6f, 1f), 10f, em, 0.8f, TreeVfx.Facing.Billboard, 0.7f);
+                    TrackTreeFx(v.Spawn("tree_lash_mist", TreeW(e.X * 6f, e.Z * 6f, 1f), 10f, em, 0.8f, TreeVfx.Facing.Billboard, 0.7f));
                     _audio.Play(_audio.Impact, 0.8f, 0.7f);
                     PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_arvore_ancestral", PlanetDiscover.Core.Audio.MysticMonsterAction.Attack, TreeW(e.X * 6f, e.Z * 6f, 1f), 0.85f);
                     break;
                 }
                 case TreeEventKind.BranchStuck:
-                    v.Spawn("tree_lash_decal", p, 7f, em, e.Value, TreeVfx.Facing.Ground, 1f);
-                    v.Spawn("tree_lash_halo", TreeW(0f, 0f, 1.5f), 6f, gold, e.Value, TreeVfx.Facing.Billboard, 0.9f); // base exposta
-                    _hud.Toast(LocalizationCatalog.T("O galho prendeu! Ataque a base do tronco.", "The branch is stuck! Strike the trunk's base.", Lang), 2.5f);
+                    TrackTreeFx(v.Spawn("tree_lash_decal", p, 7f, em, e.Value, TreeVfx.Facing.Ground, 1f));
+                    TrackTreeFx(v.Spawn("tree_lash_halo", TreeW(0f, 0f, 1.5f), 6f, gold, e.Value, TreeVfx.Facing.Billboard, 0.9f)); // base exposta
+                    _hud?.Toast(LocalizationCatalog.T("O galho prendeu! Ataque a base do tronco.", "The branch is stuck! Strike the trunk's base.", Lang), 2.5f);
                     break;
                 case TreeEventKind.SpecialStart:
-                    _hud.Banner(LocalizationCatalog.T("MIL INVERNOS DE VIDRO", "A THOUSAND GLASS WINTERS", Lang), 3f);
-                    v.Spawn("tree_esp_seismic", TreeW(0f, 0f, 0.1f), 12f, gold, 1.2f, TreeVfx.Facing.Ground, 1.4f);
+                    _hud?.Banner(LocalizationCatalog.T("MIL INVERNOS DE VIDRO", "A THOUSAND GLASS WINTERS", Lang), 3f);
+                    TrackTreeFx(v.Spawn("tree_esp_seismic", TreeW(0f, 0f, 0.1f), 12f, gold, 1.2f, TreeVfx.Facing.Ground, 1.4f));
                     PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_arvore_ancestral", PlanetDiscover.Core.Audio.MysticMonsterAction.Spawn, TreeW(0f, 0f, 3f), 1.0f);
                     break;
                 case TreeEventKind.Pulse:
                 {
                     float life = AncestralTreeFight.WallRadius / AncestralTreeFight.PulseSpeed;
-                    var fx = v.Spawn("tree_esp_shock", TreeW(0f, 0f, 0.15f), 1f, Color.Lerp(em, gold, e.Index / 4f), life, TreeVfx.Facing.Ground, 1.5f);
+                    var fx = TrackTreeFx(v.Spawn("tree_esp_shock", TreeW(0f, 0f, 0.15f), 1f, Color.Lerp(em, gold, e.Index / 4f), life, TreeVfx.Facing.Ground, 1.5f));
                     fx.SizeTo = AncestralTreeFight.WallRadius * 2f;
                     _audio.Play(_audio.DeepImpact, 0.9f, 0.7f);
                     break;
@@ -325,20 +416,20 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case TreeEventKind.SpearWarn:
                 {
                     // sombra cristalina da lança + anel de aviso no chão, 1,2 s antes (leitura da copa alta)
-                    v.Spawn(TreeVfx.SpearWarnSlot, p, AncestralTreeFight.SpearRadius * 2.4f, gold, e.Value, TreeVfx.Facing.Ground, 1.1f).UvFrom = 1.5f;
-                    var sh = v.Spawn(TreeVfx.SpearSlot, p, 1.1f, new Color(0.6f, 0.9f, 0.85f), e.Value, TreeVfx.Facing.Ground, 0.5f); sh.Aspect = TreeVfx.SpearAspect;
-                    var fall = v.Spawn(TreeVfx.SpearSlot, TreeW(e.X, e.Z, 22f), 2.2f, glass, e.Value, TreeVfx.Facing.Billboard, 1.3f); fall.Aspect = TreeVfx.SpearAspect;
+                    TrackTreeFx(v.Spawn(TreeVfx.SpearWarnSlot, p, AncestralTreeFight.SpearRadius * 2.4f, gold, e.Value, TreeVfx.Facing.Ground, 1.1f)).UvFrom = 1.5f;
+                    var sh = TrackTreeFx(v.Spawn(TreeVfx.SpearSlot, p, 1.1f, new Color(0.6f, 0.9f, 0.85f), e.Value, TreeVfx.Facing.Ground, 0.5f)); sh.Aspect = TreeVfx.SpearAspect;
+                    var fall = TrackTreeFx(v.Spawn(TreeVfx.SpearSlot, TreeW(e.X, e.Z, 22f), 2.2f, glass, e.Value, TreeVfx.Facing.Billboard, 1.3f)); fall.Aspect = TreeVfx.SpearAspect;
                     _treeSpearFx.Add(new KeyValuePair<TreeVfx.Fx, Vector3>(fall, TreeW(e.X, e.Z, 2f)));
                     break;
                 }
                 case TreeEventKind.SpearImpact:
-                    v.Spawn(TreeVfx.SpearShatterSlot, TreeW(e.X, e.Z, 2.2f), 5f, glass, 0.6f, TreeVfx.Facing.Billboard, 1.6f);
-                    v.Spawn("tree_esp_dust", TreeW(e.X, e.Z, 1f), 3f, glass, 0.8f, TreeVfx.Facing.Billboard, 0.8f);
+                    TrackTreeFx(v.Spawn(TreeVfx.SpearShatterSlot, TreeW(e.X, e.Z, 2.2f), 5f, glass, 0.6f, TreeVfx.Facing.Billboard, 1.6f));
+                    TrackTreeFx(v.Spawn("tree_esp_dust", TreeW(e.X, e.Z, 1f), 3f, glass, 0.8f, TreeVfx.Facing.Billboard, 0.8f));
                     break;
                 case TreeEventKind.CoreOpen:
-                    v.Spawn("tree_esp_core", TreeW(0f, 0f, 6f), 9f, gold, e.Value, TreeVfx.Facing.Billboard, 1.6f);
-                    v.Spawn("tree_esp_supernova", TreeW(0f, 0f, 6f), 14f, gold, 0.9f, TreeVfx.Facing.Billboard, 1.8f);
-                    _hud.Banner(LocalizationCatalog.T("O cerne está aberto!", "The heartwood is open!", Lang), 2.5f);
+                    TrackTreeFx(v.Spawn("tree_esp_core", TreeW(0f, 0f, 6f), 9f, gold, e.Value, TreeVfx.Facing.Billboard, 1.6f));
+                    TrackTreeFx(v.Spawn("tree_esp_supernova", TreeW(0f, 0f, 6f), 14f, gold, 0.9f, TreeVfx.Facing.Billboard, 1.8f));
+                    _hud?.Banner(LocalizationCatalog.T("O cerne está aberto!", "The heartwood is open!", Lang), 2.5f);
                     break;
                 case TreeEventKind.HeroHit:
                     DamageHero(Hazard(e.Value), TreeW(e.X, e.Z, 1f));

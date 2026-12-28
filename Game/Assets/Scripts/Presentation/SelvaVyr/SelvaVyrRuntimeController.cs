@@ -222,6 +222,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         {
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("selva_vyr_modal", false);
+            HideLegacyTargetAndOverheadUi();
+            HidePlanetaryOverlay();
         }
 
         private void OnDestroy()
@@ -247,18 +249,20 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             TickToast(dt);
             PollGlobalShortcutsInSelvaVyr();
 
+            bool hideTargetUi = MenuOpenState.BigMapOpen || MenuOpenState.IsAnyFullMenuOpen;
             if (!IsUiBlockingMovement)
             {
                 TickCameraOrbitInput(dt);
                 TickHeroLocomotionAndGroundClick(dt);
                 TickNyraCompanionFollowAndBreath(dt);
                 TickCombatAndEnemies(dt);
-                TickPlanetaryMonsters(dt, uiBlocked: false);
+                TickPlanetaryMonsters(dt, uiBlocked: hideTargetUi);
                 TickInteractionProximityAndPrompt(dt);
             }
             else
             {
                 TickPlanetaryMonsters(dt, uiBlocked: true);
+                HideLegacyTargetAndOverheadUi();
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)

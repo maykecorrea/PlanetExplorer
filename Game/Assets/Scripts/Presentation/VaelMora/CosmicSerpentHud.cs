@@ -1,4 +1,5 @@
 using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -19,6 +20,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public static readonly Color[] HeadTint = { new Color(0.7f, 0.4f, 1f), new Color(0.92f, 0.96f, 1f), new Color(0.3f, 1f, 0.5f) };
         static readonly Color Silver = new Color(0.82f, 0.86f, 0.9f), Emerald = new Color(0.2f, 0.9f, 0.55f);
 
+        private Canvas _canvas;
         private Image _fill, _ghost; private Text _title; private GameObject _root;
         private readonly Image[] _icons = new Image[3];
         private Image _edgeL, _edgeR;
@@ -34,9 +36,10 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void Build(Camera cam)
         {
-            var canvas = gameObject.AddComponent<Canvas>();
-            canvas.renderMode = cam != null ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
-            canvas.worldCamera = cam; canvas.planeDistance = 0.45f; canvas.sortingOrder = 55;
+            _canvas = gameObject.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.worldCamera = null;
+            _canvas.sortingOrder = 105;
             var sc = gameObject.AddComponent<CanvasScaler>();
             sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920f, 1080f); sc.matchWidthOrHeight = 0.5f;
             var font = Resources.Load<Font>("Fonts/PlanetDiscoverCosmicTitle") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -97,12 +100,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             i.enabled = false; return i;
         }
 
-        public void Show(bool on) { if (_root != null) _root.SetActive(on); if (!on) Edges(false, false); }
+        public void Show(bool on) { if (_root != null) _root.SetActive(on); if (!on) Edges(false, false); SyncCanvasVisibility(); }
         public void Edges(bool left, bool right) { if (_edgeL != null) _edgeL.enabled = left; if (_edgeR != null) _edgeR.enabled = right; }
+
+        private void LateUpdate() => SyncCanvasVisibility();
+
+        private void SyncCanvasVisibility()
+        {
+            if (_canvas == null) return;
+            _canvas.enabled = Visible && !MenuOpenState.IsAnyFullMenuOpen;
+        }
 
         /// <param name="litHead">cabeça avisando/atacando (−1 nenhuma); pulsa em escala e brilho.</param>
         public void Set(float hp01, int litHead, string title)
         {
+            SyncCanvasVisibility();
             Hp01 = Mathf.Clamp01(hp01); LitHead = litHead; _fill.fillAmount = Hp01;
             if (_ghost != null)
             {

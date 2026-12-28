@@ -1,3 +1,4 @@
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -16,6 +17,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const float FrameSrcW = 1188f, FrameSrcH = 504f, WindowX0 = 234f, WindowX1 = 957f;
         public static readonly Color Green = new Color(0.35f, 1f, 0.55f), Violet = new Color(0.6f, 0.35f, 1f), Crimson = new Color(0.9f, 0.12f, 0.35f);
 
+        private Canvas _canvas;
         private Image _fill, _ghost, _frame, _arrowL, _arrowR, _dashEdge; private Text _title; private GameObject _root;
         private Sprite _frame1, _frame12, _grad1, _grad12;
         public bool HasMaykeFrames => _frame1 != null && _frame12 != null;
@@ -31,9 +33,10 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void Build(Camera cam)
         {
-            var canvas = gameObject.AddComponent<Canvas>();
-            canvas.renderMode = cam != null ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
-            canvas.worldCamera = cam; canvas.planeDistance = 0.45f; canvas.sortingOrder = 55;
+            _canvas = gameObject.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.worldCamera = null;
+            _canvas.sortingOrder = 105;
             var sc = gameObject.AddComponent<CanvasScaler>();
             sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920f, 1080f); sc.matchWidthOrHeight = 0.5f;
 
@@ -79,7 +82,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             var i = go.AddComponent<Image>(); i.sprite = s; i.raycastTarget = false; i.color = s != null ? Color.white : new Color(0.4f, 1f, 1f, 0.6f); i.enabled = false; return i;
         }
 
-        public void Show(bool on) { if (_root != null) _root.SetActive(on); if (!on) { Arrows(false, 1f); DashEdge(false, 1f); } }
+        public void Show(bool on) { if (_root != null) _root.SetActive(on); if (!on) { Arrows(false, 1f); DashEdge(false, 1f); } SyncCanvasVisibility(); }
+
+        private void LateUpdate() => SyncCanvasVisibility();
+
+        private void SyncCanvasVisibility()
+        {
+            if (_canvas == null) return;
+            _canvas.enabled = Visible && !MenuOpenState.IsAnyFullMenuOpen;
+        }
 
         /// <param name="dirX">+1 = correnteza puxa para a direita (arte aponta para a esquerda → espelha).</param>
         public void Arrows(bool on, float dirX)
@@ -106,6 +117,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public void Set(float hp01, bool form12x, string title)
         {
+            SyncCanvasVisibility();
             Hp01 = Mathf.Clamp01(hp01); _fill.fillAmount = Hp01;
             if (_ghost != null)
             {

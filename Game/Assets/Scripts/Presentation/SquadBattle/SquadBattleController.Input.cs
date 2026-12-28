@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.SquadBattle;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -780,12 +781,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     var a = prim.Hero.Abilities[s];
                     var r = Sim.CanCast(prim, s);
                     bool locked = prim.Level < a.RequiredHeroLevel;
-                    float cd = a.Cooldown > 0f ? Mathf.Clamp01(prim.AbilityCooldowns[s] / a.Cooldown) : 0f;
-                    string iconKey = ResolveAbilityIconKey(a);
+                    float cdRem = prim.AbilityCooldowns != null && s < prim.AbilityCooldowns.Length ? Mathf.Max(0f, prim.AbilityCooldowns[s]) : 0f;
+                    float cdDur = Mathf.Max(0f, a.Cooldown);
+                    float cd = cdDur > 0f ? Mathf.Clamp01(cdRem / cdDur) : 0f;
+                    ResolveAbilityIcon(a, out string iconKey, out Texture2D iconTex);
                     string tip = a.NamePt + (a.IsUltimate ? " (Suprema)" : "") + "\nMana " + a.ManaCost + "   Recarga " + a.Cooldown.ToString("0") + " s" + (a.Range > 0 ? "   Alcance " + a.Range.ToString("0.#") : "") + (a.Radius > 0 ? "   Raio " + a.Radius.ToString("0.#") : "") +
                         "\n" + AbilityText(a) + (locked ? "\n<color=#ff8080>Requer campeão nível " + a.RequiredHeroLevel + "</color>" : "");
                     int slot = s; int heroId = prim.Id;
-                    cmds.Add(Btn(a.NamePt, keys[s], iconKey, tip, !locked, () => CastAbility(heroId, slot), null, cd, r == SquadCommandResult.Ok));
+                    var btn = Btn(a.NamePt, keys[s], iconKey, tip, !locked, () => CastAbility(heroId, slot), null, cd, r == SquadCommandResult.Ok);
+                    btn.Icon = iconTex;
+                    btn.CooldownRemaining = cdRem;
+                    btn.CooldownDuration = cdDur;
+                    btn.CooldownRemainingGetter = () =>
+                    {
+                        if (Sim == null) return 0f;
+                        var h = Sim.GetAlive(heroId);
+                        return h != null && h.AbilityCooldowns != null && slot < h.AbilityCooldowns.Length ? Mathf.Max(0f, h.AbilityCooldowns[slot]) : 0f;
+                    };
+                    cmds.Add(btn);
                 }
             }
             else if (prim.Unit != null && prim.Unit.UnitAbilities != null && prim.Unit.UnitAbilities.Length > 0)
@@ -798,7 +811,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (a == null) continue;
                     bool isSiege = a.Kind == SquadAbilityKind.SiegeToggle;
                     var r = isSiege ? SquadCommandResult.Ok : Sim.CanUnitCast(prim, s);
-                    float cd = a.Cooldown > 0f ? Mathf.Clamp01(prim.AbilityCooldowns[s] / a.Cooldown) : 0f;
+                    float cdRem = prim.AbilityCooldowns != null && s < prim.AbilityCooldowns.Length ? Mathf.Max(0f, prim.AbilityCooldowns[s]) : 0f;
+                    float cdDur = isSiege ? Mathf.Max(1f, a.Cooldown) : Mathf.Max(0f, a.Cooldown);
+                    float cd = cdDur > 0f ? Mathf.Clamp01(cdRem / cdDur) : 0f;
                     bool supportsAuto = !isSiege;
                     bool autoOn = supportsAuto && prim.AbilityAutocast != null && s < prim.AbilityAutocast.Length && prim.AbilityAutocast[s];
                     string stateStr = isSiege
@@ -808,16 +823,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         "\n" + AbilityText(a) + stateStr;
                     int slot = s; int unitId = prim.Id;
                     string capturedName = a.NamePt;
+                    ResolveAbilityIcon(a, out string unitIconKey, out Texture2D unitIconTex);
                     var btn = Btn(
                         isSiege ? (prim.SiegeModeActive ? "Recolher" : "Cerco") : a.NamePt,
                         keys[s],
-                        ResolveAbilityIconKey(a),
+                        unitIconKey,
                         tip,
                         true,
                         () => CastUnitAbility(unitId, slot),
                         null,
                         cd,
                         isSiege ? prim.SiegeModeActive : r == SquadCommandResult.Ok);
+                    btn.Icon = unitIconTex;
+                    btn.CooldownRemaining = cdRem;
+                    btn.CooldownDuration = cdDur;
+                    btn.CooldownRemainingGetter = () =>
+                    {
+                        if (Sim == null) return 0f;
+                        var u = Sim.GetAlive(unitId);
+                        return u != null && u.AbilityCooldowns != null && slot < u.AbilityCooldowns.Length ? Mathf.Max(0f, u.AbilityCooldowns[slot]) : 0f;
+                    };
                     btn.SupportsAutocast = supportsAuto;
                     btn.AutocastEnabled = autoOn;
                     if (supportsAuto)
@@ -838,11 +863,112 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return cmds;
         }
 
-        private static string ResolveAbilityIconKey(SquadAbilityDef a)
+        private const string PcUnitsPrefix = "Textures/UI/PlanetaryConquest/Units/";
+        private const string PcModulesPrefix = "Textures/UI/PlanetaryConquest/Modules/";
+        private const string BasicStrikeFallbackPath = "Textures/UI/Skills/skill_basic_strike";
+
+        private static readonly Dictionary<string, Texture2D> AbilityIconTexCache =
+            new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly Dictionary<string, (string path, Texture2D tex)> AbilityKeyResolveCache =
+            new Dictionary<string, (string path, Texture2D tex)>(StringComparer.OrdinalIgnoreCase);
+
+        private static Texture2D LoadCachedResourceTexture(string resourcePath)
         {
-            if (a == null) return PcIconPrefix + "icon_pc_attack_move";
-            if (!string.IsNullOrEmpty(a.IconKey)) return a.IconKey;
-            switch (a.Kind)
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (AbilityIconTexCache.TryGetValue(resourcePath, out var cached) && (ReferenceEquals(cached, null) || cached != null))
+                return cached;
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            AbilityIconTexCache[resourcePath] = tex;
+            return tex;
+        }
+
+        private static bool IsGenericFallbackSkillPath(string path, string rawKey)
+        {
+            if (string.IsNullOrEmpty(path)) return true;
+            if (string.Equals(path, SkillTreeSystem.DefaultWhiteMockPath, StringComparison.OrdinalIgnoreCase)) return true;
+            bool explicitBasicStrike = string.Equals(rawKey, "skill_basic_strike", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(rawKey, BasicStrikeFallbackPath, StringComparison.OrdinalIgnoreCase);
+            return !explicitBasicStrike && string.Equals(path, BasicStrikeFallbackPath, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool TryResolveRealAbilityKeyAndTexture(string rawKey, out string resolvedPath, out Texture2D tex)
+        {
+            resolvedPath = null;
+            tex = null;
+            if (string.IsNullOrEmpty(rawKey)) return false;
+
+            if (AbilityKeyResolveCache.TryGetValue(rawKey, out var cached))
+            {
+                if (ReferenceEquals(cached.tex, null)) return false;
+                if (cached.tex != null)
+                {
+                    resolvedPath = cached.path;
+                    tex = cached.tex;
+                    return true;
+                }
+            }
+
+            bool TryCandidate(string candidatePath, out string hitPath, out Texture2D hitTex)
+            {
+                hitPath = null;
+                hitTex = null;
+                if (IsGenericFallbackSkillPath(candidatePath, rawKey)) return false;
+                var loaded = LoadCachedResourceTexture(candidatePath);
+                if (loaded == null) return false;
+                hitPath = candidatePath;
+                hitTex = loaded;
+                return true;
+            }
+
+            bool found = false;
+            if (rawKey.StartsWith("Textures/", StringComparison.OrdinalIgnoreCase) || rawKey.StartsWith("UI/", StringComparison.OrdinalIgnoreCase))
+            {
+                found = TryCandidate(rawKey, out resolvedPath, out tex);
+            }
+            else if (rawKey.StartsWith("icon_pc_", StringComparison.OrdinalIgnoreCase))
+            {
+                found = TryCandidate(PcIconPrefix + rawKey, out resolvedPath, out tex);
+            }
+            else if (rawKey.StartsWith("icon_mod_", StringComparison.OrdinalIgnoreCase))
+            {
+                found = TryCandidate(PcModulesPrefix + rawKey, out resolvedPath, out tex);
+            }
+            else if (rawKey.StartsWith("arc_", StringComparison.OrdinalIgnoreCase)
+                || rawKey.StartsWith("anu_", StringComparison.OrdinalIgnoreCase)
+                || rawKey.StartsWith("archon_", StringComparison.OrdinalIgnoreCase)
+                || rawKey.StartsWith("sum_", StringComparison.OrdinalIgnoreCase)
+                || rawKey.StartsWith("creep_", StringComparison.OrdinalIgnoreCase))
+            {
+                found = TryCandidate(PcUnitsPrefix + rawKey, out resolvedPath, out tex)
+                    || TryCandidate(PcIconPrefix + rawKey, out resolvedPath, out tex)
+                    || TryCandidate(PcModulesPrefix + rawKey, out resolvedPath, out tex);
+            }
+
+            if (!found)
+            {
+                string resolvedKey = ClassSkillBarAndCooldownSystem.ResolveIconKey(rawKey);
+                string uniquePath = SkillTreeSystem.ResolveUniqueSkillThumbnailPath(resolvedKey, null, null);
+                found = TryCandidate(uniquePath, out resolvedPath, out tex);
+                if (!found)
+                {
+                    var node = SkillTreeSystem.GetNode(rawKey) ?? SkillTreeSystem.GetNode(resolvedKey);
+                    if (node != null)
+                        found = TryCandidate(node.ThumbnailResourcePath, out resolvedPath, out tex);
+                }
+                if (!found)
+                    found = TryCandidate("Textures/UI/Skills/" + resolvedKey, out resolvedPath, out tex)
+                        || (!string.Equals(resolvedKey, rawKey, StringComparison.OrdinalIgnoreCase)
+                            && TryCandidate("Textures/UI/Skills/" + rawKey, out resolvedPath, out tex));
+            }
+
+            AbilityKeyResolveCache[rawKey] = found ? (resolvedPath, tex) : (null, null);
+            return found;
+        }
+
+        private static string AbilityKindIconPath(SquadAbilityKind kind)
+        {
+            switch (kind)
             {
                 case SquadAbilityKind.Slow: return PcIconPrefix + "icon_pc_cmd_slow";
                 case SquadAbilityKind.ArmorShred: return PcIconPrefix + "icon_pc_cmd_armor_shred";
@@ -861,8 +987,42 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadAbilityKind.Stimpack: return PcIconPrefix + "icon_pc_cmd_stimpack";
                 case SquadAbilityKind.GravityPull: return PcIconPrefix + "icon_pc_cmd_gravity_pull";
                 case SquadAbilityKind.AreaDamage: return PcIconPrefix + "icon_pc_orbital";
+                case SquadAbilityKind.Damage: return PcIconPrefix + "icon_pc_attack_move";
+                case SquadAbilityKind.Heal: return "Textures/UI/Skills/alq_panacea_nova";
+                case SquadAbilityKind.Rally: return PcIconPrefix + "icon_pc_army";
+                case SquadAbilityKind.Stun: return "Textures/UI/Skills/mon_shock";
                 default: return PcIconPrefix + "icon_pc_star";
             }
+        }
+
+        private static void ResolveAbilityIcon(SquadAbilityDef a, out string iconKey, out Texture2D iconTex)
+        {
+            if (a == null)
+            {
+                iconKey = PcIconPrefix + "icon_pc_attack_move";
+                iconTex = LoadCachedResourceTexture(iconKey);
+                return;
+            }
+            if (TryResolveRealAbilityKeyAndTexture(a.IconKey, out iconKey, out iconTex))
+                return;
+            if (!string.IsNullOrEmpty(a.SkillId)
+                && !string.Equals(a.SkillId, a.IconKey, StringComparison.OrdinalIgnoreCase)
+                && TryResolveRealAbilityKeyAndTexture(a.SkillId, out iconKey, out iconTex))
+                return;
+
+            iconKey = AbilityKindIconPath(a.Kind);
+            iconTex = LoadCachedResourceTexture(iconKey);
+            if (iconTex == null)
+            {
+                iconKey = PcIconPrefix + "icon_pc_star";
+                iconTex = LoadCachedResourceTexture(iconKey);
+            }
+        }
+
+        private static string ResolveAbilityIconKey(SquadAbilityDef a)
+        {
+            ResolveAbilityIcon(a, out string iconKey, out _);
+            return iconKey;
         }
 
         private static string AbilityText(SquadAbilityDef a)

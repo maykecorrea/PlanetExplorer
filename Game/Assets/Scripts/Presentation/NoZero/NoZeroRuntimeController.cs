@@ -101,6 +101,9 @@ namespace PlanetDiscover.Presentation.NoZero
             || (_saveSlotsModal != null && _saveSlotsModal.IsOpen)
             || UIInputBlocker.IsModalOpen;
 
+        private bool ShouldHideCombatTargetOverlays =>
+            IsUiBlockingMovement || MenuOpenState.BigMapOpen;
+
         private void Awake()
         {
             HeroMoveSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec; // DS-215: mesma velocidade em todos os mapas
@@ -219,6 +222,8 @@ namespace PlanetDiscover.Presentation.NoZero
         {
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("nozero_modal", false);
+            HidePlanetaryMonstersOverlay();
+            HideLegacyTargetAndOverheadUi();
         }
 
         private void OnDestroy()
@@ -248,12 +253,13 @@ namespace PlanetDiscover.Presentation.NoZero
                 TickHeroLocomotionAndGroundClick(dt);
                 TickRheaCompanionFollowAndStrike(dt);
                 TickCombatAndEnemies(dt);
-                TickPlanetaryMonsters(dt, uiBlocked: false);
+                TickPlanetaryMonsters(dt, uiBlocked: ShouldHideCombatTargetOverlays);
                 TickInteractionProximityAndPrompt(dt);
             }
             else
             {
                 TickPlanetaryMonsters(dt, uiBlocked: true);
+                HideLegacyTargetAndOverheadUi();
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)

@@ -77,7 +77,9 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             Sprites();
             _canvas = gameObject.AddComponent<Canvas>();
-            _canvas.renderMode = cam != null ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay; _canvas.worldCamera = cam; _canvas.planeDistance = 0.45f; _canvas.sortingOrder = 60;
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.worldCamera = null;
+            _canvas.sortingOrder = 105;
             var sc = gameObject.AddComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
             _root = (RectTransform)transform;
             var title = Resources.Load<Font>("Fonts/PlanetDiscoverCosmicTitle") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -87,6 +89,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             _vignette = Img("DilationVignette", transform, MakeSprite(128, (u, v) => Mathf.SmoothStep(0.55f, 1.25f, Mathf.Sqrt(u * u + v * v))), new Color(0.45f, 0.35f, 1f, 0f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             // título centralizado com contraste AAA
             _title = Txt("Title", transform, title, 22, Gold, TextAnchor.MiddleCenter, new Vector2(0.5f - half, 1f), new Vector2(0.5f + half, 1f), new Vector2(0, -48), new Vector2(0, -18));
+            _title.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _title.verticalOverflow = VerticalWrapMode.Truncate;
+            _title.resizeTextForBestFit = true;
+            _title.resizeTextMinSize = 12;
+            _title.resizeTextMaxSize = 22;
             _title.text = Spaced(LocalizationCatalog.T("VAEL — O MESTRE DO TEMPO", "VAEL — MASTER OF TIME", GameSettingsManager.CurrentLanguage));
             VaelMoraBossHudLayout.StyleBossTitle(_title, Gold);
             // barra de HP (31% da largura = ~595px; com pontas de bronze ~735px, imponente e com folga ampla para Party e Minimapa)
@@ -162,10 +169,24 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public static string Spaced(string s) { var sb = new System.Text.StringBuilder(); foreach (var ch in s.ToUpperInvariant()) { sb.Append(ch); sb.Append(' '); } return sb.ToString().TrimEnd(); }
 
-        public void SetVisible(bool v) { Visible = v; if (_root != null) foreach (Transform c in _root) c.gameObject.SetActive(v); }
+        public void SetVisible(bool v)
+        {
+            Visible = v;
+            if (_root != null) foreach (Transform c in _root) c.gameObject.SetActive(v);
+            SyncCanvasVisibility();
+        }
+
+        private void LateUpdate() => SyncCanvasVisibility();
+
+        private void SyncCanvasVisibility()
+        {
+            if (_canvas == null) return;
+            _canvas.enabled = Visible && !MenuOpenState.IsAnyFullMenuOpen;
+        }
 
         public void Bind(VaelBossFight f, float dt, bool dilation, float dilationRemaining)
         {
+            SyncCanvasVisibility();
             if (f == null) return;
             _hp.fillAmount = f.HpFraction;
             _ghost.fillAmount = Mathf.Max(f.Ghost.Value, f.HpFraction);

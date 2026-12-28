@@ -2635,6 +2635,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _clickMoveGoal = null;
             _lockedTarget = null;
             ResetVmSkillRuntimeOnDeath();
+            ResetTreeFightOnDeathRewind();
             _vmTargetHeader?.Hide();
 
             if (_heroAnim != null)
@@ -2671,6 +2672,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _clickMoveGoal = null;
             _lockedTarget = null;
             _invulnT = 2.5f;
+            ResetTreeFightOnDeathRewind();
             Banter.Suspended = false;
 
             bool rewoundToSavedPose = false;

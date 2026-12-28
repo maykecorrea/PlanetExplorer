@@ -53,7 +53,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VaelSkill.Porrada: return VaelBossFight.PorradaWindup;
                 case VaelSkill.Cajado: return VaelBossFight.CajadoWindup;
                 case VaelSkill.EcoDoPassado: return VaelBossFight.EcoWindup;
+                case VaelSkill.SentencaDoFuturo: return 0.6f; // braços apontam e travam o 1º círculo em TickSentenca
                 case VaelSkill.PenduloDaMandala: return VaelBossFight.PendulumPlant;
+                case VaelSkill.EstaseDasCostelas: return VaelBossFight.StasisWindup;
                 default: return 0f;
             }
         }
@@ -79,6 +81,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case AttackFeixe: return 40f / 30f;
                 case AttackOnda: return 38f / 30f;
                 case AttackVarredura: return 24f / 30f;
+                case AttackSentenca: return 30f / 30f;
+                case AttackEstase: return 45f / 30f;
                 default: return 0f;
             }
         }
@@ -187,7 +191,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Anim.playAutomatically = false;
             Anim.cullingType = AnimationCullingType.AlwaysAnimate;
             SetWrap(Idle, WrapMode.Loop); SetWrap(Walk, WrapMode.Loop); SetWrap(Cast, WrapMode.Loop); SetWrap(Death, WrapMode.ClampForever);
-            foreach (var c in new[] { Intro, AttackChuva, AttackFeixe, AttackOnda, AttackVarredura, Hit, Stagger }) SetWrap(c, WrapMode.Once);
+            foreach (var c in new[] { Intro, AttackChuva, AttackFeixe, AttackOnda, AttackVarredura, AttackSentenca, AttackEstase, Hit, Stagger, Kneel, Bow }) SetWrap(c, WrapMode.Once);
             Play(Idle, 0f);
         }
 

@@ -891,8 +891,7 @@ namespace PlanetDiscover.Presentation
             if (_session != null)
                 _session.ForfeitSessionUnconsolidatedXpOnDeath(out xpLost, out levelsLost);
 
-            _activeMonsterDebuffs.Clear();
-            _activeMonsterDebuffSnapshots.Clear();
+            ClearSpaceMonsterCombatStateOnDeath();
 
             TriggerPlayerShipExplosionDebris(
                 boomPos,
@@ -1786,23 +1785,30 @@ namespace PlanetDiscover.Presentation
                 return cosmicRibbon;
             }
 
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                  ?? Shader.Find("Particles/Standard Unlit")
-                  ?? Shader.Find("Sprites/Default");
-            var mat = new Material(sh);
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (sh == null || !sh.isSupported || string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal))
+                sh = Shader.Find("Universal Render Pipeline/Unlit");
+            if (sh == null || !sh.isSupported || string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal))
+                return _lineMat;
+            var mat = new Material(sh) { hideFlags = HideFlags.DontSave };
             var tex = CreateSoftSpaceDustTexture();
             mat.mainTexture = tex;
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
             if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
             if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f); // Additive
-            mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-            mat.SetInt("_DstBlend", (int)BlendMode.One);
-            mat.SetInt("_ZWrite", 0);
+            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)BlendMode.One);
+            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+            if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Off);
             mat.SetOverrideTag("RenderType", "Transparent");
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.EnableKeyword("_BLENDMODE_ADD");
             mat.DisableKeyword("_ALPHATEST_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.DisableKeyword("_BLENDMODE_ADD");
+            mat.SetShaderPassEnabled("DepthOnly", false);
+            mat.SetShaderPassEnabled("SHADOWCASTER", false);
             mat.renderQueue = (int)RenderQueue.Transparent + 18;
             return mat;
         }

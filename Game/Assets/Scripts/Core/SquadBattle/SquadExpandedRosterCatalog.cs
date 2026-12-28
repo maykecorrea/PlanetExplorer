@@ -88,7 +88,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 SkillId = id,
                 NamePt = name,
-                IconKey = id,
+                IconKey = SquadConquestCatalog.ResolveCatalogAbilityIconKey(id, kind),
                 Kind = kind,
                 Power = power,
                 Cooldown = cd,

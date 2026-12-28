@@ -194,6 +194,8 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         {
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("eclipse_perpetuo_modal", false);
+            HideLegacyTargetAndOverheadUi();
+            HidePlanetaryOverlay();
         }
 
         private void OnDestroy()
@@ -219,18 +221,20 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             TickToast(dt);
             PollGlobalShortcutsInEclipse();
 
+            bool hideTargetUi = MenuOpenState.BigMapOpen || MenuOpenState.IsAnyFullMenuOpen;
             if (!IsUiBlockingMovement)
             {
                 TickCameraOrbitInput(dt);
                 TickHeroLocomotionAndGroundClick(dt);
                 TickTwinsCompanionFollow(dt);
                 TickCombatAndEnemies(dt);
-                TickPlanetaryMonsters(dt, uiBlocked: false);
+                TickPlanetaryMonsters(dt, uiBlocked: hideTargetUi);
                 TickInteractionProximityAndPrompt(dt);
             }
             else
             {
                 TickPlanetaryMonsters(dt, uiBlocked: true);
+                HideLegacyTargetAndOverheadUi();
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
@@ -440,12 +444,20 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             }
         }
 
-        private bool TryStepEclipseCandidate(Vector3 cur, float candX, float candZ, out float nextY)
+        private bool IsEclipseObsidianGateBlocked(Vector3 cur, float candX, float candZ)
         {
+            if (_progress == null) return false;
             bool gateOpen = _progress.BalanceEnigmaSolved || _progress.DilemmaChoice != EclipsePerpetuoDilemmaChoice.None;
             float gateZ = EclipsePerpetuoWorldData.ObsidianGateZ;
-            bool gateBlocked = (!gateOpen || HasAliveDilemmaWaveEnemies()) && candZ > gateZ - 2.0f && cur.z <= gateZ - 1.0f && Mathf.Abs(candX) < 28f;
-            if (gateBlocked) { nextY = _floorY; return false; }
+            return (!gateOpen || HasAliveDilemmaWaveEnemies())
+                && candZ > gateZ - 2.0f
+                && cur.z <= gateZ - 1.0f
+                && Mathf.Abs(candX) < 28f;
+        }
+
+        private bool TryStepEclipseCandidate(Vector3 cur, float candX, float candZ, out float nextY)
+        {
+            if (IsEclipseObsidianGateBlocked(cur, candX, candZ)) { nextY = _floorY; return false; }
             nextY = EclipsePerpetuoWorldData.SampleWalkableFloorY(candX, candZ, out bool ok);
             if (!ok || Mathf.Abs(nextY - _floorY) > 2.8f) return false;
             _heroIgnoreScratch[0] = _heroActor;

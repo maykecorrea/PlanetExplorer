@@ -285,6 +285,7 @@ namespace PlanetDiscover.Presentation
             _headerShownEnemy = null;
             CancelActiveCastSilently();
             CleanupAllPhysicsDefyingSpells(restoreGround: true);
+            DisposeStrategicMiniBossOverlay();
             if (_scene != null) _scene.HeroStatusMoveMultiplier = 1f;
         }
 
@@ -2056,6 +2057,8 @@ namespace PlanetDiscover.Presentation
                 if (e.IsStrategicMiniBoss)
                     ApplyStrategicMiniBossDamageMitigation(e, ref dealt, crit, isSkill);
                 e.Hp = Mathf.Max(0, e.Hp - dealt);
+                if (e.IsStrategicMiniBoss && e.Hp > 0)
+                    TryApplyStrategicMiniBossReflect(e, dealt, attackerIsPartner: false);
                 if (e.Hp > 0)
                 {
                     // Reação direcional curta; não cancela um ataque que o inimigo já telegrafou
@@ -2261,6 +2264,8 @@ namespace PlanetDiscover.Presentation
                     if (e.IsStrategicMiniBoss)
                         ApplyStrategicMiniBossDamageMitigation(e, ref dmg, false, false);
                     e.Hp = Mathf.Max(0, e.Hp - dmg);
+                    if (e.IsStrategicMiniBoss && e.Hp > 0)
+                        TryApplyStrategicMiniBossReflect(e, dmg, attackerIsPartner: true);
                 }
             }
             if (!e.IsBoss && e.Hp > 0)
@@ -2383,13 +2388,19 @@ namespace PlanetDiscover.Presentation
                     e.Knockback = Vector3.zero;
                     e.Velocity = Vector3.zero;
                     e.AttackCd = Mathf.Max(e.AttackCd, 0.25f);
+                    if (e.MiniBossCastingSkillIndex >= 0 || e.PendingCustomSkill != null)
+                        AbortStrategicMiniBossCast(e, clearDefend: false);
                     continue;
                 }
 
                 if (e.Knockback.sqrMagnitude > 0.0004f) ApplyKnockback(e, enemyDt);
                 // Só param se o herói morrer ou se teletransportar/trocar de cena (nunca por distância ou tempo)
                 if (MonsterPerceptionRules.ShouldDropAggro(heroDead, heroTeleported, false) && (e.State == EnemyState.Chase || e.State == EnemyState.Attack || e.Awareness != MonsterAwareness.Unaware))
-                { e.AttackImpactTimer = -1f; if (e.State == EnemyState.Idle) ResetAwareness(e); else BeginReturn(e); }
+                {
+                    e.AttackImpactTimer = -1f;
+                    AbortStrategicMiniBossCast(e, clearDefend: true);
+                    if (e.State == EnemyState.Idle) ResetAwareness(e); else BeginReturn(e);
+                }
                 if (TickMindControlledEnemy(e, enemyDt)) continue; // Confuse/Charm
 
                 switch (e.State)
@@ -2410,6 +2421,8 @@ namespace PlanetDiscover.Presentation
                         {
                             e.State = EnemyState.Idle;
                             ResetAwareness(e);
+                            AbortStrategicMiniBossCast(e, clearDefend: true);
+                            e.MiniBossSustainedFocusTimer = 0f;
                             e.Hp = e.MaxHp;
                             e.Enmity.ResetEnmity(HeroUnitId);
                             e.Enmity.ResetEnmity(PartnerUnitId);
@@ -2930,6 +2943,7 @@ namespace PlanetDiscover.Presentation
         private void OnControlledLeaderDiedAndSwitched(CombatUnitState dead)
         {
             CancelActiveCastSilently();
+            ClearMiniBossDebuffs();
             _target = null;
             _queuedSlot = -1;
             _bufferedAttack = false;
@@ -2945,6 +2959,8 @@ namespace PlanetDiscover.Presentation
 
         private void BeginReturn(WorldEnemy e)
         {
+            AbortStrategicMiniBossCast(e, clearDefend: true);
+            e.MiniBossSustainedFocusTimer = 0f;
             e.State = EnemyState.Return;
             e.Awareness = MonsterAwareness.Unaware;
             UpdateCombatStanceFlag(e);
@@ -3220,6 +3236,7 @@ namespace PlanetDiscover.Presentation
             }
             BeginEnemyRespawn(e); // monstros comuns/Generais voltam depois (60 s / 300 s); o Boss não
             LoseTargetOnDeath(e);
+            CancelCustomMonsterSkill(e);
             e.AttackImpactTimer = -1f;
             e.Knockback = Vector3.zero;
             if (!e.IsBoss && e.Anim != null)
@@ -3437,6 +3454,10 @@ namespace PlanetDiscover.Presentation
             _bufferedAttack = false;
             _queuedSupport = null;
             ResetSkillRuntimeOnHeroDeath();
+            for (int i = 0; i < _enemies.Count; i++)
+                AbortStrategicMiniBossCast(_enemies[i], clearDefend: true);
+            ClearMiniBossDebuffs();
+            HideStrategicMiniBossOverlay();
             GetComponent<WeaponBasicProjectileRunner>()?.ClearAll();
             var ha = _scene.HeroAnimator;
             if (ha != null)
@@ -3504,6 +3525,8 @@ namespace PlanetDiscover.Presentation
 
         private void RebuildEnemiesAfterRewindCore()
         {
+            ClearMiniBossDebuffs();
+            HideStrategicMiniBossOverlay();
             ResetGenesisPresentation(); // nódulos/gaiolas/poças da luta anterior saem antes do RespawnEnemy
             if (_enemies.Count == 0) BuildEnemiesFromSockets();
             else
@@ -3512,10 +3535,25 @@ namespace PlanetDiscover.Presentation
                 // relógio de renascimento e a direção original se perderiam e status/congelamento do objeto antigo
                 // ficariam presos na animação reaproveitada. Cada inimigo volta pelo mesmo caminho do renascimento
                 // (casa, HP cheio, Idle, ResetAlive, sem status/Stop congelado).
+                // Mini-Bosses Estratégicos derrotados preservam seu timer real de 15 min (900 s).
+                float nowSec = Time.realtimeSinceStartup;
                 for (int i = 0; i < _enemies.Count; i++)
                 {
                     var e = _enemies[i];
                     if (e == null || e.T == null) continue;
+                    if (e.IsStrategicMiniBoss)
+                    {
+                        float remRespawn = StrategicMiniBossRespawnTracker.Shared.GetRemainingRespawnSeconds(e.SpeciesId, nowSec);
+                        float keepSec = remRespawn > 0f ? remRespawn : (e.Respawn.Active ? e.Respawn.Remaining : 0f);
+                        if (keepSec > 0f)
+                        {
+                            RespawnEnemy(e, preserveActiveStrategicTimer: true);
+                            continue;
+                        }
+                        e.Respawn.Cancel();
+                        RespawnEnemy(e, preserveActiveStrategicTimer: true);
+                        continue;
+                    }
                     e.Respawn.Cancel();
                     RespawnEnemy(e);
                 }
@@ -4022,7 +4060,9 @@ namespace PlanetDiscover.Presentation
             }
 
             // Ícone AAA de Alvo Selecionado (asas ciano ◀ [Nome] ▶ + HP + Nível + Retícula no corpo)
-            if (_target != null && IsAlive(_target) && _target.T != null)
+            if (_target != null && IsAlive(_target) && _target.T != null
+                && !IsStrategicMiniBossOverlayOwningTarget(_target)
+                && !MenuOpenState.IsAnyFullMenuOpen)
             {
                 int pLv = LevelGapRewardPolicy.ResolvePlayerLevel(Hero);
                 float tHpPct = _target.MaxHp > 0 ? Mathf.Clamp01((float)_target.Hp / _target.MaxHp) : 0f;
@@ -4134,7 +4174,9 @@ namespace PlanetDiscover.Presentation
             }
             for (int i = used; i < _barPool.Count; i++) _barPool[i].Root.SetActive(false);
 
-            bool bossBar = _boss != null && _bossEngaged && IsAlive(_boss);
+            bool miniBossOwnsHud = IsStrategicMiniBossCardActive();
+            bool menuOpen = MenuOpenState.IsAnyFullMenuOpen;
+            bool bossBar = !miniBossOwnsHud && !menuOpen && _boss != null && _bossEngaged && IsAlive(_boss);
             if (_bossBarRoot != null)
             {
                 // Saída animada da barra épica segura o objeto ativo (antes: desligava e religava todo quadro da saída)
@@ -4160,7 +4202,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            if (bossBar)
+            if (bossBar || miniBossOwnsHud || menuOpen)
             {
                 _targetHeader?.Hide();
                 _headerShownEnemy = null;
@@ -4174,7 +4216,7 @@ namespace PlanetDiscover.Presentation
         private void UpdateTargetHeaderHud()
         {
             if (_targetHeader == null) return;
-            if (_heroDeathTimer > 0f || Hero == null)
+            if (_heroDeathTimer > 0f || Hero == null || MenuOpenState.IsAnyFullMenuOpen || IsStrategicMiniBossCardActive())
             {
                 _targetHeader.Hide();
                 _headerShownEnemy = null;
@@ -4214,7 +4256,7 @@ namespace PlanetDiscover.Presentation
             if (shown == null && _boss != null && IsAlive(_boss) && (_boss == _target || _boss == _hovered))
                 shown = _boss;
 
-            if (shown == null)
+            if (shown == null || IsStrategicMiniBossOverlayOwningTarget(shown))
             {
                 _targetHeader.Hide();
                 _headerShownEnemy = null;
@@ -4248,7 +4290,7 @@ namespace PlanetDiscover.Presentation
             {
                 castName = english ? "Magma Barrage" : "Rajada de Magma";
                 castRem = shown.AttackImpactTimer;
-                castDur = 0.55f;
+                castDur = KharDunLavaWolfRules.FireSpitWindupSeconds;
                 castColor = new Color(1.0f, 0.44f, 0.14f, 0.96f);
             }
 

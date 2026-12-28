@@ -164,6 +164,14 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static void CancelCustomMonsterSkill(WorldEnemy e)
+        {
+            if (e == null) return;
+            e.PendingCustomSkill = null;
+            e.CustomSkillTelegraphTimer = -1f;
+            e.PendingSkillTargetPos = Vector3.zero;
+        }
+
         /// <summary>
         /// Executa a lógica real de skills dos monstros (1 skill para comuns, 2 skills para Generais) com
         /// telegrafia no chão, animação real de skill + coreografia corporal/ossos, VFX direcional e dano em área.
@@ -178,6 +186,12 @@ namespace PlanetDiscover.Presentation
             if (profile.SecondarySkill != null && e.CustomSkill2Cd > 0f)
                 e.CustomSkill2Cd = Mathf.Max(0f, e.CustomSkill2Cd - dt);
 
+            if (IsCrowdControlled(e))
+            {
+                if (e.PendingCustomSkill != null) CancelCustomMonsterSkill(e);
+                return false;
+            }
+
             // Se já está telegrafando uma skill, aguarda o tempo de telegrafia e dispara o impacto
             if (e.PendingCustomSkill != null)
             {
@@ -187,13 +201,13 @@ namespace PlanetDiscover.Presentation
                 {
                     var skill = e.PendingCustomSkill;
                     Vector3 impactPos = e.PendingSkillTargetPos;
-                    e.PendingCustomSkill = null;
+                    CancelCustomMonsterSkill(e);
                     ResolveCustomMonsterSkillImpact(e, skill, impactPos, targetPartner);
                 }
                 return true;
             }
 
-            if (IsCrowdControlled(e) || e.AttackImpactTimer >= 0f) return false;
+            if (e.AttackImpactTimer >= 0f) return false;
 
             // General prioriza Skill 2 quando pronta e em alcance; senão Skill 1
             MonsterSkillSpec chosen = null;

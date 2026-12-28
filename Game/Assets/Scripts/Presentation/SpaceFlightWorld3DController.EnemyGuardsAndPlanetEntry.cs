@@ -1735,7 +1735,9 @@ namespace PlanetDiscover.Presentation
         private void ApplyAiAimAssistToSteering(ref SpaceFlightControlInput input, float dt)
         {
             IsAiAimMagnetEngaged = false;
-            if (!AiAimAssistEnabled || _shipRoot == null || PhysicsWorld?.Ship == null || PhysicsWorld.Ship.WarpActive)
+            if (!AiAimAssistEnabled || _shipRoot == null || PhysicsWorld?.Ship == null || PhysicsWorld.Ship.WarpActive
+                || HasActivePlayerDebuff(SpaceMonsterStatusEffect.EmpDisrupt)
+                || HasActivePlayerDebuff(SpaceMonsterStatusEffect.InkBlind))
                 return;
 
             // Cone frontal de ~32° (cos 32° ≈ 0.848) e até 240 m (ou 850 m para monstros espaciais): ajuda ao aproximar sem aimbot
@@ -2840,26 +2842,38 @@ namespace PlanetDiscover.Presentation
             if (mr == null) return;
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            long key = ((long)Mathf.RoundToInt(col.r * 255f) << 32)
-                     | ((long)Mathf.RoundToInt(col.g * 255f) << 24)
-                     | ((long)Mathf.RoundToInt(col.b * 255f) << 16)
-                     | ((long)Mathf.RoundToInt(col.a * 255f) << 8)
-                     | (long)Mathf.RoundToInt(mult * 20f);
+            long rKey = (long)Mathf.Clamp(Mathf.RoundToInt(col.r * 255f), 0, 255);
+            long gKey = (long)Mathf.Clamp(Mathf.RoundToInt(col.g * 255f), 0, 255);
+            long bKey = (long)Mathf.Clamp(Mathf.RoundToInt(col.b * 255f), 0, 255);
+            long aKey = (long)Mathf.Clamp(Mathf.RoundToInt(col.a * 255f), 0, 255);
+            long multKey = (long)Mathf.Clamp(Mathf.RoundToInt(mult * 20f), 0, 255);
+            long key = (rKey << 32) | (gKey << 24) | (bKey << 16) | (aKey << 8) | multKey;
             if (!_boltGlowMatCache.TryGetValue(key, out var mat) || mat == null)
             {
-                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                      ?? Shader.Find("Universal Render Pipeline/Unlit")
-                      ?? _litTemplate?.shader;
-                if (sh == null) return;
-                mat = new Material(sh);
+                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                if (sh == null || !sh.isSupported || string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal))
+                    sh = Shader.Find("Universal Render Pipeline/Unlit");
+                if (sh == null || !sh.isSupported || string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal))
+                    sh = _litTemplate?.shader;
+                if (sh == null || !sh.isSupported || string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal))
+                    return;
+                mat = new Material(sh) { hideFlags = HideFlags.DontSave };
                 Color hdr = new Color(col.r * mult, col.g * mult, col.b * mult, col.a);
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", hdr);
                 if (mat.HasProperty("_Color")) mat.SetColor("_Color", hdr);
                 if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
                 if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f);
-                mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-                mat.SetInt("_DstBlend", (int)BlendMode.One);
-                mat.SetInt("_ZWrite", 0);
+                if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)BlendMode.One);
+                if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+                if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Off);
+                mat.SetOverrideTag("RenderType", "Transparent");
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                mat.DisableKeyword("_ALPHATEST_ON");
+                mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                mat.DisableKeyword("_BLENDMODE_ADD");
+                mat.SetShaderPassEnabled("DepthOnly", false);
+                mat.SetShaderPassEnabled("SHADOWCASTER", false);
                 mat.renderQueue = (int)RenderQueue.Transparent + 22;
                 _boltGlowMatCache[key] = mat;
             }

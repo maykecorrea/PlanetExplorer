@@ -6,18 +6,19 @@ using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.Combat
 {
     /// <summary>
-    /// Diretor compartilhado de campo para os 35 Monstros Planetarios AAA articulados
-    /// (Mapas 3 e 4: Ferrum-IX e No-Zero).
+    /// Diretor compartilhado de campo para os Monstros Planetarios AAA articulados
+    /// (Mapas 3 a 9).
     /// - Gera spawns estratificados via <see cref="PlanetaryMonsterMovementRules.GenerateInitialMapSpawns"/>.
     /// - Gerencia modelos FBX, escala, CapsuleCollider, animacao 8 clipes (<see cref="PlanetaryMonsterAnimationDriver"/>),
     ///   VFX 3D (<see cref="PlanetaryMonsterVfxFactory"/>) e overlay UI Toolkit (<see cref="PlanetaryMonsterSkillUxOverlay"/>).
-    /// - Executa locomocao anti-amontoamento 3 camadas, IA justa (max. 1 telegrafo simultaneo),
+    /// - Executa locomocao anti-amontoamento 3 camadas, IA justa (max. 1 telegrafo ofensivo simultaneo),
     ///   postura Defend reativa (-40% dano + domo Ward), persistencia de morte (2.10s) e respawn seguro (36-60s).
     /// </summary>
     public sealed class PlanetaryMonsterFieldDirector : MonoBehaviour
@@ -29,8 +30,14 @@ namespace PlanetDiscover.Presentation.Combat
         private const float SustainedFocusThresholdSec = 14.0f;
         private const float WardRegenDelaySec = 8.0f;
         private const float WardRegenPctPerSec = 0.08f;
-        private const float TargetCardAutoShowRangeMeters = 16.0f;
+        private const float TargetCardSelectedMaxRangeMeters = 68.0f;
+        private const float TelegraphBannerMinRangeMeters = 22.0f;
+        private const float TelegraphBannerMaxRangeMeters = 32.0f;
+        private const float ConeBreathHalfAngleDeg = 22.0f;
         private const float HitFlashCooldownSec = 0.18f;
+
+        private static readonly float ConeBreathCosHalfAngle = Mathf.Cos(ConeBreathHalfAngleDeg * Mathf.Deg2Rad);
+        private static Mesh _coneTelegraphMesh;
 
         private sealed class ActiveDebuffEntry
         {
@@ -64,6 +71,7 @@ namespace PlanetDiscover.Presentation.Combat
             public int CastingSkillIndex = -1;
             public float CastElapsed;
             public float CastDuration;
+            public Vector3 CastForward = Vector3.forward;
             public GameObject TelegraphRingGo;
             public GameObject ActiveWardDomeGo;
             public float DefendTimer;
@@ -198,9 +206,8 @@ namespace PlanetDiscover.Presentation.Combat
                 }
             }
 
-            _uiOverlay = new PlanetaryMonsterSkillUxOverlay();
-            _uiOverlay.EnsureMounted(null);
-            _uiOverlay.HideAll();
+            EnsureOverlayMounted();
+            _uiOverlay?.HideAll();
 
             _initialized = true;
         }
@@ -217,34 +224,41 @@ namespace PlanetDiscover.Presentation.Combat
             if (!_initialized || _disposed) return;
 
             dt = Mathf.Clamp(dt, 0f, 0.1f);
+            bool overlaySuppressed = uiBlocked || MenuOpenState.BigMapOpen || UIInputBlocker.IsModalOpen;
 
             if (uiBlocked)
             {
-                if (_uiOverlay != null)
-                {
-                    _uiOverlay.HideAll();
-                    _uiOverlay.SetVisible(false);
-                }
+                HideOverlay();
                 return;
             }
 
-            _uiOverlay?.SetVisible(true);
+            if (overlaySuppressed)
+            {
+                HideOverlay();
+            }
+            else
+            {
+                EnsureOverlayMounted();
+                _uiOverlay?.SetVisible(true);
+            }
 
             TickActiveDebuffs(dt);
 
-            // Verifica se ha algum outro monstro telegrafando neste frame
+            // Verifica se ha algum outro monstro com telegrafo ofensivo ativo neste frame
             int activeTelegraphIndex = -1;
             for (int i = 0; i < _instances.Count; i++)
             {
                 var inst = _instances[i];
-                if (inst != null && inst.Alive && inst.CastingSkillIndex >= 0)
+                if (inst == null || !inst.Alive || inst.CastingSkillIndex < 0) continue;
+                var activeSkill = inst.Species != null ? inst.Species.GetSkill(inst.CastingSkillIndex) : null;
+                if (IsOffensiveTelegraphSkill(activeSkill))
                 {
                     activeTelegraphIndex = i;
                     break;
                 }
             }
 
-            // 1. Atualiza timers de morte/respawn, status e estado de aggro
+            // 1. Atualiza timers de morte/respawn, status, cooldowns e estado de aggro
             for (int i = 0; i < _instances.Count; i++)
             {
                 var inst = _instances[i];
@@ -275,13 +289,20 @@ namespace PlanetDiscover.Presentation.Combat
                 inst.ReactiveDefendCooldown = Mathf.Max(0f, inst.ReactiveDefendCooldown - dt);
                 inst.AttackCooldown = Mathf.Max(0f, inst.AttackCooldown - dt);
                 for (int s = 0; s < 3; s++)
-                    inst.SkillCooldowns[s] = Mathf.Max(0f, inst.SkillCooldowns[s] - dt);
+                {
+                    // Cooldown real comeca apos concluir/cancelar a conjuracao daquele slot.
+                    if (inst.CastingSkillIndex != s)
+                        inst.SkillCooldowns[s] = Mathf.Max(0f, inst.SkillCooldowns[s] - dt);
+                }
 
                 if (inst.DefendTimer > 0f)
                 {
                     inst.DefendTimer -= dt;
                     if (inst.DefendTimer <= 0f)
+                    {
+                        inst.DefendTimer = 0f;
                         CleanupWardDome(inst);
+                    }
                 }
 
                 if (inst.TimeSinceDamaged >= WardRegenDelaySec && !inst.InCombat && inst.Ward < inst.MaxWard)
@@ -307,11 +328,29 @@ namespace PlanetDiscover.Presentation.Combat
                     {
                         inst.InCombat = false;
                         inst.SustainedFocusTimer = 0f;
+                        inst.AggroHoldTimer = 0f;
+                        CancelActiveCast(inst);
+                        ClearDefendState(inst);
+                        if (activeTelegraphIndex == i)
+                            activeTelegraphIndex = -1;
                     }
                 }
                 else
                 {
                     inst.InCombat = false;
+                    inst.SustainedFocusTimer = 0f;
+                    inst.AggroHoldTimer = 0f;
+                    CancelActiveCast(inst);
+                    ClearDefendState(inst);
+                    if (activeTelegraphIndex == i)
+                        activeTelegraphIndex = -1;
+                }
+
+                if (inst.CastingSkillIndex >= 0 && IsCastBlockedByStatus(inst))
+                {
+                    CancelActiveCast(inst);
+                    if (activeTelegraphIndex == i)
+                        activeTelegraphIndex = -1;
                 }
 
                 inst.Agent.Defending = inst.DefendTimer > 0f;
@@ -344,6 +383,9 @@ namespace PlanetDiscover.Presentation.Combat
                 _isGateBlocked,
                 iterations: 6);
 
+            // Impede que um segundo monstro inicie telegrafo no mesmo frame em que outro encerrou/cancelou.
+            bool telegraphSlotOccupiedThisFrame = activeTelegraphIndex >= 0;
+
             // 3. Sincroniza Transform, executa IA de ataque/skills e anima clipes
             for (int i = 0; i < _instances.Count; i++)
             {
@@ -354,7 +396,24 @@ namespace PlanetDiscover.Presentation.Combat
                 bool isGrounded = inst.Species.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded;
                 float worldY = isGrounded ? a.FloorY : a.Y;
                 inst.Root.position = new Vector3(a.X, worldY, a.Z);
-                inst.Root.rotation = Quaternion.Euler(0f, a.YawRad * Mathf.Rad2Deg, 0f);
+
+                if (inst.CastingSkillIndex >= 0)
+                {
+                    var castSkill = inst.Species.GetSkill(inst.CastingSkillIndex);
+                    if (castSkill != null && castSkill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath && inst.CastForward.sqrMagnitude > 0.001f)
+                    {
+                        a.YawRad = Mathf.Atan2(inst.CastForward.x, inst.CastForward.z);
+                        inst.Root.rotation = Quaternion.LookRotation(inst.CastForward, Vector3.up);
+                    }
+                    else
+                    {
+                        inst.Root.rotation = Quaternion.Euler(0f, a.YawRad * Mathf.Rad2Deg, 0f);
+                    }
+                }
+                else
+                {
+                    inst.Root.rotation = Quaternion.Euler(0f, a.YawRad * Mathf.Rad2Deg, 0f);
+                }
 
                 float speedSq = a.Vx * a.Vx + a.Vz * a.Vz;
                 float speed01 = Mathf.Clamp01(Mathf.Sqrt(speedSq) / Mathf.Max(0.5f, a.MoveSpeed));
@@ -362,20 +421,35 @@ namespace PlanetDiscover.Presentation.Combat
                 if (combatAllowed)
                 {
                     float distToHero = HorizontalDistance(heroPos, inst.Root.position);
-                    bool canCastNew = activeTelegraphIndex < 0;
-                    bool startedCast = TickInstanceCombatAi(inst, heroPos, distToHero, dt, canCastNew);
-                    if (startedCast)
+                    bool canCastNew = !telegraphSlotOccupiedThisFrame;
+                    bool startedOffensiveTelegraph = TickInstanceCombatAi(inst, heroPos, distToHero, dt, canCastNew);
+                    if (startedOffensiveTelegraph)
+                    {
                         activeTelegraphIndex = i;
+                        telegraphSlotOccupiedThisFrame = true;
+                    }
                     else if (activeTelegraphIndex == i && inst.CastingSkillIndex < 0)
+                    {
+                        activeTelegraphIndex = -1;
+                    }
+                }
+                else if (inst.CastingSkillIndex >= 0)
+                {
+                    CancelActiveCast(inst);
+                    if (activeTelegraphIndex == i)
                         activeTelegraphIndex = -1;
                 }
+
+                inst.Agent.Defending = inst.DefendTimer > 0f;
+                inst.Agent.Casting = inst.CastingSkillIndex >= 0;
 
                 float rollDeg = isGrounded ? 0f : a.RollDeg;
                 inst.AnimDriver?.TickAnimation(dt, speed01, rollDeg, inst.DefendTimer > 0f, inst.PhaseOffset);
             }
 
             // 4. Atualiza Overlay UI Toolkit (Cartao Tatico + Banner de Telegrafia + Pilulas de Debuff)
-            UpdateUiOverlay(dt, heroPos, isPortuguese, activeSelectedTarget);
+            if (!overlaySuppressed)
+                UpdateUiOverlay(dt, heroPos, isPortuguese, activeSelectedTarget);
         }
 
         public bool OwnsTarget(IWorldCombatTarget target)
@@ -471,11 +545,8 @@ namespace PlanetDiscover.Presentation.Combat
 
         public bool ShouldSuppressLegacyTargetHeader(IWorldCombatTarget selected, Vector3 heroPos)
         {
-            if (selected != null && selected.Alive && OwnsTarget(selected))
-                return true;
-
-            var near = ResolveAutoDisplayedTarget(heroPos, selected);
-            return near != null;
+            // So suprime o cabecalho legado quando o jogador tem um monstro planetario vivo explicitamente selecionado.
+            return FindOwnedSelectedTarget(heroPos, selected) != null;
         }
 
         public void ResetTelegraphsOnHeroDeath()
@@ -485,8 +556,7 @@ namespace PlanetDiscover.Presentation.Combat
                 var inst = _instances[i];
                 if (inst == null) continue;
                 CancelActiveCast(inst);
-                CleanupWardDome(inst);
-                inst.DefendTimer = 0f;
+                ClearDefendState(inst);
                 inst.InCombat = false;
                 inst.AggroHoldTimer = 0f;
                 inst.SustainedFocusTimer = 0f;
@@ -499,7 +569,7 @@ namespace PlanetDiscover.Presentation.Combat
             }
             _activeDebuffs.Clear();
             _debuffSnapshot.Clear();
-            _uiOverlay?.HideAll();
+            HideOverlay();
         }
 
         public void Dispose()
@@ -513,19 +583,14 @@ namespace PlanetDiscover.Presentation.Combat
                 var inst = _instances[i];
                 if (inst == null) continue;
                 CancelActiveCast(inst);
-                CleanupWardDome(inst);
+                ClearDefendState(inst);
             }
             _instances.Clear();
             _motionAgents.Clear();
             _activeDebuffs.Clear();
             _debuffSnapshot.Clear();
 
-            if (_uiOverlay != null)
-            {
-                _uiOverlay.HideAll();
-                _uiOverlay.Dispose();
-                _uiOverlay = null;
-            }
+            HideAndDisposeOverlay();
 
             if (_rosterRoot != null)
             {
@@ -534,9 +599,50 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
+        private void OnDisable()
+        {
+            // Libera o UIDoc destacado (evita card/banner preso em trocas de cena ou desativacao) e domos/telegrafos ativos.
+            for (int i = 0; i < _instances.Count; i++)
+            {
+                var inst = _instances[i];
+                if (inst == null) continue;
+                CancelActiveCast(inst);
+                ClearDefendState(inst);
+            }
+            HideAndDisposeOverlay();
+        }
+
         private void OnDestroy()
         {
             Dispose();
+        }
+
+        private void EnsureOverlayMounted()
+        {
+            if (_uiOverlay == null)
+                _uiOverlay = new PlanetaryMonsterSkillUxOverlay();
+            if (!_uiOverlay.IsMounted)
+                _uiOverlay.EnsureMounted(null);
+        }
+
+        private void HideOverlay()
+        {
+            if (_uiOverlay != null)
+            {
+                _uiOverlay.HideAll();
+                _uiOverlay.SetVisible(false);
+            }
+        }
+
+        private void HideAndDisposeOverlay()
+        {
+            if (_uiOverlay != null)
+            {
+                _uiOverlay.HideAll();
+                _uiOverlay.SetVisible(false);
+                _uiOverlay.Dispose();
+                _uiOverlay = null;
+            }
         }
 
         private PlanetaryMonsterInstance CreateMonsterInstance(
@@ -570,7 +676,7 @@ namespace PlanetDiscover.Presentation.Combat
 
             PlanetaryMonsterVfxFactory.SpawnEmergenceRing(
                 _rosterRoot,
-                new Vector3(rec.X, rec.FloorY + 0.08f, rec.Z),
+                new Vector3(rec.X, rec.FloorY, rec.Z),
                 Mathf.Max(1.8f, species.HitRadiusMeters * 1.55f),
                 primary);
 
@@ -733,17 +839,32 @@ namespace PlanetDiscover.Presentation.Combat
             float dt,
             bool canStartNewTelegraph)
         {
+            if (!inst.InCombat)
+            {
+                if (inst.CastingSkillIndex >= 0)
+                    CancelActiveCast(inst);
+                return false;
+            }
+
             // 1. Atualiza conjuracao / telegrafo ativo
             if (inst.CastingSkillIndex >= 0)
             {
+                if (IsCastBlockedByStatus(inst))
+                {
+                    CancelActiveCast(inst);
+                    return false;
+                }
+
                 var skill = inst.Species.GetSkill(inst.CastingSkillIndex);
                 inst.CastElapsed += dt;
-                if (inst.TelegraphRingGo != null && skill != null && IsSelfCenteredDelivery(skill.DeliveryKind))
+                if (inst.TelegraphRingGo != null && skill != null && IsCasterAnchoredDelivery(skill.DeliveryKind))
                 {
                     inst.TelegraphRingGo.transform.position = new Vector3(
                         inst.Root.position.x,
                         inst.Agent.FloorY + 0.08f,
                         inst.Root.position.z);
+                    if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath && inst.CastForward.sqrMagnitude > 0.001f)
+                        inst.TelegraphRingGo.transform.rotation = Quaternion.LookRotation(inst.CastForward, Vector3.up);
                 }
 
                 if (inst.CastElapsed >= inst.CastDuration)
@@ -754,11 +875,11 @@ namespace PlanetDiscover.Presentation.Combat
                 return false;
             }
 
-            if (!inst.InCombat || inst.DefendTimer > 0f)
+            if (inst.DefendTimer > 0f || IsActionBlockedByStatus(inst))
                 return false;
 
-            // 2. Rotacao de 3 skills com portao estrito de max. 1 telegrafo simultaneo
-            if (canStartNewTelegraph)
+            // 2. Rotacao de 3 skills com portao estrito de max. 1 telegrafo ofensivo simultaneo
+            if (canStartNewTelegraph && !IsCastBlockedByStatus(inst))
             {
                 float hpPct = inst.Hp / Mathf.Max(1f, inst.MaxHp);
                 int nextSkillIdx = PlanetaryMonsterMovementRules.SelectNextReadySkill(
@@ -769,10 +890,7 @@ namespace PlanetDiscover.Presentation.Combat
                     hpPct);
 
                 if (nextSkillIdx >= 0)
-                {
-                    StartSkillCast(inst, nextSkillIdx, heroPos);
-                    return true;
-                }
+                    return StartSkillCast(inst, nextSkillIdx, heroPos);
             }
 
             // 3. Ataque basico quando em alcance e sem skills em execucao
@@ -791,18 +909,30 @@ namespace PlanetDiscover.Presentation.Combat
             return false;
         }
 
-        private void StartSkillCast(PlanetaryMonsterInstance inst, int slotIndex, Vector3 heroPos)
+        private bool StartSkillCast(PlanetaryMonsterInstance inst, int slotIndex, Vector3 heroPos)
         {
             var skill = inst.Species.GetSkill(slotIndex);
-            if (skill == null) return;
+            if (skill == null || inst.Root == null) return false;
 
             float castDur = Mathf.Max(0.65f, skill.CastTimeSec);
             inst.CastingSkillIndex = slotIndex;
             inst.CastElapsed = 0f;
             inst.CastDuration = castDur;
             inst.SkillCooldowns[slotIndex] = Mathf.Max(4.0f, skill.CooldownSec);
-            if (inst.Root != null)
-                MysticAudioRuntimeService.PlayMonster(inst.Species.SpeciesId, MysticMonsterAction.Skill, inst.Root.position, skill.IsUltimate ? 1.0f : 0.88f);
+            inst.Agent.Casting = true;
+
+            Vector3 castDir = heroPos - inst.Root.position;
+            castDir.y = 0f;
+            if (castDir.sqrMagnitude < 0.0001f)
+            {
+                castDir = inst.Root.forward;
+                castDir.y = 0f;
+            }
+            if (castDir.sqrMagnitude < 0.0001f)
+                castDir = Vector3.forward;
+            inst.CastForward = castDir.normalized;
+
+            MysticAudioRuntimeService.PlayMonster(inst.Species.SpeciesId, MysticMonsterAction.Skill, inst.Root.position, skill.IsUltimate ? 1.0f : 0.88f);
 
             Color pri = ParseHexColor(skill.PrimaryHex, inst.PrimaryColor);
             Color sec = ParseHexColor(skill.SecondaryHex, inst.SecondaryColor);
@@ -810,16 +940,18 @@ namespace PlanetDiscover.Presentation.Combat
             if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion
                 || skill.AnimState == PlanetaryMonsterAnimState.Defend)
             {
-                inst.AnimDriver?.TriggerDefend(castDur);
+                float defendDur = Mathf.Max(DefendStanceDurationSec, castDur);
+                inst.AnimDriver?.TriggerDefend(defendDur);
                 float wardBoost = inst.MaxWard * Mathf.Max(0.20f, skill.GrantsWardPct);
                 inst.Ward = Mathf.Min(inst.MaxWard, inst.Ward + wardBoost);
-                inst.DefendTimer = Mathf.Max(inst.DefendTimer, DefendStanceDurationSec);
+                inst.DefendTimer = Mathf.Max(inst.DefendTimer, defendDur);
+                inst.Agent.Defending = true;
                 CleanupWardDome(inst);
                 inst.ActiveWardDomeGo = PlanetaryMonsterVfxFactory.SpawnWardDome(
                     inst.Root,
                     Mathf.Max(1.8f, inst.Species.HitRadiusMeters * 1.25f),
                     sec,
-                    DefendStanceDurationSec);
+                    defendDur);
             }
             else if (skill.AnimState == PlanetaryMonsterAnimState.CastMagic)
             {
@@ -830,9 +962,26 @@ namespace PlanetDiscover.Presentation.Combat
                 inst.AnimDriver?.TriggerSkill(castDur);
             }
 
-            Vector3 ringPos = IsSelfCenteredDelivery(skill.DeliveryKind)
-                ? new Vector3(inst.Root.position.x, inst.Agent.FloorY + 0.08f, inst.Root.position.z)
-                : new Vector3(heroPos.x, inst.Agent.FloorY + 0.08f, heroPos.z);
+            // Self-buffs (ex.: WardBastion / 0 dano) nao geram disco de perigo nem banner vermelho ofensivo.
+            if (!IsOffensiveTelegraphSkill(skill))
+                return false;
+
+            if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath)
+            {
+                inst.Agent.YawRad = Mathf.Atan2(inst.CastForward.x, inst.CastForward.z);
+                inst.Root.rotation = Quaternion.LookRotation(inst.CastForward, Vector3.up);
+            }
+
+            Vector3 ringPos;
+            if (IsCasterAnchoredDelivery(skill.DeliveryKind))
+            {
+                ringPos = new Vector3(inst.Root.position.x, inst.Agent.FloorY + 0.08f, inst.Root.position.z);
+            }
+            else
+            {
+                float ringFloorY = SampleFloorOrFallback(heroPos.x, heroPos.z, inst.Agent.FloorY);
+                ringPos = new Vector3(heroPos.x, ringFloorY + 0.08f, heroPos.z);
+            }
 
             float ringRadius = ResolveTelegraphRadius(inst.Species, skill);
             inst.TelegraphRingGo = WorldSculptedPrimitiveUtility.CreateTelegraphDisc(
@@ -841,41 +990,88 @@ namespace PlanetDiscover.Presentation.Combat
                 ringPos,
                 ringRadius,
                 new Color(pri.r, pri.g, pri.b, 0.44f));
+
+            if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath && inst.TelegraphRingGo != null)
+            {
+                var mf = inst.TelegraphRingGo.GetComponent<MeshFilter>();
+                if (mf != null)
+                    mf.sharedMesh = GetConeTelegraphMesh();
+                inst.TelegraphRingGo.transform.rotation = Quaternion.LookRotation(inst.CastForward, Vector3.up);
+            }
+
+            return true;
         }
 
         private void ResolveCompletedSkill(PlanetaryMonsterInstance inst, PlanetaryMonsterSkillDef skill, Vector3 heroPos)
         {
-            Vector3 ringPos = inst.TelegraphRingGo != null ? inst.TelegraphRingGo.transform.position : inst.Root.position;
-            CancelActiveCast(inst);
-            if (skill == null) return;
+            Vector3 castForward = inst.CastForward;
+            castForward.y = 0f;
+            if (castForward.sqrMagnitude < 0.0001f)
+            {
+                castForward = inst.Root != null ? inst.Root.forward : Vector3.forward;
+                castForward.y = 0f;
+            }
+            if (castForward.sqrMagnitude < 0.0001f)
+                castForward = Vector3.forward;
+            castForward.Normalize();
 
+            Vector3 ringPos = inst.TelegraphRingGo != null
+                ? inst.TelegraphRingGo.transform.position
+                : (inst.Root != null ? inst.Root.position : heroPos);
+            CancelActiveCast(inst);
+            if (skill == null || inst.Root == null) return;
+
+            // WardBastion ja criou o unico domo rastreado em StartSkillCast; nao dispara payload ofensivo nem segundo domo.
+            if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion || skill.DamageMultiplier <= 0.01f)
+                return;
+
+            float hitRadius = ResolveTelegraphRadius(inst.Species, skill);
             Color pri = ParseHexColor(skill.PrimaryHex, inst.PrimaryColor);
             Color sec = ParseHexColor(skill.SecondaryHex, inst.SecondaryColor);
-            Vector3 origin = inst.Root.position + Vector3.up * Mathf.Max(0.9f, inst.Species.ScaleMeters * 0.48f);
-            Vector3 targetPos = IsSelfCenteredDelivery(skill.DeliveryKind) ? heroPos : new Vector3(ringPos.x, heroPos.y, ringPos.z);
+            Vector3 origin = new Vector3(inst.Root.position.x, inst.Agent.FloorY, inst.Root.position.z);
+            Vector3 targetPos;
+            if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath)
+            {
+                targetPos = origin + castForward * hitRadius;
+            }
+            else if (IsSelfCenteredDelivery(skill.DeliveryKind))
+            {
+                targetPos = origin;
+            }
+            else
+            {
+                float targetFloorY = SampleFloorOrFallback(ringPos.x, ringPos.z, inst.Agent.FloorY);
+                targetPos = new Vector3(ringPos.x, targetFloorY, ringPos.z);
+            }
 
             PlanetaryMonsterVfxFactory.SpawnSkillPayload(
                 _rosterRoot,
                 skill.DeliveryKind,
                 origin,
-                targetPos + Vector3.up * 0.9f,
+                targetPos,
                 skill.RangeMeters,
                 pri,
                 sec,
-                skill.IsUltimate ? 1.65f : 1.15f);
+                skill.IsUltimate ? 1.65f : 1.15f,
+                inst.Species != null ? inst.Species.ThreatTier : PlanetaryMonsterThreatTier.Normal);
 
-            if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion || skill.DamageMultiplier <= 0.01f)
-                return;
-
-            float hitRadius = ResolveTelegraphRadius(inst.Species, skill);
-            float distCheck = IsSelfCenteredDelivery(skill.DeliveryKind)
-                ? HorizontalDistance(heroPos, inst.Root.position)
-                : HorizontalDistance(heroPos, ringPos);
-
-            bool inHitZone = distCheck <= (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ProjectileVolley
-                || skill.DeliveryKind == PlanetaryMonsterSkillDelivery.MultiBeam
-                ? Mathf.Max(hitRadius, skill.RangeMeters * 0.95f)
-                : hitRadius + 1.0f);
+            bool inHitZone;
+            if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath)
+            {
+                Vector3 toHero = heroPos - inst.Root.position;
+                toHero.y = 0f;
+                float distCheck = toHero.magnitude;
+                inHitZone = distCheck <= hitRadius
+                            && (distCheck <= 0.6f || Vector3.Dot(castForward, toHero / distCheck) >= ConeBreathCosHalfAngle);
+            }
+            else if (IsSelfCenteredDelivery(skill.DeliveryKind))
+            {
+                inHitZone = HorizontalDistance(heroPos, inst.Root.position) <= hitRadius;
+            }
+            else
+            {
+                inHitZone = HorizontalDistance(heroPos, ringPos) <= hitRadius;
+            }
 
             if (!inHitZone) return;
 
@@ -958,11 +1154,12 @@ namespace PlanetDiscover.Presentation.Combat
             // 4. Gatilho de postura Defend reativa em critico pesado ou foco sustentado (~14s)
             bool heavyCrit = isCrit && rawDamage >= inst.MaxHp * 0.08f;
             bool sustained = inst.SustainedFocusTimer >= SustainedFocusThresholdSec;
-            if (inst.Hp > 0f && inst.ReactiveDefendCooldown <= 0f && inst.CastingSkillIndex < 0 && (heavyCrit || sustained))
+            if (inst.Hp > 0f && inst.ReactiveDefendCooldown <= 0f && inst.CastingSkillIndex < 0 && !IsActionBlockedByStatus(inst) && (heavyCrit || sustained))
             {
                 inst.ReactiveDefendCooldown = DefendStanceCooldownSec;
                 inst.SustainedFocusTimer = 0f;
                 inst.DefendTimer = DefendStanceDurationSec;
+                inst.Agent.Defending = true;
                 if (inst.Ward < inst.MaxWard * 0.6f)
                     inst.Ward = Mathf.Min(inst.MaxWard, inst.Ward + inst.MaxWard * 0.25f);
                 inst.AnimDriver?.TriggerDefend(DefendStanceDurationSec);
@@ -990,18 +1187,16 @@ namespace PlanetDiscover.Presentation.Combat
             inst.DeathPersistTimer = DeathPersistDurationSec;
             inst.RespawnTimer = ComputeRespawnSeconds(inst.Species.ThreatTier);
             CancelActiveCast(inst);
-            CleanupWardDome(inst);
-            inst.DefendTimer = 0f;
+            ClearDefendState(inst);
             inst.Statuses.Clear();
 
             inst.AnimDriver?.TriggerDeath();
             if (inst.Root != null)
-                MysticAudioRuntimeService.PlayMonster(inst.Species.SpeciesId, MysticMonsterAction.Death, inst.Root.position, 0.95f);
-            if (inst.Root != null)
             {
+                MysticAudioRuntimeService.PlayMonster(inst.Species.SpeciesId, MysticMonsterAction.Death, inst.Root.position, 0.95f);
                 PlanetaryMonsterVfxFactory.SpawnDeathDissolveBurst(
                     _rosterRoot,
-                    inst.Root.position + Vector3.up * (inst.Species.ScaleMeters * 0.45f),
+                    new Vector3(inst.Root.position.x, inst.Agent.FloorY, inst.Root.position.z),
                     Mathf.Max(1.8f, inst.Species.HitRadiusMeters * 1.35f),
                     inst.PrimaryColor,
                     inst.SecondaryColor);
@@ -1084,7 +1279,7 @@ namespace PlanetDiscover.Presentation.Combat
             inst.AnimDriver?.ResetAfterRespawn();
             PlanetaryMonsterVfxFactory.SpawnEmergenceRing(
                 _rosterRoot,
-                new Vector3(outX, outFloorY + 0.08f, outZ),
+                new Vector3(outX, outFloorY, outZ),
                 Mathf.Max(1.8f, inst.Species.HitRadiusMeters * 1.55f),
                 inst.PrimaryColor);
         }
@@ -1093,10 +1288,9 @@ namespace PlanetDiscover.Presentation.Combat
         {
             if (inst == null) return;
             CancelActiveCast(inst);
-            CleanupWardDome(inst);
+            ClearDefendState(inst);
             inst.Hp = inst.MaxHp;
             inst.Ward = inst.MaxWard;
-            inst.DefendTimer = 0f;
             inst.ReactiveDefendCooldown = 0f;
             inst.SustainedFocusTimer = 0f;
             inst.AggroHoldTimer = 0f;
@@ -1104,6 +1298,16 @@ namespace PlanetDiscover.Presentation.Combat
             inst.Statuses.Clear();
             for (int s = 0; s < 3; s++)
                 inst.SkillCooldowns[s] = 1.5f + s * 1.8f;
+            if (inst.Agent != null)
+            {
+                inst.Agent.X = inst.HomePos.x;
+                inst.Agent.Y = inst.HomePos.y;
+                inst.Agent.Z = inst.HomePos.z;
+                inst.Agent.Vx = 0f;
+                inst.Agent.Vz = 0f;
+                inst.Agent.Casting = false;
+                inst.Agent.Defending = false;
+            }
             if (inst.Root != null)
                 inst.Root.position = inst.HomePos;
             inst.AnimDriver?.ResetAfterRespawn();
@@ -1114,11 +1318,22 @@ namespace PlanetDiscover.Presentation.Combat
             inst.CastingSkillIndex = -1;
             inst.CastElapsed = 0f;
             inst.CastDuration = 0f;
+            inst.CastForward = Vector3.forward;
+            if (inst.Agent != null)
+                inst.Agent.Casting = false;
             if (inst.TelegraphRingGo != null)
             {
                 Destroy(inst.TelegraphRingGo);
                 inst.TelegraphRingGo = null;
             }
+        }
+
+        private static void ClearDefendState(PlanetaryMonsterInstance inst)
+        {
+            inst.DefendTimer = 0f;
+            if (inst.Agent != null)
+                inst.Agent.Defending = false;
+            CleanupWardDome(inst);
         }
 
         private static void CleanupWardDome(PlanetaryMonsterInstance inst)
@@ -1144,7 +1359,7 @@ namespace PlanetDiscover.Presentation.Combat
 
         private void RegisterPlayerDebuff(PlanetaryMonsterSkillDef skill)
         {
-            if (skill == null || skill.StatusEffect == StatusEffectType.None || skill.StatusDurationSec <= 0f)
+            if (skill == null || skill.StatusEffect == StatusEffectType.None || skill.StatusDurationSec <= 0f || IsBeneficialStatus(skill.StatusEffect))
                 return;
 
             for (int i = 0; i < _activeDebuffs.Count; i++)
@@ -1182,41 +1397,28 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
-        private PlanetaryMonsterInstance ResolveAutoDisplayedTarget(Vector3 heroPos, IWorldCombatTarget activeSelectedTarget)
+        private PlanetaryMonsterInstance FindOwnedSelectedTarget(Vector3 heroPos, IWorldCombatTarget activeSelectedTarget)
         {
-            if (activeSelectedTarget != null && activeSelectedTarget.Alive)
-            {
-                for (int i = 0; i < _instances.Count; i++)
-                {
-                    if (ReferenceEquals(_instances[i], activeSelectedTarget))
-                        return _instances[i];
-                }
-            }
+            if (activeSelectedTarget == null || !activeSelectedTarget.Alive)
+                return null;
 
-            PlanetaryMonsterInstance nearestEngaged = null;
-            float bestDistSq = TargetCardAutoShowRangeMeters * TargetCardAutoShowRangeMeters;
             for (int i = 0; i < _instances.Count; i++)
             {
                 var inst = _instances[i];
-                if (inst == null || !inst.Alive || inst.Root == null || !inst.InCombat) continue;
-                Vector3 p = inst.Root.position;
-                float dx = p.x - heroPos.x;
-                float dz = p.z - heroPos.z;
-                float dSq = dx * dx + dz * dz;
-                if (dSq <= bestDistSq)
-                {
-                    bestDistSq = dSq;
-                    nearestEngaged = inst;
-                }
+                if (inst == null || !inst.Alive || inst.Root == null) continue;
+                if (!ReferenceEquals(inst, activeSelectedTarget)) continue;
+                return Vector3.Distance(heroPos, inst.Root.position) <= TargetCardSelectedMaxRangeMeters
+                    ? inst
+                    : null;
             }
-            return nearestEngaged;
+            return null;
         }
 
         private void UpdateUiOverlay(float dt, Vector3 heroPos, bool isPortuguese, IWorldCombatTarget activeSelectedTarget)
         {
             if (_uiOverlay == null) return;
 
-            var cardTarget = ResolveAutoDisplayedTarget(heroPos, activeSelectedTarget);
+            var cardTarget = FindOwnedSelectedTarget(heroPos, activeSelectedTarget);
             PlanetaryMonsterSkillUxOverlay.PlanetaryTargetCardData targetData = default;
             if (cardTarget != null && cardTarget.Root != null)
             {
@@ -1233,7 +1435,7 @@ namespace PlanetDiscover.Presentation.Combat
                     Visible = true,
                     Species = cardTarget.Species,
                     Level = cardTarget.Level,
-                    DistanceMeters = HorizontalDistance(heroPos, cardTarget.Root.position),
+                    DistanceMeters = Vector3.Distance(heroPos, cardTarget.Root.position),
                     Hp = cardTarget.Hp,
                     MaxHp = cardTarget.MaxHp,
                     Ward = cardTarget.Ward,
@@ -1253,21 +1455,34 @@ namespace PlanetDiscover.Presentation.Combat
             }
 
             PlanetaryMonsterSkillUxOverlay.PlanetaryTelegraphData telegraphData = default;
+            float bestTelegraphDist = float.MaxValue;
+            bool bestIsCardTarget = false;
             for (int i = 0; i < _instances.Count; i++)
             {
                 var inst = _instances[i];
-                if (inst == null || !inst.Alive || inst.CastingSkillIndex < 0 || inst.Root == null) continue;
-                var activeSkill = inst.Species.GetSkill(inst.CastingSkillIndex);
-                if (activeSkill == null) continue;
-                telegraphData = new PlanetaryMonsterSkillUxOverlay.PlanetaryTelegraphData
+                if (inst == null || !inst.Alive || !inst.InCombat || inst.CastingSkillIndex < 0 || inst.Root == null) continue;
+                var activeSkill = inst.Species != null ? inst.Species.GetSkill(inst.CastingSkillIndex) : null;
+                if (!IsOffensiveTelegraphSkill(activeSkill)) continue;
+
+                float dist = Vector3.Distance(heroPos, inst.Root.position);
+                float maxBannerDist = Mathf.Clamp(activeSkill.RangeMeters + 6.0f, TelegraphBannerMinRangeMeters, TelegraphBannerMaxRangeMeters);
+                if (dist > maxBannerDist) continue;
+
+                bool isCardTarget = ReferenceEquals(inst, cardTarget);
+                if (bestIsCardTarget && !isCardTarget) continue;
+                if (isCardTarget || dist < bestTelegraphDist)
                 {
-                    Active = true,
-                    Species = inst.Species,
-                    Skill = activeSkill,
-                    CastProgress01 = inst.CastDuration > 0.01f ? Mathf.Clamp01(inst.CastElapsed / inst.CastDuration) : 0f,
-                    DistanceMeters = HorizontalDistance(heroPos, inst.Root.position)
-                };
-                break;
+                    bestIsCardTarget = isCardTarget;
+                    bestTelegraphDist = dist;
+                    telegraphData = new PlanetaryMonsterSkillUxOverlay.PlanetaryTelegraphData
+                    {
+                        Active = true,
+                        Species = inst.Species,
+                        Skill = activeSkill,
+                        CastProgress01 = inst.CastDuration > 0.01f ? Mathf.Clamp01(inst.CastElapsed / inst.CastDuration) : 0f,
+                        DistanceMeters = dist
+                    };
+                }
             }
 
             _debuffSnapshot.Clear();
@@ -1301,24 +1516,150 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
+        private float SampleFloorOrFallback(float x, float z, float fallbackY)
+        {
+            if (_sampleFloor == null) return fallbackY;
+            float y = _sampleFloor(x, z, out bool walkable);
+            if (!walkable || float.IsNaN(y) || float.IsInfinity(y))
+                return fallbackY;
+            return y;
+        }
+
         private static float ResolveTelegraphRadius(PlanetaryMonsterSpeciesDef species, PlanetaryMonsterSkillDef skill)
         {
-            float baseR = species.ThreatTier == PlanetaryMonsterThreatTier.Apex ? 7.8f
-                : (species.ThreatTier == PlanetaryMonsterThreatTier.Elite ? 6.0f : 4.8f);
-            if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.GroundNova
-                || skill.DeliveryKind == PlanetaryMonsterSkillDelivery.VortexPull)
-                return Mathf.Max(baseR, Mathf.Min(9.5f, skill.RangeMeters * 0.72f));
-            if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.HazardZone)
-                return Mathf.Max(baseR * 0.9f, 5.2f);
-            return Mathf.Max(3.6f, baseR * 0.75f);
+            if (skill == null) return 3.6f;
+            switch (skill.DeliveryKind)
+            {
+                case PlanetaryMonsterSkillDelivery.GroundNova:
+                case PlanetaryMonsterSkillDelivery.VortexPull:
+                    return Mathf.Clamp(skill.RangeMeters * 0.72f, 2.2f, 9.5f);
+                case PlanetaryMonsterSkillDelivery.HazardZone:
+                    return Mathf.Clamp(skill.RangeMeters * 0.72f, 2.0f, 9.5f);
+                case PlanetaryMonsterSkillDelivery.ConeBreath:
+                    return Mathf.Clamp(skill.RangeMeters * 0.88f, 2.4f, 10.5f);
+                case PlanetaryMonsterSkillDelivery.ProjectileVolley:
+                    return Mathf.Clamp(skill.RangeMeters * 0.30f, 1.8f, 4.5f);
+                case PlanetaryMonsterSkillDelivery.MultiBeam:
+                    return Mathf.Clamp(skill.RangeMeters * 0.32f, 2.0f, 4.8f);
+                case PlanetaryMonsterSkillDelivery.LungeRush:
+                {
+                    float baseR = species != null && species.ThreatTier == PlanetaryMonsterThreatTier.Apex ? 3.8f
+                        : (species != null && species.ThreatTier == PlanetaryMonsterThreatTier.Elite ? 3.2f : 2.6f);
+                    return Mathf.Clamp(baseR, 2.4f, 4.2f);
+                }
+                default:
+                    return 3.6f;
+            }
+        }
+
+        private static bool IsOffensiveTelegraphSkill(PlanetaryMonsterSkillDef skill)
+        {
+            return skill != null
+                   && skill.DeliveryKind != PlanetaryMonsterSkillDelivery.WardBastion
+                   && skill.DamageMultiplier > 0.01f;
         }
 
         private static bool IsSelfCenteredDelivery(PlanetaryMonsterSkillDelivery delivery)
         {
             return delivery == PlanetaryMonsterSkillDelivery.GroundNova
                    || delivery == PlanetaryMonsterSkillDelivery.WardBastion
-                   || delivery == PlanetaryMonsterSkillDelivery.ConeBreath
                    || delivery == PlanetaryMonsterSkillDelivery.VortexPull;
+        }
+
+        private static bool IsCasterAnchoredDelivery(PlanetaryMonsterSkillDelivery delivery)
+        {
+            return IsSelfCenteredDelivery(delivery)
+                   || delivery == PlanetaryMonsterSkillDelivery.ConeBreath;
+        }
+
+        private static bool IsActionBlockedByStatus(PlanetaryMonsterInstance inst)
+        {
+            if (inst == null || inst.Statuses == null) return false;
+            for (int i = 0; i < inst.Statuses.Count; i++)
+            {
+                var st = inst.Statuses[i];
+                if (st == null || st.RemainingSeconds <= 0f) continue;
+                switch (st.Type)
+                {
+                    case StatusEffectType.Stun:
+                    case StatusEffectType.Sleep:
+                    case StatusEffectType.Disable:
+                    case StatusEffectType.Stop:
+                    case StatusEffectType.Petrify:
+                    case StatusEffectType.Confuse:
+                    case StatusEffectType.Charm:
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsCastBlockedByStatus(PlanetaryMonsterInstance inst)
+        {
+            if (IsActionBlockedByStatus(inst)) return true;
+            if (inst == null || inst.Statuses == null) return false;
+            for (int i = 0; i < inst.Statuses.Count; i++)
+            {
+                var st = inst.Statuses[i];
+                if (st == null || st.RemainingSeconds <= 0f) continue;
+                if (st.Type == StatusEffectType.Silence || st.Type == StatusEffectType.Toad)
+                    return true;
+            }
+            return false;
+        }
+
+        private static Mesh GetConeTelegraphMesh()
+        {
+            if (_coneTelegraphMesh != null) return _coneTelegraphMesh;
+            const int segs = 16;
+            float halfRad = ConeBreathHalfAngleDeg * Mathf.Deg2Rad;
+            var m = new Mesh
+            {
+                name = "PM_Telegraph_ConeSector",
+                hideFlags = HideFlags.DontSave
+            };
+
+            var verts = new Vector3[1 + (segs + 1) * 2];
+            var uvs = new Vector2[verts.Length];
+            var tris = new int[segs * 9];
+
+            verts[0] = Vector3.zero;
+            uvs[0] = new Vector2(0.5f, 0.5f);
+
+            for (int i = 0; i <= segs; i++)
+            {
+                float t = i / (float)segs;
+                float ang = Mathf.Lerp(-halfRad, halfRad, t);
+                float sx = Mathf.Sin(ang);
+                float cz = Mathf.Cos(ang);
+                int inIdx = 1 + i * 2;
+                int outIdx = inIdx + 1;
+                verts[inIdx] = new Vector3(sx * 0.86f, 0.01f, cz * 0.86f);
+                uvs[inIdx] = new Vector2(0.5f + sx * 0.43f, 0.5f + cz * 0.43f);
+                verts[outIdx] = new Vector3(sx, 0.02f, cz);
+                uvs[outIdx] = new Vector2(0.5f + sx * 0.5f, 0.5f + cz * 0.5f);
+            }
+
+            // Winding horario visto de +Y => normal aponta para cima (+Y) em coordenadas esquerdas Unity.
+            for (int i = 0; i < segs; i++)
+            {
+                int in0 = 1 + i * 2;
+                int out0 = in0 + 1;
+                int in1 = in0 + 2;
+                int out1 = out0 + 2;
+                int ti = i * 9;
+                tris[ti] = 0; tris[ti + 1] = in0; tris[ti + 2] = in1;
+                tris[ti + 3] = in0; tris[ti + 4] = out0; tris[ti + 5] = in1;
+                tris[ti + 6] = out0; tris[ti + 7] = out1; tris[ti + 8] = in1;
+            }
+
+            m.vertices = verts;
+            m.uv = uvs;
+            m.triangles = tris;
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            _coneTelegraphMesh = m;
+            return m;
         }
 
         private static bool IsBeneficialStatus(StatusEffectType effect)
@@ -1327,7 +1668,13 @@ namespace PlanetDiscover.Presentation.Combat
                    || effect == StatusEffectType.Shell
                    || effect == StatusEffectType.Regen
                    || effect == StatusEffectType.Reflect
-                   || effect == StatusEffectType.Berserk;
+                   || effect == StatusEffectType.Berserk
+                   || effect == StatusEffectType.Haste
+                   || effect == StatusEffectType.Shield
+                   || effect == StatusEffectType.Reraise
+                   || effect == StatusEffectType.Float
+                   || effect == StatusEffectType.Invisible
+                   || effect == StatusEffectType.Faith;
         }
 
         private static MonsterCombatRank ResolveRank(PlanetaryMonsterSpeciesDef species)

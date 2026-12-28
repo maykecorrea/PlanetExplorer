@@ -34,7 +34,9 @@ namespace PlanetDiscover.Presentation
             public float MiniBossCastElapsed;
             public float MiniBossCastDuration;
             public Vector3 MiniBossCastOrigin;
+            public Vector3 MiniBossCastDir = Vector3.forward;
             public GameObject MiniBossTelegraphRing;
+            public float MiniBossTelegraphRemaining;
             public GameObject MiniBossWardDome;
             public float MiniBossDefendTimer;
             public float MiniBossReactiveDefendCd;
@@ -52,10 +54,14 @@ namespace PlanetDiscover.Presentation
         private const float MiniBossWardRegenDelaySec = 8.0f;
         private const float MiniBossWardRegenPctPerSec = 0.08f;
         private const float MiniBossAutoCardRangeMeters = 18.0f;
+        private const float MiniBossTelegraphMaxRangeMeters = 28.0f;
+        private const float MiniBossConeHalfAngleDeg = 30.0f;
+        private const float MiniBossReflectRatio = 0.25f;
 
         private sealed class MiniBossDebuffEntry
         {
             public StatusEffectType Effect;
+            public string SourceSpeciesId;
             public string IconPath;
             public float RemainingSec;
             public float TotalDurationSec;
@@ -63,10 +69,76 @@ namespace PlanetDiscover.Presentation
         }
 
         private PlanetaryMonsterSkillUxOverlay _miniBossOverlay;
+        private WorldEnemy _miniBossCardOwner;
+        private CombatUnitState _miniBossDebuffOwner;
+        private readonly System.Random _fallbackMiniBossRng = new System.Random();
+        private readonly Dictionary<Color32, Material> _miniBossTelegraphMaterials = new Dictionary<Color32, Material>(8);
         private readonly List<MiniBossDebuffEntry> _miniBossDebuffs = new List<MiniBossDebuffEntry>(6);
         private readonly List<PlanetaryMonsterSkillUxOverlay.PlanetaryDebuffPillData> _miniBossDebuffSnapshot =
             new List<PlanetaryMonsterSkillUxOverlay.PlanetaryDebuffPillData>(6);
         private Transform _miniBossVfxRoot;
+
+        private bool ShouldSuppressMiniBossOverlay()
+        {
+            return MenuOpenState.IsAnyFullMenuOpen || _heroDeathTimer > 0f || Hero == null;
+        }
+
+        private bool IsStrategicMiniBossCardActive()
+        {
+            if (_miniBossOverlay == null || !Application.isPlaying || ShouldSuppressMiniBossOverlay())
+                return false;
+            if (_miniBossCardOwner == null || !_miniBossCardOwner.IsStrategicMiniBoss || !IsAlive(_miniBossCardOwner))
+                return false;
+            if (_target != null && IsAlive(_target) && !_target.IsStrategicMiniBoss)
+                return false;
+            return true;
+        }
+
+        private bool IsStrategicMiniBossOverlayOwningTarget(WorldEnemy e)
+        {
+            if (e == null || !e.IsStrategicMiniBoss || _miniBossOverlay == null || !Application.isPlaying)
+                return false;
+            if (ShouldSuppressMiniBossOverlay())
+                return false;
+            return _miniBossCardOwner == e || _target == e;
+        }
+
+        private bool HasAnyStrategicMiniBoss()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                if (_enemies[i] != null && _enemies[i].IsStrategicMiniBoss)
+                    return true;
+            }
+            return false;
+        }
+
+        private void ClearMiniBossDebuffs()
+        {
+            _miniBossDebuffs.Clear();
+            _miniBossDebuffSnapshot.Clear();
+            _miniBossDebuffOwner = Hero;
+        }
+
+        private void ClearMiniBossDebuffsForSpecies(string speciesId)
+        {
+            if (string.IsNullOrEmpty(speciesId)) return;
+            for (int i = _miniBossDebuffs.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(_miniBossDebuffs[i].SourceSpeciesId, speciesId, StringComparison.OrdinalIgnoreCase))
+                    _miniBossDebuffs.RemoveAt(i);
+            }
+        }
+
+        private void HideStrategicMiniBossOverlay()
+        {
+            _miniBossCardOwner = null;
+            if (_miniBossOverlay != null)
+            {
+                _miniBossOverlay.HideAll();
+                _miniBossOverlay.SetVisible(false);
+            }
+        }
 
         private void EnsureMiniBossInfrastructure()
         {
@@ -81,6 +153,7 @@ namespace PlanetDiscover.Presentation
                 _miniBossOverlay = new PlanetaryMonsterSkillUxOverlay();
                 _miniBossOverlay.EnsureMounted(null);
                 _miniBossOverlay.HideAll();
+                _miniBossOverlay.SetVisible(false);
             }
         }
 
@@ -90,18 +163,22 @@ namespace PlanetDiscover.Presentation
             {
                 var e = _enemies[i];
                 if (e != null && e.IsStrategicMiniBoss)
-                {
-                    CleanupMiniBossTelegraph(e);
-                    CleanupMiniBossWardDome(e);
-                }
+                    AbortStrategicMiniBossCast(e, clearDefend: true);
             }
+            _miniBossCardOwner = null;
             if (_miniBossOverlay != null)
             {
+                _miniBossOverlay.HideAll();
                 _miniBossOverlay.Dispose();
                 _miniBossOverlay = null;
             }
-            _miniBossDebuffs.Clear();
-            _miniBossDebuffSnapshot.Clear();
+            foreach (var kv in _miniBossTelegraphMaterials)
+            {
+                if (kv.Value != null)
+                    Destroy(kv.Value);
+            }
+            _miniBossTelegraphMaterials.Clear();
+            ClearMiniBossDebuffs();
         }
 
         private void SpawnStrategicMiniBossesIfCenarioA()
@@ -235,9 +312,30 @@ namespace PlanetDiscover.Presentation
                 {
                     animDriver.TriggerSpawn();
                     if (_miniBossVfxRoot != null)
-                        PlanetaryMonsterVfxFactory.SpawnEmergenceRing(_miniBossVfxRoot, new Vector3(wx, groundY + 0.08f, wz), placement.Species.HitRadiusMeters * 1.45f, pri);
+                        PlanetaryMonsterVfxFactory.SpawnEmergenceRing(_miniBossVfxRoot, new Vector3(wx, groundY, wz), placement.Species.HitRadiusMeters * 1.45f, pri);
                 }
             }
+        }
+
+        private void AbortStrategicMiniBossCast(WorldEnemy e, bool clearDefend = false)
+        {
+            if (e == null) return;
+            if (e.IsStrategicMiniBoss)
+            {
+                e.MiniBossCastingSkillIndex = -1;
+                e.MiniBossCastElapsed = 0f;
+                e.MiniBossCastDuration = 0f;
+                e.MiniBossCastDir = Vector3.forward;
+                CleanupMiniBossTelegraph(e);
+                if (clearDefend)
+                {
+                    e.MiniBossDefendTimer = 0f;
+                    CleanupMiniBossWardDome(e);
+                }
+                // Note: external CancelActiveActions()/CancelForOwner() driver hooks are added by parallel workers;
+                // do not invoke uncompiled signatures here. TickStrategicMiniBossTimers clears isDefendingAura automatically.
+            }
+            CancelCustomMonsterSkill(e);
         }
 
         private bool IsAnyStrategicMiniBossTelegraphing(WorldEnemy except)
@@ -245,9 +343,13 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var o = _enemies[i];
-                if (o == null || o == except || !o.IsStrategicMiniBoss) continue;
-                if (o.State != EnemyState.Dead && o.State != EnemyState.Dying && o.MiniBossCastingSkillIndex >= 0)
-                    return true;
+                if (o == null || o == except || !o.IsStrategicMiniBoss || o.T == null || !o.T.gameObject.activeInHierarchy) continue;
+                if (o.State == EnemyState.Dead || o.State == EnemyState.Dying || o.State == EnemyState.Idle || o.State == EnemyState.Return || o.Hp <= 0) continue;
+                if (o.IsPhysicsLevitated || IsCrowdControlled(o)) continue;
+                if (o.MiniBossCastingSkillIndex < 0 || o.MiniBossCastDuration <= 0.01f || o.MiniBossCastElapsed >= o.MiniBossCastDuration) continue;
+                var sk = o.MiniBossSpecies?.GetSkill(o.MiniBossCastingSkillIndex);
+                if (!IsOffensiveTelegraphSkill(sk)) continue;
+                return true;
             }
             return false;
         }
@@ -258,6 +360,33 @@ namespace PlanetDiscover.Presentation
             e.MiniBossTimeSinceDamaged += dt;
             if (e.MiniBossDefendTimer > 0f) e.MiniBossDefendTimer = Mathf.Max(0f, e.MiniBossDefendTimer - dt);
             if (e.MiniBossReactiveDefendCd > 0f) e.MiniBossReactiveDefendCd = Mathf.Max(0f, e.MiniBossReactiveDefendCd - dt);
+
+            if (e.MiniBossTelegraphRemaining > 0f)
+            {
+                e.MiniBossTelegraphRemaining = Mathf.Max(0f, e.MiniBossTelegraphRemaining - dt);
+                if (e.MiniBossTelegraphRemaining <= 0f && e.MiniBossCastingSkillIndex < 0)
+                    CleanupMiniBossTelegraph(e);
+            }
+            else if (e.MiniBossTelegraphRing != null && e.MiniBossCastingSkillIndex < 0)
+            {
+                CleanupMiniBossTelegraph(e);
+            }
+
+            // Auto-cura de invariante: nenhum cast/telégrafo sobrevive fora de combate ou sem skill válida
+            if (e.MiniBossCastingSkillIndex >= 0)
+            {
+                bool invalidOwner = e.T == null
+                    || !e.T.gameObject.activeInHierarchy
+                    || e.State == EnemyState.Idle
+                    || e.State == EnemyState.Return
+                    || e.State == EnemyState.Dead
+                    || e.State == EnemyState.Dying
+                    || e.Hp <= 0
+                    || e.MiniBossCastDuration <= 0.01f
+                    || e.MiniBossSpecies?.GetSkill(e.MiniBossCastingSkillIndex) == null;
+                if (invalidOwner)
+                    AbortStrategicMiniBossCast(e, clearDefend: e.State == EnemyState.Idle || e.State == EnemyState.Return || e.State == EnemyState.Dead || e.State == EnemyState.Dying);
+            }
 
             if (e.MiniBossSkillCooldowns != null)
             {
@@ -288,15 +417,38 @@ namespace PlanetDiscover.Presentation
         {
             if (e == null || !e.IsStrategicMiniBoss || e.MiniBossSpecies == null) return false;
 
+            if (IsCrowdControlled(e))
+            {
+                if (e.MiniBossCastingSkillIndex >= 0)
+                    AbortStrategicMiniBossCast(e, clearDefend: false);
+                return false;
+            }
+
             // 1. Se já está conjurando uma das 3 habilidades exclusivas, avança telégrafo e dispara no fim
             if (e.MiniBossCastingSkillIndex >= 0)
             {
                 var skill = e.MiniBossSpecies.GetSkill(e.MiniBossCastingSkillIndex);
-                e.MiniBossCastElapsed += dt;
-                FaceTowards(e, targetPos, dt);
+                if (skill == null || e.MiniBossCastDuration <= 0.01f)
+                {
+                    AbortStrategicMiniBossCast(e, clearDefend: false);
+                    return false;
+                }
 
-                if (e.MiniBossTelegraphRing != null && skill != null && IsSelfCenteredMiniBossDelivery(skill.DeliveryKind))
-                    e.MiniBossTelegraphRing.transform.position = new Vector3(e.T.position.x, e.GroundY + 0.08f, e.T.position.z);
+                e.MiniBossCastElapsed += dt;
+                if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath)
+                {
+                    FaceTowards(e, e.T.position + e.MiniBossCastDir * 4f, dt);
+                    if (e.MiniBossTelegraphRing != null)
+                        e.MiniBossTelegraphRing.transform.SetPositionAndRotation(
+                            new Vector3(e.T.position.x, e.GroundY + 0.09f, e.T.position.z),
+                            Quaternion.LookRotation(e.MiniBossCastDir, Vector3.up));
+                }
+                else
+                {
+                    FaceTowards(e, targetPos, dt);
+                    if (e.MiniBossTelegraphRing != null && IsSelfCenteredMiniBossDelivery(skill.DeliveryKind))
+                        e.MiniBossTelegraphRing.transform.position = new Vector3(e.T.position.x, e.GroundY + 0.09f, e.T.position.z);
+                }
 
                 if (e.MiniBossCastElapsed >= e.MiniBossCastDuration)
                 {
@@ -305,10 +457,10 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
-            if (IsCrowdControlled(e) || e.AttackImpactTimer >= 0f || e.MiniBossDefendTimer > 0f)
+            if (e.AttackImpactTimer >= 0f || e.MiniBossDefendTimer > 0f)
                 return false;
 
-            // 2. Seleciona próxima habilidade pronta (regra justa: máx. 1 telégrafo simultâneo)
+            // 2. Seleciona próxima habilidade pronta (regra justa: máx. 1 telégrafo ofensivo simultâneo)
             int nextIdx = StrategicMiniBossRules.SelectNextMiniBossSkillIndex(
                 e.MiniBossSpecies,
                 e.MiniBossSkillCooldowns,
@@ -329,11 +481,21 @@ namespace PlanetDiscover.Presentation
         private void StartStrategicMiniBossSkillCast(WorldEnemy e, int slotIndex, Vector3 targetPos)
         {
             var skill = e.MiniBossSpecies?.GetSkill(slotIndex);
-            if (skill == null) return;
+            if (skill == null || e.T == null) return;
 
             e.MiniBossCastingSkillIndex = slotIndex;
             e.MiniBossCastElapsed = 0f;
             e.MiniBossCastDuration = Mathf.Max(0.75f, skill.CastTimeSec);
+
+            Vector3 flatDir = targetPos - e.T.position;
+            flatDir.y = 0f;
+            if (flatDir.sqrMagnitude < 0.001f)
+            {
+                flatDir = e.T.forward;
+                flatDir.y = 0f;
+            }
+            e.MiniBossCastDir = flatDir.sqrMagnitude > 0.001f ? flatDir.normalized : Vector3.forward;
+
             e.MiniBossCastOrigin = IsSelfCenteredMiniBossDelivery(skill.DeliveryKind) ? e.T.position : targetPos;
             e.ShowBarTimer = Mathf.Max(e.ShowBarTimer, e.MiniBossCastDuration + 1.5f);
 
@@ -341,56 +503,72 @@ namespace PlanetDiscover.Presentation
                 e.MiniBossAnim?.TriggerDefend(e.MiniBossCastDuration);
             else if (skill.AnimState == PlanetaryMonsterAnimState.CastMagic)
                 e.MiniBossAnim?.TriggerCastMagic(e.MiniBossCastDuration);
+            else if (skill.AnimState == PlanetaryMonsterAnimState.Attack)
+                e.MiniBossAnim?.TriggerAttack(e.MiniBossCastDuration);
             else
                 e.MiniBossAnim?.TriggerSkill(e.MiniBossCastDuration);
-            if (e.T != null)
-                MysticAudioRuntimeService.PlayMonster(e.SpeciesId, MysticMonsterAction.Skill, e.T.position, skill.IsUltimate ? 1.0f : 0.9f);
+            MysticAudioRuntimeService.PlayMonster(e.SpeciesId, MysticMonsterAction.Skill, e.T.position, skill.IsUltimate ? 1.0f : 0.9f);
 
-            // Anel telégrafo 3D no solo
+            // Anel ou cone telégrafo 3D no solo com raio idêntico ao raio real de impacto
             CleanupMiniBossTelegraph(e);
-            float radius = skill.IsUltimate ? Mathf.Max(6.5f, skill.RangeMeters * 0.78f) : Mathf.Max(4.2f, skill.RangeMeters * 0.58f);
+            float radius = ComputeMiniBossSkillHitRadius(e, skill);
+            bool isCone = skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath;
+            bool isWardOnly = !IsOffensiveTelegraphSkill(skill);
+            Color ringColor = isWardOnly ? new Color(0.32f, 0.92f, 1.0f) : e.MiniBossPrimaryColor;
             e.MiniBossTelegraphRing = SpawnMiniBossTelegraphRing(
                 new Vector3(e.MiniBossCastOrigin.x, e.GroundY + 0.09f, e.MiniBossCastOrigin.z),
                 radius,
-                e.MiniBossPrimaryColor,
-                e.MiniBossCastDuration);
+                ringColor,
+                isCone,
+                e.MiniBossCastDir);
+            e.MiniBossTelegraphRemaining = e.MiniBossCastDuration;
         }
 
         private void ResolveStrategicMiniBossSkill(WorldEnemy e, PlanetaryMonsterSkillDef skill, Vector3 targetPos, bool targetPartner)
         {
             int slot = e.MiniBossCastingSkillIndex;
+            Vector3 castDir = e.MiniBossCastDir;
             e.MiniBossCastingSkillIndex = -1;
             e.MiniBossCastElapsed = 0f;
             e.MiniBossCastDuration = 0f;
+            e.MiniBossCastDir = Vector3.forward;
             CleanupMiniBossTelegraph(e);
 
-            if (skill == null) return;
+            if (skill == null || e.T == null) return;
             if (e.MiniBossSkillCooldowns != null && slot >= 0 && slot < e.MiniBossSkillCooldowns.Length)
                 e.MiniBossSkillCooldowns[slot] = Mathf.Max(4.0f, skill.CooldownSec);
 
             Color pri = ParseMiniBossHex(skill.PrimaryHex, e.MiniBossPrimaryColor);
             Color sec = ParseMiniBossHex(skill.SecondaryHex, e.MiniBossSecondaryColor);
             Vector3 impactOrigin = IsSelfCenteredMiniBossDelivery(skill.DeliveryKind) ? e.T.position : e.MiniBossCastOrigin;
+            bool isWardSkill = skill.GrantsWardPct > 0f || skill.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion;
 
-            if (_miniBossVfxRoot != null)
+            // Não chama BuildWardBastion via SpawnSkillPayload para evitar WardDome duplicado e órfão (parent=null)
+            if (_miniBossVfxRoot != null && !isWardSkill)
             {
+                Vector3 vfxOrigin = GroundAt(e);
+                Vector3 vfxTarget = skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath
+                    ? vfxOrigin + castDir * Mathf.Max(4.5f, skill.RangeMeters)
+                    : new Vector3(impactOrigin.x, e.GroundY, impactOrigin.z);
                 PlanetaryMonsterVfxFactory.SpawnSkillPayload(
                     _miniBossVfxRoot,
                     skill.DeliveryKind,
-                    e.T.position + Vector3.up * 0.9f,
-                    impactOrigin + Vector3.up * 0.2f,
+                    vfxOrigin,
+                    vfxTarget,
                     skill.RangeMeters,
                     pri,
                     sec,
-                    skill.IsUltimate ? 1.45f : 0.95f);
+                    skill.IsUltimate ? 1.45f : 0.95f,
+                    PlanetaryMonsterThreatTier.Apex);
             }
 
-            // Habilidade de Ward / Defesa
+            // Habilidade de Ward / Defesa / Reflect (sem early-return: aplica Ward, Reflect E eventual dano ofensivo)
             if (skill.GrantsWardPct > 0f)
             {
                 float grant = e.MiniBossMaxWard * skill.GrantsWardPct;
                 e.MiniBossWard = Mathf.Min(e.MiniBossMaxWard, e.MiniBossWard + grant);
                 e.MiniBossDefendTimer = MiniBossDefendStanceDurationSec;
+                e.MiniBossAnim?.TriggerDefend(MiniBossDefendStanceDurationSec);
                 CleanupMiniBossWardDome(e);
                 e.MiniBossWardDome = PlanetaryMonsterVfxFactory.SpawnWardDome(
                     e.T,
@@ -404,30 +582,58 @@ namespace PlanetDiscover.Presentation
                     false,
                     false,
                     "WARD +SHIELD");
-                return;
             }
 
-            // Aplica dano e status no alvo se dentro do alcance efetivo da habilidade
-            float hitRadius = skill.IsUltimate ? Mathf.Max(6.8f, skill.RangeMeters * 0.85f) : Mathf.Max(5.2f, skill.RangeMeters * 0.72f);
-            float distHero = FlatDist(impactOrigin, HeroPos);
-            bool hitHero = _heroDeathTimer <= 0f && Hero != null && !Hero.IsDowned && Hero.CurrentHp > 0 && distHero <= hitRadius;
+            if (isWardSkill && (skill.StatusEffect == StatusEffectType.Reflect || skill.StatusEffect == StatusEffectType.Protect) && skill.StatusDurationSec > 0f)
+            {
+                var bossStatus = EnemyStatus(e, true);
+                if (bossStatus != null && bossStatus.Statuses != null)
+                {
+                    MapStatusRules.ApplyOrRefresh(bossStatus.Statuses, skill.StatusEffect, skill.StatusDurationSec);
+                    BindStatusVfx(e.T, bossStatus);
+                    StatusPopup(EnemyPos(e), skill.StatusEffect, e.Height + 0.6f);
+                }
+            }
+
+            if (skill.DamageMultiplier <= 0f)
+                return;
+
+            // Aplica dano e status real no alvo se dentro do alcance/cone efetivo da habilidade
+            float hitRadius = ComputeMiniBossSkillHitRadius(e, skill);
+            bool hitHero = _heroDeathTimer <= 0f
+                && Hero != null
+                && !Hero.IsDowned
+                && Hero.CurrentHp > 0
+                && IsPointInsideMiniBossSkillArea(impactOrigin, castDir, skill, hitRadius, HeroPos);
+
+            ElementType el = skill.StatusEffect == StatusEffectType.Burn ? ElementType.Fire
+                           : (skill.StatusEffect == StatusEffectType.Poison ? ElementType.Earth : ElementType.Dark);
 
             if (hitHero)
             {
+                var targetHero = Hero;
                 int raw = Mathf.Max(2, Mathf.RoundToInt(e.MiniBossSpecies.SkillPower * skill.DamageMultiplier));
-                ElementType el = skill.StatusEffect == StatusEffectType.Burn ? ElementType.Fire
-                               : (skill.StatusEffect == StatusEffectType.Poison ? ElementType.Earth : ElementType.Dark);
-                ApplyDamageToParty(Hero, false, raw, e.T.position, hitStop: skill.IsUltimate, element: el);
-                RegisterMiniBossPlayerDebuff(skill);
+                ApplyDamageToParty(targetHero, false, raw, e.T.position, hitStop: skill.IsUltimate, element: el);
+                if (targetHero != null && ReferenceEquals(targetHero, Hero) && !targetHero.IsDowned && targetHero.CurrentHp > 0 && _heroDeathTimer <= 0f)
+                    ApplyMiniBossStatusToHeroAndRegisterPill(e, skill, targetHero, el);
             }
 
-            if ((targetPartner || skill.IsUltimate) && PartnerUnit != null && !PartnerUnit.IsDowned && PartnerUnit.CurrentHp > 0 && _scene.PartnerTransform != null)
+            if ((targetPartner || skill.IsUltimate) && PartnerUnit != null && !PartnerUnit.IsDowned && PartnerUnit.CurrentHp > 0 && _scene != null && _scene.PartnerTransform != null)
             {
-                float distP = FlatDist(impactOrigin, _scene.PartnerTransform.position);
-                if (distP <= hitRadius)
+                if (IsPointInsideMiniBossSkillArea(impactOrigin, castDir, skill, hitRadius, _scene.PartnerTransform.position))
                 {
+                    var targetPartnerUnit = PartnerUnit;
                     int raw = Mathf.Max(2, Mathf.RoundToInt(e.MiniBossSpecies.SkillPower * skill.DamageMultiplier * 0.85f));
-                    ApplyDamageToParty(PartnerUnit, true, raw, e.T.position, hitStop: false, element: ElementType.Dark);
+                    ApplyDamageToParty(targetPartnerUnit, true, raw, e.T.position, hitStop: false, element: el);
+                    if (targetPartnerUnit != null && !targetPartnerUnit.IsDowned && targetPartnerUnit.CurrentHp > 0
+                        && skill.StatusEffect != StatusEffectType.None && skill.StatusDurationSec > 0f
+                        && PlanetDiscover.Core.Items.PotionBuffSystem.IsDebuff(skill.StatusEffect))
+                    {
+                        var offer = BuildMiniBossDebuffOffer(skill, el);
+                        var outcome = WorldMonsterStatusRules.TryInflict(targetPartnerUnit, offer, e.Rng ?? Session?.Rng ?? _fallbackMiniBossRng);
+                        if (outcome == WorldMonsterStatusRules.Outcome.Applied || outcome == WorldMonsterStatusRules.Outcome.Refreshed)
+                            BindStatusVfx(_scene.PartnerTransform, targetPartnerUnit);
+                    }
                 }
             }
         }
@@ -483,14 +689,26 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void TryApplyStrategicMiniBossReflect(WorldEnemy e, int dealt, bool attackerIsPartner)
+        {
+            if (e == null || !e.IsStrategicMiniBoss || e.Hp <= 0 || dealt <= 0) return;
+            var st = EnemyStatus(e, false);
+            if (st == null || !MapStatusRules.Has(st.Statuses, StatusEffectType.Reflect)) return;
+            CombatUnitState target = attackerIsPartner ? PartnerUnit : Hero;
+            if (target == null || target.IsDowned || target.CurrentHp <= 0 || _heroDeathTimer > 0f) return;
+            int reflectDmg = Mathf.Max(1, Mathf.RoundToInt(dealt * MiniBossReflectRatio));
+            Vector3 fromPos = e.T != null ? e.T.position : EnemyPos(e);
+            ApplyDamageToParty(target, attackerIsPartner, reflectDmg, fromPos, hitStop: false, element: ElementType.Fire);
+            Transform tt = attackerIsPartner ? _scene?.PartnerTransform : _scene?.HeroTransform;
+            if (tt != null)
+                FloatingDamageNumberSystem.Spawn(tt.position + Vector3.up * 2.15f, 0, DamagePopupKind.Fire, false, false, "REFLECT!");
+        }
+
         private void OnStrategicMiniBossKilled(WorldEnemy e)
         {
             if (e == null || !e.IsStrategicMiniBoss || e.MiniBossPlacement == null) return;
 
-            CleanupMiniBossTelegraph(e);
-            CleanupMiniBossWardDome(e);
-            e.MiniBossCastingSkillIndex = -1;
-            e.MiniBossDefendTimer = 0f;
+            AbortStrategicMiniBossCast(e, clearDefend: true);
 
             if (e.MiniBossAnim != null)
             {
@@ -503,7 +721,7 @@ namespace PlanetDiscover.Presentation
             {
                 PlanetaryMonsterVfxFactory.SpawnDeathDissolveBurst(
                     _miniBossVfxRoot,
-                    e.T.position + Vector3.up * (e.Height * 0.45f),
+                    GroundAt(e),
                     Mathf.Max(2.2f, e.Radius * 1.45f),
                     e.MiniBossPrimaryColor,
                     e.MiniBossSecondaryColor);
@@ -519,60 +737,87 @@ namespace PlanetDiscover.Presentation
                 : $"MINI-BOSS DERROTADO: {name} · Renasce em 15:00");
         }
 
-        private void OnStrategicMiniBossRespawned(WorldEnemy e)
+        private void OnStrategicMiniBossRespawned(WorldEnemy e, bool silent = false)
         {
             if (e == null || !e.IsStrategicMiniBoss || e.MiniBossPlacement == null) return;
 
             StrategicMiniBossRespawnTracker.Shared.Clear(e.SpeciesId);
-            CleanupMiniBossTelegraph(e);
-            CleanupMiniBossWardDome(e);
-            e.MiniBossCastingSkillIndex = -1;
-            e.MiniBossDefendTimer = 0f;
+            ClearMiniBossDebuffsForSpecies(e.SpeciesId);
+            AbortStrategicMiniBossCast(e, clearDefend: true);
             e.MiniBossReactiveDefendCd = 0f;
             e.MiniBossSustainedFocusTimer = 0f;
             e.MiniBossWard = e.MiniBossMaxWard;
             if (e.MiniBossSkillCooldowns != null)
             {
-                e.MiniBossSkillCooldowns[0] = 2.0f;
-                e.MiniBossSkillCooldowns[1] = 5.5f;
-                e.MiniBossSkillCooldowns[2] = 9.5f;
+                if (e.MiniBossSkillCooldowns.Length > 0) e.MiniBossSkillCooldowns[0] = 2.0f;
+                if (e.MiniBossSkillCooldowns.Length > 1) e.MiniBossSkillCooldowns[1] = 5.5f;
+                if (e.MiniBossSkillCooldowns.Length > 2) e.MiniBossSkillCooldowns[2] = 9.5f;
             }
 
             e.MiniBossAnim?.ResetAfterRespawn();
-            if (e.T != null)
-                MysticAudioRuntimeService.PlayMonster(e.SpeciesId, MysticMonsterAction.Spawn, e.T.position, 0.95f);
-            if (_miniBossVfxRoot != null && e.T != null)
+            if (!silent)
             {
-                PlanetaryMonsterVfxFactory.SpawnEmergenceRing(
-                    _miniBossVfxRoot,
-                    e.T.position + Vector3.up * 0.08f,
-                    Mathf.Max(2.2f, e.Radius * 1.55f),
-                    e.MiniBossPrimaryColor);
-            }
+                if (e.T != null)
+                    MysticAudioRuntimeService.PlayMonster(e.SpeciesId, MysticMonsterAction.Spawn, e.T.position, 0.95f);
+                if (_miniBossVfxRoot != null && e.T != null)
+                {
+                    PlanetaryMonsterVfxFactory.SpawnEmergenceRing(
+                        _miniBossVfxRoot,
+                        GroundAt(e),
+                        Mathf.Max(2.2f, e.Radius * 1.55f),
+                        e.MiniBossPrimaryColor);
+                }
 
-            bool isEng = Session != null && Session.ActiveLanguage == Core.GameLanguage.EN;
-            string arena = e.MiniBossPlacement.GetArenaName(isEng);
-            _scene?.Toast(isEng
-                ? $"MINI-BOSS RESPAWNED: {e.Name} emerged at {arena}"
-                : $"MINI-BOSS RENASCEU: {e.Name} emergiu em {arena}");
+                bool isEng = Session != null && Session.ActiveLanguage == Core.GameLanguage.EN;
+                string arena = e.MiniBossPlacement.GetArenaName(isEng);
+                _scene?.Toast(isEng
+                    ? $"MINI-BOSS RESPAWNED: {e.Name} emerged at {arena}"
+                    : $"MINI-BOSS RENASCEU: {e.Name} emergiu em {arena}");
+            }
         }
 
         private void TickStrategicMiniBossOverlay(float dt, Vector3 heroPos)
         {
-            if (_miniBossOverlay == null || !Application.isPlaying) return;
-
-            // Atualiza debuffs aplicados pelos Mini-Bosses
-            for (int i = _miniBossDebuffs.Count - 1; i >= 0; i--)
+            if (!Application.isPlaying) return;
+            if (_miniBossOverlay == null)
             {
-                _miniBossDebuffs[i].RemainingSec -= dt;
-                if (_miniBossDebuffs[i].RemainingSec <= 0f)
-                    _miniBossDebuffs.RemoveAt(i);
+                if (!HasAnyStrategicMiniBoss()) return;
+                EnsureMiniBossInfrastructure();
+                if (_miniBossOverlay == null) return;
             }
 
-            // Encontra o Mini-Boss alvo (ou o mais próximo em combate/<= 18m) e qualquer telégrafo ativo
+            // Detecta troca de líder (ex.: [TAB] em PartnerAi.cs) e limpa pills do herói anterior
+            var currentHero = Hero;
+            if (!ReferenceEquals(_miniBossDebuffOwner, currentHero))
+                ClearMiniBossDebuffs();
+
+            if (ShouldSuppressMiniBossOverlay())
+            {
+                HideStrategicMiniBossOverlay();
+                return;
+            }
+
+            // Atualiza debuffs e sincroniza com Hero.Statuses real (remove imediatamente se limpo por Esuna/Remédio)
+            for (int i = _miniBossDebuffs.Count - 1; i >= 0; i--)
+            {
+                var d = _miniBossDebuffs[i];
+                float liveRem = GetLiveStatusRemainingSeconds(currentHero, d.Effect);
+                if (liveRem <= 0f)
+                {
+                    _miniBossDebuffs.RemoveAt(i);
+                    continue;
+                }
+                d.RemainingSec = liveRem;
+                if (d.RemainingSec > d.TotalDurationSec)
+                    d.TotalDurationSec = d.RemainingSec;
+            }
+
+            // Encontra o Mini-Boss alvo (sem travar card quando jogador troca alvo para mob comum!) e telégrafo ofensivo próximo
+            bool targetingOtherEnemy = _target != null && IsAlive(_target) && !_target.IsStrategicMiniBoss;
             WorldEnemy cardBoss = null;
             float bestDistSq = MiniBossAutoCardRangeMeters * MiniBossAutoCardRangeMeters;
             WorldEnemy castingBoss = null;
+            float bestCastDistSq = MiniBossTelegraphMaxRangeMeters * MiniBossTelegraphMaxRangeMeters;
 
             for (int i = 0; i < _enemies.Count; i++)
             {
@@ -580,8 +825,27 @@ namespace PlanetDiscover.Presentation
                 if (e == null || !e.IsStrategicMiniBoss || e.T == null) continue;
                 if (e.State == EnemyState.Dead || e.State == EnemyState.Dying || e.Hp <= 0) continue;
 
-                if (castingBoss == null && e.MiniBossCastingSkillIndex >= 0)
-                    castingBoss = e;
+                Vector3 p = e.T.position;
+                float dx = p.x - heroPos.x;
+                float dz = p.z - heroPos.z;
+                float dSq = dx * dx + dz * dz;
+
+                if (!e.IsPhysicsLevitated
+                    && !IsCrowdControlled(e)
+                    && (e.State == EnemyState.Chase || e.State == EnemyState.Attack)
+                    && e.MiniBossCastingSkillIndex >= 0
+                    && e.MiniBossCastDuration > 0.01f
+                    && dSq <= bestCastDistSq)
+                {
+                    var castSk = e.MiniBossSpecies?.GetSkill(e.MiniBossCastingSkillIndex);
+                    if (IsOffensiveTelegraphSkill(castSk))
+                    {
+                        bestCastDistSq = dSq;
+                        castingBoss = e;
+                    }
+                }
+
+                if (targetingOtherEnemy) continue;
 
                 if (_target == e)
                 {
@@ -589,17 +853,19 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (cardBoss != _target)
                 {
-                    Vector3 p = e.T.position;
-                    float dx = p.x - heroPos.x;
-                    float dz = p.z - heroPos.z;
-                    float dSq = dx * dx + dz * dz;
-                    if (dSq <= bestDistSq && (e.State == EnemyState.Chase || e.State == EnemyState.Attack || dSq <= 169f))
+                    if (_hovered == e)
+                    {
+                        cardBoss = e;
+                    }
+                    else if (cardBoss != _hovered && dSq <= bestDistSq && (e.State == EnemyState.Chase || e.State == EnemyState.Attack || dSq <= 169f))
                     {
                         bestDistSq = dSq;
                         cardBoss = e;
                     }
                 }
             }
+
+            _miniBossCardOwner = cardBoss;
 
             bool isPt = Session == null || Session.ActiveLanguage != Core.GameLanguage.EN;
             PlanetaryMonsterSkillUxOverlay.PlanetaryTargetCardData targetData = default;
@@ -610,6 +876,9 @@ namespace PlanetDiscover.Presentation
                 var sk1 = sp.GetSkill(1);
                 var sk2 = sp.GetSkill(2);
                 var cds = cardBoss.MiniBossSkillCooldowns;
+                float cd0 = cds != null && cds.Length > 0 ? cds[0] : 0f;
+                float cd1 = cds != null && cds.Length > 1 ? cds[1] : 0f;
+                float cd2 = cds != null && cds.Length > 2 ? cds[2] : 0f;
                 targetData = new PlanetaryMonsterSkillUxOverlay.PlanetaryTargetCardData
                 {
                     Visible = true,
@@ -624,12 +893,12 @@ namespace PlanetDiscover.Presentation
                     ActiveCastSlotIndex = cardBoss.MiniBossCastingSkillIndex,
                     ActiveCastProgress01 = cardBoss.MiniBossCastingSkillIndex >= 0 && cardBoss.MiniBossCastDuration > 0.01f
                         ? Mathf.Clamp01(cardBoss.MiniBossCastElapsed / cardBoss.MiniBossCastDuration) : 0f,
-                    Skill0Cooldown01 = sk0 != null && cds != null && sk0.CooldownSec > 0.01f ? Mathf.Clamp01(cds[0] / sk0.CooldownSec) : 0f,
-                    Skill1Cooldown01 = sk1 != null && cds != null && sk1.CooldownSec > 0.01f ? Mathf.Clamp01(cds[1] / sk1.CooldownSec) : 0f,
-                    Skill2Cooldown01 = sk2 != null && cds != null && sk2.CooldownSec > 0.01f ? Mathf.Clamp01(cds[2] / sk2.CooldownSec) : 0f,
-                    Skill0Ready = cds == null || cds[0] <= 0.01f,
-                    Skill1Ready = cds == null || cds[1] <= 0.01f,
-                    Skill2Ready = cds == null || cds[2] <= 0.01f
+                    Skill0Cooldown01 = sk0 != null && sk0.CooldownSec > 0.01f ? Mathf.Clamp01(cd0 / sk0.CooldownSec) : 0f,
+                    Skill1Cooldown01 = sk1 != null && sk1.CooldownSec > 0.01f ? Mathf.Clamp01(cd1 / sk1.CooldownSec) : 0f,
+                    Skill2Cooldown01 = sk2 != null && sk2.CooldownSec > 0.01f ? Mathf.Clamp01(cd2 / sk2.CooldownSec) : 0f,
+                    Skill0Ready = cd0 <= 0.01f,
+                    Skill1Ready = cd1 <= 0.01f,
+                    Skill2Ready = cd2 <= 0.01f
                 };
             }
 
@@ -637,7 +906,7 @@ namespace PlanetDiscover.Presentation
             if (castingBoss != null && castingBoss.MiniBossSpecies != null)
             {
                 var sk = castingBoss.MiniBossSpecies.GetSkill(castingBoss.MiniBossCastingSkillIndex);
-                if (sk != null)
+                if (IsOffensiveTelegraphSkill(sk))
                 {
                     telegraphData = new PlanetaryMonsterSkillUxOverlay.PlanetaryTelegraphData
                     {
@@ -699,15 +968,54 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void RegisterMiniBossPlayerDebuff(PlanetaryMonsterSkillDef skill)
+        private static WorldMonsterStatusRules.Offer BuildMiniBossDebuffOffer(PlanetaryMonsterSkillDef skill, ElementType el)
         {
-            if (skill == null || skill.StatusEffect == StatusEffectType.None || skill.StatusDurationSec <= 0f) return;
+            bool heavy = WorldMonsterStatusRules.IsHeavyControl(skill.StatusEffect);
+            float sec = heavy
+                ? Mathf.Min(WorldMonsterStatusRules.HeavyControlMaxSeconds, Mathf.Max(1f, skill.StatusDurationSec))
+                : Mathf.Clamp(skill.StatusDurationSec, WorldMonsterStatusRules.MinSeconds, WorldMonsterStatusRules.MaxSeconds);
+            return new WorldMonsterStatusRules.Offer
+            {
+                Type = skill.StatusEffect,
+                Seconds = sec,
+                BaseChance = 1.0f,
+                Element = el
+            };
+        }
+
+        private void ApplyMiniBossStatusToHeroAndRegisterPill(WorldEnemy e, PlanetaryMonsterSkillDef skill, CombatUnitState targetHero, ElementType el)
+        {
+            if (skill == null || targetHero == null || targetHero.Statuses == null) return;
+            if (skill.StatusEffect == StatusEffectType.None || skill.StatusDurationSec <= 0f) return;
+            if (!PlanetDiscover.Core.Items.PotionBuffSystem.IsDebuff(skill.StatusEffect)) return;
+
+            var offer = BuildMiniBossDebuffOffer(skill, el);
+            var outcome = WorldMonsterStatusRules.TryInflict(targetHero, offer, e?.Rng ?? Session?.Rng ?? _fallbackMiniBossRng);
+            if (outcome == WorldMonsterStatusRules.Outcome.Applied || outcome == WorldMonsterStatusRules.Outcome.Refreshed)
+            {
+                BindStatusVfx(_scene != null ? _scene.HeroTransform : null, targetHero);
+                if (_scene != null && _scene.HeroTransform != null && Application.isPlaying && outcome == WorldMonsterStatusRules.Outcome.Applied)
+                    StatusPopup(_scene.HeroTransform.position, skill.StatusEffect, 2.1f);
+                RegisterMiniBossPlayerDebuff(e != null ? e.SpeciesId : null, skill, offer.Seconds, targetHero);
+            }
+            else if (outcome == WorldMonsterStatusRules.Outcome.Immune || outcome == WorldMonsterStatusRules.Outcome.GearBlocked)
+            {
+                if (_scene != null && _scene.HeroTransform != null && Application.isPlaying)
+                    StatusPopupText(_scene.HeroTransform.position, outcome == WorldMonsterStatusRules.Outcome.Immune ? "Imune" : "Bloqueado", 2.1f);
+            }
+        }
+
+        private void RegisterMiniBossPlayerDebuff(string sourceSpeciesId, PlanetaryMonsterSkillDef skill, float durationSec, CombatUnitState owner)
+        {
+            if (skill == null || skill.StatusEffect == StatusEffectType.None || durationSec <= 0f) return;
+            _miniBossDebuffOwner = owner;
             for (int i = 0; i < _miniBossDebuffs.Count; i++)
             {
                 if (_miniBossDebuffs[i].Effect == skill.StatusEffect)
                 {
-                    _miniBossDebuffs[i].RemainingSec = Mathf.Max(_miniBossDebuffs[i].RemainingSec, skill.StatusDurationSec);
-                    _miniBossDebuffs[i].TotalDurationSec = Mathf.Max(_miniBossDebuffs[i].TotalDurationSec, skill.StatusDurationSec);
+                    _miniBossDebuffs[i].RemainingSec = Mathf.Max(_miniBossDebuffs[i].RemainingSec, durationSec);
+                    _miniBossDebuffs[i].TotalDurationSec = Mathf.Max(_miniBossDebuffs[i].TotalDurationSec, durationSec);
+                    _miniBossDebuffs[i].SourceSpeciesId = sourceSpeciesId;
                     _miniBossDebuffs[i].IconPath = skill.IconResourcePath;
                     _miniBossDebuffs[i].PrimaryHex = skill.PrimaryHex;
                     return;
@@ -717,49 +1025,171 @@ namespace PlanetDiscover.Presentation
             _miniBossDebuffs.Add(new MiniBossDebuffEntry
             {
                 Effect = skill.StatusEffect,
+                SourceSpeciesId = sourceSpeciesId,
                 IconPath = skill.IconResourcePath,
-                RemainingSec = skill.StatusDurationSec,
-                TotalDurationSec = skill.StatusDurationSec,
+                RemainingSec = durationSec,
+                TotalDurationSec = durationSec,
                 PrimaryHex = skill.PrimaryHex
             });
         }
 
-        private GameObject SpawnMiniBossTelegraphRing(Vector3 groundPos, float radius, Color accent, float durationSec)
+        private static float GetLiveStatusRemainingSeconds(CombatUnitState unit, StatusEffectType effect)
+        {
+            if (unit?.Statuses == null) return 0f;
+            for (int i = 0; i < unit.Statuses.Count; i++)
+            {
+                var s = unit.Statuses[i];
+                if (s != null && s.Type == effect)
+                    return s.RemainingSeconds;
+            }
+            return 0f;
+        }
+
+        private static bool IsOffensiveTelegraphSkill(PlanetaryMonsterSkillDef skill)
+        {
+            return skill != null
+                && skill.DamageMultiplier > 0f
+                && skill.DeliveryKind != PlanetaryMonsterSkillDelivery.WardBastion;
+        }
+
+        private static float ComputeMiniBossSkillHitRadius(WorldEnemy e, PlanetaryMonsterSkillDef skill)
+        {
+            if (skill == null) return 4.5f;
+            if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion || (skill.GrantsWardPct > 0f && skill.DamageMultiplier <= 0f))
+                return e != null ? Mathf.Max(2.2f, e.Radius * 1.45f) : 2.5f;
+            if (skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath)
+                return Mathf.Max(4.5f, skill.RangeMeters);
+            return skill.IsUltimate
+                ? Mathf.Max(6.5f, skill.RangeMeters * 0.80f)
+                : Mathf.Max(4.5f, skill.RangeMeters * 0.65f);
+        }
+
+        private static bool IsPointInsideMiniBossSkillArea(
+            Vector3 impactOrigin,
+            Vector3 castDir,
+            PlanetaryMonsterSkillDef skill,
+            float hitRadius,
+            Vector3 point)
+        {
+            Vector3 delta = point - impactOrigin;
+            delta.y = 0f;
+            float dist = delta.magnitude;
+            if (dist > hitRadius) return false;
+            if (skill != null && skill.DeliveryKind == PlanetaryMonsterSkillDelivery.ConeBreath)
+            {
+                if (dist <= 0.65f) return true;
+                Vector3 fwd = castDir;
+                fwd.y = 0f;
+                if (fwd.sqrMagnitude < 0.001f) return true;
+                fwd.Normalize();
+                float cosHalf = Mathf.Cos(MiniBossConeHalfAngleDeg * Mathf.Deg2Rad);
+                return Vector3.Dot(delta / dist, fwd) >= cosHalf;
+            }
+            return true;
+        }
+
+        private static bool IsValidMiniBossShader(Shader sh)
+        {
+            return sh != null && sh.isSupported && !string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal);
+        }
+
+        private static Shader ResolveMiniBossTelegraphShader()
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+            if (IsValidMiniBossShader(sh)) return sh;
+            sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (IsValidMiniBossShader(sh)) return sh;
+            sh = Shader.Find("Sprites/Default");
+            if (IsValidMiniBossShader(sh)) return sh;
+            return null;
+        }
+
+        private Material GetOrCreateMiniBossTelegraphMaterial(Color accent, float alpha)
+        {
+            Color c = new Color(accent.r, accent.g, accent.b, Mathf.Clamp01(alpha));
+            Color32 key = c;
+            if (_miniBossTelegraphMaterials.TryGetValue(key, out Material cached) && cached != null)
+                return cached;
+
+            Shader sh = ResolveMiniBossTelegraphShader();
+            if (sh == null) return null;
+
+            var mat = new Material(sh) { hideFlags = HideFlags.DontSave };
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+            if (mat.HasProperty("_AlphaClip")) mat.SetFloat("_AlphaClip", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.SetShaderPassEnabled("DepthOnly", false);
+            mat.SetShaderPassEnabled("SHADOWCASTER", false);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+
+            _miniBossTelegraphMaterials[key] = mat;
+            return mat;
+        }
+
+        private GameObject SpawnMiniBossTelegraphRing(Vector3 groundPos, float radius, Color accent, bool isConeSector, Vector3 castDir)
         {
             var go = new GameObject("MiniBoss_TelegraphRing");
             if (_miniBossVfxRoot != null) go.transform.SetParent(_miniBossVfxRoot, false);
             go.transform.position = groundPos;
+            if (isConeSector && castDir.sqrMagnitude > 0.001f)
+                go.transform.rotation = Quaternion.LookRotation(new Vector3(castDir.x, 0f, castDir.z).normalized, Vector3.up);
+
             var lr = go.AddComponent<LineRenderer>();
             lr.useWorldSpace = false;
             lr.loop = true;
-            lr.positionCount = 40;
             lr.startWidth = 0.28f;
             lr.endWidth = 0.28f;
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             lr.receiveShadows = false;
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-            if (sh != null)
+            var mat = GetOrCreateMiniBossTelegraphMaterial(accent, 0.90f);
+            if (mat != null)
+                lr.sharedMaterial = mat;
+
+            if (isConeSector)
             {
-                var mat = new Material(sh);
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(accent.r, accent.g, accent.b, 0.92f));
-                if (mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(accent.r, accent.g, accent.b, 0.92f));
-                lr.material = mat;
+                const int arcSteps = 20;
+                lr.positionCount = arcSteps + 2;
+                lr.SetPosition(0, Vector3.zero);
+                for (int i = 0; i <= arcSteps; i++)
+                {
+                    float t = i / (float)arcSteps;
+                    float deg = Mathf.Lerp(-MiniBossConeHalfAngleDeg, MiniBossConeHalfAngleDeg, t);
+                    float rad = deg * Mathf.Deg2Rad;
+                    lr.SetPosition(i + 1, new Vector3(Mathf.Sin(rad) * radius, 0f, Mathf.Cos(rad) * radius));
+                }
             }
-            for (int i = 0; i < 40; i++)
+            else
             {
-                float a = (i / 40f) * Mathf.PI * 2f;
-                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
+                lr.positionCount = 40;
+                for (int i = 0; i < 40; i++)
+                {
+                    float a = (i / 40f) * Mathf.PI * 2f;
+                    lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
+                }
             }
-            Destroy(go, Mathf.Max(0.5f, durationSec + 0.15f));
             return go;
         }
 
         private static void CleanupMiniBossTelegraph(WorldEnemy e)
         {
-            if (e != null && e.MiniBossTelegraphRing != null)
+            if (e != null)
             {
-                Destroy(e.MiniBossTelegraphRing);
-                e.MiniBossTelegraphRing = null;
+                e.MiniBossTelegraphRemaining = 0f;
+                if (e.MiniBossTelegraphRing != null)
+                {
+                    Destroy(e.MiniBossTelegraphRing);
+                    e.MiniBossTelegraphRing = null;
+                }
             }
         }
 

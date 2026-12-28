@@ -191,6 +191,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
         {
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("mar_nevoa_modal", false);
+            HideLegacyTargetAndOverheadUi();
+            HidePlanetaryOverlay();
         }
 
         private void OnDestroy()
@@ -214,18 +216,20 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             TickToast(dt);
             PollGlobalShortcutsInMarDeNevoa();
 
+            bool hideTargetUi = MenuOpenState.BigMapOpen || MenuOpenState.IsAnyFullMenuOpen;
             if (!IsUiBlockingMovement)
             {
                 TickCameraOrbitInput();
                 TickHeroLocomotion(dt);
                 TickDarianCompanion(dt);
                 TickCombatAndEnemies(dt);
-                TickPlanetaryMonsters(dt, uiBlocked: false);
+                TickPlanetaryMonsters(dt, uiBlocked: hideTargetUi);
                 TickInteractionProximity(dt);
             }
             else
             {
                 TickPlanetaryMonsters(dt, uiBlocked: true);
+                HideLegacyTargetAndOverheadUi();
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)

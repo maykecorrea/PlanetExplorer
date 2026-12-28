@@ -127,9 +127,28 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Volta ao mundo na casa, HP cheio e com o estado totalmente limpo.</summary>
-        private void RespawnEnemy(WorldEnemy e)
+        private void RespawnEnemy(WorldEnemy e, bool preserveActiveStrategicTimer = false)
         {
             if (e == null || e.T == null || e.IsBoss) return;
+            if (preserveActiveStrategicTimer && e.IsStrategicMiniBoss)
+            {
+                float remRespawn = StrategicMiniBossRespawnTracker.Shared.GetRemainingRespawnSeconds(e.SpeciesId, Time.realtimeSinceStartup);
+                float keepSec = remRespawn > 0f ? remRespawn : (e.Respawn.Active ? e.Respawn.Remaining : 0f);
+                if (keepSec > 0f)
+                {
+                    AbortStrategicMiniBossCast(e, clearDefend: true);
+                    ClearEnemyMapStatus(e);
+                    e.Hp = 0;
+                    e.State = EnemyState.Dead;
+                    e.DyingTimer = 0f;
+                    e.ShowBarTimer = 0f;
+                    e.Respawn.Begin(keepSec);
+                    e.T.gameObject.SetActive(false);
+                    if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
+                    return;
+                }
+            }
+
             var nav = Nav;
             float x = e.Home.x, z = e.Home.z;
             if (!EnemyRespawnRules.TryResolveSpawnPoint(nav, e.Home.x, e.Home.z, out x, out z)) { x = e.Home.x; z = e.Home.z; }
@@ -140,6 +159,7 @@ namespace PlanetDiscover.Presentation
             SetEnemyGroundPos(e, x, z);
 
             ClearEnemyMapStatus(e);   // antes de tudo: devolve a velocidade-base se morreu com Slow/Stop
+            AbortStrategicMiniBossCast(e, clearDefend: true);
             e.Hp = e.MaxHp;
             e.State = EnemyState.Idle;
             e.AttackCd = MonsterAttackRules.FirstAttackDelaySeconds;
@@ -176,7 +196,7 @@ namespace PlanetDiscover.Presentation
             if (e.SocketLight != null) e.SocketLight.SetActive(true);
             if (e.IsStrategicMiniBoss)
             {
-                OnStrategicMiniBossRespawned(e);
+                OnStrategicMiniBossRespawned(e, silent: preserveActiveStrategicTimer || _suppressEmergence);
             }
             else if (!_suppressEmergence && Application.isPlaying)
             {

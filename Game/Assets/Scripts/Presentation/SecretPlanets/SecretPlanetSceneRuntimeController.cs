@@ -133,6 +133,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private const float StrikeMaxRangeMeters = 16.0f;
         private const float BurstMaxRangeMeters = 20.0f;
+        private const float GuardianAggroRadiusMeters = 22.0f;
+        private const float GuardianPulseHitRadiusMeters = 8.0f;
+        private const float GuardianTelegraphDurationSec = 1.15f;
+        private const float GuardianAttackIntervalSec = 4.2f;
 
         [Header("Configuração da Cena")]
         public string DefaultPlanetId = SecretPlanetSceneCatalog.SanctuaryPlanetId;
@@ -161,6 +165,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private readonly List<SecretPlanetInteractable> _interactables = new List<SecretPlanetInteractable>();
         private readonly List<Material> _runtimeMaterials = new List<Material>();
         private readonly List<Mesh> _runtimeMeshes = new List<Mesh>();
+        private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
+        private readonly Dictionary<(int TexId, int BorderPx), Sprite> _runtimeSprites = new Dictionary<(int, int), Sprite>();
         private readonly List<Transform> _rotatingVisuals = new List<Transform>();
         private readonly List<Transform> _auroraRibbons = new List<Transform>();
 
@@ -170,6 +176,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private GameObject _guardianGo;
         private GameObject _guardianTelegraphRingGo;
         private Material _guardianTelegraphRingMat;
+        private GameObject _guardianTelegraphFillGo;
+        private Material _guardianTelegraphFillMat;
         private GameObject _guardianHitRingGo;
         private Material _guardianHitRingMat;
         private Light _guardianAuraLight;
@@ -213,11 +221,14 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private Text _zoneBannerText;
         private Text _zoneSubText;
         private GameObject _guardianPanelGo;
+        private Image _guardianPortraitImg;
         private Text _guardianNameText;
         private Text _guardianHpText;
         private Image _guardianHpFill;
         private Text _heroResonanceText;
         private Image _heroResonanceFill;
+        private Image _guardianTelegraphBarFill;
+        private Text _guardianTelegraphText;
         private Text _combatStatusText;
         private Button _strikeBtn;
         private Text _strikeBtnTxt;
@@ -498,32 +509,33 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 solidCollider: false,
                 fallbackTint: ToColor(CurrentSpec.AccentColor));
             if (CurrentSpec.UsesSharedAetherExteriorInteriorTextures && _aetherInteriorTerrainMat != null)
-                BindSanctumSharedMaterials(_guardianGo, _aetherInteriorTerrainMat, sharedGold, sharedPlasma, sharedSeal);
+                BindSanctumSharedMaterials(_guardianGo, null, sharedGold, sharedPlasma, sharedSeal, preserveNonMatchingSlots: true);
             if (GuardianDefeated)
                 _guardianGo.transform.localScale = Vector3.one * 0.72f;
             _guardianAuraLight = AddPointLight(_guardianGo.transform, "GuardianAura", new Vector3(0f, CurrentSpec.GuardianHeightMeters * 0.65f, 0f), ToColor(CurrentSpec.SecondaryAccentColor), 4.0f, 22f);
 
-            // Aneis de telegraph de ataque e VFX de impacto no Guardiao
-            _guardianTelegraphRingMat = CreateThemedLitMaterial("GuardianTelegraphRingMat", new Color(1f, 0.24f, 0.16f, 0.9f), 0f, 0.2f, new Color(1.6f, 0.25f, 0.12f));
-            _guardianTelegraphRingGo = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
-            _guardianTelegraphRingGo.name = "GuardianTelegraphRing";
-            var tCol = _guardianTelegraphRingGo.GetComponent<Collider>(); if (tCol != null) DestroySafe(tCol);
-            _guardianTelegraphRingGo.transform.SetParent(_guardianGo.transform, false);
-            _guardianTelegraphRingGo.transform.localPosition = new Vector3(0f, 0.12f, 0f);
-            _guardianTelegraphRingGo.transform.localScale = new Vector3(5.5f, 0.04f, 5.5f);
-            var tmr = _guardianTelegraphRingGo.GetComponent<MeshRenderer>();
-            if (tmr != null) { tmr.sharedMaterial = _guardianTelegraphRingMat; tmr.shadowCastingMode = ShadowCastingMode.Off; }
+            // Aneis transparentes unlit de telegraph (raio visual = raio real de dano) e VFX de impacto no Guardiao
+            float teleDiameter = GuardianPulseHitRadiusMeters * 2f;
+            var outerRingTex = CreateRadialRingTexture("GuardianTelegraphRingTex", rimStart: 0.90f, rimAlpha: 0.94f, fillAlpha: 0.12f);
+            _guardianTelegraphRingMat = CreateTransparentUnlitRingMaterial("GuardianTelegraphRingMat", new Color(1f, 0.24f, 0.16f, 0.90f), outerRingTex);
+            var teleMesh = BuildHorizontalQuadMesh("GuardianTelegraphRingQuad");
+            _guardianTelegraphRingGo = CreateMeshObject("GuardianTelegraphRing", _guardianGo.transform, teleMesh, _guardianTelegraphRingMat);
+            _guardianTelegraphRingGo.transform.localPosition = new Vector3(0f, 0.10f, 0f);
+            _guardianTelegraphRingGo.transform.localScale = new Vector3(teleDiameter, 1f, teleDiameter);
             _guardianTelegraphRingGo.SetActive(false);
 
-            _guardianHitRingMat = CreateThemedLitMaterial("GuardianHitRingMat", new Color(0.55f, 0.96f, 1f, 0.95f), 0f, 0.2f, new Color(0.65f, 1.4f, 1.8f));
-            _guardianHitRingGo = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
-            _guardianHitRingGo.name = "GuardianHitRing";
-            var hCol = _guardianHitRingGo.GetComponent<Collider>(); if (hCol != null) DestroySafe(hCol);
-            _guardianHitRingGo.transform.SetParent(_guardianGo.transform, false);
-            _guardianHitRingGo.transform.localPosition = new Vector3(0f, 0.20f, 0f);
-            _guardianHitRingGo.transform.localScale = new Vector3(3.2f, 0.05f, 3.2f);
-            var hmr = _guardianHitRingGo.GetComponent<MeshRenderer>();
-            if (hmr != null) { hmr.sharedMaterial = _guardianHitRingMat; hmr.shadowCastingMode = ShadowCastingMode.Off; }
+            var fillRingTex = CreateRadialRingTexture("GuardianTelegraphFillTex", rimStart: 0.84f, rimAlpha: 0.86f, fillAlpha: 0.26f);
+            _guardianTelegraphFillMat = CreateTransparentUnlitRingMaterial("GuardianTelegraphFillMat", new Color(1f, 0.36f, 0.14f, 0.68f), fillRingTex);
+            _guardianTelegraphFillGo = CreateMeshObject("GuardianTelegraphFill", _guardianGo.transform, teleMesh, _guardianTelegraphFillMat);
+            _guardianTelegraphFillGo.transform.localPosition = new Vector3(0f, 0.13f, 0f);
+            _guardianTelegraphFillGo.transform.localScale = new Vector3(teleDiameter * 0.2f, 1f, teleDiameter * 0.2f);
+            _guardianTelegraphFillGo.SetActive(false);
+
+            var hitRingTex = CreateRadialRingTexture("GuardianHitRingTex", rimStart: 0.82f, rimAlpha: 0.96f, fillAlpha: 0.08f);
+            _guardianHitRingMat = CreateTransparentUnlitRingMaterial("GuardianHitRingMat", new Color(0.55f, 0.96f, 1f, 0.92f), hitRingTex);
+            _guardianHitRingGo = CreateMeshObject("GuardianHitRing", _guardianGo.transform, BuildHorizontalQuadMesh("GuardianHitRingQuad"), _guardianHitRingMat);
+            _guardianHitRingGo.transform.localPosition = new Vector3(0f, 0.18f, 0f);
+            _guardianHitRingGo.transform.localScale = new Vector3(3.2f, 1f, 3.2f);
             _guardianHitRingGo.SetActive(false);
 
             AttachInteractable(_guardianGo, SecretPlanetInteractKind.Guardian, $"guardian_{CurrentSpec.PlanetId}", CurrentSpec.GuardianNamePt, CurrentSpec.GuardianNameEn, 6.2f);
@@ -933,7 +945,13 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             inst.transform.position = p;
         }
 
-        private void BindSanctumSharedMaterials(GameObject root, Material terrainMat, Material goldMat, Material plasmaMat, Material sealMat)
+        private void BindSanctumSharedMaterials(
+            GameObject root,
+            Material terrainMat,
+            Material goldMat,
+            Material plasmaMat,
+            Material sealMat,
+            bool preserveNonMatchingSlots = false)
         {
             if (root == null) return;
             foreach (var ren in root.GetComponentsInChildren<Renderer>(true))
@@ -942,17 +960,134 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 var orig = ren.sharedMaterials;
                 int len = Mathf.Max(1, orig != null ? orig.Length : 1);
                 var bound = new Material[len];
+                bool anyChanged = false;
                 for (int i = 0; i < len; i++)
                 {
-                    string slot = (orig != null && i < orig.Length && orig[i] != null) ? orig[i].name : "";
-                    if (slot.IndexOf("AetherGold", StringComparison.OrdinalIgnoreCase) >= 0 && goldMat != null) bound[i] = goldMat;
-                    else if (slot.IndexOf("PlasmaCore", StringComparison.OrdinalIgnoreCase) >= 0 && plasmaMat != null) bound[i] = plasmaMat;
-                    else if (slot.IndexOf("OrbitalSeal", StringComparison.OrdinalIgnoreCase) >= 0 && sealMat != null) bound[i] = sealMat;
-                    else bound[i] = terrainMat;
+                    Material originalMat = (orig != null && i < orig.Length) ? orig[i] : null;
+                    string slot = originalMat != null ? originalMat.name : "";
+                    if (slot.IndexOf("AetherGold", StringComparison.OrdinalIgnoreCase) >= 0 && goldMat != null)
+                    {
+                        bound[i] = goldMat;
+                        anyChanged = true;
+                    }
+                    else if (slot.IndexOf("PlasmaCore", StringComparison.OrdinalIgnoreCase) >= 0 && plasmaMat != null)
+                    {
+                        bound[i] = plasmaMat;
+                        anyChanged = true;
+                    }
+                    else if (slot.IndexOf("OrbitalSeal", StringComparison.OrdinalIgnoreCase) >= 0 && sealMat != null)
+                    {
+                        bound[i] = sealMat;
+                        anyChanged = true;
+                    }
+                    else if (preserveNonMatchingSlots || terrainMat == null)
+                    {
+                        if (originalMat != null && !InteractableVisualGuard.IsErrorShader(originalMat.shader))
+                            bound[i] = originalMat;
+                        else
+                            bound[i] = goldMat ?? CreateThemedLitMaterial("GuardianSlotFallback", ToColor(CurrentSpec.AccentColor), 0.38f, 0.58f, ToColor(CurrentSpec.AccentColor) * 0.18f);
+                        if (bound[i] != originalMat) anyChanged = true;
+                    }
+                    else
+                    {
+                        bound[i] = terrainMat;
+                        anyChanged = true;
+                    }
                 }
-                ren.sharedMaterials = bound;
+                if (anyChanged || orig == null || orig.Length == 0)
+                    ren.sharedMaterials = bound;
                 ren.enabled = true;
             }
+        }
+
+        private Material CreateTransparentUnlitRingMaterial(string name, Color baseColor, Texture2D ringTex)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
+                         ?? Shader.Find("Sprites/Default")
+                         ?? Shader.Find("Unlit/Transparent");
+            var mat = new Material(shader) { name = name, hideFlags = HideFlags.DontSave };
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseColor);
+            mat.color = baseColor;
+            if (ringTex != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", ringTex);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", ringTex);
+                mat.mainTexture = ringTex;
+            }
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", (float)CullMode.Off);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            _runtimeMaterials.Add(mat);
+            return mat;
+        }
+
+        private Texture2D CreateRadialRingTexture(string name, float rimStart, float rimAlpha, float fillAlpha)
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = name,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.DontSave
+            };
+            var pixels = new Color32[size * size];
+            float invHalf = 2f / size;
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) * invHalf - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) * invHalf - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float a = 0f;
+                    if (r <= 1.0f)
+                    {
+                        float edgeFade = Mathf.Clamp01((1.0f - r) / 0.045f);
+                        if (r >= rimStart)
+                        {
+                            float rimT = Mathf.Clamp01((r - rimStart) / Mathf.Max(0.01f, 0.96f - rimStart));
+                            a = Mathf.Lerp(fillAlpha, rimAlpha, rimT) * edgeFade;
+                        }
+                        else
+                        {
+                            a = fillAlpha * Mathf.Lerp(0.35f, 1.0f, r / Mathf.Max(0.01f, rimStart));
+                        }
+                    }
+                    byte ab = (byte)Mathf.RoundToInt(Mathf.Clamp01(a) * 255f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ab);
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            _runtimeTextures.Add(tex);
+            return tex;
+        }
+
+        private Mesh BuildHorizontalQuadMesh(string name)
+        {
+            var mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, 0f, -0.5f),
+                new Vector3( 0.5f, 0f, -0.5f),
+                new Vector3(-0.5f, 0f,  0.5f),
+                new Vector3( 0.5f, 0f,  0.5f)
+            };
+            mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+            mesh.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) };
+            mesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
+            mesh.RecalculateBounds();
+            _runtimeMeshes.Add(mesh);
+            return mesh;
         }
 
         private Material CreateThemedLitMaterial(
@@ -969,7 +1104,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                          ?? Shader.Find("Universal Render Pipeline/Simple Lit")
                          ?? Shader.Find("Standard")
                          ?? Shader.Find("Sprites/Default");
-            var mat = new Material(shader) { name = name };
+            var mat = new Material(shader) { name = name, hideFlags = HideFlags.DontSave };
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
             mat.color = baseColor;
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
@@ -1025,7 +1160,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private Mesh BuildQuadMesh(string name)
         {
-            var mesh = new Mesh { name = name };
+            var mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
             mesh.vertices = new[]
             {
                 new Vector3(-0.5f, -0.5f, 0f),
@@ -1136,16 +1271,37 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
                 float hitScale = _guardianHitFlashTimer > 0f ? 1.08f : 1.0f;
                 _guardianGo.transform.localScale = Vector3.one * hitScale;
+                float invParentScale = 1f / Mathf.Max(0.01f, hitScale);
+                float teleDiameter = GuardianPulseHitRadiusMeters * 2f;
+                bool teleOn = _guardianTelegraphTimer > 0f;
+                float teleProg = teleOn ? Mathf.Clamp01(1f - _guardianTelegraphTimer / GuardianTelegraphDurationSec) : 0f;
 
                 if (_guardianTelegraphRingGo != null)
                 {
-                    bool teleOn = _guardianTelegraphTimer > 0f;
                     _guardianTelegraphRingGo.SetActive(teleOn);
                     if (teleOn)
                     {
-                        float p = Mathf.Clamp01(1f - _guardianTelegraphTimer / 1.15f);
-                        float rad = Mathf.Lerp(4.0f, 11.5f, p);
-                        _guardianTelegraphRingGo.transform.localScale = new Vector3(rad, 0.04f, rad);
+                        float d = teleDiameter * invParentScale;
+                        _guardianTelegraphRingGo.transform.localScale = new Vector3(d, 1f, d);
+                        if (_guardianTelegraphRingMat != null)
+                        {
+                            float pulseA = 0.72f + 0.24f * Mathf.Abs(Mathf.Sin(_sceneClock * 12f));
+                            SetTransparentColor(_guardianTelegraphRingMat, new Color(1f, 0.24f, 0.16f, pulseA));
+                        }
+                    }
+                }
+                if (_guardianTelegraphFillGo != null)
+                {
+                    _guardianTelegraphFillGo.SetActive(teleOn);
+                    if (teleOn)
+                    {
+                        float fillD = Mathf.Lerp(teleDiameter * 0.18f, teleDiameter, teleProg) * invParentScale;
+                        _guardianTelegraphFillGo.transform.localScale = new Vector3(fillD, 1f, fillD);
+                        if (_guardianTelegraphFillMat != null)
+                        {
+                            float fillA = Mathf.Lerp(0.32f, 0.72f, teleProg);
+                            SetTransparentColor(_guardianTelegraphFillMat, new Color(1f, 0.36f, 0.14f, fillA));
+                        }
                     }
                 }
                 if (_guardianHitRingGo != null)
@@ -1155,54 +1311,69 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     if (hitOn)
                     {
                         float hp = Mathf.Clamp01(1f - _guardianHitFlashTimer / 0.28f);
-                        float rad = Mathf.Lerp(2.8f, 8.2f, hp);
-                        _guardianHitRingGo.transform.localScale = new Vector3(rad, 0.06f, rad);
+                        float d = Mathf.Lerp(2.8f, 8.2f, hp) * invParentScale;
+                        _guardianHitRingGo.transform.localScale = new Vector3(d, 1f, d);
+                        if (_guardianHitRingMat != null)
+                        {
+                            float hitA = Mathf.Lerp(0.92f, 0.0f, hp);
+                            SetTransparentColor(_guardianHitRingMat, new Color(0.55f, 0.96f, 1f, hitA));
+                        }
                     }
                 }
                 if (_guardianAuraLight != null)
                 {
                     _guardianAuraLight.intensity = _guardianHitFlashTimer > 0f ? 8.5f
-                        : _guardianTelegraphTimer > 0f ? (5.5f + Mathf.Sin(_sceneClock * 18f) * 2.5f)
+                        : teleOn ? (5.5f + Mathf.Sin(_sceneClock * 18f) * 2.5f)
                         : 4.0f;
-                    _guardianAuraLight.color = _guardianTelegraphTimer > 0f
+                    _guardianAuraLight.color = teleOn
                         ? new Color(1f, 0.22f, 0.14f)
                         : ToColor(CurrentSpec.SecondaryAccentColor);
                 }
 
-                // Só ataca ativamente quando o herói entra na arena próxima
+                // Só inicia ataque quando o herói entra na arena; dano ocorre exatamente dentro do raio visual do anel!
                 float heroDist = _heroActor != null ? Vector3.Distance(_heroActor.position, _guardianGo.transform.position) : 99f;
-                if (heroDist < 22f && !IsUiBlockingMovement)
+                if (!IsUiBlockingMovement)
                 {
+                    ResolveGuardianSkillName(out string skillPt, out string skillEn);
                     if (_guardianTelegraphTimer > 0f)
                     {
                         _guardianTelegraphTimer -= dt;
                         if (_guardianTelegraphTimer <= 0f)
                         {
-                            float mult = _guardBuffTimer > 0f ? 0.25f : 1.0f;
-                            int dmg = Mathf.Max(6, Mathf.RoundToInt(_guardianAtk * 0.68f * mult));
-                            HeroResonance = Mathf.Max(0, HeroResonance - dmg);
-                            if (HeroResonance <= 0)
+                            _guardianTelegraphTimer = 0f;
+                            if (heroDist <= GuardianPulseHitRadiusMeters)
                             {
-                                HeroResonance = Mathf.Max(40, HeroMaxResonance / 2);
-                                _statusLinePt = "Ressonância restaurada pelo núcleo! Use [Q] Égide antes do golpe forte.";
-                                _statusLineEn = "Resonance stabilized by the core! Raise [Q] Aegis before heavy strikes.";
+                                float mult = _guardBuffTimer > 0f ? 0.25f : 1.0f;
+                                int dmg = Mathf.Max(6, Mathf.RoundToInt(_guardianAtk * 0.68f * mult));
+                                HeroResonance = Mathf.Max(0, HeroResonance - dmg);
+                                if (HeroResonance <= 0)
+                                {
+                                    HeroResonance = Mathf.Max(40, HeroMaxResonance / 2);
+                                    _statusLinePt = "Ressonância restaurada pelo núcleo! Saia do anel ou use [Q] Égide.";
+                                    _statusLineEn = "Resonance stabilized by the core! Exit the ring or raise [Q] Aegis.";
+                                }
+                                else
+                                {
+                                    _statusLinePt = $"{skillPt} atingiu você ({dmg} dano)!";
+                                    _statusLineEn = $"{skillEn} hit you ({dmg} damage)!";
+                                }
                             }
                             else
                             {
-                                _statusLinePt = $"{CurrentSpec.GuardianNamePt} desferiu pulso de {dmg} dano!";
-                                _statusLineEn = $"{CurrentSpec.GuardianNameEn} unleashed a {dmg} damage pulse!";
+                                _statusLinePt = $"Esquiva! Você saiu do raio de {skillPt}.";
+                                _statusLineEn = $"Dodged! You exited {skillEn} radius.";
                             }
-                            _guardianAttackTimer = 4.2f;
+                            _guardianAttackTimer = GuardianAttackIntervalSec;
                         }
                     }
-                    else
+                    else if (heroDist < GuardianAggroRadiusMeters)
                     {
                         _guardianAttackTimer -= dt;
                         if (_guardianAttackTimer <= 0f)
                         {
-                            _guardianTelegraphTimer = 1.15f;
-                            _statusLinePt = $"ALERTA: {CurrentSpec.GuardianNamePt} carrega ataque! Use [Q] ou [E]!";
-                            _statusLineEn = $"ALERT: {CurrentSpec.GuardianNameEn} is charging an attack! Use [Q] or [E]!";
+                            _guardianTelegraphTimer = GuardianTelegraphDurationSec;
+                            _statusLinePt = $"ALERTA: {skillPt}! Saia do anel ou use [Q] / [E]!";
+                            _statusLineEn = $"ALERT: {skillEn}! Exit the ring or use [Q] / [E]!";
                         }
                     }
                 }
@@ -1389,7 +1560,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (interrupted)
             {
                 _guardianTelegraphTimer = 0f;
-                _guardianAttackTimer = 4.2f;
+                _guardianAttackTimer = GuardianAttackIntervalSec;
             }
             ApplyDamageToGuardian(ComputeHeroDamage(2.35f), true, interrupted);
             return true;
@@ -1440,6 +1611,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 if (firstDefeat)
                     GrantGuardianRewards();
                 if (_guardianTelegraphRingGo != null) _guardianTelegraphRingGo.SetActive(false);
+                if (_guardianTelegraphFillGo != null) _guardianTelegraphFillGo.SetActive(false);
                 if (_guardianHitRingGo != null) _guardianHitRingGo.SetActive(false);
                 if (_guardianGo != null)
                     _guardianGo.transform.localScale = Vector3.one * 0.72f;
@@ -1682,33 +1854,59 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 new Color(0.86f, 0.90f, 0.98f), new Vector2(0f, -13f), new Vector2(640f, 20f));
             _zoneSubText.text = IsEnglish ? CurrentSpec.SubtitleEn : CurrentSpec.SubtitlePt;
 
-            // Painel do Guardião (topo direito, com icones PNG dedicados + cooldown live!)
+            // Painel do Guardião (topo central livre de HeroCard/Minimap/QuestRail/NavBar em 720p..21:9)
             _guardianPanelGo = new GameObject("GuardianPanel", typeof(RectTransform));
             _guardianPanelGo.transform.SetParent(canvasGo.transform, false);
             var grt = _guardianPanelGo.GetComponent<RectTransform>();
-            grt.anchorMin = new Vector2(1f, 1f); grt.anchorMax = new Vector2(1f, 1f);
-            grt.anchoredPosition = new Vector2(-220f, -94f); grt.sizeDelta = new Vector2(400f, 148f);
+            grt.anchorMin = new Vector2(0.5f, 1f); grt.anchorMax = new Vector2(0.5f, 1f);
+            grt.pivot = new Vector2(0.5f, 1f);
+            grt.anchoredPosition = new Vector2(0f, -74f); grt.sizeDelta = new Vector2(480f, 174f);
             CosmicOrnateGraphic.Create(_guardianPanelGo.transform, "GuardianFrame", CosmicOrnateStyle.Card, 6f);
 
+            // Retrato do Guardiao (a esquerda do cabecalho de combate; filhos usam anchor padrao (0.5,0.5), y=+87 topo .. -87 base)
+            var portraitFrame = new GameObject("GuardianPortraitHud", typeof(RectTransform), typeof(Image));
+            portraitFrame.transform.SetParent(_guardianPanelGo.transform, false);
+            var hpRt = portraitFrame.GetComponent<RectTransform>();
+            hpRt.anchoredPosition = new Vector2(-186f, 29f);
+            hpRt.sizeDelta = new Vector2(76f, 88f);
+            portraitFrame.GetComponent<Image>().color = new Color(0.08f, 0.08f, 0.16f, 0.94f);
+            var hudPortTex = Resources.Load<Texture2D>(ResolveGuardianPortraitPath());
+            if (hudPortTex != null)
+            {
+                var pGo = new GameObject("Img", typeof(RectTransform), typeof(Image));
+                pGo.transform.SetParent(portraitFrame.transform, false);
+                var pRt = pGo.GetComponent<RectTransform>();
+                pRt.anchorMin = Vector2.zero; pRt.anchorMax = Vector2.one;
+                pRt.offsetMin = new Vector2(3f, 3f); pRt.offsetMax = new Vector2(-3f, -3f);
+                _guardianPortraitImg = pGo.GetComponent<Image>();
+                _guardianPortraitImg.sprite = GetOrCreateSprite(hudPortTex);
+                _guardianPortraitImg.preserveAspect = true;
+                _guardianPortraitImg.raycastTarget = false;
+            }
+            ApplySlicedFrameOverlay(portraitFrame.transform, CardSlotFallbackPath, 38f, -2f);
+
             _guardianNameText = CreateUiText("GuardianName", _guardianPanelGo.transform, _hudFont, 14, TextAnchor.MiddleLeft,
-                ToColor(CurrentSpec.AccentColor), new Vector2(0f, 48f), new Vector2(360f, 24f));
+                ToColor(CurrentSpec.AccentColor), new Vector2(45f, 63f), new Vector2(358f, 24f));
             _guardianNameText.fontStyle = FontStyle.Bold;
 
-            _guardianHpFill = CreateBar(_guardianPanelGo.transform, "GuardianHpBar", new Vector2(0f, 24f), new Vector2(360f, 16f),
-                new Color(0.16f, 0.06f, 0.12f, 0.92f), new Color(0.92f, 0.24f, 0.36f, 1f), out _guardianHpText);
+            _guardianHpFill = CreateBar(_guardianPanelGo.transform, "GuardianHpBar", new Vector2(45f, 37f), new Vector2(358f, 18f),
+                new Color(0.16f, 0.06f, 0.12f, 0.94f), new Color(0.92f, 0.24f, 0.36f, 1f), out _guardianHpText);
 
-            _heroResonanceFill = CreateBar(_guardianPanelGo.transform, "HeroResonanceBar", new Vector2(0f, -2f), new Vector2(360f, 14f),
-                new Color(0.06f, 0.12f, 0.22f, 0.92f), new Color(0.24f, 0.80f, 1.00f, 1f), out _heroResonanceText);
+            _heroResonanceFill = CreateBar(_guardianPanelGo.transform, "HeroResonanceBar", new Vector2(45f, 14f), new Vector2(358f, 16f),
+                new Color(0.06f, 0.12f, 0.22f, 0.94f), new Color(0.24f, 0.80f, 1.00f, 1f), out _heroResonanceText);
 
-            _combatStatusText = CreateUiText("CombatStatus", _guardianPanelGo.transform, _hudFont, 11, TextAnchor.MiddleLeft,
-                new Color(0.92f, 0.94f, 0.98f), new Vector2(0f, -26f), new Vector2(360f, 24f));
+            _guardianTelegraphBarFill = CreateBar(_guardianPanelGo.transform, "GuardianTelegraphBar", new Vector2(45f, -9f), new Vector2(358f, 20f),
+                new Color(0.10f, 0.08f, 0.15f, 0.95f), new Color(0.95f, 0.28f, 0.18f, 1f), out _guardianTelegraphText);
+
+            _combatStatusText = CreateUiText("CombatStatus", _guardianPanelGo.transform, _hudFont, 11, TextAnchor.MiddleCenter,
+                new Color(0.92f, 0.94f, 0.98f), new Vector2(0f, -32f), new Vector2(448f, 18f));
 
             _strikeBtn = CreateIconButton(_guardianPanelGo.transform, "BtnStrike", StrikeIconPath, FallbackStrikeIconPath,
-                IsEnglish ? "[SPC] Strike" : "[ESP] Golpe", new Vector2(-120f, -52f), new Vector2(114f, 30f), () => PerformStrike(), out _strikeBtnTxt);
+                IsEnglish ? "[SPC] Strike" : "[ESP] Golpe", new Vector2(-153f, -61f), new Vector2(142f, 32f), () => PerformStrike(), out _strikeBtnTxt);
             _burstBtn = CreateIconButton(_guardianPanelGo.transform, "BtnBurst", BurstIconPath, FallbackSpinIconPath,
-                IsEnglish ? "[E] Burst" : "[E] Pulso", new Vector2(0f, -52f), new Vector2(114f, 30f), () => PerformResonanceBurst(), out _burstBtnTxt);
+                IsEnglish ? "[E] Burst" : "[E] Pulso", new Vector2(0f, -61f), new Vector2(142f, 32f), () => PerformResonanceBurst(), out _burstBtnTxt);
             _guardBtn = CreateIconButton(_guardianPanelGo.transform, "BtnGuard", AegisIconPath, FallbackReturnIconPath,
-                IsEnglish ? "[Q] Aegis" : "[Q] Égide", new Vector2(120f, -52f), new Vector2(114f, 30f), () => PerformAegisGuard(), out _guardBtnTxt);
+                IsEnglish ? "[Q] Aegis" : "[Q] Égide", new Vector2(153f, -61f), new Vector2(142f, 32f), () => PerformAegisGuard(), out _guardBtnTxt);
 
             // Barra inferior esquerda de navegação/portais com ícones PNG dedicados
             var navBar = new GameObject("SecretPlanetNavBar", typeof(RectTransform));
@@ -1739,15 +1937,17 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, _hudFont, _minimapSource);
             _minimap?.SetTeleportToShipHandler(ReturnToSpaceOrStarMap, () => true);
 
-            // Toast flutuante
+            // Toast flutuante posicionado logo abaixo do GuardianPanel (sem sobreposicao em 720p..21:9)
             _toastRootGo = new GameObject("ToastCard", typeof(RectTransform));
             _toastRootGo.transform.SetParent(canvasGo.transform, false);
             var trt = _toastRootGo.GetComponent<RectTransform>();
-            trt.anchorMin = new Vector2(0.5f, 0.84f); trt.anchorMax = new Vector2(0.5f, 0.84f);
-            trt.sizeDelta = new Vector2(780f, 44f);
+            trt.anchorMin = new Vector2(0.5f, 1f); trt.anchorMax = new Vector2(0.5f, 1f);
+            trt.pivot = new Vector2(0.5f, 1f);
+            trt.anchoredPosition = new Vector2(0f, -260f);
+            trt.sizeDelta = new Vector2(760f, 44f);
             CosmicOrnateGraphic.Create(_toastRootGo.transform, "ToastFrame", CosmicOrnateStyle.Pill, 13f);
             _toastText = CreateUiText("ToastText", _toastRootGo.transform, _hudFont, 14, TextAnchor.MiddleCenter,
-                new Color(1.00f, 0.96f, 0.84f), Vector2.zero, new Vector2(740f, 36f));
+                new Color(1.00f, 0.96f, 0.84f), Vector2.zero, new Vector2(720f, 36f));
             _toastText.fontStyle = FontStyle.Bold;
             _toastRootGo.SetActive(false);
 
@@ -1770,6 +1970,40 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             float resFrac = HeroMaxResonance > 0 ? Mathf.Clamp01(HeroResonance / (float)HeroMaxResonance) : 0f;
             if (_heroResonanceFill != null) _heroResonanceFill.fillAmount = resFrac;
             if (_heroResonanceText != null) _heroResonanceText.text = en ? $"Resonance {HeroResonance}/{HeroMaxResonance}" : $"Ressonância {HeroResonance}/{HeroMaxResonance}";
+
+            ResolveGuardianSkillName(out string skillPt, out string skillEn);
+            string activeSkill = en ? skillEn : skillPt;
+            if (_guardianTelegraphBarFill != null && _guardianTelegraphText != null)
+            {
+                if (GuardianDefeated)
+                {
+                    _guardianTelegraphBarFill.fillAmount = 1f;
+                    _guardianTelegraphBarFill.color = new Color(0.18f, 0.62f, 0.42f, 0.92f);
+                    _guardianTelegraphText.text = en ? "PACIFIED - ALTAR READY [F]" : "PACIFICADO - ALTAR PRONTO [F]";
+                }
+                else if (_guardianTelegraphTimer > 0f)
+                {
+                    float prog = Mathf.Clamp01(1f - _guardianTelegraphTimer / GuardianTelegraphDurationSec);
+                    float flash = 0.78f + 0.22f * Mathf.Abs(Mathf.Sin(_sceneClock * 14f));
+                    _guardianTelegraphBarFill.fillAmount = prog;
+                    _guardianTelegraphBarFill.color = new Color(1.0f, 0.24f * flash, 0.14f, 0.98f);
+                    _guardianTelegraphText.text = en
+                        ? $"CAST: {activeSkill} ({_guardianTelegraphTimer:0.0}s) - [Q]/[E]"
+                        : $"ATAQUE: {activeSkill} ({_guardianTelegraphTimer:0.0}s) - [Q]/[E]";
+                }
+                else
+                {
+                    float readyFrac = 1f - Mathf.Clamp01(_guardianAttackTimer / GuardianAttackIntervalSec);
+                    _guardianTelegraphBarFill.fillAmount = readyFrac;
+                    _guardianTelegraphBarFill.color = new Color(0.46f, 0.26f, 0.56f, 0.85f);
+                    _guardianTelegraphText.text = en
+                        ? $"Skill: {activeSkill} ({Mathf.Max(0f, _guardianAttackTimer):0.0}s)"
+                        : $"Tecnica: {activeSkill} ({Mathf.Max(0f, _guardianAttackTimer):0.0}s)";
+                }
+            }
+
+            if (_guardianPortraitImg != null)
+                _guardianPortraitImg.color = GuardianDefeated ? new Color(0.62f, 0.85f, 0.70f, 0.85f) : Color.white;
 
             if (_combatStatusText != null) _combatStatusText.text = en ? _statusLineEn : _statusLinePt;
 
@@ -1829,29 +2063,79 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
             var iconTex = Resources.Load<Texture2D>(iconResourcePath)
                        ?? (!string.IsNullOrEmpty(fallbackIconPath) ? Resources.Load<Texture2D>(fallbackIconPath) : null);
+            bool hasText = !string.IsNullOrEmpty(text);
             float textOffsetX = 0f;
             if (iconTex != null)
             {
                 var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
                 iconGo.transform.SetParent(go.transform, false);
                 var irt = iconGo.GetComponent<RectTransform>();
-                irt.anchorMin = new Vector2(0f, 0.5f); irt.anchorMax = new Vector2(0f, 0.5f);
-                irt.anchoredPosition = new Vector2(18f, 0f);
-                irt.sizeDelta = new Vector2(20f, 20f);
+                if (hasText)
+                {
+                    irt.anchorMin = new Vector2(0f, 0.5f); irt.anchorMax = new Vector2(0f, 0.5f);
+                    irt.anchoredPosition = new Vector2(18f, 0f);
+                    irt.sizeDelta = new Vector2(20f, 20f);
+                    textOffsetX = 12f;
+                }
+                else
+                {
+                    irt.anchorMin = new Vector2(0.5f, 0.5f); irt.anchorMax = new Vector2(0.5f, 0.5f);
+                    irt.anchoredPosition = Vector2.zero;
+                    float isz = Mathf.Min(22f, Mathf.Min(size.x, size.y) - 12f);
+                    irt.sizeDelta = new Vector2(isz, isz);
+                }
                 var ri = iconGo.GetComponent<RawImage>();
                 ri.texture = iconTex;
                 ri.raycastTarget = false;
-                textOffsetX = 12f;
             }
 
             labelOut = CreateUiText("Label", go.transform, _hudFont, 11, TextAnchor.MiddleCenter,
-                new Color(0.96f, 0.94f, 0.88f), new Vector2(textOffsetX, 0f), new Vector2(size.x - 32f, size.y - 4f));
+                new Color(0.96f, 0.94f, 0.88f), new Vector2(textOffsetX, 0f), new Vector2(Mathf.Max(8f, size.x - 36f), Mathf.Max(8f, size.y - 4f)));
             labelOut.fontStyle = FontStyle.Bold;
             labelOut.text = text;
 
             var btn = go.GetComponent<Button>();
             btn.onClick.AddListener(() => onClick?.Invoke());
             return btn;
+        }
+
+        private void ResolveGuardianSkillName(out string pt, out string en)
+        {
+            switch (CurrentSpec?.PlanetId)
+            {
+                case "planet_secret_aether":
+                    pt = "Pulso de Eter Rupturado";
+                    en = "Shattered Aether Pulse";
+                    break;
+                case "cosmos_planet_14":
+                    pt = "Erupcao de Basalto Magmatico";
+                    en = "Magma Basalt Eruption";
+                    break;
+                case "cosmos_planet_17":
+                    pt = "Sopro de Cristal Draconico";
+                    en = "Draconic Crystal Breath";
+                    break;
+                case "cosmos_planet_19":
+                    pt = "Sobrecarga da Forja Eterea";
+                    en = "Ether Forge Overload";
+                    break;
+                case "cosmos_planet_25":
+                    pt = "Julgamento do Trono Estelar";
+                    en = "Star Throne Judgment";
+                    break;
+                default:
+                    pt = "Pulso de Ressonancia";
+                    en = "Resonance Pulse";
+                    break;
+            }
+        }
+
+        private static void SetTransparentColor(Material mat, Color color)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            mat.color = color;
         }
 
         private string ResolveSecretBgPath()
@@ -1902,7 +2186,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             var bgTex = Resources.Load<Texture2D>(ResolveSecretBgPath());
             if (bgTex != null)
             {
-                pImg.sprite = Sprite.Create(bgTex, new Rect(0, 0, bgTex.width, bgTex.height), new Vector2(0.5f, 0.5f));
+                pImg.sprite = GetOrCreateSprite(bgTex);
                 pImg.color = new Color(0.60f, 0.56f, 0.72f, 0.97f);
             }
             else
@@ -1938,7 +2222,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 pirt.anchorMin = Vector2.zero; pirt.anchorMax = Vector2.one;
                 pirt.offsetMin = new Vector2(6f, 6f); pirt.offsetMax = new Vector2(-6f, -6f);
                 var pi = piGo.GetComponent<Image>();
-                pi.sprite = Sprite.Create(portTex, new Rect(0, 0, portTex.width, portTex.height), new Vector2(0.5f, 0.5f));
+                pi.sprite = GetOrCreateSprite(portTex);
                 pi.preserveAspect = true;
                 ApplySlicedFrameOverlay(pfGo.transform, CardSlotFallbackPath, 40f, -4f);
             }
@@ -1973,6 +2257,36 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             UIInputBlocker.SetModalOpen(ModalOwnerKey, true);
         }
 
+        private Sprite GetOrCreateSprite(Texture2D tex, float border = 0f)
+        {
+            if (tex == null) return null;
+            int borderKey = Mathf.Max(0, Mathf.RoundToInt(border));
+            var key = (tex.GetInstanceID(), borderKey);
+            if (_runtimeSprites.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            Sprite sp;
+            if (borderKey > 0)
+            {
+                float b = borderKey;
+                sp = Sprite.Create(
+                    tex,
+                    new Rect(0f, 0f, tex.width, tex.height),
+                    new Vector2(0.5f, 0.5f),
+                    100f,
+                    0,
+                    SpriteMeshType.FullRect,
+                    new Vector4(b, b, b, b));
+            }
+            else
+            {
+                sp = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+            }
+            sp.hideFlags = HideFlags.DontSave;
+            _runtimeSprites[key] = sp;
+            return sp;
+        }
+
         private void ApplySlicedFrameOverlay(Transform parent, string resourcePath, float sliceBorder, float expandPx, string fallbackPath = null)
         {
             var tex = Resources.Load<Texture2D>(resourcePath);
@@ -1987,15 +2301,20 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             rt.offsetMax = new Vector2(-expandPx, -expandPx);
             var img = go.GetComponent<Image>();
             float b = Mathf.Min(sliceBorder, Mathf.Min(tex.width, tex.height) * 0.28f);
-            img.sprite = Sprite.Create(
-                tex,
-                new Rect(0f, 0f, tex.width, tex.height),
-                new Vector2(0.5f, 0.5f),
-                100f,
-                0,
-                SpriteMeshType.FullRect,
-                new Vector4(b, b, b, b));
+            float targetMin = 0f;
+            var parentRt = parent as RectTransform;
+            if (parentRt != null)
+            {
+                float pw = parentRt.sizeDelta.x > 0f ? parentRt.sizeDelta.x : parentRt.rect.width;
+                float ph = parentRt.sizeDelta.y > 0f ? parentRt.sizeDelta.y : parentRt.rect.height;
+                float fw = pw - expandPx * 2f;
+                float fh = ph - expandPx * 2f;
+                if (fw > 1f && fh > 1f) targetMin = Mathf.Min(fw, fh);
+            }
+            img.sprite = GetOrCreateSprite(tex, b);
             img.type = Image.Type.Sliced;
+            if (targetMin > 1f && b * 4.0f > targetMin)
+                img.pixelsPerUnitMultiplier = Mathf.Clamp((b * 4.0f) / targetMin, 1f, 12f);
             img.raycastTarget = false;
         }
 
@@ -2106,6 +2425,9 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             for (int i = 0; i < _runtimeMeshes.Count; i++)
                 DestroySafe(_runtimeMeshes[i]);
             _runtimeMeshes.Clear();
+            for (int i = 0; i < _runtimeTextures.Count; i++)
+                DestroySafe(_runtimeTextures[i]);
+            _runtimeTextures.Clear();
         }
 
         private void OnDisable()
@@ -2121,6 +2443,9 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 _session.LiveWorldPoseSync = null;
             ClearWorldObjects();
+            foreach (var sp in _runtimeSprites.Values)
+                DestroySafe(sp);
+            _runtimeSprites.Clear();
         }
 
         private static void DestroySafe(UnityEngine.Object obj)

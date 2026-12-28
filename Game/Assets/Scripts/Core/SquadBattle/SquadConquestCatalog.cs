@@ -127,10 +127,51 @@ namespace PlanetDiscover.Core.SquadBattle
             ConfigureBaseBuildingsAndNewModules(addBuilding, getBuilding);
         }
 
+        // IDs de habilidade com PNG 256x256 próprio verificado em Resources/Textures/UI/Skills/.
+        // Novos IDs com arte dedicada devem ser adicionados aqui; os demais usam ícone temático real
+        // (ou "" para que SquadBattleController.Input.cs resolva via switch (a.Kind)), evitando skill_basic_strike.
+        private static readonly HashSet<string> VerifiedSkillIconIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "alq_acid_flask", "alq_nanosoro", "anu_corte_soberano", "anu_espiral_borboleta",
+            "anu_julgamento_anu", "anu_lamina_astral", "arc_fire", "arc_flare",
+            "ati_headshot_aim", "ati_photon_rain", "cav_abis", "cav_armor_pact",
+            "cav_colap", "cav_onda", "cav_rupt", "cav_sang",
+            "cro_haste", "cro_meteor", "emi_alpha_sleep", "emi_inspire",
+            "esp_phase_barrage", "esp_venom_blade", "eter_campo_gravidade", "eter_meteoro_dual",
+            "hol_prism_beam", "hol_singularity_clone", "inv_bahamut", "inv_titan_solar",
+            "lan_meteor_lance", "lan_orbital_drop", "leg_bal_barrage", "leg_bal_star_salvo",
+            "leg_beo_petrify_blade", "leg_beo_shock", "leg_cld_meteorain", "leg_cld_omnislash",
+            "leg_gem_abissal", "leg_gem_asura", "leg_gem_celeste", "leg_gem_eclipse",
+            "leg_mel_break_armor", "leg_mel_system_crash", "leg_mus_arm", "leg_mus_head",
+            "leg_orl_solar_cleave", "leg_orl_trinity_blade", "leg_pal_nova", "leg_pal_stasis",
+            "leg_rei_holy", "leg_rei_solar_breath", "lum_holy", "lum_restore",
+            "mon_chakra", "mon_shock", "nuc_big_bang", "nuc_stellar_pulse",
+            "ora_stasis_prison", "ora_temporal_collapse", "psi_drain", "psi_petrify",
+            "ron_ashura", "ron_masamune", "saq_backstab", "saq_phantom_heist",
+            "sin_cosmic_symphony", "sin_vital_pulse", "suc_rush", "suc_shrapnel",
+            "tec_entropy_dance", "tec_siphon_dance", "ter_cryo_bloom", "ter_tectonic",
+            "van_bastion_taunt", "van_titan_slam", "vaz_buraco_negro", "vaz_chuva_meteoros",
+            "vaz_colapso_apocalipse",
+        };
+
+        internal static string ResolveCatalogAbilityIconKey(string id, SquadAbilityKind kind)
+        {
+            if (!string.IsNullOrEmpty(id) && VerifiedSkillIconIds.Contains(id))
+                return id;
+            switch (kind)
+            {
+                case SquadAbilityKind.Damage: return "Textures/UI/PlanetaryConquest/Icons/icon_pc_attack_move";
+                case SquadAbilityKind.Heal: return "Textures/UI/Skills/skill_first_aid";
+                case SquadAbilityKind.Rally: return "Textures/UI/PlanetaryConquest/Icons/icon_pc_rally";
+                case SquadAbilityKind.Stun: return "Textures/UI/Skills/skill_shield_bash";
+                default: return ""; // SquadBattleController.Input.cs resolve os 16 icon_pc_cmd_* e AreaDamage -> icon_pc_orbital.
+            }
+        }
+
         private static SquadAbilityDef Ab(string id, string name, SquadAbilityKind kind, int power, float cd, float range, float radius = 0f, int mana = 25, float dur = 0f, bool ult = false)
             => new SquadAbilityDef
             {
-                SkillId = id, NamePt = name, IconKey = id, Kind = kind, Power = power,
+                SkillId = id, NamePt = name, IconKey = ResolveCatalogAbilityIconKey(id, kind), Kind = kind, Power = power,
                 Cooldown = cd, Range = range, Radius = radius, ManaCost = mana, Duration = dur,
                 RequiredHeroLevel = 1, IsUltimate = ult
             };

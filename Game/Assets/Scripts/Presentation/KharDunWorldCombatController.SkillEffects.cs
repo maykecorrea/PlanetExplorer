@@ -673,9 +673,25 @@ namespace PlanetDiscover.Presentation
             bool charm = u != null && MapStatusRules.Has(u.Statuses, StatusEffectType.Charm);
             bool confuse = !charm && u != null && MapStatusRules.Has(u.Statuses, StatusEffectType.Confuse);
             if (!charm && !confuse) { if (_mind.Remove(e)) EndMindControl(e); return false; }
-            if (!MapStatusRules.CanAct(u.Statuses) && !MapStatusRules.CanMove(u.Statuses)) return true; // congelado: fica parado
+            if (!MapStatusRules.CanAct(u.Statuses) && !MapStatusRules.CanMove(u.Statuses))
+            {
+                if (e.MiniBossCastingSkillIndex >= 0 || e.PendingCustomSkill != null)
+                    AbortStrategicMiniBossCast(e, clearDefend: false);
+                return true; // congelado: fica parado
+            }
 
-            if (!_mind.TryGetValue(e, out var mc)) { mc = new MindControl(); _mind[e] = mc; e.AttackImpactTimer = -1f; e.Path.Clear(); }
+            if (!_mind.TryGetValue(e, out var mc))
+            {
+                mc = new MindControl();
+                _mind[e] = mc;
+                e.AttackImpactTimer = -1f;
+                e.Path.Clear();
+                AbortStrategicMiniBossCast(e, clearDefend: false);
+            }
+            else if (charm && (e.MiniBossCastingSkillIndex >= 0 || e.PendingCustomSkill != null))
+            {
+                AbortStrategicMiniBossCast(e, clearDefend: false);
+            }
             if (mc.ImpactTimer >= 0f)
             {
                 mc.ImpactTimer -= dt;
@@ -868,7 +884,13 @@ namespace PlanetDiscover.Presentation
             {
                 dealt = amount;
                 if (!TryApplyJackpotEnemyDamage(e, dealt, crit))
+                {
                     e.Hp = Mathf.Max(0, e.Hp - dealt);
+                    if (e.IsStrategicMiniBoss && e.Hp > 0 && dealt > 0
+                        && !_inPassiveCounter
+                        && Hero != null && !Hero.IsDowned && Hero.CurrentHp > 0 && _heroDeathTimer <= 0f)
+                        TryApplyStrategicMiniBossReflect(e, dealt, attackerIsPartner: false);
+                }
                 if (e.Hp > 0)
                 {
                     if (e.AttackImpactTimer < 0f) e.Anim?.TriggerTimedHitReact(hp);
@@ -1148,6 +1170,8 @@ namespace PlanetDiscover.Presentation
         private static readonly int PhysPropColor = Shader.PropertyToID("_Color");
         private static readonly int PhysPropAccentColor = Shader.PropertyToID("_AccentColor");
         private static readonly int PhysPropRimColor = Shader.PropertyToID("_RimColor");
+        private static readonly int PhysPropInnerTint = Shader.PropertyToID("_InnerTint");
+        private static readonly int PhysPropRimEmission = Shader.PropertyToID("_RimEmission");
         private static readonly int PhysPropEmissionPower = Shader.PropertyToID("_EmissionPower");
         private static readonly int PhysPropAlpha = Shader.PropertyToID("_Alpha");
         private static readonly int PhysPropMainTex = Shader.PropertyToID("_MainTex");
@@ -1394,7 +1418,7 @@ namespace PlanetDiscover.Presentation
                 node.Tr.rotation = rot;
                 node.Tr.localScale = scale;
             }
-            StyleSpellVfxNode(node, primary, secondary, alpha, emission, mainTex);
+            StyleSpellVfxNode(node, primary, secondary, alpha, emission, mainTex, shaderKind);
             sp.VfxNodes.Add(node);
             return node;
         }
@@ -1405,20 +1429,34 @@ namespace PlanetDiscover.Presentation
             Color secondary,
             float alpha,
             float emission,
-            VfxTextureKind? mainTex = null)
+            VfxTextureKind? mainTex = null,
+            VfxShaderKind shaderKind = VfxShaderKind.ErosionSlash)
         {
             if (node == null || node.Mr == null || node.Mpb == null) return;
             float clampedAlpha = Mathf.Clamp(alpha, 0.05f, SkillVfxArchetypeCatalog.MaxSkillMeshAlpha);
             float clampedEmission = Mathf.Clamp(emission, 0.2f, SkillVfxArchetypeCatalog.MaxControlledEmissionPower);
-            node.Mpb.SetColor(PhysPropColor, primary);
-            node.Mpb.SetColor(PhysPropAccentColor, secondary);
-            node.Mpb.SetColor(PhysPropRimColor, secondary);
-            node.Mpb.SetFloat(PhysPropAlpha, clampedAlpha);
-            node.Mpb.SetFloat(PhysPropEmissionPower, clampedEmission);
-            if (mainTex.HasValue)
+            bool isRealityWave = shaderKind == VfxShaderKind.RealityDistortionWave
+                || (node.Mr.sharedMaterial != null && node.Mr.sharedMaterial.shader != null
+                    && string.Equals(node.Mr.sharedMaterial.shader.name, "PlanetDiscover/VFX/RealityDistortionWave", StringComparison.Ordinal));
+            if (isRealityWave)
             {
-                var tex = VfxObjectPoolAndLibrary.GetTexture(mainTex.Value);
-                if (tex != null) node.Mpb.SetTexture(PhysPropMainTex, tex);
+                node.Mpb.SetColor(PhysPropRimColor, Color.Lerp(primary, secondary, 0.35f));
+                node.Mpb.SetColor(PhysPropInnerTint, new Color(primary.r, primary.g, primary.b, Mathf.Clamp01(clampedAlpha * 0.55f)));
+                node.Mpb.SetFloat(PhysPropRimEmission, Mathf.Clamp(clampedEmission, 0.2f, 6.0f));
+                node.Mpb.SetFloat(PhysPropAlpha, clampedAlpha);
+            }
+            else
+            {
+                node.Mpb.SetColor(PhysPropColor, primary);
+                node.Mpb.SetColor(PhysPropAccentColor, secondary);
+                node.Mpb.SetColor(PhysPropRimColor, secondary);
+                node.Mpb.SetFloat(PhysPropAlpha, clampedAlpha);
+                node.Mpb.SetFloat(PhysPropEmissionPower, clampedEmission);
+                if (mainTex.HasValue)
+                {
+                    var tex = VfxObjectPoolAndLibrary.GetTexture(mainTex.Value);
+                    if (tex != null) node.Mpb.SetTexture(PhysPropMainTex, tex);
+                }
             }
             var noise = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.VoronoiEnergy);
             if (noise != null) node.Mpb.SetTexture(PhysPropNoiseTex, noise);

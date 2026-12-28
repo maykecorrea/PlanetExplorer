@@ -193,6 +193,8 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
         {
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("fenda_destrocos_modal", false);
+            HideLegacyTargetAndOverheadUi();
+            HidePlanetaryOverlay();
         }
 
         private void OnDestroy()
@@ -218,18 +220,20 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             TickToast(dt);
             PollGlobalShortcutsInFenda();
 
+            bool hideTargetUi = MenuOpenState.BigMapOpen || MenuOpenState.IsAnyFullMenuOpen;
             if (!IsUiBlockingMovement)
             {
                 TickCameraOrbitInput(dt);
                 TickHeroLocomotionAndGroundClick(dt);
                 TickKieranCompanionFollow(dt);
                 TickCombatAndEnemies(dt);
-                TickPlanetaryMonsters(dt, uiBlocked: false);
+                TickPlanetaryMonsters(dt, uiBlocked: hideTargetUi);
                 TickInteractionProximityAndPrompt(dt);
             }
             else
             {
                 TickPlanetaryMonsters(dt, uiBlocked: true);
+                HideLegacyTargetAndOverheadUi();
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)

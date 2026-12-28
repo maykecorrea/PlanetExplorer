@@ -47,7 +47,14 @@ namespace PlanetDiscover.Presentation
         private GameObject _postureRoot;
         private Image _postureFill;
         private Text _postureText;
+        private Canvas _genesisBannerCanvas;
+        private GameObject _genesisBannerRoot;
+        private GlobalCosmicChatTheme.UguiChatChrome _genesisBannerChrome;
         private Text _genesisBanner;
+        private Color _genesisBannerAccent;
+
+        private bool IsGenesisEnglish =>
+            (Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage) == GameLanguage.EN;
 
         private CrabBossCombatBrain BossBrain => _boss != null && _boss.Boss != null ? _boss.Boss.Brain : null;
         private CrabGenesisMechanics Genesis => BossBrain?.Genesis;
@@ -145,7 +152,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnGenesisEvent(CrabGenesisEvent ev, CrabBossCombatBrain brain)
         {
-            bool en = Session != null && Session.ActiveLanguage == GameLanguage.EN;
+            bool en = IsGenesisEnglish;
             string text = en ? ev.TextEn : ev.TextPt;
             switch (ev.Kind)
             {
@@ -192,7 +199,7 @@ namespace PlanetDiscover.Presentation
                     Id = "genesis_node_" + i,
                     SocketName = "",
                     SpeciesId = GenesisNodeSpeciesId,
-                    Name = Session != null && Session.ActiveLanguage == GameLanguage.EN ? "Vital Node" : "Nódulo Vital",
+                    Name = IsGenesisEnglish ? "Vital Node" : "Nódulo Vital",
                     Rank = MonsterCombatRank.Soldier,
                     Level = brain.Level,
                     MaxHp = n.MaxHp,
@@ -318,7 +325,9 @@ namespace PlanetDiscover.Presentation
                 var clip = pa != null ? pa.GetLoadedClip(HeroMotionState.MeleeDownwardAttack) : null;
                 if (clip != null) pa.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(clip), HeroMotionState.MeleeDownwardAttack,
                     0.28f, "partner_cut_roots", HeroPos, 0.07f, 0.8f, 2.2f, 0.8f);
-                _scene.Toast($"{p.Name} cortou as raízes! Saia da investida!");
+                _scene.Toast(IsGenesisEnglish
+                    ? $"{p.Name} cut the roots! Dodge the charge!"
+                    : $"{p.Name} cortou as raízes! Saia da investida!");
             }
         }
 
@@ -331,12 +340,12 @@ namespace PlanetDiscover.Presentation
             Vector3 h = HeroPos;
             if (!g.TryCutRoots(PartnerUnitId, h.x, h.z)) return false;
             _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.MeleeDownwardAttack, 0.5f);
-            _scene.Toast(Session != null && Session.ActiveLanguage == GameLanguage.EN ? "Roots cut! Your ally is free." : "Raízes cortadas! Seu aliado está livre.");
+            _scene.Toast(IsGenesisEnglish ? "Roots cut! Your ally is free." : "Raízes cortadas! Seu aliado está livre.");
             return true;
         }
 
         /// <summary>Prompt de interação quando há um aliado preso no alcance.</summary>
-        public bool CanCutAllyRootsNow => Genesis != null && _scene?.PartnerTransform != null && Genesis.IsRooted(PartnerUnitId)
+        public bool CanCutAllyRootsNow => IsBossActive && Genesis != null && _scene?.PartnerTransform != null && Genesis.IsRooted(PartnerUnitId)
                                           && FlatDist(HeroPos, _scene.PartnerTransform.position) <= CrabGenesisTuning.RootCutReachMeters;
 
         // ===================== Zonas de acerto =====================
@@ -426,7 +435,9 @@ namespace PlanetDiscover.Presentation
             if (_bossFocusZone != CrabHitZone.Body)
             {
                 bool weak = Genesis != null && Genesis.ClawFor(_bossFocusZone)?.IsWeakPoint == true;
-                _scene.Toast(weak ? "Foco: PONTO FRACO esmeralda (pinça em regeneração)!" : "Foco: pinça blindada — quebre a blindagem!");
+                _scene.Toast(IsGenesisEnglish
+                    ? (weak ? "Focus: EMERALD WEAK POINT (regenerating claw)!" : "Focus: armored claw — break the armor!")
+                    : (weak ? "Foco: PONTO FRACO esmeralda (pinça em regeneração)!" : "Foco: pinça blindada — quebre a blindagem!"));
             }
         }
 
@@ -514,7 +525,7 @@ namespace PlanetDiscover.Presentation
                 if (!IsAlive(e) || e.IsGenesisNode) continue;
                 ApplyGenesisRootsStatus(e);
             }
-            if (hits.Count == 0) _scene.Toast("Raízes da Gênese: nenhum alvo no leque.");
+            if (hits.Count == 0) _scene.Toast(IsGenesisEnglish ? "Roots of Genesis: no target in the cone." : "Raízes da Gênese: nenhum alvo no leque.");
         }
 
         private void ApplyGenesisRootsStatus(WorldEnemy e)
@@ -558,10 +569,51 @@ namespace PlanetDiscover.Presentation
             _postureText.fontStyle = FontStyle.Bold;
             ((RectTransform)_postureText.transform).anchoredPosition = new Vector2(0f, -14f);
 
-            _genesisBanner = MakeText("GenesisBanner", _canvas.transform, 18, new Vector2(900f, 60f));
-            var brt = (RectTransform)_genesisBanner.transform;
-            brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 0.5f); brt.anchoredPosition = new Vector2(0f, 170f);
-            _genesisBanner.gameObject.SetActive(false);
+            var bannerCanvasGo = new GameObject("GenesisBannerCanvas");
+            bannerCanvasGo.transform.SetParent(transform, false);
+            _genesisBannerCanvas = bannerCanvasGo.AddComponent<Canvas>();
+            _genesisBannerCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _genesisBannerCanvas.sortingOrder = 108;
+            var bannerScaler = bannerCanvasGo.AddComponent<CanvasScaler>();
+            bannerScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            bannerScaler.referenceResolution = new Vector2(1920f, 1080f);
+            bannerScaler.matchWidthOrHeight = 0.5f;
+
+            _genesisBannerRoot = new GameObject("GenesisBanner", typeof(RectTransform));
+            _genesisBannerRoot.transform.SetParent(bannerCanvasGo.transform, false);
+            var brt = (RectTransform)_genesisBannerRoot.transform;
+            brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 0.5f);
+            brt.pivot = new Vector2(0.5f, 0.5f);
+            brt.anchoredPosition = new Vector2(0f, 200f);
+            brt.sizeDelta = new Vector2(740f, 54f);
+            var bannerBg = _genesisBannerRoot.AddComponent<Image>();
+            bannerBg.raycastTarget = false;
+            _genesisBannerAccent = GenesisVfxKit.Emerald;
+            _genesisBannerChrome = GlobalCosmicChatTheme.ApplyToUguiBox(brt, bannerBg,
+                accent: _genesisBannerAccent, frameInset: -7f, framePpuMultiplier: 4.0f, compact: true);
+
+            _genesisBanner = MakeText("GenesisBannerText", _genesisBannerRoot.transform, 18, Vector2.zero);
+            var trt = (RectTransform)_genesisBanner.transform;
+            trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(26f, 6f); trt.offsetMax = new Vector2(-26f, -6f);
+            var titleFont = PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont;
+            if (titleFont != null) _genesisBanner.font = titleFont;
+            _genesisBanner.fontStyle = FontStyle.Bold;
+            _genesisBanner.alignment = TextAnchor.MiddleCenter;
+            _genesisBanner.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _genesisBanner.verticalOverflow = VerticalWrapMode.Truncate;
+            _genesisBanner.resizeTextForBestFit = true;
+            _genesisBanner.resizeTextMinSize = 12;
+            _genesisBanner.resizeTextMaxSize = 18;
+            GlobalCosmicChatTheme.StyleUguiText(_genesisBanner, colorOverride: new Color(0.98f, 0.96f, 0.90f, 1f));
+            var outline = _genesisBanner.GetComponent<Outline>() ?? _genesisBanner.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.02f, 0.01f, 0.04f, 0.96f);
+            outline.effectDistance = new Vector2(1.3f, -1.3f);
+            var shadow = _genesisBanner.GetComponent<Shadow>();
+            if (shadow != null) { shadow.effectColor = new Color(0f, 0f, 0f, 0.9f); shadow.effectDistance = new Vector2(0f, -2f); }
+
+            _genesisBannerRoot.SetActive(false);
+            _genesisBannerCanvas.enabled = false;
         }
 
         private void UpdateGenesisHud()
@@ -570,7 +622,8 @@ namespace PlanetDiscover.Presentation
             EnsureGenesisHud();
             if (_postureRoot == null) return;
             var brain = BossBrain;
-            bool en = Session != null && Session.ActiveLanguage == GameLanguage.EN;
+            bool en = IsGenesisEnglish;
+            bool suppressForMenu = MenuOpenState.IsAnyFullMenuOpen;
             bool bossOn = brain != null && IsBossActive && _bossEngaged && _bossBarRoot != null && _bossBarRoot.activeSelf;
             if (bossOn)
             {
@@ -586,16 +639,44 @@ namespace PlanetDiscover.Presentation
             _postureRoot.SetActive(bossOn);
 
             string banner = null;
+            Color accent = GenesisVfxKit.Emerald;
             if (IsHeroRooted)
+            {
                 banner = (en ? "ROOTED! " : "ENRAIZADO! ") + $"{Genesis.RootRemaining(HeroUnitId):0.0}s — " + (en ? "your ally can cut you free" : "seu aliado pode cortar as raízes");
+                accent = new Color(1f, 0.36f, 0.36f, 1f);
+            }
             else if (CanCutAllyRootsNow)
+            {
                 banner = en ? "[F] / attack: CUT your ally's roots!" : "[F] / atacar: CORTE as raízes do aliado!";
+                accent = GenesisVfxKit.Emerald;
+            }
             else if (bossOn && Genesis.IsCoreExposed)
+            {
                 banner = (en ? "CORE EXPOSED! " : "NÚCLEO EXPOSTO! ") + $"×{CrabGenesisTuning.CoreExposedDamageMultiplier:0.0} — {Genesis.CoreExposedRemaining:0.0}s";
+                accent = GenesisVfxKit.Gold;
+            }
             else if (bossOn && (Genesis.Claws[0].IsWeakPoint || Genesis.Claws[1].IsWeakPoint))
+            {
                 banner = en ? "Claw regenerating: focus the EMERALD weak point!" : "Pinça regenerando: foque o ponto fraco ESMERALDA!";
-            _genesisBanner.gameObject.SetActive(banner != null);
-            if (banner != null) _genesisBanner.text = banner;
+                accent = GenesisVfxKit.Emerald;
+            }
+
+            bool showBanner = banner != null && !suppressForMenu;
+            if (_genesisBannerCanvas != null) _genesisBannerCanvas.enabled = showBanner;
+            if (_genesisBannerRoot != null) _genesisBannerRoot.SetActive(showBanner);
+            if (showBanner && _genesisBanner != null)
+            {
+                _genesisBanner.text = banner;
+                if (_genesisBannerChrome != null)
+                {
+                    if (_genesisBannerAccent != accent)
+                    {
+                        _genesisBannerAccent = accent;
+                        _genesisBannerChrome.SetAccent(accent);
+                    }
+                    _genesisBannerChrome.TickPulse(Time.unscaledTime, 1f);
+                }
+            }
         }
     }
 }

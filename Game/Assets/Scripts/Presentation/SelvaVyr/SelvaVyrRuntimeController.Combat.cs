@@ -155,6 +155,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 }
             }
             _planetaryDirector?.ResetTelegraphsOnHeroDeath();
+            _heroUnit?.Statuses?.Clear();
         }
 
         bool IWorldCombatHost.TryGetCurrentCombatTarget(float maxRange, out IWorldCombatTarget target)
@@ -162,6 +163,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (_selectedPlanetaryEnemy != null && _selectedPlanetaryEnemy.Alive && _selectedPlanetaryEnemy.Transform != null && _heroActor != null
                 && Vector3.Distance(_heroActor.position, _selectedPlanetaryEnemy.Transform.position) <= maxRange)
             {
+                _selectedEnemy = null;
                 target = _selectedPlanetaryEnemy;
                 return true;
             }
@@ -174,13 +176,24 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (chosen == null && _heroActor != null)
             {
                 chosen = FindNearestAliveEnemy(_heroActor.position, maxRange);
-                if (chosen != null) _selectedEnemy = chosen;
+                if (chosen != null)
+                {
+                    _selectedEnemy = chosen;
+                    _selectedPlanetaryEnemy = null;
+                }
             }
             if (chosen == null && _heroActor != null && _planetaryDirector != null)
             {
                 var pNear = _planetaryDirector.FindNearestAlive(_heroActor.position, maxRange);
-                if (pNear != null) { _selectedPlanetaryEnemy = pNear; target = pNear; return true; }
+                if (pNear != null)
+                {
+                    _selectedPlanetaryEnemy = pNear;
+                    _selectedEnemy = null;
+                    target = pNear;
+                    return true;
+                }
             }
+            if (chosen != null) _selectedPlanetaryEnemy = null;
             target = chosen;
             return chosen != null;
         }
@@ -368,6 +381,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         {
             var svc = EnsureCombatService();
             svc.Tick(dt, allowHotbarInput: true);
+            _heroStatusesTickedThisUpdate = dt > 0f && _heroUnit != null && _session?.PlayerSquad != null && _session.PlayerSquad.Contains(_heroUnit);
 
             var kb = Keyboard.current;
             // [Espaço] liga/desliga Auto-Attack e trava o inimigo mais próximo se não houver alvo!
@@ -378,12 +392,18 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 {
                     var near = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
                     if (near != null && svc.IsPlanetTargetValidForAutoAttack(near, AutoAttackToggleRules.AggroRadiusMeters))
+                    {
                         _selectedEnemy = near;
+                        _selectedPlanetaryEnemy = null;
+                    }
                     if (_selectedEnemy == null && _planetaryDirector != null)
                     {
                         var pNear = _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
                         if (pNear != null && svc.IsPlanetTargetValidForAutoAttack(pNear, AutoAttackToggleRules.AggroRadiusMeters))
+                        {
                             _selectedPlanetaryEnemy = pNear;
+                            _selectedEnemy = null;
+                        }
                     }
                 }
             }
@@ -408,7 +428,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     {
                         var cand = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
                         if (cand != null && svc.IsPlanetTargetValidForAutoAttack(cand, AutoAttackToggleRules.AggroRadiusMeters))
+                        {
                             _selectedEnemy = cand;
+                            _selectedPlanetaryEnemy = null;
+                        }
                     }
                     if ((_selectedEnemy == null || !_selectedEnemy.Alive) && _planetaryDirector != null)
                     {
@@ -416,6 +439,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                         if (pCand != null && svc.IsPlanetTargetValidForAutoAttack(pCand, AutoAttackToggleRules.AggroRadiusMeters))
                         {
                             _selectedPlanetaryEnemy = pCand;
+                            _selectedEnemy = null;
                             TryTickPlanetaryAutoAttack(svc, dt, 3.5f);
                         }
                     }
@@ -732,7 +756,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             }
 
             if (ReferenceEquals(_selectedEnemy, e))
+            {
                 _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
+                _selectedPlanetaryEnemy = null;
+            }
 
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
@@ -748,8 +775,24 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (!string.IsNullOrEmpty(label))
                 FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, label);
 
-            if (AutoAttackToggleState.Enabled && (_selectedEnemy == null || !_selectedEnemy.Alive))
-                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.LeashMeters);
+            bool hasPlanetaryTarget = _selectedPlanetaryEnemy != null && _selectedPlanetaryEnemy.Alive;
+            if (AutoAttackToggleState.Enabled && !hasPlanetaryTarget && (_selectedEnemy == null || !_selectedEnemy.Alive))
+            {
+                var near = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.LeashMeters);
+                var pNear = _planetaryDirector != null ? _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.LeashMeters) : null;
+                float dLegacy = near != null && near.Root != null ? Vector3.SqrMagnitude(near.Root.position - _heroActor.position) : float.MaxValue;
+                float dPlanetary = pNear != null && pNear.Transform != null ? Vector3.SqrMagnitude(pNear.Transform.position - _heroActor.position) : float.MaxValue;
+                if (near != null && dLegacy <= dPlanetary)
+                {
+                    _selectedEnemy = near;
+                    _selectedPlanetaryEnemy = null;
+                }
+                else if (pNear != null)
+                {
+                    _selectedPlanetaryEnemy = pNear;
+                    _selectedEnemy = null;
+                }
+            }
 
             _unifiedCompactHud?.Refresh(_session);
             if (_heroUnit.CurrentHp <= 0)
@@ -761,6 +804,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (_isRewindingDeath) return;
             _isRewindingDeath = true;
             AutoAttackToggleState.Enabled = false;
+            _selectedEnemy = null;
+            _selectedPlanetaryEnemy = null;
+            _heroUnit?.Statuses?.Clear();
+            HideLegacyTargetAndOverheadUi();
             EnsureCombatService().HandleHeroDeathRewind();
 
             long xpLost = 0L;
@@ -774,6 +821,9 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             TimeLoopRewindOverlay.Play(lore, midRestore: () =>
             {
                 _isRewindingDeath = false;
+                _selectedEnemy = null;
+                _selectedPlanetaryEnemy = null;
+                _heroUnit?.Statuses?.Clear();
                 ResetAliveBossesAndTelegraphs();
                 if (_session?.PlayerSquad != null)
                 {
@@ -783,6 +833,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                         if (u == null) continue;
                         u.CurrentHp = u.MaxHp;
                         u.CurrentMp = u.MaxMp;
+                        u.Statuses?.Clear();
                     }
                 }
                 ResolveLastActivatedCheckpointPosition(out float rx, out float rz);
@@ -802,8 +853,26 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             });
         }
 
+        private void HideLegacyTargetAndOverheadUi()
+        {
+            _targetHeader?.Hide();
+            WorldOverheadVitalsAndTargetOverlay.ClearActiveSelectedTarget();
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.OverheadRoot != null)
+                    e.OverheadRoot.gameObject.SetActive(false);
+            }
+        }
+
         private void UpdateTargetHeaderAndOverheadBars()
         {
+            if (IsUiBlockingMovement || MenuOpenState.BigMapOpen || MenuOpenState.IsAnyFullMenuOpen)
+            {
+                HideLegacyTargetAndOverheadUi();
+                return;
+            }
+
             bool planetaryOwnsHeader = _planetaryDirector != null && _heroActor != null
                 && _planetaryDirector.ShouldSuppressLegacyTargetHeader(_selectedPlanetaryEnemy, _heroActor.position);
 
@@ -873,7 +942,11 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (!e.Alive || e.Root == null) continue;
+                if (!e.Alive || e.Root == null)
+                {
+                    if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+                    continue;
+                }
                 bool isSelected = ReferenceEquals(e, _selectedEnemy) && WorldOverheadVitalsAndTargetOverlay.IsDisplayingTarget(e.Root);
                 float dist = Vector3.Distance(_heroActor.position, e.Root.position);
                 bool showBar = !isSelected && dist <= 26f && (e.Hp < e.MaxHp || e.Spec.IsMiniBoss || e.Spec.IsFinalBoss);

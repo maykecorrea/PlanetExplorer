@@ -58,6 +58,7 @@ namespace PlanetDiscover.Presentation
     public sealed partial class SpaceFlightWorld3DController
     {
         private const float SpaceMonsterTargetLockRange = 850f;
+        private const float SpaceMonsterTelegraphMaxRange = 1100f;
         private const float SpaceMonsterDeathPersistSec = 2.10f;
         private const float SpaceMonsterPostCastFadeSec = 1.45f;
         private const float SpaceMonsterRespawnNormalSec = 35f;
@@ -204,6 +205,7 @@ namespace PlanetDiscover.Presentation
             public float Speed;
             public float Damage;
             public Color Color;
+            public float SpinDeg;
         }
 
         private sealed class SpaceMonsterDebuffEntry
@@ -357,6 +359,27 @@ namespace PlanetDiscover.Presentation
             _smLastCastingIdx = -1;
             _smPostCastFadeTimer = 0f;
             _lockedSpaceMonsterIndex = -1;
+        }
+
+        internal void ClearSpaceMonsterCombatStateOnDeath()
+        {
+            _activeMonsterDebuffs.Clear();
+            _activeMonsterDebuffSnapshots.Clear();
+            _activeSpaceMonsterTelegraph = default;
+            _smLastTelegraphSnap = default;
+            _smLastCastingIdx = -1;
+            _smPostCastFadeTimer = 0f;
+            _lockedSpaceMonsterIndex = -1;
+            for (int i = 0; i < _spaceMonsters.Count; i++)
+            {
+                var m = _spaceMonsters[i];
+                if (m == null) continue;
+                m.CastingSkillIndex = -1;
+                m.CastElapsed = 0f;
+                m.PostCastFadeTimer = 0f;
+                if (m.CastSigilGo != null && m.CastSigilGo.activeSelf)
+                    m.CastSigilGo.SetActive(false);
+            }
         }
 
         private void RefreshSpaceMonsterKeepOutZones()
@@ -577,8 +600,12 @@ namespace PlanetDiscover.Presentation
             {
                 var m = _spaceMonsters[i];
                 if (m == null || !m.IsAlive || m.CastingSkillIndex < 0) continue;
+                var sk = m.Species.GetSkill(m.CastingSkillIndex);
+                float maxTeleDist = sk != null
+                    ? Mathf.Max(sk.RangeMeters * 1.20f, SpaceMonsterTargetLockRange)
+                    : SpaceMonsterTelegraphMaxRange;
                 float d = Vector3.Distance(m.Root.position, playerWorldPos);
-                if (d < bestTelegraphDist)
+                if (d <= maxTeleDist && d < bestTelegraphDist)
                 {
                     bestTelegraphDist = d;
                     activeTelegraphMonsterIdx = i;
@@ -718,23 +745,42 @@ namespace PlanetDiscover.Presentation
                 float distToPlayer = Vector3.Distance(m.Root.position, playerWorldPos);
                 if (m.CastingSkillIndex >= 0)
                 {
-                    m.CastElapsed += dt;
-                    float progress = Mathf.Clamp01(m.CastElapsed / Mathf.Max(0.15f, m.CastDuration));
-                    UpdateMonsterCastSigilVisual(m, true, progress, cam, dt);
-                    if (m.CastElapsed >= m.CastDuration)
+                    var activeSkillDef = m.Species.GetSkill(m.CastingSkillIndex);
+                    float maxCastDist = activeSkillDef != null
+                        ? Mathf.Max(activeSkillDef.RangeMeters * 1.25f, SpaceMonsterTargetLockRange)
+                        : SpaceMonsterTelegraphMaxRange;
+                    if (distToPlayer > maxCastDist)
                     {
-                        int skIdx = m.CastingSkillIndex;
                         m.CastingSkillIndex = -1;
                         m.CastElapsed = 0f;
-                        m.PostCastFadeTimer = SpaceMonsterPostCastFadeSec;
-                        var skillDef = m.Species.GetSkill(skIdx);
-                        if (skillDef != null)
+                        m.PostCastFadeTimer = 0f;
+                        if (_smLastCastingIdx == m.Index)
                         {
-                            m.SkillCooldowns[skIdx] = skillDef.CooldownSec;
-                            ExecuteSpaceMonsterSkill(m, skillDef, playerWorldPos);
-                            _smLastCastingIdx = m.Index;
-                            _smPostCastFadeTimer = SpaceMonsterPostCastFadeSec;
-                            _smLastTelegraphSnap = BuildTelegraphSnapshot(m, skIdx, skillDef, 1f, 1f, distToPlayer);
+                            _smLastCastingIdx = -1;
+                            _smPostCastFadeTimer = 0f;
+                        }
+                        UpdateMonsterCastSigilVisual(m, false, 0f, cam, dt);
+                    }
+                    else
+                    {
+                        m.CastElapsed += dt;
+                        float progress = Mathf.Clamp01(m.CastElapsed / Mathf.Max(0.15f, m.CastDuration));
+                        UpdateMonsterCastSigilVisual(m, true, progress, cam, dt);
+                        if (m.CastElapsed >= m.CastDuration)
+                        {
+                            int skIdx = m.CastingSkillIndex;
+                            m.CastingSkillIndex = -1;
+                            m.CastElapsed = 0f;
+                            m.PostCastFadeTimer = SpaceMonsterPostCastFadeSec;
+                            var skillDef = m.Species.GetSkill(skIdx);
+                            if (skillDef != null)
+                            {
+                                m.SkillCooldowns[skIdx] = skillDef.CooldownSec;
+                                ExecuteSpaceMonsterSkill(m, skillDef, playerWorldPos);
+                                _smLastCastingIdx = m.Index;
+                                _smPostCastFadeTimer = SpaceMonsterPostCastFadeSec;
+                                _smLastTelegraphSnap = BuildTelegraphSnapshot(m, skIdx, skillDef, 1f, 1f, distToPlayer);
+                            }
                         }
                     }
                 }
@@ -885,8 +931,10 @@ namespace PlanetDiscover.Presentation
             m.CastSigilGo.transform.localScale = new Vector3(scale, scale, scale);
             if (cam != null)
             {
-                m.CastSigilGo.transform.LookAt(cam.transform.position);
-                m.CastSigilGo.transform.Rotate(0f, 0f, Time.time * 85f, Space.Self);
+                Vector3 toCam = cam.transform.position - m.CastSigilGo.transform.position;
+                if (toCam.sqrMagnitude > 0.0001f)
+                    m.CastSigilGo.transform.rotation = Quaternion.LookRotation(-toCam.normalized, cam.transform.up);
+                m.CastSigilGo.transform.Rotate(0f, 0f, Mathf.Repeat(Time.time * 85f, 360f), Space.Self);
             }
             else
             {
@@ -919,8 +967,17 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            if (_smPostCastFadeTimer > 0f && _smLastCastingIdx >= 0)
+            if (_smPostCastFadeTimer > 0f && _smLastCastingIdx >= 0 && _smLastCastingIdx < _spaceMonsters.Count)
             {
+                var lastM = _spaceMonsters[_smLastCastingIdx];
+                if (lastM == null || !lastM.IsAlive || lastM.Root == null
+                    || Vector3.Distance(lastM.Root.position, playerWorldPos) > SpaceMonsterTelegraphMaxRange)
+                {
+                    _smPostCastFadeTimer = 0f;
+                    _smLastCastingIdx = -1;
+                    ActiveSpaceMonsterTelegraph = default;
+                    return;
+                }
                 _smPostCastFadeTimer = Mathf.Max(0f, _smPostCastFadeTimer - dt);
                 var snap = _smLastTelegraphSnap;
                 snap.IsActive = false;
@@ -931,6 +988,8 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            _smPostCastFadeTimer = 0f;
+            _smLastCastingIdx = -1;
             ActiveSpaceMonsterTelegraph = default;
         }
 
@@ -1044,6 +1103,7 @@ namespace PlanetDiscover.Presentation
                 }
                 case SpaceMonsterSkillDelivery.InkCloudZone:
                 {
+                    if (dist > Mathf.Max(sk.RangeMeters * 1.20f, 220f)) break;
                     SpawnSmZoneVfx(m, sk, playerWorldPos, Mathf.Clamp(sk.RangeMeters * 0.28f, 85f, 185f), pri, sec, dmg * 0.26f);
                     break;
                 }
@@ -1059,6 +1119,7 @@ namespace PlanetDiscover.Presentation
                 }
                 case SpaceMonsterSkillDelivery.MeteorSwarm:
                 {
+                    if (dist > Mathf.Max(sk.RangeMeters * 1.20f, 220f)) break;
                     int meteors = sk.IsUltimate ? 7 : 5;
                     for (int i = 0; i < meteors; i++)
                     {
@@ -1104,6 +1165,7 @@ namespace PlanetDiscover.Presentation
                 }
                 case SpaceMonsterSkillDelivery.SixSealVolley:
                 {
+                    Camera cam = FlightCamera != null ? FlightCamera : Camera.main;
                     for (int i = 0; i < 6; i++)
                     {
                         float ang = (i / 6f) * Mathf.PI * 2f;
@@ -1112,6 +1174,12 @@ namespace PlanetDiscover.Presentation
                         var sealGo = CreateMeshVisualObject("HierophantSeal", _worldRoot, GetOrCreateUnitQuadMesh(), sealMat);
                         sealGo.transform.position = origin + m.Root.rotation * localOff;
                         sealGo.transform.localScale = Vector3.one * 18f;
+                        if (cam != null)
+                        {
+                            Vector3 toCam = cam.transform.position - sealGo.transform.position;
+                            if (toCam.sqrMagnitude > 0.0001f)
+                                sealGo.transform.rotation = Quaternion.LookRotation(-toCam.normalized, cam.transform.up);
+                        }
                         _smDelayedVolleys.Add(new SpaceMonsterDelayedVolley
                         {
                             Source = m,
@@ -1156,7 +1224,8 @@ namespace PlanetDiscover.Presentation
             tr.minVertexDistance = 0.6f;
             tr.startWidth = scale * 0.65f;
             tr.endWidth = 0.05f;
-            tr.material = _additiveTrailMat ?? _lineMat;
+            var trailMat = _additiveTrailMat ?? _lineMat;
+            if (trailMat != null) tr.sharedMaterial = trailMat;
             tr.shadowCastingMode = ShadowCastingMode.Off;
             tr.receiveShadows = false;
             tr.startColor = new Color(col.r, col.g, col.b, 0.85f);
@@ -1269,7 +1338,7 @@ namespace PlanetDiscover.Presentation
             lr.startWidth = 5.2f;
             lr.endWidth = 2.4f;
             var mat = CreateSmAdditiveColorMaterial(Color.Lerp(pri, sec, 0.45f), 2.5f);
-            lr.material = mat;
+            if (mat != null) lr.sharedMaterial = mat;
             lr.shadowCastingMode = ShadowCastingMode.Off;
             lr.receiveShadows = false;
             lr.startColor = pri;
@@ -1382,12 +1451,8 @@ namespace PlanetDiscover.Presentation
                 }
                 z.Root.transform.Rotate(0f, 18f * dt, 6f * dt, Space.Self);
                 float fade = Mathf.Clamp01(z.LifeRemaining / Mathf.Min(1.2f, z.Duration));
-                if (z.OuterMat != null && z.OuterMat.HasProperty("_BaseColor"))
-                {
-                    Color c = z.OuterMat.GetColor("_BaseColor");
-                    c.a = 0.22f * fade;
-                    z.OuterMat.SetColor("_BaseColor", c);
-                }
+                SetMaterialAlphaBoth(z.OuterMat, 0.22f * fade);
+                SetMaterialAlphaBoth(z.InnerMat, 0.16f * fade);
 
                 z.TickTimer -= dt;
                 if (z.TickTimer <= 0f)
@@ -1445,6 +1510,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // Seis selos atrasados do Hierofante do Vazio
+            Camera sealCam = FlightCamera != null ? FlightCamera : Camera.main;
             for (int i = _smDelayedVolleys.Count - 1; i >= 0; i--)
             {
                 var v = _smDelayedVolleys[i];
@@ -1457,7 +1523,18 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
                 v.SealGo.transform.position = v.Source.Root.position + v.Source.Root.rotation * v.LocalOffset;
-                v.SealGo.transform.Rotate(0f, 0f, 120f * dt, Space.Self);
+                v.SpinDeg = Mathf.Repeat(v.SpinDeg + 120f * dt, 360f);
+                if (sealCam != null)
+                {
+                    Vector3 toCam = sealCam.transform.position - v.SealGo.transform.position;
+                    if (toCam.sqrMagnitude > 0.0001f)
+                        v.SealGo.transform.rotation = Quaternion.LookRotation(-toCam.normalized, sealCam.transform.up);
+                    v.SealGo.transform.Rotate(0f, 0f, v.SpinDeg, Space.Self);
+                }
+                else
+                {
+                    v.SealGo.transform.Rotate(0f, 0f, 120f * dt, Space.Self);
+                }
                 if (v.DelayRemaining <= 0f)
                 {
                     Vector3 shootFrom = v.SealGo.transform.position;
@@ -1486,6 +1563,10 @@ namespace PlanetDiscover.Presentation
                     _activeMonsterDebuffs[i].RemainingSeconds = Mathf.Max(_activeMonsterDebuffs[i].RemainingSeconds, durationSec);
                     _activeMonsterDebuffs[i].DurationSeconds = Mathf.Max(_activeMonsterDebuffs[i].DurationSeconds, durationSec);
                     _activeMonsterDebuffs[i].Source = source;
+                    if (!string.IsNullOrEmpty(iconPath))
+                        _activeMonsterDebuffs[i].SourceSkillIconPath = iconPath;
+                    if (!string.IsNullOrEmpty(accentHex))
+                        _activeMonsterDebuffs[i].AccentHex = accentHex;
                     return;
                 }
             }
@@ -1499,6 +1580,19 @@ namespace PlanetDiscover.Presentation
                 AccentHex = accentHex,
                 Source = source
             });
+
+            if (effect == SpaceMonsterStatusEffect.EmpDisrupt)
+            {
+                OnToastMessage?.Invoke(TLocal(
+                    "SISTEMAS DE MIRA E RECARGA PERTURBADOS (PEM)!",
+                    "TARGETING & RECHARGE DISRUPTED (EMP)!"));
+            }
+            else if (effect == SpaceMonsterStatusEffect.InkBlind)
+            {
+                OnToastMessage?.Invoke(TLocal(
+                    "VISÃO OBSCURECIDA POR TINTA CÓSMICA!",
+                    "VISION OBSCURED BY COSMIC INK!"));
+            }
         }
 
         private bool HasActivePlayerDebuff(SpaceMonsterStatusEffect effect)
@@ -1512,8 +1606,14 @@ namespace PlanetDiscover.Presentation
         private void TickSpacePlayerMonsterDebuffs(float dt, Vector3 playerWorldPos)
         {
             _activeMonsterDebuffSnapshots.Clear();
+            if (CombatState.IsHullBreached)
+            {
+                _activeMonsterDebuffs.Clear();
+                return;
+            }
             for (int i = _activeMonsterDebuffs.Count - 1; i >= 0; i--)
             {
+                if (i >= _activeMonsterDebuffs.Count) continue;
                 var d = _activeMonsterDebuffs[i];
                 d.RemainingSeconds -= dt;
                 if (d.RemainingSeconds <= 0f)
@@ -1533,7 +1633,15 @@ namespace PlanetDiscover.Presentation
                             bool em = CombatState.ApplyIncomingDamage(6.5f, CurrentStats, out float finalDot);
                             PushDamagePopup(playerWorldPos, $"-{finalDot:0}", ElementalColorPalette.IncomingDamage, isCrit: false, isBig: false);
                             if (em)
-                                HandlePlayerSpaceShipFatalDeath(playerWorldPos, "CASCO CONSUMIDO POR PLASMA!", "HULL CONSUMED BY PLASMA!", false);
+                            {
+                                bool isBlossom = d.Effect == SpaceMonsterStatusEffect.BlossomBarrage;
+                                HandlePlayerSpaceShipFatalDeath(
+                                    playerWorldPos,
+                                    isBlossom ? "CASCO DILACERADO POR PÉTALAS ASTRAIS!" : "CASCO CONSUMIDO POR PLASMA!",
+                                    isBlossom ? "HULL SHREDDED BY ASTRAL PETALS!" : "HULL CONSUMED BY PLASMA!",
+                                    false);
+                                return;
+                            }
                         }
                     }
                 }
@@ -1544,7 +1652,23 @@ namespace PlanetDiscover.Presentation
                         float drain = Mathf.Min(CombatState.CurrentShieldHp, 18f * dt);
                         bool em = CombatState.ApplyIncomingDamage(drain, CurrentStats, out _);
                         if (em)
+                        {
                             HandlePlayerSpaceShipFatalDeath(playerWorldPos, "CASCO DRENADO NO VÁCUO!", "HULL DRAINED IN VOID!", false);
+                            return;
+                        }
+                    }
+                }
+                else if (d.Effect == SpaceMonsterStatusEffect.EmpDisrupt)
+                {
+                    if (_spawnGraceTimer <= 0f && !CombatState.IsDamageImmune && !ActiveUniqueSkills.PhaseInvulnerableActive)
+                    {
+                        var wc = CombatState.WeaponCharges;
+                        if (wc != null)
+                        {
+                            wc.Laser.RechargeDelayRemaining = Mathf.Max(wc.Laser.RechargeDelayRemaining, 0.20f);
+                            wc.Missiles.RechargeDelayRemaining = Mathf.Max(wc.Missiles.RechargeDelayRemaining, 0.20f);
+                            wc.Mines.RechargeDelayRemaining = Mathf.Max(wc.Mines.RechargeDelayRemaining, 0.20f);
+                        }
                     }
                 }
                 else if ((d.Effect == SpaceMonsterStatusEffect.Slow || d.Effect == SpaceMonsterStatusEffect.ChronoDistort) && PhysicsWorld?.Ship != null && !PhysicsWorld.Ship.WarpActive)
@@ -2106,37 +2230,83 @@ namespace PlanetDiscover.Presentation
             return tex;
         }
 
+        private static bool IsUsableUrpShader(Shader sh)
+        {
+            return sh != null
+                && sh.isSupported
+                && !string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal);
+        }
+
+        private static Shader ResolveSmAdditiveShader()
+        {
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (IsUsableUrpShader(sh)) return sh;
+            sh = Shader.Find("Universal Render Pipeline/Unlit");
+            if (IsUsableUrpShader(sh)) return sh;
+            return null;
+        }
+
+        private static Material CreateConfiguredSmAdditiveMaterial(Color c)
+        {
+            var sh = ResolveSmAdditiveShader();
+            if (sh == null) return null;
+
+            var mat = new Material(sh) { hideFlags = HideFlags.DontSave };
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)BlendMode.One);
+            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+            if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Off);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.DisableKeyword("_BLENDMODE_ADD");
+            mat.SetShaderPassEnabled("DepthOnly", false);
+            mat.SetShaderPassEnabled("SHADOWCASTER", false);
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
+            return mat;
+        }
+
+        private static void SetMaterialAlphaBoth(Material mat, float alpha)
+        {
+            if (mat == null) return;
+            float a = Mathf.Clamp01(alpha);
+            if (mat.HasProperty("_BaseColor"))
+            {
+                Color c = mat.GetColor("_BaseColor");
+                c.a = a;
+                mat.SetColor("_BaseColor", c);
+            }
+            if (mat.HasProperty("_Color"))
+            {
+                Color c = mat.GetColor("_Color");
+                c.a = a;
+                mat.SetColor("_Color", c);
+            }
+        }
+
         private static Material CreateSmAdditiveTexMaterial(Texture2D tex, Color col, float mult)
         {
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                  ?? Shader.Find("Particles/Standard Unlit")
-                  ?? Shader.Find("Unlit/Transparent");
-            var mat = new Material(sh);
+            Color c = col * mult;
+            c.a = Mathf.Clamp01(col.a <= 0f ? 0.85f : col.a);
+            var mat = CreateConfiguredSmAdditiveMaterial(c);
+            if (mat == null) return null;
             if (tex != null)
             {
                 if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
                 if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
             }
-            Color c = col * mult;
-            c.a = Mathf.Clamp01(col.a <= 0f ? 0.85f : col.a);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
-            mat.renderQueue = (int)RenderQueue.Transparent;
             return mat;
         }
 
         private static Material CreateSmAdditiveColorMaterial(Color col, float mult)
         {
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                  ?? Shader.Find("Particles/Standard Unlit")
-                  ?? Shader.Find("Unlit/Color");
-            var mat = new Material(sh);
-            Color c = new Color(col.r * mult, col.g * mult, col.b * mult, col.a);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
-            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
-            mat.renderQueue = (int)RenderQueue.Transparent;
-            return mat;
+            Color c = new Color(col.r * mult, col.g * mult, col.b * mult, Mathf.Clamp01(col.a));
+            return CreateConfiguredSmAdditiveMaterial(c);
         }
 
         private static Color ParseSmHex(string hex, Color fallback)

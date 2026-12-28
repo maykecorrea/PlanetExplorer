@@ -1,3 +1,4 @@
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -19,6 +20,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public static readonly float[] PhaseMarks = { 0.60f, 0.25f };
         public static readonly Color Emerald = new Color(0.16f, 0.85f, 0.45f), Gold = new Color(1f, 0.78f, 0.25f), Wood = new Color(0.20f, 0.12f, 0.07f, 0.96f);
 
+        private Canvas _canvas;
         private Image _fill, _ghost, _defense, _soldierIcon;
         private Text _title, _soldiers;
         private GameObject _root;
@@ -37,9 +39,10 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void Build(Camera cam)
         {
-            var canvas = gameObject.AddComponent<Canvas>();
-            canvas.renderMode = cam != null ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
-            canvas.worldCamera = cam; canvas.planeDistance = 0.45f; canvas.sortingOrder = 55;
+            _canvas = gameObject.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.worldCamera = null;
+            _canvas.sortingOrder = 105;
             var sc = gameObject.AddComponent<CanvasScaler>();
             sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920f, 1080f); sc.matchWidthOrHeight = 0.5f;
             var font = Resources.Load<Font>("Fonts/PlanetDiscoverCosmicTitle") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -119,10 +122,20 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void Show(bool on)
         {
             if (_root != null) _root.SetActive(on);
+            SyncCanvasVisibility();
+        }
+
+        private void LateUpdate() => SyncCanvasVisibility();
+
+        private void SyncCanvasVisibility()
+        {
+            if (_canvas == null) return;
+            _canvas.enabled = Visible && !MenuOpenState.IsAnyFullMenuOpen;
         }
 
         public void Set(float hp01, int soldiers, bool defenseActive, string title)
         {
+            SyncCanvasVisibility();
             Hp01 = Mathf.Clamp01(hp01);
             SoldierCount = Mathf.Max(0, soldiers);
             _fill.fillAmount = Hp01;
