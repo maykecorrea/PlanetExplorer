@@ -138,6 +138,12 @@ namespace PlanetDiscover.Backend
         public List<string> CompletedAureaNexoContractIds = new List<string>();
         public int CosmicMapMinigamePiecesCollected;
         public bool SecretPlanetAetherUnlocked;
+        public List<string> SecretPlanetClaimedRelics = new List<string>();
+        public List<string> SecretPlanetDefeatedGuardians = new List<string>();
+        public List<string> DefeatedArchonGeneralIds = new List<string>();
+        public bool ArchonBaseVisited;
+        public List<string> StarMapSecretDiscoveries = new List<string>();
+        public string PreferredWavePreset = "Balanced";
         public List<PhaseEnigmaSolvedFlagDto> PhaseEnigmaSolvedFlags = new List<PhaseEnigmaSolvedFlagDto>();
         public SpaceBountyBoardState SpaceBounties;
         public HabitatDiscoveryProgress HabitatDiscovery;
@@ -716,6 +722,20 @@ namespace PlanetDiscover.Backend
                 CosmicMapMinigamePiecesCollected = Math.Max(0, Math.Min(GameSession.CosmicMapMinigameRequiredPieces, session.CosmicMapMinigamePiecesCollected)),
                 SecretPlanetAetherUnlocked = session.SecretPlanetAetherUnlocked
                     || session.CosmicMapMinigamePiecesCollected >= GameSession.CosmicMapMinigameRequiredPieces,
+                SecretPlanetClaimedRelics = session.SecretPlanetClaimedRelics != null
+                    ? new List<string>(session.SecretPlanetClaimedRelics)
+                    : new List<string>(),
+                SecretPlanetDefeatedGuardians = session.SecretPlanetDefeatedGuardians != null
+                    ? new List<string>(session.SecretPlanetDefeatedGuardians)
+                    : new List<string>(),
+                DefeatedArchonGeneralIds = session.DefeatedArchonGeneralIds != null
+                    ? new List<string>(session.DefeatedArchonGeneralIds)
+                    : new List<string>(),
+                ArchonBaseVisited = session.ArchonBaseVisited,
+                StarMapSecretDiscoveries = session.StarMapSecretDiscoveries != null
+                    ? new List<string>(session.StarMapSecretDiscoveries)
+                    : new List<string>(),
+                PreferredWavePreset = string.IsNullOrWhiteSpace(session.PreferredWavePreset) ? "Balanced" : session.PreferredWavePreset,
                 ActiveEvent = session.Events.CurrentEvent,
                 HasActiveEvent = session.Events.CurrentEvent != null
             };
@@ -874,6 +894,13 @@ namespace PlanetDiscover.Backend
             session.RestoreColonizedExplorationPlanetIds(snap.ColonizedExplorationPlanetIds);
             session.RestoreCompletedAureaNexoContractIds(snap.CompletedAureaNexoContractIds);
             session.RestoreCosmicMapMinigameProgress(snap.CosmicMapMinigamePiecesCollected, snap.SecretPlanetAetherUnlocked);
+            session.RestoreExtendedMetaProgress(
+                snap.SecretPlanetClaimedRelics,
+                snap.SecretPlanetDefeatedGuardians,
+                snap.DefeatedArchonGeneralIds,
+                snap.ArchonBaseVisited,
+                snap.StarMapSecretDiscoveries,
+                snap.PreferredWavePreset);
             session.RestorePhaseEnigmaSolvedFlags(snap.PhaseEnigmaSolvedFlags);
             session.LastLoadedPartyVitals = snap.PartyVitalsAtSave;
             if (Application.isPlaying && VpsAccountBackend.ActiveBackend != null && VpsAccountBackend.ActiveBackend.IsOnline)

@@ -22,8 +22,14 @@ namespace PlanetDiscover.Core.Base
 
         public bool Contains(int x, int z) => x >= MinX && x <= MaxX && z >= MinZ && z <= MaxZ;
 
-        /// <summary>Planalto plano da colônia (33x33 tiles do gerador) menos 1 tile de margem para a borda/muralha.</summary>
+        /// <summary>Planalto plano legado da colônia (31x31 tiles, [-15..15]) preservado para compatibilidade de testes/API.</summary>
         public static BaseBuildZone Default => new BaseBuildZone(-15, 15, -15, 15);
+
+        /// <summary>Zona construtível expandida (49x49 tiles, [-24..24]) compatível com mundos abertos 1000x1000m.</summary>
+        public static BaseBuildZone Expanded => new BaseBuildZone(-24, 24, -24, 24);
+
+        /// <summary>Resolve a zona construtível ativa para uma colônia (padrão expandido [-24..24]).</summary>
+        public static BaseBuildZone ForPlanet(string planetId, bool useExpanded = true) => useExpanded ? Expanded : Default;
     }
 
     /// <summary>Um prédio já erguido na grade (origem = canto mínimo, tamanho já rotacionado).</summary>

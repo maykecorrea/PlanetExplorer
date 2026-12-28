@@ -69,18 +69,34 @@ namespace PlanetDiscover.Core.SquadBattle
         public static int SortKey(SquadEntity e)
         {
             if (e.IsHero) return 0;
-            if (e.IsBuilding) return 100;
-            if (e.Unit == null) return 90;
+            if (e.IsBuilding) return 1000;
+            if (e.Unit == null) return 900;
+            int roleBase;
             switch (e.Unit.Role)
             {
-                case SquadUnitRole.Elite: return 10;
-                case SquadUnitRole.Melee: return 20;
-                case SquadUnitRole.Ranged: return 30;
-                case SquadUnitRole.Caster: return 40;
-                case SquadUnitRole.Siege: return 50;
-                case SquadUnitRole.Worker: return 80;
-                default: return 60;
+                case SquadUnitRole.Elite: roleBase = 10; break;
+                case SquadUnitRole.Melee: roleBase = 20; break;
+                case SquadUnitRole.Ranged: roleBase = 30; break;
+                case SquadUnitRole.Caster: roleBase = 40; break;
+                case SquadUnitRole.Siege: roleBase = 50; break;
+                case SquadUnitRole.Worker: roleBase = 80; break;
+                default: roleBase = 60; break;
             }
+            var layer = e.EffectiveAltitudeLayer;
+            int altRank = layer == SquadAltitudeLayer.Cosmic ? 0 : (layer == SquadAltitudeLayer.Air ? 1 : 2);
+            bool isDetector = e.Unit.IsDetector || (e.Tags & SquadUnitTags.Detector) != 0;
+            bool isCloaked = e.IsCurrentlyCloaked;
+            return roleBase * 10 + altRank * 4 + (isDetector ? 0 : 2) + (isCloaked ? 0 : 1);
+        }
+
+        public static string SubgroupKeyOf(SquadEntity e)
+        {
+            if (e == null) return "";
+            if (e.IsHero) return "hero";
+            if (e.IsBuilding) return "b:" + e.DefId;
+            bool isDetector = e.Unit != null && (e.Unit.IsDetector || (e.Tags & SquadUnitTags.Detector) != 0);
+            bool isCloaked = e.IsCurrentlyCloaked;
+            return e.DefId + "|" + e.EffectiveAltitudeLayer + (isDetector ? "|D" : "") + (isCloaked ? "|C" : "");
         }
 
         /// <summary>Duplo clique / Ctrl+clique: todos os visíveis (na tela) do mesmo tipo.</summary>
@@ -155,13 +171,17 @@ namespace PlanetDiscover.Core.SquadBattle
             return false;
         }
 
-        /// <summary>Entidade “ativa” do cartão de comando (Tab alterna subgrupos no WC3/SC2).</summary>
+        /// <summary>Entidade ativa do cartão de comando (Tab alterna subgrupos considerando altitude, detector e camuflagem).</summary>
         public SquadEntity Primary(SquadBattleSim sim, int subgroupIndex = 0)
         {
             var keys = SubgroupKeys(sim);
             if (keys.Count == 0) return null;
             string key = keys[((subgroupIndex % keys.Count) + keys.Count) % keys.Count];
-            foreach (var id in Selected) { var e = sim.GetAlive(id); if (e != null && e.RoleKey == key) return e; }
+            foreach (var id in Selected)
+            {
+                var e = sim.GetAlive(id);
+                if (e != null && (SubgroupKeyOf(e) == key || e.RoleKey == key)) return e;
+            }
             return null;
         }
 
@@ -171,19 +191,27 @@ namespace PlanetDiscover.Core.SquadBattle
             var ents = new List<SquadEntity>();
             foreach (var id in Selected) { var e = sim.GetAlive(id); if (e != null) ents.Add(e); }
             ents.Sort((a, b) => SortKey(a).CompareTo(SortKey(b)));
-            foreach (var e in ents) if (!list.Contains(e.RoleKey)) list.Add(e.RoleKey);
+            foreach (var e in ents)
+            {
+                string key = SubgroupKeyOf(e);
+                if (!list.Contains(key)) list.Add(key);
+            }
             return list;
         }
 
         public List<int> IdsWithRole(SquadBattleSim sim, string roleKey)
         {
             var list = new List<int>();
-            foreach (var id in Selected) { var e = sim.GetAlive(id); if (e != null && e.RoleKey == roleKey && e.Faction == Owner) list.Add(id); }
+            foreach (var id in Selected)
+            {
+                var e = sim.GetAlive(id);
+                if (e != null && e.Faction == Owner && (SubgroupKeyOf(e) == roleKey || e.RoleKey == roleKey)) list.Add(id);
+            }
             return list;
         }
     }
 
-    /// <summary>Clique direito “inteligente” (smart command) igual ao WC3/SC.</summary>
+    /// <summary>Clique direito inteligente (smart command) igual ao WC3/SC, respeitando camadas Ground/Air/Cosmic.</summary>
     public static class SquadSmartCommand
     {
         public static SquadOrderType Issue(SquadBattleSim sim, IList<int> selected, SquadFaction owner, Vec2 point, int clickedId, bool queue)
@@ -206,10 +234,27 @@ namespace PlanetDiscover.Core.SquadBattle
                 }
                 if (clicked != null && clicked.IsResource && e.IsWorker) { sim.IssueOrder(e, SquadOrder.Gather(clicked.Id), queue); result = SquadOrderType.Gather; continue; }
                 if (clicked != null && clicked.IsBuilding && clicked.Faction == owner && e.IsWorker && e.Carry > 0 && clicked.Building.IsDropoff) { sim.IssueOrder(e, SquadOrder.Return(), queue); result = SquadOrderType.ReturnCargo; continue; }
-                if (clicked != null && !clicked.IsResource && SquadBattleSim.AreEnemies(owner, clicked.Faction)) { sim.IssueOrder(e, SquadOrder.Attack(clicked.Id), queue); result = SquadOrderType.Attack; continue; }
+                if (clicked != null && !clicked.IsResource && SquadBattleSim.AreEnemies(owner, clicked.Faction))
+                {
+                    if (sim.CanHitDomain(e, clicked))
+                    {
+                        sim.IssueOrder(e, SquadOrder.Attack(clicked.Id), queue);
+                        result = SquadOrderType.Attack;
+                        continue;
+                    }
+                    // Nao emite Attack contra alvo em camada inacessivel (ex.: Cosmic para tropa terrestre)
+                    movers.Add(id);
+                    continue;
+                }
                 movers.Add(id);
             }
-            if (movers.Count > 0) sim.IssueGroupOrder(movers, SquadOrder.Move(point), queue);
+            if (movers.Count > 0)
+            {
+                Vec2 moveTarget = (clicked != null && !clicked.IsResource && SquadBattleSim.AreEnemies(owner, clicked.Faction))
+                    ? clicked.Pos
+                    : point;
+                sim.IssueGroupOrder(movers, SquadOrder.Move(moveTarget), queue);
+            }
             return result;
         }
     }

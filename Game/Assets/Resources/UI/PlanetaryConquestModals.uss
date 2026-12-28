@@ -1089,3 +1089,296 @@
     background-color: rgb(88, 240, 166);
 }
 
+/* ── Card Slot Frame (9-slice PNG real: frame_conquest_card_slot) ────────── */
+
+.pc-card-slot-frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-image: resource("Textures/UI/PlanetaryConquest/frame_conquest_card_slot");
+    -unity-slice-left: 44;
+    -unity-slice-right: 44;
+    -unity-slice-top: 44;
+    -unity-slice-bottom: 44;
+    -unity-slice-scale: 0.45px;
+    opacity: 0.42;
+}
+
+.pc-card-slot-frame--archon {
+    opacity: 0.50;
+    -unity-background-image-tint-color: rgb(255, 132, 168);
+}
+
+/* ── Briefing Modal (estilos migrados de C# inline) ──────────────────────── */
+
+.pc-intel-bar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-left: 4px;
+    margin-right: 4px;
+    margin-top: 6px;
+    margin-bottom: 10px;
+    padding: 8px 14px;
+    background-color: rgba(12, 20, 38, 0.92);
+    border-width: 1px;
+    border-color: rgba(82, 134, 200, 0.55);
+    border-radius: 8px;
+}
+
+.pc-intel-left {
+    flex-grow: 1;
+    margin-right: 12px;
+}
+
+.pc-intel-title {
+    font-size: 13px;
+}
+
+.pc-intel-hazard {
+    font-size: 12px;
+    margin-top: 2px;
+    white-space: normal;
+}
+
+.pc-intel-hazard--warn {
+    color: rgb(255, 174, 88);
+}
+
+.pc-intel-hazard--safe {
+    color: rgb(148, 230, 184);
+}
+
+.pc-intel-empire-col {
+    justify-content: center;
+    align-items: flex-end;
+}
+
+.pc-intel-empire-head {
+    font-size: 11px;
+    color: rgb(250, 214, 108);
+    -unity-font-style: bold;
+}
+
+.pc-intel-empire-vals {
+    font-size: 12px;
+    margin-top: 2px;
+    color: rgb(140, 242, 255);
+}
+
+.pc-card--full {
+    width: 100%;
+}
+
+.pc-card--row {
+    flex-direction: row;
+}
+
+.pc-diff-label {
+    margin-right: 8px;
+}
+
+.pc-cancel-btn {
+    height: 48px;
+    padding-left: 22px;
+    padding-right: 22px;
+}
+
+.pc-inline-gap-sm {
+    margin-right: 4px;
+}
+
+.pc-feedback-text {
+    margin-left: 8px;
+    color: rgb(214, 245, 255);
+}
+
+.pc-feedback-text--warn {
+    color: rgb(255, 214, 142);
+}
+
+.pc-archon-banner-text {
+    margin-left: 8px;
+    color: rgb(255, 204, 224);
+    white-space: normal;
+}
+
+.pc-btn-build-now {
+    margin-top: 8px;
+}
+
+/* ── Organic & Upkeep Header Pills ───────────────────────────────────────── */
+
+.pc-res-pill-row--organic {
+    border-color: rgba(82, 238, 148, 0.78);
+}
+
+.pc-res-pill-text--organic {
+    color: rgb(138, 250, 178);
+}
+
+.pc-res-pill-row--upkeep-none {
+    border-color: rgba(86, 238, 152, 0.80);
+    background-color: rgba(12, 34, 24, 0.92);
+}
+
+.pc-res-pill-row--upkeep-low {
+    border-color: rgba(248, 198, 72, 0.85);
+    background-color: rgba(42, 32, 10, 0.92);
+}
+
+.pc-res-pill-row--upkeep-high {
+    border-color: rgba(252, 88, 96, 0.90);
+    background-color: rgba(48, 14, 18, 0.92);
+}
+
+.pc-res-pill-text--upkeep-none { color: rgb(132, 252, 176); }
+.pc-res-pill-text--upkeep-low { color: rgb(255, 218, 112); }
+.pc-res-pill-text--upkeep-high { color: rgb(255, 142, 148); }
+
+/* ── Layer Badges (SOLO / AEREA / COSMICA) & SC2 Unit Tags & Spell/Divine ── */
+
+.pc-layer-badge {
+    flex-direction: row;
+    align-items: center;
+    border-width: 1px;
+    border-radius: 5px;
+    padding: 1px 6px;
+    margin-left: 5px;
+    margin-top: 2px;
+}
+
+.pc-layer-badge--ground {
+    background-color: rgba(34, 42, 32, 0.92);
+    border-color: rgba(154, 194, 128, 0.65);
+}
+
+.pc-layer-badge--air {
+    background-color: rgba(20, 74, 108, 0.92);
+    border-color: rgba(96, 228, 255, 0.72);
+}
+
+.pc-layer-badge--cosmic {
+    background-color: rgba(54, 24, 96, 0.94);
+    border-color: rgba(196, 132, 255, 0.84);
+}
+
+.pc-layer-badge-text {
+    font-size: 9px;
+    -unity-font-style: bold;
+    margin-left: 3px;
+    color: rgb(232, 244, 255);
+}
+
+.pc-layer-badge-text--ground { color: rgb(206, 232, 176); }
+.pc-layer-badge-text--air { color: rgb(168, 244, 255); }
+.pc-layer-badge-text--cosmic { color: rgb(228, 192, 255); }
+
+.pc-tags-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 4px;
+    align-items: center;
+}
+
+.pc-unit-tag-chip {
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(14, 28, 46, 0.90);
+    border-width: 1px;
+    border-color: rgba(112, 168, 214, 0.45);
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin-right: 4px;
+    margin-bottom: 3px;
+}
+
+.pc-unit-tag-chip--archon {
+    background-color: rgba(48, 14, 34, 0.90);
+    border-color: rgba(232, 92, 136, 0.55);
+}
+
+.pc-unit-tag-text {
+    font-size: 9px;
+    color: rgb(198, 226, 248);
+    margin-left: 3px;
+    -unity-font-style: bold;
+}
+
+.pc-combat-type-badge {
+    flex-direction: row;
+    align-items: center;
+    border-width: 1px;
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin-right: 4px;
+    margin-bottom: 3px;
+}
+
+.pc-combat-type-badge--spell {
+    background-color: rgba(42, 22, 82, 0.92);
+    border-color: rgba(178, 128, 255, 0.78);
+}
+
+.pc-combat-type-badge--divine {
+    background-color: rgba(74, 54, 14, 0.92);
+    border-color: rgba(255, 222, 118, 0.85);
+}
+
+/* ── Bestiario / Creeps Tier Styling ─────────────────────────────────────── */
+
+.pc-card--creep-green {
+    border-color: rgba(82, 232, 136, 0.72);
+    background-color: rgba(10, 26, 20, 0.92);
+}
+
+.pc-card--creep-orange {
+    border-color: rgba(248, 166, 62, 0.78);
+    background-color: rgba(30, 20, 12, 0.92);
+}
+
+.pc-card--creep-red {
+    border-color: rgba(246, 76, 86, 0.82);
+    background-color: rgba(34, 12, 16, 0.93);
+}
+
+.pc-card--creep-boss {
+    border-width: 2px;
+    border-color: rgba(252, 206, 88, 0.92);
+    background-color: rgba(36, 14, 42, 0.95);
+}
+
+.pc-creep-tier-badge {
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 9px;
+    -unity-font-style: bold;
+    margin-left: 6px;
+}
+
+.pc-creep-tier-badge--green { background-color: rgba(24, 108, 62, 0.92); color: rgb(176, 255, 204); }
+.pc-creep-tier-badge--orange { background-color: rgba(138, 82, 18, 0.92); color: rgb(255, 224, 152); }
+.pc-creep-tier-badge--red { background-color: rgba(138, 28, 38, 0.92); color: rgb(255, 192, 198); }
+.pc-creep-tier-badge--boss { background-color: rgba(112, 34, 132, 0.95); color: rgb(255, 228, 132); }
+
+.pc-card--troop-archon {
+    background-color: rgba(26, 10, 26, 0.94);
+    border-color: rgba(226, 62, 118, 0.65);
+}
+
+.pc-row-top {
+    flex-direction: row;
+}
+
+.pc-filter-row--compact {
+    margin-bottom: 0;
+}
+
+.pc-tab-btn--compact {
+    padding: 0 10px;
+    font-size: 11px;
+}
+
+

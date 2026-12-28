@@ -146,7 +146,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     TrainSeconds = 1f,
                     ModelPath = modelPath,
                     ModelHeight = height,
-                    IconKey = id,
+                    IconKey = "Textures/UI/PlanetaryConquest/Units/" + id,
+                    PortraitPath = "Textures/UI/PlanetaryConquest/Units/" + id,
                     IsFlying = flying,
                     FlightAltitude = flying ? 5.6f : 0f,
                     CanTargetAir = true,
@@ -198,7 +199,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 RequiredStructureLevel = 1,
                 ModelPath = "Models/ArchonBase/Units/arc_inf_acolyte",
                 FallbackModelPath = "Models/KharDun/khardun_scout_weak",
-                ModelHeight = 1.75f, IconKey = "arc_inf_acolyte", Level = 1, XpValue = 20, BountyMinerals = 8,
+                ModelHeight = 1.75f, IconKey = "Textures/UI/PlanetaryConquest/Units/arc_inf_acolyte",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/arc_inf_acolyte", Level = 1, XpValue = 20, BountyMinerals = 8,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.LightTag,
                 BonusDamageAmount = 4, BonusVsTags = SquadUnitTags.LightTag,
                 PreferredTargetTags = SquadUnitTags.LightTag | SquadUnitTags.Biological,
@@ -220,7 +222,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 RequiredStructureLevel = 2,
                 ModelPath = "Models/ArchonBase/Units/arc_inf_marksman",
                 FallbackModelPath = "Models/Characters/Classes/Class_16_AtiradorFotons",
-                ModelHeight = 1.85f, IconKey = "arc_inf_marksman", Level = 2, XpValue = 40, BountyMinerals = 16,
+                ModelHeight = 1.85f, IconKey = "Textures/UI/PlanetaryConquest/Units/arc_inf_marksman",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/arc_inf_marksman", Level = 2, XpValue = 40, BountyMinerals = 16,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.LightTag,
                 BonusDamageAmount = 8, BonusVsTags = SquadUnitTags.ArmoredTag,
                 PreferredTargetTags = SquadUnitTags.ArmoredTag | SquadUnitTags.LightTag,
@@ -242,7 +245,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 RequiredStructureLevel = 3, StartsCloaked = true,
                 ModelPath = "Models/ArchonBase/Units/arc_inf_stalker",
                 FallbackModelPath = "Models/Characters/Classes/Class_12_Saqueador",
-                ModelHeight = 1.88f, IconKey = "arc_inf_stalker", Level = 3, XpValue = 60, BountyMinerals = 26,
+                ModelHeight = 1.88f, IconKey = "Textures/UI/PlanetaryConquest/Units/arc_inf_stalker",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/arc_inf_stalker", Level = 3, XpValue = 60, BountyMinerals = 26,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.LightTag | SquadUnitTags.Cloaked,
                 BonusDamageAmount = 10, BonusVsTags = SquadUnitTags.Psionic | SquadUnitTags.LightTag,
                 PreferredTargetTags = SquadUnitTags.Psionic | SquadUnitTags.LightTag,
@@ -264,7 +268,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 RequiredStructureLevel = 2, HealPower = 26, HealCooldown = 2.6f, HealManaCost = 9,
                 ModelPath = "Models/ArchonBase/Units/arc_inf_warlock",
                 FallbackModelPath = "Models/Characters/Classes/Class_17_TecelaNeon",
-                ModelHeight = 1.85f, IconKey = "arc_inf_warlock", Level = 2, XpValue = 45, BountyMinerals = 18,
+                ModelHeight = 1.85f, IconKey = "Textures/UI/PlanetaryConquest/Units/arc_inf_warlock",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/arc_inf_warlock", Level = 2, XpValue = 45, BountyMinerals = 18,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.Psionic | SquadUnitTags.LightTag,
                 UnitAbilities = new[]
                 {
@@ -285,7 +290,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 CanTargetAir = false, CanTargetGround = true,
                 ModelPath = "Models/ArchonBase/Units/arc_inf_bombardier",
                 FallbackModelPath = "Models/Characters/Classes/Class_07_LancadorOrbital",
-                ModelHeight = 1.95f, IconKey = "arc_inf_bombardier", Level = 3, XpValue = 65, BountyMinerals = 28,
+                ModelHeight = 1.95f, IconKey = "Textures/UI/PlanetaryConquest/Units/arc_inf_bombardier",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/arc_inf_bombardier", Level = 3, XpValue = 65, BountyMinerals = 28,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.ArmoredTag,
                 BonusDamageAmount = 18, BonusVsTags = SquadUnitTags.Structure,
                 PreferredTargetTags = SquadUnitTags.Structure | SquadUnitTags.ArmoredTag,
@@ -307,7 +313,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 RequiredStructureLevel = 4, SpellResistanceFactor = 0.85f,
                 ModelPath = "Models/ArchonBase/Units/arc_inf_templar",
                 FallbackModelPath = "Models/Characters/Classes/Class_09_Psionico",
-                ModelHeight = 1.98f, IconKey = "arc_inf_templar", Level = 4, XpValue = 85, BountyMinerals = 36,
+                ModelHeight = 1.98f, IconKey = "Textures/UI/PlanetaryConquest/Units/arc_inf_templar",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/arc_inf_templar", Level = 4, XpValue = 85, BountyMinerals = 36,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.Psionic | SquadUnitTags.ArmoredTag,
                 BonusDamageAmount = 14, BonusVsTags = SquadUnitTags.Psionic,
                 PreferredTargetTags = SquadUnitTags.Psionic,
@@ -328,8 +335,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 MoveSpeed = 5.6f, SightRange = 11f, Radius = 0.55f, Supply = 1, CostMinerals = 75, CostMetals = 25, TrainSeconds = 10f,
                 RequiredStructureLevel = 2, CanTargetAir = false, CanTargetGround = true,
                 ModelPath = "Models/PlanetaryMonsters/pm_helio_semente_carnivora",
-                ModelHeight = 1.45f, IconKey = "pm_helio_semente_carnivora",
-                PortraitPath = "Textures/UI/PlanetaryMonsters/Portraits/pm_helio_semente_carnivora",
+                ModelHeight = 1.45f, IconKey = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_helio_semente_carnivora",
+                PortraitPath = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_helio_semente_carnivora",
                 SourceClassOrSpeciesId = "pm_helio_semente_carnivora", Level = 2, XpValue = 28, BountyMinerals = 12,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.LightTag | SquadUnitTags.Suicide,
                 BonusDamageAmount = 35, BonusVsTags = SquadUnitTags.LightTag | SquadUnitTags.Structure,
@@ -351,7 +358,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 MoveSpeed = 5.3f, SightRange = 15f, Radius = 0.65f, Supply = 2, CostMinerals = 120, CostMetals = 55, TrainSeconds = 17f,
                 RequiredStructureLevel = 2, IsFlying = true, FlightAltitude = 5.0f, IsDetector = true, DetectionRadius = 15f,
                 ModelPath = "Models/KharDun/monster_olho_cosmico",
-                ModelHeight = 1.9f, IconKey = "monster_olho_cosmico", Level = 2, XpValue = 40, BountyMinerals = 18,
+                ModelHeight = 1.9f, IconKey = "Textures/UI/PlanetaryConquest/Units/arc_det_eye",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/arc_det_eye", Level = 2, XpValue = 40, BountyMinerals = 18,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.Psionic | SquadUnitTags.LightTag | SquadUnitTags.Detector,
                 UnitAbilities = new[]
                 {
@@ -370,8 +378,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 MoveSpeed = 4.6f, SightRange = 13f, Radius = 0.72f, Supply = 2, CostMinerals = 155, CostMetals = 65, TrainSeconds = 20f,
                 RequiredStructureLevel = 3, CanTargetAir = true, CanTargetGround = true,
                 ModelPath = "Models/PlanetaryMonsters/pm_aracno_osseo",
-                ModelHeight = 1.9f, IconKey = "pm_aracno_osseo",
-                PortraitPath = "Textures/UI/PlanetaryMonsters/Portraits/pm_aracno_osseo",
+                ModelHeight = 1.9f, IconKey = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_aracno_osseo",
+                PortraitPath = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_aracno_osseo",
                 SourceClassOrSpeciesId = "pm_aracno_osseo", Level = 3, XpValue = 55, BountyMinerals = 24,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.ArmoredTag,
                 BonusDamageAmount = 12, BonusVsTags = SquadUnitTags.LightTag,
@@ -392,8 +400,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 MoveSpeed = 6.9f, SightRange = 13f, Radius = 0.56f, Supply = 1, CostMinerals = 85, CostMetals = 40, TrainSeconds = 11f,
                 RequiredStructureLevel = 3, IsFlying = true, FlightAltitude = 5.4f, CanTargetAir = true, CanTargetGround = false,
                 ModelPath = "Models/PlanetaryMonsters/pm_esfinge_mariposa",
-                ModelHeight = 1.6f, IconKey = "pm_esfinge_mariposa",
-                PortraitPath = "Textures/UI/PlanetaryMonsters/Portraits/pm_esfinge_mariposa",
+                ModelHeight = 1.6f, IconKey = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_esfinge_mariposa",
+                PortraitPath = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_esfinge_mariposa",
                 SourceClassOrSpeciesId = "pm_esfinge_mariposa", Level = 3, XpValue = 35, BountyMinerals = 14,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.LightTag | SquadUnitTags.Suicide,
                 BonusDamageAmount = 45, BonusVsTags = SquadUnitTags.ArmoredTag | SquadUnitTags.Massive,
@@ -415,8 +423,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 SplashRadius = 2.2f, MoveSpeed = 4.6f, SightRange = 13f, Radius = 0.95f, Supply = 5,
                 CostMinerals = 320, CostMetals = 165, TrainSeconds = 34f, RequiredStructureLevel = 4, SpellResistanceFactor = 0.80f,
                 ModelPath = "Models/StrategicMiniBosses/mb_cerbero_ossario",
-                ModelHeight = 2.95f, IconKey = "mb_cerbero_ossario",
-                PortraitPath = "Textures/UI/StrategicMiniBosses/Portraits/mb_cerbero_ossario",
+                ModelHeight = 2.95f, IconKey = "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_cerbero_ossario",
+                PortraitPath = "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_cerbero_ossario",
                 SourceClassOrSpeciesId = "mb_cerbero_ossario", Level = 4, XpValue = 120, BountyMinerals = 50,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.ArmoredTag | SquadUnitTags.Massive,
                 BonusDamageAmount = 16, BonusVsTags = SquadUnitTags.Biological,
@@ -438,7 +446,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 CostMinerals = 255, CostMetals = 150, TrainSeconds = 30f, RequiredStructureLevel = 3,
                 IsFlying = true, FlightAltitude = 7.4f, CanTargetAir = true, CanTargetGround = true,
                 ModelPath = "Models/Ships/Enemies/enemy_space_sniper",
-                ModelHeight = 2.9f, IconKey = "enemy_space_sniper",
+                ModelHeight = 2.9f, IconKey = "Textures/UI/PlanetaryConquest/Units/arc_ship_sniper",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/arc_ship_sniper",
                 SourceClassOrSpeciesId = "enemy_space_sniper", Level = 3, XpValue = 90, BountyMinerals = 40,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.ArmoredTag,
                 BonusDamageAmount = 22, BonusVsTags = SquadUnitTags.Massive | SquadUnitTags.ArmoredTag,
@@ -461,7 +470,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 CostMinerals = 430, CostMetals = 270, TrainSeconds = 42f, RequiredStructureLevel = 5,
                 IsFlying = true, FlightAltitude = 8.4f, IsDetector = true, DetectionRadius = 16f, CanTargetAir = true, CanTargetGround = true,
                 ModelPath = "Models/Ships/Enemies/enemy_leviathan_dreadnought",
-                ModelHeight = 4.4f, IconKey = "enemy_leviathan_dreadnought",
+                ModelHeight = 4.4f, IconKey = "Textures/UI/PlanetaryConquest/Units/arc_ship_carrier",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/arc_ship_carrier",
                 SourceClassOrSpeciesId = "enemy_leviathan_dreadnought", Level = 5, XpValue = 180, BountyMinerals = 85,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.Massive | SquadUnitTags.ArmoredTag | SquadUnitTags.Detector,
                 UnitAbilities = new[]
@@ -492,7 +502,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 RequiredStructureLevel = 2, IsFlying = true, FlightAltitude = 4.6f, IsDetector = true, DetectionRadius = 15f, StartsCloaked = true,
                 ModelPath = "Models/ArchonBase/Units/anu_det_probe",
                 FallbackModelPath = "Models/Props/collector_concept_02_hover_drone",
-                ModelHeight = 1.3f, IconKey = "anu_det_probe", Level = 2, XpValue = 32, BountyMinerals = 14,
+                ModelHeight = 1.3f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_det_probe",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_det_probe", Level = 2, XpValue = 32, BountyMinerals = 14,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.LightTag | SquadUnitTags.Detector | SquadUnitTags.Cloaked | SquadUnitTags.Hover,
                 UnitAbilities = new[]
                 {
@@ -511,7 +522,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 MoveSpeed = 4.9f, SightRange = 13f, Radius = 0.68f, Supply = 2, CostMinerals = 145, CostMetals = 55, TrainSeconds = 19f,
                 RequiredStructureLevel = 2, CanTargetAir = true, CanTargetGround = true,
                 ModelPath = "Models/KharDun/monster_garca_mecanica",
-                ModelHeight = 2.0f, IconKey = "monster_garca_mecanica", Level = 2, XpValue = 45, BountyMinerals = 20,
+                ModelHeight = 2.0f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_aa_harpy",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_aa_harpy", Level = 2, XpValue = 45, BountyMinerals = 20,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.LightTag,
                 BonusDamageAmount = 12, BonusVsTags = SquadUnitTags.LightTag,
                 UnitAbilities = new[]
@@ -531,7 +543,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 MoveSpeed = 6.2f, SightRange = 12f, Radius = 0.52f, Supply = 1, CostMinerals = 80, CostMetals = 35, TrainSeconds = 11f,
                 RequiredStructureLevel = 2, IsFlying = true, FlightAltitude = 4.8f, CanTargetAir = true, CanTargetGround = true,
                 ModelPath = "Models/KharDun/monster_vespa_mecanica",
-                ModelHeight = 1.35f, IconKey = "monster_vespa_mecanica", Level = 2, XpValue = 30, BountyMinerals = 12,
+                ModelHeight = 1.35f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_sw_spark",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_sw_spark", Level = 2, XpValue = 30, BountyMinerals = 12,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.LightTag | SquadUnitTags.Suicide,
                 BonusDamageAmount = 30, BonusVsTags = SquadUnitTags.Mechanical | SquadUnitTags.Psionic,
                 PreferredTargetTags = SquadUnitTags.Psionic | SquadUnitTags.Mechanical,
@@ -553,7 +566,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 RequiredStructureLevel = 3, StartsCloaked = true,
                 ModelPath = "Models/ArchonBase/Units/anu_inf_stealth",
                 FallbackModelPath = "Models/Characters/Classes/Class_18_EspectroFase",
-                ModelHeight = 1.88f, IconKey = "anu_inf_stealth", Level = 3, XpValue = 62, BountyMinerals = 26,
+                ModelHeight = 1.88f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_inf_stealth",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_inf_stealth", Level = 3, XpValue = 62, BountyMinerals = 26,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.LightTag | SquadUnitTags.Cloaked,
                 BonusDamageAmount = 10, BonusVsTags = SquadUnitTags.Psionic | SquadUnitTags.LightTag,
                 PreferredTargetTags = SquadUnitTags.Psionic | SquadUnitTags.LightTag,
@@ -575,7 +589,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 CostMinerals = 420, CostMetals = 265, TrainSeconds = 42f, RequiredStructureLevel = 5,
                 IsFlying = true, FlightAltitude = 8.4f, IsDetector = true, DetectionRadius = 16f, CanTargetAir = true, CanTargetGround = true,
                 ModelPath = "Models/Ships/ship_cosmic_base",
-                ModelHeight = 4.4f, IconKey = "ship_cosmic_base",
+                ModelHeight = 4.4f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_ship_carrier",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_ship_carrier",
                 SourceClassOrSpeciesId = "ship_cosmic_base", Level = 5, XpValue = 180, BountyMinerals = 85,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.Massive | SquadUnitTags.ArmoredTag | SquadUnitTags.Detector,
                 UnitAbilities = new[]
@@ -595,8 +610,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 MoveSpeed = 4.4f, SightRange = 13f, Radius = 0.72f, Supply = 3, CostMinerals = 175, CostMetals = 85, TrainSeconds = 22f,
                 RequiredStructureLevel = 3,
                 ModelPath = "Models/PlanetaryMonsters/pm_polipo_acustico",
-                ModelHeight = 2.0f, IconKey = "pm_polipo_acustico",
-                PortraitPath = "Textures/UI/PlanetaryMonsters/Portraits/pm_polipo_acustico",
+                ModelHeight = 2.0f, IconKey = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_polipo_acustico",
+                PortraitPath = "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_polipo_acustico",
                 SourceClassOrSpeciesId = "pm_polipo_acustico", Level = 3, XpValue = 60, BountyMinerals = 26,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.Psionic | SquadUnitTags.LightTag,
                 UnitAbilities = new[]
@@ -616,8 +631,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 SplashRadius = 2.0f, MoveSpeed = 4.6f, SightRange = 13f, Radius = 0.95f, Supply = 5,
                 CostMinerals = 315, CostMetals = 160, TrainSeconds = 34f, RequiredStructureLevel = 4, SpellResistanceFactor = 0.80f,
                 ModelPath = "Models/StrategicMiniBosses/mb_cao_basalto_magma",
-                ModelHeight = 2.85f, IconKey = "mb_cao_basalto_magma",
-                PortraitPath = "Textures/UI/StrategicMiniBosses/Portraits/mb_cao_basalto_magma",
+                ModelHeight = 2.85f, IconKey = "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_cao_basalto_magma",
+                PortraitPath = "Textures/UI/StrategicMiniBosses/Portraits/portrait_mb_cao_basalto_magma",
                 SourceClassOrSpeciesId = "mb_cao_basalto_magma", Level = 4, XpValue = 120, BountyMinerals = 48,
                 Tags = SquadUnitTags.Biological | SquadUnitTags.ArmoredTag | SquadUnitTags.Massive,
                 BonusDamageAmount = 16, BonusVsTags = SquadUnitTags.ArmoredTag,
@@ -1269,6 +1284,49 @@ namespace PlanetDiscover.Core.SquadBattle
             }
         }
 
+        private static readonly Dictionary<string, string> CreepPortraitOverrides = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // 5 creeps base que compartilham o mesmo modelo FBX dos monstros em SquadConquestCatalog
+            { "creep_sapo", "Textures/UI/PlanetaryConquest/Units/mon_mecha_frog_marsh" },
+            { "creep_guaxinim", "Textures/UI/PlanetaryConquest/Units/mon_mecha_raccoon_scrapper" },
+            { "creep_cao", "Textures/UI/PlanetaryConquest/Units/mon_pyros_obsidian_hound" },
+            { "creep_wyvern", "Textures/UI/PlanetaryConquest/Units/mon_vyr_crystal_wyvern" },
+            { "creep_dragao", "Textures/UI/PlanetaryConquest/Units/mon_monster_mechanical_dragon" },
+            // 3 creeps exclusivos gerados por @art-monster-portraits em Units/
+            { "creep_espreitador", "Textures/UI/PlanetaryConquest/Units/creep_espreitador" },
+            { "creep_vael_arac_veneno", "Textures/UI/PlanetaryConquest/Units/creep_vael_arac_veneno" },
+            { "creep_vael_serpente", "Textures/UI/PlanetaryConquest/Units/creep_vael_serpente" },
+            // 5 creeps novos gerados por @art-icons-units em Units/
+            { "creep_goblin", "Textures/UI/PlanetaryConquest/Units/creep_goblin" },
+            { "creep_khardun_sapo", "Textures/UI/PlanetaryConquest/Units/creep_khardun_sapo" },
+            { "creep_khardun_golem", "Textures/UI/PlanetaryConquest/Units/creep_khardun_golem" },
+            { "creep_khardun_cavaleiro", "Textures/UI/PlanetaryConquest/Units/creep_khardun_cavaleiro" },
+            { "creep_khardun_juggernaut", "Textures/UI/PlanetaryConquest/Units/creep_khardun_juggernaut" },
+            // 4 matches especiais ja existentes em disco
+            { "creep_dragao_3cab", "Textures/UI/StrategicMiniBosses/Portraits/portrait_khardun_general_dragao_tres_cabecas" },
+            { "creep_vael_arac_osseo", "Textures/UI/PlanetaryMonsters/Portraits/portrait_pm_aracno_osseo" },
+            { "creep_khardun_besouro", "Textures/UI/Bestiary/monster_besouro_cristal" },
+            { "creep_khardun_colosso", "Textures/UI/Portraits/portrait_boss_colosso_subterraneo" },
+        };
+
+        private static string ResolveCreepPortraitPath(string creepId, string modelPath)
+        {
+            if (!string.IsNullOrEmpty(creepId) && CreepPortraitOverrides.TryGetValue(creepId, out var explicitPath))
+                return explicitPath;
+            if (!string.IsNullOrEmpty(modelPath))
+            {
+                int slash = modelPath.LastIndexOf('/');
+                string baseName = slash >= 0 ? modelPath.Substring(slash + 1) : modelPath;
+                if (baseName.StartsWith("pm_", StringComparison.Ordinal))
+                    return "Textures/UI/PlanetaryMonsters/Portraits/portrait_" + baseName;
+                if (baseName.StartsWith("sm_", StringComparison.Ordinal))
+                    return "Textures/UI/SpaceMonsters/Portraits/portrait_" + baseName;
+                if (baseName.StartsWith("mb_", StringComparison.Ordinal))
+                    return "Textures/UI/StrategicMiniBosses/Portraits/portrait_" + baseName;
+            }
+            return "Textures/UI/PlanetaryConquest/Units/" + creepId;
+        }
+
         private static void EnrichAllCreepsAndBuildCoreList(Dictionary<string, SquadUnitDef> allUnits)
         {
             // Enriquece os 6 creeps originais criados em SquadCatalog
@@ -1295,13 +1353,16 @@ namespace PlanetDiscover.Core.SquadBattle
                 drag.Tags = SquadUnitTags.Mechanical | SquadUnitTags.Massive | SquadUnitTags.ArmoredTag;
             }
 
-            // Aplica regras de tier WC3 (Lv6+ SpellResistanceFactor=0.7f, Lv7+ Chaos) em TODOS os creeps
+            // Aplica regras de tier WC3 (Lv6+ SpellResistanceFactor=0.7f, Lv7+ Chaos) e retratos reais em TODOS os creeps
             foreach (var u in allUnits.Values)
             {
                 if (u != null && u.Role == SquadUnitRole.Creep)
                 {
                     SquadCombatRules.ApplyCreepTierRules(u);
                     EnrichAbilities(u, aoeMinEnemies: 2);
+                    string portrait = ResolveCreepPortraitPath(u.Id, u.ModelPath);
+                    u.PortraitPath = portrait;
+                    u.IconKey = portrait;
                 }
             }
 
@@ -1336,7 +1397,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 TargetLayers = SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 ModelPath = "Models/Characters/Classes/Class_07_LancadorOrbital",
                 FallbackModelPath = "Models/Characters/Classes/Class_07_LancadorOrbital",
-                ModelHeight = 1.95f, IconKey = "anu_aa_orbital_flak", Level = 3, XpValue = 68, BountyMinerals = 28,
+                ModelHeight = 1.95f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_aa_orbital_flak",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_aa_orbital_flak", Level = 3, XpValue = 68, BountyMinerals = 28,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.ArmoredTag,
                 BonusDamageAmount = 30, BonusVsTags = SquadUnitTags.Massive | SquadUnitTags.ArmoredTag,
                 PreferredTargetTags = SquadUnitTags.Massive | SquadUnitTags.ArmoredTag,
@@ -1361,7 +1423,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 TargetLayers = SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 ModelPath = "Models/ArchonBase/Units/archon_aa_orbital_flak",
                 FallbackModelPath = "Models/ArchonBase/Props/archon_defense_turret",
-                ModelHeight = 2.0f, IconKey = "archon_aa_orbital_flak", Level = 3, XpValue = 68, BountyMinerals = 28,
+                ModelHeight = 2.0f, IconKey = "Textures/UI/PlanetaryConquest/Units/archon_aa_orbital_flak",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/archon_aa_orbital_flak", Level = 3, XpValue = 68, BountyMinerals = 28,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.ArmoredTag,
                 BonusDamageAmount = 30, BonusVsTags = SquadUnitTags.Massive | SquadUnitTags.ArmoredTag,
                 PreferredTargetTags = SquadUnitTags.Massive | SquadUnitTags.ArmoredTag,
@@ -1386,7 +1449,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 ModelPath = "Models/Ships/ship_interceptor_upg",
                 FallbackModelPath = "Models/Ships/ship_interceptor_upg",
-                ModelHeight = 2.2f, IconKey = "anu_cosmic_seraph_fighter", Level = 3, XpValue = 85, BountyMinerals = 38,
+                ModelHeight = 2.2f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_cosmic_seraph_fighter",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_cosmic_seraph_fighter", Level = 3, XpValue = 85, BountyMinerals = 38,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.ArmoredTag,
                 BonusDamageAmount = 18, BonusVsTags = SquadUnitTags.Massive,
                 PreferredTargetTags = SquadUnitTags.Massive,
@@ -1411,7 +1475,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 ModelPath = "Models/ArchonBase/Units/archon_cosmic_wraith_fighter",
                 FallbackModelPath = "Models/Ships/Enemies/enemy_void_interceptor",
-                ModelHeight = 2.2f, IconKey = "archon_cosmic_wraith_fighter", Level = 3, XpValue = 85, BountyMinerals = 38,
+                ModelHeight = 2.2f, IconKey = "Textures/UI/PlanetaryConquest/Units/archon_cosmic_wraith_fighter",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/archon_cosmic_wraith_fighter", Level = 3, XpValue = 85, BountyMinerals = 38,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.LightTag | SquadUnitTags.Cloaked,
                 BonusDamageAmount = 18, BonusVsTags = SquadUnitTags.LightTag,
                 PreferredTargetTags = SquadUnitTags.LightTag | SquadUnitTags.Psionic,
@@ -1436,7 +1501,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 ModelPath = "Models/Ships/Armada/ship_anu_astrolabe_frigate",
                 FallbackModelPath = "Models/Ships/Armada/ship_anu_astrolabe_frigate",
-                ModelHeight = 2.8f, IconKey = "anu_cosmic_grav_corvette", Level = 3, XpValue = 95, BountyMinerals = 44,
+                ModelHeight = 2.8f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_cosmic_grav_corvette",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_cosmic_grav_corvette", Level = 3, XpValue = 95, BountyMinerals = 44,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.ArmoredTag | SquadUnitTags.Detector,
                 PreferredTargetTags = SquadUnitTags.Massive,
                 UnitAbilities = new[]
@@ -1460,7 +1526,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 TargetLayers = SquadAltitudeLayer.Ground | SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 ModelPath = "Models/ArchonBase/Units/archon_cosmic_harpoon_corvette",
                 FallbackModelPath = "Models/Ships/Enemies/enemy_archon_cruiser",
-                ModelHeight = 2.8f, IconKey = "archon_cosmic_harpoon_corvette", Level = 3, XpValue = 95, BountyMinerals = 44,
+                ModelHeight = 2.8f, IconKey = "Textures/UI/PlanetaryConquest/Units/archon_cosmic_harpoon_corvette",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/archon_cosmic_harpoon_corvette", Level = 3, XpValue = 95, BountyMinerals = 44,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.ArmoredTag | SquadUnitTags.Detector,
                 PreferredTargetTags = SquadUnitTags.Massive,
                 UnitAbilities = new[]
@@ -1484,7 +1551,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 TargetLayers = SquadAltitudeLayer.Air | SquadAltitudeLayer.Cosmic,
                 ModelPath = "Models/Ships/ship_interceptor_t1",
                 FallbackModelPath = "Models/Ships/ship_interceptor_t1",
-                ModelHeight = 1.4f, IconKey = "anu_air_kamikaze_dart", Level = 2, XpValue = 36, BountyMinerals = 16,
+                ModelHeight = 1.4f, IconKey = "Textures/UI/PlanetaryConquest/Units/anu_air_kamikaze_dart",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/anu_air_kamikaze_dart", Level = 2, XpValue = 36, BountyMinerals = 16,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.LightTag | SquadUnitTags.Suicide,
                 BonusDamageAmount = 65, BonusVsTags = SquadUnitTags.Massive | SquadUnitTags.Mechanical,
                 PreferredTargetTags = SquadUnitTags.Massive | SquadUnitTags.Mechanical,
@@ -1510,7 +1578,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 HealPower = 36, HealCooldown = 2.8f, HealManaCost = 10,
                 ModelPath = "Models/ArchonBase/Units/archon_air_siphon_frigate",
                 FallbackModelPath = "Models/Ships/Enemies/enemy_space_heavy",
-                ModelHeight = 2.35f, IconKey = "archon_air_siphon_frigate", Level = 2, XpValue = 62, BountyMinerals = 26,
+                ModelHeight = 2.35f, IconKey = "Textures/UI/PlanetaryConquest/Units/archon_air_siphon_frigate",
+                PortraitPath = "Textures/UI/PlanetaryConquest/Units/archon_air_siphon_frigate", Level = 2, XpValue = 62, BountyMinerals = 26,
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.Psionic | SquadUnitTags.LightTag,
                 UnitAbilities = new[]
                 {

@@ -23,7 +23,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Vector3? _flyTo;
         private Vector2 _middleDragLast;
 
-        public const float MinDist = 14f, MaxDist = 58f;
+        public const float MinDist = 26f, MaxDist = 72f;
+        public const float MinCameraHeight = 20.5f;
 
         public static SquadRtsCamera Create(Transform parent, Vector3 focus, float mapSize)
         {
@@ -33,7 +34,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var cam = go.AddComponent<Camera>();
             cam.fieldOfView = 38f;
             cam.nearClipPlane = 0.5f;
-            cam.farClipPlane = 400f;
+            cam.farClipPlane = 560f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.03f, 0.04f, 0.07f);
             go.AddComponent<AudioListener>();
@@ -113,9 +114,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void Apply()
         {
             float dist = Mathf.Lerp(MinDist, MaxDist, Zoom);
-            float pitch = Mathf.Lerp(48f, 60f, Zoom);
+            float pitch = Mathf.Lerp(50f, 62f, Zoom);
             var rot = Quaternion.Euler(pitch, Yaw, 0f);
-            transform.position = Focus + rot * new Vector3(0f, 0f, -dist);
+            Vector3 pos = Focus + rot * new Vector3(0f, 0f, -dist);
+            if (pos.y < MinCameraHeight) pos.y = MinCameraHeight;
+            transform.position = pos;
             transform.rotation = rot;
         }
 

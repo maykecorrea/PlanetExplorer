@@ -475,7 +475,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 Point = target != null ? target.Pos : point,
                 Text = a.SkillId,
                 Amount = slot,
-                Faction = caster.Faction
+                Faction = caster.Faction,
+                AbilityKind = a.Kind
             });
 
             ApplyAbilityEffect(caster, a, target, point, power, scale, isHeroCast: false);
@@ -1136,8 +1137,12 @@ namespace PlanetDiscover.Core.SquadBattle
         private void TickCast(SquadEntity h, float dt)
         {
             int slot = h.Order.AbilitySlot;
-            if (h.Hero == null || slot < 0 || slot >= h.Hero.Abilities.Count) { CompleteOrder(h); return; }
-            var a = h.Hero.Abilities[slot];
+            bool isHero = h.IsHero && h.Hero != null;
+            SquadAbilityDef a = isHero
+                ? (slot >= 0 && slot < h.Hero.Abilities.Count ? h.Hero.Abilities[slot] : null)
+                : (h.Unit?.UnitAbilities != null && slot >= 0 && slot < h.Unit.UnitAbilities.Length ? h.Unit.UnitAbilities[slot] : null);
+            if (a == null) { CompleteOrder(h); return; }
+
             SquadEntity target = a.NeedsTarget ? GetAlive(h.Order.TargetId) : null;
             if (target == null && !a.NeedsTarget && !a.NeedsPoint && h.Order.TargetId != 0 && (a.Kind == SquadAbilityKind.Heal || a.Kind == SquadAbilityKind.Shield))
             {
@@ -1153,7 +1158,14 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             h.Velocity = Vec2.Zero;
             Face(h, at);
-            if (CanCast(h, slot) == SquadCommandResult.Ok) ExecuteCast(h, slot, target, at);
+            if (isHero)
+            {
+                if (CanCast(h, slot) == SquadCommandResult.Ok) ExecuteCast(h, slot, target, at);
+            }
+            else
+            {
+                if (CanUnitCast(h, slot) == SquadCommandResult.Ok) ExecuteUnitAbility(h, slot, a, target, at);
+            }
             CompleteOrder(h);
         }
 

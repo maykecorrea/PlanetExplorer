@@ -513,6 +513,162 @@ namespace PlanetDiscover.Core.Cosmos
             return true;
         }
 
+        public static readonly string[] SecretCampaignPlanetIds =
+        {
+            SecretPlanetSceneCatalog.ObsidianOrbPlanetId,
+            SecretPlanetSceneCatalog.NebulaDraconisPlanetId,
+            SecretPlanetSceneCatalog.EtherForgePlanetId,
+            SecretPlanetSceneCatalog.ThroneOfStarsPlanetId,
+        };
+
+        public static bool IsSecretCampaignPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string clean = planetId.Trim();
+            if (string.Equals(clean, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase))
+                return true;
+            for (int i = 0; i < SecretCampaignPlanetIds.Length; i++)
+                if (string.Equals(clean, SecretCampaignPlanetIds[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
+        }
+
+        public static bool TryCreateSecretCampaignPlanetNode(string planetId, int galaxySeed, out PlanetNode node)
+        {
+            node = null;
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string clean = planetId.Trim();
+            if (string.Equals(clean, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase))
+            {
+                node = SecretPlanetBiomeRegistry.CreateSecretPlanetNode(galaxySeed);
+                return true;
+            }
+            if (string.Equals(clean, SecretPlanetSceneCatalog.ObsidianOrbPlanetId, StringComparison.OrdinalIgnoreCase))
+            {
+                node = new PlanetNode
+                {
+                    PlanetId = SecretPlanetSceneCatalog.ObsidianOrbPlanetId,
+                    Name = "Orbe de Obsidiana",
+                    Biome = PlanetBiome.Volcanic,
+                    ControllingFaction = FactionId.PyroForge,
+                    SurfaceSeed = galaxySeed + 1409,
+                    StarX = 32f, StarY = -6f, StarZ = -24f,
+                    DangerLevel = 3,
+                    RequiredMinLevel = 45,
+                    RequiredWarpTier = 2,
+                    RequiredShieldTier = 1,
+                    PlanetaryTimezoneOffsetHours = -5f,
+                    Rarity = PlanetRarity.Rare,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.Minerals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Rare, 3),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "ore_meteor", "drop_magma", "res_metals" },
+                    HighDemandItemIds = new List<string> { "pot_panacea", "res_organic" }
+                };
+                return true;
+            }
+            if (string.Equals(clean, SecretPlanetSceneCatalog.NebulaDraconisPlanetId, StringComparison.OrdinalIgnoreCase))
+            {
+                node = new PlanetNode
+                {
+                    PlanetId = SecretPlanetSceneCatalog.NebulaDraconisPlanetId,
+                    Name = "Nébula Draconis",
+                    Biome = PlanetBiome.Crystalline,
+                    ControllingFaction = FactionId.CrystalConclave,
+                    SurfaceSeed = galaxySeed + 1709,
+                    StarX = -34f, StarY = 9f, StarZ = -20f,
+                    DangerLevel = 4,
+                    RequiredMinLevel = 68,
+                    RequiredWarpTier = 3,
+                    RequiredShieldTier = 1,
+                    PlanetaryTimezoneOffsetHours = 7f,
+                    Rarity = PlanetRarity.Legendary,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.Minerals, PlanetResourceType.OrganicMatter },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Legendary, 4),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "ore_crystal", "drop_void", "res_organic" },
+                    HighDemandItemIds = new List<string> { "pot_supreme_anu", "ore_meteor" }
+                };
+                return true;
+            }
+            if (string.Equals(clean, SecretPlanetSceneCatalog.EtherForgePlanetId, StringComparison.OrdinalIgnoreCase))
+            {
+                node = new PlanetNode
+                {
+                    PlanetId = SecretPlanetSceneCatalog.EtherForgePlanetId,
+                    Name = "Forja de Éter",
+                    Biome = PlanetBiome.Volcanic,
+                    ControllingFaction = FactionId.PyroForge,
+                    SurfaceSeed = galaxySeed + 1907,
+                    StarX = 36f, StarY = 7f, StarZ = 22f,
+                    DangerLevel = 4,
+                    RequiredMinLevel = 72,
+                    RequiredWarpTier = 3,
+                    RequiredShieldTier = 2,
+                    PlanetaryTimezoneOffsetHours = -9f,
+                    Rarity = PlanetRarity.Legendary,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.Minerals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Legendary, 4),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "ore_meteor", "item_warp_fuel", "res_metals" },
+                    HighDemandItemIds = new List<string> { "pot_heal_high", "res_organic" }
+                };
+                return true;
+            }
+            if (string.Equals(clean, SecretPlanetSceneCatalog.ThroneOfStarsPlanetId, StringComparison.OrdinalIgnoreCase))
+            {
+                node = new PlanetNode
+                {
+                    PlanetId = SecretPlanetSceneCatalog.ThroneOfStarsPlanetId,
+                    Name = "Trono das Estrelas",
+                    Biome = PlanetBiome.Crystalline,
+                    ControllingFaction = FactionId.TerranUnion,
+                    SurfaceSeed = galaxySeed + 2503,
+                    StarX = -6f, StarY = 14f, StarZ = 38f,
+                    DangerLevel = 4,
+                    RequiredMinLevel = 88,
+                    RequiredWarpTier = 3,
+                    RequiredShieldTier = 2,
+                    PlanetaryTimezoneOffsetHours = 0f,
+                    Rarity = PlanetRarity.Legendary,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.OrganicMatter, PlanetResourceType.Minerals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Legendary, 4),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "ore_crystal", "drop_void", "pot_supreme_anu" },
+                    HighDemandItemIds = new List<string> { "pot_phoenix_serum" }
+                };
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Resolve um planeta tanto na lista ativa (<see cref="Planets"/> — preservando Count==11 em saves novos)
+        /// quanto entre os 5 planetas secretos dedicados (<c>planet_secret_aether</c> + <c>cosmos_planet_{14,17,19,25}</c>).
+        /// </summary>
+        public PlanetNode GetPlanetOrSecret(string planetId)
+        {
+            var found = GetPlanet(planetId);
+            if (found != null) return found;
+            return TryCreateSecretCampaignPlanetNode(planetId, GalaxySeed, out var secret) ? secret : null;
+        }
+
+        /// <summary>Registra de forma idempotente qualquer planeta secreto na galaxia ativa quando visitado/conquistado.</summary>
+        public PlanetNode EnsureSecretCampaignPlanetRegistered(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return null;
+            var existing = GetPlanet(planetId);
+            if (existing != null) return existing;
+            if (!TryCreateSecretCampaignPlanetNode(planetId, GalaxySeed, out var node)) return null;
+            if (Planets == null) Planets = new List<PlanetNode>();
+            Planets.Add(node);
+            return node;
+        }
+
         public bool RefuelFromInventory(InventorySystem inv, out string reason)
         {
             if (Ship.Fuel >= Ship.MaxFuel)

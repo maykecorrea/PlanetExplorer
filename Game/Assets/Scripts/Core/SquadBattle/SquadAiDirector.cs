@@ -100,8 +100,10 @@ namespace PlanetDiscover.Core.SquadBattle
             int minReserve = Difficulty == SquadAiDifficulty.Hard ? 180 : 280;
             if (Me.Minerals < minReserve) return;
 
+            bool enemyHasCosmic = HasEnemyWithLayer(SquadAltitudeLayer.Cosmic);
+
             SquadStructureBranch bestBranch = SquadStructureBranch.None;
-            int lowestLv = int.MaxValue;
+            int bestScore = int.MinValue;
             foreach (var br in AiUpgradeOrder)
             {
                 int lv = Me.GetStructureLevel(br);
@@ -109,9 +111,21 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (_sim.CanUpgradeStructure(Faction, br) != SquadCommandResult.Ok) continue;
                 var upSpec = SquadStructureUpgradeRules.GetUpgradeSpec(Me, br);
                 if (Me.Minerals - upSpec.CostMinerals < 120) continue;
-                if (lv < lowestLv)
+
+                int score = (SquadStructureUpgradeRules.MaxLevel - lv) * 10;
+                // Prioridade maxima: Torre Nv.4+ quando o inimigo ja opera unidades Cosmicas
+                if (br == SquadStructureBranch.Tower && enemyHasCosmic && lv < SquadStructureUpgradeRules.TowerAntiCosmicLevel)
+                    score += 80;
+                // Prioridade alta: Hangar/Doca Nv.3+ para desbloquear esquadra Cosmica propria
+                if (br == SquadStructureBranch.ShipHangar && lv < 3)
+                    score += (Difficulty == SquadAiDifficulty.Hard ? 45 : 30);
+                // Quando em upkeep alto, economia/refinaria vale mais
+                if (_sim.UpkeepEnabled && Me.SupplyUsed > 50 && br == SquadStructureBranch.MineRefinery)
+                    score += 25;
+
+                if (score > bestScore)
                 {
-                    lowestLv = lv;
+                    bestScore = score;
                     bestBranch = br;
                 }
             }
@@ -120,6 +134,30 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (SquadStructureUpgradeRules.TryUpgrade(_sim, Faction, bestBranch) == SquadCommandResult.Ok)
                     Log("evolui " + bestBranch + " Nv." + Me.GetStructureLevel(bestBranch));
             }
+        }
+
+        private bool HasEnemyWithLayer(SquadAltitudeLayer layer)
+        {
+            for (int i = 0; i < _sim.Entities.Count; i++)
+            {
+                var e = _sim.Entities[i];
+                if (e.Alive && e.IsUnitLike && SquadBattleSim.AreEnemies(Faction, e.Faction) && e.Faction != SquadFaction.Neutral
+                    && e.EffectiveAltitudeLayer == layer)
+                    return true;
+            }
+            return false;
+        }
+
+        private bool HasEnemyWithTag(SquadUnitTags tag)
+        {
+            for (int i = 0; i < _sim.Entities.Count; i++)
+            {
+                var e = _sim.Entities[i];
+                if (e.Alive && e.IsUnitLike && SquadBattleSim.AreEnemies(Faction, e.Faction) && e.Faction != SquadFaction.Neutral
+                    && (e.Tags & tag) != 0)
+                    return true;
+            }
+            return false;
         }
 
         private SquadEntity FindMain()
@@ -338,24 +376,30 @@ namespace PlanetDiscover.Core.SquadBattle
         private string PickUnit(SquadEntity b)
         {
             var army = Mine(e => e.IsUnitLike && !e.IsWorker && !e.IsHero && !e.IsWaveUnit);
-            // Prédios de Monstros ou Naves escolhem a unidade mais forte desbloqueada
-            if (b.Building.StructureBranch == SquadStructureBranch.MonsterDen || b.Building.StructureBranch == SquadStructureBranch.ShipHangar)
+            bool enemyHasCloaked = HasEnemyWithTag(SquadUnitTags.Cloaked);
+            bool enemyHasCosmic = HasEnemyWithLayer(SquadAltitudeLayer.Cosmic);
+            bool enemyHasAir = HasEnemyWithLayer(SquadAltitudeLayer.Air);
+            bool enemyHasMassive = HasEnemyWithTag(SquadUnitTags.Massive);
+            bool enemyHasDivine = false;
+            for (int i = 0; i < _sim.Entities.Count; i++)
             {
-                int branchCount = 0;
-                var targetBranch = b.Building.StructureBranch == SquadStructureBranch.MonsterDen ? SquadTroopBranch.Monster : SquadTroopBranch.AirShip;
-                foreach (var u in army) if (u.Unit.Branch == targetBranch) branchCount++;
-                int cap = targetBranch == SquadTroopBranch.AirShip ? 5 : 7;
-                if (branchCount >= cap) return null;
-                var candidates = new List<string>();
-                foreach (var id in b.Building.Trains)
-                    if (_sim.CanTrain(b, id) == SquadCommandResult.Ok) candidates.Add(id);
-                if (candidates.Count == 0) return null;
-                return candidates[(branchCount + (int)(_sim.Time * 0.1f)) % candidates.Count];
+                var e = _sim.Entities[i];
+                if (e.Alive && e.IsUnitLike && SquadBattleSim.AreEnemies(Faction, e.Faction) && e.Faction != SquadFaction.Neutral
+                    && e.Unit != null && e.Unit.ArmorType == SquadArmorType.Divine)
+                { enemyHasDivine = true; break; }
             }
 
+            // Respeita faixas de Upkeep quando economia esta apertada
+            bool upkeepCautious = _sim.UpkeepEnabled && Me.SupplyUsed >= 48 && Me.Minerals < 280;
+
+            bool hasDetector = false;
+            int branchCount = 0;
             int melee = 0, ranged = 0, caster = 0, siege = 0;
+            var targetBranch = b.Building.StructureBranch == SquadStructureBranch.MonsterDen ? SquadTroopBranch.Monster : SquadTroopBranch.AirShip;
             foreach (var u in army)
             {
+                if (u.Unit.IsDetector || (u.Tags & SquadUnitTags.Detector) != 0) hasDetector = true;
+                if (u.Unit.Branch == targetBranch) branchCount++;
                 switch (u.Unit.Role)
                 {
                     case SquadUnitRole.Melee: case SquadUnitRole.Elite: melee++; break;
@@ -364,17 +408,68 @@ namespace PlanetDiscover.Core.SquadBattle
                     case SquadUnitRole.Siege: siege++; break;
                 }
             }
-            var options = new List<string>(b.Building.Trains);
-            string Want(SquadUnitRole role) { foreach (var id in options) { var u = SquadCatalog.Unit(id); if (u != null && u.Role == role && _sim.CanTrain(b, id) == SquadCommandResult.Ok) return id; } return null; }
-            bool isSanctumOnly = b.DefId == SquadCatalog.ExpSanctum || b.DefId == SquadCatalog.VoidSanctum;
-            if (isSanctumOnly)
+
+            if ((b.Building.StructureBranch == SquadStructureBranch.MonsterDen || b.Building.StructureBranch == SquadStructureBranch.ShipHangar))
             {
-                if (caster < Math.Max(1, army.Count / 5)) return Want(SquadUnitRole.Caster) ?? Want(SquadUnitRole.Siege);
-                if (siege < army.Count / 6) return Want(SquadUnitRole.Siege);
-                return null;
+                int cap = targetBranch == SquadTroopBranch.AirShip ? (enemyHasCosmic ? 7 : 5) : 7;
+                if (branchCount >= cap) return null;
             }
-            if (melee > 4 && _sim.CanTrain(b, PickEliteId()) == SquadCommandResult.Ok && army.Count % 4 == 0) return PickEliteId();
-            return ranged * 1.2f < melee ? Want(SquadUnitRole.Ranged) ?? Want(SquadUnitRole.Melee) : Want(SquadUnitRole.Melee) ?? Want(SquadUnitRole.Ranged);
+
+            string bestId = null;
+            int bestScore = int.MinValue;
+            foreach (var id in b.Building.Trains)
+            {
+                var u = SquadCatalog.Unit(id);
+                if (u == null || u.Role == SquadUnitRole.Worker) continue;
+                if (_sim.CanTrain(b, id) != SquadCommandResult.Ok) continue;
+                if (upkeepCautious && u.Supply >= 4) continue;
+
+                int score = 10 + u.RequiredStructureLevel * 4;
+                if (enemyHasCloaked && !hasDetector && (u.IsDetector || (u.Tags & SquadUnitTags.Detector) != 0))
+                    score += 65;
+                if (enemyHasCosmic)
+                {
+                    if ((u.ResolveDefaultTargetLayers() & SquadAltitudeLayer.Cosmic) != 0) score += 35;
+                    if (u.ResolveAltitudeLayer() == SquadAltitudeLayer.Cosmic) score += 28;
+                    if (HasAbilityKind(u, SquadAbilityKind.GravityPull)) score += 50;
+                }
+                if (enemyHasAir && (u.ResolveDefaultTargetLayers() & SquadAltitudeLayer.Air) != 0 && u.IsRanged)
+                    score += 20;
+                if (enemyHasMassive && ((u.BonusVsTags & SquadUnitTags.Massive) != 0 || u.AttackType == SquadAttackType.Magic || u.AttackType == SquadAttackType.Spell))
+                    score += 22;
+                if (enemyHasDivine && u.AttackType == SquadAttackType.Chaos)
+                    score += 45;
+                if (u.AttackType == SquadAttackType.Spell || u.ArmorType == SquadArmorType.Divine)
+                    score += 8;
+
+                // Balanceamento de papeis
+                if (u.Role == SquadUnitRole.Melee || u.Role == SquadUnitRole.Elite)
+                    score += melee <= ranged ? 18 : 2;
+                else if (u.Role == SquadUnitRole.Ranged)
+                    score += ranged * 1.2f < melee ? 22 : 4;
+                else if (u.Role == SquadUnitRole.Caster)
+                    score += caster < Math.Max(1, army.Count / 5) ? 20 : 0;
+                else if (u.Role == SquadUnitRole.Siege)
+                    score += siege < Math.Max(1, army.Count / 6) ? 16 : -4;
+
+                if (b.Building.StructureBranch == SquadStructureBranch.MonsterDen || b.Building.StructureBranch == SquadStructureBranch.ShipHangar)
+                    score += ((branchCount + (int)(_sim.Time * 0.1f)) % 3 == 0) ? 3 : 0;
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestId = id;
+                }
+            }
+            return bestId;
+        }
+
+        private static bool HasAbilityKind(SquadUnitDef u, SquadAbilityKind kind)
+        {
+            if (u?.UnitAbilities == null) return false;
+            for (int i = 0; i < u.UnitAbilities.Length; i++)
+                if (u.UnitAbilities[i] != null && u.UnitAbilities[i].Kind == kind) return true;
+            return false;
         }
 
         private string PickEliteId() => Faction == SquadFaction.Void ? SquadCatalog.VoidElite : SquadCatalog.ExpElite;
@@ -478,6 +573,7 @@ namespace PlanetDiscover.Core.SquadBattle
             var h = heroes[0];
             if (!h.Alive) return null;
             int power = h.Level * 2 + armySupply;
+            var army = Mine(e => e.IsUnitLike && !e.IsWorker && !e.IsHero && !e.IsWaveUnit);
             SquadCreepCamp best = null; float bd = float.MaxValue;
             var home = FindMain();
             var enemyBase = FindEnemyBase();
@@ -486,8 +582,33 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (c.Cleared || c.Members.Count == 0) continue;
                 // Só caça no próprio lado do mapa até o campeão chegar ao nível 4.
                 if (h.Level < 4 && home != null && enemyBase != null && Vec2.Distance(c.Center, home.Pos) > Vec2.Distance(c.Center, enemyBase.Pos)) continue;
+
+                // Garante que pelo menos um membro do grupo consegue atingir as camadas de todos os creeps vivos do acampamento
+                bool canClearAll = true;
+                bool hasSpellResist = false;
+                bool hasChaos = false;
+                for (int m = 0; m < c.Members.Count; m++)
+                {
+                    var creep = _sim.GetAlive(c.Members[m]);
+                    if (creep == null) continue;
+                    if (creep.Unit != null && (creep.Unit.Level >= 6 || creep.Unit.SpellResistanceFactor < 0.99f)) hasSpellResist = true;
+                    if (creep.Unit != null && (creep.Unit.Level >= 7 || creep.Unit.AttackType == SquadAttackType.Chaos)) hasChaos = true;
+
+                    bool hitByAny = _sim.CanHitDomain(h, creep);
+                    if (!hitByAny)
+                    {
+                        for (int u = 0; u < army.Count; u++)
+                            if (_sim.CanHitDomain(army[u], creep)) { hitByAny = true; break; }
+                    }
+                    if (!hitByAny) { canClearAll = false; break; }
+                }
+                if (!canClearAll) continue;
+
                 int need = c.Level * 3;
+                if (hasSpellResist) need += 3; // Lv.6+ resistencia magica 30%
+                if (hasChaos) need += 6;       // Lv.7+ dano Chaos (ignora armaduras)
                 if (power < need) continue;
+
                 float d = Vec2.Distance(h.Pos, c.Center);
                 if (d < bd) { bd = d; best = c; }
             }
@@ -499,25 +620,143 @@ namespace PlanetDiscover.Core.SquadBattle
             foreach (var h in heroes)
             {
                 if (!h.Alive || h.Hero == null) continue;
-                SquadEntity enemy = null; float ed = 9f;
+                SquadEntity enemy = null; float ed = 10f;
+                SquadEntity cosmicEnemy = null;
+                SquadEntity airEnemy = null;
+                SquadEntity manaEnemy = null;
+                SquadEntity buffedEnemy = null;
+                SquadEntity allyLow = null;
                 int enemiesNear = 0;
+                int cloakedNear = 0;
+                bool heroHasDebuff = h.StunTimer > 0f || h.SlowTimer > 0f || h.ArmorShredTimer > 0f || h.PoisonTimer > 0f || h.SilenceTimer > 0f || h.EnsnareTimer > 0f || h.GravityPulledTimer > 0f;
+
                 foreach (var e in _sim.Entities)
                 {
-                    if (!e.Alive || e.IsResource || e.Faction == Faction || !e.IsUnitLike) continue;
+                    if (!e.Alive || e.IsResource || !e.IsUnitLike) continue;
                     float d = Vec2.Distance(e.Pos, h.Pos);
-                    if (d < 8f) enemiesNear++;
+                    if (e.Faction == Faction)
+                    {
+                        if (d < 9f && e.Hp01 < 0.65f && (allyLow == null || e.Hp01 < allyLow.Hp01))
+                            allyLow = e;
+                        continue;
+                    }
+                    if (!_sim.IsVisibleTo(Faction, e) && (e.Tags & SquadUnitTags.Cloaked) != 0)
+                    {
+                        if (d < 12f) cloakedNear++;
+                        continue;
+                    }
+                    if (d < 9f) enemiesNear++;
                     if (d < ed) { ed = d; enemy = e; }
+                    if (d < 14f && e.EffectiveAltitudeLayer == SquadAltitudeLayer.Cosmic) cosmicEnemy = e;
+                    if (d < 12f && e.EffectiveAltitudeLayer == SquadAltitudeLayer.Air) airEnemy = e;
+                    if (d < 11f && e.Mana >= 30f && (manaEnemy == null || e.Mana > manaEnemy.Mana)) manaEnemy = e;
+                    if (d < 11f && (e.ShieldHp > 10f || e.RallyBuffTimer > 0.5f || e.StimpackTimer > 0.5f || e.IsSummoned)) buffedEnemy = e;
                 }
+
                 for (int s = h.Hero.Abilities.Count - 1; s >= 0; s--)
                 {
                     if (_sim.CanCast(h, s) != SquadCommandResult.Ok) continue;
                     var a = h.Hero.Abilities[s];
-                    if (a.Kind == SquadAbilityKind.Heal) { if (h.Hp01 < 0.6f) { _sim.OrderCast(h, s, 0, h.Pos); break; } continue; }
-                    if (a.Kind == SquadAbilityKind.Rally) { if (enemiesNear >= 3) { _sim.OrderCast(h, s, 0, h.Pos); break; } continue; }
-                    if (enemy == null) continue;
-                    if (a.Kind == SquadAbilityKind.AreaDamage && enemiesNear < 2) continue;
-                    _sim.OrderCast(h, s, enemy.Id, enemy.Pos);
-                    break;
+                    switch (a.Kind)
+                    {
+                        case SquadAbilityKind.Heal:
+                            if (h.Hp01 < 0.65f || allyLow != null)
+                            { _sim.OrderCast(h, s, allyLow?.Id ?? h.Id, allyLow?.Pos ?? h.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Shield:
+                            if (h.ShieldHp < 10f && (enemiesNear >= 1 || h.Hp01 < 0.78f))
+                            { _sim.OrderCast(h, s, h.Id, h.Pos); s = -1; }
+                            else if (allyLow != null && allyLow.ShieldHp < 10f)
+                            { _sim.OrderCast(h, s, allyLow.Id, allyLow.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Rally:
+                            if (enemiesNear >= 2)
+                            { _sim.OrderCast(h, s, 0, h.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Taunt:
+                            if (enemiesNear >= 2 && h.Hp01 >= 0.45f)
+                            { _sim.OrderCast(h, s, 0, h.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Stimpack:
+                            if (enemy != null && h.Hp01 >= 0.55f && h.StimpackTimer <= 0.1f)
+                            { _sim.OrderCast(h, s, 0, h.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.SiegeToggle:
+                            if (enemy != null && !h.SiegeModeActive && ed > 6f)
+                            { _sim.OrderCast(h, s, 0, h.Pos); s = -1; }
+                            else if (h.SiegeModeActive && (enemy == null || ed < 4f))
+                            { _sim.OrderCast(h, s, 0, h.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Summon:
+                            if (enemy != null || enemiesNear >= 1)
+                            { _sim.OrderCast(h, s, 0, enemy != null ? Vec2.Lerp(h.Pos, enemy.Pos, 0.4f) : h.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Reveal:
+                            if (cloakedNear > 0 || HasEnemyWithTag(SquadUnitTags.Cloaked))
+                            { _sim.OrderCast(h, s, 0, enemy?.Pos ?? h.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Dispel:
+                            if (heroHasDebuff)
+                            { _sim.OrderCast(h, s, h.Id, h.Pos); s = -1; }
+                            else if (buffedEnemy != null)
+                            { _sim.OrderCast(h, s, buffedEnemy.Id, buffedEnemy.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.GravityPull:
+                            if (cosmicEnemy != null)
+                            { _sim.OrderCast(h, s, cosmicEnemy.Id, cosmicEnemy.Pos); s = -1; }
+                            else if (airEnemy != null)
+                            { _sim.OrderCast(h, s, airEnemy.Id, airEnemy.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Ensnare:
+                            if (airEnemy != null && airEnemy.EnsnareTimer <= 0.2f)
+                            { _sim.OrderCast(h, s, airEnemy.Id, airEnemy.Pos); s = -1; }
+                            else if (enemy != null && enemy.EffectiveAltitudeLayer == SquadAltitudeLayer.Ground && enemy.EnsnareTimer <= 0.2f)
+                            { _sim.OrderCast(h, s, enemy.Id, enemy.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.ManaBurn:
+                            if (manaEnemy != null)
+                            { _sim.OrderCast(h, s, manaEnemy.Id, manaEnemy.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Silence:
+                            if (manaEnemy != null && manaEnemy.SilenceTimer <= 0.2f)
+                            { _sim.OrderCast(h, s, manaEnemy.Id, manaEnemy.Pos); s = -1; }
+                            else if (enemy != null && enemy.Unit != null && enemy.Unit.Role == SquadUnitRole.Caster && enemy.SilenceTimer <= 0.2f)
+                            { _sim.OrderCast(h, s, enemy.Id, enemy.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.SuicideDetonate:
+                            if (enemiesNear >= 2 && h.Hp01 <= 0.35f)
+                            { _sim.OrderCast(h, s, 0, h.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.BlinkStrike:
+                            if (enemy != null && ed >= 3.5f && h.Hp01 >= 0.45f)
+                            { _sim.OrderCast(h, s, enemy.Id, enemy.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.AreaDamage:
+                            if (enemy != null && enemiesNear >= 2)
+                            { _sim.OrderCast(h, s, enemy.Id, enemy.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.ArmorShred:
+                            if (enemy != null && enemy.ArmorShredTimer <= 0.2f)
+                            { _sim.OrderCast(h, s, enemy.Id, enemy.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.PoisonDoT:
+                            if (enemy != null && enemy.PoisonTimer <= 0.2f && !enemy.IsMagicImmune)
+                            { _sim.OrderCast(h, s, enemy.Id, enemy.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Slow:
+                            if (enemy != null && enemy.SlowTimer <= 0.2f && !enemy.IsMagicImmune)
+                            { _sim.OrderCast(h, s, enemy.Id, enemy.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Stun:
+                            if (enemy != null && enemy.StunTimer <= 0.1f && !enemy.IsMagicImmune)
+                            { _sim.OrderCast(h, s, enemy.Id, enemy.Pos); s = -1; }
+                            break;
+                        case SquadAbilityKind.Damage:
+                        default:
+                            if (enemy != null)
+                            { _sim.OrderCast(h, s, enemy.Id, enemy.Pos); s = -1; }
+                            break;
+                    }
                 }
             }
         }

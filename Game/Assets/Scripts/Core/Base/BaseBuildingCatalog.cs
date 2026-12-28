@@ -38,7 +38,7 @@ namespace PlanetDiscover.Core.Base
         public int MaxCount = 1;
         public string ModelResourcePath;
         public float ModelScale = 1f;
-        /// <summary>Miniatura do palete (Resources, sem extensão). Enquanto a arte não existe, a UI desenha um placeholder.</summary>
+        /// <summary>Miniatura do palete (Resources, sem extensão). Os PNGs oficiais residem em Textures/UI/BaseBuild/ (com fallback seguro na UI).</summary>
         public string ThumbnailResourcePath;
         /// <summary>Raio (tiles, a partir do centro do prédio) de terreno revelado para novas construções.</summary>
         public int RevealRadiusTiles = 6;
@@ -46,14 +46,18 @@ namespace PlanetDiscover.Core.Base
     }
 
     /// <summary>
-    /// Catálogo único dos prédios da Base Planetária. Os IDs são os mesmos que o <c>WorldGrid3D</c> já guarda
-    /// (saves antigos continuam válidos). O Quartel General (<see cref="HeadquartersId"/>) nasce do pouso da
-    /// Nave-Mãe; todos os outros o jogador posiciona no Modo Construção.
+    /// Catálogo único dos prédios da Base Planetária. Os IDs principais são os mesmos que o <c>WorldGrid3D</c> e
+    /// <c>Server/terra_nova_base.mjs</c> já guardam (saves antigos continuam válidos). O Quartel General
+    /// (<see cref="HeadquartersId"/>) nasce do pouso da Nave-Mãe; os demais prédios e defesas Drive
+    /// (<see cref="ExpandedPalette"/>) são posicionados no Modo Construção.
     /// </summary>
     public static class BaseBuildingCatalog
     {
         public const string HeadquartersId = "base_hub";
         public const string ThumbnailFolder = "Textures/UI/BaseBuild/";
+        public const string RtsBaseModelFolder = "Models/SquadBattle/Base/";
+        public const string RtsBasePropsModelFolder = "Models/SquadBattle/Base/Props/";
+        public const string RtsModuleIconFolder = "Textures/UI/PlanetaryConquest/Modules/";
 
         private static readonly List<BaseBuildingDefinition> _all = new List<BaseBuildingDefinition>
         {
@@ -115,14 +119,96 @@ namespace PlanetDiscover.Core.Base
             }
         };
 
+        /// <summary>Novos prédios e fortificações PBR Drive (<c>Models/SquadBattle/Base/*</c>) para expansão da colônia.</summary>
+        private static readonly List<BaseBuildingDefinition> _expandedDefenses = new List<BaseBuildingDefinition>
+        {
+            new BaseBuildingDefinition
+            {
+                Id = "anu_defense_turret", NamePt = "Torreta de Defesa ANU", NameEn = "ANU Defense Turret",
+                RolePt = "Defesa automática antiaérea e terrestre da colônia.", RoleEn = "Automated colony ground and air defense.",
+                Width = 1, Depth = 1, Cost = new BaseBuildCost(220, 8, 6, 0), MaxCount = 8,
+                ModelResourcePath = RtsBaseModelFolder + "anu_defense_turret", ModelScale = 1.0f,
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_tower_upgrade", RevealRadiusTiles = 8
+            },
+            new BaseBuildingDefinition
+            {
+                Id = "anu_wall_straight", NamePt = "Muralha ANU", NameEn = "ANU Wall Segment",
+                RolePt = "Segmento de muralha fortificada para fechar perímetros.", RoleEn = "Fortified wall segment to seal perimeters.",
+                Width = 2, Depth = 1, Cost = new BaseBuildCost(90, 4, 2, 0), MaxCount = 24,
+                ModelResourcePath = RtsBasePropsModelFolder + "anu_wall_straight", ModelScale = 1.0f,
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_citadel", RevealRadiusTiles = 4
+            },
+            new BaseBuildingDefinition
+            {
+                Id = "anu_gatehouse", NamePt = "Portão Fortificado ANU", NameEn = "ANU Gatehouse",
+                RolePt = "Entrada blindada para comboios e escolta da base.", RoleEn = "Armored gateway for base convoys and escorts.",
+                Width = 3, Depth = 1, Cost = new BaseBuildCost(260, 10, 6, 0), MaxCount = 4,
+                ModelResourcePath = RtsBasePropsModelFolder + "anu_gatehouse", ModelScale = 1.0f,
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_citadel", RevealRadiusTiles = 6
+            },
+            new BaseBuildingDefinition
+            {
+                Id = "anu_bridge", NamePt = "Ponte Modular ANU", NameEn = "ANU Modular Bridge",
+                RolePt = "Passarela estrutural entre platôs e defesas.", RoleEn = "Structural walkway spanning plateaus and defenses.",
+                Width = 3, Depth = 1, Cost = new BaseBuildCost(140, 6, 4, 0), MaxCount = 8,
+                ModelResourcePath = RtsBasePropsModelFolder + "anu_bridge", ModelScale = 1.0f,
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_harvester_mine", RevealRadiusTiles = 4
+            },
+            new BaseBuildingDefinition
+            {
+                Id = "anu_relay_beacon", NamePt = "Sinalizador Relé ANU", NameEn = "ANU Relay Beacon",
+                RolePt = "Amplia a visão da base e acelera a logística colonial.", RoleEn = "Expands base sight radius and colony logistics.",
+                Width = 1, Depth = 1, Cost = new BaseBuildCost(280, 6, 10, 2), MaxCount = 4,
+                ModelResourcePath = RtsBaseModelFolder + "anu_relay_beacon", ModelScale = 1.0f,
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_relay_beacon", RevealRadiusTiles = 12
+            },
+            new BaseBuildingDefinition
+            {
+                Id = "anu_spire_tower", NamePt = "Torre Espiral Orbital", NameEn = "Orbital Spire Tower",
+                RolePt = "Torre de longo alcance preparada contra ameaças cósmicas.", RoleEn = "Long-range spire fortified against cosmic threats.",
+                Width = 2, Depth = 2, Cost = new BaseBuildCost(480, 14, 12, 2), MaxCount = 4,
+                ModelResourcePath = RtsBaseModelFolder + "anu_spire_tower", ModelScale = 1.0f,
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_spire_tower", RevealRadiusTiles = 10
+            },
+            new BaseBuildingDefinition
+            {
+                Id = "anu_astral_shrine", NamePt = "Santuário Astral", NameEn = "Astral Shrine",
+                RolePt = "Potencializa bio-ressonância orgânica e moral do esquadrão.", RoleEn = "Boosts organic bio-resonance and squad morale.",
+                Width = 2, Depth = 2, Cost = new BaseBuildCost(420, 8, 10, 10), MaxCount = 2,
+                ModelResourcePath = RtsBaseModelFolder + "anu_astral_shrine", ModelScale = 1.0f,
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_astral_shrine", RevealRadiusTiles = 8
+            }
+        };
+
+        /// <summary>Os 7 prédios nucleares da colônia (compatibilidade estrita com testes e Server).</summary>
         public static IReadOnlyList<BaseBuildingDefinition> All => _all;
 
-        /// <summary>Prédios do palete do Modo Construção (todos menos o Quartel General).</summary>
+        /// <summary>Os 7 novos prédios e fortificações Drive (<c>Models/SquadBattle/Base/*</c>).</summary>
+        public static IReadOnlyList<BaseBuildingDefinition> ExpandedDefenses => _expandedDefenses;
+
+        /// <summary>Todos os 14 prédios (nucleares + defesas/fortificações Drive).</summary>
+        public static List<BaseBuildingDefinition> AllIncludingDefenses()
+        {
+            var list = new List<BaseBuildingDefinition>(_all.Count + _expandedDefenses.Count);
+            list.AddRange(_all);
+            list.AddRange(_expandedDefenses);
+            return list;
+        }
+
+        /// <summary>Prédios nucleares do palete do Modo Construção (6 prédios, sem o QG).</summary>
         public static List<BaseBuildingDefinition> Palette()
         {
             var list = new List<BaseBuildingDefinition>();
             for (int i = 0; i < _all.Count; i++)
                 if (!_all[i].IsHeadquarters) list.Add(_all[i]);
+            return list;
+        }
+
+        /// <summary>Palete completo paginável do Modo Construção (6 nucleares + 7 defesas/fortificações Drive = 13).</summary>
+        public static List<BaseBuildingDefinition> ExpandedPalette()
+        {
+            var list = Palette();
+            list.AddRange(_expandedDefenses);
             return list;
         }
 
@@ -135,6 +221,14 @@ namespace PlanetDiscover.Core.Base
                 if (string.Equals(_all[i].Id, id, StringComparison.OrdinalIgnoreCase))
                 {
                     def = _all[i];
+                    return true;
+                }
+            }
+            for (int i = 0; i < _expandedDefenses.Count; i++)
+            {
+                if (string.Equals(_expandedDefenses[i].Id, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    def = _expandedDefenses[i];
                     return true;
                 }
             }

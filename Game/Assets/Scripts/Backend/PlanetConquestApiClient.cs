@@ -103,11 +103,33 @@ namespace PlanetDiscover.Backend
     }
 
     [Serializable]
+    public sealed class ConquestClearOrbitBody
+    {
+        public string accountId;
+        public string planetId;
+        public int heroLevel = 1;
+    }
+
+    [Serializable]
+    public sealed class ConquestClearOrbitResponseDto
+    {
+        public bool ok;
+        public string code;
+        public string error;
+        public string planetId;
+        public bool orbitCleared;
+        public ConquestRecordDto record;
+        public ConquestStateDto state;
+    }
+
+    [Serializable]
     public sealed class ConquestReportBattleBody
     {
         public string accountId;
         public string planetId;
         public bool won;
+        public bool orbitCleared;
+        public int heroLevel = 1;
         public float durationSeconds;
         public int troopsTrained;
         public int creepsKilled;
@@ -250,6 +272,7 @@ namespace PlanetDiscover.Backend
         public const int DefaultTimeoutSeconds = 12;
 
         public const string StateRoute = "/api/conquest/state";
+        public const string ClearOrbitRoute = "/api/conquest/clear-orbit";
         public const string ReportBattleRoute = "/api/conquest/report-battle";
         public const string FoundColonyRoute = "/api/conquest/found-colony";
         public const string UpgradeColonyRoute = "/api/conquest/upgrade-colony";
@@ -315,6 +338,22 @@ namespace PlanetDiscover.Backend
 
         public void GetState(string accountId, string token, bool blocking, Action<VpsResult<ConquestStateResponseDto>> cb) =>
             Send(Req("GET", BuildStateRoute(accountId), token), blocking, cb);
+
+        public static string SerializeClearOrbitJson(ConquestClearOrbitBody body) =>
+            JsonUtility.ToJson(body ?? new ConquestClearOrbitBody());
+
+        public void ClearOrbit(string token, ConquestClearOrbitBody body, bool blocking, Action<VpsResult<ConquestClearOrbitResponseDto>> cb) =>
+            Send(Req("POST", ClearOrbitRoute, token, SerializeClearOrbitJson(body)), blocking, cb);
+
+        public void ClearOrbit(string token, string accountId, string planetId, int heroLevel, bool blocking, Action<VpsResult<ConquestClearOrbitResponseDto>> cb)
+        {
+            ClearOrbit(token, new ConquestClearOrbitBody
+            {
+                accountId = (accountId ?? string.Empty).Trim(),
+                planetId = (planetId ?? string.Empty).Trim(),
+                heroLevel = Math.Max(1, heroLevel)
+            }, blocking, cb);
+        }
 
         public void ReportBattle(string token, ConquestReportBattleBody body, bool blocking, Action<VpsResult<ConquestReportBattleResponseDto>> cb) =>
             Send(Req("POST", ReportBattleRoute, token, SerializeReportBattleJson(body)), blocking, cb);

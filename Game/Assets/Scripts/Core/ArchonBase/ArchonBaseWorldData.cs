@@ -516,8 +516,8 @@ namespace PlanetDiscover.Core.ArchonBase
 
         public static IReadOnlyList<ArchonBasePropSpec> GetScenicProps()
         {
-            var list = new List<ArchonBasePropSpec>(48);
-            void Add(string id, string path, float x, float z, float yaw, float height, bool solid = true, bool tint = true, float yOverride = float.NaN, bool floatingShip = false)
+            var list = new List<ArchonBasePropSpec>(72);
+            void Add(string id, string path, float x, float z, float yaw, float height, bool solid = true, bool tint = false, float yOverride = float.NaN, bool floatingShip = false)
             {
                 float y = float.IsNaN(yOverride) ? SampleTerrainVisualY(x, z) : yOverride;
                 list.Add(new ArchonBasePropSpec
@@ -533,66 +533,71 @@ namespace PlanetDiscover.Core.ArchonBase
                 });
             }
 
-            // Portao Imperial Sul & Torre Leste espelhada
-            Add("South_DoubleGate", "Models/AureaNexo/Architecture/door_imperial_double_gate", 0f, -158f, 0f, 12.5f, solid: false, tint: true);
-            Add("South_Tower_East_Mirror", "Models/TerraNova/tn_rts_turret_pylon", 46f, -152f, 0f, 15f, solid: true, tint: true);
-            Add("Outer_Pylon_East_Mirror", "Models/TerraNova/tn_colony_beacon", 54f, -74f, -45f, 12f, solid: true, tint: true);
+            // 1. Portao Imperial Sul, Torre de Defesa Leste e Espiral da Cidadela (FBXs PBR nativos Arconde)
+            Add("South_DoubleGate", "Models/ArchonBase/archon_citadel_portal", 0f, -158f, 0f, 13.5f, solid: false, tint: false);
+            Add("South_Tower_East_Mirror", "Models/ArchonBase/Props/archon_defense_turret", 46f, -152f, 0f, 13.5f, solid: true, tint: false);
+            Add("South_Tower_West_Turret", "Models/ArchonBase/Props/archon_defense_turret", -62f, -150f, 0f, 11.5f, solid: true, tint: false);
+            Add("Outer_Pylon_East_Mirror", "Models/ArchonBase/Props/archon_dark_citadel_spire", 54f, -74f, -45f, 16.5f, solid: true, tint: false);
+            Add("Outer_Spire_North_W", "Models/ArchonBase/Props/archon_dark_citadel_spire", -62f, 146f, 25f, 22f, solid: true, tint: false);
+            Add("Outer_Spire_North_E", "Models/ArchonBase/Props/archon_dark_citadel_spire", 62f, 146f, -25f, 22f, solid: true, tint: false);
 
-            // Muralhas de obsidiana flanqueando a entrada
-            Add("Wall_S_W1", "Models/AureaNexo/Architecture/arch_wall_straight", -24f, -158f, 0f, 9.5f);
-            Add("Wall_S_W2", "Models/AureaNexo/Architecture/arch_wall_straight", -70f, -152f, 12f, 9.5f);
-            Add("Wall_S_E1", "Models/AureaNexo/Architecture/arch_wall_straight", 24f, -158f, 0f, 9.5f);
-            Add("Wall_S_E2", "Models/AureaNexo/Architecture/arch_wall_straight", 70f, -152f, -12f, 9.5f);
-            Add("Corner_SW", "Models/AureaNexo/Architecture/arch_wall_corner", -118f, -138f, 35f, 11f);
-            Add("Corner_SE", "Models/AureaNexo/Architecture/arch_wall_corner", 156f, -128f, -55f, 11f);
+            // 2. Muralhas e Torres de Muralha Arconde flanqueando a entrada
+            Add("Wall_S_W1", "Models/ArchonBase/Props/archon_wall_straight", -24f, -158f, 0f, 9.5f);
+            Add("Wall_S_W2", "Models/ArchonBase/Props/archon_wall_straight", -78f, -150f, 12f, 9.5f);
+            Add("Wall_S_E1", "Models/ArchonBase/Props/archon_wall_straight", 24f, -158f, 0f, 9.5f);
+            Add("Wall_S_E2", "Models/ArchonBase/Props/archon_wall_straight", 74f, -150f, -12f, 9.5f);
+            Add("Corner_SW", "Models/ArchonBase/Props/archon_wall_tower", -114f, -138f, 35f, 13.5f);
+            Add("Corner_SE", "Models/ArchonBase/Props/archon_wall_tower", 104f, -138f, -35f, 13.5f);
+            Add("WallTower_N_W", "Models/ArchonBase/Props/archon_wall_tower", -96f, 112f, 15f, 14f);
+            Add("WallTower_N_E", "Models/ArchonBase/Props/archon_wall_tower", 96f, 112f, -15f, 14f);
 
-            // Contrafortes goticos na avenida da Cidadela
-            float[] buttressZ = { -115f, -68f, 78f, 124f };
-            for (int i = 0; i < buttressZ.Length; i++)
+            // 3. Barricadas taticas e Pontes Arconde (rotacionadas 90 graus: eixo da ponte perpendicular a +Z!)
+            Add("Barricade_S_W", "Models/ArchonBase/Props/archon_barricade", -14f, -168f, 8f, 2.8f, solid: true);
+            Add("Barricade_S_E", "Models/ArchonBase/Props/archon_barricade", 14f, -168f, -8f, 2.8f, solid: true);
+            Add("Barricade_Flank_W", "Models/ArchonBase/Props/archon_barricade", -36f, -54f, 45f, 2.8f, solid: true);
+            Add("Barricade_Flank_E", "Models/ArchonBase/Props/archon_barricade", 36f, -54f, -45f, 2.8f, solid: true);
+            Add("Bridge_SouthCauseway", "Models/ArchonBase/Props/archon_bridge", 0f, -116f, 90f, 3.8f, solid: false);
+            Add("Bridge_CitadelRamp", "Models/ArchonBase/Props/archon_bridge", 0f, 84f, 90f, 4.4f, solid: false);
+
+            // 4. Lajes de piso ornamentadas da avenida e do Conselho de Guerra
+            float[] floorZ = { -142f, -94f, -58f, 0f, 58f };
+            for (int i = 0; i < floorZ.Length; i++)
             {
-                float z = buttressZ[i];
-                Add($"Buttress_W_{i}", "Models/AureaNexo/Architecture/arch_flying_buttress", -28f, z, 90f, 10.5f);
-                Add($"Buttress_E_{i}", "Models/AureaNexo/Architecture/arch_flying_buttress", 28f, z, -90f, 10.5f);
+                Add($"FloorTile_Avenue_{i}", "Models/ArchonBase/Props/archon_floor_tile", 0f, floorZ[i], 0f, 0.26f, solid: false);
             }
 
-            // Estatuas guardias nos flancos da Mesa de Guerra e do Altar
-            Add("Guardian_WT_W", "Models/AureaNexo/Props/prop_winged_guardian_statue", -16f, -28f, 90f, 7.2f);
-            Add("Guardian_WT_E", "Models/AureaNexo/Props/prop_winged_guardian_statue", 16f, -28f, -90f, 7.2f);
-            Add("Guardian_Citadel_W", "Models/AureaNexo/Props/prop_winged_guardian_statue", -22f, 110f, 145f, 9.0f);
-            Add("Guardian_Citadel_E", "Models/AureaNexo/Props/prop_winged_guardian_statue", 22f, 110f, -145f, 9.0f);
-
-            // Pilares corintios formando o Conselho de Guerra
-            float[,] pillars =
+            // 5. Estandartes de Guerra e Braseiros Carmesim na avenida da Cidadela
+            float[] avenueZ = { -134f, -86f, -46f, 14f, 66f, 122f };
+            for (int i = 0; i < avenueZ.Length; i++)
             {
-                { -38f, 10f }, { 38f, 10f }, { -44f, 44f }, { 44f, 44f }, { -28f, 74f }, { 28f, 74f }
-            };
-            for (int i = 0; i < pillars.GetLength(0); i++)
-            {
-                Add($"Council_Pillar_{i}", "Models/AureaNexo/Architecture/arch_pillar_corinthian", pillars[i, 0], pillars[i, 1], 0f, 11.5f);
+                float z = avenueZ[i];
+                Add($"Banner_W_{i}", "Models/ArchonBase/Props/archon_war_banner", -20f, z, 90f, 7.6f, solid: false);
+                Add($"Banner_E_{i}", "Models/ArchonBase/Props/archon_war_banner", 20f, z, -90f, 7.6f, solid: false);
+                if (i % 2 == 0)
+                {
+                    Add($"Brazier_W_{i}", "Models/ArchonBase/Props/archon_crimson_brazier", -14f, z + 6f, 0f, 3.4f, solid: false);
+                    Add($"Brazier_E_{i}", "Models/ArchonBase/Props/archon_crimson_brazier", 14f, z + 6f, 0f, 3.4f, solid: false);
+                }
             }
 
-            // Arquitetura secundaria real (AureaNexo / Stage01Props) enriquecendo a cidadela sem substituir os 9 slots plug-and-play
-            Add("Sec_Citadel_Crown", "Models/Stage01Props/base_sovereign_citadel", 0f, 198f, 180f, 24f);
-            Add("Sec_Barracks_Vault", "Models/AureaNexo/Buildings/building_chamber_of_contracts_hall", -136f, 96f, 130f, 14f);
-            Add("Sec_Sanctum_Spire", "Models/AureaNexo/Buildings/building_prismatic_exchange_spire", 136f, 96f, -130f, 18f);
-            Add("Sec_Hangar_Crown", "Models/Stage01Props/base_hangar_crown", 204f, -45f, -90f, 14f);
-            Add("Sec_Abyss_Forge", "Models/AureaNexo/Buildings/building_hydro_aether_forge", -196f, 8f, 85f, 13f);
-            Add("Sec_Refinery_Mine", "Models/Stage01Props/base_singularity_mine", 156f, -168f, -120f, 11f);
+            // 6. Estatuas guardias Arconde nos flancos da Mesa de Guerra, Altar e Cidadela
+            Add("Guardian_WT_W", "Models/ArchonBase/Props/archon_guardian_statue", -16f, -28f, 90f, 7.8f);
+            Add("Guardian_WT_E", "Models/ArchonBase/Props/archon_guardian_statue", 16f, -28f, -90f, 7.8f);
+            Add("Guardian_Citadel_W", "Models/ArchonBase/Props/archon_guardian_statue", -22f, 110f, 145f, 9.6f);
+            Add("Guardian_Citadel_E", "Models/ArchonBase/Props/archon_guardian_statue", 22f, 110f, -145f, 9.6f);
 
-            // Armada Arconde estacionada em orbita baixa sobre a Doca Estelar
-            Add("ArchonShip_Dreadnought", "Models/Ships/Armada/ship_archon_siege_dreadnought", 232f, -38f, -70f, 16f, solid: false, tint: false, yOverride: 26f, floatingShip: true);
-            Add("ArchonShip_Scythe_01", "Models/Ships/Armada/ship_archon_void_scythe", 184f, -92f, -40f, 6.5f, solid: false, tint: false, yOverride: 16f, floatingShip: true);
-            Add("ArchonShip_Lance_01", "Models/Ships/Armada/ship_archon_lightning_lance", 196f, 18f, -125f, 11f, solid: false, tint: false, yOverride: 21f, floatingShip: true);
+            // 7. Aneis de Acampamento/Ritual + Monolitos em Ruinas + Cristais Carmesim + Nos de Esporos Organicos
+            Add("CreepRing_WestPit", "Models/ArchonBase/Props/prop_creep_camp_ring", -124f, -34f, 0f, 0.45f, solid: false);
+            Add("CreepRing_EastDock", "Models/ArchonBase/Props/prop_creep_camp_ring", 104f, -45f, 0f, 0.45f, solid: false);
 
-            // Cristais carmesim, basalto vulcanico e arvores mortas no perimetro
-            float[,] rocks =
+            float[,] monoliths =
             {
                 { -68f, -184f }, { 68f, -184f }, { -126f, -108f }, { -198f, -98f },
                 { 192f, -118f }, { -168f, 142f }, { 168f, 142f }, { -96f, 198f }, { 96f, 198f }
             };
-            for (int i = 0; i < rocks.GetLength(0); i++)
+            for (int i = 0; i < monoliths.GetLength(0); i++)
             {
-                Add($"Basalt_{i}", "Models/Stage01Props/prop_basalt_boulder", rocks[i, 0], rocks[i, 1], i * 47f, 7.5f + (i % 3) * 2.5f);
+                Add($"RuinedMonolith_{i}", "Models/ArchonBase/Props/prop_ruined_monolith", monoliths[i, 0], monoliths[i, 1], i * 47f, 8.5f + (i % 3) * 2.5f);
             }
 
             float[,] crystals =
@@ -602,12 +607,22 @@ namespace PlanetDiscover.Core.ArchonBase
             };
             for (int i = 0; i < crystals.GetLength(0); i++)
             {
-                string path = (i % 2 == 0) ? "Models/Stage01Props/prop_orange_crystal_01" : "Models/Stage01Props/prop_orange_crystal_03";
-                Add($"CrimsonCrystal_{i}", path, crystals[i, 0], crystals[i, 1], i * 33f, 5.5f + (i % 2) * 2.0f, solid: false, tint: false);
+                Add($"CrimsonCrystal_{i}", "Models/ArchonBase/Props/archon_crimson_crystal_node", crystals[i, 0], crystals[i, 1], i * 33f, 5.5f + (i % 2) * 2.0f, solid: false);
             }
 
-            Add("DeadTree_W1", "Models/Stage01Props/prop_tree_ancient_dead", -98f, -112f, 25f, 11f, solid: false);
-            Add("DeadTree_E1", "Models/Stage01Props/prop_tree_ancient_dead", 88f, -172f, -40f, 12f, solid: false);
+            Add("SporeNode_Pit_W", "Models/ArchonBase/Props/resource_organic_spore_node", -138f, -12f, 18f, 4.4f, solid: false);
+            Add("SporeNode_Pit_S", "Models/ArchonBase/Props/resource_organic_spore_node", -138f, -58f, 112f, 4.1f, solid: false);
+            Add("SporeNode_Ext_E", "Models/ArchonBase/Props/resource_organic_spore_node", 136f, -162f, -45f, 4.2f, solid: false);
+
+            // 8. Espirais secundarias & Armada Arconde estacionada em orbita baixa sobre a Doca Estelar
+            Add("Sec_Citadel_Crown", "Models/ArchonBase/Props/archon_dark_citadel_spire", 0f, 198f, 180f, 26f);
+            Add("Sec_Barracks_Vault", "Models/ArchonBase/Props/archon_wall_tower", -136f, 96f, 130f, 16f);
+            Add("Sec_Sanctum_Spire", "Models/ArchonBase/Props/archon_dark_citadel_spire", 136f, 96f, -130f, 19f);
+            Add("Sec_Refinery_Mine", "Models/ArchonBase/Props/archon_crimson_crystal_node", 156f, -168f, -120f, 7.5f, solid: false);
+
+            Add("ArchonShip_Dreadnought", "Models/Ships/Armada/ship_archon_siege_dreadnought", 232f, -38f, -70f, 16f, solid: false, tint: false, yOverride: 26f, floatingShip: true);
+            Add("ArchonShip_Scythe_01", "Models/Ships/Armada/ship_archon_void_scythe", 184f, -92f, -40f, 6.5f, solid: false, tint: false, yOverride: 16f, floatingShip: true);
+            Add("ArchonShip_Lance_01", "Models/Ships/Armada/ship_archon_lightning_lance", 196f, 18f, -125f, 11f, solid: false, tint: false, yOverride: 21f, floatingShip: true);
 
             return list;
         }

@@ -288,6 +288,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public string Text;
         public int Amount;
         public SquadFaction Faction;
+        public SquadAbilityKind AbilityKind;
     }
 
     /// <summary>Configuração das ondas automáticas (estilo LoL) de uma facção nos 3 ramos de tropas.</summary>

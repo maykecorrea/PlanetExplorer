@@ -241,16 +241,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (KeyDown(Key.V))
             {
                 _heroFreeMoveEnabled = !_heroFreeMoveEnabled;
-                _hud.PushAlert(_heroFreeMoveEnabled ? "[WASD] Movimento Livre do Esquadrão de Heróis ATIVADO!" : "Modo Clássico RTS para Heróis ativado.", new Color(0.55f, 1f, 0.78f));
+                _hud.PushAlert(_heroFreeMoveEnabled ? "[WASD/Alt+WASD] Movimento Livre do Esquadrão de Heróis ATIVADO!" : "Modo Clássico RTS para Heróis ativado.", new Color(0.55f, 1f, 0.78f));
             }
-            if (_heroFreeMoveEnabled && !Ctrl && ActiveHeroIds.Count > 0)
+            bool altHeld = Keyboard.current.altKey.isPressed;
+            if (_heroFreeMoveEnabled && !Ctrl && _mode == Mode.None && ActiveHeroIds.Count > 0)
             {
                 var kb = Keyboard.current;
                 Vector3 heroIn = Vector3.zero;
-                if (kb.wKey.isPressed) heroIn.z += 1f;
-                if (kb.sKey.isPressed) heroIn.z -= 1f;
-                if (kb.dKey.isPressed) heroIn.x += 1f;
-                if (kb.aKey.isPressed) heroIn.x -= 1f;
+                bool blockW = !altHeld && HasActiveHeroSkillConflict(Key.W);
+                bool blockS = !altHeld && HasActiveHeroSkillConflict(Key.S);
+                bool blockA = !altHeld && HasActiveHeroSkillConflict(Key.A);
+                bool blockD = !altHeld && HasActiveHeroSkillConflict(Key.D);
+                if (kb.wKey.isPressed && !blockW) heroIn.z += 1f;
+                if (kb.sKey.isPressed && !blockS) heroIn.z -= 1f;
+                if (kb.dKey.isPressed && !blockD) heroIn.x += 1f;
+                if (kb.aKey.isPressed && !blockA) heroIn.x -= 1f;
                 if (heroIn.sqrMagnitude > 0.01f)
                 {
                     var rot = Quaternion.Euler(0f, _cam != null ? _cam.Yaw : 45f, 0f);
@@ -268,13 +273,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 BeginOrbitalStrikeMode();
                 handledCommand = true;
             }
-            if (!handledCommand)
+            if (!handledCommand && !altHeld)
             {
                 foreach (var c in _currentCommands)
                 {
                     if (c == null || string.IsNullOrEmpty(c.Hotkey) || c.Hotkey.Length != 1) continue;
                     if (!TryLetterKey(c.Hotkey[0], out Key k) || !KeyDown(k)) continue;
-                    if (_heroFreeMoveEnabled && (k == Key.W || k == Key.A || k == Key.S || k == Key.D)) continue;
+                    bool isMoveKey = k == Key.W || k == Key.A || k == Key.S || k == Key.D;
+                    if (_heroFreeMoveEnabled && isMoveKey && !HasActiveHeroSkillConflict(k)) continue;
                     if (c.Enabled) c.OnClick?.Invoke();
                     else if (!string.IsNullOrEmpty(c.Tooltip)) _hud.SetCenterHint(FirstLine(c.Tooltip));
                     handledCommand = true;
@@ -285,13 +291,47 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 if (KeyDown(Key.Z)) SelectAllCombatArmy();
                 else if (KeyDown(Key.B)) OpenQuickBuildMenu();
-                else if (KeyDown(Key.A) && !_heroFreeMoveEnabled) BeginAttackMoveMode();
+                else if (KeyDown(Key.A) && (!_heroFreeMoveEnabled || HasActiveHeroSkillConflict(Key.A))) BeginAttackMoveMode();
                 else if (KeyDown(Key.U)) OpenConquestCommandModal(0);
                 else if (KeyDown(Key.T)) OpenConquestCommandModal(1);
                 else if (KeyDown(Key.Y)) OpenConquestCommandModal(2);
                 else if (KeyDown(Key.K)) OpenConquestCommandModal(4);
                 else if (KeyDown(Key.G)) OpenConquestCommandModal(3);
             }
+        }
+
+        /// <summary>
+        /// Evita que WASD de movimento livre em Terra Nova engula habilidades ou ordens ativas da seleção atual.
+        /// Mantém Alt+WASD sempre disponível para mover os heróis livremente mesmo com skills em W/S/A/D.
+        /// </summary>
+        private bool HasActiveHeroSkillConflict(Key k)
+        {
+            if (Sim == null || ActiveSelection == null || _currentCommands == null) return false;
+            var prim = ActiveSelection.Primary(Sim, _subgroup);
+            if (prim == null || !prim.Alive || prim.Faction != Human || !prim.IsUnitLike) return false;
+            if (k != Key.W && k != Key.A && k != Key.S && k != Key.D) return false;
+
+            string targetChar = k == Key.W ? "W" : k == Key.A ? "A" : k == Key.S ? "S" : "D";
+            // Habilidades de herói ou unidade mapeadas em W (slot 1) têm prioridade imediata sobre o andar com W.
+            if (k == Key.W)
+            {
+                if (prim.IsHero && prim.Hero != null && prim.Hero.Abilities.Count > 1 && prim.Level >= prim.Hero.Abilities[1].RequiredHeroLevel)
+                    return true;
+                if (!prim.IsHero && prim.Unit != null && prim.Unit.UnitAbilities != null && prim.Unit.UnitAbilities.Length > 1)
+                    return true;
+            }
+            for (int i = 0; i < _currentCommands.Count; i++)
+            {
+                var cmd = _currentCommands[i];
+                if (cmd == null || !cmd.Enabled || string.IsNullOrEmpty(cmd.Hotkey)) continue;
+                if (string.Equals(cmd.Hotkey, targetChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Para S/A/D em modo movimento livre, só bloqueia quando uma habilidade de slot específico ou buildMenu está usando a tecla;
+                    // comandos básicos (Parar [S] / Atacar [A]) continuam acessíveis ao segurar [V] ou clicar no card.
+                    if (_buildMenu || k == Key.W) return true;
+                }
+            }
+            return false;
         }
 
         private static string FirstLine(string s) { int i = s.IndexOf('\n'); return i < 0 ? s : s.Substring(0, i); }
@@ -328,11 +368,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var e = Sim.GetAlive(kv.Key);
                 if (e == null) continue;
                 if (!Sim.IsVisibleTo(Human, e)) continue;
-                var center = v.transform.position + Vector3.up * (v.VisualHeight * 0.5f);
+                var center = v.CenterPosition;
                 var sp = _cam.Cam.WorldToScreenPoint(center);
                 if (sp.z < 0f) continue;
                 var edge = _cam.Cam.WorldToScreenPoint(center + _cam.transform.right * v.PickRadius);
-                float rad = Mathf.Max(16f, Mathf.Abs(edge.x - sp.x) * 1.1f);
+                float rad = Mathf.Max(18f, Mathf.Abs(edge.x - sp.x) * 1.15f);
                 float d = Vector2.Distance(screen, new Vector2(sp.x, sp.y));
                 if (d > rad) continue;
                 float score = d / rad + (e.IsUnitLike ? 0f : 0.35f);
@@ -347,7 +387,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             foreach (var e in Sim.Entities)
             {
                 if (!e.Alive || !Sim.IsVisibleTo(Human, e)) continue;
-                var sp = _cam.Cam.WorldToScreenPoint(ToWorld(e.Pos));
+                Vector3 worldPos = _views.TryGetValue(e.Id, out var v) && v != null
+                    ? v.CenterPosition
+                    : ResolveEntityCenter(e.Id, e.Pos, 0.8f);
+                var sp = _cam.Cam.WorldToScreenPoint(worldPos);
                 if (sp.z > 0f && sp.x >= 0 && sp.y >= 0 && sp.x <= Screen.width && sp.y <= Screen.height) list.Add(e.Id);
             }
             return list;
@@ -375,7 +418,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (v == null || v.IsDying) continue;
                 var e = Sim.GetAlive(kv.Key);
                 if (e == null || !Sim.IsVisibleTo(Human, e)) continue;
-                var sp = _cam.Cam.WorldToScreenPoint(v.transform.position + Vector3.up * (v.VisualHeight * 0.4f));
+                var sp = _cam.Cam.WorldToScreenPoint(v.CenterPosition);
                 if (sp.z < 0f) continue;
                 if (sp.x >= min.x && sp.x <= max.x && sp.y >= min.y && sp.y <= max.y) cands.Add(e.Id);
             }
@@ -444,7 +487,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var clicked = clickedId != 0 ? Sim.GetAlive(clickedId) : null;
             Color c = type == SquadOrderType.Attack ? new Color(1f, 0.3f, 0.3f) : type == SquadOrderType.Gather ? SquadVisualKit.CrystalColor : new Color(0.4f, 1f, 0.5f);
             SpawnOrderMarker(clicked != null ? ToWorld(clicked.Pos) : ground, c);
-            if (clicked != null && _views.TryGetValue(clicked.Id, out var cv) && type == SquadOrderType.Attack) SpawnRing(cv.transform.position, c, cv.PickRadius * 2.4f, 0.35f);
+            if (clicked != null && _views.TryGetValue(clicked.Id, out var cv) && type == SquadOrderType.Attack)
+            {
+                SpawnRing(cv.transform.position, c, cv.PickRadius * 2.4f, 0.35f);
+                if (cv.FlightAltitude > 1.5f) SpawnBurst(cv.CenterPosition, c, cv.PickRadius * 1.6f, 0.28f);
+            }
             _panelTimer = 0f;
         }
 
@@ -551,9 +598,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     break;
                 case TargetKind.Cast:
                 {
-                    var hero = Sim.GetAlive(_castHeroId);
-                    if (hero == null) break;
-                    var r = Sim.OrderCast(hero, _castSlot, clickedId, point, Shift);
+                    var caster = Sim.GetAlive(_castHeroId);
+                    if (caster == null) break;
+                    var r = caster.IsHero
+                        ? Sim.OrderCast(caster, _castSlot, clickedId, point, Shift)
+                        : Sim.OrderUnitCast(caster.Id, _castSlot, clickedId, point, Shift);
                     if (r != SquadCommandResult.Ok) { _hud.SetCenterHint(SquadCommandResultText.Pt(r)); if (r == SquadCommandResult.Invalid) return; }
                     break;
                 }
@@ -732,23 +781,116 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     var r = Sim.CanCast(prim, s);
                     bool locked = prim.Level < a.RequiredHeroLevel;
                     float cd = a.Cooldown > 0f ? Mathf.Clamp01(prim.AbilityCooldowns[s] / a.Cooldown) : 0f;
+                    string iconKey = ResolveAbilityIconKey(a);
                     string tip = a.NamePt + (a.IsUltimate ? " (Suprema)" : "") + "\nMana " + a.ManaCost + "   Recarga " + a.Cooldown.ToString("0") + " s" + (a.Range > 0 ? "   Alcance " + a.Range.ToString("0.#") : "") + (a.Radius > 0 ? "   Raio " + a.Radius.ToString("0.#") : "") +
                         "\n" + AbilityText(a) + (locked ? "\n<color=#ff8080>Requer campeão nível " + a.RequiredHeroLevel + "</color>" : "");
                     int slot = s; int heroId = prim.Id;
-                    cmds.Add(Btn(a.NamePt, keys[s], a.IconKey, tip, !locked, () => CastAbility(heroId, slot), null, cd, r == SquadCommandResult.Ok));
+                    cmds.Add(Btn(a.NamePt, keys[s], iconKey, tip, !locked, () => CastAbility(heroId, slot), null, cd, r == SquadCommandResult.Ok));
+                }
+            }
+            else if (prim.Unit != null && prim.Unit.UnitAbilities != null && prim.Unit.UnitAbilities.Length > 0)
+            {
+                while (cmds.Count < 8) cmds.Add(null);
+                string[] keys = { "Q", "W", "E", "R" };
+                for (int s = 0; s < prim.Unit.UnitAbilities.Length && s < 4; s++)
+                {
+                    var a = prim.Unit.UnitAbilities[s];
+                    if (a == null) continue;
+                    bool isSiege = a.Kind == SquadAbilityKind.SiegeToggle;
+                    var r = isSiege ? SquadCommandResult.Ok : Sim.CanUnitCast(prim, s);
+                    float cd = a.Cooldown > 0f ? Mathf.Clamp01(prim.AbilityCooldowns[s] / a.Cooldown) : 0f;
+                    bool supportsAuto = !isSiege;
+                    bool autoOn = supportsAuto && prim.AbilityAutocast != null && s < prim.AbilityAutocast.Length && prim.AbilityAutocast[s];
+                    string stateStr = isSiege
+                        ? (prim.SiegeModeActive ? "\n<color=#ffd670>MODO CERCO ATIVO (clique para recolher)</color>" : "\nClique para ativar Modo de Cerco.")
+                        : ("\nAutocast: " + (autoOn ? "<color=#6effa8>ATIVO</color>" : "<color=#ffb070>DESATIVADO</color>") + " (clique direito alterna)");
+                    string tip = a.NamePt + "\nMana " + a.ManaCost + "   Recarga " + a.Cooldown.ToString("0") + " s" + (a.Range > 0 ? "   Alcance " + a.Range.ToString("0.#") : "") + (a.Radius > 0 ? "   Raio " + a.Radius.ToString("0.#") : "") +
+                        "\n" + AbilityText(a) + stateStr;
+                    int slot = s; int unitId = prim.Id;
+                    string capturedName = a.NamePt;
+                    var btn = Btn(
+                        isSiege ? (prim.SiegeModeActive ? "Recolher" : "Cerco") : a.NamePt,
+                        keys[s],
+                        ResolveAbilityIconKey(a),
+                        tip,
+                        true,
+                        () => CastUnitAbility(unitId, slot),
+                        null,
+                        cd,
+                        isSiege ? prim.SiegeModeActive : r == SquadCommandResult.Ok);
+                    btn.SupportsAutocast = supportsAuto;
+                    btn.AutocastEnabled = autoOn;
+                    if (supportsAuto)
+                    {
+                        btn.OnRightClick = () =>
+                        {
+                            var u = Sim.GetAlive(unitId);
+                            if (u == null || u.AbilityAutocast == null || slot >= u.AbilityAutocast.Length) return;
+                            bool next = !u.AbilityAutocast[slot];
+                            Sim.SetUnitAutocast(unitId, slot, next);
+                            _hud.SetCenterHint(capturedName + (next ? ": Autocast ATIVADO." : ": Autocast DESATIVADO."));
+                            _panelTimer = 0f;
+                        };
+                    }
+                    cmds.Add(btn);
                 }
             }
             return cmds;
         }
 
+        private static string ResolveAbilityIconKey(SquadAbilityDef a)
+        {
+            if (a == null) return PcIconPrefix + "icon_pc_attack_move";
+            if (!string.IsNullOrEmpty(a.IconKey)) return a.IconKey;
+            switch (a.Kind)
+            {
+                case SquadAbilityKind.Slow: return PcIconPrefix + "icon_pc_cmd_slow";
+                case SquadAbilityKind.ArmorShred: return PcIconPrefix + "icon_pc_cmd_armor_shred";
+                case SquadAbilityKind.Silence: return PcIconPrefix + "icon_pc_cmd_silence";
+                case SquadAbilityKind.Shield: return PcIconPrefix + "icon_pc_cmd_shield";
+                case SquadAbilityKind.Taunt: return PcIconPrefix + "icon_pc_cmd_taunt";
+                case SquadAbilityKind.Ensnare: return PcIconPrefix + "icon_pc_cmd_ensnare";
+                case SquadAbilityKind.Reveal: return PcIconPrefix + "icon_pc_cmd_reveal";
+                case SquadAbilityKind.Dispel: return PcIconPrefix + "icon_pc_cmd_dispel";
+                case SquadAbilityKind.ManaBurn: return PcIconPrefix + "icon_pc_cmd_mana_burn";
+                case SquadAbilityKind.Summon: return PcIconPrefix + "icon_pc_cmd_summon";
+                case SquadAbilityKind.BlinkStrike: return PcIconPrefix + "icon_pc_cmd_blink_strike";
+                case SquadAbilityKind.SuicideDetonate: return PcIconPrefix + "icon_pc_cmd_suicide_detonate";
+                case SquadAbilityKind.SiegeToggle: return PcIconPrefix + "icon_pc_cmd_siege_toggle";
+                case SquadAbilityKind.PoisonDoT: return PcIconPrefix + "icon_pc_cmd_poison_dot";
+                case SquadAbilityKind.Stimpack: return PcIconPrefix + "icon_pc_cmd_stimpack";
+                case SquadAbilityKind.GravityPull: return PcIconPrefix + "icon_pc_cmd_gravity_pull";
+                case SquadAbilityKind.AreaDamage: return PcIconPrefix + "icon_pc_orbital";
+                default: return PcIconPrefix + "icon_pc_star";
+            }
+        }
+
         private static string AbilityText(SquadAbilityDef a)
         {
+            if (a == null) return "";
             switch (a.Kind)
             {
                 case SquadAbilityKind.AreaDamage: return "Causa " + a.Power + " de dano em área.";
                 case SquadAbilityKind.Heal: return "Cura aliados próximos em " + a.Power + ".";
                 case SquadAbilityKind.Rally: return "Grito de guerra: aliados próximos causam mais dano por " + a.Duration.ToString("0") + " s.";
                 case SquadAbilityKind.Stun: return "Atordoa o alvo por " + a.Duration.ToString("0.#") + " s e causa " + a.Power + " de dano.";
+                case SquadAbilityKind.Slow: return "Reduz velocidade de movimento/ataque por " + a.Duration.ToString("0.#") + " s e causa " + a.Power + " de dano.";
+                case SquadAbilityKind.ArmorShred: return "Quebra a armadura inimiga por " + a.Duration.ToString("0.#") + " s (-" + a.Power + " de proteção).";
+                case SquadAbilityKind.Silence: return "Silencia inimigos em área por " + a.Duration.ToString("0.#") + " s, bloqueando conjurações.";
+                case SquadAbilityKind.Shield: return "Concede escudo protetor absorvendo até " + a.Power + " de dano.";
+                case SquadAbilityKind.Taunt: return "Provoca inimigos próximos por " + a.Duration.ToString("0.#") + " s para focarem esta unidade.";
+                case SquadAbilityKind.Ensnare: return "Prende o alvo (traz voadores ao solo) por " + a.Duration.ToString("0.#") + " s.";
+                case SquadAbilityKind.Reveal: return "Pulso detector: revela unidades furtivas na área por " + a.Duration.ToString("0.#") + " s.";
+                case SquadAbilityKind.Dispel: return "Purifica efeitos negativos em aliados e remove escudos/buffs inimigos.";
+                case SquadAbilityKind.ManaBurn: return "Queima até " + a.Power + " de mana do alvo e converte em dano.";
+                case SquadAbilityKind.Summon: return "Invoca reforço aliado no campo de batalha.";
+                case SquadAbilityKind.BlinkStrike: return "Salta até o alvo e desfere golpe surpresa de " + a.Power + " de dano.";
+                case SquadAbilityKind.SuicideDetonate: return "Detona em sacrifício causando " + a.Power + " de dano explosivo em área.";
+                case SquadAbilityKind.SiegeToggle: return "Alterna Modo de Cerco: imobiliza para ganhar longo alcance e dano em área.";
+                case SquadAbilityKind.PoisonDoT: return "Aplica veneno causando " + a.Power + " de dano contínuo por " + a.Duration.ToString("0.#") + " s.";
+                case SquadAbilityKind.Stimpack: return "Sobrecarga: aumenta velocidade de ataque e movimento por " + a.Duration.ToString("0.#") + " s.";
+                case SquadAbilityKind.GravityPull: return "Feixe gravitacional: puxa naves Cósmicas para camada Aérea por " + a.Duration.ToString("0.#") + " s.";
+                case SquadAbilityKind.Damage:
                 default: return "Causa " + a.Power + " de dano ao alvo.";
             }
         }
@@ -762,6 +904,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var a = hero.Hero.Abilities[slot];
             if (a.NeedsTarget || a.NeedsPoint) BeginTarget(TargetKind.Cast, a.NamePt + ": escolha o " + (a.NeedsTarget ? "alvo." : "ponto."), heroId, slot);
             else { Sim.OrderCast(hero, slot, 0, hero.Pos, Shift); _panelTimer = 0f; }
+        }
+
+        private void CastUnitAbility(int unitId, int slot)
+        {
+            var unit = Sim.GetAlive(unitId);
+            if (unit == null || unit.Unit == null || unit.Unit.UnitAbilities == null || slot < 0 || slot >= unit.Unit.UnitAbilities.Length) return;
+            var a = unit.Unit.UnitAbilities[slot];
+            if (a == null) return;
+            if (a.Kind == SquadAbilityKind.SiegeToggle)
+            {
+                var sr = Sim.ToggleSiege(unitId);
+                _hud.SetCenterHint(sr == SquadCommandResult.Ok
+                    ? (unit.SiegeModeActive ? "Modo de Cerco ATIVADO." : "Modo de Cerco DESATIVADO (móvel).")
+                    : SquadCommandResultText.Pt(sr));
+                _panelTimer = 0f;
+                return;
+            }
+            var r = Sim.CanUnitCast(unit, slot);
+            if (r != SquadCommandResult.Ok) { _hud.SetCenterHint(r == SquadCommandResult.NotReady ? "Habilidade recarregando ou sem mana." : SquadCommandResultText.Pt(r)); return; }
+            if (a.NeedsTarget || a.NeedsPoint) BeginTarget(TargetKind.Cast, a.NamePt + ": escolha o " + (a.NeedsTarget ? "alvo." : "ponto."), unitId, slot);
+            else
+            {
+                var or = Sim.OrderUnitCast(unitId, slot, 0, unit.Pos, Shift);
+                if (or != SquadCommandResult.Ok) _hud.SetCenterHint(SquadCommandResultText.Pt(or));
+                _panelTimer = 0f;
+            }
         }
 
         private void TrainFrom(List<SquadEntity> buildings, string unitId)

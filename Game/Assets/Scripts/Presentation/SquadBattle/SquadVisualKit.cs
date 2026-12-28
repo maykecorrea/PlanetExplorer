@@ -17,6 +17,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public static readonly Color NeutralColor = new Color(1f, 0.82f, 0.25f);
         public static readonly Color CrystalColor = new Color(0.35f, 0.95f, 1f);
         public static readonly Color MetalColor = new Color(1f, 0.55f, 0.2f);
+        public static readonly Color OrganicColor = new Color(0.24f, 0.92f, 0.48f);
 
         public static Color FactionColor(SquadFaction f) => f == SquadFaction.Expedition ? ExpeditionColor : f == SquadFaction.Void ? VoidColor : NeutralColor;
         public static Color FactionAccent(SquadFaction f) => f == SquadFaction.Expedition ? ExpeditionAccent : f == SquadFaction.Void ? VoidAccent : new Color(0.6f, 0.5f, 0.2f);
@@ -27,7 +28,111 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static Texture2D _ring, _glow;
         private static Mesh _unitQuadMesh;
         private static Mesh _unitBoxMesh;
+        private static Mesh _unitSphereMesh;
 
+        public static Mesh SharedUnitSphereMesh
+        {
+            get
+            {
+                if (_unitSphereMesh != null) return _unitSphereMesh;
+                const int rings = 10;
+                const int segs = 16;
+                var verts = new List<Vector3>((rings + 1) * (segs + 1));
+                var norms = new List<Vector3>((rings + 1) * (segs + 1));
+                var uvs = new List<Vector2>((rings + 1) * (segs + 1));
+                var tris = new List<int>(rings * segs * 6);
+                for (int r = 0; r <= rings; r++)
+                {
+                    float v = r / (float)rings;
+                    float phi = v * Mathf.PI;
+                    float sp = Mathf.Sin(phi);
+                    float cp = Mathf.Cos(phi);
+                    for (int s = 0; s <= segs; s++)
+                    {
+                        float u = s / (float)segs;
+                        float theta = u * Mathf.PI * 2f;
+                        var n = new Vector3(sp * Mathf.Cos(theta), cp, sp * Mathf.Sin(theta));
+                        verts.Add(n * 0.5f);
+                        norms.Add(n);
+                        uvs.Add(new Vector2(u, v));
+                    }
+                }
+                int stride = segs + 1;
+                for (int r = 0; r < rings; r++)
+                {
+                    for (int s = 0; s < segs; s++)
+                    {
+                        int a = r * stride + s;
+                        int b = a + stride;
+                        tris.Add(a); tris.Add(a + 1); tris.Add(b);
+                        tris.Add(a + 1); tris.Add(b + 1); tris.Add(b);
+                    }
+                }
+                var m = new Mesh { name = "SquadSharedUnitSphere" };
+                m.SetVertices(verts);
+                m.SetNormals(norms);
+                m.SetUVs(0, uvs);
+                m.SetTriangles(tris, 0);
+                m.RecalculateBounds();
+                _unitSphereMesh = m;
+                return _unitSphereMesh;
+            }
+        }
+
+        // ── Modelos Drive PBR ANU (Models/SquadBattle/Base/) ──
+        public const string AnuCitadelPath = "Models/SquadBattle/Base/anu_citadel";
+        public const string AnuBarracksPath = "Models/SquadBattle/Base/anu_barracks";
+        public const string AnuDefenseTurretPath = "Models/SquadBattle/Base/anu_defense_turret";
+        public const string AnuSupplyPylonPath = "Models/SquadBattle/Base/anu_supply_pylon";
+        public const string AnuForgePath = "Models/SquadBattle/Base/anu_forge";
+        public const string AnuAstralLyceumPath = "Models/SquadBattle/Base/anu_astral_lyceum";
+        public const string AnuMineRefineryPath = "Models/SquadBattle/Base/anu_mine_refinery";
+        public const string AnuShipHangarPath = "Models/SquadBattle/Base/anu_ship_hangar";
+        public const string AnuMonsterSanctuaryPath = "Models/SquadBattle/Base/anu_monster_sanctuary";
+        public const string AnuRelayBeaconPath = "Models/SquadBattle/Base/anu_relay_beacon";
+        public const string AnuSpireTowerPath = "Models/SquadBattle/Base/anu_spire_tower";
+        public const string AnuAstralShrinePath = "Models/SquadBattle/Base/anu_astral_shrine";
+
+        public const string AnuBarricadePath = "Models/SquadBattle/Base/Props/anu_barricade";
+        public const string AnuBridgePath = "Models/SquadBattle/Base/Props/anu_bridge";
+        public const string AnuCrystalBrazierPath = "Models/SquadBattle/Base/Props/anu_crystal_brazier";
+        public const string AnuFloorTilePath = "Models/SquadBattle/Base/Props/anu_floor_tile";
+        public const string AnuGatehousePath = "Models/SquadBattle/Base/Props/anu_gatehouse";
+        public const string AnuGuardianStatuePath = "Models/SquadBattle/Base/Props/anu_guardian_statue";
+        public const string AnuWallCornerTowerPath = "Models/SquadBattle/Base/Props/anu_wall_corner_tower";
+        public const string AnuWallStraightPath = "Models/SquadBattle/Base/Props/anu_wall_straight";
+        public const string AnuWarBannerPath = "Models/SquadBattle/Base/Props/anu_war_banner";
+
+        // ── Modelos Drive PBR Arconde & Props Neutros (Models/ArchonBase/) ──
+        public const string ArchonCathedralCitadelPath = "Models/ArchonBase/archon_cathedral_citadel";
+        public const string ArchonLegionCryptPath = "Models/ArchonBase/archon_legion_crypt";
+        public const string ArchonCrimsonSpireTowerPath = "Models/ArchonBase/archon_crimson_spire_tower";
+        public const string ArchonVoidPylonPath = "Models/ArchonBase/archon_void_pylon";
+        public const string ArchonWarObeliskPath = "Models/ArchonBase/archon_war_obelisk";
+        public const string ArchonGeneralsAltarPath = "Models/ArchonBase/archon_generals_altar";
+        public const string ArchonDarkExtractorPath = "Models/ArchonBase/archon_dark_extractor";
+        public const string ArchonStarshipDockPath = "Models/ArchonBase/archon_starship_dock";
+        public const string ArchonMonsterAbyssPitPath = "Models/ArchonBase/archon_monster_abyss_pit";
+        public const string ArchonCitadelPortalPath = "Models/ArchonBase/archon_citadel_portal";
+        public const string ArchonDockBeaconPath = "Models/ArchonBase/archon_dock_beacon";
+
+        public const string ArchonBarricadePath = "Models/ArchonBase/Props/archon_barricade";
+        public const string ArchonBridgePath = "Models/ArchonBase/Props/archon_bridge";
+        public const string ArchonCrimsonBrazierPath = "Models/ArchonBase/Props/archon_crimson_brazier";
+        public const string ArchonCrimsonCrystalNodePath = "Models/ArchonBase/Props/archon_crimson_crystal_node";
+        public const string ArchonDarkCitadelSpirePath = "Models/ArchonBase/Props/archon_dark_citadel_spire";
+        public const string ArchonDefenseTurretPath = "Models/ArchonBase/Props/archon_defense_turret";
+        public const string ArchonFloorTilePath = "Models/ArchonBase/Props/archon_floor_tile";
+        public const string ArchonGuardianStatuePath = "Models/ArchonBase/Props/archon_guardian_statue";
+        public const string ArchonWallStraightPath = "Models/ArchonBase/Props/archon_wall_straight";
+        public const string ArchonWallTowerPath = "Models/ArchonBase/Props/archon_wall_tower";
+        public const string ArchonWarBannerPath = "Models/ArchonBase/Props/archon_war_banner";
+
+        public const string PropCreepCampRingPath = "Models/ArchonBase/Props/prop_creep_camp_ring";
+        public const string PropRuinedMonolithPath = "Models/ArchonBase/Props/prop_ruined_monolith";
+        public const string ResourceOrganicSporeNodePath = "Models/ArchonBase/Props/resource_organic_spore_node";
+
+        // ── Fallbacks legados Terra Nova / Hangar ──
         public const string TnRtsFactionPlinthPath = "Models/TerraNova/tn_rts_faction_plinth";
         public const string TnRtsNexusCorePath = "Models/TerraNova/tn_rts_nexus_core";
         public const string TnRtsTurretPylonPath = "Models/TerraNova/tn_rts_turret_pylon";
@@ -342,6 +447,33 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (def == null) return TnRtsArchonBastionPath;
             switch (def.Id)
             {
+                case SquadCatalog.ExpMain: return AnuCitadelPath;
+                case SquadCatalog.VoidMain: return ArchonCathedralCitadelPath;
+                case SquadCatalog.ExpBarracks: return AnuBarracksPath;
+                case SquadCatalog.VoidBarracks: return ArchonLegionCryptPath;
+                case SquadCatalog.ExpTower: return AnuDefenseTurretPath;
+                case SquadCatalog.VoidTower: return ArchonCrimsonSpireTowerPath;
+                case SquadCatalog.ExpSupply: return AnuSupplyPylonPath;
+                case SquadCatalog.VoidSupply: return ArchonVoidPylonPath;
+                case SquadCatalog.ExpForge: return AnuForgePath;
+                case SquadCatalog.VoidForge: return ArchonWarObeliskPath;
+                case SquadCatalog.ExpSanctum: return AnuAstralLyceumPath;
+                case SquadCatalog.VoidSanctum: return ArchonGeneralsAltarPath;
+                case SquadConquestCatalog.ExpMineRefinery: return AnuMineRefineryPath;
+                case SquadConquestCatalog.VoidMineExtractor: return ArchonDarkExtractorPath;
+                case SquadConquestCatalog.ExpShipHangar: return AnuShipHangarPath;
+                case SquadConquestCatalog.VoidShipyard: return ArchonStarshipDockPath;
+                case SquadConquestCatalog.ExpMonsterDen: return AnuMonsterSanctuaryPath;
+                case SquadConquestCatalog.VoidMonsterPit: return ArchonMonsterAbyssPitPath;
+                default: return def.Faction == SquadFaction.Void ? ArchonLegionCryptPath : TnRtsArchonBastionPath;
+            }
+        }
+
+        private static string ResolveLegacyTerraNovaBuildingPath(SquadBuildingDef def)
+        {
+            if (def == null) return TnRtsArchonBastionPath;
+            switch (def.Id)
+            {
                 case SquadCatalog.ExpMain:
                 case SquadCatalog.VoidMain:
                     return TnRtsNexusCorePath;
@@ -376,10 +508,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         /// <summary>
         /// Carrega o modelo 3D real da estrutura:
-        /// 1) def.ModelPath (Terra Nova Stage01Props / Áurea-Nexo para Base ANU, ou Models/ArchonBase/* para Base Arconde)
+        /// 1) def.ModelPath (Models/SquadBattle/Base/* ou Models/ArchonBase/*)
         /// 2) Models/SquadBattle/Buildings/{id}
-        /// 3) def.FallbackModelPath (Models/TerraNova/tn_rts_*)
-        /// 4) Modelo AAA padrão de TerraNova (tn_rts_nexus_core / tn_rts_turret_pylon / tn_rts_archon_bastion).
+        /// 3) def.FallbackModelPath
+        /// 4) Modelo Drive PBR padrão da facção ou fallback legado TerraNova.
         /// </summary>
         public static GameObject BuildBuildingVisual(SquadBuildingDef def, Transform parent)
         {
@@ -390,10 +522,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 prefab = Resources.Load<GameObject>(def.ModelPath);
             if (prefab == null)
                 prefab = Resources.Load<GameObject>("Models/SquadBattle/Buildings/" + def.Id);
+            if (prefab == null)
+                prefab = Resources.Load<GameObject>(ResolveDefaultTerraNovaBuildingPath(def));
             if (prefab == null && !string.IsNullOrEmpty(def.FallbackModelPath))
                 prefab = Resources.Load<GameObject>(def.FallbackModelPath);
             if (prefab == null)
-                prefab = Resources.Load<GameObject>(ResolveDefaultTerraNovaBuildingPath(def));
+                prefab = Resources.Load<GameObject>(ResolveLegacyTerraNovaBuildingPath(def));
 
             float size = def.FootprintTiles * SquadGrid.TileSize;
             var teamCol = FactionColor(def.Faction);
@@ -460,6 +594,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
             t.position += new Vector3(t.parent.position.x - b.center.x, t.parent.position.y - b.min.y, t.parent.position.z - b.center.z);
         }
 
+        private const string PcIconsDir = "Textures/UI/PlanetaryConquest/Icons/";
+        private const string PcModulesDir = "Textures/UI/PlanetaryConquest/Modules/";
+        private const string PcUnitsDir = "Textures/UI/PlanetaryConquest/Units/";
+        private const string ProfCardsDir = "Textures/UI/Professions/Cards/";
+
+        private static Texture2D TryLoadFirst(params string[] paths)
+        {
+            for (int i = 0; i < paths.Length; i++)
+            {
+                if (string.IsNullOrEmpty(paths[i])) continue;
+                var t = Resources.Load<Texture2D>(paths[i]);
+                if (t != null) return t;
+            }
+            return null;
+        }
+
         public static Texture2D LoadIcon(string key)
         {
             if (string.IsNullOrEmpty(key)) return null;
@@ -468,10 +618,88 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var direct = Resources.Load<Texture2D>(key);
                 if (direct != null) return direct;
             }
-            var tex = Resources.Load<Texture2D>("UI/SquadBattle/Icons/" + key);
-            if (tex != null || key.StartsWith("squad_", System.StringComparison.Ordinal)) return tex;
+
+            if (key.StartsWith("icon_pc_", System.StringComparison.OrdinalIgnoreCase))
+                return Resources.Load<Texture2D>(PcIconsDir + key);
+            if (key.StartsWith("icon_mod_", System.StringComparison.OrdinalIgnoreCase))
+                return Resources.Load<Texture2D>(PcModulesDir + key);
+
+            if (key.StartsWith("squad_", System.StringComparison.OrdinalIgnoreCase))
+                return ResolveSquadIconFromPlanetaryConquest(key);
+
+            if (key.StartsWith("arc_", System.StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith("anu_", System.StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith("archon_", System.StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith("sum_", System.StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith("creep_", System.StringComparison.OrdinalIgnoreCase))
+            {
+                var unitTex = TryLoadFirst(PcUnitsDir + key, PcIconsDir + key, PcModulesDir + key);
+                if (unitTex != null) return unitTex;
+            }
+
             // Habilidades de campeão reaproveitam os ícones das skills da campanha.
             try { return PlanetDiscover.Presentation.UI.CombatSkillIconResolver.Resolve(key); } catch { return null; }
+        }
+
+        private static Texture2D ResolveSquadIconFromPlanetaryConquest(string key)
+        {
+            switch (key)
+            {
+                case "squad_exp_bastiao": return TryLoadFirst(PcModulesDir + "icon_mod_anu_citadel", PcIconsDir + "icon_pc_build");
+                case "squad_exp_silo": return TryLoadFirst(PcModulesDir + "icon_mod_anu_supply_pylon", PcIconsDir + "icon_pc_supply");
+                case "squad_exp_quartel": return TryLoadFirst(PcModulesDir + "icon_mod_barracks_classes", PcIconsDir + "icon_pc_army");
+                case "squad_exp_forja": return TryLoadFirst(PcModulesDir + "icon_mod_anu_forge", PcModulesDir + "icon_mod_barracks_classes", PcIconsDir + "icon_pc_upgrade");
+                case "squad_exp_santuario": return TryLoadFirst(PcModulesDir + "icon_mod_anu_astral_lyceum", PcModulesDir + "icon_mod_anu_astral_shrine", PcModulesDir + "icon_mod_anu_citadel");
+                case "squad_exp_torre": return TryLoadFirst(PcModulesDir + "icon_mod_tower_upgrade", PcIconsDir + "icon_pc_attack_move");
+
+                case "squad_void_nucleo": return TryLoadFirst(PcModulesDir + "icon_mod_archon_citadel", PcIconsDir + "icon_pc_archon_gate");
+                case "squad_void_pilar": return TryLoadFirst(PcModulesDir + "icon_mod_archon_pylon", PcModulesDir + "icon_mod_archon_citadel", PcIconsDir + "icon_pc_supply");
+                case "squad_void_covil": return TryLoadFirst(PcModulesDir + "icon_mod_archon_barracks", PcModulesDir + "icon_mod_archon_citadel");
+                case "squad_void_altar": return TryLoadFirst(PcModulesDir + "icon_mod_archon_altar", PcModulesDir + "icon_mod_archon_citadel");
+                case "squad_void_obelisco": return TryLoadFirst(PcModulesDir + "icon_mod_archon_obelisk", PcModulesDir + "icon_mod_archon_citadel");
+                case "squad_void_espinho": return TryLoadFirst(PcModulesDir + "icon_mod_archon_tower", PcModulesDir + "icon_mod_tower_upgrade");
+
+                case "squad_exp_coletor":
+                case "squad_void_drone":
+                    return Resources.Load<Texture2D>(PcIconsDir + "icon_pc_worker");
+
+                case "squad_exp_atirador": return TryLoadFirst(ProfCardsDir + "card_atirador_fotons", PcIconsDir + "icon_pc_attack_move");
+                case "squad_exp_ronin": return TryLoadFirst(ProfCardsDir + "card_ronin_cristal", PcIconsDir + "icon_pc_army");
+                case "squad_exp_luminar": return TryLoadFirst(ProfCardsDir + "card_luminar", PcIconsDir + "icon_pc_star");
+                case "squad_exp_lancador": return TryLoadFirst(ProfCardsDir + "card_lancador_orbital", PcIconsDir + "icon_pc_orbital");
+
+                case "squad_void_saqueador": return TryLoadFirst(ProfCardsDir + "card_saqueador", PcUnitsDir + "arc_inf_stalker", PcIconsDir + "icon_pc_army");
+                case "squad_void_espectro": return TryLoadFirst(ProfCardsDir + "card_espectro_fase", PcUnitsDir + "arc_inf_marksman", PcIconsDir + "icon_pc_attack_move");
+                case "squad_void_holografico": return TryLoadFirst(ProfCardsDir + "card_holografico", PcUnitsDir + "arc_inf_templar", PcIconsDir + "icon_pc_army");
+                case "squad_void_tecela": return TryLoadFirst(ProfCardsDir + "card_tecela_neon", PcUnitsDir + "arc_inf_acolyte", PcIconsDir + "icon_pc_star");
+                case "squad_void_arcanista": return TryLoadFirst(ProfCardsDir + "card_arcanista_plasma", PcUnitsDir + "arc_inf_warlock", PcIconsDir + "icon_pc_orbital");
+
+                case "squad_up_coleta":
+                case "squad_up_sifao":
+                    return TryLoadFirst(PcIconsDir + "icon_pc_crystal", PcIconsDir + "icon_pc_upgrade");
+                case "squad_up_laminas":
+                case "squad_up_fotons":
+                case "squad_up_couraca":
+                case "squad_up_luz":
+                case "squad_up_garras":
+                case "squad_up_rajadas":
+                case "squad_up_carapaca":
+                case "squad_up_neon":
+                    return TryLoadFirst(PcIconsDir + "icon_pc_upgrade", PcIconsDir + "icon_pc_tech_tree");
+            }
+
+            if (key.StartsWith("squad_creep_", System.StringComparison.OrdinalIgnoreCase))
+            {
+                string creepKey = key.Substring("squad_".Length);
+                return TryLoadFirst(PcUnitsDir + creepKey, PcIconsDir + "icon_pc_attack_move");
+            }
+
+            string trimmed = key.Substring("squad_".Length);
+            return TryLoadFirst(
+                PcIconsDir + "icon_pc_" + trimmed,
+                PcModulesDir + "icon_mod_" + trimmed,
+                PcUnitsDir + trimmed,
+                PcIconsDir + "icon_pc_army");
         }
     }
 }

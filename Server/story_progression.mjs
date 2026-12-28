@@ -738,7 +738,21 @@ export function createStoryProgressionStore(db, options = {}) {
     if (!PHASE_ID_RE.test(phaseId)) {
       return { status: 400, body: { ok: false, code: 'invalid_phase_id', error: 'PhaseId inválido.' } };
     }
-    const serialized = String(body.progressSerialized || '').slice(0, 4096);
+    const MAX_PHASE_PROGRESS_CHARS = 65536;
+    const rawSerialized = String(body.progressSerialized || '');
+    if (rawSerialized.length > MAX_PHASE_PROGRESS_CHARS) {
+      return {
+        status: 413,
+        body: {
+          ok: false,
+          code: 'progress_payload_too_large',
+          error: `progressSerialized excede o limite seguro de ${MAX_PHASE_PROGRESS_CHARS} caracteres (recebido: ${rawSerialized.length}).`,
+          maxLength: MAX_PHASE_PROGRESS_CHARS,
+          receivedLength: rawSerialized.length,
+        },
+      };
+    }
+    const serialized = rawSerialized;
     const enigmaSolved = body.enigmaSolved ? 1 : 0;
     const bossDefeated = body.bossDefeated ? 1 : 0;
     const dilemmaChoice = Math.max(0, Math.min(3, Math.floor(Number(body.dilemmaChoice) || 0)));

@@ -773,6 +773,153 @@ namespace PlanetDiscover.Core.SquadBattle
             return SquadCommandResult.Ok;
         }
 
+        public bool SetUnitAutocast(int entityId, int slot, bool enabled)
+        {
+            var e = GetAlive(entityId);
+            if (e == null || e.Unit == null || slot < 0 || slot >= e.AbilityAutocast.Length) return false;
+            var ab = GetAbilityAtSlot(e, slot);
+            if (ab == null) return false;
+            e.AbilityAutocast[slot] = enabled;
+            return true;
+        }
+
+        public SquadAbilityDef GetAbilityAtSlot(SquadEntity e, int slot)
+        {
+            if (e == null || slot < 0) return null;
+            if (e.IsHero && e.Hero != null && slot < e.Hero.Abilities.Count) return e.Hero.Abilities[slot];
+            if (e.Unit != null && e.Unit.UnitAbilities != null && slot < e.Unit.UnitAbilities.Length) return e.Unit.UnitAbilities[slot];
+            return null;
+        }
+
+        public static SquadAbilityKind ResolveAbilityKind(SquadEntity caster, int slot, string skillId)
+        {
+            if (caster != null && slot >= 0)
+            {
+                if (caster.IsHero && caster.Hero != null && slot < caster.Hero.Abilities.Count)
+                {
+                    var ha = caster.Hero.Abilities[slot];
+                    if (ha != null && (string.IsNullOrEmpty(skillId) || string.Equals(ha.SkillId, skillId, StringComparison.OrdinalIgnoreCase)))
+                        return ha.Kind;
+                }
+                if (caster.Unit != null && caster.Unit.UnitAbilities != null && slot < caster.Unit.UnitAbilities.Length)
+                {
+                    var ua = caster.Unit.UnitAbilities[slot];
+                    if (ua != null && (string.IsNullOrEmpty(skillId) || string.Equals(ua.SkillId, skillId, StringComparison.OrdinalIgnoreCase)))
+                        return ua.Kind;
+                }
+            }
+            if (caster != null && !string.IsNullOrEmpty(skillId))
+            {
+                if (caster.Hero != null)
+                    for (int i = 0; i < caster.Hero.Abilities.Count; i++)
+                        if (caster.Hero.Abilities[i] != null && string.Equals(caster.Hero.Abilities[i].SkillId, skillId, StringComparison.OrdinalIgnoreCase))
+                            return caster.Hero.Abilities[i].Kind;
+                if (caster.Unit?.UnitAbilities != null)
+                    for (int i = 0; i < caster.Unit.UnitAbilities.Length; i++)
+                        if (caster.Unit.UnitAbilities[i] != null && string.Equals(caster.Unit.UnitAbilities[i].SkillId, skillId, StringComparison.OrdinalIgnoreCase))
+                            return caster.Unit.UnitAbilities[i].Kind;
+            }
+            return SquadAbilityKind.Damage;
+        }
+
+        public SquadCommandResult ToggleSiege(int entityId)
+        {
+            var e = GetAlive(entityId);
+            if (e == null || e.Unit == null || e.Unit.UnitAbilities == null) return SquadCommandResult.Invalid;
+            if (e.StunTimer > 0f || e.SilenceTimer > 0f) return SquadCommandResult.NotReady;
+            int siegeSlot = -1;
+            SquadAbilityDef siegeAb = null;
+            for (int i = 0; i < e.Unit.UnitAbilities.Length; i++)
+            {
+                var ab = e.Unit.UnitAbilities[i];
+                if (ab != null && ab.Kind == SquadAbilityKind.SiegeToggle) { siegeSlot = i; siegeAb = ab; break; }
+            }
+            if (siegeSlot < 0 || siegeAb == null) return SquadCommandResult.Invalid;
+            if (siegeSlot < e.AbilityCooldowns.Length && e.AbilityCooldowns[siegeSlot] > 0f) return SquadCommandResult.NotReady;
+            if (e.Mana < siegeAb.ManaCost) return SquadCommandResult.NotReady;
+
+            e.Mana = Math.Max(0f, e.Mana - siegeAb.ManaCost);
+            if (siegeSlot < e.AbilityCooldowns.Length) e.AbilityCooldowns[siegeSlot] = Math.Max(1.0f, siegeAb.Cooldown);
+            e.SiegeModeActive = !e.SiegeModeActive;
+            if (e.SiegeModeActive)
+            {
+                e.Path.Clear();
+                e.Velocity = Vec2.Zero;
+                _siegeDeployTimer[e.Id] = 2.0f;
+            }
+            else
+            {
+                _siegeDeployTimer.Remove(e.Id);
+            }
+            Emit(new SquadEvent
+            {
+                Type = SquadEventType.Cast,
+                SourceId = e.Id,
+                TargetId = e.Id,
+                Point = e.Pos,
+                Text = siegeAb.SkillId,
+                Amount = siegeSlot,
+                Faction = e.Faction,
+                AbilityKind = SquadAbilityKind.SiegeToggle
+            });
+            return SquadCommandResult.Ok;
+        }
+
+        public SquadCommandResult CanUnitCast(SquadEntity unit, int slot)
+        {
+            if (unit == null || !unit.Alive || !unit.IsUnitLike) return SquadCommandResult.Invalid;
+            if (unit.IsHero) return CanCast(unit, slot);
+            if (unit.Unit == null || unit.Unit.UnitAbilities == null || slot < 0 || slot >= unit.Unit.UnitAbilities.Length || slot >= unit.AbilityCooldowns.Length)
+                return SquadCommandResult.Invalid;
+            var a = unit.Unit.UnitAbilities[slot];
+            if (a == null) return SquadCommandResult.Invalid;
+            if (unit.SilenceTimer > 0f || unit.StunTimer > 0f) return SquadCommandResult.NotReady;
+            if (unit.AbilityCooldowns[slot] > 0f) return SquadCommandResult.NotReady;
+            if (unit.Mana < a.ManaCost) return SquadCommandResult.NotReady;
+            return SquadCommandResult.Ok;
+        }
+
+        public SquadCommandResult OrderUnitCast(int entityId, int slot, int targetId, Vec2 point, bool queue = false)
+        {
+            var e = GetAlive(entityId);
+            if (e == null) return SquadCommandResult.Invalid;
+            if (e.IsHero) return OrderCast(e, slot, targetId, point, queue);
+            var r = CanUnitCast(e, slot);
+            if (r != SquadCommandResult.Ok)
+            {
+                string msg = e.SilenceTimer > 0f ? "Silenciado: não pode conjurar agora."
+                    : e.Unit?.UnitAbilities != null && slot >= 0 && slot < e.Unit.UnitAbilities.Length && e.Unit.UnitAbilities[slot] != null && e.Mana < e.Unit.UnitAbilities[slot].ManaCost ? "Mana insuficiente."
+                    : "Habilidade em recarga.";
+                Alert(e.Faction, msg);
+                return r;
+            }
+            var a = e.Unit.UnitAbilities[slot];
+            if (a.Kind == SquadAbilityKind.SiegeToggle)
+                return ToggleSiege(entityId);
+            if (a.NeedsTarget)
+            {
+                var t = GetAlive(targetId);
+                if (t == null || !AreEnemies(e.Faction, t.Faction) || t.IsResource)
+                {
+                    Alert(e.Faction, "Escolha um inimigo como alvo.");
+                    return SquadCommandResult.Invalid;
+                }
+                if (a.Kind != SquadAbilityKind.GravityPull && !CanHitDomain(e, t))
+                {
+                    Alert(e.Faction, "Alvo fora do alcance de altitude desta unidade.");
+                    return SquadCommandResult.Invalid;
+                }
+            }
+            Vec2 castPoint = a.NeedsPoint ? point : e.Pos;
+            if (!a.NeedsTarget && !a.NeedsPoint && targetId != 0 && (a.Kind == SquadAbilityKind.Heal || a.Kind == SquadAbilityKind.Shield))
+            {
+                var ally = GetAlive(targetId);
+                if (ally != null && ally.Faction == e.Faction && ally.IsUnitLike) castPoint = ally.Pos;
+            }
+            IssueOrder(e, SquadOrder.Cast(slot, targetId, castPoint), queue);
+            return SquadCommandResult.Ok;
+        }
+
         private void ExecuteCast(SquadEntity hero, int slot, SquadEntity target, Vec2 point)
         {
             var a = hero.Hero.Abilities[slot];
@@ -781,7 +928,7 @@ namespace PlanetDiscover.Core.SquadBattle
             float scale = 1f + 0.08f * (hero.Level - 1);
             int power = (int)Math.Round(a.Power * scale);
             Vec2 at = target != null ? target.Pos : point;
-            Emit(new SquadEvent { Type = SquadEventType.Cast, SourceId = hero.Id, TargetId = target?.Id ?? 0, Point = at, Text = a.SkillId, Amount = slot, Faction = hero.Faction });
+            Emit(new SquadEvent { Type = SquadEventType.Cast, SourceId = hero.Id, TargetId = target?.Id ?? 0, Point = at, Text = a.SkillId, Amount = slot, Faction = hero.Faction, AbilityKind = a.Kind });
             ApplyAbilityEffect(hero, a, target, point, power, scale, isHeroCast: true);
         }
 
@@ -1260,7 +1407,7 @@ namespace PlanetDiscover.Core.SquadBattle
             RecomputeSupply();
         }
 
-        private bool CanHitDomain(SquadEntity attacker, SquadEntity target)
+        public bool CanHitDomain(SquadEntity attacker, SquadEntity target)
             => SquadUnitAutocastAi.CanHitDomain(attacker, target);
 
         private void ApplySpellDamage(SquadEntity src, SquadEntity t, int power, SquadUnitTags bonusVsTags = SquadUnitTags.None)
@@ -1400,14 +1547,15 @@ namespace PlanetDiscover.Core.SquadBattle
                 Faction = faction,
                 Point = clamped,
                 Amount = OrbitalStrikeDamage,
-                Text = "orbital_strike_telegraph"
+                Text = "orbital_strike_telegraph",
+                AbilityKind = SquadAbilityKind.AreaDamage
             });
             Alert(faction, "Ataque Orbital da Nave-Mãe confirmado! Impacto em 1,8s.", clamped);
             reason = "Ataque Orbital agendado!";
             return true;
         }
 
-        /// <summary>Constrói o relatório completo de resultado e recompensas calculadas da partida.</summary>
+        /// <summary>Constrói o relatório completo de resultado e recompensas usando a fórmula única oficial (espelhada em Server/planet_conquest.mjs).</summary>
         public SquadMatchReport BuildMatchReport(SquadFaction faction = SquadFaction.Expedition)
         {
             int f = (int)faction;
@@ -1419,15 +1567,10 @@ namespace PlanetDiscover.Core.SquadBattle
             int generals = GeneralsDefeated[f];
             int troops = TroopsTrained[f];
             int danger = ActiveTheater != null ? Math.Max(1, ActiveTheater.DangerLevel) : 1;
-            int rarityMult = ActiveTheater != null && ActiveTheater.Rarity == PlanetDiscover.Core.Base.PlanetRarity.Legendary ? 3
-                : ActiveTheater != null && ActiveTheater.Rarity == PlanetDiscover.Core.Base.PlanetRarity.Rare ? 2 : 1;
+            var rarity = ActiveTheater != null ? ActiveTheater.Rarity : PlanetDiscover.Core.Base.PlanetRarity.Common;
 
-            int sovReward = (won ? 280 + danger * 120 + rarityMult * 150 : 60 + danger * 20)
-                + p.Kills * 6 + creeps * 10 + relaysCap * 55 + generals * 120;
-            int metalsReward = (won ? 80 + danger * 16 : 20) + p.MetalsGathered / 10 + p.Kills + relaysCap * 10;
-            int mineralsReward = (won ? 120 + danger * 20 : 30) + p.MineralsGathered / 20 + p.Kills * 2 + relaysCap * 15;
-            int organicReward = (won ? 40 + Camps.FindAll(c => c.Cleared).Count * 15 : 10) + p.OrganicGathered / 15 + creeps * 2;
-            int dustReward = (won ? 40 + rarityMult * 25 + danger * 15 : 10) + generals * 20 + relaysCap * 8;
+            var reward = PlanetDiscover.Core.Cosmos.PlanetConquestManager.ComputeBattleRewards(
+                rarity, danger, won, creeps, relaysCap, generals, troops);
 
             return new SquadMatchReport
             {
@@ -1444,11 +1587,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 RelaysCaptured = relaysCap,
                 RelaysHeldAtEnd = relaysHeld,
                 GeneralsDefeated = generals,
-                RewardSovereigns = sovReward,
-                RewardMetals = metalsReward,
-                RewardMinerals = mineralsReward,
-                RewardOrganic = organicReward,
-                RewardCrystalDust = dustReward
+                RewardSovereigns = reward.Sovereigns,
+                RewardMetals = reward.Metals,
+                RewardMinerals = reward.Minerals,
+                RewardOrganic = reward.Organic,
+                RewardCrystalDust = reward.CrystalDust
             };
         }
 

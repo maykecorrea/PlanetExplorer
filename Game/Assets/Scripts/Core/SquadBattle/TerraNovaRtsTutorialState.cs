@@ -59,15 +59,25 @@ namespace PlanetDiscover.Core.SquadBattle
                 switch (Step)
                 {
                     case TerraNovaTutorialStep.Step1_BuildBase:
-                        return "PASSO 1/4 · MONTAR A BASE";
+                        return LocalizationCatalog.T(
+                            "PASSO 1/4 - MONTAR A BASE",
+                            "STEP 1/4 - ESTABLISH BASE");
                     case TerraNovaTutorialStep.Step2_BuildMinersAndGather:
-                        return "PASSO 2/4 · ROBÔS MINERADORES & RECURSOS";
+                        return LocalizationCatalog.T(
+                            "PASSO 2/4 - ROBOS MINERADORES E RECURSOS",
+                            "STEP 2/4 - MINER ROBOTS AND RESOURCES");
                     case TerraNovaTutorialStep.Step3_TrainSoldiers:
-                        return "PASSO 3/4 · CRIAR SOLDADOS";
+                        return LocalizationCatalog.T(
+                            "PASSO 3/4 - CRIAR SOLDADOS",
+                            "STEP 3/4 - TRAIN SOLDIERS");
                     case TerraNovaTutorialStep.Step4_CommandAttack:
-                        return "PASSO 4/4 · ATACAR A BASE INIMIGA";
+                        return LocalizationCatalog.T(
+                            "PASSO 4/4 - ATACAR A BASE INIMIGA",
+                            "STEP 4/4 - ATTACK ENEMY BASE");
                     default:
-                        return "BATALHA RTS ATIVA · CONQUISTE TERRA NOVA";
+                        return LocalizationCatalog.T(
+                            "BATALHA RTS ATIVA - CONQUISTE TERRA NOVA",
+                            "RTS BATTLE ACTIVE - CONQUER TERRA NOVA");
                 }
             }
         }
@@ -79,15 +89,55 @@ namespace PlanetDiscover.Core.SquadBattle
                 switch (Step)
                 {
                     case TerraNovaTutorialStep.Step1_BuildBase:
-                        return "Clique em [UP] Base+ para ativar seu Centro de Comando e liberar a produção.";
+                        return LocalizationCatalog.T(
+                            "Clique em [UP] Base+ para ativar seu Centro de Comando. " + StepTacticalTip,
+                            "Click [UP] Base+ to activate your Command Center. " + StepTacticalTip);
                     case TerraNovaTutorialStep.Step2_BuildMinersAndGather:
-                        return "Clique em [MINA] Minerador para construir 1 Robô e aguarde a entrega de Minerais e Matéria Orgânica.";
+                        return LocalizationCatalog.T(
+                            "Clique em [MINA] Minerador para construir 1 Robo e aguarde Minerais e Organica. " + StepTacticalTip,
+                            "Click [MINA] Miner to build 1 Robot and wait for Minerals and Organic Matter. " + StepTacticalTip);
                     case TerraNovaTutorialStep.Step3_TrainSoldiers:
-                        return "Clique em [ATQ] Soldado para recrutar tropas de linha de frente no Quartel.";
+                        return LocalizationCatalog.T(
+                            "Clique em [ATQ] Soldado para recrutar tropas no Quartel. " + StepTacticalTip,
+                            "Click [ATQ] Soldier to recruit troops at the Barracks. " + StepTacticalTip);
                     case TerraNovaTutorialStep.Step4_CommandAttack:
-                        return "Clique em [ATQ] Atacar Base para enviar suas tropas! Seus Heróis mantêm movimento livre (WASD).";
+                        return LocalizationCatalog.T(
+                            "Clique em [ATQ] Atacar Base! Herois mantem movimento livre (WASD). " + StepTacticalTip,
+                            "Click [ATQ] Attack Base! Heroes keep free movement (WASD). " + StepTacticalTip);
                     default:
-                        return "Destrua a Base Inimiga (Cidadela Arconde) para conquistar Terra Nova e liberar renda/hora!";
+                        return LocalizationCatalog.T(
+                            "Destrua a Cidadela Arconde para conquistar Terra Nova! " + StepTacticalTip,
+                            "Destroy the Archon Citadel to conquer Terra Nova! " + StepTacticalTip);
+                }
+            }
+        }
+
+        public string StepTacticalTip
+        {
+            get
+            {
+                switch (Step)
+                {
+                    case TerraNovaTutorialStep.Step1_BuildBase:
+                        return LocalizationCatalog.T(
+                            "Dica: acima de 50 e 80 de suprimento o Upkeep reduz a renda de coleta.",
+                            "Tip: above 50 and 80 supply, Upkeep reduces gathering income.");
+                    case TerraNovaTutorialStep.Step2_BuildMinersAndGather:
+                        return LocalizationCatalog.T(
+                            "Dica: use Detector/Reveal para revelar unidades em Cloak (furtivas).",
+                            "Tip: use Detector/Reveal to expose Cloaked (stealth) units.");
+                    case TerraNovaTutorialStep.Step3_TrainSoldiers:
+                        return LocalizationCatalog.T(
+                            "Dica: combine camadas Ground, Air e Cosmic (Hangar Nv.3+ e Torre Nv.4+).",
+                            "Tip: combine Ground, Air, and Cosmic layers (Hangar Lv.3+ and Tower Lv.4+).");
+                    case TerraNovaTutorialStep.Step4_CommandAttack:
+                        return LocalizationCatalog.T(
+                            "Dica: clique direito nas skills para alternar Autocast (ex.: cura, rede, pulso).",
+                            "Tip: right-click unit skills to toggle Autocast (e.g. heal, ensnare, reveal).");
+                    default:
+                        return LocalizationCatalog.T(
+                            "Resumo: gerencie Upkeep (50/80), camadas Air/Cosmic, Detector vs Cloak e Autocast.",
+                            "Summary: manage Upkeep (50/80), Air/Cosmic layers, Detector vs Cloak, and Autocast.");
                 }
             }
         }
@@ -99,18 +149,30 @@ namespace PlanetDiscover.Core.SquadBattle
                 switch (Step)
                 {
                     case TerraNovaTutorialStep.Step1_BuildBase:
-                        return BaseEstablished ? "Base pronta ✓" : "Base: 0/1";
+                        return BaseEstablished
+                            ? LocalizationCatalog.T("Base pronta [OK]", "Base ready [OK]")
+                            : LocalizationCatalog.T("Base: 0/1", "Base: 0/1");
                     case TerraNovaTutorialStep.Step2_BuildMinersAndGather:
-                        string mOk = MinersBuilt >= 1 ? "Robô ✓" : $"Robô {MinersBuilt}/1";
-                        string minOk = MineralsDelivered > 0 ? "Minerais ✓" : "Minerais …";
-                        string orgOk = OrganicDelivered > 0 ? "Orgânica ✓" : "Orgânica …";
-                        return $"{mOk}  ·  {minOk}  ·  {orgOk}";
+                        string mOk = MinersBuilt >= 1
+                            ? LocalizationCatalog.T("Robo [OK]", "Robot [OK]")
+                            : LocalizationCatalog.T($"Robo {MinersBuilt}/1", $"Robot {MinersBuilt}/1");
+                        string minOk = MineralsDelivered > 0
+                            ? LocalizationCatalog.T("Minerais [OK]", "Minerals [OK]")
+                            : LocalizationCatalog.T("Minerais ...", "Minerals ...");
+                        string orgOk = OrganicDelivered > 0
+                            ? LocalizationCatalog.T("Organica [OK]", "Organic [OK]")
+                            : LocalizationCatalog.T("Organica ...", "Organic ...");
+                        return $"{mOk} | {minOk} | {orgOk}";
                     case TerraNovaTutorialStep.Step3_TrainSoldiers:
-                        return SoldiersTrained >= 1 ? "Soldado pronto ✓" : $"Soldados: {SoldiersTrained}/1";
+                        return SoldiersTrained >= 1
+                            ? LocalizationCatalog.T("Soldado pronto [OK]", "Soldier ready [OK]")
+                            : LocalizationCatalog.T($"Soldados: {SoldiersTrained}/1", $"Soldiers: {SoldiersTrained}/1");
                     case TerraNovaTutorialStep.Step4_CommandAttack:
-                        return AttackCommandIssued ? "Ataque enviado ✓" : "Aguardando ordem de ataque";
+                        return AttackCommandIssued
+                            ? LocalizationCatalog.T("Ataque enviado [OK]", "Attack sent [OK]")
+                            : LocalizationCatalog.T("Aguardando ordem de ataque", "Waiting for attack order");
                     default:
-                        return "Batalha RTS ao vivo!";
+                        return LocalizationCatalog.T("Batalha RTS ao vivo!", "Live RTS battle!");
                 }
             }
         }

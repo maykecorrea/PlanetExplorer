@@ -16,7 +16,24 @@ export const PLANET_ID_ALIASES = {
   planet_mar_nevoa: { spaceId: 'planet_eclipse', fourLayerId: 'planet_09_krypton_locke', phaseId: 'planet_mar_nevoa', discId: 'disc_17_mar_nevoa_convoy', chapterIndex: 9 },
   planet_anu_core: { spaceId: 'planet_anu_core', fourLayerId: 'planet_11_omega_singularity', phaseId: 'planet_coracao_anu', discId: 'disc_18_coracao_anu_throne', chapterIndex: 10 },
   planet_porto_livre: { spaceId: 'planet_anu_core', fourLayerId: 'planet_10_aurelia_relic', phaseId: 'planet_porto_livre', discId: 'disc_19_porto_livre_anu', chapterIndex: 11 },
+  planet_secret_aether: { spaceId: 'planet_secret_aether', fourLayerId: 'planet_secret_aether', phaseId: 'secret_santuario_eter', discId: 'disc_secret_santuario_eter', chapterIndex: 12, isSecret: true, unlocksClassId: 'arconte_eter' },
+  cosmos_planet_14: { spaceId: 'cosmos_planet_14', fourLayerId: 'cosmos_planet_14', phaseId: 'secret_orbe_obsidiana', discId: 'disc_secret_orbe_obsidiana', chapterIndex: 13, isSecret: true },
+  cosmos_planet_17: { spaceId: 'cosmos_planet_17', fourLayerId: 'cosmos_planet_17', phaseId: 'secret_nebula_draconis', discId: 'disc_secret_nebula_draconis', chapterIndex: 14, isSecret: true },
+  cosmos_planet_19: { spaceId: 'cosmos_planet_19', fourLayerId: 'cosmos_planet_19', phaseId: 'secret_forja_eter', discId: 'disc_secret_forja_eter', chapterIndex: 15, isSecret: true },
+  cosmos_planet_25: { spaceId: 'cosmos_planet_25', fourLayerId: 'cosmos_planet_25', phaseId: 'secret_trono_estrelas', discId: 'disc_secret_trono_estrelas', chapterIndex: 16, isSecret: true },
 };
+
+export const SECRET_PLANETS = Object.freeze([
+  Object.freeze({ planetId: 'planet_secret_aether', sceneName: 'Scene_Secret_SantuarioEter', namePt: 'Santuário do Éter', unlocksClassId: 'arconte_eter' }),
+  Object.freeze({ planetId: 'cosmos_planet_14', sceneName: 'Scene_Secret_OrbeObsidiana', namePt: 'Orbe de Obsidiana', unlocksClassId: null }),
+  Object.freeze({ planetId: 'cosmos_planet_17', sceneName: 'Scene_Secret_NebulaDraconis', namePt: 'Nébula Draconis', unlocksClassId: null }),
+  Object.freeze({ planetId: 'cosmos_planet_19', sceneName: 'Scene_Secret_ForjaEter', namePt: 'Forja de Éter', unlocksClassId: null }),
+  Object.freeze({ planetId: 'cosmos_planet_25', sceneName: 'Scene_Secret_TronoEstrelas', namePt: 'Trono das Estrelas', unlocksClassId: null }),
+]);
+
+export const SECRET_CLASSES = Object.freeze([
+  Object.freeze({ id: 'arconte_eter', name: 'Arconte do Éter', planetId: 'planet_secret_aether' }),
+]);
 
 export const SWORD_FRAGMENTS = [
   { number: 1, itemId: 'crystal_01_materia', name: 'Cristal da Matéria', chapterId: 'anu_01_khar_dun' },

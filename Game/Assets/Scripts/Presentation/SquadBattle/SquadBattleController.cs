@@ -128,7 +128,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     dangerLevel: Mathf.Max(1, planetTier),
                     displayName: planetName);
             var map = SquadMapCatalog.LayoutForTheater(theater);
-            var sim = new SquadBattleSim(map.WidthTiles, map.HeightTiles, 1337);
+            string seedKey = planet != null ? planet.PlanetId : (planetId ?? planetName ?? string.Empty);
+            int dynamicSeed = unchecked(System.Environment.TickCount ^ (seedKey.GetHashCode() * 397) ^ Guid.NewGuid().GetHashCode()) & 0x7FFFFFFF;
+            if (dynamicSeed == 0) dynamicSeed = 1337;
+            var sim = new SquadBattleSim(map.WidthTiles, map.HeightTiles, dynamicSeed);
             sim.InitialBonusSupplyExpedition = Math.Max(0, initialBonusSupply);
 
             var heroes = new List<SquadHeroDef>();
@@ -191,8 +194,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
             };
             _conquestModal.OnRequestVisitArchonBase = () =>
             {
-                if (!SquadBattleLauncher.LaunchArchonBase())
-                    _hud?.PushAlert("Fortaleza Arconde indisponivel neste momento (verifique Scene_ArchonBase no BuildSettings).", new Color(1f, 0.72f, 0.45f));
+                if (_ended) return;
+                if (_conquestModal != null && _conquestModal.IsOpen) _conquestModal.Close();
+                string warning = _isSiegeDefense
+                    ? "Você está em uma defesa de cerco ativa. Sair agora abandonará a defesa sem recompensas e retornará à Fortaleza Imperial Arconde.\n\nDeseja realmente sair?"
+                    : "Sair no meio da batalha encerrará a partida atual sem aplicar recompensas e abrirá a Fortaleza Imperial Arconde.\n\nDeseja realmente sair?";
+                _hud.ShowModal("VISITAR FORTALEZA ARCONDE", warning,
+                    ("VISITAR AGORA", () =>
+                    {
+                        _hud.HideModal();
+                        if (!SquadBattleLauncher.LaunchArchonBase())
+                            _hud?.PushAlert("Fortaleza Arconde indisponível neste momento (verifique Scene_ArchonBase no BuildSettings).", new Color(1f, 0.72f, 0.45f));
+                    }),
+                    ("VOLTAR À BATALHA", () => _hud.HideModal()));
             };
             _heroFreeMoveEnabled = Sim.IsTerraNovaMode;
             _terraNovaHud = TerraNovaRtsHudOverlay.Create(_hud.Root);
@@ -363,22 +377,30 @@ namespace PlanetDiscover.Presentation.SquadBattle
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = palette != null ? ToColor(palette.Fog) : new Color(0.05f, 0.07f, 0.11f);
-            RenderSettings.fogStartDistance = 86f;
-            RenderSettings.fogEndDistance = 215f;
+            RenderSettings.fogStartDistance = 120f;
+            RenderSettings.fogEndDistance = 285f;
             RenderSettings.skybox = null;
 
-            // Decoração AAA (árvores, cordilheiras de basalto tn_rts_cliff_ridge, afloramentos tn_rts_boulder_cluster e cristais)
+            // Decoração AAA (árvores, cordilheiras, ruínas, anéis de creep, muralhas/portões/pontes/estátuas ANU e Arconde)
             var tree = Resources.Load<GameObject>("Models/Props/tree");
             var crystal = Resources.Load<GameObject>("Models/Props/CrystalCluster");
             var cliffPrefab = Resources.Load<GameObject>(TnRtsCliffRidgePath);
             var boulderPrefab = Resources.Load<GameObject>(TnRtsBoulderClusterPath);
+            var ruinPrefab = Resources.Load<GameObject>(SquadVisualKit.PropRuinedMonolithPath);
+            var creepRingPrefab = Resources.Load<GameObject>(SquadVisualKit.PropCreepCampRingPath);
+            var sporeNodePrefab = Resources.Load<GameObject>(SquadVisualKit.ResourceOrganicSporeNodePath);
             Color rockCol = palette != null ? ToColor(palette.Rock) : new Color(0.24f, 0.23f, 0.27f);
             var rockMat = SquadVisualKit.Lit(rockCol, 0.05f, 0.18f);
+            var existingCreepRingPositions = new List<Vector2>();
+            bool hasRuinDecor = false;
             int k = 0;
             foreach (var d in ActiveMap.Decor)
             {
-                GameObject go;
-                if (d.Kind == "tree" && tree != null)
+                bool isVoidSide = IsNearVoidBase(d.Pos);
+                string kind = d.Kind ?? "rock";
+                GameObject go = null;
+
+                if (kind == "tree" && tree != null)
                 {
                     go = Instantiate(tree, _decorRoot);
                     foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
@@ -386,33 +408,61 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     go.transform.rotation = Quaternion.Euler(0f, d.YawDeg, 0f);
                     SquadVisualKit.FitToHeight(go.transform, 5.5f * d.Scale);
                 }
-                else
+                else if (kind == "creep_ring" && creepRingPrefab != null)
+                {
+                    existingCreepRingPositions.Add(new Vector2(d.Pos.X, d.Pos.Z));
+                    go = SpawnDecorPrefab(creepRingPrefab, "CreepCampRing_" + (++k), d.Pos, d.YawDeg, 0.014f, 0f, Mathf.Max(4.5f, 6.2f * d.Scale));
+                }
+                else if (kind == "ruin" && ruinPrefab != null)
+                {
+                    hasRuinDecor = true;
+                    go = SpawnDecorPrefab(ruinPrefab, "RuinedMonolith_" + (++k), d.Pos, d.YawDeg, 0f, 3.6f * Mathf.Clamp(d.Scale, 0.7f, 1.8f));
+                }
+                else if (kind == "spore_node" && sporeNodePrefab != null)
+                {
+                    go = SpawnDecorPrefab(sporeNodePrefab, "SporeNodeDecor_" + (++k), d.Pos, d.YawDeg, 0f, 1.8f * Mathf.Clamp(d.Scale, 0.7f, 1.5f));
+                }
+                else if (kind == "wall" || kind == "wall_tower" || kind == "gate" || kind == "bridge" || kind == "banner" || kind == "brazier" || kind == "statue" || kind == "barricade" || kind == "floor_tile" || kind == "spire" || kind == "shrine")
+                {
+                    string path = ResolveFactionDecorPath(kind, isVoidSide);
+                    var dp = !string.IsNullOrEmpty(path) ? Resources.Load<GameObject>(path) : null;
+                    if (dp != null)
+                    {
+                        float yaw = kind == "bridge" ? d.YawDeg + 90f : d.YawDeg;
+                        float y = (kind == "floor_tile" || kind == "bridge") ? 0.002f : 0f;
+                        float h = DecorTargetHeight(kind) * Mathf.Clamp(d.Scale, 0.7f, 1.6f);
+                        float fp = (kind == "floor_tile" || kind == "bridge") ? Mathf.Max(4.2f, 5.2f * d.Scale) : 0f;
+                        go = SpawnDecorPrefab(dp, kind + "_" + (++k), d.Pos, yaw, y, h, fp);
+                    }
+                }
+
+                if (go == null)
                 {
                     k++;
-                    var propPrefab = d.Kind == "cliff" ? (cliffPrefab ?? boulderPrefab) : (boulderPrefab ?? cliffPrefab);
+                    var propPrefab = kind == "cliff" ? (cliffPrefab ?? boulderPrefab) : (boulderPrefab ?? cliffPrefab);
                     if (propPrefab != null)
                     {
                         go = Instantiate(propPrefab, _decorRoot);
-                        go.name = d.Kind + "_" + k;
+                        go.name = kind + "_" + k;
                         foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
                         go.transform.position = new Vector3(d.Pos.X, 0f, d.Pos.Z);
                         go.transform.rotation = Quaternion.Euler(0f, d.YawDeg, 0f);
-                        float targetH = (d.Kind == "cliff" ? 3.8f : 2.0f) * Mathf.Clamp(d.Scale, 0.6f, 2.2f);
+                        float targetH = (kind == "cliff" ? 3.8f : 2.0f) * Mathf.Clamp(d.Scale, 0.6f, 2.2f);
                         SquadVisualKit.FitToHeight(go.transform, targetH);
                     }
                     else
                     {
                         float s = d.Scale;
                         go = SquadVisualKit.CreateFallbackMeshObject(
-                            d.Kind + "_" + k,
+                            kind + "_" + k,
                             _decorRoot,
                             new Vector3(d.Pos.X, 0f, d.Pos.Z),
-                            new Vector3(s * 2.0f, s * (d.Kind == "cliff" ? 2.6f : 1.3f), s * 1.8f),
+                            new Vector3(s * 2.0f, s * (kind == "cliff" ? 2.6f : 1.3f), s * 1.8f),
                             rockMat);
                         go.transform.rotation = Quaternion.Euler(0f, d.YawDeg, 0f);
                     }
 
-                    if (d.Kind == "cliff" && crystal != null && (k % 3 == 0))
+                    if (kind == "cliff" && crystal != null && (k % 3 == 0))
                     {
                         var c = Instantiate(crystal, go.transform);
                         foreach (var col in c.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
@@ -424,7 +474,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _decor.Add((go, Sim.Grid.TileX(d.Pos.X), Sim.Grid.TileZ(d.Pos.Z)));
             }
 
-            // Relés Táticos 3D (reutilizando modelos/cristais existentes) + telegraph de Perigo de Bioma
+            // Enriquecimento visual com todos os novos FBXs Drive (aneis de creep, muralhas, estatuas, braseiros, estandartes, santuarios e ruinas)
+            SpawnFactionPropsAndCampRings(creepRingPrefab, ruinPrefab, existingCreepRingPositions, hasRuinDecor);
+
+            // Relés Táticos 3D (anu_relay_beacon com fallback) + telegraph de Perigo de Bioma
             BuildRelayVisuals();
             BuildBiomeHazardTelegraphVisual();
 
@@ -445,11 +498,166 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _rallyMarker.SetActive(false);
         }
 
+        private bool IsNearVoidBase(Vec2 pos)
+        {
+            if (ActiveMap == null) return false;
+            return Vec2.SqrDistance(pos, ActiveMap.VoidStart) < Vec2.SqrDistance(pos, ActiveMap.ExpeditionStart);
+        }
+
+        private static string ResolveFactionDecorPath(string kind, bool isVoid)
+        {
+            switch (kind)
+            {
+                case "wall": return isVoid ? SquadVisualKit.ArchonWallStraightPath : SquadVisualKit.AnuWallStraightPath;
+                case "wall_tower": return isVoid ? SquadVisualKit.ArchonWallTowerPath : SquadVisualKit.AnuWallCornerTowerPath;
+                case "gate": return isVoid ? SquadVisualKit.ArchonDarkCitadelSpirePath : SquadVisualKit.AnuGatehousePath;
+                case "bridge": return isVoid ? SquadVisualKit.ArchonBridgePath : SquadVisualKit.AnuBridgePath;
+                case "banner": return isVoid ? SquadVisualKit.ArchonWarBannerPath : SquadVisualKit.AnuWarBannerPath;
+                case "brazier": return isVoid ? SquadVisualKit.ArchonCrimsonBrazierPath : SquadVisualKit.AnuCrystalBrazierPath;
+                case "statue": return isVoid ? SquadVisualKit.ArchonGuardianStatuePath : SquadVisualKit.AnuGuardianStatuePath;
+                case "barricade": return isVoid ? SquadVisualKit.ArchonBarricadePath : SquadVisualKit.AnuBarricadePath;
+                case "floor_tile": return isVoid ? SquadVisualKit.ArchonFloorTilePath : SquadVisualKit.AnuFloorTilePath;
+                case "spire": return isVoid ? SquadVisualKit.ArchonDarkCitadelSpirePath : SquadVisualKit.AnuSpireTowerPath;
+                case "shrine": return SquadVisualKit.AnuAstralShrinePath;
+                default: return null;
+            }
+        }
+
+        private static float DecorTargetHeight(string kind)
+        {
+            switch (kind)
+            {
+                case "wall": return 3.2f;
+                case "wall_tower": return 5.2f;
+                case "gate": return 5.4f;
+                case "spire": return 6.2f;
+                case "shrine": return 4.4f;
+                case "statue": return 3.6f;
+                case "banner": return 3.2f;
+                case "brazier": return 2.1f;
+                case "barricade": return 1.8f;
+                case "bridge": return 0.35f;
+                case "floor_tile": return 0.14f;
+                default: return 2.6f;
+            }
+        }
+
+        private GameObject SpawnDecorPrefab(GameObject prefab, string name, Vec2 pos, float yawDeg, float y, float targetHeight, float footprintMax = 0f)
+        {
+            var go = Instantiate(prefab, _decorRoot);
+            go.name = name;
+            foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+            go.transform.position = new Vector3(pos.X, y, pos.Z);
+            go.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+            if (footprintMax > 0.1f)
+            {
+                if (targetHeight > 0.05f) SquadVisualKit.FitToFootprint(go.transform, footprintMax, targetHeight);
+                else
+                {
+                    var rs = go.GetComponentsInChildren<Renderer>();
+                    if (rs.Length > 0)
+                    {
+                        var b = rs[0].bounds;
+                        for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+                        float k = footprintMax / Mathf.Max(0.01f, Mathf.Max(b.size.x, b.size.z));
+                        go.transform.localScale *= k;
+                    }
+                }
+                var cur = go.transform.position;
+                go.transform.position = new Vector3(cur.x, y, cur.z);
+            }
+            else if (targetHeight > 0.05f)
+            {
+                SquadVisualKit.FitToHeight(go.transform, targetHeight);
+            }
+            return go;
+        }
+
+        private void SpawnFactionPropsAndCampRings(GameObject creepRingPrefab, GameObject ruinPrefab, List<Vector2> existingRings, bool hasRuinDecor)
+        {
+            if (ActiveMap == null) return;
+            float world = ActiveMap.WorldSize;
+
+            // Aneis de acampamento em todos os CreepCamps ainda nao cobertos por SquadDecor
+            if (creepRingPrefab != null && Sim != null && Sim.Camps != null)
+            {
+                for (int i = 0; i < Sim.Camps.Count; i++)
+                {
+                    var camp = Sim.Camps[i];
+                    if (camp == null) continue;
+                    bool alreadyPlaced = false;
+                    for (int ri = 0; ri < existingRings.Count; ri++)
+                    {
+                        if ((existingRings[ri] - new Vector2(camp.Center.X, camp.Center.Z)).sqrMagnitude < 16f)
+                        {
+                            alreadyPlaced = true;
+                            break;
+                        }
+                    }
+                    if (alreadyPlaced) continue;
+                    float ringSize = camp.Level >= 8 ? 10.5f : camp.Level >= 6 ? 8.2f : 6.4f;
+                    var ringGo = SpawnDecorPrefab(creepRingPrefab, $"CreepCampRing_Camp{camp.Id}", camp.Center, i * 37f, 0.012f, 0f, ringSize);
+                    SetLayerRecursive(ringGo, WorldLayer);
+                    _decor.Add((ringGo, Sim.Grid.TileX(camp.Center.X), Sim.Grid.TileZ(camp.Center.Z)));
+                }
+            }
+
+            // Enquadramento cenografico perimetral da Base ANU (SO) e Fortaleza Arconde (NE) sem bloquear rotas
+            void PlaceSafe(string path, string name, Vec2 pos, float yaw, float targetH, float footprintMax = 0f, float y = 0f)
+            {
+                pos.X = Mathf.Clamp(pos.X, 4f, world - 4f);
+                pos.Z = Mathf.Clamp(pos.Z, 4f, world - 4f);
+                var pf = Resources.Load<GameObject>(path);
+                if (pf == null) return;
+                var go = SpawnDecorPrefab(pf, name, pos, yaw, y, targetH, footprintMax);
+                SetLayerRecursive(go, WorldLayer);
+                _decor.Add((go, Sim.Grid.TileX(pos.X), Sim.Grid.TileZ(pos.Z)));
+            }
+
+            var a = ActiveMap.ExpeditionStart;
+            PlaceSafe(SquadVisualKit.AnuWallStraightPath, "AnuPerimeterWall_A", new Vec2(a.X - 13f, a.Z - 4f), 0f, 3.0f);
+            PlaceSafe(SquadVisualKit.AnuWallStraightPath, "AnuPerimeterWall_B", new Vec2(a.X - 4f, a.Z - 13f), 90f, 3.0f);
+            PlaceSafe(SquadVisualKit.AnuWallCornerTowerPath, "AnuPerimeterTower_SW", new Vec2(a.X - 13f, a.Z - 13f), 45f, 5.0f);
+            PlaceSafe(SquadVisualKit.AnuGatehousePath, "AnuBaseGate", new Vec2(a.X + 11f, a.Z + 11f), 45f, 5.2f);
+            PlaceSafe(SquadVisualKit.AnuGuardianStatuePath, "AnuStatue_L", new Vec2(a.X + 8.5f, a.Z + 12.5f), 45f, 3.4f);
+            PlaceSafe(SquadVisualKit.AnuGuardianStatuePath, "AnuStatue_R", new Vec2(a.X + 12.5f, a.Z + 8.5f), 45f, 3.4f);
+            PlaceSafe(SquadVisualKit.AnuCrystalBrazierPath, "AnuBrazier_L", new Vec2(a.X + 6f, a.Z + 11.5f), 0f, 2.0f);
+            PlaceSafe(SquadVisualKit.AnuCrystalBrazierPath, "AnuBrazier_R", new Vec2(a.X + 11.5f, a.Z + 6f), 0f, 2.0f);
+            PlaceSafe(SquadVisualKit.AnuWarBannerPath, "AnuBanner_L", new Vec2(a.X - 8f, a.Z + 8f), 45f, 3.1f);
+            PlaceSafe(SquadVisualKit.AnuWarBannerPath, "AnuBanner_R", new Vec2(a.X + 8f, a.Z - 8f), 45f, 3.1f);
+            PlaceSafe(SquadVisualKit.AnuBarricadePath, "AnuBarricade_1", new Vec2(a.X + 15f, a.Z + 7f), 45f, 1.7f);
+            PlaceSafe(SquadVisualKit.AnuSpireTowerPath, "AnuSpireDecor", new Vec2(a.X - 11f, a.Z + 6f), 25f, 6.2f);
+            PlaceSafe(SquadVisualKit.AnuAstralShrinePath, "AnuShrineDecor", new Vec2(a.X + 6f, a.Z - 11f), 45f, 4.4f);
+
+            var v = ActiveMap.VoidStart;
+            PlaceSafe(SquadVisualKit.ArchonWallStraightPath, "ArchonPerimeterWall_A", new Vec2(v.X + 13f, v.Z + 4f), 0f, 3.2f);
+            PlaceSafe(SquadVisualKit.ArchonWallStraightPath, "ArchonPerimeterWall_B", new Vec2(v.X + 4f, v.Z + 13f), 90f, 3.2f);
+            PlaceSafe(SquadVisualKit.ArchonWallTowerPath, "ArchonPerimeterTower_NE", new Vec2(v.X + 13f, v.Z + 13f), 225f, 5.4f);
+            PlaceSafe(SquadVisualKit.ArchonDarkCitadelSpirePath, "ArchonCitadelSpire_NE", new Vec2(v.X + 11f, v.Z - 8f), 225f, 6.6f);
+            PlaceSafe(SquadVisualKit.ArchonGuardianStatuePath, "ArchonStatue_L", new Vec2(v.X - 8.5f, v.Z - 12.5f), 225f, 3.6f);
+            PlaceSafe(SquadVisualKit.ArchonGuardianStatuePath, "ArchonStatue_R", new Vec2(v.X - 12.5f, v.Z - 8.5f), 225f, 3.6f);
+            PlaceSafe(SquadVisualKit.ArchonCrimsonBrazierPath, "ArchonBrazier_L", new Vec2(v.X - 6f, v.Z - 11.5f), 0f, 2.1f);
+            PlaceSafe(SquadVisualKit.ArchonCrimsonBrazierPath, "ArchonBrazier_R", new Vec2(v.X - 11.5f, v.Z - 6f), 0f, 2.1f);
+            PlaceSafe(SquadVisualKit.ArchonWarBannerPath, "ArchonBanner_L", new Vec2(v.X + 8f, v.Z - 8f), 225f, 3.2f);
+            PlaceSafe(SquadVisualKit.ArchonWarBannerPath, "ArchonBanner_R", new Vec2(v.X - 8f, v.Z + 8f), 225f, 3.2f);
+            PlaceSafe(SquadVisualKit.ArchonBarricadePath, "ArchonBarricade_1", new Vec2(v.X - 15f, v.Z - 7f), 225f, 1.8f);
+            PlaceSafe(SquadVisualKit.ArchonDefenseTurretPath, "ArchonTurretDecor", new Vec2(v.X - 11f, v.Z + 6f), 210f, 4.4f);
+            PlaceSafe(SquadVisualKit.ArchonCitadelPortalPath, "ArchonPortalDecor", new Vec2(v.X + 8f, v.Z + 8f), 225f, 5.2f);
+            PlaceSafe(SquadVisualKit.ArchonDockBeaconPath, "ArchonDockBeaconDecor", new Vec2(v.X - 6f, v.Z + 12f), 225f, 4.2f);
+
+            if (!hasRuinDecor && ruinPrefab != null)
+            {
+                PlaceSafe(SquadVisualKit.PropRuinedMonolithPath, "RuinedMonolith_MidW", new Vec2(world * 0.28f, world * 0.62f), 32f, 3.8f);
+                PlaceSafe(SquadVisualKit.PropRuinedMonolithPath, "RuinedMonolith_MidE", new Vec2(world * 0.72f, world * 0.38f), 215f, 3.8f);
+            }
+        }
+
         private void BuildRelayVisuals()
         {
             _relayVisuals.Clear();
             if (Sim == null || Sim.Relays == null || Sim.Relays.Count == 0) return;
-            var pillarPrefab = Resources.Load<GameObject>(TnRtsAscensionPillarPath);
+            var relayBeaconPrefab = Resources.Load<GameObject>(SquadVisualKit.AnuRelayBeaconPath);
+            var pillarPrefab = relayBeaconPrefab ?? Resources.Load<GameObject>(TnRtsAscensionPillarPath);
             var crystalPrefab = Resources.Load<GameObject>("Models/Props/CrystalCluster");
             for (int i = 0; i < Sim.Relays.Count; i++)
             {
@@ -464,9 +672,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (pillarPrefab != null)
                 {
                     pillarGo = Instantiate(pillarPrefab, root.transform);
-                    pillarGo.name = "RelayPillar";
+                    pillarGo.name = relayBeaconPrefab != null ? "AnuRelayBeacon" : "RelayPillar";
                     foreach (var col in pillarGo.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
-                    SquadVisualKit.FitToHeight(pillarGo.transform, 4.2f);
+                    SquadVisualKit.FitToHeight(pillarGo.transform, 4.4f);
                 }
                 else if (crystalPrefab != null)
                 {
@@ -587,8 +795,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void SpawnRtsLaneFlagstones()
         {
+            var anuFloor = Resources.Load<GameObject>(SquadVisualKit.AnuFloorTilePath);
+            var archonFloor = Resources.Load<GameObject>(SquadVisualKit.ArchonFloorTilePath);
+            var anuBridge = Resources.Load<GameObject>(SquadVisualKit.AnuBridgePath);
+            var archonBridge = Resources.Load<GameObject>(SquadVisualKit.ArchonBridgePath);
             var lanePrefab = Resources.Load<GameObject>(TnRtsLaneTilePath);
-            if (lanePrefab == null || ActiveMap == null) return;
+            if ((anuFloor == null && archonFloor == null && lanePrefab == null) || ActiveMap == null) return;
 
             var laneRoot = new GameObject("RtsLaneFlagstones").transform;
             laneRoot.SetParent(_world, false);
@@ -607,13 +819,40 @@ namespace PlanetDiscover.Presentation.SquadBattle
             };
             for (int i = 0; i < waypoints.Length; i++)
             {
-                var tile = Instantiate(lanePrefab, laneRoot);
+                bool voidSide = IsNearVoidBase(new Vec2(waypoints[i].x, waypoints[i].z));
+                var chosen = voidSide ? (archonFloor ?? lanePrefab) : (anuFloor ?? lanePrefab);
+                if (chosen == null) continue;
+                var tile = Instantiate(chosen, laneRoot);
                 tile.name = "LaneFlagstone_" + i;
                 foreach (var col in tile.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
-                // tn_rts_lane_tile tem topo rigorosamente em Y = 0.00m (Y ∈ [-0.12, 0.00]) -> +8 mm acima do Ground (-0.008m) e abaixo dos anéis (0.025m/0.04m)
+                SquadVisualKit.FitToFootprint(tile.transform, 7.2f, 0.14f);
                 tile.transform.position = new Vector3(waypoints[i].x, 0.000f, waypoints[i].z);
                 tile.transform.rotation = Quaternion.Euler(0f, i < 5 ? 45f : 0f, 0f);
                 SetLayerRecursive(tile, WorldLayer);
+            }
+
+            // Pontes ANU e Arconde rotacionadas +90 graus (eixo do deck perpendicular a +Z) sobre cruzamentos diagonais
+            if (anuBridge != null)
+            {
+                var p = new Vector3(Mathf.Lerp(a.X, b.X, 0.34f), 0.002f, Mathf.Lerp(a.Z, b.Z, 0.34f));
+                var br = Instantiate(anuBridge, laneRoot);
+                br.name = "AnuLaneBridge";
+                foreach (var col in br.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                SquadVisualKit.FitToFootprint(br.transform, 8.0f, 0.35f);
+                br.transform.position = p;
+                br.transform.rotation = Quaternion.Euler(0f, 45f + 90f, 0f);
+                SetLayerRecursive(br, WorldLayer);
+            }
+            if (archonBridge != null)
+            {
+                var p = new Vector3(Mathf.Lerp(a.X, b.X, 0.66f), 0.002f, Mathf.Lerp(a.Z, b.Z, 0.66f));
+                var br = Instantiate(archonBridge, laneRoot);
+                br.name = "ArchonLaneBridge";
+                foreach (var col in br.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                SquadVisualKit.FitToFootprint(br.transform, 8.0f, 0.35f);
+                br.transform.position = p;
+                br.transform.rotation = Quaternion.Euler(0f, 45f + 90f, 0f);
+                SetLayerRecursive(br, WorldLayer);
             }
         }
 
@@ -631,7 +870,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private SquadEntityView EnsureView(SquadEntity e)
         {
             if (e == null || _views.ContainsKey(e.Id)) return null;
-            var v = SquadEntityView.Create(e, _unitsRoot);
+            bool nearVoid = e.IsResource && IsNearVoidBase(e.Pos);
+            var v = SquadEntityView.Create(e, _unitsRoot, nearVoid);
+            v.SetViewerFaction(Human);
             if (v.Anim != null) v.Anim.UseUnscaledTime = true;
             SetLayerRecursive(v.gameObject, WorldLayer);
             _views[e.Id] = v;
@@ -698,7 +939,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     Color col = ev.Faction == Human ? new Color(0.28f, 1f, 0.72f) : new Color(1f, 0.24f, 0.36f);
                     SpawnPillar(at, col);
                     SpawnRing(at, col, Mathf.Max(6f, ev.Radius * 1.4f), 0.9f);
-                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z));
+                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), col);
                     _lastAlertPos = at;
                     if (!string.IsNullOrEmpty(ev.Text)) _hud?.PushAlert(ev.Text, col);
                     break;
@@ -707,7 +948,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     Color col = new Color(1f, 0.84f, 0.30f);
                     SpawnRing(at, col, Mathf.Max(5f, ev.Radius), 0.75f);
-                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z));
+                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), col);
                     if (!string.IsNullOrEmpty(ev.Text)) _hud?.PushAlert(ev.Text, col);
                     break;
                 }
@@ -716,7 +957,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     Color col = ev.Faction == Human ? new Color(0.35f, 0.96f, 1f) : new Color(1f, 0.32f, 0.42f);
                     SpawnRing(at, col, Mathf.Max(6f, ev.Radius * 2f), SquadBattleSim.OrbitalStrikeTelegraphSeconds);
                     SpawnPillar(at, col);
-                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z));
+                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), col);
                     _lastAlertPos = at;
                     _hud?.PushAlert(ev.Faction == Human ? "[ORBITAL] Feixe travado! Impacto em 1.8s." : "[ALERTA] Ataque orbital inimigo detectado!", col);
                     break;
@@ -732,7 +973,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadTacticalEventType.BiomeHazardTelegraph:
                 {
                     Color hc = HazardColor(ev.HazardKind);
-                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z));
+                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), hc);
                     if (!string.IsNullOrEmpty(ev.Text)) _hud?.PushAlert(ev.Text, hc);
                     break;
                 }
@@ -789,6 +1030,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
             else Destroy(v.gameObject);
         }
 
+        private Vector3 ResolveEntityCenter(int entityId, Vec2 fallbackPoint, float fallbackHeight = 1.0f)
+        {
+            if (entityId != 0 && _views.TryGetValue(entityId, out var tv) && tv != null)
+                return tv.CenterPosition;
+            if (entityId != 0)
+            {
+                var te = Sim.Get(entityId);
+                if (te != null)
+                {
+                    float y = te.IsBuilding ? te.Building.ModelHeight * 0.5f
+                        : (te.Unit != null ? (te.Unit.IsFlying ? Mathf.Max(4.5f, te.Unit.FlightAltitude) : 0f) + te.Unit.ModelHeight * 0.45f : fallbackHeight);
+                    return ToWorld(te.Pos) + Vector3.up * y;
+                }
+            }
+            return ToWorld(fallbackPoint) + Vector3.up * fallbackHeight;
+        }
+
         // ── Eventos → efeitos ────────────────────────────────────────
 
         private void HandleEvent(SquadEvent ev)
@@ -802,7 +1060,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     var e = Sim.Get(ev.SourceId);
                     bool wasResource = e == null && ev.Faction == SquadFaction.Neutral && _views.TryGetValue(ev.SourceId, out var rv) && rv.Kind == SquadEntityKind.Resource;
-                    if (_views.TryGetValue(ev.SourceId, out var dv) && dv.Kind == SquadEntityKind.Building) SpawnBurst(ToWorld(ev.Point) + Vector3.up * 2f, new Color(1f, 0.55f, 0.2f), 6f, 0.9f);
+                    Vector3 deathPos = _views.TryGetValue(ev.SourceId, out var dv) && dv != null ? dv.CenterPosition : ToWorld(ev.Point) + Vector3.up * 1.5f;
+                    if (dv != null && dv.Kind == SquadEntityKind.Building) SpawnBurst(deathPos, new Color(1f, 0.55f, 0.2f), 6f, 0.9f);
+                    else if (dv != null && dv.FlightAltitude > 2f) SpawnBurst(deathPos, new Color(1f, 0.62f, 0.26f), 4.2f, 0.65f);
                     RemoveView(ev.SourceId, !wasResource);
                     if (e != null && e.IsHero && e.Faction == Human) _hud.PushAlert(e.NamePt + " caiu! Renasce no Bastião em " + Mathf.CeilToInt(e.ReviveTimer) + " s.", new Color(1f, 0.5f, 0.45f));
                     break;
@@ -814,9 +1074,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (_views.TryGetValue(src.Id, out var sv) && src.IsUnitLike) sv.TriggerAttack(src);
                     bool seen = Sim.IsVisibleTo(Human, src) || Sim.IsTileVisible(Human, Sim.Grid.TileX(ev.Point.X), Sim.Grid.TileZ(ev.Point.Z));
                     if (!seen) break;
-                    float yOff = src.IsBuilding ? src.Building.ModelHeight * 0.9f : (src.IsFlying ? Mathf.Max(5f, src.Unit.FlightAltitude) : 1.2f);
-                    var from = sv != null ? sv.transform.position + Vector3.up * yOff : ToWorld(src.Pos) + Vector3.up * yOff;
-                    var to = ToWorld(ev.Point) + Vector3.up * 1f;
+                    var from = sv != null ? sv.CenterPosition : ResolveEntityCenter(src.Id, src.Pos, src.IsBuilding ? src.Building.ModelHeight * 0.85f : 1.2f);
+                    if (src.IsBuilding && sv != null) from = sv.transform.position + Vector3.up * (src.Building.ModelHeight * 0.88f);
+                    var to = ResolveEntityCenter(ev.TargetId, ev.Point, 1.0f);
                     var col = SquadVisualKit.FactionColor(src.Faction);
                     bool heavy = (src.Unit != null && src.Unit.SplashRadius > 0f) || (src.IsBuilding && SquadStructureUpgradeRules.TowerSplashRadius(src.StructureLevel) > 0f);
                     if (ev.Amount == 1) SpawnProjectile(from, to, col, heavy);
@@ -827,26 +1087,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     var src = Sim.Get(ev.SourceId);
                     if (src == null) break;
-                    var at = ToWorld(ev.Point);
-                    if (_views.TryGetValue(src.Id, out var cv)) cv.TriggerCast(ev.Text, at);
+                    var atGround = ToWorld(ev.Point);
+                    var srcPos = ToWorld(src.Pos);
+                    var srcCenter = ResolveEntityCenter(src.Id, src.Pos, 1.4f);
+                    var targetCenter = ResolveEntityCenter(ev.TargetId, ev.Point, 1.2f);
+                    if (_views.TryGetValue(src.Id, out var cv)) cv.TriggerCast(ev.Text, targetCenter);
                     if (!Sim.IsVisibleTo(Human, src)) break;
-                    if (ev.Amount < 0) { SpawnBurst(at + Vector3.up, new Color(0.5f, 1f, 0.6f), 1.2f, 0.45f); break; }
-                    SquadAbilityDef a = null;
-                    if (src.Hero != null && ev.Amount < src.Hero.Abilities.Count)
-                        a = src.Hero.Abilities[ev.Amount];
-                    else if (src.Unit != null && src.Unit.UnitAbilities != null && ev.Amount < src.Unit.UnitAbilities.Length)
-                        a = src.Unit.UnitAbilities[ev.Amount];
-                    if (a == null) break;
-                    float castY = src.IsFlying ? Mathf.Max(5f, src.Unit.FlightAltitude) : 1.4f;
-                    switch (a.Kind)
+                    if (ev.Amount < 0)
                     {
-                        case SquadAbilityKind.AreaDamage: SpawnRing(at, new Color(1f, 0.55f, 0.25f), Mathf.Max(2.2f, a.Radius * 2f), 0.6f); SpawnBurst(at + Vector3.up, new Color(1f, 0.7f, 0.3f), Mathf.Max(1.6f, a.Radius), 0.5f); break;
-                        case SquadAbilityKind.Heal: SpawnRing(ToWorld(src.Pos), new Color(0.4f, 1f, 0.55f), Mathf.Max(2.4f, a.Radius * 2f), 0.8f); break;
-                        case SquadAbilityKind.Rally: SpawnRing(ToWorld(src.Pos), SquadVisualKit.ExpeditionAccent, (a.Radius + 2f) * 2f, 0.8f); break;
-                        case SquadAbilityKind.Stun: SpawnBurst(at + Vector3.up * 1.5f, new Color(0.7f, 0.8f, 1f), 1.8f, 0.5f); break;
-                        default: SpawnProjectile(ToWorld(src.Pos) + Vector3.up * castY, at + Vector3.up, SquadVisualKit.FactionAccent(src.Faction) * 1.5f, true); break;
+                        SpawnAbilityKindVfx(src, ev.AbilityKind, 3.0f, srcPos, srcCenter, atGround, targetCenter);
+                        break;
                     }
-                    if (src.IsHero && src.Faction == Human) _hud.PushAlert(src.NamePt + ": " + a.NamePt, new Color(0.85f, 0.9f, 1f));
+                    SquadAbilityDef a = Sim.GetAbilityAtSlot(src, ev.Amount);
+                    SquadAbilityKind kind = a != null ? a.Kind : ev.AbilityKind;
+                    float radius = a != null ? a.Radius : 2.8f;
+                    SpawnAbilityKindVfx(src, kind, radius, srcPos, srcCenter, atGround, targetCenter);
+                    if (a != null && src.IsHero && src.Faction == Human) _hud.PushAlert(src.NamePt + ": " + a.NamePt, new Color(0.85f, 0.9f, 1f));
                     break;
                 }
                 case SquadEventType.LevelUp:
@@ -879,7 +1135,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (ev.Faction == Human) _hud.PushAlert(ev.Text, new Color(1f, 0.75f, 0.45f));
                     break;
                 case SquadEventType.UnderAttack:
-                    if (ev.Faction == Human) { _hud.PushAlert(ev.Text + "  (Espaço para ir até lá)", new Color(1f, 0.4f, 0.4f)); _fog.Ping(new Vector2(ev.Point.X, ev.Point.Z)); _lastAlertPos = ToWorld(ev.Point); }
+                    if (ev.Faction == Human) { _hud.PushAlert(ev.Text + "  (Espaço para ir até lá)", new Color(1f, 0.4f, 0.4f)); _fog.Ping(new Vector2(ev.Point.X, ev.Point.Z), new Color(1f, 0.25f, 0.25f)); _lastAlertPos = ToWorld(ev.Point); }
                     break;
                 case SquadEventType.HeroRevived:
                     RemoveView(ev.SourceId, false);
@@ -889,6 +1145,113 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadEventType.Victory:
                 case SquadEventType.Defeat:
                     ShowEndScreen(ev.Type == SquadEventType.Victory);
+                    break;
+            }
+        }
+
+        private void SpawnAbilityKindVfx(SquadEntity src, SquadAbilityKind kind, float radius, Vector3 srcPos, Vector3 srcCenter, Vector3 atGround, Vector3 targetCenter)
+        {
+            float r = Mathf.Max(2.2f, radius * 2f);
+            switch (kind)
+            {
+                case SquadAbilityKind.AreaDamage:
+                    SpawnRing(atGround, new Color(1f, 0.55f, 0.25f), r, 0.6f);
+                    SpawnBurst(targetCenter, new Color(1f, 0.7f, 0.3f), Mathf.Max(2.0f, radius * 1.1f), 0.55f);
+                    break;
+                case SquadAbilityKind.Heal:
+                    SpawnRing(srcPos, new Color(0.35f, 1f, 0.55f), Mathf.Max(2.6f, r), 0.8f);
+                    SpawnBurst(targetCenter, new Color(0.42f, 1f, 0.62f), 2.2f, 0.5f);
+                    break;
+                case SquadAbilityKind.Rally:
+                    SpawnRing(srcPos, SquadVisualKit.ExpeditionAccent, (radius + 2f) * 2f, 0.85f);
+                    SpawnRing(srcPos + Vector3.up * 0.25f, Color.white, (radius + 1f) * 1.6f, 0.5f);
+                    break;
+                case SquadAbilityKind.Stun:
+                    SpawnBurst(targetCenter + Vector3.up * 0.4f, new Color(0.75f, 0.88f, 1f), 2.0f, 0.5f);
+                    SpawnRing(atGround, new Color(0.85f, 0.92f, 1f), 3.4f, 0.45f);
+                    break;
+                case SquadAbilityKind.GravityPull:
+                {
+                    Color gravCol = new Color(0.62f, 0.38f, 1f);
+                    float topY = Mathf.Max(targetCenter.y + 3f, 14f);
+                    SpawnVerticalBeam(new Vector3(atGround.x, topY, atGround.z), atGround, gravCol, 1.35f, 1.05f);
+                    SpawnRing(atGround, new Color(0.28f, 0.92f, 1f), Mathf.Max(4.2f, r), 0.95f);
+                    SpawnBurst(targetCenter, gravCol, 3.0f, 0.65f);
+                    break;
+                }
+                case SquadAbilityKind.Ensnare:
+                    SpawnEnsnareWebFx(atGround, Mathf.Max(2.4f, radius > 0f ? radius : 2.6f), 0.95f);
+                    SpawnProjectile(srcCenter, targetCenter, new Color(0.45f, 0.98f, 0.82f), false);
+                    break;
+                case SquadAbilityKind.Reveal:
+                    SpawnRadarPulse(atGround, Mathf.Max(6f, r), new Color(0.24f, 0.96f, 1f), 1.35f);
+                    break;
+                case SquadAbilityKind.Shield:
+                    SpawnShieldDomeFx(targetCenter, Mathf.Max(1.6f, radius > 0f ? radius : 1.8f), 0.85f);
+                    SpawnRing(atGround, new Color(0.28f, 0.90f, 1f), Mathf.Max(3.0f, r), 0.65f);
+                    break;
+                case SquadAbilityKind.Taunt:
+                    SpawnRing(srcPos, new Color(1f, 0.22f, 0.26f), Mathf.Max(5.5f, r), 0.72f);
+                    SpawnRing(srcPos, new Color(1f, 0.48f, 0.20f), Mathf.Max(3.8f, r * 0.7f), 0.45f);
+                    SpawnBurst(srcCenter, new Color(1f, 0.28f, 0.28f), 2.4f, 0.4f);
+                    break;
+                case SquadAbilityKind.Dispel:
+                    SpawnBurst(targetCenter, new Color(1f, 0.90f, 0.36f), Mathf.Max(2.8f, radius * 1.2f), 0.68f);
+                    SpawnRing(atGround, new Color(1f, 0.92f, 0.48f), Mathf.Max(4.2f, r), 0.72f);
+                    break;
+                case SquadAbilityKind.SuicideDetonate:
+                {
+                    float blast = Mathf.Max(5.5f, r * 1.3f);
+                    SpawnBurst(srcCenter, new Color(1f, 0.46f, 0.14f), blast, 0.85f);
+                    SpawnBurst(srcCenter + Vector3.up * 0.8f, new Color(1f, 0.90f, 0.42f), blast * 0.65f, 0.55f);
+                    SpawnRing(srcPos, new Color(1f, 0.28f, 0.12f), blast * 1.65f, 0.95f);
+                    break;
+                }
+                case SquadAbilityKind.PoisonDoT:
+                    SpawnRing(atGround, new Color(0.45f, 0.98f, 0.26f), Mathf.Max(3.2f, r), 0.85f);
+                    SpawnBurst(targetCenter, new Color(0.55f, 1f, 0.36f), Mathf.Max(2.0f, radius), 0.62f);
+                    break;
+                case SquadAbilityKind.ArmorShred:
+                    SpawnRing(atGround, new Color(1f, 0.52f, 0.22f), Mathf.Max(3.0f, r), 0.58f);
+                    SpawnBurst(targetCenter, new Color(1f, 0.62f, 0.28f), 2.2f, 0.45f);
+                    SpawnProjectile(srcCenter, targetCenter, new Color(1f, 0.52f, 0.22f), false);
+                    break;
+                case SquadAbilityKind.Silence:
+                    SpawnVerticalBeam(targetCenter + Vector3.up * 6.5f, atGround, new Color(0.76f, 0.42f, 1f), 0.9f, 0.7f);
+                    SpawnRing(atGround, new Color(0.78f, 0.46f, 1f), Mathf.Max(3.2f, r), 0.65f);
+                    break;
+                case SquadAbilityKind.SiegeToggle:
+                    SpawnRing(srcPos, new Color(1f, 0.68f, 0.22f), 4.2f, 0.55f);
+                    SpawnBurst(srcCenter, new Color(1f, 0.78f, 0.36f), 1.6f, 0.35f);
+                    break;
+                case SquadAbilityKind.Stimpack:
+                    SpawnRing(srcPos, new Color(1f, 0.32f, 0.14f), 3.6f, 0.48f);
+                    SpawnBurst(srcCenter, new Color(1f, 0.46f, 0.18f), 2.0f, 0.42f);
+                    break;
+                case SquadAbilityKind.BlinkStrike:
+                    SpawnBurst(srcCenter, new Color(0.78f, 0.46f, 1f), 2.6f, 0.48f);
+                    SpawnRing(srcPos, new Color(0.45f, 0.88f, 1f), 2.8f, 0.42f);
+                    SpawnSlashStreak(srcCenter, targetCenter, new Color(0.82f, 0.56f, 1f), 0.36f);
+                    SpawnBurst(targetCenter, new Color(0.45f, 0.96f, 1f), 3.0f, 0.52f);
+                    SpawnRing(atGround, new Color(0.78f, 0.46f, 1f), 3.4f, 0.48f);
+                    break;
+                case SquadAbilityKind.Summon:
+                    SpawnRing(atGround, new Color(0.32f, 0.96f, 1f), 5.2f, 1.15f);
+                    SpawnVerticalBeam(atGround + Vector3.up * 8f, atGround, new Color(0.62f, 0.48f, 1f), 1.5f, 1.0f);
+                    SpawnPillar(atGround, new Color(0.38f, 0.92f, 1f));
+                    break;
+                case SquadAbilityKind.ManaBurn:
+                    SpawnSlashStreak(srcCenter, targetCenter, new Color(0.36f, 0.68f, 1f), 0.35f);
+                    SpawnBurst(targetCenter, new Color(0.48f, 0.82f, 1f), 2.5f, 0.5f);
+                    SpawnRing(atGround, new Color(0.32f, 0.54f, 1f), 3.2f, 0.55f);
+                    break;
+                case SquadAbilityKind.Slow:
+                    SpawnRing(atGround, new Color(0.38f, 0.84f, 1f), Mathf.Max(3.6f, r), 0.72f);
+                    SpawnBurst(targetCenter, new Color(0.58f, 0.92f, 1f), 2.0f, 0.45f);
+                    break;
+                case SquadAbilityKind.Damage:
+                default:
+                    SpawnProjectile(srcCenter, targetCenter, SquadVisualKit.FactionAccent(src.Faction) * 1.5f, true);
                     break;
             }
         }
@@ -1042,6 +1405,99 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void SpawnOrderMarker(Vector3 at, Color c) => SpawnRing(at, c, 1.8f, 0.45f);
 
+        private void SpawnVerticalBeam(Vector3 top, Vector3 bottom, Color c, float width, float life)
+        {
+            Vector3 mid = (top + bottom) * 0.5f;
+            float height = Mathf.Max(0.8f, Vector3.Distance(top, bottom));
+            var go = new GameObject("VerticalBeamFx");
+            go.transform.position = mid;
+            var mat = SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 0.72f), SquadVisualKit.GlowTexture, true, 21);
+            var qa = SquadVisualKit.CreateQuadObject("BeamA", go.transform, Vector3.zero, Quaternion.identity, new Vector3(width, height, 1f), mat, false, false);
+            var qb = SquadVisualKit.CreateQuadObject("BeamB", go.transform, Vector3.zero, Quaternion.Euler(0f, 90f, 0f), new Vector3(width, height, 1f), mat, false, false);
+            var ra = qa.GetComponent<MeshRenderer>();
+            var rb = qb.GetComponent<MeshRenderer>();
+            var f = AddFx(go, life, (fx, t) =>
+            {
+                float w = Mathf.Lerp(width, width * 0.25f, t);
+                fx.Go.transform.localScale = new Vector3(w / Mathf.Max(0.01f, width), 1f, w / Mathf.Max(0.01f, width));
+                fx.Go.transform.Rotate(0f, 110f * Time.unscaledDeltaTime, 0f, Space.Self);
+                ApplyFxAlpha(ra, fx.Color, 0.78f * (1f - t));
+                ApplyFxAlpha(rb, fx.Color, 0.78f * (1f - t));
+            });
+            f.Color = c;
+        }
+
+        private void SpawnEnsnareWebFx(Vector3 at, float radius, float life)
+        {
+            Color c = new Color(0.42f, 0.96f, 0.80f);
+            float diam = Mathf.Max(2.8f, radius * 2f);
+            SpawnRing(at, c, diam, life);
+            var go = new GameObject("EnsnareWebFx");
+            go.transform.position = at + Vector3.up * 0.08f;
+            var mat = SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 0.82f), null, true, 20);
+            var renderers = new MeshRenderer[3];
+            for (int i = 0; i < 3; i++)
+            {
+                var q = SquadVisualKit.CreateQuadObject("Strand" + i, go.transform, Vector3.zero, Quaternion.Euler(90f, i * 60f, 0f), new Vector3(diam, 0.18f, 1f), mat, false, false);
+                renderers[i] = q.GetComponent<MeshRenderer>();
+            }
+            var f = AddFx(go, life, (fx, t) =>
+            {
+                fx.Go.transform.localScale = Vector3.one * Mathf.Lerp(0.65f, 1.05f, Mathf.Sqrt(t));
+                for (int i = 0; i < renderers.Length; i++)
+                    ApplyFxAlpha(renderers[i], fx.Color, 0.82f * (1f - t));
+            });
+            f.Color = c;
+        }
+
+        private void SpawnRadarPulse(Vector3 at, float radius, Color c, float life)
+        {
+            float d = Mathf.Max(6f, radius);
+            SpawnRing(at, c, d, life);
+            SpawnRing(at + Vector3.up * 0.04f, Color.Lerp(c, Color.white, 0.35f), d * 0.72f, life * 0.78f);
+            SpawnRing(at + Vector3.up * 0.08f, new Color(1f, 0.88f, 0.42f), d * 0.42f, life * 0.56f);
+        }
+
+        private void SpawnShieldDomeFx(Vector3 center, float radius, float life)
+        {
+            Color c = new Color(0.28f, 0.90f, 1f);
+            var go = new GameObject("ShieldDomeBurstFx");
+            go.transform.position = center;
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = SquadVisualKit.SharedUnitSphereMesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 0.40f), null, true, 22);
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            float baseScale = Mathf.Max(2.2f, radius * 2f);
+            var f = AddFx(go, life, (fx, t) =>
+            {
+                float s = baseScale * Mathf.Lerp(0.55f, 1.15f, Mathf.Sqrt(t));
+                fx.Go.transform.localScale = Vector3.one * s;
+                ApplyFxAlpha(fx.Renderer, fx.Color, 0.42f * (1f - t));
+            });
+            f.Color = c;
+        }
+
+        private void SpawnSlashStreak(Vector3 from, Vector3 to, Color c, float life)
+        {
+            Vector3 diff = to - from;
+            float len = Mathf.Max(0.8f, diff.magnitude);
+            var go = new GameObject("SlashStreakFx");
+            go.transform.position = (from + to) * 0.5f;
+            if (diff.sqrMagnitude > 0.001f)
+                go.transform.rotation = Quaternion.LookRotation(diff.normalized, Vector3.up) * Quaternion.Euler(0f, 90f, 0f);
+            var mat = SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 0.90f), SquadVisualKit.GlowTexture, true, 22);
+            var q = SquadVisualKit.CreateQuadObject("Streak", go.transform, Vector3.zero, Quaternion.identity, new Vector3(len, 0.45f, 1f), mat, false, false);
+            var mr = q.GetComponent<MeshRenderer>();
+            var f = AddFx(go, life, (fx, t) =>
+            {
+                fx.Go.transform.localScale = new Vector3(1f, Mathf.Lerp(1.2f, 0.15f, t), 1f);
+                ApplyFxAlpha(mr, fx.Color, 0.92f * (1f - t));
+            });
+            f.Color = c;
+        }
+
         // ── HUD ─────────────────────────────────────────────────────
 
         private void RefreshHud(float dt)
@@ -1050,7 +1506,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             int idle = 0;
             foreach (var e in Sim.Entities) if (e.Faction == Human && e.IsWorker && e.Order.Type == SquadOrderType.None) idle++;
             int armyCount = SquadTechTreeAndCounterRules.GetAllCombatUnitIds(Sim, Human).Count;
-            _hud.SetResources(p.Minerals, p.Metals, p.SupplyUsed, p.SupplyCap, Sim.Time, idle, armyCount);
+            float upkeepMul = SquadCombatRules.UpkeepMultiplier(p.SupplyUsed, Sim.UpkeepEnabled);
+            string upkeepBand = !Sim.UpkeepEnabled ? "0-50" : (p.SupplyUsed <= 50 ? "0-50" : (p.SupplyUsed <= 80 ? "51-80" : "81+"));
+            _hud.SetResources(p.Minerals, p.Metals, p.Organic, p.SupplyUsed, p.SupplyCap, Sim.Time, idle, armyCount, upkeepMul, upkeepBand);
 
             string laneStr = p.WaveConfig.FocusLane == SquadLaneId.All ? "3 Rotas"
                 : p.WaveConfig.FocusLane == SquadLaneId.Top ? "Topo"
@@ -1073,6 +1531,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (sp.z < 0f || sp.x < -50 || sp.x > Screen.width + 50 || sp.y < -50 || sp.y > Screen.height + 50) continue;
                 var col = e.Faction == Human ? Color.Lerp(new Color(1f, 0.3f, 0.2f), new Color(0.3f, 0.95f, 0.4f), e.Hp01) : e.Faction == SquadFaction.Neutral ? new Color(1f, 0.8f, 0.25f) : new Color(1f, 0.25f, 0.35f);
                 if (e.IsBuilding && e.UnderConstruction) col = new Color(0.5f, 0.75f, 1f);
+                else if (e.ShieldHp > 0f) col = Color.Lerp(col, new Color(0.28f, 0.92f, 1f), 0.55f);
                 float w = e.IsBuilding ? 40f + e.Footprint * 18f : e.IsHero ? 70f : 44f;
                 _hud.DrawBar(new Vector2(sp.x, sp.y), w, e.IsBuilding && e.UnderConstruction ? e.BuildProgress : e.Hp01, col);
             }
@@ -1107,6 +1566,47 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (show) _rallyMarker.transform.position = ToWorld(prim.RallyPoint);
         }
 
+        private static Texture2D ResolveEntityPortrait(SquadEntity en)
+        {
+            if (en == null) return null;
+            if (en.Unit != null && !string.IsNullOrEmpty(en.Unit.PortraitPath))
+            {
+                var p = Resources.Load<Texture2D>(en.Unit.PortraitPath);
+                if (p != null) return p;
+            }
+            if (en.IsHero && en.Hero != null)
+            {
+                string[] heroPaths =
+                {
+                    "Textures/UI/Professions/Cards/card_hero_" + en.Hero.HeroId,
+                    "Textures/UI/Professions/Cards/card_" + en.Hero.ClassId,
+                    "Textures/UI/PlanetaryConquest/Generals/" + en.Hero.HeroId,
+                    "Textures/UI/PlanetaryConquest/Generals/gen_archon_" + en.Hero.HeroId
+                };
+                for (int i = 0; i < heroPaths.Length; i++)
+                {
+                    var p = Resources.Load<Texture2D>(heroPaths[i]);
+                    if (p != null) return p;
+                }
+            }
+            if (en.Building != null && !string.IsNullOrEmpty(en.Building.ThumbnailPath))
+            {
+                var p = Resources.Load<Texture2D>(en.Building.ThumbnailPath);
+                if (p != null) return p;
+            }
+            if (en.Unit != null && !string.IsNullOrEmpty(en.Unit.IconKey))
+            {
+                var p = SquadVisualKit.LoadIcon(en.Unit.IconKey);
+                if (p != null) return p;
+            }
+            if (en.Building != null && !string.IsNullOrEmpty(en.Building.IconKey))
+            {
+                var p = SquadVisualKit.LoadIcon(en.Building.IconKey);
+                if (p != null) return p;
+            }
+            return null;
+        }
+
         private void RefreshHeroCards()
         {
             var cards = new List<SquadHeroCardData>();
@@ -1122,6 +1622,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     EntityId = id, Name = h.NamePt, Level = lvl, Hp01 = h.Hp01, Mp01 = h.MaxMana > 0 ? h.Mana / h.MaxMana : 0f,
                     Xp01 = next > cur ? (h.Xp - cur) / (float)(next - cur) : 1f, Dead = h.HeroDead, ReviveSeconds = h.ReviveTimer,
                     Selected = ActiveSelection.Selected.Contains(id),
+                    Portrait = ResolveEntityPortrait(h),
                 });
             }
             _hud.SetHeroCards(cards);
@@ -1129,12 +1630,37 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private static string AttackTypePt(SquadAttackType t)
         {
-            switch (t) { case SquadAttackType.Pierce: return "Perfurante"; case SquadAttackType.Siege: return "Cerco"; case SquadAttackType.Magic: return "Mágico"; case SquadAttackType.Chaos: return "Caos"; case SquadAttackType.Hero: return "Herói"; default: return "Normal"; }
+            switch (t)
+            {
+                case SquadAttackType.Pierce: return "Perfurante";
+                case SquadAttackType.Siege: return "Cerco";
+                case SquadAttackType.Magic: return "Mágico";
+                case SquadAttackType.Chaos: return "Caos";
+                case SquadAttackType.Hero: return "Herói";
+                case SquadAttackType.Spell: return "Feitiço";
+                default: return "Normal";
+            }
         }
 
         private static string ArmorTypePt(SquadArmorType t)
         {
-            switch (t) { case SquadArmorType.Light: return "Leve"; case SquadArmorType.Heavy: return "Pesada"; case SquadArmorType.Fortified: return "Fortificada"; case SquadArmorType.Hero: return "Herói"; case SquadArmorType.Unarmored: return "Sem armadura"; default: return "Média"; }
+            switch (t)
+            {
+                case SquadArmorType.Light: return "Leve";
+                case SquadArmorType.Heavy: return "Pesada";
+                case SquadArmorType.Fortified: return "Fortificada";
+                case SquadArmorType.Hero: return "Herói";
+                case SquadArmorType.Unarmored: return "Sem armadura";
+                case SquadArmorType.Divine: return "Divina";
+                default: return "Média";
+            }
+        }
+
+        private static string AltitudeLayerPt(SquadAltitudeLayer layer)
+        {
+            if (layer == SquadAltitudeLayer.Cosmic) return "CÓSMICA";
+            if (layer == SquadAltitudeLayer.Air) return "AÉREA";
+            return "SOLO";
         }
 
         private static string Initials(string name)
@@ -1149,7 +1675,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var sel = ActiveSelection;
             var ids = new List<int>();
             foreach (var id in sel.Selected) if (Sim.GetAlive(id) != null) ids.Add(id);
-            if (ids.Count == 0) { _hud.ShowNothing(); return; }
+            if (ids.Count == 0) { _hud.SetSelectionBadges(SquadAltitudeLayer.None, SquadUnitTags.None, SquadAttackType.Normal, SquadArmorType.Medium); _hud.ShowNothing(); return; }
             if (ids.Count > 1)
             {
                 var items = new List<(int, string, float, bool)>();
@@ -1158,25 +1684,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 foreach (var id in ids) ents.Add(Sim.Get(id));
                 ents.Sort((a, b) => SquadSelection.SortKey(a).CompareTo(SquadSelection.SortKey(b)));
                 foreach (var e in ents) items.Add((e.Id, e.IsHero ? e.NamePt + "\nNv " + e.Level : e.NamePt, e.Hp01, prim != null && e.RoleKey == prim.RoleKey));
+                if (prim != null && prim.Unit != null)
+                    _hud.SetSelectionBadges(prim.EffectiveAltitudeLayer, prim.Tags, prim.Unit.AttackType, prim.Unit.ArmorType);
+                else if (prim != null && prim.IsBuilding)
+                    _hud.SetSelectionBadges(SquadAltitudeLayer.Ground, SquadUnitTags.Structure, SquadAttackType.Normal, SquadArmorType.Fortified);
+                else
+                    _hud.SetSelectionBadges(SquadAltitudeLayer.None, SquadUnitTags.None, SquadAttackType.Normal, SquadArmorType.Medium);
                 _hud.ShowMulti(items);
                 return;
             }
             var en = Sim.Get(ids[0]);
-            Texture portrait = null;
-            if (en.Unit != null && !string.IsNullOrEmpty(en.Unit.PortraitPath))
-                portrait = Resources.Load<Texture2D>(en.Unit.PortraitPath);
-            if (portrait == null && en.Building != null && !string.IsNullOrEmpty(en.Building.ThumbnailPath))
-                portrait = Resources.Load<Texture2D>(en.Building.ThumbnailPath);
-            if (portrait == null)
-                portrait = Resources.Load<Texture2D>("UI/SquadBattle/Portraits/" + (en.IsHero ? "hero_" + en.Hero?.HeroId : en.DefId));
+            Texture portrait = ResolveEntityPortrait(en);
 
-            string hpText = en.IsResource ? "Restante: " + en.ResourceAmount + " / " + en.ResourceMax : "Vida " + Mathf.CeilToInt(en.Hp) + " / " + Mathf.CeilToInt(en.MaxHp) + (en.MaxMana > 0 ? "   Mana " + Mathf.FloorToInt(en.Mana) + " / " + Mathf.FloorToInt(en.MaxMana) : "");
+            string shieldTxt = en.ShieldHp > 0f ? "   Escudo " + Mathf.CeilToInt(en.ShieldHp) : "";
+            string hpText = en.IsResource ? "Restante: " + en.ResourceAmount + " / " + en.ResourceMax : "Vida " + Mathf.CeilToInt(en.Hp) + " / " + Mathf.CeilToInt(en.MaxHp) + shieldTxt + (en.MaxMana > 0 ? "   Mana " + Mathf.FloorToInt(en.Mana) + " / " + Mathf.FloorToInt(en.MaxMana) : "");
             string stats;
             var queue = new List<(string, float)>();
             float xp01 = -1f;
-            if (en.IsResource) stats = en.ResourceType == PlanetResourceType.Metals ? "Veio de metal: Robôs Mineradores extraem metal e levam até a base." : en.ResourceType == PlanetResourceType.OrganicMatter ? "Nódulo de Matéria Orgânica: Robôs Mineradores extraem matéria orgânica e entregam na base." : "Campo de minerais: Robôs Mineradores extraem minerais e levam até a base.";
+            if (en.IsResource)
+            {
+                _hud.SetSelectionBadges(SquadAltitudeLayer.Ground, SquadUnitTags.None, SquadAttackType.Normal, SquadArmorType.Unarmored);
+                stats = en.ResourceType == PlanetResourceType.Metals ? "Veio de metal: Robôs Mineradores extraem metal e levam até a base." : en.ResourceType == PlanetResourceType.OrganicMatter ? "Nódulo de Matéria Orgânica: Robôs Mineradores extraem matéria orgânica e entregam na base." : "Campo de minerais: Robôs Mineradores extraem minerais e levam até a base.";
+            }
             else if (en.IsBuilding)
             {
+                _hud.SetSelectionBadges(SquadAltitudeLayer.Ground, SquadUnitTags.Structure, SquadAttackType.Normal, SquadArmorType.Fortified);
                 int dmg = Sim.EffectiveDamage(en);
                 float rng = Sim.AttackRangeOf(en);
                 stats = $"Nível {en.StructureLevel}/{SquadStructureUpgradeRules.MaxLevel}  |  {en.Building.DescriptionPt}\nArmadura {Sim.EffectiveArmor(en):0} (Fortificada)" + (dmg > 0 ? $"   Dano {dmg}   Alcance {rng:0.#}" : "") + (en.Building.SupplyProvided > 0 ? $"   +{en.Building.SupplyProvided} suprimento" : "");
@@ -1190,9 +1722,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
             else
             {
                 var u = en.Unit;
+                _hud.SetSelectionBadges(en.EffectiveAltitudeLayer, en.Tags, u.AttackType, u.ArmorType);
                 string atkHint = SquadTechTreeAndCounterRules.AttackCounterSummaryPt(u.AttackType);
                 string armHint = SquadTechTreeAndCounterRules.ArmorStrengthSummaryPt(u.ArmorType);
-                stats = "Dano " + Sim.EffectiveDamage(en) + " (" + AttackTypePt(u.AttackType) + ")   Armadura " + Sim.EffectiveArmor(en).ToString("0.#") + " (" + ArmorTypePt(u.ArmorType) + ")\nAlcance " + u.AttackRange.ToString("0.#") + "   Velocidade " + u.MoveSpeed.ToString("0.#") + (u.IsFlying ? "   AÉREA" : "") + (en.IsWorker && en.Carry > 0 ? "   Carregando " + en.Carry : "") + $"\n{atkHint} | {armHint}";
+                string layerTxt = AltitudeLayerPt(en.EffectiveAltitudeLayer);
+                string tagsExtra = "";
+                if (u.IsDetector || (en.Tags & SquadUnitTags.Detector) != 0) tagsExtra += "   DETECTOR";
+                if (en.IsCurrentlyCloaked) tagsExtra += "   FURTIVO";
+                if (en.RevealedTimer > 0f) tagsExtra += "   REVELADO";
+                if (en.GravityPulledTimer > 0f) tagsExtra += "   PUXADO";
+                if (en.EnsnareTimer > 0f) tagsExtra += "   PRESO";
+                if (en.SiegeModeActive) tagsExtra += "   CERCO";
+                stats = "Dano " + Sim.EffectiveDamage(en) + " (" + AttackTypePt(u.AttackType) + ")   Armadura " + Sim.EffectiveArmor(en).ToString("0.#") + " (" + ArmorTypePt(u.ArmorType) + ")\nAlcance " + u.AttackRange.ToString("0.#") + "   Velocidade " + u.MoveSpeed.ToString("0.#") + "   [" + layerTxt + "]" + tagsExtra + (en.IsWorker && en.Carry > 0 ? "   Carregando " + en.Carry : "") + $"\n{atkHint} | {armHint}";
                 if (en.IsHero)
                 {
                     int lvl = en.Level;
@@ -1252,16 +1793,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
             string modalTitle = _isSiegeDefense
                 ? (victory ? "COLÔNIA DEFENDIDA" : "CERCO ATIVO")
                 : (victory ? "VITÓRIA RTS" : "DERROTA RTS");
+            string bgPath = victory
+                ? "Textures/UI/PlanetaryConquest/bg_conquest_victory"
+                : "Textures/UI/PlanetaryConquest/bg_conquest_defeat";
+            string framePath = victory
+                ? "Textures/UI/PlanetaryConquest/frame_conquest_modal_anu"
+                : "Textures/UI/PlanetaryConquest/frame_conquest_modal_archon";
 
             if (victory && Sim.IsPlanetaryConquestMode && !_isSiegeDefense)
             {
-                _hud.ShowModal(modalTitle, body,
+                _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
                     ("FUNDAR BASE", () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: true)),
                     ("VOLTAR AO MAPA ESTELAR", () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: false)));
             }
             else
             {
-                _hud.ShowModal(modalTitle, body,
+                _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
                     ("VOLTAR AO MAPA ESTELAR", () => SquadBattleLauncher.Exit(true, metals, minerals, organic, victory, report)));
             }
         }

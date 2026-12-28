@@ -1,6 +1,6 @@
 // ==============================================================================
 // CRÔNICAS DO ÉTER PARTIDO — Backend Node.js Codex (API REST)
-// 25 Status Effects (9 Buffs + 16 Debuffs) | 22 Classes Arcanas | 9 Lendários
+// 25 Status Effects (9 Buffs + 16 Debuffs) | 23 Classes Arcanas (22 + arconte_eter) | 9 Lendários
 // ==============================================================================
 
 export const AETHER_STATUS_EFFECTS = {
@@ -58,6 +58,7 @@ export const ARCANA_CLASSES = [
   { id: 'holografico', name: 'Holográfico', baseJob: 'Mime', arcanaNumber: 20, arcana: 'O Julgamento', commandSet: 'Espelhamento (Mimic)', prereqs: [{ id: 'sucateiro', level: 8 }, { id: 'bio_alquimista', level: 8 }, { id: 'terraformador', level: 5 }, { id: 'lancador_orbital', level: 5 }, { id: 'emissario', level: 5 }, { id: 'invocador_cosmico', level: 5 }] },
   { id: 'cavaleiro_vazio', name: 'Cavaleiro do Vazio', baseJob: 'Dark Knight', arcanaNumber: 13, arcana: 'A Morte', commandSet: 'Entropia', requiredCrystallizedKills: 20, prereqs: [{ id: 'vanguarda', level: 8 }, { id: 'arcanista_plasma', level: 8 }, { id: 'terraformador', level: 8 }, { id: 'lancador_orbital', level: 8 }, { id: 'ronin_cristal', level: 8 }, { id: 'espectro_fase', level: 8 }] },
   { id: 'nucleo_primordial', name: 'Núcleo Primordial', baseJob: 'Onion Knight', arcanaNumber: 21, arcana: 'O Mundo', commandSet: 'Plenitude Cósmica', prereqs: [{ id: 'sucateiro', level: 6 }, { id: 'bio_alquimista', level: 6 }] },
+  { id: 'arconte_eter', name: 'Arconte do Éter', baseJob: 'Void Chronomancer', arcanaNumber: 22, arcana: 'O Éter', commandSet: 'Soberania Etérea', secretPlanetId: 'planet_secret_aether', prereqs: [] },
 ];
 
 export const LEGENDARY_ARCHETYPES = [

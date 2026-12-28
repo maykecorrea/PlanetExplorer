@@ -201,6 +201,18 @@ namespace PlanetDiscover.Backend
         public int CosmicMapMinigamePiecesCollected { get; private set; }
         /// <summary>True quando 5/5 pedaços do Mapa Cósmico foram coletados e o Planeta Secreto (planet_secret_aether) foi desbloqueado.</summary>
         public bool SecretPlanetAetherUnlocked { get; private set; }
+        /// <summary>IDs dos planetas secretos cuja reliquia do altar ja foi resgatada (evita farm infinito).</summary>
+        public HashSet<string> SecretPlanetClaimedRelics { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>IDs dos planetas secretos cujo Guardiao ja foi derrotado e recompensado.</summary>
+        public HashSet<string> SecretPlanetDefeatedGuardians { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>IDs dos Generais Arconde (gen_archon_*) derrotados em campanha/RTS.</summary>
+        public HashSet<string> DefeatedArchonGeneralIds { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Indica se o jogador ja visitou a Fortaleza Imperial Arconde (Scene_ArchonBase).</summary>
+        public bool ArchonBaseVisited { get; private set; }
+        /// <summary>IDs de planetas secretos descobertos no Mapa Estelar (isolado por conta/campanha, substitui PlayerPrefs global).</summary>
+        public HashSet<string> StarMapSecretDiscoveries { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Preset preferido de ondas RTS (ex.: Balanced, Rush, Siege, AirSuperiority, HeroEscort).</summary>
+        public string PreferredWavePreset { get; private set; } = "Balanced";
         /// <summary>Flags de conclusão dos enigmas multi-etapas das Fases 3–6 (Ferrum-IX, Nó-Zero, Miragem de Vidro, Selva Vyr).</summary>
         public Dictionary<string, bool> PhaseEnigmaSolvedFlags { get; private set; } =
             new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -286,6 +298,16 @@ namespace PlanetDiscover.Backend
             CosmicMapMinigamePiecesCollected = 0;
             SecretPlanetAetherUnlocked = false;
             Galaxy?.SetSecretPlanetAetherUnlocked(false);
+            if (SecretPlanetClaimedRelics == null) SecretPlanetClaimedRelics = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            else SecretPlanetClaimedRelics.Clear();
+            if (SecretPlanetDefeatedGuardians == null) SecretPlanetDefeatedGuardians = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            else SecretPlanetDefeatedGuardians.Clear();
+            if (DefeatedArchonGeneralIds == null) DefeatedArchonGeneralIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            else DefeatedArchonGeneralIds.Clear();
+            ArchonBaseVisited = false;
+            if (StarMapSecretDiscoveries == null) StarMapSecretDiscoveries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            else StarMapSecretDiscoveries.Clear();
+            PreferredWavePreset = "Balanced";
             if (PhaseEnigmaSolvedFlags == null) PhaseEnigmaSolvedFlags = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             else PhaseEnigmaSolvedFlags.Clear();
             _lastCheckpointPlainJson = null;
@@ -4861,7 +4883,7 @@ namespace PlanetDiscover.Backend
                 ? (ActivePlanet != null ? ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId)
                 : planetId.Trim();
 
-            var target = Galaxy.GetPlanet(targetId);
+            var target = Galaxy.GetPlanetOrSecret(targetId);
             if (target == null)
                 return ActionResult.Fail($"Planeta '{targetId}' não encontrado na galáxia.");
 
@@ -4877,8 +4899,8 @@ namespace PlanetDiscover.Backend
 
         /// <summary>
         /// Conclui a Batalha de Conquista Planetária (Modo StarCraft).
-        /// Em caso de vitória, entrega espólios de guerra, libera a conquista e (com autoFoundBase=true)
-        /// pousa direto no MODO BASE com QG e coletores Warcraft ativos!
+        /// Em caso de vitória, entrega espólios de guerra (fórmula única oficial espelhada em Server/planet_conquest.mjs),
+        /// libera a conquista e (com autoFoundBase=true) pousa direto no MODO BASE com QG e coletores Warcraft ativos!
         /// </summary>
         public ActionResult CompletePlanetaryConquestBattle(
             string planetId,
@@ -4896,7 +4918,7 @@ namespace PlanetDiscover.Backend
                 ? (ActivePlanet != null ? ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId)
                 : planetId.Trim();
 
-            var target = Galaxy.GetPlanet(targetId);
+            var target = Galaxy.GetPlanetOrSecret(targetId);
             if (target == null)
                 return ActionResult.Fail($"Planeta '{targetId}' não encontrado.");
 
@@ -4908,14 +4930,18 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Fail(defeatMsg);
             }
 
+            if (StarGalaxySystem.IsSecretCampaignPlanetId(target.PlanetId))
+                Galaxy.EnsureSecretCampaignPlanetRegistered(target.PlanetId);
+
             if (!PlanetConquest.MarkGroundConquestBattleWon(target, out string winMsg))
                 return ActionResult.Fail(winMsg);
 
-            int met = Math.Max(12, bonusMetals);
-            int min = Math.Max(16, bonusMinerals);
-            int org = Math.Max(10, bonusOrganic);
-            int sob = 320 + target.DangerLevel * 180;
-            int dust = 40 + target.DangerLevel * 20;
+            var canonical = PlanetConquestManager.ComputeBattleRewards(target.Rarity, target.DangerLevel, won: true);
+            int met = Math.Max(canonical.Metals, bonusMetals);
+            int min = Math.Max(canonical.Minerals, bonusMinerals);
+            int org = Math.Max(canonical.Organic, bonusOrganic);
+            int sob = canonical.Sovereigns;
+            int dust = canonical.CrystalDust;
 
             Inventory.Gold += sob;
             CrystalDust += dust;
@@ -5020,7 +5046,7 @@ namespace PlanetDiscover.Backend
         private void EnsureHeadquartersAtLanding(int tileX, int tileZ)
         {
             var grid = ActiveGrid;
-            var fp = BaseFootprintGrid.FromWorldGrid(grid, BaseBuildZone.Default);
+            var fp = BaseFootprintGrid.FromWorldGrid(grid, BaseBuildZone.Expanded);
             if (fp.HasHeadquarters) return;
             if (!BaseBuildingCatalog.TryGet(BaseBuildingCatalog.HeadquartersId, out var hq)) return;
             if (BasePlacementRules.TryFindHeadquartersOrigin(fp, tileX, tileZ, out var origin))
@@ -5031,10 +5057,10 @@ namespace PlanetDiscover.Backend
         // MODO CONSTRUÇÃO DA BASE (estilo StarCraft): palete -> fantasma -> confirmar
         // =========================================================================
 
-        /// <summary>Grade de ocupação da base do planeta ativo (lida do WorldGrid3D salvo).</summary>
+        /// <summary>Grade de ocupação da base do planeta ativo (zona expandida [-24..24] lida do WorldGrid3D salvo).</summary>
         public BaseFootprintGrid GetActiveBaseFootprint()
         {
-            return BaseFootprintGrid.FromWorldGrid(ActiveGrid, BaseBuildZone.Default);
+            return BaseFootprintGrid.FromWorldGrid(ActiveGrid, BaseBuildZone.Expanded);
         }
 
         public bool CanAffordBaseBuilding(BaseBuildingDefinition def)
@@ -5582,6 +5608,100 @@ namespace PlanetDiscover.Backend
             SecretPlanetAetherUnlocked = secretPlanetAetherUnlocked
                 || CosmicMapMinigamePiecesCollected >= CosmicMapMinigameRequiredPieces;
             Galaxy?.SetSecretPlanetAetherUnlocked(SecretPlanetAetherUnlocked);
+        }
+
+        public bool HasClaimedSecretPlanetRelic(string planetId)
+            => !string.IsNullOrWhiteSpace(planetId) && SecretPlanetClaimedRelics != null && SecretPlanetClaimedRelics.Contains(planetId.Trim());
+
+        public bool MarkSecretPlanetRelicClaimed(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            if (SecretPlanetClaimedRelics == null) SecretPlanetClaimedRelics = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool added = SecretPlanetClaimedRelics.Add(planetId.Trim());
+            if (added) OnStateChanged?.Invoke();
+            return added;
+        }
+
+        public bool IsSecretPlanetGuardianDefeated(string planetId)
+            => !string.IsNullOrWhiteSpace(planetId) && SecretPlanetDefeatedGuardians != null && SecretPlanetDefeatedGuardians.Contains(planetId.Trim());
+
+        public bool MarkSecretPlanetGuardianDefeated(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            if (SecretPlanetDefeatedGuardians == null) SecretPlanetDefeatedGuardians = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool added = SecretPlanetDefeatedGuardians.Add(planetId.Trim());
+            if (added) OnStateChanged?.Invoke();
+            return added;
+        }
+
+        public bool IsArchonGeneralDefeated(string generalId)
+            => !string.IsNullOrWhiteSpace(generalId) && DefeatedArchonGeneralIds != null && DefeatedArchonGeneralIds.Contains(generalId.Trim());
+
+        public bool MarkArchonGeneralDefeated(string generalId)
+        {
+            if (string.IsNullOrWhiteSpace(generalId)) return false;
+            if (DefeatedArchonGeneralIds == null) DefeatedArchonGeneralIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool added = DefeatedArchonGeneralIds.Add(generalId.Trim());
+            if (added) OnStateChanged?.Invoke();
+            return added;
+        }
+
+        public void MarkArchonBaseVisited()
+        {
+            if (ArchonBaseVisited) return;
+            ArchonBaseVisited = true;
+            OnStateChanged?.Invoke();
+        }
+
+        public bool HasDiscoveredStarMapSecret(string planetId)
+            => !string.IsNullOrWhiteSpace(planetId) && StarMapSecretDiscoveries != null && StarMapSecretDiscoveries.Contains(planetId.Trim());
+
+        public bool MarkStarMapSecretDiscovered(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            if (StarMapSecretDiscoveries == null) StarMapSecretDiscoveries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool added = StarMapSecretDiscoveries.Add(planetId.Trim());
+            if (added) OnStateChanged?.Invoke();
+            return added;
+        }
+
+        public void SetPreferredWavePreset(string presetName)
+        {
+            PreferredWavePreset = string.IsNullOrWhiteSpace(presetName) ? "Balanced" : presetName.Trim();
+            OnStateChanged?.Invoke();
+        }
+
+        public void RestoreExtendedMetaProgress(
+            List<string> claimedRelics,
+            List<string> defeatedGuardians,
+            List<string> defeatedGenerals,
+            bool archonBaseVisited,
+            List<string> starMapSecrets,
+            string preferredWavePreset)
+        {
+            SecretPlanetClaimedRelics = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (claimedRelics != null)
+                foreach (var id in claimedRelics)
+                    if (!string.IsNullOrWhiteSpace(id)) SecretPlanetClaimedRelics.Add(id.Trim());
+
+            SecretPlanetDefeatedGuardians = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (defeatedGuardians != null)
+                foreach (var id in defeatedGuardians)
+                    if (!string.IsNullOrWhiteSpace(id)) SecretPlanetDefeatedGuardians.Add(id.Trim());
+
+            DefeatedArchonGeneralIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (defeatedGenerals != null)
+                foreach (var id in defeatedGenerals)
+                    if (!string.IsNullOrWhiteSpace(id)) DefeatedArchonGeneralIds.Add(id.Trim());
+
+            ArchonBaseVisited = archonBaseVisited;
+
+            StarMapSecretDiscoveries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (starMapSecrets != null)
+                foreach (var id in starMapSecrets)
+                    if (!string.IsNullOrWhiteSpace(id)) StarMapSecretDiscoveries.Add(id.Trim());
+
+            PreferredWavePreset = string.IsNullOrWhiteSpace(preferredWavePreset) ? "Balanced" : preferredWavePreset.Trim();
         }
 
         public bool IsPhaseEnigmaSolved(string enigmaId)
@@ -7708,8 +7828,8 @@ namespace PlanetDiscover.Backend
 
         public ActionResult UpgradeBaseModule(BaseModuleType module)
         {
-            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(ActivePlanet.PlanetId))
-                return ActionResult.Fail("Apenas na Base Principal (Terra Nova) é possível construir e evoluir estruturas! Outros planetas são apenas fontes de recursos.");
+            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(ActivePlanet.PlanetId, PlanetConquest))
+                return ActionResult.Fail("Conquiste este planeta (ou retorne à Base Principal) para construir e evoluir estruturas!");
 
             bool ok = Upgrades.TryUpgrade(module, Inventory, ResourceMine, out string msg);
             if (ok)

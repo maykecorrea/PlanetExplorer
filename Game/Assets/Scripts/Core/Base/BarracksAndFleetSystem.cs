@@ -108,10 +108,13 @@ namespace PlanetDiscover.Core.Base
         }
 
         public static bool CanConstructBuildingsOnPlanet(string planetId)
+            => CanConstructBuildingsOnPlanet(planetId, conquest: null);
+
+        public static bool CanConstructBuildingsOnPlanet(string planetId, PlanetConquestManager conquest)
         {
-            // Regra #6: Apenas na Base Principal será possível construir as coisas!
-            // Outros planetas servem apenas como fontes de recursos (recebem soldados e naves de proteção).
-            return planetId == MainBasePlanetId;
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            if (string.Equals(planetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase)) return true;
+            return conquest != null && conquest.IsPlanetConquered(planetId);
         }
 
         public PlanetGarrisonState GetOrCreateGarrison(string planetId)
@@ -154,10 +157,20 @@ namespace PlanetDiscover.Core.Base
             InventorySystem inv,
             Random rng,
             out string reason)
+            => QueueTroopProduction(kind, currentPlanetId, resources, inv, rng, out reason, conquest: null);
+
+        public bool QueueTroopProduction(
+            TroopOriginKind kind,
+            string currentPlanetId,
+            ResourceMineSystem resources,
+            InventorySystem inv,
+            Random rng,
+            out string reason,
+            PlanetConquestManager conquest)
         {
-            if (!CanConstructBuildingsOnPlanet(currentPlanetId))
+            if (!CanConstructBuildingsOnPlanet(currentPlanetId, conquest))
             {
-                reason = "Apenas na Base Principal (Terra Nova) é possível produzir tropas e construir estruturas!";
+                reason = "Conquiste este planeta (ou retorne à Base Principal) para produzir tropas e construir estruturas!";
                 return false;
             }
 
@@ -339,10 +352,20 @@ namespace PlanetDiscover.Core.Base
             InventorySystem inv,
             out string reason,
             int warpDockLevel = 1)
+            => BuildStarship(shipClass, currentPlanetId, resources, inv, out reason, warpDockLevel, conquest: null);
+
+        public bool BuildStarship(
+            StarshipClass shipClass,
+            string currentPlanetId,
+            ResourceMineSystem resources,
+            InventorySystem inv,
+            out string reason,
+            int warpDockLevel,
+            PlanetConquestManager conquest)
         {
-            if (!CanConstructBuildingsOnPlanet(currentPlanetId))
+            if (!CanConstructBuildingsOnPlanet(currentPlanetId, conquest))
             {
-                reason = "Naves só podem ser construídas na Doca Espacial da Base Principal (Terra Nova)!";
+                reason = "Naves só podem ser construídas na Doca Espacial da Base Principal ou de uma colônia conquistada!";
                 return false;
             }
 

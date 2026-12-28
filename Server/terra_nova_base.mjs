@@ -14,6 +14,13 @@ export const DEFAULT_BUILD_ZONE = Object.freeze({
   maxZ: 15,
 });
 
+export const EXPANDED_BUILD_ZONE = Object.freeze({
+  minX: -24,
+  maxX: 24,
+  minZ: -24,
+  maxZ: 24,
+});
+
 export const TERRA_NOVA_FARM_ZONE = Object.freeze({
   minX: -6,
   maxX: 4,
@@ -101,7 +108,19 @@ export const BASE_BUILDING_CATALOG = Object.freeze([
   }),
 ]);
 
-const CATALOG_BY_ID = new Map(BASE_BUILDING_CATALOG.map((b) => [b.id, b]));
+// Espelho dos 7 novos predios/defesas Drive em BaseBuildingCatalog.ExpandedDefenses
+export const EXPANDED_BASE_BUILDING_CATALOG = Object.freeze([
+  ...BASE_BUILDING_CATALOG,
+  Object.freeze({ id: 'anu_defense_turret', namePt: 'Torreta de Defesa ANU', nameEn: 'ANU Defense Turret', width: 1, depth: 1, cost: Object.freeze({ sovereigns: 220, metals: 8, minerals: 6, organic: 0 }), maxCount: 8, revealRadiusTiles: 8, isHeadquarters: false }),
+  Object.freeze({ id: 'anu_wall_straight', namePt: 'Muralha ANU', nameEn: 'ANU Wall Segment', width: 2, depth: 1, cost: Object.freeze({ sovereigns: 90, metals: 4, minerals: 2, organic: 0 }), maxCount: 24, revealRadiusTiles: 4, isHeadquarters: false }),
+  Object.freeze({ id: 'anu_gatehouse', namePt: 'Portão Fortificado ANU', nameEn: 'ANU Gatehouse', width: 3, depth: 1, cost: Object.freeze({ sovereigns: 260, metals: 10, minerals: 6, organic: 0 }), maxCount: 4, revealRadiusTiles: 6, isHeadquarters: false }),
+  Object.freeze({ id: 'anu_bridge', namePt: 'Ponte Modular ANU', nameEn: 'ANU Modular Bridge', width: 3, depth: 1, cost: Object.freeze({ sovereigns: 140, metals: 6, minerals: 4, organic: 0 }), maxCount: 8, revealRadiusTiles: 4, isHeadquarters: false }),
+  Object.freeze({ id: 'anu_relay_beacon', namePt: 'Sinalizador Relé ANU', nameEn: 'ANU Relay Beacon', width: 1, depth: 1, cost: Object.freeze({ sovereigns: 280, metals: 6, minerals: 10, organic: 2 }), maxCount: 4, revealRadiusTiles: 12, isHeadquarters: false }),
+  Object.freeze({ id: 'anu_spire_tower', namePt: 'Torre Espiral Orbital', nameEn: 'Orbital Spire Tower', width: 2, depth: 2, cost: Object.freeze({ sovereigns: 480, metals: 14, minerals: 12, organic: 2 }), maxCount: 4, revealRadiusTiles: 10, isHeadquarters: false }),
+  Object.freeze({ id: 'anu_astral_shrine', namePt: 'Santuário Astral', nameEn: 'Astral Shrine', width: 2, depth: 2, cost: Object.freeze({ sovereigns: 420, metals: 8, minerals: 10, organic: 10 }), maxCount: 2, revealRadiusTiles: 8, isHeadquarters: false }),
+]);
+
+const CATALOG_BY_ID = new Map(EXPANDED_BASE_BUILDING_CATALOG.map((b) => [b.id, b]));
 
 export function getBuildingDef(buildingId) {
   if (!buildingId) return null;

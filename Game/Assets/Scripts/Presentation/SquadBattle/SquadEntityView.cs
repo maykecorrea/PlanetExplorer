@@ -30,7 +30,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
-        private static readonly Color CloakedAllyTint = new Color(0.56f, 0.72f, 0.90f, 0.42f);
+        private static readonly Color CloakedAllyTint = new Color(0.56f, 0.72f, 0.90f, 0.38f);
         private static readonly Color CloakedAllyEmission = new Color(0.16f, 0.30f, 0.46f);
         private static readonly Color RevealCyan = new Color(0.24f, 0.95f, 1.00f);
         private static readonly Color RevealGold = new Color(1.00f, 0.86f, 0.38f);
@@ -47,8 +47,51 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static readonly Color SilenceTint = new Color(0.76f, 0.56f, 1.00f, 1f);
         private static readonly Color SilenceEmission = new Color(0.28f, 0.14f, 0.48f);
         private static readonly Color SiegeEmission = new Color(1.00f, 0.62f, 0.18f);
+        private static readonly Color TauntCrimson = new Color(1.00f, 0.22f, 0.26f, 1f);
+        private static readonly Color StimpackOrange = new Color(1.00f, 0.40f, 0.12f, 1f);
+        private static readonly Color VoidCrystalColor = new Color(1.00f, 0.22f, 0.32f, 1f);
 
         private static Texture2D _shadowDiscTex;
+        private static readonly Dictionary<int, Material> _cloakMaterialCache = new Dictionary<int, Material>();
+        private static readonly int SurfaceId = Shader.PropertyToID("_Surface");
+        private static readonly int BlendId = Shader.PropertyToID("_Blend");
+        private static readonly int SrcBlendId = Shader.PropertyToID("_SrcBlend");
+        private static readonly int DstBlendId = Shader.PropertyToID("_DstBlend");
+        private static readonly int ZWriteId = Shader.PropertyToID("_ZWrite");
+
+        private static Material GetOrCreateCloakMaterial(Material src)
+        {
+            if (src == null) return null;
+            int id = Unity67IdCompat.LegacyInstanceId(src);
+            if (_cloakMaterialCache.TryGetValue(id, out var cached) && cached != null)
+                return cached;
+
+            var clone = new Material(src) { name = src.name + "_Cloak" };
+            if (clone.HasProperty(SurfaceId)) clone.SetFloat(SurfaceId, 1f);
+            if (clone.HasProperty(BlendId)) clone.SetFloat(BlendId, 0f);
+            clone.SetOverrideTag("RenderType", "Transparent");
+            clone.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            clone.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            clone.DisableKeyword("_ALPHATEST_ON");
+            if (clone.HasProperty(SrcBlendId)) clone.SetFloat(SrcBlendId, (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (clone.HasProperty(DstBlendId)) clone.SetFloat(DstBlendId, (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (clone.HasProperty(ZWriteId)) clone.SetFloat(ZWriteId, 0f);
+            clone.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            if (clone.HasProperty(BaseColorId))
+            {
+                var c = clone.GetColor(BaseColorId);
+                c.a = CloakedAllyTint.a;
+                clone.SetColor(BaseColorId, c);
+            }
+            if (clone.HasProperty(ColorId))
+            {
+                var c = clone.GetColor(ColorId);
+                c.a = CloakedAllyTint.a;
+                clone.SetColor(ColorId, c);
+            }
+            _cloakMaterialCache[id] = clone;
+            return clone;
+        }
 
         private static Texture2D ShadowDiscTexture
         {
@@ -94,12 +137,29 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private GameObject _airShadow;
         private GameObject _cosmicShadow;
         private GameObject _groundAnchorDisc;
+        private GameObject _detectorRing;
+        private MeshRenderer _detectorRingRenderer;
+        private float _detectorRadius;
+        private bool _isDetectorUnit;
+        private GameObject _shieldDome;
+        private MeshRenderer _shieldDomeRenderer;
+        private GameObject _ensnareWeb;
+        private GameObject _gravityBeam;
+        private GameObject _revealRing;
+        private GameObject _tauntRing;
+        private GameObject _stimpackGlow;
+        private GameObject _silenceRing;
+        private GameObject _poisonRing;
+        private GameObject _armorShredRing;
         private GameObject _buildVisual;
         private HeroAnimationController _anim;
         private UniversalMonsterIdleAndCombatAnimator _monsterAnim;
         private PlanetaryMonsterAnimationDriver _planetaryAnim;
         private SpaceMonsterAnimationDriver _spaceAnim;
         private Renderer[] _renderers;
+        private Material[][] _originalSharedMaterials;
+        private Material[][] _cloakSharedMaterials;
+        private bool[] _isCloakSwapped;
         private bool[] _isBodyRenderer;
         private Color[] _initialBaseColors;
         private Color[] _initialEmissionColors;
@@ -130,7 +190,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public float FlightAltitude;
         public HeroAnimationController Anim => _anim;
-        public Vector3 TopPosition => transform.position + Vector3.up * (FlightAltitude + VisualHeight + 0.35f);
+        public Vector3 VisualBasePosition => _motionRoot != null ? _motionRoot.position : (transform.position + Vector3.up * FlightAltitude);
+        public Vector3 CenterPosition => VisualBasePosition + Vector3.up * (VisualHeight * 0.45f);
+        public Vector3 TopPosition => VisualBasePosition + Vector3.up * (VisualHeight + 0.35f);
 
         public void SetViewerFaction(SquadFaction viewerFaction)
         {
@@ -256,6 +318,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         }
 
         public static SquadEntityView Create(SquadEntity e, Transform parent)
+            => Create(e, parent, false);
+
+        public static SquadEntityView Create(SquadEntity e, Transform parent, bool nearVoidBase)
         {
             var go = new GameObject(e.Kind + "_" + e.DefId + "_" + e.Id);
             go.transform.SetParent(parent, false);
@@ -268,25 +333,44 @@ namespace PlanetDiscover.Presentation.SquadBattle
             v.FlightAltitude = v.ComputeTargetAltitude(e);
             v._bobPhase = (e.Id * 0.37f) % 6.28f;
             v._lastYawDeg = e.FacingDeg;
-            v.Build(e);
+            v.Build(e, nearVoidBase);
             v._lastPos = go.transform.position;
             return v;
         }
 
-        private void Build(SquadEntity e)
+        private void Build(SquadEntity e, bool nearVoidBase)
         {
             var team = SquadVisualKit.FactionColor(e.Faction);
             if (e.IsResource)
             {
                 bool metal = e.DefId == SquadCatalog.ResMetal;
                 bool organic = e.DefId == SquadCatalog.ResOrganic;
-                Color organicColor = new Color(0.24f, 0.92f, 0.48f, 1f);
-                Color resColor = metal ? SquadVisualKit.MetalColor : organic ? organicColor : SquadVisualKit.CrystalColor;
-                var prefab = metal
-                    ? (Resources.Load<GameObject>("Models/Props/resource_source_metals") ?? Resources.Load<GameObject>("Models/Props/ore_pile_unit"))
-                    : organic
-                        ? (Resources.Load<GameObject>("Models/Props/resource_source_organics") ?? Resources.Load<GameObject>("Models/SelvaVyr/Props/prop_vyr_crystal_root_node") ?? Resources.Load<GameObject>("Models/Props/CrystalCluster"))
-                        : (Resources.Load<GameObject>("Models/TerraNova/tn_ore_crystal_node") ?? Resources.Load<GameObject>("Models/Props/CrystalCluster"));
+                bool crimsonCrystal = !metal && !organic && nearVoidBase;
+                Color resColor = metal ? SquadVisualKit.MetalColor : organic ? SquadVisualKit.OrganicColor : crimsonCrystal ? VoidCrystalColor : SquadVisualKit.CrystalColor;
+                GameObject prefab;
+                if (metal)
+                {
+                    prefab = Resources.Load<GameObject>("Models/Props/resource_source_metals")
+                        ?? Resources.Load<GameObject>("Models/Props/ore_pile_unit");
+                }
+                else if (organic)
+                {
+                    prefab = Resources.Load<GameObject>(SquadVisualKit.ResourceOrganicSporeNodePath)
+                        ?? Resources.Load<GameObject>("Models/Props/resource_source_organics")
+                        ?? Resources.Load<GameObject>("Models/SelvaVyr/Props/prop_vyr_crystal_root_node")
+                        ?? Resources.Load<GameObject>("Models/Props/CrystalCluster");
+                }
+                else if (crimsonCrystal)
+                {
+                    prefab = Resources.Load<GameObject>(SquadVisualKit.ArchonCrimsonCrystalNodePath)
+                        ?? Resources.Load<GameObject>("Models/TerraNova/tn_ore_crystal_node")
+                        ?? Resources.Load<GameObject>("Models/Props/CrystalCluster");
+                }
+                else
+                {
+                    prefab = Resources.Load<GameObject>("Models/TerraNova/tn_ore_crystal_node")
+                        ?? Resources.Load<GameObject>("Models/Props/CrystalCluster");
+                }
                 GameObject m;
                 if (prefab != null)
                 {
@@ -298,10 +382,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     m = SquadVisualKit.CreateFallbackMeshObject(organic ? "OrganicNode" : "Crystal", transform, Vector3.zero, new Vector3(0.8f, 1.6f, 0.8f), SquadVisualKit.Lit(resColor, 0f, 0.9f, resColor * 1.5f));
                 }
                 _model = m.transform;
-                SquadVisualKit.FitToHeight(_model, metal ? 1.1f : organic ? 1.7f : 2.2f);
+                SquadVisualKit.FitToHeight(_model, metal ? 1.1f : organic ? 1.85f : 2.2f);
                 _model.localRotation = Quaternion.Euler(0f, e.Id * 47f, 0f);
-                if (!metal) TintEmissive(_model, resColor, 1.25f);
-                VisualHeight = metal ? 1.1f : organic ? 1.7f : 2.2f;
+                if (!metal) TintEmissive(_model, resColor, crimsonCrystal ? 1.4f : 1.1f);
+                VisualHeight = metal ? 1.1f : organic ? 1.85f : 2.2f;
                 PickRadius = 1.2f;
                 _teamGlow = SquadVisualKit.GroundQuad("ResGlow", transform, 3.2f, SquadVisualKit.Transparent(new Color(resColor.r, resColor.g, resColor.b, 0.35f), SquadVisualKit.GlowTexture, true));
             }
@@ -438,6 +522,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                     UpdateGroundProjectionVisuals(e);
                 }
+
+                if (def.IsDetector || (e.Tags & SquadUnitTags.Detector) != 0)
+                {
+                    _isDetectorUnit = true;
+                    _detectorRadius = def.DetectionRadius > 0f ? def.DetectionRadius : def.SightRange;
+                    float detDiam = Mathf.Max(4f, _detectorRadius * 2f);
+                    var detMat = SquadVisualKit.Transparent(new Color(0.24f, 0.92f, 1.00f, 0.28f), SquadVisualKit.RingTexture, true, 3);
+                    _detectorRing = SquadVisualKit.GroundQuad("DetectorRangeRing", transform, detDiam, detMat, 0.032f);
+                    _detectorRingRenderer = _detectorRing.GetComponent<MeshRenderer>();
+                    _detectorRing.SetActive(false);
+                }
             }
             if (_ring != null) _ring.SetActive(false);
             _renderers = GetComponentsInChildren<Renderer>(true);
@@ -486,6 +581,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_renderers == null || _renderers.Length == 0)
             {
                 _isBodyRenderer = Array.Empty<bool>();
+                _originalSharedMaterials = Array.Empty<Material[]>();
+                _cloakSharedMaterials = Array.Empty<Material[]>();
+                _isCloakSwapped = Array.Empty<bool>();
                 _initialBaseColors = Array.Empty<Color>();
                 _initialEmissionColors = Array.Empty<Color>();
                 _hasBaseColorProp = Array.Empty<bool>();
@@ -496,6 +594,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             int n = _renderers.Length;
             _isBodyRenderer = new bool[n];
+            _originalSharedMaterials = new Material[n][];
+            _cloakSharedMaterials = new Material[n][];
+            _isCloakSwapped = new bool[n];
             _initialBaseColors = new Color[n];
             _initialEmissionColors = new Color[n];
             _hasBaseColorProp = new bool[n];
@@ -512,7 +613,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     r.gameObject == _teamGlow ||
                     r.gameObject == _airShadow ||
                     r.gameObject == _cosmicShadow ||
-                    r.gameObject == _groundAnchorDisc);
+                    r.gameObject == _groundAnchorDisc ||
+                    r.gameObject == _detectorRing);
                 bool isBody = r != null && !isHelperQuad;
                 _isBodyRenderer[i] = isBody;
                 Color baseCol = Color.white;
@@ -523,6 +625,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
                 if (isBody)
                 {
+                    var origMats = r.sharedMaterials;
+                    if (origMats != null && origMats.Length > 0)
+                    {
+                        var copy = new Material[origMats.Length];
+                        Array.Copy(origMats, copy, origMats.Length);
+                        _originalSharedMaterials[i] = copy;
+                    }
                     Material shared = r.sharedMaterial;
                     if (shared != null)
                     {
@@ -550,6 +659,37 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        private void ApplyCloakMaterialSwap(bool useCloak)
+        {
+            if (_renderers == null || _isCloakSwapped == null) return;
+            for (int i = 0; i < _renderers.Length; i++)
+            {
+                var r = _renderers[i];
+                if (r == null || !_isBodyRenderer[i]) continue;
+                if (_isCloakSwapped[i] == useCloak) continue;
+
+                var orig = _originalSharedMaterials[i];
+                if (orig == null || orig.Length == 0) continue;
+
+                if (useCloak)
+                {
+                    if (_cloakSharedMaterials[i] == null)
+                    {
+                        var cloakMats = new Material[orig.Length];
+                        for (int m = 0; m < orig.Length; m++)
+                            cloakMats[m] = GetOrCreateCloakMaterial(orig[m]) ?? orig[m];
+                        _cloakSharedMaterials[i] = cloakMats;
+                    }
+                    r.sharedMaterials = _cloakSharedMaterials[i];
+                }
+                else
+                {
+                    r.sharedMaterials = orig;
+                }
+                _isCloakSwapped[i] = useCloak;
+            }
+        }
+
         private void ApplyHelperQuadVisibility()
         {
             bool show = _visible && !IsDying;
@@ -561,6 +701,33 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _cosmicShadow.SetActive(_cosmicShadowActive && show);
             if (_groundAnchorDisc != null && _groundAnchorDisc.activeSelf != (_anchorActive && show))
                 _groundAnchorDisc.SetActive(_anchorActive && show);
+            if (_detectorRing != null)
+            {
+                bool showDet = show && _isDetectorUnit && (_selected || Faction == ViewerFaction);
+                if (_detectorRing.activeSelf != showDet) _detectorRing.SetActive(showDet);
+                if (showDet && _detectorRingRenderer != null)
+                {
+                    if (_mpb == null) _mpb = new MaterialPropertyBlock();
+                    float a = _selected ? 0.56f : 0.16f;
+                    _detectorRingRenderer.GetPropertyBlock(_mpb);
+                    var dc = new Color(0.24f, 0.92f, 1.00f, a);
+                    _mpb.SetColor(BaseColorId, dc);
+                    _mpb.SetColor(ColorId, dc);
+                    _detectorRingRenderer.SetPropertyBlock(_mpb);
+                }
+            }
+            if (!show)
+            {
+                if (_shieldDome != null && _shieldDome.activeSelf) _shieldDome.SetActive(false);
+                if (_ensnareWeb != null && _ensnareWeb.activeSelf) _ensnareWeb.SetActive(false);
+                if (_gravityBeam != null && _gravityBeam.activeSelf) _gravityBeam.SetActive(false);
+                if (_revealRing != null && _revealRing.activeSelf) _revealRing.SetActive(false);
+                if (_tauntRing != null && _tauntRing.activeSelf) _tauntRing.SetActive(false);
+                if (_stimpackGlow != null && _stimpackGlow.activeSelf) _stimpackGlow.SetActive(false);
+                if (_silenceRing != null && _silenceRing.activeSelf) _silenceRing.SetActive(false);
+                if (_poisonRing != null && _poisonRing.activeSelf) _poisonRing.SetActive(false);
+                if (_armorShredRing != null && _armorShredRing.activeSelf) _armorShredRing.SetActive(false);
+            }
         }
 
         private void UpdateGroundProjectionVisuals(SquadEntity e)
@@ -612,7 +779,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_selected == on) return;
             _selected = on;
-            if (_ring != null) _ring.SetActive(on && _visible);
+            ApplyHelperQuadVisibility();
         }
 
         public void SetVisible(bool on)
@@ -628,6 +795,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     else if (r.gameObject == _airShadow) r.enabled = on && _airShadowActive && !IsDying;
                     else if (r.gameObject == _cosmicShadow) r.enabled = on && _cosmicShadowActive && !IsDying;
                     else if (r.gameObject == _groundAnchorDisc) r.enabled = on && _anchorActive && !IsDying;
+                    else if (r.gameObject == _detectorRing) r.enabled = on && _isDetectorUnit && (_selected || Faction == ViewerFaction);
                     else r.enabled = on;
                 }
             }
@@ -712,12 +880,174 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        private GameObject EnsureStatusRing(ref GameObject field, string name, float diameter, Color col, float yOffset, bool onMotionRoot = false)
+        {
+            if (field == null)
+            {
+                Transform parent = onMotionRoot && _motionRoot != null ? _motionRoot : transform;
+                var mat = SquadVisualKit.Transparent(col, SquadVisualKit.RingTexture, true, 9);
+                field = SquadVisualKit.GroundQuad(name, parent, diameter, mat, yOffset);
+                SquadBattleController.SetLayerRecursive(field, gameObject.layer);
+            }
+            return field;
+        }
+
+        private void SyncStatus3DVisuals(bool shielded, bool gravityPulled, bool ensnared, bool revealed, bool taunted, bool stimpacked, bool silenced, bool poisoned, bool armorShred, float pulse)
+        {
+            bool show = _visible && !IsDying;
+            float baseDiam = Mathf.Max(1.6f, PickRadius * 2.8f);
+
+            // Domo translucido de Shield
+            if (shielded && show)
+            {
+                if (_shieldDome == null)
+                {
+                    var parent = _motionRoot != null ? _motionRoot : transform;
+                    _shieldDome = new GameObject("StatusShieldDome");
+                    _shieldDome.transform.SetParent(parent, false);
+                    var mf = _shieldDome.AddComponent<MeshFilter>();
+                    mf.sharedMesh = SquadVisualKit.SharedUnitSphereMesh;
+                    _shieldDomeRenderer = _shieldDome.AddComponent<MeshRenderer>();
+                    _shieldDomeRenderer.sharedMaterial = SquadVisualKit.Transparent(new Color(0.28f, 0.90f, 1.00f, 0.24f), null, true, 18);
+                    _shieldDomeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    _shieldDomeRenderer.receiveShadows = false;
+                    SquadBattleController.SetLayerRecursive(_shieldDome, gameObject.layer);
+                }
+                if (!_shieldDome.activeSelf) _shieldDome.SetActive(true);
+                float domeScale = Mathf.Max(1.8f, Mathf.Max(VisualHeight * 1.18f, PickRadius * 2.35f)) * (0.98f + 0.04f * pulse);
+                _shieldDome.transform.localPosition = new Vector3(0f, VisualHeight * 0.45f, 0f);
+                _shieldDome.transform.localScale = Vector3.one * domeScale;
+                if (_shieldDomeRenderer != null)
+                {
+                    Color sc = Color.Lerp(ShieldCyan, ShieldGold, 0.25f + 0.35f * pulse);
+                    sc.a = 0.20f + 0.10f * pulse;
+                    _shieldDomeRenderer.GetPropertyBlock(_mpb);
+                    _mpb.SetColor(BaseColorId, sc);
+                    _mpb.SetColor(ColorId, sc);
+                    _shieldDomeRenderer.SetPropertyBlock(_mpb);
+                }
+            }
+            else if (_shieldDome != null && _shieldDome.activeSelf) _shieldDome.SetActive(false);
+
+            // Teia / anel no chao para Ensnare
+            if (ensnared && show)
+            {
+                if (_ensnareWeb == null)
+                {
+                    _ensnareWeb = new GameObject("StatusEnsnareWeb");
+                    _ensnareWeb.transform.SetParent(transform, false);
+                    var webMat = SquadVisualKit.Transparent(new Color(0.45f, 0.95f, 0.80f, 0.62f), SquadVisualKit.RingTexture, true, 8);
+                    SquadVisualKit.GroundQuad("EnsnareRing", _ensnareWeb.transform, baseDiam * 1.15f, webMat, 0.055f);
+                    var barMat = SquadVisualKit.Transparent(new Color(0.55f, 0.98f, 0.86f, 0.58f), null, true, 9);
+                    for (int bi = 0; bi < 3; bi++)
+                    {
+                        var bar = SquadVisualKit.CreateQuadObject("WebStrand" + bi, _ensnareWeb.transform,
+                            new Vector3(0f, 0.065f, 0f),
+                            Quaternion.Euler(90f, bi * 60f, 0f),
+                            new Vector3(baseDiam * 1.18f, 0.12f, 1f),
+                            barMat, false, false);
+                    }
+                    SquadBattleController.SetLayerRecursive(_ensnareWeb, gameObject.layer);
+                }
+                if (!_ensnareWeb.activeSelf) _ensnareWeb.SetActive(true);
+                _ensnareWeb.transform.localRotation = Quaternion.Euler(0f, _statusClock * 18f, 0f);
+            }
+            else if (_ensnareWeb != null && _ensnareWeb.activeSelf) _ensnareWeb.SetActive(false);
+
+            // Feixe vertical violeta-ciano de GravityPull
+            if (gravityPulled && show)
+            {
+                if (_gravityBeam == null)
+                {
+                    _gravityBeam = new GameObject("StatusGravityBeam");
+                    _gravityBeam.transform.SetParent(transform, false);
+                    var beamMat = SquadVisualKit.Transparent(new Color(0.56f, 0.42f, 1.00f, 0.52f), SquadVisualKit.GlowTexture, true, 16);
+                    SquadVisualKit.CreateQuadObject("BeamA", _gravityBeam.transform, Vector3.zero, Quaternion.identity, Vector3.one, beamMat, false, false);
+                    SquadVisualKit.CreateQuadObject("BeamB", _gravityBeam.transform, Vector3.zero, Quaternion.Euler(0f, 90f, 0f), Vector3.one, beamMat, false, false);
+                    SquadVisualKit.GroundQuad("GravAnchor", _gravityBeam.transform, baseDiam * 1.1f, SquadVisualKit.Transparent(new Color(0.38f, 0.86f, 1.00f, 0.55f), SquadVisualKit.RingTexture, true, 11), 0.048f);
+                    SquadBattleController.SetLayerRecursive(_gravityBeam, gameObject.layer);
+                }
+                if (!_gravityBeam.activeSelf) _gravityBeam.SetActive(true);
+                float h = Mathf.Max(2.2f, FlightAltitude + VisualHeight * 0.5f);
+                float w = 0.85f + 0.25f * pulse;
+                var ba = _gravityBeam.transform.Find("BeamA");
+                var bb = _gravityBeam.transform.Find("BeamB");
+                if (ba != null) { ba.localPosition = new Vector3(0f, h * 0.5f, 0f); ba.localScale = new Vector3(w, h, 1f); }
+                if (bb != null) { bb.localPosition = new Vector3(0f, h * 0.5f, 0f); bb.localScale = new Vector3(w, h, 1f); }
+            }
+            else if (_gravityBeam != null && _gravityBeam.activeSelf) _gravityBeam.SetActive(false);
+
+            // Anel pulsante de Reveal
+            if (revealed && show)
+            {
+                var rr = EnsureStatusRing(ref _revealRing, "StatusRevealRing", baseDiam * 1.18f, new Color(0.24f, 0.95f, 1f, 0.72f), 0.062f);
+                if (!rr.activeSelf) rr.SetActive(true);
+                float rs = 0.94f + 0.14f * pulse;
+                rr.transform.localScale = new Vector3(baseDiam * 1.18f * rs, baseDiam * 1.18f * rs, 1f);
+            }
+            else if (_revealRing != null && _revealRing.activeSelf) _revealRing.SetActive(false);
+
+            // Onda/anel vermelho de Taunt
+            if (taunted && show)
+            {
+                var tr = EnsureStatusRing(ref _tauntRing, "StatusTauntRing", baseDiam * 1.25f, new Color(1f, 0.22f, 0.26f, 0.78f), 0.058f);
+                if (!tr.activeSelf) tr.SetActive(true);
+                float ts = 0.92f + 0.22f * pulse;
+                tr.transform.localScale = new Vector3(baseDiam * 1.25f * ts, baseDiam * 1.25f * ts, 1f);
+            }
+            else if (_tauntRing != null && _tauntRing.activeSelf) _tauntRing.SetActive(false);
+
+            // Glow de Stimpack
+            if (stimpacked && show)
+            {
+                if (_stimpackGlow == null)
+                {
+                    var parent = _motionRoot != null ? _motionRoot : transform;
+                    var sgMat = SquadVisualKit.Transparent(new Color(1f, 0.36f, 0.12f, 0.48f), SquadVisualKit.GlowTexture, true, 10);
+                    _stimpackGlow = SquadVisualKit.GroundQuad("StatusStimpackGlow", parent, baseDiam * 1.1f, sgMat, 0.08f);
+                    SquadBattleController.SetLayerRecursive(_stimpackGlow, gameObject.layer);
+                }
+                if (!_stimpackGlow.activeSelf) _stimpackGlow.SetActive(true);
+                float ss = 0.95f + 0.16f * pulse;
+                _stimpackGlow.transform.localScale = new Vector3(baseDiam * 1.1f * ss, baseDiam * 1.1f * ss, 1f);
+            }
+            else if (_stimpackGlow != null && _stimpackGlow.activeSelf) _stimpackGlow.SetActive(false);
+
+            // Anel de Silence acima da cabeca
+            if (silenced && show)
+            {
+                var sr = EnsureStatusRing(ref _silenceRing, "StatusSilenceRing", baseDiam * 0.65f, new Color(0.76f, 0.44f, 1f, 0.76f), VisualHeight + 0.2f, onMotionRoot: true);
+                if (!sr.activeSelf) sr.SetActive(true);
+                sr.transform.localRotation = Quaternion.Euler(90f, _statusClock * 70f, 0f);
+            }
+            else if (_silenceRing != null && _silenceRing.activeSelf) _silenceRing.SetActive(false);
+
+            // Anel toxico de PoisonDoT
+            if (poisoned && show)
+            {
+                var pr = EnsureStatusRing(ref _poisonRing, "StatusPoisonRing", baseDiam * 0.98f, new Color(0.46f, 0.98f, 0.28f, 0.65f), 0.044f, onMotionRoot: true);
+                if (!pr.activeSelf) pr.SetActive(true);
+            }
+            else if (_poisonRing != null && _poisonRing.activeSelf) _poisonRing.SetActive(false);
+
+            // Anel laranja-ferrugem de ArmorShred
+            if (armorShred && show)
+            {
+                var ar = EnsureStatusRing(ref _armorShredRing, "StatusArmorShredRing", baseDiam * 1.06f, new Color(1f, 0.48f, 0.22f, 0.68f), 0.052f, onMotionRoot: true);
+                if (!ar.activeSelf) ar.SetActive(true);
+                ar.transform.localRotation = Quaternion.Euler(90f, -_statusClock * 42f, 0f);
+            }
+            else if (_armorShredRing != null && _armorShredRing.activeSelf) _armorShredRing.SetActive(false);
+        }
+
         private void ApplyStatusVisuals(SquadEntity e, float dt)
         {
             if (_renderers == null || _renderers.Length == 0 || e == null) return;
             _statusClock += dt;
+            if (_mpb == null) _mpb = new MaterialPropertyBlock();
 
             bool cloaked = e.IsCurrentlyCloaked;
+            bool cloakedAlly = cloaked && e.Faction == ViewerFaction;
             bool revealed = e.RevealedTimer > 0f;
             bool shielded = e.ShieldHp > 0f;
             bool gravityPulled = e.GravityPulledTimer > 0f;
@@ -725,14 +1055,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
             bool poisoned = e.PoisonTimer > 0f;
             bool armorShred = e.ArmorShredTimer > 0f;
             bool silenced = e.SilenceTimer > 0f;
+            bool taunted = e.TauntTimer > 0f;
+            bool stimpacked = e.StimpackTimer > 0f;
             bool siege = e.SiegeModeActive;
 
-            bool anyStatus = cloaked || revealed || shielded || gravityPulled || ensnared || poisoned || armorShred || silenced || siege;
+            // Transparencia URP/Lit real (material cacheado por sharedMaterial, zero leak de renderer.material)
+            ApplyCloakMaterialSwap(cloakedAlly);
+
+            float pulse = 0.5f + 0.5f * Mathf.Sin(_statusClock * 5.2f + _bobPhase);
+            SyncStatus3DVisuals(shielded, gravityPulled, ensnared, revealed, taunted, stimpacked, silenced, poisoned, armorShred, pulse);
+
+            bool anyStatus = cloaked || revealed || shielded || gravityPulled || ensnared || poisoned || armorShred || silenced || taunted || stimpacked || siege;
             if (!anyStatus)
             {
                 if (_hadStatusMpb)
                 {
-                    if (_mpb == null) _mpb = new MaterialPropertyBlock();
                     for (int i = 0; i < _renderers.Length; i++)
                     {
                         if (_isBodyRenderer[i])
@@ -743,16 +1080,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 return;
             }
 
-            if (_mpb == null) _mpb = new MaterialPropertyBlock();
-            float pulse = 0.5f + 0.5f * Mathf.Sin(_statusClock * 5.2f + _bobPhase);
-
             Color tintMul = Color.white;
             float alphaMul = 1f;
             Color emisAdd = Color.black;
 
             if (cloaked)
             {
-                if (e.Faction == ViewerFaction)
+                if (cloakedAlly)
                 {
                     tintMul = Color.Lerp(tintMul, new Color(CloakedAllyTint.r, CloakedAllyTint.g, CloakedAllyTint.b, 1f), 0.65f);
                     alphaMul = CloakedAllyTint.a;
@@ -808,6 +1142,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 tintMul = Color.Lerp(tintMul, SilenceTint, 0.30f);
                 emisAdd += SilenceEmission * (0.75f + pulse * 0.45f);
+            }
+
+            if (taunted)
+            {
+                tintMul = Color.Lerp(tintMul, TauntCrimson, 0.26f);
+                emisAdd += TauntCrimson * (0.28f + pulse * 0.22f);
+            }
+
+            if (stimpacked)
+            {
+                tintMul = Color.Lerp(tintMul, StimpackOrange, 0.24f);
+                emisAdd += StimpackOrange * (0.30f + pulse * 0.24f);
             }
 
             if (siege)

@@ -31,6 +31,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public Action OnSkipTutorial;
         public Action<string> OnFreePlaceBuilding;
 
+        private const string PcIconsRoot = "Textures/UI/PlanetaryConquest/Icons/";
+        private const string IconOrganicPath = PcIconsRoot + "icon_pc_organic";
+        private const string IconUpgradePath = PcIconsRoot + "icon_pc_upgrade";
+        private const string IconBuildPath = PcIconsRoot + "icon_pc_build";
+        private const string IconWorkerPath = PcIconsRoot + "icon_pc_worker";
+        private const string IconArmyPath = PcIconsRoot + "icon_pc_army";
+        private const string IconAttackMovePath = PcIconsRoot + "icon_pc_attack_move";
+        private const string IconHoldPath = PcIconsRoot + "icon_pc_hold";
+        private const string IconRallyPath = PcIconsRoot + "icon_pc_rally";
+        private const string IconCheckPath = PcIconsRoot + "icon_pc_check";
+        private const string IconCrystalPath = PcIconsRoot + "icon_pc_crystal";
+        private const string IconSupplyPath = PcIconsRoot + "icon_pc_supply";
+        private const string IconClosePath = PcIconsRoot + "icon_pc_close";
+
+        private static bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+
         private RectTransform _enemyBarRoot;
         private Image _enemyHpFill;
         private Text _enemyHpText;
@@ -60,6 +76,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly Dictionary<string, (Button btn, Image bg, Outline glow)> _actionButtons =
             new Dictionary<string, (Button, Image, Outline)>(StringComparer.Ordinal);
         private Image _heroFreeMoveBg;
+        private Image _heroFreeMoveIcon;
         private Text _heroFreeMoveTxt;
 
         private string _activeHighlightKey = "";
@@ -69,7 +86,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static Font _font;
         private static Sprite _white;
 
-        private static Font UiFont => _font != null ? _font : (_font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+        private static Font UiFont => _font != null ? _font : (_font = Resources.Load<Font>("LegacyRuntime") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
         private static Sprite WhiteSprite
         {
             get
@@ -106,16 +123,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void BuildUi(RectTransform root)
         {
+            bool en = IsEnglish;
+
             // ── 1. Barra de HP da Base Inimiga (topo central, abaixo da TacticalBar) ──
             _enemyBarRoot = MakePanel(root, "TerraNovaEnemyBaseBar",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -138f), new Vector2(460f, 40f), BgDark);
             AddBorder(_enemyBarRoot.gameObject, new Color(0.85f, 0.26f, 0.30f, 0.85f));
 
-            _enemyTitleText = MakeText(_enemyBarRoot, "Title", "BASE INIMIGA · CIDADELA ARCONDE", 13, TextAnchor.MiddleLeft,
-                new Vector2(12f, -3f), new Vector2(280f, 18f), new Color(1f, 0.72f, 0.76f), FontStyle.Bold);
+            _enemyTitleText = MakeText(_enemyBarRoot, "Title",
+                en ? "ENEMY BASE | ARCHON CITADEL" : "BASE INIMIGA | CIDADELA ARCONDE", 13, TextAnchor.MiddleLeft,
+                new Vector2(12f, -3f), new Vector2(290f, 18f), new Color(1f, 0.72f, 0.76f), FontStyle.Bold);
             _enemyHpText = MakeText(_enemyBarRoot, "HpTxt", "2400 / 2400", 13, TextAnchor.MiddleRight,
-                new Vector2(-12f, -3f), new Vector2(150f, 18f), Color.white, FontStyle.Bold, anchorRight: true);
+                new Vector2(-12f, -3f), new Vector2(140f, 18f), Color.white, FontStyle.Bold, anchorRight: true);
 
             var hpBg = MakePanel(_enemyBarRoot, "HpBg",
                 new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
@@ -132,13 +152,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _enemyHpFill.color = Crimson;
             _enemyHpFill.fillAmount = 1f;
 
-            // ── 2. Chip de Matéria Orgânica (à direita do card Hero0, sem sobreposição) ──
+            // ── 2. Chip de Matéria Orgânica com ícone PNG real (icon_pc_organic) ──
             _organicChip = MakePanel(root, "TerraNovaOrganicChip",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(252f, -60f), new Vector2(215f, 32f), new Color(0.05f, 0.14f, 0.10f, 0.92f));
+                new Vector2(252f, -60f), new Vector2(228f, 32f), new Color(0.05f, 0.14f, 0.10f, 0.92f));
             AddBorder(_organicChip.gameObject, new Color(0.32f, 0.85f, 0.52f, 0.8f));
-            _organicText = MakeText(_organicChip, "OrgTxt", "✦ Matéria Orgânica: 120", 14, TextAnchor.MiddleCenter,
-                Vector2.zero, new Vector2(210f, 30f), Emerald, FontStyle.Bold, centered: true);
+            AddPngIcon(_organicChip, "OrgIcon", IconOrganicPath, new Vector2(8f, -6f), 20f);
+            _organicText = MakeText(_organicChip, "OrgTxt",
+                en ? "Organic Matter: 120" : "Matéria Orgânica: 120", 13, TextAnchor.MiddleLeft,
+                new Vector2(34f, 0f), new Vector2(188f, 32f), Emerald, FontStyle.Bold);
 
             // ── 3. Card do Tutorial Guiado Interativo (topo direito, abaixo da TopBar) ──
             _tutorialCard = MakePanel(root, "TerraNovaTutorialCard",
@@ -146,14 +168,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 new Vector2(-16f, -92f), new Vector2(390f, 142f), new Color(0.06f, 0.09f, 0.16f, 0.95f));
             AddBorder(_tutorialCard.gameObject, Gold);
 
-            _tutTitle = MakeText(_tutorialCard, "TutTitle", "PASSO 1/4 · MONTAR A BASE", 14, TextAnchor.MiddleLeft,
-                new Vector2(14f, -8f), new Vector2(300f, 22f), Gold, FontStyle.Bold);
+            _tutTitle = MakeText(_tutorialCard, "TutTitle",
+                en ? "STEP 1/4 | BUILD BASE" : "PASSO 1/4 | MONTAR A BASE", 14, TextAnchor.MiddleLeft,
+                new Vector2(14f, -8f), new Vector2(294f, 22f), Gold, FontStyle.Bold);
 
-            // Botão sutil Pular
-            var skipBtn = MakeButton(_tutorialCard, "SkipBtn", new Vector2(318f, -7f), new Vector2(58f, 22f),
+            var skipBtn = MakeButton(_tutorialCard, "SkipBtn", new Vector2(310f, -7f), new Vector2(66f, 22f),
                 new Color(0.16f, 0.19f, 0.27f, 0.9f), () => OnSkipTutorial?.Invoke());
-            MakeText((RectTransform)skipBtn.transform, "Txt", "Pular", 11, TextAnchor.MiddleCenter,
-                Vector2.zero, new Vector2(58f, 22f), new Color(0.75f, 0.8f, 0.9f), FontStyle.Normal, centered: true);
+            AddPngIcon((RectTransform)skipBtn.transform, "SkipIcon", IconClosePath, new Vector2(4f, -4f), 14f);
+            MakeText((RectTransform)skipBtn.transform, "Txt", en ? "Skip" : "Pular", 11, TextAnchor.MiddleCenter,
+                new Vector2(16f, 0f), new Vector2(48f, 22f), new Color(0.75f, 0.8f, 0.9f), FontStyle.Normal);
             _tutSkipBtn = skipBtn.gameObject;
 
             _tutBody = MakeText(_tutorialCard, "TutBody", "", 13, TextAnchor.UpperLeft,
@@ -164,7 +187,6 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _tutProgress = MakeText(_tutorialCard, "TutProg", "", 13, TextAnchor.MiddleLeft,
                 new Vector2(14f, -92f), new Vector2(362f, 22f), Emerald, FontStyle.Bold);
 
-            // 4 indicadores de progresso (passos 1..4)
             for (int i = 0; i < 4; i++)
             {
                 var dot = MakePanel(_tutorialCard, "Dot" + i,
@@ -174,38 +196,38 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             _tutorialCard.gameObject.SetActive(false);
 
-            // ── 4. Dock Rápido de Ações RTS (Base + Construção Livre + Tropas + Movimento Livre dos Heróis) ──
+            // ── 4. Dock Rápido de Ações RTS com ÍCONES PNG REAIS (acima da CommandPageBar) ──
             _dockRoot = MakePanel(root, "TerraNovaRtsDock",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 252f), new Vector2(1252f, 48f), BgDark);
+                new Vector2(-92f, 268f), new Vector2(1292f, 48f), BgDark);
             AddBorder(_dockRoot.gameObject, new Color(0.32f, 0.44f, 0.62f, 0.75f));
 
             float x = 10f;
-            AddDockAction("base", "[UP] Base+", new Color(0.16f, 0.24f, 0.38f, 0.95f), Gold, x, 106f, () => OnEstablishOrUpgradeBase?.Invoke()); x += 112f;
-            AddDockAction("build", "[B] Construir", new Color(0.24f, 0.22f, 0.12f, 0.96f), Gold, x, 124f, ToggleBuildStrip); x += 130f;
-            AddDockAction("miner", "[MINA] Minerador", new Color(0.12f, 0.26f, 0.24f, 0.95f), Emerald, x, 134f, () => OnTrainMinerRobot?.Invoke()); x += 140f;
-            AddDockAction("soldier", "[ATQ] Soldado", new Color(0.16f, 0.22f, 0.36f, 0.95f), Cyan, x, 118f, () => OnTrainSoldier?.Invoke()); x += 124f;
-            AddDockAction("tower", "[TORRE] Torre+", new Color(0.18f, 0.20f, 0.30f, 0.95f), new Color(0.85f, 0.88f, 0.98f), x, 116f, () => OnUpgradeDefenseTower?.Invoke()); x += 124f;
+            AddDockAction("base", IconUpgradePath, en ? "Base+" : "Base+", new Color(0.16f, 0.24f, 0.38f, 0.95f), Gold, x, 108f, () => OnEstablishOrUpgradeBase?.Invoke()); x += 114f;
+            AddDockAction("build", IconBuildPath, en ? "[B] Build" : "[B] Construir", new Color(0.24f, 0.22f, 0.12f, 0.96f), Gold, x, 128f, ToggleBuildStrip); x += 134f;
+            AddDockAction("miner", IconWorkerPath, en ? "Miner" : "Minerador", new Color(0.12f, 0.26f, 0.24f, 0.95f), Emerald, x, 126f, () => OnTrainMinerRobot?.Invoke()); x += 132f;
+            AddDockAction("soldier", IconArmyPath, en ? "Soldier" : "Soldado", new Color(0.16f, 0.22f, 0.36f, 0.95f), Cyan, x, 118f, () => OnTrainSoldier?.Invoke()); x += 124f;
+            AddDockAction("tower", IconUpgradePath, en ? "Tower+" : "Torre+", new Color(0.18f, 0.20f, 0.30f, 0.95f), new Color(0.85f, 0.88f, 0.98f), x, 114f, () => OnUpgradeDefenseTower?.Invoke()); x += 122f;
 
-            // Faixa retrátil de Construção Livre (fantasma 3D no terreno, estilo WC3/StarCraft)
+            // Faixa retrátil de Construção Livre
             _buildStrip = MakePanel(root, "TerraNovaBuildStrip",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 304f), new Vector2(960f, 44f), new Color(0.06f, 0.10f, 0.18f, 0.96f));
+                new Vector2(-92f, 320f), new Vector2(1010f, 44f), new Color(0.06f, 0.10f, 0.18f, 0.96f));
             AddBorder(_buildStrip.gameObject, Gold);
-            var buildItems = new (string id, string label, Color txt)[]
+            var buildItems = new (string id, string icon, string label, Color txt)[]
             {
-                (SquadCatalog.ExpMain, "Base/Expansão (400 [+])", Gold),
-                (SquadCatalog.ExpBarracks, "Quartel (150 [+])", Cyan),
-                (SquadCatalog.ExpTower, "Torre (120 [+])", new Color(0.88f, 0.90f, 1f)),
-                (SquadCatalog.ExpSupply, "Alojamento +8Pop (100 [+])", Emerald),
-                (SquadCatalog.ExpForge, "Forja/Upgrades (150 [+])", new Color(1f, 0.78f, 0.45f)),
-                (SquadConquestCatalog.ExpMineRefinery, "Refinaria (160 [+])", new Color(0.65f, 0.96f, 0.85f)),
+                (SquadCatalog.ExpMain, IconCrystalPath, en ? "Base (400)" : "Base/Exp. (400)", Gold),
+                (SquadCatalog.ExpBarracks, IconArmyPath, en ? "Barracks (150)" : "Quartel (150)", Cyan),
+                (SquadCatalog.ExpTower, IconBuildPath, en ? "Tower (120)" : "Torre (120)", new Color(0.88f, 0.90f, 1f)),
+                (SquadCatalog.ExpSupply, IconSupplyPath, en ? "Supply +8 (100)" : "Aloj. +8 (100)", Emerald),
+                (SquadCatalog.ExpForge, IconUpgradePath, en ? "Forge (150)" : "Forja (150)", new Color(1f, 0.78f, 0.45f)),
+                (SquadConquestCatalog.ExpMineRefinery, IconWorkerPath, en ? "Refinery (160)" : "Refinaria (160)", new Color(0.65f, 0.96f, 0.85f)),
             };
             float bx = 8f;
             for (int bi = 0; bi < buildItems.Length; bi++)
             {
                 var item = buildItems[bi];
-                float bw = 152f;
+                float bw = 160f;
                 var bbtn = MakeButton(_buildStrip, "FreeBuild_" + item.id, new Vector2(bx, -5f), new Vector2(bw, 34f),
                     new Color(0.14f, 0.20f, 0.32f, 0.96f), () =>
                     {
@@ -213,30 +235,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         _buildStrip.gameObject.SetActive(false);
                         OnFreePlaceBuilding?.Invoke(item.id);
                     });
+                AddPngIcon((RectTransform)bbtn.transform, "Icon", item.icon, new Vector2(7f, -8f), 18f);
                 MakeText((RectTransform)bbtn.transform, "Txt", item.label, 11, TextAnchor.MiddleCenter,
-                    Vector2.zero, new Vector2(bw - 4f, 32f), item.txt, FontStyle.Bold, centered: true);
+                    new Vector2(26f, 0f), new Vector2(bw - 30f, 34f), item.txt, FontStyle.Bold);
                 bx += bw + 6f;
             }
             _buildStrip.gameObject.SetActive(false);
 
-            // Separador visual
             MakePanel(_dockRoot, "Sep1", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(x, 0f), new Vector2(2f, 30f), new Color(0.45f, 0.55f, 0.72f, 0.45f));
             x += 10f;
 
-            AddDockAction("attack", "[ATQ] Atacar Base", new Color(0.42f, 0.12f, 0.16f, 0.96f), new Color(1f, 0.78f, 0.78f), x, 142f, () => OnTroopsAttackEnemyBase?.Invoke()); x += 148f;
-            AddDockAction("defend", "[DEF] Defender", new Color(0.14f, 0.24f, 0.34f, 0.95f), new Color(0.76f, 0.92f, 1f), x, 124f, () => OnTroopsDefendBase?.Invoke()); x += 130f;
-            AddDockAction("follow", "★ Seguir Herói", new Color(0.24f, 0.18f, 0.36f, 0.95f), new Color(0.92f, 0.80f, 1f), x, 132f, () => OnTroopsFollowHero?.Invoke()); x += 144f;
+            AddDockAction("attack", IconAttackMovePath, en ? "Attack Base" : "Atacar Base", new Color(0.42f, 0.12f, 0.16f, 0.96f), new Color(1f, 0.78f, 0.78f), x, 146f, () => OnTroopsAttackEnemyBase?.Invoke()); x += 152f;
+            AddDockAction("defend", IconHoldPath, en ? "Defend" : "Defender", new Color(0.14f, 0.24f, 0.34f, 0.95f), new Color(0.76f, 0.92f, 1f), x, 128f, () => OnTroopsDefendBase?.Invoke()); x += 134f;
+            AddDockAction("follow", IconRallyPath, en ? "Follow Hero" : "Seguir Herói", new Color(0.24f, 0.18f, 0.36f, 0.95f), new Color(0.92f, 0.80f, 1f), x, 140f, () => OnTroopsFollowHero?.Invoke()); x += 148f;
 
-            // Toggle Movimento Livre dos Heróis (WASD)
-            var freeBtn = MakeButton(_dockRoot, "BtnHeroFreeMove", new Vector2(x, -6f), new Vector2(154f, 36f),
+            // Toggle Movimento Livre dos Heróis (WASD / RTS)
+            var freeBtn = MakeButton(_dockRoot, "BtnHeroFreeMove", new Vector2(x, -6f), new Vector2(168f, 36f),
                 new Color(0.10f, 0.30f, 0.20f, 0.95f), () => OnToggleHeroFreeMove?.Invoke());
             _heroFreeMoveBg = freeBtn.GetComponent<Image>();
             AddBorder(freeBtn.gameObject, Emerald);
-            _heroFreeMoveTxt = MakeText((RectTransform)freeBtn.transform, "Txt", "Heróis: WASD ✓", 13, TextAnchor.MiddleCenter,
-                Vector2.zero, new Vector2(150f, 34f), Emerald, FontStyle.Bold, centered: true);
+            _heroFreeMoveIcon = AddPngIcon((RectTransform)freeBtn.transform, "Icon", IconCheckPath, new Vector2(8f, -9f), 18f);
+            _heroFreeMoveTxt = MakeText((RectTransform)freeBtn.transform, "Txt",
+                en ? "Heroes: WASD [V]" : "Heróis: WASD [V]", 12, TextAnchor.MiddleCenter,
+                new Vector2(28f, 0f), new Vector2(136f, 36f), Emerald, FontStyle.Bold);
 
-            // Ponteiro dourado animado do tutorial (PNG real sem glifo Unicode, rotacionado -90° para apontar para baixo)
+            // Ponteiro dourado animado do tutorial (PNG real sem glifo Unicode)
             var beaconTex = Resources.Load<Texture2D>("Textures/UI/Tutorial/pointer_tutorial_beacon_aaa");
             if (beaconTex != null)
             {
@@ -267,15 +291,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_buildStrip != null) _buildStrip.gameObject.SetActive(_buildStripOpen);
         }
 
-        private void AddDockAction(string key, string label, Color bg, Color txtColor, float x, float w, Action onClick)
+        private void AddDockAction(string key, string iconPath, string label, Color bg, Color txtColor, float x, float w, Action onClick)
         {
             var btn = MakeButton(_dockRoot, "Dock_" + key, new Vector2(x, -6f), new Vector2(w, 36f), bg, onClick);
             var img = btn.GetComponent<Image>();
             var glow = btn.gameObject.AddComponent<Outline>();
             glow.effectColor = new Color(Gold.r, Gold.g, Gold.b, 0f);
             glow.effectDistance = new Vector2(2f, -2f);
-            MakeText((RectTransform)btn.transform, "Txt", label, 13, TextAnchor.MiddleCenter,
-                Vector2.zero, new Vector2(w - 6f, 34f), txtColor, FontStyle.Bold, centered: true);
+            AddPngIcon((RectTransform)btn.transform, "Icon", iconPath, new Vector2(7f, -8f), 20f);
+            MakeText((RectTransform)btn.transform, "Txt", label, 12, TextAnchor.MiddleCenter,
+                new Vector2(28f, 0f), new Vector2(w - 32f, 36f), txtColor, FontStyle.Bold);
             _actionButtons[key] = (btn, img, glow);
         }
 
@@ -287,10 +312,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (sim == null) return;
             var p = sim.Player(human);
+            bool en = IsEnglish;
 
             // 1. Matéria Orgânica
             if (_organicText != null)
-                _organicText.text = $"✦ Matéria Orgânica: {p.Organic}";
+                _organicText.text = en ? $"Organic Matter: {p.Organic}" : $"Matéria Orgânica: {p.Organic}";
 
             // 2. Barra de HP da Base Inimiga
             var enemyBase = sim.GetEnemyMainBase(human);
@@ -308,13 +334,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     _enemyHpFill.fillAmount = hp01;
                     _enemyHpFill.color = Color.Lerp(Crimson, new Color(1f, 0.85f, 0.35f), _enemyHitFlash * 1.4f);
                     _enemyHpText.text = $"{Mathf.CeilToInt(enemyBase.Hp)} / {Mathf.CeilToInt(enemyBase.MaxHp)}";
-                    _enemyTitleText.text = $"BASE INIMIGA · {enemyBase.NamePt.ToUpperInvariant()}";
+                    _enemyTitleText.text = en
+                        ? $"ENEMY BASE | {enemyBase.NamePt.ToUpperInvariant()}"
+                        : $"BASE INIMIGA | {enemyBase.NamePt.ToUpperInvariant()}";
                 }
                 else if (sim.IsOver && sim.Winner == human)
                 {
                     _enemyHpFill.fillAmount = 0f;
-                    _enemyHpText.text = "DESTRUÍDA!";
-                    _enemyTitleText.text = "BASE INIMIGA · CONQUISTADA ✓";
+                    _enemyHpText.text = en ? "DESTROYED!" : "DESTRUÍDA!";
+                    _enemyTitleText.text = en ? "ENEMY BASE | CONQUERED" : "BASE INIMIGA | CONQUISTADA";
                 }
             }
 
@@ -325,7 +353,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     ? new Color(0.10f, 0.32f, 0.20f, 0.96f)
                     : new Color(0.16f, 0.18f, 0.24f, 0.92f);
                 _heroFreeMoveTxt.color = heroFreeMoveEnabled ? Emerald : new Color(0.75f, 0.80f, 0.88f);
-                _heroFreeMoveTxt.text = heroFreeMoveEnabled ? "Heróis: WASD ✓ [V]" : "Heróis: RTS [V]";
+                if (_heroFreeMoveIcon != null) _heroFreeMoveIcon.gameObject.SetActive(heroFreeMoveEnabled);
+                _heroFreeMoveTxt.text = heroFreeMoveEnabled
+                    ? (en ? "Heroes: WASD [V]" : "Heróis: WASD [V]")
+                    : (en ? "Heroes: RTS [V]" : "Heróis: RTS [V]");
             }
 
             // 4. Tutorial Interativo em 4 Passos
@@ -375,9 +406,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         _completionBannerTimer -= dt;
                         _tutorialCard.gameObject.SetActive(true);
                         _tutSkipBtn.SetActive(false);
-                        _tutTitle.text = "[RTS] BATALHA RTS INICIADA!";
-                        _tutBody.text = "Suas tropas estão em combate! Mova seus Heróis livremente (WASD) e destrua a Base Inimiga para conquistar Terra Nova.";
-                        _tutProgress.text = "Objetivo: Destruir a Cidadela Arconde (NE)";
+                        _tutTitle.text = en ? "[RTS] BATTLE STARTED!" : "[RTS] BATALHA RTS INICIADA!";
+                        _tutBody.text = en
+                            ? "Your squads are engaged! Move your Heroes freely (WASD) and destroy the Enemy Citadel to conquer the planet."
+                            : "Suas tropas estão em combate! Mova seus Heróis livremente (WASD) e destrua a Base Inimiga para conquistar o planeta.";
+                        _tutProgress.text = en ? "Goal: Destroy the Archon Citadel (NE)" : "Objetivo: Destruir a Cidadela Arconde (NE)";
                         for (int i = 0; i < 4; i++) _tutDots[i].color = Emerald;
 
                         if (!_hasSpokenRtsLang || _lastSpokenRtsStep != 4 || _lastSpokenRtsLang != lang)
@@ -428,6 +461,25 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     _pointerBeaconRt.SetAsLastSibling();
                 }
             }
+        }
+
+        private static Image AddPngIcon(Transform parent, string name, string resourcePath, Vector2 topLeftPos, float size)
+        {
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null) return null;
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = topLeftPos;
+            rt.sizeDelta = new Vector2(size, size);
+            var img = go.GetComponent<Image>();
+            img.sprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            return img;
         }
 
         private void SpeakRtsStep(int stepIdx, GameLanguage lang)

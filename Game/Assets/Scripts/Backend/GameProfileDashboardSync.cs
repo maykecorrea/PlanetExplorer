@@ -89,6 +89,7 @@ namespace PlanetDiscover.Backend
         public string name;
         public int colonyLevel;
         public bool isFirstBase;
+        public string defendingArchonGeneralId;
     }
 
     [Serializable]
@@ -104,6 +105,9 @@ namespace PlanetDiscover.Backend
         public int stamina;
         public int maxStamina;
         public int conqueredPlanetsCount;
+        public bool secretPlanetAetherUnlocked;
+        public bool terraNovaConquered;
+        public string defendingArchonGeneralId;
         public string sourceSlot;
         public VpsGameCurrenciesDto currencies = new VpsGameCurrenciesDto();
         public List<VpsGameItemDto> items = new List<VpsGameItemDto>();
@@ -162,7 +166,9 @@ namespace PlanetDiscover.Backend
         [Serializable]
         private sealed class SaveLightSnapshot
         {
+            public string LocationLabel;
             public string CurrentSaveLocationLabel;
+            public bool SecretPlanetAetherUnlocked;
             public int Stamina = 100;
             public int CrystalDust;
             public InventorySystem Inventory;
@@ -181,6 +187,9 @@ namespace PlanetDiscover.Backend
                 if (string.IsNullOrEmpty(json)) return null;
                 var snap = JsonUtility.FromJson<SaveLightSnapshot>(json);
                 if (snap == null) return null;
+                string loc = !string.IsNullOrWhiteSpace(meta?.locationLabel) ? meta.locationLabel
+                    : !string.IsNullOrWhiteSpace(snap.LocationLabel) ? snap.LocationLabel
+                    : (snap.CurrentSaveLocationLabel ?? "");
 
                 return BuildCore(
                     snap.Inventory,
@@ -193,9 +202,10 @@ namespace PlanetDiscover.Backend
                     snap.Stamina,
                     100,
                     1,
-                    meta?.locationLabel ?? snap.CurrentSaveLocationLabel ?? "",
-                    meta?.locationLabel ?? snap.CurrentSaveLocationLabel ?? "",
-                    slot ?? "");
+                    loc,
+                    loc,
+                    slot ?? "",
+                    snap.SecretPlanetAetherUnlocked);
             }
             catch (Exception)
             {
@@ -224,7 +234,8 @@ namespace PlanetDiscover.Backend
                 cosmicDay,
                 planetName,
                 location,
-                sourceSlot);
+                sourceSlot,
+                session.SecretPlanetAetherUnlocked);
         }
 
         private static VpsGameProfilePayload BuildCore(
@@ -240,8 +251,16 @@ namespace PlanetDiscover.Backend
             int cosmicDay,
             string planetName,
             string locationLabel,
-            string sourceSlot)
+            string sourceSlot,
+            bool secretPlanetAetherUnlocked = false)
         {
+            string activeGeneralId = "";
+            if (conquest != null && conquest.Records != null && !string.IsNullOrWhiteSpace(conquest.ActiveConquestPlanetId))
+            {
+                var activeRec = conquest.GetRecord(conquest.ActiveConquestPlanetId);
+                if (activeRec != null && !string.IsNullOrWhiteSpace(activeRec.DefendingArchonGeneralId))
+                    activeGeneralId = activeRec.DefendingArchonGeneralId;
+            }
             var payload = new VpsGameProfilePayload
             {
                 planetName = planetName ?? "",
@@ -249,6 +268,9 @@ namespace PlanetDiscover.Backend
                 cosmicDay = Math.Max(1, cosmicDay),
                 stamina = Math.Max(0, stamina),
                 maxStamina = Math.Max(1, maxStamina),
+                secretPlanetAetherUnlocked = secretPlanetAetherUnlocked,
+                terraNovaConquered = conquest != null && (conquest.TerraNovaConquered || conquest.IsPlanetConquered(PlanetConquestManager.RecommendedFirstBasePlanetId)),
+                defendingArchonGeneralId = activeGeneralId,
                 sourceSlot = sourceSlot ?? "",
             };
 
@@ -380,6 +402,7 @@ namespace PlanetDiscover.Backend
                         name = rec.PlanetId ?? "",
                         colonyLevel = Math.Max(1, rec.ColonyLevel),
                         isFirstBase = rec.IsFirstBase,
+                        defendingArchonGeneralId = rec.DefendingArchonGeneralId ?? "",
                     });
                 }
                 payload.conqueredPlanetsCount = payload.planets.Count;

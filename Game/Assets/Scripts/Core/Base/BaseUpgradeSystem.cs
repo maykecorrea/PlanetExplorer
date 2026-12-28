@@ -200,5 +200,62 @@ namespace PlanetDiscover.Core.Base
             reason = $"{def.Name} evoluído para Nível {nextLevel}!";
             return true;
         }
+
+        /// <summary>Mapeia um predio do <see cref="BaseBuildingCatalog"/> para seu modulo de upgrade correspondente.</summary>
+        public static BaseModuleType? GetUpgradeModuleForBuilding(string buildingId)
+        {
+            return TryGetUpgradeModuleForBuilding(buildingId, out var module) ? module : (BaseModuleType?)null;
+        }
+
+        public static bool TryGetUpgradeModuleForBuilding(string buildingId, out BaseModuleType module)
+        {
+            module = BaseModuleType.Silo;
+            if (string.IsNullOrWhiteSpace(buildingId)) return false;
+            switch (buildingId.Trim().ToLowerInvariant())
+            {
+                case "base_hub":
+                case "planetary_mine":
+                case "anu_bridge":
+                    module = BaseModuleType.Silo;
+                    return true;
+                case "barn_building":
+                    module = BaseModuleType.Barn;
+                    return true;
+                case "anu_astral_shrine":
+                    module = BaseModuleType.Greenhouse;
+                    return true;
+                case "barracks_factory":
+                case "anu_spire_tower":
+                    module = BaseModuleType.ArmoryLab;
+                    return true;
+                case "hangar_building":
+                case "starship_pad":
+                case "anu_relay_beacon":
+                    module = BaseModuleType.WarpDock;
+                    return true;
+                case "embassy_comms":
+                case "anu_defense_turret":
+                case "anu_wall_straight":
+                case "anu_gatehouse":
+                    module = BaseModuleType.PlanetaryShield;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        public static string GetPrimaryBuildingIdForModule(BaseModuleType module)
+        {
+            switch (module)
+            {
+                case BaseModuleType.Silo: return "planetary_mine";
+                case BaseModuleType.Barn: return "barn_building";
+                case BaseModuleType.Greenhouse: return "anu_astral_shrine";
+                case BaseModuleType.ArmoryLab: return "barracks_factory";
+                case BaseModuleType.WarpDock: return "hangar_building";
+                case BaseModuleType.PlanetaryShield: return "embassy_comms";
+                default: return BaseBuildingCatalog.HeadquartersId;
+            }
+        }
     }
 }

@@ -101,6 +101,20 @@ namespace PlanetDiscover.Core.Cosmos
         public int Organic;
     }
 
+    /// <summary>
+    /// Formula unica oficial de recompensas de batalha de Conquista Planetaria.
+    /// Espelha 1:1 <c>computeBattleRewards</c> em <c>Server/planet_conquest.mjs</c>.
+    /// </summary>
+    [Serializable]
+    public struct ConquestBattleReward
+    {
+        public int Sovereigns;
+        public int Metals;
+        public int Minerals;
+        public int Organic;
+        public int CrystalDust;
+    }
+
     [Serializable]
     public class GalacticConquestBonuses
     {
@@ -952,6 +966,55 @@ namespace PlanetDiscover.Core.Cosmos
                 default:
                     return $"Explorar {name} a partir do Mapa Estelar da Nave-Mãe";
             }
+        }
+
+        public static int GetRarityMultiplier(PlanetRarity rarity)
+        {
+            if (rarity == PlanetRarity.Legendary) return 3;
+            if (rarity == PlanetRarity.Rare) return 2;
+            return 1;
+        }
+
+        /// <summary>
+        /// Formula unica oficial de recompensas de batalha RTS (Conquista Planetaria).
+        /// Mantida identica a <c>computeBattleRewards</c> em <c>Server/planet_conquest.mjs</c>.
+        /// </summary>
+        public static ConquestBattleReward ComputeBattleRewards(
+            PlanetRarity rarity,
+            int dangerLevel,
+            bool won,
+            int creepsKilled = 0,
+            int relaysCaptured = 0,
+            int generalsDefeated = 0,
+            int troopsTrained = 0)
+        {
+            int rarityMult = GetRarityMultiplier(rarity);
+            int danger = Math.Max(1, dangerLevel);
+            int creeps = Math.Max(0, Math.Min(500, creepsKilled));
+            int relays = Math.Max(0, Math.Min(20, relaysCaptured));
+            int generals = Math.Max(0, Math.Min(10, generalsDefeated));
+            int troops = Math.Max(0, Math.Min(200, troopsTrained));
+
+            if (!won)
+            {
+                return new ConquestBattleReward
+                {
+                    Sovereigns = 40 * danger + Math.Min(60, creeps / 2),
+                    Metals = 2,
+                    Minerals = 2,
+                    Organic = 1,
+                    CrystalDust = 5
+                };
+            }
+
+            return new ConquestBattleReward
+            {
+                Sovereigns = 180 * rarityMult + 120 * danger + Math.Min(200, creeps) * 4 + relays * 35 + generals * 120,
+                Metals = 10 + rarityMult * 6 + creeps / 8 + generals * 4,
+                Minerals = 8 + rarityMult * 5 + relays * 3 + generals * 3,
+                Organic = 6 + rarityMult * 4 + troops / 10,
+                CrystalDust = 25 + rarityMult * 20 + danger * 10 + generals * 25
+            };
         }
     }
 }

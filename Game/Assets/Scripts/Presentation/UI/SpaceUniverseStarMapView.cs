@@ -516,12 +516,12 @@ namespace PlanetDiscover.Presentation.UI
                     _anchorsReal.Add(new StarMapPoint(m.Rx, m.Rz));
                     _anchorsSchem.Add(sp);
 
-                    if (m.Section == StarMapSection.Secret && !StarMapSecretDiscovery.IsDiscovered(b.BodyId, m.Conquered))
+                    if (m.Section == StarMapSection.Secret && !StarMapSecretDiscovery.IsDiscovered(b.BodyId, m.Conquered, session))
                     {
                         float d = (float)Math.Sqrt((m.Rx - _shipRx) * (m.Rx - _shipRx) + (m.Rz - _shipRz) * (m.Rz - _shipRz));
                         if (StarMapAtlasRules.ShouldRevealSecret(d, b.SurfaceRadius))
                         {
-                            StarMapSecretDiscovery.MarkDiscovered(b.BodyId);
+                            StarMapSecretDiscovery.MarkDiscovered(b.BodyId, session);
                             OnSecretDiscovered?.Invoke(b.BodyId);
                         }
                         else
@@ -1972,30 +1972,43 @@ namespace PlanetDiscover.Presentation.UI
         }
     }
 
-    /// <summary>Descoberta persistente dos planetas secretos do Atlas (PlayerPrefs; conquistar também revela).</summary>
+    /// <summary>Descoberta persistente dos planetas secretos do Atlas por conta/campanha via GameSession (sem PlayerPrefs global).</summary>
     public static class StarMapSecretDiscovery
     {
-        private const string Prefix = "pd.starmap.secret.";
-        private static readonly HashSet<string> Cache = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> EphemeralCache = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static GameSession ResolveSession(GameSession explicitSession)
+        {
+            if (explicitSession != null) return explicitSession;
+            return PlanetDiscover.Presentation.KharDunSceneRuntimeController.SharedPhase1Session;
+        }
 
         public static bool IsDiscovered(string bodyId, bool conquered = false)
+            => IsDiscovered(bodyId, conquered, null);
+
+        public static bool IsDiscovered(string bodyId, bool conquered, GameSession session)
         {
             if (string.IsNullOrEmpty(bodyId)) return false;
-            if (conquered || Cache.Contains(bodyId)) return true;
-            if (PlayerPrefs.GetInt(Prefix + bodyId, 0) == 1)
-            {
-                Cache.Add(bodyId);
-                return true;
-            }
-            return false;
+            if (conquered) return true;
+            var s = ResolveSession(session);
+            if (s != null)
+                return s.HasDiscoveredStarMapSecret(bodyId);
+            return EphemeralCache.Contains(bodyId);
         }
 
         public static void MarkDiscovered(string bodyId)
+            => MarkDiscovered(bodyId, null);
+
+        public static void MarkDiscovered(string bodyId, GameSession session)
         {
-            if (string.IsNullOrEmpty(bodyId) || Cache.Contains(bodyId)) return;
-            Cache.Add(bodyId);
-            PlayerPrefs.SetInt(Prefix + bodyId, 1);
-            PlayerPrefs.Save();
+            if (string.IsNullOrEmpty(bodyId)) return;
+            var s = ResolveSession(session);
+            if (s != null)
+            {
+                s.MarkStarMapSecretDiscovered(bodyId);
+                return;
+            }
+            EphemeralCache.Add(bodyId);
         }
     }
 }

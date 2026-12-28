@@ -120,18 +120,53 @@ namespace PlanetDiscover.Core.SquadBattle
                 return false;
             }
 
-            // Prefere a classe frontline do Quartel em Conquista Planetária, com fallback para Vanguarda
+            // Prioriza tropas desbloqueadas e treinaveis (incluindo taticas/frontline), respeitando nivel estrutural
             string soldierId = SquadCatalog.Unit("anu_cls_sucateiro") != null ? "anu_cls_sucateiro" : SquadCatalog.ExpMelee;
-            if (barracks.Building != null && barracks.Building.Trains != null && barracks.Building.Trains.Length > 0)
+            string[] preferredOrder =
             {
-                bool hasPreferred = false;
-                for (int i = 0; i < barracks.Building.Trains.Length; i++)
+                "anu_cls_vanguarda",
+                "anu_cls_sucateiro",
+                "anu_inf_stealth",
+                "anu_aa_orbital_flak",
+                "anu_cls_atirador_fotons",
+                SquadCatalog.ExpMelee
+            };
+            SquadCommandResult bestResult = SquadCommandResult.Invalid;
+            string chosenId = null;
+
+            for (int p = 0; p < preferredOrder.Length; p++)
+            {
+                string cand = preferredOrder[p];
+                if (SquadCatalog.Unit(cand) == null) continue;
+                var check = CanTrain(barracks, cand);
+                if (check == SquadCommandResult.Ok)
                 {
-                    if (barracks.Building.Trains[i] == soldierId) { hasPreferred = true; break; }
+                    chosenId = cand;
+                    bestResult = check;
+                    break;
                 }
-                if (!hasPreferred) soldierId = barracks.Building.Trains[0];
             }
 
+            if (chosenId == null && barracks.Building?.Trains != null && barracks.Building.Trains.Length > 0)
+            {
+                for (int i = 0; i < barracks.Building.Trains.Length; i++)
+                {
+                    string cand = barracks.Building.Trains[i];
+                    var u = SquadCatalog.Unit(cand);
+                    if (u == null || u.Role == SquadUnitRole.Worker) continue;
+                    var check = CanTrain(barracks, cand);
+                    if (check == SquadCommandResult.Ok)
+                    {
+                        chosenId = cand;
+                        bestResult = check;
+                        break;
+                    }
+                    if (bestResult == SquadCommandResult.Invalid) bestResult = check;
+                }
+                if (chosenId == null) chosenId = barracks.Building.Trains[0];
+            }
+
+            soldierId = chosenId ?? soldierId;
             var res = TryTrain(barracks, soldierId);
             if (res == SquadCommandResult.Ok)
             {
@@ -140,7 +175,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 feedback = $"Soldado ({uDef?.NamePt ?? "Vanguarda"}) em treinamento!";
                 return true;
             }
-            feedback = SquadCommandResultText.Pt(res);
+            feedback = SquadCommandResultText.Pt(res == SquadCommandResult.Invalid && bestResult != SquadCommandResult.Invalid ? bestResult : res);
             return false;
         }
 
@@ -253,8 +288,12 @@ namespace PlanetDiscover.Core.SquadBattle
             if (barracks != null) SetRally(barracks, hero.Pos, hero.Id);
 
             Alert(faction, troops.Count > 0
-                ? $"★ {troops.Count} tropas reagrupando com {hero.NamePt}!"
-                : $"★ Novas tropas irão escoltar {hero.NamePt}!");
+                ? LocalizationCatalog.T(
+                    $"[ESCOLTA] {troops.Count} tropas reagrupando com {hero.NamePt}!",
+                    $"[ESCORT] {troops.Count} troops regrouping with {hero.NamePt}!")
+                : LocalizationCatalog.T(
+                    $"[ESCOLTA] Novas tropas irão escoltar {hero.NamePt}!",
+                    $"[ESCORT] New troops will escort {hero.NamePt}!"));
             return troops.Count;
         }
 

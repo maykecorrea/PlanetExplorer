@@ -98,8 +98,81 @@ namespace PlanetDiscover.Presentation.ArchonBase
     public sealed class ArchonBaseRuntimeController : MonoBehaviour
     {
         private const string IconArchonCitadelPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel";
+        private const string IconArchonDockPath = "Textures/UI/ArchonBase/Icons/icon_archon_dock";
+        private const string IconArchonExtractorPath = "Textures/UI/ArchonBase/Icons/icon_archon_extractor";
+        private const string IconArchonAltarPath = "Textures/UI/ArchonBase/Icons/icon_archon_altar";
         private const string IconLaunchShipPath = "Textures/UI/Icons/icon_ui_launch_ship";
-        private const string BgWarRoomPath = "Textures/UI/PlanetaryConquest/bg_conquest_war_room";
+        private const string IconPcClosePath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_close";
+        private const string IconPcStarPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_star";
+        private const string IconPcCheckPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_check";
+        private const string IconPcGatePath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_archon_gate";
+        private const string BgArchonCouncilPath = "Textures/UI/ArchonBase/bg_archon_fortress_council";
+        private const string BgArchonDockPath = "Textures/UI/ArchonBase/bg_archon_dock_bay";
+        private const string BgArchonExtractorPath = "Textures/UI/ArchonBase/bg_archon_dark_extractor";
+        private const string BgWarRoomFallbackPath = "Textures/UI/PlanetaryConquest/bg_conquest_war_room";
+        private const string FrameArchonModalPath = "Textures/UI/PlanetaryConquest/frame_conquest_modal_archon";
+        private const string FrameGeneralCardPath = "Textures/UI/ArchonBase/frame_archon_general_card";
+        private const string FrameCardSlotFallbackPath = "Textures/UI/PlanetaryConquest/frame_conquest_card_slot";
+
+        private static readonly string[] AllFiftyDriveFbxPaths =
+        {
+            // Models/ArchonBase/ (11)
+            "Models/ArchonBase/archon_cathedral_citadel",
+            "Models/ArchonBase/archon_citadel_portal",
+            "Models/ArchonBase/archon_crimson_spire_tower",
+            "Models/ArchonBase/archon_dark_extractor",
+            "Models/ArchonBase/archon_dock_beacon",
+            "Models/ArchonBase/archon_generals_altar",
+            "Models/ArchonBase/archon_legion_crypt",
+            "Models/ArchonBase/archon_monster_abyss_pit",
+            "Models/ArchonBase/archon_starship_dock",
+            "Models/ArchonBase/archon_void_pylon",
+            "Models/ArchonBase/archon_war_obelisk",
+            // Models/ArchonBase/Props/ (14)
+            "Models/ArchonBase/Props/archon_barricade",
+            "Models/ArchonBase/Props/archon_bridge",
+            "Models/ArchonBase/Props/archon_crimson_brazier",
+            "Models/ArchonBase/Props/archon_crimson_crystal_node",
+            "Models/ArchonBase/Props/archon_dark_citadel_spire",
+            "Models/ArchonBase/Props/archon_defense_turret",
+            "Models/ArchonBase/Props/archon_floor_tile",
+            "Models/ArchonBase/Props/archon_guardian_statue",
+            "Models/ArchonBase/Props/archon_wall_straight",
+            "Models/ArchonBase/Props/archon_wall_tower",
+            "Models/ArchonBase/Props/archon_war_banner",
+            "Models/ArchonBase/Props/prop_creep_camp_ring",
+            "Models/ArchonBase/Props/prop_ruined_monolith",
+            "Models/ArchonBase/Props/resource_organic_spore_node",
+            // Models/ArchonBase/Units/ (1)
+            "Models/ArchonBase/Units/void_drone",
+            // Models/SquadBattle/Base/ (12)
+            "Models/SquadBattle/Base/anu_astral_lyceum",
+            "Models/SquadBattle/Base/anu_astral_shrine",
+            "Models/SquadBattle/Base/anu_barracks",
+            "Models/SquadBattle/Base/anu_citadel",
+            "Models/SquadBattle/Base/anu_defense_turret",
+            "Models/SquadBattle/Base/anu_forge",
+            "Models/SquadBattle/Base/anu_mine_refinery",
+            "Models/SquadBattle/Base/anu_monster_sanctuary",
+            "Models/SquadBattle/Base/anu_relay_beacon",
+            "Models/SquadBattle/Base/anu_ship_hangar",
+            "Models/SquadBattle/Base/anu_spire_tower",
+            "Models/SquadBattle/Base/anu_supply_pylon",
+            // Models/SquadBattle/Base/Props/ (9)
+            "Models/SquadBattle/Base/Props/anu_barricade",
+            "Models/SquadBattle/Base/Props/anu_bridge",
+            "Models/SquadBattle/Base/Props/anu_crystal_brazier",
+            "Models/SquadBattle/Base/Props/anu_floor_tile",
+            "Models/SquadBattle/Base/Props/anu_gatehouse",
+            "Models/SquadBattle/Base/Props/anu_guardian_statue",
+            "Models/SquadBattle/Base/Props/anu_wall_corner_tower",
+            "Models/SquadBattle/Base/Props/anu_wall_straight",
+            "Models/SquadBattle/Base/Props/anu_war_banner",
+            // Extra manifest slots (3: war_table + collector/ship check slots to complete 50)
+            "Models/ArchonBase/archon_war_table",
+            "Models/Props/collector_concept_01_spider_rover",
+            "Models/Props/collector_concept_02_hover_drone"
+        };
 
         public Camera MainCamera;
         public float HeroMoveSpeed = 6.8f;
@@ -132,7 +205,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
         private bool _modalOpen;
         private bool _warCouncilOpen;
-        private PartyDialogueBoxPanel _dialogueModal;
+        private GameObject _dedicatedModalRootGo;
         private GameplayUiRuntime _gameplayUi;
         private KharDunHudMinimap _minimap;
         private ArchonBaseMinimapSceneSource _minimapSource;
@@ -189,6 +262,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
             _session.CurrentSaveSceneName = ArchonBaseWorldData.SceneName;
             _session.CurrentSaveLocationLabel = "Fortaleza Imperial Arconde";
+            _session.MarkArchonBaseVisited();
 
             _generals = ArchonBaseWorldData.GetGenerals();
             _habitats = ArchonBaseWorldData.GetPlanetaryHabitats();
@@ -1045,8 +1119,10 @@ namespace PlanetDiscover.Presentation.ArchonBase
             switch (st.Kind)
             {
                 case ArchonBaseInteractKind.WarTable:
-                case ArchonBaseInteractKind.GeneralsAltar:
                     OpenWarCouncilModal();
+                    break;
+                case ArchonBaseInteractKind.GeneralsAltar:
+                    OpenGeneralsAltarModal();
                     break;
                 case ArchonBaseInteractKind.StarshipDock:
                     OpenStarshipDockModal();
@@ -1055,8 +1131,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     OpenDarkExtractorManifestModal();
                     break;
                 case ArchonBaseInteractKind.CitadelPortal:
-                    SelectGeneralById("gen_archon_malakor_avatar");
-                    OpenWarCouncilModal();
+                    OpenCitadelPortalModal();
                     break;
                 case ArchonBaseInteractKind.GeneralPedestal:
                     SelectGeneralById(st.RefId);
@@ -1087,10 +1162,17 @@ namespace PlanetDiscover.Presentation.ArchonBase
             CloseWarCouncilModal();
             CloseModal();
             SquadBattleLauncher.LaunchPlanetaryConquest(
+                _session,
                 gen.TargetPlanetId,
                 gen.TargetPlanetNamePt,
                 Mathf.Max(1, gen.MinPlanetTier),
-                _selectedDifficulty);
+                _selectedDifficulty,
+                onComplete: victory =>
+                {
+                    if (victory && _session != null)
+                        _session.MarkArchonGeneralDefeated(gen.GeneralId);
+                },
+                onShowToast: (msg, _, dur) => ShowToast(msg, dur));
         }
 
         public void ReturnToMotherShip()
@@ -1106,54 +1188,291 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 SceneManager.LoadScene("Scene_MotherShip_Base", LoadSceneMode.Single);
         }
 
+        // ── Modais Dedicados (FIM do PartyDialogueBoxPanel generico!) ────────
+
+        private RectTransform CreateDedicatedArchonModalShell(string name, string bgPath, string iconPath, string titleText, string subtitleText, float width = 1040f, float height = 640f)
+        {
+            if (_warCouncilOpen) CloseWarCouncilModal();
+            if (_dedicatedModalRootGo != null) DestroySafe(_dedicatedModalRootGo);
+
+            _dedicatedModalRootGo = new GameObject(name, typeof(RectTransform), typeof(Image));
+            _dedicatedModalRootGo.transform.SetParent(_hudCanvas.transform, false);
+            var ovRt = _dedicatedModalRootGo.GetComponent<RectTransform>();
+            ovRt.anchorMin = Vector2.zero; ovRt.anchorMax = Vector2.one;
+            ovRt.offsetMin = Vector2.zero; ovRt.offsetMax = Vector2.zero;
+            _dedicatedModalRootGo.GetComponent<Image>().color = new Color(0.02f, 0.01f, 0.04f, 0.86f);
+
+            var panel = new GameObject("Panel", typeof(RectTransform), typeof(Image));
+            panel.transform.SetParent(_dedicatedModalRootGo.transform, false);
+            var prt = panel.GetComponent<RectTransform>();
+            prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0.5f);
+            prt.sizeDelta = new Vector2(width, height);
+            var pImg = panel.GetComponent<Image>();
+            var bgTex = Resources.Load<Texture2D>(bgPath) ?? Resources.Load<Texture2D>(BgArchonCouncilPath) ?? Resources.Load<Texture2D>(BgWarRoomFallbackPath);
+            if (bgTex != null)
+            {
+                pImg.sprite = Sprite.Create(bgTex, new Rect(0, 0, bgTex.width, bgTex.height), new Vector2(0.5f, 0.5f));
+                pImg.color = new Color(0.52f, 0.36f, 0.42f, 0.96f);
+            }
+            else
+            {
+                pImg.color = new Color(0.09f, 0.04f, 0.10f, 0.97f);
+            }
+
+            // Dark readability scrim
+            var scrim = new GameObject("Scrim", typeof(RectTransform), typeof(Image));
+            scrim.transform.SetParent(panel.transform, false);
+            var srt = scrim.GetComponent<RectTransform>();
+            srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one;
+            srt.offsetMin = Vector2.zero; srt.offsetMax = Vector2.zero;
+            var sImg = scrim.GetComponent<Image>();
+            sImg.color = new Color(0.04f, 0.02f, 0.06f, 0.62f);
+            sImg.raycastTarget = false;
+
+            ApplySlicedFrameOverlay(panel.transform, FrameArchonModalPath, 88f, -10f);
+
+            CreatePngIcon("HeaderIcon", panel.transform, iconPath, new Vector2(-width * 0.5f + 56f, height * 0.5f - 48f), new Vector2(40f, 40f));
+            var t = CreateUiText("Title", panel.transform, PartyUiKit.TitleFont ?? _hudFont, 28, TextAnchor.MiddleLeft,
+                new Color(1.00f, 0.80f, 0.48f), new Vector2(20f, height * 0.5f - 44f), new Vector2(width - 210f, 38f));
+            t.fontStyle = FontStyle.Bold;
+            t.text = titleText;
+
+            var sub = CreateUiText("Subtitle", panel.transform, _hudFont, 13, TextAnchor.MiddleLeft,
+                new Color(0.92f, 0.72f, 0.78f), new Vector2(20f, height * 0.5f - 74f), new Vector2(width - 210f, 24f));
+            sub.text = subtitleText;
+
+            // Botao fechar no topo direito com icone PNG real
+            CreateIconModalButton("BtnCloseX", panel.transform, new Vector2(width * 0.5f - 46f, height * 0.5f - 44f), new Vector2(42f, 42f),
+                new Color(0.46f, 0.10f, 0.16f, 0.96f), IconPcClosePath, "", CloseModal);
+
+            _modalOpen = true;
+            UIInputBlocker.SetModalOpen("archon_base_modal", true);
+            return prt;
+        }
+
         private void OpenStarshipDockModal()
         {
             bool en = IsEnglish;
-            var btns = new List<(string, Action)>
+            var prt = CreateDedicatedArchonModalShell(
+                "ArchonDockBayModal",
+                BgArchonDockPath,
+                IconArchonDockPath,
+                en ? "IMPERIAL STARSHIP DOCK" : "DOCA ESTELAR IMPERIAL",
+                en ? "Orbital berth for Siege Dreadnoughts, Void Scythes & Lightning Lances" : "Atracadouro orbital de Dreadnoughts, Foices do Vazio e Lanças de Relâmpago",
+                960f, 520f);
+
+            var body = CreateUiText("Body", prt, _hudFont, 15, TextAnchor.UpperLeft,
+                new Color(0.92f, 0.88f, 0.96f), new Vector2(0f, 28f), new Vector2(820f, 210f));
+            body.text = en
+                ? "Docked Armada Units:\n- Archon Siege Dreadnought (High Orbit Berth)\n- Void Scythe Squadron (Active Patrol)\n- Lightning Lance Cruiser (Ready to Deploy)\n\nEmbark to return immediately to the Planetary Mothership and Star Map, or open the War Council to launch a Planetary Conquest RTS assault."
+                : "Unidades da Armada Atracadas:\n- Dreadnought de Cerco Arconde (Berço de Órbita Alta)\n- Esquadrilha Foice do Vazio (Patrulha Ativa)\n- Cruzador Lança de Relâmpago (Pronto para Deploy)\n\nEmbarque para retornar imediatamente à Nave-Mãe Planetária e ao Mapa Estelar, ou abra o Conselho de Guerra para lançar uma Conquista Planetária RTS.";
+
+            CreateIconModalButton("BtnReturnShip", prt, new Vector2(-175f, -196f), new Vector2(310f, 48f),
+                new Color(0.14f, 0.28f, 0.44f, 0.96f), IconLaunchShipPath,
+                en ? "RETURN TO MOTHERSHIP" : "RETORNAR À NAVE-MÃE", ReturnToMotherShip);
+            CreateIconModalButton("BtnWarCouncil", prt, new Vector2(175f, -196f), new Vector2(310f, 48f),
+                new Color(0.68f, 0.14f, 0.24f, 0.96f), IconPcGatePath,
+                en ? "OPEN WAR COUNCIL" : "ABRIR CONSELHO DE GUERRA", () => { CloseModal(); OpenWarCouncilModal(); });
+        }
+
+        private void OpenGeneralsAltarModal()
+        {
+            bool en = IsEnglish;
+            var prt = CreateDedicatedArchonModalShell(
+                "ArchonGeneralsAltarModal",
+                BgArchonCouncilPath,
+                IconArchonAltarPath,
+                en ? "ALTAR OF THE SIX GENERALS" : "ALTAR DOS SEIS GENERAIS",
+                en ? "Ritual pedestal tracking defeated Archon commanders" : "Pedestal ritual rastreando os comandantes Arcondes derrotados",
+                1080f, 620f);
+
+            int defeatedCount = 0;
+            if (_generals != null)
             {
-                (en ? "Return to Mothership / Space" : "Retornar a Nave-Mae / Espaco", ReturnToMotherShip),
-                (en ? "Open War Council" : "Abrir Conselho de Guerra", () => { CloseModal(); OpenWarCouncilModal(); })
-            };
-            OpenModal(
-                en ? "Imperial Starship Dock" : "Doca Estelar Imperial",
-                en
-                    ? "Imperial orbital berth active. Embark back to the Planetary Mothership or review active RTS conquests."
-                    : "Plataforma orbital ativa. Embarque de volta para a Nave-Mae Planetaria ou acesse o Conselho de Guerra.",
-                btns);
+                for (int i = 0; i < _generals.Count; i++)
+                {
+                    var gen = _generals[i];
+                    bool defeated = _session != null && _session.IsArchonGeneralDefeated(gen.GeneralId);
+                    if (defeated) defeatedCount++;
+
+                    int col = i % 3;
+                    int row = i / 3;
+                    var card = new GameObject("AltarGen_" + gen.GeneralId, typeof(RectTransform), typeof(Image), typeof(Button));
+                    card.transform.SetParent(prt, false);
+                    var crt = card.GetComponent<RectTransform>();
+                    crt.anchoredPosition = new Vector2((col - 1) * 324f, 52f - row * 184f);
+                    crt.sizeDelta = new Vector2(304f, 166f);
+                    card.GetComponent<Image>().color = defeated ? new Color(0.08f, 0.20f, 0.14f, 0.94f) : new Color(0.14f, 0.06f, 0.12f, 0.94f);
+                    ApplySlicedFrameOverlay(card.transform, FrameGeneralCardPath, 40f, 0f, FrameCardSlotFallbackPath);
+                    var captured = gen;
+                    card.GetComponent<Button>().onClick.AddListener(() => { CloseModal(); OpenGeneralDossierModal(captured); });
+
+                    var portTex = Resources.Load<Texture2D>(gen.PortraitResourcePath);
+                    if (portTex != null)
+                    {
+                        var pGo = new GameObject("Portrait", typeof(RectTransform), typeof(Image));
+                        pGo.transform.SetParent(card.transform, false);
+                        var pRt = pGo.GetComponent<RectTransform>();
+                        pRt.anchoredPosition = new Vector2(-94f, 6f);
+                        pRt.sizeDelta = new Vector2(88f, 108f);
+                        var pi = pGo.GetComponent<Image>();
+                        pi.sprite = Sprite.Create(portTex, new Rect(0, 0, portTex.width, portTex.height), new Vector2(0.5f, 0.5f));
+                        pi.preserveAspect = true;
+                        pi.color = defeated ? new Color(0.62f, 0.85f, 0.68f, 0.85f) : Color.white;
+                    }
+
+                    var nm = CreateUiText("Name", card.transform, _hudFont, 14, TextAnchor.UpperLeft,
+                        new Color(1.00f, 0.84f, 0.52f), new Vector2(54f, 44f), new Vector2(180f, 24f));
+                    nm.fontStyle = FontStyle.Bold;
+                    nm.text = en ? gen.DisplayNameEn : gen.DisplayNamePt;
+
+                    var st = CreateUiText("Status", card.transform, _hudFont, 12, TextAnchor.UpperLeft,
+                        defeated ? new Color(0.45f, 1f, 0.68f) : new Color(1f, 0.56f, 0.62f), new Vector2(54f, 16f), new Vector2(180f, 24f));
+                    st.fontStyle = FontStyle.Bold;
+                    st.text = defeated ? (en ? "DEFEATED" : "DERROTADO") : (en ? $"ACTIVE (T{gen.MinPlanetTier})" : $"ATIVO (T{gen.MinPlanetTier})");
+
+                    var sub = CreateUiText("Theater", card.transform, _hudFont, 11, TextAnchor.UpperLeft,
+                        new Color(0.84f, 0.78f, 0.88f), new Vector2(54f, -14f), new Vector2(180f, 38f));
+                    sub.text = $"{gen.RolePt}\n{gen.TargetPlanetNamePt}";
+                }
+            }
+
+            var progress = CreateUiText("Progress", prt, _hudFont, 15, TextAnchor.MiddleCenter,
+                new Color(1f, 0.86f, 0.54f), new Vector2(0f, -200f), new Vector2(640f, 28f));
+            progress.fontStyle = FontStyle.Bold;
+            progress.text = en
+                ? $"Generals Defeated: {defeatedCount}/6"
+                : $"Generais Derrotados: {defeatedCount}/6";
+
+            CreateIconModalButton("BtnCouncil", prt, new Vector2(0f, -248f), new Vector2(300f, 44f),
+                new Color(0.68f, 0.14f, 0.24f, 0.96f), IconPcGatePath,
+                en ? "OPEN WAR COUNCIL" : "ABRIR CONSELHO DE GUERRA", () => { CloseModal(); OpenWarCouncilModal(); });
+        }
+
+        private void OpenCitadelPortalModal()
+        {
+            bool en = IsEnglish;
+            ArchonBaseGeneralSpec malakor = null;
+            if (_generals != null)
+            {
+                for (int i = 0; i < _generals.Count; i++)
+                    if (_generals[i].GeneralId == "gen_archon_malakor_avatar") malakor = _generals[i];
+            }
+
+            var prt = CreateDedicatedArchonModalShell(
+                "ArchonCitadelPortalModal",
+                BgArchonCouncilPath,
+                IconPcGatePath,
+                en ? "CITADEL PORTAL — SUPREME TRIAL" : "PORTAL DA CIDADELA — PROVAÇÃO SUPREMA",
+                en ? "Direct breach gate to the Avatar of Malakor" : "Portal direto para desafiar o Avatar de Malakor",
+                940f, 540f);
+
+            if (malakor != null)
+            {
+                var pTex = Resources.Load<Texture2D>(malakor.PortraitResourcePath);
+                if (pTex != null)
+                {
+                    var pGo = new GameObject("MalakorPortrait", typeof(RectTransform), typeof(Image));
+                    pGo.transform.SetParent(prt, false);
+                    var pr = pGo.GetComponent<RectTransform>();
+                    pr.anchoredPosition = new Vector2(-260f, -8f);
+                    pr.sizeDelta = new Vector2(210f, 250f);
+                    var pi = pGo.GetComponent<Image>();
+                    pi.sprite = Sprite.Create(pTex, new Rect(0, 0, pTex.width, pTex.height), new Vector2(0.5f, 0.5f));
+                    pi.preserveAspect = true;
+                    ApplySlicedFrameOverlay(pGo.transform, FrameGeneralCardPath, 40f, -6f, FrameCardSlotFallbackPath);
+                }
+            }
+
+            var info = CreateUiText("Info", prt, _hudFont, 15, TextAnchor.UpperLeft,
+                new Color(0.98f, 0.86f, 0.88f), new Vector2(128f, 18f), new Vector2(490f, 210f));
+            info.text = en
+                ? "WARNING: Entering the Citadel Portal initiates an immediate Tier 5 Planetary Conquest RTS battle against the Avatar of Malakor and his full Imperial Armada.\n\nEnsure your forces master Ground, Air & Cosmic altitude layers, Detectors vs Cloaked units, and Upkeep efficiency."
+                : "ATENÇÃO: Atravessar o Portal da Cidadela inicia uma Batalha RTS Tier 5 imediata contra o Avatar de Malakor e toda a Armada Imperial Arconde.\n\nDomine as camadas Solo/Aérea/Cósmica, Detectores contra Furtivos e eficiência de Upkeep.";
+
+            CreateIconModalButton("BtnChallengeMalakor", prt, new Vector2(-150f, -206f), new Vector2(310f, 48f),
+                new Color(0.76f, 0.12f, 0.22f, 0.98f), IconPcGatePath,
+                en ? "CHALLENGE MALAKOR (RTS)" : "DESAFIAR MALAKOR (RTS)", () => LaunchConquestAgainstGeneral(malakor));
+            CreateIconModalButton("BtnOpenDossier", prt, new Vector2(180f, -206f), new Vector2(270f, 48f),
+                new Color(0.18f, 0.16f, 0.28f, 0.96f), IconPcStarPath,
+                en ? "VIEW DOSSIER" : "VER DOSSIÊ", () => { CloseModal(); OpenGeneralDossierModal(malakor); });
         }
 
         private void OpenDarkExtractorManifestModal()
         {
             bool en = IsEnglish;
-            var entries = ArchonBaseAssetManifest.AllEntries;
-            int dropInBuildings = 0;
-            int dropInGenerals = 0;
-            for (int i = 0; i < entries.Count; i++)
+            var prt = CreateDedicatedArchonModalShell(
+                "ArchonDarkExtractorModal",
+                BgArchonExtractorPath,
+                IconArchonExtractorPath,
+                en ? "DARK EXTRACTOR — 50 ASSETS TELEMETRY" : "EXTRATOR SOMBRIO — TELEMETRIA 50 ASSETS",
+                en ? "Live status of Models/ArchonBase/ + Models/SquadBattle/Base/ + 6 Generals" : "Status ao vivo de Models/ArchonBase/ + Models/SquadBattle/Base/ + 6 Generais",
+                1140f, 680f);
+
+            int okCount = 0;
+            var sb = new StringBuilder();
+            for (int i = 0; i < AllFiftyDriveFbxPaths.Length; i++)
             {
-                if (_manifestLoadStatus.TryGetValue(entries[i].AssetKey, out bool isDrop) && isDrop)
+                string path = AllFiftyDriveFbxPaths[i];
+                bool exists = Resources.Load<GameObject>(path) != null;
+                if (exists) okCount++;
+                sb.Append(exists ? "[OK] " : "[FB] ");
+                sb.AppendLine(path);
+            }
+            sb.AppendLine();
+            sb.AppendLine(en ? "--- 6 ARCHON GENERALS ---" : "--- 6 GENERAIS ARCONDES ---");
+            int genOk = 0;
+            if (_generals != null)
+            {
+                for (int i = 0; i < _generals.Count; i++)
                 {
-                    if (entries[i].Category == ArchonBaseAssetCategory.Building) dropInBuildings++;
-                    else dropInGenerals++;
+                    bool hasDrop = _manifestLoadStatus.TryGetValue(_generals[i].GeneralId, out bool d) && d;
+                    if (hasDrop) genOk++;
+                    sb.AppendLine($"{(hasDrop ? "[OK]" : "[FB]")} {_generals[i].PrimaryModelResourcePath}");
                 }
             }
 
-            var sb = new StringBuilder();
-            sb.AppendLine(en
-                ? $"Plug-and-Play Status ({ArchonBaseAssetManifest.DiskModelsRelativeFolder}/):"
-                : $"Status Plug-and-Play ({ArchonBaseAssetManifest.DiskModelsRelativeFolder}/):");
-            sb.AppendLine($"- Predios FBX customizados ativos: {dropInBuildings}/9");
-            sb.AppendLine($"- Generais FBX customizados ativos: {dropInGenerals}/6");
-            sb.AppendLine($"- Fallbacks 3D reais carregados: {LoadedFallbackCount}");
-            sb.AppendLine();
-            sb.AppendLine(en
-                ? "Drop matching .fbx files into Models/ArchonBase/ to replace fallbacks automatically."
-                : "Cole os arquivos .fbx correspondentes em Models/ArchonBase/ para substituir automaticamente os fallbacks.");
+            var summary = CreateUiText("Summary", prt, _hudFont, 15, TextAnchor.MiddleCenter,
+                new Color(0.75f, 1f, 0.84f), new Vector2(0f, 224f), new Vector2(960f, 28f));
+            summary.fontStyle = FontStyle.Bold;
+            summary.text = en
+                ? $"Drive FBXs Loaded: {okCount}/{AllFiftyDriveFbxPaths.Length}  |  Generals Drop-In: {genOk}/6  |  Fallbacks Active: {LoadedFallbackCount}"
+                : $"FBXs Drive Carregados: {okCount}/{AllFiftyDriveFbxPaths.Length}  |  Generais Drop-In: {genOk}/6  |  Fallbacks Ativos: {LoadedFallbackCount}";
 
-            var btns = new List<(string, Action)>
-            {
-                (en ? "Open War Council (RTS)" : "Abrir Conselho de Guerra (RTS)", () => { CloseModal(); OpenWarCouncilModal(); })
-            };
-            OpenModal(en ? "Dark Extractor - Asset Telemetry" : "Extrator Sombrio - Telemetria 3D", sb.ToString(), btns);
+            // ScrollView listando TODOS os 50 assets + 6 generais
+            var scrollGo = new GameObject("AssetScroll", typeof(RectTransform), typeof(Image), typeof(ScrollRect), typeof(RectMask2D));
+            scrollGo.transform.SetParent(prt, false);
+            var srt = scrollGo.GetComponent<RectTransform>();
+            srt.anchoredPosition = new Vector2(0f, -20f);
+            srt.sizeDelta = new Vector2(1020f, 430f);
+            scrollGo.GetComponent<Image>().color = new Color(0.04f, 0.03f, 0.06f, 0.86f);
+
+            var contentGo = new GameObject("Content", typeof(RectTransform));
+            contentGo.transform.SetParent(scrollGo.transform, false);
+            var crt = contentGo.GetComponent<RectTransform>();
+            crt.anchorMin = new Vector2(0f, 1f); crt.anchorMax = new Vector2(1f, 1f);
+            crt.pivot = new Vector2(0.5f, 1f);
+            crt.anchoredPosition = Vector2.zero;
+            float contentH = (AllFiftyDriveFbxPaths.Length + 10) * 18.5f;
+            crt.sizeDelta = new Vector2(0f, contentH);
+
+            var listTxt = CreateUiText("AssetListText", contentGo.transform, _hudFont, 12, TextAnchor.UpperLeft,
+                new Color(0.88f, 0.90f, 0.96f), Vector2.zero, new Vector2(980f, contentH));
+            listTxt.rectTransform.anchorMin = new Vector2(0f, 1f);
+            listTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
+            listTxt.rectTransform.pivot = new Vector2(0.5f, 1f);
+            listTxt.rectTransform.anchoredPosition = new Vector2(0f, -10f);
+            listTxt.text = sb.ToString();
+
+            var sr = scrollGo.GetComponent<ScrollRect>();
+            sr.content = crt;
+            sr.horizontal = false;
+            sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Clamped;
+
+            CreateIconModalButton("BtnCouncil", prt, new Vector2(0f, -278f), new Vector2(310f, 44f),
+                new Color(0.68f, 0.14f, 0.24f, 0.96f), IconPcGatePath,
+                en ? "OPEN WAR COUNCIL (RTS)" : "ABRIR CONSELHO DE GUERRA (RTS)", () => { CloseModal(); OpenWarCouncilModal(); });
         }
 
         private void OpenGeneralDossierModal(ArchonBaseGeneralSpec gen)
@@ -1161,19 +1480,77 @@ namespace PlanetDiscover.Presentation.ArchonBase
             if (gen == null) return;
             bool en = IsEnglish;
             var def = SquadConquestCatalog.GetArchonGeneral(gen.GeneralId);
-            int skillCount = def != null && def.HeroDef != null ? def.HeroDef.Abilities.Count : 4;
+            var bodyDef = def != null && def.HeroDef != null ? def.HeroDef.Body : null;
+            bool defeated = _session != null && _session.IsArchonGeneralDefeated(gen.GeneralId);
+
+            var prt = CreateDedicatedArchonModalShell(
+                "ArchonGeneralDossierModal",
+                BgArchonCouncilPath,
+                IconArchonAltarPath,
+                en ? gen.DisplayNameEn : gen.DisplayNamePt,
+                $"{gen.TitlePt}  |  {gen.RolePt}  |  {(defeated ? (en ? "DEFEATED" : "DERROTADO") : (en ? "ACTIVE" : "ATIVO"))}",
+                1040f, 620f);
+
+            // Retrato PNG emoldurado
+            var portFrame = new GameObject("PortraitCard", typeof(RectTransform), typeof(Image));
+            portFrame.transform.SetParent(prt, false);
+            var pfrt = portFrame.GetComponent<RectTransform>();
+            pfrt.anchoredPosition = new Vector2(-310f, -6f);
+            pfrt.sizeDelta = new Vector2(268f, 336f);
+            portFrame.GetComponent<Image>().color = new Color(0.10f, 0.04f, 0.10f, 0.96f);
+
+            var portTex = Resources.Load<Texture2D>(gen.PortraitResourcePath);
+            if (portTex != null)
+            {
+                var pImgGo = new GameObject("PortraitImg", typeof(RectTransform), typeof(Image));
+                pImgGo.transform.SetParent(portFrame.transform, false);
+                var pirt = pImgGo.GetComponent<RectTransform>();
+                pirt.anchorMin = Vector2.zero; pirt.anchorMax = Vector2.one;
+                pirt.offsetMin = new Vector2(8f, 8f); pirt.offsetMax = new Vector2(-8f, -8f);
+                var pi = pImgGo.GetComponent<Image>();
+                pi.sprite = Sprite.Create(portTex, new Rect(0, 0, portTex.width, portTex.height), new Vector2(0.5f, 0.5f));
+                pi.preserveAspect = true;
+            }
+            ApplySlicedFrameOverlay(portFrame.transform, FrameGeneralCardPath, 42f, -4f, FrameCardSlotFallbackPath);
+
+            // Ficha completa de combate: HP / ATK / Armadura / Camada / Tags / Skills
             var sb = new StringBuilder();
-            sb.AppendLine($"{gen.TitlePt} | {gen.RolePt}");
-            sb.AppendLine($"Tier Minimo: T{gen.MinPlanetTier} | Teatro: {gen.TargetPlanetNamePt} | Skills: {skillCount}");
+            sb.AppendLine(en
+                ? $"Theater: {gen.TargetPlanetNamePt} (Tier {gen.MinPlanetTier}+)  |  Lane: {gen.PreferredLane}"
+                : $"Teatro: {gen.TargetPlanetNamePt} (Tier {gen.MinPlanetTier}+)  |  Rota: {gen.PreferredLane}");
+            if (bodyDef != null)
+            {
+                var layer = bodyDef.ResolveAltitudeLayer();
+                string layerPt = layer == SquadAltitudeLayer.Cosmic ? (en ? "COSMIC" : "CÓSMICA")
+                    : layer == SquadAltitudeLayer.Air ? (en ? "AIR" : "AÉREA")
+                    : (en ? "GROUND" : "SOLO");
+                sb.AppendLine($"HP: {bodyDef.MaxHp:0}   |   ATK: {bodyDef.Damage} ({bodyDef.AttackType})   |   ARM: {bodyDef.Armor:0.#} ({bodyDef.ArmorType})");
+                sb.AppendLine(en
+                    ? $"Range: {bodyDef.AttackRange:0.#}m   |   Speed: {bodyDef.MoveSpeed:0.#}   |   Altitude: {layerPt}"
+                    : $"Alcance: {bodyDef.AttackRange:0.#}m   |   Vel.: {bodyDef.MoveSpeed:0.#}   |   Altitude: {layerPt}");
+                sb.AppendLine($"Tags: {bodyDef.Tags}");
+            }
             sb.AppendLine();
             sb.AppendLine(gen.LorePt);
-
-            var btns = new List<(string, Action)>
+            sb.AppendLine();
+            sb.AppendLine(en ? "ACTIVE ABILITIES:" : "HABILIDADES ATIVAS:");
+            if (def != null && def.HeroDef != null && def.HeroDef.Abilities != null)
             {
-                (en ? $"Challenge {gen.DisplayNameEn} (RTS)" : $"Desafiar {gen.DisplayNamePt} (RTS)", () => LaunchConquestAgainstGeneral(gen)),
-                (en ? "View All 6 Generals" : "Ver Todos os 6 Generais", () => { CloseModal(); OpenWarCouncilModal(); })
-            };
-            OpenModal(en ? gen.DisplayNameEn : gen.DisplayNamePt, sb.ToString(), btns);
+                foreach (var ab in def.HeroDef.Abilities)
+                    sb.AppendLine($"- {ab.NamePt} ({ab.Kind}, CD {ab.Cooldown:0.#}s, Rng {ab.Range:0.#}m)");
+            }
+
+            var statsTxt = CreateUiText("DossierStats", prt, _hudFont, 14, TextAnchor.UpperLeft,
+                new Color(0.95f, 0.90f, 0.96f), new Vector2(150f, -6f), new Vector2(560f, 340f));
+            statsTxt.text = sb.ToString();
+
+            CreateIconModalButton("BtnChallenge", prt, new Vector2(-175f, -242f), new Vector2(320f, 46f),
+                new Color(0.74f, 0.14f, 0.24f, 0.98f), IconPcGatePath,
+                en ? $"CHALLENGE {gen.DisplayNameEn.ToUpperInvariant()}" : $"DESAFIAR {gen.DisplayNamePt.ToUpperInvariant()}",
+                () => LaunchConquestAgainstGeneral(gen));
+            CreateIconModalButton("BtnViewAll", prt, new Vector2(175f, -242f), new Vector2(300f, 46f),
+                new Color(0.18f, 0.22f, 0.34f, 0.96f), IconArchonAltarPath,
+                en ? "VIEW ALL 6 GENERALS" : "VER TODOS OS 6 GENERAIS", () => { CloseModal(); OpenWarCouncilModal(); });
         }
 
         public void OpenWarCouncilModal()
@@ -1197,9 +1574,11 @@ namespace PlanetDiscover.Presentation.ArchonBase
         private void RefreshWarCouncilSelectionLabel()
         {
             if (_warCouncilSelectedText == null || _selectedGeneral == null) return;
+            bool defeated = _session != null && _session.IsArchonGeneralDefeated(_selectedGeneral.GeneralId);
+            string tag = defeated ? (IsEnglish ? " [DEFEATED]" : " [DERROTADO]") : "";
             _warCouncilSelectedText.text = IsEnglish
-                ? $"Selected: {_selectedGeneral.DisplayNameEn} | {_selectedGeneral.TargetPlanetNamePt} (T{_selectedGeneral.MinPlanetTier}) | Difficulty: {_selectedDifficulty}"
-                : $"Alvo: {_selectedGeneral.DisplayNamePt} | Teatro: {_selectedGeneral.TargetPlanetNamePt} (T{_selectedGeneral.MinPlanetTier}) | Dificuldade: {_selectedDifficulty}";
+                ? $"Selected: {_selectedGeneral.DisplayNameEn}{tag} | {_selectedGeneral.TargetPlanetNamePt} (T{_selectedGeneral.MinPlanetTier}) | Difficulty: {_selectedDifficulty}"
+                : $"Alvo: {_selectedGeneral.DisplayNamePt}{tag} | Teatro: {_selectedGeneral.TargetPlanetNamePt} (T{_selectedGeneral.MinPlanetTier}) | Dificuldade: {_selectedDifficulty}";
         }
 
         private void RefreshDifficultyButtonsVisual()
@@ -1248,10 +1627,13 @@ namespace PlanetDiscover.Presentation.ArchonBase
                         into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = "RTS", AlwaysVisible = true });
                         break;
                     case ArchonBaseInteractKind.StarshipDock:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = "NAVE", AlwaysVisible = true });
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = IsEnglish ? "SHIP" : "NAVE", AlwaysVisible = true });
+                        break;
+                    case ArchonBaseInteractKind.DarkExtractor:
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = p.x, WorldZ = p.z, Label = IsEnglish ? "EXTRACTOR" : "EXTRATOR", AlwaysVisible = true });
                         break;
                     case ArchonBaseInteractKind.CitadelPortal:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = "CIDADELA", AlwaysVisible = true });
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = IsEnglish ? "CITADEL" : "CIDADELA", AlwaysVisible = true });
                         break;
                     case ArchonBaseInteractKind.GeneralsAltar:
                         into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = p.x, WorldZ = p.z, Label = "ALTAR", AlwaysVisible = true });
@@ -1286,7 +1668,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             scaler.matchWidthOrHeight = 0.5f;
             _hudFont = PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            // Banner superior com icone PNG real (zero emoji)
+            // Banner superior com icone PNG real
             var banner = new GameObject("ZoneBanner", typeof(RectTransform));
             banner.transform.SetParent(canvasGo.transform, false);
             var brt = banner.GetComponent<RectTransform>();
@@ -1306,7 +1688,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 IconArchonCitadelPath, IsEnglish ? "WAR COUNCIL / RTS" : "CONSELHO / RTS",
                 new Color(0.58f, 0.12f, 0.18f, 0.94f), OpenWarCouncilModal);
             CreateHudActionButton("BtnReturnShip", canvasGo.transform, new Vector2(148f, -78f), new Vector2(246f, 42f),
-                IconLaunchShipPath, IsEnglish ? "RETURN TO SHIP" : "VOLTAR A NAVE-MAE",
+                IconArchonDockPath, IsEnglish ? "RETURN TO SHIP" : "VOLTAR À NAVE-MÃE",
                 new Color(0.14f, 0.22f, 0.34f, 0.92f), ReturnToMotherShip);
 
             // Toast transitorio
@@ -1341,47 +1723,47 @@ namespace PlanetDiscover.Presentation.ArchonBase
             overlayRt.anchorMax = Vector2.one;
             overlayRt.offsetMin = Vector2.zero;
             overlayRt.offsetMax = Vector2.zero;
-            _warCouncilRootGo.GetComponent<Image>().color = new Color(0.03f, 0.01f, 0.04f, 0.84f);
+            _warCouncilRootGo.GetComponent<Image>().color = new Color(0.03f, 0.01f, 0.04f, 0.86f);
 
             var panel = new GameObject("WarCouncilPanel", typeof(RectTransform), typeof(Image));
             panel.transform.SetParent(_warCouncilRootGo.transform, false);
             var prt = panel.GetComponent<RectTransform>();
             prt.anchorMin = new Vector2(0.5f, 0.5f);
             prt.anchorMax = new Vector2(0.5f, 0.5f);
-            prt.sizeDelta = new Vector2(1180f, 700f);
+            prt.sizeDelta = new Vector2(1200f, 716f);
             var panelImg = panel.GetComponent<Image>();
-            var bgTex = Resources.Load<Texture2D>(BgWarRoomPath);
+            var bgTex = Resources.Load<Texture2D>(BgArchonCouncilPath) ?? Resources.Load<Texture2D>(BgWarRoomFallbackPath);
             if (bgTex != null)
             {
                 panelImg.sprite = Sprite.Create(bgTex, new Rect(0, 0, bgTex.width, bgTex.height), new Vector2(0.5f, 0.5f));
-                panelImg.color = new Color(0.45f, 0.30f, 0.36f, 0.96f);
+                panelImg.color = new Color(0.52f, 0.36f, 0.42f, 0.96f);
             }
             else
             {
                 panelImg.color = new Color(0.08f, 0.04f, 0.09f, 0.96f);
             }
-            CosmicOrnateGraphic.Create(panel.transform, "WarCouncilFrame", CosmicOrnateStyle.Header, 12f);
+            ApplySlicedFrameOverlay(panel.transform, FrameArchonModalPath, 88f, -10f);
 
-            CreatePngIcon("ModalIcon", panel.transform, IconArchonCitadelPath, new Vector2(-340f, 304f), new Vector2(36f, 36f));
+            CreatePngIcon("ModalIcon", panel.transform, IconArchonAltarPath, new Vector2(-340f, 308f), new Vector2(36f, 36f));
             var title = CreateUiText("ModalTitle", panel.transform, PartyUiKit.TitleFont ?? _hudFont, 28, TextAnchor.MiddleCenter,
-                new Color(1.00f, 0.82f, 0.52f), new Vector2(0f, 304f), new Vector2(640f, 44f));
+                new Color(1.00f, 0.82f, 0.52f), new Vector2(0f, 308f), new Vector2(640f, 44f));
             title.text = IsEnglish ? "ARCHON WAR COUNCIL" : "CONSELHO DE GUERRA ARCONDE";
 
             _warCouncilSelectedText = CreateUiText("SelectedSummary", panel.transform, _hudFont, 15, TextAnchor.MiddleCenter,
-                new Color(0.95f, 0.78f, 0.76f), new Vector2(0f, 260f), new Vector2(960f, 28f));
+                new Color(0.95f, 0.78f, 0.76f), new Vector2(0f, 264f), new Vector2(980f, 28f));
 
             // Seletor de dificuldade
             _difficultyButtons.Clear();
             _difficultyBtnImages.Clear();
-            string[] diffLabels = IsEnglish ? new[] { "EASY", "NORMAL", "HARD" } : new[] { "FACIL", "NORMAL", "DIFICIL" };
+            string[] diffLabels = IsEnglish ? new[] { "EASY", "NORMAL", "HARD" } : new[] { "FÁCIL", "NORMAL", "DIFÍCIL" };
             for (int d = 0; d < diffLabels.Length; d++)
             {
                 int diffIdx = d;
                 var dGo = new GameObject("DiffBtn_" + d, typeof(RectTransform), typeof(Image), typeof(Button));
                 dGo.transform.SetParent(panel.transform, false);
                 var drt = dGo.GetComponent<RectTransform>();
-                drt.anchoredPosition = new Vector2((d - 1) * 148f, 218f);
-                drt.sizeDelta = new Vector2(132f, 34f);
+                drt.anchoredPosition = new Vector2((d - 1) * 154f, 222f);
+                drt.sizeDelta = new Vector2(140f, 34f);
                 var dImg = dGo.GetComponent<Image>();
                 var dBtn = dGo.GetComponent<Button>();
                 dBtn.onClick.AddListener(() =>
@@ -1390,34 +1772,36 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     RefreshDifficultyButtonsVisual();
                     RefreshWarCouncilSelectionLabel();
                 });
-                var dTxt = CreateUiText("Lbl", dGo.transform, _hudFont, 13, TextAnchor.MiddleCenter, Color.white, Vector2.zero, new Vector2(124f, 30f));
+                ApplySlicedFrameOverlay(dGo.transform, FrameCardSlotFallbackPath, 40f, 0f);
+                CreatePngIcon("DiffIcon", dGo.transform, IconPcStarPath, new Vector2(-46f, 0f), new Vector2(16f, 16f));
+                var dTxt = CreateUiText("Lbl", dGo.transform, _hudFont, 13, TextAnchor.MiddleCenter, Color.white, new Vector2(10f, 0f), new Vector2(104f, 30f));
                 dTxt.fontStyle = FontStyle.Bold;
                 dTxt.text = diffLabels[d];
                 _difficultyButtons.Add(dBtn);
                 _difficultyBtnImages.Add(dImg);
             }
 
-            // Grade 3x2 com retratos PNG reais dos 6 Generais Arcondes
+            // Grade 3x2 com retratos PNG reais + frame_archon_general_card
             if (_generals != null)
             {
                 for (int i = 0; i < _generals.Count; i++)
                 {
                     var gen = _generals[i];
+                    bool defeated = _session != null && _session.IsArchonGeneralDefeated(gen.GeneralId);
                     int col = i % 3;
                     int row = i / 3;
-                    float cx = (col - 1) * 366f;
+                    float cx = (col - 1) * 370f;
                     float cy = 62f - row * 212f;
 
                     var card = new GameObject("GeneralCard_" + gen.GeneralId, typeof(RectTransform), typeof(Image), typeof(Button));
                     card.transform.SetParent(panel.transform, false);
                     var crt = card.GetComponent<RectTransform>();
                     crt.anchoredPosition = new Vector2(cx, cy);
-                    crt.sizeDelta = new Vector2(342f, 192f);
-                    var cImg = card.GetComponent<Image>();
-                    cImg.color = new Color(0.11f, 0.05f, 0.11f, 0.92f);
-                    var cBtn = card.GetComponent<Button>();
+                    crt.sizeDelta = new Vector2(346f, 194f);
+                    card.GetComponent<Image>().color = defeated ? new Color(0.08f, 0.16f, 0.12f, 0.94f) : new Color(0.11f, 0.05f, 0.11f, 0.94f);
+                    ApplySlicedFrameOverlay(card.transform, FrameGeneralCardPath, 42f, 0f, FrameCardSlotFallbackPath);
                     var captured = gen;
-                    cBtn.onClick.AddListener(() =>
+                    card.GetComponent<Button>().onClick.AddListener(() =>
                     {
                         _selectedGeneral = captured;
                         RefreshWarCouncilSelectionLabel();
@@ -1437,43 +1821,58 @@ namespace PlanetDiscover.Presentation.ArchonBase
                         portImg.color = new Color(0.45f, 0.12f, 0.18f, 1f);
 
                     var nameLbl = CreateUiText("Name", card.transform, _hudFont, 15, TextAnchor.UpperLeft,
-                        new Color(1.00f, 0.84f, 0.54f), new Vector2(54f, 62f), new Vector2(196f, 28f));
+                        new Color(1.00f, 0.84f, 0.54f), new Vector2(54f, 62f), new Vector2(198f, 26f));
                     nameLbl.fontStyle = FontStyle.Bold;
                     nameLbl.text = IsEnglish ? gen.DisplayNameEn : gen.DisplayNamePt;
 
                     var roleLbl = CreateUiText("Role", card.transform, _hudFont, 12, TextAnchor.UpperLeft,
-                        new Color(0.90f, 0.72f, 0.74f), new Vector2(54f, 34f), new Vector2(196f, 38f));
-                    roleLbl.text = $"{gen.TitlePt}\nT{gen.MinPlanetTier} | {gen.TargetPlanetNamePt}";
+                        defeated ? new Color(0.45f, 1f, 0.68f) : new Color(0.90f, 0.72f, 0.74f), new Vector2(54f, 34f), new Vector2(198f, 42f));
+                    roleLbl.text = $"{gen.TitlePt}\nT{gen.MinPlanetTier} | {gen.TargetPlanetNamePt}{(defeated ? (IsEnglish ? " [DEFEATED]" : " [DERROTADO]") : "")}";
 
-                    var challengeGo = new GameObject("Challenge_" + gen.GeneralId, typeof(RectTransform), typeof(Image), typeof(Button));
-                    challengeGo.transform.SetParent(card.transform, false);
-                    var chRt = challengeGo.GetComponent<RectTransform>();
-                    chRt.anchoredPosition = new Vector2(54f, -44f);
-                    chRt.sizeDelta = new Vector2(182f, 36f);
-                    challengeGo.GetComponent<Image>().color = new Color(0.68f, 0.14f, 0.22f, 0.96f);
-                    challengeGo.GetComponent<Button>().onClick.AddListener(() => LaunchConquestAgainstGeneral(captured));
-                    var chLbl = CreateUiText("Lbl", challengeGo.transform, _hudFont, 12, TextAnchor.MiddleCenter,
-                        Color.white, Vector2.zero, new Vector2(174f, 32f));
-                    chLbl.fontStyle = FontStyle.Bold;
-                    chLbl.text = IsEnglish ? "LAUNCH RTS" : "DESAFIAR RTS";
+                    CreateIconModalButton("Challenge_" + gen.GeneralId, card.transform, new Vector2(54f, -44f), new Vector2(186f, 36f),
+                        new Color(0.68f, 0.14f, 0.22f, 0.96f), IconPcGatePath,
+                        IsEnglish ? "LAUNCH RTS" : "DESAFIAR RTS", () => LaunchConquestAgainstGeneral(captured), 11);
                 }
             }
 
-            // Rodape de acoes
-            CreateModalButton("BtnLaunchSelected", panel.transform, new Vector2(-240f, -296f), new Vector2(320f, 44f),
-                new Color(0.76f, 0.16f, 0.24f, 0.98f),
-                IsEnglish ? "LAUNCH SELECTED CONQUEST" : "LANCAR CONQUISTA RTS",
-                () => LaunchConquestAgainstGeneral(_selectedGeneral));
-            CreateModalButton("BtnBackShip", panel.transform, new Vector2(88f, -296f), new Vector2(280f, 44f),
-                new Color(0.16f, 0.26f, 0.42f, 0.96f),
-                IsEnglish ? "RETURN TO MOTHERSHIP" : "VOLTAR A NAVE-MAE",
-                ReturnToMotherShip);
-            CreateModalButton("BtnCloseModal", panel.transform, new Vector2(380f, -296f), new Vector2(200f, 44f),
-                new Color(0.22f, 0.20f, 0.26f, 0.96f),
-                IsEnglish ? "CLOSE [ESC]" : "FECHAR [ESC]",
-                CloseWarCouncilModal);
+            // Rodape com icones PNG reais
+            CreateIconModalButton("BtnLaunchSelected", panel.transform, new Vector2(-248f, -298f), new Vector2(332f, 46f),
+                new Color(0.76f, 0.16f, 0.24f, 0.98f), IconPcGatePath,
+                IsEnglish ? "LAUNCH SELECTED CONQUEST" : "LANÇAR CONQUISTA RTS", () => LaunchConquestAgainstGeneral(_selectedGeneral));
+            CreateIconModalButton("BtnBackShip", panel.transform, new Vector2(88f, -298f), new Vector2(288f, 46f),
+                new Color(0.16f, 0.26f, 0.42f, 0.96f), IconArchonDockPath,
+                IsEnglish ? "RETURN TO MOTHERSHIP" : "VOLTAR À NAVE-MÃE", ReturnToMotherShip);
+            CreateIconModalButton("BtnCloseModal", panel.transform, new Vector2(382f, -298f), new Vector2(204f, 46f),
+                new Color(0.22f, 0.20f, 0.26f, 0.96f), IconPcClosePath,
+                IsEnglish ? "CLOSE [ESC]" : "FECHAR [ESC]", CloseWarCouncilModal);
 
             _warCouncilRootGo.SetActive(false);
+        }
+
+        private void ApplySlicedFrameOverlay(Transform parent, string resourcePath, float sliceBorder, float expandPx, string fallbackPath = null)
+        {
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null && !string.IsNullOrEmpty(fallbackPath))
+                tex = Resources.Load<Texture2D>(fallbackPath);
+            if (tex == null) return;
+            var go = new GameObject("FrameOverlay", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(expandPx, expandPx);
+            rt.offsetMax = new Vector2(-expandPx, -expandPx);
+            var img = go.GetComponent<Image>();
+            float b = Mathf.Min(sliceBorder, Mathf.Min(tex.width, tex.height) * 0.28f);
+            img.sprite = Sprite.Create(
+                tex,
+                new Rect(0f, 0f, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                new Vector4(b, b, b, b));
+            img.type = Image.Type.Sliced;
+            img.raycastTarget = false;
         }
 
         private void CreateHudActionButton(string name, Transform parent, Vector2 topLeftPos, Vector2 size, string iconPath, string label, Color bgCol, Action onClick)
@@ -1486,6 +1885,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             rt.anchoredPosition = topLeftPos;
             rt.sizeDelta = size;
             go.GetComponent<Image>().color = bgCol;
+            ApplySlicedFrameOverlay(go.transform, FrameCardSlotFallbackPath, 40f, 0f);
             go.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
             CreatePngIcon(name + "_Icon", go.transform, iconPath, new Vector2(-size.x * 0.5f + 24f, 0f), new Vector2(26f, 26f));
             var txt = CreateUiText(name + "_Lbl", go.transform, _hudFont, 13, TextAnchor.MiddleCenter,
@@ -1494,7 +1894,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             txt.text = label;
         }
 
-        private void CreateModalButton(string name, Transform parent, Vector2 pos, Vector2 size, Color bgCol, string label, Action onClick)
+        private void CreateIconModalButton(string name, Transform parent, Vector2 pos, Vector2 size, Color bgCol, string iconPath, string label, Action onClick, int fontSize = 13)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
             go.transform.SetParent(parent, false);
@@ -1502,10 +1902,23 @@ namespace PlanetDiscover.Presentation.ArchonBase
             rt.anchoredPosition = pos;
             rt.sizeDelta = size;
             go.GetComponent<Image>().color = bgCol;
+            ApplySlicedFrameOverlay(go.transform, FrameCardSlotFallbackPath, 38f, 0f);
             go.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
-            var txt = CreateUiText(name + "_Lbl", go.transform, _hudFont, 13, TextAnchor.MiddleCenter, Color.white, Vector2.zero, size - new Vector2(12f, 6f));
-            txt.fontStyle = FontStyle.Bold;
-            txt.text = label;
+
+            bool hasLabel = !string.IsNullOrEmpty(label);
+            if (!string.IsNullOrEmpty(iconPath))
+            {
+                float ix = hasLabel ? -size.x * 0.5f + 22f : 0f;
+                float isz = hasLabel ? 20f : Mathf.Min(24f, size.y - 12f);
+                CreatePngIcon(name + "_Icon", go.transform, iconPath, new Vector2(ix, 0f), new Vector2(isz, isz));
+            }
+            if (hasLabel)
+            {
+                var txt = CreateUiText(name + "_Lbl", go.transform, _hudFont, fontSize, TextAnchor.MiddleCenter,
+                    Color.white, new Vector2(12f, 0f), new Vector2(size.x - 40f, size.y - 6f));
+                txt.fontStyle = FontStyle.Bold;
+                txt.text = label;
+            }
         }
 
         private static void CreatePngIcon(string name, Transform parent, string resourcePath, Vector2 pos, Vector2 size)
@@ -1523,26 +1936,13 @@ namespace PlanetDiscover.Presentation.ArchonBase
             img.raycastTarget = false;
         }
 
-        private void OpenModal(string title, string body, List<(string Label, Action OnClick)> buttons)
-        {
-            if (_warCouncilOpen) CloseWarCouncilModal();
-            if (_dialogueModal == null)
-            {
-                _dialogueModal = GetComponent<PartyDialogueBoxPanel>() ?? gameObject.AddComponent<PartyDialogueBoxPanel>();
-                _dialogueModal.Build(transform);
-            }
-            _modalOpen = true;
-            UIInputBlocker.SetModalOpen("archon_base_modal", true);
-            _dialogueModal.ShowInteractiveDialogue(title, "", body, buttons ?? new List<(string, Action)>(), () =>
-            {
-                _modalOpen = false;
-                if (!_warCouncilOpen) UIInputBlocker.SetModalOpen("archon_base_modal", false);
-            }, IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
-        }
-
         private void CloseModal()
         {
-            if (_dialogueModal != null && _dialogueModal.IsOpen) _dialogueModal.Close();
+            if (_dedicatedModalRootGo != null)
+            {
+                DestroySafe(_dedicatedModalRootGo);
+                _dedicatedModalRootGo = null;
+            }
             _modalOpen = false;
             if (!_warCouncilOpen) UIInputBlocker.SetModalOpen("archon_base_modal", false);
         }

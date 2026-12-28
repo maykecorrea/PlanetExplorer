@@ -22,7 +22,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly int _miniSize;
         private GameObject _quad;
         private Material _fogMat;
-        private readonly List<(Vector2 pos, float t)> _pings = new List<(Vector2, float)>();
+        private readonly List<(Vector2 pos, float t, Color32 col)> _pings = new List<(Vector2, float, Color32)>();
+
+        private static readonly Color32 OrganicNodeColor = new Color32(62, 232, 118, 255);
+        private static readonly Color32 AllyGroundColor = new Color32(80, 255, 120, 255);
+        private static readonly Color32 AllyAirColor = new Color32(86, 218, 255, 255);
+        private static readonly Color32 AllyCosmicColor = new Color32(190, 248, 255, 255);
+        private static readonly Color32 AllyCloakedColor = new Color32(88, 178, 204, 255);
+        private static readonly Color32 EnemyGroundColor = new Color32(255, 60, 90, 255);
+        private static readonly Color32 EnemyAirColor = new Color32(255, 128, 52, 255);
+        private static readonly Color32 EnemyCosmicColor = new Color32(236, 94, 255, 255);
+        private static readonly Color32 NeutralColor32 = new Color32(255, 210, 60, 255);
+        private static readonly Color32 DetectorRingColor = new Color32(64, 235, 255, 255);
 
         public SquadFogAndMinimap(SquadBattleSim sim, SquadFaction viewer, Texture2D groundTexture, Transform parent, int miniSize = 168)
         {
@@ -97,7 +108,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
             FogTexture.Apply(false);
         }
 
-        public void Ping(Vector2 worldXZ) { _pings.Add((worldXZ, Time.unscaledTime)); }
+        public void Ping(Vector2 worldXZ) => Ping(worldXZ, new Color(1f, 0.27f, 0.27f, 1f));
+
+        public void Ping(Vector2 worldXZ, Color color)
+        {
+            color.a = 1f;
+            _pings.Add((worldXZ, Time.unscaledTime, (Color32)color));
+        }
+
+        private static Color32 CreepCampColor(int level)
+        {
+            if (level >= 8) return new Color32(218, 92, 255, 255); // Boss
+            if (level >= 6) return new Color32(255, 78, 72, 255);  // Vermelho
+            if (level >= 4) return new Color32(255, 166, 52, 255); // Laranja
+            return new Color32(96, 238, 118, 255);                 // Verde
+        }
 
         public void UpdateMinimap(SquadRtsCamera cam, ICollection<int> selected)
         {
@@ -113,30 +138,125 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     float m = f == SquadFog.Visible ? 1f : f == SquadFog.Explored ? 0.5f : 0.12f;
                     _miniPx[y * n + x] = new Color32((byte)(c.r * m), (byte)(c.g * m), (byte)(c.b * m), 255);
                 }
+
+            // Aneis de alcance de Detector aliados (antes dos pontos das unidades para nao cobri-los)
+            foreach (var e in _sim.Entities)
+            {
+                if (!e.Alive || e.Faction != _viewer || e.Unit == null) continue;
+                if (!e.Unit.IsDetector && (e.Tags & SquadUnitTags.Detector) == 0) continue;
+                float detRadiusWorld = e.Unit.DetectionRadius > 0f ? e.Unit.DetectionRadius : e.SightRange;
+                if (detRadiusWorld <= 0.5f) continue;
+                int cx = Mathf.RoundToInt(e.Pos.X / world * n);
+                int cy = Mathf.RoundToInt(e.Pos.Z / world * n);
+                float rad = Mathf.Max(3f, detRadiusWorld / world * n);
+                int steps = Mathf.Clamp(Mathf.CeilToInt(rad * 6.28f), 20, 64);
+                for (int a = 0; a < steps; a++)
+                {
+                    float an = a / (float)steps * Mathf.PI * 2f;
+                    BlendMini(cx + Mathf.RoundToInt(Mathf.Cos(an) * rad), cy + Mathf.RoundToInt(Mathf.Sin(an) * rad), DetectorRingColor, 0.42f);
+                }
+            }
+
+            // Acampamentos de Creep por tier (Verde / Laranja / Vermelho / Boss) estilo WC3
+            if (_sim.Camps != null)
+            {
+                for (int i = 0; i < _sim.Camps.Count; i++)
+                {
+                    var camp = _sim.Camps[i];
+                    if (camp == null || camp.Cleared) continue;
+                    int cx = Mathf.RoundToInt(camp.Center.X / world * n);
+                    int cy = Mathf.RoundToInt(camp.Center.Z / world * n);
+                    Color32 cc = CreepCampColor(camp.Level);
+                    int half = camp.Level >= 8 ? 3 : 2;
+                    for (int d = -half; d <= half; d++)
+                    {
+                        SetMini(cx + d, cy + (half - Mathf.Abs(d)), cc);
+                        SetMini(cx + d, cy - (half - Mathf.Abs(d)), cc);
+                    }
+                    if (camp.Level >= 8)
+                    {
+                        // Miolo dourado para camp de Boss
+                        SetMini(cx, cy, new Color32(255, 224, 96, 255));
+                    }
+                }
+            }
+
+            bool pulseReveal = Mathf.Sin(Time.unscaledTime * 8f) > 0f;
             foreach (var e in _sim.Entities)
             {
                 if (!e.Alive) continue;
                 if (e.Faction != _viewer && !_sim.IsVisibleTo(_viewer, e)) continue;
                 Color32 col;
                 int r;
-                if (e.IsResource) { col = e.ResourceType == PlanetDiscover.Core.Base.PlanetResourceType.Metals ? (Color32)SquadVisualKit.MetalColor : (Color32)SquadVisualKit.CrystalColor; r = 1; }
+                bool drawDiamond = false;
+                if (e.IsResource)
+                {
+                    col = e.ResourceType == PlanetDiscover.Core.Base.PlanetResourceType.Metals
+                        ? (Color32)SquadVisualKit.MetalColor
+                        : e.ResourceType == PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter
+                            ? OrganicNodeColor
+                            : (Color32)SquadVisualKit.CrystalColor;
+                    r = 1;
+                }
                 else
                 {
-                    col = e.Faction == _viewer ? new Color32(80, 255, 120, 255) : e.Faction == SquadFaction.Neutral ? new Color32(255, 210, 60, 255) : new Color32(255, 60, 90, 255);
-                    if (selected != null && selected.Contains(e.Id)) col = new Color32(255, 255, 255, 255);
-                    r = e.IsBuilding ? Mathf.Max(2, Mathf.RoundToInt(e.Footprint * SquadGrid.TileSize / world * n * 0.5f)) : e.IsHero ? 2 : 1;
+                    var altLayer = e.EffectiveAltitudeLayer;
+                    if (e.Faction == _viewer)
+                    {
+                        if (e.IsCurrentlyCloaked) col = AllyCloakedColor;
+                        else if (altLayer == SquadAltitudeLayer.Cosmic) { col = AllyCosmicColor; drawDiamond = true; }
+                        else if (altLayer == SquadAltitudeLayer.Air) col = AllyAirColor;
+                        else col = AllyGroundColor;
+                    }
+                    else if (e.Faction == SquadFaction.Neutral)
+                    {
+                        col = NeutralColor32;
+                    }
+                    else
+                    {
+                        if (e.IsCurrentlyCloaked || e.RevealedTimer > 0f)
+                            col = pulseReveal ? new Color32(68, 245, 255, 255) : new Color32(255, 218, 92, 255);
+                        else if (altLayer == SquadAltitudeLayer.Cosmic) { col = EnemyCosmicColor; drawDiamond = true; }
+                        else if (altLayer == SquadAltitudeLayer.Air) col = EnemyAirColor;
+                        else col = EnemyGroundColor;
+                    }
+
+                    if (selected != null && selected.Contains(e.Id))
+                        col = new Color32(255, 255, 255, 255);
+
+                    r = e.IsBuilding
+                        ? Mathf.Max(2, Mathf.RoundToInt(e.Footprint * SquadGrid.TileSize / world * n * 0.5f))
+                        : (e.IsHero || altLayer == SquadAltitudeLayer.Cosmic) ? 2 : 1;
                 }
                 int cx = Mathf.RoundToInt(e.Pos.X / world * n), cy = Mathf.RoundToInt(e.Pos.Z / world * n);
-                for (int dy = -r; dy <= r; dy++) for (int dx = -r; dx <= r; dx++) SetMini(cx + dx, cy + dy, col);
+                if (drawDiamond && !e.IsBuilding)
+                {
+                    for (int dy = -r; dy <= r; dy++)
+                        for (int dx = -r; dx <= r; dx++)
+                            if (Mathf.Abs(dx) + Mathf.Abs(dy) <= r)
+                                SetMini(cx + dx, cy + dy, col);
+                }
+                else
+                {
+                    for (int dy = -r; dy <= r; dy++)
+                        for (int dx = -r; dx <= r; dx++)
+                            SetMini(cx + dx, cy + dy, col);
+                }
             }
-            // Pings de alerta
+
+            // Pings de alerta com cor por tipo de evento
             for (int i = _pings.Count - 1; i >= 0; i--)
             {
                 float age = Time.unscaledTime - _pings[i].t;
                 if (age > 3f) { _pings.RemoveAt(i); continue; }
                 float rad = 3f + (age % 1f) * 10f;
                 int cx = Mathf.RoundToInt(_pings[i].pos.x / world * n), cy = Mathf.RoundToInt(_pings[i].pos.y / world * n);
-                for (int a = 0; a < 40; a++) { float an = a / 40f * Mathf.PI * 2f; SetMini(cx + Mathf.RoundToInt(Mathf.Cos(an) * rad), cy + Mathf.RoundToInt(Mathf.Sin(an) * rad), new Color32(255, 70, 70, 255)); }
+                Color32 pCol = _pings[i].col;
+                for (int a = 0; a < 40; a++)
+                {
+                    float an = a / 40f * Mathf.PI * 2f;
+                    SetMini(cx + Mathf.RoundToInt(Mathf.Cos(an) * rad), cy + Mathf.RoundToInt(Mathf.Sin(an) * rad), pCol);
+                }
             }
             if (cam != null)
             {
@@ -152,6 +272,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
         }
 
         private void SetMini(int x, int y, Color32 c) { if (x >= 0 && y >= 0 && x < _miniSize && y < _miniSize) _miniPx[y * _miniSize + x] = c; }
+
+        private void BlendMini(int x, int y, Color32 c, float alpha)
+        {
+            if (x < 0 || y < 0 || x >= _miniSize || y >= _miniSize) return;
+            int idx = y * _miniSize + x;
+            var dst = _miniPx[idx];
+            float inv = 1f - alpha;
+            _miniPx[idx] = new Color32(
+                (byte)Mathf.Clamp(dst.r * inv + c.r * alpha, 0f, 255f),
+                (byte)Mathf.Clamp(dst.g * inv + c.g * alpha, 0f, 255f),
+                (byte)Mathf.Clamp(dst.b * inv + c.b * alpha, 0f, 255f),
+                255);
+        }
 
         private void DrawLine(float x0, float y0, float x1, float y1, Color32 c)
         {

@@ -5,6 +5,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
@@ -57,13 +58,81 @@ namespace PlanetDiscover.Presentation.SecretPlanets
     /// Funciona diretamente ao abrir qualquer cena no Unity Editor via <see cref="DefaultPlanetId"/>.
     /// Zero emojis ou glifos-ícone Unicode proibidos em strings de UI (ícones PNG reais em <c>Resources/Textures/UI/</c>).
     /// </summary>
+    internal sealed class SecretPlanetMinimapSceneSource : IKharDunMinimapSource
+    {
+        private const int GridSize = 80;
+        private const float TileMeters = 4.0f;
+        private const float StepMeters = 0.5f;
+
+        private readonly SecretPlanetSceneRuntimeController _ctrl;
+        private readonly WalkGridNavGraph _nav;
+
+        public SecretPlanetMinimapSceneSource(SecretPlanetSceneRuntimeController ctrl)
+        {
+            _ctrl = ctrl;
+            float half = ctrl != null && ctrl.CurrentSpec != null ? ctrl.CurrentSpec.WorldHalfExtentMeters : 120f;
+            float span = Mathf.Max(80f, half * 2f);
+            float tile = span / GridSize;
+            float orig = -half;
+            _nav = new WalkGridNavGraph(
+                GridSize, GridSize, tile, StepMeters,
+                walkable: (gx, gy) =>
+                {
+                    if (ctrl == null || ctrl.CurrentSpec == null) return true;
+                    float wx = orig + (gx + 0.5f) * tile;
+                    float wz = orig + ((GridSize - 1) - gy + 0.5f) * tile;
+                    return Mathf.Abs(wx) <= half - 8f && Mathf.Abs(wz) <= half - 8f;
+                },
+                elevationSteps: (gx, gy) =>
+                {
+                    if (ctrl == null || ctrl.CurrentSpec == null) return 0;
+                    float wx = orig + (gx + 0.5f) * tile;
+                    float wz = orig + ((GridSize - 1) - gy + 0.5f) * tile;
+                    float fy = SecretPlanetSceneCatalog.SampleFloorY(ctrl.CurrentSpec, wx, wz);
+                    return Mathf.RoundToInt(fy / StepMeters);
+                },
+                originX: orig,
+                originZ: orig);
+        }
+
+        public WalkGridNavGraph Nav => _nav;
+        public string ZoneTitle => _ctrl != null && _ctrl.CurrentSpec != null ? _ctrl.CurrentSpec.DisplayNamePt : "PLANETA SECRETO";
+        public bool IsCave => false;
+        public Transform Hero => _ctrl != null ? _ctrl.HeroTransform : null;
+        public Transform Partner => null;
+        public float CameraYawDegrees => _ctrl != null && _ctrl.MainCamera != null
+            ? _ctrl.MainCamera.transform.eulerAngles.y
+            : (_ctrl != null ? _ctrl.OrbitYawDegrees : 0f);
+
+        public void CollectMarkers(List<KharDunHudMinimap.Marker> into)
+        {
+            if (_ctrl == null || into == null) return;
+            _ctrl.CollectMinimapMarkers(into);
+        }
+    }
+
     public sealed class SecretPlanetSceneRuntimeController : MonoBehaviour
     {
         private const string ModalOwnerKey = "secret_planet_modal";
-        private const string ReturnIconPath = "Textures/UI/Icons/icon_ui_launch_ship";
+        private const string SecretIconsRoot = "Textures/UI/SecretPlanets/Icons/";
+        private const string SecretRoot = "Textures/UI/SecretPlanets/";
+        private const string StrikeIconPath = SecretIconsRoot + "icon_secret_strike";
+        private const string BurstIconPath = SecretIconsRoot + "icon_secret_resonance_burst";
+        private const string AegisIconPath = SecretIconsRoot + "icon_secret_aegis_guard";
+        private const string ProfessionsIconPath = SecretIconsRoot + "icon_secret_professions";
+        private const string PortalIconPath = "Textures/UI/Icons/icon_ui_launch_ship";
+        private const string AltarIconPath = SecretIconsRoot + "icon_secret_altar";
+        private const string FallbackReturnIconPath = "Textures/UI/Icons/icon_ui_launch_ship";
+        private const string FallbackStrikeIconPath = "Textures/UI/Icons/icon_ui_warning_overload";
+        private const string FallbackSpinIconPath = "Textures/UI/Icons/icon_ui_orbit_spin";
         private const string ConquestIconPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel";
-        private const string StrikeIconPath = "Textures/UI/Icons/icon_ui_warning_overload";
-        private const string SpinIconPath = "Textures/UI/Icons/icon_ui_orbit_spin";
+        private const string CloseIconPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_close";
+        private const string ModalFramePath = SecretRoot + "frame_secret_planet_modal";
+        private const string ModalFrameFallbackPath = "Textures/UI/PlanetaryConquest/frame_conquest_modal_anu";
+        private const string CardSlotFallbackPath = "Textures/UI/PlanetaryConquest/frame_conquest_card_slot";
+
+        private const float StrikeMaxRangeMeters = 16.0f;
+        private const float BurstMaxRangeMeters = 20.0f;
 
         [Header("Configuração da Cena")]
         public string DefaultPlanetId = SecretPlanetSceneCatalog.SanctuaryPlanetId;
@@ -94,12 +163,16 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private readonly List<Mesh> _runtimeMeshes = new List<Mesh>();
         private readonly List<Transform> _rotatingVisuals = new List<Transform>();
         private readonly List<Transform> _auroraRibbons = new List<Transform>();
-        private readonly HashSet<string> _sessionClaimedRelics = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private Material _aetherInteriorTerrainMat;
         private GameObject _worldRoot;
         private GameObject _altarGo;
         private GameObject _guardianGo;
+        private GameObject _guardianTelegraphRingGo;
+        private Material _guardianTelegraphRingMat;
+        private GameObject _guardianHitRingGo;
+        private Material _guardianHitRingMat;
+        private Light _guardianAuraLight;
         private GameObject _orbitalPortalGo;
         private GameObject _conquestGateGo;
         private Transform _skyPlanetSpinTarget;
@@ -113,8 +186,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private SecretPlanetInteractable _nearestInteractable;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
         private bool _modalOpen;
-        private PartyDialogueBoxPanel _dialogueModal;
+        private GameObject _dedicatedModalRootGo;
         private GameplayUiRuntime _gameplayUi;
+        private KharDunHudMinimap _minimap;
+        private SecretPlanetMinimapSceneSource _minimapSource;
 
         // Estado de combate contra o Guardião
         private float _sceneClock;
@@ -145,8 +220,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private Image _heroResonanceFill;
         private Text _combatStatusText;
         private Button _strikeBtn;
+        private Text _strikeBtnTxt;
         private Button _burstBtn;
+        private Text _burstBtnTxt;
         private Button _guardBtn;
+        private Text _guardBtnTxt;
         private Button _professionsBtn;
         private GameObject _toastRootGo;
         private Text _toastText;
@@ -195,8 +273,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
             _session.CurrentSaveSceneName = CurrentSpec.SceneName;
             _session.CurrentSaveLocationLabel = CurrentSpec.LocationLabelPt;
-            _session.Galaxy?.GetPlanet(CurrentSpec.PlanetId);
-            StarMapSecretDiscovery.MarkDiscovered(CurrentSpec.PlanetId);
+            _session.Galaxy?.GetPlanetOrSecret(CurrentSpec.PlanetId);
+            StarMapSecretDiscovery.MarkDiscovered(CurrentSpec.PlanetId, _session);
 
             ResetEncounterState();
             BuildSecretPlanetWorld();
@@ -259,10 +337,12 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             bool classAlreadyUnlocked = !string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId)
                 && _session?.SideQuests != null
                 && _session.SideQuests.IsClassUnlocked(CurrentSpec.UnlocksArcanaClassId);
-            bool relicAlreadyClaimed = _sessionClaimedRelics.Contains(CurrentSpec.PlanetId);
+            bool relicAlreadyClaimed = _session != null && _session.HasClaimedSecretPlanetRelic(CurrentSpec.PlanetId);
+            bool guardianAlreadyDefeated = _session != null && _session.IsSecretPlanetGuardianDefeated(CurrentSpec.PlanetId);
 
             AltarClaimed = classAlreadyUnlocked || relicAlreadyClaimed;
-            GuardianDefeated = AltarClaimed;
+            GuardianDefeated = AltarClaimed || guardianAlreadyDefeated;
+            _guardianRewardsGranted = guardianAlreadyDefeated || AltarClaimed;
             GuardianMaxHp = Mathf.Max(CurrentSpec.GuardianMaxHpBase, snap.MaxHp);
             GuardianHp = GuardianDefeated ? 0 : GuardianMaxHp;
             _guardianAtk = Mathf.Max(CurrentSpec.GuardianAtkBase, snap.Atk);
@@ -272,13 +352,13 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
             if (GuardianDefeated)
             {
-                _statusLinePt = $"{CurrentSpec.GuardianNamePt} pacificado. O altar esta disponivel [F].";
+                _statusLinePt = $"{CurrentSpec.GuardianNamePt} pacificado. O altar está disponível [F].";
                 _statusLineEn = $"{CurrentSpec.GuardianNameEn} pacified. The altar is ready [F].";
             }
             else
             {
-                _statusLinePt = $"{CurrentSpec.GuardianNamePt} protege o altar. Use [ESPAÇO] Golpe, [E] Ressonância e [Q] Égide.";
-                _statusLineEn = $"{CurrentSpec.GuardianNameEn} guards the altar. Use [SPACE] Strike, [E] Resonance Burst, and [Q] Aegis.";
+                _statusLinePt = $"{CurrentSpec.GuardianNamePt} protege o altar. Use [ESPAÇO] Golpe, [E] Pulso e [Q] Égide.";
+                _statusLineEn = $"{CurrentSpec.GuardianNameEn} guards the altar. Use [SPACE] Strike, [E] Burst, and [Q] Aegis.";
             }
         }
 
@@ -404,7 +484,31 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 BindSanctumSharedMaterials(_guardianGo, _aetherInteriorTerrainMat, sharedGold, sharedPlasma, sharedSeal);
             if (GuardianDefeated)
                 _guardianGo.transform.localScale = Vector3.one * 0.72f;
-            AddPointLight(_guardianGo.transform, "GuardianAura", new Vector3(0f, CurrentSpec.GuardianHeightMeters * 0.65f, 0f), ToColor(CurrentSpec.SecondaryAccentColor), 4.0f, 22f);
+            _guardianAuraLight = AddPointLight(_guardianGo.transform, "GuardianAura", new Vector3(0f, CurrentSpec.GuardianHeightMeters * 0.65f, 0f), ToColor(CurrentSpec.SecondaryAccentColor), 4.0f, 22f);
+
+            // Aneis de telegraph de ataque e VFX de impacto no Guardiao
+            _guardianTelegraphRingMat = CreateThemedLitMaterial("GuardianTelegraphRingMat", new Color(1f, 0.24f, 0.16f, 0.9f), 0f, 0.2f, new Color(1.6f, 0.25f, 0.12f));
+            _guardianTelegraphRingGo = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
+            _guardianTelegraphRingGo.name = "GuardianTelegraphRing";
+            var tCol = _guardianTelegraphRingGo.GetComponent<Collider>(); if (tCol != null) DestroySafe(tCol);
+            _guardianTelegraphRingGo.transform.SetParent(_guardianGo.transform, false);
+            _guardianTelegraphRingGo.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+            _guardianTelegraphRingGo.transform.localScale = new Vector3(5.5f, 0.04f, 5.5f);
+            var tmr = _guardianTelegraphRingGo.GetComponent<MeshRenderer>();
+            if (tmr != null) { tmr.sharedMaterial = _guardianTelegraphRingMat; tmr.shadowCastingMode = ShadowCastingMode.Off; }
+            _guardianTelegraphRingGo.SetActive(false);
+
+            _guardianHitRingMat = CreateThemedLitMaterial("GuardianHitRingMat", new Color(0.55f, 0.96f, 1f, 0.95f), 0f, 0.2f, new Color(0.65f, 1.4f, 1.8f));
+            _guardianHitRingGo = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
+            _guardianHitRingGo.name = "GuardianHitRing";
+            var hCol = _guardianHitRingGo.GetComponent<Collider>(); if (hCol != null) DestroySafe(hCol);
+            _guardianHitRingGo.transform.SetParent(_guardianGo.transform, false);
+            _guardianHitRingGo.transform.localPosition = new Vector3(0f, 0.20f, 0f);
+            _guardianHitRingGo.transform.localScale = new Vector3(3.2f, 0.05f, 3.2f);
+            var hmr = _guardianHitRingGo.GetComponent<MeshRenderer>();
+            if (hmr != null) { hmr.sharedMaterial = _guardianHitRingMat; hmr.shadowCastingMode = ShadowCastingMode.Off; }
+            _guardianHitRingGo.SetActive(false);
+
             AttachInteractable(_guardianGo, SecretPlanetInteractKind.Guardian, $"guardian_{CurrentSpec.PlanetId}", CurrentSpec.GuardianNamePt, CurrentSpec.GuardianNameEn, 6.2f);
 
             // 3. Portal Orbital de retorno ao Espaço / Mapa Estelar [F]
@@ -1013,8 +1117,40 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                         _guardianGo.transform.rotation = Quaternion.LookRotation(look.normalized, Vector3.up);
                 }
 
-                float hitScale = _guardianHitFlashTimer > 0f ? 1.07f : 1.0f;
+                float hitScale = _guardianHitFlashTimer > 0f ? 1.08f : 1.0f;
                 _guardianGo.transform.localScale = Vector3.one * hitScale;
+
+                if (_guardianTelegraphRingGo != null)
+                {
+                    bool teleOn = _guardianTelegraphTimer > 0f;
+                    _guardianTelegraphRingGo.SetActive(teleOn);
+                    if (teleOn)
+                    {
+                        float p = Mathf.Clamp01(1f - _guardianTelegraphTimer / 1.15f);
+                        float rad = Mathf.Lerp(4.0f, 11.5f, p);
+                        _guardianTelegraphRingGo.transform.localScale = new Vector3(rad, 0.04f, rad);
+                    }
+                }
+                if (_guardianHitRingGo != null)
+                {
+                    bool hitOn = _guardianHitFlashTimer > 0f;
+                    _guardianHitRingGo.SetActive(hitOn);
+                    if (hitOn)
+                    {
+                        float hp = Mathf.Clamp01(1f - _guardianHitFlashTimer / 0.28f);
+                        float rad = Mathf.Lerp(2.8f, 8.2f, hp);
+                        _guardianHitRingGo.transform.localScale = new Vector3(rad, 0.06f, rad);
+                    }
+                }
+                if (_guardianAuraLight != null)
+                {
+                    _guardianAuraLight.intensity = _guardianHitFlashTimer > 0f ? 8.5f
+                        : _guardianTelegraphTimer > 0f ? (5.5f + Mathf.Sin(_sceneClock * 18f) * 2.5f)
+                        : 4.0f;
+                    _guardianAuraLight.color = _guardianTelegraphTimer > 0f
+                        ? new Color(1f, 0.22f, 0.14f)
+                        : ToColor(CurrentSpec.SecondaryAccentColor);
+                }
 
                 // Só ataca ativamente quando o herói entra na arena próxima
                 float heroDist = _heroActor != null ? Vector3.Distance(_heroActor.position, _guardianGo.transform.position) : 99f;
@@ -1209,6 +1345,13 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         public bool PerformStrike()
         {
             if (CurrentSpec == null || GuardianDefeated || _strikeCd > 0f) return false;
+            if (!IsHeroWithinGuardianRange(StrikeMaxRangeMeters))
+            {
+                ShowToast(IsEnglish
+                    ? $"Move closer to {CurrentSpec.GuardianNameEn} to strike (<= {StrikeMaxRangeMeters:0}m)."
+                    : $"Aproxime-se de {CurrentSpec.GuardianNamePt} para golpear (<= {StrikeMaxRangeMeters:0}m).", 2.2f);
+                return false;
+            }
             _strikeCd = 0.85f;
             ApplyDamageToGuardian(ComputeHeroDamage(1.0f), false, false);
             return true;
@@ -1217,6 +1360,13 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         public bool PerformResonanceBurst()
         {
             if (CurrentSpec == null || GuardianDefeated || _burstCd > 0f) return false;
+            if (!IsHeroWithinGuardianRange(BurstMaxRangeMeters))
+            {
+                ShowToast(IsEnglish
+                    ? $"Move closer to {CurrentSpec.GuardianNameEn} for Resonance Burst (<= {BurstMaxRangeMeters:0}m)."
+                    : $"Aproxime-se de {CurrentSpec.GuardianNamePt} para usar Pulso (<= {BurstMaxRangeMeters:0}m).", 2.2f);
+                return false;
+            }
             _burstCd = 3.8f;
             bool interrupted = _guardianTelegraphTimer > 0f;
             if (interrupted)
@@ -1228,6 +1378,12 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             return true;
         }
 
+        private bool IsHeroWithinGuardianRange(float maxDist)
+        {
+            if (_heroActor == null || _guardianGo == null) return true;
+            return Vector3.Distance(_heroActor.position, _guardianGo.transform.position) <= maxDist;
+        }
+
         public bool PerformAegisGuard()
         {
             if (CurrentSpec == null || GuardianDefeated || _guardCd > 0f) return false;
@@ -1235,8 +1391,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _guardBuffTimer = 2.2f;
             int heal = Mathf.Max(18, HeroMaxResonance / 8);
             HeroResonance = Mathf.Min(HeroMaxResonance, HeroResonance + heal);
-            _statusLinePt = $"Égide ativada (-75% dano por 2.2s · +{heal} Ressonância).";
-            _statusLineEn = $"Aegis raised (-75% damage for 2.2s · +{heal} Resonance).";
+            _statusLinePt = $"Égide ativada (-75% dano por 2.2s | +{heal} Ressonância).";
+            _statusLineEn = $"Aegis raised (-75% damage for 2.2s | +{heal} Resonance).";
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.MagicCast, 0.8f);
             return true;
         }
@@ -1252,13 +1408,17 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private void ApplyDamageToGuardian(int dmg, bool isBurst, bool interrupted)
         {
             GuardianHp = Mathf.Max(0, GuardianHp - Mathf.Max(1, dmg));
-            _guardianHitFlashTimer = 0.24f;
+            _guardianHitFlashTimer = 0.28f;
             GameAudioManager.Instance?.PlaySfx(isBurst ? GameSfxKind.SkillchainBurst : GameSfxKind.SwordSlash, 0.9f);
 
             if (GuardianHp <= 0)
             {
                 GuardianDefeated = true;
-                GrantGuardianRewards();
+                bool firstDefeat = _session == null || _session.MarkSecretPlanetGuardianDefeated(CurrentSpec.PlanetId);
+                if (firstDefeat)
+                    GrantGuardianRewards();
+                if (_guardianTelegraphRingGo != null) _guardianTelegraphRingGo.SetActive(false);
+                if (_guardianHitRingGo != null) _guardianHitRingGo.SetActive(false);
                 if (_guardianGo != null)
                     _guardianGo.transform.localScale = Vector3.one * 0.72f;
                 _statusLinePt = $"{CurrentSpec.GuardianNamePt} derrotado! Interaja com {CurrentSpec.AltarTitlePt} [F].";
@@ -1320,13 +1480,20 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             {
                 if (_session.SideQuests != null)
                     newlyGranted = _session.SideQuests.UnlockClass(CurrentSpec.UnlocksArcanaClassId);
-                var leader = _session.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
-                if (leader != null && leader.StudiedUnlockedJobs != null && !leader.StudiedUnlockedJobs.Contains(JobType.VoidChronomancer))
-                    leader.StudiedUnlockedJobs.Add(JobType.VoidChronomancer);
+
+                // Desbloqueia Arconte do Eter em TODOS os herois elegiveis (party + reserva!)
+                var allRoster = _session.GetAllRosterUnits();
+                for (int i = 0; i < allRoster.Count; i++)
+                {
+                    var hero = allRoster[i];
+                    if (hero != null && hero.StudiedUnlockedJobs != null && !hero.StudiedUnlockedJobs.Contains(JobType.VoidChronomancer))
+                        hero.StudiedUnlockedJobs.Add(JobType.VoidChronomancer);
+                }
             }
 
-            if (_sessionClaimedRelics.Add(CurrentSpec.PlanetId) && _session != null)
+            if (_session != null && !_session.HasClaimedSecretPlanetRelic(CurrentSpec.PlanetId))
             {
+                _session.MarkSecretPlanetRelicClaimed(CurrentSpec.PlanetId);
                 newlyGranted = true;
                 if (_session.Inventory != null)
                     _session.Inventory.Gold += CurrentSpec.RewardSovereigns;
@@ -1348,12 +1515,12 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             string reward = IsEnglish ? CurrentSpec.RewardTitleEn : CurrentSpec.RewardTitlePt;
             string header = newlyGranted
                 ? (IsEnglish ? $"Reward Claimed: {reward}" : $"Recompensa Desbloqueada: {reward}")
-                : (IsEnglish ? $"Already Attuned: {reward}" : $"Altar ja sintonizado: {reward}");
+                : (IsEnglish ? $"Already Attuned: {reward}" : $"Altar já sintonizado: {reward}");
 
-            var buttons = new List<(string, Action)>();
+            var buttons = new List<(string Label, string IconPath, Action OnClick)>();
             if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId))
             {
-                buttons.Add((IsEnglish ? "Open Professions [K]" : "Abrir Profissões [K]", () =>
+                buttons.Add((IsEnglish ? "Open Professions [K]" : "Abrir Profissões [K]", AltarIconPath, () =>
                 {
                     CloseModal();
                     _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions);
@@ -1361,19 +1528,19 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
             if (CurrentSpec.SupportsPlanetaryConquestRts)
             {
-                buttons.Add((IsEnglish ? "Launch RTS Conquest" : "Lançar Conquista RTS", () =>
+                buttons.Add((IsEnglish ? "Launch RTS Conquest" : "Lançar Conquista RTS", ConquestIconPath, () =>
                 {
                     CloseModal();
                     LaunchConquestRts();
                 }));
             }
-            buttons.Add((IsEnglish ? "Return to Space / Star Map" : "Retornar ao Espaço / Mapa Estelar", () =>
+            buttons.Add((IsEnglish ? "Return to Space" : "Retornar ao Espaço", PortalIconPath, () =>
             {
                 CloseModal();
                 ReturnToSpaceOrStarMap();
             }));
 
-            OpenModal(title, $"{desc}\n\n{header}", buttons);
+            OpenDedicatedModal(title, $"{desc}\n\n{header}", buttons);
             return true;
         }
 
@@ -1387,9 +1554,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 return;
             }
 
+            CloseModal();
             _conquestLaunched = true;
             SquadAiDifficulty diff = CurrentSpec.PlanetTier >= 4 ? SquadAiDifficulty.Hard : SquadAiDifficulty.Normal;
             SquadBattleLauncher.LaunchPlanetaryConquest(
+                _session,
                 CurrentSpec.PlanetId,
                 IsEnglish ? CurrentSpec.DisplayNameEn : CurrentSpec.DisplayNamePt,
                 CurrentSpec.PlanetTier,
@@ -1400,11 +1569,13 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     ShowToast(victory
                         ? (IsEnglish ? $"Victory! {CurrentSpec.DisplayNameEn} conquered!" : $"Vitória! {CurrentSpec.DisplayNamePt} conquistado!")
                         : (IsEnglish ? "Returned from planetary conquest." : "Retornou da Conquista Planetária."), 4.0f);
-                });
+                },
+                onShowToast: (msg, _, dur) => ShowToast(msg, dur));
         }
 
         public void ReturnToSpaceOrStarMap()
         {
+            CloseModal();
             if (_session != null)
             {
                 _session.LaunchIntoSpaceFlight3D();
@@ -1422,8 +1593,35 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
         }
 
+        internal void CollectMinimapMarkers(List<KharDunHudMinimap.Marker> into)
+        {
+            if (into == null) return;
+            for (int i = 0; i < _interactables.Count; i++)
+            {
+                var st = _interactables[i];
+                if (st == null || !st.gameObject.activeInHierarchy) continue;
+                Vector3 p = st.transform.position;
+                switch (st.Kind)
+                {
+                    case SecretPlanetInteractKind.Altar:
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = p.x, WorldZ = p.z, Label = "ALTAR", AlwaysVisible = true });
+                        break;
+                    case SecretPlanetInteractKind.Guardian:
+                        if (!GuardianDefeated)
+                            into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Enemy, WorldX = p.x, WorldZ = p.z, Label = IsEnglish ? "BOSS" : "CHEFE", AlwaysVisible = true });
+                        break;
+                    case SecretPlanetInteractKind.OrbitalPortal:
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = IsEnglish ? "SPACE" : "ESPAÇO", AlwaysVisible = true });
+                        break;
+                    case SecretPlanetInteractKind.ConquestGate:
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = "RTS", AlwaysVisible = true });
+                        break;
+                }
+            }
+        }
+
         // =========================================================================
-        // HUD CÓSMICO ZERO-EMOJI (COM ÍCONES PNG REAIS)
+        // HUD CÓSMICO ZERO-EMOJI + MINIMAPA + MODAIS DEDICADOS
         // =========================================================================
         private void BuildHud()
         {
@@ -1454,7 +1652,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 new Color(0.86f, 0.90f, 0.98f), new Vector2(0f, -13f), new Vector2(640f, 20f));
             _zoneSubText.text = IsEnglish ? CurrentSpec.SubtitleEn : CurrentSpec.SubtitlePt;
 
-            // Painel do Guardião (topo direito)
+            // Painel do Guardião (topo direito, com icones PNG dedicados + cooldown live!)
             _guardianPanelGo = new GameObject("GuardianPanel", typeof(RectTransform));
             _guardianPanelGo.transform.SetParent(canvasGo.transform, false);
             var grt = _guardianPanelGo.GetComponent<RectTransform>();
@@ -1475,33 +1673,41 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _combatStatusText = CreateUiText("CombatStatus", _guardianPanelGo.transform, _hudFont, 11, TextAnchor.MiddleLeft,
                 new Color(0.92f, 0.94f, 0.98f), new Vector2(0f, -26f), new Vector2(360f, 24f));
 
-            _strikeBtn = CreateIconButton(_guardianPanelGo.transform, "BtnStrike", StrikeIconPath, "[ESP] Golpe", new Vector2(-120f, -52f), new Vector2(114f, 30f), () => PerformStrike());
-            _burstBtn = CreateIconButton(_guardianPanelGo.transform, "BtnBurst", SpinIconPath, "[E] Pulso", new Vector2(0f, -52f), new Vector2(114f, 30f), () => PerformResonanceBurst());
-            _guardBtn = CreateIconButton(_guardianPanelGo.transform, "BtnGuard", ReturnIconPath, "[Q] Égide", new Vector2(120f, -52f), new Vector2(114f, 30f), () => PerformAegisGuard());
+            _strikeBtn = CreateIconButton(_guardianPanelGo.transform, "BtnStrike", StrikeIconPath, FallbackStrikeIconPath,
+                IsEnglish ? "[SPC] Strike" : "[ESP] Golpe", new Vector2(-120f, -52f), new Vector2(114f, 30f), () => PerformStrike(), out _strikeBtnTxt);
+            _burstBtn = CreateIconButton(_guardianPanelGo.transform, "BtnBurst", BurstIconPath, FallbackSpinIconPath,
+                IsEnglish ? "[E] Burst" : "[E] Pulso", new Vector2(0f, -52f), new Vector2(114f, 30f), () => PerformResonanceBurst(), out _burstBtnTxt);
+            _guardBtn = CreateIconButton(_guardianPanelGo.transform, "BtnGuard", AegisIconPath, FallbackReturnIconPath,
+                IsEnglish ? "[Q] Aegis" : "[Q] Égide", new Vector2(120f, -52f), new Vector2(114f, 30f), () => PerformAegisGuard(), out _guardBtnTxt);
 
-            // Barra inferior esquerda de navegação/portais com ícones PNG reais
+            // Barra inferior esquerda de navegação/portais com ícones PNG dedicados
             var navBar = new GameObject("SecretPlanetNavBar", typeof(RectTransform));
             navBar.transform.SetParent(canvasGo.transform, false);
             var nrt = navBar.GetComponent<RectTransform>();
             nrt.anchorMin = new Vector2(0f, 0f); nrt.anchorMax = new Vector2(0f, 0f);
             nrt.anchoredPosition = new Vector2(228f, 44f); nrt.sizeDelta = new Vector2(420f, 52f);
 
-            CreateIconButton(navBar.transform, "BtnReturnSpace", ReturnIconPath,
+            CreateIconButton(navBar.transform, "BtnReturnSpace", PortalIconPath, FallbackReturnIconPath,
                 IsEnglish ? "Return to Space" : "Retornar ao Espaço",
-                new Vector2(-104f, 0f), new Vector2(204f, 42f), ReturnToSpaceOrStarMap);
+                new Vector2(-104f, 0f), new Vector2(204f, 42f), ReturnToSpaceOrStarMap, out _);
 
             if (CurrentSpec.SupportsPlanetaryConquestRts)
             {
-                CreateIconButton(navBar.transform, "BtnConquestRts", ConquestIconPath,
+                CreateIconButton(navBar.transform, "BtnConquestRts", ConquestIconPath, ConquestIconPath,
                     IsEnglish ? "Conquest RTS" : "Conquista RTS",
-                    new Vector2(108f, 0f), new Vector2(198f, 42f), LaunchConquestRts);
+                    new Vector2(108f, 0f), new Vector2(198f, 42f), LaunchConquestRts, out _);
             }
             else if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId))
             {
-                _professionsBtn = CreateIconButton(navBar.transform, "BtnProfessions", ConquestIconPath,
+                _professionsBtn = CreateIconButton(navBar.transform, "BtnProfessions", ProfessionsIconPath, AltarIconPath,
                     IsEnglish ? "Professions [K]" : "Profissões [K]",
-                    new Vector2(108f, 0f), new Vector2(198f, 42f), () => _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions));
+                    new Vector2(108f, 0f), new Vector2(198f, 42f), () => _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions), out _);
             }
+
+            // Minimapa (Altar, Guardiao, Portal Orbital, Portao RTS!)
+            _minimapSource = new SecretPlanetMinimapSceneSource(this);
+            _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, _hudFont, _minimapSource);
+            _minimap?.SetTeleportToShipHandler(ReturnToSpaceOrStarMap, () => true);
 
             // Toast flutuante
             _toastRootGo = new GameObject("ToastCard", typeof(RectTransform));
@@ -1522,9 +1728,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private void RefreshHud(float dt)
         {
             if (_guardianPanelGo == null || CurrentSpec == null) return;
+            bool en = IsEnglish;
             _guardianNameText.text = GuardianDefeated
-                ? (IsEnglish ? $"{CurrentSpec.GuardianNameEn} (Defeated)" : $"{CurrentSpec.GuardianNamePt} (Derrotado)")
-                : (IsEnglish ? $"{CurrentSpec.GuardianNameEn} · Nv.{_guardianLevel}" : $"{CurrentSpec.GuardianNamePt} · Nv.{_guardianLevel}");
+                ? (en ? $"{CurrentSpec.GuardianNameEn} (Defeated)" : $"{CurrentSpec.GuardianNamePt} (Derrotado)")
+                : (en ? $"{CurrentSpec.GuardianNameEn} | Lv.{_guardianLevel}" : $"{CurrentSpec.GuardianNamePt} | Nv.{_guardianLevel}");
 
             float hpFrac = GuardianMaxHp > 0 ? Mathf.Clamp01(GuardianHp / (float)GuardianMaxHp) : 0f;
             if (_guardianHpFill != null) _guardianHpFill.fillAmount = hpFrac;
@@ -1532,12 +1739,26 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
             float resFrac = HeroMaxResonance > 0 ? Mathf.Clamp01(HeroResonance / (float)HeroMaxResonance) : 0f;
             if (_heroResonanceFill != null) _heroResonanceFill.fillAmount = resFrac;
-            if (_heroResonanceText != null) _heroResonanceText.text = IsEnglish ? $"Resonance {HeroResonance}/{HeroMaxResonance}" : $"Ressonância {HeroResonance}/{HeroMaxResonance}";
+            if (_heroResonanceText != null) _heroResonanceText.text = en ? $"Resonance {HeroResonance}/{HeroMaxResonance}" : $"Ressonância {HeroResonance}/{HeroMaxResonance}";
 
-            if (_combatStatusText != null) _combatStatusText.text = IsEnglish ? _statusLineEn : _statusLinePt;
+            if (_combatStatusText != null) _combatStatusText.text = en ? _statusLineEn : _statusLinePt;
+
             if (_strikeBtn != null) _strikeBtn.interactable = !GuardianDefeated && _strikeCd <= 0f;
             if (_burstBtn != null) _burstBtn.interactable = !GuardianDefeated && _burstCd <= 0f;
             if (_guardBtn != null) _guardBtn.interactable = !GuardianDefeated && _guardCd <= 0f;
+
+            if (_strikeBtnTxt != null)
+                _strikeBtnTxt.text = _strikeCd > 0f
+                    ? $"{(en ? "Strike" : "Golpe")} ({_strikeCd:0.0}s)"
+                    : (en ? "[SPC] Strike" : "[ESP] Golpe");
+            if (_burstBtnTxt != null)
+                _burstBtnTxt.text = _burstCd > 0f
+                    ? $"{(en ? "Burst" : "Pulso")} ({_burstCd:0.0}s)"
+                    : (en ? "[E] Burst" : "[E] Pulso");
+            if (_guardBtnTxt != null)
+                _guardBtnTxt.text = _guardCd > 0f
+                    ? $"{(en ? "Aegis" : "Égide")} ({_guardCd:0.0}s)"
+                    : (en ? "[Q] Aegis" : "[Q] Égide");
         }
 
         private Image CreateBar(Transform parent, string name, Vector2 pos, Vector2 size, Color bgCol, Color fillCol, out Text label)
@@ -1565,7 +1786,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             return fill;
         }
 
-        private Button CreateIconButton(Transform parent, string name, string iconResourcePath, string text, Vector2 pos, Vector2 size, Action onClick)
+        private Button CreateIconButton(Transform parent, string name, string iconResourcePath, string fallbackIconPath, string text, Vector2 pos, Vector2 size, Action onClick, out Text labelOut)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
             go.transform.SetParent(parent, false);
@@ -1573,10 +1794,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             rt.anchoredPosition = pos;
             rt.sizeDelta = size;
             var img = go.GetComponent<Image>();
-            img.color = new Color(0.08f, 0.12f, 0.22f, 0.90f);
-            CosmicOrnateGraphic.Create(go.transform, "BtnFrame", CosmicOrnateStyle.Button, 4f);
+            img.color = new Color(0.08f, 0.12f, 0.22f, 0.92f);
+            ApplySlicedFrameOverlay(go.transform, CardSlotFallbackPath, 38f, 0f);
 
-            var iconTex = Resources.Load<Texture2D>(iconResourcePath);
+            var iconTex = Resources.Load<Texture2D>(iconResourcePath)
+                       ?? (!string.IsNullOrEmpty(fallbackIconPath) ? Resources.Load<Texture2D>(fallbackIconPath) : null);
             float textOffsetX = 0f;
             if (iconTex != null)
             {
@@ -1592,35 +1814,168 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 textOffsetX = 12f;
             }
 
-            var lbl = CreateUiText("Label", go.transform, _hudFont, 12, TextAnchor.MiddleCenter,
+            labelOut = CreateUiText("Label", go.transform, _hudFont, 11, TextAnchor.MiddleCenter,
                 new Color(0.96f, 0.94f, 0.88f), new Vector2(textOffsetX, 0f), new Vector2(size.x - 32f, size.y - 4f));
-            lbl.fontStyle = FontStyle.Bold;
-            lbl.text = text;
+            labelOut.fontStyle = FontStyle.Bold;
+            labelOut.text = text;
 
             var btn = go.GetComponent<Button>();
             btn.onClick.AddListener(() => onClick?.Invoke());
             return btn;
         }
 
-        private void OpenModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        private string ResolveSecretBgPath()
         {
-            if (_dialogueModal == null)
+            switch (CurrentSpec?.PlanetId)
             {
-                _dialogueModal = GetComponent<PartyDialogueBoxPanel>() ?? gameObject.AddComponent<PartyDialogueBoxPanel>();
-                _dialogueModal.Build(transform);
+                case "planet_secret_aether": return SecretRoot + "bg_secret_santuario_eter";
+                case "cosmos_planet_14": return SecretRoot + "bg_secret_orbe_obsidiana";
+                case "cosmos_planet_17": return SecretRoot + "bg_secret_nebula_draconis";
+                case "cosmos_planet_19": return SecretRoot + "bg_secret_forja_eter";
+                case "cosmos_planet_25": return SecretRoot + "bg_secret_trono_estrelas";
+                default: return SecretRoot + "bg_secret_santuario_eter";
             }
+        }
+
+        private string ResolveGuardianPortraitPath()
+        {
+            switch (CurrentSpec?.PlanetId)
+            {
+                case "planet_secret_aether": return SecretRoot + "portrait_secret_guardian_1";
+                case "cosmos_planet_14": return SecretRoot + "portrait_secret_guardian_2";
+                case "cosmos_planet_17": return SecretRoot + "portrait_secret_guardian_3";
+                case "cosmos_planet_19": return SecretRoot + "portrait_secret_guardian_4";
+                case "cosmos_planet_25": return SecretRoot + "portrait_secret_guardian_5";
+                default: return SecretRoot + "portrait_secret_guardian_1";
+            }
+        }
+
+        private void OpenDedicatedModal(string title, string body, List<(string Label, string IconPath, Action OnClick)> buttons)
+        {
+            CloseModal();
+            if (_hudCanvas == null) return;
+
+            _dedicatedModalRootGo = new GameObject("SecretPlanetDedicatedModal", typeof(RectTransform), typeof(Image));
+            _dedicatedModalRootGo.transform.SetParent(_hudCanvas.transform, false);
+            var ovRt = _dedicatedModalRootGo.GetComponent<RectTransform>();
+            ovRt.anchorMin = Vector2.zero; ovRt.anchorMax = Vector2.one;
+            ovRt.offsetMin = Vector2.zero; ovRt.offsetMax = Vector2.zero;
+            _dedicatedModalRootGo.GetComponent<Image>().color = new Color(0.02f, 0.02f, 0.06f, 0.84f);
+
+            const float w = 1020f, h = 580f;
+            var panel = new GameObject("ModalPanel", typeof(RectTransform), typeof(Image));
+            panel.transform.SetParent(_dedicatedModalRootGo.transform, false);
+            var prt = panel.GetComponent<RectTransform>();
+            prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0.5f);
+            prt.sizeDelta = new Vector2(w, h);
+            var pImg = panel.GetComponent<Image>();
+            var bgTex = Resources.Load<Texture2D>(ResolveSecretBgPath());
+            if (bgTex != null)
+            {
+                pImg.sprite = Sprite.Create(bgTex, new Rect(0, 0, bgTex.width, bgTex.height), new Vector2(0.5f, 0.5f));
+                pImg.color = new Color(0.60f, 0.56f, 0.72f, 0.97f);
+            }
+            else
+            {
+                pImg.color = new Color(0.06f, 0.07f, 0.14f, 0.97f);
+            }
+
+            var scrim = new GameObject("Scrim", typeof(RectTransform), typeof(Image));
+            scrim.transform.SetParent(panel.transform, false);
+            var srt = scrim.GetComponent<RectTransform>();
+            srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one;
+            srt.offsetMin = Vector2.zero; srt.offsetMax = Vector2.zero;
+            var sImg = scrim.GetComponent<Image>();
+            sImg.color = new Color(0.03f, 0.04f, 0.09f, 0.62f);
+            sImg.raycastTarget = false;
+
+            ApplySlicedFrameOverlay(panel.transform, ModalFramePath, 88f, -10f, ModalFrameFallbackPath);
+
+            // Retrato do Guardiao do Planeta Secreto
+            var portTex = Resources.Load<Texture2D>(ResolveGuardianPortraitPath());
+            if (portTex != null)
+            {
+                var pfGo = new GameObject("GuardianPortraitFrame", typeof(RectTransform), typeof(Image));
+                pfGo.transform.SetParent(panel.transform, false);
+                var pfrt = pfGo.GetComponent<RectTransform>();
+                pfrt.anchoredPosition = new Vector2(-338f, 16f);
+                pfrt.sizeDelta = new Vector2(216f, 260f);
+                pfGo.GetComponent<Image>().color = new Color(0.08f, 0.09f, 0.18f, 0.92f);
+
+                var piGo = new GameObject("Img", typeof(RectTransform), typeof(Image));
+                piGo.transform.SetParent(pfGo.transform, false);
+                var pirt = piGo.GetComponent<RectTransform>();
+                pirt.anchorMin = Vector2.zero; pirt.anchorMax = Vector2.one;
+                pirt.offsetMin = new Vector2(6f, 6f); pirt.offsetMax = new Vector2(-6f, -6f);
+                var pi = piGo.GetComponent<Image>();
+                pi.sprite = Sprite.Create(portTex, new Rect(0, 0, portTex.width, portTex.height), new Vector2(0.5f, 0.5f));
+                pi.preserveAspect = true;
+                ApplySlicedFrameOverlay(pfGo.transform, CardSlotFallbackPath, 40f, -4f);
+            }
+
+            var tLbl = CreateUiText("Title", panel.transform, PartyUiKit.TitleFont ?? _hudFont, 26, TextAnchor.MiddleLeft,
+                ToColor(CurrentSpec.SecondaryAccentColor), new Vector2(portTex != null ? 102f : 0f, 224f), new Vector2(portTex != null ? 620f : 860f, 44f));
+            tLbl.fontStyle = FontStyle.Bold;
+            tLbl.text = title;
+
+            var bLbl = CreateUiText("Body", panel.transform, _hudFont, 15, TextAnchor.UpperLeft,
+                new Color(0.92f, 0.95f, 1f), new Vector2(portTex != null ? 102f : 0f, 36f), new Vector2(portTex != null ? 620f : 860f, 286f));
+            bLbl.text = body;
+
+            // Botao fechar canto superior direito
+            CreateIconButton(panel.transform, "BtnCloseX", CloseIconPath, null, "", new Vector2(w * 0.5f - 44f, h * 0.5f - 44f), new Vector2(40f, 40f), CloseModal, out _);
+
+            if (buttons != null && buttons.Count > 0)
+            {
+                float bw = buttons.Count >= 3 ? 256f : 310f;
+                float gap = 18f;
+                float total = buttons.Count * bw + (buttons.Count - 1) * gap;
+                for (int i = 0; i < buttons.Count; i++)
+                {
+                    var captured = buttons[i].OnClick;
+                    CreateIconButton(panel.transform, "ModalBtn_" + i, buttons[i].IconPath, AltarIconPath,
+                        buttons[i].Label, new Vector2(-total * 0.5f + bw * 0.5f + i * (bw + gap), -220f), new Vector2(bw, 46f),
+                        () => captured?.Invoke(), out _);
+                }
+            }
+
             _modalOpen = true;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, true);
-            _dialogueModal.ShowInteractiveDialogue(title, "", body, buttons ?? new List<(string, Action)>(), () =>
-            {
-                _modalOpen = false;
-                UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
-            }, IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+        }
+
+        private void ApplySlicedFrameOverlay(Transform parent, string resourcePath, float sliceBorder, float expandPx, string fallbackPath = null)
+        {
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null && !string.IsNullOrEmpty(fallbackPath))
+                tex = Resources.Load<Texture2D>(fallbackPath);
+            if (tex == null) return;
+            var go = new GameObject("FrameOverlay", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(expandPx, expandPx);
+            rt.offsetMax = new Vector2(-expandPx, -expandPx);
+            var img = go.GetComponent<Image>();
+            float b = Mathf.Min(sliceBorder, Mathf.Min(tex.width, tex.height) * 0.28f);
+            img.sprite = Sprite.Create(
+                tex,
+                new Rect(0f, 0f, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                new Vector4(b, b, b, b));
+            img.type = Image.Type.Sliced;
+            img.raycastTarget = false;
         }
 
         private void CloseModal()
         {
-            if (_dialogueModal != null && _dialogueModal.IsOpen) _dialogueModal.Close();
+            if (_dedicatedModalRootGo != null)
+            {
+                DestroySafe(_dedicatedModalRootGo);
+                _dedicatedModalRootGo = null;
+            }
             _modalOpen = false;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
         }
@@ -1679,7 +2034,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             return arr;
         }
 
-        private static void AddPointLight(Transform parent, string name, Vector3 localPos, Color col, float intensity, float range)
+        private static Light AddPointLight(Transform parent, string name, Vector3 localPos, Color col, float intensity, float range)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
@@ -1690,6 +2045,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             l.intensity = intensity;
             l.range = range;
             l.shadows = LightShadows.None;
+            return l;
         }
 
         private static Text CreateUiText(string name, Transform parent, Font font, int fontSize, TextAnchor align, Color color, Vector2 pos, Vector2 size)

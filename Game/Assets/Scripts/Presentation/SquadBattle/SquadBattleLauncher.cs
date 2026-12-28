@@ -56,6 +56,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static readonly HashSet<VisualElement> _hiddenUiSet = new HashSet<VisualElement>();
         private static readonly List<AudioSource> _paused = new List<AudioSource>();
         private static GameBootstrapController _boot;
+        private static GameSession _explicitSession;
+        private static System.Action<bool> _onRefreshAfterConquest;
+        private static System.Action _onSaveGame;
+        private static System.Action<string, CombatFeedbackStyle, float> _onShowToast;
         private static bool _isPlanetaryConquest;
         private static bool _isSiegeDefense;
         private static string _conquestPlanetId;
@@ -63,6 +67,48 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public static bool IsActive => _active;
         public static bool IsSiegeDefense => _isSiegeDefense;
+
+        /// <summary>
+        /// Registra o contexto de sessão/callbacks para cenas sem <see cref="GameBootstrapController"/>
+        /// (como <c>Scene_ArchonBase</c> e <c>Scene_Secret_*</c>), evitando perda de espólios, conquista, save ou sync VPS.
+        /// </summary>
+        public static void SetSessionContext(
+            GameSession session,
+            System.Action<bool> onRefreshAfterConquest = null,
+            System.Action onSaveGame = null,
+            System.Action<string, CombatFeedbackStyle, float> onShowToast = null)
+        {
+            _explicitSession = session;
+            _onRefreshAfterConquest = onRefreshAfterConquest;
+            _onSaveGame = onSaveGame;
+            _onShowToast = onShowToast;
+        }
+
+        public static void ClearSessionContext()
+        {
+            _explicitSession = null;
+            _onRefreshAfterConquest = null;
+            _onSaveGame = null;
+            _onShowToast = null;
+        }
+
+        private static GameSession ResolveActiveSession()
+        {
+            if (_boot != null && _boot.Session != null) return _boot.Session;
+            if (_explicitSession != null) return _explicitSession;
+            return KharDunSceneRuntimeController.SharedPhase1Session;
+        }
+
+        private static void EmitToast(string message, CombatFeedbackStyle style, float duration)
+        {
+            if (string.IsNullOrEmpty(message)) return;
+            try
+            {
+                if (_onShowToast != null) _onShowToast(message, style, duration);
+                else _boot?.ExclusiveUI?.Feedback?.ShowToast(message, style, duration);
+            }
+            catch { }
+        }
 
         public static void Launch(SquadAiDifficulty difficulty = SquadAiDifficulty.Normal)
         {
@@ -84,6 +130,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
         }
 
         /// <summary>
+        /// Sobrecarga desacoplada para cenas sem <see cref="GameBootstrapController"/> (ex.: ArchonBase, Planetas Secretos).
+        /// Garante persistência de vitória, espólios, conquista, save e sync VPS.
+        /// </summary>
+        public static void LaunchPlanetaryConquest(
+            GameSession session,
+            string planetId,
+            string planetName,
+            int planetTier,
+            SquadAiDifficulty difficulty,
+            System.Action<bool> onComplete,
+            System.Action<bool> onRefreshAfterConquest = null,
+            System.Action onSaveGame = null,
+            System.Action<string, CombatFeedbackStyle, float> onShowToast = null)
+        {
+            if (!_active)
+                SetSessionContext(session, onRefreshAfterConquest, onSaveGame, onShowToast);
+            LaunchInternal(true, planetId, planetName, planetTier, difficulty, onComplete);
+        }
+
+        /// <summary>
         /// Sai com segurança do RTS (restaurando UIInputBlocker, Time.timeScale, cursor, DontDestroyOnLoad e áudio)
         /// e carrega a cena dedicada da Fortaleza Imperial Arconde (<c>Scene_ArchonBase</c>).
         /// Retorna false (sem interromper o RTS) se <c>Scene_ArchonBase</c> não estiver carregável no BuildSettings.
@@ -97,9 +163,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 return false;
             }
 
-            GameSession sessionToKeep = (_boot != null && _boot.Session != null)
-                ? _boot.Session
-                : KharDunSceneRuntimeController.SharedPhase1Session;
+            GameSession sessionToKeep = ResolveActiveSession();
 
             if (_active)
             {
@@ -141,6 +205,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _conquestPlanetId = planetId;
             _onConquestComplete = onComplete;
             _boot = Object.FindFirstObjectByType<GameBootstrapController>();
+            GameSession session = ResolveActiveSession();
+            if (_explicitSession == null && session != null)
+                _explicitSession = session;
 
             string heroName = null;
             List<string> realPartyIds = null;
@@ -150,31 +217,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
             string gateMessage = null;
             try
             {
-                if (_boot != null && _boot.Session != null)
+                if (session != null)
                 {
-                    heroName = _boot.Session.Journey != null ? _boot.Session.Journey.HeroName : null;
-                    if (_boot.Session.PlayerSquad != null && _boot.Session.PlayerSquad.Count > 0)
+                    heroName = session.Journey != null ? session.Journey.HeroName : null;
+                    if (session.PlayerSquad != null && session.PlayerSquad.Count > 0)
                     {
                         realPartyIds = new List<string>();
-                        foreach (var u in _boot.Session.PlayerSquad)
+                        foreach (var u in session.PlayerSquad)
                         {
                             if (u != null && !string.IsNullOrEmpty(u.UnitId))
                                 realPartyIds.Add(u.UnitId);
                         }
                     }
-                    if (_boot.Session.Galaxy != null && !string.IsNullOrEmpty(planetId))
-                        planetNode = _boot.Session.Galaxy.GetPlanet(planetId);
-                    if (_boot.Session.PlanetConquest != null)
+                    if (session.Galaxy != null && !string.IsNullOrEmpty(planetId))
+                        planetNode = session.Galaxy.GetPlanetOrSecret(planetId);
+                    if (session.PlanetConquest != null)
                     {
-                        var bonuses = _boot.Session.PlanetConquest.GetGalacticConquestBonuses();
+                        var bonuses = session.PlanetConquest.GetGalacticConquestBonuses();
                         if (bonuses != null)
                             initialBonusSupply = Mathf.Max(0, bonuses.InitialRtsSupplyBonus);
                         if (isPlanetaryConquest && !string.IsNullOrEmpty(planetId))
-                            _isSiegeDefense = _boot.Session.PlanetConquest.IsPlanetUnderSiege(planetId);
+                            _isSiegeDefense = session.PlanetConquest.IsPlanetUnderSiege(planetId);
                     }
                     if (isPlanetaryConquest && !string.IsNullOrEmpty(planetId) && !_isSiegeDefense)
                     {
-                        var startRes = _boot.Session.StartPlanetaryConquestBattle(planetId, devOverride: DevModeController.IsDevModeEnabled);
+                        var startRes = session.StartPlanetaryConquestBattle(planetId, devOverride: DevModeController.IsDevModeEnabled);
                         if (!startRes.Ok)
                         {
                             abortedByGate = true;
@@ -191,6 +258,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (abortedByGate)
             {
+                var failedToast = _onShowToast;
                 var failedBoot = _boot;
                 _active = false;
                 _isPlanetaryConquest = false;
@@ -198,9 +266,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _conquestPlanetId = null;
                 _onConquestComplete = null;
                 _boot = null;
+                ClearSessionContext();
                 if (!string.IsNullOrEmpty(gateMessage))
                 {
-                    try { failedBoot?.ExclusiveUI?.Feedback?.ShowToast(gateMessage, CombatFeedbackStyle.CriticalDamage, 3.2f); } catch { }
+                    try
+                    {
+                        if (failedToast != null) failedToast(gateMessage, CombatFeedbackStyle.CriticalDamage, 3.2f);
+                        else failedBoot?.ExclusiveUI?.Feedback?.ShowToast(gateMessage, CombatFeedbackStyle.CriticalDamage, 3.2f);
+                    }
+                    catch { }
                     Debug.LogWarning("[SquadBattle] Conquista bloqueada: " + gateMessage);
                 }
                 return;
@@ -460,38 +534,51 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     unloadOp.completed += _ => RestoreEventSystemAndInput();
             }
 
-            if (_boot != null && _boot.Session != null)
+            GameSession activeSession = ResolveActiveSession();
+            var refreshCb = _onRefreshAfterConquest;
+            var saveCb = _onSaveGame;
+            var toastCb = _onShowToast;
+            var bootRef = _boot;
+            _boot = null;
+            ClearSessionContext();
+
+            if (activeSession != null)
             {
                 if (wasConquest)
                 {
                     if (wasSiegeDefense)
                     {
-                        if (applyRewards && victory && _boot.Session.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet))
+                        if (applyRewards && victory && activeSession.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet))
                         {
-                            if (_boot.Session.PlanetConquest.ResolveColonySiegeVictory(conquestPlanet, out var siegeReward, out string siegeMsg) && siegeReward != null)
+                            if (activeSession.PlanetConquest.ResolveColonySiegeVictory(conquestPlanet, out var siegeReward, out string siegeMsg) && siegeReward != null)
                             {
-                                if (_boot.Session.Inventory != null)
-                                    _boot.Session.Inventory.Gold += Mathf.Max(0, siegeReward.Sovereigns);
-                                _boot.Session.CrystalDust += Mathf.Max(0, siegeReward.CrystalDust);
-                                if (_boot.Session.ResourceMine != null)
+                                if (activeSession.Inventory != null)
+                                    activeSession.Inventory.Gold += Mathf.Max(0, siegeReward.Sovereigns);
+                                activeSession.CrystalDust += Mathf.Max(0, siegeReward.CrystalDust);
+                                if (activeSession.ResourceMine != null)
                                 {
-                                    var mine = _boot.Session.ResourceMine;
-                                    if (siegeReward.Metals > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, siegeReward.Metals, _boot.Session.Inventory);
-                                    if (siegeReward.Minerals > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, siegeReward.Minerals, _boot.Session.Inventory);
-                                    if (siegeReward.Organic > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, siegeReward.Organic, _boot.Session.Inventory);
+                                    var mine = activeSession.ResourceMine;
+                                    if (siegeReward.Metals > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, siegeReward.Metals, activeSession.Inventory);
+                                    if (siegeReward.Minerals > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, siegeReward.Minerals, activeSession.Inventory);
+                                    if (siegeReward.Organic > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, siegeReward.Organic, activeSession.Inventory);
                                 }
-                                try { _boot.ExclusiveUI?.Feedback?.ShowToast(siegeMsg, CombatFeedbackStyle.AchievementToast, 4.0f); } catch { }
+                                try
+                                {
+                                    if (toastCb != null) toastCb(siegeMsg, CombatFeedbackStyle.AchievementToast, 4.0f);
+                                    else bootRef?.ExclusiveUI?.Feedback?.ShowToast(siegeMsg, CombatFeedbackStyle.AchievementToast, 4.0f);
+                                }
+                                catch { }
                             }
                         }
 
                         if (applyRewards)
-                            TrySyncSiegeWithBackend(_boot.Session, conquestPlanet, victory);
+                            TrySyncSiegeWithBackend(activeSession, conquestPlanet, victory);
                     }
                     else
                     {
                         if (applyRewards)
                         {
-                            var completeRes = _boot.Session.CompletePlanetaryConquestBattle(
+                            var completeRes = activeSession.CompletePlanetaryConquestBattle(
                                 conquestPlanet,
                                 victory: victory,
                                 bonusMetals: metals,
@@ -504,50 +591,52 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             {
                                 string resolvedId = !string.IsNullOrWhiteSpace(conquestPlanet)
                                     ? conquestPlanet.Trim()
-                                    : (_boot.Session.ActivePlanet != null ? _boot.Session.ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId);
-                                var targetPlanet = _boot.Session.Galaxy != null ? _boot.Session.Galaxy.GetPlanet(resolvedId) : null;
+                                    : (activeSession.ActivePlanet != null ? activeSession.ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId);
+                                var targetPlanet = activeSession.Galaxy != null ? activeSession.Galaxy.GetPlanetOrSecret(resolvedId) : null;
                                 int danger = targetPlanet != null ? targetPlanet.DangerLevel : 1;
-                                int baseSov = 320 + danger * 180;
-                                int baseDust = 40 + danger * 20;
-                                int deltaSov = report.RewardSovereigns - baseSov;
-                                int deltaDust = report.RewardCrystalDust - baseDust;
-                                if (deltaSov > 0 && _boot.Session.Inventory != null)
-                                    _boot.Session.Inventory.Gold += deltaSov;
+                                var rarity = targetPlanet != null ? targetPlanet.Rarity : PlanetDiscover.Core.Base.PlanetRarity.Common;
+                                var canonical = PlanetConquestManager.ComputeBattleRewards(rarity, danger, won: true);
+                                int deltaSov = report.RewardSovereigns - canonical.Sovereigns;
+                                int deltaDust = report.RewardCrystalDust - canonical.CrystalDust;
+                                if (deltaSov > 0 && activeSession.Inventory != null)
+                                    activeSession.Inventory.Gold += deltaSov;
                                 if (deltaDust > 0)
-                                    _boot.Session.CrystalDust += deltaDust;
+                                    activeSession.CrystalDust += deltaDust;
                             }
 
                             // B3: Em derrota com espólios de participação mostrados na tela final, deposita todos os espólios prometidos!
                             if (!victory)
                             {
-                                if (_boot.Session.ResourceMine != null)
+                                if (activeSession.ResourceMine != null)
                                 {
-                                    var mine = _boot.Session.ResourceMine;
+                                    var mine = activeSession.ResourceMine;
                                     int mAmt = Mathf.Max(0, metals);
                                     int minAmt = Mathf.Max(0, minerals);
                                     int orgAmt = Mathf.Max(0, organic);
-                                    if (mAmt > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, mAmt, _boot.Session.Inventory);
-                                    if (minAmt > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, minAmt, _boot.Session.Inventory);
-                                    if (orgAmt > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, orgAmt, _boot.Session.Inventory);
+                                    if (mAmt > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, mAmt, activeSession.Inventory);
+                                    if (minAmt > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, minAmt, activeSession.Inventory);
+                                    if (orgAmt > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, orgAmt, activeSession.Inventory);
                                 }
                                 if (report != null)
                                 {
                                     int defeatSov = Mathf.Max(0, report.RewardSovereigns);
                                     int defeatDust = Mathf.Max(0, report.RewardCrystalDust);
-                                    if (defeatSov > 0 && _boot.Session.Inventory != null)
-                                        _boot.Session.Inventory.Gold += defeatSov;
+                                    if (defeatSov > 0 && activeSession.Inventory != null)
+                                        activeSession.Inventory.Gold += defeatSov;
                                     if (defeatDust > 0)
-                                        _boot.Session.CrystalDust += defeatDust;
+                                        activeSession.CrystalDust += defeatDust;
                                 }
                             }
 
-                            TrySyncBattleReportWithBackend(_boot.Session, conquestPlanet, victory, report);
+                            TrySyncBattleReportWithBackend(activeSession, conquestPlanet, victory, report);
+                            if (victory && autoFoundBase && completeRes.Ok)
+                                TrySyncFoundColonyWithBackend(activeSession, conquestPlanet, 0, 0);
                         }
 
                         // B2: Em Desistência ou Derrota, reverte GroundConquestBattle -> ReadyForMothershipLanding se a órbita já estava livre!
-                        if (!victory && _boot.Session.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet))
+                        if (!victory && activeSession.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet))
                         {
-                            var rec = _boot.Session.PlanetConquest.GetRecord(conquestPlanet);
+                            var rec = activeSession.PlanetConquest.GetRecord(conquestPlanet);
                             if (rec != null
                                 && !rec.IsConquered
                                 && rec.Stage == PlanetDiscover.Core.Cosmos.PlanetConquestStage.GroundConquestBattle
@@ -558,26 +647,42 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         }
                     }
 
-                    try { _boot.RefreshAfterPlanetaryConquest(victory && !wasSiegeDefense && autoFoundBase); }
+                    try
+                    {
+                        if (refreshCb != null) refreshCb(victory && !wasSiegeDefense && autoFoundBase);
+                        else bootRef?.RefreshAfterPlanetaryConquest(victory && !wasSiegeDefense && autoFoundBase);
+                    }
                     catch (System.Exception ex) { Debug.LogWarning("[SquadBattle] RefreshAfterPlanetaryConquest falhou: " + ex.Message); }
 
                     if (applyRewards || !victory)
                     {
-                        try { _boot.SaveGame(); }
-                        catch (System.Exception ex) { Debug.LogWarning("[SquadBattle] Falha ao salvar conquista: " + ex.Message); }
+                        PersistSessionSafe(activeSession, bootRef, saveCb, "conquista");
                     }
                 }
-                else if (applyRewards && _boot.Session.ResourceMine != null)
+                else if (applyRewards && activeSession.ResourceMine != null)
                 {
-                    var mine = _boot.Session.ResourceMine;
-                    mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, Mathf.Max(0, metals), _boot.Session.Inventory);
-                    mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, Mathf.Max(0, minerals), _boot.Session.Inventory);
-                    mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, Mathf.Max(0, organic), _boot.Session.Inventory);
-                    try { _boot.SaveGame(); } catch (System.Exception ex) { Debug.LogWarning("[SquadBattle] Falha ao salvar recompensa: " + ex.Message); }
+                    var mine = activeSession.ResourceMine;
+                    mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, Mathf.Max(0, metals), activeSession.Inventory);
+                    mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, Mathf.Max(0, minerals), activeSession.Inventory);
+                    mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, Mathf.Max(0, organic), activeSession.Inventory);
+                    PersistSessionSafe(activeSession, bootRef, saveCb, "recompensa");
                 }
             }
-            _boot = null;
             onDone?.Invoke(victory);
+        }
+
+        private static void PersistSessionSafe(GameSession session, GameBootstrapController bootRef, System.Action saveCb, string label)
+        {
+            try
+            {
+                if (saveCb != null) saveCb();
+                else if (bootRef != null) bootRef.SaveGame();
+                else if (session != null) session.TrySaveAtCheckpoint(out _, out _);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning($"[SquadBattle] Falha ao salvar {label}: " + ex.Message);
+            }
         }
 
         private static bool TryResolveBackendContext(GameSession session, out PlanetConquestApiClient client, out string token, out string accountId)
@@ -607,28 +712,93 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        private static int ResolvePrimaryHeroLevel(GameSession session)
+        {
+            if (session == null || session.PlayerSquad == null || session.PlayerSquad.Count == 0) return 1;
+            int lv = 1;
+            foreach (var u in session.PlayerSquad)
+            {
+                if (u != null && u.Level > lv) lv = u.Level;
+            }
+            return lv;
+        }
+
+        private static bool ResolveOrbitCleared(GameSession session, string planetId)
+        {
+            if (session == null || session.PlanetConquest == null || string.IsNullOrEmpty(planetId)) return false;
+            var rec = session.PlanetConquest.GetRecord(planetId);
+            return rec != null && rec.OrbitCleared;
+        }
+
+        private static string FormatVpsErr(int status, string bodyError, string bodyCode = null)
+        {
+            if (!string.IsNullOrEmpty(bodyError)) return $"HTTP {status}: {bodyError}";
+            if (!string.IsNullOrEmpty(bodyCode)) return $"HTTP {status}: {bodyCode}";
+            return status == 0 ? "sem resposta de rede" : $"HTTP {status}";
+        }
+
         private static void TrySyncBattleReportWithBackend(GameSession session, string planetId, bool victory, SquadMatchReport report)
         {
             if (string.IsNullOrEmpty(planetId)) return;
             try
             {
                 if (!TryResolveBackendContext(session, out var client, out string token, out string accountId)) return;
+                bool orbitCleared = ResolveOrbitCleared(session, planetId);
+                int heroLevel = ResolvePrimaryHeroLevel(session);
+                var body = new ConquestReportBattleBody
+                {
+                    accountId = accountId.Trim(),
+                    planetId = planetId.Trim(),
+                    won = victory,
+                    durationSeconds = report != null ? Mathf.Max(0f, report.DurationSeconds) : 0f,
+                    troopsTrained = report != null ? Mathf.Max(0, report.TroopsTrained) : 0,
+                    creepsKilled = report != null ? Mathf.Max(0, report.CreepsKilled) : 0,
+                    relaysCaptured = report != null ? Mathf.Max(0, report.RelaysCaptured) : 0,
+                    generalsDefeated = report != null ? Mathf.Max(0, report.GeneralsDefeated) : 0,
+                    orbitCleared = orbitCleared,
+                    heroLevel = Mathf.Max(1, heroLevel)
+                };
                 client.ReportBattle(
                     token,
-                    accountId,
-                    planetId,
-                    victory,
-                    report != null ? report.DurationSeconds : 0f,
-                    report != null ? report.TroopsTrained : 0,
-                    report != null ? report.CreepsKilled : 0,
-                    report != null ? report.RelaysCaptured : 0,
-                    report != null ? report.GeneralsDefeated : 0,
+                    body,
                     blocking: false,
-                    cb: null);
+                    cb: res =>
+                    {
+                        if (res == null || !res.Ok)
+                        {
+                            string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
+                            Debug.LogWarning($"[SquadBattle] ReportBattle ({planetId}, orbitCleared={orbitCleared}, heroLv={heroLevel}) falhou: {err}");
+                        }
+                    });
             }
             catch (System.Exception ex)
             {
                 Debug.LogWarning("[SquadBattle] ReportBattle offline-safe ignorado: " + ex.Message);
+            }
+        }
+
+        public static bool TrySyncClearOrbitWithBackend(GameSession session, string planetId, System.Action<VpsResult<ConquestClearOrbitResponseDto>> cb = null)
+        {
+            if (string.IsNullOrEmpty(planetId)) return false;
+            try
+            {
+                if (!TryResolveBackendContext(session, out var client, out string token, out string accountId)) return false;
+                int heroLevel = ResolvePrimaryHeroLevel(session);
+                client.ClearOrbit(token, accountId, planetId, heroLevel, blocking: false, cb: res =>
+                {
+                    if (res == null || !res.Ok)
+                    {
+                        string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
+                        Debug.LogWarning($"[SquadBattle] ClearOrbit ({planetId}) falhou: {err}");
+                    }
+                    cb?.Invoke(res);
+                });
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("[SquadBattle] ClearOrbit offline-safe ignorado: " + ex.Message);
+                return false;
             }
         }
 
@@ -638,11 +808,112 @@ namespace PlanetDiscover.Presentation.SquadBattle
             try
             {
                 if (!TryResolveBackendContext(session, out var client, out string token, out string accountId)) return;
-                client.ResolveSiege(token, accountId, planetId, victory, blocking: false, cb: null);
+                client.ResolveSiege(token, accountId, planetId, victory, blocking: false, cb: res =>
+                {
+                    if (res == null || !res.Ok)
+                    {
+                        string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
+                        Debug.LogWarning($"[SquadBattle] ResolveSiege ({planetId}) falhou: {err}");
+                    }
+                });
             }
             catch (System.Exception ex)
             {
                 Debug.LogWarning("[SquadBattle] ResolveSiege offline-safe ignorado: " + ex.Message);
+            }
+        }
+
+        public static bool TryRefreshConquestStateFromBackend(GameSession session, System.Action<VpsResult<ConquestStateResponseDto>> cb = null)
+        {
+            try
+            {
+                if (!TryResolveBackendContext(session, out var client, out string token, out string accountId)) return false;
+                client.GetState(accountId, token, blocking: false, cb: res =>
+                {
+                    if (res == null || !res.Ok)
+                    {
+                        string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
+                        Debug.LogWarning("[SquadBattle] GetState falhou: " + err);
+                    }
+                    cb?.Invoke(res);
+                });
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("[SquadBattle] GetState offline-safe ignorado: " + ex.Message);
+                return false;
+            }
+        }
+
+        public static bool TrySyncFoundColonyWithBackend(GameSession session, string planetId, int tileX, int tileZ, System.Action<VpsResult<ConquestFoundColonyResponseDto>> cb = null)
+        {
+            if (string.IsNullOrEmpty(planetId)) return false;
+            try
+            {
+                if (!TryResolveBackendContext(session, out var client, out string token, out string accountId)) return false;
+                client.FoundColony(token, accountId, planetId, tileX, tileZ, blocking: false, cb: res =>
+                {
+                    if (res == null || !res.Ok)
+                    {
+                        string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
+                        Debug.LogWarning($"[SquadBattle] FoundColony ({planetId}) falhou: {err}");
+                    }
+                    cb?.Invoke(res);
+                });
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("[SquadBattle] FoundColony offline-safe ignorado: " + ex.Message);
+                return false;
+            }
+        }
+
+        public static bool TrySyncUpgradeColonyWithBackend(GameSession session, string planetId, ConquestWalletDto wallet, System.Action<VpsResult<ConquestUpgradeColonyResponseDto>> cb = null)
+        {
+            if (string.IsNullOrEmpty(planetId)) return false;
+            try
+            {
+                if (!TryResolveBackendContext(session, out var client, out string token, out string accountId)) return false;
+                client.UpgradeColony(token, accountId, planetId, wallet, blocking: false, cb: res =>
+                {
+                    if (res == null || !res.Ok)
+                    {
+                        string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
+                        Debug.LogWarning($"[SquadBattle] UpgradeColony ({planetId}) falhou: {err}");
+                    }
+                    cb?.Invoke(res);
+                });
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("[SquadBattle] UpgradeColony offline-safe ignorado: " + ex.Message);
+                return false;
+            }
+        }
+
+        public static bool TrySyncCollectTributesWithBackend(GameSession session, string planetId = null, System.Action<VpsResult<ConquestCollectTributesResponseDto>> cb = null)
+        {
+            try
+            {
+                if (!TryResolveBackendContext(session, out var client, out string token, out string accountId)) return false;
+                client.CollectTributes(token, accountId, planetId, blocking: false, cb: res =>
+                {
+                    if (res == null || !res.Ok)
+                    {
+                        string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
+                        Debug.LogWarning("[SquadBattle] CollectTributes falhou: " + err);
+                    }
+                    cb?.Invoke(res);
+                });
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("[SquadBattle] CollectTributes offline-safe ignorado: " + ex.Message);
+                return false;
             }
         }
 

@@ -215,7 +215,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             string costStr = d.CostMetals > 0 ? $"{d.CostMinerals} Cristais, {d.CostMetals} Metal" : $"{d.CostMinerals} Cristais";
             if (eval.CanPlace)
             {
-                _hud.SetCenterHint($"{d.NamePt} ({costStr}) - Clique esquerdo confirma | Shift encadeia fila | Botao direito cancela");
+                _hud.SetCenterHint($"{d.NamePt} ({costStr}) - Clique esquerdo confirma | Shift encadeia fila | Botão direito cancela");
             }
             else
             {

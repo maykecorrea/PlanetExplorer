@@ -5,7 +5,7 @@
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS accounts (
-    account_id                   VARCHAR(64) PRIMARY KEY,
+    id                          TEXT PRIMARY KEY,       -- Nota: coluna canonica SQLite = accounts(id) (referenciada por saves/social/clans/progression)
     username                    VARCHAR(64) UNIQUE NOT NULL,
     display_name                VARCHAR(64) NOT NULL,
     password_salt_hex           VARCHAR(128) NOT NULL,
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS activation_keys_vault (
     encrypted_key_envelope      TEXT NOT NULL,          -- AES-256-GCM + HMAC-SHA256
     edition_code                VARCHAR(16) NOT NULL,   -- SOVR, DEIT, TEST
     serial_number               INTEGER NOT NULL,
-    bound_account_id            VARCHAR(64) REFERENCES accounts(account_id),
+    bound_account_id            VARCHAR(64) REFERENCES accounts(id),
     is_consumed                 BOOLEAN DEFAULT FALSE,
     is_revoked                  BOOLEAN DEFAULT FALSE,
     issued_at_utc               TIMESTAMP NOT NULL,
@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS checkpoint_history (
 );
 
 CREATE TABLE IF NOT EXISTS player_progression_ffxi (
-    account_id                  VARCHAR(64) PRIMARY KEY REFERENCES accounts(account_id),
+    account_id                  VARCHAR(64) PRIMARY KEY REFERENCES accounts(id),
     character_level             INTEGER NOT NULL DEFAULT 1 CHECK (character_level BETWEEN 1 AND 99),
     item_level                  INTEGER NOT NULL DEFAULT 1 CHECK (item_level BETWEEN 1 AND 119),
     master_level                INTEGER NOT NULL DEFAULT 0 CHECK (master_level BETWEEN 0 AND 50),
@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS player_progression_ffxi (
 );
 
 CREATE TABLE IF NOT EXISTS player_weapons_and_crystals (
-    account_id                  VARCHAR(64) PRIMARY KEY REFERENCES accounts(account_id),
+    account_id                  VARCHAR(64) PRIMARY KEY REFERENCES accounts(id),
     crystal_dust_balance        INTEGER NOT NULL DEFAULT 50 CHECK (crystal_dust_balance >= 0),
     galactic_credits            INTEGER NOT NULL DEFAULT 250 CHECK (galactic_credits >= 0),
     metals_ore                  INTEGER NOT NULL DEFAULT 100,
@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS player_weapons_and_crystals (
 );
 
 CREATE TABLE IF NOT EXISTS cosmic_4layers_and_planets (
-    account_id                  VARCHAR(64) PRIMARY KEY REFERENCES accounts(account_id),
+    account_id                  VARCHAR(64) PRIMARY KEY REFERENCES accounts(id),
     active_cosmic_layer         INTEGER NOT NULL DEFAULT 1 CHECK (active_cosmic_layer BETWEEN 1 AND 4),
     ship_pos_x                  REAL NOT NULL DEFAULT 0,
     ship_pos_y                  REAL NOT NULL DEFAULT 0,
@@ -129,7 +129,7 @@ CREATE TABLE IF NOT EXISTS cosmic_4layers_and_planets (
 );
 
 CREATE TABLE IF NOT EXISTS story_and_planetary_base (
-    account_id                  VARCHAR(64) PRIMARY KEY REFERENCES accounts(account_id),
+    account_id                  VARCHAR(64) PRIMARY KEY REFERENCES accounts(id),
     current_story_chapter       INTEGER NOT NULL DEFAULT 0,
     sovereign_sacrifice_carrier VARCHAR(32) DEFAULT 'PRINCE_OF_ANU',
     solved_puzzles_json         TEXT NOT NULL,          -- 10 Puzzles Táticos das Crônicas de Anu
@@ -534,4 +534,39 @@ CREATE TABLE IF NOT EXISTS account_lore_shrines (
     shrine_id                   TEXT NOT NULL,
     read_at                     TEXT NOT NULL,
     PRIMARY KEY (account_id, planet_key, shrine_id)
+);
+
+-- =============================================================================
+-- UNIFICACAO DOCUMENTADA: account_cosmic_acts (story_progression.mjs) vs
+-- player_cosmic_acts (space_missions.mjs). Ambas as tabelas permanecem ativas
+-- para compatibilidade integral com migrations e testes; esta view consolida
+-- leitura unica por (account_id, act_id).
+-- =============================================================================
+CREATE VIEW IF NOT EXISTS v_unified_cosmic_acts AS
+SELECT
+    COALESCE(p.account_id, a.account_id) AS account_id,
+    COALESCE(p.act_id, a.act_id) AS act_id,
+    COALESCE(p.act_number, 0) AS act_number,
+    COALESCE(p.revealed_planet_id, a.revealed_body_id, '') AS revealed_planet_id,
+    COALESCE(a.enemy_ships_destroyed, p.best_player_kills, 0) AS ships_destroyed,
+    COALESCE(p.clears_count, CASE WHEN a.act_id IS NOT NULL THEN 1 ELSE 0 END) AS clears_count,
+    COALESCE(p.first_completed_at, a.completed_at) AS first_completed_at,
+    COALESCE(p.last_completed_at, a.completed_at) AS last_completed_at
+FROM player_cosmic_acts p
+LEFT JOIN account_cosmic_acts a
+    ON a.account_id = p.account_id AND a.act_id = p.act_id
+UNION ALL
+SELECT
+    a.account_id,
+    a.act_id,
+    0 AS act_number,
+    a.revealed_body_id AS revealed_planet_id,
+    a.enemy_ships_destroyed AS ships_destroyed,
+    1 AS clears_count,
+    a.completed_at AS first_completed_at,
+    a.completed_at AS last_completed_at
+FROM account_cosmic_acts a
+WHERE NOT EXISTS (
+    SELECT 1 FROM player_cosmic_acts p
+    WHERE p.account_id = a.account_id AND p.act_id = a.act_id
 );

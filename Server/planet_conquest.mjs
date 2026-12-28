@@ -145,6 +145,67 @@ export const PLANET_CONQUEST_CATALOG = Object.freeze([
     isRecommendedFirstBase: false,
     isOrigin: false,
   }),
+  // 5 Planetas Secretos Dedicados (espelhando SecretPlanetSceneCatalog.cs & StarGalaxySystem.cs)
+  Object.freeze({
+    planetId: 'planet_secret_aether',
+    name: 'Santuário do Éter',
+    rarity: 'Legendary',
+    dangerLevel: 4,
+    requiredMinLevel: 60,
+    availableResources: Object.freeze(['minerals', 'metals', 'organic']),
+    defaultOrbitCleared: true,
+    isRecommendedFirstBase: false,
+    isOrigin: false,
+    isSecret: true,
+  }),
+  Object.freeze({
+    planetId: 'cosmos_planet_14',
+    name: 'Orbe de Obsidiana',
+    rarity: 'Rare',
+    dangerLevel: 3,
+    requiredMinLevel: 45,
+    availableResources: Object.freeze(['metals', 'minerals']),
+    defaultOrbitCleared: true,
+    isRecommendedFirstBase: false,
+    isOrigin: false,
+    isSecret: true,
+  }),
+  Object.freeze({
+    planetId: 'cosmos_planet_17',
+    name: 'Nébula Draconis',
+    rarity: 'Legendary',
+    dangerLevel: 4,
+    requiredMinLevel: 68,
+    availableResources: Object.freeze(['metals', 'minerals', 'organic']),
+    defaultOrbitCleared: true,
+    isRecommendedFirstBase: false,
+    isOrigin: false,
+    isSecret: true,
+  }),
+  Object.freeze({
+    planetId: 'cosmos_planet_19',
+    name: 'Forja de Éter',
+    rarity: 'Legendary',
+    dangerLevel: 4,
+    requiredMinLevel: 72,
+    availableResources: Object.freeze(['metals', 'minerals']),
+    defaultOrbitCleared: true,
+    isRecommendedFirstBase: false,
+    isOrigin: false,
+    isSecret: true,
+  }),
+  Object.freeze({
+    planetId: 'cosmos_planet_25',
+    name: 'Trono das Estrelas',
+    rarity: 'Legendary',
+    dangerLevel: 4,
+    requiredMinLevel: 88,
+    availableResources: Object.freeze(['metals', 'organic', 'minerals']),
+    defaultOrbitCleared: true,
+    isRecommendedFirstBase: false,
+    isOrigin: false,
+    isSecret: true,
+  }),
 ]);
 
 const PLANET_BY_ID = new Map(PLANET_CONQUEST_CATALOG.map((p) => [p.planetId, p]));
@@ -212,6 +273,9 @@ export function computeFoundingReward(planet, isFirstBase) {
   };
 }
 
+// Formula unica oficial de recompensas de batalha RTS (Conquista Planetaria).
+// Espelhada 1:1 em PlanetConquestManager.ComputeBattleRewards (PlanetConquestSystem.cs),
+// GameSession.CompletePlanetaryConquestBattle e SquadBattleSim.BuildMatchReport.
 export function computeBattleRewards(planet, won, stats = {}) {
   const rarityMult = getRarityMultiplier(planet?.rarity);
   const danger = Math.max(1, Number(planet?.dangerLevel) || 1);
@@ -505,17 +569,22 @@ export function createPlanetConquestStore(db, options = {}) {
     return { ok: true, state: hydrateState(accountId) };
   }
 
-  function clearOrbit(accountId, planetId) {
-    const def = getConquestPlanetDef(planetId);
+  function clearOrbit(accountId, planetIdOrBody) {
+    const rawPlanetId = typeof planetIdOrBody === 'object' && planetIdOrBody !== null
+      ? planetIdOrBody.planetId
+      : planetIdOrBody;
+    const def = getConquestPlanetDef(rawPlanetId);
     if (!def) return { status: 404, body: { ok: false, code: 'planet_not_found', error: 'Planeta não encontrado.' } };
     const row = getOrCreateRow(accountId, def.planetId);
     const nextStage = row.stage === CONQUEST_STAGE.Conquered ? CONQUEST_STAGE.Conquered : CONQUEST_STAGE.ReadyForMothershipLanding;
+    const nowMs = now();
     db.prepare(`
       UPDATE player_planet_conquests
       SET orbit_cleared = 1, stage = ?, updated_at = ?
       WHERE account_id = ? AND planet_id = ?
-    `).run(nextStage, nowIso(), accountId, def.planetId);
-    return { status: 200, body: { ok: true, planetId: def.planetId, orbitCleared: true, stage: nextStage, state: hydrateState(accountId) } };
+    `).run(nextStage, new Date(nowMs).toISOString(), accountId, def.planetId);
+    const updatedRow = db.prepare('SELECT * FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?').get(accountId, def.planetId);
+    return { status: 200, body: { ok: true, planetId: def.planetId, orbitCleared: true, stage: nextStage, record: serializeRecord(updatedRow, nowMs), state: hydrateState(accountId) } };
   }
 
   function reportBattle(accountId, body = {}) {
@@ -710,24 +779,33 @@ export function createPlanetConquestStore(db, options = {}) {
     }
 
     const cost = computeColonyUpgradeCost(row.colony_level);
-    if (body.wallet && typeof body.wallet === 'object') {
-      const w = body.wallet;
-      const canAfford =
-        (Number(w.sovereigns) || 0) >= cost.sovereigns &&
-        (Number(w.metals) || 0) >= cost.metals &&
-        (Number(w.minerals) || 0) >= cost.minerals &&
-        (Number(w.organic) || 0) >= cost.organic;
-      if (!canAfford) {
-        return {
-          status: 422,
-          body: {
-            ok: false,
-            code: 'cannot_afford',
-            error: `Recursos insuficientes para evoluir colônia para Nv. ${row.colony_level + 1}.`,
-            cost,
-          },
-        };
-      }
+    if (!body.wallet || typeof body.wallet !== 'object' || Array.isArray(body.wallet)) {
+      return {
+        status: 422,
+        body: {
+          ok: false,
+          code: 'wallet_required',
+          error: 'Informe body.wallet com os saldos atuais para validar o upgrade da colônia.',
+          cost,
+        },
+      };
+    }
+    const w = body.wallet;
+    const canAfford =
+      (Number(w.sovereigns) || 0) >= cost.sovereigns &&
+      (Number(w.metals) || 0) >= cost.metals &&
+      (Number(w.minerals) || 0) >= cost.minerals &&
+      (Number(w.organic) || 0) >= cost.organic;
+    if (!canAfford) {
+      return {
+        status: 422,
+        body: {
+          ok: false,
+          code: 'cannot_afford',
+          error: `Recursos insuficientes para evoluir colônia para Nv. ${row.colony_level + 1}.`,
+          cost,
+        },
+      };
     }
 
     const nextLevel = row.colony_level + 1;
@@ -972,7 +1050,9 @@ export function createPlanetConquestHttpHandler(accountStore, conquestStore, opt
       }
 
       let out = null;
-      if (req.method === 'POST' && pathname === '/api/conquest/report-battle') {
+      if (req.method === 'POST' && pathname === '/api/conquest/clear-orbit') {
+        out = conquestStore.clearOrbit(accountId, body?.planetId);
+      } else if (req.method === 'POST' && pathname === '/api/conquest/report-battle') {
         out = conquestStore.reportBattle(accountId, body);
       } else if (req.method === 'POST' && pathname === '/api/conquest/found-colony') {
         out = conquestStore.foundColony(accountId, body);

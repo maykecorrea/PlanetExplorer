@@ -8,7 +8,7 @@ namespace PlanetDiscover.Core.SquadBattle
     /// <summary>Decoração estática do mapa (o Presentation usa para montar rochas, árvores e cristais).</summary>
     public struct SquadDecor
     {
-        public string Kind; // "rock", "tree", "cliff", "ruin"
+        public string Kind; // "rock", "tree", "cliff", "ruin", "creep_ring", "wall", "gate", "bridge", "banner", "brazier", "statue", "floor_tile", "spore_node"
         public Vec2 Pos;
         public float Scale;
         public float YawDeg;
@@ -604,7 +604,7 @@ namespace PlanetDiscover.Core.SquadBattle
             sim.SpawnResource(PlanetResourceType.Metals, contested + new Vec2(-5f, -5f), 1400 + metBonus);
             sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, contested + new Vec2(-5f, -5f)), 1400 + metBonus);
 
-            // Acampamentos neutros usando o pool do bioma
+            // Expansões e acampamentos neutros com creep_ring e spore_node
             var pool = (spec?.CreepPool != null && spec.CreepPool.Length >= 3)
                 ? spec.CreepPool
                 : new[] { "creep_sapo", "creep_guaxinim", "creep_cao" };
@@ -613,7 +613,20 @@ namespace PlanetDiscover.Core.SquadBattle
             AddCampPair(sim, m, "Guarda da Fronteira", new Vec2(62f, 40f), pool[0], pool[0], pool[0]);
             AddCampPair(sim, m, "Covil dos Flancos", new Vec2(42f, 94f), pool[1], pool[1], pool[0]);
             AddCampPair(sim, m, "Santuário Selvagem", new Vec2(94f, 42f), pool[2], pool[2], pool[1]);
-            sim.AddCreepCamp("Altar do Guardião Central", new Vec2(ws * 0.5f, ws * 0.5f), bossId);
+            Vec2 bossCenter = new Vec2(ws * 0.5f, ws * 0.5f);
+            sim.AddCreepCamp("Altar do Guardião Central", bossCenter, bossId);
+            m.Decor.Add(new SquadDecor { Kind = "creep_ring", Pos = bossCenter, Scale = 1.65f, YawDeg = 0f });
+            m.Decor.Add(new SquadDecor { Kind = "floor_tile", Pos = bossCenter, Scale = 1.5f, YawDeg = 45f });
+            if (layoutKind == SquadTheaterLayoutKind.ArquipelagoAbissal)
+            {
+                m.Decor.Add(new SquadDecor { Kind = "bridge", Pos = new Vec2(ws * 0.36f, ws * 0.50f), Scale = 1.2f, YawDeg = 0f });
+                m.Decor.Add(new SquadDecor { Kind = "bridge", Pos = Mirror(m, new Vec2(ws * 0.36f, ws * 0.50f)), Scale = 1.2f, YawDeg = 180f });
+            }
+            if (layoutKind == SquadTheaterLayoutKind.CidadelaEclipse)
+            {
+                m.Decor.Add(new SquadDecor { Kind = "gate", Pos = new Vec2(ws * 0.5f - 18f, ws * 0.5f - 18f), Scale = 1.15f, YawDeg = 45f });
+                m.Decor.Add(new SquadDecor { Kind = "gate", Pos = Mirror(m, new Vec2(ws * 0.5f - 18f, ws * 0.5f - 18f)), Scale = 1.15f, YawDeg = 225f });
+            }
         }
 
         private static void BuildConquestAnuBase(SquadBattleSim sim, SquadMapLayout m, Vec2 start)
@@ -625,6 +638,15 @@ namespace PlanetDiscover.Core.SquadBattle
             sim.PlaceBuilding(SquadConquestCatalog.ExpMineRefinery, SquadFaction.Expedition, start + new Vec2(12f, -8f), complete: true);
             sim.PlaceBuilding(SquadCatalog.ExpSupply, SquadFaction.Expedition, start + new Vec2(-10f, -2f), complete: true);
             sim.PlaceBuilding(SquadCatalog.ExpForge, SquadFaction.Expedition, start + new Vec2(2f, -12f), complete: true);
+
+            // Decoracao modular ANU (piso, portao, muralhas, estatuas, braseiros, estandartes)
+            m.Decor.Add(new SquadDecor { Kind = "floor_tile", Pos = start, Scale = 1.4f, YawDeg = 0f });
+            m.Decor.Add(new SquadDecor { Kind = "gate", Pos = start + new Vec2(18f, 18f), Scale = 1.0f, YawDeg = 45f });
+            m.Decor.Add(new SquadDecor { Kind = "wall", Pos = start + new Vec2(12f, 20f), Scale = 1.0f, YawDeg = 45f });
+            m.Decor.Add(new SquadDecor { Kind = "wall", Pos = start + new Vec2(20f, 12f), Scale = 1.0f, YawDeg = 45f });
+            m.Decor.Add(new SquadDecor { Kind = "statue", Pos = start + new Vec2(8f, 16f), Scale = 1.0f, YawDeg = 45f });
+            m.Decor.Add(new SquadDecor { Kind = "brazier", Pos = start + new Vec2(16f, 8f), Scale = 1.0f, YawDeg = 0f });
+            m.Decor.Add(new SquadDecor { Kind = "banner", Pos = start + new Vec2(6f, 6f), Scale = 1.0f, YawDeg = 45f });
 
             // Torres defensivas nas 3 rotas (Top, Mid, Bot) + Torre Avançada no Meio
             sim.PlaceBuilding(SquadCatalog.ExpTower, SquadFaction.Expedition, start + new Vec2(6f, 24f), complete: true);
@@ -639,6 +661,7 @@ namespace PlanetDiscover.Core.SquadBattle
             sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(-13f, -11f), 1400);
             sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(8f, -14f), 1400);
             sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(-14f, 8f), 1400);
+            m.Decor.Add(new SquadDecor { Kind = "spore_node", Pos = main.Pos + new Vec2(-13f, -11f), Scale = 1.0f, YawDeg = 20f });
 
             // 5 Robôs Mineradores / Coletores (Minerais, Matéria Orgânica e Metais)
             var collectorIds = new[]
@@ -669,6 +692,15 @@ namespace PlanetDiscover.Core.SquadBattle
             sim.PlaceBuilding(SquadCatalog.VoidSupply, SquadFaction.Void, start + new Vec2(10f, 2f), complete: true);
             sim.PlaceBuilding(SquadCatalog.VoidForge, SquadFaction.Void, start + new Vec2(-2f, 12f), complete: true);
 
+            // Decoracao modular Arconde (piso, portao, muralhas, estatuas, braseiros, estandartes)
+            m.Decor.Add(new SquadDecor { Kind = "floor_tile", Pos = start, Scale = 1.4f, YawDeg = 180f });
+            m.Decor.Add(new SquadDecor { Kind = "gate", Pos = start - new Vec2(18f, 18f), Scale = 1.0f, YawDeg = 225f });
+            m.Decor.Add(new SquadDecor { Kind = "wall", Pos = start - new Vec2(12f, 20f), Scale = 1.0f, YawDeg = 225f });
+            m.Decor.Add(new SquadDecor { Kind = "wall", Pos = start - new Vec2(20f, 12f), Scale = 1.0f, YawDeg = 225f });
+            m.Decor.Add(new SquadDecor { Kind = "statue", Pos = start - new Vec2(8f, 16f), Scale = 1.0f, YawDeg = 225f });
+            m.Decor.Add(new SquadDecor { Kind = "brazier", Pos = start - new Vec2(16f, 8f), Scale = 1.0f, YawDeg = 180f });
+            m.Decor.Add(new SquadDecor { Kind = "banner", Pos = start - new Vec2(6f, 6f), Scale = 1.0f, YawDeg = 225f });
+
             // Torres Espinho Arconde nas 3 rotas (Top, Mid, Bot) + Torre Avançada no Meio
             sim.PlaceBuilding(SquadCatalog.VoidTower, SquadFaction.Void, start + new Vec2(-6f, -24f), complete: true);
             sim.PlaceBuilding(SquadCatalog.VoidTower, SquadFaction.Void, start + new Vec2(-22f, -22f), complete: true);
@@ -681,6 +713,7 @@ namespace PlanetDiscover.Core.SquadBattle
             sim.SpawnResource(PlanetResourceType.Metals, main.Pos + new Vec2(15f, -3f), 1500);
             sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(13f, 11f), 1400);
             sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(-8f, 14f), 1400);
+            m.Decor.Add(new SquadDecor { Kind = "spore_node", Pos = main.Pos + new Vec2(13f, 11f), Scale = 1.0f, YawDeg = 200f });
 
             for (int i = 0; i < StartWorkers; i++)
             {
@@ -724,7 +757,10 @@ namespace PlanetDiscover.Core.SquadBattle
         private static void AddCampPair(SquadBattleSim sim, SquadMapLayout m, string name, Vec2 p, params string[] creeps)
         {
             sim.AddCreepCamp(name, p, creeps);
-            sim.AddCreepCamp(name + " II", Mirror(m, p), creeps);
+            m.Decor.Add(new SquadDecor { Kind = "creep_ring", Pos = p, Scale = 1.0f, YawDeg = 0f });
+            var mp = Mirror(m, p);
+            sim.AddCreepCamp(name + " II", mp, creeps);
+            m.Decor.Add(new SquadDecor { Kind = "creep_ring", Pos = mp, Scale = 1.0f, YawDeg = 180f });
         }
 
         private static void AddRidge(SquadBattleSim sim, SquadMapLayout m, Vec2 a, Vec2 b)

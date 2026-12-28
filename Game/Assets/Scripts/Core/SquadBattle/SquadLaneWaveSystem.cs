@@ -271,14 +271,42 @@ namespace PlanetDiscover.Core.SquadBattle
                     }
                     break;
                 case SquadWavePreset.Siege:
-                    presetPool = pool.FindAll(u => u.Role == SquadUnitRole.Siege || u.Role == SquadUnitRole.Elite || u.Role == SquadUnitRole.Melee);
+                    presetPool = pool.FindAll(u =>
+                        u.Role == SquadUnitRole.Siege || u.Role == SquadUnitRole.Elite || u.Role == SquadUnitRole.Melee
+                        || (u.Tags & SquadUnitTags.Massive) != 0 || u.AttackType == SquadAttackType.Siege);
                     break;
                 case SquadWavePreset.AirSuperiority:
-                    presetPool = pool.FindAll(u => u.IsFlying);
-                    if (presetPool.Count == 0) presetPool = pool.FindAll(u => u.CanTargetAir && u.IsRanged);
+                    // Separa claramente camada Cosmic vs Air + suporta GravityPull e Detectores antiaereos
+                    var cosmicPool = pool.FindAll(u => u.ResolveAltitudeLayer() == SquadAltitudeLayer.Cosmic);
+                    var airPool = pool.FindAll(u => u.ResolveAltitudeLayer() == SquadAltitudeLayer.Air);
+                    var antiCosmicSupport = pool.FindAll(u =>
+                        HasUnitAbilityKind(u, SquadAbilityKind.GravityPull)
+                        || u.IsDetector || (u.Tags & SquadUnitTags.Detector) != 0
+                        || (u.ResolveDefaultTargetLayers() & SquadAltitudeLayer.Cosmic) != 0);
+                    if (cosmicPool.Count > 0 || airPool.Count > 0)
+                    {
+                        presetPool = new List<SquadUnitDef>();
+                        if (cosmicPool.Count > 0 && (Math.Abs(selector) % 2 == 0 || airPool.Count == 0))
+                            presetPool.AddRange(cosmicPool);
+                        else if (airPool.Count > 0)
+                            presetPool.AddRange(airPool);
+                        if (antiCosmicSupport.Count > 0 && Math.Abs(selector) % 3 == 0)
+                            presetPool.AddRange(antiCosmicSupport);
+                    }
+                    else if (antiCosmicSupport.Count > 0)
+                    {
+                        presetPool = antiCosmicSupport;
+                    }
+                    else
+                    {
+                        presetPool = pool.FindAll(u => u.CanTargetAir && u.IsRanged);
+                    }
                     break;
                 case SquadWavePreset.HeroEscort:
-                    presetPool = pool.FindAll(u => u.Role == SquadUnitRole.Caster || u.HealPower > 0 || u.Role == SquadUnitRole.Melee);
+                    presetPool = pool.FindAll(u =>
+                        u.Role == SquadUnitRole.Caster || u.HealPower > 0 || u.Role == SquadUnitRole.Melee
+                        || u.IsDetector || (u.Tags & SquadUnitTags.Detector) != 0
+                        || HasUnitAbilityKind(u, SquadAbilityKind.Shield) || HasUnitAbilityKind(u, SquadAbilityKind.Dispel));
                     break;
             }
             if (presetPool != null && presetPool.Count > 0)
@@ -288,6 +316,14 @@ namespace PlanetDiscover.Core.SquadBattle
             var topTier = pool.FindAll(u => u.RequiredStructureLevel >= Math.Max(1, structureLevel - 1));
             var chosenPool = topTier.Count > 0 ? topTier : pool;
             return chosenPool[Math.Abs(selector) % chosenPool.Count].Id;
+        }
+
+        private static bool HasUnitAbilityKind(SquadUnitDef u, SquadAbilityKind kind)
+        {
+            if (u?.UnitAbilities == null) return false;
+            for (int i = 0; i < u.UnitAbilities.Length; i++)
+                if (u.UnitAbilities[i] != null && u.UnitAbilities[i].Kind == kind) return true;
+            return false;
         }
 
         private static SquadEntity FindAliveHero(SquadBattleSim sim, SquadFaction faction)
