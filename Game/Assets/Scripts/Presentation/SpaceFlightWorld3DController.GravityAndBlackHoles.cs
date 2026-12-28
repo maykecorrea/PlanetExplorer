@@ -587,7 +587,7 @@ namespace PlanetDiscover.Presentation
             string bhName = evt.BlackHole != null ? evt.BlackHole.Name : "Singularidade";
             PushDamagePopup(shipPos + Vector3.up * 2.5f,
                 TLocal($"FORÇA DE MARÉ! -{applied:0} · USE DOBRA [TAB]!", $"TIDAL CRUSH! -{applied:0} · WARP [TAB] TO ESCAPE!"),
-                new Color(1.00f, 0.26f, 0.48f), isCrit: true, isBig: true);
+                ElementalColorPalette.IncomingDamageCrit, isCrit: true, isBig: true);
             OnToastMessage?.Invoke(TLocal(
                 $"HORIZONTE DE EVENTOS ({bhName})! Dano de maré -{applied:0} — APERTE [TAB] PARA FUGIR POR DOBRA ESPACIAL!",
                 $"EVENT HORIZON ({bhName})! Tidal crush -{applied:0} — PRESS [TAB] FOR QUANTUM WARP ESCAPE!"));

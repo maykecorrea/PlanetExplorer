@@ -996,7 +996,7 @@ namespace PlanetDiscover.Presentation
             bool fatal = CombatState.ApplyIncomingDamage(mitigated, CurrentStats, out float finalDmg);
             NotifyShieldImpactPulse(0.6f, heavyImpact: mitigated >= 120f);
             Vector3 shipPos = _shipRoot != null ? _shipRoot.transform.position : SpaceOriginOffset;
-            PushDamagePopup(shipPos + Vector3.up * 2.2f, $"-{finalDmg:0}", new Color(1.00f, 0.36f, 0.24f), isCrit: false, isBig: mitigated >= 120f);
+            PushDamagePopup(shipPos + Vector3.up * 2.2f, $"-{finalDmg:0}", ElementalColorPalette.IncomingDamage, isCrit: false, isBig: mitigated >= 120f);
             if (fatal)
             {
                 HandlePlayerSpaceShipFatalDeath(

@@ -578,7 +578,7 @@ namespace PlanetDiscover.Presentation
             }
 
             PushDamagePopup(contactWorld + Vector3.up * 2.2f, popupTxt,
-                hitShield && !shieldBroken ? new Color(0.32f, 0.94f, 1.00f) : new Color(1.00f, 0.32f, 0.24f),
+                hitShield && !shieldBroken ? new Color(0.32f, 0.94f, 1.00f) : ElementalColorPalette.IncomingDamage,
                 isCrit: true, isBig: true);
             OnToastMessage?.Invoke(toastTxt);
 

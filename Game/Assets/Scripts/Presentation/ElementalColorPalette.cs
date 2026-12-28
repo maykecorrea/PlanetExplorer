@@ -19,6 +19,8 @@ namespace PlanetDiscover.Presentation
         public const int CosmicRgb = 0xE255FF; // CosmicTheme.Magenta
         public const int HealRgb = 0x4DFFC6;   // menta brilhante, distinto de Poison 0x7AE552
         public const int ManaRgb = 0x4F9BFF;   // CosmicTheme.Mana
+        public const int IncomingDamageRgb = 0xFF3B3B;     // vermelho vívido (dano recebido pelo jogador/aliados)
+        public const int IncomingDamageCritRgb = 0xFF1424; // carmesim intenso (crítico recebido pelo jogador/aliados)
 
         public static readonly Color Fire = Hex(FireRgb);
         public static readonly Color Ice = Hex(IceRgb);
@@ -28,6 +30,8 @@ namespace PlanetDiscover.Presentation
         public static readonly Color Physical = Color.white;
         public static readonly Color Heal = Hex(HealRgb);
         public static readonly Color Mana = Hex(ManaRgb);
+        public static readonly Color IncomingDamage = Hex(IncomingDamageRgb);
+        public static readonly Color IncomingDamageCrit = Hex(IncomingDamageCritRgb);
 
         // Elementos extras do combate (não aparecem no painel de 5 resistências).
         public static readonly Color Water = new Color(0.12f, 0.65f, 0.88f, 1f);
@@ -101,6 +105,8 @@ namespace PlanetDiscover.Presentation
                 case DamagePopupKind.TypePhysical: return TypePhysical;
                 case DamagePopupKind.TypeMagical: return TypeMagical;
                 case DamagePopupKind.TypeMixed: return TypeMixed;
+                case DamagePopupKind.IncomingEnemyDamage: return IncomingDamage;
+                case DamagePopupKind.IncomingEnemyCrit: return IncomingDamageCrit;
                 default: return Physical;
             }
         }

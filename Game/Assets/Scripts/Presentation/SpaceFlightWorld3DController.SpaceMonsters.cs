@@ -1531,7 +1531,7 @@ namespace PlanetDiscover.Presentation
                         if (_spawnGraceTimer <= 0f && !CombatState.IsDamageImmune && !ActiveUniqueSkills.PhaseInvulnerableActive)
                         {
                             bool em = CombatState.ApplyIncomingDamage(6.5f, CurrentStats, out float finalDot);
-                            PushDamagePopup(playerWorldPos, $"-{finalDot:0}", new Color(1f, 0.52f, 0.18f), isCrit: false, isBig: false);
+                            PushDamagePopup(playerWorldPos, $"-{finalDot:0}", ElementalColorPalette.IncomingDamage, isCrit: false, isBig: false);
                             if (em)
                                 HandlePlayerSpaceShipFatalDeath(playerWorldPos, "CASCO CONSUMIDO POR PLASMA!", "HULL CONSUMED BY PLASMA!", false);
                         }
@@ -1600,7 +1600,7 @@ namespace PlanetDiscover.Presentation
             SpawnStarFlash(hitPos, vfxCol, 2.6f, 0.18f, lightIntensity: 3.1f);
             SpawnSpaceShockwaveRing(hitPos, Quaternion.LookRotation((hitPos - playerPos).sqrMagnitude > 0.01f ? (hitPos - playerPos).normalized : Vector3.up),
                 vfxCol, 0.5f, 4.2f, 0.26f);
-            PushDamagePopup(hitPos, $"-{finalDmg:0}", vfxCol, isCrit: false, isBig: rawDamage >= 60f);
+            PushDamagePopup(hitPos, $"-{finalDmg:0}", ElementalColorPalette.IncomingDamage, isCrit: false, isBig: rawDamage >= 60f);
 
             if (ActiveUniqueSkills.ThornsShieldActive && source != null && source.IsAlive)
                 DamageSingleSpaceMonster(source.Index, Mathf.Max(12f, rawDamage * 0.38f), isCrit: false, source.Root.position);

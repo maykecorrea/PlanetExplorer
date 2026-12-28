@@ -29,6 +29,8 @@ namespace PlanetDiscover.Core.Combat
         public float WorldZ;
         /// <summary>Arco posicional do golpe (Frente / Flanco / Costas), nulo para cura/DoT/avisos.</summary>
         public RelativeArc? AttackArc;
+        /// <summary>True quando o alvo do evento pertence ao time do jogador (herói/aliados).</summary>
+        public bool TargetIsPlayerTeam;
     }
 
     public class CombatHitReport
@@ -138,7 +140,8 @@ namespace PlanetDiscover.Core.Combat
                 CustomLabel = customLabel,
                 WorldX = target.Position.X,
                 WorldZ = target.Position.Z,
-                AttackArc = attackArc
+                AttackArc = attackArc,
+                TargetIsPlayerTeam = target.IsPlayerTeam
             });
             if (PendingDamagePopupEvents.Count > 64)
                 PendingDamagePopupEvents.RemoveAt(0);

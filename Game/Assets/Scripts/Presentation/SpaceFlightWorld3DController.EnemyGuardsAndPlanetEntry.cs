@@ -3185,7 +3185,7 @@ namespace PlanetDiscover.Presentation
                                 new Color(0.22f, 0.90f, 1.00f), 0.4f, 3.4f, 0.24f);
                             if (CombatState.IsForceFieldOvercharged)
                                 CombatState.SetSkillPhase(MothershipSkillId.ForceFieldOvercharge, 4, 2.2f);
-                            PushDamagePopup(pos, $"-{finalDmg:0}", new Color(1.00f, 0.42f, 0.36f), isCrit: false, isBig: false);
+                            PushDamagePopup(pos, $"-{finalDmg:0}", ElementalColorPalette.IncomingDamage, isCrit: false, isBig: false);
 
                             if (ActiveUniqueSkills.ThornsShieldActive)
                             {

@@ -2521,7 +2521,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!DebugGodMode) _heroHp = Mathf.Max(0f, _heroHp - amount);
             if (_hero != null)
             {
-                FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 1.5f, Mathf.Max(1, Mathf.RoundToInt(amount)), DamagePopupKind.Physical);
+                FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 1.5f, Mathf.Max(1, Mathf.RoundToInt(amount)), DamagePopupKind.IncomingEnemyDamage);
                 if (Application.isPlaying)
                 {
                     VisceralCombatImpactController.PlayStaggeredHitSequence(_hero.position + Vector3.up * 0.9f, from,

@@ -551,9 +551,9 @@ namespace PlanetDiscover.Presentation
             if (u.IsDowned || u.CurrentHp <= 0) { u.Statuses.Clear(); return; }
             var r = MapStatusRules.TickParty(u.Statuses, dt, u.MaxHp);
             if (r.Heal > 0 && u.CurrentHp < u.MaxHp) HealUnit(u, r.Heal, t);
-            // DoT no herói/parceiro: Poison (verde) e Burn (laranja) por tick de 2 s; nunca passa de 1 HP (só golpe de monstro nocauteia).
-            if (r.Damage > 0) ApplyPartyDotTicks(u, t, StatusEffectType.Poison, r.Damage, DamagePopupKind.Poison);
-            if (r.BurnDamage > 0) ApplyPartyDotTicks(u, t, StatusEffectType.Burn, r.BurnDamage, DamagePopupKind.Fire);
+            // DoT no herói/parceiro: vermelho vívido de dano recebido (distinto do veneno/fogo causado aos inimigos); nunca passa de 1 HP.
+            if (r.Damage > 0) ApplyPartyDotTicks(u, t, StatusEffectType.Poison, r.Damage, DamagePopupKind.IncomingEnemyDamage);
+            if (r.BurnDamage > 0) ApplyPartyDotTicks(u, t, StatusEffectType.Burn, r.BurnDamage, DamagePopupKind.IncomingEnemyDamage);
         }
 
         private void ApplyPartyDotTicks(CombatUnitState u, Transform t, StatusEffectType type, int ticks, DamagePopupKind kind)
@@ -568,7 +568,7 @@ namespace PlanetDiscover.Presentation
                 if (dealt <= 0) continue;
                 if (t != null && Application.isPlaying)
                 {
-                    FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * (1.6f + 0.15f * i), dealt, kind, mergeTicks: true);
+                    FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * (1.6f + 0.15f * i), dealt, DamagePopupKind.IncomingEnemyDamage, mergeTicks: true);
                     TargetHitFlash.Flash(t, TargetHitFlash.HeroHurtColor, 0.10f, 1.05f);
                 }
             }

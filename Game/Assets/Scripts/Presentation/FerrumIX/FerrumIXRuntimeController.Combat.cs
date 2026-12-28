@@ -715,7 +715,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             _combatService?.NotifyHeroDamaged();
             int mit = Mathf.Max(1, rawDmg - Mathf.RoundToInt(_heroUnit.EffectiveDef * 0.25f));
             _heroUnit.CurrentHp = Mathf.Max(0, _heroUnit.CurrentHp - mit);
-            FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, DamagePopupKind.Fire);
+            FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, DamagePopupKind.IncomingEnemyDamage);
             if (!string.IsNullOrEmpty(label))
                 FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, label);
 

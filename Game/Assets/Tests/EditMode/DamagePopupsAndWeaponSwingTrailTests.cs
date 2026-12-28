@@ -259,5 +259,189 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreNotEqual("white_mock", tex.name, $"Botão {key} caiu em mock branco!");
             }
         }
+
+        [Test]
+        public void IncomingEnemyDamage_NormalAndCritical_AlwaysVividRedAndDistinctFromOutgoingPlayerDamage()
+        {
+            Assert.AreEqual(DamagePopupKind.IncomingEnemyDamage, FloatingDamageNumberSystem.ResolveIncomingDamageKind(false, false));
+            Assert.AreEqual(DamagePopupKind.IncomingEnemyCrit, FloatingDamageNumberSystem.ResolveIncomingDamageKind(true, false));
+            Assert.AreEqual(DamagePopupKind.IncomingEnemyCrit, FloatingDamageNumberSystem.ResolveIncomingDamageKind(false, true));
+
+            Color normCol = FloatingDamageNumberSystem.ResolveColor(DamagePopupKind.IncomingEnemyDamage);
+            Color critCol = FloatingDamageNumberSystem.ResolveColor(DamagePopupKind.IncomingEnemyCrit);
+
+            Assert.GreaterOrEqual(normCol.r, 0.95f);
+            Assert.LessOrEqual(normCol.g, 0.30f);
+            Assert.LessOrEqual(normCol.b, 0.30f);
+            Assert.GreaterOrEqual(critCol.r, 0.95f);
+            Assert.LessOrEqual(critCol.g, 0.15f);
+            Assert.LessOrEqual(critCol.b, 0.20f);
+            Assert.AreNotEqual(ColorUtility.ToHtmlStringRGB(normCol), ColorUtility.ToHtmlStringRGB(critCol));
+
+            // Deve diferir claramente das cores de dano causado pelo jogador e cura/MP/defesa
+            var outgoingAndSupportKinds = new[]
+            {
+                DamagePopupKind.Physical, DamagePopupKind.TypePhysical, DamagePopupKind.TypeMagical,
+                DamagePopupKind.TypeMixed, DamagePopupKind.Fire, DamagePopupKind.Ice,
+                DamagePopupKind.Lightning, DamagePopupKind.Poison, DamagePopupKind.Water,
+                DamagePopupKind.Earth, DamagePopupKind.Wind, DamagePopupKind.Light,
+                DamagePopupKind.Dark, DamagePopupKind.Cosmic, DamagePopupKind.Heal,
+                DamagePopupKind.Mana, DamagePopupKind.Dodge, DamagePopupKind.Block
+            };
+            string normHex = ColorUtility.ToHtmlStringRGB(normCol);
+            string critHex = ColorUtility.ToHtmlStringRGB(critCol);
+            foreach (var k in outgoingAndSupportKinds)
+            {
+                Color oc = FloatingDamageNumberSystem.ResolveColor(k);
+                Assert.AreNotEqual(normHex, ColorUtility.ToHtmlStringRGB(oc), $"Dano recebido normal colidiu com {k}.");
+                Assert.AreNotEqual(critHex, ColorUtility.ToHtmlStringRGB(oc), $"Dano recebido crítico colidiu com {k}.");
+            }
+
+            // Crítico recebido não pode clarear para rosa-salmão e deve ter escala maior que o normal
+            var normalStyle = DamagePopupStyleCatalog.Resolve(DamagePopupKind.IncomingEnemyDamage, false, false, cheap: false);
+            var critStyle = DamagePopupStyleCatalog.Resolve(DamagePopupKind.IncomingEnemyCrit, false, false, cheap: false);
+            var critFromFlag = DamagePopupStyleCatalog.Resolve(DamagePopupKind.IncomingEnemyDamage, true, false, cheap: false);
+            Assert.AreEqual(DamagePopupCategory.Normal, normalStyle.Category);
+            Assert.AreEqual(DamagePopupCategory.Critical, critStyle.Category);
+            Assert.AreEqual(DamagePopupCategory.Critical, critFromFlag.Category);
+            Assert.AreEqual(0f, critStyle.CritBrighten, 0.0001f);
+            Assert.AreEqual(0f, critFromFlag.CritBrighten, 0.0001f);
+            Assert.Greater(critStyle.Scale, normalStyle.Scale);
+
+            var pNorm = FloatingDamageNumberSystem.Spawn(Vector3.zero, 42, DamagePopupKind.IncomingEnemyDamage);
+            var pCrit = FloatingDamageNumberSystem.Spawn(Vector3.zero, 95, DamagePopupKind.IncomingEnemyDamage, isCritical: true);
+            try
+            {
+                Assert.AreEqual(DamagePopupKind.IncomingEnemyDamage, pNorm.Kind);
+                Assert.AreEqual(DamagePopupKind.IncomingEnemyCrit, pCrit.Kind);
+                Assert.AreEqual(normCol, pNorm.MainColor);
+                Assert.AreEqual(critCol, pCrit.MainColor);
+                Assert.AreEqual("42", pNorm.DisplayedText);
+                Assert.AreEqual("95!", pCrit.DisplayedText);
+            }
+            finally
+            {
+                Object.DestroyImmediate(pNorm.gameObject);
+                Object.DestroyImmediate(pCrit.gameObject);
+            }
+        }
+
+        [Test]
+        public void SpawnFromCombatEvent_RoutesAllPlayerTeamDamageToRed_WhilePreservingEnemyColorsAndSupport()
+        {
+            var elements = new[]
+            {
+                ElementType.Physical, ElementType.Fire, ElementType.Ice,
+                ElementType.Lightning, ElementType.Dark, ElementType.Cosmic
+            };
+            foreach (var el in elements)
+            {
+                var incoming = FloatingDamageNumberSystem.SpawnFromCombatEvent(
+                    Vector3.zero,
+                    new CombatDamagePopupEvent { TargetUnitId = "hero", Amount = 50, Element = el, TargetIsPlayerTeam = true });
+                var incomingCrit = FloatingDamageNumberSystem.SpawnFromCombatEvent(
+                    Vector3.zero,
+                    new CombatDamagePopupEvent { TargetUnitId = "hero", Amount = 88, Element = el, IsCritical = true },
+                    targetIsPlayerTeam: true);
+                var incomingPoison = FloatingDamageNumberSystem.SpawnFromCombatEvent(
+                    Vector3.zero,
+                    new CombatDamagePopupEvent { TargetUnitId = "hero", Amount = 12, Element = ElementType.Water, IsPoison = true, TargetIsPlayerTeam = true });
+                var outgoing = FloatingDamageNumberSystem.SpawnFromCombatEvent(
+                    Vector3.zero,
+                    new CombatDamagePopupEvent { TargetUnitId = "mob", Amount = 50, Element = el, TargetIsPlayerTeam = false });
+                try
+                {
+                    Assert.AreEqual(DamagePopupKind.IncomingEnemyDamage, incoming.Kind, $"Elemento {el} recebido deve ser vermelho.");
+                    Assert.AreEqual(ElementalColorPalette.IncomingDamage, incoming.MainColor);
+                    Assert.AreEqual(DamagePopupKind.IncomingEnemyCrit, incomingCrit.Kind, $"Crítico de {el} recebido deve ser carmesim.");
+                    Assert.AreEqual(ElementalColorPalette.IncomingDamageCrit, incomingCrit.MainColor);
+                    Assert.AreEqual(DamagePopupKind.IncomingEnemyDamage, incomingPoison.Kind, "DoT de veneno no jogador deve ser vermelho.");
+                    Assert.AreNotEqual(DamagePopupKind.IncomingEnemyDamage, outgoing.Kind, $"Dano causado ao inimigo ({el}) não deve virar vermelho.");
+                    Assert.AreNotEqual(DamagePopupKind.IncomingEnemyCrit, outgoing.Kind);
+                }
+                finally
+                {
+                    Object.DestroyImmediate(incoming.gameObject);
+                    Object.DestroyImmediate(incomingCrit.gameObject);
+                    Object.DestroyImmediate(incomingPoison.gameObject);
+                    Object.DestroyImmediate(outgoing.gameObject);
+                }
+            }
+
+            // Cura, Esquiva e Bloqueio no time do jogador preservam suas cores próprias
+            var heal = FloatingDamageNumberSystem.SpawnFromCombatEvent(
+                Vector3.zero, new CombatDamagePopupEvent { TargetUnitId = "hero", Amount = 100, IsHeal = true, TargetIsPlayerTeam = true });
+            var dodge = FloatingDamageNumberSystem.SpawnFromCombatEvent(
+                Vector3.zero, new CombatDamagePopupEvent { TargetUnitId = "hero", Amount = 0, IsDodge = true, TargetIsPlayerTeam = true });
+            var block = FloatingDamageNumberSystem.SpawnFromCombatEvent(
+                Vector3.zero, new CombatDamagePopupEvent { TargetUnitId = "hero", Amount = 20, IsBlock = true, TargetIsPlayerTeam = true });
+            try
+            {
+                Assert.AreEqual(DamagePopupKind.Heal, heal.Kind);
+                Assert.AreEqual(DamagePopupKind.Dodge, dodge.Kind);
+                Assert.AreEqual(DamagePopupKind.Block, block.Kind);
+            }
+            finally
+            {
+                Object.DestroyImmediate(heal.gameObject);
+                Object.DestroyImmediate(dodge.gameObject);
+                Object.DestroyImmediate(block.gameObject);
+            }
+        }
+
+        [Test]
+        public void ArenaAndTacticalEngines_TagTargetIsPlayerTeamAccurately()
+        {
+            var arena = new RealTimeTacticalCombatEngine(new System.Random(99));
+            var hero = new FFXICombatant
+            {
+                UnitId = "hero_t", Name = "Herói", IsPlayerTeam = true,
+                PositionX = 0f, PositionZ = 0f, AttackRange = 10f,
+                CurrentHp = 2000, MaxHp = 2000, WeaponDamage = 120, WeaponDelay = 120,
+                Str = 80, Attack = 800
+            };
+            var mob = new FFXICombatant
+            {
+                UnitId = "mob_t", Name = "Monstro", IsPlayerTeam = false,
+                PositionX = 2f, PositionZ = 0f, AttackRange = 5f,
+                CurrentHp = 5000, MaxHp = 5000, WeaponDamage = 90, WeaponDelay = 120,
+                Str = 70, Attack = 700, Defense = 300
+            };
+            arena.AddCombatant(hero);
+            arena.AddCombatant(mob);
+            arena.Engage("hero_t", "mob_t");
+            arena.Engage("mob_t", "hero_t");
+            for (int i = 0; i < 30; i++) arena.Tick(0.15f);
+
+            Assert.IsTrue(arena.PendingDamagePopupEvents.Exists(e => e.TargetUnitId == "hero_t" && e.TargetIsPlayerTeam && e.Amount > 0),
+                "Arena deve marcar TargetIsPlayerTeam=true nos golpes recebidos pelo jogador.");
+            Assert.IsTrue(arena.PendingDamagePopupEvents.Exists(e => e.TargetUnitId == "mob_t" && !e.TargetIsPlayerTeam && e.Amount > 0),
+                "Arena deve marcar TargetIsPlayerTeam=false nos golpes causados aos inimigos.");
+
+            var grid = new WorldGrid3D(99, default(PlanetBiome));
+            var tactical = new TacticalCombatEngine(grid, new System.Random(99));
+            var tHero = new CombatUnitState
+            {
+                UnitId = "th", Name = "Kael", IsPlayerTeam = true,
+                Position = new TileCoord(4, 4), BaseMaxHp = 500, CurrentHp = 500,
+                BaseAtk = 60, BaseDef = 20, ChargeTime = 100f
+            };
+            var tEnemy = new CombatUnitState
+            {
+                UnitId = "tm", Name = "Goblin", IsPlayerTeam = false,
+                Position = new TileCoord(5, 4), BaseMaxHp = 500, CurrentHp = 500,
+                BaseAtk = 60, BaseDef = 20, ChargeTime = 100f
+            };
+            tactical.StartEncounter(new[] { tHero, tEnemy });
+            tHero.ChargeTime = 100f;
+            tactical.ExecuteSkill(tHero, "skill_basic_strike", tEnemy.Position, out _);
+            tEnemy.ChargeTime = 100f;
+            tactical.ExecuteSkill(tEnemy, "skill_basic_strike", tHero.Position, out _);
+
+            Assert.IsTrue(tactical.PendingDamagePopupEvents.Exists(e => e.TargetUnitId == "th" && e.TargetIsPlayerTeam),
+                "Tático deve marcar TargetIsPlayerTeam=true em dano recebido pelo jogador.");
+            Assert.IsTrue(tactical.PendingDamagePopupEvents.Exists(e => e.TargetUnitId == "tm" && !e.TargetIsPlayerTeam),
+                "Tático deve marcar TargetIsPlayerTeam=false em dano causado ao inimigo.");
+        }
     }
 }

@@ -276,9 +276,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (r.Heal > 0 && u.CurrentHp < u.MaxHp)
                 HealUnitWithFeedback(u, r.Heal, t, isHero);
             if (r.Damage > 0)
-                ApplyVmPartyDotTicks(u, t, isHero, StatusEffectType.Poison, r.Damage, DamagePopupKind.Poison);
+                ApplyVmPartyDotTicks(u, t, isHero, StatusEffectType.Poison, r.Damage, DamagePopupKind.IncomingEnemyDamage);
             if (r.BurnDamage > 0)
-                ApplyVmPartyDotTicks(u, t, isHero, StatusEffectType.Burn, r.BurnDamage, DamagePopupKind.Fire);
+                ApplyVmPartyDotTicks(u, t, isHero, StatusEffectType.Burn, r.BurnDamage, DamagePopupKind.IncomingEnemyDamage);
             if (r.DoomKnockout)
             {
                 if (isHero)
@@ -314,7 +314,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 if (dealt <= 0) continue;
                 if (t != null && Application.isPlaying)
-                    FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * (1.5f + 0.15f * i), dealt, kind, mergeTicks: true);
+                    FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * (1.5f + 0.15f * i), dealt, DamagePopupKind.IncomingEnemyDamage, mergeTicks: true);
             }
         }
 

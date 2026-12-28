@@ -41,7 +41,11 @@ namespace PlanetDiscover.Presentation
         /// <summary>Dano Mágico (azul-violeta arcano).</summary>
         TypeMagical = 17,
         /// <summary>Dano Misto (rosa-coral: ATK + MAG).</summary>
-        TypeMixed = 18
+        TypeMixed = 18,
+        /// <summary>Dano recebido pelo jogador/aliados de monstros, inimigos, DoT ou perigos (vermelho vívido).</summary>
+        IncomingEnemyDamage = 19,
+        /// <summary>Dano crítico recebido pelo jogador/aliados de monstros ou inimigos (carmesim intenso).</summary>
+        IncomingEnemyCrit = 20
     }
 
     /// <summary>
@@ -176,6 +180,10 @@ namespace PlanetDiscover.Presentation
         public static DamagePopupKind ResolveKindFromHit(string skillId, ElementType element, bool forceMagicStat = false)
             => ResolveKindFromDamageType(SkillDamageTypeRules.ResolveForHit(skillId, element, forceMagicStat));
 
+        /// <summary>Dano recebido pelo jogador/aliados (ataque, magia, DoT ou perigo): sempre vermelho (normal ou crítico).</summary>
+        public static DamagePopupKind ResolveIncomingDamageKind(bool isCritical = false, bool isHeadshot = false)
+            => (isCritical || isHeadshot) ? DamagePopupKind.IncomingEnemyCrit : DamagePopupKind.IncomingEnemyDamage;
+
         public static DamagePopupKind ResolveKindFromSkillAndElement(string skillId, ElementType element, bool isHeal = false)
         {
             if (isHeal) return DamagePopupKind.Heal;
@@ -272,16 +280,28 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        public static FloatingDamageNumberSystem SpawnFromCombatEvent(Vector3 worldPos, CombatDamagePopupEvent ev)
+        public static FloatingDamageNumberSystem SpawnFromCombatEvent(Vector3 worldPos, CombatDamagePopupEvent ev, bool targetIsPlayerTeam = false)
         {
             if (ev == null) return null;
-            var kind = ResolveKindFromElement(ev.Element, ev.IsHeal, ev.IsPoison, ev.IsDodge, ev.IsBlock);
-            if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && !string.IsNullOrEmpty(ev.SkillId))
-                kind = ResolveKindFromSkillAndElement(ev.SkillId, ev.Element, false);
-            if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && string.IsNullOrEmpty(ev.CustomLabel) && ev.Amount > 0)
-                kind = ResolveKindFromHit(ev.SkillId, ev.Element);
+            bool isIncomingToPlayer = targetIsPlayerTeam || ev.TargetIsPlayerTeam;
+            bool isDamageHit = !ev.IsHeal && !ev.IsDodge && !ev.IsBlock && string.IsNullOrEmpty(ev.CustomLabel) && ev.Amount > 0;
+            DamagePopupKind kind;
+            if (isIncomingToPlayer && isDamageHit)
+            {
+                kind = ResolveIncomingDamageKind(ev.IsCritical, ev.IsHeadshot);
+            }
+            else
+            {
+                kind = ResolveKindFromElement(ev.Element, ev.IsHeal, ev.IsPoison, ev.IsDodge, ev.IsBlock);
+                if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && !string.IsNullOrEmpty(ev.SkillId))
+                    kind = ResolveKindFromSkillAndElement(ev.SkillId, ev.Element, false);
+                if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && string.IsNullOrEmpty(ev.CustomLabel) && ev.Amount > 0)
+                    kind = ResolveKindFromHit(ev.SkillId, ev.Element);
+            }
             bool merge = ShouldMergeTinyTick(ev.Amount, ev.IsCritical, ev.IsHeadshot, ev.CustomLabel)
-                         && (ev.IsPoison || kind == DamagePopupKind.Fire || kind == DamagePopupKind.Ice
+                         && (ev.IsPoison || ev.Element == ElementType.Fire || ev.Element == ElementType.Ice
+                             || ev.Element == ElementType.Lightning || ev.Element == ElementType.Cosmic
+                             || kind == DamagePopupKind.Fire || kind == DamagePopupKind.Ice
                              || kind == DamagePopupKind.Lightning || kind == DamagePopupKind.Poison
                              || kind == DamagePopupKind.Cosmic);
             return Spawn(worldPos, ev.Amount, kind, ev.IsCritical, ev.IsHeadshot, ev.CustomLabel, merge, ev.AttackArc);
@@ -316,6 +336,8 @@ namespace PlanetDiscover.Presentation
             bool mergeTicks,
             RelativeArc? attackArc = null)
         {
+            if (kind == DamagePopupKind.IncomingEnemyDamage && (isCritical || isHeadshot))
+                kind = DamagePopupKind.IncomingEnemyCrit;
             _kind = kind;
             _amount = amount;
             _attackArc = attackArc;

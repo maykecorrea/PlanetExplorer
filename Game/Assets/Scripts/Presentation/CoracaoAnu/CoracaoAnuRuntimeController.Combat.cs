@@ -601,13 +601,13 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             _questTracker?.Refresh(_session);
         }
 
-        private void ApplyDamageToHero(int rawDmg, string label, DamagePopupKind popupKind = DamagePopupKind.Cosmic)
+        private void ApplyDamageToHero(int rawDmg, string label, DamagePopupKind popupKind = DamagePopupKind.IncomingEnemyDamage)
         {
             if (_heroUnit == null || _isRewindingDeath) return;
             _combatService?.NotifyHeroDamaged();
             int mit = Mathf.Max(1, rawDmg - Mathf.RoundToInt(_heroUnit.EffectiveDef * 0.25f));
             _heroUnit.CurrentHp = Mathf.Max(0, _heroUnit.CurrentHp - mit);
-            FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, popupKind);
+            FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, DamagePopupKind.IncomingEnemyDamage);
             if (!string.IsNullOrEmpty(label))
                 FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, label);
             _unifiedCompactHud?.Refresh(_session);

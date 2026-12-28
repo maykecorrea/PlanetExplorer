@@ -1492,7 +1492,7 @@ namespace PlanetDiscover.Presentation
             if (amount < 0)
             {
                 u.CurrentHp = Mathf.Max(1, u.CurrentHp + amount);
-                if (t != null) FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.4f, -amount, DamagePopupKind.Dark);
+                if (t != null) FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.4f, -amount, DamagePopupKind.IncomingEnemyDamage);
                 return;
             }
             u.CurrentHp = Mathf.Min(u.MaxHp, u.CurrentHp + amount);
@@ -2850,7 +2850,7 @@ namespace PlanetDiscover.Presentation
             Transform t = isPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             if (t != null)
             {
-                var popupKind = FloatingDamageNumberSystem.ResolveKindFromHit(null, element);
+                var popupKind = DamagePopupKind.IncomingEnemyDamage;
                 bool merge = FloatingDamageNumberSystem.ShouldMergeTinyTick(dmg, false, false, null);
                 FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, dmg, popupKind, mergeTicks: merge);
                 if (partyWetMod.IsModified && !string.IsNullOrEmpty(partyWetMod.ShortTagPt))

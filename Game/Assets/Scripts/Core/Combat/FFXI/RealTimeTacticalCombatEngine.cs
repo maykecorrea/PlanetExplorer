@@ -400,7 +400,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 CustomLabel = customLabel,
                 WorldX = target.PositionX,
                 WorldZ = target.PositionZ,
-                AttackArc = attackArc
+                AttackArc = attackArc,
+                TargetIsPlayerTeam = target.IsPlayerTeam
             });
             if (PendingDamagePopupEvents.Count > 96)
                 PendingDamagePopupEvents.RemoveAt(0);

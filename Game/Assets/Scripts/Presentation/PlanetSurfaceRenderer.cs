@@ -2759,13 +2759,14 @@ namespace PlanetDiscover.Presentation
                     float y = ComputeArenaWorldY(session.ActiveGrid, ev.WorldX, ev.WorldZ, 0f);
                     pos = TileToWorldPos(ev.WorldX, ev.WorldZ, y);
                 }
-                FloatingDamageNumberSystem.SpawnFromCombatEvent(pos, ev);
+                var tgtC = !string.IsNullOrEmpty(ev.TargetUnitId) ? session.ArenaCombat.Get(ev.TargetUnitId) : null;
+                bool targetIsPlayer = (tgtC != null && tgtC.IsPlayerTeam) || ev.TargetIsPlayerTeam;
+                FloatingDamageNumberSystem.SpawnFromCombatEvent(pos, ev, targetIsPlayer);
                 if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && ev.Amount > 0)
                 {
                     Vector3 attackerPos = (!string.IsNullOrEmpty(ev.AttackerUnitId) && _combatUnitPositions.TryGetValue(ev.AttackerUnitId, out var aPos))
                         ? aPos
                         : pos - Vector3.forward * 1.5f;
-                    var tgtC = !string.IsNullOrEmpty(ev.TargetUnitId) ? session.ArenaCombat.Get(ev.TargetUnitId) : null;
                     var bloodArch = (tgtC != null && !tgtC.IsPlayerTeam)
                         ? EnemyBloodFluidRules.ClassifyEnemy(tgtC.MonsterProfileId, tgtC.Name, tgtC.UnitId)
                         : EnemyBloodArchetype.HumanoidOrganic;
@@ -2815,13 +2816,14 @@ namespace PlanetDiscover.Presentation
                     float y = GetWorldSurfaceY(session.ActiveCombatOrSurfaceGrid, Mathf.RoundToInt(ev.WorldX), Mathf.RoundToInt(ev.WorldZ));
                     pos = TileToWorldPos(ev.WorldX, ev.WorldZ, y);
                 }
-                FloatingDamageNumberSystem.SpawnFromCombatEvent(pos, ev);
+                var tgtU = !string.IsNullOrEmpty(ev.TargetUnitId) ? session.Combat.Units.Find(u => u != null && u.UnitId == ev.TargetUnitId) : null;
+                bool targetIsPlayer = (tgtU != null && tgtU.IsPlayerTeam) || ev.TargetIsPlayerTeam;
+                FloatingDamageNumberSystem.SpawnFromCombatEvent(pos, ev, targetIsPlayer);
                 if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && ev.Amount > 0)
                 {
                     Vector3 attackerPos = (!string.IsNullOrEmpty(ev.AttackerUnitId) && _combatUnitPositions.TryGetValue(ev.AttackerUnitId, out var aPos))
                         ? aPos
                         : pos - Vector3.forward * 1.5f;
-                    var tgtU = !string.IsNullOrEmpty(ev.TargetUnitId) ? session.Combat.Units.Find(u => u != null && u.UnitId == ev.TargetUnitId) : null;
                     var bloodArch = (tgtU != null && !tgtU.IsPlayerTeam)
                         ? EnemyBloodFluidRules.ClassifyEnemy(tgtU.MonsterSpeciesId, tgtU.Name, tgtU.UnitId)
                         : EnemyBloodArchetype.HumanoidOrganic;

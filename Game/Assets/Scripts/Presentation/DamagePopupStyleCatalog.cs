@@ -47,7 +47,7 @@ namespace PlanetDiscover.Presentation
             if (kind == DamagePopupKind.Dodge || kind == DamagePopupKind.Block) return DamagePopupCategory.Defensive;
             if (kind == DamagePopupKind.Heal || kind == DamagePopupKind.Mana) return DamagePopupCategory.Heal;
             if (kind == DamagePopupKind.Status) return DamagePopupCategory.Status;
-            if (isCritical || isHeadshot) return DamagePopupCategory.Critical;
+            if (kind == DamagePopupKind.IncomingEnemyCrit || isCritical || isHeadshot) return DamagePopupCategory.Critical;
             return DamagePopupCategory.Normal;
         }
 
@@ -65,7 +65,12 @@ namespace PlanetDiscover.Presentation
                     s.Duration = 1.25f;
                     s.RiseSpeed = 2.05f;
                     s.PopPeak = 1.45f;
-                    s.CritBrighten = (kind == DamagePopupKind.Physical) ? 0f : ElementCritBrighten;
+                    // Físico permanece branco e dano recebido (vermelho/carmesim) não clareia para rosa-salmão.
+                    s.CritBrighten = (kind == DamagePopupKind.Physical
+                                      || kind == DamagePopupKind.IncomingEnemyDamage
+                                      || kind == DamagePopupKind.IncomingEnemyCrit)
+                        ? 0f
+                        : ElementCritBrighten;
                     s.ShakeAmplitude = cheap ? 0f : 0.045f;
                     s.ShakeSeconds = 0.16f;
                     break;
