@@ -23,6 +23,7 @@ namespace PlanetDiscover.Presentation.Monsters
         private float _sceneElapsed;
         private float _checkTimer;
         private System.Random _rng;
+        private JackpotGoblinRuntimeActor _pendingKharDunRegistration;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -68,6 +69,7 @@ namespace PlanetDiscover.Presentation.Monsters
         {
             _sceneElapsed = 0f;
             _checkTimer = 0f;
+            _pendingKharDunRegistration = null;
         }
 
         private void Update()
@@ -77,6 +79,8 @@ namespace PlanetDiscover.Presentation.Monsters
             if (!scene.IsValid()) return;
 
             if (!IsCurrentSceneEligible(scene)) return;
+
+            EnsurePendingKharDunRegistration(scene);
 
             float dt = Time.deltaTime;
             _sceneElapsed += dt;
@@ -96,6 +100,24 @@ namespace PlanetDiscover.Presentation.Monsters
                 return;
 
             TrySpawnInActiveScene(scene);
+        }
+
+        private void EnsurePendingKharDunRegistration(Scene scene)
+        {
+            if (_pendingKharDunRegistration == null) return;
+            if (!_pendingKharDunRegistration.IsTargetable
+                || _pendingKharDunRegistration.gameObject.scene != scene
+                || !scene.name.StartsWith("Scene_KharDun_", StringComparison.OrdinalIgnoreCase))
+            {
+                _pendingKharDunRegistration = null;
+                return;
+            }
+            var kdCombat = FindFirstObjectByType<KharDunWorldCombatController>();
+            if (kdCombat != null)
+            {
+                kdCombat.RegisterJackpotGoblinActor(_pendingKharDunRegistration);
+                _pendingKharDunRegistration = null;
+            }
         }
 
         public bool IsCurrentSceneEligible(Scene scene)
@@ -138,11 +160,10 @@ namespace PlanetDiscover.Presentation.Monsters
                 navCanMove);
 
             // Se estivermos em Khar-Dûn, registra imediatamente no KharDunWorldCombatController para alvo/skills/parceiro
-            if (actor != null)
+            if (actor != null && scene.name.StartsWith("Scene_KharDun_", StringComparison.OrdinalIgnoreCase))
             {
-                var kdCombat = FindFirstObjectByType<KharDunWorldCombatController>();
-                if (kdCombat != null)
-                    kdCombat.RegisterJackpotGoblinActor(actor);
+                _pendingKharDunRegistration = actor;
+                EnsurePendingKharDunRegistration(scene);
             }
 
             return actor;

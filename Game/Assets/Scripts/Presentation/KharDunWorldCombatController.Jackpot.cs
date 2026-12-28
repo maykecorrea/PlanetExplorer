@@ -38,6 +38,7 @@ namespace PlanetDiscover.Presentation
                 Def = 4,
                 T = actor.transform,
                 Home = actor.transform.position,
+                GroundY = actor.transform.position.y,
                 State = EnemyState.Idle,
                 AttackRange = 0f,
                 MoveSpeed = JackpotGoblinRules.FleeSpeedMetersPerSecond,
@@ -69,7 +70,7 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
-        private bool TickJackpotEnemy(WorldEnemy e)
+        private bool TickJackpotEnemy(WorldEnemy e, float dt)
         {
             if (!e.IsJackpotGoblin) return false;
             var actor = e.JackpotActor;
@@ -77,6 +78,7 @@ namespace PlanetDiscover.Presentation
             {
                 e.Hp = 0;
                 e.State = EnemyState.Dead;
+                e.ShowBarTimer = 0f;
                 if (_target == e) _target = null;
                 return true;
             }
@@ -85,7 +87,8 @@ namespace PlanetDiscover.Presentation
             e.MaxHp = Mathf.Max(1, Mathf.RoundToInt(actor.MaxHp));
             e.GroundY = actor.transform.position.y;
             e.State = actor.Phase == JackpotGoblinPhase.Fleeing ? EnemyState.Chase : EnemyState.Idle;
-            e.ShowBarTimer = 2.0f;
+            if (e.ShowBarTimer > 0f)
+                e.ShowBarTimer = Mathf.Max(0f, e.ShowBarTimer - dt);
             return true;
         }
     }

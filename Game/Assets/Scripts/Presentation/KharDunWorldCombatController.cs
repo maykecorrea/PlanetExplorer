@@ -2042,8 +2042,11 @@ namespace PlanetDiscover.Presentation
                 dealt = WetEnvironmentElementalRules.ApplyToDamage(dealt, element, tag, WorldWeatherCombatContext.EffectiveWetness01, out wetMod);
                 dealt = e.JackpotActor.ApplyDamage(dealt, crit);
                 e.Hp = Mathf.Max(0, Mathf.RoundToInt(e.JackpotActor.Hp));
-                if (e.Hp <= 0 && _target == e)
-                    _target = null;
+                if (e.Hp <= 0 || !e.JackpotActor.IsTargetable)
+                {
+                    e.State = EnemyState.Dead;
+                    if (_target == e) _target = null;
+                }
             }
             else
             {
@@ -2336,7 +2339,7 @@ namespace PlanetDiscover.Presentation
                 var e = _enemies[i];
                 if (e.T == null) continue;
                 if (e.IsGenesisNode) { e.ShowBarTimer = Mathf.Max(e.ShowBarTimer, 1f); continue; } // Nódulo Vital: estático, sem IA
-                if (TickJackpotEnemy(e)) continue; // Coletor Dourado (Jackpot): nunca ataca, fuga controlada pelo JackpotGoblinRuntimeActor
+                if (TickJackpotEnemy(e, dt)) continue; // Coletor Dourado (Jackpot): nunca ataca, fuga controlada pelo JackpotGoblinRuntimeActor
                 if (TickEnemyRespawn(e, dt))
                 {
                     if (e.IsPhysicsLevitated) ForceRestoreEnemyGround(e);
@@ -3190,6 +3193,7 @@ namespace PlanetDiscover.Presentation
         private void OnEnemyKilled(WorldEnemy e, CombatUnitState killer = null)
         {
             if (e.State == EnemyState.Dying || e.State == EnemyState.Dead) return;
+            if (e.IsJackpotGoblin) return; // Jackpot gerencia a própria morte, portal e drops em JackpotGoblinRuntimeActor
             if (TryHandleGenesisNodeKilled(e)) return; // Nódulo Vital: sem loot/XP/renascer (a poça nasce na Genesis)
             e.State = EnemyState.Dying;
             RestoreEnemyFromPhysicsSpells(e);

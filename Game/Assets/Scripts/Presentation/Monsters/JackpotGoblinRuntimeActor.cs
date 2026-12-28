@@ -91,6 +91,7 @@ namespace PlanetDiscover.Presentation.Monsters
         // ===== Estado do Jackpot =====
         public JackpotGoblinPhase Phase { get; private set; } = JackpotGoblinPhase.Emerging;
         public float RemainingSeconds { get; private set; } = JackpotGoblinRules.DurationSeconds;
+        public float IdleWaitRemainingSeconds => JackpotGoblinRules.ComputeIdleWaitRemainingSeconds(_idleWaitElapsed);
         public bool IsTargetable => Alive && Phase != JackpotGoblinPhase.Escaping && Phase != JackpotGoblinPhase.Escaped && Phase != JackpotGoblinPhase.Dead;
 
         public event Action<JackpotGoblinRuntimeActor, int> OnDamaged;
@@ -1079,7 +1080,7 @@ namespace PlanetDiscover.Presentation.Monsters
         {
             if (_bannerHud == null) return;
             bool visible = Alive && Phase != JackpotGoblinPhase.Escaped && Phase != JackpotGoblinPhase.Dead;
-            _bannerHud.SetState(visible, _isEnglish, Level, Hp, MaxHp, RemainingSeconds, Phase);
+            _bannerHud.SetState(visible, _isEnglish, Level, Hp, MaxHp, RemainingSeconds, Phase, IdleWaitRemainingSeconds);
             if (!visible)
             {
                 _bannerHud.DismissAndDestroy();

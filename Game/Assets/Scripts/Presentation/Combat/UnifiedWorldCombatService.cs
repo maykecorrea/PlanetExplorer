@@ -767,6 +767,7 @@ namespace PlanetDiscover.Presentation.Combat
             var hits = Physics.RaycastAll(ray, 220f, ~0, QueryTriggerInteraction.Collide);
             float jackpotDist = float.PositiveInfinity;
             float solidDist = float.PositiveInfinity;
+            var heroTf = _host != null ? _host.HeroTransform : null;
             for (int i = 0; i < hits.Length; i++)
             {
                 var h = hits[i];
@@ -777,6 +778,8 @@ namespace PlanetDiscover.Presentation.Combat
                     jackpotDist = Mathf.Min(jackpotDist, h.distance);
                     continue;
                 }
+                if (heroTf != null && (t == heroTf || t.IsChildOf(heroTf)))
+                    continue;
                 bool trigger = h.collider != null && h.collider.isTrigger;
                 if (!trigger) solidDist = Mathf.Min(solidDist, h.distance);
             }

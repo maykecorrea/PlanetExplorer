@@ -56,6 +56,7 @@ namespace PlanetDiscover.Presentation.UI
         private float _maxHp = 1f;
         private float _delayedHp01 = 1f;
         private float _remainingSeconds = JackpotGoblinRules.DurationSeconds;
+        private float _idleWaitRemainingSeconds = JackpotGoblinRules.IdleUntouchedTimeoutSeconds;
         private JackpotGoblinPhase _phase = JackpotGoblinPhase.Emerging;
 
         private float _animTime;
@@ -81,7 +82,8 @@ namespace PlanetDiscover.Presentation.UI
             float hp,
             float maxHp,
             float remainingSeconds,
-            JackpotGoblinPhase phase)
+            JackpotGoblinPhase phase,
+            float idleWaitRemainingSeconds = JackpotGoblinRules.IdleUntouchedTimeoutSeconds)
         {
             EnsureBuilt();
             bool wasVisible = _activeVisible;
@@ -91,6 +93,7 @@ namespace PlanetDiscover.Presentation.UI
             _maxHp = Mathf.Max(1f, maxHp);
             _hp = Mathf.Clamp(hp, 0f, _maxHp);
             _remainingSeconds = Mathf.Max(0f, remainingSeconds);
+            _idleWaitRemainingSeconds = Mathf.Max(0f, idleWaitRemainingSeconds);
             _phase = phase;
 
             if (isVisible && !wasVisible)
@@ -198,7 +201,7 @@ namespace PlanetDiscover.Presentation.UI
             _titleLbl.AddToClassList("jcb-title");
             _timerPill = new VisualElement { pickingMode = PickingMode.Ignore };
             _timerPill.AddToClassList("jcb-timer-pill");
-            _timerLbl = new Label("01:00") { pickingMode = PickingMode.Ignore };
+            _timerLbl = new Label("") { pickingMode = PickingMode.Ignore };
             _timerLbl.AddToClassList("jcb-timer-text");
             _timerPill.Add(_timerLbl);
             titleRow.Add(_titleLbl);
@@ -305,30 +308,51 @@ namespace PlanetDiscover.Presentation.UI
             _levelLbl.text = _isEnglish ? $"Lv. {_level}" : $"Nv. {_level}";
             _titleLbl.text = _isEnglish ? JackpotGoblinRules.DisplayNameEn.ToUpperInvariant() : JackpotGoblinRules.DisplayNamePt.ToUpperInvariant();
             _lootChipLbl.text = _isEnglish ? "LOOT EVERY 10%" : "LOOT A CADA 10%";
+            if (_timerLbl != null)
+                _timerLbl.text = JackpotGoblinRules.FormatTimerPillText(_phase, _remainingSeconds, _idleWaitRemainingSeconds, _isEnglish);
+            if (_statusLbl != null)
+                _statusLbl.text = JackpotGoblinRules.FormatStatusText(_phase, _remainingSeconds, _idleWaitRemainingSeconds, _isEnglish);
         }
 
         private void UpdateDynamicVisuals(float hp01)
         {
-            bool countdownRunning = JackpotGoblinRules.ShouldTickEscapeCountdown(_phase);
-            bool urgent = countdownRunning && _remainingSeconds <= JackpotGoblinRules.UrgentWarningSeconds;
-            float pulse = 0.5f + 0.5f * Mathf.Sin(_animTime * (urgent ? 10.5f : 3.2f));
+            var mode = JackpotGoblinRules.ResolveTimerDisplayMode(_phase, _remainingSeconds);
+            bool waiting = mode == JackpotTimerDisplayMode.Waiting;
+            bool urgent = mode == JackpotTimerDisplayMode.Urgent;
+            bool escaping = mode == JackpotTimerDisplayMode.Escaping;
+            bool waitingUrgent = waiting && _idleWaitRemainingSeconds <= JackpotGoblinRules.UrgentWarningSeconds;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(_animTime * ((urgent || escaping) ? 10.5f : (waitingUrgent ? 6.5f : 3.2f)));
 
-            string clock = JackpotGoblinRules.FormatCountdown(_remainingSeconds);
+            string clock = JackpotGoblinRules.FormatTimerPillText(_phase, _remainingSeconds, _idleWaitRemainingSeconds, _isEnglish);
             if (!string.Equals(_timerLbl.text, clock, StringComparison.Ordinal))
                 _timerLbl.text = clock;
 
-            _timerPill.EnableInClassList("jcb-timer-pill--waiting", !countdownRunning);
+            _timerPill.EnableInClassList("jcb-timer-pill--waiting", waiting);
             _timerPill.EnableInClassList("jcb-timer-pill--urgent", urgent);
+            _timerPill.EnableInClassList("jcb-timer-pill--escaping", escaping);
 
             if (urgent)
             {
                 _timerLbl.style.color = Color.Lerp(new Color(1f, 0.34f, 0.22f, 1f), new Color(1f, 0.88f, 0.58f, 1f), pulse);
                 _statusDot.style.backgroundColor = Color.Lerp(new Color(1f, 0.26f, 0.16f, 1f), new Color(1f, 0.72f, 0.26f, 1f), pulse);
             }
-            else if (!countdownRunning)
+            else if (escaping)
             {
-                _timerLbl.style.color = new Color(0.66f, 0.94f, 1f, 1f);
-                _statusDot.style.backgroundColor = new Color(0.36f, 0.90f, 1f, 0.95f);
+                _timerLbl.style.color = Color.Lerp(new Color(1f, 0.56f, 0.22f, 1f), new Color(1f, 0.90f, 0.58f, 1f), pulse);
+                _statusDot.style.backgroundColor = Color.Lerp(new Color(1f, 0.48f, 0.16f, 1f), new Color(1f, 0.84f, 0.36f, 1f), pulse);
+            }
+            else if (waiting)
+            {
+                if (waitingUrgent)
+                {
+                    _timerLbl.style.color = Color.Lerp(new Color(0.66f, 0.94f, 1f, 1f), new Color(1f, 0.80f, 0.42f, 1f), pulse);
+                    _statusDot.style.backgroundColor = Color.Lerp(new Color(0.36f, 0.90f, 1f, 0.95f), new Color(1f, 0.72f, 0.28f, 0.95f), pulse);
+                }
+                else
+                {
+                    _timerLbl.style.color = new Color(0.66f, 0.94f, 1f, 1f);
+                    _statusDot.style.backgroundColor = new Color(0.36f, 0.90f, 1f, 0.95f);
+                }
             }
             else
             {
@@ -341,14 +365,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!string.Equals(_hpLbl.text, hpTxt, StringComparison.Ordinal))
                 _hpLbl.text = hpTxt;
 
-            string sub;
-            if (urgent)
-                sub = _isEnglish ? "Opening escape portal soon!" : "Abrindo portal de fuga em breve!";
-            else if (!countdownRunning)
-                sub = _isEnglish ? "Waiting — hit it to start the 60s chase!" : "Aguardando — acerte para iniciar a caçada (01:00)!";
-            else
-                sub = _isEnglish ? "Chasing! Defeat before 00:00 for Jackpot!" : "Em fuga! Derrote antes de 00:00 para o Jackpot!";
-
+            string sub = JackpotGoblinRules.FormatStatusText(_phase, _remainingSeconds, _idleWaitRemainingSeconds, _isEnglish);
             if (!string.Equals(_statusLbl.text, sub, StringComparison.Ordinal))
                 _statusLbl.text = sub;
         }
@@ -361,14 +378,18 @@ namespace PlanetDiscover.Presentation.UI
             var r = new Rect(full.x + pad, full.y + pad, full.width - pad * 2f, full.height - pad * 2f);
             float cut = 12f;
 
-            bool countdownRunning = JackpotGoblinRules.ShouldTickEscapeCountdown(_phase);
-            bool urgent = countdownRunning && _remainingSeconds <= JackpotGoblinRules.UrgentWarningSeconds;
-            float pulse = 0.5f + 0.5f * Mathf.Sin(_animTime * (urgent ? 10f : 2.8f));
+            var mode = JackpotGoblinRules.ResolveTimerDisplayMode(_phase, _remainingSeconds);
+            bool waiting = mode == JackpotTimerDisplayMode.Waiting;
+            bool urgent = mode == JackpotTimerDisplayMode.Urgent;
+            bool escaping = mode == JackpotTimerDisplayMode.Escaping;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(_animTime * ((urgent || escaping) ? 10f : 2.8f));
 
             Color accentA = urgent
                 ? new Color(1.00f, 0.34f, 0.16f, 1f)
-                : (!countdownRunning ? new Color(0.28f, 0.86f, 1.00f, 1f) : new Color(1.00f, 0.78f, 0.22f, 1f));
-            Color gold = urgent
+                : (escaping
+                    ? new Color(1.00f, 0.56f, 0.22f, 1f)
+                    : (waiting ? new Color(0.28f, 0.86f, 1.00f, 1f) : new Color(1.00f, 0.78f, 0.22f, 1f)));
+            Color gold = (urgent || escaping)
                 ? Color.Lerp(new Color(1.00f, 0.44f, 0.20f, 1f), new Color(1.00f, 0.82f, 0.36f, 1f), pulse)
                 : new Color(0.96f, 0.76f, 0.30f, 1f);
 
@@ -450,10 +471,13 @@ namespace PlanetDiscover.Presentation.UI
             if (p == null || r.width < 20f || r.height < 20f) return;
             Vector2 c = r.center;
             float rad = Mathf.Min(r.width, r.height) * 0.40f;
-            bool urgent = JackpotGoblinRules.ShouldTickEscapeCountdown(_phase) && _remainingSeconds <= JackpotGoblinRules.UrgentWarningSeconds;
+            var mode = JackpotGoblinRules.ResolveTimerDisplayMode(_phase, _remainingSeconds);
+            bool urgent = mode == JackpotTimerDisplayMode.Urgent || mode == JackpotTimerDisplayMode.Escaping;
             float pulse = 0.5f + 0.5f * Mathf.Sin(_animTime * (urgent ? 9f : 3.2f));
 
-            Color c1 = urgent ? new Color(1f, 0.32f, 0.16f, 0.35f) : new Color(0.24f, 0.84f, 1f, 0.28f);
+            Color c1 = mode == JackpotTimerDisplayMode.Escaping
+                ? new Color(1f, 0.52f, 0.18f, 0.35f)
+                : (mode == JackpotTimerDisplayMode.Urgent ? new Color(1f, 0.32f, 0.16f, 0.35f) : new Color(0.24f, 0.84f, 1f, 0.28f));
             Color c2 = new Color(1f, 0.80f, 0.24f, 0.42f + 0.22f * pulse + _hitFlash * 0.35f);
 
             p.fillColor = new Color(c1.r, c1.g, c1.b, c1.a * (0.7f + 0.4f * pulse));

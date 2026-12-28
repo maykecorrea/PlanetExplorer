@@ -14,6 +14,15 @@ namespace PlanetDiscover.Core.Monsters
         Escaped = 5
     }
 
+    public enum JackpotTimerDisplayMode
+    {
+        Waiting = 0,
+        Countdown = 1,
+        Urgent = 2,
+        Escaping = 3,
+        Ended = 4
+    }
+
     public sealed class JackpotLootBundle
     {
         public int SobAmount;
@@ -60,6 +69,106 @@ namespace PlanetDiscover.Core.Monsters
 
         /// <summary>O cronômetro de 60 s da fuga só corre depois que o jogador acertou o Coletor Dourado.</summary>
         public static bool ShouldTickEscapeCountdown(JackpotGoblinPhase phase) => phase == JackpotGoblinPhase.Fleeing;
+
+        public static float ComputeIdleWaitRemainingSeconds(float idleWaitElapsedSeconds)
+        {
+            return Math.Max(0f, IdleUntouchedTimeoutSeconds - Math.Max(0f, idleWaitElapsedSeconds));
+        }
+
+        public static JackpotTimerDisplayMode ResolveTimerDisplayMode(
+            JackpotGoblinPhase phase,
+            float fleeRemainingSeconds)
+        {
+            switch (phase)
+            {
+                case JackpotGoblinPhase.Fleeing:
+                    return fleeRemainingSeconds <= UrgentWarningSeconds
+                        ? JackpotTimerDisplayMode.Urgent
+                        : JackpotTimerDisplayMode.Countdown;
+                case JackpotGoblinPhase.Escaping:
+                    return JackpotTimerDisplayMode.Escaping;
+                case JackpotGoblinPhase.Dead:
+                case JackpotGoblinPhase.Escaped:
+                    return JackpotTimerDisplayMode.Ended;
+                case JackpotGoblinPhase.Emerging:
+                case JackpotGoblinPhase.IdleWaiting:
+                default:
+                    return JackpotTimerDisplayMode.Waiting;
+            }
+        }
+
+        public static float ResolveActiveClockSeconds(
+            JackpotGoblinPhase phase,
+            float fleeRemainingSeconds,
+            float idleWaitRemainingSeconds)
+        {
+            switch (phase)
+            {
+                case JackpotGoblinPhase.Fleeing:
+                    return Math.Max(0f, fleeRemainingSeconds);
+                case JackpotGoblinPhase.Emerging:
+                case JackpotGoblinPhase.IdleWaiting:
+                    return Math.Max(0f, idleWaitRemainingSeconds);
+                default:
+                    return 0f;
+            }
+        }
+
+        public static string FormatTimerPillText(
+            JackpotGoblinPhase phase,
+            float fleeRemainingSeconds,
+            float idleWaitRemainingSeconds,
+            bool isEnglish)
+        {
+            switch (ResolveTimerDisplayMode(phase, fleeRemainingSeconds))
+            {
+                case JackpotTimerDisplayMode.Countdown:
+                case JackpotTimerDisplayMode.Urgent:
+                    return FormatCountdown(fleeRemainingSeconds);
+                case JackpotTimerDisplayMode.Waiting:
+                    string waitClock = FormatCountdown(idleWaitRemainingSeconds);
+                    return isEnglish ? $"WAIT {waitClock}" : $"ESPERA {waitClock}";
+                case JackpotTimerDisplayMode.Escaping:
+                    return "PORTAL";
+                default:
+                    return "00:00";
+            }
+        }
+
+        public static string FormatStatusText(
+            JackpotGoblinPhase phase,
+            float fleeRemainingSeconds,
+            float idleWaitRemainingSeconds,
+            bool isEnglish)
+        {
+            switch (ResolveTimerDisplayMode(phase, fleeRemainingSeconds))
+            {
+                case JackpotTimerDisplayMode.Urgent:
+                    return isEnglish
+                        ? "Opening escape portal soon!"
+                        : "Abrindo portal de fuga em breve!";
+                case JackpotTimerDisplayMode.Countdown:
+                    return isEnglish
+                        ? "Chasing! Defeat before 00:00 for Jackpot!"
+                        : "Em fuga! Derrote antes de 00:00 para o Jackpot!";
+                case JackpotTimerDisplayMode.Escaping:
+                    return isEnglish
+                        ? "Escaping through the golden portal!"
+                        : "Fugindo pelo portal dourado!";
+                case JackpotTimerDisplayMode.Waiting:
+                    if (idleWaitRemainingSeconds <= UrgentWarningSeconds)
+                    {
+                        return isEnglish
+                            ? "Vanishing soon — hit to start 60s!"
+                            : "Vai sumir — acerte p/ iniciar 60s!";
+                    }
+                    return isEnglish
+                        ? "Waiting — hit to start the 60s chase!"
+                        : "Aguardando — acerte p/ iniciar (60s)!";
+                default:
+                    return string.Empty;
+            }
+        }
 
         private static readonly HashSet<string> AllowedPlayableScenes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {

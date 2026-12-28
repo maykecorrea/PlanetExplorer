@@ -164,5 +164,56 @@ namespace PlanetDiscover.Tests.EditMode
                 (x, z) => !(x > 0.7f && x < 1.0f && System.Math.Abs(z) < 0.3f));
             Assert.Greater(System.Math.Abs(dir.dz), 0.35f, "Deve contornar obstáculo fino a 0.85 m.");
         }
+
+        [Test]
+        public void JackpotGoblin_TimerDisplay_ShowsActiveIdleWaitCountdown_ThenFleeing_ThenEscaping()
+        {
+            Assert.AreEqual(180f, JackpotGoblinRules.ComputeIdleWaitRemainingSeconds(0f), 0.001f);
+            Assert.AreEqual(180f, JackpotGoblinRules.ComputeIdleWaitRemainingSeconds(-5f), 0.001f);
+            Assert.AreEqual(135f, JackpotGoblinRules.ComputeIdleWaitRemainingSeconds(45f), 0.001f);
+            Assert.AreEqual(0f, JackpotGoblinRules.ComputeIdleWaitRemainingSeconds(180f), 0.001f);
+            Assert.AreEqual(0f, JackpotGoblinRules.ComputeIdleWaitRemainingSeconds(240f), 0.001f);
+
+            // Emerging / IdleWaiting: nunca exibe 01:00 congelado; mostra contagem real de espera (180s -> 0s)
+            Assert.AreEqual(JackpotTimerDisplayMode.Waiting, JackpotGoblinRules.ResolveTimerDisplayMode(JackpotGoblinPhase.Emerging, 60f));
+            Assert.AreEqual(JackpotTimerDisplayMode.Waiting, JackpotGoblinRules.ResolveTimerDisplayMode(JackpotGoblinPhase.IdleWaiting, 60f));
+            Assert.AreEqual(180f, JackpotGoblinRules.ResolveActiveClockSeconds(JackpotGoblinPhase.IdleWaiting, 60f, 180f), 0.001f);
+            Assert.AreEqual(135f, JackpotGoblinRules.ResolveActiveClockSeconds(JackpotGoblinPhase.IdleWaiting, 60f, 135f), 0.001f);
+            Assert.AreEqual("ESPERA 03:00", JackpotGoblinRules.FormatTimerPillText(JackpotGoblinPhase.IdleWaiting, 60f, 180f, false));
+            Assert.AreEqual("ESPERA 02:15", JackpotGoblinRules.FormatTimerPillText(JackpotGoblinPhase.IdleWaiting, 60f, 135f, false));
+            Assert.AreEqual("WAIT 00:08", JackpotGoblinRules.FormatTimerPillText(JackpotGoblinPhase.IdleWaiting, 60f, 8f, true));
+            StringAssert.DoesNotContain("01:00", JackpotGoblinRules.FormatTimerPillText(JackpotGoblinPhase.IdleWaiting, 60f, 180f, false));
+            StringAssert.DoesNotContain("01:00", JackpotGoblinRules.FormatStatusText(JackpotGoblinPhase.IdleWaiting, 60f, 180f, false));
+            StringAssert.Contains("Vai sumir", JackpotGoblinRules.FormatStatusText(JackpotGoblinPhase.IdleWaiting, 60f, 8f, false));
+            StringAssert.Contains("Vanishing soon", JackpotGoblinRules.FormatStatusText(JackpotGoblinPhase.IdleWaiting, 60f, 8f, true));
+
+            // Fleeing após 1º golpe: troca para cronômetro de caçada (60s -> 0s) e urgente <= 10s
+            Assert.AreEqual(JackpotTimerDisplayMode.Countdown, JackpotGoblinRules.ResolveTimerDisplayMode(JackpotGoblinPhase.Fleeing, 60f));
+            Assert.AreEqual(JackpotTimerDisplayMode.Countdown, JackpotGoblinRules.ResolveTimerDisplayMode(JackpotGoblinPhase.Fleeing, 11f));
+            Assert.AreEqual(JackpotTimerDisplayMode.Urgent, JackpotGoblinRules.ResolveTimerDisplayMode(JackpotGoblinPhase.Fleeing, 10f));
+            Assert.AreEqual(JackpotTimerDisplayMode.Urgent, JackpotGoblinRules.ResolveTimerDisplayMode(JackpotGoblinPhase.Fleeing, 0.2f));
+            Assert.AreEqual(59.2f, JackpotGoblinRules.ResolveActiveClockSeconds(JackpotGoblinPhase.Fleeing, 59.2f, 135f), 0.001f);
+            Assert.AreEqual("01:00", JackpotGoblinRules.FormatTimerPillText(JackpotGoblinPhase.Fleeing, 60f, 135f, false));
+            Assert.AreEqual("00:59", JackpotGoblinRules.FormatTimerPillText(JackpotGoblinPhase.Fleeing, 58.6f, 135f, false));
+            Assert.AreEqual("00:10", JackpotGoblinRules.FormatTimerPillText(JackpotGoblinPhase.Fleeing, 9.4f, 135f, false));
+            StringAssert.Contains("Em fuga", JackpotGoblinRules.FormatStatusText(JackpotGoblinPhase.Fleeing, 45f, 135f, false));
+            StringAssert.Contains("Abrindo portal", JackpotGoblinRules.FormatStatusText(JackpotGoblinPhase.Fleeing, 9f, 135f, false));
+
+            // Escaping: nunca volta para "Aguardando" nem mostra 01:00 (tanto por timeout de 180s quanto por 00:00)
+            Assert.AreEqual(JackpotTimerDisplayMode.Escaping, JackpotGoblinRules.ResolveTimerDisplayMode(JackpotGoblinPhase.Escaping, 60f));
+            Assert.AreEqual(JackpotTimerDisplayMode.Escaping, JackpotGoblinRules.ResolveTimerDisplayMode(JackpotGoblinPhase.Escaping, 0f));
+            Assert.AreEqual(0f, JackpotGoblinRules.ResolveActiveClockSeconds(JackpotGoblinPhase.Escaping, 60f, 0f), 0.001f);
+            Assert.AreEqual("PORTAL", JackpotGoblinRules.FormatTimerPillText(JackpotGoblinPhase.Escaping, 60f, 0f, false));
+            Assert.AreEqual("PORTAL", JackpotGoblinRules.FormatTimerPillText(JackpotGoblinPhase.Escaping, 0f, 0f, true));
+            StringAssert.Contains("Fugindo pelo portal", JackpotGoblinRules.FormatStatusText(JackpotGoblinPhase.Escaping, 60f, 0f, false));
+            StringAssert.Contains("Escaping through the golden portal", JackpotGoblinRules.FormatStatusText(JackpotGoblinPhase.Escaping, 0f, 0f, true));
+            StringAssert.DoesNotContain("Aguardando", JackpotGoblinRules.FormatStatusText(JackpotGoblinPhase.Escaping, 60f, 0f, false));
+
+            // Ended (Dead / Escaped)
+            Assert.AreEqual(JackpotTimerDisplayMode.Ended, JackpotGoblinRules.ResolveTimerDisplayMode(JackpotGoblinPhase.Dead, 15f));
+            Assert.AreEqual(JackpotTimerDisplayMode.Ended, JackpotGoblinRules.ResolveTimerDisplayMode(JackpotGoblinPhase.Escaped, 0f));
+            Assert.AreEqual(0f, JackpotGoblinRules.ResolveActiveClockSeconds(JackpotGoblinPhase.Dead, 15f, 120f), 0.001f);
+            Assert.AreEqual(string.Empty, JackpotGoblinRules.FormatStatusText(JackpotGoblinPhase.Escaped, 0f, 0f, false));
+        }
     }
 }

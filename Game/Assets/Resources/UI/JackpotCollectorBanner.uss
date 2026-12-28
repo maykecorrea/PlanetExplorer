@@ -162,6 +162,11 @@
     background-color: rgba(66, 16, 12, 0.94);
 }
 
+#JackpotCollectorBannerHost .jcb-timer-pill--escaping {
+    border-color: rgb(255, 148, 72);
+    background-color: rgba(62, 24, 10, 0.94);
+}
+
 #JackpotCollectorBannerHost Label.jcb-timer-text {
     font-size: 14px;
     -unity-font-style: bold;
