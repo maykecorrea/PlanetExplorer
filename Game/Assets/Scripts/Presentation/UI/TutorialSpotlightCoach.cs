@@ -8,13 +8,15 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Tema visual AAA unificado dos tutoriais de Planet Discover (nível Honkai Star Rail / Lost Ark / Diablo IV):
-    /// carrega em cache as 5 artes 9-slice/RGBA exclusivas de <c>Resources/Textures/UI/Tutorial/</c> e o shader
+    /// carrega em cache as artes 9-slice/RGBA exclusivas de <c>Resources/Textures/UI/Tutorial/</c> e o shader
     /// <c>Resources/Shaders/UI/UI_TutorialSpotlightBlur.shader</c>, fornecendo moldura cósmica Anunnaki,
     /// medalhão de passo, botões primário/secundário esculpidos, ponteiro holográfico e animação suave de entrada.
     /// </summary>
     public static class TutorialAaaTheme
     {
         public const string ModalFramePath = "Textures/UI/Tutorial/frame_tutorial_modal_aaa";
+        public const string CleanModalFramePath = "Textures/UI/Tutorial/frame_tut_modal_clean_9s";
+        public const string ModalCrestPath = "Textures/UI/Tutorial/crest_tut_modal_wing";
         public const string StepBadgePath = "Textures/UI/Tutorial/badge_tutorial_step_aaa";
         public const string NextButtonPath = "Textures/UI/Tutorial/btn_tutorial_next_aaa";
         public const string SkipButtonPath = "Textures/UI/Tutorial/btn_tutorial_skip_aaa";
@@ -30,6 +32,8 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Color SecondaryButtonInk = new Color(0.88f, 0.94f, 1.00f, 1f);
 
         private static Texture2D _modalFrame;
+        private static Texture2D _cleanModalFrame;
+        private static Texture2D _modalCrest;
         private static Texture2D _stepBadge;
         private static Texture2D _nextButton;
         private static Texture2D _skipButton;
@@ -42,6 +46,18 @@ namespace PlanetDiscover.Presentation.UI
         {
             EnsureTexturesLoaded();
             return _modalFrame;
+        }
+
+        public static Texture2D LoadCleanModalFrame()
+        {
+            EnsureTexturesLoaded();
+            return _cleanModalFrame;
+        }
+
+        public static Texture2D LoadModalCrest()
+        {
+            EnsureTexturesLoaded();
+            return _modalCrest;
         }
 
         public static Texture2D LoadStepBadge()
@@ -81,8 +97,10 @@ namespace PlanetDiscover.Presentation.UI
 
         private static void EnsureTexturesLoaded()
         {
-            if (_loadedTextures && _modalFrame != null) return;
+            if (_loadedTextures && (_cleanModalFrame != null || _modalFrame != null)) return;
             _loadedTextures = true;
+            _cleanModalFrame = Resources.Load<Texture2D>(CleanModalFramePath);
+            _modalCrest = Resources.Load<Texture2D>(ModalCrestPath);
             _modalFrame = Resources.Load<Texture2D>(ModalFramePath);
             _stepBadge = Resources.Load<Texture2D>(StepBadgePath);
             _nextButton = Resources.Load<Texture2D>(NextButtonPath);
@@ -91,21 +109,46 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Aplica a moldura 9-slice AAA <c>frame_tutorial_modal_aaa.png</c> em qualquer cartão de tutorial
-        /// (com safe-area calibrada abaixo da crista superior e fallback elegante caso a textura não carregue).
+        /// Aplica a moldura 9-slice limpa <c>frame_tut_modal_clean_9s.png</c> (sem distorção de crista em qualquer largura)
+        /// em qualquer cartão de tutorial, com fallback para <c>frame_tutorial_modal_aaa.png</c> e depois CSS obsidiana.
         /// </summary>
         public static void ApplyModalFrame(VisualElement card, Color accent, bool compact = false)
         {
             if (card == null) return;
-            var frame = LoadModalFrame();
+            var cleanFrame = LoadCleanModalFrame();
+            var legacyFrame = cleanFrame == null ? LoadModalFrame() : null;
             card.AddToClassList("pd-has-art-bg");
             card.AddToClassList(CosmicThemeApplier.SkipClass);
             card.AddToClassList(SolidTextBackdrop.SkipClass);
             card.style.overflow = Overflow.Hidden;
 
-            if (frame != null)
+            if (cleanFrame != null)
             {
-                card.style.backgroundImage = new StyleBackground(frame);
+                card.style.backgroundImage = new StyleBackground(cleanFrame);
+                card.style.backgroundColor = Color.clear;
+                card.style.unityBackgroundImageTintColor = Color.white;
+                card.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                card.style.unitySliceLeft = 64;
+                card.style.unitySliceRight = 64;
+                card.style.unitySliceTop = 64;
+                card.style.unitySliceBottom = 64;
+                card.style.unitySliceScale = compact ? 0.36f : 0.46f;
+                card.style.borderTopWidth = 0;
+                card.style.borderBottomWidth = 0;
+                card.style.borderLeftWidth = 0;
+                card.style.borderRightWidth = 0;
+                card.style.borderTopLeftRadius = 0;
+                card.style.borderTopRightRadius = 0;
+                card.style.borderBottomLeftRadius = 0;
+                card.style.borderBottomRightRadius = 0;
+                card.style.paddingLeft = compact ? 22 : 30;
+                card.style.paddingRight = compact ? 22 : 30;
+                card.style.paddingTop = compact ? 22 : 28;
+                card.style.paddingBottom = compact ? 20 : 26;
+            }
+            else if (legacyFrame != null)
+            {
+                card.style.backgroundImage = new StyleBackground(legacyFrame);
                 card.style.backgroundColor = Color.clear;
                 card.style.unityBackgroundImageTintColor = Color.white;
                 card.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
@@ -190,8 +233,8 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.height = height;
             btn.style.minHeight = height;
             btn.style.minWidth = minWidth;
-            btn.style.paddingLeft = 24;
-            btn.style.paddingRight = 24;
+            btn.style.paddingLeft = 30;
+            btn.style.paddingRight = 30;
             btn.style.paddingTop = 0;
             btn.style.paddingBottom = 0;
             btn.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -203,10 +246,11 @@ namespace PlanetDiscover.Presentation.UI
                 btn.style.backgroundImage = new StyleBackground(tex);
                 btn.style.backgroundColor = Color.clear;
                 btn.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
-                btn.style.unitySliceLeft = 0;
-                btn.style.unitySliceRight = 0;
-                btn.style.unitySliceTop = 0;
-                btn.style.unitySliceBottom = 0;
+                btn.style.unitySliceLeft = 88;
+                btn.style.unitySliceRight = 88;
+                btn.style.unitySliceTop = 28;
+                btn.style.unitySliceBottom = 28;
+                btn.style.unitySliceScale = 0.30f;
                 btn.style.borderTopWidth = btn.style.borderBottomWidth = btn.style.borderLeftWidth = btn.style.borderRightWidth = 0;
                 btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius = btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 0;
                 btn.style.color = PrimaryButtonInk;
@@ -232,8 +276,8 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.height = height;
             btn.style.minHeight = height;
             btn.style.minWidth = minWidth;
-            btn.style.paddingLeft = 20;
-            btn.style.paddingRight = 20;
+            btn.style.paddingLeft = 30;
+            btn.style.paddingRight = 30;
             btn.style.paddingTop = 0;
             btn.style.paddingBottom = 0;
             btn.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -245,10 +289,11 @@ namespace PlanetDiscover.Presentation.UI
                 btn.style.backgroundImage = new StyleBackground(tex);
                 btn.style.backgroundColor = Color.clear;
                 btn.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
-                btn.style.unitySliceLeft = 0;
-                btn.style.unitySliceRight = 0;
-                btn.style.unitySliceTop = 0;
-                btn.style.unitySliceBottom = 0;
+                btn.style.unitySliceLeft = 88;
+                btn.style.unitySliceRight = 88;
+                btn.style.unitySliceTop = 28;
+                btn.style.unitySliceBottom = 28;
+                btn.style.unitySliceScale = 0.30f;
                 btn.style.borderTopWidth = btn.style.borderBottomWidth = btn.style.borderLeftWidth = btn.style.borderRightWidth = 0;
                 btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius = btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 0;
                 btn.style.color = cyanTint ? new Color(0.76f, 0.96f, 1f, 1f) : SecondaryButtonInk;
@@ -419,6 +464,12 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _calloutCard;
         private bool _autoPlaceCallout;
         private float _calloutPreferredWidth = 396f;
+        private StyleLength _calloutOriginalMaxHeight = new StyleLength(StyleKeyword.Null);
+        private bool _calloutHeightConstrained;
+        private float _calloutLastAppliedMaxHeight = -1f;
+        private Rect _calloutConstraintHole;
+        private Vector2 _calloutConstraintViewport;
+        private float _calloutConstraintPreferredWidth;
         private Rect _avoidCardRect;
         private bool _hasAvoidCardRect;
         private Rect _currentPointerRect;
@@ -599,6 +650,8 @@ namespace PlanetDiscover.Presentation.UI
                 _calloutCard.UnregisterCallback<GeometryChangedEvent>(OnCalloutCardGeometryChanged);
             _calloutCard = card;
             _calloutPreferredWidth = Mathf.Max(280f, preferredWidth);
+            _calloutOriginalMaxHeight = card != null ? card.style.maxHeight : new StyleLength(StyleKeyword.Null);
+            ResetCalloutConstraintState();
             _autoPlaceCallout = card != null;
             if (_calloutCard != null)
                 _calloutCard.RegisterCallback<GeometryChangedEvent>(OnCalloutCardGeometryChanged);
@@ -609,6 +662,13 @@ namespace PlanetDiscover.Presentation.UI
             if (!_autoPlaceCallout || !_hasSpotlight || !_rectInitialized) return;
             if (Mathf.Abs(evt.newRect.height - evt.oldRect.height) < 1f && Mathf.Abs(evt.newRect.width - evt.oldRect.width) < 1f)
                 return;
+            // Ignora reducoes de altura induzidas pelo proprio clamp enquanto o alvo e a viewport forem os mesmos.
+            if (_calloutHeightConstrained
+                && IsSameCalloutConstraintContext(_currentRect, layout.width, layout.height, _calloutPreferredWidth)
+                && evt.newRect.height <= _calloutLastAppliedMaxHeight + 1f)
+            {
+                return;
+            }
             SyncImmediate();
         }
 
@@ -685,6 +745,9 @@ namespace PlanetDiscover.Presentation.UI
             _backdropBlurOnly = false;
             _rectInitialized = false;
             _currentPointerRect = default;
+            if (_calloutCard != null)
+                _calloutCard.style.maxHeight = _calloutOriginalMaxHeight;
+            ResetCalloutConstraintState();
             HideBackdropAndCurtains();
             if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
             _fxCanvas?.MarkDirtyRepaint();
@@ -2040,16 +2103,70 @@ namespace PlanetDiscover.Presentation.UI
         private void PositionCalloutCard(Rect hole, float vw, float vh)
         {
             float cardW = _calloutPreferredWidth;
-            float cardH = _calloutCard.layout.height;
-            if (float.IsNaN(cardH) || cardH < 90f) cardH = 240f;
+            float layoutH = _calloutCard.layout.height;
+            if (float.IsNaN(layoutH) || layoutH < 90f) layoutH = 240f;
 
-            Rect cardRect = ComputeBestCardPosition(hole, cardW, cardH, vw, vh);
+            float safeViewportMaxH = Mathf.Max(180f, vh - 32f);
+            bool sameContext = _calloutHeightConstrained
+                && IsSameCalloutConstraintContext(hole, vw, vh, cardW);
+            // Enquanto o alvo/viewport/largura forem os mesmos de um clamp ativo, testa acima do limite aplicado
+            // para nao confundir a propria altura ja reduzida com "espaco livre" e restaurar maxHeight em loop.
+            float probeH = sameContext
+                ? Mathf.Max(layoutH, _calloutLastAppliedMaxHeight + 2f)
+                : layoutH;
+
+            Rect cardRect = ComputeBestCardPosition(hole, cardW, probeH, vw, vh);
             _calloutCard.style.position = Position.Absolute;
             _calloutCard.style.left = cardRect.x;
             _calloutCard.style.top = cardRect.y;
             _calloutCard.style.width = cardRect.width;
-            _calloutCard.style.maxHeight = cardRect.height < cardH - 1f ? new StyleLength(cardRect.height) : new StyleLength(StyleKeyword.None);
+            if (cardRect.height < probeH - 1f)
+            {
+                float clampedMaxH = Mathf.Min(cardRect.height, safeViewportMaxH);
+                _calloutCard.style.maxHeight = new StyleLength(clampedMaxH);
+                _calloutHeightConstrained = true;
+                _calloutLastAppliedMaxHeight = clampedMaxH;
+                _calloutConstraintHole = hole;
+                _calloutConstraintViewport = new Vector2(vw, vh);
+                _calloutConstraintPreferredWidth = cardW;
+            }
+            else
+            {
+                _calloutCard.style.maxHeight = ResolveRestoredCalloutMaxHeight(safeViewportMaxH);
+                ResetCalloutConstraintState();
+            }
             SetAvoidCardRect(cardRect);
+        }
+
+        private bool IsSameCalloutConstraintContext(Rect hole, float vw, float vh, float preferredWidth)
+        {
+            return Mathf.Abs(_calloutConstraintHole.x - hole.x) < 1f
+                && Mathf.Abs(_calloutConstraintHole.y - hole.y) < 1f
+                && Mathf.Abs(_calloutConstraintHole.width - hole.width) < 1f
+                && Mathf.Abs(_calloutConstraintHole.height - hole.height) < 1f
+                && Mathf.Abs(_calloutConstraintViewport.x - vw) < 1f
+                && Mathf.Abs(_calloutConstraintViewport.y - vh) < 1f
+                && Mathf.Abs(_calloutConstraintPreferredWidth - preferredWidth) < 1f;
+        }
+
+        private void ResetCalloutConstraintState()
+        {
+            _calloutHeightConstrained = false;
+            _calloutLastAppliedMaxHeight = -1f;
+            _calloutConstraintHole = default;
+            _calloutConstraintViewport = default;
+            _calloutConstraintPreferredWidth = 0f;
+        }
+
+        private StyleLength ResolveRestoredCalloutMaxHeight(float safeViewportMaxH)
+        {
+            if (_calloutOriginalMaxHeight.keyword == StyleKeyword.Undefined && _calloutOriginalMaxHeight.value.value > 0f)
+            {
+                if (_calloutOriginalMaxHeight.value.unit == LengthUnit.Pixel)
+                    return new StyleLength(Mathf.Min(_calloutOriginalMaxHeight.value.value, safeViewportMaxH));
+                return _calloutOriginalMaxHeight;
+            }
+            return new StyleLength(safeViewportMaxH);
         }
 
         private void PaintSpotlightFx(MeshGenerationContext ctx)

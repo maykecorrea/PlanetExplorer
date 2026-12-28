@@ -38,8 +38,8 @@ namespace PlanetDiscover.Presentation.Party
         public const string SkipButtonName = "PartnerAiTutorialSkipBtn";
         public const string NextButtonName = "PartnerAiTutorialNextBtn";
 
-        public const float CardWidth = 516f;
-        public const float CardHeight = 572f;
+        public const float CardWidth = 516f; // mantém xMin=1380 em 1920x1080 (+29px de folga do PartnerAiControlPanel xMax=1351)
+        public const float CardHeight = 600f;
         public const float RightMargin = 24f;
         public const float SpotlightPadding = 8f;
 
@@ -722,7 +722,7 @@ namespace PlanetDiscover.Presentation.Party
             contentScroll.style.flexGrow = 1;
             contentScroll.style.flexShrink = 1;
             contentScroll.style.minHeight = 0;
-            contentScroll.style.marginBottom = 6;
+            contentScroll.style.marginBottom = 8;
             contentScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
 
             _syraaStrip = new AnuAiGuidePresenterStrip("PartnerAiTutorialSyraaStrip");
@@ -991,7 +991,8 @@ namespace PlanetDiscover.Presentation.Party
                 cap.style.height = 36;
                 cap.style.paddingLeft = 11;
                 cap.style.paddingRight = 11;
-                cap.style.marginRight = 6;
+                cap.style.marginLeft = 3;
+                cap.style.marginRight = 3;
                 cap.style.marginBottom = 4;
                 cap.style.backgroundColor = new Color(0.039f, 0.071f, 0.133f, 0.96f);
                 cap.style.borderTopWidth = 1f;

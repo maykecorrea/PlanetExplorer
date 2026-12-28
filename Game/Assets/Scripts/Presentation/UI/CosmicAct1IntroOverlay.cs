@@ -99,13 +99,24 @@ namespace PlanetDiscover.Presentation.UI
             _missionModalBackdrop.style.display = DisplayStyle.None;
 
             var outerFrame = new VisualElement { name = "Mission1OuterFrame" };
-            outerFrame.style.width = 800;
-            outerFrame.style.paddingLeft = 14; outerFrame.style.paddingRight = 14;
-            outerFrame.style.paddingTop = 14; outerFrame.style.paddingBottom = 14;
-            outerFrame.style.backgroundColor = new Color(0.03f, 0.07f, 0.14f, 0.96f);
-            SetBorder(outerFrame, 2f, new Color(0.95f, 0.78f, 0.34f, 0.90f));
-            SetRadius(outerFrame, 14f);
+            outerFrame.style.width = Length.Percent(92);
+            outerFrame.style.maxWidth = 960;
+            outerFrame.style.maxHeight = Length.Percent(90);
+            outerFrame.style.flexDirection = FlexDirection.Column;
+            outerFrame.style.paddingLeft = 0; outerFrame.style.paddingRight = 0;
+            outerFrame.style.paddingTop = 0; outerFrame.style.paddingBottom = 0;
+            outerFrame.style.backgroundColor = Color.clear;
+            SetBorder(outerFrame, 0f, Color.clear);
+            SetRadius(outerFrame, 0f);
             outerFrame.style.overflow = Overflow.Hidden;
+
+            // Inset interior backing + art by 10px so nothing leaks outside the PNG's 2.3px transparent margin / chamfered corners.
+            var interiorFill = new VisualElement { name = "Mission1InteriorBacking", pickingMode = PickingMode.Ignore };
+            interiorFill.style.position = Position.Absolute;
+            interiorFill.style.left = 10; interiorFill.style.right = 10;
+            interiorFill.style.top = 10; interiorFill.style.bottom = 10;
+            interiorFill.style.backgroundColor = new Color(0.03f, 0.07f, 0.14f, 0.96f);
+            interiorFill.style.overflow = Overflow.Hidden;
 
             var bgTex = Resources.Load<Texture2D>(BgAct1BridgePath);
             if (bgTex != null)
@@ -116,21 +127,29 @@ namespace PlanetDiscover.Presentation.UI
                 bgArt.style.backgroundImage = new StyleBackground(bgTex);
                 bgArt.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
                 bgArt.style.opacity = 0.42f;
-                outerFrame.Add(bgArt);
+                interiorFill.Add(bgArt);
             }
+            outerFrame.Add(interiorFill);
 
             var innerFrame = new VisualElement { name = "Mission1InnerFrame" };
-            innerFrame.style.paddingLeft = 36; innerFrame.style.paddingRight = 36;
-            innerFrame.style.paddingTop = 30; innerFrame.style.paddingBottom = 30;
+            innerFrame.style.marginLeft = 10; innerFrame.style.marginRight = 10;
+            innerFrame.style.marginTop = 10; innerFrame.style.marginBottom = 10;
+            innerFrame.style.paddingLeft = 46; innerFrame.style.paddingRight = 46;
+            innerFrame.style.paddingTop = 36; innerFrame.style.paddingBottom = 36;
             innerFrame.style.backgroundColor = new Color(0.03f, 0.07f, 0.15f, 0.80f);
             innerFrame.style.flexDirection = FlexDirection.Column;
             innerFrame.style.alignItems = Align.Center;
-            SetBorder(innerFrame, 1.5f, new Color(0.24f, 0.88f, 1.00f, 0.65f));
-            SetRadius(innerFrame, 10f);
+            innerFrame.style.flexShrink = 1;
+            innerFrame.style.minHeight = 0;
+            innerFrame.style.overflow = Overflow.Hidden;
+            SetBorder(innerFrame, 0f, Color.clear);
+            SetRadius(innerFrame, 0f);
 
             var badgeRow = new VisualElement();
             badgeRow.style.flexDirection = FlexDirection.Row;
             badgeRow.style.alignItems = Align.Center;
+            badgeRow.style.flexShrink = 0;
+            badgeRow.style.maxWidth = Length.Percent(100);
             badgeRow.style.backgroundColor = new Color(0.22f, 0.16f, 0.04f, 0.90f);
             badgeRow.style.paddingLeft = 14; badgeRow.style.paddingRight = 14;
             badgeRow.style.paddingTop = 5; badgeRow.style.paddingBottom = 5;
@@ -151,24 +170,37 @@ namespace PlanetDiscover.Presentation.UI
             _titleLabel = new Label();
             _titleLabel.style.fontSize = 32;
             _titleLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _titleLabel.style.whiteSpace = WhiteSpace.Normal;
+            _titleLabel.style.flexShrink = 0;
             _titleLabel.style.color = new Color(0.88f, 0.98f, 1.00f, 1f);
             _titleLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _titleLabel.style.marginBottom = 8;
             innerFrame.Add(_titleLabel);
 
             var divider = new VisualElement();
-            divider.style.width = 420;
+            divider.style.width = Length.Percent(58);
+            divider.style.maxWidth = 460;
             divider.style.height = 2;
+            divider.style.flexShrink = 0;
             divider.style.backgroundColor = new Color(0.24f, 0.88f, 1.00f, 0.65f);
             divider.style.marginBottom = 18;
             innerFrame.Add(divider);
+
+            var bodyScroll = new ScrollView(ScrollViewMode.Vertical) { name = "Mission1BodyScroll" };
+            bodyScroll.style.width = Length.Percent(100);
+            bodyScroll.style.flexGrow = 0;
+            bodyScroll.style.flexShrink = 1;
+            bodyScroll.style.minHeight = 0;
+            bodyScroll.style.marginBottom = 22;
+            bodyScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            bodyScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
 
             var objBox = new VisualElement();
             objBox.style.width = Length.Percent(100);
             objBox.style.paddingLeft = 20; objBox.style.paddingRight = 20;
             objBox.style.paddingTop = 16; objBox.style.paddingBottom = 16;
             objBox.style.backgroundColor = new Color(0.02f, 0.05f, 0.11f, 0.90f);
-            objBox.style.marginBottom = 22;
+            objBox.style.marginBottom = 0;
             SetBorder(objBox, 1f, new Color(0.24f, 0.88f, 1.00f, 0.42f));
             SetRadius(objBox, 8f);
 
@@ -178,11 +210,16 @@ namespace PlanetDiscover.Presentation.UI
             _bodyLabel.style.color = new Color(0.84f, 0.92f, 0.98f, 1f);
             _bodyLabel.style.unityTextAlign = TextAnchor.UpperLeft;
             objBox.Add(_bodyLabel);
-            innerFrame.Add(objBox);
+            bodyScroll.Add(objBox);
+            innerFrame.Add(bodyScroll);
 
             _startBtn = new Button(AcceptMission1) { name = "Mission1ConfirmButton" };
-            _startBtn.style.width = 320;
+            _startBtn.style.minWidth = 260;
+            _startBtn.style.maxWidth = Length.Percent(88);
             _startBtn.style.height = 52;
+            _startBtn.style.paddingLeft = 24;
+            _startBtn.style.paddingRight = 24;
+            _startBtn.style.flexShrink = 0;
             _startBtn.style.fontSize = 18;
             _startBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             _startBtn.style.color = new Color(0.03f, 0.07f, 0.12f, 1f);
@@ -196,7 +233,7 @@ namespace PlanetDiscover.Presentation.UI
             var frameTex = Resources.Load<Texture2D>(FrameAct1ModalPath);
             if (frameTex != null)
             {
-                var frameEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                var frameEl = new VisualElement { name = "Mission1Frame9Slice", pickingMode = PickingMode.Ignore };
                 frameEl.style.position = Position.Absolute;
                 frameEl.style.left = 0; frameEl.style.right = 0; frameEl.style.top = 0; frameEl.style.bottom = 0;
                 frameEl.style.backgroundImage = new StyleBackground(frameTex);
@@ -242,11 +279,25 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildDialogueBar()
         {
+            var dialogueHost = new VisualElement { name = "CosmicAct1DialogueHost", pickingMode = PickingMode.Ignore };
+            dialogueHost.style.position = Position.Absolute;
+            dialogueHost.style.left = 0;
+            dialogueHost.style.right = 0;
+            dialogueHost.style.top = 0;
+            dialogueHost.style.bottom = 54;
+            dialogueHost.style.paddingLeft = Length.Percent(10);
+            dialogueHost.style.paddingRight = Length.Percent(10);
+            dialogueHost.style.flexDirection = FlexDirection.Column;
+            dialogueHost.style.justifyContent = Justify.FlexEnd;
+            dialogueHost.style.alignItems = Align.Center;
+
             _dialogueBar = new VisualElement { name = "CosmicAct1DialogueBar" };
-            _dialogueBar.style.position = Position.Absolute;
-            _dialogueBar.style.left = Length.Percent(18);
-            _dialogueBar.style.right = Length.Percent(18);
-            _dialogueBar.style.bottom = 54;
+            _dialogueBar.style.position = Position.Relative;
+            _dialogueBar.style.width = Length.Percent(100);
+            _dialogueBar.style.maxWidth = 1280;
+            _dialogueBar.style.maxHeight = Length.Percent(34);
+            _dialogueBar.style.alignSelf = Align.Center;
+            _dialogueBar.style.overflow = Overflow.Hidden;
             _dialogueBar.style.paddingLeft = 26; _dialogueBar.style.paddingRight = 26;
             _dialogueBar.style.paddingTop = 18; _dialogueBar.style.paddingBottom = 18;
             _dialogueBar.style.backgroundColor = new Color(0.03f, 0.07f, 0.15f, 0.92f);
@@ -272,6 +323,8 @@ namespace PlanetDiscover.Presentation.UI
             topRow.style.flexDirection = FlexDirection.Row;
             topRow.style.justifyContent = Justify.SpaceBetween;
             topRow.style.alignItems = Align.Center;
+            topRow.style.flexWrap = Wrap.Wrap;
+            topRow.style.flexShrink = 0;
             topRow.style.marginBottom = 8;
 
             var speakerRow = new VisualElement();
@@ -288,6 +341,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _continueHint = new Label(T("[ESPAÇO / CLIQUE] CONTINUAR ▸", "[SPACE / CLICK] CONTINUE ▸"));
             _continueHint.style.fontSize = 12;
+            _continueHint.style.flexShrink = 0;
             _continueHint.style.color = new Color(0.75f, 0.85f, 0.95f, 0.82f);
             topRow.Add(_continueHint);
             _dialogueBar.Add(topRow);
@@ -296,6 +350,7 @@ namespace PlanetDiscover.Presentation.UI
             _dialogueText.style.fontSize = 21;
             _dialogueText.style.unityFontStyleAndWeight = FontStyle.Bold;
             _dialogueText.style.whiteSpace = WhiteSpace.Normal;
+            _dialogueText.style.flexShrink = 1;
             _dialogueText.style.color = new Color(0.95f, 0.98f, 1.00f, 1f);
             _dialogueBar.Add(_dialogueText);
 
@@ -305,7 +360,8 @@ namespace PlanetDiscover.Presentation.UI
                     AdvanceDialogue();
             });
 
-            _root.Add(_dialogueBar);
+            dialogueHost.Add(_dialogueBar);
+            _root.Add(dialogueHost);
         }
 
         public void ShowMission1Modal(Action onAccepted)

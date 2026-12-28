@@ -23,7 +23,7 @@ namespace PlanetDiscover.Presentation.UI
         private const float KeyGraceSeconds = 0.30f;
         private const float SheetGraceSeconds = 0.9f;
         private const float ResolveIntervalSeconds = 0.12f;
-        private const float CardWidth = 440f;
+        private const float CardWidth = 496f;
 
         /// <summary>Verdadeiro enquanto o guia aberto deve ficar com o [ESC] (o roteador de atalhos não abre Configurações).</summary>
         public static bool CancelGuard;
@@ -204,6 +204,9 @@ namespace PlanetDiscover.Presentation.UI
             if (s.TargetKind == LevelUpTutorialTargetKind.None)
             {
                 _coach.SetBackdropBlurOnly(true);
+                _card.style.width = CardWidth;
+                _card.style.maxWidth = Length.Percent(92);
+                _card.style.maxHeight = Length.Percent(90);
                 _card.style.left = Length.Percent(50);
                 _card.style.top = Length.Percent(50);
                 _card.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
@@ -211,6 +214,9 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 _coach.ClearFocus();
+                _card.style.width = CardWidth;
+                _card.style.maxWidth = Length.Percent(92);
+                _card.style.maxHeight = Length.Percent(90);
                 _card.style.translate = new Translate(0, 0);
                 _card.style.left = StyleKeyword.Auto;
                 _card.style.top = StyleKeyword.Auto;
@@ -314,6 +320,12 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             _hasRect = true;
             _lastRect = r;
+            if (_card != null)
+            {
+                _card.style.width = CardWidth;
+                _card.style.maxWidth = Length.Percent(92);
+                _card.style.maxHeight = Length.Percent(90);
+            }
             float pad = r.width > 300f || r.height > 120f ? 6f : 8f;
             _coach.FocusRect(r, pad, s.Accent);
         }
@@ -546,9 +558,9 @@ namespace PlanetDiscover.Presentation.UI
         private static Button MakeGhostButton(Action onClick, bool cyanTint = false)
         {
             var b = new Button(() => onClick?.Invoke()) { text = "", focusable = false };
-            TutorialAaaTheme.ApplySecondaryButton(b, height: 36f, minWidth: 88f, cyanTint: cyanTint);
-            b.style.paddingLeft = 14;
-            b.style.paddingRight = 14;
+            TutorialAaaTheme.ApplySecondaryButton(b, height: 36f, minWidth: 108f, cyanTint: cyanTint);
+            b.style.paddingLeft = 30f;
+            b.style.paddingRight = 30f;
             b.style.marginLeft = 0;
             b.style.marginRight = 0;
             b.style.marginTop = 0;

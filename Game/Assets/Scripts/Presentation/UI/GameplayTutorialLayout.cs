@@ -14,7 +14,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public const float StepCardWidth = 680f;
         public const float StepCardHeight = 560f;
-        public const float SummaryCardWidth = 1360f; // 3 colunas (Movimento | Combate | Interface); termina antes do rastreador de missão
+        public const float SummaryCardWidth = 1460f; // 3 colunas (Movimento | Combate | Interface); termina antes do rastreador de missão
         public const float SummaryCardHeight = 720f;
         public const float ConfirmWidth = 540f;
         public const float ConfirmHeight = 310f;
