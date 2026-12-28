@@ -2641,6 +2641,7 @@ namespace PlanetDiscover.Presentation
 
         private void ApplyWolfFireProjectileImpact(WorldEnemy e, Vector3 impactPos, bool targetPartner, bool isBarrage, bool isCenterBolt)
         {
+            if (InvulnerabilityGuard.IsInvulnerable) return;
             if (e == null || _heroDeathTimer > 0f) return;
             var partner = PartnerUnit;
             bool tpOk = targetPartner && partner != null && !partner.IsDowned && partner.CurrentHp > 0 && _scene.PartnerTransform != null;
@@ -2841,6 +2842,8 @@ namespace PlanetDiscover.Presentation
         {
             var monsterHit = _incomingMonsterHit;
             _incomingMonsterHit = null;
+            _lastPartyHitLanded = false;
+            if (InvulnerabilityGuard.IsInvulnerable) return;
             if (monsterHit != null)
             {
                 int targetLevel = unit != null ? Math.Max(1, unit.Level) : 1;

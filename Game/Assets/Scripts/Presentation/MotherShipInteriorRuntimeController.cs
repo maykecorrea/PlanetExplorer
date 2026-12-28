@@ -2071,7 +2071,8 @@ namespace PlanetDiscover.Presentation
             if (_session == null || _survivalRewindPending) return;
             bool paused = IsAnyModalOpen
                           || (_starMapOverlay != null && _starMapOverlay.activeSelf)
-                          || TimeLoopRewindOverlay.IsPlaying;
+                          || TimeLoopRewindOverlay.IsPlaying
+                          || InvulnerabilityGuard.IsInvulnerable;
             var surv = _session.TickCosmicTimeAndSurvival(dt, paused);
             if (surv == null) return;
             if (surv.SecondaryDeathMessages.Count > 0)

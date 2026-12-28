@@ -7556,6 +7556,8 @@ namespace PlanetDiscover.Presentation
             // Etapa 1: 5 segundos após matar o Boss, a caverna começa a desmoronar e abre a escolha automaticamente (sem botão/porta no corredor!)
             if (_postBossCollapseDelayRemaining > 0f)
             {
+                if (InvulnerabilityGuard.IsInvulnerable)
+                    return;
                 _postBossCollapseDelayRemaining -= dt;
                 if (_postBossCollapseDelayRemaining <= 0f)
                 {
@@ -7619,7 +7621,7 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                bool timedOut = Session.TickCenarioCEvacuationEscape(dt);
+                bool timedOut = !InvulnerabilityGuard.IsInvulnerable && Session.TickCenarioCEvacuationEscape(dt);
                 SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(!timedOut, dilemma.RemainingEvacuationSeconds, awaitingDwarfTalk: dilemma.AwaitingDwarfEvacuationTalk);
                 if (timedOut)
                     HandleCenarioCCollapseTimedOutDeath();
@@ -8028,6 +8030,7 @@ namespace PlanetDiscover.Presentation
         {
             if (Session == null || _kharDunSurvivalRewindPending) return;
             if (TimeLoopRewindOverlay.IsPlaying) return;
+            if (InvulnerabilityGuard.IsInvulnerable) return;
             var surv = Session.TickCosmicTimeAndSurvival(dt, paused);
             if (surv == null) return;
 

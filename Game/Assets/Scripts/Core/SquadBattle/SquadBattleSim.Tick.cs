@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.SquadBattle
 {
@@ -623,6 +624,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public void DealDamage(SquadEntity src, SquadEntity t, int dmg)
         {
             if (t == null || !t.Alive || t.IsResource || dmg <= 0) return;
+            if (t.Faction == HumanFaction && InvulnerabilityGuard.IsInvulnerable) return;
             if (t.ShieldHp > 0f)
             {
                 float absorbed = Math.Min(t.ShieldHp, dmg);
@@ -1594,6 +1596,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 var e = targets[i];
                 if (!e.Alive || !e.IsUnitLike) continue;
+                if (e.Faction == HumanFaction && InvulnerabilityGuard.IsInvulnerable) continue;
                 if (Vec2.Distance(e.Pos, BiomeHazardTelegraphPos) > ActiveHazardRadius + e.Radius) continue;
 
                 switch (ActiveHazardKind)

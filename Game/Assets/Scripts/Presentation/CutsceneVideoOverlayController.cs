@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
@@ -56,11 +57,17 @@ namespace PlanetDiscover.Presentation
         private bool _reachedEnd;
         private bool _errored;
         private float _prepareTimeout;
+        private float _playbackElapsed;
+        private float _stallTimer;
+        private double _lastPlaybackTime;
+        public const float PostPrepareStallTimeoutSeconds = 15f;
         private float _fadeIn; // 0 → 1: a imagem do vídeo entra suave sobre o fundo preto (sem corte seco)
         public const float VideoFadeInSeconds = 0.4f;
         private readonly List<Canvas> _hiddenCanvases = new List<Canvas>();
         private bool _savedCursorVisible;
         private CursorLockMode _savedCursorLock;
+        private string _invulnerableOwnerId;
+        private string InvulnerableOwnerId => _invulnerableOwnerId ??= $"cutscene-video-{Unity67IdCompat.LegacyInstanceId(this)}";
 
         public bool IsPlaying => _isPlaying;
         public string CurrentSkipButtonText => _skipButtonLabel != null ? _skipButtonLabel.text : string.Empty;
@@ -147,25 +154,42 @@ namespace PlanetDiscover.Presentation
 
         private void BeginPlayback(string fullPath, bool hideHud, bool playVideoAudio = false)
         {
+            _savedCursorVisible = Cursor.visible;
+            _savedCursorLock = Cursor.lockState;
             _isPlaying = true;
             AnyPlaying = true;
             _playVideoAudio = playVideoAudio;
             _reachedEnd = false;
             _errored = false;
             _prepareTimeout = 15f;
+            _playbackElapsed = 0f;
+            _stallTimer = 0f;
+            _lastPlaybackTime = -1.0;
             _fadeIn = 0f;
-            if (_screenImage != null) _screenImage.color = new Color(1f, 1f, 1f, 0f);
-            if (hideHud) HideOtherCanvases();
-            _savedCursorVisible = Cursor.visible;
-            _savedCursorLock = Cursor.lockState;
-            Cursor.visible = true;              // o botão PULAR precisa de cursor
-            Cursor.lockState = CursorLockMode.None;
-            _canvas.gameObject.SetActive(true);
+            try
+            {
+                InvulnerabilityGuard.SetActive(
+                    InvulnerableOwnerId,
+                    true,
+                    InvulnerabilityReason.VideoCutscene,
+                    persistAcrossScenes: gameObject.scene.name == "DontDestroyOnLoad");
+                if (_screenImage != null) _screenImage.color = new Color(1f, 1f, 1f, 0f);
+                if (hideHud) HideOtherCanvases();
+                Cursor.visible = true;              // o botão PULAR precisa de cursor
+                Cursor.lockState = CursorLockMode.None;
+                _canvas.gameObject.SetActive(true);
 
-            _videoPlayer.source = VideoSource.Url;
-            _videoPlayer.url = new Uri(fullPath).AbsoluteUri;
-            ConfigureVideoAudioRouting(playVideoAudio);
-            _videoPlayer.Prepare();
+                _videoPlayer.source = VideoSource.Url;
+                _videoPlayer.url = new Uri(fullPath).AbsoluteUri;
+                ConfigureVideoAudioRouting(playVideoAudio);
+                _videoPlayer.Prepare();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[CutsceneVideoOverlay] Falha ao iniciar vídeo '{fullPath}': {ex.Message}");
+                _errored = true;
+                StopAndComplete();
+            }
         }
 
         private static float ResolveOpeningVideoVolume()
@@ -302,14 +326,42 @@ namespace PlanetDiscover.Presentation
             var outcome = _errored ? StoryCutsceneOutcome.PlaybackError
                 : (_reachedEnd ? StoryCutsceneOutcome.Played : StoryCutsceneOutcome.Skipped);
 
-            if (_videoPlayer != null && _videoPlayer.isPlaying)
-                _videoPlayer.Stop();
-            if (_videoAudioSource != null && _videoAudioSource.isPlaying)
-                _videoAudioSource.Stop();
-            RestoreBgmIfSuspended();
-            if (_canvas != null)
-                _canvas.gameObject.SetActive(false);
-            RestoreHudAndCursor();
+            try
+            {
+                try
+                {
+                    if (_videoPlayer != null && _videoPlayer.isPlaying)
+                        _videoPlayer.Stop();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[CutsceneVideoOverlay] Erro ao parar VideoPlayer: {ex.Message}");
+                }
+                try
+                {
+                    if (_videoAudioSource != null && _videoAudioSource.isPlaying)
+                        _videoAudioSource.Stop();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[CutsceneVideoOverlay] Erro ao parar AudioSource: {ex.Message}");
+                }
+                try
+                {
+                    RestoreBgmIfSuspended();
+                }
+                finally
+                {
+                    if (_canvas != null)
+                        _canvas.gameObject.SetActive(false);
+                    RestoreHudAndCursor();
+                }
+            }
+            finally
+            {
+                if (_invulnerableOwnerId != null)
+                    InvulnerabilityGuard.Release(_invulnerableOwnerId);
+            }
 
             var cb = _onFinished;
             _onFinished = null;
@@ -328,13 +380,20 @@ namespace PlanetDiscover.Presentation
                 StopAndComplete();
                 return;
             }
-            if (_videoPlayer != null && _videoPlayer.isPrepared && _fadeIn < 1f && _screenImage != null)
+            if (_videoPlayer == null)
+            {
+                Debug.LogWarning("[CutsceneVideoOverlay] VideoPlayer ausente durante reprodução — seguindo sem vídeo.");
+                _errored = true;
+                StopAndComplete();
+                return;
+            }
+            if (_videoPlayer.isPrepared && _fadeIn < 1f && _screenImage != null)
             {
                 _fadeIn = Mathf.Min(1f, _fadeIn + Time.unscaledDeltaTime / VideoFadeInSeconds);
                 _screenImage.color = new Color(1f, 1f, 1f, _fadeIn * _fadeIn * (3f - 2f * _fadeIn));
             }
             // Arquivo corrompido/codec ausente: o Prepare nunca termina — não prende o jogador
-            if (_videoPlayer != null && !_videoPlayer.isPrepared)
+            if (!_videoPlayer.isPrepared)
             {
                 _prepareTimeout -= Time.unscaledDeltaTime;
                 if (_prepareTimeout <= 0f)
@@ -344,10 +403,40 @@ namespace PlanetDiscover.Presentation
                     StopAndComplete();
                 }
             }
+            else
+            {
+                // Segurança pós-prepare baseada em progresso + duração real (sem teto fixo de 90s: abertura tem ~521s)
+                float dt = Mathf.Min(Time.unscaledDeltaTime, 0.5f);
+                _playbackElapsed += dt;
+                double curTime = _videoPlayer.time;
+                if (!double.IsNaN(curTime) && !double.IsInfinity(curTime) && Math.Abs(curTime - _lastPlaybackTime) > 0.01)
+                {
+                    _lastPlaybackTime = curTime;
+                    _stallTimer = 0f;
+                }
+                else if (Application.isFocused)
+                {
+                    _stallTimer += dt;
+                }
+
+                double len = _videoPlayer.length;
+                bool validLen = !double.IsNaN(len) && !double.IsInfinity(len) && len > 0.1;
+                bool exceededMax = validLen && _playbackElapsed >= Math.Max(len + 15.0, len * 1.25);
+                if (exceededMax || _stallTimer >= PostPrepareStallTimeoutSeconds)
+                {
+                    bool nearEnd = validLen && !double.IsNaN(curTime) && !double.IsInfinity(curTime) && curTime >= len - 0.5;
+                    Debug.LogWarning($"[CutsceneVideoOverlay] Timeout de segurança pós-prepare (elapsed={_playbackElapsed:0.0}s, stall={_stallTimer:0.0}s, time={curTime:0.0}s, len={len:0.0}s) — seguindo sem travar.");
+                    if (nearEnd) _reachedEnd = true;
+                    else _errored = true;
+                    StopAndComplete();
+                }
+            }
         }
 
         private void OnDisable()
         {
+            if (_invulnerableOwnerId != null)
+                InvulnerabilityGuard.Release(_invulnerableOwnerId);
             // Troca de cena no meio do vídeo: devolve HUD/cursor sem chamar callbacks de objetos que estão sumindo
             if (!_isPlaying) return;
             _isPlaying = false;
@@ -404,6 +493,7 @@ namespace PlanetDiscover.Presentation
             _videoPlayer.audioOutputMode = VideoAudioOutputMode.None;
             _videoPlayer.prepareCompleted += vp =>
             {
+                if (!_isPlaying) return;
                 if (_playVideoAudio)
                 {
                     if (vp.audioTrackCount > 0)
@@ -424,9 +514,10 @@ namespace PlanetDiscover.Presentation
                 }
                 vp.Play();
             };
-            _videoPlayer.loopPointReached += _ => { _reachedEnd = true; StopAndComplete(); };
+            _videoPlayer.loopPointReached += _ => { if (!_isPlaying) return; _reachedEnd = true; StopAndComplete(); };
             _videoPlayer.errorReceived += (_, msg) =>
             {
+                if (!_isPlaying) return;
                 Debug.LogWarning($"[CutsceneVideoOverlay] Erro de reprodução: {msg}");
                 _errored = true;
                 StopAndComplete();
@@ -508,6 +599,8 @@ namespace PlanetDiscover.Presentation
         private void OnDestroy()
         {
             if (_isPlaying) AnyPlaying = false;
+            if (_invulnerableOwnerId != null)
+                InvulnerabilityGuard.Release(_invulnerableOwnerId);
             if (_videoPlayer != null && _videoPlayer.targetTexture == _renderTexture)
                 _videoPlayer.targetTexture = null;
             if (_screenImage != null && _screenImage.texture == _renderTexture)

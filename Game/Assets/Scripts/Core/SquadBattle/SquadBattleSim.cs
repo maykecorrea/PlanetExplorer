@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.SquadBattle
 {
@@ -1151,6 +1152,7 @@ namespace PlanetDiscover.Core.SquadBattle
                         }
                         if (AreEnemies(caster.Faction, e.Faction))
                         {
+                            if (e.Faction == HumanFaction && InvulnerabilityGuard.IsInvulnerable) continue;
                             e.RallyBuffTimer = 0f;
                             e.ShieldHp = 0f;
                             e.ShieldTimer = 0f;
@@ -1186,6 +1188,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 case SquadAbilityKind.ManaBurn:
                     if (target != null && target.Alive && !target.IsResource && !target.IsMagicImmune)
                     {
+                        if (target.Faction == HumanFaction && InvulnerabilityGuard.IsInvulnerable) break;
                         float burnCap = a.EffectValue > 0f ? a.EffectValue * scale : Math.Max(20f, power);
                         float burned = Math.Min(target.Mana, burnCap);
                         target.Mana = Math.Max(0f, target.Mana - burned);

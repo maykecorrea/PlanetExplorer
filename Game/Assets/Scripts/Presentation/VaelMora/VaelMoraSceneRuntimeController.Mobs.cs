@@ -1366,6 +1366,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void ApplyCavernDebuffToHero(StatusEffectType status, float seconds, string ptToast, string enToast)
         {
+            if (InvulnerabilityGuard.IsInvulnerable) return;
             if (_heroUnit == null) return;
             MapStatusRules.ApplyOrRefresh(_heroUnit.Statuses, status, seconds);
             if (_hero != null)

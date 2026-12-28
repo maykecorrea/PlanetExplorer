@@ -1332,7 +1332,20 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
                 // Só inicia ataque quando o herói entra na arena; dano ocorre exatamente dentro do raio visual do anel!
                 float heroDist = _heroActor != null ? Vector3.Distance(_heroActor.position, _guardianGo.transform.position) : 99f;
-                if (!IsUiBlockingMovement)
+                if (InvulnerabilityGuard.IsInvulnerable)
+                {
+                    if (_guardianTelegraphTimer > 0f)
+                    {
+                        _guardianTelegraphTimer = 0f;
+                        _guardianAttackTimer = GuardianAttackIntervalSec;
+                        if (!string.IsNullOrEmpty(_statusLinePt) && _statusLinePt.StartsWith("ALERTA:", StringComparison.Ordinal))
+                        {
+                            _statusLinePt = $"{CurrentSpec.GuardianNamePt} protege o altar. Use [ESPAÇO] Golpe, [E] Pulso e [Q] Égide.";
+                            _statusLineEn = $"{CurrentSpec.GuardianNameEn} guards the altar. Use [SPACE] Strike, [E] Burst, and [Q] Aegis.";
+                        }
+                    }
+                }
+                else if (!IsUiBlockingMovement)
                 {
                     ResolveGuardianSkillName(out string skillPt, out string skillEn);
                     if (_guardianTelegraphTimer > 0f)

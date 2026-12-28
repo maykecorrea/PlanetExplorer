@@ -1,5 +1,6 @@
 using System;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,6 +16,7 @@ namespace PlanetDiscover.Presentation.UI
     public sealed class CosmicAct1IntroOverlay : MonoBehaviour
     {
         private const string ModalOwnerKey = "CosmicAct1IntroOverlay";
+        private const string InvulnerableOwnerId = "cosmic-act1-intro";
         private const string BgAct1BridgePath = "Textures/UI/SpaceCombat/bg_act1_bridge_mission";
         private const string FrameAct1ModalPath = "Textures/UI/SpaceCombat/frame_act1_mission_modal";
         private const string IconLaunchPath = "Textures/UI/Icons/icon_ui_launch_ship";
@@ -315,6 +317,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_dialogueBar != null) _dialogueBar.style.display = DisplayStyle.None;
             if (_missionModalBackdrop != null) _missionModalBackdrop.style.display = DisplayStyle.Flex;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, true);
+            InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.IntroDialogue);
         }
 
         private void AcceptMission1()
@@ -323,7 +326,15 @@ namespace PlanetDiscover.Presentation.UI
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
             var cb = _onMissionAccepted;
             _onMissionAccepted = null;
-            cb?.Invoke();
+            try
+            {
+                cb?.Invoke();
+            }
+            finally
+            {
+                if (!_dialogueActive)
+                    InvulnerabilityGuard.Release(InvulnerableOwnerId);
+            }
         }
 
         public void StartInSpaceDialogue(string heroDisplayName, Action onFinished)
@@ -345,6 +356,7 @@ namespace PlanetDiscover.Presentation.UI
             _dialogueIndex = 0;
             _dialogueActive = true;
             _onDialogueFinished = onFinished;
+            InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.IntroDialogue);
             ShowCurrentDialogueLine();
         }
 
@@ -378,6 +390,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _dialogueActive = false;
             if (_dialogueBar != null) _dialogueBar.style.display = DisplayStyle.None;
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
             var cb = _onDialogueFinished;
             _onDialogueFinished = null;
             cb?.Invoke();
@@ -391,6 +404,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_missionModalBackdrop != null) _missionModalBackdrop.style.display = DisplayStyle.None;
             if (_dialogueBar != null) _dialogueBar.style.display = DisplayStyle.None;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
         }
 
         private void Update()
@@ -406,8 +420,14 @@ namespace PlanetDiscover.Presentation.UI
                 AdvanceDialogue();
         }
 
+        private void OnDisable()
+        {
+            HideAll();
+        }
+
         private void OnDestroy()
         {
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
             if (_panelSettings != null)
             {

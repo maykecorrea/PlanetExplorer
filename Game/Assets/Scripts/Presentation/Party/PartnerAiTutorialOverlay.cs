@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
@@ -43,6 +44,14 @@ namespace PlanetDiscover.Presentation.Party
         public const float SpotlightPadding = 8f;
 
         private const string CursorOwnerId = "party-ai-tutorial";
+        private string _invulnerableOwnerId;
+        private string InvulnerableOwnerId => _invulnerableOwnerId ??= $"party-ai-tutorial-{Unity67IdCompat.LegacyInstanceId(this)}";
+
+        private void ReleaseInvulnerability()
+        {
+            if (_invulnerableOwnerId != null)
+                InvulnerabilityGuard.Release(_invulnerableOwnerId);
+        }
 
         public bool IsOpen { get; private set; }
 
@@ -953,6 +962,7 @@ namespace PlanetDiscover.Presentation.Party
                 // Não bloqueia PartyUiInputGate nem UIInputBlocker.SetModalOpen: o jogador precisa poder apertar
                 // [W/A/S/D], [TAB], [Y], [1–4], [I] e clicar no HUD/painéis enquanto lê cada passo do tutorial!
                 GameCursorTheme.SetUiPointerRequired(CursorOwnerId, true);
+                InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.Tutorial);
             }
 
             Relayout();
@@ -1121,6 +1131,7 @@ namespace PlanetDiscover.Presentation.Party
             if (_layer != null) _layer.style.display = DisplayStyle.None;
             PartyUiInputGate.Set("ai-tutorial", false);
             GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
+            ReleaseInvulnerability();
         }
 
         public void ApplyAnim(float dt)
@@ -1204,6 +1215,7 @@ namespace PlanetDiscover.Presentation.Party
                 PartyUiInputGate.Set("ai-tutorial", false);
                 GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
             }
+            ReleaseInvulnerability();
         }
 
         private void OnDestroy()
@@ -1218,6 +1230,7 @@ namespace PlanetDiscover.Presentation.Party
             UIInputBlocker.UnregisterPanelRoot(_root);
             PartyUiInputGate.Set("ai-tutorial", false);
             GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
+            ReleaseInvulnerability();
 
             if (_docGo != null)
             {

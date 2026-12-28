@@ -547,6 +547,85 @@ namespace PlanetDiscover.Core
             }
         }
 
+        /// <summary>
+        /// Rótulo curto do badge/selo de proteção de invulnerabilidade em todos os 7 idiomas oficiais.
+        /// </summary>
+        public static string GetInvulnerableBadgeLabel(GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.EN: return "INVULNERABLE";
+                case GameLanguage.PT: return "INVULNERÁVEL";
+                case GameLanguage.FR: return "INVULNÉRABLE";
+                case GameLanguage.AL: return "UNVERWUNDBAR";
+                case GameLanguage.CH: return "无敌保护";
+                case GameLanguage.AR: return "حصين";
+                default:              return "INVULNERÁVEL";
+            }
+        }
+
+        /// <summary>
+        /// Tooltip descritivo do estado de invulnerabilidade conforme a origem (tutorial, vídeo ou ambos) em todos os 7 idiomas oficiais.
+        /// </summary>
+        public static string GetInvulnerableTooltip(GameLanguage lang, bool fromTutorial, bool fromVideo)
+        {
+            if (fromTutorial && fromVideo)
+            {
+                switch (lang)
+                {
+                    case GameLanguage.EN: return "Invulnerable — protected during tutorials and videos";
+                    case GameLanguage.PT: return "Invulnerável — protegido durante tutoriais e vídeos";
+                    case GameLanguage.FR: return "Invulnérable — protégé pendant les tutoriels et vidéos";
+                    case GameLanguage.AL: return "Unverwundbar — während Tutorials und Videos geschützt";
+                    case GameLanguage.CH: return "无敌状态 — 教程与视频播放期间受到保护";
+                    case GameLanguage.AR: return "حصين — محمي أثناء الدروس والفيديوهات";
+                    default:              return "Invulnerável — protegido durante tutoriais e vídeos";
+                }
+            }
+
+            if (fromVideo)
+            {
+                switch (lang)
+                {
+                    case GameLanguage.EN: return "Invulnerable — protected during video cutscene";
+                    case GameLanguage.PT: return "Invulnerável — protegido durante o vídeo";
+                    case GameLanguage.FR: return "Invulnérable — protégé pendant la vidéo";
+                    case GameLanguage.AL: return "Unverwundbar — während des Videos geschützt";
+                    case GameLanguage.CH: return "无敌状态 — 视频播放期间受到保护";
+                    case GameLanguage.AR: return "حصين — محمي أثناء الفيديو";
+                    default:              return "Invulnerável — protegido durante o vídeo";
+                }
+            }
+
+            switch (lang)
+            {
+                case GameLanguage.EN: return "Invulnerable — protected during tutorial";
+                case GameLanguage.PT: return "Invulnerável — protegido durante o tutorial";
+                case GameLanguage.FR: return "Invulnérable — protégé pendant le tutoriel";
+                case GameLanguage.AL: return "Unverwundbar — während des Tutorials geschützt";
+                case GameLanguage.CH: return "无敌状态 — 教程期间受到保护";
+                case GameLanguage.AR: return "حصين — محمي أثناء الدرس";
+                default:              return "Invulnerável — protegido durante o tutorial";
+            }
+        }
+
+        /// <summary>
+        /// Rótulo curto de duração ativa para o ícone de invulnerabilidade no tray de status do HUD em todos os 7 idiomas oficiais.
+        /// </summary>
+        public static string GetInvulnerableActiveDurationLabel(GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.EN: return "Active";
+                case GameLanguage.PT: return "Ativo";
+                case GameLanguage.FR: return "Actif";
+                case GameLanguage.AL: return "Aktiv";
+                case GameLanguage.CH: return "生效中";
+                case GameLanguage.AR: return "نشط";
+                default:              return "Ativo";
+            }
+        }
+
         public static string Format(string key, GameLanguage lang, params object[] args)
         {
             string pattern = Get(key, lang);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
@@ -263,6 +264,14 @@ namespace PlanetDiscover.Presentation.UI
         private Button _aimAssistBtn;
         private bool _lastAimAssistEnabled;
 
+        // Top-Left Invulnerability Status Pill (directly under .space-xp-dock y:8..111)
+        private VisualElement _invulnBadge;
+        private Label _invulnLabel;
+        private bool _lastInvulnVisible;
+        private bool _lastInvulnFromTutorial;
+        private bool _lastInvulnFromVideo;
+        private GameLanguage _lastInvulnLang = (GameLanguage)(-1);
+
         // Bottom-Center Vitals Cradle + Bottom-Right Ornate Hex Skills Wing
         private VisualElement _centerWrap;
         private VisualElement _combatDock;
@@ -477,6 +486,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _spaceMonsterSkillUxOverlay?.SetVisible(!ShouldSuppressSpaceMonsterOverlay());
             }
+            RefreshInvulnerableBadge();
             SyncPickAreas(visible);
             if (visible)
             {
@@ -524,6 +534,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_shortcutsBar != null) _shortcutsBar.style.display = hudDisp;
             if (_hardcoreKillHud?.XpBottomLeftDock != null)
                 _hardcoreKillHud.XpBottomLeftDock.style.display = hudDisp;
+            RefreshInvulnerableBadge();
             _uniqueSkillUxOverlay?.SetVisible(!open);
             bool suppressSm = ShouldSuppressSpaceMonsterOverlay();
             _spaceMonsterSkillUxOverlay?.SetVisible(!suppressSm);
@@ -552,7 +563,9 @@ namespace PlanetDiscover.Presentation.UI
 
         public void RefreshNow()
         {
-            if (!_isBuilt || !_isVisible || _flightCtrl?.PhysicsWorld == null) return;
+            if (!_isBuilt || !_isVisible) return;
+            RefreshInvulnerableBadge();
+            if (_flightCtrl?.PhysicsWorld == null) return;
 
             var pw = _flightCtrl.PhysicsWorld;
             var tel = pw.Telemetry;
@@ -1613,6 +1626,12 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            InvulnerabilityGuard.Changed -= HandleInvulnerabilityChanged;
+            GameSettingsManager.OnSettingsChanged -= HandleInvulnSettingsChanged;
+            _invulnBadge = null;
+            _invulnLabel = null;
+            _lastInvulnVisible = false;
+            _lastInvulnLang = (GameLanguage)(-1);
             if (_flightCtrl != null)
             {
                 _flightCtrl.OnHardcoreKillEvent -= HandleHardcoreKillEvent;
@@ -1668,6 +1687,52 @@ namespace PlanetDiscover.Presentation.UI
                 _standalonePs = null;
             }
             _isBuilt = false;
+        }
+
+        private void HandleInvulnerabilityChanged(bool _)
+        {
+            RefreshInvulnerableBadge();
+        }
+
+        private void HandleInvulnSettingsChanged()
+        {
+            RefreshInvulnerableBadge();
+        }
+
+        private void RefreshInvulnerableBadge()
+        {
+            if (_invulnBadge == null) return;
+            bool show = _isVisible && !_starMapExpandedOpen && InvulnerabilityGuard.IsInvulnerable;
+            var display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_invulnBadge.style.display != display)
+                _invulnBadge.style.display = display;
+
+            if (!show)
+            {
+                _lastInvulnVisible = false;
+                return;
+            }
+
+            var lang = GameSettingsManager.CurrentLanguage;
+            bool fromTutorial = InvulnerabilityGuard.HasActiveReason(InvulnerabilityReason.Tutorial)
+                || InvulnerabilityGuard.HasActiveReason(InvulnerabilityReason.IntroDialogue);
+            bool fromVideo = InvulnerabilityGuard.HasActiveReason(InvulnerabilityReason.VideoCutscene);
+
+            if (!_lastInvulnVisible || lang != _lastInvulnLang)
+            {
+                if (_invulnLabel != null)
+                    _invulnLabel.text = LocalizationCatalog.GetInvulnerableBadgeLabel(lang);
+            }
+
+            if (!_lastInvulnVisible || lang != _lastInvulnLang || fromTutorial != _lastInvulnFromTutorial || fromVideo != _lastInvulnFromVideo)
+            {
+                _invulnBadge.tooltip = LocalizationCatalog.GetInvulnerableTooltip(lang, fromTutorial, fromVideo);
+                _lastInvulnLang = lang;
+                _lastInvulnFromTutorial = fromTutorial;
+                _lastInvulnFromVideo = fromVideo;
+            }
+
+            _lastInvulnVisible = true;
         }
 
         private void SyncPickAreas(bool register)
@@ -1768,6 +1833,12 @@ namespace PlanetDiscover.Presentation.UI
             var hostRoot = ResolveHostRoot();
             if (hostRoot == null) return;
 
+            InvulnerabilityGuard.Changed -= HandleInvulnerabilityChanged;
+            GameSettingsManager.OnSettingsChanged -= HandleInvulnSettingsChanged;
+            _invulnBadge = null;
+            _invulnLabel = null;
+            _lastInvulnVisible = false;
+            _lastInvulnLang = (GameLanguage)(-1);
             _propulsionControl?.Dispose();
             _propulsionControl = null;
             _tutorialOverlay?.Dispose();
@@ -2104,6 +2175,70 @@ namespace PlanetDiscover.Presentation.UI
             _container.Add(_topLeftCluster);
             _aimAssistBtn = null;
             _lastAimAssistEnabled = false;
+
+            // Badge de status INVULNERÁVEL (não-bloqueante) logo abaixo da barra de XP (.space-xp-dock y:8..111)
+            // Mantido visível inclusive sob o SpaceFlightTutorialOverlay quando o HUD está ativo.
+            _invulnBadge = new VisualElement { name = "SpaceInvulnerableBadge" };
+            _invulnBadge.pickingMode = PickingMode.Ignore;
+            _invulnBadge.style.position = Position.Absolute;
+            _invulnBadge.style.left = 16f;
+            _invulnBadge.style.top = 116f;
+            _invulnBadge.style.flexDirection = FlexDirection.Row;
+            _invulnBadge.style.alignItems = Align.Center;
+            _invulnBadge.style.justifyContent = Justify.Center;
+            _invulnBadge.style.backgroundColor = new Color(0.025f, 0.082f, 0.165f, 0.94f);
+            SetBorder(_invulnBadge, 1.3f, new Color(0.96f, 0.80f, 0.34f, 0.82f));
+            SetRadius(_invulnBadge, 10f);
+            _invulnBadge.style.paddingTop = 5f;
+            _invulnBadge.style.paddingRight = 12f;
+            _invulnBadge.style.paddingBottom = 5f;
+            _invulnBadge.style.paddingLeft = 8f;
+            _invulnBadge.style.display = DisplayStyle.None;
+
+            var invulnIcon = CosmicUi.CreateInlineImageIcon(
+                "Textures/UI/SpaceCombat/Icons/icon_orbit_posture_protect",
+                20f,
+                "SpaceInvulnerableIcon");
+            if (invulnIcon != null)
+            {
+                invulnIcon.pickingMode = PickingMode.Ignore;
+                invulnIcon.style.marginRight = 6f;
+                _invulnBadge.Add(invulnIcon);
+            }
+
+            var initLang = GameSettingsManager.CurrentLanguage;
+            bool initFromTutorial = InvulnerabilityGuard.HasActiveReason(InvulnerabilityReason.Tutorial)
+                || InvulnerabilityGuard.HasActiveReason(InvulnerabilityReason.IntroDialogue);
+            bool initFromVideo = InvulnerabilityGuard.HasActiveReason(InvulnerabilityReason.VideoCutscene);
+            _invulnLabel = new Label(LocalizationCatalog.GetInvulnerableBadgeLabel(initLang))
+            {
+                name = "SpaceInvulnerableLabel",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
+            _invulnLabel.style.fontSize = 11.5f;
+            _invulnLabel.style.letterSpacing = 1.2f;
+            _invulnLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _invulnLabel.style.color = new Color(0.98f, 0.86f, 0.48f);
+            _invulnLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            _invulnLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
+            _invulnLabel.style.marginTop = 0f;
+            _invulnLabel.style.marginBottom = 0f;
+            _invulnLabel.style.marginLeft = 0f;
+            _invulnLabel.style.marginRight = 0f;
+            _invulnLabel.style.paddingTop = 0f;
+            _invulnLabel.style.paddingBottom = 0f;
+            _invulnLabel.style.paddingLeft = 0f;
+            _invulnLabel.style.paddingRight = 0f;
+            _invulnBadge.Add(_invulnLabel);
+            _invulnBadge.tooltip = LocalizationCatalog.GetInvulnerableTooltip(initLang, initFromTutorial, initFromVideo);
+            _container.Add(_invulnBadge);
+
+            InvulnerabilityGuard.Changed -= HandleInvulnerabilityChanged;
+            InvulnerabilityGuard.Changed += HandleInvulnerabilityChanged;
+            GameSettingsManager.OnSettingsChanged -= HandleInvulnSettingsChanged;
+            GameSettingsManager.OnSettingsChanged += HandleInvulnSettingsChanged;
+            RefreshInvulnerableBadge();
 
             // ==================== TOP-RIGHT: BARRA DE ATALHOS (GILDED OBSIDIAN) ====================
             _shortcutsBar = new VisualElement { name = "SpaceShortcutsBar" };

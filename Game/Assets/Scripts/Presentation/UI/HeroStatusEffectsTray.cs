@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using UnityEngine;
@@ -25,6 +26,7 @@ namespace PlanetDiscover.Presentation.UI
         public StatusEffectType StatusType;
         public float RemainingSeconds;
         public float TotalSeconds;
+        public string ActiveDurationLabel;
         public Color Accent;
 
         public string FormatBadgeTimer()
@@ -58,7 +60,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 return $"Restante: {sec}s";
             }
-            return "Ativo";
+            return !string.IsNullOrEmpty(ActiveDurationLabel) ? ActiveDurationLabel : "Ativo";
         }
     }
 
@@ -76,6 +78,8 @@ namespace PlanetDiscover.Presentation.UI
         public const float SlotGap = CosmicTheme.Space8;
         public const int MaxPerRow = 5;
         public const float InstantPotionPulseSeconds = 4.0f;
+        public const string InvulnerableEffectKey = "system:invulnerable";
+        public const string InvulnerableIconResourcePath = "Textures/UI/SpaceCombat/Icons/icon_orbit_posture_protect";
 
         private sealed class RecentInstantPotion
         {
@@ -126,6 +130,7 @@ namespace PlanetDiscover.Presentation.UI
         private string _lastHeroUnitId;
         private CombatUnitState _lastHero;
         private List<ActiveStatusEffect> _lastExtraStatuses;
+        private bool _lastInvulnState;
 
         private static readonly Dictionary<string, Texture2D> TextureCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
@@ -177,9 +182,13 @@ namespace PlanetDiscover.Presentation.UI
 
             ConsumableAndFoodRules.MedicalItemUsed -= HandleMedicalItemUsed;
             ConsumableAndFoodRules.MedicalItemUsed += HandleMedicalItemUsed;
+            InvulnerabilityGuard.Changed -= HandleInvulnerabilityChanged;
+            InvulnerabilityGuard.Changed += HandleInvulnerabilityChanged;
 
             // Buffs logo ABAIXO do cartão do herói, alinhados à esquerda com ele.
             SetAnchorPosition(HudTopLeftLayout.Margin, -HudTopLeftLayout.BuffTrayTop);
+            if (InvulnerabilityGuard.IsInvulnerable)
+                Refresh(_lastHero, _lastExtraStatuses);
         }
 
         private RectTransform CreateHorizontalLink(string name)
@@ -201,6 +210,7 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDestroy()
         {
             ConsumableAndFoodRules.MedicalItemUsed -= HandleMedicalItemUsed;
+            InvulnerabilityGuard.Changed -= HandleInvulnerabilityChanged;
         }
 
         /// <summary>Altura (com espaço) ocupada abaixo do ponto de ancoragem; 0 sem efeitos.</summary>
@@ -251,11 +261,19 @@ namespace PlanetDiscover.Presentation.UI
             });
         }
 
+        private void HandleInvulnerabilityChanged(bool _)
+        {
+            if (this == null || _rootRt == null) return;
+            _liveCountdownRefreshAccum = 0f;
+            Refresh(_lastHero, _lastExtraStatuses);
+        }
+
         public void Refresh(CombatUnitState hero, List<ActiveStatusEffect> extraStatuses = null)
         {
             _lastHero = hero;
             _lastExtraStatuses = extraStatuses;
             _lastHeroUnitId = hero != null ? (hero.UnitId ?? "") : "";
+            _lastInvulnState = InvulnerabilityGuard.IsInvulnerable;
 
             CollectEffects(hero, extraStatuses, _recentInstantPotions, _positiveItems, _negativeItems);
             ApplyVisuals();
@@ -276,12 +294,13 @@ namespace PlanetDiscover.Presentation.UI
                     instantChanged = true;
                 }
             }
-            if (instantChanged && _lastHero != null)
+            bool invulnStateChanged = InvulnerabilityGuard.IsInvulnerable != _lastInvulnState;
+            if (invulnStateChanged || (instantChanged && _lastHero != null))
             {
                 _liveCountdownRefreshAccum = 0f;
                 Refresh(_lastHero, _lastExtraStatuses);
             }
-            else if (_lastHero != null && (_positiveItems.Count > 0 || _negativeItems.Count > 0))
+            else if (_positiveItems.Count > 0 || _negativeItems.Count > 0)
             {
                 _liveCountdownRefreshAccum += dt;
                 if (_liveCountdownRefreshAccum >= 0.25f)
@@ -325,6 +344,9 @@ namespace PlanetDiscover.Presentation.UI
         {
             outPositive.Clear();
             outNegative.Clear();
+
+            // 0. Invulnerabilidade global (tutorial, cutscene de vídeo ou diálogo inicial) — sempre no Slot 0
+            AppendInvulnerableEffect(outPositive);
             if (hero == null) return;
 
             var seenPotionIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -484,6 +506,34 @@ namespace PlanetDiscover.Presentation.UI
                     });
                 }
             }
+        }
+
+        private static void AppendInvulnerableEffect(List<HeroActiveEffectViewData> outPositive)
+        {
+            if (outPositive == null || !InvulnerabilityGuard.IsInvulnerable) return;
+            for (int i = 0; i < outPositive.Count; i++)
+            {
+                if (outPositive[i] != null && string.Equals(outPositive[i].Key, InvulnerableEffectKey, StringComparison.Ordinal))
+                    return;
+            }
+
+            GameLanguage lang = LocalizationCatalog.ActiveLanguage;
+            bool fromTutorial = InvulnerabilityGuard.HasActiveReason(InvulnerabilityReason.Tutorial)
+                || InvulnerabilityGuard.HasActiveReason(InvulnerabilityReason.IntroDialogue);
+            bool fromVideo = InvulnerabilityGuard.HasActiveReason(InvulnerabilityReason.VideoCutscene);
+
+            outPositive.Add(new HeroActiveEffectViewData
+            {
+                Key = InvulnerableEffectKey,
+                Kind = HeroEffectKind.Buff,
+                Title = LocalizationCatalog.GetInvulnerableBadgeLabel(lang),
+                Summary = LocalizationCatalog.GetInvulnerableTooltip(lang, fromTutorial, fromVideo),
+                IconResourcePath = InvulnerableIconResourcePath,
+                RemainingSeconds = 0f,
+                TotalSeconds = 0f,
+                ActiveDurationLabel = LocalizationCatalog.GetInvulnerableActiveDurationLabel(lang),
+                Accent = new Color(0.96f, 0.80f, 0.34f, 1f)
+            });
         }
 
         private static void AppendStatuses(

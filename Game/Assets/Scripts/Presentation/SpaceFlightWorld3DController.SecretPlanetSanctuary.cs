@@ -447,6 +447,8 @@ namespace PlanetDiscover.Presentation
         private int _sanctuaryGuardianAtk;
         private int _sanctuaryEnemyLevel;
         private bool _sanctuaryRewardsGranted;
+        private const string GuardianTelegraphStatusPt = "O Guardião está carregando um Pulso de Éter! Use [Q] Égide ou [E] Ressonância!";
+        private const string GuardianTelegraphStatusEn = "Guardian charging an Aether Pulse! Use [Q] Aegis or [E] Resonance Burst!";
         private string _sanctuaryStatusLinePt = "";
         private string _sanctuaryStatusLineEn = "";
 
@@ -998,7 +1000,19 @@ namespace PlanetDiscover.Presentation
                     _secretSanctuaryGuardianGo.transform.localScale = Vector3.one * hitScale;
 
                     // Ciclo de telegráfico e ataque do Guardião
-                    if (_sanctuaryGuardianTelegraphTimer > 0f)
+                    if (InvulnerabilityGuard.IsInvulnerable)
+                    {
+                        if (_sanctuaryGuardianTelegraphTimer > 0f)
+                        {
+                            _sanctuaryGuardianTelegraphTimer = 0f;
+                            _sanctuaryGuardianAttackTimer = 4.2f;
+                            if (_sanctuaryStatusLinePt == GuardianTelegraphStatusPt)
+                                _sanctuaryStatusLinePt = "";
+                            if (_sanctuaryStatusLineEn == GuardianTelegraphStatusEn)
+                                _sanctuaryStatusLineEn = "";
+                        }
+                    }
+                    else if (_sanctuaryGuardianTelegraphTimer > 0f)
                     {
                         _sanctuaryGuardianTelegraphTimer -= dt;
                         if (_sanctuaryGuardianTelegraphTimer <= 0f)
@@ -1032,8 +1046,8 @@ namespace PlanetDiscover.Presentation
                         if (_sanctuaryGuardianAttackTimer <= 0f)
                         {
                             _sanctuaryGuardianTelegraphTimer = 1.6f;
-                            _sanctuaryStatusLinePt = "O Guardião está carregando um Pulso de Éter! Use [Q] Égide ou [E] Ressonância!";
-                            _sanctuaryStatusLineEn = "Guardian charging an Aether Pulse! Use [Q] Aegis or [E] Resonance Burst!";
+                            _sanctuaryStatusLinePt = GuardianTelegraphStatusPt;
+                            _sanctuaryStatusLineEn = GuardianTelegraphStatusEn;
                         }
                     }
                 }

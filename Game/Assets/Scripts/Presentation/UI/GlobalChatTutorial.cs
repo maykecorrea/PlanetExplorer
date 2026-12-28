@@ -1,5 +1,6 @@
 using System;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Online;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
@@ -40,6 +41,8 @@ namespace PlanetDiscover.Presentation.UI
         public const string SeenPref = "pd_chat_tutorial_seen_v1";
         public const string LayerName = "GlobalChatTutorialLayer";
         public const string CardName = "GlobalChatTutorialCard";
+        private static int _nextInstanceId;
+        private readonly string _invulnOwnerId = $"global-chat-tutorial-{System.Threading.Interlocked.Increment(ref _nextInstanceId)}";
         private const float CharsPerSecond = 90f;
         private const float KeyGraceSeconds = 0.30f;
         private const float CardWidth = 404f;
@@ -121,11 +124,13 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_host == null || _targets == null) return;
             BuildUi();
+            if (_layer.parent != _host) _host.Add(_layer);
             if (IsOpen) { ShowStep(0); return; }
 
             IsOpen = true;
             _openCount++;
             _suspended = false;
+            InvulnerabilityGuard.SetActive(_invulnOwnerId, true, InvulnerabilityReason.Tutorial);
             _openTime = Time.realtimeSinceStartup;
             _channelAtOpen = _getChannel != null ? _getChannel() : OnlineChatChannel.Chat;
             MarkSeen(); // a 1ª vez nunca se repete sozinha, mesmo se o jogador fechar o jogo no meio
@@ -133,12 +138,15 @@ namespace PlanetDiscover.Presentation.UI
             ShowStep(0);
         }
 
-        public void Close()
+        public void Close() => CloseInternal(restoreChannel: true);
+
+        private void CloseInternal(bool restoreChannel)
         {
             if (!IsOpen) return;
             IsOpen = false;
             if (_openCount > 0) _openCount--;
             _suspended = false;
+            InvulnerabilityGuard.Release(_invulnOwnerId);
             _hasRect = false;
             DetachPendingGeoTarget();
             CancelGuard = false;
@@ -146,7 +154,7 @@ namespace PlanetDiscover.Presentation.UI
             _coach?.ClearFocus();
             if (_layer != null) _layer.style.display = DisplayStyle.None;
             // Devolve o chat ao canal em que o jogador estava antes do guia mexer nas abas.
-            if (_setChannel != null && _getChannel != null && _getChannel() != _channelAtOpen)
+            if (restoreChannel && _setChannel != null && _getChannel != null && _getChannel() != _channelAtOpen)
                 _setChannel(_channelAtOpen);
             _onClosed?.Invoke();
         }
@@ -172,6 +180,7 @@ namespace PlanetDiscover.Presentation.UI
             if (suspended != _suspended)
             {
                 _suspended = suspended;
+                InvulnerabilityGuard.SetActive(_invulnOwnerId, IsOpen && !_suspended, InvulnerabilityReason.Tutorial);
                 if (_layer != null) _layer.style.display = suspended ? DisplayStyle.None : DisplayStyle.Flex;
                 if (!suspended) _hasRect = false;
             }
@@ -454,7 +463,14 @@ namespace PlanetDiscover.Presentation.UI
             _layer.style.right = 0;
             _layer.style.bottom = 0;
             _layer.style.display = DisplayStyle.None;
-            _layer.RegisterCallback<DetachFromPanelEvent>(_ => _syraaStrip?.StopVoiceAndReset());
+            _layer.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                _syraaStrip?.StopVoiceAndReset();
+                if (IsOpen)
+                    CloseInternal(restoreChannel: false);
+                else
+                    InvulnerabilityGuard.Release(_invulnOwnerId);
+            });
 
             // Coach AAA com Backdrop Blur real + recorte spotlight nítido (não bloqueia o mundo)
             _coach = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.62f);

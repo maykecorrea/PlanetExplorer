@@ -903,7 +903,8 @@ namespace PlanetDiscover.Presentation.Combat
                     MysticAudioRuntimeService.PlayMonster(inst.Species.SpeciesId, MysticMonsterAction.Attack, inst.Root.position, 0.85f);
                 float variance = 0.88f + NextFloat01() * 0.24f;
                 int dmg = Mathf.Max(1, Mathf.RoundToInt(inst.Attack * variance));
-                _onDamageHero?.Invoke(dmg, null, StatusEffectType.None, 0f, null);
+                if (!InvulnerabilityGuard.IsInvulnerable)
+                    _onDamageHero?.Invoke(dmg, null, StatusEffectType.None, 0f, null);
             }
 
             return false;
@@ -1083,15 +1084,18 @@ namespace PlanetDiscover.Presentation.Combat
                                  && skill.StatusDurationSec > 0.05f
                                  && !IsBeneficialStatus(skill.StatusEffect);
 
-            _onDamageHero?.Invoke(
-                finalDmg,
-                label,
-                harmfulStatus ? skill.StatusEffect : StatusEffectType.None,
-                harmfulStatus ? skill.StatusDurationSec : 0f,
-                skill);
+            if (!InvulnerabilityGuard.IsInvulnerable)
+            {
+                _onDamageHero?.Invoke(
+                    finalDmg,
+                    label,
+                    harmfulStatus ? skill.StatusEffect : StatusEffectType.None,
+                    harmfulStatus ? skill.StatusDurationSec : 0f,
+                    skill);
 
-            if (harmfulStatus)
-                RegisterPlayerDebuff(skill);
+                if (harmfulStatus)
+                    RegisterPlayerDebuff(skill);
+            }
         }
 
         private void ApplyDamageToInstance(

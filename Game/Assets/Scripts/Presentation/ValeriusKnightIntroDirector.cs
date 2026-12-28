@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Party;
 using UnityEngine;
@@ -114,20 +115,66 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        // ================================================================== invulnerabilidade
+        private string _invulnerableOwnerId;
+        private string InvulnerableOwnerId => _invulnerableOwnerId ??= $"valerius-intro-{Unity67IdCompat.LegacyInstanceId(this)}";
+
+        private void AcquireInvulnerability()
+        {
+            InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.VideoCutscene, persistAcrossScenes: false);
+        }
+
+        private void ReleaseInvulnerability()
+        {
+            if (_invulnerableOwnerId != null)
+                InvulnerabilityGuard.Release(_invulnerableOwnerId);
+        }
+
         // ================================================================== gatilho → vídeo
         /// <summary>Fade para o preto e então o vídeo em tela cheia. Em edit mode/batch chama na hora.</summary>
         public void FadeToBlackThen(Action next, bool clearAfter = true)
         {
-            if (!Application.isPlaying) { next?.Invoke(); return; }
-            EnsureFader();
-            StartFade(_alpha, 1f, FadeToVideoSeconds, 0f, () =>
+            AcquireInvulnerability();
+            if (!Application.isPlaying)
             {
-                bool wasPlayingBefore = CutsceneVideoOverlayController.AnyPlaying;
-                var stageBefore = Sequence.Stage;
-                next?.Invoke();
-                bool earlyReturned = wasPlayingBefore && Sequence.Stage == stageBefore;
-                if (clearAfter && !earlyReturned && !_revealing) SetAlpha(0f);
-            });
+                try
+                {
+                    next?.Invoke();
+                }
+                finally
+                {
+                    if (!_revealing && _afterFade == null)
+                        ReleaseInvulnerability();
+                }
+                return;
+            }
+            try
+            {
+                EnsureFader();
+                StartFade(_alpha, 1f, FadeToVideoSeconds, 0f, () =>
+                {
+                    bool wasPlayingBefore = CutsceneVideoOverlayController.AnyPlaying;
+                    var stageBefore = Sequence.Stage;
+                    try
+                    {
+                        next?.Invoke();
+                    }
+                    finally
+                    {
+                        bool earlyReturned = wasPlayingBefore && Sequence.Stage == stageBefore;
+                        if (clearAfter && !earlyReturned && !_revealing) SetAlpha(0f);
+                        if (!_revealing && _afterFade == null)
+                            ReleaseInvulnerability();
+                    }
+                });
+            }
+            catch
+            {
+                _afterFade = null;
+                if (!_revealing)
+                    ReleaseInvulnerability();
+                throw;
+            }
         }
 
         public void NotifyVideoStarted() => Sequence.TryBeginVideo(Progress, true, false, false);
@@ -141,19 +188,38 @@ namespace PlanetDiscover.Presentation
         {
             if (Sequence.Stage != KnightIntroStage.StandingReveal) Sequence.BeginRevealWithoutVideo(Progress);
             _revealing = true;
-            StageStandingBesideHero();
+            AcquireInvulnerability();
             Action go = () =>
             {
                 _revealing = false;
                 Sequence.NotifyRevealFinished();
                 _dialogueSeenOpen = false;
                 _dialogueWait = 0f;
-                startDialogue?.Invoke();
+                try
+                {
+                    startDialogue?.Invoke();
+                }
+                finally
+                {
+                    if (!_revealing && _afterFade == null)
+                        ReleaseInvulnerability();
+                }
             };
-            if (!Application.isPlaying) { go(); return; }
-            EnsureFader();
-            SetAlpha(1f);
-            StartFade(1f, 0f, FadeFromBlackSeconds, HoldBlackSeconds, go);
+            try
+            {
+                StageStandingBesideHero();
+                if (!Application.isPlaying) { go(); return; }
+                EnsureFader();
+                SetAlpha(1f);
+                StartFade(1f, 0f, FadeFromBlackSeconds, HoldBlackSeconds, go);
+            }
+            catch
+            {
+                _revealing = false;
+                _afterFade = null;
+                ReleaseInvulnerability();
+                throw;
+            }
         }
 
         /// <summary>Põe Valerius em pé ao lado do herói, espada na mão, os dois frente a frente, e liga a câmera de diálogo.</summary>
@@ -358,8 +424,31 @@ namespace PlanetDiscover.Presentation
             {
                 var a = _afterFade;
                 _afterFade = null;
-                a?.Invoke();
+                try
+                {
+                    a?.Invoke();
+                }
+                finally
+                {
+                    if (!_revealing && _afterFade == null)
+                        ReleaseInvulnerability();
+                }
             }
+        }
+
+        private void OnDisable()
+        {
+            _afterFade = null;
+            _revealing = false;
+            if (_faderCanvas != null) SetAlpha(0f);
+            ReleaseInvulnerability();
+        }
+
+        private void OnDestroy()
+        {
+            _afterFade = null;
+            _revealing = false;
+            ReleaseInvulnerability();
         }
 
         private void SetAlpha(float a)

@@ -712,14 +712,17 @@ namespace PlanetDiscover.Presentation
                 ? new CosmicVec3(GetMothershipLocalPosition().x, GetMothershipLocalPosition().y, GetMothershipLocalPosition().z)
                 : shipLocal;
 
-            int shotCount = _fleetEngine.Step(
-                dt,
-                simAnchor,
-                nearestPlanetPos,
-                nearestKeepOut,
-                hasLockedEnemy,
-                lockedLocal,
-                guardHostileWeight);
+            bool invuln = InvulnerabilityGuard.IsInvulnerable;
+            int shotCount = invuln
+                ? 0
+                : _fleetEngine.Step(
+                    dt,
+                    simAnchor,
+                    nearestPlanetPos,
+                    nearestKeepOut,
+                    hasLockedEnemy,
+                    lockedLocal,
+                    guardHostileWeight);
 
             // 2. Sincroniza Transforms das malhas 3D + Habilidades de Assinatura periódicas da Frota!
             var agents = _fleetEngine.CurrentAgents;
@@ -749,7 +752,7 @@ namespace PlanetDiscover.Presentation
                     go.transform.localRotation = Quaternion.LookRotation(fwd, Vector3.up);
 
                 // Habilidades especiais autônomas das naves da frota (Suporte cura frota, Railgun dispara feixe dourado, Boss solta pulso abissal!)
-                if (i < _fleetShipMetas.Count)
+                if (!invuln && i < _fleetShipMetas.Count)
                 {
                     var meta = _fleetShipMetas[i];
                     meta.SpecialSkillTimer -= dt;
@@ -811,7 +814,8 @@ namespace PlanetDiscover.Presentation
                         && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1;
                 }
                 else if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimPlayerMothershipCode
-                         && isMsDefense)
+                         && isMsDefense
+                         && !invuln)
                 {
                     ApplyMothershipDefenseDamage(Mathf.Max(6f, shot.Damage * 0.85f));
                     if (_mothershipImpactVfxCooldown <= 0f)
@@ -823,6 +827,7 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimPlayerMothershipCode
                          && !isMsDefense
+                         && !invuln
                          && _spawnGraceTimer <= 0f
                          && !CombatState.IsDamageImmune
                          && !ActiveUniqueSkills.PhaseInvulnerableActive)

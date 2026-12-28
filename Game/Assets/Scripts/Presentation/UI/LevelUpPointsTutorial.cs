@@ -1,5 +1,6 @@
 using System;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -17,6 +18,7 @@ namespace PlanetDiscover.Presentation.UI
     {
         public const string LayerName = "LevelUpPointsTutorialLayer";
         public const string CardName = "LevelUpPointsTutorialCard";
+        private const string InvulnerableOwnerId = "level-up-points-tutorial";
         private const float CharsPerSecond = 95f;
         private const float KeyGraceSeconds = 0.30f;
         private const float SheetGraceSeconds = 0.9f;
@@ -78,6 +80,7 @@ namespace PlanetDiscover.Presentation.UI
             BuildUi();
             if (_layer.parent != _ui.Root) _ui.Root.Add(_layer);
             IsOpen = true;
+            InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.Tutorial);
             _openTime = Time.realtimeSinceStartup;
             LevelUpPointsTutorialRules.MarkSeen(); // a 1ª vez nunca se repete sozinha, mesmo se o jogador fechar o jogo no meio
             _layer.style.display = DisplayStyle.Flex;
@@ -89,6 +92,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!IsOpen) return;
             IsOpen = false;
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
             _scheduledSync?.Pause();
             _scheduledSync = null;
             _hasRect = false;
@@ -121,7 +125,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // O jogador fechou a ficha no meio de um passo que precisa dela: encerra (já conta como visto).
             var st = LevelUpPointsTutorialContent.Get(_step, _level);
-            if (st.Tab != LevelUpTutorialTab.None && !_modal.IsOpen && Time.realtimeSinceStartup > _sheetGraceUntil)
+            if (st.Tab != LevelUpTutorialTab.None && (_modal == null || !_modal.IsOpen) && Time.realtimeSinceStartup > _sheetGraceUntil)
             {
                 Close();
                 return;
@@ -392,7 +396,14 @@ namespace PlanetDiscover.Presentation.UI
             _layer.style.right = 0;
             _layer.style.bottom = 0;
             _layer.style.display = DisplayStyle.None;
-            _layer.RegisterCallback<DetachFromPanelEvent>(_ => _syraaStrip?.StopVoiceAndReset());
+            _layer.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                _syraaStrip?.StopVoiceAndReset();
+                if (IsOpen)
+                    Close();
+                else
+                    InvulnerabilityGuard.Release(InvulnerableOwnerId);
+            });
 
             // Coach AAA com Backdrop Blur real + recorte spotlight nítido (não bloqueia cliques reais da ficha)
             _coach = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.62f);

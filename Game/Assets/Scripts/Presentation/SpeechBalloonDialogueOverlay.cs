@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
@@ -54,6 +55,14 @@ namespace PlanetDiscover.Presentation
         private float _fade;
         private float _barsT;
         private int _ignoreInputFrames;
+        private string _invulnerableOwnerId;
+        private string InvulnerableOwnerId => _invulnerableOwnerId ??= $"speech-balloon-dialogue-{Unity67IdCompat.LegacyInstanceId(this)}";
+
+        private void ReleaseInvulnerability()
+        {
+            if (_invulnerableOwnerId != null)
+                InvulnerabilityGuard.Release(_invulnerableOwnerId);
+        }
 
         public static SpeechBalloonDialogueOverlay Ensure(Transform owner)
         {
@@ -84,7 +93,21 @@ namespace PlanetDiscover.Presentation
             _canvas.gameObject.SetActive(true);
             AnyActive = true;
             PartyUiInputGate.Set("speech_dialogue", true);
-            Refresh(0f);
+            InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.IntroDialogue, persistAcrossScenes: false);
+            try
+            {
+                Refresh(0f);
+            }
+            catch
+            {
+                AnyActive = false;
+                VoiceLineService.Instance?.Stop();
+                PartyUiInputGate.Set("speech_dialogue", false);
+                _seq?.Skip();
+                if (_canvas != null) _canvas.gameObject.SetActive(false);
+                ReleaseInvulnerability();
+                throw;
+            }
         }
 
         /// <summary>Avança em 2 passos (1º completa a digitação da fala; 2º vai para a próxima fala).</summary>
@@ -161,6 +184,7 @@ namespace PlanetDiscover.Presentation
             AnyActive = false;
             VoiceLineService.Instance?.Stop();
             PartyUiInputGate.Set("speech_dialogue", false);
+            ReleaseInvulnerability();
             if (_canvas != null) _canvas.gameObject.SetActive(false);
             var cb = _onFinished;
             _onFinished = null;
@@ -178,6 +202,19 @@ namespace PlanetDiscover.Presentation
                 _seq.Skip();
                 if (_canvas != null) _canvas.gameObject.SetActive(false);
             }
+            ReleaseInvulnerability();
+        }
+
+        private void OnDestroy()
+        {
+            if (IsActive)
+            {
+                AnyActive = false;
+                VoiceLineService.Instance?.Stop();
+                PartyUiInputGate.Set("speech_dialogue", false);
+                _seq?.Skip();
+            }
+            ReleaseInvulnerability();
         }
 
         private static bool IsHeroRole(Chapter01DialogueLine line, EncounterSpeakerRole role)

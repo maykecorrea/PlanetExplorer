@@ -64,7 +64,13 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDisable()
         {
             ExperienceSystem.OnUnitLeveledUp -= HandleLevelUp;
+            _tutorial?.Close();
             LevelUpPointsTutorial.CancelGuard = false;
+        }
+
+        private void OnDestroy()
+        {
+            _tutorial?.Close();
         }
 
         private void HandleLevelUp(CombatUnitState unit, int levelsGained)

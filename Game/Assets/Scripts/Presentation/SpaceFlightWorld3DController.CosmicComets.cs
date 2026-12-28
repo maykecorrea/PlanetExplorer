@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -519,7 +520,7 @@ namespace PlanetDiscover.Presentation
         private void HandleCometCollision(SpaceCometCollisionEvent evt)
         {
             if (!IsActive || PhysicsWorld == null) return;
-            if (CombatState.IsDamageImmune) return; // nave em ruptura/reconstrução: sem dano nem nova explosão
+            if (CombatState.IsDamageImmune || InvulnerabilityGuard.IsInvulnerable) return; // nave em ruptura/reconstrução ou invulnerável: sem dano nem nova explosão
 
             SyncMothershipStatsToPhysics(refillVitals: false);
             bool emergency = CombatState.ApplyCometPercentDamage(

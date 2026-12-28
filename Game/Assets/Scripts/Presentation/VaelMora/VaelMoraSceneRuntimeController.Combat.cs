@@ -285,7 +285,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     DamageHero(Mathf.Max(HeroMaxHp, u.CurrentHp), t != null ? t.position : _hero.position);
                 }
-                else
+                else if (!InvulnerabilityGuard.IsInvulnerable)
                 {
                     u.CurrentHp = 0;
                     u.IsDowned = true;
@@ -299,6 +299,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void ApplyVmPartyDotTicks(CombatUnitState u, Transform t, bool isHero, StatusEffectType type, int ticks, DamagePopupKind kind)
         {
+            if (InvulnerabilityGuard.IsInvulnerable) return;
             if (u == null || u.IsDowned || u.CurrentHp <= 0) return;
             float res = u.GetEffectiveResistanceForStatus(type);
             int per = MapStatusRules.PartyDotDamage(type, u.MaxHp, res);

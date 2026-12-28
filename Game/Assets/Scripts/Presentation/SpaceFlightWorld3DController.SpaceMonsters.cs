@@ -573,6 +573,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_spaceMonsters.Count == 0 || _shipRoot == null || _worldRoot == null) return;
 
+            bool invuln = InvulnerabilityGuard.IsInvulnerable;
             RefreshSpaceMonsterKeepOutZones();
 
             Vector3 playerWorldPos = _shipRoot.transform.position;
@@ -596,19 +597,22 @@ namespace PlanetDiscover.Presentation
             // 2. Checa se algum monstro ja esta telegrafando skill (evita spam visual simultaneo)
             int activeTelegraphMonsterIdx = -1;
             float bestTelegraphDist = float.MaxValue;
-            for (int i = 0; i < _spaceMonsters.Count; i++)
+            if (!invuln)
             {
-                var m = _spaceMonsters[i];
-                if (m == null || !m.IsAlive || m.CastingSkillIndex < 0) continue;
-                var sk = m.Species.GetSkill(m.CastingSkillIndex);
-                float maxTeleDist = sk != null
-                    ? Mathf.Max(sk.RangeMeters * 1.20f, SpaceMonsterTargetLockRange)
-                    : SpaceMonsterTelegraphMaxRange;
-                float d = Vector3.Distance(m.Root.position, playerWorldPos);
-                if (d <= maxTeleDist && d < bestTelegraphDist)
+                for (int i = 0; i < _spaceMonsters.Count; i++)
                 {
-                    bestTelegraphDist = d;
-                    activeTelegraphMonsterIdx = i;
+                    var m = _spaceMonsters[i];
+                    if (m == null || !m.IsAlive || m.CastingSkillIndex < 0) continue;
+                    var sk = m.Species.GetSkill(m.CastingSkillIndex);
+                    float maxTeleDist = sk != null
+                        ? Mathf.Max(sk.RangeMeters * 1.20f, SpaceMonsterTargetLockRange)
+                        : SpaceMonsterTelegraphMaxRange;
+                    float d = Vector3.Distance(m.Root.position, playerWorldPos);
+                    if (d <= maxTeleDist && d < bestTelegraphDist)
+                    {
+                        bestTelegraphDist = d;
+                        activeTelegraphMonsterIdx = i;
+                    }
                 }
             }
             bool anyOtherTelegraphing = activeTelegraphMonsterIdx >= 0;
@@ -621,7 +625,7 @@ namespace PlanetDiscover.Presentation
                 float distToPlayer = CosmicVec3.Distance(m.Loco.Position, playerLocalPos);
 
                 if (m.AggroHoldTimer > 0f) m.AggroHoldTimer = Mathf.Max(0f, m.AggroHoldTimer - dt);
-                bool wantCombat = distToPlayer <= m.Species.AggroRangeMeters || m.AggroHoldTimer > 0f;
+                bool wantCombat = !invuln && (distToPlayer <= m.Species.AggroRangeMeters || m.AggroHoldTimer > 0f);
                 if (distToPlayer > m.Species.AggroRangeMeters * 1.65f && m.AggroHoldTimer <= 0f)
                     wantCombat = false;
 
@@ -630,6 +634,13 @@ namespace PlanetDiscover.Presentation
                 m.Loco.CombatTargetPos = playerLocalPos;
 
                 CosmicVec3 antiClump = SpaceMonsterMovementRules.ComputeAntiClumpRepulsion(k, _smScratchPositions, _smScratchSepRadii);
+
+                if (invuln && m.LungeTimer > 0f)
+                {
+                    m.LungeTimer = 0f;
+                    m.LungeHitDone = true;
+                    m.ActiveLungeSkill = null;
+                }
 
                 if (m.LungeTimer > 0f)
                 {
@@ -661,7 +672,7 @@ namespace PlanetDiscover.Presentation
                     if (blockedByKeepOut) m.LungeTimer = 0f;
                     m.Loco.Forward = new CosmicVec3(m.LungeDir.x, m.LungeDir.y, m.LungeDir.z).Normalized;
 
-                    if (!m.LungeHitDone && m.ActiveLungeSkill != null)
+                    if (!invuln && !m.LungeHitDone && m.ActiveLungeSkill != null)
                     {
                         float hitD = Vector3.Distance(ToV3(m.Loco.Position) + SpaceOriginOffset, playerWorldPos);
                         if (hitD <= m.Species.HitRadiusMeters + 22f)
@@ -677,7 +688,7 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    float speedMult = m.CastingSkillIndex >= 0 ? 0.42f : 1.0f;
+                    float speedMult = !invuln && m.CastingSkillIndex >= 0 ? 0.42f : 1.0f;
                     m.Loco.MaxSpeed = m.Species.MoveSpeed * speedMult;
                     SpaceMonsterMovementRules.StepMonsterLocomotion(ref m.Loco, dt, antiClump, _spaceMonsterKeepOutZones, ref _smRngState);
                 }
@@ -745,41 +756,48 @@ namespace PlanetDiscover.Presentation
                 float distToPlayer = Vector3.Distance(m.Root.position, playerWorldPos);
                 if (m.CastingSkillIndex >= 0)
                 {
-                    var activeSkillDef = m.Species.GetSkill(m.CastingSkillIndex);
-                    float maxCastDist = activeSkillDef != null
-                        ? Mathf.Max(activeSkillDef.RangeMeters * 1.25f, SpaceMonsterTargetLockRange)
-                        : SpaceMonsterTelegraphMaxRange;
-                    if (distToPlayer > maxCastDist)
+                    if (invuln)
                     {
-                        m.CastingSkillIndex = -1;
-                        m.CastElapsed = 0f;
-                        m.PostCastFadeTimer = 0f;
-                        if (_smLastCastingIdx == m.Index)
-                        {
-                            _smLastCastingIdx = -1;
-                            _smPostCastFadeTimer = 0f;
-                        }
                         UpdateMonsterCastSigilVisual(m, false, 0f, cam, dt);
                     }
                     else
                     {
-                        m.CastElapsed += dt;
-                        float progress = Mathf.Clamp01(m.CastElapsed / Mathf.Max(0.15f, m.CastDuration));
-                        UpdateMonsterCastSigilVisual(m, true, progress, cam, dt);
-                        if (m.CastElapsed >= m.CastDuration)
+                        var activeSkillDef = m.Species.GetSkill(m.CastingSkillIndex);
+                        float maxCastDist = activeSkillDef != null
+                            ? Mathf.Max(activeSkillDef.RangeMeters * 1.25f, SpaceMonsterTargetLockRange)
+                            : SpaceMonsterTelegraphMaxRange;
+                        if (distToPlayer > maxCastDist)
                         {
-                            int skIdx = m.CastingSkillIndex;
                             m.CastingSkillIndex = -1;
                             m.CastElapsed = 0f;
-                            m.PostCastFadeTimer = SpaceMonsterPostCastFadeSec;
-                            var skillDef = m.Species.GetSkill(skIdx);
-                            if (skillDef != null)
+                            m.PostCastFadeTimer = 0f;
+                            if (_smLastCastingIdx == m.Index)
                             {
-                                m.SkillCooldowns[skIdx] = skillDef.CooldownSec;
-                                ExecuteSpaceMonsterSkill(m, skillDef, playerWorldPos);
-                                _smLastCastingIdx = m.Index;
-                                _smPostCastFadeTimer = SpaceMonsterPostCastFadeSec;
-                                _smLastTelegraphSnap = BuildTelegraphSnapshot(m, skIdx, skillDef, 1f, 1f, distToPlayer);
+                                _smLastCastingIdx = -1;
+                                _smPostCastFadeTimer = 0f;
+                            }
+                            UpdateMonsterCastSigilVisual(m, false, 0f, cam, dt);
+                        }
+                        else
+                        {
+                            m.CastElapsed += dt;
+                            float progress = Mathf.Clamp01(m.CastElapsed / Mathf.Max(0.15f, m.CastDuration));
+                            UpdateMonsterCastSigilVisual(m, true, progress, cam, dt);
+                            if (m.CastElapsed >= m.CastDuration)
+                            {
+                                int skIdx = m.CastingSkillIndex;
+                                m.CastingSkillIndex = -1;
+                                m.CastElapsed = 0f;
+                                m.PostCastFadeTimer = SpaceMonsterPostCastFadeSec;
+                                var skillDef = m.Species.GetSkill(skIdx);
+                                if (skillDef != null)
+                                {
+                                    m.SkillCooldowns[skIdx] = skillDef.CooldownSec;
+                                    ExecuteSpaceMonsterSkill(m, skillDef, playerWorldPos);
+                                    _smLastCastingIdx = m.Index;
+                                    _smPostCastFadeTimer = SpaceMonsterPostCastFadeSec;
+                                    _smLastTelegraphSnap = BuildTelegraphSnapshot(m, skIdx, skillDef, 1f, 1f, distToPlayer);
+                                }
                             }
                         }
                     }
@@ -788,7 +806,7 @@ namespace PlanetDiscover.Presentation
                 {
                     UpdateMonsterCastSigilVisual(m, false, 0f, cam, dt);
 
-                    if (m.InCombat && m.SpawnTimer <= 0f && readLiveInput && distToPlayer <= m.Species.AggroRangeMeters * 1.15f)
+                    if (!invuln && m.InCombat && m.SpawnTimer <= 0f && readLiveInput && distToPlayer <= m.Species.AggroRangeMeters * 1.15f)
                     {
                         float hpRatio = m.MaxHp > 0.1f ? m.Hp / m.MaxHp : 1f;
                         int pick = SpaceMonsterMovementRules.SelectNextReadySkill(
@@ -822,7 +840,7 @@ namespace PlanetDiscover.Presentation
                 if (m.AnimDriver != null)
                 {
                     float speed01 = Mathf.Clamp01(m.Loco.Velocity.Magnitude / Mathf.Max(1f, m.Species.MoveSpeed));
-                    float charge01 = m.CastingSkillIndex >= 0
+                    float charge01 = !invuln && m.CastingSkillIndex >= 0
                         ? Mathf.Clamp01(m.CastElapsed / Mathf.Max(0.15f, m.CastDuration))
                         : 0f;
                     m.AnimDriver.TickAnimation(dt, speed01 > 0.14f, speed01, charge01, m.HitFlashTimer > 0f ? m.HitFlashTimer / 0.16f : 0f);
@@ -1366,6 +1384,8 @@ namespace PlanetDiscover.Presentation
 
         private void TickSpaceMonsterSkillVfx(float dt, Vector3 playerWorldPos)
         {
+            if (InvulnerabilityGuard.IsInvulnerable) return;
+
             // Projeteis
             for (int i = _smProjectiles.Count - 1; i >= 0; i--)
             {
@@ -1605,6 +1625,7 @@ namespace PlanetDiscover.Presentation
 
         private void TickSpacePlayerMonsterDebuffs(float dt, Vector3 playerWorldPos)
         {
+            if (InvulnerabilityGuard.IsInvulnerable) return;
             _activeMonsterDebuffSnapshots.Clear();
             if (CombatState.IsHullBreached)
             {
@@ -1703,7 +1724,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_shipRoot == null) return;
             Vector3 playerPos = _shipRoot.transform.position;
-            if (_spawnGraceTimer > 0f || CombatState.IsDamageImmune || ActiveUniqueSkills.PhaseInvulnerableActive)
+            if (_spawnGraceTimer > 0f || CombatState.IsDamageImmune || ActiveUniqueSkills.PhaseInvulnerableActive || InvulnerabilityGuard.IsInvulnerable)
                 return;
 
             float dmg = Mathf.Max(1f, rawDamage);

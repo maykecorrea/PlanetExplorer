@@ -1757,7 +1757,7 @@ namespace PlanetDiscover.Backend
         public SurvivalTickReport TickCosmicTimeAndSurvival(float deltaSeconds, bool paused = false)
         {
             SurvivalNeedsSystem.EnsureSquadCompanionsSatiated(PlayerSquad, ReserveSquad);
-            if (paused || deltaSeconds <= 0f || Clock == null)
+            if (paused || InvulnerabilityGuard.IsInvulnerable || deltaSeconds <= 0f || Clock == null)
                 return new SurvivalTickReport();
 
             float elapsedCosmicHours = Clock.TickAndGetElapsedHours(deltaSeconds, paused: false);

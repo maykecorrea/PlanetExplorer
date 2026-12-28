@@ -603,6 +603,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         private void ApplyDamageToHero(int rawDmg, string label, DamagePopupKind popupKind = DamagePopupKind.IncomingEnemyDamage)
         {
+            if (InvulnerabilityGuard.IsInvulnerable) return;
             if (_heroUnit == null || _isRewindingDeath) return;
             _combatService?.NotifyHeroDamaged();
             int mit = Mathf.Max(1, rawDmg - Mathf.RoundToInt(_heroUnit.EffectiveDef * 0.25f));

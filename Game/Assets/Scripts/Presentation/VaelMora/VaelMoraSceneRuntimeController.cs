@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Environment;
@@ -1492,11 +1493,25 @@ namespace PlanetDiscover.Presentation.VaelMora
             UpdateSurfaceCamera(dt, menuOpen);
 
             // hazards
-            if (pos.y < VaelMoraWorldBuilder.RavineY + 8f) { Die(VaelMoraDialogueCatalog.UiText("vaelmora.ui.fall_death", Lang)); return; }
+            if (pos.y < VaelMoraWorldBuilder.RavineY + 8f)
+            {
+                if (InvulnerabilityGuard.IsInvulnerable)
+                {
+                    RecoverHeroFromRavineWhileInvulnerable();
+                    return;
+                }
+                Die(VaelMoraDialogueCatalog.UiText("vaelmora.ui.fall_death", Lang));
+                return;
+            }
             if (IsHeroInAcid(pos))
             {
                 var r = Progress.EvaluateAcidContact(true);
-                if (r == AcidContactResult.MorteInstantanea) { _audio.Play(_audio.AcidHiss); Die(VaelMoraDialogueCatalog.UiText("vaelmora.ui.acid_death", Lang)); return; }
+                if (r == AcidContactResult.MorteInstantanea && !InvulnerabilityGuard.IsInvulnerable)
+                {
+                    _audio.Play(_audio.AcidHiss);
+                    Die(VaelMoraDialogueCatalog.UiText("vaelmora.ui.acid_death", Lang));
+                    return;
+                }
             }
 
             TickCompanionsSurface(dt);
@@ -2516,7 +2531,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public void DamageHero(float amount, Vector3 from)
         {
-            if (_invulnT > 0f || Mode == VmMode.Dead || amount <= 0f) return;
+            if (_invulnT > 0f || InvulnerabilityGuard.IsInvulnerable || Mode == VmMode.Dead || amount <= 0f) return;
             LastHeroDamageTaken = amount;
             if (!DebugGodMode) _heroHp = Mathf.Max(0f, _heroHp - amount);
             if (_hero != null)
@@ -2607,7 +2622,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool paused = IsVaelMoraMenuOpen
                           || Mode == VmMode.Dialogue
                           || Mode == VmMode.Tribunal
-                          || Mode == VmMode.DiveTransition;
+                          || Mode == VmMode.DiveTransition
+                          || InvulnerabilityGuard.IsInvulnerable;
             var surv = Session.TickCosmicTimeAndSurvival(dt, paused);
             if (surv == null) return;
 
@@ -2623,9 +2639,35 @@ namespace PlanetDiscover.Presentation.VaelMora
         private VmMode _modeBeforeDeath;
         private bool _deathRewindApplied;
 
+        private void RecoverHeroFromRavineWhileInvulnerable()
+        {
+            if (_hero == null) return;
+            if (Mode == VmMode.Arena && World != null)
+            {
+                _hero.position = World.GuardianArenaCenter + ArenaEntryLocal + Vector3.up * _heroFoot;
+            }
+            else
+            {
+                Vector3 safePos = _respawn.sqrMagnitude > 1f
+                    ? _respawn
+                    : VaelMoraVisuals.W(VaelMoraLayout.RestPoint, _heroFoot);
+                if (safePos.y - _heroFoot < VaelMoraWorldBuilder.RavineY + 8f)
+                    safePos = VaelMoraVisuals.W(VaelMoraLayout.RestPoint, _heroFoot);
+                _hero.position = safePos;
+                PlaceOnGround(_hero, _heroFoot);
+            }
+            _vy = 0f;
+            _heroVel = Vector3.zero;
+            _clickMoveGoal = null;
+            _heroAnim?.SetExplorationLocomotion(0f, false, _hero.position.y - _heroFoot, 0.1f, 0f);
+            _petController?.NotifyHeroTeleported();
+            UpdatePetCompanion(0f, visible: true);
+            SnapSurfaceCameraToHero();
+        }
+
         private void Die(string reason)
         {
-            if (Mode == VmMode.Dead) return;
+            if (Mode == VmMode.Dead || InvulnerabilityGuard.IsInvulnerable) return;
             _modeBeforeDeath = Mode == VmMode.Abyss ? VmMode.Abyss : Mode == VmMode.Arena ? VmMode.Arena : VmMode.Surface;
             Mode = VmMode.Dead;
             _deathRewindApplied = false;

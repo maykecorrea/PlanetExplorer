@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 
 namespace PlanetDiscover.Core.Cosmos
@@ -670,21 +671,25 @@ namespace PlanetDiscover.Core.Cosmos
             // EVENTO DINÂMICO: NUVEM DE ESPELHO DE FASE -> Reflete 120% do Canhão Solar contra sua Nave-Mãe!
             if (IsPhaseMirrorCloudActive && !target.IsQuantumSiphon)
             {
-                int reflected = (int)Math.Round(finalDmg * 1.20f);
-                if (CurrentPosture == OrbitalFleetPosture.ProtectFlagship || flagship.ShieldDomeTimer > 0f)
+                bool flagshipInvulnerable = flagship.IsPlayerFleet && InvulnerabilityGuard.IsInvulnerable;
+                int reflected = flagshipInvulnerable ? 0 : (int)Math.Round(finalDmg * 1.20f);
+                if (!flagshipInvulnerable && (CurrentPosture == OrbitalFleetPosture.ProtectFlagship || flagship.ShieldDomeTimer > 0f))
                     reflected = (int)Math.Round(reflected * 0.55f);
-                ApplyDamageToActor(flagship, reflected, isEnergyDamage: true, bypassShield: false, out _);
+                if (!flagshipInvulnerable)
+                    ApplyDamageToActor(flagship, reflected, isEnergyDamage: true, bypassShield: false, out _);
                 RecentShotEvents.Add(new OrbitalShotEvent
                 {
                     AttackerActorId = target.ActorId,
                     TargetActorId = flagship.ActorId,
                     VfxKind = OrbitalVfxKind.RailMissile,
                     Damage = reflected,
-                    Hit = true,
+                    Hit = !flagshipInvulnerable,
                     IsSolarCannonBeam = true,
                     IsReflectedMirrorShot = true
                 });
-                reason = $"ESPELHO DE FASE! O Canhão Solar de ANU refletiu {reflected} de dano (120%) contra sua Nave-Mãe! Quebre a nuvem com [3] PEM primeiro!";
+                reason = flagshipInvulnerable
+                    ? "ESPELHO DE FASE! O Canhão Solar refletiu, mas sua Nave-Mãe está invulnerável (0 de dano)!"
+                    : $"ESPELHO DE FASE! O Canhão Solar de ANU refletiu {reflected} de dano (120%) contra sua Nave-Mãe! Quebre a nuvem com [3] PEM primeiro!";
                 BattleLogs.Add($"[ALERTA] {reason}");
                 CheckEndCondition();
                 return true;
@@ -1324,6 +1329,7 @@ namespace PlanetDiscover.Core.Cosmos
                 {
                     if (!a.IsAlive) continue;
                     if (a.ShieldDomeTimer > 0f) continue; // Protegido pelo [2] Domo de Escudo!
+                    if (a.IsPlayerFleet && InvulnerabilityGuard.IsInvulnerable) continue;
                     a.CurrentShield = 0;
                     ApplyDamageToActor(a, 18, isEnergyDamage: true, bypassShield: true, out _);
                 }
@@ -1362,17 +1368,20 @@ namespace PlanetDiscover.Core.Cosmos
             foreach (var ally in Actors)
             {
                 if (!ally.IsPlayerFleet || !ally.IsAlive) continue;
-                int applied = dmg;
-                if (ally.IsFlagship && CurrentPosture == OrbitalFleetPosture.ProtectFlagship)
+                bool allyInvulnerable = ally.IsPlayerFleet && InvulnerabilityGuard.IsInvulnerable;
+                int applied = allyInvulnerable ? 0 : dmg;
+                if (!allyInvulnerable && ally.IsFlagship && CurrentPosture == OrbitalFleetPosture.ProtectFlagship)
                     applied = (int)(applied * 0.65f);
-                ApplyDamageToActor(ally, applied, isEnergyDamage: true, bypassShield: false, out bool destroyed);
+                bool destroyed = false;
+                if (!allyInvulnerable)
+                    ApplyDamageToActor(ally, applied, isEnergyDamage: true, bypassShield: false, out destroyed);
                 RecentShotEvents.Add(new OrbitalShotEvent
                 {
                     AttackerActorId = boss.ActorId,
                     TargetActorId = ally.ActorId,
                     VfxKind = OrbitalVfxKind.HeavyBomb,
                     Damage = applied,
-                    Hit = true,
+                    Hit = !allyInvulnerable,
                     TargetDestroyed = destroyed
                 });
             }
@@ -1523,22 +1532,28 @@ namespace PlanetDiscover.Core.Cosmos
                 var flagship = PlayerFlagship;
                 if (flagship != null && flagship.IsAlive)
                 {
-                    int reflected = (int)Math.Round(finalDmg * 1.20f);
-                    ApplyDamageToActor(flagship, reflected, isEnergyDamage: true, bypassShield: false, out _);
+                    bool flagshipInvulnerable = flagship.IsPlayerFleet && InvulnerabilityGuard.IsInvulnerable;
+                    int reflected = flagshipInvulnerable ? 0 : (int)Math.Round(finalDmg * 1.20f);
+                    if (!flagshipInvulnerable)
+                        ApplyDamageToActor(flagship, reflected, isEnergyDamage: true, bypassShield: false, out _);
                     RecentShotEvents.Add(new OrbitalShotEvent
                     {
                         AttackerActorId = target.ActorId,
                         TargetActorId = flagship.ActorId,
                         VfxKind = vfx,
                         Damage = reflected,
-                        Hit = true,
+                        Hit = !flagshipInvulnerable,
                         IsReflectedMirrorShot = true
                     });
                     return;
                 }
             }
 
-            ApplyDamageToActor(target, finalDmg, isEnergyDamage: vfx == OrbitalVfxKind.RailMissile, bypassShield: false, out bool destroyed);
+            bool targetInvulnerable = target.IsPlayerFleet && InvulnerabilityGuard.IsInvulnerable;
+            int shotDamage = targetInvulnerable ? 0 : finalDmg;
+            bool destroyed = false;
+            if (!targetInvulnerable)
+                ApplyDamageToActor(target, shotDamage, isEnergyDamage: vfx == OrbitalVfxKind.RailMissile, bypassShield: false, out destroyed);
 
             if (destroyed)
             {
@@ -1558,9 +1573,9 @@ namespace PlanetDiscover.Core.Cosmos
                 AttackerActorId = attacker.ActorId,
                 TargetActorId = target.ActorId,
                 VfxKind = vfx,
-                Damage = finalDmg,
-                Hit = true,
-                IsCritical = isCrit,
+                Damage = shotDamage,
+                Hit = !targetInvulnerable,
+                IsCritical = !targetInvulnerable && isCrit,
                 HasTriangleAdvantage = triMult > 1.1f,
                 TargetDestroyed = destroyed
             });
@@ -1592,6 +1607,7 @@ namespace PlanetDiscover.Core.Cosmos
         {
             destroyed = false;
             if (target == null || !target.IsAlive || damage <= 0) return;
+            if (target.IsPlayerFleet && InvulnerabilityGuard.IsInvulnerable) return;
 
             int dmg = damage;
             if (target.ShieldDomeTimer > 0f)

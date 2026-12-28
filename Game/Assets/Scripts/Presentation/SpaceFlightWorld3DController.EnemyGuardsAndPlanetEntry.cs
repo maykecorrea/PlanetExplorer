@@ -1231,8 +1231,11 @@ namespace PlanetDiscover.Presentation
         {
             if (_shipRoot == null || PhysicsWorld == null) return;
 
+            bool invuln = InvulnerabilityGuard.IsInvulnerable;
             if (_spawnGraceTimer > 0f) _spawnGraceTimer -= dt;
-            UpdateEnemyWarpAggro(dt);
+            // Mantém transições de dobra (_enemyAiWasWarping) e cooldown pós-dobra (4s) atualizados mesmo em invulnerabilidade,
+            // sem decair o cooldown nem disparar aggro/dano enquanto invuln estiver ativo.
+            UpdateEnemyWarpAggro(invuln ? 0f : dt);
             if (_shieldAlertCooldown > 0f) _shieldAlertCooldown -= dt;
             if (_lowEnergyToastCooldown > 0f) _lowEnergyToastCooldown -= dt;
             if (HitMarkerTimer > 0f)
@@ -1381,7 +1384,7 @@ namespace PlanetDiscover.Presentation
                         guard.RespawnTimer = 0f;
                         continue;
                     }
-                    if (guard.RespawnTimer > 0f)
+                    if (!invuln && guard.RespawnTimer > 0f)
                     {
                         guard.RespawnTimer -= dt;
                         if (guard.RespawnTimer <= 0f && !PhysicsWorld.Ship.WarpActive)
@@ -1439,7 +1442,7 @@ namespace PlanetDiscover.Presentation
                 float guardAltOwn = PlanetOrbitZoneRules.Altitude(Vector3.Distance(prevPos, planetPos), surfR);
                 // Guardiãs do planeta engajam quando a nave do jogador entra no raio de alerta do SEU planeta
                 // (superfície + 1500 m), perseguem e atacam; soltam na trela ( +2100 m), na dobra e voltam à órbita.
-                guard.IsChasing = !IsCosmicAct1IntroPaused && SpaceGuardAggroRules.ShouldEngage(
+                guard.IsChasing = !IsCosmicAct1IntroPaused && !invuln && !IsAct1CutscenePlaying && SpaceGuardAggroRules.ShouldEngage(
                     guard.IsChasing, playerAltOwn, guardAltOwn,
                     PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown, _spawnGraceTimer);
 
@@ -3185,7 +3188,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if ((playerPos - pos).sqrMagnitude <= 12.2f)
                     {
-                        if (_spawnGraceTimer <= 0f && !CombatState.IsDamageImmune && !ActiveUniqueSkills.PhaseInvulnerableActive)
+                        if (_spawnGraceTimer <= 0f && !CombatState.IsDamageImmune && !ActiveUniqueSkills.PhaseInvulnerableActive && !InvulnerabilityGuard.IsInvulnerable)
                         {
                             float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);
                             float mitigatedDamage = Mathf.Max(0.5f, bolt.Damage * dmgReduction);

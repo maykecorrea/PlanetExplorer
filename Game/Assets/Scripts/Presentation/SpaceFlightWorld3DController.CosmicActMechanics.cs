@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using UnityEngine;
 
@@ -261,7 +262,7 @@ namespace PlanetDiscover.Presentation
                 ActiveCosmicMechanicHazardAlert = tick.HudAlertMessage;
                 FireSiegeBatteryOverloadBarrage();
             }
-            if (tick.DrainToApplyThisTick > 0f && CombatState != null)
+            if (tick.DrainToApplyThisTick > 0f && CombatState != null && !InvulnerabilityGuard.IsInvulnerable)
             {
                 if (state.Kind == CosmicActMechanicKind.GravityWellsAndChronoPulses)
                 {
@@ -988,7 +989,7 @@ namespace PlanetDiscover.Presentation
         private void ApplyPlayerHazardDamage(float amount)
         {
             if (CombatState == null || amount <= 0f) return;
-            if (_spawnGraceTimer > 0f || CombatState.IsDamageImmune || ActiveUniqueSkills.PhaseInvulnerableActive)
+            if (_spawnGraceTimer > 0f || CombatState.IsDamageImmune || ActiveUniqueSkills.PhaseInvulnerableActive || InvulnerabilityGuard.IsInvulnerable)
                 return;
 
             float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);

@@ -305,6 +305,8 @@ namespace PlanetDiscover.Presentation.UI
                     GameCursorTheme.SetUiPointerRequired(ChatTypingOwner, false);
                 }
                 _miniLauncherAlpha = GetTotalUnreadCount() > 0 ? 1f : MiniLauncherIdleAlpha;
+                if (_tutorial != null && _tutorial.IsOpen)
+                    _tutorial.Tick(0f, suspended: true, allowKeys: false);
             }
             else
             {
@@ -427,7 +429,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_tutorial != null && _tutorial.IsOpen)
             {
                 bool otherModal = UIInputBlocker.IsModalOpen && !_isInputFocused && !_isDragging;
-                bool suspended = !dockVisible || otherModal;
+                bool suspended = !dockVisible || _collapsed || otherModal;
                 bool ownsKeys = !suspended && !_isInputFocused;
                 _tutorial.Tick(Time.unscaledDeltaTime, suspended, allowKeys: !_isInputFocused);
                 return ownsKeys;
@@ -478,6 +480,18 @@ namespace PlanetDiscover.Presentation.UI
             if (_service == null) return;
             _service.OnChatMessagesUpdated -= HandleChatUpdated;
             _service.OnClanStateUpdated -= HandleClanUpdated;
+        }
+
+        private void OnDisable()
+        {
+            EndDrag(savePosition: false);
+            SetInputFocus(false);
+            GameCursorTheme.SetUiPointerRequired(ChatTypingOwner, false);
+            GameCursorTheme.SetUiPointerRequired(ChatDraggingOwner, false);
+            if (_tutorial != null && _tutorial.IsOpen)
+                _tutorial.Tick(0f, suspended: true, allowKeys: false);
+            else
+                GlobalChatTutorial.CancelGuard = false;
         }
 
         private void OnDestroy()

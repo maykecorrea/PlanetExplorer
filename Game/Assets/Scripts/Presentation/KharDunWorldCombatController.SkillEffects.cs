@@ -558,6 +558,7 @@ namespace PlanetDiscover.Presentation
 
         private void ApplyPartyDotTicks(CombatUnitState u, Transform t, StatusEffectType type, int ticks, DamagePopupKind kind)
         {
+            if (InvulnerabilityGuard.IsInvulnerable) return;
             float res = u.GetEffectiveResistanceForStatus(type);
             int per = MapStatusRules.PartyDotDamage(type, u.MaxHp, res);
             for (int i = 0; i < ticks; i++)

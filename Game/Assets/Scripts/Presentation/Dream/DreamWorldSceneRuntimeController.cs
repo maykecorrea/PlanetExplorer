@@ -1364,6 +1364,8 @@ namespace PlanetDiscover.Presentation.Dream
             }
 
             float dmg = _nightmare.Tick(dt, heroFeet, _heroHp > 0f, p => SampleGround(p), out bool swung, meleeAttackTrigger, _hero.forward);
+            // Durante tutoriais/vídeos (InvulnerabilityGuard), o sonho segue vivo sem dano, flash de hit ou morte do herói.
+            if (InvulnerabilityGuard.IsInvulnerable) dmg = 0f;
             if (swung && !rangedFiredNow)
             {
                 int comboStep = _dreamBasicCombo.Advance(comboResetWindow);

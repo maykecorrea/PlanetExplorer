@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
@@ -222,6 +223,7 @@ namespace PlanetDiscover.Presentation.UI
 
             UIInputBlocker.RegisterPickArea(_backdrop);
             UIInputBlocker.SetModalOpen(ModalOwnerId, true);
+            InvulnerabilityGuard.SetActive(ModalOwnerId, true, InvulnerabilityReason.Tutorial);
             GameCursorTheme.SetUiPointerRequired(CursorOwnerId, true);
             SfxBus.RaisePanel("space_flight_tutorial", true);
         }
@@ -249,6 +251,7 @@ namespace PlanetDiscover.Presentation.UI
                 UIInputBlocker.UnregisterPickArea(_backdrop);
             }
             UIInputBlocker.SetModalOpen(ModalOwnerId, false);
+            InvulnerabilityGuard.Release(ModalOwnerId);
             GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
             if (wasOpen)
             {
@@ -268,6 +271,7 @@ namespace PlanetDiscover.Presentation.UI
         public void Dispose()
         {
             Close(markSeen: false);
+            InvulnerabilityGuard.Release(ModalOwnerId);
             _tickItem?.Pause();
             _tickItem = null;
             _keyPollItem?.Pause();
@@ -300,6 +304,7 @@ namespace PlanetDiscover.Presentation.UI
             _backdrop.style.display = DisplayStyle.None;
             _backdrop.RegisterCallback<DetachFromPanelEvent>(_ =>
             {
+                InvulnerabilityGuard.Release(ModalOwnerId);
                 if (_startedVoiceLine)
                 {
                     _startedVoiceLine = false;

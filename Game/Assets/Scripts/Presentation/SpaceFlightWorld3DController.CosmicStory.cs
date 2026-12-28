@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using UnityEngine;
 
@@ -84,6 +85,7 @@ namespace PlanetDiscover.Presentation
             public float Duration;
         }
 
+        private const string Act1SettleInvulnerableOwnerId = "cosmic-act1-settle";
         private readonly List<int> _storyBossAgentIndices = new List<int>(4);
         private readonly List<WarpMaterializeEntry> _activeWarpMaterializations = new List<WarpMaterializeEntry>(8);
         private float _storyWaveTransitionTimer;
@@ -91,6 +93,7 @@ namespace PlanetDiscover.Presentation
         private Vector3 _storyArenaCenterLocal;
         private float _act1CameraSettleTimer = -1f;
         private bool _act1WaitingForModal;
+        private bool _act1SettleInvulnHeld;
         private bool _act1BattlefieldSpawned;
         private bool _pendingAct1AfterTutorial;
         private string _deferredStoryActAfterLaunchVideo;
@@ -103,6 +106,12 @@ namespace PlanetDiscover.Presentation
         private bool _mothershipWarned60;
         private bool _mothershipWarned30;
         private PlanetDiscover.Presentation.UI.CosmicAct1IntroOverlay _act1IntroOverlay;
+
+        private void ReleaseAct1SettleInvulnerability()
+        {
+            _act1SettleInvulnHeld = false;
+            InvulnerabilityGuard.Release(Act1SettleInvulnerableOwnerId);
+        }
 
         private void SetAct1CutscenePlaying(bool playing)
         {
@@ -297,6 +306,7 @@ namespace PlanetDiscover.Presentation
             ApplyJetFlightCursorLock(wantLocked: false);
             _act1WaitingForModal = false;
             _act1CameraSettleTimer = -1f;
+            ReleaseAct1SettleInvulnerability();
 
             // Toca o vídeo 3D real de entrada (nossa nave chegando para proteger a Nave-Mãe sob ataque)
             if (Application.isPlaying)
@@ -372,20 +382,43 @@ namespace PlanetDiscover.Presentation
 
         private void OnAct1IntroVideoFinished()
         {
-            SetAct1CutscenePlaying(false);
-            if (!IsCosmicStoryBattleActive || ActiveCosmicStoryAct == null) return;
-            _storyArenaCenterLocal = GetMothershipLocalPosition();
-            PositionPlayerNearMothershipFacingIt(distanceMeters: 460f, sideOffsetMeters: -135f, elevMeters: 46f);
-            // Já inicia a batalha visual (vários tipos de naves atacando a Nave-Mãe e ela revidando!) assim que o vídeo termina
-            SpawnAct1DefenseBattlefield(withMaterializeFx: false);
-            _act1CameraSettleTimer = 0.35f;
-            _act1WaitingForModal = true;
-            ApplyJetFlightCursorLock(wantLocked: false);
+            bool settled = false;
+            try
+            {
+                if (IsActive && IsCosmicStoryBattleActive && ActiveCosmicStoryAct != null)
+                {
+                    _act1SettleInvulnHeld = true;
+                    InvulnerabilityGuard.SetActive(Act1SettleInvulnerableOwnerId, true, InvulnerabilityReason.IntroDialogue, persistAcrossScenes: false);
+                }
+                SetAct1CutscenePlaying(false);
+                if (!IsActive || !IsCosmicStoryBattleActive || ActiveCosmicStoryAct == null)
+                    return;
+
+                _storyArenaCenterLocal = GetMothershipLocalPosition();
+                PositionPlayerNearMothershipFacingIt(distanceMeters: 460f, sideOffsetMeters: -135f, elevMeters: 46f);
+                // Já inicia a batalha visual (vários tipos de naves atacando a Nave-Mãe e ela revidando!) assim que o vídeo termina
+                SpawnAct1DefenseBattlefield(withMaterializeFx: false);
+                _act1CameraSettleTimer = 0.35f;
+                _act1WaitingForModal = true;
+                ApplyJetFlightCursorLock(wantLocked: false);
+                settled = true;
+            }
+            finally
+            {
+                if (!settled)
+                {
+                    _act1WaitingForModal = false;
+                    _act1CameraSettleTimer = -1f;
+                    ReleaseAct1SettleInvulnerability();
+                }
+            }
         }
 
         private void OnAct1Mission1ModalAccepted()
         {
             _act1WaitingForModal = false;
+            _act1CameraSettleTimer = -1f;
+            ReleaseAct1SettleInvulnerability();
             if (!IsCosmicStoryBattleActive || ActiveCosmicStoryAct == null || _fleetEngine == null || PhysicsWorld?.Ship == null)
             {
                 IsCosmicAct1IntroPaused = false;
@@ -408,6 +441,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnAct1DialogueFinished()
         {
+            ReleaseAct1SettleInvulnerability();
             IsCosmicAct1IntroPaused = false;
             if (_fleetEngine != null)
             {
@@ -426,6 +460,8 @@ namespace PlanetDiscover.Presentation
 
         public void ApplyMothershipDefenseDamage(float rawDamage)
         {
+            if (InvulnerabilityGuard.IsInvulnerable)
+                return;
             if (!IsMothershipDefenseMissionActive || CosmicStoryBattleResolved)
                 return;
             if (rawDamage <= 0f) return;
@@ -584,10 +620,28 @@ namespace PlanetDiscover.Presentation
                 if (_act1CameraSettleTimer <= 0f)
                 {
                     _act1CameraSettleTimer = -1f;
-                    if (_act1IntroOverlay == null)
-                        _act1IntroOverlay = PlanetDiscover.Presentation.UI.CosmicAct1IntroOverlay.Ensure(transform);
-                    _act1IntroOverlay.ShowMission1Modal(OnAct1Mission1ModalAccepted);
+                    try
+                    {
+                        if (IsCosmicStoryBattleActive && ActiveCosmicStoryAct != null)
+                        {
+                            if (_act1IntroOverlay == null)
+                                _act1IntroOverlay = PlanetDiscover.Presentation.UI.CosmicAct1IntroOverlay.Ensure(transform);
+                            _act1IntroOverlay.ShowMission1Modal(OnAct1Mission1ModalAccepted);
+                        }
+                        else
+                        {
+                            _act1WaitingForModal = false;
+                        }
+                    }
+                    finally
+                    {
+                        ReleaseAct1SettleInvulnerability();
+                    }
                 }
+            }
+            else if (_act1SettleInvulnHeld && !_act1WaitingForModal)
+            {
+                ReleaseAct1SettleInvulnerability();
             }
 
             for (int i = _activeWarpMaterializations.Count - 1; i >= 0; i--)
@@ -615,6 +669,8 @@ namespace PlanetDiscover.Presentation
 
         private void CleanupWarpMaterializations()
         {
+            if (!_act1WaitingForModal)
+                ReleaseAct1SettleInvulnerability();
             for (int i = 0; i < _activeWarpMaterializations.Count; i++)
             {
                 var m = _activeWarpMaterializations[i];
@@ -670,6 +726,9 @@ namespace PlanetDiscover.Presentation
             CosmicStoryActiveBossHpNormalized = 0f;
             _storyBossAgentIndices.Clear();
             _storyWaveTransitionTimer = 0f;
+            _act1WaitingForModal = false;
+            _act1CameraSettleTimer = -1f;
+            ReleaseAct1SettleInvulnerability();
             CleanupWarpMaterializations();
             ClearCosmicActMechanics();
 
@@ -906,7 +965,7 @@ namespace PlanetDiscover.Presentation
 
             Vector3 msLocal = GetMothershipLocalPosition();
             Vector3 msWorld = SpaceOriginOffset + msLocal;
-            bool showcaseOnly = IsCosmicAct1IntroPaused || IsAct1CutscenePlaying;
+            bool showcaseOnly = IsCosmicAct1IntroPaused || IsAct1CutscenePlaying || InvulnerabilityGuard.IsInvulnerable;
             var agents = _fleetEngine.CurrentAgents;
             int count = _fleetEngine.AgentCount;
             int shotsFired = 0;
@@ -1016,6 +1075,9 @@ namespace PlanetDiscover.Presentation
         {
             CosmicStoryBattleResolved = true;
             CosmicStoryVictory = true;
+            _act1WaitingForModal = false;
+            _act1CameraSettleTimer = -1f;
+            ReleaseAct1SettleInvulnerability();
 
             // Encerra inimigos remanescentes com explosões/dobra para limpar o perímetro da Nave-Mãe
             if (_fleetEngine != null)
@@ -1091,6 +1153,9 @@ namespace PlanetDiscover.Presentation
             if (act == null || CosmicStoryBattleResolved) return;
             CosmicStoryBattleResolved = true;
             CosmicStoryVictory = true;
+            _act1WaitingForModal = false;
+            _act1CameraSettleTimer = -1f;
+            ReleaseAct1SettleInvulnerability();
 
             int totalKills = Math.Max(CosmicStoryEnemiesDestroyed, CosmicStoryPlayerKills);
             float integrity01 = ActiveCosmicMechanicState != null
@@ -1159,6 +1224,9 @@ namespace PlanetDiscover.Presentation
         private void EmitCosmicActDefeatSummary(CosmicStoryActDefinition act, string reasonMsg)
         {
             if (act == null) return;
+            _act1WaitingForModal = false;
+            _act1CameraSettleTimer = -1f;
+            ReleaseAct1SettleInvulnerability();
             bool pt = IsPortugueseLanguage();
             LastCosmicStoryCompletion = new CosmicStoryCompletionResult
             {
@@ -1207,8 +1275,8 @@ namespace PlanetDiscover.Presentation
             if (isMsDefense)
                 TickMothershipDefenseVisualsAndCounterAttack(dt);
 
-            // Durante a introdução / cutscenes do Ato 1, não avalia derrota/vitória ainda
-            if (IsCosmicAct1IntroPaused || IsAct1CutscenePlaying)
+            // Durante a introdução / cutscenes do Ato 1 ou invulnerabilidade ativa, não avalia derrota/vitória ainda
+            if (IsCosmicAct1IntroPaused || IsAct1CutscenePlaying || InvulnerabilityGuard.IsInvulnerable)
                 return;
 
             TickCosmicActMechanics(dt);
@@ -1321,6 +1389,7 @@ namespace PlanetDiscover.Presentation
             _act1WaitingForModal = false;
             _act1BattlefieldSpawned = false;
             _act1CameraSettleTimer = -1f;
+            ReleaseAct1SettleInvulnerability();
             _act1IntroOverlay?.HideAll();
             CleanupWarpMaterializations();
             ClearCosmicActMechanics();

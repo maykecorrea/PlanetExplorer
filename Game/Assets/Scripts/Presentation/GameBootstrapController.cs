@@ -696,6 +696,7 @@ namespace PlanetDiscover.Presentation
             _isTransitioningOutOfFrontend = false;
             _pendingSpaceFlightLaunchVideo = false;
             _spaceFlightLaunchVideoInProgress = false;
+            InvulnerabilityGuard.ClearSceneScopedOwners();
             ClearSurfaceClickMove();
             _hud?.SetGameplayHudVisible(false);
             _conquestHud?.SetVisible(false);
@@ -2785,6 +2786,7 @@ namespace PlanetDiscover.Presentation
             if (_spaceFlightWorld != null)
                 _spaceFlightWorld.OnAct1CutsceneStateChanged -= HandleAct1CutsceneStateChanged;
             UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
+            InvulnerabilityGuard.ClearSceneScopedOwners();
             if (_surfaceHotbarCaster != null)
                 SkillHotbarInput.Unregister(_surfaceHotbarCaster);
             GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
@@ -3108,6 +3110,7 @@ namespace PlanetDiscover.Presentation
             if (account == null || Session == null) return;
 
             PlanetDiscover.Core.Monsters.StrategicMiniBossRespawnTracker.Shared.ResetAll();
+            InvulnerabilityGuard.ResetAll();
             Session.ResetCampaignIdentityForNewGame();
             KharDunSceneRuntimeController.SharedPhase1Session = null;
             SaveRepo = userRepo ?? new LocalJsonSaveRepository();
@@ -3135,6 +3138,7 @@ namespace PlanetDiscover.Presentation
         public void ConfirmNewGameHeroCreation(string heroName, bool isFemale, string portraitId = null)
         {
             PlanetDiscover.Core.Monsters.StrategicMiniBossRespawnTracker.Shared.ResetAll();
+            InvulnerabilityGuard.ResetAll();
             GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
             GameSettingsManager.SetHeroGender(isFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
             Session.ConfigureNewGameHero(heroName, isFemale, portraitId);
@@ -3155,6 +3159,7 @@ namespace PlanetDiscover.Presentation
             }
             avatarData.Sanitize();
             PlanetDiscover.Core.Monsters.StrategicMiniBossRespawnTracker.Shared.ResetAll();
+            InvulnerabilityGuard.ResetAll();
             GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
             GameSettingsManager.SetHeroGender(avatarData.IsFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
             var avatarResult = Session.ConfigureNewGameAvatar(avatarData);

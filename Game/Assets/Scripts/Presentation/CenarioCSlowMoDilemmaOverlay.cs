@@ -1,6 +1,7 @@
 using System;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -194,7 +195,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            bool died = _session.TickCenarioCSlowMoDecision(Time.unscaledDeltaTime);
+            bool died = !InvulnerabilityGuard.IsInvulnerable && _session.TickCenarioCSlowMoDecision(Time.unscaledDeltaTime);
             float remaining = _session.CenarioCBossDilemma != null
                 ? _session.CenarioCBossDilemma.RemainingDecisionSeconds
                 : 0f;

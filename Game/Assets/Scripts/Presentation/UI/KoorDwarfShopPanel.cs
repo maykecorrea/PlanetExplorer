@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
@@ -17,6 +18,7 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public sealed class KoorDwarfShopPanel : MonoBehaviour
     {
+        private const string InvulnerableOwnerId = "koor-dwarf-shop-tutorial";
         private GameSession _session;
         private NpcMerchantShop _overrideShop;
         private UniversalShopThemeSpec _theme;
@@ -175,6 +177,7 @@ namespace PlanetDiscover.Presentation.UI
         public void Close()
         {
             HideShopTutorialVisual();
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
             bool wasOpen = _isOpen;
             _isOpen = false;
             if (_overlay != null)
@@ -189,8 +192,14 @@ namespace PlanetDiscover.Presentation.UI
                 cb?.Invoke();
         }
 
+        private void OnDisable()
+        {
+            HideShopTutorialVisual();
+        }
+
         private void OnDestroy()
         {
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
             DetachPendingTutorialGeoTarget();
             UnbindShopTutorialEvents();
 
@@ -392,6 +401,7 @@ namespace PlanetDiscover.Presentation.UI
             _isTutorialOpen = true;
             _tutorialOverlay.style.display = DisplayStyle.Flex;
             _tutorialOverlay.BringToFront();
+            InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.Tutorial);
             RefreshShopTutorialContent();
         }
 
@@ -419,6 +429,7 @@ namespace PlanetDiscover.Presentation.UI
         public void CompleteShopTutorial()
         {
             HideShopTutorialVisual();
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
             if (_shopView != null && _shopView.ActiveMode != ShopModeTab.Buy)
             {
                 _suppressShopEventAdvance = true;
@@ -439,6 +450,7 @@ namespace PlanetDiscover.Presentation.UI
         private void HideShopTutorialVisual()
         {
             _isTutorialOpen = false;
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
             DetachPendingTutorialGeoTarget();
             _tutorialCoach?.ClearFocus();
             if (_tutorialOverlay != null)
@@ -470,6 +482,7 @@ namespace PlanetDiscover.Presentation.UI
             _tutorialOverlay.style.right = 0;
             _tutorialOverlay.style.bottom = 0;
             _tutorialOverlay.style.display = DisplayStyle.None;
+            _tutorialOverlay.RegisterCallback<DetachFromPanelEvent>(_ => HideShopTutorialVisual());
 
             _tutorialCoach = new TutorialSpotlightCoach(blockOutside: true, dimAlpha: 0.72f);
             _tutorialOverlay.Add(_tutorialCoach);

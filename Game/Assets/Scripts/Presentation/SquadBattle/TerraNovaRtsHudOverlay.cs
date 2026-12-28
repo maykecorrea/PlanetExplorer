@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
@@ -31,6 +32,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public Action OnSkipTutorial;
         public Action<string> OnFreePlaceBuilding;
 
+        private const string InvulnerableOwnerId = "terra-nova-rts-tutorial";
         private const string PcIconsRoot = "Textures/UI/PlanetaryConquest/Icons/";
         private const string IconOrganicPath = PcIconsRoot + "icon_pc_organic";
         private const string IconUpgradePath = PcIconsRoot + "icon_pc_upgrade";
@@ -310,7 +312,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             bool heroFreeMoveEnabled,
             float dt)
         {
-            if (sim == null) return;
+            if (sim == null)
+            {
+                InvulnerabilityGuard.Release(InvulnerableOwnerId);
+                return;
+            }
             var p = sim.Player(human);
             bool en = IsEnglish;
 
@@ -361,6 +367,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             // 4. Tutorial Interativo em 4 Passos
             var tut = sim.TerraNovaTutorial;
+            InvulnerabilityGuard.SetActive(InvulnerableOwnerId, tut != null && tut.IsActive, InvulnerabilityReason.Tutorial);
             if (tut != null)
             {
                 var lang = LocalizationCatalog.ActiveLanguage;
@@ -509,11 +516,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void OnDisable()
         {
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
             StopAndResetRtsVoice();
         }
 
         private void OnDestroy()
         {
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
             StopAndResetRtsVoice();
             if (_pointerBeaconSprite != null)
             {

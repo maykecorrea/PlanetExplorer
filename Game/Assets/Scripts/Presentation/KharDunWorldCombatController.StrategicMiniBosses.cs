@@ -614,7 +614,8 @@ namespace PlanetDiscover.Presentation
                 var targetHero = Hero;
                 int raw = Mathf.Max(2, Mathf.RoundToInt(e.MiniBossSpecies.SkillPower * skill.DamageMultiplier));
                 ApplyDamageToParty(targetHero, false, raw, e.T.position, hitStop: skill.IsUltimate, element: el);
-                if (targetHero != null && ReferenceEquals(targetHero, Hero) && !targetHero.IsDowned && targetHero.CurrentHp > 0 && _heroDeathTimer <= 0f)
+                if (!InvulnerabilityGuard.IsInvulnerable
+                    && targetHero != null && ReferenceEquals(targetHero, Hero) && !targetHero.IsDowned && targetHero.CurrentHp > 0 && _heroDeathTimer <= 0f)
                     ApplyMiniBossStatusToHeroAndRegisterPill(e, skill, targetHero, el);
             }
 
@@ -625,7 +626,8 @@ namespace PlanetDiscover.Presentation
                     var targetPartnerUnit = PartnerUnit;
                     int raw = Mathf.Max(2, Mathf.RoundToInt(e.MiniBossSpecies.SkillPower * skill.DamageMultiplier * 0.85f));
                     ApplyDamageToParty(targetPartnerUnit, true, raw, e.T.position, hitStop: false, element: el);
-                    if (targetPartnerUnit != null && !targetPartnerUnit.IsDowned && targetPartnerUnit.CurrentHp > 0
+                    if (!InvulnerabilityGuard.IsInvulnerable
+                        && targetPartnerUnit != null && !targetPartnerUnit.IsDowned && targetPartnerUnit.CurrentHp > 0
                         && skill.StatusEffect != StatusEffectType.None && skill.StatusDurationSec > 0f
                         && PlanetDiscover.Core.Items.PotionBuffSystem.IsDebuff(skill.StatusEffect))
                     {
@@ -692,6 +694,7 @@ namespace PlanetDiscover.Presentation
         private void TryApplyStrategicMiniBossReflect(WorldEnemy e, int dealt, bool attackerIsPartner)
         {
             if (e == null || !e.IsStrategicMiniBoss || e.Hp <= 0 || dealt <= 0) return;
+            if (InvulnerabilityGuard.IsInvulnerable) return;
             var st = EnemyStatus(e, false);
             if (st == null || !MapStatusRules.Has(st.Statuses, StatusEffectType.Reflect)) return;
             CombatUnitState target = attackerIsPartner ? PartnerUnit : Hero;

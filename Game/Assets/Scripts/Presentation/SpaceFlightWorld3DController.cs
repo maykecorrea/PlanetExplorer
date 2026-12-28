@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Vfx;
@@ -354,6 +355,7 @@ namespace PlanetDiscover.Presentation
                 _deferredStoryActAfterLaunchVideo = null;
                 _act1WaitingForModal = false;
                 _act1CameraSettleTimer = -1f;
+                ReleaseAct1SettleInvulnerability();
                 _act1IntroOverlay?.HideAll();
                 CleanupWarpMaterializations();
                 _pointerClickLatchedInFreeCursor = false;
@@ -429,6 +431,7 @@ namespace PlanetDiscover.Presentation
             _dualLaserVfx?.ForceStopImmediate();
             ApplyJetFlightCursorLock(false);
             RestoreSpaceEnvironmentAndCamera();
+            ReleaseAct1SettleInvulnerability();
         }
 
         private void OnDestroy()
@@ -437,6 +440,7 @@ namespace PlanetDiscover.Presentation
             _dualLaserVfx?.ForceStopImmediate();
             ApplyJetFlightCursorLock(false);
             RestoreSpaceEnvironmentAndCamera();
+            ReleaseAct1SettleInvulnerability();
             ClearCosmicActMechanics();
             ClearSpaceMonsters();
             ClearCosmicMinesAndExplosions();
@@ -867,6 +871,7 @@ namespace PlanetDiscover.Presentation
         private void HandleWarpMaterializedInsidePlanet(CelestialBodyPhysicsState fatalBody)
         {
             if (!IsActive || PhysicsWorld == null) return;
+            if (InvulnerabilityGuard.IsInvulnerable) return;
             CancelAutopilot(silent: true);
             TriggerWormholeExitBurst();
             CombatState.ForceInstantFatalHullBreach();
@@ -886,6 +891,7 @@ namespace PlanetDiscover.Presentation
             string causeEn,
             bool relocateToPlanetaryMothership)
         {
+            if (InvulnerabilityGuard.IsInvulnerable) return;
             long xpLost = 0L;
             int levelsLost = 0;
             if (_session != null)

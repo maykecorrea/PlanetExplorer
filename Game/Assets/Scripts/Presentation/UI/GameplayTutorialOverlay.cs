@@ -1,5 +1,6 @@
 using System;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation;
 using UnityEngine;
@@ -21,6 +22,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string ReplayButtonName = "gameplay_tutorial_replay";
         public const string NextButtonName = "gameplay_tutorial_next";
         public const string ConfirmName = "gameplay_tutorial_skip_confirm";
+        private const string InvulnerableOwnerId = "gameplay-tutorial";
 
         public GameplayTutorialFlow Flow { get; private set; } = new GameplayTutorialFlow();
         public bool IsVisible => Flow != null && Flow.IsVisible;
@@ -144,6 +146,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             HudSafeArea.Changed += Relayout;
             TutorialKeyLabels.Changed += OnKeyLabelsChanged;
+            if (_built && IsVisible)
+                RefreshVisuals();
         }
 
         private void OnDisable()
@@ -152,9 +156,7 @@ namespace PlanetDiscover.Presentation.UI
             TutorialKeyLabels.Changed -= OnKeyLabelsChanged;
             if (Flow != null && Flow.IsAwaitingSkipConfirm)
                 Flow.CancelSkip();
-            _syraaStrip?.StopVoiceAndReset();
-            _spotlight?.ClearFocus();
-            GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
+            HideVisuals();
         }
 
         /// <summary>
@@ -181,6 +183,7 @@ namespace PlanetDiscover.Presentation.UI
             HudSafeArea.Changed -= Relayout;
             TutorialKeyLabels.Changed -= OnKeyLabelsChanged;
             GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
             if (_layer != null && _layer.parent != null)
                 _layer.RemoveFromHierarchy();
         }
@@ -564,6 +567,7 @@ namespace PlanetDiscover.Presentation.UI
             bool show = IsVisible;
             _layer.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, show);
+            InvulnerabilityGuard.SetActive(InvulnerableOwnerId, show, InvulnerabilityReason.Tutorial);
             if (!show) return;
 
             _layer.BringToFront();
@@ -1026,6 +1030,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_layer != null)
                 _layer.style.display = DisplayStyle.None;
             GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
+            InvulnerabilityGuard.Release(InvulnerableOwnerId);
         }
 
         private void OnKeyLabelsChanged()

@@ -931,6 +931,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
         private void ApplyOrRefreshStatus(FFXICombatant unit, StatusEffectType type, float duration)
         {
             if (unit == null || type == StatusEffectType.None || duration <= 0f) return;
+            if (unit.IsPlayerTeam && InvulnerabilityGuard.IsInvulnerable && EnemyCombatBarRules.IsDebuffStatus(type)) return;
             if (PotionBuffSystem.IsDebuff(type))
             {
                 var targetGear = EvaluateCombatantGear(unit);
@@ -1438,11 +1439,13 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 bool isPoisonSkill = skill.InflictsStatus == StatusEffectType.Poison
                     || (!string.IsNullOrEmpty(skill.SkillId) && skill.SkillId.IndexOf("pois", StringComparison.OrdinalIgnoreCase) >= 0)
                     || (!string.IsNullOrEmpty(skill.SkillId) && skill.SkillId.IndexOf("venom", StringComparison.OrdinalIgnoreCase) >= 0);
+                bool heroInvulnerable = hero.IsPlayerTeam && InvulnerabilityGuard.IsInvulnerable;
                 if (raw > 0)
                 {
                     ApplyDamage(monster, hero, raw, isPhysical: !skill.IsMagical, ignoreShadows: ignoreShadows,
                         element: skill.Element, isPoison: isPoisonSkill, skillId: skill.SkillId);
-                    hitAnyTarget = true;
+                    if (!heroInvulnerable)
+                        hitAnyTarget = true;
                 }
                 else
                     EmitDamagePopup(hero, monster, 0, skill.Element, isDodge: true, skillId: skill.SkillId, customLabel: "IMUNE");
@@ -1451,18 +1454,21 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     if (skill.RequiresTargetFacingFront)
                     {
-                        var heroView = FFXIEnvironmentAndPhysicsSystem.ComputeFreeRoamArc(
-                            monster.PositionX, monster.PositionZ,
-                            hero.PositionX, hero.PositionZ, hero.FacingYawDeg);
-                        if (heroView == RelativeArc.Front)
+                        if (!heroInvulnerable)
                         {
-                            ApplyOrRefreshStatus(hero, skill.InflictsStatus, skill.StatusDuration);
-                            Log($"[OLHAR PETRIFICANTE] {hero.Name} encarou {monster.Name} de frente e sofreu {skill.InflictsStatus}!");
-                        }
-                        else
-                        {
-                            ApplyOrRefreshStatus(hero, StatusEffectType.Slow, skill.StatusDuration);
-                            Log($"{hero.Name} virou o rosto a tempo — evitou {skill.InflictsStatus} (sofreu apenas Slow)!");
+                            var heroView = FFXIEnvironmentAndPhysicsSystem.ComputeFreeRoamArc(
+                                monster.PositionX, monster.PositionZ,
+                                hero.PositionX, hero.PositionZ, hero.FacingYawDeg);
+                            if (heroView == RelativeArc.Front)
+                            {
+                                ApplyOrRefreshStatus(hero, skill.InflictsStatus, skill.StatusDuration);
+                                Log($"[OLHAR PETRIFICANTE] {hero.Name} encarou {monster.Name} de frente e sofreu {skill.InflictsStatus}!");
+                            }
+                            else
+                            {
+                                ApplyOrRefreshStatus(hero, StatusEffectType.Slow, skill.StatusDuration);
+                                Log($"{hero.Name} virou o rosto a tempo — evitou {skill.InflictsStatus} (sofreu apenas Slow)!");
+                            }
                         }
                     }
                     else if (skill.InflictsStatus != StatusEffectType.None)
@@ -1470,10 +1476,13 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         ApplyOrRefreshStatus(hero, skill.InflictsStatus, skill.StatusDuration);
                     }
 
-                    if (skill.ManaDrain > 0)
-                        hero.CurrentMp = Math.Max(0, hero.CurrentMp - skill.ManaDrain);
-                    if (skill.TpDrain > 0)
-                        hero.Tp = Math.Max(0, hero.Tp - skill.TpDrain);
+                    if (!heroInvulnerable)
+                    {
+                        if (skill.ManaDrain > 0)
+                            hero.CurrentMp = Math.Max(0, hero.CurrentMp - skill.ManaDrain);
+                        if (skill.TpDrain > 0)
+                            hero.Tp = Math.Max(0, hero.Tp - skill.TpDrain);
+                    }
 
                     if (skill.KnockbackMeters > 0.01f && hero.IsAlive)
                         ApplyPushDisplacementWithPhysics(monster, hero, skill.KnockbackMeters, isCriticalPush: false);
@@ -2201,9 +2210,11 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
             int bonusDmg = 0;
 
+            bool targetInvulnerable = target.IsPlayerTeam && InvulnerabilityGuard.IsInvulnerable;
+
             // 1. Queda de Platô (>= 1.5m sem Float)
             float drop = oldY - newY;
-            if (drop >= 1.5f && !target.HasStatus(StatusEffectType.Float) && target.IsAlive)
+            if (drop >= 1.5f && !target.HasStatus(StatusEffectType.Float) && target.IsAlive && !targetInvulnerable)
             {
                 int fallDmg = Math.Max(40, (int)Math.Round(target.MaxHp * 0.12f * drop));
                 target.Tp = Math.Max(0, target.Tp - 250);
@@ -2216,7 +2227,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             }
 
             // 2. Impacto na Barreira Fechada da Arena (Wall Slam!)
-            if (slammedArenaWall && target.IsAlive)
+            if (slammedArenaWall && target.IsAlive && !targetInvulnerable)
             {
                 int wallDmg = Math.Max(35, Math.Min(450, (int)Math.Round(target.MaxHp * 0.06f)));
                 target.CurrentHp = Math.Max(0, target.CurrentHp - wallDmg);
@@ -2252,6 +2263,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
         {
             var t = Get(targetId);
             if (t == null || !t.IsAlive) return;
+            if (t.IsPlayerTeam && InvulnerabilityGuard.IsInvulnerable) return;
             var targetGear = EvaluateCombatantGear(t);
             StatusEffectType nextStatus = t.HasStatus(StatusEffectType.Slow) ? StatusEffectType.Stop : StatusEffectType.Slow;
             if (GearPassiveEffectsEngine.IsStatusBlockedByGear(targetGear, nextStatus, _rng))
@@ -2299,6 +2311,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 EmitDamagePopup(target, attacker, heal, ElementType.Light, isHeal: true, skillId: skillId);
                 return;
             }
+
+            if (target != null && target.IsPlayerTeam && InvulnerabilityGuard.IsInvulnerable) return;
 
             // Ninja Blink Tank (Utsusemi): absorve golpe físico com perda mínima de CE (-25) em vez de HP!
             if (isPhysical && !ignoreShadows && target.UtsusemiShadows > 0)
@@ -2483,29 +2497,35 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 else if (s.Type == StatusEffectType.Poison && s.TickTimer >= 2.0f)
                 {
                     s.TickTimer -= 2.0f;
-                    int rawDot = Math.Max(10, u.MaxHp / 12);
-                    float resistPct = u.GetEffectiveStatusResistPercent(StatusEffectType.Poison);
-                    int dot = (int)Math.Round(rawDot * Math.Max(0f, 1f - resistPct / 100f));
-                    u.CurrentHp = Math.Max(0, u.CurrentHp - dot);
-                    if (dot > 0) EmitDamagePopup(u, null, dot, ElementType.Water, isPoison: true);
-                    if (u.CurrentHp <= 0) HandleCombatantZeroHp(u);
+                    if (!u.IsPlayerTeam || !InvulnerabilityGuard.IsInvulnerable)
+                    {
+                        int rawDot = Math.Max(10, u.MaxHp / 12);
+                        float resistPct = u.GetEffectiveStatusResistPercent(StatusEffectType.Poison);
+                        int dot = (int)Math.Round(rawDot * Math.Max(0f, 1f - resistPct / 100f));
+                        u.CurrentHp = Math.Max(0, u.CurrentHp - dot);
+                        if (dot > 0) EmitDamagePopup(u, null, dot, ElementType.Water, isPoison: true);
+                        if (u.CurrentHp <= 0) HandleCombatantZeroHp(u);
+                    }
                 }
                 else if (s.Type == StatusEffectType.Burn && s.TickTimer >= 2.0f)
                 {
                     s.TickTimer -= 2.0f;
-                    int rawDot = Math.Max(12, u.MaxHp / 16);
-                    float resistPct = u.GetEffectiveStatusResistPercent(StatusEffectType.Burn);
-                    int dot = (int)Math.Round(rawDot * Math.Max(0f, 1f - resistPct / 100f));
-                    u.CurrentHp = Math.Max(0, u.CurrentHp - dot);
-                    if (dot > 0) EmitDamagePopup(u, null, dot, ElementType.Fire);
-                    if (u.CurrentHp <= 0) HandleCombatantZeroHp(u);
+                    if (!u.IsPlayerTeam || !InvulnerabilityGuard.IsInvulnerable)
+                    {
+                        int rawDot = Math.Max(12, u.MaxHp / 16);
+                        float resistPct = u.GetEffectiveStatusResistPercent(StatusEffectType.Burn);
+                        int dot = (int)Math.Round(rawDot * Math.Max(0f, 1f - resistPct / 100f));
+                        u.CurrentHp = Math.Max(0, u.CurrentHp - dot);
+                        if (dot > 0) EmitDamagePopup(u, null, dot, ElementType.Fire);
+                        if (u.CurrentHp <= 0) HandleCombatantZeroHp(u);
+                    }
                 }
 
                 if (s.RemainingSeconds <= 0f)
                 {
                     bool wasDoom = s.Type == StatusEffectType.Doom;
                     u.Statuses.RemoveAt(i);
-                    if (wasDoom && u.IsAlive)
+                    if (wasDoom && u.IsAlive && (!u.IsPlayerTeam || !InvulnerabilityGuard.IsInvulnerable))
                     {
                         u.CurrentHp = 0;
                         HandleCombatantZeroHp(u);

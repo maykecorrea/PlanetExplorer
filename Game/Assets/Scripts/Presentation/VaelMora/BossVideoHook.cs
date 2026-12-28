@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using PlanetDiscover.Core.Combat;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Video;
@@ -19,7 +20,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const string TreeArrival = "Video_Tree_Apresentacao.mp4";
         /// <summary>Banquete do Glob (rota pacífica): o Glob recebe os itens e libera a chave/baú. Toca antes das falas de desfecho da paz.</summary>
         public const string GlobDelivery = "Video_Glob_Entrega_Itens.mp4";
-        public const float Crossfade = 0.4f, PlaceholderSeconds = 3f;
+        public const float Crossfade = 0.4f, PlaceholderSeconds = 3f, PrepareTimeoutSeconds = 4.0f;
         public static readonly float[] KnownLengths = { 10.03f, 10.03f, 10.03f, 8.55f, 10.03f }; // TreeIntro, GlobForm12x, SerpentIntro, TreeArrival, GlobDelivery
 
         public bool Playing { get; private set; }
@@ -29,6 +30,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         public bool CrossfadeStarted { get; private set; }
         private Action _onCrossfade, _onDone;
         private VideoPlayer _vp; private RawImage _img; private Text _title; private CanvasGroup _group; private RenderTexture _rt;
+        private float _prepareTimer;
+        private bool _errorSubscribed;
+        private string _invulnerableOwnerId;
+        private string InvulnerableOwnerId => _invulnerableOwnerId ??= $"boss-video-{Unity67IdCompat.LegacyInstanceId(this)}";
 
         public static string PathOf(string file) => System.IO.Path.Combine(Application.streamingAssetsPath, Folder + file);
         public static bool Exists(string file) => File.Exists(PathOf(file));
@@ -85,24 +90,101 @@ namespace PlanetDiscover.Presentation.VaelMora
             PlanetDiscover.Presentation.Audio.GameAudioManager.Instance?.SetBgmSuspended(false);
         }
 
+        private void SubscribeVideoEvents()
+        {
+            if (_vp == null) return;
+            if (_errorSubscribed) _vp.errorReceived -= OnVideoError;
+            _vp.errorReceived += OnVideoError;
+            _errorSubscribed = true;
+        }
+
+        private void UnsubscribeVideoEvents()
+        {
+            if (!_errorSubscribed) return;
+            _errorSubscribed = false;
+            if (_vp != null) _vp.errorReceived -= OnVideoError;
+        }
+
+        private void OnVideoError(VideoPlayer source, string message)
+        {
+            if (!Playing) return;
+            Debug.LogWarning($"[BossVideoHook] Erro de reprodução: {message}");
+            FinishPlayback(invokeDone: true);
+        }
+
+        private void FinishPlayback(bool invokeDone)
+        {
+            bool wasPlaying = Playing;
+            Playing = false;
+            _prepareTimer = 0f;
+            if (_group != null) _group.alpha = 0f;
+            UnsubscribeVideoEvents();
+            try
+            {
+                try
+                {
+                    if (_vp != null && _vp.isPlaying) _vp.Stop();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[BossVideoHook] Erro ao parar vídeo: {ex.Message}");
+                }
+                finally
+                {
+                    RestoreBgmIfNeeded();
+                }
+            }
+            finally
+            {
+                if (_invulnerableOwnerId != null) InvulnerabilityGuard.Release(_invulnerableOwnerId);
+            }
+
+            var cross = _onCrossfade;
+            _onCrossfade = null;
+            var d = _onDone;
+            _onDone = null;
+            if (invokeDone && wasPlaying)
+            {
+                if (!CrossfadeStarted)
+                {
+                    CrossfadeStarted = true;
+                    cross?.Invoke();
+                }
+                d?.Invoke();
+            }
+        }
+
         /// <param name="placeholderTitle">texto do cartão quando o vídeo não existe.</param>
         public void Play(string file, string placeholderTitle, Action onCrossfade, Action onDone)
         {
-            _onCrossfade = onCrossfade; _onDone = onDone; T = 0f; CrossfadeStarted = false; Playing = true; _group.alpha = 1f;
+            FinishPlayback(invokeDone: false);
+            _onCrossfade = onCrossfade; _onDone = onDone; T = 0f; _prepareTimer = 0f; CrossfadeStarted = false; Playing = true;
+            if (_group != null) _group.alpha = 1f;
+            InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.VideoCutscene);
             IsPlaceholder = !Exists(file) || !Application.isPlaying;
             if (!IsPlaceholder)
             {
-                if (_rt == null) _rt = new RenderTexture(1280, 720, 0);
-                _vp.targetTexture = _rt; _vp.url = new Uri(PathOf(file)).AbsoluteUri;
-                float vol = ResolveVideoVolume();
-                _vp.SetDirectAudioMute(0, false);
-                _vp.SetDirectAudioVolume(0, vol);
-                SuspendBgmIfNeeded();
-                _vp.Play();
-                _vp.SetDirectAudioMute(0, false);
-                _vp.SetDirectAudioVolume(0, vol);
-                _img.texture = _rt; _img.color = Color.white; _title.text = "";
-                Length = KnownLength(file);
+                try
+                {
+                    if (_rt == null) _rt = new RenderTexture(1280, 720, 0);
+                    _vp.targetTexture = _rt; _vp.url = new Uri(PathOf(file)).AbsoluteUri;
+                    _img.texture = _rt; _img.color = Color.white; _title.text = "";
+                    Length = KnownLength(file);
+                    float vol = ResolveVideoVolume();
+                    _vp.SetDirectAudioMute(0, false);
+                    _vp.SetDirectAudioVolume(0, vol);
+                    SubscribeVideoEvents();
+                    SuspendBgmIfNeeded();
+                    _vp.Play();
+                    if (!Playing) return;
+                    _vp.SetDirectAudioMute(0, false);
+                    _vp.SetDirectAudioVolume(0, vol);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[BossVideoHook] Falha ao iniciar vídeo '{file}': {ex.Message}");
+                    FinishPlayback(invokeDone: true);
+                }
             }
             else { _img.texture = null; _img.color = new Color(0.01f, 0.03f, 0.04f); _title.text = placeholderTitle ?? ""; Length = PlaceholderSeconds; }
         }
@@ -111,21 +193,46 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void Step(float dt)
         {
             if (!Playing) return;
-            if (!IsPlaceholder && _vp.isPrepared && _vp.length > 0.5)
+            if (!IsPlaceholder)
             {
-                Length = (float)_vp.length;
-                if (_vp.audioTrackCount == 0) RestoreBgmIfNeeded();
+                if (_vp == null)
+                {
+                    FinishPlayback(invokeDone: true);
+                    return;
+                }
+                if (!_vp.isPrepared)
+                {
+                    _prepareTimer += dt;
+                    if (_prepareTimer >= PrepareTimeoutSeconds)
+                    {
+                        Debug.LogWarning($"[BossVideoHook] Vídeo não ficou pronto após {PrepareTimeoutSeconds:0.0}s — encerrando.");
+                        FinishPlayback(invokeDone: true);
+                        return;
+                    }
+                }
+                else
+                {
+                    double len = _vp.length;
+                    if (!double.IsNaN(len) && !double.IsInfinity(len) && len > 0.1 && len < 120.0)
+                        Length = (float)len;
+                    if (_vp.audioTrackCount == 0) RestoreBgmIfNeeded();
+                }
             }
             T += dt;
-            if (!CrossfadeStarted && T >= Length - Crossfade) { CrossfadeStarted = true; _onCrossfade?.Invoke(); }
-            if (CrossfadeStarted) _group.alpha = Mathf.Clamp01((Length - T) / Crossfade);
-            if (T >= Length) { Playing = false; _group.alpha = 0f; if (_vp.isPlaying) _vp.Stop(); RestoreBgmIfNeeded(); var d = _onDone; _onDone = null; d?.Invoke(); }
+            if (!CrossfadeStarted && T >= Length - Crossfade) { CrossfadeStarted = true; var cross = _onCrossfade; _onCrossfade = null; cross?.Invoke(); }
+            if (!Playing) return;
+            if (CrossfadeStarted && _group != null) _group.alpha = Mathf.Clamp01((Length - T) / Crossfade);
+            if (T >= Length) FinishPlayback(invokeDone: true);
         }
 
         private void Update() { if (Application.isPlaying) Step(Time.unscaledDeltaTime); }
+        private void OnDisable()
+        {
+            FinishPlayback(invokeDone: false);
+        }
         private void OnDestroy()
         {
-            RestoreBgmIfNeeded();
+            FinishPlayback(invokeDone: false);
             if (_vp != null && _vp.targetTexture == _rt) _vp.targetTexture = null;
             if (_rt != null) { _rt.Release(); Destroy(_rt); _rt = null; }
         }
