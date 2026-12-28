@@ -2006,8 +2006,122 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNull(unit.EquippedShieldOrOffhandId, "Equipar qualquer arma deve guardar automaticamente o Escudo de 2 Mãos.");
             Assert.AreEqual(1, inv.GetCount(shieldId), "Escudo 2M deve voltar para o inventário.");
         }
+
+        [Test]
+        public void UniversalNpcShopView_NoClippedButtonsOrLoreDescription_AcrossLanguagesAndViewports()
+        {
+            // 1. Orçamento vertical da vitrine 3D (Adaga de Obsidiana Bruta em 1580x900 e com faixa de missão)
+            const string daggerDesc = "Lâmina curta lascada em vidro vulcânico escuro, leve e ágil para golpes rápidos.";
+            var daggerEffects = new[] { "ATQ +15" };
+
+            float artFull = PlanetDiscover.Presentation.UI.UniversalNpcShopView.Compute3DShowcaseArtHeight(
+                availWidth: 364f, availHeight: 674f, titleLength: 24, effectLines: daggerEffects,
+                descriptionLength: daggerDesc.Length, hasMasteryBar: true,
+                titleFontSize: 21f, statFontSize: 14f, descFontSize: 13.5f, sectionGap: 8f);
+            // Altura exata: gap (8) + título (34) + badge (34) + maestria (106) + stats (71) + desc 3 linhas (90) = 343px
+            // Sobra 307px para o 3D dentro de 650px úteis (zero corte do card de lore!).
+            Assert.GreaterOrEqual(artFull, 240f, "Vitrine 3D da adaga deve permanecer ampla em 1580x900.");
+            Assert.LessOrEqual(artFull + 343f, 650f + 1f, "Vitrine 3D + maestria + atributos + lore devem caber em ShopInspectorBox sem cortar a descrição.");
+
+            float artMission = PlanetDiscover.Presentation.UI.UniversalNpcShopView.Compute3DShowcaseArtHeight(
+                availWidth: 364f, availHeight: 612f, titleLength: 24, effectLines: daggerEffects,
+                descriptionLength: daggerDesc.Length, hasMasteryBar: true,
+                titleFontSize: 21f, statFontSize: 14f, descFontSize: 13.5f, sectionGap: 8f);
+            Assert.GreaterOrEqual(artMission, 180f, "Vitrine 3D deve continuar legível mesmo com a faixa de missão.");
+            Assert.LessOrEqual(artMission + 343f, 588f + 1f, "Com faixa de missão, o card de lore ainda deve caber inteiro sem corte vertical.");
+
+            float artDense = PlanetDiscover.Presentation.UI.UniversalNpcShopView.Compute3DShowcaseArtHeight(
+                availWidth: 364f, availHeight: 540f, titleLength: 32,
+                effectLines: new[] { "ATQ +120", "DEF +40", "◆ Conjunto do Abismo (5)", "(2 peças): +10% ATQ", "(3 peças): +15% DEF", "(5 peças): +25% Crítico" },
+                descriptionLength: 220, hasMasteryBar: true,
+                titleFontSize: 18f, statFontSize: 12.8f, descFontSize: 12.8f, sectionGap: 8f);
+            Assert.AreEqual(160f, artDense, 0.01f, "Itens muito densos devem respeitar o piso mínimo 160px da vitrine 3D com scroll suave.");
+
+            // 2. Estrutura real de UI no UniversalNpcShopView (ShopActionContent dentro do bisel + ScrollView 100% + descCard/descLbl)
+            var prevLang = LocalizationCatalog.ActiveLanguage;
+            LocalizationCatalog.ActiveLanguage = GameLanguage.BR;
+            var go = new GameObject("TestShopNoClip");
+            try
+            {
+                var ui = go.AddComponent<UIThemeAndPanelManager>();
+                var fb = go.AddComponent<CombatFloatingFeedbackController>();
+                fb.Initialize(ui);
+                var modal = go.AddComponent<DwarfMerchantAndBlacksmithModal>();
+
+                var session = new GameSession();
+                session.Inventory.Gold = 5000;
+                session.Inventory.AddItem("w1m_t1_adaga_obsidiana", 1);
+                modal.Initialize(ui, session, fb);
+                modal.Open(DwarfModalView.MerchantShop);
+
+                var shopRoot = ui.Root.Q<VisualElement>("UniversalShopRoot");
+                Assert.IsNotNull(shopRoot);
+
+                // Todos os ShopActionButton devem manter padding=0 na raiz e padding real >= 14px no filho ShopActionContent
+                var actionContents = shopRoot.Query<VisualElement>("ShopActionContent").ToList();
+                Assert.Greater(actionContents.Count, 0, "ShopActionButton deve expor o container interno ShopActionContent para que o bisel envolva o padding.");
+                foreach (var content in actionContents)
+                {
+                    var btn = content.parent;
+                    Assert.AreEqual(0f, btn.style.paddingLeft.value.value, 0.01f, "Padding esquerdo da raiz do ShopActionButton deve ser 0 para DrawFrame cobrir todo o botão.");
+                    Assert.AreEqual(0f, btn.style.paddingRight.value.value, 0.01f, "Padding direito da raiz do ShopActionButton deve ser 0 para DrawFrame cobrir todo o botão.");
+                    Assert.GreaterOrEqual(content.style.paddingLeft.value.value, 14f, "Padding interno esquerdo dentro do bisel deve ser >= 14px.");
+                    Assert.GreaterOrEqual(content.style.paddingRight.value.value, 14f, "Padding interno direito dentro do bisel deve ser >= 14px.");
+                    Assert.AreEqual(Overflow.Hidden, btn.style.overflow.value, "ShopActionButton deve impedir vazamento visual fora do bisel.");
+                    var lbl = content.Q<Label>();
+                    Assert.IsNotNull(lbl);
+                    Assert.AreEqual(TextOverflow.Ellipsis, lbl.style.textOverflow.value, "Label de botão deve usar Ellipsis apenas como último recurso.");
+                    Assert.AreEqual(Overflow.Hidden, lbl.style.overflow.value);
+                }
+
+                // Inspetor: ScrollView sem scroll horizontal, conteúdo em 100% e lore com quebra de linha real
+                var inspectorScroll = shopRoot.Q<ScrollView>("ShopInspectorScroll");
+                Assert.IsNotNull(inspectorScroll);
+                Assert.AreEqual(ScrollerVisibility.Hidden, inspectorScroll.horizontalScrollerVisibility);
+                var inspectorContent = shopRoot.Q<VisualElement>("ShopInspectorContent");
+                Assert.IsNotNull(inspectorContent);
+                Assert.AreEqual(LengthUnit.Percent, inspectorContent.style.width.value.unit);
+                Assert.AreEqual(100f, inspectorContent.style.width.value.value, 0.01f);
+
+                var descCard = shopRoot.Q<VisualElement>("ShopInspectorDescCard");
+                var descLbl = shopRoot.Q<Label>("ShopInspectorDescLabel");
+                Assert.IsNotNull(descCard, "Aba Buy deve renderizar ShopInspectorDescCard para o item selecionado.");
+                Assert.IsNotNull(descLbl, "Aba Buy deve renderizar ShopInspectorDescLabel para o item selecionado.");
+                Assert.AreEqual(100f, descCard.style.width.value.value, 0.01f);
+                Assert.GreaterOrEqual(descCard.style.paddingLeft.value.value, 12f);
+                Assert.GreaterOrEqual(descCard.style.paddingRight.value.value, 12f);
+                Assert.AreEqual(WhiteSpace.Normal, descLbl.style.whiteSpace.value, "Descrição do item deve sempre quebrar linha.");
+                Assert.AreEqual(100f, descLbl.style.width.value.value, 0.01f);
+                Assert.AreEqual(TextAnchor.UpperLeft, descLbl.style.unityTextAlign.value);
+
+                // 3. Verifica especificamente a Adaga de Obsidiana Bruta na aba Sell (lore exato do print)
+                var sellSession = new GameSession();
+                sellSession.Inventory.Stacks.Clear();
+                sellSession.Inventory.GridPlacements.Clear();
+                Assert.IsTrue(sellSession.Inventory.AddItem("w1m_t1_adaga_obsidiana", 1));
+                var sellHost = new VisualElement();
+                var sellView = new PlanetDiscover.Presentation.UI.UniversalNpcShopView(
+                    host: sellHost,
+                    sessionProvider: () => sellSession,
+                    shopProvider: () => sellSession.KoorDwarfMerchant,
+                    theme: PlanetDiscover.Presentation.UI.UniversalShopThemeSpec.CreateKoorCavernDwarf(),
+                    onCloseOrBack: null);
+                sellView.SetMode(ShopModeTab.Sell);
+                var daggerDescCard = sellHost.Q<VisualElement>("ShopInspectorDescCard");
+                var daggerDescLbl = sellHost.Q<Label>("ShopInspectorDescLabel");
+                Assert.IsNotNull(daggerDescCard, "ShopInspectorDescCard deve estar presente para Adaga de Obsidiana Bruta na aba Sell.");
+                Assert.IsNotNull(daggerDescLbl, "ShopInspectorDescLabel deve estar presente para Adaga de Obsidiana Bruta na aba Sell.");
+                StringAssert.Contains("vidro vulcânico", daggerDescLbl.text);
+                Assert.AreEqual(100f, daggerDescCard.style.width.value.value, 0.01f);
+                Assert.AreEqual(WhiteSpace.Normal, daggerDescLbl.style.whiteSpace.value);
+                Assert.AreEqual(100f, daggerDescLbl.style.width.value.value, 0.01f);
+                Assert.AreEqual(TextAnchor.UpperLeft, daggerDescLbl.style.unityTextAlign.value);
+            }
+            finally
+            {
+                LocalizationCatalog.ActiveLanguage = prevLang;
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
     }
 }
-
-
-

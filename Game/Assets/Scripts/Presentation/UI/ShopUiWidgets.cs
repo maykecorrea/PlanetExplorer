@@ -90,6 +90,36 @@ namespace PlanetDiscover.Presentation.UI
 
         public static Rect Inset(Rect r, float d) => new Rect(r.x + d, r.y + d, Mathf.Max(0f, r.width - d * 2f), Mathf.Max(0f, r.height - d * 2f));
 
+        /// <summary>Estimativa conservadora da largura (px) de um texto em negrito na fonte PlanetDiscoverRunic (Montserrat).</summary>
+        public static float EstimateBoldTextWidth(string text, float fontSize)
+        {
+            if (string.IsNullOrEmpty(text) || fontSize <= 0f) return 0f;
+            float units = 0f;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char ch = text[i];
+                if (ch == ' ') units += 0.30f;
+                else if (ch == 'i' || ch == 'l' || ch == 'I' || ch == '1' || ch == '!' || ch == '.' || ch == ',' || ch == ':' || ch == ';' || ch == '|' || ch == '\'' || ch == '\u00B7' || ch == '(' || ch == ')' || ch == '[' || ch == ']')
+                    units += 0.36f;
+                else if (ch == 'M' || ch == 'W' || ch == 'm' || ch == 'w' || ch == '@' || ch == '%' || ch == '#' || ch == '&')
+                    units += 0.98f;
+                else if (char.IsUpper(ch)) units += 0.78f;
+                else if (char.IsDigit(ch) || ch == '+') units += 0.64f;
+                else units += 0.60f;
+            }
+            return units * fontSize * 1.12f;
+        }
+
+        /// <summary>Calcula o maior fontSize em [minSize, baseSize] cuja largura estimada caiba em availWidth.</summary>
+        public static float ComputeFittedFontSize(string text, float baseSize, float minSize, float availWidth)
+        {
+            if (string.IsNullOrEmpty(text) || availWidth <= 1f) return baseSize;
+            float est = EstimateBoldTextWidth(text, baseSize);
+            if (est <= availWidth) return baseSize;
+            float scaled = baseSize * (availWidth / est);
+            return Mathf.Clamp(scaled, minSize, baseSize);
+        }
+
         /// <summary>Barra fina de progresso (trilho + preenchimento) para estoque, mochila e afinidade.</summary>
         public static VisualElement MakeBar(float width, float height, float ratio01, Color fill, Color track)
         {
@@ -346,23 +376,46 @@ namespace PlanetDiscover.Presentation.UI
         }
     }
 
-    /// <summary>Chip pequeno estilizado (ex.: MÁX) com texto exatamente centrado.</summary>
+    /// <summary>Chip pequeno estilizado (ex.: MÁX) com texto exatamente centrado dentro do bisel.</summary>
     internal sealed class ShopChip : ShopPressable
     {
+        private readonly VisualElement _content;
         private readonly Label _label;
 
         public ShopChip(string text, float height, float minWidth)
         {
+            ShopUi.ZeroBox(this);
             style.height = height;
             style.minWidth = minWidth;
             style.flexShrink = 0;
-            style.paddingLeft = 8;
-            style.paddingRight = 8;
-            style.alignItems = Align.Center;
-            style.justifyContent = Justify.Center;
+            style.overflow = Overflow.Hidden;
+
+            _content = new VisualElement { pickingMode = PickingMode.Ignore };
+            _content.style.flexDirection = FlexDirection.Row;
+            _content.style.flexGrow = 1;
+            _content.style.flexShrink = 1;
+            _content.style.minWidth = 0;
+            _content.style.alignItems = Align.Center;
+            _content.style.justifyContent = Justify.Center;
+            _content.style.paddingLeft = 10;
+            _content.style.paddingRight = 10;
+            _content.style.overflow = Overflow.Hidden;
+            Add(_content);
+
             _label = ShopUi.MakeLabel(text, 11f, ShopUi.TextMain, true, TextAnchor.MiddleCenter);
-            Add(_label);
+            _label.style.whiteSpace = WhiteSpace.NoWrap;
+            _label.style.overflow = Overflow.Hidden;
+            _label.style.textOverflow = TextOverflow.Ellipsis;
+            _label.style.flexShrink = 1;
+            _label.style.minWidth = 0;
+            _content.Add(_label);
             OnStateChanged();
+        }
+
+        public void SetLeadingElement(VisualElement el)
+        {
+            if (el == null) return;
+            _content.Insert(0, el);
         }
 
         public void SetText(string text) => ShopUi.SetText(_label, text);
@@ -403,38 +456,134 @@ namespace PlanetDiscover.Presentation.UI
 
     /// <summary>
     /// Botão de ação AAA (COMPRAR / VENDER / RECOMPRAR / VENDER SUCATA): bisel chanfrado dourado,
-    /// núcleo ciano-petróleo (ou jade na venda), brilho superior, ícone da moeda, hover com glow,
-    /// estado pressionado e estado desabilitado.
+    /// núcleo ciano-petróleo (ou jade na venda), brilho superior, ícone da moeda, padding real interno
+    /// ao bisel, auto-ajuste de fonte para idiomas longos (AL/FR/EN/PT) e reticências apenas como último recurso.
     /// </summary>
     internal sealed class ShopActionButton : ShopPressable
     {
         private readonly ShopActionLook _look;
+        private readonly VisualElement _content;
         private readonly Label _label;
         private readonly ShopGlyph _coin;
+        private readonly float _baseFontSize;
+        private readonly float _minFontSize;
+        private readonly float _padX;
+        private readonly float _coinChrome;
+        private float _maxWidthHint;
+        private bool _autoGrowToHint;
+
+        internal Label TextLabel => _label;
+        internal VisualElement ContentBox => _content;
+        internal float HorizontalPadding => _padX;
 
         public ShopActionButton(ShopActionLook look, string text, float height, float fontSize, bool showCoin)
         {
             _look = look;
+            _baseFontSize = fontSize;
+            _minFontSize = Mathf.Max(9.5f, fontSize - 3.5f);
+            _padX = height <= 40f ? 16f : 14f;
+
+            // Padding zero na raiz: garante que contentRect em DrawFrame coincida 100% com o bisel externo.
+            ShopUi.ZeroBox(this);
             style.height = height;
             style.flexShrink = 0;
             style.flexDirection = FlexDirection.Row;
-            style.alignItems = Align.Center;
+            style.alignItems = Align.Stretch;
             style.justifyContent = Justify.Center;
-            style.paddingLeft = 12;
-            style.paddingRight = 12;
+            style.overflow = Overflow.Hidden;
+
+            _content = new VisualElement { pickingMode = PickingMode.Ignore, name = "ShopActionContent" };
+            _content.style.flexDirection = FlexDirection.Row;
+            _content.style.flexGrow = 1;
+            _content.style.flexShrink = 1;
+            _content.style.minWidth = 0;
+            _content.style.alignItems = Align.Center;
+            _content.style.justifyContent = Justify.Center;
+            _content.style.paddingLeft = _padX;
+            _content.style.paddingRight = _padX;
+            _content.style.overflow = Overflow.Hidden;
+            Add(_content);
+
             if (showCoin)
             {
-                _coin = new ShopGlyph(ShopGlyphKind.Coin, fontSize + 6f, ShopUi.Gold);
-                _coin.style.marginRight = 8;
-                Add(_coin);
+                float coinSize = Mathf.Min(fontSize + 5.5f, Mathf.Max(14f, height - 16f));
+                const float coinGap = 7f;
+                _coinChrome = coinSize + coinGap;
+                _coin = new ShopGlyph(ShopGlyphKind.Coin, coinSize, ShopUi.Gold);
+                _coin.style.marginRight = coinGap;
+                _coin.style.flexShrink = 0;
+                _content.Add(_coin);
             }
+            else
+            {
+                _coinChrome = 0f;
+            }
+
             _label = ShopUi.MakeLabel(text, fontSize, ShopUi.TextMain, true, TextAnchor.MiddleCenter);
             _label.style.whiteSpace = WhiteSpace.NoWrap;
-            Add(_label);
+            _label.style.overflow = Overflow.Hidden;
+            _label.style.textOverflow = TextOverflow.Ellipsis;
+            _label.style.flexShrink = 1;
+            _label.style.minWidth = 0;
+            _content.Add(_label);
+
+            RegisterCallback<GeometryChangedEvent>(_ => RefitLabelFont());
             OnStateChanged();
         }
 
-        public void SetText(string text) => ShopUi.SetText(_label, text);
+        public void SetMaxWidthHint(float maxWidth, bool autoGrowToHint = false)
+        {
+            _maxWidthHint = maxWidth > 0f ? maxWidth : 0f;
+            _autoGrowToHint = autoGrowToHint;
+            RefitLabelFont();
+        }
+
+        public void SetText(string text)
+        {
+            ShopUi.SetText(_label, text);
+            RefitLabelFont();
+        }
+
+        private void RefitLabelFont()
+        {
+            if (_label == null) return;
+            float limitW = 0f;
+            if (_autoGrowToHint && _maxWidthHint > 0f)
+            {
+                limitW = _maxWidthHint;
+                if (parent != null && !float.IsNaN(parent.contentRect.width) && parent.contentRect.width > 40f)
+                {
+                    float siblingW = 0f;
+                    for (int i = 0; i < parent.childCount; i++)
+                    {
+                        var ch = parent[i];
+                        if (ch == this || ch.style.display == DisplayStyle.None) continue;
+                        float cw = !float.IsNaN(ch.layout.width) && ch.layout.width > 0f ? ch.layout.width : 0f;
+                        float ml = ch.style.marginLeft.keyword == StyleKeyword.Undefined && ch.style.marginLeft.value.unit == LengthUnit.Pixel ? ch.style.marginLeft.value.value : 0f;
+                        float mr = ch.style.marginRight.keyword == StyleKeyword.Undefined && ch.style.marginRight.value.unit == LengthUnit.Pixel ? ch.style.marginRight.value.value : 0f;
+                        siblingW += cw + ml + mr;
+                    }
+                    float freeW = parent.contentRect.width - siblingW;
+                    if (freeW > 60f)
+                        limitW = Mathf.Min(_maxWidthHint, freeW);
+                }
+            }
+            else
+            {
+                float lw = layout.width;
+                if (!float.IsNaN(lw) && lw > 8f)
+                    limitW = _maxWidthHint > 0f ? Mathf.Min(lw, _maxWidthHint) : lw;
+                else if (_maxWidthHint > 0f)
+                    limitW = _maxWidthHint;
+            }
+
+            if (limitW <= 0f) return;
+
+            float availForText = limitW - (_padX * 2f + _coinChrome + 4f);
+            float target = ShopUi.ComputeFittedFontSize(_label.text, _baseFontSize, _minFontSize, availForText);
+            if (Mathf.Abs(_label.style.fontSize.value.value - target) > 0.25f)
+                _label.style.fontSize = target;
+        }
 
         protected override void OnStateChanged()
         {
@@ -449,7 +598,7 @@ namespace PlanetDiscover.Presentation.UI
                 _label.style.color = Pressed ? new Color(0.84f, 0.95f, 0.96f, 1f) : (Hover ? Color.white : new Color(1f, 0.97f, 0.88f, 1f));
                 _coin?.SetTint(Hover ? ShopUi.GoldBright : ShopUi.Gold);
             }
-            _label.style.translate = new Translate(0f, Pressed && Interactive ? 1f : 0f);
+            _content.style.translate = new Translate(0f, Pressed && Interactive ? 1f : 0f);
         }
 
         protected override void DrawFrame(MeshGenerationContext ctx)

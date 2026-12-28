@@ -489,6 +489,7 @@ namespace PlanetDiscover.Presentation.UI
             _quoteLabel.style.marginBottom = 5;
             _quoteLabel.style.paddingLeft = 2;
             _quoteLabel.style.paddingRight = 2;
+            _quoteLabel.style.minWidth = 0;
             _quoteLabel.style.textShadow = new TextShadow
             {
                 offset = new Vector2(0f, 1f),
@@ -501,6 +502,7 @@ namespace PlanetDiscover.Presentation.UI
             _rotationPillLabel.name = "ShopRotationPillLabel";
             _rotationPillLabel.style.flexShrink = 0;
             _rotationPillLabel.style.whiteSpace = WhiteSpace.Normal;
+            _rotationPillLabel.style.minWidth = 0;
             _rotationPillLabel.style.backgroundColor = new Color(0.05f, 0.08f, 0.13f, 0.88f);
             _rotationPillLabel.style.paddingLeft = 6;
             _rotationPillLabel.style.paddingRight = 6;
@@ -517,6 +519,7 @@ namespace PlanetDiscover.Presentation.UI
             _balanceAndAffinityBox.style.flexShrink = 0;
             _balanceAndAffinityBox.style.flexDirection = FlexDirection.Column;
             _balanceAndAffinityBox.style.alignItems = Align.Stretch;
+            _balanceAndAffinityBox.style.overflow = Overflow.Hidden;
             _balanceAndAffinityBox.style.paddingLeft = 8;
             _balanceAndAffinityBox.style.paddingRight = 8;
             _balanceAndAffinityBox.style.paddingTop = 7;
@@ -528,6 +531,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var balanceTitle = ShopUi.MakeLabel(ShopText.BalanceCaption, 9.8f, new Color(0.82f, 0.78f, 0.70f), true, TextAnchor.MiddleCenter);
             balanceTitle.style.flexShrink = 0;
+            balanceTitle.style.whiteSpace = WhiteSpace.Normal;
             balanceTitle.style.letterSpacing = 1.0f;
             _balanceAndAffinityBox.Add(balanceTitle);
 
@@ -536,6 +540,7 @@ namespace PlanetDiscover.Presentation.UI
             goldRow.style.flexDirection = FlexDirection.Row;
             goldRow.style.alignItems = Align.Center;
             goldRow.style.justifyContent = Justify.Center;
+            goldRow.style.flexWrap = Wrap.Wrap;
             goldRow.style.marginTop = 2;
             goldRow.style.marginBottom = 6;
 
@@ -545,9 +550,12 @@ namespace PlanetDiscover.Presentation.UI
 
             _goldNumberLabel = ShopUi.MakeLabel("0", 22f, _theme.AccentGold, true, TextAnchor.MiddleLeft);
             _goldNumberLabel.style.marginRight = 5;
+            _goldNumberLabel.style.flexShrink = 1;
+            _goldNumberLabel.style.minWidth = 0;
             goldRow.Add(_goldNumberLabel);
 
             var goldUnit = ShopUi.MakeLabel(ShopText.SovereignsUpper, 11f, new Color(0.96f, 0.85f, 0.56f), true, TextAnchor.MiddleLeft);
+            goldUnit.style.flexShrink = 0;
             goldRow.Add(goldUnit);
             _balanceAndAffinityBox.Add(goldRow);
 
@@ -557,9 +565,15 @@ namespace PlanetDiscover.Presentation.UI
             affinityHead.style.flexDirection = FlexDirection.Row;
             affinityHead.style.justifyContent = Justify.SpaceBetween;
             affinityHead.style.alignItems = Align.Center;
+            affinityHead.style.flexWrap = Wrap.Wrap;
             affinityHead.style.marginBottom = 3;
             _affinityLabel = ShopUi.MakeLabel(ShopText.AffinityTitle(1), 9.8f, new Color(0.84f, 0.78f, 0.66f), true);
+            _affinityLabel.style.whiteSpace = WhiteSpace.Normal;
+            _affinityLabel.style.flexShrink = 1;
+            _affinityLabel.style.minWidth = 0;
+            _affinityLabel.style.marginRight = 4;
             _affinityXpLabel = ShopUi.MakeLabel(string.Empty, 9.8f, new Color(0.84f, 0.90f, 0.96f), true, TextAnchor.MiddleRight);
+            _affinityXpLabel.style.flexShrink = 0;
             affinityHead.Add(_affinityLabel);
             affinityHead.Add(_affinityXpLabel);
             _balanceAndAffinityBox.Add(affinityHead);
@@ -615,6 +629,7 @@ namespace PlanetDiscover.Presentation.UI
             _affinityHintLabel = ShopUi.MakeLabel(string.Empty, 9.8f, new Color(0.76f, 0.82f, 0.88f), false, TextAnchor.MiddleCenter);
             _affinityHintLabel.style.flexShrink = 0;
             _affinityHintLabel.style.whiteSpace = WhiteSpace.Normal;
+            _affinityHintLabel.style.minWidth = 0;
             _balanceAndAffinityBox.Add(_affinityHintLabel);
 
             _leftColumn.Add(_balanceAndAffinityBox);
@@ -719,11 +734,10 @@ namespace PlanetDiscover.Presentation.UI
 
             toolsRow.Add(searchWrap);
 
-            _sortChip = new ShopChip(ShopText.SortLabel(_sortMode), 34f, 150f);
-            _sortChip.style.flexDirection = FlexDirection.Row;
+            _sortChip = new ShopChip(ShopText.SortLabel(_sortMode), 34f, 162f);
             var sortChevron = new ShopGlyph(ShopGlyphKind.Chevron, 14f, ShopUi.Gold);
             sortChevron.style.marginRight = 6;
-            _sortChip.Insert(0, sortChevron);
+            _sortChip.SetLeadingElement(sortChevron);
             _sortChip.Clicked = () =>
             {
                 _sortMode = (ShopSortMode)(((int)_sortMode + 1) % 4);
@@ -767,22 +781,33 @@ namespace PlanetDiscover.Presentation.UI
             footerRow.style.justifyContent = Justify.FlexEnd;
             footerRow.style.alignItems = Align.Center;
             footerRow.style.flexShrink = 0;
+            footerRow.style.minWidth = 0;
             footerRow.style.height = 40;
             footerRow.style.marginTop = 7;
+            footerRow.style.overflow = Overflow.Hidden;
 
             _backpackLabel = ShopUi.MakeLabel(ShopText.Backpack(0, 80), 14f, new Color(0.88f, 0.84f, 0.74f), true, TextAnchor.MiddleRight);
             _backpackLabel.style.marginRight = 10;
+            _backpackLabel.style.flexShrink = 1;
+            _backpackLabel.style.minWidth = 0;
+            _backpackLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            _backpackLabel.style.overflow = Overflow.Hidden;
+            _backpackLabel.style.textOverflow = TextOverflow.Ellipsis;
             footerRow.Add(_backpackLabel);
 
             _backpackBar = ShopUi.MakeBar(110f, 6f, 0f, ShopUi.Teal, new Color(0.10f, 0.12f, 0.15f, 1f));
             _backpackBar.style.marginRight = 18;
-            _backpackBar.style.flexShrink = 0;
+            _backpackBar.style.flexShrink = 1;
+            _backpackBar.style.minWidth = 56;
             footerRow.Add(_backpackBar);
 
             if (_theme.ShowJunkSellButton)
             {
                 _sellJunkBtn = new ShopActionButton(ShopActionLook.Neutral, ShopText.SellJunk, 36f, 12.5f, true);
-                _sellJunkBtn.style.minWidth = 196;
+                _sellJunkBtn.style.minWidth = 216;
+                _sellJunkBtn.style.maxWidth = 390;
+                _sellJunkBtn.style.flexShrink = 1;
+                _sellJunkBtn.SetMaxWidthHint(390f, autoGrowToHint: true);
                 _sellJunkBtn.Clicked = OnSellAllJunkClicked;
                 footerRow.Add(_sellJunkBtn);
             }
@@ -833,9 +858,15 @@ namespace PlanetDiscover.Presentation.UI
             inspectorScroll.style.flexGrow = 1;
             inspectorScroll.style.flexShrink = 1;
             inspectorScroll.style.minHeight = 0;
+            inspectorScroll.style.minWidth = 0;
+            inspectorScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             inspectorScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
-            inspectorScroll.contentContainer.style.paddingRight = 4;
+            inspectorScroll.contentContainer.style.width = Length.Percent(100);
+            inspectorScroll.contentContainer.style.minWidth = 0;
+            inspectorScroll.contentContainer.style.paddingRight = 6;
             _inspectorContent = new VisualElement { name = "ShopInspectorContent" };
+            _inspectorContent.style.width = Length.Percent(100);
+            _inspectorContent.style.minWidth = 0;
             _inspectorContent.style.flexDirection = FlexDirection.Column;
             _inspectorContent.style.flexShrink = 0;
             inspectorScroll.Add(_inspectorContent);
@@ -1036,17 +1067,29 @@ namespace PlanetDiscover.Presentation.UI
             textCol.style.flexDirection = FlexDirection.Column;
             textCol.style.alignItems = Align.Center;
             textCol.style.justifyContent = Justify.Center;
-            textCol.style.paddingLeft = 4;
-            textCol.style.paddingRight = 16;
+            textCol.style.paddingLeft = 2;
+            textCol.style.paddingRight = 14;
+            textCol.style.overflow = Overflow.Hidden;
 
-            float titleSize = compactHeight ? 20.5f : 22.5f;
+            int titleLen = string.IsNullOrEmpty(title) ? 0 : title.Length;
+            float titleSize = titleLen >= 11
+                ? 12f
+                : (titleLen >= 9
+                    ? (compactHeight ? 13.5f : 14.5f)
+                    : (titleLen >= 7 ? (compactHeight ? 15.5f : 17f) : (compactHeight ? 18.5f : 20f)));
             var titleLbl = ShopUi.MakeLabel(title, titleSize, Color.white, true, TextAnchor.MiddleCenter);
             titleLbl.pickingMode = PickingMode.Ignore;
             titleLbl.style.fontSize = titleSize;
-            titleLbl.style.letterSpacing = 1.1f;
+            titleLbl.style.letterSpacing = 0.6f;
             titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             titleLbl.style.color = isActive ? new Color(1.00f, 0.96f, 0.84f) : new Color(0.93f, 0.87f, 0.72f);
             titleLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            titleLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            titleLbl.style.overflow = Overflow.Hidden;
+            titleLbl.style.textOverflow = TextOverflow.Ellipsis;
+            titleLbl.style.flexShrink = 1;
+            titleLbl.style.minWidth = 0;
+            titleLbl.style.maxWidth = Length.Percent(100);
             titleLbl.style.textShadow = new TextShadow
             {
                 offset = new Vector2(0f, 1.5f),
@@ -1075,7 +1118,8 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                float subSize = compactHeight ? 15f : 16.5f;
+                int subLen = string.IsNullOrEmpty(subBadge) ? 0 : subBadge.Length;
+                float subSize = subLen >= 10 ? 11.5f : (compactHeight ? 13.5f : 14.5f);
                 var subLbl = ShopUi.MakeLabel(subBadge, subSize, Color.white, true, TextAnchor.MiddleCenter);
                 subLbl.pickingMode = PickingMode.Ignore;
                 subLbl.style.marginTop = 2;
@@ -1083,6 +1127,12 @@ namespace PlanetDiscover.Presentation.UI
                 subLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 subLbl.style.color = isActive ? new Color(0.98f, 0.92f, 0.74f) : new Color(0.88f, 0.80f, 0.62f);
                 subLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                subLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                subLbl.style.overflow = Overflow.Hidden;
+                subLbl.style.textOverflow = TextOverflow.Ellipsis;
+                subLbl.style.flexShrink = 1;
+                subLbl.style.minWidth = 0;
+                subLbl.style.maxWidth = Length.Percent(100);
                 textCol.Add(subLbl);
             }
 
@@ -1118,13 +1168,25 @@ namespace PlanetDiscover.Presentation.UI
             tab.AddToClassList(CosmicThemeApplier.SkipClass); // impede o tema de pintar fundo amarelo sobre texto claro
             tab.style.flexGrow = 1;
             tab.style.flexBasis = 0;
+            tab.style.minWidth = 0;
+            tab.style.paddingLeft = 4;
+            tab.style.paddingRight = 4;
+            tab.style.overflow = Overflow.Hidden;
             tab.style.alignItems = Align.Center;
             tab.style.justifyContent = Justify.Center;
             tab.style.position = Position.Relative;
             tab.style.backgroundColor = active ? new Color(0.95f, 0.78f, 0.34f, 0.96f) : Color.clear;
 
-            var lbl = ShopUi.MakeLabel(ShopText.CategoryLabel(filter), 13.5f, active ? activeText : idleText, active, TextAnchor.MiddleCenter);
+            string tabText = ShopText.CategoryLabel(filter);
+            float tabFontSize = tabText.Length >= 13 ? 11.5f : (tabText.Length >= 11 ? 12.5f : 13.5f);
+            var lbl = ShopUi.MakeLabel(tabText, tabFontSize, active ? activeText : idleText, active, TextAnchor.MiddleCenter);
             lbl.AddToClassList(CosmicThemeApplier.SkipClass);
+            lbl.style.whiteSpace = WhiteSpace.NoWrap;
+            lbl.style.overflow = Overflow.Hidden;
+            lbl.style.textOverflow = TextOverflow.Ellipsis;
+            lbl.style.flexShrink = 1;
+            lbl.style.minWidth = 0;
+            lbl.style.maxWidth = Length.Percent(100);
             tab.Add(lbl);
 
             var underline = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -1226,8 +1288,12 @@ namespace PlanetDiscover.Presentation.UI
                 _inspectedRow = null;
                 var emptyBox = new VisualElement();
                 emptyBox.style.paddingTop = 48;
+                emptyBox.style.paddingLeft = 16;
+                emptyBox.style.paddingRight = 16;
                 emptyBox.style.alignItems = Align.Center;
                 var emptyLbl = ShopUi.MakeLabel(ShopText.EmptyList(_activeMode), 14f, new Color(0.68f, 0.70f, 0.74f), false, TextAnchor.MiddleCenter);
+                emptyLbl.style.whiteSpace = WhiteSpace.Normal;
+                emptyLbl.style.minWidth = 0;
                 emptyBox.Add(emptyLbl);
                 _listScroll.Add(emptyBox);
                 return;
@@ -1342,11 +1408,14 @@ namespace PlanetDiscover.Presentation.UI
             var nameLbl = ShopUi.MakeLabel(ShopText.Data(row.DisplayName), 18f,
                 row.Rarity == EquipmentRarityTier.Normal ? ShopUi.TextMain : GetRarityColor(row.Rarity), true);
             nameLbl.style.whiteSpace = WhiteSpace.Normal;
+            nameLbl.style.flexShrink = 1;
+            nameLbl.style.minWidth = 0;
             infoCol.Add(nameLbl);
 
             var pillRow = new VisualElement();
             pillRow.style.flexDirection = FlexDirection.Row;
             pillRow.style.alignItems = Align.Center;
+            pillRow.style.flexWrap = Wrap.Wrap;
             pillRow.style.marginTop = 4;
             pillRow.Add(BuildRarityPill(row.Rarity));
             if (row.Mode == ShopModeTab.Buy && owned > 0)
@@ -1359,6 +1428,9 @@ namespace PlanetDiscover.Presentation.UI
 
             var stockLbl = ShopUi.MakeLabel(ShopText.StockLine(row.Mode, row.AvailableQuantity, row.MaxStock), 13.5f,
                 outOfStock ? ShopUi.Danger : new Color(0.80f, 0.76f, 0.68f));
+            stockLbl.style.whiteSpace = WhiteSpace.Normal;
+            stockLbl.style.flexShrink = 1;
+            stockLbl.style.minWidth = 0;
             stockLbl.style.marginTop = 8;
             infoCol.Add(stockLbl);
 
@@ -1373,6 +1445,7 @@ namespace PlanetDiscover.Presentation.UI
             var oldPriceRow = new VisualElement();
             oldPriceRow.style.flexDirection = FlexDirection.Row;
             oldPriceRow.style.alignItems = Align.Center;
+            oldPriceRow.style.flexWrap = Wrap.Wrap;
             oldPriceRow.style.marginTop = 6;
 
             if (row.Mode == ShopModeTab.Buy && (row.HasPriceMarkup || row.HasPriceDiscount))
@@ -1385,7 +1458,10 @@ namespace PlanetDiscover.Presentation.UI
             {
                 string baseText = row.Mode == ShopModeTab.Sell ? ShopText.SellBaseValue(row.NormalBasePrice)
                     : (row.Mode == ShopModeTab.BuyBack ? ShopText.SoldFor(row.NormalBasePrice) : ShopText.BasePrice(row.NormalBasePrice));
-                oldPriceRow.Add(ShopUi.MakeLabel(baseText, 12.5f, new Color(0.70f, 0.67f, 0.60f)));
+                var baseLbl = ShopUi.MakeLabel(baseText, 12.5f, new Color(0.70f, 0.67f, 0.60f));
+                baseLbl.style.whiteSpace = WhiteSpace.Normal;
+                baseLbl.style.minWidth = 0;
+                oldPriceRow.Add(baseLbl);
             }
             infoCol.Add(oldPriceRow);
             card.Add(infoCol);
@@ -1396,13 +1472,17 @@ namespace PlanetDiscover.Presentation.UI
             // 4. Preço atual (destaque) + observação de markup
             var priceCol = new VisualElement();
             priceCol.style.width = 168;
+            priceCol.style.minWidth = 168;
             priceCol.style.flexShrink = 0;
             priceCol.style.flexDirection = FlexDirection.Column;
             priceCol.style.justifyContent = Justify.Center;
             priceCol.style.marginLeft = 14;
             priceCol.style.marginRight = 14;
 
-            priceCol.Add(ShopUi.MakeLabel(ShopText.PriceCaption(row.Mode), 10.5f, new Color(0.78f, 0.74f, 0.66f), true));
+            var priceCapLbl = ShopUi.MakeLabel(ShopText.PriceCaption(row.Mode), 10.5f, new Color(0.78f, 0.74f, 0.66f), true);
+            priceCapLbl.style.whiteSpace = WhiteSpace.Normal;
+            priceCapLbl.style.minWidth = 0;
+            priceCol.Add(priceCapLbl);
 
             var priceLine = new VisualElement();
             priceLine.style.flexDirection = FlexDirection.Row;
@@ -1411,18 +1491,25 @@ namespace PlanetDiscover.Presentation.UI
             var coin = new ShopGlyph(ShopGlyphKind.Coin, 22f, ShopUi.Gold);
             coin.style.marginRight = 7;
             priceLine.Add(coin);
-            c.PriceValue = ShopUi.MakeLabel(ShopLayoutMath.FormatAmount(row.EffectiveUnitPrice, ShopText.IsPt), 28f,
+            string priceStr = ShopLayoutMath.FormatAmount(row.EffectiveUnitPrice, ShopText.IsPt);
+            float priceFontSize = priceStr.Length >= 9 ? 19f : (priceStr.Length >= 7 ? 22f : 28f);
+            c.PriceValue = ShopUi.MakeLabel(priceStr, priceFontSize,
                 row.Mode == ShopModeTab.Sell ? ShopUi.Jade : new Color(0.98f, 0.92f, 0.76f), true);
+            c.PriceValue.style.flexShrink = 1;
+            c.PriceValue.style.minWidth = 0;
             priceLine.Add(c.PriceValue);
             var unitLbl = ShopUi.MakeLabel(ShopText.SovShort, 12f, new Color(0.84f, 0.78f, 0.62f), true);
             unitLbl.style.marginLeft = 5;
             unitLbl.style.marginTop = 8;
+            unitLbl.style.flexShrink = 0;
             priceLine.Add(unitLbl);
             priceCol.Add(priceLine);
 
             var noteLbl = ShopUi.MakeLabel(ShopText.PriceNote(row, shop, _theme.MarkupReasonText, _theme.ZeroMarkupReasonText), 11.5f,
                 row.HasPriceDiscount ? _theme.AccentCyan : (row.HasPriceMarkup ? new Color(0.94f, 0.76f, 0.44f) : new Color(0.70f, 0.76f, 0.80f)));
             noteLbl.style.whiteSpace = WhiteSpace.Normal;
+            noteLbl.style.flexShrink = 1;
+            noteLbl.style.minWidth = 0;
             noteLbl.style.marginTop = 5;
             priceCol.Add(noteLbl);
             card.Add(priceCol);
@@ -1590,13 +1677,22 @@ namespace PlanetDiscover.Presentation.UI
             totalRow.style.height = 18;
             totalRow.style.marginBottom = 6;
             c.TotalCaption = ShopUi.MakeLabel(string.Empty, 12f, new Color(0.74f, 0.72f, 0.66f));
+            c.TotalCaption.style.flexShrink = 1;
+            c.TotalCaption.style.minWidth = 0;
+            c.TotalCaption.style.whiteSpace = WhiteSpace.NoWrap;
+            c.TotalCaption.style.overflow = Overflow.Hidden;
+            c.TotalCaption.style.textOverflow = TextOverflow.Ellipsis;
+            c.TotalCaption.style.marginRight = 4;
             c.TotalValue = ShopUi.MakeLabel(string.Empty, 13.5f, ShopUi.Gold, true, TextAnchor.MiddleRight);
+            c.TotalValue.style.flexShrink = 0;
             totalRow.Add(c.TotalCaption);
             totalRow.Add(c.TotalValue);
             controlsCol.Add(totalRow);
 
             var look = row.Mode == ShopModeTab.Sell ? ShopActionLook.Sell : ShopActionLook.Buy;
             c.Action = new ShopActionButton(look, ShopText.ActionVerb(row.Mode), 46f, 15f, true);
+            c.Action.style.width = Length.Percent(100);
+            c.Action.SetMaxWidthHint(206f);
             c.Action.Clicked = () =>
             {
                 if (c.QtyFocused)
@@ -1940,7 +2036,11 @@ namespace PlanetDiscover.Presentation.UI
                 ShopUi.SetText(_quoteLabel, ShopText.Quote(_currentQuote));
 
             if (_goldNumberLabel != null)
-                ShopUi.SetText(_goldNumberLabel, ShopLayoutMath.FormatAmount(gold, ShopText.IsPt));
+            {
+                string goldText = ShopLayoutMath.FormatAmount(gold, ShopText.IsPt);
+                _goldNumberLabel.style.fontSize = goldText.Length >= 10 ? 15f : (goldText.Length >= 8 ? 18f : 22f);
+                ShopUi.SetText(_goldNumberLabel, goldText);
+            }
 
             if (_affinityLabel != null && _affinityFillClip != null)
             {
@@ -2079,6 +2179,64 @@ namespace PlanetDiscover.Presentation.UI
                 sectionGap: veryDense ? 7f : 9f);
         }
 
+        /// <summary>
+        /// Calcula a altura da vitrine 3D descontando a altura real estimada de título, badges,
+        /// barra de maestria, atributos e descrição — evitando que o card de lore seja cortado no rodapé do Inspetor.
+        /// </summary>
+        public static float Compute3DShowcaseArtHeight(
+            float availWidth,
+            float availHeight,
+            int titleLength,
+            IList<string> effectLines,
+            int descriptionLength,
+            bool hasMasteryBar,
+            float titleFontSize,
+            float statFontSize,
+            float descFontSize,
+            float sectionGap)
+        {
+            float w = availWidth > 60f ? availWidth : 360f;
+            float h = availHeight > 80f ? availHeight : 540f;
+            float innerBoxH = Mathf.Max(180f, h - 24f);
+            float innerContentW = Mathf.Max(180f, w - 34f);
+            float cardTextW = Mathf.Max(140f, innerContentW - 30f);
+
+            int titleLines = titleLength > 0
+                ? Mathf.Max(1, Mathf.CeilToInt((titleLength * titleFontSize * 0.58f) / innerContentW))
+                : 0;
+            float titleH = titleLines > 0 ? (titleLines * Mathf.Ceil(titleFontSize * 1.38f) + 5f) : 0f;
+            float badgeH = 26f + sectionGap;
+            float masteryH = hasMasteryBar ? (98f + sectionGap) : 0f;
+
+            float statsH = 0f;
+            if (effectLines != null && effectLines.Count > 0)
+            {
+                float linesH = 0f;
+                for (int i = 0; i < effectLines.Count; i++)
+                {
+                    string eff = effectLines[i] ?? string.Empty;
+                    bool isSetHeader = eff.StartsWith("◆ ", StringComparison.Ordinal);
+                    float effFont = isSetHeader ? Mathf.Max(statFontSize, 12.5f) : statFontSize;
+                    float effW = isSetHeader ? cardTextW : Mathf.Max(120f, cardTextW - 16f);
+                    int effLines = eff.Length > 0
+                        ? Mathf.Max(1, Mathf.CeilToInt((eff.Length * effFont * 0.56f) / effW))
+                        : 1;
+                    linesH += effLines * Mathf.Ceil(effFont * 1.40f) + (i == 0 ? 0f : (isSetHeader ? 8f : 5f));
+                }
+                statsH = 23f + 20f + linesH + sectionGap;
+            }
+
+            float descH = 0f;
+            if (descriptionLength > 0)
+            {
+                int descLines = Mathf.Max(1, Mathf.CeilToInt((descriptionLength * descFontSize * 0.56f) / cardTextW));
+                descH = 22f + descLines * Mathf.Ceil(descFontSize * 1.42f) + 8f;
+            }
+
+            float remaining = innerBoxH - (sectionGap + titleH + badgeH + masteryH + statsH + descH);
+            return Mathf.Round(Mathf.Clamp(remaining, 160f, 340f));
+        }
+
         private void RefreshInspector(UniversalShopRowModel row)
         {
             if (_inspectorContent == null) return;
@@ -2100,10 +2258,15 @@ namespace PlanetDiscover.Presentation.UI
                 Item3DInspectionStage.ReleaseOwnerIfExists(ShopInspector3DOwnerKey);
                 var hintWrap = new VisualElement();
                 hintWrap.style.flexGrow = 1;
+                hintWrap.style.width = Length.Percent(100);
                 hintWrap.style.minHeight = 200;
+                hintWrap.style.paddingLeft = 16;
+                hintWrap.style.paddingRight = 16;
                 hintWrap.style.alignItems = Align.Center;
                 hintWrap.style.justifyContent = Justify.Center;
                 var hint = ShopUi.MakeLabel(ShopText.InspectorHint, 13.5f, new Color(0.66f, 0.70f, 0.74f), false, TextAnchor.MiddleCenter);
+                hint.style.width = Length.Percent(100);
+                hint.style.minWidth = 0;
                 hint.style.whiteSpace = WhiteSpace.Normal;
                 hintWrap.Add(hint);
                 _inspectorContent.Add(hintWrap);
@@ -2114,40 +2277,53 @@ namespace PlanetDiscover.Presentation.UI
             int ownedQty = inv != null ? inv.GetCount(row.ItemId) : 0;
             var def = row.Definition;
             var effectLines = BuildItemEffectLines(def);
+            string displayName = ShopText.Data(row.DisplayName);
             string descText = !string.IsNullOrEmpty(row.Description) ? ShopText.Data(row.Description) : string.Empty;
             var layout = ComputeInspectorResponsiveLayout(availW, availH, effectLines.Count, descText.Length);
             bool has3DPreview = Item3DModelResolver.HasUi3DPreview(row.ItemId);
+            var shopMasteryBar = WeaponMasteryXpBarView.Build(_sessionProvider?.Invoke()?.WeaponEnchants, def, WeaponMasteryBarSize.Compact);
+            bool hasMasteryBar = shopMasteryBar != null;
+            float sectionGap = (has3DPreview && hasMasteryBar) ? Mathf.Min(layout.SectionGap, 8f) : layout.SectionGap;
+            float descFontSize = (has3DPreview && hasMasteryBar)
+                ? Mathf.Min(layout.DescFontSize, 13.5f)
+                : (has3DPreview ? Mathf.Min(layout.DescFontSize, 14f) : layout.DescFontSize);
 
             var topSection = new VisualElement { name = (layout.UseShowcaseLayout || has3DPreview) ? "ShopInspectorShowcaseLayout" : "ShopInspectorCompactLayout" };
             topSection.style.flexDirection = FlexDirection.Column;
+            topSection.style.width = Length.Percent(100);
+            topSection.style.minWidth = 0;
             topSection.style.flexShrink = 0;
 
             if (layout.UseShowcaseLayout || has3DPreview)
             {
-                // 1A. MODO VITRINE AMPLO (sempre para 3D Miniatura e para itens com texto leve/médio — aproveita todo o espaço liberado!)
+                // 1A. MODO VITRINE AMPLO (com orçamento vertical real para nunca cortar o card de lore!)
                 float artHeight = has3DPreview
-                    ? (layout.UseShowcaseLayout
-                        ? Mathf.Round(Mathf.Clamp(Mathf.Max(layout.ArtSize, availH * 0.52f), 268f, 360f))
-                        : Mathf.Round(Mathf.Clamp(availH * 0.48f, 254f, 336f)))
+                    ? Compute3DShowcaseArtHeight(
+                        availW, availH, displayName.Length, effectLines, descText.Length,
+                        hasMasteryBar, layout.TitleFontSize, layout.StatFontSize, descFontSize, sectionGap)
                     : layout.ArtSize;
 
                 var showcaseFrame = BuildInspectorArtShowcase(row.ItemId, row.Rarity, artHeight);
-                showcaseFrame.style.marginBottom = layout.SectionGap;
+                showcaseFrame.style.marginBottom = sectionGap;
                 topSection.Add(showcaseFrame);
 
-                var titleLbl = ShopUi.MakeLabel(ShopText.Data(row.DisplayName), layout.TitleFontSize, new Color(0.98f, 0.95f, 0.88f), true, TextAnchor.MiddleCenter);
+                var titleLbl = ShopUi.MakeLabel(displayName, layout.TitleFontSize, new Color(0.98f, 0.95f, 0.88f), true, TextAnchor.MiddleCenter);
+                titleLbl.style.width = Length.Percent(100);
+                titleLbl.style.minWidth = 0;
+                titleLbl.style.flexShrink = 1;
                 titleLbl.style.whiteSpace = WhiteSpace.Normal;
-                titleLbl.style.flexShrink = 0;
                 titleLbl.style.marginBottom = 5;
                 topSection.Add(titleLbl);
 
                 var badgeRow = new VisualElement();
+                badgeRow.style.width = Length.Percent(100);
+                badgeRow.style.minWidth = 0;
                 badgeRow.style.flexDirection = FlexDirection.Row;
                 badgeRow.style.alignItems = Align.Center;
                 badgeRow.style.justifyContent = Justify.Center;
                 badgeRow.style.flexWrap = Wrap.Wrap;
                 badgeRow.style.flexShrink = 0;
-                badgeRow.style.marginBottom = layout.SectionGap;
+                badgeRow.style.marginBottom = sectionGap;
 
                 var rarityPill = BuildRarityPill(row.Rarity);
                 rarityPill.style.marginRight = 8;
@@ -2165,10 +2341,12 @@ namespace PlanetDiscover.Presentation.UI
             {
                 // 1B. MODO COMPACTO (itens 2D com texto muito denso ou altura reduzida): ícone 2D à esquerda + título à direita
                 var headRow = new VisualElement();
+                headRow.style.width = Length.Percent(100);
+                headRow.style.minWidth = 0;
                 headRow.style.flexDirection = FlexDirection.Row;
                 headRow.style.alignItems = Align.Center;
                 headRow.style.flexShrink = 0;
-                headRow.style.marginBottom = layout.SectionGap;
+                headRow.style.marginBottom = sectionGap;
 
                 Item3DInspectionStage.ReleaseOwnerIfExists(ShopInspector3DOwnerKey);
                 var artEl = BuildShopItemIconElement(row.ItemId, row.Rarity, layout.ArtSize, hasBuiltInSlotFrame: false, highlightCyan: false);
@@ -2180,11 +2358,16 @@ namespace PlanetDiscover.Presentation.UI
                 titleCol.style.flexShrink = 1;
                 titleCol.style.minWidth = 0;
 
-                var nameLbl = ShopUi.MakeLabel(ShopText.Data(row.DisplayName), layout.TitleFontSize, new Color(0.97f, 0.94f, 0.87f), true);
+                var nameLbl = ShopUi.MakeLabel(displayName, layout.TitleFontSize, new Color(0.97f, 0.94f, 0.87f), true);
+                nameLbl.style.width = Length.Percent(100);
+                nameLbl.style.minWidth = 0;
+                nameLbl.style.flexShrink = 1;
                 nameLbl.style.whiteSpace = WhiteSpace.Normal;
                 titleCol.Add(nameLbl);
 
                 var badgeRow = new VisualElement();
+                badgeRow.style.width = Length.Percent(100);
+                badgeRow.style.minWidth = 0;
                 badgeRow.style.flexDirection = FlexDirection.Row;
                 badgeRow.style.alignItems = Align.Center;
                 badgeRow.style.flexWrap = Wrap.Wrap;
@@ -2207,30 +2390,37 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Barra de XP & Maestria por Tipo de Arma (+0 → +17) sempre que inspecionar uma arma/escudo na Loja
-            var shopMasteryBar = WeaponMasteryXpBarView.Build(_sessionProvider?.Invoke()?.WeaponEnchants, def, WeaponMasteryBarSize.Compact);
             if (shopMasteryBar != null)
             {
+                shopMasteryBar.style.width = Length.Percent(100);
+                shopMasteryBar.style.minWidth = 0;
                 shopMasteryBar.style.flexShrink = 0;
                 shopMasteryBar.style.marginTop = 0;
-                shopMasteryBar.style.marginBottom = layout.SectionGap;
+                shopMasteryBar.style.marginBottom = sectionGap;
                 topSection.Add(shopMasteryBar);
             }
 
             // 2. Cartão de atributos e efeitos (flexShrink = 0 em cada linha evita sobreposição vertical em bônus de conjunto!)
             if (effectLines.Count > 0)
             {
-                var statsCard = new VisualElement();
+                var statsCard = new VisualElement { name = "ShopInspectorStatsCard" };
+                statsCard.style.width = Length.Percent(100);
+                statsCard.style.minWidth = 0;
                 statsCard.style.flexShrink = 0;
+                statsCard.style.overflow = Overflow.Hidden;
                 statsCard.style.backgroundColor = new Color(0.03f, 0.045f, 0.07f, 0.94f);
-                statsCard.style.paddingLeft = 12; statsCard.style.paddingRight = 12;
+                statsCard.style.paddingLeft = 14; statsCard.style.paddingRight = 14;
                 statsCard.style.paddingTop = 10;
                 statsCard.style.paddingBottom = 10;
-                statsCard.style.marginBottom = layout.SectionGap;
+                statsCard.style.marginBottom = sectionGap;
                 SetBorder(statsCard, 1.2f, new Color(0.32f, 0.62f, 0.72f, 0.55f));
                 SetRadius(statsCard, 6f);
 
                 var statsTitle = ShopUi.MakeLabel(ShopText.StatsTitle, 10.5f, _theme.AccentGold, true);
+                statsTitle.style.width = Length.Percent(100);
+                statsTitle.style.minWidth = 0;
                 statsTitle.style.flexShrink = 0;
+                statsTitle.style.whiteSpace = WhiteSpace.Normal;
                 statsTitle.style.marginBottom = 6;
                 statsCard.Add(statsTitle);
 
@@ -2240,6 +2430,8 @@ namespace PlanetDiscover.Presentation.UI
                     bool isSetHeader = effText.StartsWith("◆ ", StringComparison.Ordinal);
 
                     var line = new VisualElement();
+                    line.style.width = Length.Percent(100);
+                    line.style.minWidth = 0;
                     line.style.flexDirection = FlexDirection.Row;
                     line.style.alignItems = Align.FlexStart;
                     line.style.flexShrink = 0;
@@ -2270,27 +2462,35 @@ namespace PlanetDiscover.Presentation.UI
                 topSection.Add(statsCard);
             }
 
-            // 3. Descrição completa do item (sem rodapé de preço redundante — preços já constam no card ao lado!)
+            // 3. Descrição completa do item (quebra de linha real em 100% da largura, padding confortável e sem corte vertical)
             if (!string.IsNullOrEmpty(descText))
             {
                 var descCard = new VisualElement { name = "ShopInspectorDescCard" };
+                descCard.style.width = Length.Percent(100);
+                descCard.style.minWidth = 0;
                 descCard.style.flexShrink = 0;
+                descCard.style.overflow = Overflow.Hidden;
                 descCard.style.backgroundColor = new Color(0.025f, 0.035f, 0.055f, 0.80f);
-                descCard.style.paddingLeft = 12;
-                descCard.style.paddingRight = 12;
+                descCard.style.paddingLeft = 14;
+                descCard.style.paddingRight = 14;
                 descCard.style.paddingTop = 10;
                 descCard.style.paddingBottom = 10;
                 descCard.style.marginBottom = 4;
-                SetBorder(descCard, 1f, new Color(0.58f, 0.64f, 0.74f, 0.20f));
+                SetBorder(descCard, 1f, new Color(0.58f, 0.64f, 0.74f, 0.24f));
                 SetRadius(descCard, 6f);
 
                 var descLbl = ShopUi.MakeLabel(
                     descText,
-                    layout.DescFontSize,
+                    descFontSize,
                     new Color(0.86f, 0.89f, 0.94f),
                     false,
-                    layout.UseShowcaseLayout && descText.Length <= 160 ? TextAnchor.MiddleCenter : TextAnchor.UpperLeft);
+                    TextAnchor.UpperLeft);
+                descLbl.name = "ShopInspectorDescLabel";
+                descLbl.style.width = Length.Percent(100);
+                descLbl.style.minWidth = 0;
+                descLbl.style.flexShrink = 1;
                 descLbl.style.whiteSpace = WhiteSpace.Normal;
+                descLbl.style.overflow = Overflow.Visible;
                 descCard.Add(descLbl);
                 topSection.Add(descCard);
             }
