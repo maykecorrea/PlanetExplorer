@@ -303,6 +303,13 @@ namespace PlanetDiscover.Presentation
 
             ExclusiveUI = gameObject.AddComponent<ExclusiveUISuiteController>();
             ExclusiveUI.Initialize(this);
+            if (ExclusiveUI.SplitCharacterModal != null)
+            {
+                ExclusiveUI.SplitCharacterModal.SetSession(Session);
+                ExclusiveUI.SplitCharacterModal.SetMedicalBackpack(Session.MedicalBackpack);
+            }
+            SplitCharacterModalPanel.OnUnitEquipmentChanged -= HandleModalUnitEquipmentChanged;
+            SplitCharacterModalPanel.OnUnitEquipmentChanged += HandleModalUnitEquipmentChanged;
 
             _spaceFlightHud = gameObject.AddComponent<SpaceFlightHudOverlay>();
             _spaceFlightHud.Initialize(
@@ -1257,6 +1264,7 @@ namespace PlanetDiscover.Presentation
                     {
                         if (Session != null)
                         {
+                            modal.SetSession(Session);
                             if (Session.PlayerSquad != null && Session.PlayerSquad.Count > 0)
                                 modal.SetUnit(Session.PlayerSquad[0]);
                             modal.SetInventory(Session.Inventory);
@@ -2463,13 +2471,27 @@ namespace PlanetDiscover.Presentation
                 SelectedJobsUnitId = unitId;
 
             if (ExclusiveUI?.SplitCharacterModal != null)
+            {
+                if (Session != null)
+                {
+                    ExclusiveUI.SplitCharacterModal.SetSession(Session);
+                    ExclusiveUI.SplitCharacterModal.SetMedicalBackpack(Session.MedicalBackpack);
+                }
                 ExclusiveUI.SplitCharacterModal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory);
+            }
         }
 
         public void ToggleCharacterModal()
         {
             if (ExclusiveUI?.SplitCharacterModal != null)
+            {
+                if (Session != null)
+                {
+                    ExclusiveUI.SplitCharacterModal.SetSession(Session);
+                    ExclusiveUI.SplitCharacterModal.SetMedicalBackpack(Session.MedicalBackpack);
+                }
                 ExclusiveUI.SplitCharacterModal.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory);
+            }
         }
 
         public void RefreshHudOnly()
@@ -2758,6 +2780,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            SplitCharacterModalPanel.OnUnitEquipmentChanged -= HandleModalUnitEquipmentChanged;
             MapTransitionLoadingController.OnBeforeFadeOut -= HandleLoadingBeforeFadeOut;
             if (_spaceFlightWorld != null)
                 _spaceFlightWorld.OnAct1CutsceneStateChanged -= HandleAct1CutsceneStateChanged;
@@ -2772,6 +2795,32 @@ namespace PlanetDiscover.Presentation
                 if (!ReferenceEquals(KharDunSceneRuntimeController.SharedPhase1Session, Session))
                     Session.Dispose();
             }
+        }
+
+        private void HandleModalUnitEquipmentChanged(CombatUnitState unit)
+        {
+            if (this == null || !isActiveAndEnabled || Session == null || Session.PlayerSquad == null || Session.PlayerSquad.Count == 0)
+                return;
+            if (unit != null)
+            {
+                bool belongsToSquad = false;
+                for (int i = 0; i < Session.PlayerSquad.Count; i++)
+                {
+                    var member = Session.PlayerSquad[i];
+                    if (ReferenceEquals(member, unit)
+                        || (member != null && string.Equals(member.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        belongsToSquad = true;
+                        break;
+                    }
+                }
+                if (!belongsToSquad)
+                    return;
+            }
+            Session.SyncSquadWeaponMasteryBonuses();
+            _surfaceRenderer?.RefreshLiveHeroEquipment(Session);
+            _dirtyVisual = true;
+            _hud?.RefreshAll();
         }
 
         private void HandleSettingsChanged()

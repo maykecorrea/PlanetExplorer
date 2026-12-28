@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.AureaNexo;
 using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -486,15 +487,23 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             }
 
             // Mantas etereas planando sobre o Mar de Vidro
-            var faunaPrefab = Resources.Load<GameObject>("Models/AureaNexo/Fauna/fauna_ether_manta_ray")
-                           ?? Resources.Load<GameObject>("Models/AureaNexo/Fauna/fauna_prism_imperial_owl");
+            string faunaAssetKey = "fauna_ether_manta_ray";
+            var faunaPrefab = Resources.Load<GameObject>("Models/AureaNexo/Fauna/fauna_ether_manta_ray");
+            if (faunaPrefab == null)
+            {
+                faunaAssetKey = "fauna_prism_imperial_owl";
+                faunaPrefab = Resources.Load<GameObject>("Models/AureaNexo/Fauna/fauna_prism_imperial_owl");
+            }
             if (faunaPrefab != null)
             {
+                var aureaLoader = new AureaNexoAssetSlotLoader();
                 for (int i = 0; i < 8; i++)
                 {
                     var creature = UnityEngine.Object.Instantiate(faunaPrefab, skyHost.transform);
                     creature.name = $"SkyEtherFauna_{i + 1:00}";
                     foreach (var c in creature.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
+                    if (!aureaLoader.ApplyAssetMaterials(creature, faunaAssetKey))
+                        AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(creature, faunaAssetKey);
                     creature.transform.localScale = Vector3.one * (i % 2 == 0 ? 2.4f : 1.75f);
                     float ang = (i / 8f) * Mathf.PI * 2f;
                     float rad = 160f + (i % 4) * 58f;

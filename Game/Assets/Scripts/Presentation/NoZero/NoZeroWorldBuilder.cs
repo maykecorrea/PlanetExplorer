@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.NoZero;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.AureaNexo;
 using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -377,15 +378,23 @@ namespace PlanetDiscover.Presentation.NoZero
                 built.FloatingCrystalShards.Add((shard.transform, basePos, i * 0.65f, 2.2f + (i % 3) * 0.9f));
             }
 
-            var shipPrefab = Resources.Load<GameObject>("Models/AureaNexo/Ships/ship_imperial_merchant_frigate")
-                          ?? Resources.Load<GameObject>("Models/AureaNexo/Ships/ship_imperial_cargo_freighter");
+            string shipAssetKey = "ship_imperial_merchant_frigate";
+            var shipPrefab = Resources.Load<GameObject>("Models/AureaNexo/Ships/ship_imperial_merchant_frigate");
+            if (shipPrefab == null)
+            {
+                shipAssetKey = "ship_imperial_cargo_freighter";
+                shipPrefab = Resources.Load<GameObject>("Models/AureaNexo/Ships/ship_imperial_cargo_freighter");
+            }
             if (shipPrefab != null)
             {
+                var aureaLoader = new AureaNexoAssetSlotLoader();
                 for (int i = 0; i < 8; i++)
                 {
                     var ship = UnityEngine.Object.Instantiate(shipPrefab, skyHost.transform);
                     ship.name = $"NoZero_SkyPatrol_{i + 1:00}";
                     foreach (var c in ship.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
+                    if (!aureaLoader.ApplyAssetMaterials(ship, shipAssetKey))
+                        AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(ship, shipAssetKey);
                     ship.transform.localScale = Vector3.one * (i % 2 == 0 ? 1.8f : 1.25f);
                     float ang = (i / 8f) * Mathf.PI * 2f;
                     float rad = 180f + (i % 3) * 115f;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.AureaNexo;
 using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -415,15 +416,35 @@ namespace PlanetDiscover.Presentation.FerrumIX
             built.OrbitalRings.Add(CreateOrbitalRing(skyHost.transform, "OrbitalRing_Middle", new Vector3(0f, 285f, 0f), 545f, 22f, 14f, Quaternion.Euler(18f, 12f, -15f), ringMat));
             built.OrbitalRings.Add(CreateOrbitalRing(skyHost.transform, "OrbitalRing_Outer", new Vector3(-40f, 330f, 40f), 680f, 26f, 16f, Quaternion.Euler(11f, -10f, -9f), ringMat));
 
-            var freighterPrefab = Resources.Load<GameObject>("Models/AureaNexo/Ships/ship_imperial_cargo_freighter")
-                               ?? Resources.Load<GameObject>("Models/Hangar/Props/hangar_starfighter_light");
+            bool isHangarStarfighterFallback = false;
+            var freighterPrefab = Resources.Load<GameObject>("Models/AureaNexo/Ships/ship_imperial_cargo_freighter");
+            if (freighterPrefab == null)
+            {
+                freighterPrefab = Resources.Load<GameObject>("Models/Hangar/Props/hangar_starfighter_light");
+                isHangarStarfighterFallback = freighterPrefab != null;
+            }
             if (freighterPrefab != null)
             {
+                var aureaLoader = isHangarStarfighterFallback ? null : new AureaNexoAssetSlotLoader();
+                Material hangarStarfighterMat = isHangarStarfighterFallback
+                    ? BuildHangarStarfighterPbrMaterial()
+                    : null;
                 for (int i = 0; i < 8; i++)
                 {
                     var ship = UnityEngine.Object.Instantiate(freighterPrefab, skyHost.transform);
                     ship.name = $"SkyFreighter_{i + 1:00}";
                     foreach (var c in ship.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
+                    if (isHangarStarfighterFallback)
+                    {
+                        if (hangarStarfighterMat != null)
+                            ApplySharedMaterialToRenderers(ship, hangarStarfighterMat);
+                        else
+                            AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(ship, "hangar_starfighter_light");
+                    }
+                    else if (!aureaLoader.ApplyAssetMaterials(ship, "ship_imperial_cargo_freighter"))
+                    {
+                        AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(ship, "ship_imperial_cargo_freighter");
+                    }
                     ship.transform.localScale = Vector3.one * (i % 2 == 0 ? 2.1f : 1.4f);
                     float ang = (i / 8f) * Mathf.PI * 2f;
                     float rad = 220f + (i % 3) * 110f;
@@ -432,6 +453,70 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     ship.transform.position = new Vector3(Mathf.Cos(ang) * rad, h, Mathf.Sin(ang) * rad);
                     built.SkyFreighters.Add((ship.transform, ang, rad, h, spd));
                 }
+            }
+        }
+
+        private static Material BuildHangarStarfighterPbrMaterial()
+        {
+            var albedo = Resources.Load<Texture2D>("Textures/Hangar/hangar_prop_starfighter_albedo");
+            if (albedo == null) return null;
+
+            var shader = Shader.Find("Universal Render Pipeline/Lit")
+                      ?? Shader.Find("Universal Render Pipeline/Simple Lit")
+                      ?? Shader.Find("Standard");
+            if (shader == null) return null;
+
+            var mat = new Material(shader) { name = "MAT_FerrumIX_HangarStarfighterPBR", enableInstancing = true };
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+            mat.mainTexture = albedo;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+
+            var normal = Resources.Load<Texture2D>("Textures/Hangar/hangar_prop_starfighter_normal");
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.EnableKeyword("_NORMALMAP");
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.15f);
+            }
+
+            var metallic = Resources.Load<Texture2D>("Textures/Hangar/hangar_prop_starfighter_metallic");
+            if (metallic != null && mat.HasProperty("_MetallicGlossMap"))
+            {
+                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                mat.SetTexture("_MetallicGlossMap", metallic);
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1.0f);
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.85f);
+            }
+            else
+            {
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.55f);
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.55f);
+            }
+
+            var emissive = Resources.Load<Texture2D>("Textures/Hangar/hangar_prop_starfighter_emissive");
+            if (emissive != null && mat.HasProperty("_EmissionMap") && mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetTexture("_EmissionMap", emissive);
+                mat.SetColor("_EmissionColor", Color.white * 1.25f);
+            }
+
+            return mat;
+        }
+
+        private static void ApplySharedMaterialToRenderers(GameObject root, Material mat)
+        {
+            if (root == null || mat == null) return;
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                int count = r.sharedMaterials != null && r.sharedMaterials.Length > 0 ? r.sharedMaterials.Length : 1;
+                var mats = new Material[count];
+                for (int m = 0; m < count; m++) mats[m] = mat;
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = ShadowCastingMode.On;
+                r.receiveShadows = true;
             }
         }
 
