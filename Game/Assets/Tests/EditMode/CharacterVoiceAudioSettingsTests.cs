@@ -94,6 +94,10 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId("SYRAA", "syraa_anu_ai", false));
             Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId("SYRAA", null, false));
             Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId(null, "syraa", false));
+            Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId("SYRON", "syron_anu_ai", false));
+            Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId("SYRON", null, false));
+            Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId(null, "syron", false));
+            Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId(null, "syron_anu_ai", false));
             Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId(null, "tutorial", false));
         }
 
@@ -111,6 +115,11 @@ namespace PlanetDiscover.Tests
             Assert.IsFalse(sanitized.Contains("\u00B7"));
             foreach (string word in new[] { "Aperte", "I", "Aba", "EQUIP.", "11", "slots" })
                 Assert.IsTrue(sanitized.Contains(word), $"Palavra perdida na sanitizacao TTS: '{word}' em '{sanitized}'");
+
+            string syronInput = "SYRON: Aperte [I] \u2192 Aba EQUIP. \u00B7 11 slots";
+            string syronSanitized = VoiceLineService.SanitizeTextForSpeech(syronInput);
+            Assert.AreEqual("Aperte I, Aba EQUIP., 11 slots", syronSanitized);
+            Assert.IsFalse(syronSanitized.StartsWith("SYRON:", System.StringComparison.OrdinalIgnoreCase));
         }
 
         [Test]

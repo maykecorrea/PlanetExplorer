@@ -290,7 +290,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(GameplayTutorialCopy.GroupCombat, GameplayTutorialCopy.GroupTitle(TutorialSummaryGroup.Combat));
             Assert.AreEqual(GameplayTutorialCopy.GroupInterface, GameplayTutorialCopy.GroupTitle(TutorialSummaryGroup.Interface));
 
-            // Verifica que cada um dos 11 passos possui spotlight correto (Poções no dock unificado, Salvar sem minimapa falso) e fala única da SYRAA.
+            // Verifica que cada um dos 11 passos possui spotlight correto (Poções no dock unificado, Salvar sem minimapa falso) e fala única do SYRON.
             Assert.IsTrue(GameplayTutorialOverlay.TryResolveStepSpotlight(GameplayTutorialStep.Potion, 1920f, 1080f, 0f, out Rect potSpot, out _));
             Assert.Less(potSpot.center.x, 1200f, "Poções ficam no dock central unificado, nunca na lateral direita.");
             Assert.Greater(potSpot.center.x, 720f, "Poções ficam no dock central unificado.");
@@ -301,7 +301,7 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 var line = AnuAiGuideTutorialCatalog.GetCompanionLine(AnuAiCompanionTutorialId.Gameplay, si, PlanetDiscover.Core.GameLanguage.BR);
                 Assert.AreNotEqual("syraa_gp_summary", line.AudioId, $"Passo {si} não deve exibir a fala de resumo.");
-                Assert.IsTrue(syraaLines.Add(line.SpokenLine), $"Fala duplicada da SYRAA no passo {si}.");
+                Assert.IsTrue(syraaLines.Add(line.SpokenLine), $"Fala duplicada do SYRON no passo {si}.");
             }
             Assert.AreEqual("syraa_gp_summary", AnuAiGuideTutorialCatalog.GetCompanionLine(AnuAiCompanionTutorialId.Gameplay, 11, PlanetDiscover.Core.GameLanguage.BR).AudioId);
         }

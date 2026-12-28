@@ -9,7 +9,7 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Faixa compacta reutilizável da guia **SYRAA — IA Primordial de ANU** para acoplar nos demais
+    /// Faixa compacta reutilizável do guia **SYRON — IA Primordial de ANU** para acoplar nos demais
     /// tutoriais do jogo (Jogabilidade, Chat Global, Pontos de Nível e IA da Party), sem alterar
     /// recortes de spotlight nem bloquear cliques reais da interface.
     /// </summary>

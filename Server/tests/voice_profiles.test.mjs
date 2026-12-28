@@ -6,7 +6,7 @@ import {
   sanitizeSpeechText,
 } from '../elevenlabs_voice.mjs';
 
-const FEMALE_SYRAA_VOICE_ID = 'EXAVITQu4vr4xnSDxMaL';
+const MALE_SYRON_VOICE_ID = 'JBFqnCBsd6RMkjVDRZzb';
 
 test('every character voice profile declares valid gender', () => {
   const entries = Object.entries(CHARACTER_VOICE_PROFILES);
@@ -19,36 +19,57 @@ test('every character voice profile declares valid gender', () => {
   }
 });
 
-test('syraa_anu_ai and syraa profiles exist with female Sarah voice distinct from hero_captain', () => {
+test('syraa_anu_ai, syraa, syron_anu_ai, and syron profiles exist with male George voice distinct from hero_captain', () => {
   const syraaProfile = CHARACTER_VOICE_PROFILES.syraa_anu_ai;
   const syraaAlias = CHARACTER_VOICE_PROFILES.syraa;
+  const syronProfile = CHARACTER_VOICE_PROFILES.syron_anu_ai;
+  const syronAlias = CHARACTER_VOICE_PROFILES.syron;
   const captain = CHARACTER_VOICE_PROFILES.hero_captain;
 
   assert.ok(syraaProfile);
   assert.ok(syraaAlias);
+  assert.ok(syronProfile);
+  assert.ok(syronAlias);
   assert.ok(captain);
 
-  assert.equal(syraaProfile.gender, 'female');
-  assert.equal(syraaProfile.voiceId, FEMALE_SYRAA_VOICE_ID);
-  assert.equal(syraaProfile.stability, 0.54);
-  assert.equal(syraaProfile.similarityBoost, 0.82);
-  assert.equal(syraaProfile.style, 0.30);
-
-  assert.equal(syraaAlias.gender, 'female');
-  assert.equal(syraaAlias.voiceId, FEMALE_SYRAA_VOICE_ID);
-
   assert.equal(captain.gender, 'male');
-  assert.notEqual(syraaProfile.voiceId, captain.voiceId);
-  assert.notEqual(syraaAlias.voiceId, captain.voiceId);
+
+  for (const [label, profile] of [
+    ['syraa_anu_ai', syraaProfile],
+    ['syraa', syraaAlias],
+    ['syron_anu_ai', syronProfile],
+    ['syron', syronAlias],
+  ]) {
+    assert.equal(profile.characterId, 'syraa_anu_ai', `Expected ${label}.characterId to be syraa_anu_ai`);
+    assert.equal(profile.gender, 'male', `Expected ${label}.gender to be male`);
+    assert.equal(profile.voiceId, MALE_SYRON_VOICE_ID, `Expected ${label}.voiceId to be George`);
+    assert.equal(profile.stability, 0.54, `Expected ${label}.stability to be 0.54`);
+    assert.equal(profile.similarityBoost, 0.82, `Expected ${label}.similarityBoost to be 0.82`);
+    assert.equal(profile.style, 0.30, `Expected ${label}.style to be 0.30`);
+    assert.notEqual(profile.voiceId, captain.voiceId, `Expected ${label} voice to differ from hero_captain`);
+  }
 });
 
-test('resolveVoiceProfile resolves all SYRAA and guide aliases to female syraa_anu_ai profile', () => {
-  const aliases = ['SYRAA', 'syraa', 'syraa_anu_ai', 'tutorial', 'guide', 'anu_ai_guide', '  Guide  ', 'SYRAA_ANU_AI'];
+test('resolveVoiceProfile resolves all SYRON, SYRAA and guide aliases to male syraa_anu_ai profile', () => {
+  const aliases = [
+    'SYRON',
+    'syron',
+    'syron_anu_ai',
+    'SYRON_ANU_AI',
+    'SYRAA',
+    'syraa',
+    'syraa_anu_ai',
+    'SYRAA_ANU_AI',
+    'tutorial',
+    'guide',
+    'anu_ai_guide',
+    '  Guide  ',
+  ];
   for (const alias of aliases) {
     const resolved = resolveVoiceProfile(alias);
     assert.equal(resolved, CHARACTER_VOICE_PROFILES.syraa_anu_ai, `Expected ${alias} to resolve to syraa_anu_ai`);
-    assert.equal(resolved.gender, 'female');
-    assert.equal(resolved.voiceId, FEMALE_SYRAA_VOICE_ID);
+    assert.equal(resolved.gender, 'male');
+    assert.equal(resolved.voiceId, MALE_SYRON_VOICE_ID);
     assert.notEqual(resolved.voiceId, CHARACTER_VOICE_PROFILES.hero_captain.voiceId);
   }
 });
@@ -61,46 +82,52 @@ test('resolveVoiceProfile resolves known profiles and falls back safely for unkn
   assert.equal(resolveVoiceProfile(null), CHARACTER_VOICE_PROFILES.hero_captain);
 });
 
-test('sanitizeSpeechText strips SYRAA prefixes, brackets, arrows, middle dots and preserves all words', () => {
-  assert.equal(
-    sanitizeSpeechText('SYRAA: Pressione [TAB] para abrir o mapa \u2192 depois [I] \u00B7 Invent\u00E1rio'),
-    'Pressione TAB para abrir o mapa, depois I, Invent\u00E1rio'
-  );
-  assert.equal(
-    sanitizeSpeechText('SYRAA :   Use [F1]   para    ajuda.'),
-    'Use F1 para ajuda.'
-  );
-  assert.equal(
-    sanitizeSpeechText('SYRAA\uFF1A Ativar escudo \u2192 \u00B7 prontid\u00E3o m\u00E1xima!'),
-    'Ativar escudo, prontid\u00E3o m\u00E1xima!'
-  );
+test('sanitizeSpeechText strips SYRON and SYRAA prefixes, brackets, arrows, middle dots and preserves all words', () => {
+  for (const prefix of ['SYRON', 'SYRAA']) {
+    assert.equal(
+      sanitizeSpeechText(`${prefix}: Pressione [TAB] para abrir o mapa \u2192 depois [I] \u00B7 Invent\u00E1rio`),
+      'Pressione TAB para abrir o mapa, depois I, Invent\u00E1rio'
+    );
+    assert.equal(
+      sanitizeSpeechText(`${prefix} :   Use [F1]   para    ajuda.`),
+      'Use F1 para ajuda.'
+    );
+    assert.equal(
+      sanitizeSpeechText(`${prefix}\uFF1A Ativar escudo \u2192 \u00B7 prontid\u00E3o m\u00E1xima!`),
+      'Ativar escudo, prontid\u00E3o m\u00E1xima!'
+    );
+
+    const longText =
+      `${prefix}: Comandante, detectamos uma anomalia orbital no setor norte. ` +
+      'Pressione [TAB] para abrir o painel t\u00E1tico \u2192 selecione a rota segura \u00B7 ' +
+      'verifique seus cristais em [I] e mantenha [F1] dispon\u00EDvel caso precise revisar todas as instru\u00E7\u00F5es de voo antes do pouso final.';
+    const sanitized = sanitizeSpeechText(longText);
+    assert.ok(!sanitized.startsWith(`${prefix}:`));
+    assert.ok(!sanitized.includes('['));
+    assert.ok(!sanitized.includes(']'));
+    assert.ok(!sanitized.includes('\u2192'));
+    assert.ok(!sanitized.includes('\u00B7'));
+    assert.ok(!sanitized.includes('  '));
+    assert.ok(sanitized.startsWith('Comandante, detectamos uma anomalia orbital'));
+    assert.ok(sanitized.endsWith('antes do pouso final.'));
+    for (const word of ['TAB', 'I', 'F1', 'Comandante', 'cristais', 'pouso', 'final.']) {
+      assert.ok(sanitized.includes(word), `Expected sanitized text to preserve "${word}"`);
+    }
+  }
+
   assert.equal(
     sanitizeSpeechText('   [I] \u00B7 [TAB] \u2192 [F1]   '),
     'I, TAB, F1'
   );
-
-  const longText =
-    'SYRAA: Comandante, detectamos uma anomalia orbital no setor norte. ' +
-    'Pressione [TAB] para abrir o painel t\u00E1tico \u2192 selecione a rota segura \u00B7 ' +
-    'verifique seus cristais em [I] e mantenha [F1] dispon\u00EDvel caso precise revisar todas as instru\u00E7\u00F5es de voo antes do pouso final.';
-  const sanitized = sanitizeSpeechText(longText);
-  assert.ok(!sanitized.startsWith('SYRAA:'));
-  assert.ok(!sanitized.includes('['));
-  assert.ok(!sanitized.includes(']'));
-  assert.ok(!sanitized.includes('\u2192'));
-  assert.ok(!sanitized.includes('\u00B7'));
-  assert.ok(!sanitized.includes('  '));
-  assert.ok(sanitized.startsWith('Comandante, detectamos uma anomalia orbital'));
-  assert.ok(sanitized.endsWith('antes do pouso final.'));
-  for (const word of ['TAB', 'I', 'F1', 'Comandante', 'cristais', 'pouso', 'final.']) {
-    assert.ok(sanitized.includes(word), `Expected sanitized text to preserve "${word}"`);
-  }
 });
 
 test('sanitizeSpeechText handles empty and nullish inputs cleanly', () => {
   assert.equal(sanitizeSpeechText(''), '');
   assert.equal(sanitizeSpeechText('   '), '');
+  assert.equal(sanitizeSpeechText('SYRON:   '), '');
+  assert.equal(sanitizeSpeechText('SYRON\uFF1A   '), '');
   assert.equal(sanitizeSpeechText('SYRAA:   '), '');
+  assert.equal(sanitizeSpeechText('SYRAA\uFF1A   '), '');
   assert.equal(sanitizeSpeechText(null), '');
   assert.equal(sanitizeSpeechText(undefined), '');
 });

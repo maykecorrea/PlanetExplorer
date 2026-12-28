@@ -48,6 +48,16 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        private static readonly string[] ForbiddenLegacyGuideTokens =
+        {
+            "SYRAA",
+            "forjada em cristal",
+            "sua guia primordial",
+            "votre guide primordiale",
+            "Ur-Führerin",
+            "مرشدتك"
+        };
+
         private static void AssertNoSyraaPrefix(string value, string context)
         {
             Assert.IsFalse(string.IsNullOrWhiteSpace(value), $"Texto vazio em {context}");
@@ -55,8 +65,24 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(
                 trimmed.StartsWith("SYRAA:", StringComparison.OrdinalIgnoreCase)
                 || trimmed.StartsWith("SYRAA :", StringComparison.OrdinalIgnoreCase)
-                || trimmed.StartsWith("SYRAA\uFF1A", StringComparison.OrdinalIgnoreCase),
-                $"Prefixo 'SYRAA:' proibido em fala de {context}: '{value}'");
+                || trimmed.StartsWith("SYRAA\uFF1A", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("SYRAA \uFF1A", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("SYRON:", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("SYRON :", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("SYRON\uFF1A", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("SYRON \uFF1A", StringComparison.OrdinalIgnoreCase),
+                $"Prefixo 'SYRAA:' ou 'SYRON:' proibido em fala de {context}: '{value}'");
+        }
+
+        private static void AssertNoLegacySyraaOrFeminineGuideText(string value, string context)
+        {
+            if (string.IsNullOrEmpty(value)) return;
+            foreach (string token in ForbiddenLegacyGuideTokens)
+            {
+                Assert.IsFalse(
+                    value.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0,
+                    $"Token legado/feminino '{token}' proibido em {context}: '{value}'");
+            }
         }
 
         private static int GetMinSpokenLength(GameLanguage lang)
@@ -248,8 +274,8 @@ namespace PlanetDiscover.Tests.EditMode
             AssertFileContains(
                 Path.Combine(repoRoot, "Server", "elevenlabs_voice.mjs"),
                 "syraa_anu_ai",
-                "gender: 'female'",
-                "EXAVITQu4vr4xnSDxMaL");
+                "gender: 'male'",
+                "JBFqnCBsd6RMkjVDRZzb");
 
             AssertFileContains(
                 Path.Combine(assetsDir, "Scripts", "Presentation", "Party", "PartnerAiTutorialOverlay.cs"),
@@ -285,6 +311,65 @@ namespace PlanetDiscover.Tests.EditMode
                 Path.Combine(assetsDir, "Scripts", "Backend", "VoiceLineService.cs"),
                 "SanitizeTextForSpeech",
                 "\"syraa_anu_ai\"");
+        }
+
+        [Test]
+        public void GuideIdentity_IsMaleSyron_AndAll7LanguagesHaveNoLegacySyraaOrFeminineCopy()
+        {
+            Assert.AreEqual("SYRON", AnuAiGuideTutorialCatalog.GuideName);
+
+            foreach (var lang in AllLanguages)
+            {
+                AssertNoLegacySyraaOrFeminineGuideText(AnuAiGuideTutorialCatalog.GetGuideRoleTitle(lang), $"RoleTitle[{lang}]");
+
+                var ui = AnuAiGuideTutorialCatalog.GetSpaceFlightUiText(lang);
+                AssertNoLegacySyraaOrFeminineGuideText(ui.HeaderKicker, $"Ui[{lang}].HeaderKicker");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.HeaderTitle, $"Ui[{lang}].HeaderTitle");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.StepWord, $"Ui[{lang}].StepWord");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.PrevLabel, $"Ui[{lang}].PrevLabel");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.NextLabel, $"Ui[{lang}].NextLabel");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.SkipLabel, $"Ui[{lang}].SkipLabel");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.LaunchLabel, $"Ui[{lang}].LaunchLabel");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.OpenSettingsLabel, $"Ui[{lang}].OpenSettingsLabel");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.ManualToggleShow, $"Ui[{lang}].ManualToggleShow");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.ManualToggleHide, $"Ui[{lang}].ManualToggleHide");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.ManeuverPendingLabel, $"Ui[{lang}].ManeuverPendingLabel");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.ManeuverDoneLabel, $"Ui[{lang}].ManeuverDoneLabel");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.SensHeader, $"Ui[{lang}].SensHeader");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.PresetSmooth, $"Ui[{lang}].PresetSmooth");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.PresetDefault, $"Ui[{lang}].PresetDefault");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.PresetAgile, $"Ui[{lang}].PresetAgile");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.PresetFighter, $"Ui[{lang}].PresetFighter");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.VoiceHint, $"Ui[{lang}].VoiceHint");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.Card1Title, $"Ui[{lang}].Card1Title");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.Card1Body, $"Ui[{lang}].Card1Body");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.Card2Title, $"Ui[{lang}].Card2Title");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.Card2Body, $"Ui[{lang}].Card2Body");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.Card3Title, $"Ui[{lang}].Card3Title");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.Card3Body, $"Ui[{lang}].Card3Body");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.Card4Title, $"Ui[{lang}].Card4Title");
+                AssertNoLegacySyraaOrFeminineGuideText(ui.Card4Body, $"Ui[{lang}].Card4Body");
+
+                for (int i = 0; i < AnuAiGuideTutorialCatalog.SpaceFlightStepCount; i++)
+                {
+                    var step = AnuAiGuideTutorialCatalog.GetSpaceFlightStep(i, lang);
+                    AssertNoLegacySyraaOrFeminineGuideText(step.KeyBadge, $"SpaceFlight[{i},{lang}].KeyBadge");
+                    AssertNoLegacySyraaOrFeminineGuideText(step.Title, $"SpaceFlight[{i},{lang}].Title");
+                    AssertNoLegacySyraaOrFeminineGuideText(step.SpokenLine, $"SpaceFlight[{i},{lang}].SpokenLine");
+                    AssertNoLegacySyraaOrFeminineGuideText(step.PracticeHint, $"SpaceFlight[{i},{lang}].PracticeHint");
+                    AssertNoLegacySyraaOrFeminineGuideText(step.CompletePraise, $"SpaceFlight[{i},{lang}].CompletePraise");
+                }
+
+                foreach (AnuAiCompanionTutorialId id in Enum.GetValues(typeof(AnuAiCompanionTutorialId)))
+                {
+                    int count = AnuAiGuideTutorialCatalog.GetCompanionStepCount(id);
+                    for (int step = 0; step < count; step++)
+                    {
+                        var info = AnuAiGuideTutorialCatalog.GetCompanionLine(id, step, lang);
+                        AssertNoLegacySyraaOrFeminineGuideText(info.SpokenLine, $"Companion[{id},{step},{lang}].SpokenLine");
+                    }
+                }
+            }
         }
 
         [Test]

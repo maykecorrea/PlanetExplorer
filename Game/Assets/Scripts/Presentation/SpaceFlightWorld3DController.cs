@@ -298,7 +298,7 @@ namespace PlanetDiscover.Presentation
                 bool willShowFirstFlightTutorial = Application.isPlaying && !GameSettingsManager.HasSeenSpaceFlightTutorial;
 
                 // Embarca a Frota de Batalha montada no Hangar ou inicia o Ato do Modo História Cósmico selecionado.
-                // Durante o vídeo de saída da Nave-Mãe (deferStoryActUntilLaunchVideoFinished) ou antes do 1º tutorial da SYRAA,
+                // Durante o vídeo de saída da Nave-Mãe (deferStoryActUntilLaunchVideoFinished) ou antes do 1º tutorial do SYRON,
                 // o Ato fica adiado para nunca disputar o player de vídeo nem esconder o tutorial.
                 string pendingStoryAct = _session != null ? _session.PendingCosmicStoryActId : "";
                 if (string.IsNullOrWhiteSpace(pendingStoryAct) && _session?.Journey != null)

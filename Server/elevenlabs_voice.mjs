@@ -34,18 +34,36 @@ export const CHARACTER_VOICE_PROFILES = {
   },
   syraa_anu_ai: {
     characterId: 'syraa_anu_ai',
-    name: 'SYRAA (IA de ANU)',
-    gender: 'female',
-    voiceId: 'EXAVITQu4vr4xnSDxMaL', // Sarah - Mature, Reassuring, Confident
+    name: 'SYRON (IA de ANU)',
+    gender: 'male',
+    voiceId: 'JBFqnCBsd6RMkjVDRZzb', // George - Warm, Captivating, Authoritative Male Voice
     stability: 0.54,
     similarityBoost: 0.82,
     style: 0.30,
   },
   syraa: {
     characterId: 'syraa_anu_ai',
-    name: 'SYRAA (IA de ANU)',
-    gender: 'female',
-    voiceId: 'EXAVITQu4vr4xnSDxMaL', // Sarah - Mature, Reassuring, Confident
+    name: 'SYRON (IA de ANU)',
+    gender: 'male',
+    voiceId: 'JBFqnCBsd6RMkjVDRZzb', // George - Warm, Captivating, Authoritative Male Voice
+    stability: 0.54,
+    similarityBoost: 0.82,
+    style: 0.30,
+  },
+  syron_anu_ai: {
+    characterId: 'syraa_anu_ai',
+    name: 'SYRON (IA de ANU)',
+    gender: 'male',
+    voiceId: 'JBFqnCBsd6RMkjVDRZzb', // George - Warm, Captivating, Authoritative Male Voice
+    stability: 0.54,
+    similarityBoost: 0.82,
+    style: 0.30,
+  },
+  syron: {
+    characterId: 'syraa_anu_ai',
+    name: 'SYRON (IA de ANU)',
+    gender: 'male',
+    voiceId: 'JBFqnCBsd6RMkjVDRZzb', // George - Warm, Captivating, Authoritative Male Voice
     stability: 0.54,
     similarityBoost: 0.82,
     style: 0.30,
@@ -129,10 +147,13 @@ export function resolveVoiceProfile(characterId) {
   if (
     key === 'syraa_anu_ai' ||
     key === 'syraa' ||
+    key === 'syron_anu_ai' ||
+    key === 'syron' ||
     key === 'tutorial' ||
     key === 'guide' ||
     key === 'anu_ai_guide' ||
-    key.includes('syraa')
+    key.includes('syraa') ||
+    key.includes('syron')
   ) {
     return CHARACTER_VOICE_PROFILES.syraa_anu_ai;
   }
@@ -147,7 +168,7 @@ export function sanitizeSpeechText(text) {
   let cleaned = String(text).trim();
   if (!cleaned) return '';
 
-  cleaned = cleaned.replace(/^syraa\s*[:\uFF1A]\s*/i, '');
+  cleaned = cleaned.replace(/^(?:syraa|syron)\s*[:\uFF1A]\s*/i, '');
   cleaned = cleaned.replace(/[\[\]]/g, '');
   cleaned = cleaned.replace(/\s*[\u2192\u00B7]\s*/g, ', ');
   cleaned = cleaned.replace(/(?:\s*,\s*){2,}/g, ', ');

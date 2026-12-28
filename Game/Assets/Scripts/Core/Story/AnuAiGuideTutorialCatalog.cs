@@ -171,7 +171,7 @@ namespace PlanetDiscover.Core.Story
     }
 
     /// <summary>
-    /// Catálogo central puro (Core) de SYRAA — IA Primordial de ANU, guia oficial de todos os tutoriais do jogo.
+    /// Catálogo central puro (Core) de SYRON — IA Primordial de ANU, guia oficial de todos os tutoriais do jogo.
     /// Contém identidade visual, chaves de voz (<c>syraa_anu_ai</c>), 8 passos interativos do Modo Nave (Avião)
     /// e falas contextuais para os demais tutoriais nos 7 idiomas oficiais (BR, PT, EN, FR, AL, CH, AR).
     /// Zero emojis Unicode / glifos-tofu (compatível com NoBrokenUnicodeIconsInUiTests).
@@ -179,7 +179,7 @@ namespace PlanetDiscover.Core.Story
     public static class AnuAiGuideTutorialCatalog
     {
         public const string GuideId = "syraa_anu_ai";
-        public const string GuideName = "SYRAA";
+        public const string GuideName = "SYRON";
         public const int SpaceFlightStepCount = 8;
 
         public const string PortraitRoot = "Textures/UI/Tutorial/Guide/";
@@ -244,13 +244,13 @@ namespace PlanetDiscover.Core.Story
         {
             return new SpaceFlightTutorialUiText(
                 headerKicker: Pick(lang,
-                    "SYRAA  ·  IA PRIMORDIAL DE ANU  ·  INSTRUÇÃO DE VOO",
-                    "SYRAA  ·  IA PRIMORDIAL DE ANU  ·  INSTRUÇÃO DE VOO",
-                    "SYRAA  ·  PRIMORDIAL AI OF ANU  ·  FLIGHT BRIEFING",
-                    "SYRAA  ·  IA PRIMORDIALE D'ANU  ·  BRIEFING DE VOL",
-                    "SYRAA  ·  UR-KI VON ANU  ·  FLUGEINWEISUNG",
-                    "SYRAA  ·  阿努原初人工智能  ·  飞行简报",
-                    "SYRAA  ·  الذكاء البدائي لأنو  ·  إيجاز الطيران"),
+                    "SYRON  ·  IA PRIMORDIAL DE ANU  ·  INSTRUÇÃO DE VOO",
+                    "SYRON  ·  IA PRIMORDIAL DE ANU  ·  INSTRUÇÃO DE VOO",
+                    "SYRON  ·  PRIMORDIAL AI OF ANU  ·  FLIGHT BRIEFING",
+                    "SYRON  ·  IA PRIMORDIALE D'ANU  ·  BRIEFING DE VOL",
+                    "SYRON  ·  UR-KI VON ANU  ·  FLUGEINWEISUNG",
+                    "SYRON  ·  阿努原初人工智能  ·  飞行简报",
+                    "SYRON  ·  الذكاء البدائي لأنو  ·  إيجاز الطيران"),
                 headerTitle: Pick(lang,
                     "TUTORIAL COMPLETO DO MODO NAVE",
                     "TUTORIAL COMPLETO DO MODO NAVE",
@@ -288,13 +288,13 @@ namespace PlanetDiscover.Core.Story
                     "2×2 总览手册",
                     "الدليل الشامل 2×2"),
                 manualToggleHide: Pick(lang,
-                    "VOLTAR AO GUIA SYRAA",
-                    "VOLTAR AO GUIA SYRAA",
-                    "BACK TO SYRAA GUIDE",
-                    "RETOUR AU GUIDE SYRAA",
-                    "ZURÜCK ZU SYRAA",
-                    "返回 SYRAA 引导",
-                    "العودة إلى دليل SYRAA"),
+                    "VOLTAR AO GUIA SYRON",
+                    "VOLTAR AO GUIA SYRON",
+                    "BACK TO SYRON GUIDE",
+                    "RETOUR AU GUIDE SYRON",
+                    "ZURÜCK ZU SYRON",
+                    "返回 SYRON 引导",
+                    "العودة إلى دليل SYRON"),
                 maneuverPendingLabel: Pick(lang,
                     "PRÁTICA AO VIVO: ",
                     "PRÁTICA AO VIVO: ",
@@ -421,13 +421,13 @@ namespace PlanetDiscover.Core.Story
                             "神经链路已接通 — 欢迎登舰",
                             "تم الاتصال العصبي — أهلاً بك على المتن"),
                         spokenLine: Pick(lang,
-                            "Eu sou SYRAA, a inteligência primordial forjada em cristal de ANU. É um prazer finalmente sentir você no comando desta ponte, Comandante. Antes de enfrentarmos o vácuo, vou guiar cada sistema da sua nave — começando pela sensibilidade de curva logo abaixo. Ajuste ao seu toque e, quando estiver pronto, avance.",
-                            "Eu sou SYRAA, a inteligência primordial forjada em cristal de ANU. É um prazer finalmente sentir-te no comando desta ponte, Comandante. Antes de enfrentarmos o vazio, vou guiar cada sistema da tua nave — começando pela sensibilidade de curva logo abaixo. Ajusta ao teu toque e avança quando estiveres pronto.",
-                            "I am SYRAA, the primordial crystal-forged AI of ANU. It is a rare pleasure to finally feel you commanding this bridge, Commander. Before we pierce the void, I will walk you through every ship system — starting with steering sensitivity right below. Tune it to your touch, then advance whenever you are ready.",
-                            "Je suis SYRAA, l'intelligence primordiale de cristal forgée par ANU. Quel plaisir de vous sentir enfin aux commandes de cette passerelle, Commandant. Avant de plonger dans le vide, je vais vous guider sur chaque système du vaisseau — en commençant par la sensibilité juste en dessous.",
-                            "Ich bin SYRAA, die kristallgeschmiedete Ur-KI von ANU. Es ist mir eine Freude, dich endlich auf dieser Brücke zu spüren, Kommandant. Bevor wir in die Leere vorstoßen, führe ich dich durch jedes System — beginnend mit der Steuerempfindlichkeit direkt hier unten.",
-                            "我是 SYRAA，由阿努以源初水晶锻造的次世代人工智能。很高兴终于能在舰桥上感知到您的指挥，指挥官。在冲入深空之前，我将逐一为您讲解飞船的每一套系统——首先从下方的转向灵敏度校准开始。",
-                            "أنا SYRAA، الذكاء الاصطناعي البدائي المصنوع من بلورات أنو. يسعدني أخيراً أن أشعر بقيادتك لهذا الجسر أيها القائد. قبل أن نخوض غمار الفراغ، سأرشدك عبر كل أنظمة السفينة — بدءاً من حساسية التوجيه أدناه."),
+                            "Eu sou SYRON, o oráculo primordial forjado em cristal de ANU. É um prazer finalmente sentir você no comando desta ponte, Comandante. Antes de enfrentarmos o vácuo, vou guiar cada sistema da sua nave — começando pela sensibilidade de curva logo abaixo. Ajuste ao seu toque e, quando estiver pronto, avance.",
+                            "Eu sou SYRON, o oráculo primordial forjado em cristal de ANU. É um prazer finalmente sentir-te no comando desta ponte, Comandante. Antes de enfrentarmos o vazio, vou guiar cada sistema da tua nave — começando pela sensibilidade de curva logo abaixo. Ajusta ao teu toque e avança quando estiveres pronto.",
+                            "I am SYRON, the primordial crystal-forged AI of ANU. It is a rare pleasure to finally feel you commanding this bridge, Commander. Before we pierce the void, I will walk you through every ship system — starting with steering sensitivity right below. Tune it to your touch, then advance whenever you are ready.",
+                            "Je suis SYRON, l'oracle primordial forgé en cristal par ANU. Quel plaisir de vous sentir enfin aux commandes de cette passerelle, Commandant. Avant de plonger dans le vide, je vais vous guider sur chaque système du vaisseau — en commençant par la sensibilité juste en dessous.",
+                            "Ich bin SYRON, der kristallgeschmiedete Ur-Mentor von ANU. Es ist mir eine Freude, dich endlich auf dieser Brücke zu spüren, Kommandant. Bevor wir in die Leere vorstoßen, führe ich dich durch jedes System — beginnend mit der Steuerempfindlichkeit direkt hier unten.",
+                            "我是 SYRON，由阿努以源初水晶锻造的次世代人工智能。很高兴终于能在舰桥上感知到您的指挥，指挥官。在冲入深空之前，我将逐一为您讲解飞船的每一套系统——首先从下方的转向灵敏度校准开始。",
+                            "أنا SYRON، الذكاء الاصطناعي البدائي المصنوع من بلورات أنو. يسعدني أخيراً أن أشعر بقيادتك لهذا الجسر أيها القائد. قبل أن نخوض غمار الفراغ، سأرشدك عبر كل أنظمة السفينة — بدءاً من حساسية التوجيه أدناه."),
                         practiceHint: Pick(lang,
                             "Opcional: teste os botões Suave / Padrão / Ágil / Caça abaixo",
                             "Opcional: testa os botões Suave / Padrão / Ágil / Caça abaixo",
@@ -737,7 +737,7 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
-        /// Quantidade oficial de passos de cada tutorial acompanhado pela guia SYRAA.
+        /// Quantidade oficial de passos de cada tutorial acompanhado pelo guia SYRON.
         /// </summary>
         public static int GetCompanionStepCount(AnuAiCompanionTutorialId tutorial)
         {
@@ -753,9 +753,9 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
-        /// Falas contextuais da guia SYRAA acopladas aos 5 tutoriais acompanhados do jogo
+        /// Falas contextuais do guia SYRON acopladas aos 5 tutoriais acompanhados do jogo
         /// (Jogabilidade, Chat Global, Pontos de Nível, IA da Party e Terra Nova RTS) nos 7 idiomas oficiais.
-        /// Zero prefixo "SYRAA:", zero colchetes de atalho e zero duplicatas dentro do mesmo tutorial e idioma.
+        /// Zero prefixo "SYRON:", zero colchetes de atalho e zero duplicatas dentro do mesmo tutorial e idioma.
         /// </summary>
         public static AnuAiGuideCompanionLine GetCompanionLine(
             AnuAiCompanionTutorialId tutorial,
@@ -802,13 +802,13 @@ namespace PlanetDiscover.Core.Story
             {
                 case 0:
                     line = Pick(lang,
-                        "Eu sou SYRAA, sua guia primordial de ANU. Comece dando alguns passos com as teclas WASD ou as Setas — aqui a movimentação é direta no teclado ou no analógico do controle, sem clique no chão. Quando quiser acelerar, segure Shift para correr e use Alt para esquivar.",
-                        "Eu sou SYRAA, a tua guia primordial de ANU. Começa por dar alguns passos com as teclas WASD ou as Setas — aqui o movimento faz-se diretamente no teclado ou no analógico, sem clique no chão. Quando quiseres acelerar, segura Shift para correr e usa Alt para esquivar.",
-                        "I am SYRAA, your primordial ANU guide. Start by taking a few steps with WASD or the Arrow keys — movement works strictly with keys or the controller stick, never clicking the ground. Hold Shift to sprint faster and press Alt to dodge.",
-                        "Je suis SYRAA, votre guide primordiale d'ANU. Commencez par faire quelques pas avec WASD ou les flèches directionnelles — le déplacement se fait uniquement au clavier ou au stick, sans clic au sol. Maintenez Shift pour courir et appuyez sur Alt pour esquiver.",
-                        "Ich bin SYRAA, deine Ur-Führerin von ANU. Beginne mit ein paar Schritten über WASD oder die Pfeiltasten — bewegt wird ausschließlich per Tastatur oder Stick, nicht per Bodenklick. Halte Shift zum Sprinten und drücke Alt zum Ausweichen.",
-                        "我是 SYRAA，您的阿努原初向导。先用 WASD 或方向键走几步吧——这里只能用键盘或手柄摇杆移动，无法点击地面行走。按住 Shift 可以疾跑，按下 Alt 可以快速闪避。",
-                        "أنا SYRAA، مرشدتك البدائية من أنو. ابدأ ببعض الخطوات باستخدام مفاتيح WASD أو الأسهم، فالحركة هنا بالمفاتيح أو عصا التحكم فقط دون النقر على الأرض. اضغط مطولاً على Shift للجري واضغط Alt للمراوغة.");
+                        "Eu sou SYRON, seu guia primordial de ANU. Comece dando alguns passos com as teclas WASD ou as Setas — aqui a movimentação é direta no teclado ou no analógico do controle, sem clique no chão. Quando quiser acelerar, segure Shift para correr e use Alt para esquivar.",
+                        "Eu sou SYRON, o teu guia primordial de ANU. Começa por dar alguns passos com as teclas WASD ou as Setas — aqui o movimento faz-se diretamente no teclado ou no analógico, sem clique no chão. Quando quiseres acelerar, segura Shift para correr e usa Alt para esquivar.",
+                        "I am SYRON, your primordial ANU guide. Start by taking a few steps with WASD or the Arrow keys — movement works strictly with keys or the controller stick, never clicking the ground. Hold Shift to sprint faster and press Alt to dodge.",
+                        "Je suis SYRON, votre guide primordial d'ANU. Commencez par faire quelques pas avec WASD ou les flèches directionnelles — le déplacement se fait uniquement au clavier ou au stick, sans clic au sol. Maintenez Shift pour courir et appuyez sur Alt pour esquiver.",
+                        "Ich bin SYRON, dein Ur-Mentor von ANU. Beginne mit ein paar Schritten über WASD oder die Pfeiltasten — bewegt wird ausschließlich per Tastatur oder Stick, nicht per Bodenklick. Halte Shift zum Sprinten und drücke Alt zum Ausweichen.",
+                        "我是 SYRON，您的阿努原初向导。先用 WASD 或方向键走几步吧——这里只能用键盘或手柄摇杆移动，无法点击地面行走。按住 Shift 可以疾跑，按下 Alt 可以快速闪避。",
+                        "أنا SYRON، مرشدك البدائي من أنو. ابدأ ببعض الخطوات باستخدام مفاتيح WASD أو الأسهم، فالحركة هنا بالمفاتيح أو عصا التحكم فقط دون النقر على الأرض. اضغط مطولاً على Shift للجري واضغط Alt للمراوغة.");
                     break;
                 case 1:
                     line = Pick(lang,

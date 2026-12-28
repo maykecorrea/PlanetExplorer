@@ -14,8 +14,8 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Tutorial AAA interativo completo do Modo Nave (Avião) conduzido por **SYRAA — IA Primordial de ANU**:
-    /// - Exibe o retrato transparente de alta definição de SYRAA com 3 expressões (<c>Idle</c>, <c>Tactical</c>, <c>Proud</c>),
+    /// Tutorial AAA interativo completo do Modo Nave (Avião) conduzido por **SYRON — IA Primordial de ANU**:
+    /// - Exibe o retrato transparente de alta definição de SYRON com 3 expressões (<c>Idle</c>, <c>Tactical</c>, <c>Proud</c>),
     ///   animação sutil de respiração, efeito de fala em tempo real e gancho de voz (<see cref="VoiceLineService"/>);
     /// - 8 passos interativos totalmente traduzidos nos 7 idiomas oficiais via <see cref="AnuAiGuideTutorialCatalog"/>:
     ///   1) Boas-vindas &amp; calibração de sensibilidade ao vivo, 2) Voo 6-DOF, 3) Soltar cursor ([SHIFT]/[ALT]),
@@ -68,7 +68,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _guidedStage;
         private ScrollView _manualScroll;
 
-        // SYRAA Column
+        // SYRON Column
         private VisualElement _syraaPortraitFrame;
         private VisualElement _syraaPortraitImg;
         private Label _syraaNameLbl;
@@ -432,7 +432,7 @@ namespace PlanetDiscover.Presentation.UI
             _guidedStage.style.minHeight = 0;
             _guidedStage.style.marginBottom = 12;
 
-            // ---- Left column: SYRAA AI Guide Portrait Stage ----
+            // ---- Left column: SYRON AI Guide Portrait Stage ----
             var syraaCol = new VisualElement { name = "SpaceTutorialSyraaColumn" };
             syraaCol.style.width = 390;
             syraaCol.style.maxWidth = Length.Percent(34);
@@ -444,7 +444,7 @@ namespace PlanetDiscover.Presentation.UI
             SetBorder(syraaCol, 1.6f, new Color(0.32f, 0.86f, 1.00f, 0.52f), 16f);
             syraaCol.style.overflow = Overflow.Hidden;
 
-            // Subtle concentric astrolabe halo rings behind SYRAA
+            // Subtle concentric astrolabe halo rings behind SYRON
             var auraOuter = new VisualElement { pickingMode = PickingMode.Ignore };
             auraOuter.style.position = Position.Absolute;
             auraOuter.style.left = 32; auraOuter.style.right = 32;
@@ -530,7 +530,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _guidedStage.Add(syraaCol);
 
-            // ---- Right column: Tactical visual + SYRAA spoken briefing + Live Practice + Step 0 Sensitivity ----
+            // ---- Right column: Tactical visual + SYRON spoken briefing + Live Practice + Step 0 Sensitivity ----
             var rightScroll = new ScrollView(ScrollViewMode.Vertical) { name = "SpaceTutorialStepScroll" };
             rightScroll.style.flexGrow = 1;
             rightScroll.style.flexShrink = 1;
@@ -586,7 +586,7 @@ namespace PlanetDiscover.Presentation.UI
             stepHdr.Add(stepTitleCol);
             rightScroll.Add(stepHdr);
 
-            // Speech panel (SYRAA monologue with rich-text invisible tail typewriter)
+            // Speech panel (SYRON monologue with rich-text invisible tail typewriter)
             var speechBox = new VisualElement { name = "SpaceTutorialSpeechBox" };
             speechBox.style.backgroundColor = new Color(0.036f, 0.082f, 0.175f, 0.94f);
             SetBorder(speechBox, 1.4f, new Color(0.94f, 0.78f, 0.34f, 0.48f), 12f);
@@ -1146,7 +1146,7 @@ namespace PlanetDiscover.Presentation.UI
                 ApplySpeechText();
             }
 
-            // Gentle breathing bob for SYRAA portrait + live neural equalizer bars
+            // Gentle breathing bob for SYRON portrait + live neural equalizer bars
             if (!_manualMode && _syraaPortraitImg != null)
             {
                 float bobY = Mathf.Sin(now * 1.55f) * 3.5f;
