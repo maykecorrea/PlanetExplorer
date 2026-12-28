@@ -26,7 +26,7 @@ namespace PlanetDiscover.Editor
             importer.importLights = false;
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             importer.isReadable = false;
-            importer.meshCompression = ModelImporterMeshCompression.Low;
+            importer.meshCompression = ModelImporterMeshCompression.Off;
         }
 
         private void OnPreprocessTexture()

@@ -60,7 +60,7 @@ namespace PlanetDiscover.Editor
             importer.importLights = false;
             // round 5: rigs cuja sola é repesada em runtime (ProceduralQuadrupedRig.ReweightSoles) precisam de Read/Write
             importer.isReadable = Array.IndexOf(ReadableForSoleReweight, System.IO.Path.GetFileNameWithoutExtension(norm)) >= 0;
-            importer.meshCompression = ModelImporterMeshCompression.Medium;
+            importer.meshCompression = ModelImporterMeshCompression.Off;
             importer.optimizeMeshPolygons = true;
             importer.optimizeMeshVertices = true;
         }

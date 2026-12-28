@@ -48,7 +48,7 @@ namespace PlanetDiscover.Editor
             imp.importCameras = false;
             imp.importLights = false;
             imp.isReadable = false;
-            imp.meshCompression = ModelImporterMeshCompression.Medium;
+            imp.meshCompression = ModelImporterMeshCompression.Off;
             imp.optimizeMeshPolygons = true;
             imp.optimizeMeshVertices = true;
             imp.importNormals = ModelImporterNormals.Import;

@@ -295,7 +295,7 @@ def write_fbx_meta(
         f"  meshes:\n"
         f"    lODScreenPercentages: []\n"
         f"    globalScale: 1\n"
-        f"    meshCompression: 1\n"
+        f"    meshCompression: 0\n"
         f"    addColliders: 0\n"
         f"    useSRGBMaterialColor: 1\n"
         f"    sortHierarchyByName: 1\n"
