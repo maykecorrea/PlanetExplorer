@@ -3,7 +3,12 @@ guid: 0ce54e8733b3e827e5bdc1b5ac0f5990
 ModelImporter:
   serializedVersion: 23200
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MUIREDACTLE
+    second: {fileID: 2100000, guid: 97fc1ae418a9023d69b7e6e7da5b76eb, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
