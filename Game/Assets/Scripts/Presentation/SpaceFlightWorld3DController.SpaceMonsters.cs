@@ -1683,7 +1683,6 @@ namespace PlanetDiscover.Presentation
 
             _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, isApex ? 0.52f : 0.28f);
             _cameraShakePower = Mathf.Max(_cameraShakePower, isApex ? 0.52f : 0.28f);
-            SfxBus.RaiseLootDrop(boomPos);
 
             TotalSpaceKills++;
             TotalSpaceMonstersKilled++;

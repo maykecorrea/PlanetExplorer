@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Items;
-using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -64,11 +63,9 @@ namespace PlanetDiscover.Presentation
         private float _tossDuration = 0.48f;
         private float _tossArcPeak = 1.30f;
         private float _tossElapsed;
-        private bool _landingSfxPlayed;
 
         private List<Transform> _sobWaveTransforms;
         private List<Mesh> _ownedRuntimeMeshes;
-        private int _sobWaveClinksPlayed;
         private const float SobWaveStaggerSeconds = 0.048f;
 
         private Transform _collectTarget;
@@ -127,7 +124,6 @@ namespace PlanetDiscover.Presentation
             PilePlan = WorldLootDropRules.BuildSobCoinPilePlan(SobAmount, seed);
             _accentColor = new Color(1.00f, 0.84f, 0.28f, 1f);
             _phase = (seed & 0xFF) * 0.04f;
-            _sobWaveClinksPlayed = 0;
 
             SetupCommonTransforms(tossStartPos, landPos, arcPeakHeight, travelSeconds);
 
@@ -283,7 +279,6 @@ namespace PlanetDiscover.Presentation
         {
             _tossElapsed = _tossDuration;
             HasLanded = true;
-            _landingSfxPlayed = true;
             transform.position = _landPos;
             if (VisualPivot != null) VisualPivot.localPosition = Vector3.zero;
             if (_sobWaveTransforms != null)
@@ -309,7 +304,6 @@ namespace PlanetDiscover.Presentation
             HasLanded = !Application.isPlaying;
             AgeSinceLanded = 0f;
             TotalAge = 0f;
-            _landingSfxPlayed = !Application.isPlaying;
 
             transform.position = Application.isPlaying ? tossStartPos : landPos;
             transform.rotation = Quaternion.identity;
@@ -921,15 +915,6 @@ namespace PlanetDiscover.Presentation
                     float targetFade = Mathf.Lerp(0.28f, 1.0f, (float)landedNow / Mathf.Max(1, waveCount));
                     ApplySobAuraFade(Mathf.MoveTowards(_sobAuraFade, targetFade, dt * 2.4f));
 
-                    // Até 3 clinks metálicos cadenciados conforme a pilha sobe no chão
-                    if (landedNow > _sobWaveClinksPlayed)
-                    {
-                        int step = Mathf.Max(1, waveCount / 3);
-                        if (_sobWaveClinksPlayed == 0 || landedNow == waveCount || (landedNow % step == 0))
-                            GameAudioManager.PlaySfxGlobal(GameSfxKind.UiSovereignsCoin, Mathf.Lerp(0.50f, 0.76f, (float)landedNow / waveCount));
-                        _sobWaveClinksPlayed = landedNow;
-                    }
-
                     if (allLanded)
                     {
                         ForceSettleImmediate();
@@ -946,13 +931,6 @@ namespace PlanetDiscover.Presentation
                     VisualPivot.Rotate(Vector3.up, 340f * dt, Space.Self);
                 else if (Kind == WorldLootKind.SobCoins)
                     ApplySobAuraFade(Mathf.Lerp(0.32f, 1.0f, t01));
-
-                if (!_landingSfxPlayed && t01 >= 0.78f)
-                {
-                    _landingSfxPlayed = true;
-                    if (Kind == WorldLootKind.SobCoins)
-                        GameAudioManager.PlaySfxGlobal(GameSfxKind.UiSovereignsCoin, 0.58f);
-                }
 
                 if (t01 >= 1f)
                 {

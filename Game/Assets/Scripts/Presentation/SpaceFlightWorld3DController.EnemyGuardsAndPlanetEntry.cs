@@ -5,7 +5,6 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
-using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -3303,7 +3302,6 @@ namespace PlanetDiscover.Presentation
 
                 _cameraShakeTimer = guard.IsBoss ? 0.45f : 0.24f;
                 _cameraShakePower = guard.IsBoss ? 0.48f : 0.24f;
-                SfxBus.RaiseLootDrop(boomPos);
 
                 TotalSpaceKills++;
                 CurrentKillStreak++;

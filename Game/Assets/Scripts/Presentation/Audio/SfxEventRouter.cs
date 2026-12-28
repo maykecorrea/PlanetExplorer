@@ -123,7 +123,6 @@ namespace PlanetDiscover.Presentation.Audio
         private UnityEngine.UI.Selectable[] _selectables = new UnityEngine.UI.Selectable[64];
         private bool _uitkRescanPending = true;
         private PlanetSurfaceRenderer _surface;
-        private float _lastLootDropAt = -10f;
         private float _uitkLateRescanAt = -1f;
         private readonly SfxClickGate _clickGate = new SfxClickGate();
         private float _lastImmuneAt = -10f;
@@ -1225,12 +1224,9 @@ namespace PlanetDiscover.Presentation.Audio
             PlayRef("status/immune", pos);
         }
 
-        /// <summary>Monstro largou item: world/loot_drop no cadáver (vários mortos no mesmo frame = 1 som).</summary>
+        /// <summary>Drop de dinheiro/itens no chão silenciado a pedido do jogador (não toca world/loot_drop).</summary>
         private void OnLootDrop(Vector3 pos)
         {
-            if (_mx == null || Now - _lastLootDropAt < 0.15f) return;
-            _lastLootDropAt = Now;
-            PlayRef("world/loot_drop", pos);
         }
 
         /// <summary>Loot de baú entregue ao inventário: world/item_pickup 2D.</summary>

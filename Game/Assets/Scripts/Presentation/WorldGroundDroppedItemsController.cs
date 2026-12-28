@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Items;
-using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.AureaNexo;
 using PlanetDiscover.Presentation.Characters;
 using PlanetDiscover.Presentation.Dream;
@@ -1218,8 +1217,6 @@ namespace PlanetDiscover.Presentation
             }
 
             WorldGroundDropPickup3D pickup = InstantiateVisualPickup(created.Drop, tossStart, landPos, scatter.ArcPeakHeight, scatter.TravelSeconds, skipToss: false);
-            if (Application.isPlaying)
-                SfxBus.RaiseLootDrop(origin);
 
             // Sincronização online assíncrona com o servidor autoritativo (/api/world/zones/:zoneId/drops)
             if (IsOnlineSyncEnabled && !string.IsNullOrEmpty(CurrentBearerToken))
@@ -1476,7 +1473,6 @@ namespace PlanetDiscover.Presentation
             Transform collectorTransform)
         {
             session.NotifyStateChanged();
-            SfxBus.RaisePickup();
 
             if (Application.isPlaying)
             {

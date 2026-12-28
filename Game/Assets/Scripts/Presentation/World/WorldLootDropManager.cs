@@ -4,7 +4,6 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
-using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -234,7 +233,6 @@ namespace PlanetDiscover.Presentation
                 spawned.Add(drop);
             }
 
-            SfxBus.RaiseLootDrop(monsterWorldPos);
             return spawned;
         }
 
@@ -527,7 +525,6 @@ namespace PlanetDiscover.Presentation
 
                 if (totalSobCollected > 0)
                 {
-                    GameAudioManager.PlaySfxGlobal(GameSfxKind.UiSovereignsCoin, 0.92f);
                     if (Application.isPlaying)
                     {
                         FloatingDamageNumberSystem.SpawnDiscreetNotice(
@@ -539,7 +536,6 @@ namespace PlanetDiscover.Presentation
 
                 if (itemsCollected > 0)
                 {
-                    SfxBus.RaisePickup();
                     if (Application.isPlaying && extraItemsSuppressed > 0)
                     {
                         string moreTxt = LocalizationCatalog.T(
@@ -583,13 +579,11 @@ namespace PlanetDiscover.Presentation
             session.NotifyStateChanged();
             if (sobAdded > 0)
             {
-                GameAudioManager.PlaySfxGlobal(GameSfxKind.UiSovereignsCoin, 0.92f);
                 if (Application.isPlaying)
                     FloatingDamageNumberSystem.SpawnDiscreetNotice(popupPos, $"+{sobAdded:N0} SOB");
             }
             else
             {
-                SfxBus.RaisePickup();
                 if (Application.isPlaying)
                 {
                     string qtyLabel = drop.Quantity > 1 ? $"×{drop.Quantity} " : "";
