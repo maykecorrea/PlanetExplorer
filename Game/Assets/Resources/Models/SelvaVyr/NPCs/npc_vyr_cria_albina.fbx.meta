@@ -3,7 +3,27 @@ guid: 35f259c630ff782bad62fb5658e0c448
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_dragon_pearl
+    second: {fileID: 2100000, guid: fc78c952a8ce35801a2106cecac92244, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_dragon_stained
+    second: {fileID: 2100000, guid: 0f315772b76f7de62629ffeb0890b831, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_crystal_resin
+    second: {fileID: 2100000, guid: 6494540b1067ad75ff3d8e6477f93168, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_crystal_core
+    second: {fileID: 2100000, guid: a943235428a9e2b081571abeef02673d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

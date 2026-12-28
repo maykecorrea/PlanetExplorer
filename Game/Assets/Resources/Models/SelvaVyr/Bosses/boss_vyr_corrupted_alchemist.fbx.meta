@@ -3,7 +3,47 @@ guid: 0da9f4337ef722b110c090dfd77c2e6b
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_bark_luminous
+    second: {fileID: 2100000, guid: cc4bcdb630dda464798866f1bedf274d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_dragon_pearl
+    second: {fileID: 2100000, guid: fc78c952a8ce35801a2106cecac92244, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_brass_dredge
+    second: {fileID: 2100000, guid: 18faa36e76b7843736097e55be3abbd2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_brass_incendiary
+    second: {fileID: 2100000, guid: a460912b92038614b1c42f05c3287ff3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_chitin_dark
+    second: {fileID: 2100000, guid: a7c793569f7ba63d798a989605feaffa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_chitin_venom
+    second: {fileID: 2100000, guid: f0784175503b43cf55946c1525c0384b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_crystal_resin
+    second: {fileID: 2100000, guid: 6494540b1067ad75ff3d8e6477f93168, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_crystal_core
+    second: {fileID: 2100000, guid: a943235428a9e2b081571abeef02673d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,37 @@ guid: 957dac27eec8d40e703323c6aafc076e
 ModelImporter:
   serializedVersion: 21300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_NoZero_ObsidianGlass
+    second: {fileID: 2100000, guid: 38c182e62c997f54fe537aa5b2cca554, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_NoZero_ClockworkGold
+    second: {fileID: 2100000, guid: 19f29f528a4cd2cedea4f7fb1d9f93bf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_NoZero_FiberCircuit
+    second: {fileID: 2100000, guid: 50fbea7130acfdc83c6db72fd6f40355, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_NoZero_PrismCrystal
+    second: {fileID: 2100000, guid: a4802bc43d547e198c69dcf4d63d3fa8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_NoZero_PrismVioletGlow
+    second: {fileID: 2100000, guid: 0dac0e97134caa347fbd48cbe671c08b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_NoZero_PrismCyanGlow
+    second: {fileID: 2100000, guid: 13add1740441e8ff0afbf25f2033fa85, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

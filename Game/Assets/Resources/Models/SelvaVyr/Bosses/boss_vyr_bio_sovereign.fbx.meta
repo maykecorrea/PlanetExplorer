@@ -3,7 +3,57 @@ guid: fb5485d0eb091299df230773634afba9
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_bark_ancient
+    second: {fileID: 2100000, guid: ac32f39e7f86ee57c8aece0db58cf6b6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_bark_luminous
+    second: {fileID: 2100000, guid: cc4bcdb630dda464798866f1bedf274d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_petal_biolum
+    second: {fileID: 2100000, guid: c98e01cdf84fcf7821d29a3e2c8ae215, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_petal_radiant
+    second: {fileID: 2100000, guid: 07eeac63d6c8734e0fb39be21d3eaa2c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_moss_vivid
+    second: {fileID: 2100000, guid: 5a5bf4df07057e0bbf48b31aae2e84b1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_dragon_pearl
+    second: {fileID: 2100000, guid: fc78c952a8ce35801a2106cecac92244, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_chitin_dark
+    second: {fileID: 2100000, guid: a7c793569f7ba63d798a989605feaffa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_chitin_venom
+    second: {fileID: 2100000, guid: f0784175503b43cf55946c1525c0384b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_crystal_resin
+    second: {fileID: 2100000, guid: 6494540b1067ad75ff3d8e6477f93168, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Vyr_crystal_core
+    second: {fileID: 2100000, guid: a943235428a9e2b081571abeef02673d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,42 @@ guid: 75a358969f5953fed8da55d82ac97547
 ModelImporter:
   serializedVersion: 21300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_RivetedIron
+    second: {fileID: 2100000, guid: cd0eb70f941975937e7e48bb77c928a3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_CivicPanel
+    second: {fileID: 2100000, guid: 006761230e0d8df2e9b05caafab83e2c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_WorkCloth
+    second: {fileID: 2100000, guid: f10e019b9fcb555d8c4e165aa7e4933e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_GoldTrim
+    second: {fileID: 2100000, guid: b519758a5c8c518469665322e758d277, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_GlowCyan
+    second: {fileID: 2100000, guid: 7650e6d65e5ab72144a6bd5192e08f29, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_GlowEmerald
+    second: {fileID: 2100000, guid: ca5b6d9678e4f3086fc8a2ee428d8ac3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_HumanSkin
+    second: {fileID: 2100000, guid: 8ea4357b072bd565710be39d391fbb66, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

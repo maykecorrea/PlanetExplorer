@@ -3,7 +3,37 @@ guid: 7eb7df294ac1d9fdc79276d02a9fdb81
 ModelImporter:
   serializedVersion: 21300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_RivetedIron
+    second: {fileID: 2100000, guid: cd0eb70f941975937e7e48bb77c928a3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_CorrodedCopper
+    second: {fileID: 2100000, guid: 123593d746c5da4da6dc0127fad17cbd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_HazardArmor
+    second: {fileID: 2100000, guid: 43291ec784f5c0d885f58baaada5c6ed, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_GoldTrim
+    second: {fileID: 2100000, guid: b519758a5c8c518469665322e758d277, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_GlowMolten
+    second: {fileID: 2100000, guid: ce6e930037393333f893219f7d2d401b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Ferrum_GlowCyan
+    second: {fileID: 2100000, guid: 7650e6d65e5ab72144a6bd5192e08f29, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

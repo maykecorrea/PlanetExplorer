@@ -3,7 +3,42 @@ guid: 880adab422e2b8a86fa4c9573ccab79f
 ModelImporter:
   serializedVersion: 21300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Miragem_VitrifiedSand
+    second: {fileID: 2100000, guid: 58968d0b65755374c329b9437dbfe505, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Miragem_TurquoisePrism
+    second: {fileID: 2100000, guid: 3818783785abfb12fb198ba73353e22e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Miragem_GildedBronze
+    second: {fileID: 2100000, guid: b227a3f7583eb6f0f218f58b15d55b29, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Miragem_GoldRadiance
+    second: {fileID: 2100000, guid: 4b051da4d34204dc7b3d1c9a2e7dfb71, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Miragem_PsychicCarapace
+    second: {fileID: 2100000, guid: cc3e4c379432841e828607135b5ec688, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Miragem_MonasticLinen
+    second: {fileID: 2100000, guid: 490e469410769d43c2c952e356cc319b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Miragem_PorcelainAlabaster
+    second: {fileID: 2100000, guid: e1069b725c871aec74d9f672d6aa313a, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
