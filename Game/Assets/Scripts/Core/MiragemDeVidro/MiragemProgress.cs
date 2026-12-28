@@ -59,7 +59,10 @@ namespace PlanetDiscover.Core.MiragemDeVidro
 
         public float BossHpMultiplier => DilemmaChoice == MiragemDilemmaChoice.CompassionBlindSpot ? 1.50f : 1.0f;
 
-        public int ExtraHordeCount => DilemmaChoice == MiragemDilemmaChoice.CompassionBlindSpot ? 4
+        public float HordeEnemyMultiplier => DilemmaChoice == MiragemDilemmaChoice.CompassionBlindSpot ? 3.0f
+            : (DilemmaChoice == MiragemDilemmaChoice.ThirdWaySynapticCut ? 1.6f : 1.0f);
+
+        public int ExtraHordeCount => DilemmaChoice == MiragemDilemmaChoice.CompassionBlindSpot ? 7
             : (DilemmaChoice == MiragemDilemmaChoice.ThirdWaySynapticCut ? 2 : 0);
 
         public int ProgressStepCount
@@ -84,18 +87,18 @@ namespace PlanetDiscover.Core.MiragemDeVidro
             if (Chapter05Completed || CrystalClaimed)
                 return "Capítulo V concluído! Raiz biológica rastreada até a Selva Venenosa de Vyr (Cap. VI) — retorne à Nave-Mãe.";
             if (ParasiteBossDefeated)
-                return "Recolha o Fragmento 5/7 — Cristal do Futuro no altar do Oráculo Silencioso [F].";
+                return "Recolha o Fragmento 5/7 — Cristal do Futuro no altar do Oráculo Silencioso (NE) [F].";
             if (LabyrinthSealOpened)
-                return "Avance à Arena do Oráculo Silencioso (Norte) e derrote o Parasita Psíquico da Noite Eterna (Lv. 68).";
+                return "Avance à Arena do Oráculo Silencioso (NE) e derrote o Parasita Psíquico da Noite Eterna (Lv. 68).";
             if (!LucienRecruited)
-                return "Fale com Lucien Vey [F] na Ponte de Correntes (05a) para recrutá-lo e mapear o mosteiro.";
+                return "Fale com Lucien Vey [F] no Atracadouro das Correntes (05a SO) para recrutá-lo e mapear o mosteiro.";
             if (!ChessPuzzleSolved && DilemmaChoice == MiragemDilemmaChoice.None)
-                return $"Inverta as 3 Peças do Xadrez da Causalidade ({ChessPiecesInvertedCount}/3) no Pátio do Tabuleiro (Oeste) ou fale com o Noviço Cego Elien.";
+                return $"Inverta as 3 Peças do Xadrez da Causalidade ({ChessPiecesInvertedCount}/3) no Tabuleiro Monumental (Norte) ou fale com o Noviço Cego Elien (Oeste).";
             if (DilemmaChoice == MiragemDilemmaChoice.None)
-                return "Tabuleiro invertido! Fale com o Noviço Cego Elien no Pátio (Oeste) para realizar o Corte Sináptico (Terceira Via).";
+                return "Tabuleiro invertido! Fale com o Noviço Cego Elien no Claustro Branco (Oeste) para realizar o Corte Sináptico (Terceira Via).";
             if (!SphinxMiniBossDefeated)
-                return "Atravesse a Cripta Branca (Leste) contra a Esfinge de Vidro (Lv. 65) ou abra o Selo do Ponto Cego (Norte) [F].";
-            return "Siga ao Norte pelo Viaduto de Prisma e abra o Selo do Ponto Cego do Labirinto Psíquico [F].";
+                return "Atravesse a Cripta Branca (Leste) contra a Esfinge de Vidro (Lv. 65) ou abra o Selo do Ponto Cego (NE) [F].";
+            return "Siga a Nordeste e abra o Selo do Ponto Cego do Labirinto Psíquico (NE) [F].";
         }
 
         public string GetChronologicalObjectiveSummaryEn()
@@ -103,42 +106,42 @@ namespace PlanetDiscover.Core.MiragemDeVidro
             if (Chapter05Completed || CrystalClaimed)
                 return "Chapter V complete! Biological root traced to the Venomous Jungle of Vyr (Ch. VI) — return to the Mothership.";
             if (ParasiteBossDefeated)
-                return "Claim Fragment 5/7 — Future Crystal at the Silent Oracle altar [F].";
+                return "Claim Fragment 5/7 — Future Crystal at the Silent Oracle altar (NE) [F].";
             if (LabyrinthSealOpened)
-                return "Enter the Silent Oracle Arena (North) and defeat the Psychic Parasite of Eternal Night (Lv. 68).";
+                return "Enter the Silent Oracle Arena (NE) and defeat the Psychic Parasite of Eternal Night (Lv. 68).";
             if (!LucienRecruited)
-                return "Speak with Lucien Vey [F] on the Chain Bridge Pier (05a) to recruit him and chart the monastery.";
+                return "Speak with Lucien Vey [F] on the Chain Bridge Pier (05a SW) to recruit him and chart the monastery.";
             if (!ChessPuzzleSolved && DilemmaChoice == MiragemDilemmaChoice.None)
-                return $"Invert the 3 Causal Chessboard Pieces ({ChessPiecesInvertedCount}/3) in the West Courtyard or speak with Blind Novice Elien.";
+                return $"Invert the 3 Causal Chessboard Pieces ({ChessPiecesInvertedCount}/3) on the Monumental Chessboard (North) or speak with Blind Novice Elien (West).";
             if (DilemmaChoice == MiragemDilemmaChoice.None)
-                return "Chessboard inverted! Speak with Blind Novice Elien (West) to perform the Synaptic Cut (Third Way).";
+                return "Chessboard inverted! Speak with Blind Novice Elien in the White Cloister (West) to perform the Synaptic Cut (Third Way).";
             if (!SphinxMiniBossDefeated)
-                return "Challenge the Mirage Glass Sphinx (Lv. 65) in the White Crypt (East) or unlock the Blind-Spot Seal (North) [F].";
-            return "Cross the Prism Viaduct North and unlock the Blind-Spot Seal of the Psychic Labyrinth [F].";
+                return "Challenge the Mirage Glass Sphinx (Lv. 65) in the White Crypt (East) or unlock the Blind-Spot Seal (NE) [F].";
+            return "Head Northeast and unlock the Blind-Spot Seal of the Psychic Labyrinth (NE) [F].";
         }
 
-        /// <summary>Retorna (WorldX, WorldZ, ShortLabel) do próximo alvo cronológico no Minimapa.</summary>
+        /// <summary>Retorna (WorldX, WorldZ, ShortLabel) do próximo alvo cronológico no Minimapa (1000x1000m).</summary>
         public (float x, float z, string label) GetNextObjectiveWaypoint()
         {
             if (Chapter05Completed || CrystalClaimed)
-                return (0f, -174f, "EXTRAÇÃO");
+                return (-340f, -384f, "EXTRAÇÃO");
             if (ParasiteBossDefeated)
-                return (0f, 178f, "CRISTAL 5");
+                return (354f, 354f, "CRISTAL 5");
             if (LabyrinthSealOpened)
-                return (0f, 152f, "PARASITA");
+                return (320f, 320f, "PARASITA");
             if (!LucienRecruited)
-                return (12f, -142f, "LUCIEN");
+                return (-320f, -332f, "LUCIEN");
             if (!ChessRookInverted)
-                return (-108f, -34f, "TORRE");
+                return (-82f, 316f, "TORRE");
             if (!ChessBishopInverted)
-                return (-152f, 4f, "BISPO");
+                return (-38f, 316f, "BISPO");
             if (!ChessKingInverted)
-                return (-140f, 42f, "REI");
+                return (-60f, 368f, "REI INV.");
             if (DilemmaChoice == MiragemDilemmaChoice.None)
-                return (-126f, 16f, "ELIEN");
+                return (-336f, 92f, "ELIEN");
             if (!SphinxMiniBossDefeated)
-                return (146f, 8f, "ESFINGE");
-            return (0f, 76f, "SELO");
+                return (346f, -58f, "ESFINGE");
+            return (270f, 270f, "SELO NE");
         }
 
         public string ToSaveString()

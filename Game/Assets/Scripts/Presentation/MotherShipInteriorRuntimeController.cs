@@ -316,6 +316,7 @@ namespace PlanetDiscover.Presentation
                 else DestroyImmediate(_clickTargetRingMat);
                 _clickTargetRingMat = null;
             }
+            _worldPrompt.Dispose();
         }
 
         private void Start()
@@ -341,9 +342,13 @@ namespace PlanetDiscover.Presentation
 
             // Garante consistência do estado do Anão na Nave-Mãe (salvou Korr -> IsRescuedToShipEngineRoom = true)
             _session.ReconcileDwarfRescueStateForMotherShip();
-            _session.Journey?.EnsureDwarfForgeMissionStartedAfterChapter02();
+            bool korrAbandonedInit = _session.CenarioCBossDilemma != null && _session.CenarioCBossDilemma.KorrCityAbandoned;
+            if (korrAbandonedInit && _session.Journey != null)
+                _session.Journey.MotherShipQuestTalkedToDwarf = true;
+            _session.Journey?.EnsureDwarfForgeMissionStartedAfterChapter02(korrAbandonedInit);
             _session.SynchronizeChronologicalStoryProgress();
             _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
+            InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "MotherShipInteriorRuntimeController.Start");
 
             if (_session.ActiveMotherShipDeck == MotherShipDeckLevel.Level1_Cockpit ||
                 _session.ActiveMotherShipDeck == MotherShipDeckLevel.Level2_EngineRoom ||
@@ -859,16 +864,19 @@ namespace PlanetDiscover.Presentation
             if (_starMapOverlay != null && _starMapOverlay.activeSelf)
             {
                 _worldPrompt.Hide(Time.unscaledDeltaTime);
-                GameAudioManager.Instance?.PlayBgm(GameBgmTrack.CosmicStarMap);
+                if (GameAudioManager.Instance != null && !GameAudioManager.Instance.IsManualTrackOverrideActive)
+                    GameAudioManager.Instance.PlayBgm(GameBgmTrack.CosmicStarMap);
                 if (DesktopInputRouter.WasCloseModalPressed())
                 {
                     _starMapOverlay.SetActive(false);
                     UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
-                    GameAudioManager.Instance?.PlayBgm(GameBgmTrack.MotherShip);
+                    if (GameAudioManager.Instance != null && !GameAudioManager.Instance.IsManualTrackOverrideActive)
+                        GameAudioManager.Instance.PlayBgm(GameBgmTrack.MotherShip);
                 }
                 return;
             }
             if (Application.isPlaying && GameAudioManager.Instance != null &&
+                !GameAudioManager.Instance.IsManualTrackOverrideActive &&
                 GameAudioManager.Instance.CurrentBgm != GameBgmTrack.MotherShip)
             {
                 GameAudioManager.Instance.PlayBgm(GameBgmTrack.MotherShip);
@@ -1664,6 +1672,8 @@ namespace PlanetDiscover.Presentation
                         break;
 
                     case "Trigger_L2_DwarfShopAndForge":
+                    {
+                        bool abandoned = _session?.CenarioCBossDilemma != null && _session.CenarioCBossDilemma.KorrCityAbandoned;
                         _interactables.Add(new InteractableSpot
                         {
                             Id = s.SocketId,
@@ -1673,12 +1683,17 @@ namespace PlanetDiscover.Presentation
                             CustomInteractionRadius = DwarfInteractionRadiusMeters,
                             ClickPickRadius = 2.15f,
                             ExtraClickAnchors = new[] { dwarfNpcPos, dwarfCounterPos, dwarfAnvilPos },
-                            RequiresDwarf = true,
-                            Label = "Falar com O Anão (Loja · Forja +0→+17 · Gemas · Reparo)",
-                            LabelEn = "Talk to The Dwarf (Shop · Forge +0→+17 · Gems · Repair)",
+                            RequiresDwarf = false,
+                            Label = abandoned
+                                ? "Terminal de Forja Automatizado (Loja · Forja +0→+17 · Gemas · Reparo)"
+                                : "Falar com O Anão (Loja · Forja +0→+17 · Gemas · Reparo)",
+                            LabelEn = abandoned
+                                ? "Automated Forge Terminal (Shop · Forge +0→+17 · Gems · Repair)"
+                                : "Talk to The Dwarf (Shop · Forge +0→+17 · Gems · Repair)",
                             OnInteract = OpenDwarfWorkshopModal
                         });
                         break;
+                    }
 
                     case "Socket_L2_ShipCheckpoint":
                         _interactables.Add(new InteractableSpot
@@ -1918,7 +1933,13 @@ namespace PlanetDiscover.Presentation
             bool abandoned = _session.CenarioCBossDilemma != null && _session.CenarioCBossDilemma.KorrCityAbandoned;
             if (abandoned)
             {
-                ShowToast("A oficina está vazia — O Anão permaneceu na Cidade do Korr.");
+                ShowToast("Oficina sem o Anão — Terminal de Forja Automatizado ativado (Loja · Forja +0→+17 · Gemas · Reparo).");
+                EnsureUiHostAndModals();
+                _dwarfModal.BindSession(_session);
+                _dwarfModal.Open(DwarfModalView.ChoiceHub);
+                _questTrackerCard?.Refresh(_session);
+                _worldPrompt.Hide(1f);
+                UIInputBlocker.SetModalOpen(ModalGateOwner, true);
                 return;
             }
 
@@ -2069,6 +2090,10 @@ namespace PlanetDiscover.Presentation
             ClearClickMoveTarget();
             CloseElevatorModal();
             CloseShipInfoModal();
+            CloseKitchenCookingModal();
+            if (_dwarfModal != null) _dwarfModal.Close();
+            if (_saveSlotsPanel != null) _saveSlotsPanel.Close();
+            if (_starMapOverlay != null) _starMapOverlay.SetActive(false);
 
             string lore = string.IsNullOrWhiteSpace(reason)
                 ? "GAME OVER — Fome e Sede esgotadas! Retornando ao último Checkpoint..."

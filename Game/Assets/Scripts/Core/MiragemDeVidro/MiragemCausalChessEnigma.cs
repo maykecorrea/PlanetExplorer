@@ -4,20 +4,22 @@ namespace PlanetDiscover.Core.MiragemDeVidro
 {
     /// <summary>
     /// Enigma multi-etapa da 5ª Fase (Miragem de Vidro): Xadrez da Causalidade Invertida.
-    /// As 3 peças monumentais (0 = Torre de Espelho, 1 = Bispo do Eco, 2 = Rainha de Vidro) devem ser
-    /// movidas na ordem causal reversa [1 -> 0 -> 2] para espelhar o xeque-mate do Oráculo Silencioso.
+    /// As 3 peças monumentais (0 = Torre de Espelho, 1 = Bispo do Eco, 2 = Rei Invertido) devem ser
+    /// movidas na ordem canônica dos marcadores [0 -> 1 -> 2] para espelhar o xeque-mate do Oráculo Silencioso.
     /// </summary>
     public sealed class MiragemCausalChessEnigma
     {
         public const int PieceCount = 3;
+        public const int AttemptsBeforeExplicitHint = 2;
         public const string SolvedFlagId = "enigma_miragem_causal_chess";
 
-        private static readonly int[] SolutionOrder = new int[] { 1, 0, 2 };
+        private static readonly int[] SolutionOrder = new int[] { 0, 1, 2 };
 
         private readonly bool[] _placed = new bool[PieceCount];
 
         public bool IsSolved { get; private set; }
         public int CurrentStep { get; private set; }
+        public int FailedAttempts { get; private set; }
         public int BoardEntropy { get; private set; }
         public string CurrentHint { get; private set; }
 
@@ -34,6 +36,16 @@ namespace PlanetDiscover.Core.MiragemDeVidro
             return pieceIndex >= 0 && pieceIndex < PieceCount && _placed[pieceIndex];
         }
 
+        public string GetHint(int attempts = -1)
+        {
+            int eff = attempts >= 0 ? attempts : FailedAttempts;
+            if (IsSolved)
+                return "Xeque-Mate da Causalidade Invertida completo! A passagem para o Oráculo Silencioso abriu.";
+            if (eff >= AttemptsBeforeExplicitHint)
+                return "Pista do Xadrez Causal: mova na ordem Torre de Espelho (0) → Bispo do Eco (1) → Rei Invertido (2).";
+            return "Tabuleiro da Causalidade Invertida (entropia 3). Observe os ecos no mármore e arme o cerco antes de derrubar a coroa.";
+        }
+
         public bool TryMovePiece(int pieceIndex)
         {
             if (IsSolved)
@@ -43,20 +55,23 @@ namespace PlanetDiscover.Core.MiragemDeVidro
             }
             if (pieceIndex < 0 || pieceIndex >= PieceCount)
             {
-                CurrentHint = "Peça inválida. Escolha 0 (Torre de Espelho), 1 (Bispo do Eco) ou 2 (Rainha de Vidro).";
+                CurrentHint = "Peça inválida. Escolha Torre de Espelho, Bispo do Eco ou Rei Invertido.";
                 return false;
             }
             if (_placed[pieceIndex])
             {
-                CurrentHint = $"A peça {pieceIndex} já está cravada no tabuleiro invertido.";
+                CurrentHint = "Esta peça já está cravada no tabuleiro invertido.";
                 return false;
             }
 
             int expected = SolutionOrder[CurrentStep];
             if (pieceIndex != expected)
             {
-                ResetStateWithHint(
-                    $"Paradoxo causal na peça {pieceIndex}! Inverta a jogada: Bispo do Eco (1) -> Torre de Espelho (0) -> Rainha de Vidro (2).");
+                FailedAttempts++;
+                string hint = FailedAttempts >= AttemptsBeforeExplicitHint
+                    ? "Paradoxo causal! Pista (2 erros): siga a ordem Torre de Espelho (0) → Bispo do Eco (1) → Rei Invertido (2)."
+                    : "Paradoxo causal! O reflexo desfez a jogada — feche primeiro as colunas e diagonais antes de alcançar o trono.";
+                ResetStateWithHint(hint);
                 return false;
             }
 
@@ -66,11 +81,11 @@ namespace PlanetDiscover.Core.MiragemDeVidro
 
             if (CurrentStep == 1)
             {
-                CurrentHint = "Bispo do Eco (1) selou a diagonal espelhada! Agora trave a coluna com a Torre de Espelho (0).";
+                CurrentHint = "Torre de Espelho travou a coluna! Agora procure a diagonal espelhada.";
             }
             else if (CurrentStep == 2)
             {
-                CurrentHint = "Torre de Espelho (0) posicionada! Execute o Xeque-Mate Retroativo com a Rainha de Vidro (2).";
+                CurrentHint = "Bispo do Eco selou a diagonal! Restam apenas o ponto cego e o Rei Invertido.";
             }
             else
             {
@@ -83,8 +98,41 @@ namespace PlanetDiscover.Core.MiragemDeVidro
 
         public void Reset()
         {
-            ResetStateWithHint(
-                "Tabuleiro da Causalidade Invertida (entropia 3). Inicie o xeque-mate reverso movendo o Bispo do Eco (1).");
+            FailedAttempts = 0;
+            ResetStateWithHint(GetHint(0));
+        }
+
+        public void RestoreFromProgress(MiragemProgress progress)
+        {
+            ResetStateWithHint(GetHint(FailedAttempts));
+            if (progress == null) return;
+            _placed[0] = progress.ChessRookInverted;
+            _placed[1] = progress.ChessBishopInverted;
+            _placed[2] = progress.ChessKingInverted;
+
+            int count = (_placed[0] ? 1 : 0) + (_placed[1] ? 1 : 0) + (_placed[2] ? 1 : 0);
+            CurrentStep = count;
+            BoardEntropy = PieceCount - count;
+            IsSolved = progress.ChessPuzzleSolved;
+            if (IsSolved)
+            {
+                _placed[0] = _placed[1] = _placed[2] = true;
+                CurrentStep = PieceCount;
+                BoardEntropy = 0;
+                CurrentHint = "Xeque-Mate da Causalidade Invertida completo! A passagem para o Oráculo Silencioso abriu.";
+            }
+            else if (CurrentStep == 1)
+            {
+                CurrentHint = "Uma peça foi invertida! Mantenha o cerco pelas colunas e diagonais.";
+            }
+            else if (CurrentStep == 2)
+            {
+                CurrentHint = "Duas peças seladas! Restam apenas o ponto cego e a última peça do tabuleiro.";
+            }
+            else
+            {
+                CurrentHint = GetHint(FailedAttempts);
+            }
         }
 
         private void ResetStateWithHint(string hint)
@@ -103,7 +151,8 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                 IsSolved ? "1" : "0", "|",
                 CurrentStep.ToString(), "|",
                 BoardEntropy.ToString(), "|",
-                _placed[0] ? "1" : "0", _placed[1] ? "1" : "0", _placed[2] ? "1" : "0");
+                _placed[0] ? "1" : "0", _placed[1] ? "1" : "0", _placed[2] ? "1" : "0", "|",
+                FailedAttempts.ToString());
         }
 
         public static MiragemCausalChessEnigma FromSaveString(string raw)
@@ -126,6 +175,9 @@ namespace PlanetDiscover.Core.MiragemDeVidro
             for (int i = 0; i < PieceCount && i < flags.Length; i++)
                 e._placed[i] = flags[i] == '1';
 
+            if (parts.Length >= 6 && int.TryParse(parts[5], out int att) && att > 0)
+                e.FailedAttempts = att;
+
             e.CurrentStep = solved ? PieceCount : step;
             e.BoardEntropy = solved ? 0 : entropy;
             e.IsSolved = solved;
@@ -137,15 +189,16 @@ namespace PlanetDiscover.Core.MiragemDeVidro
             }
             else if (e.CurrentStep == 1)
             {
-                e.CurrentHint = "Bispo do Eco (1) selou a diagonal espelhada! Agora trave a coluna com a Torre de Espelho (0).";
+                e.CurrentHint = "Torre de Espelho travou a coluna! Agora procure a diagonal espelhada.";
             }
             else if (e.CurrentStep == 2)
             {
-                e.CurrentHint = "Torre de Espelho (0) posicionada! Execute o Xeque-Mate Retroativo com a Rainha de Vidro (2).";
+                e.CurrentHint = "Bispo do Eco selou a diagonal! Restam apenas o ponto cego e o Rei Invertido.";
             }
             else
             {
-                e.Reset();
+                int savedAttempts = e.FailedAttempts;
+                e.ResetStateWithHint(e.GetHint(savedAttempts));
             }
             return e;
         }

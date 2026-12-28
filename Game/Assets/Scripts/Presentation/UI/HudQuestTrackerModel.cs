@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Quests;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.VaelMora;
@@ -550,21 +551,23 @@ namespace PlanetDiscover.Presentation.UI
                 if (fd != null && !fd.Chapter07Completed)
                 {
                     entry.SourceId = "chapter07_fenda";
-                    entry.CategoryTag = "HISTÓRIA · CAP. VII";
-                    entry.Title = "Fenda dos Destroços: Kieran";
+                    entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · CAP. VII", "STORY · CH. VII");
+                    entry.Title = LocalizationCatalog.T("Fenda dos Destroços: Kieran", "Debris Rift: Kieran");
                     entry.Current = fd.ProgressStepCount;
                     entry.Required = PlanetDiscover.Core.FendaDestrocos.FendaDestrocosProgress.TotalProgressSteps;
-                    entry.Objective = fd.GetChronologicalObjectiveSummaryPt();
+                    entry.Objective = LocalizationCatalog.T(fd.GetChronologicalObjectiveSummaryPt(), fd.GetChronologicalObjectiveSummaryEn());
                     return entry;
                 }
             }
             if (chapter06Completed && !ch07Done && session.Journey != null && session.Journey.IsCosmicAct07Pending)
             {
                 entry.SourceId = "cosmic_act07_debris_rift_ambush";
-                entry.CategoryTag = "HISTÓRIA · ATO VII COSMOS";
-                entry.Title = "Ato VII do Cosmos: Fenda dos Destroços";
+                entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · ATO VII COSMOS", "STORY · COSMIC ACT VII");
+                entry.Title = LocalizationCatalog.T("Ato VII do Cosmos: Fenda dos Destroços", "Cosmic Act VII: Debris Rift");
                 entry.Current = 0; entry.Required = 1;
-                entry.Objective = "Vença o Ato VII no espaço para liberar a Fenda dos Destroços (Cap. VII)!";
+                entry.Objective = LocalizationCatalog.T(
+                    "Vença o Ato VII no espaço para liberar a Fenda dos Destroços (Cap. VII)!",
+                    "Win Act VII in space to unlock the Debris Rift (Ch. VII)!");
                 return entry;
             }
 
@@ -575,21 +578,23 @@ namespace PlanetDiscover.Presentation.UI
                 if (ec != null && !ec.Chapter08Completed)
                 {
                     entry.SourceId = "chapter08_eclipse";
-                    entry.CategoryTag = "HISTÓRIA · CAP. VIII";
-                    entry.Title = "Santuário do Eclipse: Polaridade 7/7";
+                    entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · CAP. VIII", "STORY · CH. VIII");
+                    entry.Title = LocalizationCatalog.T("Santuário do Eclipse: Polaridade 7/7", "Eclipse Sanctuary: Polarity 7/7");
                     entry.Current = ec.ProgressStepCount;
                     entry.Required = PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoProgress.TotalProgressSteps;
-                    entry.Objective = ec.GetChronologicalObjectiveSummaryPt();
+                    entry.Objective = LocalizationCatalog.T(ec.GetChronologicalObjectiveSummaryPt(), ec.GetChronologicalObjectiveSummaryEn());
                     return entry;
                 }
             }
             if (ch07Done && !ch08Done && session.Journey != null && session.Journey.IsCosmicAct08Pending)
             {
                 entry.SourceId = "cosmic_act08_eclipse_fleet_clash";
-                entry.CategoryTag = "HISTÓRIA · ATO VIII COSMOS";
-                entry.Title = "Ato VIII do Cosmos: Asas do Eclipse";
+                entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · ATO VIII COSMOS", "STORY · COSMIC ACT VIII");
+                entry.Title = LocalizationCatalog.T("Ato VIII do Cosmos: Asas do Eclipse", "Cosmic Act VIII: Wings of Eclipse");
                 entry.Current = 0; entry.Required = 1;
-                entry.Objective = "Vença o Ato VIII no espaço para liberar o Santuário do Eclipse (Cap. VIII)!";
+                entry.Objective = LocalizationCatalog.T(
+                    "Vença o Ato VIII no espaço para liberar o Santuário do Eclipse (Cap. VIII)!",
+                    "Win Act VIII in space to unlock the Eclipse Sanctuary (Ch. VIII)!");
                 return entry;
             }
 
@@ -600,21 +605,23 @@ namespace PlanetDiscover.Presentation.UI
                 if (mn != null && !mn.Chapter09Completed)
                 {
                     entry.SourceId = "chapter09_mar_nevoa";
-                    entry.CategoryTag = "HISTÓRIA · CAP. IX";
-                    entry.Title = "Mar de Névoa Ômega: Darian";
+                    entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · CAP. IX", "STORY · CH. IX");
+                    entry.Title = LocalizationCatalog.T("Mar de Névoa Ômega: Darian", "Omega Mist Sea: Darian");
                     entry.Current = mn.ProgressStepCount;
                     entry.Required = PlanetDiscover.Core.MarDeNevoa.MarDeNevoaProgress.TotalProgressSteps;
-                    entry.Objective = mn.GetChronologicalObjectiveSummaryPt();
+                    entry.Objective = LocalizationCatalog.T(mn.GetChronologicalObjectiveSummaryPt(), mn.GetChronologicalObjectiveSummaryEn());
                     return entry;
                 }
             }
             if (ch08Done && !ch09Done && session.Journey != null && session.Journey.IsCosmicAct09Pending)
             {
                 entry.SourceId = "cosmic_act09_omega_storm_convoy";
-                entry.CategoryTag = "HISTÓRIA · ATO IX COSMOS";
-                entry.Title = "Ato IX do Cosmos: Tempestade Ômega";
+                entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · ATO IX COSMOS", "STORY · COSMIC ACT IX");
+                entry.Title = LocalizationCatalog.T("Ato IX do Cosmos: Tempestade Ômega", "Cosmic Act IX: Omega Storm");
                 entry.Current = 0; entry.Required = 1;
-                entry.Objective = "Proteja os 3 cargueiros civis no Ato IX para liberar o Mar de Névoa Ômega (Cap. IX)!";
+                entry.Objective = LocalizationCatalog.T(
+                    "Proteja os 3 cargueiros civis no Ato IX para liberar o Mar de Névoa Ômega (Cap. IX)!",
+                    "Escort the 3 civilian freighters in Act IX to unlock the Omega Mist Sea (Ch. IX)!");
                 return entry;
             }
 
@@ -625,22 +632,46 @@ namespace PlanetDiscover.Presentation.UI
                 if (ca != null && !ca.Chapter10Completed)
                 {
                     entry.SourceId = "chapter10_coracao_anu";
-                    entry.CategoryTag = "HISTÓRIA · CAP. X";
-                    entry.Title = "Coração de ANU: Malakor";
+                    entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · CAP. X", "STORY · CH. X");
+                    entry.Title = LocalizationCatalog.T("Coração de ANU: Malakor", "Heart of ANU: Malakor");
                     entry.Current = ca.ProgressStepCount;
                     entry.Required = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuProgress.TotalProgressSteps;
-                    entry.Objective = ca.GetChronologicalObjectiveSummaryPt();
+                    entry.Objective = LocalizationCatalog.T(ca.GetChronologicalObjectiveSummaryPt(), ca.GetChronologicalObjectiveSummaryEn());
                     return entry;
                 }
             }
             if (ch09Done && !ch10Done && session.Journey != null && session.Journey.IsCosmicAct10Pending)
             {
                 entry.SourceId = "cosmic_act10_anu_core_convergence";
-                entry.CategoryTag = "HISTÓRIA · ATO X COSMOS";
-                entry.Title = "Ato X do Cosmos: Convergência de ANU";
+                entry.CategoryTag = LocalizationCatalog.T("HISTÓRIA · ATO X COSMOS", "STORY · COSMIC ACT X");
+                entry.Title = LocalizationCatalog.T("Ato X do Cosmos: Convergência de ANU", "Cosmic Act X: Convergence of ANU");
                 entry.Current = 0; entry.Required = 1;
-                entry.Objective = "Abra caminho até o Coração Estilhaçado de ANU (Cap. X)!";
+                entry.Objective = LocalizationCatalog.T(
+                    "Abra caminho até o Coração Estilhaçado de ANU (Cap. X)!",
+                    "Break through to the Shattered Heart of ANU (Ch. X)!");
                 return entry;
+            }
+
+            bool epilogueDone = session.Journey != null && session.Journey.EpilogueCompleted;
+            if (ch10Done && !epilogueDone)
+            {
+                var ca = !string.IsNullOrWhiteSpace(session.CoracaoAnuProgressSerialized)
+                    ? PlanetDiscover.Core.CoracaoAnu.CoracaoAnuProgress.FromSaveString(session.CoracaoAnuProgressSerialized)
+                    : null;
+                if (ca == null || !ca.EpilogueCompleted)
+                {
+                    entry.SourceId = "epilogue_porto_livre";
+                    entry.CategoryTag = LocalizationCatalog.T("EPÍLOGO · PORTO LIVRE", "EPILOGUE · FREE PORT");
+                    entry.Title = LocalizationCatalog.T("Porto Livre de ANU: Memorial", "Free Port of ANU: Memorial");
+                    entry.Current = ca != null
+                        ? ca.ProgressStepCount
+                        : Math.Max(0, PlanetDiscover.Core.CoracaoAnu.CoracaoAnuProgress.TotalProgressSteps - 1);
+                    entry.Required = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuProgress.TotalProgressSteps;
+                    entry.Objective = LocalizationCatalog.T(
+                        "Visite o Memorial de Pedra e consagre as Crônicas no Portal das 22 Divindades.",
+                        "Visit the Stone Memorial and consecrate the Chronicles at the Portal of the 22 Deities.");
+                    return entry;
+                }
             }
 
             var ch = session.MainStory != null ? MainStoryChroniclesCatalog.GetCurrentChapter(session.MainStory) : null;
@@ -648,8 +679,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (!string.IsNullOrWhiteSpace(sceneFallbackObjective))
                 {
-                    entry.CategoryTag = "OBJETIVO ATIVO";
-                    entry.Title = "Expedição em Curso";
+                    entry.CategoryTag = LocalizationCatalog.T("OBJETIVO ATIVO", "ACTIVE OBJECTIVE");
+                    entry.Title = LocalizationCatalog.T("Expedição em Curso", "Ongoing Expedition");
                     entry.Objective = sceneFallbackObjective.Trim();
                     entry.SourceId = "scene_live_objective";
                 }

@@ -38,7 +38,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     float wz = ((cells - 1) - gy + 0.5f) * tileMeters;
                     var p = new VmVec2(wx, wz);
                     if (!VaelMoraLayout.IsInsideMap(p)) return false;
-                    if (VaelMoraLayout.IsAcidWater(p, eastShortcutOpen: true)) return false;
+                    if (VaelMoraLayout.IsAcidWater(p, eastShortcutOpen: _ctrl != null && _ctrl.Progress != null && _ctrl.Progress.EastBridgeShortcutOpen)) return false;
                     if (VaelMoraLayout.IsChasm(p)) return false;
                     return true;
                 },
@@ -91,6 +91,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (into == null) return;
             var lang = GameSettingsManager.CurrentLanguage;
+            var prog = _ctrl != null ? _ctrl.Progress : null;
+            bool outpost = prog != null && prog.ScannerOutpostActivated;
+            bool aurelia = prog != null && prog.AureliaRecruited;
+            bool bridge = prog != null && prog.EastBridgeShortcutOpen;
+            bool temple = prog != null && (prog.RingAwakened || prog.TempleSolved || prog.EastBridgeShortcutOpen);
+            bool ruins = prog != null && (prog.RuinsPrismRelicOpened || prog.HasAcidImmunity || prog.EastBridgeShortcutOpen || prog.GateOpened);
             into.Add(new FastTravelMapPoint
             {
                 CheckpointId = "margem",
@@ -105,7 +111,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Label = LocalizationCatalog.T("Portão de Luz", "Gate of Light", lang),
                 WorldX = VaelMoraLayout.Center.X,
                 WorldZ = VaelMoraLayout.Center.Z - 10f,
-                Unlocked = true
+                Unlocked = outpost || aurelia
             });
             into.Add(new FastTravelMapPoint
             {
@@ -113,7 +119,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Label = LocalizationCatalog.T("Bosque de Vidro", "Glass Grove", lang),
                 WorldX = VaelMoraLayout.GlassForestSwallowedDrone.X,
                 WorldZ = VaelMoraLayout.GlassForestSwallowedDrone.Z,
-                Unlocked = true
+                Unlocked = aurelia || bridge
             });
             into.Add(new FastTravelMapPoint
             {
@@ -121,7 +127,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Label = LocalizationCatalog.T("Ruínas Afundadas", "Sunken Ruins", lang),
                 WorldX = VaelMoraLayout.RuinsHouseCheckpoint.X,
                 WorldZ = VaelMoraLayout.RuinsHouseCheckpoint.Z,
-                Unlocked = true
+                Unlocked = ruins
             });
             into.Add(new FastTravelMapPoint
             {
@@ -129,7 +135,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Label = LocalizationCatalog.T("Templo do Pêndulo", "Temple of the Pendulum", lang),
                 WorldX = VaelMoraLayout.TemplePortico.X,
                 WorldZ = VaelMoraLayout.TemplePortico.Z,
-                Unlocked = true
+                Unlocked = temple
             });
         }
 
@@ -334,11 +340,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             _unifiedHudBuilt = true;
 
             if (Session == null)
-                Session = KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
-            KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                Session = KharDunSceneRuntimeController.SharedPhase1Session;
+            if (Session != null)
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
 
             // Garante sincronia inicial limpa entre _heroUnit, Valerius/Aurelia e Session.PlayerSquad
-            if (Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 && Session.PlayerSquad[0] != null)
+            if (Session != null && Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 && Session.PlayerSquad[0] != null)
             {
                 _heroUnit = Session.PlayerSquad[0];
                 KharDunWorldCombatController.ApplyCurveTo(_heroUnit);

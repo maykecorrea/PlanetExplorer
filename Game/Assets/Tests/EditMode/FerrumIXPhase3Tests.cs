@@ -268,7 +268,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(ItemCatalog.Get(FerrumIXIds.KargosBossUniqueShieldId));
             Assert.IsTrue(BossUniqueItemRules.IsBossExclusive(FerrumIXIds.KargosBossUniqueShieldId));
 
-            session.CompleteChapter03FerrumIX(out bool firstGrant);
+            Assert.IsTrue(session.CompleteChapter03FerrumIX(out bool firstGrant, devOverride: true).Ok);
             Assert.IsTrue(firstGrant);
             Assert.IsTrue(session.Journey.Chapter03Completed);
             Assert.GreaterOrEqual(session.MainStory.CurrentChapterIndex, 4);

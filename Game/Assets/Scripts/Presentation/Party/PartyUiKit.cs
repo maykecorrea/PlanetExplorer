@@ -150,6 +150,9 @@ namespace PlanetDiscover.Presentation.Party
             t.raycastTarget = false;
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = Mathf.Min(11, size);
+            t.resizeTextMaxSize = Mathf.Max(11, size);
             t.supportRichText = true;
             if (shadow)
             {

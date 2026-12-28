@@ -62,16 +62,30 @@ test('matchmaking PvP, ações em tempo real, ranking ELO e cloud save funcionam
     assert.equal(lb.leaderboard[0].wins, 1);
     assert.ok(lb.leaderboard[0].elo > 1000);
 
-    // 5. Cloud Save
-    const saveRes = await fetch(`${base}/api/cloud/save/p1`, {
+    // 5. Cloud Save legado protegido por auth Bearer ou PD_ENABLE_DEV_ROUTES=1
+    const unauthCloud = await fetch(`${base}/api/cloud/save/p1`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ snapshot: { Gold: 999, Chapter: 3 } }),
-    }).then((r) => r.json());
-    assert.equal(saveRes.ok, true);
+    });
+    assert.equal(unauthCloud.status, 401);
 
-    const loadRes = await fetch(`${base}/api/cloud/save/p1`).then((r) => r.json());
-    assert.equal(loadRes.snapshot.Gold, 999);
+    const prevDev = process.env.PD_ENABLE_DEV_ROUTES;
+    process.env.PD_ENABLE_DEV_ROUTES = '1';
+    try {
+      const saveRes = await fetch(`${base}/api/cloud/save/p1`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ snapshot: { Gold: 999, Chapter: 3 } }),
+      }).then((r) => r.json());
+      assert.equal(saveRes.ok, true);
+
+      const loadRes = await fetch(`${base}/api/cloud/save/p1`).then((r) => r.json());
+      assert.equal(loadRes.snapshot.Gold, 999);
+    } finally {
+      if (prevDev === undefined) delete process.env.PD_ENABLE_DEV_ROUTES;
+      else process.env.PD_ENABLE_DEV_ROUTES = prevDev;
+    }
   } finally {
     app.close();
   }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.World;
@@ -285,10 +286,16 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             _enemies.Add(enemy);
         }
 
+        private bool _dilemmaHordeSpawned;
+
         private void SpawnDilemmaHordeReinforcementsIfNeeded()
         {
-            int extra = _progress != null ? _progress.ExtraHordeCount : 0;
+            if (_dilemmaHordeSpawned || _progress == null || _progress.ParasiteBossDefeated || _progress.Chapter05Completed) return;
+            int extra = _progress.ExtraHordeCount;
             if (extra <= 0 || _world?.WorldRoot == null) return;
+            for (int i = 0; i < _enemies.Count; i++)
+                if (_enemies[i]?.Spec != null && _enemies[i].Spec.IsHordeReinforcement) { _dilemmaHordeSpawned = true; return; }
+            _dilemmaHordeSpawned = true;
             var host = _world.WorldRoot.transform.Find("MiragemDeVidro_Enemies_3D") ?? _world.WorldRoot.transform;
             var loader = new MiragemAssetSlotLoader();
             for (int i = 0; i < extra; i++)
@@ -680,19 +687,20 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             {
                 _progress.SphinxMiniBossDefeated = true;
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ MIRAGE GLASS SPHINX VANQUISHED! Cross the Blind-Spot Seal North to confront the Psychic Parasite!"
-                    : "✦ ESFINGE DE VIDRO DA MIRAGEM DERROTADA! Atravesse o Selo do Ponto Cego ao Norte até o Parasita Psíquico!", 5.0f);
+                ShowToast(Tr(
+                    "✦ ESFINGE DE VIDRO DA MIRAGEM DERROTADA! Atravesse o Selo do Ponto Cego a Nordeste até o Parasita Psíquico!",
+                    "✦ MIRAGE GLASS SPHINX VANQUISHED! Cross the Blind-Spot Seal Northeast to confront the Psychic Parasite!"), 5.0f);
             }
             else if (e.Spec.IsFinalBoss)
             {
                 _progress.ParasiteBossDefeated = true;
+                EnsureBossUniqueItemGuaranteed(MiragemIds.BossUniqueItemId, deathPos);
                 if (_world?.FutureCrystalAltarRoot != null)
                     _world.FutureCrystalAltarRoot.SetActive(true);
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ PSYCHIC PARASITE DEFEATED! Claim Fragment 5/7 — Future Crystal [F] at the North Oracle Altar!"
-                    : "✦ PARASITA PSÍQUICO DERROTADO! Recolha o Fragmento 5/7 — Cristal do Futuro [F] no Altar do Oráculo ao Norte!", 5.6f);
+                ShowToast(Tr(
+                    "✦ PARASITA PSÍQUICO DERROTADO! Recolha o Fragmento 5/7 — Cristal do Futuro [F] no Altar do Oráculo a Nordeste!",
+                    "✦ PSYCHIC PARASITE DEFEATED! Claim Fragment 5/7 — Future Crystal [F] at the Northeast Oracle Altar!"), 5.6f);
             }
 
             if (ReferenceEquals(_selectedEnemy, e))
@@ -730,8 +738,10 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             long xpLost = 0L;
             _session?.ForfeitSessionUnconsolidatedXpOnDeath(out xpLost, out _);
             string lore = xpLost > 0L
-                ? $"Derrotado em Miragem de Vidro — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint..."
-                : "Derrotado em Miragem de Vidro — Retornando ao último Checkpoint...";
+                ? Tr($"Derrotado em Miragem de Vidro — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint...",
+                     $"Defeated in Glass Mirage — {xpLost:N0} unconsolidated XP lost. Returning to last Checkpoint...")
+                : Tr("Derrotado em Miragem de Vidro — Retornando ao último Checkpoint...",
+                     "Defeated in Glass Mirage — Returning to last Checkpoint...");
 
             TimeLoopRewindOverlay.Play(lore, midRestore: () =>
             {
@@ -747,12 +757,19 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                         u.CurrentMp = u.MaxMp;
                     }
                 }
-                float rx = MiragemWorldData.DefaultSpawnX;
-                float rz = MiragemWorldData.DefaultSpawnZ;
-                if (_progress.ActivatedCheckpoints.Contains(MiragemIds.Checkpoint03Crypt)) { rx = -20f; rz = 90f; }
-                else if (_progress.ActivatedCheckpoints.Contains(MiragemIds.Checkpoint02Chessboard)) { rx = -104f; rz = -12f; }
+                ResolveLastActivatedCheckpointPosition(out float rx, out float rz);
                 _floorY = MiragemWorldData.SampleWalkableFloorY(rx, rz, out _);
-                if (_heroActor != null) _heroActor.position = new Vector3(rx, _floorY, rz);
+                if (_heroActor != null)
+                    _heroActor.position = new Vector3(rx, _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f), rz);
+                if (_lucienFollowActor != null)
+                {
+                    float lx = rx - 1.8f;
+                    float lz = rz - 1.5f;
+                    float ly = MiragemWorldData.SampleWalkableFloorY(lx, lz, out bool lOk);
+                    _lucienFollowActor.position = new Vector3(lx, lOk ? ly : _floorY, lz);
+                }
+                _hasMoveTarget = false;
+                _world?.HabitatDirector?.ForceEvaluateNow(snapFog: false);
                 _unifiedCompactHud?.Refresh(_session);
             });
         }
@@ -796,7 +813,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 }
             }
 
-            if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            if (!planetaryOwnsHeader && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
             {
                 float sDist = _heroActor != null ? Vector3.Distance(_heroActor.position, _selectedEnemy.Root.position) : 0f;
                 string sName = IsEnglish ? _selectedEnemy.Spec.DisplayNameEn : _selectedEnemy.Spec.DisplayNamePt;

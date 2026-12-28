@@ -60,18 +60,18 @@ export const ANCHOR_NPCS = [
 ];
 
 export const MAIN_STORY_CHAPTERS = [
-  { chapterId: 'anu_00_prologo', index: 0, actLabel: 'PRÓLOGO', title: 'A Primeira Rachadura do Casulo', planetId: 'planet_terra_verde', legendaryId: null, fragmentNumber: 0, anchorNpcId: 'npc_toren', hordeMultiplier: 2.5, rewardGold: 200, rewardDust: 45, rewardXp: 85, rewardJp: 85, unlocksClassId: 'vanguarda', shortcutGold: 180, shortcutXp: 0, shortcutJp: 0, compassionDust: 45 },
-  { chapterId: 'anu_01_khar_dun', index: 1, actLabel: 'CAPÍTULO I', title: 'O Ferro que Aprendeu a Escutar', planetId: 'planet_khardun', legendaryId: 'grao_arquiteto_lamina', fragmentNumber: 1, anchorNpcId: 'npc_mako', hordeMultiplier: 2.8, rewardGold: 320, rewardDust: 70, rewardXp: 130, rewardJp: 130, unlocksClassId: null, shortcutGold: 260, shortcutXp: 70, shortcutJp: 0, compassionDust: 75 },
-  { chapterId: 'anu_02_vael_mora', index: 2, actLabel: 'CAPÍTULO II', title: 'O Pêndulo e a Ponte', planetId: 'planet_oceania', legendaryId: 'paladina_solar', fragmentNumber: 2, anchorNpcId: 'npc_lir', hordeMultiplier: 3.0, rewardGold: 450, rewardDust: 95, rewardXp: 185, rewardJp: 170, unlocksClassId: 'luminar', triggersSovereignSacrifice: true, shortcutGold: 220, shortcutXp: 0, shortcutJp: 0, compassionDust: 95 },
-  { chapterId: 'anu_03_ferrum_ix', index: 3, actLabel: 'CAPÍTULO III', title: 'Karma é Só Recuo de Cano', planetId: 'planet_ferrum', legendaryId: 'engenheiro_balistico', fragmentNumber: 3, anchorNpcId: 'npc_neda', hordeMultiplier: 2.8, rewardGold: 520, rewardDust: 105, rewardXp: 220, rewardJp: 190, unlocksClassId: null, shortcutGold: 350, shortcutXp: 0, shortcutJp: 0, compassionDust: 110 },
-  { chapterId: 'anu_04_no_zero', index: 4, actLabel: 'CAPÍTULO IV', title: 'Jailbreak na Nostalgia', planetId: 'planet_cristal', legendaryId: 'quebradora_sistemas', fragmentNumber: 4, anchorNpcId: 'npc_solenne', hordeMultiplier: 2.8, rewardGold: 600, rewardDust: 120, rewardXp: 260, rewardJp: 210, unlocksClassId: null, shortcutGold: 0, shortcutXp: 0, shortcutJp: 240, compassionDust: 125 },
-  { chapterId: 'anu_05_miragem_vidro', index: 5, actLabel: 'CAPÍTULO V', title: 'O Cirurgião das Certezas', planetId: 'planet_duna', legendaryId: 'inquisidor_psionico', fragmentNumber: 5, anchorNpcId: 'npc_elien', hordeMultiplier: 3.0, rewardGold: 700, rewardDust: 135, rewardXp: 310, rewardJp: 250, unlocksClassId: null, shortcutGold: 0, shortcutXp: 300, shortcutJp: 0, compassionDust: 140 },
-  { chapterId: 'anu_06_selva_vyr', index: 6, actLabel: 'CAPÍTULO VI', title: 'A Flor Dentro do Veneno', planetId: 'planet_vyr', legendaryId: 'hibrida_draconica', fragmentNumber: 6, anchorNpcId: 'npc_cria_albina', hordeMultiplier: 3.0, rewardGold: 780, rewardDust: 150, rewardXp: 350, rewardJp: 270, unlocksClassId: null, shortcutGold: 450, shortcutXp: 0, shortcutJp: 0, compassionDust: 155 },
-  { chapterId: 'anu_07_fenda_destrocos', index: 7, actLabel: 'CAPÍTULO VII', title: 'O Mercenário que Esqueceu de Cobrar', planetId: 'planet_fenda', legendaryId: 'mercenario_dimensional', fragmentNumber: 0, anchorNpcId: 'npc_vex', hordeMultiplier: 2.8, rewardGold: 900, rewardDust: 170, rewardXp: 410, rewardJp: 310, unlocksClassId: null, shortcutGold: 550, shortcutXp: 0, shortcutJp: 0, compassionDust: 175 },
-  { chapterId: 'anu_08_eclipse_perpetuo', index: 8, actLabel: 'CAPÍTULO VIII', title: 'A Dança do Crepúsculo', planetId: 'planet_eclipse', legendaryId: 'gemeos_anomalia', fragmentNumber: 7, anchorNpcId: 'npc_irma_orla', hordeMultiplier: 3.0, rewardGold: 1050, rewardDust: 195, rewardXp: 490, rewardJp: 350, unlocksClassId: null, shortcutGold: 0, shortcutXp: 380, shortcutJp: 0, compassionDust: 200 },
-  { chapterId: 'anu_09_mar_nevoa', index: 9, actLabel: 'CAPÍTULO IX', title: 'O Vento que Ninguém Comprou', planetId: 'planet_mar_nevoa', legendaryId: 'corsario_estelar', fragmentNumber: 0, anchorNpcId: 'npc_comboio_180', hordeMultiplier: 3.0, rewardGold: 1250, rewardDust: 230, rewardXp: 580, rewardJp: 420, unlocksClassId: null, shortcutGold: 900, shortcutXp: 0, shortcutJp: 0, compassionDust: 240 },
-  { chapterId: 'anu_10_coracao_anu', index: 10, actLabel: 'CAPÍTULO X', title: 'A Borboleta no Centro do Tempo', planetId: 'planet_anu_core', legendaryId: null, fragmentNumber: 0, anchorNpcId: 'npc_livre_arbitrio', hordeMultiplier: 3.0, rewardGold: 2500, rewardDust: 480, rewardXp: 1000, rewardJp: 850, unlocksClassId: 'nucleo_primordial', shortcutGold: 1200, shortcutXp: 0, shortcutJp: 0, compassionDust: 320 },
-  { chapterId: 'anu_11_epilogo', index: 11, actLabel: 'EPÍLOGO', title: 'Sem Mapa e Sem Medo', planetId: 'planet_porto_livre', legendaryId: null, fragmentNumber: 0, anchorNpcId: null, hordeMultiplier: 1.0, rewardGold: 1500, rewardDust: 360, rewardXp: 600, rewardJp: 600, unlocksClassId: null, shortcutGold: 0, shortcutXp: 0, shortcutJp: 0, compassionDust: 0 },
+  { chapterId: 'anu_00_prologo', index: 0, actLabel: 'PRÓLOGO', title: 'A Primeira Rachadura do Casulo', planetId: 'planet_terra_verde', legendaryId: null, fragmentNumber: 0, anchorNpcId: 'npc_toren', hordeMultiplier: 2.5, rewardGold: 200, rewardDust: 45, rewardXp: 85, rewardJp: 85, unlocksClassId: 'vanguarda', shortcutGold: 180, shortcutXp: 0, shortcutJp: 0, compassionDust: 45, thirdWayDust: 35 },
+  { chapterId: 'anu_01_khar_dun', index: 1, actLabel: 'CAPÍTULO I', title: 'O Ferro que Aprendeu a Escutar', planetId: 'planet_khardun', legendaryId: 'grao_arquiteto_lamina', fragmentNumber: 1, anchorNpcId: 'npc_mako', hordeMultiplier: 2.8, rewardGold: 320, rewardDust: 70, rewardXp: 130, rewardJp: 130, unlocksClassId: null, shortcutGold: 260, shortcutXp: 70, shortcutJp: 0, compassionDust: 75, thirdWayDust: 60 },
+  { chapterId: 'anu_02_vael_mora', index: 2, actLabel: 'CAPÍTULO II', title: 'O Pêndulo e a Ponte', planetId: 'planet_oceania', legendaryId: 'paladina_solar', fragmentNumber: 2, anchorNpcId: 'npc_lir', hordeMultiplier: 3.0, rewardGold: 450, rewardDust: 95, rewardXp: 185, rewardJp: 170, unlocksClassId: 'luminar', triggersSovereignSacrifice: true, shortcutGold: 220, shortcutXp: 0, shortcutJp: 0, compassionDust: 95, thirdWayDust: 80 },
+  { chapterId: 'anu_03_ferrum_ix', index: 3, actLabel: 'CAPÍTULO III', title: 'Karma é Só Recuo de Cano', planetId: 'planet_ferrum', legendaryId: 'engenheiro_balistico', fragmentNumber: 3, anchorNpcId: 'npc_neda', hordeMultiplier: 2.8, rewardGold: 520, rewardDust: 105, rewardXp: 220, rewardJp: 190, unlocksClassId: null, shortcutGold: 350, shortcutXp: 0, shortcutJp: 0, compassionDust: 110, thirdWayDust: 90 },
+  { chapterId: 'anu_04_no_zero', index: 4, actLabel: 'CAPÍTULO IV', title: 'Jailbreak na Nostalgia', planetId: 'planet_cristal', legendaryId: 'quebradora_sistemas', fragmentNumber: 4, anchorNpcId: 'npc_solenne', hordeMultiplier: 2.8, rewardGold: 600, rewardDust: 120, rewardXp: 260, rewardJp: 210, unlocksClassId: null, shortcutGold: 0, shortcutXp: 0, shortcutJp: 240, compassionDust: 125, thirdWayDust: 105 },
+  { chapterId: 'anu_05_miragem_vidro', index: 5, actLabel: 'CAPÍTULO V', title: 'O Cirurgião das Certezas', planetId: 'planet_duna', legendaryId: 'inquisidor_psionico', fragmentNumber: 5, anchorNpcId: 'npc_elien', hordeMultiplier: 3.0, rewardGold: 700, rewardDust: 135, rewardXp: 310, rewardJp: 250, unlocksClassId: null, shortcutGold: 0, shortcutXp: 300, shortcutJp: 0, compassionDust: 140, thirdWayDust: 115 },
+  { chapterId: 'anu_06_selva_vyr', index: 6, actLabel: 'CAPÍTULO VI', title: 'A Flor Dentro do Veneno', planetId: 'planet_vyr', legendaryId: 'hibrida_draconica', fragmentNumber: 6, anchorNpcId: 'npc_cria_albina', hordeMultiplier: 3.0, rewardGold: 780, rewardDust: 150, rewardXp: 350, rewardJp: 270, unlocksClassId: null, shortcutGold: 450, shortcutXp: 0, shortcutJp: 0, compassionDust: 155, thirdWayDust: 130 },
+  { chapterId: 'anu_07_fenda_destrocos', index: 7, actLabel: 'CAPÍTULO VII', title: 'O Mercenário que Esqueceu de Cobrar', planetId: 'planet_fenda', legendaryId: 'mercenario_dimensional', fragmentNumber: 0, anchorNpcId: 'npc_vex', hordeMultiplier: 2.8, rewardGold: 900, rewardDust: 170, rewardXp: 410, rewardJp: 310, unlocksClassId: null, shortcutGold: 550, shortcutXp: 0, shortcutJp: 0, compassionDust: 175, thirdWayDust: 145 },
+  { chapterId: 'anu_08_eclipse_perpetuo', index: 8, actLabel: 'CAPÍTULO VIII', title: 'A Dança do Crepúsculo', planetId: 'planet_eclipse', legendaryId: 'gemeos_anomalia', fragmentNumber: 7, anchorNpcId: 'npc_irma_orla', hordeMultiplier: 3.0, rewardGold: 1050, rewardDust: 195, rewardXp: 490, rewardJp: 350, unlocksClassId: null, shortcutGold: 0, shortcutXp: 380, shortcutJp: 0, compassionDust: 200, thirdWayDust: 170 },
+  { chapterId: 'anu_09_mar_nevoa', index: 9, actLabel: 'CAPÍTULO IX', title: 'O Vento que Ninguém Comprou', planetId: 'planet_mar_nevoa', legendaryId: 'corsario_estelar', fragmentNumber: 0, anchorNpcId: 'npc_comboio_180', hordeMultiplier: 3.0, rewardGold: 1250, rewardDust: 230, rewardXp: 580, rewardJp: 420, unlocksClassId: null, shortcutGold: 900, shortcutXp: 0, shortcutJp: 0, compassionDust: 240, thirdWayDust: 200 },
+  { chapterId: 'anu_10_coracao_anu', index: 10, actLabel: 'CAPÍTULO X', title: 'A Borboleta no Centro do Tempo', planetId: 'planet_anu_core', legendaryId: null, fragmentNumber: 0, anchorNpcId: 'npc_livre_arbitrio', hordeMultiplier: 3.0, rewardGold: 2500, rewardDust: 480, rewardXp: 1000, rewardJp: 850, unlocksClassId: 'nucleo_primordial', shortcutGold: 1200, shortcutXp: 0, shortcutJp: 0, compassionDust: 320, thirdWayDust: 260 },
+  { chapterId: 'anu_11_epilogo', index: 11, actLabel: 'EPÍLOGO', title: 'Sem Mapa e Sem Medo', planetId: 'planet_porto_livre', legendaryId: null, fragmentNumber: 0, anchorNpcId: null, hordeMultiplier: 1.0, rewardGold: 1500, rewardDust: 360, rewardXp: 600, rewardJp: 600, unlocksClassId: null, shortcutGold: 0, shortcutXp: 0, shortcutJp: 0, compassionDust: 0, thirdWayDust: 0 },
 ];
 
 export const SIDE_QUESTS = [
@@ -130,28 +130,28 @@ export const DAILY_CHEST_SPEC = {
 };
 
 export const PLANETARY_FOUR_LAYER_QUESTS = [
-  { planetId: 'planet_01_terra_nova', questId: 'sq_01_defesa_colonia', kind: 'secondary', rewardDust: 120, rewardGold: 400 },
-  { planetId: 'planet_01_terra_nova', questId: 'hm_01_santuario_solis', kind: 'hidden', unlocksLegendaryId: 'paladina_solar', rewardDust: 220, rewardGold: 600 },
-  { planetId: 'planet_02_aetherion', questId: 'sq_02_minas_prisma', kind: 'secondary', rewardDust: 120, rewardGold: 400 },
-  { planetId: 'planet_02_aetherion', questId: 'hm_02_trono_korr', kind: 'hidden', unlocksLegendaryId: 'grao_arquiteto_lamina', rewardDust: 220, rewardGold: 600 },
-  { planetId: 'planet_03_pyros_iv', questId: 'sq_03_reator_magma', kind: 'secondary', rewardDust: 120, rewardGold: 400 },
-  { planetId: 'planet_03_pyros_iv', questId: 'hm_03_bigorna_dante', kind: 'hidden', unlocksLegendaryId: 'engenheiro_balistico', rewardDust: 220, rewardGold: 600 },
-  { planetId: 'planet_04_oceania', questId: 'sq_04_correntes_mares', kind: 'secondary', rewardDust: 120, rewardGold: 400 },
-  { planetId: 'planet_04_oceania', questId: 'hm_04_arquivo_lucien', kind: 'hidden', unlocksLegendaryId: 'inquisidor_psionico', rewardDust: 220, rewardGold: 600 },
-  { planetId: 'planet_05_kharak_duna', questId: 'sq_05_tempestade_silicio', kind: 'secondary', rewardDust: 120, rewardGold: 400 },
-  { planetId: 'planet_05_kharak_duna', questId: 'hm_05_oasis_nyra', kind: 'hidden', unlocksLegendaryId: 'hibrida_draconica', rewardDust: 220, rewardGold: 600 },
-  { planetId: 'planet_06_veridia_flora', questId: 'sq_06_raizes_eter', kind: 'secondary', rewardDust: 120, rewardGold: 400 },
-  { planetId: 'planet_06_veridia_flora', questId: 'hm_06_cinzas_kieran', kind: 'hidden', unlocksLegendaryId: 'mercenario_dimensional', rewardDust: 220, rewardGold: 600 },
-  { planetId: 'planet_07_glacius_selene', questId: 'sq_07_espelho_polar', kind: 'secondary', rewardDust: 120, rewardGold: 400 },
-  { planetId: 'planet_07_glacius_selene', questId: 'hm_07_altar_selene', kind: 'hidden', unlocksLegendaryId: 'gemeos_anomalia', rewardDust: 220, rewardGold: 600 },
-  { planetId: 'planet_08_nyx_noxian', questId: 'sq_08_fenda_sombra', kind: 'secondary', rewardDust: 120, rewardGold: 400 },
-  { planetId: 'planet_08_nyx_noxian', questId: 'hm_08_trono_noxian', kind: 'hidden', unlocksLegendaryId: 'gemeos_anomalia', rewardDust: 220, rewardGold: 600 },
-  { planetId: 'planet_09_krypton_locke', questId: 'sq_09_comboio_orbital', kind: 'secondary', rewardDust: 120, rewardGold: 400 },
-  { planetId: 'planet_09_krypton_locke', questId: 'hm_09_cofre_darian', kind: 'hidden', unlocksLegendaryId: 'corsario_estelar', rewardDust: 220, rewardGold: 600 },
-  { planetId: 'planet_10_aurelia_relic', questId: 'sq_10_mina_po_cristal', kind: 'secondary', rewardDust: 2500, rewardGold: 900 },
-  { planetId: 'planet_10_aurelia_relic', questId: 'hm_10_memoria_anu', kind: 'hidden', unlocksLegendaryId: null, rewardDust: 350, rewardGold: 1200 },
-  { planetId: 'planet_11_omega_singularity', questId: 'sq_11_bastiao_arquitetos', kind: 'secondary', rewardDust: 320, rewardGold: 1500 },
-  { planetId: 'planet_11_omega_singularity', questId: 'hm_11_forja_divindade', kind: 'hidden', unlocksLegendaryId: null, rewardDust: 600, rewardGold: 2200 },
+  { planetId: 'planet_01_terra_nova', questId: 'sq_01_defesa_colonia', kind: 'secondary', requiredChapter: 0, rewardDust: 120, rewardGold: 400 },
+  { planetId: 'planet_01_terra_nova', questId: 'hm_01_santuario_solis', kind: 'hidden', requiredChapter: 0, unlocksLegendaryId: 'paladina_solar', rewardDust: 220, rewardGold: 600 },
+  { planetId: 'planet_02_aetherion', questId: 'sq_02_minas_prisma', kind: 'secondary', requiredChapter: 1, rewardDust: 120, rewardGold: 400 },
+  { planetId: 'planet_02_aetherion', questId: 'hm_02_trono_korr', kind: 'hidden', requiredChapter: 1, unlocksLegendaryId: 'grao_arquiteto_lamina', rewardDust: 220, rewardGold: 600 },
+  { planetId: 'planet_03_pyros_iv', questId: 'sq_03_reator_magma', kind: 'secondary', requiredChapter: 3, rewardDust: 120, rewardGold: 400 },
+  { planetId: 'planet_03_pyros_iv', questId: 'hm_03_bigorna_dante', kind: 'hidden', requiredChapter: 3, unlocksLegendaryId: 'engenheiro_balistico', rewardDust: 220, rewardGold: 600 },
+  { planetId: 'planet_04_oceania', questId: 'sq_04_correntes_mares', kind: 'secondary', requiredChapter: 2, rewardDust: 120, rewardGold: 400 },
+  { planetId: 'planet_04_oceania', questId: 'hm_04_arquivo_lucien', kind: 'hidden', requiredChapter: 2, unlocksLegendaryId: 'inquisidor_psionico', rewardDust: 220, rewardGold: 600 },
+  { planetId: 'planet_05_kharak_duna', questId: 'sq_05_tempestade_silicio', kind: 'secondary', requiredChapter: 5, rewardDust: 120, rewardGold: 400 },
+  { planetId: 'planet_05_kharak_duna', questId: 'hm_05_oasis_nyra', kind: 'hidden', requiredChapter: 5, unlocksLegendaryId: 'hibrida_draconica', rewardDust: 220, rewardGold: 600 },
+  { planetId: 'planet_06_veridia_flora', questId: 'sq_06_raizes_eter', kind: 'secondary', requiredChapter: 6, rewardDust: 120, rewardGold: 400 },
+  { planetId: 'planet_06_veridia_flora', questId: 'hm_06_cinzas_kieran', kind: 'hidden', requiredChapter: 6, unlocksLegendaryId: 'mercenario_dimensional', rewardDust: 220, rewardGold: 600 },
+  { planetId: 'planet_07_glacius_selene', questId: 'sq_07_espelho_polar', kind: 'secondary', requiredChapter: 7, rewardDust: 120, rewardGold: 400 },
+  { planetId: 'planet_07_glacius_selene', questId: 'hm_07_altar_selene', kind: 'hidden', requiredChapter: 7, unlocksLegendaryId: 'gemeos_anomalia', rewardDust: 220, rewardGold: 600 },
+  { planetId: 'planet_08_nyx_noxian', questId: 'sq_08_fenda_sombra', kind: 'secondary', requiredChapter: 8, rewardDust: 120, rewardGold: 400 },
+  { planetId: 'planet_08_nyx_noxian', questId: 'hm_08_trono_noxian', kind: 'hidden', requiredChapter: 8, unlocksLegendaryId: 'gemeos_anomalia', rewardDust: 220, rewardGold: 600 },
+  { planetId: 'planet_09_krypton_locke', questId: 'sq_09_comboio_orbital', kind: 'secondary', requiredChapter: 9, rewardDust: 120, rewardGold: 400 },
+  { planetId: 'planet_09_krypton_locke', questId: 'hm_09_cofre_darian', kind: 'hidden', requiredChapter: 9, unlocksLegendaryId: 'corsario_estelar', rewardDust: 220, rewardGold: 600 },
+  { planetId: 'planet_10_aurelia_relic', questId: 'sq_10_mina_po_cristal', kind: 'secondary', requiredChapter: 10, rewardDust: 2500, rewardGold: 900 },
+  { planetId: 'planet_10_aurelia_relic', questId: 'hm_10_memoria_anu', kind: 'hidden', requiredChapter: 10, unlocksLegendaryId: 'quebradora_sistemas', rewardDust: 350, rewardGold: 1200 },
+  { planetId: 'planet_11_omega_singularity', questId: 'sq_11_bastiao_arquitetos', kind: 'secondary', requiredChapter: 10, rewardDust: 320, rewardGold: 1500 },
+  { planetId: 'planet_11_omega_singularity', questId: 'hm_11_forja_divindade', kind: 'hidden', requiredChapter: 10, unlocksLegendaryId: null, rewardDust: 600, rewardGold: 2200 },
 ];
 
 export const COLONY_PIONEER_QUESTS = [
@@ -175,13 +175,22 @@ export const COSMIC_STORY_ACTS = [
   { actId: 'cosmic_act_10_anu_core_convergence', actNumber: 10, prevActId: 'cosmic_act_09_omega_storm_convoy', reveals: 'planet_anu_core', rewardGold: 18000, rewardDust: 620 },
 ];
 
+export const AUREA_NEXO_CONTRACT_SPECS = Object.freeze([
+  Object.freeze({ contractId: 'ctr_aurea_crystal_supply', minLevel: 1, rewardGold: 650, rewardDust: 120, rewardXp: 320 }),
+  Object.freeze({ contractId: 'ctr_aurea_khardun_patrol', minLevel: 3, rewardGold: 920, rewardDust: 120, rewardXp: 480 }),
+  Object.freeze({ contractId: 'ctr_aurea_lyceum_chart', minLevel: 12, rewardGold: 1450, rewardDust: 120, rewardXp: 780 }),
+  Object.freeze({ contractId: 'ctr_aurea_outer_ring_survey', minLevel: 5, rewardGold: 1100, rewardDust: 120, rewardXp: 550 }),
+  Object.freeze({ contractId: 'ctr_aurea_aether_conduits', minLevel: 2, rewardGold: 840, rewardDust: 120, rewardXp: 410 }),
+  Object.freeze({ contractId: 'ctr_aurea_quantum_audit', minLevel: 4, rewardGold: 1280, rewardDust: 120, rewardXp: 620 }),
+]);
+
 export const AUREA_NEXO_CONTRACTS = [
-  'ctr_aurea_01_crystal_tithe',
-  'ctr_aurea_02_orbital_escort',
-  'ctr_aurea_03_void_salvage',
-  'ctr_aurea_04_solar_relay',
-  'ctr_aurea_05_chronicle_archive',
-  'ctr_aurea_06_sovereign_trial',
+  'ctr_aurea_crystal_supply',
+  'ctr_aurea_khardun_patrol',
+  'ctr_aurea_lyceum_chart',
+  'ctr_aurea_outer_ring_survey',
+  'ctr_aurea_aether_conduits',
+  'ctr_aurea_quantum_audit',
 ];
 
 export const CREW_DIALOGUE_SCENES = [

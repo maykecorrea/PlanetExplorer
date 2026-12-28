@@ -4,17 +4,18 @@ namespace PlanetDiscover.Core.FerrumIX
 {
     /// <summary>
     /// Enigma multi-etapa da 3ª Fase (Ferrum-IX): Equalização de Pressão dos 3 Manômetros.
-    /// As válvulas (0 = Caldeira Sul, 1 = Conduto Central, 2 = Turbina Norte) devem ser equalizadas
-    /// de jusante para montante [2 -> 0 -> 1] para atingir (60, 60, 60) bar sem estourar o reator.
-    /// 100% C# puro, determinístico, com Reset limpo e serialização completa.
+    /// As válvulas (0 = Caldeira Sul / Alfa, 1 = Conduto Central / Beta, 2 = Turbina Norte / Gama) devem ser
+    /// equalizadas na ordem canônica dos marcadores [0 -> 1 -> 2] para atingir (60, 60, 60) bar sem estourar o reator.
+    /// 100% C# puro, determinístico, com Reset limpo, dica progressiva (ordem explícita só após 2 erros) e serialização completa.
     /// </summary>
     public sealed class FerrumManometerEnigma
     {
         public const int ValveCount = 3;
         public const int TargetBar = 60;
+        public const int AttemptsBeforeExplicitHint = 2;
         public const string SolvedFlagId = "enigma_ferrum_manometer";
 
-        private static readonly int[] SolutionOrder = new int[] { 2, 0, 1 };
+        private static readonly int[] SolutionOrder = new int[] { 0, 1, 2 };
         private static readonly int[] InitialPressures = new int[] { 20, 30, 10 };
 
         private readonly int[] _pressures = new int[ValveCount];
@@ -22,6 +23,7 @@ namespace PlanetDiscover.Core.FerrumIX
 
         public bool IsSolved { get; private set; }
         public int CurrentStep { get; private set; }
+        public int FailedAttempts { get; private set; }
         public int GaugeABar => _pressures[0];
         public int GaugeBBar => _pressures[1];
         public int GaugeCBar => _pressures[2];
@@ -40,6 +42,16 @@ namespace PlanetDiscover.Core.FerrumIX
             return valveIndex >= 0 && valveIndex < ValveCount && _locked[valveIndex];
         }
 
+        public string GetHint(int attempts = -1)
+        {
+            int eff = attempts >= 0 ? attempts : FailedAttempts;
+            if (IsSolved)
+                return "Pressão equalizada em 60/60/60 bar! O selo hidráulico da Refinaria foi aberto.";
+            if (eff >= AttemptsBeforeExplicitHint)
+                return "Pista da Malha de Pressão: equalizar na ordem Alfa (0 · Caldeira Sul) → Beta (1 · Conduto Central) → Gama (2 · Turbina Norte).";
+            return "Os manômetros estão fora de equilíbrio (20/30/10 bar). Escute a pressão da fundição e alivie o circuito da entrada ao núcleo.";
+        }
+
         public bool TryApplyValveStep(int valveIndex)
         {
             if (IsSolved)
@@ -49,20 +61,23 @@ namespace PlanetDiscover.Core.FerrumIX
             }
             if (valveIndex < 0 || valveIndex >= ValveCount)
             {
-                CurrentHint = "Válvula inválida. Escolha entre 0 (Caldeira Sul), 1 (Conduto Central) ou 2 (Turbina Norte).";
+                CurrentHint = "Válvula inválida. Escolha entre Alfa (Caldeira Sul), Beta (Conduto Central) ou Gama (Turbina Norte).";
                 return false;
             }
             if (_locked[valveIndex])
             {
-                CurrentHint = $"Válvula {valveIndex} já está travada em equilíbrio. Equalize a próxima câmara.";
+                CurrentHint = "Esta válvula já está travada em equilíbrio. Avance para a próxima câmara.";
                 return false;
             }
 
             int expected = SolutionOrder[CurrentStep];
             if (valveIndex != expected)
             {
-                ResetStateKeepCustomHint(
-                    $"Sobrepressão! A válvula {valveIndex} rompeu o ciclo — alivie primeiro a Turbina Norte (2), depois Caldeira Sul (0) e por fim Conduto Central (1).");
+                FailedAttempts++;
+                string hint = FailedAttempts >= AttemptsBeforeExplicitHint
+                    ? "Sobrepressão! Pista (2 erros): siga a ordem Alfa (0 · Caldeira Sul) → Beta (1 · Conduto Central) → Gama (2 · Turbina Norte)."
+                    : "Sobrepressão! A válvula rompeu o ciclo da refinaria — tente novamente observando o fluxo da caldeira até a turbina.";
+                ResetStateKeepCustomHint(hint);
                 return false;
             }
 
@@ -71,17 +86,17 @@ namespace PlanetDiscover.Core.FerrumIX
 
             if (CurrentStep == 1)
             {
-                _pressures[0] = 30;
+                _pressures[0] = TargetBar;
                 _pressures[1] = 40;
-                _pressures[2] = TargetBar;
-                CurrentHint = "Turbina Norte (2) equalizada em 60 bar! Agora pressurize a Caldeira Sul (0).";
+                _pressures[2] = 30;
+                CurrentHint = "Manômetro Alfa equalizado em 60 bar! A pressão fluiu para o Conduto Central.";
             }
             else if (CurrentStep == 2)
             {
                 _pressures[0] = TargetBar;
-                _pressures[1] = 50;
-                _pressures[2] = TargetBar;
-                CurrentHint = "Caldeira Sul (0) estabilizada em 60 bar! Feche o circuito no Conduto Central (1).";
+                _pressures[1] = TargetBar;
+                _pressures[2] = 50;
+                CurrentHint = "Manômetro Beta estabilizado em 60 bar! Restam apenas os dutos finais da Turbina Norte.";
             }
             else
             {
@@ -97,8 +112,48 @@ namespace PlanetDiscover.Core.FerrumIX
 
         public void Reset()
         {
-            ResetStateKeepCustomHint(
-                "Manômetros desequilibrados (20/30/10 bar). Equalize de jusante para montante: comece pela Turbina Norte (2).");
+            FailedAttempts = 0;
+            ResetStateKeepCustomHint(GetHint(0));
+        }
+
+        public void RestoreFromProgress(FerrumIXProgress progress)
+        {
+            ResetStateKeepCustomHint(GetHint(FailedAttempts));
+            if (progress == null) return;
+            _locked[0] = progress.ManometerAlphaEqualized;
+            _locked[1] = progress.ManometerBetaEqualized;
+            _locked[2] = progress.ManometerGammaEqualized;
+
+            int count = (_locked[0] ? 1 : 0) + (_locked[1] ? 1 : 0) + (_locked[2] ? 1 : 0);
+            CurrentStep = count;
+            IsSolved = progress.PressureGridSolved;
+            if (IsSolved)
+            {
+                _pressures[0] = TargetBar;
+                _pressures[1] = TargetBar;
+                _pressures[2] = TargetBar;
+                _locked[0] = _locked[1] = _locked[2] = true;
+                CurrentStep = ValveCount;
+                CurrentHint = "Pressão equalizada em 60/60/60 bar! O selo hidráulico da Refinaria foi aberto.";
+            }
+            else if (CurrentStep == 1)
+            {
+                _pressures[0] = _locked[0] ? TargetBar : InitialPressures[0];
+                _pressures[1] = _locked[1] ? TargetBar : 40;
+                _pressures[2] = _locked[2] ? TargetBar : 30;
+                CurrentHint = "Manômetro Alfa equalizado em 60 bar! A pressão fluiu para o Conduto Central.";
+            }
+            else if (CurrentStep == 2)
+            {
+                _pressures[0] = _locked[0] ? TargetBar : 30;
+                _pressures[1] = _locked[1] ? TargetBar : 50;
+                _pressures[2] = _locked[2] ? TargetBar : 50;
+                CurrentHint = "Dois manômetros estabilizados em 60 bar! Feche o último duto da Malha de Pressão.";
+            }
+            else
+            {
+                CurrentHint = GetHint(FailedAttempts);
+            }
         }
 
         private void ResetStateKeepCustomHint(string hint)
@@ -120,7 +175,8 @@ namespace PlanetDiscover.Core.FerrumIX
                 IsSolved ? "1" : "0", "|",
                 CurrentStep.ToString(), "|",
                 _pressures[0].ToString(), ",", _pressures[1].ToString(), ",", _pressures[2].ToString(), "|",
-                _locked[0] ? "1" : "0", _locked[1] ? "1" : "0", _locked[2] ? "1" : "0");
+                _locked[0] ? "1" : "0", _locked[1] ? "1" : "0", _locked[2] ? "1" : "0", "|",
+                FailedAttempts.ToString());
         }
 
         public static FerrumManometerEnigma FromSaveString(string raw)
@@ -150,6 +206,9 @@ namespace PlanetDiscover.Core.FerrumIX
             for (int i = 0; i < ValveCount && i < lockStr.Length; i++)
                 e._locked[i] = lockStr[i] == '1';
 
+            if (parts.Length >= 6 && int.TryParse(parts[5], out int att) && att > 0)
+                e.FailedAttempts = att;
+
             e.CurrentStep = solved ? ValveCount : step;
             e.IsSolved = solved;
             if (e.IsSolved)
@@ -162,15 +221,16 @@ namespace PlanetDiscover.Core.FerrumIX
             }
             else if (e.CurrentStep == 1)
             {
-                e.CurrentHint = "Turbina Norte (2) equalizada em 60 bar! Agora pressurize a Caldeira Sul (0).";
+                e.CurrentHint = "Manômetro Alfa equalizado em 60 bar! A pressão fluiu para o Conduto Central.";
             }
             else if (e.CurrentStep == 2)
             {
-                e.CurrentHint = "Caldeira Sul (0) estabilizada em 60 bar! Feche o circuito no Conduto Central (1).";
+                e.CurrentHint = "Manômetro Beta estabilizado em 60 bar! Restam apenas os dutos finais da Turbina Norte.";
             }
             else
             {
-                e.Reset();
+                int savedAttempts = e.FailedAttempts;
+                e.ResetStateKeepCustomHint(e.GetHint(savedAttempts));
             }
             return e;
         }

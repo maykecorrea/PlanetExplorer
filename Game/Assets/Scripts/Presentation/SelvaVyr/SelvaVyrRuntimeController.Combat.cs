@@ -288,10 +288,16 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             _enemies.Add(enemy);
         }
 
+        private bool _dilemmaHordeSpawned;
+
         private void SpawnDilemmaHordeReinforcementsIfNeeded()
         {
-            int extra = _progress != null ? _progress.ExtraHordeCount : 0;
+            if (_dilemmaHordeSpawned || _progress == null || _progress.AlchemistBossDefeated || _progress.Chapter06Completed) return;
+            int extra = _progress.ExtraHordeCount;
             if (extra <= 0 || _world?.WorldRoot == null) return;
+            for (int i = 0; i < _enemies.Count; i++)
+                if (_enemies[i]?.Spec != null && _enemies[i].Spec.IsHordeReinforcement) { _dilemmaHordeSpawned = true; return; }
+            _dilemmaHordeSpawned = true;
             var host = _world.WorldRoot.transform.Find("SelvaVyr_Enemies_3D") ?? _world.WorldRoot.transform;
             var loader = new SelvaVyrAssetSlotLoader();
             for (int i = 0; i < extra; i++)
@@ -709,19 +715,20 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             {
                 _progress.SovereignMiniBossDefeated = true;
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ BIOLUMINESCENT SOVEREIGN OF VYR DEFEATED! Advance North to open the Alchemical Spore Barrier!"
-                    : "✦ SOBERANA BIOLUMINESCENTE DE VYR DERROTADA! Avance ao Norte para abrir a Barreira de Esporos!", 5.0f);
+                ShowToast(Tr(
+                    "✦ SOBERANA BIOLUMINESCENTE DE VYR DERROTADA! Avance ao Norte para abrir a Barreira de Esporos!",
+                    "✦ BIOLUMINESCENT SOVEREIGN OF VYR DEFEATED! Advance North to open the Alchemical Spore Barrier!"), 5.0f);
             }
             else if (e.Spec.IsFinalBoss)
             {
                 _progress.AlchemistBossDefeated = true;
+                EnsureBossUniqueItemGuaranteed(SelvaVyrIds.BossUniqueItemId, deathPos);
                 if (_world?.LifeCrystalAltarRoot != null)
                     _world.LifeCrystalAltarRoot.SetActive(true);
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ CORRUPTED ORDER ALCHEMIST DEFEATED! Collect the Sovereign Gauntlets & claim Fragment 6/7 — Crystal of Life [F]!"
-                    : "✦ ALQUIMISTA CORROMPIDO DERROTADO! Recolha as Manoplas da Soberana e o Fragmento 6/7 — Cristal da Vida [F]!", 5.6f);
+                ShowToast(Tr(
+                    "✦ ALQUIMISTA CORROMPIDO DERROTADO! Recolha as Manoplas da Soberana e o Fragmento 6/7 — Cristal da Vida [F]!",
+                    "✦ CORRUPTED ORDER ALCHEMIST DEFEATED! Collect the Sovereign Gauntlets & claim Fragment 6/7 — Crystal of Life [F]!"), 5.6f);
             }
 
             if (ReferenceEquals(_selectedEnemy, e))
@@ -759,8 +766,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             long xpLost = 0L;
             _session?.ForfeitSessionUnconsolidatedXpOnDeath(out xpLost, out _);
             string lore = xpLost > 0L
-                ? $"Derrotado na Selva Venenosa de Vyr — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint..."
-                : "Derrotado na Selva Venenosa de Vyr — Retornando ao último Checkpoint...";
+                ? Tr($"Derrotado na Selva Venenosa de Vyr — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint...",
+                     $"Defeated in the Poisonous Jungle of Vyr — {xpLost:N0} unconsolidated XP lost. Returning to last Checkpoint...")
+                : Tr("Derrotado na Selva Venenosa de Vyr — Retornando ao último Checkpoint...",
+                     "Defeated in the Poisonous Jungle of Vyr — Returning to last Checkpoint...");
 
             TimeLoopRewindOverlay.Play(lore, midRestore: () =>
             {
@@ -776,12 +785,19 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                         u.CurrentMp = u.MaxMp;
                     }
                 }
-                float rx = SelvaVyrWorldData.DefaultSpawnX;
-                float rz = SelvaVyrWorldData.DefaultSpawnZ;
-                if (_progress.ActivatedCheckpoints.Contains(SelvaVyrIds.Checkpoint03Nursery)) { rx = -22f; rz = 92f; }
-                else if (_progress.ActivatedCheckpoints.Contains(SelvaVyrIds.Checkpoint02Canopy)) { rx = -110f; rz = -14f; }
+                ResolveLastActivatedCheckpointPosition(out float rx, out float rz);
                 _floorY = SelvaVyrWorldData.SampleWalkableFloorY(rx, rz, out _);
-                if (_heroActor != null) _heroActor.position = new Vector3(rx, _floorY, rz);
+                if (_heroActor != null)
+                    _heroActor.position = new Vector3(rx, _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f), rz);
+                if (_nyraFollowActor != null)
+                {
+                    float nx = rx - 1.8f;
+                    float nz = rz - 1.5f;
+                    float ny = SelvaVyrWorldData.SampleWalkableFloorY(nx, nz, out bool nOk);
+                    _nyraFollowActor.position = new Vector3(nx, nOk ? ny : _floorY, nz);
+                }
+                _hasMoveTarget = false;
+                _world?.HabitatDirector?.ForceEvaluateNow(snapFog: false);
                 _unifiedCompactHud?.Refresh(_session);
             });
         }
@@ -825,7 +841,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 }
             }
 
-            if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            if (!planetaryOwnsHeader && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
             {
                 float sDist = _heroActor != null ? Vector3.Distance(_heroActor.position, _selectedEnemy.Root.position) : 0f;
                 string sName = IsEnglish ? _selectedEnemy.Spec.DisplayNameEn : _selectedEnemy.Spec.DisplayNamePt;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.CoracaoAnu;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.EclipsePerpetuo;
@@ -991,9 +992,10 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     AddSimpleExpeditionCard(content, "missions_ferrum_expedition_card",
                         MissionsIconsFolder + "icon_daily_mine",
-                        "EXPEDIÇÃO · FERRUM-IX", p.PressureGridSolved ? "PRESSÃO OK" : "CAPÍTULO III",
-                        "Refinaria Cinética de Ferrum-IX", p.GetChronologicalObjectiveSummaryPt());
-                    return;
+                        LocalizationCatalog.T("EXPEDIÇÃO · FERRUM-IX", "EXPEDITION · FERRUM-IX"),
+                        p.PressureGridSolved ? LocalizationCatalog.T("PRESSÃO OK", "PRESSURE OK") : LocalizationCatalog.T("CAPÍTULO III", "CHAPTER III"),
+                        LocalizationCatalog.T("Refinaria Cinética de Ferrum-IX", "Ferrum-IX Kinetic Refinery"),
+                        LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter04Completed) && !string.IsNullOrWhiteSpace(s.NoZeroProgressSerialized))
@@ -1003,9 +1005,10 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     AddSimpleExpeditionCard(content, "missions_nozero_expedition_card",
                         MissionsIconsFolder + "icon_story_enigma",
-                        "EXPEDIÇÃO · NÓ-ZERO", p.SymphonySolved ? "SINFONIA OK" : "CAPÍTULO IV",
-                        "Servidores do Loop de Nó-Zero", p.GetChronologicalObjectiveSummaryPt());
-                    return;
+                        LocalizationCatalog.T("EXPEDIÇÃO · NÓ-ZERO", "EXPEDITION · NODE-ZERO"),
+                        p.SymphonySolved ? LocalizationCatalog.T("SINFONIA OK", "SYMPHONY OK") : LocalizationCatalog.T("CAPÍTULO IV", "CHAPTER IV"),
+                        LocalizationCatalog.T("Servidores do Loop de Nó-Zero", "Node-Zero Loop Servers"),
+                        LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter05Completed) && !string.IsNullOrWhiteSpace(s.MiragemProgressSerialized))
@@ -1015,9 +1018,10 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     AddSimpleExpeditionCard(content, "missions_miragem_expedition_card",
                         MissionsIconsFolder + "icon_story_enigma",
-                        "EXPEDIÇÃO · MIRAGEM DE VIDRO", p.ChessPuzzleSolved ? "XADREZ OK" : "CAPÍTULO V",
-                        "Mosteiro Espelhado de Miragem de Vidro", p.GetChronologicalObjectiveSummaryPt());
-                    return;
+                        LocalizationCatalog.T("EXPEDIÇÃO · MIRAGEM DE VIDRO", "EXPEDITION · GLASS MIRAGE"),
+                        p.ChessPuzzleSolved ? LocalizationCatalog.T("XADREZ OK", "CHESS OK") : LocalizationCatalog.T("CAPÍTULO V", "CHAPTER V"),
+                        LocalizationCatalog.T("Mosteiro Espelhado de Miragem de Vidro", "Glass Mirage Mirror Monastery"),
+                        LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter06Completed) && !string.IsNullOrWhiteSpace(s.SelvaVyrProgressSerialized))
@@ -1027,9 +1031,10 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     AddSimpleExpeditionCard(content, "missions_selva_vyr_expedition_card",
                         MissionsIconsFolder + "icon_daily_monsters",
-                        "EXPEDIÇÃO · SELVA DE VYR", p.CanopyBreathSolved ? "COPA OK" : "CAPÍTULO VI",
-                        "Copa-Mãe Venenosa de Vyr", p.GetChronologicalObjectiveSummaryPt());
-                    return;
+                        LocalizationCatalog.T("EXPEDIÇÃO · SELVA DE VYR", "EXPEDITION · VYR JUNGLE"),
+                        p.CanopyBreathSolved ? LocalizationCatalog.T("COPA OK", "CANOPY OK") : LocalizationCatalog.T("CAPÍTULO VI", "CHAPTER VI"),
+                        LocalizationCatalog.T("Copa-Mãe Venenosa de Vyr", "Venomous Mother-Canopy of Vyr"),
+                        LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter07Completed) && !string.IsNullOrWhiteSpace(s.FendaDestrocosProgressSerialized))
@@ -1039,9 +1044,10 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     AddSimpleExpeditionCard(content, "missions_fenda_expedition_card",
                         MissionsIconsFolder + "icon_daily_explore",
-                        "EXPEDIÇÃO · FENDA DOS DESTROÇOS", p.RealityAnchorsSolved ? "ÂNCORAS OK" : "CAPÍTULO VII",
-                        "Cemitério Orbital · Kieran Ashvale", p.GetChronologicalObjectiveSummaryPt());
-                    return;
+                        LocalizationCatalog.T("EXPEDIÇÃO · FENDA DOS DESTROÇOS", "EXPEDITION · DEBRIS RIFT"),
+                        p.RealityAnchorsSolved ? LocalizationCatalog.T("ÂNCORAS OK", "ANCHORS OK") : LocalizationCatalog.T("CAPÍTULO VII", "CHAPTER VII"),
+                        LocalizationCatalog.T("Cemitério Orbital · Kieran Ashvale", "Orbital Graveyard · Kieran Ashvale"),
+                        LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter08Completed) && !string.IsNullOrWhiteSpace(s.EclipsePerpetuoProgressSerialized))
@@ -1051,9 +1057,10 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     AddSimpleExpeditionCard(content, "missions_eclipse_expedition_card",
                         MissionsIconsFolder + "icon_story_dilemma",
-                        "EXPEDIÇÃO · SANTUÁRIO DO ECLIPSE", p.BalanceEnigmaSolved ? "PENUMBRA OK" : "CAPÍTULO VIII",
-                        "Polaridade 7A+7B · Selene & Noxian", p.GetChronologicalObjectiveSummaryPt());
-                    return;
+                        LocalizationCatalog.T("EXPEDIÇÃO · SANTUÁRIO DO ECLIPSE", "EXPEDITION · ECLIPSE SANCTUARY"),
+                        p.BalanceEnigmaSolved ? LocalizationCatalog.T("PENUMBRA OK", "PENUMBRA OK") : LocalizationCatalog.T("CAPÍTULO VIII", "CHAPTER VIII"),
+                        LocalizationCatalog.T("Polaridade 7A+7B · Selene & Noxian", "Polarity 7A+7B · Selene & Noxian"),
+                        LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter09Completed) && !string.IsNullOrWhiteSpace(s.MarDeNevoaProgressSerialized))
@@ -1063,9 +1070,10 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     AddSimpleExpeditionCard(content, "missions_mar_nevoa_expedition_card",
                         MissionsIconsFolder + "icon_daily_explore",
-                        "EXPEDIÇÃO · MAR DE NÉVOA ÔMEGA", p.GravitySextantSolved ? "SEXTANTE OK" : "CAPÍTULO IX",
-                        "Tempestade Iônica · Darian Locke", p.GetChronologicalObjectiveSummaryPt());
-                    return;
+                        LocalizationCatalog.T("EXPEDIÇÃO · MAR DE NÉVOA ÔMEGA", "EXPEDITION · OMEGA MIST SEA"),
+                        p.GravitySextantSolved ? LocalizationCatalog.T("SEXTANTE OK", "SEXTANT OK") : LocalizationCatalog.T("CAPÍTULO IX", "CHAPTER IX"),
+                        LocalizationCatalog.T("Tempestade Iônica · Darian Locke", "Ionic Storm · Darian Locke"),
+                        LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
                 }
             }
             if ((s.Journey == null || !s.Journey.EpilogueCompleted) && !string.IsNullOrWhiteSpace(s.CoracaoAnuProgressSerialized))
@@ -1075,10 +1083,18 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     AddSimpleExpeditionCard(content, "missions_coracao_anu_expedition_card",
                         MissionsIconsFolder + "icon_story_dilemma",
-                        p.Chapter10Completed ? "EPÍLOGO · PORTO LIVRE" : "EXPEDIÇÃO · CORAÇÃO DE ANU",
-                        p.ThreeVisionsSolved ? "TRÊS VISÕES OK" : (p.Chapter10Completed ? "PORTO LIVRE" : "CAPÍTULO X"),
-                        p.Chapter10Completed ? "Celebração no Porto Livre de ANU" : "Trono da Convergência · Arquiteto Malakor",
-                        p.GetChronologicalObjectiveSummaryPt());
+                        p.Chapter10Completed
+                            ? LocalizationCatalog.T("EPÍLOGO · PORTO LIVRE", "EPILOGUE · FREE PORT")
+                            : LocalizationCatalog.T("EXPEDIÇÃO · CORAÇÃO DE ANU", "EXPEDITION · HEART OF ANU"),
+                        p.ThreeVisionsSolved
+                            ? LocalizationCatalog.T("TRÊS VISÕES OK", "THREE VISIONS OK")
+                            : (p.Chapter10Completed
+                                ? LocalizationCatalog.T("PORTO LIVRE", "FREE PORT")
+                                : LocalizationCatalog.T("CAPÍTULO X", "CHAPTER X")),
+                        p.Chapter10Completed
+                            ? LocalizationCatalog.T("Celebração no Porto Livre de ANU", "Celebration at the Free Port of ANU")
+                            : LocalizationCatalog.T("Trono da Convergência · Arquiteto Malakor", "Throne of Convergence · Architect Malakor"),
+                        LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
                 }
             }
         }

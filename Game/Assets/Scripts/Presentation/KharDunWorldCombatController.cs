@@ -2455,7 +2455,8 @@ namespace PlanetDiscover.Presentation
         private void TickEnemyCombat(WorldEnemy e, float dt)
         {
             Vector3 p = e.T.position;
-            if (EnemyPersistenceRules.ShouldLeashByDistance(FlatDist(p, e.Home), LeashMeters))
+            // Mayke t417u: durante PillarWar (e.IsPuzzleWave) os monstros nunca desistem / não sofrem leash.
+            if (!e.IsPuzzleWave && EnemyPersistenceRules.ShouldLeashByDistance(FlatDist(p, e.Home), LeashMeters))
             { e.AttackImpactTimer = -1f; BeginReturn(e); return; }
 
             // Ataque telegrafado em andamento: o inimigo termina o golpe; o dano sai no impacto se o alvo ainda estiver perto
@@ -3473,8 +3474,12 @@ namespace PlanetDiscover.Presentation
             _scene.NotifyPillarPuzzleAfterDeathRewind(pillarAttemptsBefore);
 
             _scene.HeroAnimator?.ResetAlive(true);   // teleportados para o ponto seguro: sem blend do corpo deitado
-            _scene.PartnerAnimator?.ResetAlive(true);
-            _scene.ExtraAllyAnimator?.ResetAlive(true);
+            var restoredPartner = PartnerUnit;
+            if (restoredPartner != null && !restoredPartner.IsDowned && restoredPartner.CurrentHp > 0)
+                _scene.PartnerAnimator?.ResetAlive(true);
+            var restoredExtra = _scene.ExtraAllyUnit;
+            if (restoredExtra != null && !restoredExtra.IsDowned && restoredExtra.CurrentHp > 0)
+                _scene.ExtraAllyAnimator?.ResetAlive(true);
             if (_scene.HeroTransform != null)
                 PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.RegisterLiveHero(_scene.HeroTransform);
         }

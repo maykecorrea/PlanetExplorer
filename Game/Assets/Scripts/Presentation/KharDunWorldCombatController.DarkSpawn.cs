@@ -366,6 +366,8 @@ namespace PlanetDiscover.Presentation
             }
             _waveStagger = 0f;
             _waveActive = _waveEnemies.Count > 0;
+            if (!_waveActive)
+                PillarWarCleared?.Invoke();
         }
 
         /// <summary>Remove a onda (morte do herói / enigma resolvido). Visuais ficam no pool, desligados.</summary>

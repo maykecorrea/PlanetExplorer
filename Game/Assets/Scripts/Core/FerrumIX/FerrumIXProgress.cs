@@ -58,7 +58,9 @@ namespace PlanetDiscover.Core.FerrumIX
             DilemmaChoice == FerrumIXDilemmaChoice.ThirdWayKineticBypass;
 
         public float BossHpMultiplier => DilemmaChoice == FerrumIXDilemmaChoice.CompassionBrutalHorde ? 1.45f : 1.0f;
-        public int ExtraHordeCount => DilemmaChoice == FerrumIXDilemmaChoice.CompassionBrutalHorde ? 4
+        public float HordeEnemyMultiplier => DilemmaChoice == FerrumIXDilemmaChoice.CompassionBrutalHorde ? 2.8f
+            : (DilemmaChoice == FerrumIXDilemmaChoice.ThirdWayKineticBypass ? 1.6f : 1.0f);
+        public int ExtraHordeCount => DilemmaChoice == FerrumIXDilemmaChoice.CompassionBrutalHorde ? 6
             : (DilemmaChoice == FerrumIXDilemmaChoice.ThirdWayKineticBypass ? 2 : 0);
 
         public int ProgressStepCount
@@ -83,18 +85,18 @@ namespace PlanetDiscover.Core.FerrumIX
             if (Chapter03Completed || KineticCrystalClaimed)
                 return "Capítulo III concluído! Telemetria de Nó-Zero (Cap. IV) extraída — retorne à Nave-Mãe.";
             if (KargosDefeated)
-                return "Recolha o Fragmento 3/7 — Cristal Cinético no pedestal da Caldeira do Núcleo [F].";
+                return "Recolha o Fragmento 3/7 — Cristal Cinético no pedestal da Caldeira do Núcleo (SE) [F].";
             if (SiegeWalkerDefeated)
-                return "Avance à Caldeira do Núcleo (Norte) e derrote o General Blindado Kargos (Lv. 34).";
+                return "Avance à Caldeira do Núcleo (SE) e derrote o General Blindado Kargos (Lv. 34).";
             if (RefineryGateOpened)
                 return "Atravesse o Portão Blindado da Refinaria e destrua o Andarilho de Cerco de Ferrum-IX.";
             if (!DanteRecruited)
-                return "Fale com Dante Ferros [F] na Plataforma Oxidada (03a) para recrutá-lo e mapear a refinaria.";
+                return "Fale com Dante Ferros [F] na Plataforma da Fumaça (03a NO) para recrutá-lo e mapear a refinaria.";
             if (!PressureGridSolved && DilemmaChoice == FerrumIXDilemmaChoice.None)
-                return $"Equalize os 3 Manômetros da Malha de Pressão ({ManometersEqualizedCount}/3) a Leste ou fale com Dra. Neda na Cúpula Sul (Oeste).";
+                return $"Equalize os 3 Manômetros da Malha de Pressão ({ManometersEqualizedCount}/3) a Nordeste ou fale com Dra. Neda na Cúpula Sul (SO).";
             if (DilemmaChoice == FerrumIXDilemmaChoice.None)
-                return "Malha de Pressão equalizada! Fale com Dra. Neda na Cúpula Sul (Oeste) para ativar o Bypass Cinético (Terceira Via).";
-            return "Siga ao Norte pelo Viaduto de Lava e destrave o Portão Blindado da Refinaria [F].";
+                return "Malha de Pressão equalizada! Fale com Dra. Neda na Cúpula Sul (SO) para ativar o Bypass Cinético (Terceira Via).";
+            return "Siga ao Sudeste e destrave o Portão Blindado da Refinaria [F].";
         }
 
         public string GetChronologicalObjectiveSummaryEn()
@@ -102,42 +104,42 @@ namespace PlanetDiscover.Core.FerrumIX
             if (Chapter03Completed || KineticCrystalClaimed)
                 return "Chapter III complete! Node-Zero (Ch. IV) telemetry extracted — return to the Mothership.";
             if (KargosDefeated)
-                return "Claim Fragment 3/7 — Kinetic Crystal at the Furnace Core pedestal [F].";
+                return "Claim Fragment 3/7 — Kinetic Crystal at the Furnace Core pedestal (SE) [F].";
             if (SiegeWalkerDefeated)
-                return "Enter the Furnace Core Arena (North) and defeat Armored General Kargos (Lv. 34).";
+                return "Enter the Furnace Core Arena (SE) and defeat Armored General Kargos (Lv. 34).";
             if (RefineryGateOpened)
                 return "Cross the Refinery Blast Gate and destroy the Ferrum-IX Siege Walker.";
             if (!DanteRecruited)
-                return "Speak with Dante Ferros [F] on the Oxidized Platform (03a) to recruit him.";
+                return "Speak with Dante Ferros [F] on the Smoke Platform (03a NW) to recruit him.";
             if (!PressureGridSolved && DilemmaChoice == FerrumIXDilemmaChoice.None)
-                return $"Equalize the 3 Pressure Grid Manometers ({ManometersEqualizedCount}/3) East, or meet Dr. Neda in the South Dome (West).";
+                return $"Equalize the 3 Pressure Grid Manometers ({ManometersEqualizedCount}/3) NE, or meet Dr. Neda in the South Dome (SW).";
             if (DilemmaChoice == FerrumIXDilemmaChoice.None)
-                return "Pressure Grid equalized! Meet Dr. Neda at the South Dome (West) to trigger the Kinetic Bypass (Third Way).";
-            return "Cross the Molten Viaduct North and unlock the Refinery Blast Gate [F].";
+                return "Pressure Grid equalized! Meet Dr. Neda at the South Dome (SW) to trigger the Kinetic Bypass (Third Way).";
+            return "Head Southeast and unlock the Refinery Blast Gate [F].";
         }
 
-        /// <summary>Retorna (WorldX, WorldZ, ShortLabel) do próximo alvo cronológico no Minimapa.</summary>
+        /// <summary>Retorna (WorldX, WorldZ, ShortLabel) do próximo alvo cronológico no Minimapa (1000x1000m).</summary>
         public (float x, float z, string label) GetNextObjectiveWaypoint()
         {
             if (Chapter03Completed || KineticCrystalClaimed)
-                return (0f, -170f, "EXTRAÇÃO");
+                return (-392f, 368f, "EXTRAÇÃO");
             if (KargosDefeated)
-                return (0f, 174f, "CRISTAL 3");
+                return (322f, -214f, "CRISTAL 3");
             if (SiegeWalkerDefeated)
-                return (0f, 154f, "KARGOS");
+                return (290f, -240f, "KARGOS");
             if (RefineryGateOpened)
-                return (0f, 94f, "ANDARILHO");
+                return (186f, -304f, "ANDARILHO");
             if (!DanteRecruited)
-                return (12f, -138f, "DANTE");
+                return (-332f, 326f, "DANTE");
             if (!ManometerAlphaEqualized)
-                return (112f, -34f, "MANÔM. A");
+                return (252f, 290f, "MANÔM. A");
             if (!ManometerBetaEqualized)
-                return (150f, 4f, "MANÔM. B");
+                return (348f, 286f, "MANÔM. B");
             if (!ManometerGammaEqualized)
-                return (144f, 44f, "MANÔM. G");
+                return (324f, 210f, "MANÔM. G");
             if (DilemmaChoice == FerrumIXDilemmaChoice.None)
-                return (-132f, 12f, "DRA. NEDA");
-            return (0f, 76f, "PORTÃO");
+                return (-320f, -262f, "DRA. NEDA");
+            return (228f, -276f, "PORTÃO");
         }
 
         public string ToSaveString()

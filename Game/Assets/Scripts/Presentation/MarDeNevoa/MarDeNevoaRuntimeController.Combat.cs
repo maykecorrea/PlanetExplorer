@@ -114,6 +114,29 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             _questTracker?.Refresh(_session);
         }
 
+        public bool HasAliveDilemmaWaveEnemies()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    return true;
+            }
+            return false;
+        }
+
+        public int CountAliveDilemmaWaveEnemies()
+        {
+            int count = 0;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    count++;
+            }
+            return count;
+        }
+
         public void ResetAliveBossesAndTelegraphs()
         {
             for (int i = 0; i < _enemies.Count; i++)
@@ -457,7 +480,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 if (e == null || e.Root == null) continue;
                 if (!e.Alive)
                 {
-                    if (e.RespawnTimer > 0f)
+                    if (!e.Spec.IsHordeReinforcement && e.RespawnTimer > 0f)
                     {
                         e.RespawnTimer -= dt;
                         if (e.RespawnTimer <= 0f)
@@ -593,18 +616,41 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             e.Animator?.PlayDeath();
             if (e.Root != null) e.Root.gameObject.SetActive(false);
 
-            e.RespawnTimer = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);
+            float respawn = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);
+            e.RespawnTimer = e.Spec.IsHordeReinforcement ? -1f : respawn;
+
+            if (e.Spec.IsHordeReinforcement && !HasAliveDilemmaWaveEnemies())
+            {
+                ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                    "✦ Horda do dilema derrotada! Altar do Sextante Vivo e extracao liberados.",
+                    "✦ Dilemma horde cleared! Living Sextant altar and extraction unlocked."), 4.6f);
+            }
 
             if (e.Spec.IsFinalBoss)
             {
                 _progress.DreadnoughtBossDefeated = true;
+                string bossUniqueId = PlanetDiscover.Core.Items.BossUniqueItemRules.GetCanonicalBossUniqueItemIdForSpecies(MarDeNevoaIds.DreadnoughtCaptainBossId);
+                if (!string.IsNullOrEmpty(bossUniqueId) && _session?.Inventory != null && _session.Inventory.GetCount(bossUniqueId) <= 0)
+                {
+                    if (!_session.Inventory.TryAddItemWithReason(bossUniqueId, 1, out _))
+                    {
+                        WorldLootDropManager.EnsureForScene(gameObject.scene)?.SpawnMonsterLootDrops(
+                            deathPos, 0,
+                            new[] { new RolledDropResult { ItemId = bossUniqueId, Quantity = 1, RarityTier = PlanetDiscover.Core.Items.EquipmentRarityTier.BossUnique } },
+                            (p, unused) => MarDeNevoaWorldData.SampleWalkableFloorY(p.x, p.z, out _),
+                            p => { MarDeNevoaWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok); return ok; });
+                        ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                            "Inventario cheio! Reliquia do Capitao caiu no chao — colete com [F]!",
+                            "Inventory full! Captain's unique relic dropped on the ground — press [F]!"), 5.5f);
+                    }
+                }
                 if (_progress.AreRefugeesSaved) _progress.FreightersEscortedSafe = 3;
                 if (_world?.LivingSextantAltarRoot != null)
                     _world.LivingSextantAltarRoot.SetActive(true);
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ IMPERIAL DREADNOUGHT CAPTAIN DEFEATED! Claim the Living Sextant [F] on the stern altar!"
-                    : "✦ CAPITAO DO ENCOURACADO IMPERIAL DERROTADO! Reivindique o Sextante Vivo [F] no altar!", 5.5f);
+                ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                    "✦ CAPITAO DO ENCOURACADO IMPERIAL DERROTADO! Reivindique o Sextante Vivo [F] no altar!",
+                    "✦ IMPERIAL DREADNOUGHT CAPTAIN DEFEATED! Claim the Living Sextant [F] on the stern altar!"), 5.5f);
             }
 
             if (ReferenceEquals(_selectedEnemy, e))
@@ -636,7 +682,9 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             EnsureCombatService().HandleHeroDeathRewind();
             _session?.ForfeitSessionUnconsolidatedXpOnDeath(out _, out _);
 
-            TimeLoopRewindOverlay.Play("Derrotado no Mar de Nevoa Omega — Retornando ao ultimo Checkpoint...", midRestore: () =>
+            TimeLoopRewindOverlay.Play(PlanetDiscover.Core.LocalizationCatalog.T(
+                "Derrotado no Mar de Nevoa Omega — Retornando ao ultimo Checkpoint...",
+                "Defeated in the Omega Mist Sea — Returning to the last Checkpoint..."), midRestore: () =>
             {
                 _isRewindingDeath = false;
                 ResetAliveBossesAndTelegraphs();
@@ -651,7 +699,25 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 }
                 float rx = MarDeNevoaWorldData.DefaultSpawnX;
                 float rz = MarDeNevoaWorldData.DefaultSpawnZ;
-                if (_progress.ActivatedCheckpoints.Contains(MarDeNevoaIds.Checkpoint02StormEye)) { rx = -22f; rz = 34f; }
+                if (_progress.ActivatedCheckpoints.Contains(MarDeNevoaIds.Checkpoint02StormEye))
+                {
+                    bool foundCp02 = false;
+                    if (_world != null)
+                    {
+                        for (int i = 0; i < _world.Interactables.Count; i++)
+                        {
+                            var st = _world.Interactables[i];
+                            if (st != null && string.Equals(st.InteractRefId, MarDeNevoaIds.Checkpoint02StormEye, StringComparison.OrdinalIgnoreCase))
+                            {
+                                rx = st.transform.position.x;
+                                rz = st.transform.position.z;
+                                foundCp02 = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!foundCp02) { rx = -18f; rz = -12f; }
+                }
                 _floorY = MarDeNevoaWorldData.SampleWalkableFloorY(rx, rz, out _);
                 if (_heroActor != null) _heroActor.position = new Vector3(rx, _floorY, rz);
                 _unifiedCompactHud?.Refresh(_session);

@@ -294,10 +294,27 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 }
             }
 
+            _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
+            if (Application.isPlaying)
+            {
+                _session.TryAutoSaveOnFirstPlanetEntry(
+                    CurrentSpec.PlanetId,
+                    CurrentSpec.LocationLabelPt,
+                    CurrentSpec.SceneName,
+                    out _);
+            }
+
             VisualGuardFailureCount = InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "SecretPlanet_" + CurrentSpec.SceneName);
-            ShowToast(IsEnglish
-                ? $"{CurrentSpec.DisplayNameEn} - {CurrentSpec.SubtitleEn}"
-                : $"{CurrentSpec.DisplayNamePt} - {CurrentSpec.SubtitlePt}", 4.6f);
+            ShowToast(LocalizationCatalog.T(
+                $"{CurrentSpec.DisplayNamePt} - {CurrentSpec.SubtitlePt}",
+                $"{CurrentSpec.DisplayNameEn} - {CurrentSpec.SubtitleEn}"), 4.6f);
+        }
+
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null || _heroActor == null || CurrentSpec == null) return;
+            targetSession.UpdateLiveHeroPose(_heroActor.position.x, _heroActor.position.z, _heroActor.eulerAngles.y, CurrentSpec.SceneName);
+            targetSession.CurrentSaveLocationLabel = CurrentSpec.LocationLabelPt;
         }
 
         private SecretPlanetSceneSpec ResolveSpec(string overridePlanetId)
@@ -1486,13 +1503,21 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 if (_session.SideQuests != null)
                     newlyGranted = _session.SideQuests.UnlockClass(CurrentSpec.UnlocksArcanaClassId);
 
-                // Desbloqueia Arconte do Eter em TODOS os herois elegiveis (party + reserva!)
-                var allRoster = _session.GetAllRosterUnits();
-                for (int i = 0; i < allRoster.Count; i++)
+                // Desbloqueia o Job core real da classe arcana em TODOS os herois elegiveis (party + reserva!)
+                var arcanaDef = AetherChroniclesCatalog.GetClass(CurrentSpec.UnlocksArcanaClassId)
+                    ?? (string.Equals(CurrentSpec.UnlocksArcanaClassId, SpecialCosmicMageClassSystem.ClassId, StringComparison.OrdinalIgnoreCase)
+                        ? SpecialCosmicMageClassSystem.BuildClassDefinition()
+                        : null);
+                if (arcanaDef != null)
                 {
-                    var hero = allRoster[i];
-                    if (hero != null && hero.StudiedUnlockedJobs != null && !hero.StudiedUnlockedJobs.Contains(JobType.VoidChronomancer))
-                        hero.StudiedUnlockedJobs.Add(JobType.VoidChronomancer);
+                    JobType mappedJob = arcanaDef.MappedCoreJob;
+                    var allRoster = _session.GetAllRosterUnits();
+                    for (int i = 0; i < allRoster.Count; i++)
+                    {
+                        var hero = allRoster[i];
+                        if (hero != null && hero.StudiedUnlockedJobs != null && !hero.StudiedUnlockedJobs.Contains(mappedJob))
+                            hero.StudiedUnlockedJobs.Add(mappedJob);
+                    }
                 }
             }
 
@@ -1515,17 +1540,17 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _session?.NotifyStateChanged();
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.LevelUp, 1.0f);
 
-            string title = IsEnglish ? CurrentSpec.AltarTitleEn : CurrentSpec.AltarTitlePt;
-            string desc = IsEnglish ? CurrentSpec.AltarDescriptionEn : CurrentSpec.AltarDescriptionPt;
-            string reward = IsEnglish ? CurrentSpec.RewardTitleEn : CurrentSpec.RewardTitlePt;
+            string title = LocalizationCatalog.T(CurrentSpec.AltarTitlePt, CurrentSpec.AltarTitleEn);
+            string desc = LocalizationCatalog.T(CurrentSpec.AltarDescriptionPt, CurrentSpec.AltarDescriptionEn);
+            string reward = LocalizationCatalog.T(CurrentSpec.RewardTitlePt, CurrentSpec.RewardTitleEn);
             string header = newlyGranted
-                ? (IsEnglish ? $"Reward Claimed: {reward}" : $"Recompensa Desbloqueada: {reward}")
-                : (IsEnglish ? $"Already Attuned: {reward}" : $"Altar já sintonizado: {reward}");
+                ? LocalizationCatalog.T($"Recompensa Desbloqueada: {reward}", $"Reward Claimed: {reward}")
+                : LocalizationCatalog.T($"Altar já sintonizado: {reward}", $"Already Attuned: {reward}");
 
             var buttons = new List<(string Label, string IconPath, Action OnClick)>();
             if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId))
             {
-                buttons.Add((IsEnglish ? "Open Professions [K]" : "Abrir Profissões [K]", AltarIconPath, () =>
+                buttons.Add((LocalizationCatalog.T("Abrir Profissões", "Open Professions"), AltarIconPath, () =>
                 {
                     CloseModal();
                     _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions);
@@ -1705,7 +1730,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             else if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId))
             {
                 _professionsBtn = CreateIconButton(navBar.transform, "BtnProfessions", ProfessionsIconPath, AltarIconPath,
-                    IsEnglish ? "Professions [K]" : "Profissões [K]",
+                    LocalizationCatalog.T("Profissões", "Professions"),
                     new Vector2(108f, 0f), new Vector2(198f, 42f), () => _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions), out _);
             }
 
@@ -2093,6 +2118,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         {
             _modalOpen = false;
             UIInputBlocker.SetModalOpen(ModalOwnerKey, false);
+            if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                _session.LiveWorldPoseSync = null;
             ClearWorldObjects();
         }
 

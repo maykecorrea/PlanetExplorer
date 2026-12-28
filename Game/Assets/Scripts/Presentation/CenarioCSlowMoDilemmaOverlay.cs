@@ -10,7 +10,7 @@ namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Overlay Cinematográfico em Câmera Lenta (Time.timeScale = 0.25×) com Contagem Regressiva de 7,0s Reais
-    /// e Faixa de Evacuação de 25s no Cenário C:
+    /// e Faixa de Evacuação de 2 min (120s) no Cenário C:
     /// - Visual AAA Cosmic Obsidian + Aro Neon Duplo + Brilho Cinético nos textos e no balão de diálogo.
     /// - Ambas as escolhas usam a MESMA cor neutra nobre (sem verde/vermelho para não entregar spoiler moral).
     /// - 100% localizado em PT-BR e EN sem vazamento misto de idiomas.
@@ -40,7 +40,7 @@ namespace PlanetDiscover.Presentation
         private Action<CenarioCDilemmaChoice> _onResolved;
         private Action _onTimedOutDeath;
 
-        // HUD persistente da contagem regressiva de 25s após conversar com O Anão
+        // HUD persistente da contagem regressiva de 2 min (120s) após conversar com O Anão
         private Canvas _evacCanvas;
         private GameObject _evacBannerGo;
         private CanvasGroup _evacGroup;
@@ -419,7 +419,7 @@ namespace PlanetDiscover.Presentation
             _evacBadgeText = CreateStyledText(pillRt, "EvacBadge", L("✦  ALERTA DE DESABAMENTO  ✦"), font, 10, CosmicTheme.Gold, Vector2.zero, new Vector2(268f, 18f));
             _evacBadgeText.raycastTarget = false;
 
-            _evacTimerText = CreateStyledText(rt, "EvacTimer", L("DESABAMENTO! SAIA DA CAVERNA:") + " 25.0s",
+            _evacTimerText = CreateStyledText(rt, "EvacTimer", L("DESABAMENTO! SAIA DA CAVERNA:") + " 02:00",
                 font, 26, CosmicTheme.Gold, new Vector2(0f, 12f), new Vector2(690f, 34f));
             _evacTimerText.raycastTarget = false;
             _evacTimerRt = _evacTimerText.rectTransform;

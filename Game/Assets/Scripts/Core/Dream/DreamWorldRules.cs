@@ -227,7 +227,7 @@ namespace PlanetDiscover.Core.Dream
     }
 
     /// <summary>
-    /// Rastreador puro (C# 9.0, zero UnityEngine) do combo básico de 3 passos (0 → 1 → 2 → 0) no Mundo dos Sonhos,
+    /// Rastreador puro (C# 9.0, zero UnityEngine) do combo básico de 4 passos (0 → 1 → 2 → 3 → 0) no Mundo dos Sonhos,
     /// com reinício automático ao exceder a janela de pausa entre golpes.
     /// </summary>
     public sealed class DreamBasicComboTracker

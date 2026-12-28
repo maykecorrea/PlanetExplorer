@@ -33,7 +33,14 @@ namespace PlanetDiscover.Core.CoracaoAnu
         public bool Chapter10Completed;
         public bool EpilogueCompleted;
 
+        public HashSet<string> OpenedChests { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> ActivatedCheckpoints { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public bool HasOpenedChest(string chestId) =>
+            !string.IsNullOrWhiteSpace(chestId) && OpenedChests.Contains(chestId.Trim());
+
+        public bool MarkChestOpened(string chestId) =>
+            !string.IsNullOrWhiteSpace(chestId) && OpenedChests.Add(chestId.Trim());
 
         public bool ThreeVisionsSolved => PastPlaneCleared && PresentPlaneCleared && FuturePlaneCleared;
         public bool CanChooseThirdWay => ThreeVisionsSolved;
@@ -114,6 +121,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
             sb.Append("|mon=").Append(EpilogueMonumentId ?? "");
             sb.Append("|c10=").Append(Chapter10Completed ? "1" : "0");
             sb.Append("|epi=").Append(EpilogueCompleted ? "1" : "0");
+            sb.Append("|chests=").Append(string.Join(",", OpenedChests));
             sb.Append("|cps=").Append(string.Join(",", ActivatedCheckpoints));
             return sb.ToString();
         }
@@ -145,6 +153,11 @@ namespace PlanetDiscover.Core.CoracaoAnu
                     case "mon": p.EpilogueMonumentId = v; break;
                     case "c10": p.Chapter10Completed = v == "1"; break;
                     case "epi": p.EpilogueCompleted = v == "1"; break;
+                    case "chests":
+                        if (!string.IsNullOrWhiteSpace(v))
+                            foreach (var id in v.Split(','))
+                                if (!string.IsNullOrWhiteSpace(id)) p.OpenedChests.Add(id.Trim());
+                        break;
                     case "cps":
                         if (!string.IsNullOrWhiteSpace(v))
                             foreach (var id in v.Split(','))

@@ -106,6 +106,8 @@ namespace PlanetDiscover.Core.CoracaoAnu
         public const string Checkpoint04Garrison = "cp_anu_04_garrison";
         public const string Checkpoint05Canyon = "cp_anu_05_canyon";
         public const string Checkpoint06PastWing = "cp_anu_06_past_wing";
+        public const float Checkpoint02X = -30f;
+        public const float Checkpoint02Z = 198f;
 
         public static string GetZoneDisplayName(CoracaoAnuZoneId zone, bool english = false)
         {
@@ -495,7 +497,7 @@ namespace PlanetDiscover.Core.CoracaoAnu
 
             AddSlot("CP_02_ConvergenceThrone", CoracaoAnuAssetCategory.Interactive,
                 "Props/prop_anu_checkpoint", "Prefabs/World/PD_CheckpointMonolith",
-                -30f, 198f, 25f, 2.6f, 3.0f, 2.6f, solid: true,
+                Checkpoint02X, Checkpoint02Z, 25f, 2.6f, 3.0f, 2.6f, solid: true,
                 CoracaoAnuInteractKind.Checkpoint, CoracaoAnuIds.Checkpoint02ConvergenceThrone, 4.8f,
                 "Checkpoint · Trono da Convergencia", "Checkpoint · Throne of Convergence");
 

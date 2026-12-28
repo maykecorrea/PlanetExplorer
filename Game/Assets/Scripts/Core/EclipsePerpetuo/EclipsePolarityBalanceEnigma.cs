@@ -51,8 +51,8 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
         public void ApplyToProgress(EclipsePerpetuoProgress progress)
         {
             if (progress == null) return;
-            progress.SolarReflectorsAligned = IsSolarAligned;
-            progress.ShadowAnchorsLocked = IsShadowLocked;
+            if (IsSolarAligned) progress.SolarReflectorsAligned = true;
+            if (IsShadowLocked) progress.ShadowAnchorsLocked = true;
             if (IsStablePenumbra) progress.StablePenumbraCreated = true;
         }
     }

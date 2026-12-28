@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.FerrumIX;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
@@ -286,10 +287,16 @@ namespace PlanetDiscover.Presentation.FerrumIX
             _enemies.Add(enemy);
         }
 
+        private bool _dilemmaHordeSpawned;
+
         private void SpawnDilemmaHordeReinforcementsIfNeeded()
         {
-            int extra = _progress != null ? _progress.ExtraHordeCount : 0;
+            if (_dilemmaHordeSpawned || _progress == null || _progress.KargosDefeated || _progress.Chapter03Completed) return;
+            int extra = _progress.ExtraHordeCount;
             if (extra <= 0 || _world?.WorldRoot == null) return;
+            for (int i = 0; i < _enemies.Count; i++)
+                if (_enemies[i]?.Spec != null && _enemies[i].Spec.IsHordeReinforcement) { _dilemmaHordeSpawned = true; return; }
+            _dilemmaHordeSpawned = true;
             var host = _world.WorldRoot.transform.Find("FerrumIX_Enemies_3D") ?? _world.WorldRoot.transform;
             var loader = new FerrumIXAssetSlotLoader();
             for (int i = 0; i < extra; i++)
@@ -679,19 +686,20 @@ namespace PlanetDiscover.Presentation.FerrumIX
             {
                 _progress.SiegeWalkerDefeated = true;
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ FERRUM-IX SIEGE WALKER DESTROYED! Advance North into General Kargos's Furnace Arena!"
-                    : "✦ ANDARILHO DE CERCO DESTRUÍDO! Avance ao Norte até a Caldeira do General Blindado Kargos!", 4.8f);
+                ShowToast(Tr(
+                    "✦ ANDARILHO DE CERCO DESTRUÍDO! Avance a Sudeste até a Caldeira do General Blindado Kargos!",
+                    "✦ FERRUM-IX SIEGE WALKER DESTROYED! Advance Southeast into General Kargos's Furnace Arena!"), 4.8f);
             }
             else if (e.Spec.IsFinalBoss)
             {
                 _progress.KargosDefeated = true;
+                EnsureBossUniqueItemGuaranteed(FerrumIXIds.KargosBossUniqueShieldId, deathPos);
                 if (_world?.KineticCrystalAltarRoot != null)
                     _world.KineticCrystalAltarRoot.SetActive(true);
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ ARMORED GENERAL KARGOS DEFEATED! Claim Fragment 3/7 — Kinetic Crystal [F] at the North pedestal!"
-                    : "✦ GENERAL BLINDADO KARGOS DERROTADO! Recolha o Fragmento 3/7 — Cristal Cinético [F] no pedestal ao Norte!", 5.5f);
+                ShowToast(Tr(
+                    "✦ GENERAL BLINDADO KARGOS DERROTADO! Recolha o Fragmento 3/7 — Cristal Cinético [F] no pedestal da Caldeira (SE)!",
+                    "✦ ARMORED GENERAL KARGOS DEFEATED! Claim Fragment 3/7 — Kinetic Crystal [F] at the Furnace Core pedestal (SE)!"), 5.5f);
             }
 
             if (ReferenceEquals(_selectedEnemy, e))
@@ -731,8 +739,10 @@ namespace PlanetDiscover.Presentation.FerrumIX
             long xpLost = 0L;
             _session?.ForfeitSessionUnconsolidatedXpOnDeath(out xpLost, out _);
             string lore = xpLost > 0L
-                ? $"Derrotado em Ferrum-IX — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint..."
-                : "Derrotado em Ferrum-IX — Retornando ao último Checkpoint...";
+                ? Tr($"Derrotado em Ferrum-IX — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint...",
+                     $"Defeated on Ferrum-IX — {xpLost:N0} unconsolidated XP lost. Returning to last Checkpoint...")
+                : Tr("Derrotado em Ferrum-IX — Retornando ao último Checkpoint...",
+                     "Defeated on Ferrum-IX — Returning to last Checkpoint...");
 
             TimeLoopRewindOverlay.Play(lore, midRestore: () =>
             {
@@ -748,12 +758,19 @@ namespace PlanetDiscover.Presentation.FerrumIX
                         u.CurrentMp = u.MaxMp;
                     }
                 }
-                float rx = FerrumIXWorldData.DefaultSpawnX;
-                float rz = FerrumIXWorldData.DefaultSpawnZ;
-                if (_progress.ActivatedCheckpoints.Contains(FerrumIXIds.Checkpoint03Refinery)) { rx = -18f; rz = 88f; }
-                else if (_progress.ActivatedCheckpoints.Contains(FerrumIXIds.Checkpoint02SouthDome)) { rx = -116f; rz = -14f; }
+                ResolveLastActivatedCheckpointPosition(out float rx, out float rz);
                 _floorY = FerrumIXWorldData.SampleWalkableFloorY(rx, rz, out _);
-                if (_heroActor != null) _heroActor.position = new Vector3(rx, _floorY, rz);
+                if (_heroActor != null)
+                    _heroActor.position = new Vector3(rx, _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f), rz);
+                if (_danteFollowActor != null)
+                {
+                    float dx = rx - 1.8f;
+                    float dz = rz - 1.5f;
+                    float dy = FerrumIXWorldData.SampleWalkableFloorY(dx, dz, out bool dOk);
+                    _danteFollowActor.position = new Vector3(dx, dOk ? dy : _floorY, dz);
+                }
+                _hasMoveTarget = false;
+                _habitatDirector?.ForceEvaluateNow(snapFog: false);
                 _unifiedCompactHud?.Refresh(_session);
             });
         }

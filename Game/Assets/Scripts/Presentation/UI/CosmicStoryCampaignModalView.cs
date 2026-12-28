@@ -484,8 +484,9 @@ namespace PlanetDiscover.Presentation.UI
             // Time ANU com retratos reais
             _anuTeamList.Clear();
             var activePilot = _session != null ? _session.GetActivePilotShip() : PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
+            string pilotName = activePilot != null ? T(activePilot.NamePt, activePilot.NameEn) : PlayableShipCatalog.DefaultShipId;
             AddTeamPortraitLine(_anuTeamList, activePilot?.PortraitResourcePath,
-                $"★ {T("NAVE CAPITÂNIA (VOCÊ)", "FLAGSHIP (YOU)")}: {T(activePilot.NamePt, activePilot.NameEn)}", isArchon: false);
+                $"★ {T("NAVE CAPITÂNIA (VOCÊ)", "FLAGSHIP (YOU)")}: {pilotName}", isArchon: false);
 
             var deployedFleet = _session != null ? _session.GetDeployedBattleFleet() : new List<CraftedBattleFleetShip>();
             AddTeamLine(_anuTeamList, T(
@@ -495,8 +496,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var u = deployedFleet[i];
                 var d = PlayableShipCatalog.Get(u.ShipCatalogId);
+                string shipName = d != null ? T(d.NamePt, d.NameEn) : u.ShipCatalogId;
                 AddTeamPortraitLine(_anuTeamList, d?.PortraitResourcePath,
-                    $"{u.CustomCallsign} — {T(d.NamePt, d.NameEn)} [Mk.{u.UpgradeLevel}]", isArchon: false);
+                    $"{u.CustomCallsign} — {shipName} [Mk.{u.UpgradeLevel}]", isArchon: false);
             }
             if (deployedFleet.Count > 6)
                 AddTeamLine(_anuTeamList, $"   • +{deployedFleet.Count - 6} ...");
@@ -505,8 +507,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var e = cur.InitialAlliedTeam[i];
                 var d = PlayableShipCatalog.Get(e.ShipCatalogId);
+                string allyName = d != null ? T(d.NamePt, d.NameEn) : e.ShipCatalogId;
                 AddTeamPortraitLine(_anuTeamList, d?.PortraitResourcePath,
-                    $"{e.Count}x {T(d.NamePt, d.NameEn)} (ANU NPC)", isArchon: false);
+                    $"{e.Count}x {allyName} (ANU NPC)", isArchon: false);
             }
 
             // Time Arconte com retratos inimigos `Enemies/*` (fallback ao catálogo de naves)
@@ -521,8 +524,9 @@ namespace PlanetDiscover.Presentation.UI
                     var d = PlayableShipCatalog.Get(hs.ShipCatalogId);
                     string enemyArt = ResolveArchonPortraitPath(d, hs.IsBoss);
                     string bossTag = hs.IsBoss ? $" ★ BOSS ({T(hs.BossTitlePt, hs.BossTitleEn)})" : "";
+                    string enemyName = d != null ? T(d.NamePt, d.NameEn) : hs.ShipCatalogId;
                     AddTeamPortraitLine(_archonTeamList, enemyArt,
-                        $"{hs.Count}x {T(d.NamePt, d.NameEn)}{bossTag}", isArchon: true);
+                        $"{hs.Count}x {enemyName}{bossTag}", isArchon: true);
                 }
             }
 
@@ -541,7 +545,8 @@ namespace PlanetDiscover.Presentation.UI
                 for (int i = 0; i < cur.UnlockedShipCatalogIds.Count; i++)
                 {
                     var d = PlayableShipCatalog.Get(cur.UnlockedShipCatalogIds[i]);
-                    unlockedNames += (i > 0 ? ", " : "") + T(d.NamePt, d.NameEn);
+                    string unlockName = d != null ? T(d.NamePt, d.NameEn) : cur.UnlockedShipCatalogIds[i];
+                    unlockedNames += (i > 0 ? ", " : "") + unlockName;
                 }
             }
             string revealedId = PlanetDiscover.Core.Story.PlayerJourneyProgressState.GetRevealedPlanetIdForCosmicAct(cur.ActId);

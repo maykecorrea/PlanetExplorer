@@ -118,6 +118,29 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             _questTracker?.Refresh(_session);
         }
 
+        public bool HasAliveDilemmaWaveEnemies()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    return true;
+            }
+            return false;
+        }
+
+        public int CountAliveDilemmaWaveEnemies()
+        {
+            int count = 0;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    count++;
+            }
+            return count;
+        }
+
         public void ResetAliveBossesAndTelegraphs()
         {
             for (int i = 0; i < _enemies.Count; i++)
@@ -381,7 +404,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 if (e == null || e.Root == null) continue;
                 if (!e.Alive)
                 {
-                    if (e.RespawnTimer > 0f)
+                    if (!e.Spec.IsHordeReinforcement && e.RespawnTimer > 0f)
                     {
                         e.RespawnTimer -= dt;
                         if (e.RespawnTimer <= 0f)
@@ -419,17 +442,17 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                         e.StasisShieldActive = true;
                         e.StasisShieldTimer = 9f;
                         e.Attack *= 1.15f;
-                        ShowToast(IsEnglish
-                            ? "MALAKOR — PHASE II (65%): ETERNAL NIGHT! STASIS SHIELD ENGAGED!"
-                            : "MALAKOR — FASE II (65%): NOITE ETERNA! ESCUDO DE ESTASE ATIVADO!", 4.8f);
+                        ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                            "MALAKOR — FASE II (65%): NOITE ETERNA! ESCUDO DE ESTASE ATIVADO!",
+                            "MALAKOR — PHASE II (65%): ETERNAL NIGHT! STASIS SHIELD ENGAGED!"), 4.8f);
                     }
                     else if (e.BossPhase == 2 && frac <= 0.30f)
                     {
                         e.BossPhase = 3;
                         e.Attack *= 1.22f;
-                        ShowToast(IsEnglish
-                            ? "MALAKOR — PHASE III (30%): CONVERGENCE COLLAPSE! STRIKE WITH ALL TEN HEROES!"
-                            : "MALAKOR — FASE III (30%): COLAPSO DA CONVERGENCIA! GOLPE FINAL!", 5.0f);
+                        ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                            "MALAKOR — FASE III (30%): COLAPSO DA CONVERGENCIA! GOLPE FINAL!",
+                            "MALAKOR — PHASE III (30%): CONVERGENCE COLLAPSE! STRIKE WITH ALL TEN HEROES!"), 5.0f);
                     }
                 }
 
@@ -540,13 +563,33 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             e.Animator?.PlayDeath();
             if (e.Root != null) e.Root.gameObject.SetActive(false);
 
-            e.RespawnTimer = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);
+            float respawn = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);
+            e.RespawnTimer = e.Spec.IsHordeReinforcement ? -1f : respawn;
+
+            if (e.Spec.IsHordeReinforcement && !HasAliveDilemmaWaveEnemies())
+            {
+                ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                    "✦ Horda do dilema derrotada! Altar da Borboleta e extracao liberados.",
+                    "✦ Dilemma horde cleared! Butterfly Altar and extraction unlocked."), 4.6f);
+            }
 
             if (e.Spec.IsFinalBoss)
             {
                 _progress.MalakorDefeated = true;
                 if (_session?.Inventory != null && _session.Inventory.GetCount(CoracaoAnuIds.BossUniqueItemId) <= 0)
-                    _session.Inventory.TryAddItemWithReason(CoracaoAnuIds.BossUniqueItemId, 1, out _);
+                {
+                    if (!_session.Inventory.TryAddItemWithReason(CoracaoAnuIds.BossUniqueItemId, 1, out _))
+                    {
+                        WorldLootDropManager.EnsureForScene(gameObject.scene)?.SpawnMonsterLootDrops(
+                            deathPos, 0,
+                            new[] { new RolledDropResult { ItemId = CoracaoAnuIds.BossUniqueItemId, Quantity = 1, RarityTier = EquipmentRarityTier.BossUnique } },
+                            (p, unused) => CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out _),
+                            p => { CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok); return ok; });
+                        ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                            "Inventario cheio! Reliquia de Malakor caiu no chao — colete com [F]!",
+                            "Inventory full! Malakor's unique relic dropped on the ground — press [F]!"), 5.5f);
+                    }
+                }
                 if (_world?.ButterflyAltarRoot != null) _world.ButterflyAltarRoot.SetActive(true);
                 PersistProgress();
                 ShowToast(CoracaoAnuDialogueCatalog.GetMalakorFinalBreath(IsEnglish), 5.6f);
@@ -579,7 +622,9 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             EnsureCombatService().HandleHeroDeathRewind();
             _session?.ForfeitSessionUnconsolidatedXpOnDeath(out _, out _);
 
-            TimeLoopRewindOverlay.Play("Derrotado no Coracao de ANU — Retornando ao ultimo Checkpoint...", midRestore: () =>
+            TimeLoopRewindOverlay.Play(PlanetDiscover.Core.LocalizationCatalog.T(
+                "Derrotado no Coracao de ANU — Retornando ao ultimo Checkpoint...",
+                "Defeated in the Heart of ANU — Returning to the last Checkpoint..."), midRestore: () =>
             {
                 _isRewindingDeath = false;
                 ResetAliveBossesAndTelegraphs();
@@ -588,7 +633,25 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                         if (u != null) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
                 float rx = CoracaoAnuWorldData.DefaultSpawnX;
                 float rz = CoracaoAnuWorldData.DefaultSpawnZ;
-                if (_progress.ActivatedCheckpoints.Contains(CoracaoAnuIds.Checkpoint02ConvergenceThrone)) { rx = -22f; rz = 68f; }
+                if (_progress.ActivatedCheckpoints.Contains(CoracaoAnuIds.Checkpoint02ConvergenceThrone))
+                {
+                    bool foundCp02 = false;
+                    if (_world != null)
+                    {
+                        for (int i = 0; i < _world.Interactables.Count; i++)
+                        {
+                            var st = _world.Interactables[i];
+                            if (st != null && string.Equals(st.InteractRefId, CoracaoAnuIds.Checkpoint02ConvergenceThrone, StringComparison.OrdinalIgnoreCase))
+                            {
+                                rx = st.transform.position.x;
+                                rz = st.transform.position.z;
+                                foundCp02 = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!foundCp02) { rx = -30f; rz = 198f; }
+                }
                 _floorY = CoracaoAnuWorldData.SampleWalkableFloorY(rx, rz, out _);
                 if (_heroActor != null) _heroActor.position = new Vector3(rx, _floorY, rz);
                 _unifiedCompactHud?.Refresh(_session);

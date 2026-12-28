@@ -12,14 +12,14 @@ namespace PlanetDiscover.Core.NoZero
         public static string GetRheaIntroBody(bool en) => en
             ? "\"Nothing is more violent than people defending a comfortable lie. Yesterday is not home — it's just the ground behind your step.\"\n\n" +
               "The Sentinel of Yesterday locked the entire Node-Zero megastructure into an 11-minute nostalgic loop to hoard the 4th Fragment — the Crystal of the Past.\n\n" +
-              "• West (04b · Avenue of Reflections): Tune the Low & Mid Frequency Towers and speak with Violinist Solenne.\n" +
-              "• East (04c · Server Bastion): Tune the High Frequency Tower and break the Winged Abyssal Paladin (Lv. 42).\n" +
-              "• North (04d · Metronome Tower): Cross the Phase Barrier and shatter the Sentinel of Yesterday (Lv. 44)!"
+              "• East (Solenne's Chamber): Speak with Violinist Solenne to decide how to break the Metronome.\n" +
+              "• SE / West / NE: Tune the 3 Frequency Towers (Low SE, Mid West, High NE) and break the Winged Abyssal Paladin (NE, Lv. 42).\n" +
+              "• Center (Metronome Tower): Cross the Phase Barrier and shatter the Sentinel of Yesterday (Lv. 44)!"
             : "«Nada é mais violento do que gente defendendo uma mentira confortável. O ontem não é casa — é só chão que ficou atrás do passo.»\n\n" +
               "A Sentinela do Ontem congelou toda a megaestrutura de Nó-Zero num loop nostálgico de 11 minutos para aprisionar o 4º Fragmento — o Cristal do Passado.\n\n" +
-              "• Oeste (04b · Avenida dos Reflexos): Sintonize as Torres de Frequência Grave e Média e fale com a Violinista Solenne.\n" +
-              "• Leste (04c · Bastilha dos Servidores): Sintonize a Torre Aguda e derrote o Paladino Abissal Alado (Lv. 42).\n" +
-              "• Norte (04d · Torre do Metrônomo): Atravesse a Barreira de Fase e destrua a Sentinela do Ontem (Lv. 44)!";
+              "• Leste (Câmara de Solenne): Fale com a Violinista Solenne para decidir como quebrar o Metrônomo.\n" +
+              "• SE / Oeste / NE: Sintonize as 3 Torres de Frequência (Grave SE, Média Oeste, Aguda NE) e derrote o Paladino Abissal Alado (NE, Lv. 42).\n" +
+              "• Centro (Torre do Metrônomo): Atravesse a Barreira de Fase e destrua a Sentinela do Ontem (Lv. 44)!";
 
         public static string GetSolenneTitle(bool en) =>
             en ? "VIOLINIST SOLENNE · LAST AWAKE MIND" : "VIOLINISTA SOLENNE · ÚLTIMA MENTE DESPERTA";
@@ -32,13 +32,13 @@ namespace PlanetDiscover.Core.NoZero
             {
                 string status = solved
                     ? "✦ SYMPHONY OF THREE TIMES TUNED (3/3)! Surgical Dissonance (Third Way) is READY — we can decouple Solenne safely AND open the Metronome Phase Barrier!"
-                    : $"Frequency Towers tuned: {cnt}/3 (Low & Mid in 04b West, High in 04c East). Tune all 3 first to unlock the Third Way — Surgical Dissonance!";
+                    : $"Frequency Towers tuned: {cnt}/3 (Low SE, Mid West, High NE). Tune all 3 first to unlock the Third Way — Surgical Dissonance!";
                 return "\"I kept everyone's real memories alive by playing half a beat off the Metronome... until the neural grid wove my spine into its crystal relays.\"\n\n" +
                        status + "\n\nChoose how to breach the Metronome Phase Barrier:";
             }
             string statusPt = solved
                 ? "✦ SINFONIA DOS TRÊS TEMPOS COMPLETA (3/3)! A Dissonância Cirúrgica (Terceira Via) está PRONTA — podemos desconectar Solenne viva E abrir a Barreira do Metrônomo!"
-                : $"Torres de Frequência sintonizadas: {cnt}/3 (Grave e Média em 04b Oeste, Aguda em 04c Leste). Sintonize as 3 primeiro para liberar a Terceira Via — Dissonância Cirúrgica!";
+                : $"Torres de Frequência sintonizadas: {cnt}/3 (Grave SE, Média Oeste, Aguda NE). Sintonize as 3 primeiro para liberar a Terceira Via — Dissonância Cirúrgica!";
             return "«Mantive as memórias reais vivas tocando meio compasso fora do Metrônomo... mas fiquei presa na malha neural da Torre.»\n\n" +
                    statusPt + "\n\nEscolha como romper a Barreira de Fase do Metrônomo:";
         }

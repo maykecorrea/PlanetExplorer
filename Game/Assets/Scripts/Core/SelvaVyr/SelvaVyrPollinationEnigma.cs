@@ -10,6 +10,7 @@ namespace PlanetDiscover.Core.SelvaVyr
     public sealed class SelvaVyrPollinationEnigma
     {
         public const int FlowerCount = 3;
+        public const int AttemptsBeforeExplicitHint = 2;
         public const string SolvedFlagId = "enigma_selva_vyr_pollination";
 
         private static readonly int[] SolutionOrder = new int[] { 0, 1, 2 };
@@ -18,6 +19,7 @@ namespace PlanetDiscover.Core.SelvaVyr
 
         public bool IsSolved { get; private set; }
         public int CurrentStep { get; private set; }
+        public int FailedAttempts { get; private set; }
         public int CanopyPurityPercent { get; private set; }
         public string CurrentHint { get; private set; }
 
@@ -34,6 +36,16 @@ namespace PlanetDiscover.Core.SelvaVyr
             return flowerIndex >= 0 && flowerIndex < FlowerCount && _pollinated[flowerIndex];
         }
 
+        public string GetHint(int attempts = -1)
+        {
+            int eff = attempts >= 0 ? attempts : FailedAttempts;
+            if (IsSolved)
+                return "Respiração da Copa-Mãe restaurada (100%)! A barreira venenosa do Santuário dissipou.";
+            if (eff >= AttemptsBeforeExplicitHint)
+                return "Pista da Copa-Mãe: siga o vento na ordem Flor Solar (0) → Flor Raiz-Mãe (1) → Flor Lumina (2).";
+            return "Névoa tóxica na Copa-Mãe (pureza 0%). Observe o curso da luz e dos esporos do delta até as raízes mais altas.";
+        }
+
         public bool TryPollinateFlower(int flowerIndex)
         {
             if (IsSolved)
@@ -43,20 +55,23 @@ namespace PlanetDiscover.Core.SelvaVyr
             }
             if (flowerIndex < 0 || flowerIndex >= FlowerCount)
             {
-                CurrentHint = "Flor-Mãe inválida. Escolha 0 (Flor Solar), 1 (Flor Raiz-Mãe) ou 2 (Flor Lumina).";
+                CurrentHint = "Flor-Mãe inválida. Escolha Flor Solar, Flor Raiz-Mãe ou Flor Lumina.";
                 return false;
             }
             if (_pollinated[flowerIndex])
             {
-                CurrentHint = $"A Flor-Mãe {flowerIndex} já liberou sua nuvem de esporos puros.";
+                CurrentHint = "Esta Flor-Mãe já liberou sua nuvem de esporos puros.";
                 return false;
             }
 
             int expected = SolutionOrder[CurrentStep];
             if (flowerIndex != expected)
             {
-                ResetStateWithHint(
-                    $"Corrente tóxica dispersou os esporos na Flor {flowerIndex}! Siga o vento: Flor Solar (0) -> Flor Raiz-Mãe (1) -> Flor Lumina (2).");
+                FailedAttempts++;
+                string hint = FailedAttempts >= AttemptsBeforeExplicitHint
+                    ? "Corrente tóxica dispersou os esporos! Pista (2 erros): siga Flor Solar (0) → Flor Raiz-Mãe (1) → Flor Lumina (2)."
+                    : "Corrente tóxica dispersou os esporos! Tente seguir o sopro natural do vento bioluminescente.";
+                ResetStateWithHint(hint);
                 return false;
             }
 
@@ -66,12 +81,12 @@ namespace PlanetDiscover.Core.SelvaVyr
             if (CurrentStep == 1)
             {
                 CanopyPurityPercent = 33;
-                CurrentHint = "Flor Solar (0) semeou pólen dourado (33%)! Conduza os esporos à Flor Raiz-Mãe (1).";
+                CurrentHint = "Flor Solar semeou pólen dourado (33%)! O vento carrega o pólen até as raízes da copa.";
             }
             else if (CurrentStep == 2)
             {
                 CanopyPurityPercent = 66;
-                CurrentHint = "Flor Raiz-Mãe (1) catalisou o néctar (66%)! Purifique a Copa na Flor Lumina (2).";
+                CurrentHint = "Flor Raiz-Mãe catalisou o néctar (66%)! Purifique a última flor para dissipar a névoa.";
             }
             else
             {
@@ -85,8 +100,41 @@ namespace PlanetDiscover.Core.SelvaVyr
 
         public void Reset()
         {
-            ResetStateWithHint(
-                "Névoa tóxica na Copa-Mãe (pureza 0%). Inicie a polinização pela Flor Solar (0).");
+            FailedAttempts = 0;
+            ResetStateWithHint(GetHint(0));
+        }
+
+        public void RestoreFromProgress(SelvaVyrProgress progress)
+        {
+            ResetStateWithHint(GetHint(FailedAttempts));
+            if (progress == null) return;
+            _pollinated[0] = progress.MotherFlowerAlphaPollinated;
+            _pollinated[1] = progress.MotherFlowerBetaPollinated;
+            _pollinated[2] = progress.MotherFlowerGammaPollinated;
+
+            int count = (_pollinated[0] ? 1 : 0) + (_pollinated[1] ? 1 : 0) + (_pollinated[2] ? 1 : 0);
+            CurrentStep = count;
+            CanopyPurityPercent = count == 0 ? 0 : (count == 1 ? 33 : (count == 2 ? 66 : 100));
+            IsSolved = progress.CanopyBreathSolved;
+            if (IsSolved)
+            {
+                _pollinated[0] = _pollinated[1] = _pollinated[2] = true;
+                CurrentStep = FlowerCount;
+                CanopyPurityPercent = 100;
+                CurrentHint = "Respiração da Copa-Mãe restaurada (100%)! A barreira venenosa do Santuário dissipou.";
+            }
+            else if (CurrentStep == 1)
+            {
+                CurrentHint = "Uma Flor-Mãe semeou pólen dourado (33%)! O vento carrega o pólen até as raízes da copa.";
+            }
+            else if (CurrentStep == 2)
+            {
+                CurrentHint = "Duas Flores-Mãe purificadas (66%)! Desperte a última flor restante.";
+            }
+            else
+            {
+                CurrentHint = GetHint(FailedAttempts);
+            }
         }
 
         private void ResetStateWithHint(string hint)
@@ -105,7 +153,8 @@ namespace PlanetDiscover.Core.SelvaVyr
                 IsSolved ? "1" : "0", "|",
                 CurrentStep.ToString(), "|",
                 CanopyPurityPercent.ToString(), "|",
-                _pollinated[0] ? "1" : "0", _pollinated[1] ? "1" : "0", _pollinated[2] ? "1" : "0");
+                _pollinated[0] ? "1" : "0", _pollinated[1] ? "1" : "0", _pollinated[2] ? "1" : "0", "|",
+                FailedAttempts.ToString());
         }
 
         public static SelvaVyrPollinationEnigma FromSaveString(string raw)
@@ -128,6 +177,9 @@ namespace PlanetDiscover.Core.SelvaVyr
             for (int i = 0; i < FlowerCount && i < flags.Length; i++)
                 e._pollinated[i] = flags[i] == '1';
 
+            if (parts.Length >= 6 && int.TryParse(parts[5], out int att) && att > 0)
+                e.FailedAttempts = att;
+
             e.CurrentStep = solved ? FlowerCount : step;
             e.CanopyPurityPercent = solved ? 100 : purity;
             e.IsSolved = solved;
@@ -139,15 +191,16 @@ namespace PlanetDiscover.Core.SelvaVyr
             }
             else if (e.CurrentStep == 1)
             {
-                e.CurrentHint = "Flor Solar (0) semeou pólen dourado (33%)! Conduza os esporos à Flor Raiz-Mãe (1).";
+                e.CurrentHint = "Flor Solar semeou pólen dourado (33%)! O vento carrega o pólen até as raízes da copa.";
             }
             else if (e.CurrentStep == 2)
             {
-                e.CurrentHint = "Flor Raiz-Mãe (1) catalisou o néctar (66%)! Purifique a Copa na Flor Lumina (2).";
+                e.CurrentHint = "Flor Raiz-Mãe catalisou o néctar (66%)! Purifique a última flor para dissipar a névoa.";
             }
             else
             {
-                e.Reset();
+                int savedAttempts = e.FailedAttempts;
+                e.ResetStateWithHint(e.GetHint(savedAttempts));
             }
             return e;
         }

@@ -16,7 +16,7 @@ namespace PlanetDiscover.Core.Story
     public enum CenarioCDilemmaChoice
     {
         None = 0,
-        SaveCidadeDoKoor = 1,      // Opção 1: Salvar todos da Vila de Koor e dar a volta (fala com O Anão -> 25s para sair pela entrada -> GANHA LEALDADE DE KORR!)
+        SaveCidadeDoKoor = 1,      // Opção 1: Salvar todos da Vila de Koor e dar a volta (fala com O Anão -> 02:00 para sair pela entrada -> GANHA LEALDADE DE KORR!)
         AbandonCityGoDirect = 2    // Opção 2: abandono — transição curta + herói na saída da caverna (Cenário A); vídeo da vila caindo; cicatriz futura com Korr
     }
 
@@ -28,7 +28,7 @@ namespace PlanetDiscover.Core.Story
     /// 4. Ao chegar perto da porta de saída -> abre o dilema em câmera lenta (7,0s reais para decidir):
     ///    - Se passar de 7s sem escolher -> MORRE no desabamento e volta ao Checkpoint da entrada do Boss (precisa matar o Boss de novo!).
     ///    - Opção 1 (Salvar todos da Vila de Koor e dar a volta): saída da frente bloqueia, minimapa guia de volta até O Anão na cidade;
-    ///      ao conversar com O Anão inicia contagem regressiva de 25,0s para sair pelo caminho de entrada original (se zerar, morre e enfrenta o Boss de novo!).
+    ///      ao conversar com O Anão inicia contagem regressiva de 2 minutos (02:00) para sair pelo caminho de entrada original (se zerar, morre e enfrenta o Boss de novo!).
     ///    - Opção 2 (Sair o mais rápido possível da caverna sem olhar para trás): transição curta de desabamento
     ///      (flash/tremor + vídeo da queda da Vila de Koor) e o herói é colocado direto na saída da caverna
     ///      (arco do Cenário A), sem atravessar o mapa em evacuação; o fluxo segue como se já tivesse saído.
@@ -241,7 +241,7 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
-        /// Chamado ao cruzar a saída/portal de entrada do Cenário C dentro do tempo de fuga (25s):
+        /// Chamado ao cruzar a saída/portal de entrada do Cenário C dentro do tempo de fuga (2 minutos / 02:00):
         /// encerra o desabamento e o cronômetro imediatamente e inicia a jornada de volta pelos mapas
         /// (Cenário C → Cenário B → Cenário A → Nave Acidentada) antes de embarcar na Nave-Mãe.
         /// </summary>
@@ -294,6 +294,9 @@ namespace PlanetDiscover.Core.Story
             BacktrackEscapeCompleted = false;
             PendingReturnToCrashedShip = false;
             DwarfShipRepairCutsceneCompleted = false;
+            KorrLoyaltyEarned = false;
+            KorrCityAbandoned = false;
+            FutureKorrConsequenceTag = "";
         }
     }
 }

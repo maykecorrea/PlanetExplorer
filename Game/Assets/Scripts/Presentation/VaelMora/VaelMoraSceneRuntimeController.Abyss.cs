@@ -1001,8 +1001,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                         float d = Vector2.Distance(new Vector2(hp.x, hp.y), new Vector2(cPos.x, cPos.y));
                         if (d < 4.6f && d < bestCrysD) { bestCrysD = d; _abyssPromptCrystalIndex = i; promptPos = cPos + Vector3.up * 2.0f; }
                     }
-                    prompt = Ui("vaelmora.ui.slime_crystal_prompt");
-                    if (_abyssPromptCrystalIndex < 0) promptPos = hp + Vector3.up * 2.2f;
+                    if (_abyssPromptCrystalIndex >= 0)
+                        prompt = Ui("vaelmora.ui.slime_crystal_prompt");
+                    else
+                    {
+                        prompt = null;
+                        promptPos = hp + Vector3.up * 2.2f;
+                    }
                 }
             }
 
@@ -1034,6 +1039,23 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void UseAnchor(VaelMoraInteractable it)
         {
             _heroHp = HeroMaxHp; _potions = Mathf.Max(_potions, 3);
+            if (Session?.PlayerSquad != null)
+            {
+                foreach (var u in Session.PlayerSquad)
+                {
+                    if (u == null || u.IsPermanentlyDead) continue;
+                    u.IsDowned = false;
+                    u.DownedRoundsRemaining = 0;
+                    u.Statuses?.Clear();
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
+                }
+                if (_heroUnit != null)
+                {
+                    _lastSyncedSessionHp = _heroUnit.CurrentHp;
+                    _lastSyncedSessionMaxHp = _heroUnit.MaxHp;
+                }
+            }
             var lp = it.transform.position - World.LabyrinthOrigin;
             _ax = lp.x; _ay = lp.y + 1.9f; _anchorSet = true;
             Progress.LastAnchorId = it.Id;

@@ -137,15 +137,23 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             EnsureUnifiedCoracaoAnuHudAndSystems();
 
             _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
+            if (Application.isPlaying)
+            {
+                _session.TryAutoSaveOnFirstPlanetEntry(
+                    CoracaoAnuIds.SpacePlanetId,
+                    "Coracao de ANU · 10a Salao Fraturado",
+                    CoracaoAnuIds.SceneName,
+                    out _);
+            }
             InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "CoracaoAnu");
 
             if (!_progress.IntroSeen && Application.isPlaying)
             {
                 _progress.IntroSeen = true;
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ Shattered Heart of ANU (Ch. X)! Gather the 10 United Heroes [F] in the Fractured Hall."
-                    : "✦ Coracao Estilhacado de ANU (Cap. X)! Reuna os 10 Herois Unidos [F] no Salao Fraturado.", 4.8f);
+                ShowToast(LocalizationCatalog.T(
+                    "✦ Coracao Estilhacado de ANU (Cap. X)! Reuna os 10 Herois Unidos [F] no Salao Fraturado.",
+                    "✦ Shattered Heart of ANU (Ch. X)! Gather the 10 United Heroes [F] in the Fractured Hall."), 4.8f);
             }
         }
 
@@ -242,6 +250,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             UpdateVisionBeacon(CoracaoAnuInteractKind.VisionFutureChamber, _progress.FuturePlaneCleared);
             foreach (var cp in _world.Checkpoints)
                 if (cp.Value != null) cp.Value.SetActivated(_progress.ActivatedCheckpoints.Contains(cp.Key), instant: true);
+            foreach (var ch in _world.ChestRoots)
+                if (ch.Value != null && _progress.HasOpenedChest(ch.Key)) ch.Value.SetActive(false);
             if (_world.ButterflyAltarRoot != null)
                 _world.ButterflyAltarRoot.SetActive(_progress.MalakorDefeated);
         }
@@ -487,32 +497,51 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             {
                 if (_progress.CanChooseThirdWay)
                 {
-                    btns.Add((en
-                        ? "✦ [THIRD WAY] Synthesis of Three Visions (1.6x · Frees the Galaxy)"
-                        : "✦ [TERCEIRA VIA] Sintese das Tres Visoes (1.6x · Liberta o Livre-Arbitrio)",
+                    btns.Add((LocalizationCatalog.T(
+                        "✦ [TERCEIRA VIA] Sintese das Tres Visoes (1.6x · Liberta o Livre-Arbitrio)",
+                        "✦ [THIRD WAY] Synthesis of Three Visions (1.6x · Frees the Galaxy)"),
                         () => ResolveFreeWillDilemma(CoracaoAnuDilemmaChoice.ThirdWayThreeVisions)));
                 }
-                btns.Add((en
-                    ? "[COMPASSION] Open Hand Trial (Brutal Horde 7x + Enraged Malakor · +320 Dust)"
-                    : "[COMPAIXAO] Provacao da Borboleta (Horda 7x + Malakor Aprimorado · +320 Po)",
+                btns.Add((LocalizationCatalog.T(
+                    "[COMPAIXAO] Provacao da Borboleta (Horda 7x + Malakor Aprimorado · +320 Po)",
+                    "[COMPASSION] Open Hand Trial (Brutal Horde 7x + Enraged Malakor · +320 Dust)"),
                     () => ResolveFreeWillDilemma(CoracaoAnuDilemmaChoice.CompassionOpenHand)));
-                btns.Add((en
-                    ? "[SHORTCUT] Static Control (+1200 SOB · Orbital Scar in Memorial)"
-                    : "[ATALHO] Controle Estatico (+1200 SOB · Cicatriz Orbital no Memorial)",
+                btns.Add((LocalizationCatalog.T(
+                    "[ATALHO] Controle Estatico (+1200 SOB · Cicatriz Orbital no Memorial)",
+                    "[SHORTCUT] Static Control (+1200 SOB · Orbital Scar in Memorial)"),
                     () => ResolveFreeWillDilemma(CoracaoAnuDilemmaChoice.ShortcutStaticControl)));
             }
             else
             {
-                btns.Add((en ? "Face Architect Malakor at the Throne" : "Enfrentar Arquiteto Malakor no Trono", CloseNarrativeModal));
+                btns.Add((LocalizationCatalog.T(
+                    "Enfrentar Arquiteto Malakor no Trono",
+                    "Face Architect Malakor at the Throne"), CloseNarrativeModal));
             }
             OpenNarrativeModal(
-                en ? "Final Dilemma — Galactic Free Will" : "Dilema Final — O Livre-Arbitrio da Galaxia",
+                LocalizationCatalog.T(
+                    "Dilema Final — O Livre-Arbitrio da Galaxia",
+                    "Final Dilemma — Galactic Free Will"),
                 CoracaoAnuDialogueCatalog.GetMalakorOpening(en) + "\n\n" + CoracaoAnuDialogueCatalog.GetBearerResponse(_session?.MainStory?.GetBearerShortName(), en),
-                btns);
+                btns,
+                portraitKey: "arquiteto_malakor");
         }
 
         private void ResolveFreeWillDilemma(CoracaoAnuDilemmaChoice choice)
         {
+            if (_progress == null || choice == CoracaoAnuDilemmaChoice.None) return;
+            if (_progress.DilemmaChoice != CoracaoAnuDilemmaChoice.None)
+            {
+                CloseNarrativeModal();
+                return;
+            }
+            if (choice == CoracaoAnuDilemmaChoice.ThirdWayThreeVisions && !_progress.CanChooseThirdWay)
+            {
+                ShowToast(LocalizationCatalog.T(
+                    "Purifique os 3 Planos de Visao antes de escolher a Terceira Via!",
+                    "Clear all 3 Vision Planes before choosing the Third Way!"), 4.0f);
+                return;
+            }
+
             _progress.DilemmaChoice = choice;
             ChapterConsequenceStance stance;
             if (choice == CoracaoAnuDilemmaChoice.ShortcutStaticControl)
@@ -538,35 +567,53 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             PersistProgress();
             CloseNarrativeModal();
             ShowToast(choice == CoracaoAnuDilemmaChoice.ThirdWayThreeVisions
-                ? "✦ SINTESE DAS TRES VISOES! O Golpe da Convergencia abriu caminho ate Malakor!"
+                ? LocalizationCatalog.T(
+                    "✦ SINTESE DAS TRES VISOES! O Golpe da Convergencia abriu caminho ate Malakor!",
+                    "✦ SYNTHESIS OF THREE VISIONS! The Convergence Strike opened the path to Malakor!")
                 : (choice == CoracaoAnuDilemmaChoice.CompassionOpenHand
-                    ? "PROVACAO DA BORBOLETA! A guarda suprema entrou no Trono da Convergencia!"
-                    : "ATALHO DA ESTASE (+1200 SOB). A Guarnicao Orbital fica marcada no Memorial."), 5.0f);
+                    ? LocalizationCatalog.T(
+                        "PROVACAO DA BORBOLETA! A guarda suprema entrou no Trono da Convergencia!",
+                        "OPEN HAND TRIAL! The supreme guard entered the Throne of Convergence!")
+                    : LocalizationCatalog.T(
+                        "ATALHO DA ESTASE (+1200 SOB). A Guarnicao Orbital fica marcada no Memorial.",
+                        "STASIS SHORTCUT (+1200 SOB). The Orbital Garrison is marked on the Memorial.")), 5.0f);
         }
 
         private void OpenButterflyMonumentModal()
         {
             if (!_progress.MalakorDefeated)
             {
-                ShowToast(IsEnglish ? "Defeat Architect Malakor first!" : "Derrote Arquiteto Malakor primeiro!", 3.2f);
+                ShowToast(LocalizationCatalog.T("Derrote Arquiteto Malakor primeiro!", "Defeat Architect Malakor first!"), 3.2f);
+                return;
+            }
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                int left = CountAliveDilemmaWaveEnemies();
+                ShowToast(LocalizationCatalog.T(
+                    $"Horda do dilema ainda ativa! Derrote os {left} inimigos restantes primeiro.",
+                    $"Dilemma horde still active! Defeat the remaining {left} enemies first."), 3.8f);
                 return;
             }
             bool en = IsEnglish;
             var btns = new List<(string, Action)>
             {
-                (en ? "✦ Crest of the Bridge (mon_brasao_ponte)" : "✦ O Brasao da Ponte (mon_brasao_ponte)",
+                (LocalizationCatalog.T("✦ O Brasao da Ponte (mon_brasao_ponte)", "✦ Crest of the Bridge (mon_brasao_ponte)"),
                     () => FinishChapter10AndEnterEpilogue(CoracaoAnuIds.MonumentBridgeCrestId)),
-                (en ? "✦ Circle of the Ten (mon_circulo_dez)" : "✦ O Circulo dos Dez (mon_circulo_dez)",
+                (LocalizationCatalog.T("✦ O Circulo dos Dez (mon_circulo_dez)", "✦ Circle of the Ten (mon_circulo_dez)"),
                     () => FinishChapter10AndEnterEpilogue(CoracaoAnuIds.MonumentCircleOfTenId)),
-                (en ? "✦ Flower of Vyr on Stone (mon_flor_vyr)" : "✦ A Flor de Vyr na Pedra (mon_flor_vyr)",
+                (LocalizationCatalog.T("✦ A Flor de Vyr na Pedra (mon_flor_vyr)", "✦ Flower of Vyr on Stone (mon_flor_vyr)"),
                     () => FinishChapter10AndEnterEpilogue(CoracaoAnuIds.MonumentVyrFlowerId))
             };
             OpenNarrativeModal(
-                en ? "✦ Moment of the Butterfly — Choose Your Epilogue Monument" : "✦ O Momento da Borboleta — Escolha o Monumento do Epilogo",
+                LocalizationCatalog.T(
+                    "✦ O Momento da Borboleta — Escolha o Monumento do Epilogo",
+                    "✦ Moment of the Butterfly — Choose Your Epilogue Monument"),
                 CoracaoAnuDialogueCatalog.GetLifeLessonTeaching(en) + "\n\n"
-                + (en ? "Unlocks Supreme Class Nucleo Primordial (Arcana XXI) and transitions directly to the Free Port of ANU!"
-                      : "Desbloqueia a classe suprema Nucleo Primordial (Arcano XXI) e segue diretamente para o Porto Livre de ANU!"),
-                btns);
+                + LocalizationCatalog.T(
+                    "Desbloqueia a classe suprema Nucleo Primordial (Arcano XXI) e segue diretamente para o Porto Livre de ANU!",
+                    "Unlocks Supreme Class Nucleo Primordial (Arcana XXI) and transitions directly to the Free Port of ANU!"),
+                btns,
+                portraitKey: "cronicas_de_anu");
         }
 
         public void FinishChapter10AndEnterEpilogue(string monumentId)
@@ -587,7 +634,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         private void OpenChest(string chestId, bool isSuper)
         {
-            if (string.IsNullOrEmpty(chestId)) return;
+            if (string.IsNullOrEmpty(chestId) || _progress.HasOpenedChest(chestId)) return;
+            _progress.MarkChestOpened(chestId);
             if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null) go.SetActive(false);
             var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
             var res = TreasureChestCatalog.RollChestContents(
@@ -596,17 +644,48 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 displayName: isSuper ? "Super Bau da Convergencia" : "Bau do Salao Fraturado");
             int gold = res != null ? res.GoldEarned : (isSuper ? 1800 : 800);
             int dust = res != null ? res.CrystalDustEarned : (isSuper ? 120 : 50);
+            var overflowDrops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>();
             if (_session?.Inventory != null)
             {
                 _session.Inventory.Gold += gold;
                 _session.CrystalDust += dust;
                 if (res?.DroppedItems != null)
+                {
                     foreach (var d in res.DroppedItems)
-                        if (d != null && !string.IsNullOrEmpty(d.ItemId))
-                            _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+                    {
+                        if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
+                        int qty = Math.Max(1, d.Quantity);
+                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, qty, out _))
+                        {
+                            var def = ItemCatalog.Get(d.ItemId);
+                            overflowDrops.Add(new PlanetDiscover.Core.Monsters.RolledDropResult
+                            {
+                                ItemId = d.ItemId,
+                                Quantity = qty,
+                                RarityTier = def != null ? def.RarityTier : EquipmentRarityTier.Normal
+                            });
+                        }
+                    }
+                }
             }
+            if (overflowDrops.Count > 0 && _heroActor != null)
+            {
+                WorldLootDropManager.EnsureForScene(gameObject.scene)?.SpawnMonsterLootDrops(
+                    _heroActor.position, 0, overflowDrops,
+                    (p, unused) => CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out _),
+                    p => { CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok); return ok; });
+                ShowToast(LocalizationCatalog.T(
+                    "Inventario cheio! Itens do bau cairam no chao — colete com [F].",
+                    "Inventory full! Chest items dropped on the ground — press [F] to collect."), 4.4f);
+            }
+            else
+            {
+                ShowToast(LocalizationCatalog.T(
+                    $"✦ {(isSuper ? "SUPER BAU" : "BAU")} ABERTO: +{gold} SOB · +{dust} Po!",
+                    $"✦ {(isSuper ? "SUPER CHEST" : "CHEST")} OPENED: +{gold} SOB · +{dust} Dust!"), 3.8f);
+            }
+            PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
-            ShowToast($"✦ {(isSuper ? "SUPER BAU" : "BAU")} ABERTO: +{gold} SOB · +{dust} Po!", 3.8f);
         }
 
         private void ActivateCheckpoint(string cpId, string label, bool openModal)
@@ -621,13 +700,21 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             float pz = _heroActor != null ? _heroActor.position.z : CoracaoAnuWorldData.DefaultSpawnZ;
             _session.ActivateAndPersistCheckpoint(cpId, label, CoracaoAnuIds.SceneName, out _, px, pz, _heroActor != null ? _heroActor.eulerAngles.y : 0f);
             _unifiedCompactHud?.Refresh(_session);
-            ShowToast($"✦ Checkpoint Salvo: {label}", 3.4f);
+            ShowToast(LocalizationCatalog.T($"✦ Checkpoint Salvo: {label}", $"✦ Checkpoint Saved: {label}"), 3.4f);
             if (openModal && _saveSlotsModal != null)
-                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+                _saveSlotsModal.Open(_session, label, () => ShowToast(LocalizationCatalog.T($"Save sincronizado em {label}.", $"Save synced at {label}.")));
         }
 
         public void ReturnToMotherShipFromCoracaoAnu()
         {
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                int left = CountAliveDilemmaWaveEnemies();
+                ShowToast(LocalizationCatalog.T(
+                    $"Saida travada! Derrote a horda do dilema ({left} restantes) primeiro!",
+                    $"Exit locked! Defeat the dilemma horde ({left} remaining) first!"), 3.8f);
+                return;
+            }
             PersistProgress();
             if (_session != null)
             {
@@ -725,7 +812,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             _toastRootGo.SetActive(false);
         }
 
-        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "")
         {
             if (_unifiedDialogueModal == null)
             {
@@ -734,11 +821,11 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
             _narrativeModalOpen = true;
             UIInputBlocker.SetModalOpen("coracao_anu_modal", true);
-            _unifiedDialogueModal.ShowInteractiveDialogue(title, "", body, buttons, () =>
+            _unifiedDialogueModal.ShowInteractiveDialogue(title, portraitKey, body, buttons, () =>
             {
                 _narrativeModalOpen = false;
                 UIInputBlocker.SetModalOpen("coracao_anu_modal", false);
-            }, IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+            }, LocalizationCatalog.T("Fechar [ESC]", "Close [ESC]"));
         }
 
         private void CloseNarrativeModal()

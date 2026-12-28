@@ -1,3 +1,4 @@
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -86,7 +87,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _vignette = Img("DilationVignette", transform, MakeSprite(128, (u, v) => Mathf.SmoothStep(0.55f, 1.25f, Mathf.Sqrt(u * u + v * v))), new Color(0.45f, 0.35f, 1f, 0f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             // título centralizado com contraste AAA
             _title = Txt("Title", transform, title, 22, Gold, TextAnchor.MiddleCenter, new Vector2(0.5f - half, 1f), new Vector2(0.5f + half, 1f), new Vector2(0, -48), new Vector2(0, -18));
-            _title.text = Spaced("VAEL — O MESTRE DO TEMPO");
+            _title.text = Spaced(LocalizationCatalog.T("VAEL — O MESTRE DO TEMPO", "VAEL — MASTER OF TIME", GameSettingsManager.CurrentLanguage));
             VaelMoraBossHudLayout.StyleBossTitle(_title, Gold);
             // barra de HP (31% da largura = ~595px; com pontas de bronze ~735px, imponente e com folga ampla para Party e Minimapa)
             var frame = Img("HpFrame", transform, _white, new Color(0, 0, 0, 0), new Vector2(0.5f - half, 1f), new Vector2(0.5f + half, 1f), new Vector2(0, -82), new Vector2(0, -58));

@@ -400,9 +400,9 @@ namespace PlanetDiscover.Core.Quests
         {
             var def = Get(questId);
             if (def == null || state == null) return SideQuestStatus.Locked;
-            if (state.CompletedQuestIds.Contains(questId)) return SideQuestStatus.Completed;
+            if (state.CompletedQuestIds.Exists(id => string.Equals(id, questId, StringComparison.OrdinalIgnoreCase))) return SideQuestStatus.Completed;
 
-            var active = state.AcceptedQuests.Find(a => a.QuestId == questId);
+            var active = state.AcceptedQuests.Find(a => a != null && string.Equals(a.QuestId, questId, StringComparison.OrdinalIgnoreCase));
             if (active != null)
                 return active.Progress >= def.RequiredCount ? SideQuestStatus.ReadyToClaim : SideQuestStatus.Active;
 

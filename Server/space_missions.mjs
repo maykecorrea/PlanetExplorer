@@ -580,7 +580,8 @@ export function createSpaceMissionsStore(db, options = {}) {
         }
       }
 
-      const playerKills = Math.max(0, Math.min(1000, Math.floor(Number(body.playerKills) || 0)));
+      const rawKills = body.playerKills !== undefined ? body.playerKills : body.enemyShipsDestroyed;
+      const playerKills = Math.max(0, Math.min(1000, Math.floor(Number(rawKills) || 0)));
       const objectiveIntegrity01 = Math.max(0, Math.min(1, Number.isFinite(Number(body.objectiveIntegrity01)) ? Number(body.objectiveIntegrity01) : 1));
       const durationSeconds = Math.max(0, Math.min(14400, Number(body.durationSeconds) || 0));
       const iso = nowIso();
@@ -615,14 +616,32 @@ export function createSpaceMissionsStore(db, options = {}) {
           iso,
         );
 
+        // Atualiza saldo acumulado no resumo de campanha (mesmo ledger unico, 1 unica vez).
+        if (tableExists('account_story_progress')) {
+          db.prepare('INSERT OR IGNORE INTO account_story_progress (account_id, updated_at) VALUES (?, ?)').run(accountId, iso);
+          db.prepare(`
+            UPDATE account_story_progress
+            SET crystal_dust_earned_server = crystal_dust_earned_server + ?,
+                sovereigns_earned_server = sovereigns_earned_server + ?,
+                updated_at = ?
+            WHERE account_id = ?
+          `).run(rewards.crystalDust, rewards.sovereigns, iso, accountId);
+        }
+
         return {
           status: 200,
           body: {
             ok: true,
             firstTime: true,
+            firstClear: true,
             actId: act.actId,
             revealedPlanetId: act.revealedPlanetId,
-            rewards,
+            revealedBodyId: act.revealedPlanetId,
+            rewards: {
+              ...rewards,
+              gold: rewards.sovereigns,
+              dust: rewards.crystalDust,
+            },
           },
         };
       }
@@ -649,9 +668,11 @@ export function createSpaceMissionsStore(db, options = {}) {
         body: {
           ok: true,
           firstTime: false,
+          firstClear: false,
           actId: act.actId,
           revealedPlanetId: act.revealedPlanetId,
-          rewards: zeroRewards(),
+          revealedBodyId: act.revealedPlanetId,
+          rewards: { ...zeroRewards(), gold: 0, dust: 0 },
         },
       };
     });
@@ -810,9 +831,9 @@ export function createSpaceMissionsStore(db, options = {}) {
           body: { ok: true, bountyId, accepted: true, alreadyActive: true, bounty: serializeBountyRow(existing), activeBounties: listActiveBounties(accountId) },
         };
       }
-      // Permitir re-aceitar se falhou antes
+      // Permitir re-aceitar se falhou antes (reseta accepted_at para validar tempo real)
       const iso = nowIso();
-      db.prepare("UPDATE player_space_bounties SET status = 'active', updated_at = ? WHERE account_id = ? AND bounty_id = ?").run(iso, accountId, bountyId);
+      db.prepare("UPDATE player_space_bounties SET status = 'active', accepted_at = ?, updated_at = ? WHERE account_id = ? AND bounty_id = ?").run(iso, iso, accountId, bountyId);
       const updated = db.prepare('SELECT * FROM player_space_bounties WHERE account_id = ? AND bounty_id = ?').get(accountId, bountyId);
       return {
         status: 200,
@@ -865,8 +886,11 @@ export function createSpaceMissionsStore(db, options = {}) {
       }
 
       const success = Boolean(body.success);
-      const elapsedSeconds = Math.max(0, Math.min(7200, Number(body.elapsedSeconds) || 0));
-      const iso = nowIso();
+      const nowMs = now();
+      const acceptedAtMs = Date.parse(row.accepted_at || '');
+      const serverElapsedRaw = Number.isFinite(acceptedAtMs) ? (nowMs - acceptedAtMs) / 1000 : 0;
+      const elapsedSeconds = Math.max(0, Math.min(7200, Number(serverElapsedRaw.toFixed(2))));
+      const iso = new Date(nowMs).toISOString();
 
       if (!success) {
         db.prepare(`
@@ -888,14 +912,15 @@ export function createSpaceMissionsStore(db, options = {}) {
         };
       }
 
-      if (elapsedSeconds < MIN_BOUNTY_COMPLETE_SECONDS) {
+      if (serverElapsedRaw < MIN_BOUNTY_COMPLETE_SECONDS) {
         return {
           status: 422,
           body: {
             ok: false,
             code: 'bounty_too_fast',
             minElapsedSeconds: MIN_BOUNTY_COMPLETE_SECONDS,
-            error: `Tempo mínimo de missão espacial não atingido (${elapsedSeconds}s < ${MIN_BOUNTY_COMPLETE_SECONDS}s).`,
+            serverElapsedSeconds: elapsedSeconds,
+            error: `Tempo mínimo real de missão espacial não atingido (${elapsedSeconds}s < ${MIN_BOUNTY_COMPLETE_SECONDS}s).`,
           },
         };
       }

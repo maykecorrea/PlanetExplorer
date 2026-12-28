@@ -127,7 +127,9 @@ namespace PlanetDiscover.Presentation
                         Transform exit = dilemma.MustBacktrackThroughEntry
                             ? FindSocket("Socket_EntryPortal_FromCenarioB")
                             : (!dilemma.DirectExitSealed ? FindSocket("Socket_CollapsingGallery_Korr") : null);
-                        AddCandidate(into, "C_exit", exit, SceneNameB, "chapter01_khardun_cavern", r, true, true);
+                        string exitScene = dilemma.MustBacktrackThroughEntry ? SceneNameB : SceneNameA;
+                        string exitMapId = dilemma.MustBacktrackThroughEntry ? "chapter01_khardun_cavern" : "chapter01_khardun_crater";
+                        AddCandidate(into, "C_exit", exit, exitScene, exitMapId, r, true, true);
                     }
                     else if (freeExit)
                     {

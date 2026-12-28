@@ -94,8 +94,20 @@ namespace PlanetDiscover.Presentation.VaelMora
             GlobalCosmicChatTheme.StyleUguiText(_dlgText, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
             for (int i = 0; i < 4; i++)
             {
+                int optIdx = i;
                 var opt = Txt("Option" + i, 23, TextAnchor.UpperLeft, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(96f, 150f - i * 34f), new Vector2(1210f, 34f), FontStyle.Bold);
                 GlobalCosmicChatTheme.StyleUguiText(opt, colorOverride: new Color(0.95f, 0.98f, 1.00f, 1f));
+                var btn = opt.gameObject.AddComponent<Button>();
+                btn.targetGraphic = opt;
+                btn.transition = Selectable.Transition.ColorTint;
+                var cb = btn.colors;
+                cb.normalColor = Color.white;
+                cb.highlightedColor = new Color(1f, 0.90f, 0.55f, 1f);
+                cb.pressedColor = new Color(0.75f, 0.95f, 1f, 1f);
+                cb.selectedColor = cb.highlightedColor;
+                btn.colors = cb;
+                btn.onClick.AddListener(() => OnDialogueOptionClicked?.Invoke(optIdx));
+                opt.raycastTarget = false;
                 _options.Add(opt);
             }
             _timerFill = Img("TribunalTimer", new Color(1f, 0.78f, 0.34f, 0.94f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 36f), new Vector2(1460f, 8f));
@@ -546,7 +558,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             for (int i = 0; i < _options.Count; i++)
-                _options[i].text = hasOptions && i < options.Count ? $"[{i + 1}] {options[i]}" : "";
+            {
+                bool activeOpt = hasOptions && i < options.Count;
+                _options[i].text = activeOpt ? $"[{i + 1}] {options[i]}" : "";
+                _options[i].raycastTarget = activeOpt;
+            }
             if (_dlgHint != null)
             {
                 _dlgHint.text = hasOptions
@@ -563,6 +579,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
+        public System.Action<int> OnDialogueOptionClicked;
+
         public void HideDialogue()
         {
             _dlgPanel.enabled = false; _timerFill.enabled = false;
@@ -572,7 +590,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _dlgPortraitChrome?.SetVisible(false);
             _dlgSpeaker.text = _dlgDirection.text = _dlgText.text = "";
             if (_dlgHint != null) _dlgHint.text = "";
-            foreach (var o in _options) o.text = "";
+            foreach (var o in _options) { o.text = ""; o.raycastTarget = false; }
         }
 
         /// <summary>Flash radial (~180 ms) da Alternância Temporal: cresce do centro e some.</summary>

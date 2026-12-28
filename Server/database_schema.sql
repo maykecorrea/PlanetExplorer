@@ -5,23 +5,29 @@
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS accounts (
-    id                          TEXT PRIMARY KEY,       -- Nota: coluna canonica SQLite = accounts(id) (referenciada por saves/social/clans/progression)
-    username                    VARCHAR(64) UNIQUE NOT NULL,
-    display_name                VARCHAR(64) NOT NULL,
-    password_salt_hex           VARCHAR(128) NOT NULL,
-    password_hash_hex           VARCHAR(256) NOT NULL,
-    encrypted_activation_key    TEXT NOT NULL,          -- AES-256-GCM + HMAC-SHA256
-    activation_key_fingerprint  VARCHAR(128) UNIQUE NOT NULL,
-    protagonist_choice          VARCHAR(32) DEFAULT 'PRINCE_OF_ANU',
-    preferred_language          VARCHAR(16) DEFAULT 'BR',
-    is_activated                BOOLEAN DEFAULT TRUE,
-    is_banned_for_hacking       BOOLEAN DEFAULT FALSE,
-    tamper_strikes              INTEGER DEFAULT 0,
-    last_packet_sequence        BIGINT DEFAULT 0,
-    created_at_utc              TIMESTAMP NOT NULL,
-    last_login_utc              TIMESTAMP NOT NULL,
-    is_premium                  BOOLEAN NOT NULL DEFAULT FALSE,  -- Premium: engaste/fusão de gemas pelo menu em qualquer lugar
-    premium_until               TIMESTAMP                        -- NULL = sem validade; vencido = volta a só no Anão
+    id                          TEXT PRIMARY KEY,       -- Coluna canonica SQLite = accounts(id) (Server/account_store.mjs)
+    username                    TEXT NOT NULL,
+    username_norm               TEXT NOT NULL UNIQUE,
+    display_name                TEXT NOT NULL,
+    password_hash               TEXT NOT NULL,          -- argon2id (m=12 MiB, t=3, p=1)
+    created_at                  TEXT NOT NULL,
+    updated_at                  TEXT NOT NULL,
+    last_login_at               TEXT,
+    email                       TEXT,                   -- UNIQUE NOCASE via idx_accounts_email (WHERE email IS NOT NULL)
+    steam_id                    TEXT,                   -- UNIQUE via idx_accounts_steam_id (WHERE steam_id IS NOT NULL)
+    is_premium                  INTEGER NOT NULL DEFAULT 0, -- Premium: engaste/fusão de gemas pelo menu em qualquer lugar
+    premium_until               TEXT                    -- NULL = sem validade; vencido = volta a só no Anão
+);
+
+-- Sessões e cofres legados/auxiliares (account_store.mjs)
+CREATE TABLE IF NOT EXISTS sessions (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    token_hash                  TEXT NOT NULL UNIQUE,
+    remember                    INTEGER NOT NULL DEFAULT 0,
+    created_at                  TEXT NOT NULL,
+    expires_at                  TEXT NOT NULL,
+    last_used_at                TEXT
 );
 
 CREATE TABLE IF NOT EXISTS activation_keys_vault (
@@ -339,7 +345,7 @@ CREATE TABLE IF NOT EXISTS clan_wars (
 -- CRÔNICAS DE ANU — PROGRESSÃO HISTÓRICA, ANCORAS, QUESTS, DIÁRIAS & FASES
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS account_story_progress (
-    account_id                  TEXT PRIMARY KEY,
+    account_id                  TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
     current_chapter_index       INTEGER NOT NULL DEFAULT 0,
     current_chapter_progress    INTEGER NOT NULL DEFAULT 0,
     chapter_puzzle_solved       INTEGER NOT NULL DEFAULT 0,
@@ -365,7 +371,7 @@ CREATE TABLE IF NOT EXISTS account_story_progress (
 );
 
 CREATE TABLE IF NOT EXISTS account_anchor_fates (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     chapter_id                  TEXT NOT NULL,
     anchor_npc_id               TEXT NOT NULL,
     anchor_npc_name             TEXT NOT NULL,
@@ -377,7 +383,7 @@ CREATE TABLE IF NOT EXISTS account_anchor_fates (
 );
 
 CREATE TABLE IF NOT EXISTS account_quest_progress (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     quest_kind                  TEXT NOT NULL, -- side | pioneer | planetary | hidden | aurea
     quest_id                    TEXT NOT NULL,
     status                      TEXT NOT NULL DEFAULT 'active', -- accepted | active | completed | claimed
@@ -391,7 +397,7 @@ CREATE TABLE IF NOT EXISTS account_quest_progress (
 );
 
 CREATE TABLE IF NOT EXISTS account_daily_missions (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     utc_day                     TEXT NOT NULL,
     template_id                 TEXT NOT NULL,
     progress                    INTEGER NOT NULL DEFAULT 0,
@@ -405,7 +411,7 @@ CREATE TABLE IF NOT EXISTS account_daily_missions (
 );
 
 CREATE TABLE IF NOT EXISTS account_daily_chest_claims (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     utc_day                     TEXT NOT NULL,
     streak_days                 INTEGER NOT NULL DEFAULT 1,
     dust_awarded                INTEGER NOT NULL DEFAULT 150,
@@ -415,7 +421,7 @@ CREATE TABLE IF NOT EXISTS account_daily_chest_claims (
 );
 
 CREATE TABLE IF NOT EXISTS account_cosmic_acts (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     act_id                      TEXT NOT NULL,
     enemy_ships_destroyed       INTEGER NOT NULL DEFAULT 0,
     revealed_body_id            TEXT NOT NULL DEFAULT '',
@@ -424,7 +430,7 @@ CREATE TABLE IF NOT EXISTS account_cosmic_acts (
 );
 
 CREATE TABLE IF NOT EXISTS account_phase_progress (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     phase_id                    TEXT NOT NULL,
     progress_serialized         TEXT NOT NULL DEFAULT '',
     enigma_solved               INTEGER NOT NULL DEFAULT 0,
@@ -436,7 +442,7 @@ CREATE TABLE IF NOT EXISTS account_phase_progress (
 );
 
 CREATE TABLE IF NOT EXISTS account_crew_scenes (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     scene_id                    TEXT NOT NULL,
     reward_dust                 INTEGER NOT NULL DEFAULT 15,
     reward_jp                   INTEGER NOT NULL DEFAULT 40,
@@ -448,7 +454,7 @@ CREATE TABLE IF NOT EXISTS account_crew_scenes (
 -- CONQUISTA PLANETÁRIA (COLÔNIAS, TRIBUTOS & CERCOS) E MISSÕES ESPACIAIS (ATOS I-X & BOUNTIES)
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS player_planet_conquests (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     planet_id                   TEXT NOT NULL,
     stage                       INTEGER NOT NULL DEFAULT 0,
     orbit_cleared               INTEGER NOT NULL DEFAULT 0,
@@ -478,7 +484,7 @@ CREATE TABLE IF NOT EXISTS player_planet_conquests (
 );
 
 CREATE TABLE IF NOT EXISTS player_cosmic_acts (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     act_id                      TEXT NOT NULL,
     act_number                  INTEGER NOT NULL DEFAULT 0,
     best_player_kills           INTEGER NOT NULL DEFAULT 0,
@@ -495,7 +501,7 @@ CREATE TABLE IF NOT EXISTS player_cosmic_acts (
 );
 
 CREATE TABLE IF NOT EXISTS player_space_bounties (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     bounty_id                   TEXT NOT NULL,
     bounty_type                 TEXT NOT NULL, -- corsair_hunt | distress_beacon | convoy_intercept | anomaly_scan
     utc_day                     TEXT NOT NULL,
@@ -515,11 +521,20 @@ CREATE TABLE IF NOT EXISTS player_space_bounties (
     PRIMARY KEY (account_id, bounty_id)
 );
 
+CREATE TABLE IF NOT EXISTS player_space_bounty_quotes (
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    utc_day                     TEXT NOT NULL,
+    chapter_order               INTEGER NOT NULL DEFAULT 0,
+    pilot_level                 INTEGER NOT NULL DEFAULT 1,
+    updated_at                  TEXT NOT NULL,
+    PRIMARY KEY (account_id, utc_day, chapter_order)
+);
+
 -- =============================================================================
 -- MUNDO ABERTO — DESCOBERTAS DE HABITATS & SANTUÁRIOS DE LORE
 -- =============================================================================
 CREATE TABLE IF NOT EXISTS account_habitat_discoveries (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     planet_key                  TEXT NOT NULL,
     habitat_id                  TEXT NOT NULL,
     xp_reward                   INTEGER NOT NULL DEFAULT 0,
@@ -529,7 +544,7 @@ CREATE TABLE IF NOT EXISTS account_habitat_discoveries (
 );
 
 CREATE TABLE IF NOT EXISTS account_lore_shrines (
-    account_id                  TEXT NOT NULL,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     planet_key                  TEXT NOT NULL,
     shrine_id                   TEXT NOT NULL,
     read_at                     TEXT NOT NULL,

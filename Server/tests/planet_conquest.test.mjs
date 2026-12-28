@@ -380,6 +380,7 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b√
       accountId: p.accountId,
       planetId: 'planet_terra_verde',
       won: true,
+      durationSeconds: 30,
     });
     assert.equal(bat.status, 200);
     const fnd = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p.token, {

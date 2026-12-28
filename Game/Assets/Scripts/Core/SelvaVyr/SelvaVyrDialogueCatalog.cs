@@ -77,8 +77,8 @@ namespace PlanetDiscover.Core.SelvaVyr
                         : "ALQUIMISTA CORROMPIDO: «NUVEM CORROSIVA LIBERADA! Seus pulmões frágeis não resistem à fórmula da Ordem!»";
                 default:
                     return en
-                        ? "CORRUPTED ALCHEMIST: \"DREDGE SPORE HARVEST AT MAXIMUM! The Crystal of Life belongs to Malakor!\""
-                        : "ALQUIMISTA CORROMPIDO: «COLHEITA DE ESPOROS NO MÁXIMO! O Cristal da Vida pertence à Ordem!»";
+                        ? "CORRUPTED ALCHEMIST: \"DREDGE SPORE HARVEST AT MAXIMUM! The Crystal of Life belongs to Malakor's Order!\""
+                        : "ALQUIMISTA CORROMPIDO: «COLHEITA DE ESPOROS NO MÁXIMO! O Cristal da Vida pertence à Ordem de Malakor!»";
             }
         }
 

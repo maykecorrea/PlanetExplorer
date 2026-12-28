@@ -11,6 +11,8 @@ export const MAX_ACCUMULATED_CYCLES = 12;
 export const MAX_COLONY_LEVEL = 5;
 export const MIN_COLONY_LEVEL_FOR_SIEGE = 2;
 export const SIEGE_TRIBUTE_MULTIPLIER = 0.5;
+export const MIN_BATTLE_DURATION_SECONDS = 5;
+export const MAX_HERO_LEVEL_GRACE = 5;
 export const CHAPTER_01_ORIGIN_PLANET_ID = 'planet_khardun';
 export const RECOMMENDED_FIRST_BASE_PLANET_ID = 'planet_terra_verde';
 
@@ -593,13 +595,49 @@ export function createPlanetConquestStore(db, options = {}) {
     return { ok: true, state: hydrateState(accountId) };
   }
 
+  function tableExists(tableName) {
+    const row = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName);
+    return Boolean(row);
+  }
+
+  function readVerifiedAccountHeroLevel(accountId) {
+    let maxLevel = null;
+    try {
+      if (tableExists('saves')) {
+        const r = db.prepare('SELECT MAX(hero_level) AS lvl FROM saves WHERE account_id = ?').get(accountId);
+        if (r && Number.isFinite(Number(r.lvl)) && Number(r.lvl) >= 1) {
+          maxLevel = Math.max(maxLevel ?? 0, Math.floor(Number(r.lvl)));
+        }
+      }
+      if (tableExists('account_game_profiles')) {
+        const r = db.prepare('SELECT MAX(hero_level) AS lvl FROM account_game_profiles WHERE account_id = ?').get(accountId);
+        if (r && Number.isFinite(Number(r.lvl)) && Number(r.lvl) >= 1) {
+          maxLevel = Math.max(maxLevel ?? 0, Math.floor(Number(r.lvl)));
+        }
+      }
+    } catch {
+      return null;
+    }
+    return maxLevel;
+  }
+
+  function resolveEffectiveHeroLevel(accountId, rawLevel) {
+    const parsed = Number(rawLevel);
+    const requested = Number.isFinite(parsed) && parsed > 0 ? Math.max(1, Math.min(120, Math.floor(parsed))) : 1;
+    const verified = readVerifiedAccountHeroLevel(accountId);
+    if (verified !== null) {
+      return Math.min(requested, Math.max(1, Math.min(120, verified + MAX_HERO_LEVEL_GRACE)));
+    }
+    return requested;
+  }
+
   function clearOrbit(accountId, planetIdOrBody) {
     const isObj = typeof planetIdOrBody === 'object' && planetIdOrBody !== null;
     const rawPlanetId = isObj ? planetIdOrBody.planetId : planetIdOrBody;
     const def = getConquestPlanetDef(rawPlanetId);
     if (!def) return { status: 404, body: { ok: false, code: 'planet_not_found', error: 'Planeta não encontrado.' } };
     if (isObj && planetIdOrBody.heroLevel !== undefined && planetIdOrBody.heroLevel !== null) {
-      const heroLevel = Math.max(1, Math.floor(Number(planetIdOrBody.heroLevel) || 1));
+      const heroLevel = resolveEffectiveHeroLevel(accountId, planetIdOrBody.heroLevel);
       if (heroLevel < def.requiredMinLevel) {
         return {
           status: 403,
@@ -632,9 +670,10 @@ export function createPlanetConquestStore(db, options = {}) {
       return { status: 422, body: { ok: false, code: 'origin_planet_locked', error: 'Khar-Dûn é o planeta de origem e não usa batalha de conquista.' } };
     }
 
-    const heroLevel = body.heroLevel !== undefined && body.heroLevel !== null
-      ? Math.max(1, Math.floor(Number(body.heroLevel) || 1))
-      : 1;
+    const heroLevel = resolveEffectiveHeroLevel(
+      accountId,
+      body.heroLevel !== undefined && body.heroLevel !== null ? body.heroLevel : 1,
+    );
     if (heroLevel < def.requiredMinLevel) {
       return {
         status: 403,
@@ -665,6 +704,17 @@ export function createPlanetConquestStore(db, options = {}) {
     const creepsKilled = Math.max(0, Math.min(500, Math.floor(Number(body.creepsKilled) || 0)));
     const generalsDefeated = Math.max(0, Math.min(10, Math.floor(Number(body.generalsDefeated) || 0)));
     const durationSeconds = Math.max(0, Math.min(7200, Number(body.durationSeconds) || 0));
+    if (won && durationSeconds < MIN_BATTLE_DURATION_SECONDS) {
+      return {
+        status: 422,
+        body: {
+          ok: false,
+          code: 'battle_too_fast',
+          minDurationSeconds: MIN_BATTLE_DURATION_SECONDS,
+          error: `Duração mínima de batalha não atingida (${durationSeconds}s < ${MIN_BATTLE_DURATION_SECONDS}s).`,
+        },
+      };
+    }
     const rewards = computeBattleRewards(def, won, {
       creepsKilled,
       relaysCaptured: body.relaysCaptured,

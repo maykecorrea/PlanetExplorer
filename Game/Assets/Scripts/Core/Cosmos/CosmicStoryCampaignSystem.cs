@@ -143,9 +143,14 @@ namespace PlanetDiscover.Core.Cosmos
 
         public static CosmicStoryActDefinition GetAct(string actId)
         {
-            if (!string.IsNullOrWhiteSpace(actId) && ById.TryGetValue(actId.Trim(), out var act))
-                return act;
-            return Acts[0];
+            if (string.IsNullOrWhiteSpace(actId)) return null;
+            return ById.TryGetValue(actId.Trim(), out var act) ? act : null;
+        }
+
+        public static bool TryGetAct(string actId, out CosmicStoryActDefinition act)
+        {
+            act = GetAct(actId);
+            return act != null;
         }
 
         public static bool IsActUnlocked(CosmicStoryCampaignProgressState progress, string actId, bool devOverride = false)
@@ -176,13 +181,23 @@ namespace PlanetDiscover.Core.Cosmos
             InventorySystem inv,
             string actId,
             int enemyShipsDestroyed,
-            Action<int> addCrystalDust = null)
+            Action<int> addCrystalDust = null,
+            bool devOverride = false)
         {
             var act = GetAct(actId);
             if (act == null || progress == null)
                 return new CosmicStoryCompletionResult { Ok = false, SummaryMessage = "Ato da campanha não encontrado." };
 
-            bool firstClear = !progress.IsActCompleted(act.ActId);
+            bool alreadyCompleted = progress.IsActCompleted(act.ActId);
+            if (!alreadyCompleted && !IsActUnlocked(progress, act.ActId, devOverride))
+                return new CosmicStoryCompletionResult
+                {
+                    Ok = false,
+                    ActId = act.ActId,
+                    SummaryMessage = $"Ato {act.CodeLabel} ainda bloqueado — conclua o ato anterior primeiro."
+                };
+
+            bool firstClear = !alreadyCompleted;
             progress.MarkActCompleted(act.ActId);
             progress.ActiveActId = "";
             progress.TotalCosmicBattlesWon++;
@@ -314,7 +329,7 @@ namespace PlanetDiscover.Core.Cosmos
                     SectorNameEn = "Vael-Mora Corridor · Outer Orbit",
                     BriefingPt = "A Divisão Tesla Arconte selou a rota comercial com destróieres Lança-Relâmpago escoltados por um Dreadnought de Cerco. Traga naves de Artilharia e Suporte!",
                     BriefingEn = "The Archon Tesla Division sealed the trade route with Lightning Lances escorted by a Siege Dreadnought. Bring Artillery and Support ships!",
-                    OpeningRadioSpeaker = "AURELIA SOLIS · COMANDO",
+                    OpeningRadioSpeaker = "ANGELICA SOLIS · COMANDO",
                     OpeningRadioPt = "A Divisão Tesla ergueu um bloqueio total. Concentrem fogo com [F1] na Capitânia Catedral assim que os escudos caírem!",
                     OpeningRadioEn = "The Tesla Division raised a total blockade. Focus fire [F1] on the Cathedral Flagship once its shields drop!",
                     VictoryRadioPt = "Bloqueio pulverizado! Liberamos os projetos do Destróier Lança-Trilho Hélios e da Lança-Relâmpago Catedral!",

@@ -34,7 +34,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             a._reverb.reverbPreset = AudioReverbPreset.Underwater; a._reverb.enabled = false;
             a._sfx = listenerHost.gameObject.AddComponent<AudioSource>(); a._sfx.playOnAwake = false; a._sfx.spatialBlend = 0f;
             a._ambient = listenerHost.gameObject.AddComponent<AudioSource>(); PlanetDiscover.Presentation.GameSettingsManager.RegisterAmbientSource(a._ambient); a._ambient.loop = true; a._ambient.volume = 0.18f; a._ambient.spatialBlend = 0f;
-            var zoneGo = new GameObject("Temple_ReverbZone"); zoneGo.transform.position = templeCenter;
+            var zoneGo = new GameObject("Temple_ReverbZone"); zoneGo.transform.SetParent(listenerHost, false); zoneGo.transform.position = templeCenter;
             a._templeZone = zoneGo.AddComponent<AudioReverbZone>(); a._templeZone.minDistance = 30f; a._templeZone.maxDistance = 40f;
             a._templeZone.reverbPreset = AudioReverbPreset.StoneCorridor;
             a.BuildClips();
@@ -42,11 +42,36 @@ namespace PlanetDiscover.Presentation.VaelMora
             return a;
         }
 
+        private float _bossLpCutoff = SurfaceCutoff;
+        private bool _bossLpActive;
+
+        public void SetBossLowPassOverride(bool active, float cutoffFrequency = SurfaceCutoff)
+        {
+            _bossLpActive = active;
+            _bossLpCutoff = Mathf.Clamp(cutoffFrequency, 100f, SurfaceCutoff);
+        }
+
+        public void ClearBossLowPassOverride()
+        {
+            _bossLpActive = false;
+            _bossLpCutoff = SurfaceCutoff;
+        }
+
         private void OnEnable() { PlanetDiscover.Presentation.GameSettingsManager.OnSettingsChanged += RefreshAmbientVolume; RefreshAmbientVolume(); }
         private void OnDisable()
         {
             PlanetDiscover.Presentation.GameSettingsManager.OnSettingsChanged -= RefreshAmbientVolume;
             if (_ambient != null) PlanetDiscover.Presentation.GameSettingsManager.UnregisterAmbientSource(_ambient);
+        }
+        private void OnDestroy()
+        {
+            if (_lp != null)
+            {
+                _lp.cutoffFrequency = SurfaceCutoff;
+                _lp.enabled = false;
+            }
+            if (_reverb != null)
+                _reverb.enabled = false;
         }
 
         public void SetTempleLayerPast(bool past) { if (_templeZone != null) _templeZone.reverbPreset = past ? AudioReverbPreset.Concerthall : AudioReverbPreset.StoneCorridor; }
@@ -85,12 +110,19 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void Update()
         {
+            if (_lp == null) return;
+            float desiredTarget = _bossLpActive ? Mathf.Min(_target, _bossLpCutoff) : _target;
             if (_blendT < 1f)
             {
                 _blendT = Mathf.Min(1f, _blendT + Time.unscaledDeltaTime / SnapshotSeconds);
                 // interpolação em escala log (soa linear ao ouvido)
-                _lp.cutoffFrequency = Mathf.Exp(Mathf.Lerp(Mathf.Log(_from), Mathf.Log(_target), _blendT));
+                _lp.cutoffFrequency = Mathf.Exp(Mathf.Lerp(Mathf.Log(_from), Mathf.Log(Mathf.Max(100f, desiredTarget)), _blendT));
             }
+            else if (Mathf.Abs(_lp.cutoffFrequency - desiredTarget) > 10f)
+            {
+                _lp.cutoffFrequency = Mathf.Lerp(_lp.cutoffFrequency, desiredTarget, 0.15f);
+            }
+            _lp.enabled = _lp.cutoffFrequency < 21000f || _bossLpActive || Underwater;
         }
 
         /// <summary>Carrega áudio drop-in de Resources/Audio/VaelMora/&lt;slot&gt; ou Audio/Voices/&lt;slot&gt;; senão gera síntese.</summary>

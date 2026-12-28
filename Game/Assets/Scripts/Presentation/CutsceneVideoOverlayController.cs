@@ -275,6 +275,7 @@ namespace PlanetDiscover.Presentation
 
         public bool TryPlayCutscene(string cueIdOrRelativePath, Action onFinished = null, bool? playVideoAudio = null)
         {
+            if (_isPlaying) return false;
             string fullPath = ResolveVideoAbsolutePath(cueIdOrRelativePath);
             if (!File.Exists(fullPath))
             {
@@ -507,10 +508,15 @@ namespace PlanetDiscover.Presentation
         private void OnDestroy()
         {
             if (_isPlaying) AnyPlaying = false;
+            if (_videoPlayer != null && _videoPlayer.targetTexture == _renderTexture)
+                _videoPlayer.targetTexture = null;
+            if (_screenImage != null && _screenImage.texture == _renderTexture)
+                _screenImage.texture = null;
             if (_renderTexture != null)
             {
                 _renderTexture.Release();
                 Destroy(_renderTexture);
+                _renderTexture = null;
             }
         }
     }

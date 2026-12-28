@@ -6,7 +6,10 @@ import { createAccountHttpHandler, createAccountStore, openAccountDatabase, crea
 async function startApp(clock, handlerOpts = {}) {
   const db = openAccountDatabase(':memory:');
   const store = createAccountStore(db, clock ? { now: clock } : {});
-  const app = createMatchApp(createPvPServerState(), async () => {}, { accountHandler: createAccountHttpHandler(store, handlerOpts) });
+  const app = createMatchApp(createPvPServerState(), async () => {}, {
+    accountHandler: createAccountHttpHandler(store, handlerOpts),
+    accountStore: store,
+  });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.address().port}`;
   const call = async (method, p, body, token) => {
@@ -116,10 +119,14 @@ test('validação, token inválido, delete de conta', async () => {
     assert.equal((await call('DELETE', '/api/account', { password: 'abcdef12' }, r.body.token)).status, 200);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM saves').get().n, 0);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM sessions').get().n, 0);
-    // cloud save legado continua funcionando
-    const legacy = await call('POST', '/api/cloud/save/p9', { snapshot: { a: 1 } });
+    // cloud save legado exige Bearer compatível (ou PD_ENABLE_DEV_ROUTES=1)
+    assert.equal((await call('POST', '/api/cloud/save/p9', { snapshot: { a: 1 } })).status, 401);
+    const live = await call('POST', '/api/account/register', { email: 'cloudowner@teste.com', username: 'cloudowner', password: 'abcdef12' });
+    assert.equal((await call('POST', '/api/cloud/save/p9', { snapshot: { a: 1 } }, live.body.token)).status, 403);
+    const ownId = live.body.account.accountId;
+    const legacy = await call('POST', `/api/cloud/save/${ownId}`, { snapshot: { a: 1 } }, live.body.token);
     assert.equal(legacy.status, 200);
-    assert.equal((await call('GET', '/api/cloud/save/p9')).status, 200);
+    assert.equal((await call('GET', `/api/cloud/save/${ownId}`, undefined, live.body.token)).status, 200);
   } finally { app.close(); }
 });
 

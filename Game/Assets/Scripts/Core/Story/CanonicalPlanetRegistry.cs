@@ -53,7 +53,7 @@ namespace PlanetDiscover.Core.Story
             new CanonicalPlanetAliasEntry
             {
                 SpacePlanetId = KharDunSpaceId,
-                FourLayerPlanetId = "planet_02_aetherion",
+                FourLayerPlanetId = "",
                 PhasePlanetId = "planet_khar_dun",
                 CheckpointDiscId = "disc_05_khardun_cenario_a",
                 DisplayNamePt = "Khar-Dûn",
@@ -71,7 +71,7 @@ namespace PlanetDiscover.Core.Story
             new CanonicalPlanetAliasEntry
             {
                 SpacePlanetId = FerrumIXSpaceId,
-                FourLayerPlanetId = "planet_03_pyros_iv",
+                FourLayerPlanetId = "",
                 PhasePlanetId = "planet_ferrum_ix",
                 CheckpointDiscId = "disc_11_ferrum_ix_refinery",
                 DisplayNamePt = "Ferrum-IX",
@@ -107,7 +107,7 @@ namespace PlanetDiscover.Core.Story
             new CanonicalPlanetAliasEntry
             {
                 SpacePlanetId = FendaSpaceId,
-                FourLayerPlanetId = "planet_07_glacius_selene",
+                FourLayerPlanetId = "",
                 PhasePlanetId = "planet_fenda_destrocos",
                 CheckpointDiscId = "disc_15_fenda_destrocos_hub",
                 DisplayNamePt = "Fenda dos Destroços",
@@ -152,7 +152,7 @@ namespace PlanetDiscover.Core.Story
             new CanonicalPlanetAliasEntry
             {
                 SpacePlanetId = CoracaoAnuSpaceId,
-                FourLayerPlanetId = "planet_10_aurelia_relic",
+                FourLayerPlanetId = "",
                 PhasePlanetId = PortoLivreSectorId,
                 CheckpointDiscId = "disc_19_porto_livre_anu",
                 DisplayNamePt = "Porto Livre de ANU",
@@ -161,7 +161,7 @@ namespace PlanetDiscover.Core.Story
             new CanonicalPlanetAliasEntry
             {
                 SpacePlanetId = MotherShipHubId,
-                FourLayerPlanetId = "planet_01_terra_nova",
+                FourLayerPlanetId = "",
                 PhasePlanetId = "mothership_base",
                 CheckpointDiscId = "disc_08_mothership_bridge",
                 DisplayNamePt = "Nave-Mãe Planetária",
@@ -190,8 +190,8 @@ namespace PlanetDiscover.Core.Story
                 ["planet_06_veridia_flora"] = SelvaVyrSpaceId,
                 ["planet_07_glacius_selene"] = EclipseSpaceId,
                 ["planet_08_nyx_noxian"] = EclipseSpaceId,
-                ["planet_09_krypton_locke"] = FendaSpaceId,
-                ["planet_10_aurelia_relic"] = CoracaoAnuSpaceId,
+                ["planet_09_krypton_locke"] = EclipseSpaceId,
+                ["planet_10_aurelia_relic"] = AureaNexoHubId,
                 ["planet_11_omega_singularity"] = CoracaoAnuSpaceId,
                 ["planet_khar_dun"] = KharDunSpaceId,
                 ["planet_vael_mora"] = VaelMoraSpaceId,
@@ -231,11 +231,14 @@ namespace PlanetDiscover.Core.Story
             for (int i = 0; i < Entries.Count; i++)
             {
                 var e = Entries[i];
+                if (string.IsNullOrEmpty(e.FourLayerPlanetId)) continue;
                 if (string.Equals(e.FourLayerPlanetId, clean, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(e.PhasePlanetId, clean, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(e.SpacePlanetId, clean, StringComparison.OrdinalIgnoreCase))
                     return e.FourLayerPlanetId;
             }
+            if (string.Equals(clean, "planet_07_glacius_selene", StringComparison.OrdinalIgnoreCase))
+                return "planet_07_glacius_selene";
             return "planet_01_terra_nova";
         }
 
@@ -283,7 +286,7 @@ namespace PlanetDiscover.Core.Story
                 var e = Entries[i];
                 if (string.Equals(e.PhasePlanetId, clean, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(e.SpacePlanetId, clean, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(e.FourLayerPlanetId, clean, StringComparison.OrdinalIgnoreCase))
+                    (!string.IsNullOrEmpty(e.FourLayerPlanetId) && string.Equals(e.FourLayerPlanetId, clean, StringComparison.OrdinalIgnoreCase)))
                     return e.CheckpointDiscId;
             }
             return "disc_01_terra_nova_citadel";

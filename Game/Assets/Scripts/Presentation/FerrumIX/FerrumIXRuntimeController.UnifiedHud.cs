@@ -128,7 +128,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             _minimap?.SetFastTravelSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromFerrumIX,
-                () => _session?.Journey == null || _session.Journey.IsBeamToMotherShipUnlocked || true);
+                () => _session?.Journey != null && _session.Journey.IsBeamToMotherShipUnlocked);
 
             _questTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
                 _hudCanvas.transform,
@@ -209,8 +209,34 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private string CurrentFerrumObjective()
         {
-            if (_progress == null) return "Explore Ferrum-IX (Cap. III).";
-            return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : _progress.GetChronologicalObjectiveSummaryPt();
+            if (_progress == null) return Tr("Explore Ferrum-IX (Cap. III).", "Explore Ferrum-IX (Ch. III).");
+            return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : Tr(_progress.GetChronologicalObjectiveSummaryPt(), _progress.GetChronologicalObjectiveSummaryEn());
+        }
+
+        private void QuickSaveSessionOnly()
+        {
+            if (_session == null) return;
+            PersistProgress();
+            if (_heroActor != null)
+            {
+                _session.UpdateLiveHeroPose(
+                    _heroActor.position.x,
+                    _heroActor.position.z,
+                    _heroActor.eulerAngles.y,
+                    FerrumIXIds.SceneName);
+            }
+            string label = $"Ferrum-IX · {FerrumIXWorldData.GetZoneDisplayName(CurrentZone, IsEnglish)}";
+            _session.CurrentSaveLocationLabel = label;
+            int slot = _session.ActiveSaveSlot >= 1
+                ? _session.ActiveSaveSlot
+                : (_session.LastCheckpointSaveSlot >= 1 ? _session.LastCheckpointSaveSlot : 1);
+            if (slot >= 1 && slot <= LocalJsonSaveRepository.TotalManualSaveSlots)
+            {
+                var res = _session.SaveToManualSlot(slot, label);
+                ShowToast(res.Ok
+                    ? Tr($"✦ Progresso salvo no Slot {slot} ({label}).", $"✦ Progress saved to Slot {slot} ({label}).")
+                    : Tr($"Falha ao salvar: {res.Message}", $"Save failed: {res.Message}"), 3.2f);
+            }
         }
 
         private GameplayShortcutHost BuildFerrumShortcutHost()
@@ -221,10 +247,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 _session,
                 CurrentFerrumObjective(),
                 toggleMap: () => _minimap?.ToggleExpanded(),
-                quickSave: () => ActivateCheckpoint(
-                    FerrumIXIds.Checkpoint01Platform,
-                    $"Ferrum-IX · {FerrumIXWorldData.GetZoneDisplayName(CurrentZone)}",
-                    openSaveSlotsModal: false),
+                quickSave: QuickSaveSessionOnly,
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
@@ -309,12 +332,20 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
             if (!_progress.DanteRecruited && TryFindInteractablePos(FerrumIXInteractKind.DanteCompanion, out var dante))
                 return (dante.x, dante.z, "DANTE");
-            if (!_progress.ManometerAlphaEqualized && TryFindInteractablePos(FerrumIXInteractKind.ManometerAlpha, out var ma))
-                return (ma.x, ma.z, "MANÔM. A");
-            if (!_progress.ManometerBetaEqualized && TryFindInteractablePos(FerrumIXInteractKind.ManometerBeta, out var mb))
-                return (mb.x, mb.z, "MANÔM. B");
-            if (!_progress.ManometerGammaEqualized && TryFindInteractablePos(FerrumIXInteractKind.ManometerGamma, out var mg))
-                return (mg.x, mg.z, "MANÔM. G");
+            if (!_progress.PressureGridSolved && _progress.DilemmaChoice == FerrumIXDilemmaChoice.None)
+            {
+                int[] seq = _manometerEnigma.ExpectedSequence;
+                for (int i = 0; i < seq.Length; i++)
+                {
+                    int v = seq[i];
+                    bool eq = v == 0 ? _progress.ManometerAlphaEqualized : (v == 1 ? _progress.ManometerBetaEqualized : _progress.ManometerGammaEqualized);
+                    if (eq) continue;
+                    var kind = v == 0 ? FerrumIXInteractKind.ManometerAlpha : (v == 1 ? FerrumIXInteractKind.ManometerBeta : FerrumIXInteractKind.ManometerGamma);
+                    string lbl = v == 0 ? "MANÔM. A" : (v == 1 ? "MANÔM. B" : "MANÔM. G");
+                    if (TryFindInteractablePos(kind, out var mp))
+                        return (mp.x, mp.z, lbl);
+                }
+            }
             if (_progress.DilemmaChoice == FerrumIXDilemmaChoice.None && TryFindInteractablePos(FerrumIXInteractKind.DoctorNedaDilemma, out var neda))
                 return (neda.x, neda.z, "DRA. NEDA");
             return (FerrumIXWorldData.BlastGateX, FerrumIXWorldData.BlastGateZ, "PORTÃO");

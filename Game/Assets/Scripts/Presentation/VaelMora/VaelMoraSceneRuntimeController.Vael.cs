@@ -33,7 +33,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         /// <summary>Cria o Vael se o modelo existir (senão a luta greybox do Guardião continua igual).</summary>
-        private bool TryBeginVael()
+        private bool TryBeginVael(PlanetDiscover.Core.VaelMora.CrystalGuardianFightModifiers mods = null)
         {
             if (Resources.Load<GameObject>(VaelMoraCrystalGuardianBoss.ModelResourcePath) == null && Resources.Load<GameObject>(VaelMoraCrystalGuardianBoss.PrefabResourcePath) == null) return false;
             if (World.CrystalGuardian != null) World.CrystalGuardian.gameObject.SetActive(false);
@@ -45,7 +45,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Destroy(Vael.gameObject);
                 Vael = null;
             }
-            Vael = VaelBossPresenter.Create(FindVaelArena(), this, World.GuardianArenaRoot);
+            Vael = VaelBossPresenter.Create(FindVaelArena(), this, World.GuardianArenaRoot, mods: mods ?? Progress?.BuildCrystalGuardianModifiers());
+            Vael.OnRootHealPulse = frac =>
+            {
+                if (_heroHp <= 0f) return;
+                float heal = HeroMaxHp * Mathf.Clamp01(frac);
+                _heroHp = Mathf.Min(HeroMaxHp, _heroHp + heal);
+                if (_heroUnit != null) _heroUnit.CurrentHp = Mathf.RoundToInt(_heroHp);
+                _hud?.Toast(LocalizationCatalog.T("Raízes Ancestrais restauram sua energia!", "Ancestral Roots restore your energy!", Lang), 1.8f);
+            };
             Vael.OnDefeated += OnArenaGuardianDefeated;
             _vaelBegun = false;
             return true;

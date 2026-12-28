@@ -12,16 +12,16 @@ namespace PlanetDiscover.Core.MiragemDeVidro
         public static string GetLucienIntroBody(bool en) => en
             ? "\"Every absolute prophecy is merely an algorithm written with vanity. Walk with me to the White Crypt, and let us carve a blind spot right through destiny.\"\n\n" +
               "The Psychic Parasite of Eternal Night has hijacked the Silent Oracle's glass monastery, enslaving Blind Novice Elien as a living amplifier of terror while hoarding Fragment 5/7 — the Future Crystal.\n\n" +
-              "• West (05b): Invert the 3 Causal Chessboard Pieces (Rook · Bishop · King) to unlock the Synaptic Cut (Third Way).\n" +
-              "• West (05b): Speak with Blind Novice Elien at the Chessboard Courtyard.\n" +
-              "• East (05c): Vanquish the Mirage Glass Sphinx (Lv. 65) guarding the White Crypt.\n" +
-              "• North (05d): Unseal the Blind-Spot Gate and destroy the Psychic Parasite!"
+              "• North (Oracle Chessboard): Invert the 3 Causal Chessboard Pieces (Rook · Bishop · Inverted King) to unlock the Synaptic Cut (Third Way).\n" +
+              "• West (05b · White Cloister): Speak with Blind Novice Elien.\n" +
+              "• East (05c · White Crypt): Vanquish the Mirage Glass Sphinx (Lv. 65).\n" +
+              "• Northeast (05d): Unseal the Blind-Spot Gate and destroy the Psychic Parasite!"
             : "«Toda profecia absoluta é apenas um algoritmo escrito com vaidade. Venha comigo à cripta e vamos abrir um ponto cego no destino.»\n\n" +
               "O Parasita Psíquico da Noite Eterna tomou o mosteiro espelhado do Oráculo Silencioso, usando o Noviço Cego Elien como amplificador de pânico enquanto oculta o Fragmento 5/7 — o Cristal do Futuro.\n\n" +
-              "• Oeste (05b): Inverta as 3 Peças do Xadrez da Causalidade (Torre · Bispo · Rei) para liberar o Corte Sináptico (Terceira Via).\n" +
-              "• Oeste (05b): Fale com o Noviço Cego Elien no Pátio do Tabuleiro.\n" +
-              "• Leste (05c): Enfrente a Esfinge de Vidro da Miragem (Lv. 65) na Cripta Branca.\n" +
-              "• Norte (05d): Abra o Selo do Ponto Cego e derrote o Parasita Psíquico!";
+              "• Norte (Tabuleiro do Oráculo): Inverta as 3 Peças do Xadrez da Causalidade (Torre · Bispo · Rei Invertido) para liberar o Corte Sináptico (Terceira Via).\n" +
+              "• Oeste (05b · Claustro Branco): Fale com o Noviço Cego Elien.\n" +
+              "• Leste (05c · Cripta Branca): Enfrente a Esfinge de Vidro da Miragem (Lv. 65).\n" +
+              "• Nordeste (05d): Abra o Selo do Ponto Cego e derrote o Parasita Psíquico!";
 
         public static string GetElienTitle(bool en) =>
             en ? "BLIND NOVICE ELIEN · GLASS MONASTERY APPRENTICE" : "NOVIÇO CEGO ELIEN · APRENDIZ DO MOSTEIRO DE VIDRO";
@@ -34,13 +34,13 @@ namespace PlanetDiscover.Core.MiragemDeVidro
             {
                 string status = solved
                     ? "✦ CAUSAL CHESSBOARD INVERTED (3/3)! The Synaptic Cut (Third Way) is READY — we can sever the parasite's link, save Elien, AND open the Blind-Spot Seal!"
-                    : $"Causal Chessboard status: {cnt}/3 prophetic squares inverted (West, Zone 05b). Invert all 3 pieces first to unlock the Third Way — Synaptic Cut!";
+                    : $"Causal Chessboard status: {cnt}/3 prophetic pieces inverted (North, Oracle Chessboard). Invert all 3 pieces first to unlock the Third Way — Synaptic Cut!";
                 return "\"The Parasite weaves tomorrow's worst fears straight through my blindfold so every mirror screams what hasn't even happened yet...\"\n\n" +
                        status + "\n\nChoose how to break the Silent Oracle's seal:";
             }
             string statusPt = solved
                 ? "✦ XADREZ DA CAUSALIDADE INVERTIDO (3/3)! O Corte Sináptico (Terceira Via) está PRONTO — podemos cortar o vínculo psíquico, salvar Elien E destravar o Selo do Ponto Cego!"
-                : $"Xadrez da Causalidade: {cnt}/3 peças invertidas no Pátio do Tabuleiro (Oeste, Zona 05b). Inverta as 3 primeiro para liberar a Terceira Via — Corte Sináptico!";
+                : $"Xadrez da Causalidade: {cnt}/3 peças invertidas no Tabuleiro do Oráculo (Norte). Inverta as 3 primeiro para liberar a Terceira Via — Corte Sináptico!";
             return "«O Parasita usa minha venda como antena para projetar visões de terror em cada espelho do mosteiro... ele cobra hoje o medo de um amanhã que nem existe!»\n\n" +
                    statusPt + "\n\nEscolha como romper o Selo do Labirinto Psíquico:";
         }

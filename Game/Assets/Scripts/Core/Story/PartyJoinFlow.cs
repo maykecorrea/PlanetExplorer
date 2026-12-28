@@ -46,11 +46,12 @@ namespace PlanetDiscover.Core.Story
             string memberId = PartyCompanionIds.ValeriusKorr)
         {
             if (IsRunning) return false;
-            // Já no grupo e o modal já foi visto: nada a mostrar. (Recrutado por outro caminho sem ver o modal ainda mostra.)
-            if (progress != null && progress.IsPartyMember(memberId) && progress.ValeriusJoinModalSeen) return false;
-            MemberId = string.IsNullOrEmpty(memberId) ? PartyCompanionIds.ValeriusKorr : memberId;
+            string resolvedId = string.IsNullOrEmpty(memberId) ? PartyCompanionIds.ValeriusKorr : memberId;
+            // Já no grupo e o modal deste membro já foi visto: nada a mostrar. (Recrutado por outro caminho sem ver o modal ainda mostra.)
+            if (progress != null && progress.IsPartyMember(resolvedId) && progress.HasSeenPartyJoinModal(resolvedId)) return false;
+            MemberId = resolvedId;
             _lines.Clear();
-            bool dialogueAlreadySeen = progress != null && progress.ValeriusEncounterDialogueSeen;
+            bool dialogueAlreadySeen = progress != null && progress.HasSeenPartyDialogue(MemberId);
             if (dialogue != null && !dialogueAlreadySeen)
                 for (int i = 0; i < dialogue.Count; i++)
                     if (dialogue[i] != null && !string.IsNullOrWhiteSpace(dialogue[i].Text)) _lines.Add(dialogue[i]);
@@ -102,7 +103,7 @@ namespace PlanetDiscover.Core.Story
 
         private void FinishDialogue()
         {
-            if (_progress != null) _progress.ValeriusEncounterDialogueSeen = true;
+            if (_progress != null) _progress.MarkPartyDialogueSeen(MemberId);
             EnterJoinModal();
         }
 
@@ -117,7 +118,7 @@ namespace PlanetDiscover.Core.Story
         public bool CloseJoinModal()
         {
             if (Stage != PartyJoinStage.JoinModal) return false;
-            if (_progress != null) _progress.ValeriusJoinModalSeen = true;
+            if (_progress != null) _progress.MarkPartyJoinModalSeen(MemberId);
             SetStage(PartyJoinStage.Following);
             return true;
         }

@@ -31,6 +31,7 @@ async function startSpaceTestServer() {
   const baseUrl = `http://127.0.0.1:${port}`;
   return {
     baseUrl,
+    advanceSeconds: (sec) => { fakeNowMs += Math.round(sec * 1000); },
     advanceDays: (days) => { fakeNowMs += Math.round(days * 86400 * 1000); },
     close: () => new Promise((resolve) => app.close(() => { db.close(); resolve(); })),
   };
@@ -269,7 +270,18 @@ test('Space Missions HTTP: auth, 10 Atos Cósmicos I-X idempotentes, Bounties de
     assert.equal(reAcc.status, 200);
     assert.equal(reAcc.body.bounty.status, 'active');
 
-    // Concluir com sucesso -> concede recompensas autoritativas
+    // Tentar concluir instantaneamente enviando elapsedSeconds: 999 -> 422 bounty_too_fast
+    const forgedFast = await reqJson(srv.baseUrl, 'POST', '/api/space/bounties/complete', p1.token, {
+      accountId: p1.accountId,
+      bountyId: targetBounty.bountyId,
+      success: true,
+      elapsedSeconds: 999,
+    });
+    assert.equal(forgedFast.status, 422);
+    assert.equal(forgedFast.body.code, 'bounty_too_fast');
+
+    // Avança relógio real do servidor (>= 5s) -> conclui com recompensas autoritativas
+    srv.advanceSeconds(125);
     const winBty = await reqJson(srv.baseUrl, 'POST', '/api/space/bounties/complete', p1.token, {
       accountId: p1.accountId,
       bountyId: targetBounty.bountyId,
@@ -278,6 +290,7 @@ test('Space Missions HTTP: auth, 10 Atos Cósmicos I-X idempotentes, Bounties de
     });
     assert.equal(winBty.status, 200);
     assert.equal(winBty.body.success, true);
+    assert.equal(winBty.body.elapsedSeconds, 125);
     assert.equal(winBty.body.rewards.sovereigns, targetBounty.rewards.sovereigns);
     assert.equal(winBty.body.rewards.pilotXp, targetBounty.rewards.pilotXp);
     assert.equal(winBty.body.rewards.crystalDust, targetBounty.rewards.crystalDust);

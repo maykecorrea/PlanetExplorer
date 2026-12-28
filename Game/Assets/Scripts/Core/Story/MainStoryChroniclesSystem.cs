@@ -913,9 +913,9 @@ namespace PlanetDiscover.Core.Story
                 },
                 CosmeticChoices = new List<ChronicleCosmeticOption>
                 {
-                    new ChronicleCosmeticOption { OptionId = "monument_bridge_crest", Label = "Monumento: O Brasão da Ponte (Honra ao Sacrifício do Cap. II)", Category = "EpilogueMonument", Description = "Chama solar cruzada com a espada erguida no mirante do Porto Livre." },
-                    new ChronicleCosmeticOption { OptionId = "monument_circle_of_ten", Label = "Monumento: O Círculo dos Dez (Os Símbolos das 9 Raças e Ofícios)", Category = "EpilogueMonument", Description = "Anel aberto de pedra e luz celebrando a tripulação inteira." },
-                    new ChronicleCosmeticOption { OptionId = "monument_vyr_flower", Label = "Monumento: A Flor de Vyr na Pedra (Beleza Frágil que Floresce)", Category = "EpilogueMonument", Description = "Uma orquídea bioluminescente de Vyr brotando no mármore antigo de ANU." }
+                    new ChronicleCosmeticOption { OptionId = "mon_brasao_ponte", Label = "Monumento: O Brasão da Ponte (Honra ao Sacrifício do Cap. II)", Category = "EpilogueMonument", Description = "Chama solar cruzada com a espada erguida no mirante do Porto Livre." },
+                    new ChronicleCosmeticOption { OptionId = "mon_circulo_dez", Label = "Monumento: O Círculo dos Dez (Os Símbolos das 9 Raças e Ofícios)", Category = "EpilogueMonument", Description = "Anel aberto de pedra e luz celebrando a tripulação inteira." },
+                    new ChronicleCosmeticOption { OptionId = "mon_flor_vyr", Label = "Monumento: A Flor de Vyr na Pedra (Beleza Frágil que Floresce)", Category = "EpilogueMonument", Description = "Uma orquídea bioluminescente de Vyr brotando no mármore antigo de ANU." }
                 }
             },
 
@@ -1085,6 +1085,25 @@ namespace PlanetDiscover.Core.Story
             return changed;
         }
 
+        public static string NormalizeEpilogueMonumentId(string monumentId)
+        {
+            if (string.IsNullOrWhiteSpace(monumentId)) return "";
+            switch (monumentId.Trim().ToLowerInvariant())
+            {
+                case "monument_bridge_crest":
+                case "mon_brasao_ponte":
+                    return "mon_brasao_ponte";
+                case "monument_circle_of_ten":
+                case "mon_circulo_dez":
+                    return "mon_circulo_dez";
+                case "monument_vyr_flower":
+                case "mon_flor_vyr":
+                    return "mon_flor_vyr";
+                default:
+                    return monumentId.Trim();
+            }
+        }
+
         /// <summary>
         /// Grava de forma idempotente o destino do Personagem-Âncora (Salvo vs Memorial de ANU),
         /// a Lição do Espelho da Consciência e a assinatura cosmética do capítulo.
@@ -1103,8 +1122,12 @@ namespace PlanetDiscover.Core.Story
             if (ch.AnchorSpec != null && stance != ChapterConsequenceStance.None)
             {
                 var spec = ch.AnchorSpec;
-                bool alreadySaved = state.SavedAnchorNpcs.Exists(r => r != null && string.Equals(r.ChapterId, ch.ChapterId, StringComparison.OrdinalIgnoreCase));
-                bool alreadyFallen = state.FallenAnchorMemorial.Exists(r => r != null && string.Equals(r.ChapterId, ch.ChapterId, StringComparison.OrdinalIgnoreCase));
+                bool alreadySaved = state.SavedAnchorNpcs.Exists(r => r != null &&
+                    (string.Equals(r.ChapterId, ch.ChapterId, StringComparison.OrdinalIgnoreCase) ||
+                     (!string.IsNullOrEmpty(spec.AnchorNpcId) && string.Equals(r.AnchorNpcId, spec.AnchorNpcId, StringComparison.OrdinalIgnoreCase))));
+                bool alreadyFallen = state.FallenAnchorMemorial.Exists(r => r != null &&
+                    (string.Equals(r.ChapterId, ch.ChapterId, StringComparison.OrdinalIgnoreCase) ||
+                     (!string.IsNullOrEmpty(spec.AnchorNpcId) && string.Equals(r.AnchorNpcId, spec.AnchorNpcId, StringComparison.OrdinalIgnoreCase))));
 
                 if (!alreadySaved && !alreadyFallen)
                 {
@@ -1341,9 +1364,12 @@ namespace PlanetDiscover.Core.Story
                 {
                     journey.PrologueCompleted = true;
                     journey.Chapter01Completed = true;
-                    journey.MotherShipUnlocked = true;
-                    if (journey.CurrentStage < PlayerJourneyStage.MotherShipHub)
-                        journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
+                    if (journey.CosmicAct01Completed || journey.MotherShipDiscovered || journey.Chapter02Completed)
+                    {
+                        journey.MotherShipUnlocked = true;
+                        if (journey.CurrentStage < PlayerJourneyStage.MotherShipHub)
+                            journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
+                    }
                 }
                 if (trilogy != null && !trilogy.Phase1Completed)
                 {
@@ -1378,7 +1404,8 @@ namespace PlanetDiscover.Core.Story
                     journey.Chapter01Completed = true;
                     journey.Chapter02Completed = true;
                     journey.MotherShipUnlocked = true;
-                    journey.EnsureDwarfForgeMissionStartedAfterChapter02();
+                    journey.EnsureDwarfForgeMissionStartedAfterChapter02(
+                        korrCityAbandoned: cenarioCDilemma != null && cenarioCDilemma.KorrCityAbandoned);
                     if (journey.CurrentStage < PlayerJourneyStage.MotherShipHub)
                         journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
                 }
@@ -1448,7 +1475,7 @@ namespace PlanetDiscover.Core.Story
                 if (coracaoAnu.MalakorDefeated && mainStory.CurrentChapterIndex == 10 && !mainStory.ChapterBossDefeated) { mainStory.ChapterBossDefeated = true; changed = true; }
                 if (!string.IsNullOrEmpty(coracaoAnu.EpilogueMonumentId) && string.IsNullOrEmpty(mainStory.EpilogueMonumentId))
                 {
-                    mainStory.EpilogueMonumentId = coracaoAnu.EpilogueMonumentId;
+                    mainStory.EpilogueMonumentId = NormalizeEpilogueMonumentId(coracaoAnu.EpilogueMonumentId);
                     changed = true;
                 }
                 if (coracaoAnu.DilemmaChoice != PlanetDiscover.Core.CoracaoAnu.CoracaoAnuDilemmaChoice.None)
@@ -1578,13 +1605,24 @@ namespace PlanetDiscover.Core.Story
             return (Math.Min(cur, ch.RequiredCount), ch.RequiredCount, baseReady);
         }
 
-        public static void NotifyProgress(MainStoryChroniclesState state, ChronicleStageObjectiveType type, int amount = 1)
+        public static void NotifyProgress(MainStoryChroniclesState state, ChronicleStageObjectiveType type, int amount = 1) =>
+            NotifyProgress(state, type, amount, sourceChapterId: null, bossOrActId: null);
+
+        public static void NotifyProgress(
+            MainStoryChroniclesState state,
+            ChronicleStageObjectiveType type,
+            int amount,
+            string sourceChapterId,
+            string bossOrActId = null)
         {
             var ch = GetCurrentChapter(state);
             if (ch == null || amount <= 0) return;
 
             if (ch.ObjectiveType == type)
             {
+                if (!string.IsNullOrEmpty(sourceChapterId) &&
+                    !string.Equals(sourceChapterId, ch.ChapterId, StringComparison.OrdinalIgnoreCase))
+                    return;
                 state.CurrentChapterProgress += amount;
             }
             else if (ch.ObjectiveType == ChronicleStageObjectiveType.DefeatChapterBoss && type == ChronicleStageObjectiveType.WinTacticalBattles)
@@ -1593,7 +1631,14 @@ namespace PlanetDiscover.Core.Story
             }
             else if (ch.ObjectiveType == ChronicleStageObjectiveType.WinOrbitalBattle && type == ChronicleStageObjectiveType.DefeatChapterBoss)
             {
-                state.CurrentChapterProgress += amount;
+                bool chapterMatches = string.IsNullOrEmpty(sourceChapterId)
+                    ? state.ChapterBossDefeated
+                    : string.Equals(sourceChapterId, ch.ChapterId, StringComparison.OrdinalIgnoreCase);
+                bool bossMatches = string.IsNullOrEmpty(bossOrActId)
+                    || (ch.AnchorSpec != null && string.Equals(bossOrActId, ch.AnchorSpec.ChapterBossName, StringComparison.OrdinalIgnoreCase))
+                    || (ch.ChapterIndex == 9 && string.Equals(bossOrActId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act9Id, StringComparison.OrdinalIgnoreCase));
+                if (chapterMatches && bossMatches)
+                    state.CurrentChapterProgress += amount;
             }
             else if (ch.ChapterIndex == 11 && type == ChronicleStageObjectiveType.HarvestOrGather)
             {

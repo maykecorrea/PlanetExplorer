@@ -531,36 +531,68 @@ namespace PlanetDiscover.Core.Story
             return BaseFloorY;
         }
 
-        public string GetCurrentObjectiveBanner()
+        public string GetCurrentObjectiveBanner() => GetCurrentObjectiveBanner(english: false);
+
+        public string GetCurrentObjectiveBanner(bool english)
         {
             switch (Beat)
             {
                 case Chapter01StoryBeat.IntroCrashDialogue:
-                    return "CAP. I (MAPA 1) · Saia da nave acidentada (Aperte Espaço/Enter para avançar o diálogo)";
+                    return english
+                        ? "CH. I (MAP 1) · Exit the crashed ship (Press Space/Enter to advance dialogue)"
+                        : "CAP. I (MAPA 1) · Saia da nave acidentada (Aperte Espaço/Enter para avançar o diálogo)";
                 case Chapter01StoryBeat.Map1_ExploreToBattle1:
-                    return "CAP. I (MAPA 1) · Siga pela trilha de destroços ao Norte até o grupo de batedores (Tutorial — Nível 2)";
+                    return english
+                        ? "CH. I (MAP 1) · Follow the wreckage trail North to the scout group (Tutorial — Level 2)"
+                        : "CAP. I (MAPA 1) · Siga pela trilha de destroços ao Norte até o grupo de batedores (Tutorial — Nível 2)";
                 case Chapter01StoryBeat.Map1_Battle1_WeakScouts:
-                    return "CAP. I · 1ª BATALHA (TUTORIAL): Derrote os 3 Batedores Fracos para subir ao Nível 2!";
+                    return english
+                        ? "CH. I · 1ST BATTLE (TUTORIAL): Defeat the 3 Weak Scouts to reach Level 2!"
+                        : "CAP. I · 1ª BATALHA (TUTORIAL): Derrote os 3 Batedores Fracos para subir ao Nível 2!";
                 case Chapter01StoryBeat.Map1_ExploreToBattle2:
-                    return "CAP. I (MAPA 1) · Avance mais ao Norte na trilha — 4 batedores muito mais fortes bloqueiam a passagem!";
+                    return english
+                        ? "CH. I (MAP 1) · Push further North — 4 stronger scouts block the pass!"
+                        : "CAP. I (MAPA 1) · Avance mais ao Norte na trilha — 4 batedores muito mais fortes bloqueiam a passagem!";
                 case Chapter01StoryBeat.Map1_Battle2_StrongScouts:
-                    return "CAP. I · 2ª BATALHA: Derrote os 4 Batedores Fortes da horda para subir ao Nível 3!";
+                    return english
+                        ? "CH. I · 2ND BATTLE: Defeat the 4 Strong Scouts of the horde to reach Level 3!"
+                        : "CAP. I · 2ª BATALHA: Derrote os 4 Batedores Fortes da horda para subir ao Nível 3!";
                 case Chapter01StoryBeat.Map1_ApproachCaveGate:
-                    return "CAP. I (MAPA 1) · Siga até a Entrada da Caverna ao Norte onde Valerius Korr aguarda";
+                    return english
+                        ? "CH. I (MAP 1) · Proceed to the Cave Entrance North where Valerius Korr awaits"
+                        : "CAP. I (MAPA 1) · Siga até a Entrada da Caverna ao Norte onde Valerius Korr aguarda";
                 case Chapter01StoryBeat.Map1_ValeriusKorrEncounter:
                     return CaveEntranceUnlocked
-                        ? "CAP. I (MAPA 1) · Valerius Korr entrou no grupo! Atravesse o Portal da Caverna para o MAPA 2"
-                        : "CAP. I · Encontro com Valerius Korr (Aperte Espaço/Enter para avançar o diálogo)";
+                        ? (english
+                            ? "CH. I (MAP 1) · Valerius Korr joined the party! Cross the Cave Portal to MAP 2"
+                            : "CAP. I (MAPA 1) · Valerius Korr entrou no grupo! Atravesse o Portal da Caverna para o MAPA 2")
+                        : (english
+                            ? "CH. I · Encounter with Valerius Korr (Press Space/Enter to advance dialogue)"
+                            : "CAP. I · Encontro com Valerius Korr (Aperte Espaço/Enter para avançar o diálogo)");
                 case Chapter01StoryBeat.Map2_CavernExploreAndPuzzle:
-                    return "CAP. I (MAPA 2 — CAVERNA) · Leia a Placa no chão e ative os 4 Pilares na ordem [C · ◇ · ^^ · C*] para desbloquear o caminho!";
+                    if (WrongPuzzleAttempts >= 2)
+                        return english
+                            ? "CH. I (MAP 2 — CAVERN) · Hint unlocked (2 errors): align the 4 Pillars in order [C · ◇ · ^^ · C*]!"
+                            : "CAP. I (MAPA 2 — CAVERNA) · Pista revelada (2 erros): ative os 4 Pilares na ordem [C · ◇ · ^^ · C*] para desbloquear o caminho!";
+                    return english
+                        ? "CH. I (MAP 2 — CAVERN) · Read the floor inscription tablet and align the 4 Pillars according to the ancient symbols."
+                        : "CAP. I (MAPA 2 — CAVERNA) · Leia a Placa no chão e alinhe os 4 Pilares conforme os símbolos antigos gravados na clareira.";
                 case Chapter01StoryBeat.Map2_StoneAmbushBattle:
-                    return "CAP. I (MAPA 2) · ORDEM ERRADA! Derrote os Monstros de Pedra que caíram do teto!";
+                    return english
+                        ? "CH. I (MAP 2) · WRONG ORDER! Defeat the Stone Monsters that dropped from the ceiling!"
+                        : "CAP. I (MAPA 2) · ORDEM ERRADA! Derrote os Monstros de Pedra que caíram do teto!";
                 case Chapter01StoryBeat.Map2_BridgeMaterialized:
-                    return "CAP. I (MAPA 2) · A PONTE DE LUZ SE ABRIU! Atravesse o abismo e pegue o Fragmento 1 (Cristal da Matéria)!";
+                    return english
+                        ? "CH. I (MAP 2) · THE LIGHT BRIDGE OPENED! Cross the chasm and claim Fragment 1 (Crystal of Matter)!"
+                        : "CAP. I (MAPA 2) · A PONTE DE LUZ SE ABRIU! Atravesse o abismo e pegue o Fragmento 1 (Cristal da Matéria)!";
                 case Chapter01StoryBeat.Map2_Fragment1Collected:
-                    return "CAP. I CONCLUÍDO! Fragmento 1 (Cristal da Matéria) coletado e Valerius Korr unido à tripulação!";
+                    return english
+                        ? "CH. I COMPLETE! Fragment 1 (Crystal of Matter) claimed and Valerius Korr joined your crew!"
+                        : "CAP. I CONCLUÍDO! Fragmento 1 (Cristal da Matéria) coletado e Valerius Korr unido à tripulação!";
                 default:
-                    return "Capítulo I — Khar-Dûn pronto para iniciar.";
+                    return english
+                        ? "Chapter I — Khar-Dûn ready to begin."
+                        : "Capítulo I — Khar-Dûn pronto para iniciar.";
             }
         }
 

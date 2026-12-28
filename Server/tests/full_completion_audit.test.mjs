@@ -141,6 +141,7 @@ test('HTTP /api/conquest/clear-orbit, secret planet report-battle, and upgradeCo
       planetId: 'cosmos_planet_14',
       won: true,
       heroLevel: 60,
+      durationSeconds: 60,
       creepsKilled: 12,
       relaysCaptured: 1,
       generalsDefeated: 1,

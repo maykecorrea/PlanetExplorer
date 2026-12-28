@@ -20,7 +20,6 @@ import { evaluateGemWorkbenchAccess, getDefaultGemRules, isPremiumActive } from 
 import { evaluateBaseAction, getPublicBaseCatalogSummary, simulateBaseAction } from './terra_nova_base.mjs';
 import { createGroundDropsHttpHandler, createGroundDropsStore } from './world_ground_drops.mjs';
 import { createStoryProgressionHttpHandler, createStoryProgressionStore } from './story_progression.mjs';
-import { getFullStoryCodexSummary } from './story_codex.mjs';
 import { createPlanetConquestHttpHandler, createPlanetConquestStore } from './planet_conquest.mjs';
 import { createSpaceMissionsHttpHandler, createSpaceMissionsStore } from './space_missions.mjs';
 
@@ -90,6 +89,27 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
     return JSON.parse(raw);
   }
 
+  function authorizeLegacyRoute(req, res, targetAccountId = null, { devOnly = false } = {}) {
+    if (process.env.PD_ENABLE_DEV_ROUTES === '1') {
+      return { allowed: true, auth: null };
+    }
+    if (devOnly) {
+      sendJson(res, 403, { ok: false, code: 'dev_route_disabled', error: 'Rota administrativa desabilitada neste ambiente.' });
+      return { allowed: false, auth: null };
+    }
+    const authHdr = /^Bearer\s+([A-Za-z0-9_\-]{20,200})$/.exec(req.headers.authorization || '');
+    const auth = authHdr && options.accountStore ? options.accountStore.authenticate(authHdr[1]) : null;
+    if (!auth) {
+      sendJson(res, 401, { ok: false, code: 'unauthorized', error: 'Autenticação Bearer obrigatória para esta rota legada.' });
+      return { allowed: false, auth: null };
+    }
+    if (targetAccountId !== null && targetAccountId !== undefined && String(targetAccountId) !== auth.account.id) {
+      sendJson(res, 403, { ok: false, code: 'account_mismatch', error: 'accountId não corresponde à sessão autenticada.' });
+      return { allowed: false, auth: null };
+    }
+    return { allowed: true, auth };
+  }
+
   return http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
@@ -152,9 +172,6 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
     }
 
     try {
-      if (req.method === 'GET' && pathname === '/api/codex/story') {
-        return sendJson(res, 200, { ok: true, ...getFullStoryCodexSummary() });
-      }
       if (req.method === 'GET' && pathname === '/api/health') {
         return sendJson(res, 200, {
           ok: true,
@@ -227,6 +244,7 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
 
       if (req.method === 'POST' && pathname === '/api/checkpoint/save') {
         const body = await readBody(req);
+        if (!authorizeLegacyRoute(req, res, body?.accountId ?? '').allowed) return;
         const result = state.gameDb.saveAtCheckpointDisc(body);
         if (result.ok) await persistFn();
         return sendJson(res, result.ok ? 200 : 403, result);
@@ -234,17 +252,20 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
 
       if (req.method === 'POST' && pathname === '/api/checkpoint/respawn') {
         const body = await readBody(req);
+        if (!authorizeLegacyRoute(req, res, body?.accountId ?? '').allowed) return;
         const result = state.gameDb.respawnAtLastCheckpoint(body);
         return sendJson(res, result.ok ? 200 : (result.code === 'campaign_mismatch' ? 409 : 403), result);
       }
 
       if (req.method === 'GET' && pathname.startsWith('/api/db/account/')) {
         const accountId = decodeURIComponent(pathname.slice('/api/db/account/'.length));
+        if (!authorizeLegacyRoute(req, res, accountId).allowed) return;
         const result = state.gameDb.getFullAccountDatabaseRecord(accountId);
         return sendJson(res, result.ok ? 200 : 404, result);
       }
 
       if (req.method === 'GET' && pathname === '/api/security/audit') {
+        if (!authorizeLegacyRoute(req, res, null, { devOnly: true }).allowed) return;
         return sendJson(res, 200, {
           ok: true,
           encryption: 'AES-256-GCM + HMAC-SHA256 + scrypt',
@@ -487,6 +508,7 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
       if (pathname.startsWith('/api/cloud/save/')) {
         const playerId = decodeURIComponent(pathname.replace('/api/cloud/save/', ''));
         if (!playerId) return sendJson(res, 400, { ok: false, error: 'playerId obrigatório' });
+        if (!authorizeLegacyRoute(req, res, playerId).allowed) return;
 
         if (req.method === 'POST') {
           const body = await readBody(req);
@@ -571,12 +593,12 @@ async function startStandalone() {
   const groundDropsStore = createGroundDropsStore(accountsDb);
   setInterval(() => { try { groundDropsStore.purgeExpiredDrops(); } catch { /* ignore */ } }, 60 * 1000).unref();
   const groundDropsHandler = createGroundDropsHttpHandler(accountStore, groundDropsStore, { trustProxy });
-  const storyProgressionStore = createStoryProgressionStore(accountsDb);
+  const spaceMissionsStore = createSpaceMissionsStore(accountsDb);
+  const spaceMissionsHandler = createSpaceMissionsHttpHandler(accountStore, spaceMissionsStore, { trustProxy });
+  const storyProgressionStore = createStoryProgressionStore(accountsDb, { spaceMissionsStore });
   const storyProgressionHandler = createStoryProgressionHttpHandler(accountStore, storyProgressionStore, { trustProxy });
   const planetConquestStore = createPlanetConquestStore(accountsDb);
   const planetConquestHandler = createPlanetConquestHttpHandler(accountStore, planetConquestStore, { trustProxy });
-  const spaceMissionsStore = createSpaceMissionsStore(accountsDb);
-  const spaceMissionsHandler = createSpaceMissionsHttpHandler(accountStore, spaceMissionsStore, { trustProxy });
 
   const server = createMatchApp(state, persist, {
     accountHandler,

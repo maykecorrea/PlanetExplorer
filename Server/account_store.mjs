@@ -486,8 +486,34 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
       const ok = typeof password === 'string' && password.length <= 128 &&
         await hashLimit(() => argon2.verify(auth.account.password_hash, password));
       if (!ok) return { status: 401, body: { ok: false, error: 'Senha incorreta.', code: 'invalid_credentials' } };
-      q.delAcc.run(auth.account.id); // sessões e saves caem por ON DELETE CASCADE
-      return { status: 200, body: { ok: true, deleted: true } };
+      const accountId = auth.account.id;
+      const campaignTables = [
+        'account_story_progress',
+        'account_anchor_fates',
+        'account_quest_progress',
+        'account_daily_missions',
+        'account_daily_chest_claims',
+        'account_cosmic_acts',
+        'account_phase_progress',
+        'account_crew_scenes',
+        'player_planet_conquests',
+        'player_cosmic_acts',
+        'player_space_bounties',
+        'player_space_bounty_quotes',
+        'account_habitat_discoveries',
+        'account_lore_shrines',
+      ];
+      const tx = db.transaction(() => {
+        for (const tbl of campaignTables) {
+          const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tbl);
+          if (exists) {
+            db.prepare(`DELETE FROM ${tbl} WHERE account_id = ?`).run(accountId);
+          }
+        }
+        q.delAcc.run(accountId); // sessões, saves, password_resets e checkpoint_history caem por ON DELETE CASCADE
+      });
+      tx();
+      return { status: 200, body: { ok: true, deleted: true, purgedCampaignTables: campaignTables.length } };
     },
 
     listSaves(auth, { campaignId } = {}) {

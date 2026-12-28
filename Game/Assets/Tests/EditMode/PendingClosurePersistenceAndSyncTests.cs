@@ -79,30 +79,30 @@ namespace PlanetDiscover.Tests.EditMode
             session.SpaceBounties.ChapterOrder = 8;
             session.SpaceBounties.TotalBountiesCompleted = 4;
             session.SpaceBounties.TotalSovereignsEarned = 1450;
-            session.SpaceBounties.CompletedBountyIds.Add("bounty_corsair_01");
-            session.SpaceBounties.ExpiredBountyIds.Add("bounty_convoy_02");
+            session.SpaceBounties.CompletedBountyIds.Add("bounty_20261225_ch8_corsair_hunt_0");
+            session.SpaceBounties.ExpiredBountyIds.Add("bounty_20261225_ch8_convoy_intercept_2");
             session.SpaceBounties.AvailableBounties.Add(new SpaceBountyContract
             {
-                BountyId = "bounty_avail_01",
+                BountyId = "bounty_20261225_ch8_anomaly_scan_3",
                 Kind = SpaceBountyKind.AnomalyScan,
-                SectorPlanetId = "khar_dun",
+                SectorPlanetId = "planet_khardun",
                 TargetCount = 2,
                 RewardSovereigns = 300,
                 Status = SpaceBountyStatus.Available
             });
             session.SpaceBounties.ActiveBounties.Add(new SpaceBountyContract
             {
-                BountyId = "bounty_active_01",
+                BountyId = "bounty_20261225_ch8_distress_beacon_1",
                 Kind = SpaceBountyKind.CorsairHunt,
-                SectorPlanetId = "vael_mora",
+                SectorPlanetId = "planet_oceania",
                 TargetCount = 3,
                 CurrentProgress = 1,
                 RewardSovereigns = 500,
                 Status = SpaceBountyStatus.Accepted
             });
 
-            session.CosmicStory.MarkActCompleted("act_01");
-            session.CosmicStory.ActiveActId = "act_04";
+            session.CosmicStory.MarkActCompleted("cosmic_act_01_orion_ambush");
+            session.CosmicStory.ActiveActId = "cosmic_act_04_leviathan_horizon";
             session.CosmicStory.TotalCosmicBattlesWon = 7;
             session.CosmicStory.TotalEnemyShipsDestroyedInStory = 21;
             session.CosmicStory.EarnedSupremeTitlePt = "Guardiao Estelar";
@@ -113,10 +113,10 @@ namespace PlanetDiscover.Tests.EditMode
             session.Journey.Chapter10Completed = true;
             session.Journey.EpilogueCompleted = true;
 
-            session.RestoreFendaDestrocosProgress("fenda:state=done;map=1");
-            session.RestoreEclipsePerpetuoProgress("eclipse:state=done;sword=7/7");
-            session.RestoreMarDeNevoaProgress("nevoa:state=done;sextant=1");
-            session.RestoreCoracaoAnuProgress("coracao:state=done;monument=dawn");
+            session.RestoreFendaDestrocosProgress("v1|intro=1|kieran=1|ba=1|bb=1|bg=1|dil=3|boss=1|map=1|done=1");
+            session.RestoreEclipsePerpetuoProgress("v1|intro=1|twins=1|sol=1|shd=1|pen=1|dil=3|boss=1|f7a=1|f7b=1|done=1");
+            session.RestoreMarDeNevoaProgress("v1|intro=1|darian=1|ca=1|cb=1|cg=1|mask=1|dil=3|boss=1|sex=1|esc=3|done=1");
+            session.RestoreCoracaoAnuProgress("v1|intro=1|ten=1|past=1|pres=1|fut=1|dil=3|boss=1|but=1|mon=mon_brasao_ponte|c10=1|epi=1|chests=|cps=");
         }
 
         private static void AssertCampaignProgressReset(GameSession session, string context)
@@ -260,18 +260,18 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(8, restored.SpaceBounties.ChapterOrder);
                 Assert.AreEqual(4, restored.SpaceBounties.TotalBountiesCompleted);
                 Assert.AreEqual(1450, restored.SpaceBounties.TotalSovereignsEarned);
-                Assert.IsTrue(restored.SpaceBounties.HasClaimed("bounty_corsair_01"));
+                Assert.IsTrue(restored.SpaceBounties.HasClaimed("bounty_20261225_ch8_corsair_hunt_0"));
                 Assert.AreEqual(1, restored.SpaceBounties.ExpiredBountyIds.Count);
                 Assert.AreEqual(1, restored.SpaceBounties.AvailableBounties.Count);
-                Assert.AreEqual("bounty_avail_01", restored.SpaceBounties.AvailableBounties[0].BountyId);
+                Assert.AreEqual("bounty_20261225_ch8_anomaly_scan_3", restored.SpaceBounties.AvailableBounties[0].BountyId);
                 Assert.AreEqual(1, restored.SpaceBounties.ActiveBounties.Count);
-                Assert.AreEqual("bounty_active_01", restored.SpaceBounties.ActiveBounties[0].BountyId);
+                Assert.AreEqual("bounty_20261225_ch8_distress_beacon_1", restored.SpaceBounties.ActiveBounties[0].BountyId);
                 Assert.AreEqual(1, restored.SpaceBounties.ActiveBounties[0].CurrentProgress);
 
-                Assert.AreEqual("fenda:state=done;map=1", restored.FendaDestrocosProgressSerialized);
-                Assert.AreEqual("eclipse:state=done;sword=7/7", restored.EclipsePerpetuoProgressSerialized);
-                Assert.AreEqual("nevoa:state=done;sextant=1", restored.MarDeNevoaProgressSerialized);
-                Assert.AreEqual("coracao:state=done;monument=dawn", restored.CoracaoAnuProgressSerialized);
+                Assert.AreEqual("v1|intro=1|kieran=1|ba=1|bb=1|bg=1|dil=3|boss=1|map=1|done=1", restored.FendaDestrocosProgressSerialized);
+                Assert.AreEqual("v1|intro=1|twins=1|sol=1|shd=1|pen=1|dil=3|boss=1|f7a=1|f7b=1|done=1", restored.EclipsePerpetuoProgressSerialized);
+                Assert.AreEqual("v1|intro=1|darian=1|ca=1|cb=1|cg=1|mask=1|dil=3|boss=1|sex=1|esc=3|done=1", restored.MarDeNevoaProgressSerialized);
+                Assert.AreEqual("v1|intro=1|ten=1|past=1|pres=1|fut=1|dil=3|boss=1|but=1|mon=mon_brasao_ponte|c10=1|epi=1|chests=|cps=", restored.CoracaoAnuProgressSerialized);
 
                 Assert.IsTrue(restored.Journey.Chapter07Completed);
                 Assert.IsTrue(restored.Journey.Chapter08Completed);
@@ -530,26 +530,28 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("/api/dailies/progress", StoryBackendApiClient.DailiesProgressRoute);
             Assert.AreEqual("/api/dailies/claim", StoryBackendApiClient.DailiesClaimRoute);
             Assert.AreEqual("/api/dailies/chest/claim", StoryBackendApiClient.DailiesChestClaimRoute);
-            Assert.AreEqual("/api/cosmic/act/complete", StoryBackendApiClient.CosmicActCompleteRoute);
+            Assert.AreEqual("/api/space/act/complete", StoryBackendApiClient.CosmicActCompleteRoute);
+            Assert.AreEqual("/api/space/act/complete", StoryBackendApiClient.SpaceActCompleteRoute);
+            Assert.AreEqual("/api/cosmic/act/complete", StoryBackendApiClient.LegacyCosmicActCompleteRoute);
 
             var transport = new FakeVpsTransport
             {
                 Responder = req =>
                 {
                     if (req.Method == "GET" && req.Url.EndsWith("/api/quests/state"))
-                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"quests\":[{\"kind\":\"side\",\"questId\":\"sq_class_luminar\",\"status\":\"accepted\",\"progress\":1,\"target\":3,\"rewardDust\":50,\"rewardGold\":200,\"chosenOptionId\":\"\",\"updatedAt\":\"2026-12-25T12:00:00Z\"}]}" };
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"quests\":[{\"kind\":\"side\",\"questId\":\"sq_class_luminar\",\"status\":\"accepted\",\"progress\":1,\"target\":2,\"rewardDust\":45,\"rewardGold\":180,\"chosenOptionId\":\"\",\"updatedAt\":\"2026-12-25T12:00:00Z\"}]}" };
                     if (req.Method == "POST" && req.Url.EndsWith("/api/quests/side/accept"))
                         return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"sq_class_luminar\",\"status\":\"accepted\",\"alreadyAccepted\":false}" };
                     if (req.Method == "POST" && req.Url.EndsWith("/api/quests/side/claim"))
-                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"sq_class_luminar\",\"unlockedClassId\":\"luminar\",\"rewards\":{\"gold\":400,\"dust\":80,\"xp\":500,\"jp\":60}}" };
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"sq_class_luminar\",\"unlockedClassId\":\"luminar\",\"rewards\":{\"gold\":180,\"dust\":45,\"xp\":90,\"jp\":120}}" };
                     if (req.Method == "POST" && req.Url.EndsWith("/api/quests/pioneer/claim"))
-                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"pq_01\",\"rewards\":{\"gold\":300,\"xp\":250,\"jp\":40}}" };
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"ch1_first_harvest\",\"rewards\":{\"gold\":150,\"xp\":60,\"jp\":60}}" };
                     if (req.Method == "POST" && req.Url.EndsWith("/api/quests/planetary/progress"))
-                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"sq_01_defesa_colonia\",\"planetId\":\"khar_dun\",\"status\":\"completed\"}" };
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"sq_01_defesa_colonia\",\"planetId\":\"planet_01_terra_nova\",\"status\":\"completed\"}" };
                     if (req.Method == "POST" && req.Url.EndsWith("/api/quests/planetary/claim"))
-                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"hm_01_santuario_solis\",\"planetId\":\"khar_dun\",\"unlockedLegendaryId\":\"paladina_solar\",\"rewards\":{\"dust\":220,\"gold\":400}}" };
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"hm_01_santuario_solis\",\"planetId\":\"planet_01_terra_nova\",\"unlockedLegendaryId\":\"paladina_solar\",\"rewards\":{\"dust\":220,\"gold\":600}}" };
                     if (req.Method == "POST" && req.Url.EndsWith("/api/quests/aurea/claim"))
-                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"contractId\":\"ctr_aurea_01_crystal_tithe\",\"rewards\":{\"dust\":120,\"gold\":650}}" };
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"contractId\":\"ctr_aurea_crystal_supply\",\"rewards\":{\"dust\":120,\"gold\":650}}" };
                     if (req.Method == "GET" && req.Url.EndsWith("/api/dailies/today"))
                         return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"utcDay\":\"2026-12-25\",\"streakDays\":3,\"streakMultiplier\":1.15,\"claimedCount\":1,\"requiredCount\":5,\"chestClaimed\":false,\"chestReady\":false,\"missions\":[{\"templateId\":\"daily_harvest\",\"title\":\"Colheita\",\"progress\":1,\"target\":3,\"claimed\":false,\"rewardDust\":25,\"rewardGold\":100,\"rewardJp\":30}]}" };
                     if (req.Method == "POST" && req.Url.EndsWith("/api/dailies/progress"))
@@ -558,8 +560,8 @@ namespace PlanetDiscover.Tests.EditMode
                         return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"utcDay\":\"2026-12-25\",\"templateId\":\"daily_harvest\",\"rewards\":{\"dust\":29,\"gold\":100,\"jp\":30}}" };
                     if (req.Method == "POST" && req.Url.EndsWith("/api/dailies/chest/claim"))
                         return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"utcDay\":\"2026-12-25\",\"streakDays\":4,\"rewards\":{\"dust\":180,\"gold\":500,\"bonusItemId\":\"pot_supreme_anu\"}}" };
-                    if (req.Method == "POST" && req.Url.EndsWith("/api/cosmic/act/complete"))
-                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"actId\":\"cosmic_act_01_orion_ambush\",\"firstClear\":true,\"revealedBodyId\":\"planet_vael_mora\",\"rewards\":{\"gold\":450,\"dust\":90}}" };
+                    if (req.Method == "POST" && req.Url.EndsWith("/api/space/act/complete"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"actId\":\"cosmic_act_01_orion_ambush\",\"firstClear\":true,\"revealedBodyId\":\"hub_planetary_mothership\",\"rewards\":{\"gold\":1400,\"dust\":45}}" };
                     return new VpsHttpResponse { Status = 404, Body = "{\"ok\":false,\"error\":\"unexpected\"}" };
                 }
             };
@@ -579,15 +581,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("accepted", sideAccept.Body.status);
 
             VpsResult<QuestActionResponseDto> sideClaim = null;
-            client.ClaimSideQuest("tok", new SideQuestClaimBody { accountId = "a1", questId = "sq_class_luminar", progress = 3 }, true, r => sideClaim = r);
+            client.ClaimSideQuest("tok", new SideQuestClaimBody { accountId = "a1", questId = "sq_class_luminar", progress = 2 }, true, r => sideClaim = r);
             Assert.AreEqual(200, sideClaim.Status);
             Assert.AreEqual("luminar", sideClaim.Body.unlockedClassId);
-            Assert.AreEqual(80, sideClaim.Body.rewards.dust);
+            Assert.AreEqual(45, sideClaim.Body.rewards.dust);
 
             VpsResult<QuestActionResponseDto> pioneer = null;
-            client.ClaimPioneerQuest("tok", new PioneerQuestClaimBody { accountId = "a1", questId = "pq_01", chosenOptionId = "opt_a" }, false, r => pioneer = r);
+            client.ClaimPioneerQuest("tok", new PioneerQuestClaimBody { accountId = "a1", questId = "ch1_first_harvest", chosenOptionId = "opt_a" }, false, r => pioneer = r);
             Assert.AreEqual(200, pioneer.Status);
-            Assert.AreEqual(300, pioneer.Body.rewards.gold);
+            Assert.AreEqual(150, pioneer.Body.rewards.gold);
 
             VpsResult<QuestActionResponseDto> planProg = null;
             client.ProgressPlanetaryQuest("tok", new PlanetaryQuestBody { accountId = "a1", questId = "sq_01_defesa_colonia" }, true, r => planProg = r);
@@ -600,7 +602,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("paladina_solar", planClaim.Body.unlockedLegendaryId);
 
             VpsResult<QuestActionResponseDto> aurea = null;
-            client.ClaimAureaContract("tok", new AureaContractClaimBody { accountId = "a1", contractId = "ctr_aurea_01_crystal_tithe" }, true, r => aurea = r);
+            client.ClaimAureaContract("tok", new AureaContractClaimBody { accountId = "a1", contractId = "ctr_aurea_crystal_supply" }, true, r => aurea = r);
             Assert.AreEqual(200, aurea.Status);
             Assert.AreEqual(650, aurea.Body.rewards.gold);
 
@@ -631,15 +633,15 @@ namespace PlanetDiscover.Tests.EditMode
             client.CompleteCosmicAct("tok", new CosmicActCompleteBody { accountId = "a1", actId = "cosmic_act_01_orion_ambush", enemyShipsDestroyed = 7 }, true, r => cosmic = r);
             Assert.AreEqual(200, cosmic.Status);
             Assert.IsTrue(cosmic.Body.firstClear);
-            Assert.AreEqual("planet_vael_mora", cosmic.Body.revealedBodyId);
+            Assert.AreEqual("hub_planetary_mothership", cosmic.Body.revealedBodyId);
 
             Assert.AreEqual(12, transport.Requests.Count);
             Assert.AreEqual("GET", transport.Requests[0].Method);
             Assert.AreEqual("POST", transport.Requests[1].Method);
             StringAssert.Contains("\"questId\":\"sq_class_luminar\"", transport.Requests[2].JsonBody);
-            StringAssert.Contains("\"progress\":3", transport.Requests[2].JsonBody);
+            StringAssert.Contains("\"progress\":2", transport.Requests[2].JsonBody);
             StringAssert.Contains("\"chosenOptionId\":\"opt_a\"", transport.Requests[3].JsonBody);
-            StringAssert.Contains("\"contractId\":\"ctr_aurea_01_crystal_tithe\"", transport.Requests[6].JsonBody);
+            StringAssert.Contains("\"contractId\":\"ctr_aurea_crystal_supply\"", transport.Requests[6].JsonBody);
             Assert.AreEqual("GET", transport.Requests[7].Method);
             StringAssert.Contains("\"amount\":1", transport.Requests[8].JsonBody);
             StringAssert.Contains("\"templateId\":\"daily_harvest\"", transport.Requests[9].JsonBody);
@@ -697,8 +699,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.DoesNotThrow(() => session.CompleteFourLayerSecondaryQuest("sq_01_defesa_colonia"));
             Assert.DoesNotThrow(() => session.CompleteFourLayerHiddenMission("hm_01_santuario_solis"));
 
-            Assert.IsTrue(session.MarkAureaNexoContractCompleted("ctr_aurea_01_crystal_tithe"));
-            Assert.IsFalse(session.MarkAureaNexoContractCompleted("ctr_aurea_01_crystal_tithe"));
+            Assert.IsTrue(session.MarkAureaNexoContractCompleted("ctr_aurea_crystal_supply"));
+            Assert.IsFalse(session.MarkAureaNexoContractCompleted("ctr_aurea_crystal_supply"));
 
             Assert.DoesNotThrow(() => session.CompleteCosmicStoryAct("cosmic_act_01_orion_ambush", 5));
 

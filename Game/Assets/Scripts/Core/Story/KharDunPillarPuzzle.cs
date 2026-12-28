@@ -55,14 +55,16 @@ namespace PlanetDiscover.Core.Story
             }
         }
 
-        public static string SymbolName(CavernPillarSymbol s)
+        public static string SymbolName(CavernPillarSymbol s) => SymbolName(s, english: false);
+
+        public static string SymbolName(CavernPillarSymbol s, bool english)
         {
             switch (s)
             {
-                case CavernPillarSymbol.ArcC: return "Lua Crescente";
-                case CavernPillarSymbol.DiamondPrism: return "Prisma";
-                case CavernPillarSymbol.DestinyArrow: return "Dupla Seta";
-                default: return "C Espinhoso";
+                case CavernPillarSymbol.ArcC: return english ? "Crescent Moon" : "Lua Crescente";
+                case CavernPillarSymbol.DiamondPrism: return english ? "Prism" : "Prisma";
+                case CavernPillarSymbol.DestinyArrow: return english ? "Double Arrow" : "Dupla Seta";
+                default: return english ? "Jagged C" : "C Espinhoso";
             }
         }
 
@@ -174,26 +176,40 @@ namespace PlanetDiscover.Core.Story
             }
         }
 
-        public static string PillarOrderLabel(int pillarIndex)
+        public static string PillarOrderLabel(int pillarIndex) => PillarOrderLabel(pillarIndex, english: false);
+
+        public static string PillarOrderLabel(int pillarIndex, bool english)
         {
             switch (pillarIndex)
             {
-                case 0: return "1º Nordeste (NE)";
-                case 1: return "2º Sudeste (SE)";
-                case 2: return "3º Noroeste (NW)";
-                default: return "4º Sudoeste (SW)";
+                case 0: return english ? "1st Northeast (NE)" : "1º Nordeste (NE)";
+                case 1: return english ? "2nd Southeast (SE)" : "2º Sudeste (SE)";
+                case 2: return english ? "3rd Northwest (NW)" : "3º Noroeste (NW)";
+                default: return english ? "4th Southwest (SW)" : "4º Sudoeste (SW)";
             }
         }
 
-        public static string FormatNextPillarObjective(Chapter01TrilogyProgressState s)
+        public static string FormatNextPillarObjective(Chapter01TrilogyProgressState s) =>
+            FormatNextPillarObjective(s, english: false);
+
+        public static string FormatNextPillarObjective(Chapter01TrilogyProgressState s, bool english)
         {
             int next = NextUnactivatedPillarIndex(s);
             int done = CountActivated(s);
             if (next < 0)
-                return "Todos os 4 pilares foram ativados.";
+                return english ? "All 4 pillars have been activated." : "Todos os 4 pilares foram ativados.";
+            bool revealHint = s != null && s.CenarioBPillarWrongAttempts >= KharDunPillarPuzzleData.AttemptsBeforePartnerSolves;
+            if (!revealHint)
+            {
+                return english
+                    ? $"Pillars {done}/4 activated. Next: {PillarOrderLabel(next, true)} — consult the floor tablet symbols."
+                    : $"Pilares {done}/4 ativados. Próximo: {PillarOrderLabel(next, false)} — observe os símbolos da Placa no chão.";
+            }
             var sol = KharDunPillarPuzzleData.Solution;
-            string symName = KharDunPillarPuzzleData.SymbolName(sol[next]);
-            return $"Pilares {done}/4 ativados. Próximo: {PillarOrderLabel(next)} — {symName}.";
+            string symName = KharDunPillarPuzzleData.SymbolName(sol[next], english);
+            return english
+                ? $"Pillars {done}/4 activated. Hint (2 errors) — Next: {PillarOrderLabel(next, true)} — {symName}."
+                : $"Pilares {done}/4 ativados. Pista (2 erros) — Próximo: {PillarOrderLabel(next, false)} — {symName}.";
         }
 
         /// <summary>Escolha no modal. Pode trocar o símbolo de um pilar enquanto faltam pilares; no 4º, avalia.</summary>

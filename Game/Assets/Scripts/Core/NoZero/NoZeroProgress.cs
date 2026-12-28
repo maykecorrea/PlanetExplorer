@@ -59,7 +59,10 @@ namespace PlanetDiscover.Core.NoZero
 
         public float BossHpMultiplier => DilemmaChoice == NoZeroDilemmaChoice.CompassionBrokenSymphony ? 1.50f : 1.0f;
 
-        public int ExtraHordeCount => DilemmaChoice == NoZeroDilemmaChoice.CompassionBrokenSymphony ? 4
+        public float HordeEnemyMultiplier => DilemmaChoice == NoZeroDilemmaChoice.CompassionBrokenSymphony ? 2.8f
+            : (DilemmaChoice == NoZeroDilemmaChoice.ThirdWaySurgicalDissonance ? 1.6f : 1.0f);
+
+        public int ExtraHordeCount => DilemmaChoice == NoZeroDilemmaChoice.CompassionBrokenSymphony ? 6
             : (DilemmaChoice == NoZeroDilemmaChoice.ThirdWaySurgicalDissonance ? 2 : 0);
 
         public int ProgressStepCount
@@ -86,16 +89,16 @@ namespace PlanetDiscover.Core.NoZero
             if (SentinelBossDefeated)
                 return "Recolha o Fragmento 4/7 — Cristal do Passado no Altar do Pêndulo Temporal [F].";
             if (MetronomeGateOpened)
-                return "Avance à Arena do Pêndulo Temporal (Norte) e derrote a Sentinela do Ontem (Lv. 44).";
+                return "Avance à Arena do Pêndulo Temporal (Centro) e derrote a Sentinela do Ontem (Lv. 44).";
             if (!RheaRecruited)
-                return "Fale com Rhea Voss [F] na Praça dos 11 Minutos (04a) para recrutá-la e quebrar o loop.";
+                return "Fale com Rhea Voss [F] na Doca de Memória (04a SO) para recrutá-la e quebrar o loop.";
             if (!SymphonySolved && DilemmaChoice == NoZeroDilemmaChoice.None)
-                return $"Sintonize as 3 Torres de Frequência ({FrequenciesTunedCount}/3: Grave/Média a Oeste, Aguda a Leste) ou fale com a Violinista Solenne (Oeste).";
+                return $"Sintonize as 3 Torres de Frequência ({FrequenciesTunedCount}/3: Grave SE, Média Oeste, Aguda NE) ou fale com a Violinista Solenne (Leste).";
             if (DilemmaChoice == NoZeroDilemmaChoice.None)
-                return "Sinfonia dos Três Tempos completa! Fale com a Violinista Solenne (Oeste) para a Dissonância Cirúrgica (Terceira Via).";
+                return "Sinfonia dos Três Tempos completa! Fale com a Violinista Solenne (Leste) para a Dissonância Cirúrgica (Terceira Via).";
             if (!PaladinMiniBossDefeated)
-                return "Derrote o Paladino Abissal Alado (Lv. 42) na Bastilha dos Servidores (Leste) ou destrave a Barreira de Fase ao Norte [F].";
-            return "Siga ao Norte e atravesse a Barreira de Fase do Metrônomo [F] para enfrentar a Sentinela do Ontem.";
+                return "Derrote o Paladino Abissal Alado (Lv. 42) na Bastilha dos Servidores (NE) ou destrave a Barreira de Fase ao Centro [F].";
+            return "Siga até a entrada Sul do Disco Central e atravesse a Barreira de Fase do Metrônomo [F] para enfrentar a Sentinela do Ontem.";
         }
 
         public string GetChronologicalObjectiveSummaryEn()
@@ -105,40 +108,40 @@ namespace PlanetDiscover.Core.NoZero
             if (SentinelBossDefeated)
                 return "Claim Fragment 4/7 — Crystal of the Past at the Temporal Pendulum Altar [F].";
             if (MetronomeGateOpened)
-                return "Enter the Temporal Pendulum Arena (North) and defeat the Sentinel of Yesterday (Lv. 44).";
+                return "Enter the Temporal Pendulum Arena (Center) and defeat the Sentinel of Yesterday (Lv. 44).";
             if (!RheaRecruited)
-                return "Speak with Rhea Voss [F] in the 11-Minute Plaza (04a) to recruit her and break the loop.";
+                return "Speak with Rhea Voss [F] at the Memory Dock (04a SW) to recruit her and break the loop.";
             if (!SymphonySolved && DilemmaChoice == NoZeroDilemmaChoice.None)
-                return $"Tune the 3 Frequency Towers ({FrequenciesTunedCount}/3: Low/Mid West, High East) or meet Violinist Solenne (West).";
+                return $"Tune the 3 Frequency Towers ({FrequenciesTunedCount}/3: Low SE, Mid West, High NE) or meet Violinist Solenne (East).";
             if (DilemmaChoice == NoZeroDilemmaChoice.None)
-                return "Symphony of Three Times complete! Meet Violinist Solenne (West) to execute Surgical Dissonance (Third Way).";
+                return "Symphony of Three Times complete! Meet Violinist Solenne (East) to execute Surgical Dissonance (Third Way).";
             if (!PaladinMiniBossDefeated)
-                return "Defeat the Winged Abyssal Paladin (Lv. 42) in the Server Bastion (East) or unlock the Metronome Phase Gate North [F].";
-            return "Head North and unlock the Metronome Phase Barrier [F] to confront the Sentinel of Yesterday.";
+                return "Defeat the Winged Abyssal Paladin (Lv. 42) in the Server Bastion (NE) or unlock the Metronome Phase Gate (Center) [F].";
+            return "Head to the Central Disc South entrance and unlock the Metronome Phase Barrier [F] to confront the Sentinel of Yesterday.";
         }
 
-        /// <summary>Retorna (WorldX, WorldZ, ShortLabel) do próximo alvo cronológico no Minimapa.</summary>
+        /// <summary>Retorna (WorldX, WorldZ, ShortLabel) do próximo alvo cronológico no Minimapa (1000x1000m).</summary>
         public (float x, float z, string label) GetNextObjectiveWaypoint()
         {
             if (Chapter04Completed || CrystalClaimed)
-                return (0f, -174f, "EXTRAÇÃO");
+                return (-392f, -380f, "EXTRAÇÃO");
             if (SentinelBossDefeated)
-                return (0f, 178f, "CRISTAL 4");
+                return (0f, 38f, "CRISTAL 4");
             if (MetronomeGateOpened)
-                return (0f, 156f, "SENTINELA");
+                return (0f, 0f, "SENTINELA");
             if (!RheaRecruited)
-                return (14f, -142f, "RHEA VOSS");
+                return (-284f, -288f, "RHEA VOSS");
             if (!FrequencyLowTuned)
-                return (-126f, -42f, "FREQ. GRAVE");
+                return (292f, -310f, "FREQ. GRAVE");
             if (!FrequencyMidTuned)
-                return (-126f, 44f, "FREQ. MÉDIA");
+                return (-240f, 0f, "FREQ. MÉDIA");
             if (!FrequencyHighTuned)
-                return (152f, 42f, "FREQ. AGUDA");
+                return (318f, 282f, "FREQ. AGUDA");
             if (DilemmaChoice == NoZeroDilemmaChoice.None)
-                return (-140f, 6f, "SOLENNE");
+                return (240f, 6f, "SOLENNE");
             if (!PaladinMiniBossDefeated)
-                return (138f, 0f, "PALADINO");
-            return (0f, 76f, "BARREIRA");
+                return (296f, 298f, "PALADINO");
+            return (0f, -80f, "BARREIRA");
         }
 
         public string ToSaveString()

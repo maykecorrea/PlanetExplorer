@@ -811,6 +811,14 @@ namespace PlanetDiscover.Presentation.UI
                 return "planet_coracao_anu";
             if (string.Equals(sceneName, PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.EpilogueSceneName, StringComparison.OrdinalIgnoreCase))
                 return "planet_porto_livre";
+            if (string.Equals(sceneName, PlanetDiscover.Core.Dream.DreamWorldRules.SceneName, StringComparison.OrdinalIgnoreCase))
+                return PlanetDiscover.Core.Dream.DreamWorldRules.MapIdErrante;
+            if (PlanetDiscover.Core.Cosmos.SecretPlanetSceneCatalog.TryGetBySceneName(sceneName, out var secretSpec))
+                return secretSpec.LoadingMapId;
+            if (string.Equals(sceneName, PlanetDiscover.Core.ArchonBase.ArchonBaseWorldData.SceneName, StringComparison.OrdinalIgnoreCase))
+                return "archon_base";
+            if (string.Equals(sceneName, PlanetDiscover.Presentation.SquadBattle.SquadBattleSceneBootstrap.SceneName, StringComparison.OrdinalIgnoreCase))
+                return "planetary_conquest_rts";
             return "planet_terra_verde";
         }
 

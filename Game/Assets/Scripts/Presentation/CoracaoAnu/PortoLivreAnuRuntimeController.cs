@@ -193,6 +193,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
             _session.CurrentSaveSceneName = CoracaoAnuIds.EpilogueSceneName;
             _session.CurrentSaveLocationLabel = "Porto Livre de ANU - Capital Costeira";
+            _session.NotifyWorldPlanetVisited(PlayerJourneyProgressState.PortoLivreRadarId);
 
             ActiveMonumentId = ResolveChosenMonumentId();
             BuildOpenHarborWorld();
@@ -201,9 +202,15 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             BuildHud();
             _gameplayUi = GameplayUiRuntime.Ensure(gameObject, _session);
             _saveSlotsModal = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
+            _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
 
             if (Application.isPlaying)
             {
+                _session.TryAutoSaveOnFirstPlanetEntry(
+                    PlayerJourneyProgressState.PortoLivreRadarId,
+                    "Porto Livre de ANU - Capital Costeira",
+                    CoracaoAnuIds.EpilogueSceneName,
+                    out _);
                 GlobalOnlineChatOverlay.EnsureActive(_session);
                 var bgm = GameAudioManager.EnsureGlobal();
                 GameAudioManager.EnsureAudioListener(MainCamera);
@@ -215,9 +222,19 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
 
             InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "PortoLivreAnu");
-            ShowToast(IsEnglish
-                ? "✦ Welcome to the Free Port of ANU - The Chronicles conclude under an open sky."
-                : "✦ Bem-vindo ao Porto Livre de ANU - As Cronicas se encerram sob um ceu aberto.", 5.2f);
+            ShowToast(LocalizationCatalog.T(
+                "✦ Bem-vindo ao Porto Livre de ANU - As Cronicas se encerram sob um ceu aberto.",
+                "✦ Welcome to the Free Port of ANU - The Chronicles conclude under an open sky."), 5.2f);
+        }
+
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null || _heroActor == null) return;
+            targetSession.UpdateLiveHeroPose(_heroActor.position.x, _heroActor.position.z, _heroActor.eulerAngles.y, CoracaoAnuIds.EpilogueSceneName);
+            targetSession.CurrentSaveLocationLabel = _habitatDirector?.CurrentHabitat != null
+                ? $"Porto Livre de ANU · {_habitatDirector.CurrentHabitat.GetName(false)}"
+                : "Porto Livre de ANU - Capital Costeira";
+            if (_progress != null) targetSession.SaveCoracaoAnuProgress(_progress.ToSaveString());
         }
 
         private string ResolveChosenMonumentId()
@@ -532,8 +549,40 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         private void OnDestroy()
         {
+            _smartOccluderFader.RestoreAll();
             _modalOpen = false;
             UIInputBlocker.SetModalOpen("porto_livre_modal", false);
+            if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                _session.LiveWorldPoseSync = null;
+        }
+
+        private GameplayShortcutHost BuildPortoLivreShortcutHost()
+        {
+            if (_gameplayUi == null) _gameplayUi = GameplayUiRuntime.Ensure(gameObject, _session);
+            if (_gameplayUi == null) return null;
+            return _gameplayUi.BuildHost(
+                _session,
+                LocalizationCatalog.T(
+                    "Visite o Memorial de Pedra e consagre as Crônicas no Portal das 22 Divindades.",
+                    "Visit the Stone Memorial and consecrate the Chronicles at the Portal of the 22 Deities."),
+                toggleMap: () => _minimap?.ToggleExpanded(),
+                quickSave: () => ActivateCheckpoint(
+                    CoracaoAnuIds.Checkpoint03PortoLivre,
+                    LocalizationCatalog.T("Porto Livre de ANU", "Free Port of ANU")),
+                cycleMinimap: () => _minimap?.CycleMode(),
+                tryCloseLegacy: () =>
+                {
+                    if (_minimap != null && _minimap.CloseExpandedIfOpen()) return true;
+                    if (_modalOpen) { CloseModal(); return true; }
+                    if (_saveSlotsModal != null && _saveSlotsModal.IsOpen) { _saveSlotsModal.Close(); return true; }
+                    return false;
+                });
+        }
+
+        private void PollGlobalShortcutsInPortoLivre()
+        {
+            var host = BuildPortoLivreShortcutHost();
+            if (host != null) GameplayShortcutRouter.Poll(host);
         }
 
         private void Update()
@@ -541,13 +590,9 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             if (_heroActor == null) return;
             float dt = Mathf.Min(0.05f, Time.deltaTime);
             TickToast(dt);
+            PollGlobalShortcutsInPortoLivre();
 
             var kb = Keyboard.current;
-            if (!UIInputBlocker.AreGameplayKeysBlocked && GameInputBindings.WasPressed(GameInputAction.Map) && !_modalOpen && (_saveSlotsModal == null || !_saveSlotsModal.IsOpen))
-            {
-                _minimap?.ToggleExpanded();
-            }
-
             if (!IsUiBlockingMovement)
             {
                 TickCameraOrbitInput();
@@ -567,15 +612,17 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         {
             if (_zoneBannerText == null || _habitatDirector?.CurrentHabitat == null) return;
             string habName = _habitatDirector.CurrentHabitat.GetName(IsEnglish).ToUpperInvariant();
-            _zoneBannerText.text = IsEnglish
-                ? $"FREE PORT OF ANU · {habName}"
-                : $"PORTO LIVRE DE ANU · {habName}";
+            _zoneBannerText.text = LocalizationCatalog.T(
+                $"PORTO LIVRE DE ANU · {habName}",
+                $"FREE PORT OF ANU · {habName}");
         }
 
         private void TickCameraOrbitInput()
         {
             var mouse = Mouse.current; if (mouse == null) return;
-            if (mouse.rightButton.isPressed)
+            var kb = Keyboard.current;
+            bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+            if ((mouse.rightButton.isPressed || ctrl) && (_orbitDragging || !UIInputBlocker.IsWorldPointerBlocked))
             {
                 Vector2 pos = mouse.position.ReadValue();
                 if (_orbitDragging)
@@ -730,18 +777,19 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         private void OpenStoneMemorialModal()
         {
-            bool en = IsEnglish;
             var fallen = _session?.MainStory?.FallenAnchorMemorial;
             var sb = new StringBuilder();
             if (fallen == null || fallen.Count == 0)
             {
-                sb.AppendLine(en
-                    ? "The Stone Memorial shines blank and unbroken. Every Anchor from the Prologue through Chapter X survived your journey!"
-                    : "O Memorial de Pedra brilha intacto. Nenhum Ancora caiu - todas as vidas do Prologo ao Cap. X sobreviveram a sua jornada!");
+                sb.AppendLine(LocalizationCatalog.T(
+                    "O Memorial de Pedra brilha intacto. Nenhum Ancora caiu - todas as vidas do Prologo ao Cap. X sobreviveram a sua jornada!",
+                    "The Stone Memorial shines blank and unbroken. Every Anchor from the Prologue through Chapter X survived your journey!"));
             }
             else
             {
-                sb.AppendLine(en ? "In memory of those who fell along the path:" : "Em memoria de quem ficou pelo caminho:");
+                sb.AppendLine(LocalizationCatalog.T(
+                    "Em memoria de quem ficou pelo caminho:",
+                    "In memory of those who fell along the path:"));
                 sb.AppendLine();
                 for (int i = 0; i < fallen.Count; i++)
                 {
@@ -750,47 +798,75 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     sb.Append("✦ ").Append(rec.AnchorNpcName).Append("\n  ").AppendLine(rec.NoteOrEpitaph);
                 }
             }
-            OpenModal(en ? "Stone Memorial of ANU" : "Memorial de Pedra de ANU", sb.ToString(), null);
+            OpenModal(
+                LocalizationCatalog.T("Memorial de Pedra de ANU", "Stone Memorial of ANU"),
+                sb.ToString(),
+                null);
         }
 
         private void OpenSupremeDeitiesPortalModal()
         {
-            _session?.CompleteEpiloguePortoLivre();
-            if (_progress != null)
-            {
-                _progress.EpilogueCompleted = true;
-                _session?.SaveCoracaoAnuProgress(_progress.ToSaveString());
-            }
-
             bool en = IsEnglish;
+            bool epilogueDone = (_progress != null && _progress.EpilogueCompleted)
+                || (_session?.Journey != null && _session.Journey.EpilogueCompleted);
             var sb = new StringBuilder();
             sb.AppendLine(CoracaoAnuDialogueCatalog.GetEpilogueClosing(en));
             sb.AppendLine();
             bool hasNucleo = _session?.SideQuests != null && _session.SideQuests.UnlockedArcanaClassIds.Contains(CoracaoAnuIds.NucleoPrimordialClassId);
             sb.AppendLine(hasNucleo
-                ? (en ? "✦ Supreme Class UNLOCKED: Nucleo Primordial (Arcana XXI)" : "✦ Classe Suprema LIBERADA: Nucleo Primordial (Arcano XXI)")
-                : (en ? "Complete Chapter X to unlock Nucleo Primordial (Arcana XXI)." : "Conclua o Cap. X para liberar Nucleo Primordial (Arcano XXI)."));
+                ? LocalizationCatalog.T("✦ Classe Suprema LIBERADA: Nucleo Primordial (Arcano XXI)", "✦ Supreme Class UNLOCKED: Nucleo Primordial (Arcana XXI)")
+                : LocalizationCatalog.T("Conclua o Cap. X para liberar Nucleo Primordial (Arcano XXI).", "Complete Chapter X to unlock Nucleo Primordial (Arcana XXI)."));
             sb.AppendLine();
             var deities = SupremeDeityCatalog.All;
-            sb.AppendLine(en ? $"22 Supreme Deities Registered ({deities.Count}):" : $"22 Supremas Divindades Registradas ({deities.Count}):");
+            sb.AppendLine(LocalizationCatalog.T(
+                $"22 Supremas Divindades Registradas ({deities.Count}):",
+                $"22 Supreme Deities Registered ({deities.Count}):"));
             int shownDeities = 0;
             foreach (var d in deities)
             {
                 if (shownDeities++ >= 8) break;
                 sb.Append("· ").Append(d.DeityTitle).Append(" (").Append(d.ArcanaClassId).AppendLine(")");
             }
-            if (deities.Count > 8) sb.AppendLine($"... (+{deities.Count - 8} na aba de Classes [K])");
-
-            var btns = new List<(string, Action)>
+            if (deities.Count > 8)
             {
-                (en ? "✦ Open Classes & 22 Supreme Deities [K]" : "✦ Abrir Classes & 22 Supremas Divindades [K]", () =>
+                sb.AppendLine(LocalizationCatalog.T(
+                    $"... (+{deities.Count - 8} na aba de Profissões/Classes)",
+                    $"... (+{deities.Count - 8} in Professions/Classes tab)"));
+            }
+
+            var btns = new List<(string, Action)>();
+            if (!epilogueDone)
+            {
+                btns.Add((LocalizationCatalog.T(
+                    "✦ Consagrar o Memorial e Encerrar Cronicas",
+                    "✦ Consecrate the Memorial and End Chronicles"), () =>
                 {
+                    _session?.CompleteEpiloguePortoLivre();
+                    if (_progress != null)
+                    {
+                        _progress.EpilogueCompleted = true;
+                        _session?.SaveCoracaoAnuProgress(_progress.ToSaveString());
+                    }
                     CloseModal();
-                    _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.SkillTree);
-                }),
-                (en ? "Return to Planetary Mothership" : "Retornar a Nave-Mae Planetaria", ReturnToMotherShip)
-            };
-            OpenModal(en ? "✦ Post-Game Portal - 22 Supreme Deities" : "✦ Portal Pos-Jogo - 22 Supremas Divindades", sb.ToString(), btns);
+                    ShowToast(LocalizationCatalog.T(
+                        "✦ Memorial consagrado! As Cronicas de ANU foram encerradas — Pos-Jogo das 22 Divindades aberto!",
+                        "✦ Memorial consecrated! The Chronicles of ANU are complete — 22 Supreme Deities Post-Game unlocked!"), 5.5f);
+                }));
+            }
+            btns.Add((LocalizationCatalog.T(
+                "✦ Abrir Classes & 22 Supremas Divindades",
+                "✦ Open Classes & 22 Supreme Deities"), () =>
+            {
+                CloseModal();
+                _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions);
+            }));
+            btns.Add((LocalizationCatalog.T(
+                "Retornar a Nave-Mae Planetaria",
+                "Return to Planetary Mothership"), ReturnToMotherShip));
+            OpenModal(
+                LocalizationCatalog.T("✦ Portal Pos-Jogo - 22 Supremas Divindades", "✦ Post-Game Portal - 22 Supreme Deities"),
+                sb.ToString(),
+                btns);
         }
 
         private void ActivateCheckpoint(string cpId, string label)
@@ -804,8 +880,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 $"Porto Livre de ANU - {label}",
                 CoracaoAnuIds.EpilogueSceneName,
                 out _, _heroActor.position.x, _heroActor.position.z, _heroActor.eulerAngles.y);
-            ShowToast($"✦ Checkpoint Salvo: {label}!", 3.6f);
-            _saveSlotsModal?.Open(_session, label, () => ShowToast("Save sincronizado."));
+            ShowToast(LocalizationCatalog.T($"✦ Checkpoint Salvo: {label}!", $"✦ Checkpoint Saved: {label}!"), 3.6f);
+            _saveSlotsModal?.Open(_session, label, () => ShowToast(LocalizationCatalog.T("Save sincronizado.", "Save synced.")));
         }
 
         internal void CollectFastTravelCheckpoints(List<FastTravelMapPoint> into)
@@ -820,7 +896,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 into.Add(new FastTravelMapPoint
                 {
                     CheckpointId = cp.CheckpointId,
-                    Label = IsEnglish ? cp.LabelEn : cp.LabelPt,
+                    Label = LocalizationCatalog.T(cp.LabelPt, cp.LabelEn),
                     WorldX = cp.PosX,
                     WorldZ = cp.PosZ,
                     Unlocked = unlocked
@@ -840,7 +916,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 _floorY = fy;
                 _heroActor.position = new Vector3(cp.PosX, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), cp.PosZ);
                 _habitatDirector?.ForceEvaluateNow(snapFog: false);
-                ShowToast(IsEnglish ? $"Fast travel: {cp.LabelEn}" : $"Viagem rapida: {cp.LabelPt}", 2.8f);
+                ShowToast(LocalizationCatalog.T($"Viagem rapida: {cp.LabelPt}", $"Fast travel: {cp.LabelEn}"), 2.8f);
                 return true;
             }
             return false;
@@ -860,13 +936,13 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                         into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = p.x, WorldZ = p.z, Label = "CP", AlwaysVisible = true });
                         break;
                     case PortoLivreInteractKind.MothershipReturnPortal:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = "NAVE", AlwaysVisible = true });
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = LocalizationCatalog.T("NAVE", "SHIP"), AlwaysVisible = true });
                         break;
                     case PortoLivreInteractKind.SupremeDeitiesPortal:
                         into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = "22 DIV", AlwaysVisible = true });
                         break;
                     case PortoLivreInteractKind.MonumentInspect:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = "MONUMENTO", AlwaysVisible = true });
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = LocalizationCatalog.T("MONUMENTO", "MONUMENT"), AlwaysVisible = true });
                         break;
                     case PortoLivreInteractKind.CrewHero:
                     case PortoLivreInteractKind.SavedAnchorNpc:
@@ -887,13 +963,39 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SceneManager.LoadScene("Scene_MotherShip_Base", LoadSceneMode.Single);
         }
 
+        private float _smartPitchLiftDeg;
+        private float _smartYawOffsetDeg;
+        private float _smartCamDist = float.NaN;
+        private readonly SmartCameraOccluderFader _smartOccluderFader = new SmartCameraOccluderFader();
+        private readonly Transform[] _camIgnore = new Transform[1];
+
         private void UpdateCamera()
         {
             if (MainCamera == null || _heroActor == null) return;
-            Vector3 pivot = _heroActor.position + Vector3.up * 1.75f;
-            Quaternion rot = Quaternion.Euler(OrbitPitchDegrees, OrbitYawDegrees, 0f);
-            MainCamera.transform.position = pivot + rot * (Vector3.back * OrbitDistanceMeters);
+            _camIgnore[0] = _heroActor;
+            Vector3 feet = _heroActor.position;
+            Vector3 pivot = feet + Vector3.up * 1.75f;
+            float floorMinY = feet.y + 0.42f;
+            float emergencyFloor = Mathf.Min(OrbitDistanceMeters, CameraCollisionRules.EmergencyMinDistance);
+            CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                pivot, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, emergencyFloor,
+                _smartYawOffsetDeg, _camIgnore, out float smartYawOffset, out float smartPitch, out float smartDist, floorMinY: floorMinY);
+            float dt = Time.unscaledDeltaTime;
+            _smartYawOffsetDeg = CameraCollisionRules.SmoothSmartYawOffset(_smartYawOffsetDeg, smartYawOffset, dt);
+            _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, Mathf.Max(0f, smartPitch - OrbitPitchDegrees), dt);
+            float effYaw = OrbitYawDegrees + _smartYawOffsetDeg;
+            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, CameraOrbitRules.MinPitchDegrees, CameraCollisionRules.MaxSmartPitchDegrees);
+            Vector3 effFullPos = CameraCollisionRules.ComputeCandidateCameraPosition(pivot, effYaw, effPitch, OrbitDistanceMeters, floorMinY);
+            float liveBlocked = CameraCollisionRules.ResolveLineOfSightDistance(pivot, effFullPos, emergencyFloor, _camIgnore);
+            float targetDist = Mathf.Min(smartDist, liveBlocked);
+            _smartCamDist = float.IsNaN(_smartCamDist) ? targetDist : CameraCollisionRules.SmoothDistance(_smartCamDist, targetDist, dt);
+            Vector3 delta = effFullPos - pivot;
+            float len = delta.magnitude;
+            Vector3 camPos = len > 0.05f ? pivot + (delta / len) * Mathf.Min(_smartCamDist, len) : effFullPos;
+            if (camPos.y < floorMinY) camPos.y = floorMinY;
+            MainCamera.transform.position = camPos;
             MainCamera.transform.LookAt(pivot);
+            _smartOccluderFader.Update(MainCamera, feet, pivot, _camIgnore);
         }
 
         private void BuildHud()
@@ -919,7 +1021,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             _zoneBannerText = CreateUiText("ZoneTitle", banner.transform, _hudFont, 15, TextAnchor.MiddleCenter,
                 new Color(1.00f, 0.90f, 0.52f), Vector2.zero, new Vector2(660f, 32f));
             _zoneBannerText.fontStyle = FontStyle.Bold;
-            _zoneBannerText.text = IsEnglish ? "FREE PORT OF ANU · EPILOGUE" : "PORTO LIVRE DE ANU · EPILOGO";
+            _zoneBannerText.text = LocalizationCatalog.T("PORTO LIVRE DE ANU · EPILOGO", "FREE PORT OF ANU · EPILOGUE");
 
             _toastRootGo = new GameObject("ToastCard", typeof(RectTransform));
             _toastRootGo.transform.SetParent(canvasGo.transform, false);
@@ -945,7 +1047,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             });
         }
 
-        private void OpenModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        private void OpenModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "cronicas_de_anu")
         {
             if (_dialogueModal == null)
             {
@@ -954,11 +1056,11 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
             _modalOpen = true;
             UIInputBlocker.SetModalOpen("porto_livre_modal", true);
-            _dialogueModal.ShowInteractiveDialogue(title, "", body, buttons ?? new List<(string, Action)>(), () =>
+            _dialogueModal.ShowInteractiveDialogue(title, portraitKey, body, buttons ?? new List<(string, Action)>(), () =>
             {
                 _modalOpen = false;
                 UIInputBlocker.SetModalOpen("porto_livre_modal", false);
-            }, IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+            }, LocalizationCatalog.T("Fechar [ESC]", "Close [ESC]"));
         }
 
         private void CloseModal()

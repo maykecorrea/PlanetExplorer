@@ -122,8 +122,11 @@ namespace PlanetDiscover.Presentation
             EnsureFader();
             StartFade(_alpha, 1f, FadeToVideoSeconds, 0f, () =>
             {
-                if (clearAfter) SetAlpha(0f); // o vídeo tem fundo preto próprio (e entra com fade); o véu não pode cobri-lo
+                bool wasPlayingBefore = CutsceneVideoOverlayController.AnyPlaying;
+                var stageBefore = Sequence.Stage;
                 next?.Invoke();
+                bool earlyReturned = wasPlayingBefore && Sequence.Stage == stageBefore;
+                if (clearAfter && !earlyReturned && !_revealing) SetAlpha(0f);
             });
         }
 

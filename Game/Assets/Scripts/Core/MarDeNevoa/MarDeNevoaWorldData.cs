@@ -156,6 +156,8 @@ namespace PlanetDiscover.Core.MarDeNevoa
         public const string Checkpoint03Freighters = "cp_nevoa_03_freighters";
         public const string Checkpoint04SaltReefs = "cp_nevoa_04_reefs";
         public const string Checkpoint05Turbines = "cp_nevoa_05_turbines";
+        public const float Checkpoint02X = -18f;
+        public const float Checkpoint02Z = -12f;
 
         public static string GetZoneDisplayName(MarDeNevoaZoneId zone, bool english = false)
         {
@@ -567,7 +569,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
 
             AddSlot("CP_02_Storm", MarDeNevoaAssetCategory.Interactive,
                 "Props/prop_nevoa_checkpoint", "Prefabs/World/PD_CheckpointMonolith",
-                -18f, -12f, 30f, 2.6f, 3.0f, 2.6f, solid: true,
+                Checkpoint02X, Checkpoint02Z, 30f, 2.6f, 3.0f, 2.6f, solid: true,
                 MarDeNevoaInteractKind.Checkpoint, MarDeNevoaIds.Checkpoint02StormEye, 4.8f,
                 "Checkpoint · Farol do Olho da Tempestade", "Checkpoint · Eye of the Storm Lighthouse");
 

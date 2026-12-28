@@ -405,7 +405,8 @@ namespace PlanetDiscover.Presentation
                         _hud?.SetGameplayHudVisible(false);
                         _surfaceRenderer?.SetWorldVisible(false);
                         _conquestHud?.SetVisible(false);
-                        ArmSpaceFlightLaunchVideo();
+                        if (launchSpaceFlightOnResume)
+                            ArmSpaceFlightLaunchVideo();
                     }
                     else
                     {
@@ -3057,6 +3058,7 @@ namespace PlanetDiscover.Presentation
         {
             if (account == null || Session == null) return;
 
+            PlanetDiscover.Core.Monsters.StrategicMiniBossRespawnTracker.Shared.ResetAll();
             Session.ResetCampaignIdentityForNewGame();
             KharDunSceneRuntimeController.SharedPhase1Session = null;
             SaveRepo = userRepo ?? new LocalJsonSaveRepository();
@@ -3083,9 +3085,11 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void ConfirmNewGameHeroCreation(string heroName, bool isFemale, string portraitId = null)
         {
+            PlanetDiscover.Core.Monsters.StrategicMiniBossRespawnTracker.Shared.ResetAll();
             GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
             GameSettingsManager.SetHeroGender(isFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
             Session.ConfigureNewGameHero(heroName, isFemale, portraitId);
+            Session?.ResetCampaignOnlineAsync();
             RequestHudRefresh();
         }
 
@@ -3101,9 +3105,12 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             avatarData.Sanitize();
+            PlanetDiscover.Core.Monsters.StrategicMiniBossRespawnTracker.Shared.ResetAll();
             GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
             GameSettingsManager.SetHeroGender(avatarData.IsFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
-            Session.ConfigureNewGameAvatar(avatarData);
+            var avatarResult = Session.ConfigureNewGameAvatar(avatarData);
+            if (avatarResult.Ok)
+                Session?.ResetCampaignOnlineAsync();
             RequestHudRefresh();
         }
 
@@ -3316,6 +3323,13 @@ namespace PlanetDiscover.Presentation
                 {
                     targetScene = PlanetDiscover.Core.ArchonBase.ArchonBaseWorldData.SceneName;
                     loadingMapId = "archon_base";
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.Dream.DreamWorldRules.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    int dreamCrystals = PlanetDiscover.Core.Dream.DreamWorldRules.CountCollectedCrystals(session.MainStory?.CollectedSwordFragmentNames);
+                    targetScene = PlanetDiscover.Core.Dream.DreamWorldRules.SceneName;
+                    loadingMapId = PlanetDiscover.Core.Dream.DreamWorldRules.MapIdForTier(PlanetDiscover.Core.Dream.DreamWorldRules.TierForCrystals(dreamCrystals));
                     return true;
                 }
                 if (string.Equals(explicitScene, PlanetDiscover.Presentation.SquadBattle.SquadBattleSceneBootstrap.SceneName, StringComparison.OrdinalIgnoreCase))
@@ -4392,23 +4406,36 @@ namespace PlanetDiscover.Presentation
         public void LandOrConquerFromSpaceFlight(string planetId)
         {
             // Capítulo II — Vael-Mora (planet_oceania): ao pousar pela Nave-Mãe no Espaço 3D, entra na cena oficial Scene_VaelMora
-            if (string.Equals(planetId, "planet_oceania", StringComparison.OrdinalIgnoreCase)
-                && (PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.IsUnlockedByStory(Session?.Journey != null && Session.Journey.Chapter01Completed)
-                    || DevModeController.IsDevModeEnabled)
-                && Application.CanStreamedLevelBeLoaded(MotherShipInteriorRuntimeController.VaelMoraSceneName))
+            if (string.Equals(planetId, "planet_oceania", StringComparison.OrdinalIgnoreCase))
             {
-                PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.OpenStoryGate(true);
-                Session?.NotifyWorldPlanetVisited(planetId);
-                Session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
-                KharDunSceneRuntimeController.SharedPhase1Session = Session;
-                if (!MapTransitionLoadingController.TransitionToScene(
-                    MotherShipInteriorRuntimeController.VaelMoraSceneName,
-                    PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId,
-                    Session))
+                bool vaelUnlocked = PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.IsUnlockedByStory(Session?.Journey != null && Session.Journey.Chapter01Completed)
+                    || DevModeController.IsDevModeEnabled;
+                if (!vaelUnlocked)
                 {
-                    UnityEngine.SceneManagement.SceneManager.LoadScene(MotherShipInteriorRuntimeController.VaelMoraSceneName, UnityEngine.SceneManagement.LoadSceneMode.Single);
+                    ExclusiveUI?.Feedback?.ShowToast(
+                        LocalizationCatalog.T(
+                            "Vael-Mora bloqueado: conclua o Capítulo I (Khar-Dûn) primeiro!",
+                            "Vael-Mora locked: complete Chapter I (Khar-Dûn) first!",
+                            Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage),
+                        CombatFeedbackStyle.AchievementToast,
+                        3.5f);
+                    return;
                 }
-                return;
+                if (Application.CanStreamedLevelBeLoaded(MotherShipInteriorRuntimeController.VaelMoraSceneName))
+                {
+                    PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.OpenStoryGate(true);
+                    Session?.NotifyWorldPlanetVisited(planetId);
+                    Session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                    KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                    if (!MapTransitionLoadingController.TransitionToScene(
+                        MotherShipInteriorRuntimeController.VaelMoraSceneName,
+                        PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId,
+                        Session))
+                    {
+                        UnityEngine.SceneManagement.SceneManager.LoadScene(MotherShipInteriorRuntimeController.VaelMoraSceneName, UnityEngine.SceneManagement.LoadSceneMode.Single);
+                    }
+                    return;
+                }
             }
 
             // Capítulo III — Ferrum-IX (planet_ferrum): Fornalha Industrial · Dante Ferros · General Kargos · Cristal Cinético 3/7
@@ -4567,7 +4594,7 @@ namespace PlanetDiscover.Presentation
             if (TerraNovaOrbitalEntryRules.IsPortoLivrePlanetId(planetId)
                 && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.EpilogueSceneName))
             {
-                Session?.NotifyWorldPlanetVisited(PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SpacePlanetId);
+                Session?.NotifyWorldPlanetVisited(PlayerJourneyProgressState.PortoLivreRadarId);
                 Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
                 KharDunSceneRuntimeController.SharedPhase1Session = Session;
                 if (!MapTransitionLoadingController.TransitionToScene(

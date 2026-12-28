@@ -46,6 +46,7 @@ namespace PlanetDiscover.Core.VaelMora
         public bool EastBridgeShortcutOpen;
         public bool GoldenPathsRevealed;
         public bool HasAcidImmunity;
+        public bool RuinsPrismsSolved;
         public bool RuinsPrismRelicOpened;
         public bool GateArrivalDialogueSeen;
         public bool GateOpened;
@@ -178,7 +179,7 @@ namespace PlanetDiscover.Core.VaelMora
             if (!ScannerOutpostActivated)
                 return "Ative o Posto de Scanner na margem de Vael-Mora para mapear o território.";
             if (!AureliaRecruited)
-                return "Encontre e recrute Aurelia Solis antes da Ponte Sul de Vael-Mora.";
+                return "Encontre e recrute Angelica Solis antes da Ponte Sul de Vael-Mora.";
             if (!GateArrivalDialogueSeen && KeysOwned == 0 && !GateOpened)
                 return "Avance até o Portão de Luz central para descobrir o selo das 3 Chaves.";
             if (KeysOwned < 3)
@@ -198,7 +199,7 @@ namespace PlanetDiscover.Core.VaelMora
         {
             if (Chapter02Completed || VaelDefeated) return "Vael-Mora Concluída — Fragmento 2/7 Obtido";
             if (!ScannerOutpostActivated) return "Ative o Posto de Scanner em Vael-Mora";
-            if (!AureliaRecruited) return "Encontre e Recrute Aurelia Solis";
+            if (!AureliaRecruited) return "Encontre e Recrute Angelica Solis";
             if (!GateArrivalDialogueSeen && KeysOwned == 0 && !GateOpened) return "Alcance o Portão de Luz Central";
             if (KeysOwned < 3) return $"Conquiste as 3 Chaves dos Guardiões ({KeysOwned}/3)";
             if (!GateOpened) return "Insira as 3 Chaves no Portão de Luz";
@@ -224,7 +225,7 @@ namespace PlanetDiscover.Core.VaelMora
             void B(string k, bool v) { if (v) sb.Append(k).Append("=1;"); }
             B("arr", ArrivalCutsceneSeen); B("aur", AureliaRecruited); B("scn", ScannerOutpostActivated); B("ring", RingAwakened); B("fts", FirstTimeShiftSeen);
             B("tmp", TempleSolved); B("mem", HasMemoriaIntactaAnu); B("eb", EastBridgeShortcutOpen); B("gp", GoldenPathsRevealed);
-            B("imm", HasAcidImmunity); B("prism", RuinsPrismRelicOpened); B("gatearr", GateArrivalDialogueSeen); B("gate", GateOpened); B("cga", EnteredCrystalGuardianArena);
+            B("imm", HasAcidImmunity); B("prisms", RuinsPrismsSolved); B("prism", RuinsPrismRelicOpened); B("gatearr", GateArrivalDialogueSeen); B("gate", GateOpened); B("cga", EnteredCrystalGuardianArena);
             B("vael", VaelDefeated); B("ch2", Chapter02Completed); B("dc2", DestinyCrystalClaimed); B("gen", HasCristalDaGeneseViva); B("abw", AbyssWallBroken);
             sb.Append("cc=").Append(CyanCrystalsCollected).Append(';');
             sb.Append("g0=").Append((int)GiganteArvore).Append(";g1=").Append((int)Serpente).Append(";g2=").Append((int)Slime).Append(';');
@@ -233,6 +234,7 @@ namespace PlanetDiscover.Core.VaelMora
             sb.Append("insc=").Append(string.Join(",", InscriptionsRead)).Append(';');
             sb.Append("chests=").Append(string.Join(",", OpenedChestIds)).Append(';');
             sb.Append("seen=").Append(string.Join(",", SeenDialogueIds)).Append(';');
+            sb.Append("items=").Append(string.Join(",", GrantedItemIds)).Append(';');
             return sb.ToString();
         }
 
@@ -258,6 +260,7 @@ namespace PlanetDiscover.Core.VaelMora
                     case "eb": p.EastBridgeShortcutOpen = on; break;
                     case "gp": p.GoldenPathsRevealed = on; break;
                     case "imm": p.HasAcidImmunity = on; break;
+                    case "prisms": p.RuinsPrismsSolved = on; break;
                     case "prism": p.RuinsPrismRelicOpened = on; break;
                     case "gatearr": p.GateArrivalDialogueSeen = on; break;
                     case "gate": p.GateOpened = on; break;
@@ -276,6 +279,11 @@ namespace PlanetDiscover.Core.VaelMora
                     case "insc": AddCsv(p.InscriptionsRead, v); break;
                     case "chests": AddCsv(p.OpenedChestIds, v); break;
                     case "seen": AddCsv(p.SeenDialogueIds, v); break;
+                    case "items":
+                        if (!string.IsNullOrEmpty(v))
+                            foreach (var x in v.Split(','))
+                                if (x.Length > 0 && !p.GrantedItemIds.Contains(x)) p.GrantedItemIds.Add(x);
+                        break;
                 }
             }
             return p;

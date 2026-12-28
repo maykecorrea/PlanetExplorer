@@ -147,15 +147,23 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             EnsureUnifiedMarDeNevoaHudAndSystems();
 
             _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
+            if (Application.isPlaying)
+            {
+                _session.TryAutoSaveOnFirstPlanetEntry(
+                    MarDeNevoaIds.SpaceAnchorPlanetId,
+                    "Mar de Nevoa Omega · 09a Proa",
+                    MarDeNevoaIds.SceneName,
+                    out _);
+            }
             InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "MarDeNevoa");
 
             if (!_progress.IntroSeen && Application.isPlaying)
             {
                 _progress.IntroSeen = true;
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ Omega Mist Sea (Ch. IX)! Speak with Darian Locke [F] on the bow deck."
-                    : "✦ Mar de Nevoa Omega (Cap. IX)! Fale com Darian Locke [F] na proa da fragata.", 4.6f);
+                ShowToast(LocalizationCatalog.T(
+                    "✦ Mar de Nevoa Omega (Cap. IX)! Fale com Darian Locke [F] na proa da fragata.",
+                    "✦ Omega Mist Sea (Ch. IX)! Speak with Darian Locke [F] on the bow deck."), 4.6f);
             }
         }
 
@@ -323,23 +331,32 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 {
                     if (sv.BoltColumn != null) sv.BoltColumn.SetActive(false);
                     if (sv.StrikeLight != null) sv.StrikeLight.intensity = 0f;
-                    sv.RingMaterial.SetColor("_BaseColor", new Color(0.16f, 0.44f, 0.66f, 0.5f));
-                    sv.RingMaterial.SetColor("_EmissionColor", new Color(0.10f, 0.36f, 0.56f) * 0.6f);
+                    if (sv.RingMaterial != null)
+                    {
+                        sv.RingMaterial.SetColor("_BaseColor", new Color(0.16f, 0.44f, 0.66f, 0.5f));
+                        sv.RingMaterial.SetColor("_EmissionColor", new Color(0.10f, 0.36f, 0.56f) * 0.6f);
+                    }
                 }
                 else if (state == 1)
                 {
                     if (sv.BoltColumn != null) sv.BoltColumn.SetActive(false);
                     float pulse = 0.7f + 0.3f * Mathf.Sin(t * 16f);
                     if (sv.StrikeLight != null) sv.StrikeLight.intensity = 1.6f * pulse;
-                    sv.RingMaterial.SetColor("_BaseColor", new Color(0.32f, 0.88f, 1.00f, 0.85f));
-                    sv.RingMaterial.SetColor("_EmissionColor", new Color(0.28f, 0.86f, 1.00f) * (2.2f * pulse));
+                    if (sv.RingMaterial != null)
+                    {
+                        sv.RingMaterial.SetColor("_BaseColor", new Color(0.32f, 0.88f, 1.00f, 0.85f));
+                        sv.RingMaterial.SetColor("_EmissionColor", new Color(0.28f, 0.86f, 1.00f) * (2.2f * pulse));
+                    }
                 }
                 else
                 {
                     if (sv.BoltColumn != null) sv.BoltColumn.SetActive(true);
                     if (sv.StrikeLight != null) sv.StrikeLight.intensity = 8.5f;
-                    sv.RingMaterial.SetColor("_BaseColor", new Color(0.92f, 0.98f, 1.00f, 1f));
-                    sv.RingMaterial.SetColor("_EmissionColor", new Color(0.68f, 0.94f, 1.00f) * 5.0f);
+                    if (sv.RingMaterial != null)
+                    {
+                        sv.RingMaterial.SetColor("_BaseColor", new Color(0.92f, 0.98f, 1.00f, 1f));
+                        sv.RingMaterial.SetColor("_EmissionColor", new Color(0.68f, 0.94f, 1.00f) * 5.0f);
+                    }
                 }
             }
 
@@ -624,23 +641,29 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             var btns = new List<(string, Action)>();
             if (!_progress.DarianRecruited)
             {
-                btns.Add((en ? "✦ Recruit Darian Locke (Star Corsair · 9/9)" : "✦ Recrutar Darian Locke (Corsario Estelar · 9/9)", () =>
+                btns.Add((LocalizationCatalog.T(
+                    "✦ Recrutar Darian Locke (Corsario Estelar · 9/9)",
+                    "✦ Recruit Darian Locke (Star Corsair · 9/9)"), () =>
                 {
                     _progress.DarianRecruited = true;
                     _session?.EnsureDarianLockeInPlayerSquad();
                     ActivateDarianInField();
                     PersistProgress();
                     CloseNarrativeModal();
-                    ShowToast(en
-                        ? "✦ Darian Locke joined your squad (corsario_estelar · wpn_leg_corsario)!"
-                        : "✦ Darian Locke juntou-se ao esquadrao (corsario_estelar · wpn_leg_corsario)!", 4.5f);
+                    ShowToast(LocalizationCatalog.T(
+                        "✦ Darian Locke juntou-se ao esquadrao (corsario_estelar · wpn_leg_corsario)!",
+                        "✦ Darian Locke joined your squad (corsario_estelar · wpn_leg_corsario)!"), 4.5f);
                 }));
             }
             else
             {
-                btns.Add((en ? "Steady on course!" : "Seguir rumo na tempestade!", CloseNarrativeModal));
+                btns.Add((LocalizationCatalog.T("Seguir rumo na tempestade!", "Steady on course!"), CloseNarrativeModal));
             }
-            OpenNarrativeModal(MarDeNevoaDialogueCatalog.GetDarianIntroTitle(en), MarDeNevoaDialogueCatalog.GetDarianIntroBody(en), btns);
+            OpenNarrativeModal(
+                MarDeNevoaDialogueCatalog.GetDarianIntroTitle(en),
+                MarDeNevoaDialogueCatalog.GetDarianIntroBody(en),
+                btns,
+                portraitKey: "darian_locke");
         }
 
         private void AlignSextantCurrent(int idx, MarDeNevoaInteractKind kind, string labelPt)
@@ -649,7 +672,9 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             _sextantEnigma.ApplyToProgress(_progress);
             UpdateSextantBeacon(kind, true);
             PersistProgress();
-            ShowToast($"✦ {labelPt} alinhada ao Sextante Vivo!", 3.6f);
+            ShowToast(LocalizationCatalog.T(
+                $"✦ {labelPt} alinhada ao Sextante Vivo!",
+                $"✦ {labelPt} aligned to the Living Sextant!"), 3.6f);
         }
 
         private void ActivateEclipseMask()
@@ -675,29 +700,49 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             {
                 if (_progress.CanChooseThirdWay)
                 {
-                    btns.Add((en
-                        ? "✦ [THIRD WAY] Gravity Sextant (1.6x tactical · Saves 180 Refugees)"
-                        : "✦ [TERCEIRA VIA] Sextante da Mare (1.6x tatico · Salva os 180 Refugiados)",
+                    btns.Add((LocalizationCatalog.T(
+                        "✦ [TERCEIRA VIA] Sextante da Mare (1.6x tatico · Salva os 180 Refugiados)",
+                        "✦ [THIRD WAY] Gravity Sextant (1.6x tactical · Saves 180 Refugees)"),
                         () => ResolveConvoyDilemma(MarDeNevoaDilemmaChoice.ThirdWayGravitySextant)));
                 }
-                btns.Add((en
-                    ? "[COMPASSION] Full Tide Trial (Brutal Horde 9x + Enraged Boss · +240 Dust · Saves 180)"
-                    : "[COMPAIXAO] Provacao da Mare Inteira (Horda 9x + Chefe em Furia · +240 Po · Salva 180)",
+                btns.Add((LocalizationCatalog.T(
+                    "[COMPAIXAO] Provacao da Mare Inteira (Horda 9x + Chefe em Furia · +240 Po · Salva 180)",
+                    "[COMPASSION] Full Tide Trial (Brutal Horde 9x + Enraged Boss · +240 Dust · Saves 180)"),
                     () => ResolveConvoyDilemma(MarDeNevoaDilemmaChoice.CompassionFullTide)));
-                btns.Add((en
-                    ? "[SHORTCUT] Calm Rift (+900 SOB · Sacrifices 180 Refugees)"
-                    : "[ATALHO] Fenda Calma (+900 SOB · Sacrifica os 180 Refugiados)",
+                btns.Add((LocalizationCatalog.T(
+                    "[ATALHO] Fenda Calma (+900 SOB · Sacrifica os 180 Refugiados)",
+                    "[SHORTCUT] Calm Rift (+900 SOB · Sacrifices 180 Refugees)"),
                     () => ResolveConvoyDilemma(MarDeNevoaDilemmaChoice.ShortcutCalmRift)));
             }
             else
             {
-                btns.Add((en ? "Confront the Dreadnought Captain" : "Enfrentar o Capitao do Encouracado", CloseNarrativeModal));
+                btns.Add((LocalizationCatalog.T(
+                    "Enfrentar o Capitao do Encouracado",
+                    "Confront the Dreadnought Captain"), CloseNarrativeModal));
             }
-            OpenNarrativeModal(MarDeNevoaDialogueCatalog.GetConvoyDilemmaTitle(en), MarDeNevoaDialogueCatalog.GetConvoyDilemmaBody(_progress, en), btns);
+            OpenNarrativeModal(
+                MarDeNevoaDialogueCatalog.GetConvoyDilemmaTitle(en),
+                MarDeNevoaDialogueCatalog.GetConvoyDilemmaBody(_progress, en),
+                btns,
+                portraitKey: "darian_locke");
         }
 
         private void ResolveConvoyDilemma(MarDeNevoaDilemmaChoice choice)
         {
+            if (_progress == null || choice == MarDeNevoaDilemmaChoice.None) return;
+            if (_progress.DilemmaChoice != MarDeNevoaDilemmaChoice.None)
+            {
+                CloseNarrativeModal();
+                return;
+            }
+            if (choice == MarDeNevoaDilemmaChoice.ThirdWayGravitySextant && !_progress.CanChooseThirdWay)
+            {
+                ShowToast(LocalizationCatalog.T(
+                    "Ative o Manto do Eclipse no Farol antes de escolher a Terceira Via!",
+                    "Activate the Eclipse Mask at the Lighthouse before choosing the Third Way!"), 4.0f);
+                return;
+            }
+
             _progress.DilemmaChoice = choice;
             ChapterConsequenceStance stance;
             if (choice == MarDeNevoaDilemmaChoice.ShortcutCalmRift)
@@ -724,10 +769,16 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             CloseNarrativeModal();
 
             string msg = choice == MarDeNevoaDilemmaChoice.ThirdWayGravitySextant
-                ? "✦ TERCEIRA VIA ATIVADA! Os 3 cargueiros civis estao mascarados pelo eclipse!"
+                ? LocalizationCatalog.T(
+                    "✦ TERCEIRA VIA ATIVADA! Os 3 cargueiros civis estao mascarados pelo eclipse!",
+                    "✦ THIRD WAY ACTIVATED! All 3 civilian freighters are masked by the eclipse!")
                 : choice == MarDeNevoaDilemmaChoice.CompassionFullTide
-                    ? "PROVACAO DA MARE INTEIRA! Horda brutal de 9 inimigos e Capitao em furia no conves!"
-                    : "ATALHO DA FENDA CALMA (+900 SOB). O silencio dos cargueiros fica gravado no Memorial.";
+                    ? LocalizationCatalog.T(
+                        "PROVACAO DA MARE INTEIRA! Horda brutal de 9 inimigos e Capitao em furia no conves!",
+                        "FULL TIDE TRIAL! Brutal horde of 9 enemies and an enraged Captain on deck!")
+                    : LocalizationCatalog.T(
+                        "ATALHO DA FENDA CALMA (+900 SOB). O silencio dos cargueiros fica gravado no Memorial.",
+                        "CALM RIFT SHORTCUT (+900 SOB). The silence of the freighters is etched onto the Memorial.");
             ShowToast(msg, 5.0f);
         }
 
@@ -735,7 +786,17 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
         {
             if (!_progress.DreadnoughtBossDefeated)
             {
-                ShowToast(IsEnglish ? "Defeat the Imperial Dreadnought Captain first!" : "Derrote o Capitao do Encouracado Imperial primeiro!", 3.0f);
+                ShowToast(LocalizationCatalog.T(
+                    "Derrote o Capitao do Encouracado Imperial primeiro!",
+                    "Defeat the Imperial Dreadnought Captain first!"), 3.0f);
+                return;
+            }
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                int left = CountAliveDilemmaWaveEnemies();
+                ShowToast(LocalizationCatalog.T(
+                    $"Horda do dilema ainda ativa! Derrote os {left} inimigos restantes primeiro.",
+                    $"Dilemma horde still active! Defeat the remaining {left} enemies first."), 3.6f);
                 return;
             }
             if (_progress.LivingSextantClaimed) return;
@@ -750,17 +811,22 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
 
-            bool en = IsEnglish;
             var btns = new List<(string, Action)>
             {
-                (en ? "✦ Return to MotherShip (Next: Cosmic Act X)" : "✦ Retornar a Nave-Mae (Libera Ato Cosmico X)", ReturnToMotherShipFromMarDeNevoa),
-                (en ? "Continue Exploring" : "Continuar Explorando", CloseNarrativeModal)
+                (LocalizationCatalog.T(
+                    "✦ Retornar a Nave-Mae (Libera Ato Cosmico X)",
+                    "✦ Return to MotherShip (Next: Cosmic Act X)"), ReturnToMotherShipFromMarDeNevoa),
+                (LocalizationCatalog.T("Continuar Explorando", "Continue Exploring"), CloseNarrativeModal)
             };
             OpenNarrativeModal(
-                en ? "✦ Living Sextant Claimed — Chapter IX Complete!" : "✦ Sextante Vivo Conquistado — Capitulo IX Completo!",
-                en ? "All 9 Legendary Heroes stand united. Return to the MotherShip to launch Cosmic Act X — Convergence at the Heart of ANU!"
-                   : "Os 9 Herois Lendarios estao unidos! Retorne a Nave-Mae para iniciar o Ato Cosmico X — Convergencia no Coracao de ANU!",
-                btns);
+                LocalizationCatalog.T(
+                    "✦ Sextante Vivo Conquistado — Capitulo IX Completo!",
+                    "✦ Living Sextant Claimed — Chapter IX Complete!"),
+                LocalizationCatalog.T(
+                    "Os 9 Herois Lendarios estao unidos! Retorne a Nave-Mae para iniciar o Ato Cosmico X — Convergencia no Coracao de ANU!",
+                    "All 9 Legendary Heroes stand united. Return to the MotherShip to launch Cosmic Act X — Convergence at the Heart of ANU!"),
+                btns,
+                portraitKey: "cronicas_de_anu");
         }
 
         private void OpenChest(string chestId, bool isSuper)
@@ -771,24 +837,54 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
             var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
             var res = TreasureChestCatalog.RollChestContents(
-                chestId, "planet_anu_core", rng, planetDangerLevel: 6,
+                chestId, MarDeNevoaIds.SpaceAnchorPlanetId, rng, planetDangerLevel: 6,
                 chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
                 displayName: isSuper ? "Super Bau do Porao Corsario" : "Bau do Mar de Nevoa");
 
             int gold = res != null ? res.GoldEarned : (isSuper ? 1400 : 620);
             int dust = res != null ? res.CrystalDustEarned : (isSuper ? 80 : 30);
+            var overflowDrops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>();
             if (_session?.Inventory != null)
             {
                 _session.Inventory.Gold += gold;
                 _session.CrystalDust += dust;
                 if (res?.DroppedItems != null)
+                {
                     foreach (var d in res.DroppedItems)
-                        if (d != null && !string.IsNullOrEmpty(d.ItemId))
-                            _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+                    {
+                        if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
+                        int qty = Math.Max(1, d.Quantity);
+                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, qty, out _))
+                        {
+                            var def = ItemCatalog.Get(d.ItemId);
+                            overflowDrops.Add(new PlanetDiscover.Core.Monsters.RolledDropResult
+                            {
+                                ItemId = d.ItemId,
+                                Quantity = qty,
+                                RarityTier = def != null ? def.RarityTier : EquipmentRarityTier.Normal
+                            });
+                        }
+                    }
+                }
+            }
+            if (overflowDrops.Count > 0 && _heroActor != null)
+            {
+                WorldLootDropManager.EnsureForScene(gameObject.scene)?.SpawnMonsterLootDrops(
+                    _heroActor.position, 0, overflowDrops,
+                    (p, unused) => MarDeNevoaWorldData.SampleWalkableFloorY(p.x, p.z, out _),
+                    p => { MarDeNevoaWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok); return ok; });
+                ShowToast(LocalizationCatalog.T(
+                    "Inventario cheio! Itens do bau cairam no chao — colete com [F].",
+                    "Inventory full! Chest items dropped on the ground — press [F] to collect."), 4.4f);
+            }
+            else
+            {
+                ShowToast(LocalizationCatalog.T(
+                    $"✦ {(isSuper ? "SUPER BAU" : "BAU")} ABERTO: +{gold} SOB · +{dust} Po!",
+                    $"✦ {(isSuper ? "SUPER CHEST" : "CHEST")} OPENED: +{gold} SOB · +{dust} Dust!"), 3.8f);
             }
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
-            ShowToast($"✦ {(isSuper ? "SUPER BAU" : "BAU")} ABERTO: +{gold} SOB · +{dust} Po!", 3.8f);
         }
 
         private void ActivateCheckpoint(string cpId, string label, bool openModal)
@@ -805,13 +901,21 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             float pz = _heroActor != null ? _heroActor.position.z : MarDeNevoaWorldData.DefaultSpawnZ;
             _session.ActivateAndPersistCheckpoint(cpId, label, MarDeNevoaIds.SceneName, out _, px, pz, _heroActor != null ? _heroActor.eulerAngles.y : 0f);
             _unifiedCompactHud?.Refresh(_session);
-            ShowToast($"✦ Checkpoint Salvo: {label}", 3.4f);
+            ShowToast(LocalizationCatalog.T($"✦ Checkpoint Salvo: {label}", $"✦ Checkpoint Saved: {label}"), 3.4f);
             if (openModal && _saveSlotsModal != null)
-                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+                _saveSlotsModal.Open(_session, label, () => ShowToast(LocalizationCatalog.T($"Save sincronizado em {label}.", $"Save synced at {label}.")));
         }
 
         public void ReturnToMotherShipFromMarDeNevoa()
         {
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                int left = CountAliveDilemmaWaveEnemies();
+                ShowToast(LocalizationCatalog.T(
+                    $"Saida travada! Derrote a horda do dilema ({left} restantes) primeiro!",
+                    $"Exit locked! Defeat the dilemma horde ({left} remaining) first!"), 3.8f);
+                return;
+            }
             PersistProgress();
             if (_session != null)
             {
@@ -915,7 +1019,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             _toastRootGo.SetActive(false);
         }
 
-        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "")
         {
             if (_unifiedDialogueModal == null)
             {
@@ -924,11 +1028,11 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             }
             _narrativeModalOpen = true;
             UIInputBlocker.SetModalOpen("mar_nevoa_modal", true);
-            _unifiedDialogueModal.ShowInteractiveDialogue(title, "", body, buttons, () =>
+            _unifiedDialogueModal.ShowInteractiveDialogue(title, portraitKey, body, buttons, () =>
             {
                 _narrativeModalOpen = false;
                 UIInputBlocker.SetModalOpen("mar_nevoa_modal", false);
-            }, IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+            }, LocalizationCatalog.T("Fechar [ESC]", "Close [ESC]"));
         }
 
         private void CloseNarrativeModal()

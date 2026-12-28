@@ -689,7 +689,19 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             {
                 _progress.CommanderBossDefeated = true;
                 if (_session?.Inventory != null && _session.Inventory.GetCount(FendaDestrocosIds.BossUniqueItemId) <= 0)
-                    _session.Inventory.TryAddItemWithReason(FendaDestrocosIds.BossUniqueItemId, 1, out _);
+                {
+                    if (!_session.Inventory.TryAddItemWithReason(FendaDestrocosIds.BossUniqueItemId, 1, out _))
+                    {
+                        WorldLootDropManager.EnsureForScene(gameObject.scene)?.SpawnMonsterLootDrops(
+                            deathPos, 0,
+                            new[] { new RolledDropResult { ItemId = FendaDestrocosIds.BossUniqueItemId, Quantity = 1, RarityTier = EquipmentRarityTier.BossUnique } },
+                            (p, unused) => FendaDestrocosWorldData.SampleWalkableFloorY(p.x, p.z, out _),
+                            p => { FendaDestrocosWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok); return ok; });
+                        ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                            "Inventario cheio! Reliquia da Fenda caiu no chao — colete com [F]!",
+                            "Inventory full! Rift unique relic dropped on the ground — press [F]!"), 5.5f);
+                    }
+                }
                 if (_world?.EclipseMapConsoleRoot != null)
                     _world.EclipseMapConsoleRoot.SetActive(true);
                 PersistProgress();

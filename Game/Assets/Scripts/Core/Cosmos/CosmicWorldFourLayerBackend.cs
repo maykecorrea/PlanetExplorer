@@ -158,10 +158,28 @@ namespace PlanetDiscover.Core.Cosmos
     /// <summary>
     /// Plataforma Backend do Mapa Cósmico 3D em 4 Camadas (Sistema Solar, Galáxias, Nebulosas e Universo Inteiro),
     /// com voo livre 3D da nossa nave, gatilho automático de combate ao se aproximar de naves inimigas,
-    /// e 11 planetas 3D com Quests Secundárias, Missões Escondidas e Desbloqueio dos 9 Heróis Lendários.
+    /// e 11 planetas 3D com Quests Secundárias, Missões Escondidas e Desbloqueio dos 10 Heróis Lendários (incluindo Rhea Voss).
     /// </summary>
     public sealed class CosmicWorldFourLayerBackend
     {
+        /// <summary>
+        /// Ordem canônica dos 10 Heróis Lendários conforme MainStoryChroniclesCatalog (Cap. I..IX).
+        /// Mantém os IDs <c>leg_01..leg_09</c> compatíveis com <c>CharacterPortraitCatalog</c> e <c>Server/story_codex.mjs</c>.
+        /// </summary>
+        public static readonly string[] CanonicalChronicleHeroOrder =
+        {
+            "leg_02_valerius_korr",
+            "leg_01_angelica_solis",
+            "leg_03_dante_ferros",
+            "leg_06_rhea_voss",
+            "leg_04_lucien_vey",
+            "leg_05_nyra_astria",
+            "leg_07_kieran_ashvale",
+            "leg_08a_selene_vaelor",
+            "leg_08b_noxian_vaelor",
+            "leg_09_darian_locke"
+        };
+
         public CosmicMapLayer ActiveLayer { get; private set; } = CosmicMapLayer.Layer1_SolarSystem;
         public CosmicPlayerShipFlightState PlayerShip { get; } = new CosmicPlayerShipFlightState();
 
@@ -276,7 +294,7 @@ namespace PlanetDiscover.Core.Cosmos
                 ("planet_10_aurelia_relic", "Aurélia Dourada (Mundo Secreto I)", 10, "gal_valkyria_gold", "neb_prisma_anu", new CosmicVec3(72f, 8f, 12f),
                     "sq_10_mina_po_cristal", "Extrair Pó de Estrela Ancestral (+2.500 Pó de Estrela)",
                     "hm_10_memoria_anu", "Legado da Primeira Borboleta Cósmica",
-                    null, null, null),
+                    "leg_06_rhea_voss", "Rhea Voss", "Models/Characters/Legendaries/Legendary_06_RheaVoss"),
 
                 ("planet_11_omega_singularity", "Ômega-IX (Mundo Secreto II)", 11, "gal_locke_horizon", "neb_abismo_entropia", new CosmicVec3(0f, 12f, -78f),
                     "sq_11_bastiao_arquitetos", "Destruir a Fortaleza-Mãe dos Arquitetos",

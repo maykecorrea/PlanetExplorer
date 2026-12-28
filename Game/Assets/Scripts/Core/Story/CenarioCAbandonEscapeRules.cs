@@ -80,8 +80,6 @@ namespace PlanetDiscover.Core.Story
             if (trilogy == null) return;
             trilogy.ActiveMap = CaveExitMap;
             trilogy.CenarioBCrystalBridgeMaterialized = true;
-            if (dilemma.KorrCityAbandoned)
-                trilogy.Phase1Completed = true;
             trilogy.UpdateObjectiveAfterCenarioCDilemma(dilemma);
         }
 

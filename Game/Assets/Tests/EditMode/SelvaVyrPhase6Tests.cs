@@ -277,7 +277,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(ItemCatalog.Get(SelvaVyrIds.BossUniqueItemId));
             Assert.IsTrue(BossUniqueItemRules.IsBossExclusive(SelvaVyrIds.BossUniqueItemId));
 
-            session.CompleteChapter06SelvaVyr(out bool firstGrant);
+            Assert.IsTrue(session.CompleteChapter06SelvaVyr(out bool firstGrant, devOverride: true).Ok);
             Assert.IsTrue(firstGrant);
             Assert.IsTrue(session.Journey.Chapter06Completed);
             Assert.GreaterOrEqual(session.MainStory.CurrentChapterIndex, 7);

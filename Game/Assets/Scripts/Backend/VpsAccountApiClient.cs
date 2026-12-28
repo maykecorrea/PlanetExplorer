@@ -18,6 +18,7 @@ namespace PlanetDiscover.Backend
         public string token;
         public string expiresAt;
         public bool remember;
+        public bool deleted;
     }
 
     /// <summary>Metadados indexáveis na VPS para isolamento por campanha (CampaignId) e listagem sem decifrar o conteúdo.</summary>
@@ -91,6 +92,7 @@ namespace PlanetDiscover.Backend
     [Serializable] internal sealed class VpsSetEmailBody { public string email; }
     [Serializable] internal sealed class VpsRememberBody { public bool remember30d; }
     [Serializable] internal sealed class VpsLogoutBody { public bool all; }
+    [Serializable] internal sealed class VpsDeleteAccountBody { public string password; }
     [Serializable] internal sealed class VpsChangePasswordBody { public string currentPassword; public string newPassword; public bool remember30d; }
     [Serializable] internal sealed class VpsForgotPasswordBody { public string login; public string email; }
     [Serializable] internal sealed class VpsResetPasswordBody { public string login; public string email; public string code; public string newPassword; }
@@ -201,6 +203,10 @@ namespace PlanetDiscover.Backend
 
         public void LogoutAsync(string token, Action<VpsResult<VpsAuthResponseDto>> onDone = null) =>
             Auth(Req("POST", "/api/account/logout", token, new VpsLogoutBody()), false, onDone);
+
+        /// <summary>Exclui permanentemente a conta autenticada (DELETE /api/account).</summary>
+        public void DeleteAccountAsync(string token, string password, Action<VpsResult<VpsAuthResponseDto>> onDone = null) =>
+            Auth(Req("DELETE", "/api/account", token, new VpsDeleteAccountBody { password = password ?? string.Empty }), false, onDone);
 
         public void ForgotPasswordAsync(string emailOrLogin, Action<VpsResult<VpsAuthResponseDto>> onDone)
         {

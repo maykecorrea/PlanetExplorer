@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.NoZero;
 using PlanetDiscover.Presentation.Audio;
@@ -127,7 +128,7 @@ namespace PlanetDiscover.Presentation.NoZero
             _minimap?.SetFastTravelSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromNoZero,
-                () => _session?.Journey == null || _session.Journey.IsBeamToMotherShipUnlocked || true);
+                () => _session?.Journey != null && _session.Journey.IsBeamToMotherShipUnlocked);
 
             _questTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
                 _hudCanvas.transform,
@@ -208,8 +209,34 @@ namespace PlanetDiscover.Presentation.NoZero
 
         private string CurrentNoZeroObjective()
         {
-            if (_progress == null) return "Explore Nó-Zero (Cap. IV).";
-            return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : _progress.GetChronologicalObjectiveSummaryPt();
+            if (_progress == null) return Tr("Explore Nó-Zero (Cap. IV).", "Explore Node-Zero (Ch. IV).");
+            return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : Tr(_progress.GetChronologicalObjectiveSummaryPt(), _progress.GetChronologicalObjectiveSummaryEn());
+        }
+
+        private void QuickSaveSessionOnly()
+        {
+            if (_session == null) return;
+            PersistProgress();
+            if (_heroActor != null)
+            {
+                _session.UpdateLiveHeroPose(
+                    _heroActor.position.x,
+                    _heroActor.position.z,
+                    _heroActor.eulerAngles.y,
+                    NoZeroIds.SceneName);
+            }
+            string label = $"Nó-Zero · {NoZeroWorldData.GetZoneDisplayName(CurrentZone, IsEnglish)}";
+            _session.CurrentSaveLocationLabel = label;
+            int slot = _session.ActiveSaveSlot >= 1
+                ? _session.ActiveSaveSlot
+                : (_session.LastCheckpointSaveSlot >= 1 ? _session.LastCheckpointSaveSlot : 1);
+            if (slot >= 1 && slot <= LocalJsonSaveRepository.TotalManualSaveSlots)
+            {
+                var res = _session.SaveToManualSlot(slot, label);
+                ShowToast(res.Ok
+                    ? Tr($"✦ Progresso salvo no Slot {slot} ({label}).", $"✦ Progress saved to Slot {slot} ({label}).")
+                    : Tr($"Falha ao salvar: {res.Message}", $"Save failed: {res.Message}"), 3.2f);
+            }
         }
 
         private GameplayShortcutHost BuildNoZeroShortcutHost()
@@ -220,10 +247,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 _session,
                 CurrentNoZeroObjective(),
                 toggleMap: () => _minimap?.ToggleExpanded(),
-                quickSave: () => ActivateCheckpoint(
-                    NoZeroIds.Checkpoint01Plaza,
-                    $"Nó-Zero · {NoZeroWorldData.GetZoneDisplayName(CurrentZone)}",
-                    openSaveSlotsModal: false),
+                quickSave: QuickSaveSessionOnly,
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
@@ -302,12 +326,20 @@ namespace PlanetDiscover.Presentation.NoZero
             }
             if (!_progress.RheaRecruited && TryFindInteractablePos(NoZeroInteractKind.RheaCompanion, out var rhea))
                 return (rhea.x, rhea.z, "RHEA VOSS");
-            if (!_progress.FrequencyLowTuned && TryFindInteractablePos(NoZeroInteractKind.FrequencyTowerLow, out var fl))
-                return (fl.x, fl.z, "FREQ. GRAVE");
-            if (!_progress.FrequencyMidTuned && TryFindInteractablePos(NoZeroInteractKind.FrequencyTowerMid, out var fm))
-                return (fm.x, fm.z, "FREQ. MÉDIA");
-            if (!_progress.FrequencyHighTuned && TryFindInteractablePos(NoZeroInteractKind.FrequencyTowerHigh, out var fh))
-                return (fh.x, fh.z, "FREQ. AGUDA");
+            if (!_progress.SymphonySolved && _progress.DilemmaChoice == NoZeroDilemmaChoice.None)
+            {
+                int[] seq = _harmonicEnigma.ExpectedSequence;
+                for (int i = 0; i < seq.Length; i++)
+                {
+                    int t = seq[i];
+                    bool tuned = t == 0 ? _progress.FrequencyLowTuned : (t == 1 ? _progress.FrequencyMidTuned : _progress.FrequencyHighTuned);
+                    if (tuned) continue;
+                    var kind = t == 0 ? NoZeroInteractKind.FrequencyTowerLow : (t == 1 ? NoZeroInteractKind.FrequencyTowerMid : NoZeroInteractKind.FrequencyTowerHigh);
+                    string lbl = t == 0 ? "FREQ. GRAVE" : (t == 1 ? "FREQ. MÉDIA" : "FREQ. AGUDA");
+                    if (TryFindInteractablePos(kind, out var fp))
+                        return (fp.x, fp.z, lbl);
+                }
+            }
             if (_progress.DilemmaChoice == NoZeroDilemmaChoice.None && TryFindInteractablePos(NoZeroInteractKind.SolenneDilemma, out var sol))
                 return (sol.x, sol.z, "SOLENNE");
             if (!_progress.PaladinMiniBossDefeated)

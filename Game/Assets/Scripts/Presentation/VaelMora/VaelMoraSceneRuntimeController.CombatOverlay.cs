@@ -148,7 +148,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     TryTriggerAbyssFocusedInteract();
                     return;
                 }
-                if (Mode != VmMode.Surface) return;
+                if (Mode != VmMode.Surface && Mode != VmMode.Arena) return;
                 if (_focusLootDrop != null)
                     TryCollectFocusedVaelMoraLoot();
                 else if (_focus != null)
@@ -320,7 +320,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 string role = isProtag
                     ? ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(female)
                     : (!string.IsNullOrWhiteSpace(u.ArcanaClassId) ? PartyCompanionLore.Title(u.ArcanaClassId) : u.ActiveJob.ToString());
-                if (isLeader) role = "Líder · " + role;
+                if (isLeader) role = LocalizationCatalog.T("Líder", "Leader", Lang) + " · " + role;
 
                 Texture portraitTex = CharacterPortraitView.LoadForDialogueSpeaker(portraitKey, name, fallbackToHero: false);
                 string roleIcon = PartyLeaderSwitchRules.ResolveRoleIconForUnit(u);
@@ -575,10 +575,32 @@ namespace PlanetDiscover.Presentation.VaelMora
                                     bName = s0.Archer
                                         ? LocalizationCatalog.T("Mago da Clareira", "Glade Mage", Lang)
                                         : LocalizationCatalog.T("Lanceiro da Clareira", "Glade Lancer", Lang);
+                                    bLv = VaelMoraCombatRules.TreeLevel;
                                     bHpPct = Mathf.Clamp01(s0.Hp / (float)Mathf.Max(1, s0.MaxHp));
                                     break;
                                 }
                             }
+                        }
+                        else if (_lockedBossKind == VmBossTargetKind.AncestralTree && Tree != null)
+                        {
+                            bName = LocalizationCatalog.T("Árvore Ancestral", "Ancestral Tree", Lang);
+                            bLv = VaelMoraCombatRules.TreeLevel;
+                            bHpPct = Mathf.Clamp01(Tree.Hp / (float)Mathf.Max(1, Tree.MaxHp));
+                        }
+                        else if (_lockedBossKind == VmBossTargetKind.CosmicSerpent && SerpentFight != null)
+                        {
+                            bName = LocalizationCatalog.T("Serpente Cósmica", "Cosmic Serpent", Lang);
+                            bLv = VaelMoraCombatRules.SerpentLevel;
+                            bHpPct = Mathf.Clamp01(SerpentFight.Hp / (float)Mathf.Max(1, SerpentFight.MaxHp));
+                        }
+                        else if (_lockedBossKind == VmBossTargetKind.ArenaBoss)
+                        {
+                            bName = LocalizationCatalog.T("Vael — O Mestre do Tempo", "Vael — Master of Time", Lang);
+                            bLv = VaelMoraCombatRules.CrystalGuardianLevel;
+                            if (Vael?.Fight != null)
+                                bHpPct = Mathf.Clamp01(Vael.Fight.Hp / (float)Mathf.Max(1, Vael.Fight.MaxHp));
+                            else if (ArenaFight != null)
+                                bHpPct = Mathf.Clamp01(ArenaFight.Hp / (float)Mathf.Max(1, ArenaFight.MaxHp));
                         }
                         if (tbT != null)
                             PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.SetActiveSelectedTarget(tbT, bName, bLv, bHpPct, tbH, dist, isBoss, false);

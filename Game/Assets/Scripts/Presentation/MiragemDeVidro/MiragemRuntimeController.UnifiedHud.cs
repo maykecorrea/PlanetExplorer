@@ -152,7 +152,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             _minimap?.SetFastTravelSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromMiragem,
-                () => _session?.Journey == null || _session.Journey.IsBeamToMotherShipUnlocked || true);
+                () => _session?.Journey != null && _session.Journey.IsBeamToMotherShipUnlocked);
 
             // 4. Rastreador, Dock de Itens, Auto-Attack, Party Frame & Prompt [F]
             _questTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
@@ -237,8 +237,34 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
         private string CurrentMiragemObjective()
         {
-            if (_progress == null) return "Explore Miragem de Vidro (Cap. V).";
-            return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : _progress.GetChronologicalObjectiveSummaryPt();
+            if (_progress == null) return Tr("Explore Miragem de Vidro (Cap. V).", "Explore Glass Mirage (Ch. V).");
+            return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : Tr(_progress.GetChronologicalObjectiveSummaryPt(), _progress.GetChronologicalObjectiveSummaryEn());
+        }
+
+        private void QuickSaveSessionOnly()
+        {
+            if (_session == null) return;
+            PersistProgress();
+            if (_heroActor != null)
+            {
+                _session.UpdateLiveHeroPose(
+                    _heroActor.position.x,
+                    _heroActor.position.z,
+                    _heroActor.eulerAngles.y,
+                    MiragemIds.SceneName);
+            }
+            string label = $"Miragem de Vidro · {MiragemWorldData.GetZoneDisplayName(CurrentZone, IsEnglish)}";
+            _session.CurrentSaveLocationLabel = label;
+            int slot = _session.ActiveSaveSlot >= 1
+                ? _session.ActiveSaveSlot
+                : (_session.LastCheckpointSaveSlot >= 1 ? _session.LastCheckpointSaveSlot : 1);
+            if (slot >= 1 && slot <= LocalJsonSaveRepository.TotalManualSaveSlots)
+            {
+                var res = _session.SaveToManualSlot(slot, label);
+                ShowToast(res.Ok
+                    ? Tr($"✦ Progresso salvo no Slot {slot} ({label}).", $"✦ Progress saved to Slot {slot} ({label}).")
+                    : Tr($"Falha ao salvar: {res.Message}", $"Save failed: {res.Message}"), 3.2f);
+            }
         }
 
         private GameplayShortcutHost BuildMiragemShortcutHost()
@@ -249,10 +275,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 _session,
                 CurrentMiragemObjective(),
                 toggleMap: () => _minimap?.ToggleExpanded(),
-                quickSave: () => ActivateCheckpoint(
-                    MiragemIds.Checkpoint01Chains,
-                    $"Miragem de Vidro - {MiragemWorldData.GetZoneDisplayName(CurrentZone)}",
-                    openSaveSlotsModal: false),
+                quickSave: QuickSaveSessionOnly,
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
@@ -300,6 +323,22 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             _questTracker?.Refresh(_session);
         }
 
+        private bool TryFindInteractablePos(MiragemInteractKind kind, out Vector3 pos)
+        {
+            pos = Vector3.zero;
+            if (_world == null) return false;
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st != null && st.InteractKind == kind)
+                {
+                    pos = st.transform.position;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         internal void CollectMiragemFastTravelPoints(List<FastTravelMapPoint> into)
         {
             if (into == null || _world == null) return;
@@ -307,8 +346,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             {
                 var st = _world.Interactables[i];
                 if (st == null || st.InteractKind != MiragemInteractKind.Checkpoint) continue;
-                bool unlocked = string.Equals(st.InteractRefId, MiragemIds.Checkpoint01Chains, StringComparison.OrdinalIgnoreCase)
-                             || (_progress != null && _progress.ActivatedCheckpoints.Contains(st.InteractRefId));
+                bool unlocked = _progress != null && _progress.ActivatedCheckpoints.Contains(st.InteractRefId);
                 string label = IsEnglish ? st.DisplayNameEn : st.DisplayNamePt;
                 if (!string.IsNullOrEmpty(label))
                 {
@@ -330,12 +368,10 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
         internal bool TryFastTravelToCheckpoint(string checkpointId)
         {
-            if (string.IsNullOrEmpty(checkpointId) || _world == null || _heroActor == null) return false;
-            bool unlocked = string.Equals(checkpointId, MiragemIds.Checkpoint01Chains, StringComparison.OrdinalIgnoreCase)
-                         || (_progress != null && _progress.ActivatedCheckpoints.Contains(checkpointId));
-            if (!unlocked)
+            if (string.IsNullOrEmpty(checkpointId) || _world == null || _heroActor == null || _progress == null) return false;
+            if (!_progress.ActivatedCheckpoints.Contains(checkpointId))
             {
-                ShowToast(IsEnglish ? "Activate this checkpoint first to fast-travel." : "Ative este checkpoint antes de viajar rapidamente.", 3.0f);
+                ShowToast(Tr("Ative este checkpoint antes de viajar rapidamente.", "Activate this checkpoint first to fast-travel."), 3.0f);
                 return false;
             }
 
@@ -354,10 +390,17 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 }
                 _floorY = fy;
                 _heroActor.position = new Vector3(dest.x, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), dest.z);
+                if (_lucienFollowActor != null)
+                {
+                    float lx = dest.x - 1.8f;
+                    float lz = dest.z - 1.5f;
+                    float ly = MiragemWorldData.SampleWalkableFloorY(lx, lz, out bool lOk);
+                    _lucienFollowActor.position = new Vector3(lx, lOk ? ly : fy, lz);
+                }
                 _hasMoveTarget = false;
                 _world.HabitatDirector?.ForceEvaluateNow(snapFog: false);
                 _minimap?.CloseExpandedIfOpen();
-                ShowToast(IsEnglish ? $"Fast-traveled to {st.DisplayNameEn}" : $"Viagem rapida para {st.DisplayNamePt}", 3.0f);
+                ShowToast(Tr($"[VIAGEM RÁPIDA] {st.DisplayNamePt}", $"[FAST TRAVEL] {st.DisplayNameEn}"), 3.0f);
                 return true;
             }
             return false;
@@ -367,20 +410,38 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         {
             if (_progress == null) return (MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ, "INICIO");
 
-            if (_progress.Chapter05Completed || _progress.CrystalClaimed)
-                return (-340f, -368f, "NAVE");
-            if (_progress.ParasiteBossDefeated)
-                return (354f, 354f, "CRISTAL 5/7");
+            if ((_progress.Chapter05Completed || _progress.CrystalClaimed) && TryFindInteractablePos(MiragemInteractKind.MothershipExtractionPad, out var ext))
+                return (ext.x, ext.z, "NAVE");
+            if (_progress.ParasiteBossDefeated && TryFindInteractablePos(MiragemInteractKind.FutureCrystalAltar, out var alt))
+                return (alt.x, alt.z, "CRISTAL 5/7");
             if (_progress.LabyrinthSealOpened)
                 return (MiragemWorldData.ArenaCenterX, MiragemWorldData.ArenaCenterZ, "PARASITA");
-            if (!_progress.LucienRecruited)
-                return (-320f, -332f, "LUCIEN");
+            if (!_progress.LucienRecruited && TryFindInteractablePos(MiragemInteractKind.LucienCompanion, out var lucien))
+                return (lucien.x, lucien.z, "LUCIEN");
             if (!_progress.ChessPuzzleSolved && _progress.DilemmaChoice == MiragemDilemmaChoice.None)
+            {
+                int[] seq = _chessEnigma.ExpectedSequence;
+                for (int i = 0; i < seq.Length; i++)
+                {
+                    int p = seq[i];
+                    bool inv = p == 0 ? _progress.ChessRookInverted : (p == 1 ? _progress.ChessBishopInverted : _progress.ChessKingInverted);
+                    if (inv) continue;
+                    var kind = p == 0 ? MiragemInteractKind.ChessRook : (p == 1 ? MiragemInteractKind.ChessBishop : MiragemInteractKind.ChessKing);
+                    string lbl = p == 0 ? "TORRE" : (p == 1 ? "BISPO" : "REI INVERTIDO");
+                    if (TryFindInteractablePos(kind, out var cp))
+                        return (cp.x, cp.z, lbl);
+                }
                 return (MiragemWorldData.ChessboardCenterX, MiragemWorldData.ChessboardCenterZ, "XADREZ 8x8");
-            if (_progress.DilemmaChoice == MiragemDilemmaChoice.None)
-                return (-336f, 92f, "ELIEN");
+            }
+            if (_progress.DilemmaChoice == MiragemDilemmaChoice.None && TryFindInteractablePos(MiragemInteractKind.ElienDilemma, out var elien))
+                return (elien.x, elien.z, "ELIEN");
             if (!_progress.SphinxMiniBossDefeated)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                    if (_enemies[i].Alive && _enemies[i].Spec.IsMiniBoss && _enemies[i].Root != null)
+                        return (_enemies[i].Root.position.x, _enemies[i].Root.position.z, "ESFINGE");
                 return (346f, -58f, "ESFINGE");
+            }
             return (MiragemWorldData.SealGateX, MiragemWorldData.SealGateZ, "SELO NE");
         }
 
@@ -442,6 +503,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     AlwaysVisible = isBoss
                 });
             }
+            _planetaryDirector?.CollectMinimapMarkers(into);
         }
     }
 }

@@ -152,7 +152,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             _minimap?.SetFastTravelSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromSelvaVyr,
-                () => _session?.Journey == null || _session.Journey.IsBeamToMotherShipUnlocked || true);
+                () => _session?.Journey != null && _session.Journey.IsBeamToMotherShipUnlocked);
 
             // 4. Rastreador, Dock de Itens, Auto-Attack, Party Frame & Prompt [F]
             _questTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
@@ -257,8 +257,34 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
         private string CurrentSelvaVyrObjective()
         {
-            if (_progress == null) return "Explore a Selva Venenosa de Vyr (Cap. VI).";
-            return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : _progress.GetChronologicalObjectiveSummaryPt();
+            if (_progress == null) return Tr("Explore a Selva Venenosa de Vyr (Cap. VI).", "Explore the Poisonous Jungle of Vyr (Ch. VI).");
+            return IsEnglish ? _progress.GetChronologicalObjectiveSummaryEn() : Tr(_progress.GetChronologicalObjectiveSummaryPt(), _progress.GetChronologicalObjectiveSummaryEn());
+        }
+
+        private void QuickSaveSessionOnly()
+        {
+            if (_session == null) return;
+            PersistProgress();
+            if (_heroActor != null)
+            {
+                _session.UpdateLiveHeroPose(
+                    _heroActor.position.x,
+                    _heroActor.position.z,
+                    _heroActor.eulerAngles.y,
+                    SelvaVyrIds.SceneName);
+            }
+            string label = $"Selva de Vyr · {SelvaVyrWorldData.GetZoneDisplayName(CurrentZone, IsEnglish)}";
+            _session.CurrentSaveLocationLabel = label;
+            int slot = _session.ActiveSaveSlot >= 1
+                ? _session.ActiveSaveSlot
+                : (_session.LastCheckpointSaveSlot >= 1 ? _session.LastCheckpointSaveSlot : 1);
+            if (slot >= 1 && slot <= LocalJsonSaveRepository.TotalManualSaveSlots)
+            {
+                var res = _session.SaveToManualSlot(slot, label);
+                ShowToast(res.Ok
+                    ? Tr($"✦ Progresso salvo no Slot {slot} ({label}).", $"✦ Progress saved to Slot {slot} ({label}).")
+                    : Tr($"Falha ao salvar: {res.Message}", $"Save failed: {res.Message}"), 3.2f);
+            }
         }
 
         private GameplayShortcutHost BuildSelvaVyrShortcutHost()
@@ -269,10 +295,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 _session,
                 CurrentSelvaVyrObjective(),
                 toggleMap: () => _minimap?.ToggleExpanded(),
-                quickSave: () => ActivateCheckpoint(
-                    SelvaVyrIds.Checkpoint01Spores,
-                    $"Selva de Vyr - {SelvaVyrWorldData.GetZoneDisplayName(CurrentZone)}",
-                    openSaveSlotsModal: false),
+                quickSave: QuickSaveSessionOnly,
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
@@ -320,6 +343,22 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             _questTracker?.Refresh(_session);
         }
 
+        private bool TryFindInteractablePos(SelvaVyrInteractKind kind, out Vector3 pos)
+        {
+            pos = Vector3.zero;
+            if (_world == null) return false;
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st != null && st.InteractKind == kind)
+                {
+                    pos = st.transform.position;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         internal void CollectSelvaVyrFastTravelPoints(List<FastTravelMapPoint> into)
         {
             if (into == null || _world == null) return;
@@ -327,8 +366,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             {
                 var st = _world.Interactables[i];
                 if (st == null || st.InteractKind != SelvaVyrInteractKind.Checkpoint) continue;
-                bool unlocked = string.Equals(st.InteractRefId, SelvaVyrIds.Checkpoint01Spores, StringComparison.OrdinalIgnoreCase)
-                             || (_progress != null && _progress.ActivatedCheckpoints.Contains(st.InteractRefId));
+                bool unlocked = _progress != null && _progress.ActivatedCheckpoints.Contains(st.InteractRefId);
                 string label = IsEnglish ? st.DisplayNameEn : st.DisplayNamePt;
                 if (!string.IsNullOrEmpty(label))
                 {
@@ -350,12 +388,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
         internal bool TryFastTravelToCheckpoint(string checkpointId)
         {
-            if (string.IsNullOrEmpty(checkpointId) || _world == null || _heroActor == null) return false;
-            bool unlocked = string.Equals(checkpointId, SelvaVyrIds.Checkpoint01Spores, StringComparison.OrdinalIgnoreCase)
-                         || (_progress != null && _progress.ActivatedCheckpoints.Contains(checkpointId));
-            if (!unlocked)
+            if (string.IsNullOrEmpty(checkpointId) || _world == null || _heroActor == null || _progress == null) return false;
+            if (!_progress.ActivatedCheckpoints.Contains(checkpointId))
             {
-                ShowToast(IsEnglish ? "Activate this checkpoint first to fast-travel." : "Ative este checkpoint antes de viajar rapidamente.", 3.0f);
+                ShowToast(Tr("Ative este checkpoint antes de viajar rapidamente.", "Activate this checkpoint first to fast-travel."), 3.0f);
                 return false;
             }
 
@@ -374,10 +410,17 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 }
                 _floorY = fy;
                 _heroActor.position = new Vector3(dest.x, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), dest.z);
+                if (_nyraFollowActor != null)
+                {
+                    float nx = dest.x - 1.8f;
+                    float nz = dest.z - 1.5f;
+                    float ny = SelvaVyrWorldData.SampleWalkableFloorY(nx, nz, out bool nOk);
+                    _nyraFollowActor.position = new Vector3(nx, nOk ? ny : fy, nz);
+                }
                 _hasMoveTarget = false;
                 _world.HabitatDirector?.ForceEvaluateNow(snapFog: false);
                 _minimap?.CloseExpandedIfOpen();
-                ShowToast(IsEnglish ? $"Fast-traveled to {st.DisplayNameEn}" : $"Viagem rapida para {st.DisplayNamePt}", 3.0f);
+                ShowToast(Tr($"[VIAGEM RÁPIDA] {st.DisplayNamePt}", $"[FAST TRAVEL] {st.DisplayNameEn}"), 3.0f);
                 return true;
             }
             return false;
@@ -387,24 +430,37 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         {
             if (_progress == null) return (SelvaVyrWorldData.DefaultSpawnX, SelvaVyrWorldData.DefaultSpawnZ, "INICIO");
 
-            if (_progress.Chapter06Completed || _progress.CrystalClaimed)
-                return (-320f, -396f, "NAVE");
-            if (_progress.AlchemistBossDefeated)
-                return (SelvaVyrWorldData.ArenaCenterX, 412f, "CRISTAL 6/7");
+            if ((_progress.Chapter06Completed || _progress.CrystalClaimed) && TryFindInteractablePos(SelvaVyrInteractKind.MothershipExtractionPad, out var ext))
+                return (ext.x, ext.z, "NAVE");
+            if (_progress.AlchemistBossDefeated && TryFindInteractablePos(SelvaVyrInteractKind.LifeCrystalAltar, out var alt))
+                return (alt.x, alt.z, "CRISTAL 6/7");
             if (_progress.DredgeBarrierOpened)
                 return (SelvaVyrWorldData.ArenaCenterX, SelvaVyrWorldData.ArenaCenterZ, "ALQUIMISTA");
-            if (!_progress.NyraRecruited)
-                return (-300f, -350f, "NYRA");
+            if (!_progress.NyraRecruited && TryFindInteractablePos(SelvaVyrInteractKind.NyraCompanion, out var nyra))
+                return (nyra.x, nyra.z, "NYRA");
             if (!_progress.CanopyBreathSolved && _progress.DilemmaChoice == SelvaVyrDilemmaChoice.None)
             {
-                if (!_progress.MotherFlowerAlphaPollinated) return (-276f, -330f, "FLOR ALFA");
-                if (!_progress.MotherFlowerBetaPollinated) return (-354f, -4f, "FLOR BETA");
-                return (-362f, 86f, "FLOR GAMA");
+                int[] seq = _pollinationEnigma.ExpectedSequence;
+                for (int i = 0; i < seq.Length; i++)
+                {
+                    int f = seq[i];
+                    bool pol = f == 0 ? _progress.MotherFlowerAlphaPollinated : (f == 1 ? _progress.MotherFlowerBetaPollinated : _progress.MotherFlowerGammaPollinated);
+                    if (pol) continue;
+                    var kind = f == 0 ? SelvaVyrInteractKind.MotherFlowerAlpha : (f == 1 ? SelvaVyrInteractKind.MotherFlowerBeta : SelvaVyrInteractKind.MotherFlowerGamma);
+                    string lbl = f == 0 ? "FLOR ALFA" : (f == 1 ? "FLOR BETA" : "FLOR GAMA");
+                    if (TryFindInteractablePos(kind, out var fp))
+                        return (fp.x, fp.z, lbl);
+                }
             }
-            if (_progress.DilemmaChoice == SelvaVyrDilemmaChoice.None)
-                return (344f, 72f, "CRIA ALBINA");
+            if (_progress.DilemmaChoice == SelvaVyrDilemmaChoice.None && TryFindInteractablePos(SelvaVyrInteractKind.CriaAlbinaDilemma, out var cria))
+                return (cria.x, cria.z, "CRIA ALBINA");
             if (!_progress.SovereignMiniBossDefeated)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                    if (_enemies[i].Alive && _enemies[i].Spec.IsMiniBoss && _enemies[i].Root != null)
+                        return (_enemies[i].Root.position.x, _enemies[i].Root.position.z, "SOBERANA");
                 return (358f, 122f, "SOBERANA");
+            }
             return (SelvaVyrWorldData.BarrierGateX, SelvaVyrWorldData.BarrierGateZ, "BARREIRA");
         }
 
@@ -466,6 +522,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     AlwaysVisible = isBoss
                 });
             }
+            _planetaryDirector?.CollectMinimapMarkers(into);
         }
     }
 }

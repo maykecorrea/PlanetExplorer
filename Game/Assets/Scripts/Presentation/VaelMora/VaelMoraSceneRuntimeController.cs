@@ -148,6 +148,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _subscribedPartySession.OnStateChanged -= OnVaelMoraSessionStateChanged;
                 _subscribedPartySession = null;
             }
+            if (Progress != null)
+                Progress.ItemGranted -= OnItemGranted;
             PlanetDiscover.Presentation.UI.SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
             LevelUpCelestialVfxController.UnregisterTargetResolver(ResolveLevelUpTarget);
             UnregisterHotbarCaster();
@@ -326,7 +328,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             Initialized = true;
             Time.timeScale = 1f;
             GameSettingsManager.EnsureLoaded();
-            if (Session == null) Session = KharDunSceneRuntimeController.SharedPhase1Session;
+            if (Session == null) Session = KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
+            KharDunSceneRuntimeController.SharedPhase1Session = Session;
             Session?.EnsureProtagonistStarterGear();
             if (Session != null && !string.IsNullOrWhiteSpace(Session.VaelMoraProgressSerialized))
             {
@@ -426,7 +429,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Tree.RestoreFromOutcome(Progress.GiganteArvore);
             SerpentFight.RestoreFromOutcome(Progress.Serpente);
             Slime.RestoreFromOutcome(Progress.Slime);
-            if (Progress.RuinsPrismRelicOpened) RuinsPrisms.RestoreSolved();
+            if (Progress.RuinsPrismsSolved || Progress.RuinsPrismRelicOpened) RuinsPrisms.RestoreSolved();
             if (Progress.VaelDefeated) _arenaDone = true;
         }
 
@@ -1332,7 +1335,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             PollUnifiedShortcutsAndMenuGate();
             TickHeroUnitSkillCooldowns(rawDt);
 
-            float dt = rawDt;
+            var pauseKb = Keyboard.current;
+            if (!IsVaelMoraMenuOpen && !UIInputBlocker.IsModalOpen && !BossVideoBlocking && !CutsceneVideoOverlayController.AnyPlaying
+                && Mode != VmMode.Dialogue && Mode != VmMode.Tribunal && Mode != VmMode.Dead
+                && pauseKb != null && GameInputBindings.KeyWasPressed(pauseKb, TacticalPauseKey))
+            {
+                TacticalPaused = !TacticalPaused;
+                _hud?.SetPause(TacticalPaused, TacticalPaused ? LocalizationCatalog.T("PAUSA TÁTICA", "TACTICAL PAUSE", Lang) : "");
+            }
+
+            float dt = TacticalPaused ? 0f : rawDt;
             if (BossVideoBlocking || CutsceneVideoOverlayController.AnyPlaying) return; // vídeo de boss ou cutscene de história em tela cheia: jogo congelado até concluir
 
             switch (Mode)
@@ -2064,35 +2076,49 @@ namespace PlanetDiscover.Presentation.VaelMora
             VmVec2 target;
             string labelPt;
             string labelEn;
+            bool unlocked = true;
             switch (pointId.Trim().ToLowerInvariant())
             {
                 case "margem":
                     target = VaelMoraLayout.RestPoint;
                     labelPt = "Margem dos Destroços";
                     labelEn = "Wreckage Shore";
+                    unlocked = true;
                     break;
                 case "portao":
                     target = new VmVec2(VaelMoraLayout.Center.X, VaelMoraLayout.Center.Z - 10f);
                     labelPt = "Portão de Luz";
                     labelEn = "Gate of Light";
+                    unlocked = Progress != null && (Progress.ScannerOutpostActivated || Progress.AureliaRecruited);
                     break;
                 case "bosque":
                     target = VaelMoraLayout.GlassForestSwallowedDrone;
                     labelPt = "Bosque de Vidro";
                     labelEn = "Glass Grove";
+                    unlocked = Progress != null && (Progress.AureliaRecruited || Progress.EastBridgeShortcutOpen);
                     break;
                 case "ruinas":
                     target = VaelMoraLayout.RuinsHouseCheckpoint;
                     labelPt = "Ruínas Afundadas";
                     labelEn = "Sunken Ruins";
+                    unlocked = Progress != null && (Progress.RuinsPrismRelicOpened || Progress.HasAcidImmunity || Progress.EastBridgeShortcutOpen || Progress.GateOpened);
                     break;
                 case "templo":
                     target = VaelMoraLayout.TemplePortico;
                     labelPt = "Templo do Pêndulo";
                     labelEn = "Temple of the Pendulum";
+                    unlocked = Progress != null && (Progress.RingAwakened || Progress.TempleSolved || Progress.EastBridgeShortcutOpen);
                     break;
                 default:
                     return false;
+            }
+            if (!unlocked)
+            {
+                _hud?.Toast(LocalizationCatalog.T(
+                    $"Ponto bloqueado: explore {labelPt} primeiro.",
+                    $"Locked point: explore {labelEn} first.",
+                    Lang), 2.4f);
+                return false;
             }
 
             float terrainY = VaelMoraWorldBuilder.TerrainHeight(target.X, target.Z);
@@ -2249,7 +2275,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (RuinsPrisms.Rotate(it.Index)) { }
                     World.RuinsPrisms[it.Index].localRotation = Quaternion.Euler(0f, RuinsPrisms.Steps[it.Index] * 45f, 0f);
                     _audio.Play(_audio.Impact, 0.4f, 1.6f);
-                    if (RuinsPrisms.Solved) { SaveVaelMoraProgressToSession(); _hud.Toast(Ui("vaelmora.ui.prism_solved"), 3f); _audio.Play(_audio.Chime); }
+                    if (RuinsPrisms.Solved) { Progress.RuinsPrismsSolved = true; SaveVaelMoraProgressToSession(); _hud.Toast(Ui("vaelmora.ui.prism_solved"), 3f); _audio.Play(_audio.Chime); }
                     else _hud.Toast(string.Format(Ui("vaelmora.ui.prism_progress"), RuinsPrisms.LitSegments()), 1.5f);
                     break;
                 case VmInteractKind.Chest:
@@ -2647,9 +2673,32 @@ namespace PlanetDiscover.Presentation.VaelMora
             _invulnT = 2.5f;
             Banter.Suspended = false;
 
+            bool rewoundToSavedPose = false;
+            Vector3 restoredPose = Vector3.zero;
             if (Session != null)
             {
                 bool rewound = Session.TryRewindToLastCheckpoint(out _);
+                if (rewound)
+                {
+                    if (Progress != null) Progress.ItemGranted -= OnItemGranted;
+                    Progress = !string.IsNullOrWhiteSpace(Session.VaelMoraProgressSerialized)
+                        ? VaelMoraProgress.FromSaveString(Session.VaelMoraProgressSerialized)
+                        : new VaelMoraProgress();
+                    Progress.HasCristalDaGeneseViva = DebugAssumeGenesisCrystal ||
+                        (Session.Inventory != null && Session.Inventory.GetCount(VaelMoraIds.CristalDaGeneseVivaItemId) > 0);
+                    Progress.ItemGranted += OnItemGranted;
+                    SyncRuntimeMachinesFromRestoredProgress();
+                    RefreshWorldFromProgress();
+                    if (string.Equals(Session.CurrentSaveSceneName, VaelMoraIds.SceneName, StringComparison.OrdinalIgnoreCase)
+                        && (Mathf.Abs(Session.HeroWorldX) > 0.01f || Mathf.Abs(Session.HeroWorldZ) > 0.01f))
+                    {
+                        float rgy = ProbeGround(new Vector3(Session.HeroWorldX, VaelMoraWorldBuilder.TerrainHeight(Session.HeroWorldX, Session.HeroWorldZ) + 4f, Session.HeroWorldZ), out bool foundRg);
+                        float ry = foundRg ? rgy : VaelMoraWorldBuilder.TerrainHeight(Session.HeroWorldX, Session.HeroWorldZ);
+                        restoredPose = new Vector3(Session.HeroWorldX, ry + _heroFoot, Session.HeroWorldZ);
+                        rewoundToSavedPose = true;
+                        _respawn = restoredPose;
+                    }
+                }
                 if (!rewound && Session.PlayerSquad != null)
                 {
                     foreach (var u in Session.PlayerSquad)
@@ -2689,9 +2738,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return;
             }
 
-            Vector3 targetRespawn = _respawn.sqrMagnitude > 1f
-                ? _respawn
-                : VaelMoraVisuals.W(VaelMoraLayout.RestPoint, _heroFoot);
+            Vector3 targetRespawn = rewoundToSavedPose
+                ? restoredPose
+                : (_respawn.sqrMagnitude > 1f
+                    ? _respawn
+                    : VaelMoraVisuals.W(VaelMoraLayout.RestPoint, _heroFoot));
 
             _hero.position = targetRespawn;
             PlaceOnGround(_hero, _heroFoot);

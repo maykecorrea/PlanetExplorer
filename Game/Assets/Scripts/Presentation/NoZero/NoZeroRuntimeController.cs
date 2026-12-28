@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.NoZero;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
@@ -83,12 +84,15 @@ namespace PlanetDiscover.Presentation.NoZero
         private float _toastTimer;
         private float _riftHazardTick;
         private bool _isRewindingDeath;
+        private string _lastActivatedCheckpointId = "";
 
         private Canvas _hudCanvas;
         private Font _hudFont;
         private SaveSlotsModalPanel _saveSlotsModal;
 
-        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+        private GameLanguage CurrentLang => GameSettingsManager.CurrentLanguage;
+        private bool IsEnglish => CurrentLang == GameLanguage.EN;
+        private string Tr(string pt, string enHint = null) => MultiLanguageTextCatalog.Translate(pt, CurrentLang, enHint);
 
         private bool IsUiBlockingMovement =>
             _narrativeModalOpen
@@ -126,6 +130,7 @@ namespace PlanetDiscover.Presentation.NoZero
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
 
             _progress = NoZeroProgress.FromSaveString(_session.NoZeroProgressSerialized);
+            HydrateHarmonicEnigmaFromProgress();
             _session.CurrentSaveSceneName = NoZeroIds.SceneName;
             _session.CurrentSaveLocationLabel = "Nó-Zero — 04a Praça dos 11 Minutos";
             _session.NotifyWorldPlanetVisited(NoZeroIds.SpacePlanetId);
@@ -146,6 +151,7 @@ namespace PlanetDiscover.Presentation.NoZero
 
             // 3. Spawna os monstros progressivos (Lv. 30 -> 44), Mini-Boss Paladino Abissal e Chefe Final Sentinela do Ontem
             SpawnAllNoZeroEnemies();
+            SpawnDilemmaHordeReinforcementsIfNeeded();
             InitializePlanetaryMonsters();
 
             // 4. Sincroniza estado visual salvo (3 Torres de Frequência, Barreira de Fase, Baús, Checkpoints, Cristal 4/7 e Rhea)
@@ -187,9 +193,9 @@ namespace PlanetDiscover.Presentation.NoZero
             {
                 _progress.IntroSeen = true;
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ Welcome to Node-Zero (Ch. IV)! Speak with Rhea Voss [F] in the 11-Minute Plaza."
-                    : "✦ Bem-vindo a Nó-Zero (Cap. IV)! Fale com Rhea Voss [F] na Praça dos 11 Minutos.", 4.6f);
+                ShowToast(Tr(
+                    "✦ Bem-vindo a Nó-Zero (Cap. IV)! Fale com Rhea Voss [F] na Praça dos 11 Minutos.",
+                    "✦ Welcome to Node-Zero (Ch. IV)! Speak with Rhea Voss [F] in the 11-Minute Plaza."), 4.6f);
             }
         }
 
@@ -873,23 +879,23 @@ namespace PlanetDiscover.Presentation.NoZero
             var buttons = new List<(string, Action)>();
             if (!_progress.RheaRecruited)
             {
-                buttons.Add((en ? "✦ Recruit Rhea Voss (System Breaker)" : "✦ Recrutar Rhea Voss (Quebradora de Sistemas)", () =>
+                buttons.Add((Tr("✦ Recrutar Rhea Voss (Quebradora de Sistemas)", "✦ Recruit Rhea Voss (System Breaker)"), () =>
                 {
                     _progress.RheaRecruited = true;
                     _session?.EnsureRheaVossInPlayerSquad();
                     ActivateRheaCompanionInField();
                     PersistProgress();
                     CloseNarrativeModal();
-                    ShowToast(en
-                        ? "✦ Rhea Voss joined your squad with her Divine Volcanic Dismantler!"
-                        : "✦ Rhea Voss juntou-se ao Esquadrão com a Desmontadora Vulcânica Divina!", 4.4f);
+                    ShowToast(Tr(
+                        "✦ Rhea Voss juntou-se ao Esquadrão com a Desmontadora Vulcânica Divina!",
+                        "✦ Rhea Voss joined your squad with her Divine Volcanic Dismantler!"), 4.4f);
                 }));
             }
             else
             {
-                buttons.Add((en ? "Review Symphony of Three Times Objective" : "Revisar Objetivo da Sinfonia dos Três Tempos", CloseNarrativeModal));
+                buttons.Add((Tr("Revisar Objetivo da Sinfonia dos Três Tempos", "Review Symphony of Three Times Objective"), CloseNarrativeModal));
             }
-            OpenNarrativeModal(NoZeroDialogueCatalog.GetRheaIntroTitle(en), NoZeroDialogueCatalog.GetRheaIntroBody(en), buttons);
+            OpenNarrativeModal(NoZeroDialogueCatalog.GetRheaIntroTitle(en), NoZeroDialogueCatalog.GetRheaIntroBody(en), buttons, portraitKey: "rhea_voss");
         }
 
         private void OpenSolenneDilemmaModal()
@@ -902,24 +908,24 @@ namespace PlanetDiscover.Presentation.NoZero
             {
                 if (_progress.CanChooseThirdWay)
                 {
-                    buttons.Add((en
-                        ? "✦ [THIRD WAY] Surgical Dissonance (Symphony 3/3 · Saves Solenne +105 Dust)"
-                        : "✦ [TERCEIRA VIA] Dissonância Cirúrgica (Sinfonia 3/3 · Salva Solenne +105 Pó)",
+                    buttons.Add((Tr(
+                        "✦ [TERCEIRA VIA] Dissonância Cirúrgica (Sinfonia 3/3 · Salva Solenne +105 Pó)",
+                        "✦ [THIRD WAY] Surgical Dissonance (Symphony 3/3 · Saves Solenne +105 Dust)"),
                         () => ResolveSolenneDilemma(NoZeroDilemmaChoice.ThirdWaySurgicalDissonance)));
                 }
-                buttons.Add((en
-                    ? "[COMPASSION] Broken Symphony Trial (Brutal Horde · Saves Solenne +125 Dust)"
-                    : "[COMPAIXÃO] Provação da Sinfonia Quebrada (Horda Brutal · Salva Solenne +125 Pó)",
+                buttons.Add((Tr(
+                    "[COMPAIXÃO] Provação da Sinfonia Quebrada (Horda Brutal · Salva Solenne +125 Pó)",
+                    "[COMPASSION] Broken Symphony Trial (Brutal Horde · Saves Solenne +125 Dust)"),
                     () => ResolveSolenneDilemma(NoZeroDilemmaChoice.CompassionBrokenSymphony)));
 
-                buttons.Add((en
-                    ? "[SHORTCUT] Brute Neural Cut (+240 JP · Sacrifices Solenne)"
-                    : "[ATALHO] Corte Bruto da Malha (+240 JP · Sacrifica Solenne)",
+                buttons.Add((Tr(
+                    "[ATALHO] Corte Bruto da Malha (+240 JP · Sacrifica Solenne)",
+                    "[SHORTCUT] Brute Neural Cut (+240 JP · Sacrifices Solenne)"),
                     () => ResolveSolenneDilemma(NoZeroDilemmaChoice.ShortcutBruteCut)));
             }
             else
             {
-                buttons.Add((en ? "Harmonize & Restore Squad (100% HP/MP)" : "Restaurar 100% HP/MP na Estação Harmônica", () =>
+                buttons.Add((Tr("Restaurar 100% HP/MP na Estação Harmônica", "Harmonize & Restore Squad (100% HP/MP)"), () =>
                 {
                     CloseNarrativeModal();
                     HealSquadAtHarmonicStation();
@@ -931,8 +937,38 @@ namespace PlanetDiscover.Presentation.NoZero
 
         private readonly NoZeroHarmonicEnigma _harmonicEnigma = new NoZeroHarmonicEnigma();
 
+        private void HydrateHarmonicEnigmaFromProgress()
+        {
+            if (_progress == null) return;
+            bool flagSolved = _session != null && _session.IsPhaseEnigmaSolved(NoZeroHarmonicEnigma.SolvedFlagId);
+            if (flagSolved && !_progress.SymphonySolved)
+            {
+                _progress.FrequencyLowTuned = true;
+                _progress.FrequencyMidTuned = true;
+                _progress.FrequencyHighTuned = true;
+            }
+            else if (_progress.SymphonySolved && _session != null && !flagSolved)
+            {
+                _session.MarkPhaseEnigmaSolved(NoZeroHarmonicEnigma.SolvedFlagId);
+            }
+            _harmonicEnigma.RestoreFromProgress(_progress);
+            _progress.FrequencyLowTuned = _harmonicEnigma.IsTowerTuned(0);
+            _progress.FrequencyMidTuned = _harmonicEnigma.IsTowerTuned(1);
+            _progress.FrequencyHighTuned = _harmonicEnigma.IsTowerTuned(2);
+        }
+
         private void ResolveSolenneDilemma(NoZeroDilemmaChoice choice)
         {
+            if (_progress == null || _progress.DilemmaChoice != NoZeroDilemmaChoice.None || choice == NoZeroDilemmaChoice.None)
+                return;
+            if (choice == NoZeroDilemmaChoice.ThirdWaySurgicalDissonance && !_progress.CanChooseThirdWay)
+            {
+                ShowToast(Tr(
+                    "Conclua a Sinfonia dos Três Tempos antes de escolher a Terceira Via.",
+                    "Complete the Symphony of Three Times before choosing the Third Way."), 3.8f);
+                return;
+            }
+
             _progress.DilemmaChoice = choice;
             if (choice == NoZeroDilemmaChoice.ShortcutBruteCut && _session?.PlayerSquad != null)
             {
@@ -960,10 +996,13 @@ namespace PlanetDiscover.Presentation.NoZero
             CloseNarrativeModal();
 
             string msg = choice == NoZeroDilemmaChoice.ThirdWaySurgicalDissonance
-                ? "✦ TERCEIRA VIA ATIVADA! Dissonância Cirúrgica libertou Solenne viva e liberou a Barreira do Metrônomo!"
+                ? Tr("✦ TERCEIRA VIA ATIVADA! Dissonância Cirúrgica libertou Solenne viva e liberou a Barreira do Metrônomo!",
+                     "✦ THIRD WAY ACTIVATED! Surgical Dissonance freed Solenne alive and unlocked the Metronome Barrier!")
                 : choice == NoZeroDilemmaChoice.CompassionBrokenSymphony
-                    ? "SINFONIA QUEBRADA! Solenne libertada — horda de sentinelas detectada na Torre do Metrônomo!"
-                    : "CORTE BRUTO EXECUTADO (+240 JP). A Barreira de Fase do Metrônomo foi forçada.";
+                    ? Tr("SINFONIA QUEBRADA! Solenne libertada — horda de sentinelas detectada no Santuário Sul!",
+                         "BROKEN SYMPHONY! Solenne freed — sentinel horde detected at the South Sanctuary!")
+                    : Tr("CORTE BRUTO EXECUTADO (+240 JP). A Barreira de Fase do Metrônomo foi forçada.",
+                         "BRUTE CUT EXECUTED (+240 JP). The Metronome Phase Barrier has been forced open.");
             ShowToast(msg, 4.5f);
         }
 
@@ -971,7 +1010,7 @@ namespace PlanetDiscover.Presentation.NoZero
         {
             if (_progress.SymphonySolved || (_session != null && _session.IsPhaseEnigmaSolved(NoZeroHarmonicEnigma.SolvedFlagId)))
             {
-                ShowToast(IsEnglish ? "The Three-Times Symphony is already in full resonance (1563 Hz)." : "A Sinfonia dos Três Tempos já está em ressonância plena (1563 Hz).", 2.8f);
+                ShowToast(Tr("A Sinfonia dos Três Tempos já está em ressonância plena (1563 Hz).", "The Three-Times Symphony is already in full resonance (1563 Hz)."), 2.8f);
                 return;
             }
 
@@ -995,16 +1034,16 @@ namespace PlanetDiscover.Presentation.NoZero
 
             if (!ok)
             {
-                ShowToast(_harmonicEnigma.CurrentHint, 4.6f);
+                ShowToast(Tr(_harmonicEnigma.CurrentHint), 4.6f);
                 return;
             }
 
-            string toast = _harmonicEnigma.CurrentHint;
+            string toast = Tr(_harmonicEnigma.CurrentHint);
             if (_progress.SymphonySolved)
             {
-                toast += IsEnglish
-                    ? " · SYMPHONY SOLVED! Return to Solenne for Surgical Dissonance or breach the Metronome Gate!"
-                    : " · SINFONIA DOS TRÊS TEMPOS COMPLETA! Fale com Solenne para a Terceira Via ou rompa a Barreira!";
+                toast += Tr(
+                    " · SINFONIA DOS TRÊS TEMPOS COMPLETA! Fale com Solenne (Leste) para a Terceira Via ou rompa a Barreira!",
+                    " · SYMPHONY SOLVED! Return to Solenne (East) for Surgical Dissonance or breach the Metronome Gate!");
             }
             ShowToast(toast, 4.8f);
         }
@@ -1013,24 +1052,24 @@ namespace PlanetDiscover.Presentation.NoZero
         {
             if (_progress.MetronomeGateOpened)
             {
-                ShowToast(IsEnglish ? "The Metronome Phase Barrier is already open." : "A Barreira de Fase do Metrônomo já está aberta.", 2.4f);
+                ShowToast(Tr("A Barreira de Fase do Metrônomo já está aberta.", "The Metronome Phase Barrier is already open."), 2.4f);
                 return;
             }
 
             if (!_progress.CanOpenMetronomeGate)
             {
-                ShowToast(IsEnglish
-                    ? $"Phase Barrier locked! Tune all 3 Frequency Towers ({_progress.FrequenciesTunedCount}/3) or decide Solenne's Dilemma (West)."
-                    : $"Barreira de Fase selada! Sintonize as 3 Torres de Frequência ({_progress.FrequenciesTunedCount}/3) ou decida o Dilema de Solenne (Oeste).", 4.4f);
+                ShowToast(Tr(
+                    $"Barreira de Fase selada! Sintonize as 3 Torres de Frequência ({_progress.FrequenciesTunedCount}/3: Grave SE, Média Oeste, Aguda NE) ou decida o Dilema de Solenne (Leste).",
+                    $"Phase Barrier locked! Tune all 3 Frequency Towers ({_progress.FrequenciesTunedCount}/3: Low SE, Mid West, High NE) or decide Solenne's Dilemma (East)."), 4.4f);
                 return;
             }
 
             _progress.MetronomeGateOpened = true;
             SetPhaseGateVisualOpen(true);
             PersistProgress();
-            ShowToast(IsEnglish
-                ? "✦ METRONOME PHASE BARRIER SHATTERED! Enter the Temporal Pendulum Arena and face the Sentinel of Yesterday!"
-                : "✦ BARREIRA DE FASE DO METRÔNOMO ROMPIDA! Entre na Arena do Pêndulo Temporal e enfrente a Sentinela do Ontem!", 4.6f);
+            ShowToast(Tr(
+                "✦ BARREIRA DE FASE DO METRÔNOMO ROMPIDA! Entre na Arena do Pêndulo Temporal e enfrente a Sentinela do Ontem!",
+                "✦ METRONOME PHASE BARRIER SHATTERED! Enter the Temporal Pendulum Arena and face the Sentinel of Yesterday!"), 4.6f);
         }
 
         private void HealSquadAtHarmonicStation()
@@ -1048,7 +1087,53 @@ namespace PlanetDiscover.Presentation.NoZero
             if (_heroActor != null)
                 FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, _heroUnit != null ? _heroUnit.MaxHp : 600, DamagePopupKind.Heal);
             _unifiedCompactHud?.Refresh(_session);
-            ShowToast(IsEnglish ? "✦ Harmonic Station: 100% HP & MP restored!" : "✦ Estação Harmônica: 100% de HP e MP restaurados!", 3.2f);
+            ShowToast(Tr("✦ Estação Harmônica: 100% de HP e MP restaurados!", "✦ Harmonic Station: 100% HP & MP restored!"), 3.2f);
+        }
+
+        private void DropOverflowItemOnGround(RolledDropResult drop, Vector3 worldPos)
+        {
+            if (drop == null || string.IsNullOrEmpty(drop.ItemId)) return;
+            var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+            lootMgr?.SpawnMonsterLootDrops(
+                worldPos,
+                0,
+                new List<RolledDropResult> { drop },
+                groundYSampler: (pt, defY) =>
+                {
+                    float gy = NoZeroWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool ok);
+                    return ok ? gy : defY;
+                });
+        }
+
+        private void EnsureBossUniqueItemGuaranteed(string itemId, Vector3 worldPos)
+        {
+            if (_session?.Inventory == null || string.IsNullOrEmpty(itemId)) return;
+            if (_session.Inventory.GetCount(itemId) > 0) return;
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null)
+            {
+                for (int i = 0; i < lootMgr.ActiveDrops.Count; i++)
+                {
+                    var ad = lootMgr.ActiveDrops[i];
+                    if (ad != null && string.Equals(ad.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
+            }
+            bool added = _session.Inventory.TryAddItemWithReason(itemId, 1, out _);
+            if (!added)
+            {
+                var def = ItemCatalog.Get(itemId);
+                DropOverflowItemOnGround(new RolledDropResult
+                {
+                    ItemId = itemId,
+                    Quantity = 1,
+                    RarityTier = def != null ? def.RarityTier : EquipmentRarityTier.BossUnique
+                }, worldPos);
+                string nm = def != null ? def.Name : itemId;
+                ShowToast(Tr(
+                    $"Inventário cheio! {nm} caiu no chão para não ser perdido.",
+                    $"Inventory full! {nm} dropped on the ground so it is not lost."), 5.0f);
+            }
         }
 
         private void OpenNoZeroTreasureChest(string chestId, bool isSuper)
@@ -1070,6 +1155,8 @@ namespace PlanetDiscover.Presentation.NoZero
             int gold = res != null ? res.GoldEarned : (isSuper ? 560 : 240);
             int dust = res != null ? res.CrystalDustEarned : 0;
             string firstItemName = "Relíquia Quântica de Nó-Zero";
+            bool droppedOverflow = false;
+            Vector3 dropPos = _heroActor != null ? _heroActor.position : new Vector3(NoZeroWorldData.DefaultSpawnX, _floorY, NoZeroWorldData.DefaultSpawnZ);
             if (_session?.Inventory != null)
             {
                 _session.Inventory.Gold += gold;
@@ -1080,7 +1167,11 @@ namespace PlanetDiscover.Presentation.NoZero
                     {
                         var d = res.DroppedItems[i];
                         if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
-                        _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _))
+                        {
+                            DropOverflowItemOnGround(d, dropPos);
+                            droppedOverflow = true;
+                        }
                         if (i == 0) firstItemName = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
                     }
                 }
@@ -1088,14 +1179,21 @@ namespace PlanetDiscover.Presentation.NoZero
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
 
-            ShowToast($"✦ {(isSuper ? "SUPER BAÚ" : "BAÚ")} ABERTO: +{gold} SOB · {firstItemName}!", 3.8f);
+            string chestLabelPt = isSuper ? "SUPER BAÚ" : "BAÚ";
+            string chestLabelEn = isSuper ? "SUPER CHEST" : "CHEST";
+            string msg = droppedOverflow
+                ? Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName} (inventário cheio — item caiu no chão!)",
+                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName} (inventory full — item dropped on ground!)")
+                : Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName}!",
+                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName}!");
+            ShowToast(msg, 4.2f);
         }
 
         private void ClaimPastCrystalFragment04()
         {
             if (!_progress.SentinelBossDefeated)
             {
-                ShowToast(IsEnglish ? "Defeat the Sentinel of Yesterday first!" : "Derrote a Sentinela do Ontem primeiro!", 3.0f);
+                ShowToast(Tr("Derrote a Sentinela do Ontem primeiro!", "Defeat the Sentinel of Yesterday first!"), 3.0f);
                 return;
             }
             if (_progress.CrystalClaimed) return;
@@ -1113,15 +1211,63 @@ namespace PlanetDiscover.Presentation.NoZero
             bool en = IsEnglish;
             var buttons = new List<(string, Action)>
             {
-                (en ? "✦ Return to Planetary Mothership (Next: Ch. V Glass Mirage)" : "✦ Retornar à Nave-Mãe Planetária (Próx.: Cap. V Miragem de Vidro)", ReturnToMotherShipFromNoZero),
-                (en ? "Continue Exploring Node-Zero" : "Continuar Explorando Nó-Zero", CloseNarrativeModal)
+                (Tr("✦ Retornar à Nave-Mãe Planetária (Próx.: Cap. V Miragem de Vidro)", "✦ Return to Planetary Mothership (Next: Ch. V Glass Mirage)"), ReturnToMotherShipFromNoZero),
+                (Tr("Continuar Explorando Nó-Zero", "Continue Exploring Node-Zero"), CloseNarrativeModal)
             };
-            OpenNarrativeModal(NoZeroDialogueCatalog.GetChapterVictoryTitle(en), NoZeroDialogueCatalog.GetChapterVictoryBody(_progress, en), buttons);
+            OpenNarrativeModal(NoZeroDialogueCatalog.GetChapterVictoryTitle(en), NoZeroDialogueCatalog.GetChapterVictoryBody(_progress, en), buttons, portraitKey: "rhea_voss");
+        }
+
+        private static readonly string[] CheckpointPriorityOrder =
+        {
+            NoZeroIds.Checkpoint03Metronome,
+            NoZeroIds.Checkpoint02Avenue,
+            NoZeroWorldData.Checkpoint05ServerArchiveId,
+            NoZeroWorldData.Checkpoint04LoopDistrictId,
+            NoZeroIds.Checkpoint01Plaza
+        };
+
+        private void ResolveLastActivatedCheckpointPosition(out float rx, out float rz)
+        {
+            rx = NoZeroWorldData.DefaultSpawnX;
+            rz = NoZeroWorldData.DefaultSpawnZ;
+            if (_progress == null || _world == null) return;
+
+            string chosenId = null;
+            if (!string.IsNullOrEmpty(_lastActivatedCheckpointId) && _progress.ActivatedCheckpoints.Contains(_lastActivatedCheckpointId))
+            {
+                chosenId = _lastActivatedCheckpointId;
+            }
+            else
+            {
+                for (int i = 0; i < CheckpointPriorityOrder.Length; i++)
+                {
+                    if (_progress.ActivatedCheckpoints.Contains(CheckpointPriorityOrder[i]))
+                    {
+                        chosenId = CheckpointPriorityOrder[i];
+                        break;
+                    }
+                }
+            }
+
+            if (string.IsNullOrEmpty(chosenId)) return;
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st == null || st.InteractKind != NoZeroInteractKind.Checkpoint) continue;
+                if (!string.Equals(st.InteractRefId, chosenId, StringComparison.OrdinalIgnoreCase)) continue;
+                Vector3 candidate = st.transform.position + new Vector3(2.8f, 0f, 0f);
+                NoZeroWorldData.SampleWalkableFloorY(candidate.x, candidate.z, out bool ok);
+                if (!ok) candidate = st.transform.position;
+                rx = candidate.x;
+                rz = candidate.z;
+                return;
+            }
         }
 
         private void ActivateCheckpoint(string cpId, string label, bool openSaveSlotsModal)
         {
             if (_session == null) return;
+            _lastActivatedCheckpointId = cpId ?? "";
             _progress.ActivatedCheckpoints.Add(cpId);
             if (_world != null && _world.Checkpoints.TryGetValue(cpId, out var vis) && vis != null)
                 vis.SetActivated(true, instant: false);
@@ -1146,13 +1292,15 @@ namespace PlanetDiscover.Presentation.NoZero
             _session.ActivateAndPersistCheckpoint(cpId, label, NoZeroIds.SceneName, out int savedSlot, px, pz, pyaw);
             _unifiedCompactHud?.Refresh(_session);
 
-            string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP consolidado)" : "";
+            string xpNote = consolidatedXp > 0L
+                ? Tr($" (+{consolidatedXp:N0} XP consolidado)", $" (+{consolidatedXp:N0} XP consolidated)")
+                : "";
             ShowToast(savedSlot > 0
-                ? $"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!"
-                : $"✦ Checkpoint Salvo em Nó-Zero{xpNote}!", 3.8f);
+                ? Tr($"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!", $"✦ Checkpoint Saved to Slot {savedSlot}{xpNote}!")
+                : Tr($"✦ Checkpoint Salvo em Nó-Zero{xpNote}!", $"✦ Checkpoint Saved on Node-Zero{xpNote}!"), 3.8f);
 
             if (openSaveSlotsModal && _saveSlotsModal != null)
-                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+                _saveSlotsModal.Open(_session, label, () => ShowToast(Tr($"Save sincronizado em {label}.", $"Save synced at {label}.")));
         }
 
         internal void CollectCheckpointFastTravelPoints(List<FastTravelMapPoint> into)
@@ -1200,9 +1348,9 @@ namespace PlanetDiscover.Presentation.NoZero
                     _rheaFollowActor.position = new Vector3(tp.x - 1.8f, fy, tp.z - 1.5f);
                 _hasMoveTarget = false;
                 _habitatDirector?.ForceEvaluateNow(snapFog: false);
-                ShowToast(IsEnglish
-                    ? $"[FAST TRAVEL] {st.DisplayNameEn}"
-                    : $"[VIAGEM RÁPIDA] {st.DisplayNamePt}", 3.0f);
+                ShowToast(Tr(
+                    $"[VIAGEM RÁPIDA] {st.DisplayNamePt}",
+                    $"[FAST TRAVEL] {st.DisplayNameEn}"), 3.0f);
                 return true;
             }
             return false;
@@ -1375,7 +1523,7 @@ namespace PlanetDiscover.Presentation.NoZero
             return _unifiedDialogueModal;
         }
 
-        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "")
         {
             var modal = EnsureUnifiedDialogueModal();
             if (modal == null) return;
@@ -1384,7 +1532,7 @@ namespace PlanetDiscover.Presentation.NoZero
             UIInputBlocker.SetModalOpen("nozero_modal", true);
             modal.ShowInteractiveDialogue(
                 speaker: title,
-                portraitKey: "",
+                portraitKey: portraitKey ?? "",
                 body: body,
                 choices: buttons,
                 onClose: () =>
@@ -1392,7 +1540,7 @@ namespace PlanetDiscover.Presentation.NoZero
                     _narrativeModalOpen = false;
                     UIInputBlocker.SetModalOpen("nozero_modal", false);
                 },
-                closeLabel: IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+                closeLabel: Tr("Fechar [ESC]", "Close [ESC]"));
         }
 
         private void CloseNarrativeModal()

@@ -751,23 +751,31 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             var buttons = new List<(string, Action)>();
             if (!_progress.TwinsRecruited)
             {
-                buttons.Add((en ? "✦ Recruit Selene & Noxian Vaelor (Twins of the Anomaly)" : "✦ Recrutar Selene & Noxian Vaelor (Gemeos da Anomalia)", () =>
+                buttons.Add((LocalizationCatalog.T(
+                    "✦ Recrutar Selene & Noxian Vaelor (Gemeos da Anomalia)",
+                    "✦ Recruit Selene & Noxian Vaelor (Twins of the Anomaly)"), () =>
                 {
                     _progress.TwinsRecruited = true;
                     _session?.EnsureSeleneAndNoxianInPlayerSquad();
                     ActivateTwinsCompanionsInField();
                     PersistProgress();
                     CloseNarrativeModal();
-                    ShowToast(en
-                        ? "✦ Selene & Noxian joined your squad with the Anomaly Astrolabe Orb!"
-                        : "✦ Selene & Noxian juntaram-se ao Esquadrao com o Orbe Astrolabio da Anomalia!", 4.5f);
+                    ShowToast(LocalizationCatalog.T(
+                        "✦ Selene & Noxian juntaram-se ao Esquadrao com o Orbe Astrolabio da Anomalia!",
+                        "✦ Selene & Noxian joined your squad with the Anomaly Astrolabe Orb!"), 4.5f);
                 }));
             }
             else
             {
-                buttons.Add((en ? "Review the Scale of the Third Equilibrium" : "Fechar e Harmonizar a Balanca", CloseNarrativeModal));
+                buttons.Add((LocalizationCatalog.T(
+                    "Fechar e Harmonizar a Balanca",
+                    "Review the Scale of the Third Equilibrium"), CloseNarrativeModal));
             }
-            OpenNarrativeModal(EclipsePerpetuoDialogueCatalog.GetTwinsIntroTitle(en), EclipsePerpetuoDialogueCatalog.GetTwinsIntroBody(en), buttons);
+            OpenNarrativeModal(
+                EclipsePerpetuoDialogueCatalog.GetTwinsIntroTitle(en),
+                EclipsePerpetuoDialogueCatalog.GetTwinsIntroBody(en),
+                buttons,
+                portraitKey: "selene_vaelor");
         }
 
         private void HandlePenumbraAltarInteraction()
@@ -794,34 +802,54 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             {
                 if (_progress.CanChooseThirdWay)
                 {
-                    buttons.Add((en
-                        ? "✦ [THIRD WAY · AWAKENED] Stable Penumbra (1.6x · 5 Elites · Saves Orla +170 Dust)"
-                        : "✦ [TERCEIRA VIA · DESPERTO] Penumbra Estavel (1.6x · 5 Elites · Salva Orla +170 Po)",
+                    buttons.Add((LocalizationCatalog.T(
+                        "✦ [TERCEIRA VIA · DESPERTO] Penumbra Estavel (1.6x · 5 Elites · Salva Orla +170 Po)",
+                        "✦ [THIRD WAY · AWAKENED] Stable Penumbra (1.6x · 5 Elites · Saves Orla +170 Dust)"),
                         () => ResolveOrlaDilemma(EclipsePerpetuoDilemmaChoice.ThirdWayStablePenumbra)));
                 }
-                buttons.Add((en
-                    ? "[COMPASSION] Full Eclipse Trial (3.0x Brutal Horde · 10 Enemies · Boss 1.85x HP · +200 Dust)"
-                    : "[COMPAIXAO] Provacao do Eclipse Inteiro (Horda 3.0x · 10 Inimigos · Chefe 1.85x HP · +200 Po)",
+                buttons.Add((LocalizationCatalog.T(
+                    "[COMPAIXAO] Provacao do Eclipse Inteiro (Horda 3.0x · 10 Inimigos · Chefe 1.85x HP · +200 Po)",
+                    "[COMPASSION] Full Eclipse Trial (3.0x Brutal Horde · 10 Enemies · Boss 1.85x HP · +200 Dust)"),
                     () => ResolveOrlaDilemma(EclipsePerpetuoDilemmaChoice.CompassionFullEclipse)));
-                buttons.Add((en
-                    ? "[SHORTCUT] Pure Polarity Shortcut (1.0x · 3 Enemies · +380 XP · Orla -> Memorial)"
-                    : "[ATALHO] Atalho da Polaridade Pura (1.0x · 3 Inimigos · +380 XP · Orla -> Memorial)",
+                buttons.Add((LocalizationCatalog.T(
+                    "[ATALHO] Atalho da Polaridade Pura (1.0x · 3 Inimigos · +380 XP · Orla -> Memorial)",
+                    "[SHORTCUT] Pure Polarity Shortcut (1.0x · 3 Enemies · +380 XP · Orla -> Memorial)"),
                     () => ResolveOrlaDilemma(EclipsePerpetuoDilemmaChoice.ShortcutPurePolarity)));
             }
             else
             {
-                buttons.Add((en ? "Restore Squad at Dawn Fountain" : "Restaurar Esquadrao na Fonte da Aurora", () =>
+                buttons.Add((LocalizationCatalog.T(
+                    "Restaurar Esquadrao na Fonte da Aurora",
+                    "Restore Squad at Dawn Fountain"), () =>
                 {
                     CloseNarrativeModal();
                     HealSquadAtDawnFountain();
                 }));
             }
 
-            OpenNarrativeModal(EclipsePerpetuoDialogueCatalog.GetOrlaDilemmaTitle(en), EclipsePerpetuoDialogueCatalog.GetOrlaDilemmaBody(_progress, en), buttons);
+            OpenNarrativeModal(
+                EclipsePerpetuoDialogueCatalog.GetOrlaDilemmaTitle(en),
+                EclipsePerpetuoDialogueCatalog.GetOrlaDilemmaBody(_progress, en),
+                buttons,
+                portraitKey: "selene_vaelor");
         }
 
         private void ResolveOrlaDilemma(EclipsePerpetuoDilemmaChoice choice)
         {
+            if (_progress == null || choice == EclipsePerpetuoDilemmaChoice.None) return;
+            if (_progress.DilemmaChoice != EclipsePerpetuoDilemmaChoice.None)
+            {
+                CloseNarrativeModal();
+                return;
+            }
+            if (choice == EclipsePerpetuoDilemmaChoice.ThirdWayStablePenumbra && !_progress.CanChooseThirdWay)
+            {
+                ShowToast(LocalizationCatalog.T(
+                    "Equilibre a Penumbra no Altar antes de escolher a Terceira Via!",
+                    "Balance the Penumbra at the Altar before choosing the Third Way!"), 4.0f);
+                return;
+            }
+
             _progress.DilemmaChoice = choice;
             ChapterConsequenceStance stance;
             if (choice == EclipsePerpetuoDilemmaChoice.ShortcutPurePolarity)
@@ -853,10 +881,16 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             CloseNarrativeModal();
 
             string msg = choice == EclipsePerpetuoDilemmaChoice.ThirdWayStablePenumbra
-                ? "✦ [DESPERTO] PENUMBRA ESTAVEL! 5 Guardioes Elite surgem — derrote-os para liberar o Motor!"
+                ? LocalizationCatalog.T(
+                    "✦ [DESPERTO] PENUMBRA ESTAVEL! 5 Guardioes Elite surgem — derrote-os para liberar o Motor!",
+                    "✦ [AWAKENED] STABLE PENUMBRA! 5 Elite Guardians appear — defeat them to unlock the Engine!")
                 : choice == EclipsePerpetuoDilemmaChoice.CompassionFullEclipse
-                    ? "PROVACAO DO ECLIPSE INTEIRO (3.0x)! Horda de 10 inimigos + Vanguarda em Furia (1.85x HP)! Saida travada ate vencer!"
-                    : "ATALHO DA POLARIDADE PURA (+380 XP). Irma Orla registrada no Memorial. 3 sentinelas atacam!";
+                    ? LocalizationCatalog.T(
+                        "PROVACAO DO ECLIPSE INTEIRO (3.0x)! Horda de 10 inimigos + Vanguarda em Furia (1.85x HP)! Saida travada ate vencer!",
+                        "FULL ECLIPSE TRIAL (3.0x)! Horde of 10 enemies + Enraged Vanguard (1.85x HP)! Exit locked until cleared!")
+                    : LocalizationCatalog.T(
+                        "ATALHO DA POLARIDADE PURA (+380 XP). Irma Orla registrada no Memorial. 3 sentinelas atacam!",
+                        "PURE POLARITY SHORTCUT (+380 XP). Sister Orla recorded on the Memorial. 3 sentinels attack!");
             ShowToast(msg, 5.2f);
         }
 
@@ -935,12 +969,16 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         {
             if (!_progress.VanguardBossDefeated)
             {
-                ShowToast(IsEnglish ? "Defeat the Bicephalous Vanguard first!" : "Derrote a Vanguarda Bicefala do Eclipse primeiro!", 3.0f);
+                ShowToast(LocalizationCatalog.T(
+                    "Derrote a Vanguarda Bicefala do Eclipse primeiro!",
+                    "Defeat the Bicephalous Vanguard first!"), 3.0f);
                 return;
             }
             if (HasAliveDilemmaWaveEnemies())
             {
-                ShowToast("Horda do dilema ainda ativa! Derrote todos os inimigos primeiro.", 3.6f);
+                ShowToast(LocalizationCatalog.T(
+                    "Horda do dilema ainda ativa! Derrote todos os inimigos primeiro.",
+                    "Dilemma horde still active! Defeat all remaining enemies first."), 3.6f);
                 return;
             }
             if (_progress.PolarityCrystalClaimed) return;
@@ -962,13 +1000,20 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             bool en = IsEnglish;
             var buttons = new List<(string, Action)>
             {
-                (en ? "✦ Return to Mothership (Launch Cosmic Act IX)" : "✦ Retornar a Nave-Mae (Ato IX do Cosmos)", ReturnToMotherShipFromEclipsePerpetuo),
-                (en ? "Continue Exploring Eclipse Sanctuary" : "Continuar Explorando o Santuario", CloseNarrativeModal)
+                (LocalizationCatalog.T(
+                    "✦ Retornar a Nave-Mae (Ato IX do Cosmos)",
+                    "✦ Return to Mothership (Launch Cosmic Act IX)"), ReturnToMotherShipFromEclipsePerpetuo),
+                (LocalizationCatalog.T(
+                    "Continuar Explorando o Santuario",
+                    "Continue Exploring Eclipse Sanctuary"), CloseNarrativeModal)
             };
             OpenNarrativeModal(
-                en ? "Chapter VIII Complete — Polarity Crystal 7/7!" : "Capitulo VIII Concluido — Cristal da Polaridade 7/7!",
+                LocalizationCatalog.T(
+                    "Capitulo VIII Concluido — Cristal da Polaridade 7/7!",
+                    "Chapter VIII Complete — Polarity Crystal 7/7!"),
                 EclipsePerpetuoDialogueCatalog.GetLifeLessonTeaching(en),
-                buttons);
+                buttons,
+                portraitKey: "cronicas_de_anu");
         }
 
         private void ActivateCheckpoint(string cpId, string label, bool openSaveSlotsModal)
@@ -997,17 +1042,21 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             _session.ActivateAndPersistCheckpoint(cpId, label, EclipsePerpetuoIds.SceneName, out int savedSlot, px, pz, pyaw);
             _unifiedCompactHud?.Refresh(_session);
             string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP consolidado)" : "";
-            ShowToast(savedSlot > 0 ? $"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!" : $"✦ Checkpoint Salvo{xpNote}!", 3.6f);
+            ShowToast(savedSlot > 0
+                ? LocalizationCatalog.T($"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!", $"✦ Checkpoint Saved to Slot {savedSlot}{xpNote}!")
+                : LocalizationCatalog.T($"✦ Checkpoint Salvo{xpNote}!", $"✦ Checkpoint Saved{xpNote}!"), 3.6f);
 
             if (openSaveSlotsModal && _saveSlotsModal != null)
-                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+                _saveSlotsModal.Open(_session, label, () => ShowToast(LocalizationCatalog.T($"Save sincronizado em {label}.", $"Save synced at {label}.")));
         }
 
         public void ReturnToMotherShipFromEclipsePerpetuo()
         {
             if (HasAliveDilemmaWaveEnemies())
             {
-                ShowToast("Saida travada! Derrote a horda do dilema antes de retornar a Nave-Mae!", 3.8f);
+                ShowToast(LocalizationCatalog.T(
+                    "Saida travada! Derrote a horda do dilema antes de retornar a Nave-Mae!",
+                    "Exit locked! Defeat the dilemma horde before returning to the MotherShip!"), 3.8f);
                 return;
             }
             PersistProgress();
@@ -1169,16 +1218,16 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             return _unifiedDialogueModal;
         }
 
-        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "")
         {
             var modal = EnsureUnifiedDialogueModal();
             if (modal == null) return;
             _narrativeModalOpen = true;
             UIInputBlocker.SetModalOpen("eclipse_perpetuo_modal", true);
             modal.ShowInteractiveDialogue(
-                speaker: title, portraitKey: "", body: body, choices: buttons,
+                speaker: title, portraitKey: portraitKey, body: body, choices: buttons,
                 onClose: () => { _narrativeModalOpen = false; UIInputBlocker.SetModalOpen("eclipse_perpetuo_modal", false); },
-                closeLabel: IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+                closeLabel: LocalizationCatalog.T("Fechar [ESC]", "Close [ESC]"));
         }
 
         private void CloseNarrativeModal()

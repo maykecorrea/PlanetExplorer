@@ -326,9 +326,15 @@ namespace PlanetDiscover.Core.Story
             }
         }
 
-        public void EnsureDwarfForgeMissionStartedAfterChapter02()
+        public void EnsureDwarfForgeMissionStartedAfterChapter02(bool korrCityAbandoned = false)
         {
-            if (Chapter02Completed && DwarfForgeMission == DwarfForgeMissionStage.NotStarted)
+            if (!Chapter02Completed) return;
+            if (korrCityAbandoned)
+            {
+                DwarfForgeMission = DwarfForgeMissionStage.Completed;
+                return;
+            }
+            if (DwarfForgeMission == DwarfForgeMissionStage.NotStarted)
                 DwarfForgeMission = DwarfForgeMissionStage.TalkToDwarfOnShip;
         }
 
@@ -570,8 +576,8 @@ namespace PlanetDiscover.Core.Story
                 }
             }
 
-            // Demais planetas de exploração/hubs ficam ocultos até serem descobertos ou após concluir o arco inicial (Cap. II + Terra Nova)
-            return Chapter02Completed && FirstPlanetConquered;
+            // Demais planetas de exploração/hubs ficam ocultos até serem explicitamente descobertos
+            return false;
         }
 
         public bool RegisterConqueredPlanet(string planetId)

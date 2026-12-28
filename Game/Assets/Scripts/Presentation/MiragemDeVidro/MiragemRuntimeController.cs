@@ -5,6 +5,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.MiragemDeVidro;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
@@ -81,12 +82,15 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         private float _toastTimer;
         private float _mirageHazardTick;
         private bool _isRewindingDeath;
+        private string _lastActivatedCheckpointId = "";
 
         private Canvas _hudCanvas;
         private Font _hudFont;
         private SaveSlotsModalPanel _saveSlotsModal;
 
-        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+        private GameLanguage CurrentLang => GameSettingsManager.CurrentLanguage;
+        private bool IsEnglish => CurrentLang == GameLanguage.EN;
+        private string Tr(string pt, string enHint = null) => MultiLanguageTextCatalog.Translate(pt, CurrentLang, enHint);
 
         private bool IsUiBlockingMovement =>
             _narrativeModalOpen
@@ -124,6 +128,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
 
             _progress = MiragemProgress.FromSaveString(_session.MiragemProgressSerialized);
+            HydrateChessEnigmaFromProgress();
             _session.CurrentSaveSceneName = MiragemIds.SceneName;
             _session.CurrentSaveLocationLabel = "Miragem de Vidro — 05a Ponte de Correntes";
             _session.NotifyWorldPlanetVisited(MiragemIds.SpacePlanetId);
@@ -161,6 +166,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             // 3. Spawna os monstros progressivos (Lv. 54 -> 68), Mini-Boss Esfinge e Chefe Final Parasita Psíquico
             SpawnAllMiragemEnemies();
+            SpawnDilemmaHordeReinforcementsIfNeeded();
             InitializePlanetaryMonsters();
 
             // 4. Sincroniza estado visual salvo (peças do xadrez, selo do ponto cego, baús, checkpoints, cristal e Lucien)
@@ -188,9 +194,9 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             {
                 _progress.IntroSeen = true;
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ Welcome to Glass Mirage (Ch. V)! Speak with Lucien Vey [F] on the Chain Bridge Pier."
-                    : "✦ Bem-vindo à Miragem de Vidro (Cap. V)! Fale com Lucien Vey [F] na Ponte de Correntes.", 4.6f);
+                ShowToast(Tr(
+                    "✦ Bem-vindo à Miragem de Vidro (Cap. V)! Fale com Lucien Vey [F] na Ponte de Correntes.",
+                    "✦ Welcome to Glass Mirage (Ch. V)! Speak with Lucien Vey [F] on the Chain Bridge Pier."), 4.6f);
             }
         }
 
@@ -851,23 +857,23 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             var buttons = new List<(string, Action)>();
             if (!_progress.LucienRecruited)
             {
-                buttons.Add((en ? "✦ Recruit Lucien Vey (Psionic Inquisitor)" : "✦ Recrutar Lucien Vey (Inquisidor Psiônico)", () =>
+                buttons.Add((Tr("✦ Recrutar Lucien Vey (Inquisidor Psiônico)", "✦ Recruit Lucien Vey (Psionic Inquisitor)"), () =>
                 {
                     _progress.LucienRecruited = true;
                     _session?.EnsureLucienVeyInPlayerSquad();
                     ActivateLucienCompanionInField();
                     PersistProgress();
                     CloseNarrativeModal();
-                    ShowToast(en
-                        ? "✦ Lucien Vey joined your squad with his Inquisitor's Neural Rapier!"
-                        : "✦ Lucien Vey juntou-se ao Esquadrão com a Rapieira Neural do Inquisidor!", 4.4f);
+                    ShowToast(Tr(
+                        "✦ Lucien Vey juntou-se ao Esquadrão com a Rapieira Neural do Inquisidor!",
+                        "✦ Lucien Vey joined your squad with his Inquisitor's Neural Rapier!"), 4.4f);
                 }));
             }
             else
             {
-                buttons.Add((en ? "Review Chessboard & Oracle Objective" : "Revisar Objetivo do Tabuleiro e Oráculo", CloseNarrativeModal));
+                buttons.Add((Tr("Revisar Objetivo do Tabuleiro e Oráculo", "Review Chessboard & Oracle Objective"), CloseNarrativeModal));
             }
-            OpenNarrativeModal(MiragemDialogueCatalog.GetLucienIntroTitle(en), MiragemDialogueCatalog.GetLucienIntroBody(en), buttons);
+            OpenNarrativeModal(MiragemDialogueCatalog.GetLucienIntroTitle(en), MiragemDialogueCatalog.GetLucienIntroBody(en), buttons, portraitKey: "lucien_vey");
         }
 
         private void OpenElienDilemmaModal()
@@ -880,24 +886,24 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             {
                 if (_progress.CanChooseThirdWay)
                 {
-                    buttons.Add((en
-                        ? "✦ [THIRD WAY] Synaptic Cut (Chess 3/3 · Saves Elien +115 Dust)"
-                        : "✦ [TERCEIRA VIA] Corte Sináptico (Xadrez 3/3 · Salva Elien +115 Pó)",
+                    buttons.Add((Tr(
+                        "✦ [TERCEIRA VIA] Corte Sináptico (Xadrez 3/3 · Salva Elien +115 Pó)",
+                        "✦ [THIRD WAY] Synaptic Cut (Chess 3/3 · Saves Elien +115 Dust)"),
                         () => ResolveElienDilemma(MiragemDilemmaChoice.ThirdWaySynapticCut)));
                 }
-                buttons.Add((en
-                    ? "[COMPASSION] Blind-Spot Trial (Brutal Horde · Saves Elien +140 Dust)"
-                    : "[COMPAIXÃO] Provação do Ponto Cego (Horda Brutal · Salva Elien +140 Pó)",
+                buttons.Add((Tr(
+                    "[COMPAIXÃO] Provação do Ponto Cego (Horda Brutal · Salva Elien +140 Pó)",
+                    "[COMPASSION] Blind-Spot Trial (Brutal Horde · Saves Elien +140 Dust)"),
                     () => ResolveElienDilemma(MiragemDilemmaChoice.CompassionBlindSpot)));
 
-                buttons.Add((en
-                    ? "[SHORTCUT] Cauterize Link (+300 XP · +450 SOB · Sacrifices Elien)"
-                    : "[ATALHO] Cauterização Direta (+300 XP · +450 SOB · Sacrifica Elien)",
+                buttons.Add((Tr(
+                    "[ATALHO] Cauterização Direta (+300 XP · Sacrifica Elien)",
+                    "[SHORTCUT] Cauterize Link (+300 XP · Sacrifices Elien)"),
                     () => ResolveElienDilemma(MiragemDilemmaChoice.ShortcutCauterize)));
             }
             else
             {
-                buttons.Add((en ? "Rest at the Fountain of Silence (100% HP/MP)" : "Restaurar 100% HP/MP na Fonte de Silêncio", () =>
+                buttons.Add((Tr("Restaurar 100% HP/MP na Fonte de Silêncio", "Rest at the Fountain of Silence (100% HP/MP)"), () =>
                 {
                     CloseNarrativeModal();
                     HealSquadAtSilenceFountain();
@@ -909,8 +915,38 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
         private readonly MiragemCausalChessEnigma _chessEnigma = new MiragemCausalChessEnigma();
 
+        private void HydrateChessEnigmaFromProgress()
+        {
+            if (_progress == null) return;
+            bool flagSolved = _session != null && _session.IsPhaseEnigmaSolved(MiragemCausalChessEnigma.SolvedFlagId);
+            if (flagSolved && !_progress.ChessPuzzleSolved)
+            {
+                _progress.ChessRookInverted = true;
+                _progress.ChessBishopInverted = true;
+                _progress.ChessKingInverted = true;
+            }
+            else if (_progress.ChessPuzzleSolved && _session != null && !flagSolved)
+            {
+                _session.MarkPhaseEnigmaSolved(MiragemCausalChessEnigma.SolvedFlagId);
+            }
+            _chessEnigma.RestoreFromProgress(_progress);
+            _progress.ChessRookInverted = _chessEnigma.IsPiecePlaced(0);
+            _progress.ChessBishopInverted = _chessEnigma.IsPiecePlaced(1);
+            _progress.ChessKingInverted = _chessEnigma.IsPiecePlaced(2);
+        }
+
         private void ResolveElienDilemma(MiragemDilemmaChoice choice)
         {
+            if (_progress == null || _progress.DilemmaChoice != MiragemDilemmaChoice.None || choice == MiragemDilemmaChoice.None)
+                return;
+            if (choice == MiragemDilemmaChoice.ThirdWaySynapticCut && !_progress.CanChooseThirdWay)
+            {
+                ShowToast(Tr(
+                    "Inverta as 3 Peças do Xadrez da Causalidade antes de escolher a Terceira Via.",
+                    "Invert all 3 Causal Chess pieces before choosing the Third Way."), 3.8f);
+                return;
+            }
+
             _progress.DilemmaChoice = choice;
             if (choice == MiragemDilemmaChoice.ShortcutCauterize && _session != null)
             {
@@ -937,10 +973,13 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             CloseNarrativeModal();
 
             string msg = choice == MiragemDilemmaChoice.ThirdWaySynapticCut
-                ? "✦ TERCEIRA VIA ATIVADA! Corte Sináptico libertou o Noviço Elien e enfraqueceu o Selo do Ponto Cego!"
+                ? Tr("✦ TERCEIRA VIA ATIVADA! Corte Sináptico libertou o Noviço Elien e enfraqueceu o Selo do Ponto Cego!",
+                     "✦ THIRD WAY ACTIVATED! Synaptic Cut freed Novice Elien and weakened the Blind-Spot Seal!")
                 : choice == MiragemDilemmaChoice.CompassionBlindSpot
-                    ? "PROVAÇÃO DO PONTO CEGO! Elien está a salvo — horda psíquica detectada no Labirinto!"
-                    : "CAUTERIZAÇÃO CONCLUÍDA (+300 XP · +450 SOB). O vínculo do Oráculo foi rompido à força.";
+                    ? Tr("PROVAÇÃO DO PONTO CEGO! Elien está a salvo — horda psíquica detectada na Antecâmara (NE)!",
+                         "BLIND-SPOT TRIAL! Elien is safe — psychic horde detected at the Antechamber (NE)!")
+                    : Tr("CAUTERIZAÇÃO CONCLUÍDA (+300 XP). O vínculo do Oráculo foi rompido à força.",
+                         "CAUTERIZATION COMPLETE (+300 XP). The Oracle's bond was violently severed.");
             ShowToast(msg, 4.6f);
         }
 
@@ -948,7 +987,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         {
             if (_progress.ChessPuzzleSolved || (_session != null && _session.IsPhaseEnigmaSolved(MiragemCausalChessEnigma.SolvedFlagId)))
             {
-                ShowToast(IsEnglish ? "The Inverted Causality Chessboard is already solved." : "O Xadrez da Causalidade Invertida já está concluído.", 2.8f);
+                ShowToast(Tr("O Xadrez da Causalidade Invertida já está concluído.", "The Inverted Causality Chessboard is already solved."), 2.8f);
                 return;
             }
 
@@ -972,16 +1011,16 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             if (!ok)
             {
-                ShowToast(_chessEnigma.CurrentHint, 4.6f);
+                ShowToast(Tr(_chessEnigma.CurrentHint), 4.6f);
                 return;
             }
 
-            string toast = _chessEnigma.CurrentHint;
+            string toast = Tr(_chessEnigma.CurrentHint);
             if (_progress.ChessPuzzleSolved)
             {
-                toast += IsEnglish
-                    ? " · CAUSAL CHESSBOARD SOLVED! Speak with Elien for the Third Way or unseal the Blind-Spot Gate!"
-                    : " · XADREZ DA CAUSALIDADE INVERTIDO! Fale com Elien para a Terceira Via ou abra o Selo do Ponto Cego!";
+                toast += Tr(
+                    " · XADREZ DA CAUSALIDADE INVERTIDO! Fale com Elien (Oeste) para a Terceira Via ou abra o Selo do Ponto Cego (NE)!",
+                    " · CAUSAL CHESSBOARD SOLVED! Speak with Elien (West) for the Third Way or unseal the Blind-Spot Gate (NE)!");
             }
             ShowToast(toast, 4.8f);
         }
@@ -990,24 +1029,24 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         {
             if (_progress.LabyrinthSealOpened)
             {
-                ShowToast(IsEnglish ? "The Blind-Spot Seal is already open." : "O Selo do Ponto Cego já está aberto.", 2.4f);
+                ShowToast(Tr("O Selo do Ponto Cego já está aberto.", "The Blind-Spot Seal is already open."), 2.4f);
                 return;
             }
 
             if (!_progress.CanOpenLabyrinthSeal)
             {
-                ShowToast(IsEnglish
-                    ? $"Blind-Spot Seal locked! Invert the 3 Chess Pieces ({_progress.ChessPiecesInvertedCount}/3 West) or decide Elien's Dilemma."
-                    : $"Selo do Ponto Cego trancado! Inverta as 3 Peças de Xadrez ({_progress.ChessPiecesInvertedCount}/3 Oeste) ou decida o Dilema de Elien.", 4.5f);
+                ShowToast(Tr(
+                    $"Selo do Ponto Cego trancado! Inverta as 3 Peças de Xadrez ({_progress.ChessPiecesInvertedCount}/3 Norte) ou decida o Dilema de Elien (Oeste).",
+                    $"Blind-Spot Seal locked! Invert the 3 Chess Pieces ({_progress.ChessPiecesInvertedCount}/3 North) or decide Elien's Dilemma (West)."), 4.5f);
                 return;
             }
 
             _progress.LabyrinthSealOpened = true;
             SetBlindSpotSealVisualOpen(true);
             PersistProgress();
-            ShowToast(IsEnglish
-                ? "✦ BLIND-SPOT SEAL SHATTERED! Advance North into the Silent Oracle Arena and confront the Psychic Parasite!"
-                : "✦ SELO DO PONTO CEGO ROMPIDO! Avance ao Norte até a Arena do Oráculo Silencioso e enfrente o Parasita Psíquico!", 4.6f);
+            ShowToast(Tr(
+                "✦ SELO DO PONTO CEGO ROMPIDO! Avance ao Nordeste até a Arena do Oráculo Silencioso e enfrente o Parasita Psíquico!",
+                "✦ BLIND-SPOT SEAL SHATTERED! Advance Northeast into the Silent Oracle Arena and confront the Psychic Parasite!"), 4.6f);
         }
 
         private void HealSquadAtSilenceFountain()
@@ -1025,7 +1064,53 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             if (_heroActor != null)
                 FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, _heroUnit != null ? _heroUnit.MaxHp : 800, DamagePopupKind.Heal);
             _unifiedCompactHud?.Refresh(_session);
-            ShowToast(IsEnglish ? "✦ Fountain of Silence: 100% HP & MP restored!" : "✦ Fonte de Silêncio: 100% de HP e MP restaurados!", 3.2f);
+            ShowToast(Tr("✦ Fonte de Silêncio: 100% de HP e MP restaurados!", "✦ Fountain of Silence: 100% HP & MP restored!"), 3.2f);
+        }
+
+        private void DropOverflowItemOnGround(RolledDropResult drop, Vector3 worldPos)
+        {
+            if (drop == null || string.IsNullOrEmpty(drop.ItemId)) return;
+            var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+            lootMgr?.SpawnMonsterLootDrops(
+                worldPos,
+                0,
+                new List<RolledDropResult> { drop },
+                groundYSampler: (pt, defY) =>
+                {
+                    float gy = MiragemWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool ok);
+                    return ok ? gy : defY;
+                });
+        }
+
+        private void EnsureBossUniqueItemGuaranteed(string itemId, Vector3 worldPos)
+        {
+            if (_session?.Inventory == null || string.IsNullOrEmpty(itemId)) return;
+            if (_session.Inventory.GetCount(itemId) > 0) return;
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null)
+            {
+                for (int i = 0; i < lootMgr.ActiveDrops.Count; i++)
+                {
+                    var ad = lootMgr.ActiveDrops[i];
+                    if (ad != null && string.Equals(ad.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
+            }
+            bool added = _session.Inventory.TryAddItemWithReason(itemId, 1, out _);
+            if (!added)
+            {
+                var def = ItemCatalog.Get(itemId);
+                DropOverflowItemOnGround(new RolledDropResult
+                {
+                    ItemId = itemId,
+                    Quantity = 1,
+                    RarityTier = def != null ? def.RarityTier : EquipmentRarityTier.BossUnique
+                }, worldPos);
+                string nm = def != null ? def.Name : itemId;
+                ShowToast(Tr(
+                    $"Inventário cheio! {nm} caiu no chão para não ser perdido.",
+                    $"Inventory full! {nm} dropped on the ground so it is not lost."), 5.0f);
+            }
         }
 
         private void OpenMiragemTreasureChest(string chestId, bool isSuper)
@@ -1047,6 +1132,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             int gold = res != null ? res.GoldEarned : (isSuper ? 780 : 320);
             int dust = res != null ? res.CrystalDustEarned : 0;
             string firstItemName = "Relíquias da Miragem de Vidro";
+            bool droppedOverflow = false;
+            Vector3 dropPos = _heroActor != null ? _heroActor.position : new Vector3(MiragemWorldData.DefaultSpawnX, _floorY, MiragemWorldData.DefaultSpawnZ);
             if (_session?.Inventory != null)
             {
                 _session.Inventory.Gold += gold;
@@ -1057,7 +1144,11 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     {
                         var d = res.DroppedItems[i];
                         if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
-                        _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _))
+                        {
+                            DropOverflowItemOnGround(d, dropPos);
+                            droppedOverflow = true;
+                        }
                         if (i == 0) firstItemName = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
                     }
                 }
@@ -1065,14 +1156,21 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
 
-            ShowToast($"✦ {(isSuper ? "SUPER BAÚ" : "RELICÁRIO")} ABERTO: +{gold} SOB · {firstItemName}!", 3.8f);
+            string chestLabelPt = isSuper ? "SUPER BAÚ" : "RELICÁRIO";
+            string chestLabelEn = isSuper ? "SUPER CHEST" : "RELIQUARY";
+            string msg = droppedOverflow
+                ? Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName} (inventário cheio — item caiu no chão!)",
+                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName} (inventory full — item dropped on ground!)")
+                : Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName}!",
+                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName}!");
+            ShowToast(msg, 4.2f);
         }
 
         private void ClaimFutureCrystalFragment05()
         {
             if (!_progress.ParasiteBossDefeated)
             {
-                ShowToast(IsEnglish ? "Defeat the Psychic Parasite of Eternal Night first!" : "Derrote o Parasita Psíquico da Noite Eterna primeiro!", 3.2f);
+                ShowToast(Tr("Derrote o Parasita Psíquico da Noite Eterna primeiro!", "Defeat the Psychic Parasite of Eternal Night first!"), 3.2f);
                 return;
             }
             if (_progress.CrystalClaimed) return;
@@ -1090,15 +1188,63 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             bool en = IsEnglish;
             var buttons = new List<(string, Action)>
             {
-                (en ? "✦ Return to Planetary Mothership (Next: Ch. VI Jungle of Vyr)" : "✦ Retornar à Nave-Mãe Planetária (Próx.: Cap. VI Selva de Vyr)", ReturnToMotherShipFromMiragem),
-                (en ? "Continue Exploring Glass Mirage" : "Continuar Explorando Miragem de Vidro", CloseNarrativeModal)
+                (Tr("✦ Retornar à Nave-Mãe Planetária (Próx.: Cap. VI Selva de Vyr)", "✦ Return to Planetary Mothership (Next: Ch. VI Jungle of Vyr)"), ReturnToMotherShipFromMiragem),
+                (Tr("Continuar Explorando Miragem de Vidro", "Continue Exploring Glass Mirage"), CloseNarrativeModal)
             };
-            OpenNarrativeModal(MiragemDialogueCatalog.GetChapterVictoryTitle(en), MiragemDialogueCatalog.GetChapterVictoryBody(_progress, en), buttons);
+            OpenNarrativeModal(MiragemDialogueCatalog.GetChapterVictoryTitle(en), MiragemDialogueCatalog.GetChapterVictoryBody(_progress, en), buttons, portraitKey: "lucien_vey");
+        }
+
+        private static readonly string[] CheckpointPriorityOrder =
+        {
+            MiragemIds.Checkpoint03Crypt,
+            MiragemWorldData.Checkpoint05OracleBoard,
+            MiragemIds.Checkpoint02Chessboard,
+            MiragemWorldData.Checkpoint04Dunes,
+            MiragemIds.Checkpoint01Chains
+        };
+
+        private void ResolveLastActivatedCheckpointPosition(out float rx, out float rz)
+        {
+            rx = MiragemWorldData.DefaultSpawnX;
+            rz = MiragemWorldData.DefaultSpawnZ;
+            if (_progress == null || _world == null) return;
+
+            string chosenId = null;
+            if (!string.IsNullOrEmpty(_lastActivatedCheckpointId) && _progress.ActivatedCheckpoints.Contains(_lastActivatedCheckpointId))
+            {
+                chosenId = _lastActivatedCheckpointId;
+            }
+            else
+            {
+                for (int i = 0; i < CheckpointPriorityOrder.Length; i++)
+                {
+                    if (_progress.ActivatedCheckpoints.Contains(CheckpointPriorityOrder[i]))
+                    {
+                        chosenId = CheckpointPriorityOrder[i];
+                        break;
+                    }
+                }
+            }
+
+            if (string.IsNullOrEmpty(chosenId)) return;
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st == null || st.InteractKind != MiragemInteractKind.Checkpoint) continue;
+                if (!string.Equals(st.InteractRefId, chosenId, StringComparison.OrdinalIgnoreCase)) continue;
+                Vector3 candidate = st.transform.position + new Vector3(2.8f, 0f, 0f);
+                MiragemWorldData.SampleWalkableFloorY(candidate.x, candidate.z, out bool ok);
+                if (!ok) candidate = st.transform.position;
+                rx = candidate.x;
+                rz = candidate.z;
+                return;
+            }
         }
 
         private void ActivateCheckpoint(string cpId, string label, bool openSaveSlotsModal)
         {
             if (_session == null) return;
+            _lastActivatedCheckpointId = cpId ?? "";
             _progress.ActivatedCheckpoints.Add(cpId);
             if (_world != null && _world.Checkpoints.TryGetValue(cpId, out var vis) && vis != null)
                 vis.SetActivated(true, instant: false);
@@ -1123,13 +1269,15 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             _session.ActivateAndPersistCheckpoint(cpId, label, MiragemIds.SceneName, out int savedSlot, px, pz, pyaw);
             _unifiedCompactHud?.Refresh(_session);
 
-            string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP consolidado)" : "";
+            string xpNote = consolidatedXp > 0L
+                ? Tr($" (+{consolidatedXp:N0} XP consolidado)", $" (+{consolidatedXp:N0} XP consolidated)")
+                : "";
             ShowToast(savedSlot > 0
-                ? $"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!"
-                : $"✦ Checkpoint Salvo em Miragem de Vidro{xpNote}!", 3.8f);
+                ? Tr($"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!", $"✦ Checkpoint Saved to Slot {savedSlot}{xpNote}!")
+                : Tr($"✦ Checkpoint Salvo em Miragem de Vidro{xpNote}!", $"✦ Checkpoint Saved in Glass Mirage{xpNote}!"), 3.8f);
 
             if (openSaveSlotsModal && _saveSlotsModal != null)
-                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+                _saveSlotsModal.Open(_session, label, () => ShowToast(Tr($"Save sincronizado em {label}.", $"Save synced at {label}.")));
         }
 
         public void ReturnToMotherShipFromMiragem()
@@ -1299,7 +1447,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             return _unifiedDialogueModal;
         }
 
-        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "")
         {
             var modal = EnsureUnifiedDialogueModal();
             if (modal == null) return;
@@ -1308,7 +1456,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             UIInputBlocker.SetModalOpen("miragem_vidro_modal", true);
             modal.ShowInteractiveDialogue(
                 speaker: title,
-                portraitKey: "",
+                portraitKey: portraitKey ?? "",
                 body: body,
                 choices: buttons,
                 onClose: () =>
@@ -1316,7 +1464,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     _narrativeModalOpen = false;
                     UIInputBlocker.SetModalOpen("miragem_vidro_modal", false);
                 },
-                closeLabel: IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+                closeLabel: Tr("Fechar [ESC]", "Close [ESC]"));
         }
 
         private void CloseNarrativeModal()

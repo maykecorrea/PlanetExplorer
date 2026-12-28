@@ -1747,7 +1747,10 @@ namespace PlanetDiscover.Presentation.Dream
             ClearDreamInputGates();
             _nightmare?.Clear();
             if (!DreamWorldDirector.Wake(reason))
+            {
+                _waking = false;
                 Debug.Log("[Dream] Acordar sem sonho ativo (cena aberta direto) — permanecendo.");
+            }
         }
 
         private float _dreamCamAutoFollowGrace;

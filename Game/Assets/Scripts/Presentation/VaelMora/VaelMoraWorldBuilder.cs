@@ -1221,7 +1221,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (model != null) { w.GiantTree = holder; w.PlaceholderLog.Add("boss_gigante_arvore: modelo real boss_arvore_ancestral (28 m, LOD0/1/2)"); }
                 else { Object.DestroyImmediate(holder.gameObject); w.GiantTree = BuildTreantPlaceholder(root, G(a.X, a.Z)).transform; }
             }
-            Interact(Anchor(root, "Tree_Talk", G(a.X + 9f, a.Z, 1f)), "tree_talk", VmInteractKind.TreeTalk, 7f);
+            var treeTalkGo = Anchor(root, "Tree_Talk", G(a.X + 9f, a.Z, 1f));
+            Sculpt(PrimitiveType.Cylinder, "TreeTalk_RuneBase", treeTalkGo.transform, new Vector3(0f, -0.82f, 0f), new Vector3(1.5f, 0.04f, 1.5f), Gold(false), false);
+            Interact(treeTalkGo, "tree_talk", VmInteractKind.TreeTalk, 7f);
             var pocketWaterMesh = RealisticWaterSurfaceLibrary.CreateSubdividedDiscMesh("VM_AcidPocketMesh", 2.0f, 8, 28);
             var pocketMat = Acid();
             for (int i = 0; i < VaelMoraLayout.GiantTreeAcidPockets.Length; i++)
@@ -2328,7 +2330,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             w.PlaceholderLog.Add(anyLockArt ? "portao_encaixe_chave: ARTE FINAL (fechaduras Árvore/Serpente/Glob)" : "portao_encaixe_chave: procedural");
             var portal = Sculpt(PrimitiveType.Quad, "GatePortal_Light", root, new Vector3(c.X, 5.8f, c.Z + 4f), new Vector3(6.2f, 9.5f, 1f), Fresnel("portal", new Color(1f, 0.9f, 0.6f), 0.0f), false);
             portal.SetActive(false);
-            Interact(Anchor(root, "Gate_Enter", new Vector3(c.X, 1.45f, c.Z + 3f)), "gate_enter", VmInteractKind.GateEnter, 3.5f);
+            var gateEnterGo = Anchor(root, "Gate_Enter", new Vector3(c.X, 1.45f, c.Z + 3f));
+            Sculpt(PrimitiveType.Cylinder, "GateEnter_RuneThreshold", gateEnterGo.transform, new Vector3(0f, -1.36f, 0f), new Vector3(2.2f, 0.05f, 2.2f), Gold(false), false);
+            Interact(gateEnterGo, "gate_enter", VmInteractKind.GateEnter, 3.5f);
             // linhas douradas (3 caminhos dos territórios até o portão)
             BuildGolden(w, VaelMoraGuardian.GiganteArvore, w.GoldenLinesTree, root);
             BuildGolden(w, VaelMoraGuardian.SerpenteTresCabecas, w.GoldenLinesSerpent, root);

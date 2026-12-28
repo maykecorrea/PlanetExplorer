@@ -6,6 +6,7 @@ import { CORS_HEADERS, createRateLimiter } from './account_store.mjs';
 import {
   ANCHOR_NPCS,
   AUREA_NEXO_CONTRACTS,
+  AUREA_NEXO_CONTRACT_SPECS,
   COLONY_PIONEER_QUESTS,
   COSMIC_STORY_ACTS,
   CREW_DIALOGUE_SCENES,
@@ -16,6 +17,7 @@ import {
   SIDE_QUESTS,
   getFullStoryCodexSummary,
 } from './story_codex.mjs';
+import { createSpaceMissionsStore, ensureSpaceMissionsSchema } from './space_missions.mjs';
 
 const MAX_BODY_BYTES = 32 * 1024;
 const PHASE_ID_RE = /^[A-Za-z0-9_\-]{2,64}$/;
@@ -24,6 +26,26 @@ const STANCE_NONE = 0;
 const STANCE_SHORTCUT = 1;
 const STANCE_COMPASSION = 2;
 const STANCE_THIRD_WAY = 3;
+const MAX_HERO_LEVEL_GRACE = 5;
+
+export const HABITAT_DISCOVERY_XP_REWARD = 150;
+export const HABITAT_DISCOVERY_DUST_REWARD = 40;
+export const MAX_DAILY_PROGRESS_DELTA = 4;
+export const MAX_SIDE_PROGRESS_DELTA = 4;
+
+export const CAMPAIGN_RESET_TABLES = Object.freeze([
+  'account_anchor_fates',
+  'account_quest_progress',
+  'account_cosmic_acts',
+  'account_phase_progress',
+  'account_crew_scenes',
+  'account_habitat_discoveries',
+  'account_lore_shrines',
+  'player_cosmic_acts',
+  'player_space_bounties',
+  'player_space_bounty_quotes',
+  'player_planet_conquests',
+]);
 
 const CHAPTER_BY_ID = new Map(MAIN_STORY_CHAPTERS.map((c) => [c.chapterId, c]));
 const CHAPTER_BY_INDEX = new Map(MAIN_STORY_CHAPTERS.map((c) => [c.index, c]));
@@ -35,6 +57,7 @@ const COSMIC_BY_ID = new Map(COSMIC_STORY_ACTS.map((a) => [a.actId, a]));
 const SCENE_BY_ID = new Map(CREW_DIALOGUE_SCENES.map((s) => [s.sceneId, s]));
 const DAILY_BY_ID = new Map(DAILY_TEMPLATES.map((t) => [t.templateId, t]));
 const AUREA_SET = new Set(AUREA_NEXO_CONTRACTS);
+const AUREA_SPEC_BY_ID = new Map(AUREA_NEXO_CONTRACT_SPECS.map((s) => [s.contractId, s]));
 
 function parseJsonArray(raw, fallback = []) {
   try {
@@ -214,8 +237,66 @@ export function ensureStoryProgressionSchema(db) {
 
 export function createStoryProgressionStore(db, options = {}) {
   ensureStoryProgressionSchema(db);
+  ensureSpaceMissionsSchema(db);
+  db.exec(`
+    CREATE VIEW IF NOT EXISTS v_unified_cosmic_acts AS
+    SELECT
+      COALESCE(p.account_id, a.account_id) AS account_id,
+      COALESCE(p.act_id, a.act_id) AS act_id,
+      COALESCE(p.act_number, 0) AS act_number,
+      COALESCE(p.revealed_planet_id, a.revealed_body_id, '') AS revealed_planet_id,
+      COALESCE(a.enemy_ships_destroyed, p.best_player_kills, 0) AS ships_destroyed,
+      COALESCE(p.clears_count, CASE WHEN a.act_id IS NOT NULL THEN 1 ELSE 0 END) AS clears_count,
+      COALESCE(p.first_completed_at, a.completed_at) AS first_completed_at,
+      COALESCE(p.last_completed_at, a.completed_at) AS last_completed_at
+    FROM player_cosmic_acts p
+    LEFT JOIN account_cosmic_acts a
+      ON a.account_id = p.account_id AND a.act_id = p.act_id
+    UNION ALL
+    SELECT
+      a.account_id,
+      a.act_id,
+      0 AS act_number,
+      a.revealed_body_id AS revealed_planet_id,
+      a.enemy_ships_destroyed AS ships_destroyed,
+      1 AS clears_count,
+      a.completed_at AS first_completed_at,
+      a.completed_at AS last_completed_at
+    FROM account_cosmic_acts a
+    WHERE NOT EXISTS (
+      SELECT 1 FROM player_cosmic_acts p
+      WHERE p.account_id = a.account_id AND p.act_id = a.act_id
+    );
+  `);
   const now = options.now || (() => Date.now());
   const nowIso = () => new Date(now()).toISOString();
+  const spaceStore = options.spaceMissionsStore || createSpaceMissionsStore(db, { now });
+
+  function tableExists(tableName) {
+    const row = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName);
+    return Boolean(row);
+  }
+
+  function readVerifiedHeroLevel(accountId) {
+    let maxLevel = null;
+    try {
+      if (tableExists('saves')) {
+        const r = db.prepare('SELECT MAX(hero_level) AS lvl FROM saves WHERE account_id = ?').get(accountId);
+        if (r && Number.isFinite(Number(r.lvl)) && Number(r.lvl) >= 1) {
+          maxLevel = Math.max(maxLevel ?? 0, Math.floor(Number(r.lvl)));
+        }
+      }
+      if (tableExists('account_game_profiles')) {
+        const r = db.prepare('SELECT MAX(hero_level) AS lvl FROM account_game_profiles WHERE account_id = ?').get(accountId);
+        if (r && Number.isFinite(Number(r.lvl)) && Number(r.lvl) >= 1) {
+          maxLevel = Math.max(maxLevel ?? 0, Math.floor(Number(r.lvl)));
+        }
+      }
+    } catch {
+      return null;
+    }
+    return maxLevel;
+  }
 
   function ensureAccountRow(accountId) {
     let row = db.prepare('SELECT * FROM account_story_progress WHERE account_id = ?').get(accountId);
@@ -233,7 +314,7 @@ export function createStoryProgressionStore(db, options = {}) {
     const r = ensureAccountRow(accountId);
     const anchors = db.prepare('SELECT * FROM account_anchor_fates WHERE account_id = ? ORDER BY recorded_at').all(accountId);
     const phases = db.prepare('SELECT * FROM account_phase_progress WHERE account_id = ?').all(accountId);
-    const cosmicActs = db.prepare('SELECT * FROM account_cosmic_acts WHERE account_id = ?').all(accountId);
+    const cosmicActs = db.prepare('SELECT act_id FROM v_unified_cosmic_acts WHERE account_id = ? ORDER BY act_number ASC, act_id ASC').all(accountId);
     const crewScenes = db.prepare('SELECT scene_id, watched_at, reward_dust, reward_jp FROM account_crew_scenes WHERE account_id = ?').all(accountId);
 
     return {
@@ -303,15 +384,15 @@ export function createStoryProgressionStore(db, options = {}) {
     if (![STANCE_SHORTCUT, STANCE_COMPASSION, STANCE_THIRD_WAY].includes(stance)) {
       return { status: 400, body: { ok: false, code: 'invalid_stance', error: 'Postura inválida (use 1=Atalho, 2=Compaixão, 3=Terceira Via).' } };
     }
-    const puzzleSolved = r.chapter_puzzle_solved === 1 || body.puzzleSolved === true;
+    const puzzleSolved = r.chapter_puzzle_solved === 1;
     if (stance === STANCE_THIRD_WAY && !puzzleSolved) {
-      return { status: 422, body: { ok: false, code: 'enigma_required', error: 'Resolva primeiro o Enigma Integrado do capítulo para liberar a Terceira Via.' } };
+      return { status: 422, body: { ok: false, code: 'enigma_required', error: 'Resolva e sincronize primeiro o Enigma Integrado do capítulo para liberar a Terceira Via.' } };
     }
     db.prepare(`
       UPDATE account_story_progress
-      SET selected_stance = ?, chapter_puzzle_solved = ?, updated_at = ?
+      SET selected_stance = ?, updated_at = ?
       WHERE account_id = ?
-    `).run(stance, puzzleSolved ? 1 : 0, nowIso(), accountId);
+    `).run(stance, nowIso(), accountId);
     return { status: 200, body: { ok: true, stance, state: hydrateStoryState(accountId) } };
   }
 
@@ -328,6 +409,10 @@ export function createStoryProgressionStore(db, options = {}) {
         return { status: 409, body: { ok: false, code: 'already_completed', error: 'Capítulo já concluído.' } };
       }
 
+      if (chapter.index > r.current_chapter_index) {
+        return { status: 409, body: { ok: false, code: 'previous_chapter_required', error: 'Não é permitido pular capítulos sem concluí-los.' } };
+      }
+
       if (chapter.index > 0) {
         const prev = CHAPTER_BY_INDEX.get(chapter.index - 1);
         if (prev && !completed.includes(prev.chapterId)) {
@@ -335,14 +420,23 @@ export function createStoryProgressionStore(db, options = {}) {
         }
       }
 
+      const hasServerProgress =
+        r.current_chapter_progress >= 1 ||
+        r.chapter_boss_defeated === 1 ||
+        r.chapter_horde_cleared === 1 ||
+        r.chapter_puzzle_solved === 1;
+      if (!hasServerProgress) {
+        return { status: 422, body: { ok: false, code: 'chapter_progress_required', error: 'Sincronize o progresso ou derrota do chefe do capítulo antes de concluí-lo.' } };
+      }
+
       const stance = body.stance !== undefined ? Math.floor(Number(body.stance)) : r.selected_stance;
-      const puzzleSolved = r.chapter_puzzle_solved === 1 || body.puzzleSolved === true;
+      const serverPuzzleSolved = r.chapter_puzzle_solved === 1;
       if (chapter.anchorNpcId) {
         if (![STANCE_SHORTCUT, STANCE_COMPASSION, STANCE_THIRD_WAY].includes(stance)) {
           return { status: 422, body: { ok: false, code: 'stance_required', error: 'Escolha a postura no Dilema de Peso Real antes de concluir o capítulo.' } };
         }
-        if (stance === STANCE_THIRD_WAY && !puzzleSolved) {
-          return { status: 422, body: { ok: false, code: 'enigma_required', error: 'Terceira Via exige enigma resolvido.' } };
+        if (stance === STANCE_THIRD_WAY && !serverPuzzleSolved) {
+          return { status: 422, body: { ok: false, code: 'enigma_required', error: 'Terceira Via exige enigma resolvido e salvo no servidor.' } };
         }
       }
 
@@ -357,7 +451,7 @@ export function createStoryProgressionStore(db, options = {}) {
       } else if (stance === STANCE_COMPASSION) {
         dust += chapter.compassionDust;
       } else if (stance === STANCE_THIRD_WAY) {
-        dust += Math.round(chapter.compassionDust * 0.85);
+        dust += Number(chapter.thirdWayDust || 0);
       }
 
       const anchor = chapter.anchorNpcId ? ANCHOR_BY_ID.get(chapter.anchorNpcId) : null;
@@ -519,25 +613,58 @@ export function createStoryProgressionStore(db, options = {}) {
     return { status: 200, body: { ok: true, questId: q.questId, status: 'accepted' } };
   }
 
+  function progressSideQuest(accountId, body = {}) {
+    const q = SIDE_BY_ID.get(String(body.questId || ''));
+    if (!q) return { status: 404, body: { ok: false, code: 'quest_not_found', error: 'Quest secundária não encontrada.' } };
+    const r = ensureAccountRow(accountId);
+    if (r.current_chapter_index < q.requiredChapter) {
+      return { status: 403, body: { ok: false, code: 'chapter_locked', error: `Requer Capítulo ${q.requiredChapter} da História Principal.` } };
+    }
+    const existing = db.prepare("SELECT * FROM account_quest_progress WHERE account_id = ? AND quest_kind = 'side' AND quest_id = ?").get(accountId, q.questId);
+    if (!existing) {
+      return { status: 409, body: { ok: false, code: 'quest_not_accepted', error: 'Aceite a quest secundária antes de registrar progresso.' } };
+    }
+    if (existing.status === 'claimed') {
+      return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Quest já resgatada.' } };
+    }
+    const rawAmt = body.amount === undefined ? 1 : Number(body.amount);
+    if (!Number.isFinite(rawAmt) || rawAmt <= 0) {
+      return { status: 400, body: { ok: false, code: 'invalid_amount', error: 'amount deve ser um número positivo.' } };
+    }
+    const delta = Math.max(1, Math.min(MAX_SIDE_PROGRESS_DELTA, q.requiredCount, Math.floor(rawAmt)));
+    const nextProg = Math.min(q.requiredCount, existing.progress + delta);
+    const nextStatus = nextProg >= q.requiredCount ? 'completed' : 'accepted';
+    db.prepare(`
+      UPDATE account_quest_progress
+      SET progress = ?, status = ?, updated_at = ?
+      WHERE account_id = ? AND quest_kind = 'side' AND quest_id = ?
+    `).run(nextProg, nextStatus, nowIso(), accountId, q.questId);
+    return { status: 200, body: { ok: true, questId: q.questId, status: nextStatus, progress: nextProg, target: q.requiredCount } };
+  }
+
   function claimSideQuest(accountId, body = {}) {
     const q = SIDE_BY_ID.get(String(body.questId || ''));
     if (!q) return { status: 404, body: { ok: false, code: 'quest_not_found', error: 'Quest secundária não encontrada.' } };
     const r = ensureAccountRow(accountId);
     const existing = db.prepare("SELECT * FROM account_quest_progress WHERE account_id = ? AND quest_kind = 'side' AND quest_id = ?").get(accountId, q.questId);
-    if (existing?.status === 'claimed') {
+    if (!existing) {
+      return { status: 409, body: { ok: false, code: 'quest_not_accepted', error: 'Aceite e conclua a quest secundária antes de resgatá-la.' } };
+    }
+    if (existing.status === 'claimed') {
       return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Quest já resgatada.' } };
     }
-    const prog = Math.max(0, Math.min(q.requiredCount, Math.floor(Number(body.progress ?? existing?.progress ?? q.requiredCount))));
     if (r.current_chapter_index < q.requiredChapter) {
       return { status: 403, body: { ok: false, code: 'chapter_locked', error: 'Capítulo insuficiente para resgatar esta prova.' } };
     }
-    if (prog < q.requiredCount) {
-      return { status: 422, body: { ok: false, code: 'objective_incomplete', error: `Objetivo incompleto (${prog}/${q.requiredCount}).` } };
+    // NAO confia em body.progress: valida exclusivamente o progresso gravado no servidor.
+    if (existing.progress < q.requiredCount) {
+      return { status: 422, body: { ok: false, code: 'objective_incomplete', error: `Objetivo incompleto (${existing.progress}/${q.requiredCount}).` } };
     }
     db.prepare(`
-      INSERT OR REPLACE INTO account_quest_progress (account_id, quest_kind, quest_id, status, progress, target, reward_dust, reward_gold, updated_at)
-      VALUES (?, 'side', ?, 'claimed', ?, ?, ?, ?, ?)
-    `).run(accountId, q.questId, q.requiredCount, q.requiredCount, q.rewardDust, q.rewardGold, nowIso());
+      UPDATE account_quest_progress
+      SET status = 'claimed', progress = ?, target = ?, updated_at = ?
+      WHERE account_id = ? AND quest_kind = 'side' AND quest_id = ?
+    `).run(q.requiredCount, q.requiredCount, nowIso(), accountId, q.questId);
     const classes = parseJsonArray(r.unlocked_classes_json, ['sucateiro', 'bio_alquimista']);
     if (q.unlocksClassId && !classes.includes(q.unlocksClassId)) classes.push(q.unlocksClassId);
     db.prepare(`
@@ -549,17 +676,55 @@ export function createStoryProgressionStore(db, options = {}) {
     return { status: 200, body: { ok: true, questId: q.questId, unlockedClassId: q.unlocksClassId, rewards: { gold: q.rewardGold, dust: q.rewardDust, xp: q.rewardXp, jp: q.rewardJp } } };
   }
 
-  function claimPioneerQuest(accountId, body = {}) {
+  function progressPioneerQuest(accountId, body = {}) {
     const q = PIONEER_BY_ID.get(String(body.questId || ''));
     if (!q) return { status: 404, body: { ok: false, code: 'quest_not_found', error: 'Missão Pioneira não encontrada.' } };
+    const r = ensureAccountRow(accountId);
+    const reqChapter = Math.max(0, (q.chapterNumber || 1) - 1);
+    if (r.current_chapter_index < reqChapter) {
+      return { status: 403, body: { ok: false, code: 'chapter_locked', error: `Requer Capítulo ${reqChapter} da História Principal.` } };
+    }
     const existing = db.prepare("SELECT * FROM account_quest_progress WHERE account_id = ? AND quest_kind = 'pioneer' AND quest_id = ?").get(accountId, q.questId);
     if (existing?.status === 'claimed') {
       return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Missão Pioneira já resgatada.' } };
     }
+    const rawAmt = body.amount === undefined ? 1 : Number(body.amount);
+    if (!Number.isFinite(rawAmt) || rawAmt <= 0) {
+      return { status: 400, body: { ok: false, code: 'invalid_amount', error: 'amount deve ser um número positivo.' } };
+    }
+    const delta = Math.max(1, Math.min(MAX_SIDE_PROGRESS_DELTA, q.requiredCount, Math.floor(rawAmt)));
+    const nextProg = Math.min(q.requiredCount, (existing?.progress || 0) + delta);
+    const nextStatus = nextProg >= q.requiredCount ? 'completed' : 'accepted';
     db.prepare(`
       INSERT OR REPLACE INTO account_quest_progress (account_id, quest_kind, quest_id, status, progress, target, reward_dust, reward_gold, chosen_option_id, updated_at)
-      VALUES (?, 'pioneer', ?, 'claimed', ?, ?, 0, ?, ?, ?)
-    `).run(accountId, q.questId, q.requiredCount, q.requiredCount, q.rewardGold, String(body.chosenOptionId || ''), nowIso());
+      VALUES (?, 'pioneer', ?, ?, ?, ?, 0, ?, ?, ?)
+    `).run(accountId, q.questId, nextStatus, nextProg, q.requiredCount, q.rewardGold, String(body.chosenOptionId || existing?.chosen_option_id || ''), nowIso());
+    return { status: 200, body: { ok: true, questId: q.questId, status: nextStatus, progress: nextProg, target: q.requiredCount } };
+  }
+
+  function claimPioneerQuest(accountId, body = {}) {
+    const q = PIONEER_BY_ID.get(String(body.questId || ''));
+    if (!q) return { status: 404, body: { ok: false, code: 'quest_not_found', error: 'Missão Pioneira não encontrada.' } };
+    const r = ensureAccountRow(accountId);
+    const existing = db.prepare("SELECT * FROM account_quest_progress WHERE account_id = ? AND quest_kind = 'pioneer' AND quest_id = ?").get(accountId, q.questId);
+    if (existing?.status === 'claimed') {
+      return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Missão Pioneira já resgatada.' } };
+    }
+    const reqChapter = Math.max(0, (q.chapterNumber || 1) - 1);
+    if (r.current_chapter_index < reqChapter) {
+      return { status: 403, body: { ok: false, code: 'chapter_locked', error: `Requer Capítulo ${reqChapter} da História Principal.` } };
+    }
+    if (!existing) {
+      return { status: 409, body: { ok: false, code: 'quest_not_accepted', error: 'Registre o progresso da Missão Pioneira antes de resgatá-la.' } };
+    }
+    if (existing.status !== 'completed' && existing.progress < q.requiredCount) {
+      return { status: 422, body: { ok: false, code: 'objective_incomplete', error: `Missão Pioneira incompleta (${existing.progress}/${q.requiredCount}).` } };
+    }
+    db.prepare(`
+      UPDATE account_quest_progress
+      SET status = 'claimed', progress = ?, target = ?, chosen_option_id = ?, updated_at = ?
+      WHERE account_id = ? AND quest_kind = 'pioneer' AND quest_id = ?
+    `).run(q.requiredCount, q.requiredCount, String(body.chosenOptionId || existing.chosen_option_id || ''), nowIso(), accountId, q.questId);
     db.prepare('UPDATE account_story_progress SET sovereigns_earned_server = sovereigns_earned_server + ?, updated_at = ? WHERE account_id = ?').run(q.rewardGold, nowIso(), accountId);
     return { status: 200, body: { ok: true, questId: q.questId, rewards: { gold: q.rewardGold, xp: q.rewardXp, jp: q.rewardJp } } };
   }
@@ -567,6 +732,11 @@ export function createStoryProgressionStore(db, options = {}) {
   function progressPlanetaryQuest(accountId, body = {}) {
     const q = PLANETARY_BY_ID.get(String(body.questId || ''));
     if (!q) return { status: 404, body: { ok: false, code: 'quest_not_found', error: 'Quest planetária não encontrada.' } };
+    const r = ensureAccountRow(accountId);
+    const reqChapter = q.requiredChapter ?? 0;
+    if (r.current_chapter_index < reqChapter) {
+      return { status: 403, body: { ok: false, code: 'chapter_locked', error: `Requer Capítulo ${reqChapter} da História Principal para acessar ${q.planetId}.` } };
+    }
     const existing = db.prepare("SELECT * FROM account_quest_progress WHERE account_id = ? AND quest_kind = ? AND quest_id = ?").get(accountId, q.kind, q.questId);
     if (existing?.status === 'claimed') {
       return { status: 200, body: { ok: true, questId: q.questId, status: 'claimed' } };
@@ -586,10 +756,18 @@ export function createStoryProgressionStore(db, options = {}) {
     if (existing?.status === 'claimed') {
       return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Quest planetária já resgatada.' } };
     }
+    const reqChapter = q.requiredChapter ?? 0;
+    if (r.current_chapter_index < reqChapter) {
+      return { status: 403, body: { ok: false, code: 'chapter_locked', error: `Requer Capítulo ${reqChapter} da História Principal para resgatar ${q.questId}.` } };
+    }
+    if (existing?.status !== 'completed') {
+      return { status: 422, body: { ok: false, code: 'quest_not_completed', error: 'Conclua e registre o progresso da quest planetária antes de resgatá-la.' } };
+    }
     db.prepare(`
-      INSERT OR REPLACE INTO account_quest_progress (account_id, quest_kind, quest_id, status, progress, target, reward_dust, reward_gold, updated_at)
-      VALUES (?, ?, ?, 'claimed', 1, 1, ?, ?, ?)
-    `).run(accountId, q.kind, q.questId, q.rewardDust, q.rewardGold, nowIso());
+      UPDATE account_quest_progress
+      SET status = 'claimed', progress = 1, target = 1, updated_at = ?
+      WHERE account_id = ? AND quest_kind = ? AND quest_id = ?
+    `).run(nowIso(), accountId, q.kind, q.questId);
     const recruited = parseJsonArray(r.recruited_legendaries_json);
     if (q.unlocksLegendaryId && !recruited.includes(q.unlocksLegendaryId)) recruited.push(q.unlocksLegendaryId);
     db.prepare(`
@@ -601,17 +779,57 @@ export function createStoryProgressionStore(db, options = {}) {
     return { status: 200, body: { ok: true, questId: q.questId, planetId: q.planetId, unlockedLegendaryId: q.unlocksLegendaryId || null, rewards: { dust: q.rewardDust, gold: q.rewardGold } } };
   }
 
-  function claimAureaContract(accountId, body = {}) {
+  function acceptAureaContract(accountId, body = {}) {
+    const id = String(body.contractId || '');
+    if (!AUREA_SET.has(id)) return { status: 404, body: { ok: false, code: 'contract_not_found', error: 'Contrato de Áurea-Nexo inválido.' } };
+    const spec = AUREA_SPEC_BY_ID.get(id);
+    const verifiedLv = readVerifiedHeroLevel(accountId);
+    if (verifiedLv !== null && verifiedLv + MAX_HERO_LEVEL_GRACE < spec.minLevel) {
+      return { status: 403, body: { ok: false, code: 'level_required', error: `Contrato exige Herói Nível ${spec.minLevel} (atual: Nv. ${verifiedLv}).` } };
+    }
+    const existing = db.prepare("SELECT * FROM account_quest_progress WHERE account_id = ? AND quest_kind = 'aurea' AND quest_id = ?").get(accountId, id);
+    if (existing?.status === 'claimed') return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Contrato já concluído.' } };
+    if (existing) return { status: 200, body: { ok: true, contractId: id, alreadyAccepted: true, status: existing.status } };
+    db.prepare(`
+      INSERT INTO account_quest_progress (account_id, quest_kind, quest_id, status, progress, target, reward_dust, reward_gold, updated_at)
+      VALUES (?, 'aurea', ?, 'accepted', 0, 1, ?, ?, ?)
+    `).run(accountId, id, spec.rewardDust, spec.rewardGold, nowIso());
+    return { status: 200, body: { ok: true, contractId: id, status: 'accepted' } };
+  }
+
+  function completeAureaContract(accountId, body = {}) {
     const id = String(body.contractId || '');
     if (!AUREA_SET.has(id)) return { status: 404, body: { ok: false, code: 'contract_not_found', error: 'Contrato de Áurea-Nexo inválido.' } };
     const existing = db.prepare("SELECT * FROM account_quest_progress WHERE account_id = ? AND quest_kind = 'aurea' AND quest_id = ?").get(accountId, id);
-    if (existing?.status === 'claimed') return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Contrato já concluído.' } };
+    if (!existing) return { status: 409, body: { ok: false, code: 'contract_not_accepted', error: 'Aceite o contrato de Áurea-Nexo antes de concluí-lo.' } };
+    if (existing.status === 'claimed') return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Contrato já concluído.' } };
     db.prepare(`
-      INSERT OR REPLACE INTO account_quest_progress (account_id, quest_kind, quest_id, status, progress, target, reward_dust, reward_gold, updated_at)
-      VALUES (?, 'aurea', ?, 'claimed', 1, 1, 120, 650, ?)
-    `).run(accountId, id, nowIso());
-    db.prepare('UPDATE account_story_progress SET crystal_dust_earned_server = crystal_dust_earned_server + 120, sovereigns_earned_server = sovereigns_earned_server + 650, updated_at = ? WHERE account_id = ?').run(nowIso(), accountId);
-    return { status: 200, body: { ok: true, contractId: id, rewards: { dust: 120, gold: 650 } } };
+      UPDATE account_quest_progress SET status = 'completed', progress = 1, updated_at = ?
+      WHERE account_id = ? AND quest_kind = 'aurea' AND quest_id = ?
+    `).run(nowIso(), accountId, id);
+    return { status: 200, body: { ok: true, contractId: id, status: 'completed' } };
+  }
+
+  function claimAureaContract(accountId, body = {}) {
+    const id = String(body.contractId || '');
+    if (!AUREA_SET.has(id)) return { status: 404, body: { ok: false, code: 'contract_not_found', error: 'Contrato de Áurea-Nexo inválido.' } };
+    const spec = AUREA_SPEC_BY_ID.get(id);
+    const verifiedLv = readVerifiedHeroLevel(accountId);
+    if (verifiedLv !== null && verifiedLv + MAX_HERO_LEVEL_GRACE < spec.minLevel) {
+      return { status: 403, body: { ok: false, code: 'level_required', error: `Contrato exige Herói Nível ${spec.minLevel} (atual: Nv. ${verifiedLv}).` } };
+    }
+    const existing = db.prepare("SELECT * FROM account_quest_progress WHERE account_id = ? AND quest_kind = 'aurea' AND quest_id = ?").get(accountId, id);
+    if (!existing) return { status: 409, body: { ok: false, code: 'contract_not_accepted', error: 'Aceite e conclua o contrato de Áurea-Nexo antes de resgatá-lo.' } };
+    if (existing.status === 'claimed') return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Contrato já concluído.' } };
+    if (existing.status !== 'completed') return { status: 422, body: { ok: false, code: 'contract_not_completed', error: 'Contrato ainda não foi concluído.' } };
+    db.prepare(`
+      UPDATE account_quest_progress
+      SET status = 'claimed', progress = 1, target = 1, reward_dust = ?, reward_gold = ?, updated_at = ?
+      WHERE account_id = ? AND quest_kind = 'aurea' AND quest_id = ?
+    `).run(spec.rewardDust, spec.rewardGold, nowIso(), accountId, id);
+    ensureAccountRow(accountId);
+    db.prepare('UPDATE account_story_progress SET crystal_dust_earned_server = crystal_dust_earned_server + ?, sovereigns_earned_server = sovereigns_earned_server + ?, updated_at = ? WHERE account_id = ?').run(spec.rewardDust, spec.rewardGold, nowIso(), accountId);
+    return { status: 200, body: { ok: true, contractId: id, rewards: { dust: spec.rewardDust, gold: spec.rewardGold, xp: spec.rewardXp } } };
   }
 
   function ensureDailyBoardForToday(accountId, utcDay) {
@@ -668,7 +886,12 @@ export function createStoryProgressionStore(db, options = {}) {
     const templateId = String(body.templateId || '');
     const row = db.prepare('SELECT * FROM account_daily_missions WHERE account_id = ? AND utc_day = ? AND template_id = ?').get(accountId, utcDay, templateId);
     if (!row) return { status: 404, body: { ok: false, code: 'daily_not_assigned', error: 'Missão diária não sorteada para hoje.' } };
-    const delta = Math.max(0, Math.min(100, Math.floor(Number(body.amount ?? 1))));
+    if (row.claimed === 1) return { status: 409, body: { ok: false, code: 'already_claimed', error: 'Missão diária já resgatada.' } };
+    const rawAmt = body.amount === undefined ? 1 : Number(body.amount);
+    if (!Number.isFinite(rawAmt) || rawAmt < 0) {
+      return { status: 400, body: { ok: false, code: 'invalid_amount', error: 'amount inválido para progresso diário.' } };
+    }
+    const delta = Math.max(0, Math.min(MAX_DAILY_PROGRESS_DELTA, row.target, Math.floor(rawAmt)));
     const nextProg = Math.min(row.target, row.progress + delta);
     db.prepare('UPDATE account_daily_missions SET progress = ?, updated_at = ? WHERE account_id = ? AND utc_day = ? AND template_id = ?').run(nextProg, nowIso(), accountId, utcDay, templateId);
     return { status: 200, body: { ok: true, utcDay, templateId, progress: nextProg, target: row.target } };
@@ -714,24 +937,8 @@ export function createStoryProgressionStore(db, options = {}) {
   }
 
   function completeCosmicAct(accountId, body = {}) {
-    const act = COSMIC_BY_ID.get(String(body.actId || ''));
-    if (!act) return { status: 404, body: { ok: false, code: 'cosmic_act_not_found', error: 'Ato Cósmico não encontrado.' } };
-    if (act.prevActId) {
-      const prev = db.prepare('SELECT 1 FROM account_cosmic_acts WHERE account_id = ? AND act_id = ?').get(accountId, act.prevActId);
-      if (!prev) return { status: 409, body: { ok: false, code: 'previous_act_required', error: `Conclua primeiro ${act.prevActId}.` } };
-    }
-    const existing = db.prepare('SELECT 1 FROM account_cosmic_acts WHERE account_id = ? AND act_id = ?').get(accountId, act.actId);
-    const firstClear = !existing;
-    const ships = Math.max(0, Math.min(500, Math.floor(Number(body.enemyShipsDestroyed) || 0)));
-    const mult = firstClear ? 1.0 : 0;
-    const gold = Math.round(act.rewardGold * mult);
-    const dust = Math.round(act.rewardDust * mult);
-    if (firstClear) {
-      db.prepare('INSERT INTO account_cosmic_acts (account_id, act_id, enemy_ships_destroyed, revealed_body_id, completed_at) VALUES (?, ?, ?, ?, ?)').run(accountId, act.actId, ships, act.reveals, nowIso());
-      ensureAccountRow(accountId);
-      db.prepare('UPDATE account_story_progress SET crystal_dust_earned_server = crystal_dust_earned_server + ?, sovereigns_earned_server = sovereigns_earned_server + ?, updated_at = ? WHERE account_id = ?').run(dust, gold, nowIso(), accountId);
-    }
-    return { status: 200, body: { ok: true, actId: act.actId, firstClear, revealedBodyId: act.reveals, rewards: { gold, dust } } };
+    ensureAccountRow(accountId);
+    return spaceStore.completeAct(accountId, body);
   }
 
   function updatePhaseProgress(accountId, phaseId, body = {}) {
@@ -805,10 +1012,9 @@ export function createStoryProgressionStore(db, options = {}) {
     if (!WORLD_ID_RE.test(planetKey) || !WORLD_ID_RE.test(habitatId)) {
       return { status: 400, body: { ok: false, code: 'invalid_world_id', error: 'planetKey ou habitatId inválido.' } };
     }
-    const rawXp = Number(body?.xpReward);
-    const xpReward = Number.isFinite(rawXp) ? Math.max(0, Math.min(500, Math.floor(rawXp))) : 0;
-    const rawDust = Number(body?.dustReward);
-    const dustReward = Number.isFinite(rawDust) ? Math.max(0, Math.min(100, Math.floor(rawDust))) : 0;
+    // Ignora xpReward/dustReward enviados pelo cliente; usa sempre constantes server-side.
+    const xpReward = HABITAT_DISCOVERY_XP_REWARD;
+    const dustReward = HABITAT_DISCOVERY_DUST_REWARD;
 
     const tx = db.transaction(() => {
       ensureAccountRow(accountId);
@@ -836,6 +1042,8 @@ export function createStoryProgressionStore(db, options = {}) {
           isFirst,
           planetKey,
           habitatId,
+          xpReward: isFirst ? xpReward : 0,
+          dustReward: isFirst ? dustReward : 0,
           totalHabitatsDiscovered: totalRow ? totalRow.cnt : 0,
         },
       };
@@ -870,6 +1078,42 @@ export function createStoryProgressionStore(db, options = {}) {
     };
   }
 
+  function resetStoryCampaign(accountId) {
+    const tx = db.transaction(() => {
+      // Preserva streak/baú diário UTC para impedir farm de baú diário via reset de campanha.
+      const prev = db.prepare(
+        'SELECT daily_streak_days, last_daily_chest_day FROM account_story_progress WHERE account_id = ?'
+      ).get(accountId);
+      const streakDays = prev ? prev.daily_streak_days : 0;
+      const lastChestDay = prev ? prev.last_daily_chest_day : '';
+
+      const clearedTables = [];
+      for (const tbl of CAMPAIGN_RESET_TABLES) {
+        if (!tableExists(tbl)) continue;
+        db.prepare(`DELETE FROM ${tbl} WHERE account_id = ?`).run(accountId);
+        clearedTables.push(tbl);
+      }
+
+      db.prepare('DELETE FROM account_story_progress WHERE account_id = ?').run(accountId);
+      db.prepare(`
+        INSERT INTO account_story_progress (account_id, daily_streak_days, last_daily_chest_day, updated_at)
+        VALUES (?, ?, ?, ?)
+      `).run(accountId, streakDays, lastChestDay, nowIso());
+      clearedTables.push('account_story_progress');
+
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          reset: true,
+          clearedTables,
+          state: hydrateStoryState(accountId),
+        },
+      };
+    });
+    return tx();
+  }
+
   return {
     getStoryState,
     syncChapterProgress,
@@ -877,12 +1121,17 @@ export function createStoryProgressionStore(db, options = {}) {
     completeChapter,
     setEpilogueMonument,
     watchCrewScene,
+    resetStoryCampaign,
     getQuestsState,
     acceptSideQuest,
+    progressSideQuest,
     claimSideQuest,
+    progressPioneerQuest,
     claimPioneerQuest,
     progressPlanetaryQuest,
     claimPlanetaryQuest,
+    acceptAureaContract,
+    completeAureaContract,
     claimAureaContract,
     getDailiesToday,
     progressDaily,
@@ -948,11 +1197,16 @@ export function createStoryProgressionHttpHandler(accountStore, storyStore, opti
       else if (req.method === 'POST' && pathname === '/api/story/chapter/complete') out = storyStore.completeChapter(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/story/epilogue/monument') out = storyStore.setEpilogueMonument(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/story/crew-scene/watch') out = storyStore.watchCrewScene(accountId, body);
+      else if (req.method === 'POST' && pathname === '/api/story/reset') out = storyStore.resetStoryCampaign(accountId);
       else if (req.method === 'POST' && pathname === '/api/quests/side/accept') out = storyStore.acceptSideQuest(accountId, body);
+      else if (req.method === 'POST' && pathname === '/api/quests/side/progress') out = storyStore.progressSideQuest(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/quests/side/claim') out = storyStore.claimSideQuest(accountId, body);
+      else if (req.method === 'POST' && pathname === '/api/quests/pioneer/progress') out = storyStore.progressPioneerQuest(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/quests/pioneer/claim') out = storyStore.claimPioneerQuest(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/quests/planetary/progress') out = storyStore.progressPlanetaryQuest(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/quests/planetary/claim') out = storyStore.claimPlanetaryQuest(accountId, body);
+      else if (req.method === 'POST' && pathname === '/api/quests/aurea/accept') out = storyStore.acceptAureaContract(accountId, body);
+      else if (req.method === 'POST' && pathname === '/api/quests/aurea/progress') out = storyStore.completeAureaContract(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/quests/aurea/claim') out = storyStore.claimAureaContract(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/dailies/progress') out = storyStore.progressDaily(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/dailies/claim') out = storyStore.claimDaily(accountId, body);

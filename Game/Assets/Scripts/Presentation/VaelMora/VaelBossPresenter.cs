@@ -50,13 +50,36 @@ namespace PlanetDiscover.Presentation.VaelMora
         private VaelVfx.Fx _echoTrail, _chargeFx, _crystalFx, _clockFx, _vortexFx;
         private readonly List<VaelVfx.Fx> _stasis = new List<VaelVfx.Fx>();
         private AudioLowPassFilter _lowPass;
+        private VaelMoraAudio _vmAudio;
         private Transform _crystal;
+        public CrystalGuardianFightModifiers Modifiers { get; private set; }
+        public System.Action<float> OnRootHealPulse;
+        public float RingSlowRemaining { get; private set; }
+        public float RingSlowCooldownRemaining { get; private set; }
+        public float RingCooldownSeconds => 12f * (Modifiers != null ? Mathf.Max(0.3f, Modifiers.RingTemporalCooldownMultiplier) : 1f);
+        private float _rootHealTimer;
+        private float _acidWaveTimer;
 
-        public static VaelBossPresenter Create(IVaelArena arena, IVaelBossHost host, Transform parent, int maxHp = VaelBossFight.BaseMaxHp)
+        public bool TryRingSlow()
+        {
+            if (Fight == null || Fight.Defeated || !Fight.Started || RingSlowCooldownRemaining > 0f)
+                return false;
+            RingSlowRemaining = 4.5f;
+            RingSlowCooldownRemaining = RingCooldownSeconds;
+            if (Vfx != null)
+                Vfx.Spawn("vael_est_bubble", BossPosition, 18f, new Color(0.45f, 0.80f, 1f), 1.4f, VaelVfx.Facing.Ground, 1.0f);
+            return true;
+        }
+
+        public static VaelBossPresenter Create(IVaelArena arena, IVaelBossHost host, Transform parent, int maxHp = VaelBossFight.BaseMaxHp, CrystalGuardianFightModifiers mods = null)
         {
             var go = new GameObject("Vael_Boss"); if (parent != null) go.transform.SetParent(parent, false);
             var p = go.AddComponent<VaelBossPresenter>();
             p._host = host; p.Arena = arena;
+            p.Modifiers = mods ?? new CrystalGuardianFightModifiers();
+            p._rootHealTimer = 10f;
+            p._acidWaveTimer = p.Modifiers.AcidWaveIntervalSeconds > 1f ? p.Modifiers.AcidWaveIntervalSeconds : VaelMoraProgress.SlimeAcidWaveInterval;
+            if (host?.Camera != null) p._vmAudio = host.Camera.GetComponent<VaelMoraAudio>();
             p.Fight = new VaelBossFight(VaelArenaUtil.ToGeometry(arena), maxHp);
             var spawn = arena.BossSpawn != null ? arena.BossSpawn : arena.MandalaFloor;
             p.Model = VaelMoraCrystalGuardianBoss.Spawn(spawn, Vector3.zero, Quaternion.identity);
@@ -114,14 +137,44 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void Tick(float dt)
         {
             if (Fight == null) return;
+            if (RingSlowCooldownRemaining > 0f) RingSlowCooldownRemaining = Mathf.Max(0f, RingSlowCooldownRemaining - dt);
+            if (RingSlowRemaining > 0f) RingSlowRemaining = Mathf.Max(0f, RingSlowRemaining - dt);
             if (!Fight.Defeated)
             {
+                if (Fight.Started && Modifiers != null)
+                {
+                    if (Modifiers.LivingRootCoverAndHealPulses)
+                    {
+                        _rootHealTimer -= dt;
+                        if (_rootHealTimer <= 0f)
+                        {
+                            _rootHealTimer = 10f;
+                            OnRootHealPulse?.Invoke(0.06f);
+                        }
+                    }
+                    if (Modifiers.PeriodicAcidWaveDissolvesShield)
+                    {
+                        _acidWaveTimer -= dt;
+                        if (_acidWaveTimer <= 0f)
+                        {
+                            _acidWaveTimer = Modifiers.AcidWaveIntervalSeconds > 1f ? Modifiers.AcidWaveIntervalSeconds : VaelMoraProgress.SlimeAcidWaveInterval;
+                            int acidDmg = Mathf.Max(150, Mathf.RoundToInt(Fight.MaxHp * 0.03f));
+                            _ev.Clear();
+                            Fight.ApplyHit(acidDmg, true, true, true, _ev);
+                            if (Vfx != null)
+                                Vfx.Spawn("vael_est_shatter", BossPosition + Vector3.up * 3.5f, 16f, new Color(0.45f, 1f, 0.35f), 0.9f, VaelVfx.Facing.Ground, 1.4f);
+                            FloatingDamageNumberSystem.Spawn(BossPosition + Vector3.up * 4.5f, acidDmg, DamagePopupKind.Cosmic, true);
+                            Dispatch();
+                        }
+                    }
+                }
+                float fightDt = RingSlowRemaining > 0f ? dt * 0.45f : dt;
                 var hero = _host.HeroFeet;
                 var toHero = new Vector3(hero.x - BossPosition.x, 0f, hero.z - BossPosition.z);
                 if (Model != null && toHero.sqrMagnitude > 1f && Fight.Current != VaelSkill.Especial && !Fight.Kneeling && !Fight.Bowing)
-                    Model.transform.rotation = Quaternion.Slerp(Model.transform.rotation, Quaternion.LookRotation(toHero), 1f - Mathf.Exp(-1.6f * dt));
+                    Model.transform.rotation = Quaternion.Slerp(Model.transform.rotation, Quaternion.LookRotation(toHero), 1f - Mathf.Exp(-1.6f * fightDt));
                 float facing = Model != null ? Model.transform.eulerAngles.y : 0f;
-                _ev.Clear(); Fight.Tick(dt, VaelArenaUtil.Flat(hero), VaelArenaUtil.Flat(BossPosition), facing, _ev);
+                _ev.Clear(); Fight.Tick(fightDt, VaelArenaUtil.Flat(hero), VaelArenaUtil.Flat(BossPosition), facing, _ev);
                 Dispatch();
             }
             TickPersistentVfx(dt);
@@ -132,7 +185,18 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void ApplyLowPass()
         {
+            if (_vmAudio != null)
+            {
+                _vmAudio.SetBossLowPassOverride(Fight != null && Fight.Dilation.Active, 2200f);
+                return;
+            }
             var cam = _host.Camera; if (cam == null) return;
+            _vmAudio = cam.GetComponent<VaelMoraAudio>();
+            if (_vmAudio != null)
+            {
+                _vmAudio.SetBossLowPassOverride(Fight != null && Fight.Dilation.Active, 2200f);
+                return;
+            }
             if (_lowPass == null) { var l = cam.GetComponent<AudioListener>(); if (l == null) return; _lowPass = cam.gameObject.GetComponent<AudioLowPassFilter>(); if (_lowPass == null) _lowPass = cam.gameObject.AddComponent<AudioLowPassFilter>(); }
             float target = Fight.Dilation.Active ? 2200f : 22000f;
             _lowPass.cutoffFrequency = Mathf.Lerp(_lowPass.cutoffFrequency, target, 0.15f);
@@ -355,7 +419,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             foreach (var kv in _beams) { kv.Value.B = BossPosition + Vector3.up * 3f; }
         }
 
-        private void OnDestroy() { if (Hud != null) Destroy(Hud.gameObject); }
+        private void OnDestroy()
+        {
+            if (_vmAudio != null) _vmAudio.ClearBossLowPassOverride();
+            else if (_lowPass != null) { _lowPass.cutoffFrequency = 22000f; _lowPass.enabled = false; }
+            if (Hud != null) Destroy(Hud.gameObject);
+        }
     }
 
     /// <summary>

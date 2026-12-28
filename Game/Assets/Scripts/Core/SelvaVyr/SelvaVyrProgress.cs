@@ -60,7 +60,10 @@ namespace PlanetDiscover.Core.SelvaVyr
 
         public float BossHpMultiplier => DilemmaChoice == SelvaVyrDilemmaChoice.CompassionFragileLife ? 1.80f : 1.0f;
 
-        public int ExtraHordeCount => DilemmaChoice == SelvaVyrDilemmaChoice.CompassionFragileLife ? 5
+        public float HordeEnemyMultiplier => DilemmaChoice == SelvaVyrDilemmaChoice.CompassionFragileLife ? 3.0f
+            : (DilemmaChoice == SelvaVyrDilemmaChoice.ThirdWayContainmentSpores ? 1.6f : 1.0f);
+
+        public int ExtraHordeCount => DilemmaChoice == SelvaVyrDilemmaChoice.CompassionFragileLife ? 7
             : (DilemmaChoice == SelvaVyrDilemmaChoice.ThirdWayContainmentSpores ? 2 : 0);
 
         public int ProgressStepCount
@@ -118,28 +121,28 @@ namespace PlanetDiscover.Core.SelvaVyr
             return "Head North and unlock the Alchemical Spore Barrier [F] to confront the Corrupted Alchemist.";
         }
 
-        /// <summary>Retorna (WorldX, WorldZ, ShortLabel) do próximo alvo cronológico no Minimapa.</summary>
+        /// <summary>Retorna (WorldX, WorldZ, ShortLabel) do próximo alvo cronológico no Minimapa (1000x1000m).</summary>
         public (float x, float z, string label) GetNextObjectiveWaypoint()
         {
             if (Chapter06Completed || CrystalClaimed)
-                return (0f, -176f, "EXTRAÇÃO");
+                return (-320f, -396f, "EXTRAÇÃO");
             if (AlchemistBossDefeated)
-                return (0f, 178f, "CRISTAL 6");
+                return (60f, 412f, "CRISTAL 6");
             if (DredgeBarrierOpened)
-                return (0f, 152f, "ALQUIMISTA");
+                return (60f, 370f, "ALQUIMISTA");
             if (!NyraRecruited)
-                return (14f, -142f, "NYRA");
+                return (-300f, -350f, "NYRA");
             if (!MotherFlowerAlphaPollinated)
-                return (-26f, -108f, "FLOR ALFA");
+                return (-276f, -330f, "FLOR ALFA");
             if (!MotherFlowerBetaPollinated)
-                return (-126f, -34f, "FLOR BETA");
+                return (-354f, -4f, "FLOR BETA");
             if (!MotherFlowerGammaPollinated)
-                return (-146f, 46f, "FLOR GAMA");
+                return (-362f, 86f, "FLOR GAMA");
             if (DilemmaChoice == SelvaVyrDilemmaChoice.None)
-                return (146f, 12f, "CRIA ALBINA");
+                return (344f, 72f, "CRIA ALBINA");
             if (!SovereignMiniBossDefeated)
-                return (132f, 44f, "SOBERANA");
-            return (0f, 74f, "BARREIRA");
+                return (358f, 122f, "SOBERANA");
+            return (60f, 308f, "BARREIRA");
         }
 
         public string ToSaveString()

@@ -263,8 +263,9 @@ namespace PlanetDiscover.Core.Quests
             if (state.ActiveDayNumber == currentDay && state.TodayMissions.Count == MissionsPerDay)
                 return false;
 
-            // Atualiza streak se o jogador não completou o baú do dia anterior
-            if (state.ActiveDayNumber > 0 && !state.FullCompletionChestClaimed)
+            // Atualiza streak se o jogador não completou o baú do dia anterior ou pulou mais de 1 dia
+            if (state.ActiveDayNumber >= 0 &&
+                (!state.FullCompletionChestClaimed || (currentDay - state.ActiveDayNumber) > 1))
             {
                 state.DailyStreakDays = 0;
             }

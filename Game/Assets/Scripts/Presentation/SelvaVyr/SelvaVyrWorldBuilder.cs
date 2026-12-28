@@ -33,6 +33,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         public readonly Dictionary<string, GameObject> ChestRoots = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, CheckpointMonolithVisual> Checkpoints = new Dictionary<string, CheckpointMonolithVisual>(StringComparer.OrdinalIgnoreCase);
         public GameObject DredgeBarrierVisualRoot;
+        public Vector3 DredgeBarrierClosedPosition;
         public GameObject DredgeBarrierSporeWall;
         public GameObject LifeCrystalAltarRoot;
         public GameObject NyraNpcRoot;
@@ -542,6 +543,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     case SelvaVyrInteractKind.DredgeSporeBarrier:
                     {
                         built.DredgeBarrierVisualRoot = pop.RootObject;
+                        built.DredgeBarrierClosedPosition = pop.RootObject.transform.position;
                         var barrier = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
                         barrier.name = "DredgeSporeBarrier_ToxicLock";
                         barrier.transform.SetParent(pop.RootObject.transform, false);

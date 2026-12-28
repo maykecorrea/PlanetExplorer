@@ -107,6 +107,8 @@ namespace PlanetDiscover.Backend
         public event Action<int> OnChapter01StoneAmbushDropped;
         public SideQuestProgressState SideQuests { get; private set; }
         public DailyMissionBoardState DailyMissions { get; private set; }
+        /// <summary>Último dia UTC sincronizado via GET /api/dailies/today.</summary>
+        public string LastSyncedDailyUtcDay { get; private set; } = "";
         public BestiaryDiscoveryState Bestiary { get; private set; } = new BestiaryDiscoveryState();
         public event Action<string, string> OnBestiaryMonsterDiscovered;
         public TreasureChestProgressState TreasureChests { get; private set; } = new TreasureChestProgressState();
@@ -279,7 +281,8 @@ namespace PlanetDiscover.Backend
 
         /// <summary>
         /// Isola completamente uma nova campanha ou troca de conta: gera novo CampaignId e descarta
-        /// qualquer snapshot/checkpoint em memória de jogos anteriores!
+        /// qualquer snapshot/checkpoint e progresso em memória de jogos anteriores!
+        /// Preserva <see cref="ActiveLanguage"/>, configurações de áudio/vídeo externas e <see cref="PvPProfile"/> (se online).
         /// </summary>
         public void ResetCampaignIdentityForNewGame()
         {
@@ -288,6 +291,7 @@ namespace PlanetDiscover.Backend
             LastCheckpointSaveSlot = 0;
             LastCheckpointSocketName = "";
             CurrentSaveSceneName = "";
+            CurrentSaveLocationLabel = "Khar-Dûn";
             PendingRestoreExactSavedPose = false;
             if (AutoSavedFirstEntryPlanets == null) AutoSavedFirstEntryPlanets = new List<string>();
             else AutoSavedFirstEntryPlanets.Clear();
@@ -315,9 +319,56 @@ namespace PlanetDiscover.Backend
             _lastCheckpointWorldX = 0f;
             _lastCheckpointWorldZ = 0f;
             LastLoadedPartyVitals = null;
+            LastDeathRewindReport = null;
+
+            // Preserva ActiveLanguage, configurações de áudio/vídeo externas e PvPProfile (se conta online).
+            bool preservePvPProfile = VpsAccountBackend.ActiveBackend != null && VpsAccountBackend.ActiveBackend.IsOnline;
+            if (!preservePvPProfile && PvPProfile == null)
+                PvPProfile = new PvPRankingProfile { PlayerId = "p_" + (Galaxy != null ? Galaxy.GalaxySeed : 7742), DisplayName = "Kael" };
+
+            Events = new SpecialEventsEngine();
+            Inventory = new InventorySystem();
+            CrystalDust = 50;
+            Stamina = 100;
+            MaxStamina = 100;
+            Upgrades = new BaseUpgradeManager();
+            ResourceMine = new ResourceMineSystem();
+            Livestock = new LivestockSystem();
+            BarracksAndFleet = new BarracksAndFleetSystem();
+            MedicalBackpack = new MedicalBackpackState();
+            TreasureChests = new TreasureChestProgressState();
+            KoorDwarfMerchant = new KoorDwarfMerchantSystem();
+            Chapter01 = new Chapter01KharDunState();
+            _activeChapter01BattleTag = "";
+            _chapter01ReturnWorldX = 0f;
+            _chapter01ReturnWorldZ = 0f;
+            WeaponEnchants = new WeaponEnchantProgressState();
+            Avatar = new AvatarCustomizationData();
+
+            HeroMapTile = new TileCoord(0, 0);
+            HeroFacing = Facing4.South;
+            HeroWorldX = 0f;
+            HeroWorldZ = 0f;
+            HeroYawDegrees = 180f;
+
+            CurrentMode = GameModeState.FarmAndExplore;
+            ArenaCombat = null;
+            ArenaLeaderUnitId = null;
+            ArenaSelectedTargetId = null;
+            IsArenaVictoryBeatActive = false;
+            ArenaVictoryBeatRemaining = 0f;
+            PendingArenaVictoryRewards = null;
+            PendingArenaVictorySuperChestDropped = false;
+            _arenaVictoryModalDispatched = false;
+            _arenaFlushedLogCount = 0;
+            ActivePvPMatch = null;
+            _isStoryBossEncounter = false;
+            _activeStoryEncounterStance = ChapterConsequenceStance.None;
+
             CosmicStory = new CosmicStoryCampaignProgressState();
             PendingCosmicStoryActId = "";
             DailyMissions = new DailyMissionBoardState();
+            LastSyncedDailyUtcDay = "";
             SpaceBounties = new SpaceBountyBoardState();
             SpaceBounties.EnsureInitialized();
             HabitatDiscovery = new HabitatDiscoveryProgress();
@@ -326,6 +377,7 @@ namespace PlanetDiscover.Backend
                 Galaxy.ResetShipAndOrbitForNewCampaign();
             Bestiary = new BestiaryDiscoveryState();
             Trade = new TradeDiplomacyEngine();
+            PlanetConquest?.ResetForNewCampaign(Galaxy);
             ActiveMotherShipDeck = MotherShipDeckLevel.Level2_EngineRoom;
             ActiveOrbitalBattle = null;
             _orbitalOutcomeApplied = false;
@@ -341,8 +393,15 @@ namespace PlanetDiscover.Backend
             CoracaoAnuProgressSerialized = "";
             PlanetaryQuestsProgressSerialized = "";
             _fourLayerBackend = null;
+            Story = new StoryProgressState();
+            MainStory = new MainStoryChroniclesState();
+            SideQuests = new SideQuestProgressState();
+            CenarioCBossDilemma = new KharDunCenarioCBossDilemmaState();
+            Chapter01Trilogy = new Chapter01TrilogyProgressState();
+
             if (Journey != null)
             {
+                Journey.HeroCreated = false;
                 Journey.PrologueCompleted = false;
                 Journey.Chapter01Completed = false;
                 Journey.Chapter02Completed = false;
@@ -377,13 +436,92 @@ namespace PlanetDiscover.Backend
                 Journey.TerraNovaDiscovered = false;
                 Journey.TerraNovaMissionUnlocked = false;
                 Journey.DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
+                Journey.CurrentStage = PlayerJourneyStage.Prologue;
                 if (Journey.DiscoveredRadarBodyIds != null) Journey.DiscoveredRadarBodyIds.Clear();
                 else Journey.DiscoveredRadarBodyIds = new List<string>();
                 if (Journey.ConqueredPlanetIds != null) Journey.ConqueredPlanetIds.Clear();
                 else Journey.ConqueredPlanetIds = new List<string>();
                 Journey.FirstPlanetConquered = false;
             }
+
+            PlanetGrids.Clear();
+            PlayerSquad.Clear();
+            ReserveSquad.Clear();
+            Party = new PartyGroupState();
+            BindInventoryEvents();
+            SeedStarterState();
+            SurvivalNeedsSystem.EnsureSquadCompanionsSatiated(PlayerSquad, ReserveSquad);
+            KoorDwarfMerchant?.EnsureCuratedStockForCosmicDay(Clock != null ? Clock.CosmicCycleDay : 0);
+            DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock != null ? Clock.Day : 1, Galaxy != null ? Galaxy.GalaxySeed : 7742);
+            RecalculateInventoryMaxWeight();
+            Combat = new TacticalCombatEngine(ActiveGrid, Rng);
+            StoryBackendApi.ClearPendingQueue();
             CheckpointVault?.ResetTransientCheckpointState();
+        }
+
+        /// <summary>
+        /// Solicita reset de progresso de campanha no servidor (POST /api/story/reset) quando autenticado online.
+        /// Offline-first: se offline ou fora de PlayMode, responde imediatamente com Status 0 sem lançar exceção.
+        /// </summary>
+        public void ResetCampaignOnlineAsync(Action<VpsResult<StoryResetResponseDto>> onDone = null, string campaignId = null)
+        {
+            try
+            {
+                if (!UnityEngine.Application.isPlaying)
+                {
+                    onDone?.Invoke(new VpsResult<StoryResetResponseDto> { Status = 0, Body = null });
+                    return;
+                }
+                var backend = VpsAccountBackend.ActiveBackend;
+                if (backend == null || !backend.IsOnline || string.IsNullOrWhiteSpace(backend.ActivePlayToken))
+                {
+                    onDone?.Invoke(new VpsResult<StoryResetResponseDto> { Status = 0, Body = null });
+                    return;
+                }
+                StoryBackendApi.ClearPendingQueue();
+                var body = new StoryResetBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    campaignId = string.IsNullOrWhiteSpace(campaignId) ? EnsureCampaignId() : campaignId.Trim()
+                };
+                StoryBackendApi.ResetStoryCampaign(backend.ActivePlayToken, body, blocking: false, onDone);
+            }
+            catch
+            {
+                onDone?.Invoke(new VpsResult<StoryResetResponseDto> { Status = 0, Body = null });
+            }
+        }
+
+        /// <summary>
+        /// Exclui a conta autenticada via <see cref="VpsAccountApiClient.DeleteAccountAsync"/> (DELETE /api/account).
+        /// Em sucesso, encerra a sessão local ativa via <see cref="VpsAccountBackend.SignOut"/>.
+        /// </summary>
+        public void DeleteAccountAsync(string password, Action<VpsResult<VpsAuthResponseDto>> onDone = null)
+        {
+            var backend = VpsAccountBackend.ActiveBackend;
+            if (backend == null || !backend.IsOnline || string.IsNullOrWhiteSpace(backend.ActivePlayToken))
+            {
+                onDone?.Invoke(new VpsResult<VpsAuthResponseDto> { Status = 0, Body = null });
+                return;
+            }
+            var api = new VpsAccountApiClient(backend.ActiveApiBaseUrl, new UnityWebRequestVpsTransport());
+            DeleteAccountAsync(api, backend.ActivePlayToken, password, res =>
+            {
+                if (res != null && res.Ok && res.Body != null && res.Body.ok)
+                    backend.SignOut();
+                onDone?.Invoke(res);
+            });
+        }
+
+        /// <summary>Overload testável de <see cref="DeleteAccountAsync(string, Action{VpsResult{VpsAuthResponseDto}})"/>.</summary>
+        public void DeleteAccountAsync(VpsAccountApiClient api, string token, string password, Action<VpsResult<VpsAuthResponseDto>> onDone = null)
+        {
+            if (api == null || string.IsNullOrWhiteSpace(token))
+            {
+                onDone?.Invoke(new VpsResult<VpsAuthResponseDto> { Status = 0, Body = null });
+                return;
+            }
+            api.DeleteAccountAsync(token, password, onDone);
         }
 
         public const int MaxActivePartySize = 5;
@@ -1888,6 +2026,7 @@ namespace PlanetDiscover.Backend
             var vm = !string.IsNullOrWhiteSpace(VaelMoraProgressSerialized)
                 ? PlanetDiscover.Core.VaelMora.VaelMoraProgress.FromSaveString(VaelMoraProgressSerialized)
                 : null;
+            int vmDilemma = 0;
             if (vm != null && MainStory != null)
             {
                 MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
@@ -1895,6 +2034,20 @@ namespace PlanetDiscover.Backend
                     MainStory.RecruitedLegendaryIds.Add("paladina_solar");
                 if (vm.TempleSolved && MainStory.CurrentChapterIndex == 2)
                     MainStory.ChapterPuzzleSolved = true;
+                if (vm.VaelDefeated && MainStory.CurrentChapterIndex == 2)
+                    MainStory.ChapterBossDefeated = true;
+                ChapterConsequenceStance lirFallback = (vm.TempleSolved
+                    && vm.GiganteArvore == PlanetDiscover.Core.VaelMora.GuardianOutcome.ConvencidoEmPaz
+                    && vm.Serpente == PlanetDiscover.Core.VaelMora.GuardianOutcome.ConvencidoEmPaz
+                    && vm.Slime == PlanetDiscover.Core.VaelMora.GuardianOutcome.ConvencidoEmPaz)
+                    ? ChapterConsequenceStance.AwakenedThirdWay
+                    : ChapterConsequenceStance.None;
+                vmDilemma = ResolveRecordedStanceInt(PlanetDiscover.Core.VaelMora.VaelMoraIds.ChapterId, 2, lirFallback);
+                if (vmDilemma >= 1 && vmDilemma <= 3)
+                    MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(MainStory, 2, (ChapterConsequenceStance)vmDilemma);
+                // Evita antecipar Journey.Chapter02Completed antes de CompleteChapter02VaelMora quando apenas VaelDefeated=true.
+                if (vm.Chapter02Completed)
+                    SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             }
             if (vm != null)
             {
@@ -1904,10 +2057,10 @@ namespace PlanetDiscover.Backend
                     progressSerialized = VaelMoraProgressSerialized,
                     enigmaSolved = vm.TempleSolved,
                     bossDefeated = vm.VaelDefeated,
-                    dilemmaChoice = 0,
+                    dilemmaChoice = vmDilemma,
                     completed = vm.Chapter02Completed
                 };
-                TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
+                TrySyncStoryOnline((api, token) => api.SyncPhaseProgressDetailed(token, payload, blocking: false, null));
             }
             OnStateChanged?.Invoke();
         }
@@ -1930,6 +2083,9 @@ namespace PlanetDiscover.Backend
                     MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.FerrumIX.FerrumIXIds.DanteLegendaryClassId);
                 if (fx.PressureGridSolved && MainStory.CurrentChapterIndex == 3)
                     MainStory.ChapterPuzzleSolved = true;
+                if (fx.KargosDefeated && MainStory.CurrentChapterIndex == 3)
+                    MainStory.ChapterBossDefeated = true;
+                SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             }
             if (fx != null)
             {
@@ -1942,7 +2098,7 @@ namespace PlanetDiscover.Backend
                     dilemmaChoice = (int)fx.DilemmaChoice,
                     completed = fx.Chapter03Completed
                 };
-                TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
+                TrySyncStoryOnline((api, token) => api.SyncPhaseProgressDetailed(token, payload, blocking: false, null));
             }
             OnStateChanged?.Invoke();
         }
@@ -1965,6 +2121,9 @@ namespace PlanetDiscover.Backend
                     MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.NoZero.NoZeroIds.RheaLegendaryClassId);
                 if (nz.SymphonySolved && MainStory.CurrentChapterIndex == 4)
                     MainStory.ChapterPuzzleSolved = true;
+                if (nz.SentinelBossDefeated && MainStory.CurrentChapterIndex == 4)
+                    MainStory.ChapterBossDefeated = true;
+                SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             }
             if (nz != null)
             {
@@ -1977,7 +2136,7 @@ namespace PlanetDiscover.Backend
                     dilemmaChoice = (int)nz.DilemmaChoice,
                     completed = nz.Chapter04Completed
                 };
-                TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
+                TrySyncStoryOnline((api, token) => api.SyncPhaseProgressDetailed(token, payload, blocking: false, null));
             }
             OnStateChanged?.Invoke();
         }
@@ -2000,6 +2159,9 @@ namespace PlanetDiscover.Backend
                     MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienLegendaryClassId);
                 if (mg.ChessPuzzleSolved && MainStory.CurrentChapterIndex == 5)
                     MainStory.ChapterPuzzleSolved = true;
+                if (mg.ParasiteBossDefeated && MainStory.CurrentChapterIndex == 5)
+                    MainStory.ChapterBossDefeated = true;
+                SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             }
             if (mg != null)
             {
@@ -2012,7 +2174,7 @@ namespace PlanetDiscover.Backend
                     dilemmaChoice = (int)mg.DilemmaChoice,
                     completed = mg.Chapter05Completed
                 };
-                TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
+                TrySyncStoryOnline((api, token) => api.SyncPhaseProgressDetailed(token, payload, blocking: false, null));
             }
             OnStateChanged?.Invoke();
         }
@@ -2035,6 +2197,9 @@ namespace PlanetDiscover.Backend
                     MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraLegendaryClassId);
                 if (sv.CanopyBreathSolved && MainStory.CurrentChapterIndex == 6)
                     MainStory.ChapterPuzzleSolved = true;
+                if (sv.AlchemistBossDefeated && MainStory.CurrentChapterIndex == 6)
+                    MainStory.ChapterBossDefeated = true;
+                SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             }
             if (sv != null)
             {
@@ -2047,7 +2212,7 @@ namespace PlanetDiscover.Backend
                     dilemmaChoice = (int)sv.DilemmaChoice,
                     completed = sv.Chapter06Completed
                 };
-                TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
+                TrySyncStoryOnline((api, token) => api.SyncPhaseProgressDetailed(token, payload, blocking: false, null));
             }
             OnStateChanged?.Invoke();
         }
@@ -2533,17 +2698,15 @@ namespace PlanetDiscover.Backend
             };
             ResetPartyGroupToSoloLeader();
 
-            // PT inicial 100% solo: APENAS o Avatar Customizado do Jogador (nenhum Kael, Aelira, Valerius ou Aria!)
-            var leader = PlayerSquad.Count > 0 && PlayerSquad[0] != null
-                ? PlayerSquad[0]
-                : new CombatUnitState
-                {
-                    UnitId = AvatarCustomizationData.AvatarLeaderUnitId,
-                    IsPlayerTeam = true,
-                    Level = 1
-                };
+            // PT inicial 100% solo: APENAS um CombatUnitState novo do Avatar Customizado (sem nível/XP/skills/equipamentos antigos!)
             PlayerSquad.Clear();
             ReserveSquad.Clear();
+            var leader = new CombatUnitState
+            {
+                UnitId = AvatarCustomizationData.AvatarLeaderUnitId,
+                IsPlayerTeam = true,
+                Level = 1
+            };
             leader.UnitId = AvatarCustomizationData.AvatarLeaderUnitId;
             leader.Name = avatar.DisplayName;
             leader.BodyPresetId = avatar.BodyPresetId;
@@ -3356,6 +3519,148 @@ namespace PlanetDiscover.Backend
         }
 
 
+        private static string NormalizeCanonicalMonumentId(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            string clean = raw.Trim().ToLowerInvariant();
+            switch (clean)
+            {
+                case "mon_brasao_ponte":
+                case "monument_bridge_crest":
+                    return PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.MonumentBridgeCrestId;
+                case "mon_circulo_dez":
+                case "monument_circle_of_ten":
+                    return PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.MonumentCircleOfTenId;
+                case "mon_flor_vyr":
+                case "monument_vyr_flower":
+                    return PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.MonumentVyrFlowerId;
+                default:
+                    return raw.Trim();
+            }
+        }
+
+        private bool HasCompletedPreviousChapterFor(int chapterIndex)
+        {
+            if (chapterIndex <= 0) return true;
+            int prev = chapterIndex - 1;
+            var prevDef = prev < MainStoryChroniclesCatalog.Chapters.Count
+                ? MainStoryChroniclesCatalog.Chapters[prev]
+                : null;
+            if (prevDef != null && MainStory?.CompletedChapterIds != null &&
+                MainStory.CompletedChapterIds.Contains(prevDef.ChapterId))
+                return true;
+            if (prev == 1 && Chapter01Trilogy != null && Chapter01Trilogy.Phase1Completed)
+                return true;
+            if (Journey == null) return false;
+            switch (prev)
+            {
+                case 0: return Journey.PrologueCompleted;
+                case 1: return Journey.Chapter01Completed;
+                case 2: return Journey.Chapter02Completed;
+                case 3: return Journey.Chapter03Completed;
+                case 4: return Journey.Chapter04Completed;
+                case 5: return Journey.Chapter05Completed;
+                case 6: return Journey.Chapter06Completed;
+                case 7: return Journey.Chapter07Completed;
+                case 8: return Journey.Chapter08Completed;
+                case 9: return Journey.Chapter09Completed;
+                case 10: return Journey.Chapter10Completed;
+                default: return false;
+            }
+        }
+
+        private bool TryValidatePreviousChapterPrerequisite(int chapterIndex, bool devOverride, out string failMessage)
+        {
+            failMessage = "";
+            if (devOverride || chapterIndex <= 0 || HasCompletedPreviousChapterFor(chapterIndex))
+                return true;
+            int prev = chapterIndex - 1;
+            var prevDef = prev < MainStoryChroniclesCatalog.Chapters.Count
+                ? MainStoryChroniclesCatalog.Chapters[prev]
+                : null;
+            string prevLabel = prevDef != null ? $"{prevDef.ActLabel} ({prevDef.ChapterId})" : $"Capítulo {prev}";
+            failMessage = $"Conclua primeiro {prevLabel} antes de avançar para este capítulo.";
+            return false;
+        }
+
+        private static (int gold, int dust, int xp, int jp) GetCatalogChapterRewards(int chapterIndex)
+        {
+            if (chapterIndex >= 0 && chapterIndex < MainStoryChroniclesCatalog.Chapters.Count)
+            {
+                var c = MainStoryChroniclesCatalog.Chapters[chapterIndex];
+                return (c.RewardGold, c.RewardCrystalDust, c.RewardXp, c.RewardJp);
+            }
+            return (0, 0, 0, 0);
+        }
+
+        private int ResolveRecordedStanceInt(string chapterId, int chapterIndex, ChapterConsequenceStance fallback = ChapterConsequenceStance.None)
+        {
+            int fromStory = StoryBackendApiClient.ResolveChapterStanceInt(this, chapterId, chapterIndex);
+            if (fromStory >= 1 && fromStory <= 3) return fromStory;
+            return (int)fallback;
+        }
+
+        private void SyncChapterCompletedOnline(
+            string chapterId,
+            int chapterIndex,
+            bool puzzleSolved,
+            int stance,
+            string monumentOptionId = "",
+            Action afterComplete = null,
+            bool bossDefeated = true,
+            bool? hordeCleared = null,
+            int currentChapterProgress = -1)
+        {
+            string bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer)
+                ? "bearer_angelica"
+                : "bearer_protagonist";
+            var ch = MainStoryChroniclesCatalog.GetChapterById(chapterId);
+            int minProgress = Math.Max(1, ch != null ? ch.RequiredCount : 1);
+            int stateProgress = (MainStory != null && MainStory.CurrentChapterIndex == chapterIndex)
+                ? MainStory.CurrentChapterProgress
+                : 0;
+            int resolvedProgress = Math.Max(minProgress, Math.Max(currentChapterProgress, stateProgress));
+            bool resolvedHordeCleared = hordeCleared
+                ?? (stance == (int)ChapterConsequenceStance.CompassionBrutalHorde
+                    || stance == (int)ChapterConsequenceStance.AwakenedThirdWay
+                    || (MainStory != null && MainStory.CurrentChapterIndex == chapterIndex && MainStory.ChapterHordeCleared));
+            var syncPayload = new StoryChapterSyncPayload
+            {
+                chapterId = chapterId,
+                chapterIndex = chapterIndex,
+                currentChapterProgress = resolvedProgress,
+                puzzleSolved = puzzleSolved,
+                bossDefeated = bossDefeated,
+                hordeCleared = resolvedHordeCleared,
+                stance = stance,
+                bearerChoice = bearerChoice,
+                monumentOptionId = monumentOptionId ?? ""
+            };
+            var completeBody = new StoryChapterCompleteBody
+            {
+                accountId = ActiveAccountId ?? "",
+                chapterId = chapterId,
+                stance = stance,
+                bearerChoice = bearerChoice,
+                puzzleSolved = puzzleSolved,
+                monumentOptionId = monumentOptionId ?? ""
+            };
+            TrySyncStoryOnline((api, token) => api.SyncChapterDetailed(token, syncPayload, blocking: false, syncRes =>
+            {
+                if (syncRes == null || !syncRes.Ok || !syncRes.Body.ok)
+                    return;
+                TrySyncStoryOnline((api2, token2) => api2.CompleteChapterDetailed(token2, completeBody, blocking: false, completeRes =>
+                {
+                    if (afterComplete == null) return;
+                    bool completedOrAlready = (completeRes != null && completeRes.Ok && completeRes.Body.ok)
+                        || (completeRes != null && completeRes.Status == 409 && completeRes.Body != null
+                            && string.Equals(completeRes.Body.code, "already_completed", StringComparison.OrdinalIgnoreCase));
+                    if (completedOrAlready)
+                        afterComplete.Invoke();
+                }));
+            }));
+        }
+
         /// <summary>
         /// Etapa 3 → 4 da Jornada Limpa: conclui o Prólogo e lança o jogador diretamente na Fase 1 (Khar-Dûn),
         /// sem abrir a Base Planetária antes da conquista do 1º planeta.
@@ -3363,6 +3668,17 @@ namespace PlanetDiscover.Backend
         public ActionResult CompletePrologueAndLaunchChapter01()
         {
             if (Journey == null) Journey = new PlayerJourneyProgressState();
+            bool firstCompletion = !Journey.PrologueCompleted;
+            bool ch0Puzzle = MainStory != null && MainStory.ChapterPuzzleSolved;
+            bool ch0Boss = MainStory != null && MainStory.ChapterBossDefeated;
+            bool ch0Horde = MainStory != null && MainStory.ChapterHordeCleared;
+            int ch0Progress = MainStory != null ? MainStory.CurrentChapterProgress : 0;
+            int ch0Stance = ResolveRecordedStanceInt("anu_00_prologo", 0, ChapterConsequenceStance.ShortcutAtCost);
+            if (ch0Stance < 1 || ch0Stance > 3)
+                ch0Stance = (int)ChapterConsequenceStance.ShortcutAtCost;
+            if (MainStory != null)
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(MainStory, 0, (ChapterConsequenceStance)ch0Stance);
+
             Journey.PrologueCompleted = true;
             Journey.CurrentStage = PlayerJourneyStage.Chapter01_KharDun;
             IsInsideMotherShip = false;
@@ -3370,6 +3686,17 @@ namespace PlanetDiscover.Backend
 
             var ch01 = StartChapter01KharDunCampaign();
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            if (firstCompletion)
+            {
+                SyncChapterCompletedOnline(
+                    "anu_00_prologo",
+                    0,
+                    ch0Puzzle,
+                    ch0Stance,
+                    bossDefeated: ch0Boss,
+                    hordeCleared: ch0Horde,
+                    currentChapterProgress: ch0Progress);
+            }
             OnStateChanged?.Invoke();
             return ch01.Ok
                 ? ActionResult.Success("Prólogo concluído! Cápsula de emergência pousou em Khar-Dûn (Fase 1).")
@@ -3383,6 +3710,18 @@ namespace PlanetDiscover.Backend
         public ActionResult CompleteChapter01AndBoardMotherShip(MotherShipDeckLevel initialDeck = MotherShipDeckLevel.Level1_Cockpit)
         {
             if (Journey == null) Journey = new PlayerJourneyProgressState();
+            bool firstCompletion = !Journey.Chapter01Completed;
+            bool ch1Puzzle = MainStory != null && (MainStory.ChapterPuzzleSolved || (Chapter01Trilogy != null && Chapter01Trilogy.CenarioBPillarPuzzleSolved));
+            int ch1Progress = MainStory != null ? MainStory.CurrentChapterProgress : 0;
+            ChapterConsequenceStance makoFallback = (CenarioCBossDilemma != null && CenarioCBossDilemma.KorrCityAbandoned)
+                ? ChapterConsequenceStance.ShortcutAtCost
+                : ChapterConsequenceStance.CompassionBrutalHorde;
+            int ch1Stance = ResolveRecordedStanceInt("anu_01_khar_dun", 1, makoFallback);
+            if (ch1Stance < 1 || ch1Stance > 3)
+                ch1Stance = (int)makoFallback;
+            if (MainStory != null)
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(MainStory, 1, (ChapterConsequenceStance)ch1Stance);
+
             Journey.PrologueCompleted = true;
             Journey.Chapter01Completed = true;
             Journey.MotherShipUnlocked = true;
@@ -3394,6 +3733,19 @@ namespace PlanetDiscover.Backend
             ReconcileDwarfRescueStateForMotherShip();
             PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
             var boardRes = EnterMotherShipDeck(initialDeck);
+            if (firstCompletion)
+            {
+                bool ch1Horde = ch1Stance == (int)ChapterConsequenceStance.CompassionBrutalHorde
+                    || ch1Stance == (int)ChapterConsequenceStance.AwakenedThirdWay;
+                SyncChapterCompletedOnline(
+                    "anu_01_khar_dun",
+                    1,
+                    ch1Puzzle,
+                    ch1Stance,
+                    bossDefeated: true,
+                    hordeCleared: ch1Horde,
+                    currentChapterProgress: ch1Progress);
+            }
             Log("Fase 1 (Khar-Dûn) concluída! Embarque na Nave-Mãe liberado — acesse o Mapa Estelar (Deck 1) para conquistar sua 1ª Base em Terra Nova ou avançar ao Capítulo II (Vael-Mora)!");
             OnStateChanged?.Invoke();
             return boardRes;
@@ -3401,25 +3753,51 @@ namespace PlanetDiscover.Backend
 
         /// <summary>
         /// Conclui o Capítulo II (Vael-Mora) após derrotar Vael / Guardião do Cristal:
-        /// marca Chapter02Completed, registra conquista de Vael-Mora, avança MainStory para o Capítulo III,
-        /// concede idempotentemente o Fragmento 2/7 — Cristal da Chama Solar (crystal_02_chama_solar) na bolsa e entrega recompensas de chefe.
+        /// marca Chapter02Completed, registra conquista de planet_oceania, avança MainStory para o Capítulo III,
+        /// concede idempotentemente o Fragmento 2/7 — Cristal da Chama Solar (crystal_02_chama_solar) na bolsa e entrega recompensas canônicas.
         /// </summary>
-        public ActionResult CompleteChapter02VaelMora() => CompleteChapter02VaelMora(out _);
+        public ActionResult CompleteChapter02VaelMora() => CompleteChapter02VaelMora(out _, devOverride: false);
 
         public ActionResult CompleteChapter02VaelMora(out bool crystalNewlyGranted)
+            => CompleteChapter02VaelMora(out crystalNewlyGranted, devOverride: false);
+
+        public ActionResult CompleteChapter02VaelMora(out bool crystalNewlyGranted, bool devOverride)
         {
             crystalNewlyGranted = false;
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             bool firstCompletion = !Journey.Chapter02Completed;
-            Journey.PrologueCompleted = true;
-            Journey.Chapter01Completed = true;
+            if (firstCompletion && !TryValidatePreviousChapterPrerequisite(2, devOverride, out string prereqErr))
+                return ActionResult.Fail(prereqErr);
+
+            var vm = PlanetDiscover.Core.VaelMora.VaelMoraProgress.FromSaveString(VaelMoraProgressSerialized);
+            bool ch2Puzzle = vm.TempleSolved || (MainStory != null && MainStory.CurrentChapterIndex == 2 && MainStory.ChapterPuzzleSolved);
+            ChapterConsequenceStance lirFallback = (vm.TempleSolved
+                && vm.GiganteArvore == PlanetDiscover.Core.VaelMora.GuardianOutcome.ConvencidoEmPaz
+                && vm.Serpente == PlanetDiscover.Core.VaelMora.GuardianOutcome.ConvencidoEmPaz
+                && vm.Slime == PlanetDiscover.Core.VaelMora.GuardianOutcome.ConvencidoEmPaz)
+                ? ChapterConsequenceStance.AwakenedThirdWay
+                : ChapterConsequenceStance.None;
+            int ch2Stance = ResolveRecordedStanceInt(PlanetDiscover.Core.VaelMora.VaelMoraIds.ChapterId, 2, lirFallback);
+            if (MainStory != null && ch2Stance >= 1 && ch2Stance <= 3)
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(MainStory, 2, (ChapterConsequenceStance)ch2Stance);
+
+            if (devOverride)
+            {
+                Journey.PrologueCompleted = true;
+                Journey.Chapter01Completed = true;
+            }
             Journey.OnPlanet2DestinyCrystalObtained();
-            Log("✦ 2º CRISTAL DO DESTINO OBTIDO! Terra Nova foi revelada no Radar Galáctico — siga até lá para a Batalha de Esquadrão!");
-            Journey.RegisterConqueredPlanet(PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId);
-            PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId, Galaxy);
+            Log("2º CRISTAL DO DESTINO OBTIDO! Ferrum-IX foi revelado no Radar Galáctico — siga para o Capítulo III!");
+            Journey.RegisterConqueredPlanet("planet_oceania");
+            PlanetConquest?.SyncExternalConqueredPlanet("planet_oceania", Galaxy);
             if (Chapter01Trilogy != null) Chapter01Trilogy.Phase1Completed = true;
             if (Journey.DwarfForgeMission == DwarfForgeMissionStage.TalkToDwarfOnShip)
                 Log("NOVA MISSÃO: Fale com o Anão na Sala de Máquinas da Nave-Mãe (Deck 2), abra o Shopping de Itens e aprenda a usar a Forja!");
+
+            vm.VaelDefeated = true;
+            vm.DestinyCrystalClaimed = true;
+            vm.Chapter02Completed = true;
+            VaelMoraProgressSerialized = vm.ToSaveString();
 
             if (MainStory != null)
             {
@@ -3446,37 +3824,20 @@ namespace PlanetDiscover.Backend
                 crystalNewlyGranted = DestinyCrystalGems.GrantIfMissing(PlanetDiscover.Core.VaelMora.VaelMoraIds.DestinyCrystalItemId, Inventory, units);
             }
 
+            var (gold, dust, xp, jp) = GetCatalogChapterRewards(2);
             if (firstCompletion)
             {
-                if (Inventory != null) Inventory.Gold += 650;
-                CrystalDust += 140;
-                if (PlayerSquad != null)
-                {
-                    for (int i = 0; i < PlayerSquad.Count; i++)
-                    {
-                        var u = PlayerSquad[i];
-                        if (u == null) continue;
-                        ExperienceSystem.AwardExperience(u, 1800, 80);
-                        u.CurrentHp = u.MaxHp;
-                        u.CurrentMp = u.MaxMp;
-                    }
-                }
-                AwardCombatKillWeaponMasteryXp(1800);
+                if (Inventory != null) Inventory.Gold += gold;
+                CrystalDust += dust;
+                AwardPartyChapterReward(xp, jp);
             }
 
             CurrentSaveLocationLabel = "Vael-Mora — Arena Cósmica (Concluída)";
             if (firstCompletion)
             {
-                var body = new StoryChapterCompleteBody
-                {
-                    accountId = ActiveAccountId ?? "",
-                    chapterId = PlanetDiscover.Core.VaelMora.VaelMoraIds.ChapterId,
-                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
-                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
-                };
-                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+                SyncChapterCompletedOnline(PlanetDiscover.Core.VaelMora.VaelMoraIds.ChapterId, 2, ch2Puzzle, ch2Stance);
             }
-            string msg = "FRAGMENTO 2/7 (CRISTAL DA CHAMA SOLAR) CONQUISTADO! +650 SOB · +140 Pó de Estrela · Capítulo II (Vael-Mora) concluído!";
+            string msg = $"FRAGMENTO 2/7 (CRISTAL DA CHAMA SOLAR) CONQUISTADO! +{gold:N0} SOB · +{dust} Pó de Estrela · Capítulo II (Vael-Mora) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3551,22 +3912,43 @@ namespace PlanetDiscover.Backend
         /// registra conquista de Ferrum-IX, recruta Dante Ferros, concede idempotentemente o
         /// Fragmento 3/7 — Cristal Cinético (<c>crystal_03_cinetico</c>) e avança para o Cap. IV (Nó-Zero).
         /// </summary>
-        public ActionResult CompleteChapter03FerrumIX() => CompleteChapter03FerrumIX(out _);
+        public ActionResult CompleteChapter03FerrumIX() => CompleteChapter03FerrumIX(out _, devOverride: false);
 
         public ActionResult CompleteChapter03FerrumIX(out bool crystalNewlyGranted)
+            => CompleteChapter03FerrumIX(out crystalNewlyGranted, devOverride: false);
+
+        public ActionResult CompleteChapter03FerrumIX(out bool crystalNewlyGranted, bool devOverride)
         {
             crystalNewlyGranted = false;
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             bool firstCompletion = !Journey.Chapter03Completed;
-            Journey.PrologueCompleted = true;
-            Journey.Chapter01Completed = true;
-            Journey.Chapter02Completed = true;
+            if (firstCompletion && !TryValidatePreviousChapterPrerequisite(3, devOverride, out string prereqErr))
+                return ActionResult.Fail(prereqErr);
+
+            if (devOverride)
+            {
+                Journey.PrologueCompleted = true;
+                Journey.Chapter01Completed = true;
+                Journey.Chapter02Completed = true;
+            }
             Journey.Chapter03Completed = true;
             Journey.MotherShipUnlocked = true;
             Journey.RegisterConqueredPlanet(PlanetDiscover.Core.FerrumIX.FerrumIXIds.SpacePlanetId);
             PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.FerrumIX.FerrumIXIds.SpacePlanetId, Galaxy);
 
             EnsureDanteFerrosInPlayerSquad();
+
+            var fx = PlanetDiscover.Core.FerrumIX.FerrumIXProgress.FromSaveString(FerrumIXProgressSerialized);
+            bool ch3Puzzle = fx.PressureGridSolved || (MainStory != null && MainStory.CurrentChapterIndex == 3 && MainStory.ChapterPuzzleSolved);
+            int ch3Stance = ResolveRecordedStanceInt(
+                PlanetDiscover.Core.FerrumIX.FerrumIXIds.ChapterId,
+                3,
+                (ChapterConsequenceStance)(int)fx.DilemmaChoice);
+            fx.DanteRecruited = true;
+            fx.KargosDefeated = true;
+            fx.KineticCrystalClaimed = true;
+            fx.Chapter03Completed = true;
+            FerrumIXProgressSerialized = fx.ToSaveString();
 
             if (MainStory != null)
             {
@@ -3593,26 +3975,16 @@ namespace PlanetDiscover.Backend
                     PlanetDiscover.Core.FerrumIX.FerrumIXIds.DestinyCrystalItemId, Inventory, units);
             }
 
+            var (gold, dust, xp, jp) = GetCatalogChapterRewards(3);
             if (firstCompletion)
             {
                 if (Inventory != null)
                 {
-                    Inventory.Gold += 900;
+                    Inventory.Gold += gold;
                     Inventory.TryAddItemWithReason("pot_crit_t1", 2, out _);
                 }
-                CrystalDust += 180;
-                if (PlayerSquad != null)
-                {
-                    for (int i = 0; i < PlayerSquad.Count; i++)
-                    {
-                        var u = PlayerSquad[i];
-                        if (u == null) continue;
-                        ExperienceSystem.AwardExperience(u, 2800, 120);
-                        u.CurrentHp = u.MaxHp;
-                        u.CurrentMp = u.MaxMp;
-                    }
-                }
-                AwardCombatKillWeaponMasteryXp(2800);
+                CrystalDust += dust;
+                AwardPartyChapterReward(xp, jp);
             }
 
             CurrentSaveSceneName = PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName;
@@ -3620,16 +3992,9 @@ namespace PlanetDiscover.Backend
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             if (firstCompletion)
             {
-                var body = new StoryChapterCompleteBody
-                {
-                    accountId = ActiveAccountId ?? "",
-                    chapterId = PlanetDiscover.Core.FerrumIX.FerrumIXIds.ChapterId,
-                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
-                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
-                };
-                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+                SyncChapterCompletedOnline(PlanetDiscover.Core.FerrumIX.FerrumIXIds.ChapterId, 3, ch3Puzzle, ch3Stance);
             }
-            string msg = "FRAGMENTO 3/7 (CRISTAL CINÉTICO) CONQUISTADO! +900 SOB · +180 Pó de Estrela · Capítulo III (Ferrum-IX) concluído!";
+            string msg = $"FRAGMENTO 3/7 (CRISTAL CINÉTICO) CONQUISTADO! +{gold:N0} SOB · +{dust} Pó de Estrela · Capítulo III (Ferrum-IX) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3704,23 +4069,44 @@ namespace PlanetDiscover.Backend
         /// registra conquista de Nó-Zero (<c>planet_cristal</c>), recruta Rhea Voss, concede idempotentemente o
         /// Fragmento 4/7 — Cristal do Passado (<c>crystal_04_passado</c>) e avança para o Cap. V (Miragem de Vidro).
         /// </summary>
-        public ActionResult CompleteChapter04NoZero() => CompleteChapter04NoZero(out _);
+        public ActionResult CompleteChapter04NoZero() => CompleteChapter04NoZero(out _, devOverride: false);
 
         public ActionResult CompleteChapter04NoZero(out bool crystalNewlyGranted)
+            => CompleteChapter04NoZero(out crystalNewlyGranted, devOverride: false);
+
+        public ActionResult CompleteChapter04NoZero(out bool crystalNewlyGranted, bool devOverride)
         {
             crystalNewlyGranted = false;
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             bool firstCompletion = !Journey.Chapter04Completed;
-            Journey.PrologueCompleted = true;
-            Journey.Chapter01Completed = true;
-            Journey.Chapter02Completed = true;
-            Journey.Chapter03Completed = true;
+            if (firstCompletion && !TryValidatePreviousChapterPrerequisite(4, devOverride, out string prereqErr))
+                return ActionResult.Fail(prereqErr);
+
+            if (devOverride)
+            {
+                Journey.PrologueCompleted = true;
+                Journey.Chapter01Completed = true;
+                Journey.Chapter02Completed = true;
+                Journey.Chapter03Completed = true;
+            }
             Journey.Chapter04Completed = true;
             Journey.MotherShipUnlocked = true;
             Journey.RegisterConqueredPlanet(PlanetDiscover.Core.NoZero.NoZeroIds.SpacePlanetId);
             PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.NoZero.NoZeroIds.SpacePlanetId, Galaxy);
 
             EnsureRheaVossInPlayerSquad();
+
+            var nz = PlanetDiscover.Core.NoZero.NoZeroProgress.FromSaveString(NoZeroProgressSerialized);
+            bool ch4Puzzle = nz.SymphonySolved || (MainStory != null && MainStory.CurrentChapterIndex == 4 && MainStory.ChapterPuzzleSolved);
+            int ch4Stance = ResolveRecordedStanceInt(
+                PlanetDiscover.Core.NoZero.NoZeroIds.ChapterId,
+                4,
+                (ChapterConsequenceStance)(int)nz.DilemmaChoice);
+            nz.RheaRecruited = true;
+            nz.SentinelBossDefeated = true;
+            nz.CrystalClaimed = true;
+            nz.Chapter04Completed = true;
+            NoZeroProgressSerialized = nz.ToSaveString();
 
             if (MainStory != null)
             {
@@ -3747,26 +4133,16 @@ namespace PlanetDiscover.Backend
                     PlanetDiscover.Core.NoZero.NoZeroIds.DestinyCrystalItemId, Inventory, units);
             }
 
+            var (gold, dust, xp, jp) = GetCatalogChapterRewards(4);
             if (firstCompletion)
             {
                 if (Inventory != null)
                 {
-                    Inventory.Gold += 1100;
+                    Inventory.Gold += gold;
                     Inventory.TryAddItemWithReason("pot_haste_t1", 2, out _);
                 }
-                CrystalDust += 220;
-                if (PlayerSquad != null)
-                {
-                    for (int i = 0; i < PlayerSquad.Count; i++)
-                    {
-                        var u = PlayerSquad[i];
-                        if (u == null) continue;
-                        ExperienceSystem.AwardExperience(u, 4200, 160);
-                        u.CurrentHp = u.MaxHp;
-                        u.CurrentMp = u.MaxMp;
-                    }
-                }
-                AwardCombatKillWeaponMasteryXp(4200);
+                CrystalDust += dust;
+                AwardPartyChapterReward(xp, jp);
             }
 
             CurrentSaveSceneName = PlanetDiscover.Core.NoZero.NoZeroIds.SceneName;
@@ -3774,16 +4150,9 @@ namespace PlanetDiscover.Backend
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             if (firstCompletion)
             {
-                var body = new StoryChapterCompleteBody
-                {
-                    accountId = ActiveAccountId ?? "",
-                    chapterId = PlanetDiscover.Core.NoZero.NoZeroIds.ChapterId,
-                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
-                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
-                };
-                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+                SyncChapterCompletedOnline(PlanetDiscover.Core.NoZero.NoZeroIds.ChapterId, 4, ch4Puzzle, ch4Stance);
             }
-            string msg = "FRAGMENTO 4/7 (CRISTAL DO PASSADO) CONQUISTADO! +1.100 SOB · +220 Pó de Estrela · Capítulo IV (Nó-Zero) concluído!";
+            string msg = $"FRAGMENTO 4/7 (CRISTAL DO PASSADO) CONQUISTADO! +{gold:N0} SOB · +{dust} Pó de Estrela · Capítulo IV (Nó-Zero) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3858,24 +4227,45 @@ namespace PlanetDiscover.Backend
         /// registra conquista de Miragem de Vidro (<c>planet_duna</c>), recruta Lucien Vey, concede idempotentemente o
         /// Fragmento 5/7 — Cristal do Futuro (<c>crystal_05_futuro</c>) e avança para o Cap. VI (Selva de Vyr).
         /// </summary>
-        public ActionResult CompleteChapter05MiragemDeVidro() => CompleteChapter05MiragemDeVidro(out _);
+        public ActionResult CompleteChapter05MiragemDeVidro() => CompleteChapter05MiragemDeVidro(out _, devOverride: false);
 
         public ActionResult CompleteChapter05MiragemDeVidro(out bool crystalNewlyGranted)
+            => CompleteChapter05MiragemDeVidro(out crystalNewlyGranted, devOverride: false);
+
+        public ActionResult CompleteChapter05MiragemDeVidro(out bool crystalNewlyGranted, bool devOverride)
         {
             crystalNewlyGranted = false;
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             bool firstCompletion = !Journey.Chapter05Completed;
-            Journey.PrologueCompleted = true;
-            Journey.Chapter01Completed = true;
-            Journey.Chapter02Completed = true;
-            Journey.Chapter03Completed = true;
-            Journey.Chapter04Completed = true;
+            if (firstCompletion && !TryValidatePreviousChapterPrerequisite(5, devOverride, out string prereqErr))
+                return ActionResult.Fail(prereqErr);
+
+            if (devOverride)
+            {
+                Journey.PrologueCompleted = true;
+                Journey.Chapter01Completed = true;
+                Journey.Chapter02Completed = true;
+                Journey.Chapter03Completed = true;
+                Journey.Chapter04Completed = true;
+            }
             Journey.Chapter05Completed = true;
             Journey.MotherShipUnlocked = true;
             Journey.RegisterConqueredPlanet(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SpacePlanetId);
             PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SpacePlanetId, Galaxy);
 
             EnsureLucienVeyInPlayerSquad();
+
+            var mg = PlanetDiscover.Core.MiragemDeVidro.MiragemProgress.FromSaveString(MiragemProgressSerialized);
+            bool ch5Puzzle = mg.ChessPuzzleSolved || (MainStory != null && MainStory.CurrentChapterIndex == 5 && MainStory.ChapterPuzzleSolved);
+            int ch5Stance = ResolveRecordedStanceInt(
+                PlanetDiscover.Core.MiragemDeVidro.MiragemIds.ChapterId,
+                5,
+                (ChapterConsequenceStance)(int)mg.DilemmaChoice);
+            mg.LucienRecruited = true;
+            mg.ParasiteBossDefeated = true;
+            mg.CrystalClaimed = true;
+            mg.Chapter05Completed = true;
+            MiragemProgressSerialized = mg.ToSaveString();
 
             if (MainStory != null)
             {
@@ -3902,26 +4292,16 @@ namespace PlanetDiscover.Backend
                     PlanetDiscover.Core.MiragemDeVidro.MiragemIds.DestinyCrystalItemId, Inventory, units);
             }
 
+            var (gold, dust, xp, jp) = GetCatalogChapterRewards(5);
             if (firstCompletion)
             {
                 if (Inventory != null)
                 {
-                    Inventory.Gold += 1350;
+                    Inventory.Gold += gold;
                     Inventory.TryAddItemWithReason("pot_arcane_t2", 2, out _);
                 }
-                CrystalDust += 260;
-                if (PlayerSquad != null)
-                {
-                    for (int i = 0; i < PlayerSquad.Count; i++)
-                    {
-                        var u = PlayerSquad[i];
-                        if (u == null) continue;
-                        ExperienceSystem.AwardExperience(u, 5800, 200);
-                        u.CurrentHp = u.MaxHp;
-                        u.CurrentMp = u.MaxMp;
-                    }
-                }
-                AwardCombatKillWeaponMasteryXp(5800);
+                CrystalDust += dust;
+                AwardPartyChapterReward(xp, jp);
             }
 
             CurrentSaveSceneName = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SceneName;
@@ -3929,16 +4309,9 @@ namespace PlanetDiscover.Backend
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             if (firstCompletion)
             {
-                var body = new StoryChapterCompleteBody
-                {
-                    accountId = ActiveAccountId ?? "",
-                    chapterId = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.ChapterId,
-                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
-                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
-                };
-                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+                SyncChapterCompletedOnline(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.ChapterId, 5, ch5Puzzle, ch5Stance);
             }
-            string msg = "FRAGMENTO 5/7 (CRISTAL DO FUTURO) CONQUISTADO! +1.350 SOB · +260 Pó de Estrela · Capítulo V (Miragem de Vidro) concluído!";
+            string msg = $"FRAGMENTO 5/7 (CRISTAL DO FUTURO) CONQUISTADO! +{gold:N0} SOB · +{dust} Pó de Estrela · Capítulo V (Miragem de Vidro) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -4013,25 +4386,46 @@ namespace PlanetDiscover.Backend
         /// registra conquista de Selva de Vyr (<c>planet_vyr</c>), recruta Nyra Astria, concede idempotentemente o
         /// Fragmento 6/7 — Cristal da Vida (<c>crystal_06_vida</c>) e avança para o Cap. VII (Fenda dos Destroços).
         /// </summary>
-        public ActionResult CompleteChapter06SelvaVyr() => CompleteChapter06SelvaVyr(out _);
+        public ActionResult CompleteChapter06SelvaVyr() => CompleteChapter06SelvaVyr(out _, devOverride: false);
 
         public ActionResult CompleteChapter06SelvaVyr(out bool crystalNewlyGranted)
+            => CompleteChapter06SelvaVyr(out crystalNewlyGranted, devOverride: false);
+
+        public ActionResult CompleteChapter06SelvaVyr(out bool crystalNewlyGranted, bool devOverride)
         {
             crystalNewlyGranted = false;
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             bool firstCompletion = !Journey.Chapter06Completed;
-            Journey.PrologueCompleted = true;
-            Journey.Chapter01Completed = true;
-            Journey.Chapter02Completed = true;
-            Journey.Chapter03Completed = true;
-            Journey.Chapter04Completed = true;
-            Journey.Chapter05Completed = true;
+            if (firstCompletion && !TryValidatePreviousChapterPrerequisite(6, devOverride, out string prereqErr))
+                return ActionResult.Fail(prereqErr);
+
+            if (devOverride)
+            {
+                Journey.PrologueCompleted = true;
+                Journey.Chapter01Completed = true;
+                Journey.Chapter02Completed = true;
+                Journey.Chapter03Completed = true;
+                Journey.Chapter04Completed = true;
+                Journey.Chapter05Completed = true;
+            }
             Journey.Chapter06Completed = true;
             Journey.MotherShipUnlocked = true;
             Journey.RegisterConqueredPlanet(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SpacePlanetId);
             PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SpacePlanetId, Galaxy);
 
             EnsureNyraAstriaInPlayerSquad();
+
+            var sv = PlanetDiscover.Core.SelvaVyr.SelvaVyrProgress.FromSaveString(SelvaVyrProgressSerialized);
+            bool ch6Puzzle = sv.CanopyBreathSolved || (MainStory != null && MainStory.CurrentChapterIndex == 6 && MainStory.ChapterPuzzleSolved);
+            int ch6Stance = ResolveRecordedStanceInt(
+                PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.ChapterId,
+                6,
+                (ChapterConsequenceStance)(int)sv.DilemmaChoice);
+            sv.NyraRecruited = true;
+            sv.AlchemistBossDefeated = true;
+            sv.CrystalClaimed = true;
+            sv.Chapter06Completed = true;
+            SelvaVyrProgressSerialized = sv.ToSaveString();
 
             if (MainStory != null)
             {
@@ -4058,26 +4452,16 @@ namespace PlanetDiscover.Backend
                     PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.DestinyCrystalItemId, Inventory, units);
             }
 
+            var (gold, dust, xp, jp) = GetCatalogChapterRewards(6);
             if (firstCompletion)
             {
                 if (Inventory != null)
                 {
-                    Inventory.Gold += 1650;
+                    Inventory.Gold += gold;
                     Inventory.TryAddItemWithReason("pot_panacea", 2, out _);
                 }
-                CrystalDust += 320;
-                if (PlayerSquad != null)
-                {
-                    for (int i = 0; i < PlayerSquad.Count; i++)
-                    {
-                        var u = PlayerSquad[i];
-                        if (u == null) continue;
-                        ExperienceSystem.AwardExperience(u, 7600, 240);
-                        u.CurrentHp = u.MaxHp;
-                        u.CurrentMp = u.MaxMp;
-                    }
-                }
-                AwardCombatKillWeaponMasteryXp(7600);
+                CrystalDust += dust;
+                AwardPartyChapterReward(xp, jp);
             }
 
             CurrentSaveSceneName = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName;
@@ -4085,16 +4469,9 @@ namespace PlanetDiscover.Backend
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             if (firstCompletion)
             {
-                var body = new StoryChapterCompleteBody
-                {
-                    accountId = ActiveAccountId ?? "",
-                    chapterId = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.ChapterId,
-                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
-                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
-                };
-                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+                SyncChapterCompletedOnline(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.ChapterId, 6, ch6Puzzle, ch6Stance);
             }
-            string msg = "FRAGMENTO 6/7 (CRISTAL DA VIDA) CONQUISTADO! +1.650 SOB · +320 Pó de Estrela · Capítulo VI (Selva de Vyr) concluído!";
+            string msg = $"FRAGMENTO 6/7 (CRISTAL DA VIDA) CONQUISTADO! +{gold:N0} SOB · +{dust} Pó de Estrela · Capítulo VI (Selva de Vyr) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -4130,20 +4507,29 @@ namespace PlanetDiscover.Backend
             return unit;
         }
 
-        public ActionResult CompleteChapter07FendaDestrocos() => CompleteChapter07FendaDestrocos(out _);
+        public ActionResult CompleteChapter07FendaDestrocos() => CompleteChapter07FendaDestrocos(out _, devOverride: false);
 
         public ActionResult CompleteChapter07FendaDestrocos(out bool mapNewlyGranted)
+            => CompleteChapter07FendaDestrocos(out mapNewlyGranted, devOverride: false);
+
+        public ActionResult CompleteChapter07FendaDestrocos(out bool mapNewlyGranted, bool devOverride)
         {
             mapNewlyGranted = false;
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             bool firstCompletion = !Journey.Chapter07Completed;
-            Journey.PrologueCompleted = true;
-            Journey.Chapter01Completed = true;
-            Journey.Chapter02Completed = true;
-            Journey.Chapter03Completed = true;
-            Journey.Chapter04Completed = true;
-            Journey.Chapter05Completed = true;
-            Journey.Chapter06Completed = true;
+            if (firstCompletion && !TryValidatePreviousChapterPrerequisite(7, devOverride, out string prereqErr))
+                return ActionResult.Fail(prereqErr);
+
+            if (devOverride)
+            {
+                Journey.PrologueCompleted = true;
+                Journey.Chapter01Completed = true;
+                Journey.Chapter02Completed = true;
+                Journey.Chapter03Completed = true;
+                Journey.Chapter04Completed = true;
+                Journey.Chapter05Completed = true;
+                Journey.Chapter06Completed = true;
+            }
             Journey.Chapter07Completed = true;
             Journey.MotherShipUnlocked = true;
             Journey.RegisterConqueredPlanet(PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.SpacePlanetId);
@@ -4152,6 +4538,11 @@ namespace PlanetDiscover.Backend
             EnsureKieranAshvaleInPlayerSquad();
 
             var fd = PlanetDiscover.Core.FendaDestrocos.FendaDestrocosProgress.FromSaveString(FendaDestrocosProgressSerialized);
+            bool ch7Puzzle = fd.RealityAnchorsSolved || (MainStory != null && MainStory.CurrentChapterIndex == 7 && MainStory.ChapterPuzzleSolved);
+            int ch7Stance = ResolveRecordedStanceInt(
+                PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.ChapterId,
+                7,
+                (ChapterConsequenceStance)(int)fd.DilemmaChoice);
             fd.KieranRecruited = true;
             fd.CommanderBossDefeated = true;
             fd.EclipseMapClaimed = true;
@@ -4173,15 +4564,16 @@ namespace PlanetDiscover.Backend
                 MainStoryChroniclesCatalog.AdvancePastCompletedChapters(MainStory);
             }
 
+            var (gold, dust, xp, jp) = GetCatalogChapterRewards(7);
             if (firstCompletion)
             {
                 if (Inventory != null)
                 {
-                    Inventory.Gold += 900;
+                    Inventory.Gold += gold;
                     Inventory.TryAddItemWithReason("pot_fury_t2", 2, out _);
                 }
-                CrystalDust += 170;
-                AwardPartyChapterReward(410, 310);
+                CrystalDust += dust;
+                AwardPartyChapterReward(xp, jp);
             }
 
             CurrentSaveSceneName = PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.SceneName;
@@ -4189,16 +4581,9 @@ namespace PlanetDiscover.Backend
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             if (firstCompletion)
             {
-                var body = new StoryChapterCompleteBody
-                {
-                    accountId = ActiveAccountId ?? "",
-                    chapterId = PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.ChapterId,
-                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
-                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
-                };
-                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+                SyncChapterCompletedOnline(PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.ChapterId, 7, ch7Puzzle, ch7Stance);
             }
-            string msg = "MAPA DO SANTUÁRIO DO ECLIPSE CONQUISTADO! +900 SOB · +170 Pó de Estrela · Capítulo VII concluído!";
+            string msg = $"MAPA DO SANTUÁRIO DO ECLIPSE CONQUISTADO! +{gold:N0} SOB · +{dust} Pó de Estrela · Capítulo VII concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -4247,21 +4632,30 @@ namespace PlanetDiscover.Backend
             return selene;
         }
 
-        public ActionResult CompleteChapter08EclipsePerpetuo() => CompleteChapter08EclipsePerpetuo(out _);
+        public ActionResult CompleteChapter08EclipsePerpetuo() => CompleteChapter08EclipsePerpetuo(out _, devOverride: false);
 
         public ActionResult CompleteChapter08EclipsePerpetuo(out bool crystalNewlyGranted)
+            => CompleteChapter08EclipsePerpetuo(out crystalNewlyGranted, devOverride: false);
+
+        public ActionResult CompleteChapter08EclipsePerpetuo(out bool crystalNewlyGranted, bool devOverride)
         {
             crystalNewlyGranted = false;
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             bool firstCompletion = !Journey.Chapter08Completed;
-            Journey.PrologueCompleted = true;
-            Journey.Chapter01Completed = true;
-            Journey.Chapter02Completed = true;
-            Journey.Chapter03Completed = true;
-            Journey.Chapter04Completed = true;
-            Journey.Chapter05Completed = true;
-            Journey.Chapter06Completed = true;
-            Journey.Chapter07Completed = true;
+            if (firstCompletion && !TryValidatePreviousChapterPrerequisite(8, devOverride, out string prereqErr))
+                return ActionResult.Fail(prereqErr);
+
+            if (devOverride)
+            {
+                Journey.PrologueCompleted = true;
+                Journey.Chapter01Completed = true;
+                Journey.Chapter02Completed = true;
+                Journey.Chapter03Completed = true;
+                Journey.Chapter04Completed = true;
+                Journey.Chapter05Completed = true;
+                Journey.Chapter06Completed = true;
+                Journey.Chapter07Completed = true;
+            }
             Journey.Chapter08Completed = true;
             Journey.MotherShipUnlocked = true;
             Journey.RegisterConqueredPlanet(PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.SpacePlanetId);
@@ -4270,6 +4664,11 @@ namespace PlanetDiscover.Backend
             EnsureSeleneAndNoxianInPlayerSquad();
 
             var ec = PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoProgress.FromSaveString(EclipsePerpetuoProgressSerialized);
+            bool ch8Puzzle = ec.BalanceEnigmaSolved || (MainStory != null && MainStory.CurrentChapterIndex == 8 && MainStory.ChapterPuzzleSolved);
+            int ch8Stance = ResolveRecordedStanceInt(
+                PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.ChapterId,
+                8,
+                (ChapterConsequenceStance)(int)ec.DilemmaChoice);
             ec.TwinsRecruited = true;
             ec.VanguardBossDefeated = true;
             ec.Fragment7ALightClaimed = true;
@@ -4302,15 +4701,16 @@ namespace PlanetDiscover.Backend
                     PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.DestinyCrystalItemId, Inventory, units);
             }
 
+            var (gold, dust, xp, jp) = GetCatalogChapterRewards(8);
             if (firstCompletion)
             {
                 if (Inventory != null)
                 {
-                    Inventory.Gold += 1050;
+                    Inventory.Gold += gold;
                     Inventory.TryAddItemWithReason("pot_aegis_t2", 2, out _);
                 }
-                CrystalDust += 195;
-                AwardPartyChapterReward(490, 350);
+                CrystalDust += dust;
+                AwardPartyChapterReward(xp, jp);
             }
 
             CurrentSaveSceneName = PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.SceneName;
@@ -4318,16 +4718,9 @@ namespace PlanetDiscover.Backend
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             if (firstCompletion)
             {
-                var body = new StoryChapterCompleteBody
-                {
-                    accountId = ActiveAccountId ?? "",
-                    chapterId = PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.ChapterId,
-                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
-                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
-                };
-                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+                SyncChapterCompletedOnline(PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.ChapterId, 8, ch8Puzzle, ch8Stance);
             }
-            string msg = "FRAGMENTOS 7A & 7B (POLARIDADE) CONQUISTADOS! Espada do Destino 7/7 completa! +1.050 SOB · +195 Pó de Estrela!";
+            string msg = $"FRAGMENTOS 7A & 7B (POLARIDADE) CONQUISTADOS! Espada do Destino 7/7 completa! +{gold:N0} SOB · +{dust} Pó de Estrela!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -4363,22 +4756,31 @@ namespace PlanetDiscover.Backend
             return unit;
         }
 
-        public ActionResult CompleteChapter09MarDeNevoa() => CompleteChapter09MarDeNevoa(out _);
+        public ActionResult CompleteChapter09MarDeNevoa() => CompleteChapter09MarDeNevoa(out _, devOverride: false);
 
         public ActionResult CompleteChapter09MarDeNevoa(out bool sextantNewlyGranted)
+            => CompleteChapter09MarDeNevoa(out sextantNewlyGranted, devOverride: false);
+
+        public ActionResult CompleteChapter09MarDeNevoa(out bool sextantNewlyGranted, bool devOverride)
         {
             sextantNewlyGranted = false;
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             bool firstCompletion = !Journey.Chapter09Completed;
-            Journey.PrologueCompleted = true;
-            Journey.Chapter01Completed = true;
-            Journey.Chapter02Completed = true;
-            Journey.Chapter03Completed = true;
-            Journey.Chapter04Completed = true;
-            Journey.Chapter05Completed = true;
-            Journey.Chapter06Completed = true;
-            Journey.Chapter07Completed = true;
-            Journey.Chapter08Completed = true;
+            if (firstCompletion && !TryValidatePreviousChapterPrerequisite(9, devOverride, out string prereqErr))
+                return ActionResult.Fail(prereqErr);
+
+            if (devOverride)
+            {
+                Journey.PrologueCompleted = true;
+                Journey.Chapter01Completed = true;
+                Journey.Chapter02Completed = true;
+                Journey.Chapter03Completed = true;
+                Journey.Chapter04Completed = true;
+                Journey.Chapter05Completed = true;
+                Journey.Chapter06Completed = true;
+                Journey.Chapter07Completed = true;
+                Journey.Chapter08Completed = true;
+            }
             Journey.Chapter09Completed = true;
             Journey.MotherShipUnlocked = true;
             Journey.DiscoverRadarBody(PlayerJourneyProgressState.Planet9MarDeNevoaId);
@@ -4386,6 +4788,11 @@ namespace PlanetDiscover.Backend
             EnsureDarianLockeInPlayerSquad();
 
             var mn = PlanetDiscover.Core.MarDeNevoa.MarDeNevoaProgress.FromSaveString(MarDeNevoaProgressSerialized);
+            bool ch9Puzzle = mn.GravitySextantSolved || (MainStory != null && MainStory.CurrentChapterIndex == 9 && MainStory.ChapterPuzzleSolved);
+            int ch9Stance = ResolveRecordedStanceInt(
+                PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.ChapterId,
+                9,
+                (ChapterConsequenceStance)(int)mn.DilemmaChoice);
             mn.DarianRecruited = true;
             mn.DreadnoughtBossDefeated = true;
             mn.LivingSextantClaimed = true;
@@ -4408,15 +4815,16 @@ namespace PlanetDiscover.Backend
                 MainStoryChroniclesCatalog.AdvancePastCompletedChapters(MainStory);
             }
 
+            var (gold, dust, xp, jp) = GetCatalogChapterRewards(9);
             if (firstCompletion)
             {
                 if (Inventory != null)
                 {
-                    Inventory.Gold += 1250;
+                    Inventory.Gold += gold;
                     Inventory.TryAddItemWithReason("pot_crystal_luck", 2, out _);
                 }
-                CrystalDust += 230;
-                AwardPartyChapterReward(580, 420);
+                CrystalDust += dust;
+                AwardPartyChapterReward(xp, jp);
             }
 
             CurrentSaveSceneName = PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.SceneName;
@@ -4424,16 +4832,9 @@ namespace PlanetDiscover.Backend
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             if (firstCompletion)
             {
-                var body = new StoryChapterCompleteBody
-                {
-                    accountId = ActiveAccountId ?? "",
-                    chapterId = PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.ChapterId,
-                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
-                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
-                };
-                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+                SyncChapterCompletedOnline(PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.ChapterId, 9, ch9Puzzle, ch9Stance);
             }
-            string msg = "SEXTANTE VIVO CONQUISTADO! 9/9 Heróis Lendários reunidos! +1.250 SOB · +230 Pó de Estrela · Capítulo IX concluído!";
+            string msg = $"SEXTANTE VIVO CONQUISTADO! 9/9 Heróis Lendários reunidos! +{gold:N0} SOB · +{dust} Pó de Estrela · Capítulo IX concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -4441,19 +4842,28 @@ namespace PlanetDiscover.Backend
 
         // ==================== CAPÍTULO X — CORAÇÃO DE ANU & EPÍLOGO PORTO LIVRE ====================
         public ActionResult CompleteChapter10CoracaoAnu(string monumentOptionId = null)
+            => CompleteChapter10CoracaoAnu(monumentOptionId, devOverride: false);
+
+        public ActionResult CompleteChapter10CoracaoAnu(string monumentOptionId, bool devOverride)
         {
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             bool firstCompletion = !Journey.Chapter10Completed;
-            Journey.PrologueCompleted = true;
-            Journey.Chapter01Completed = true;
-            Journey.Chapter02Completed = true;
-            Journey.Chapter03Completed = true;
-            Journey.Chapter04Completed = true;
-            Journey.Chapter05Completed = true;
-            Journey.Chapter06Completed = true;
-            Journey.Chapter07Completed = true;
-            Journey.Chapter08Completed = true;
-            Journey.Chapter09Completed = true;
+            if (firstCompletion && !TryValidatePreviousChapterPrerequisite(10, devOverride, out string prereqErr))
+                return ActionResult.Fail(prereqErr);
+
+            if (devOverride)
+            {
+                Journey.PrologueCompleted = true;
+                Journey.Chapter01Completed = true;
+                Journey.Chapter02Completed = true;
+                Journey.Chapter03Completed = true;
+                Journey.Chapter04Completed = true;
+                Journey.Chapter05Completed = true;
+                Journey.Chapter06Completed = true;
+                Journey.Chapter07Completed = true;
+                Journey.Chapter08Completed = true;
+                Journey.Chapter09Completed = true;
+            }
             Journey.Chapter10Completed = true;
             Journey.MotherShipUnlocked = true;
             Journey.RegisterConqueredPlanet(PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SpacePlanetId);
@@ -4462,9 +4872,14 @@ namespace PlanetDiscover.Backend
 
             string chosenMonument = string.IsNullOrWhiteSpace(monumentOptionId)
                 ? PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.MonumentCircleOfTenId
-                : monumentOptionId.Trim();
+                : NormalizeCanonicalMonumentId(monumentOptionId);
 
             var ca = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuProgress.FromSaveString(CoracaoAnuProgressSerialized);
+            bool ch10Puzzle = ca.ThreeVisionsSolved || (MainStory != null && MainStory.CurrentChapterIndex == 10 && MainStory.ChapterPuzzleSolved);
+            int ch10Stance = ResolveRecordedStanceInt(
+                PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.Chapter10Id,
+                10,
+                (ChapterConsequenceStance)(int)ca.DilemmaChoice);
             ca.AllTenHeroesAssembled = true;
             ca.MalakorDefeated = true;
             ca.ButterflyAwakened = true;
@@ -4487,15 +4902,16 @@ namespace PlanetDiscover.Backend
                 MainStoryChroniclesCatalog.AdvancePastCompletedChapters(MainStory);
             }
 
+            var (gold, dust, xp, jp) = GetCatalogChapterRewards(10);
             if (firstCompletion)
             {
                 if (Inventory != null)
                 {
-                    Inventory.Gold += 2500;
+                    Inventory.Gold += gold;
                     Inventory.TryAddItemWithReason("pot_supreme_anu", 3, out _);
                 }
-                CrystalDust += 480;
-                AwardPartyChapterReward(1000, 850);
+                CrystalDust += dust;
+                AwardPartyChapterReward(xp, jp);
             }
 
             CurrentSaveSceneName = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SceneName;
@@ -4508,21 +4924,19 @@ namespace PlanetDiscover.Backend
             };
             if (firstCompletion)
             {
-                var body = new StoryChapterCompleteBody
-                {
-                    accountId = ActiveAccountId ?? "",
-                    chapterId = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.Chapter10Id,
-                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
-                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
-                };
-                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, _ =>
-                    TrySyncStoryOnline((api2, token2) => api2.SetEpilogueMonument(token2, monumentBody, blocking: false, null))));
+                SyncChapterCompletedOnline(
+                    PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.Chapter10Id,
+                    10,
+                    ch10Puzzle,
+                    ch10Stance,
+                    chosenMonument,
+                    () => TrySyncStoryOnline((api2, token2) => api2.SetEpilogueMonumentDetailed(token2, monumentBody, blocking: false, null)));
             }
             else
             {
-                TrySyncStoryOnline((api, token) => api.SetEpilogueMonument(token, monumentBody, blocking: false, null));
+                TrySyncStoryOnline((api, token) => api.SetEpilogueMonumentDetailed(token, monumentBody, blocking: false, null));
             }
-            string msg = "DESPERTAR DA BORBOLETA CÓSMICA! Arquiteto Malakor redimido · Classe Núcleo Primordial liberada! +2.500 SOB · +480 Pó!";
+            string msg = $"DESPERTAR DA BORBOLETA CÓSMICA! Arquiteto Malakor redimido · Classe Núcleo Primordial liberada! +{gold:N0} SOB · +{dust} Pó!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -4550,21 +4964,32 @@ namespace PlanetDiscover.Backend
                 MainStoryChroniclesCatalog.AdvancePastCompletedChapters(MainStory);
             }
 
+            var (gold, dust, xp, jp) = GetCatalogChapterRewards(11);
             if (firstCompletion)
             {
                 if (Inventory != null)
                 {
-                    Inventory.Gold += 1500;
+                    Inventory.Gold += gold;
                     Inventory.TryAddItemWithReason("pot_supreme_anu", 2, out _);
                 }
-                CrystalDust += 360;
-                AwardPartyChapterReward(600, 600);
+                CrystalDust += dust;
+                AwardPartyChapterReward(xp, jp);
             }
 
             CurrentSaveSceneName = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.EpilogueSceneName;
             CurrentSaveLocationLabel = "Porto Livre de ANU — Crônicas Concluídas";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
-            string msg = "EPÍLOGO CONCLUÍDO! Bem-vindo ao Porto Livre de ANU e ao Pós-Jogo das 22 Supremas Divindades! +1.500 SOB · +360 Pó!";
+            if (firstCompletion)
+            {
+                string monId = NormalizeCanonicalMonumentId(MainStory != null ? MainStory.EpilogueMonumentId : ca.EpilogueMonumentId);
+                SyncChapterCompletedOnline(
+                    PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.EpilogueChapterId,
+                    11,
+                    puzzleSolved: true,
+                    stance: 0,
+                    monumentOptionId: monId);
+            }
+            string msg = $"EPÍLOGO CONCLUÍDO! Bem-vindo ao Porto Livre de ANU e ao Pós-Jogo das 22 Supremas Divindades! +{gold:N0} SOB · +{dust} Pó!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -4610,18 +5035,28 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Fail(msg);
 
             if (string.Equals(questId, "sq_10_mina_po_cristal", StringComparison.OrdinalIgnoreCase))
+            {
                 CrystalDust += 2500;
+                if (Inventory != null) Inventory.Gold += 900;
+            }
+            else if (string.Equals(questId, "sq_11_bastiao_arquitetos", StringComparison.OrdinalIgnoreCase))
+            {
+                CrystalDust += 320;
+                if (Inventory != null) Inventory.Gold += 1500;
+            }
             else
+            {
                 CrystalDust += 120;
-
-            if (Inventory != null) Inventory.Gold += 400;
+                if (Inventory != null) Inventory.Gold += 400;
+            }
             SavePlanetaryQuestsProgress();
             var body = new PlanetaryQuestBody
             {
                 accountId = ActiveAccountId ?? "",
                 questId = questId
             };
-            TrySyncStoryOnline((api, token) => api.ClaimPlanetaryQuest(token, body, blocking: false, null));
+            TrySyncStoryOnline((api, token) => api.ProgressPlanetaryQuest(token, body, blocking: false, _ =>
+                TrySyncStoryOnline((api2, token2) => api2.ClaimPlanetaryQuest(token2, body, blocking: false, null))));
             Log(msg);
             return ActionResult.Success(msg);
         }
@@ -4632,7 +5067,21 @@ namespace PlanetDiscover.Backend
             if (!cosmos.TryCompleteHiddenMission(planetOrMissionId, out string missionId, out string unlockedLegId, out string msg))
                 return ActionResult.Fail(msg);
 
-            CrystalDust += string.Equals(missionId, "hm_11_forja_divindade", StringComparison.OrdinalIgnoreCase) ? 600 : 220;
+            if (string.Equals(missionId, "hm_11_forja_divindade", StringComparison.OrdinalIgnoreCase))
+            {
+                CrystalDust += 600;
+                if (Inventory != null) Inventory.Gold += 2200;
+            }
+            else if (string.Equals(missionId, "hm_10_memoria_anu", StringComparison.OrdinalIgnoreCase))
+            {
+                CrystalDust += 350;
+                if (Inventory != null) Inventory.Gold += 1200;
+            }
+            else
+            {
+                CrystalDust += 220;
+                if (Inventory != null) Inventory.Gold += 600;
+            }
             if (!string.IsNullOrEmpty(unlockedLegId))
                 RegisterLegendaryRecruitedByFourLayerId(unlockedLegId);
             SavePlanetaryQuestsProgress();
@@ -4641,7 +5090,8 @@ namespace PlanetDiscover.Backend
                 accountId = ActiveAccountId ?? "",
                 questId = missionId
             };
-            TrySyncStoryOnline((api, token) => api.ClaimPlanetaryQuest(token, body, blocking: false, null));
+            TrySyncStoryOnline((api, token) => api.ProgressPlanetaryQuest(token, body, blocking: false, _ =>
+                TrySyncStoryOnline((api2, token2) => api2.ClaimPlanetaryQuest(token2, body, blocking: false, null))));
             Log(msg);
             return ActionResult.Success(msg);
         }
@@ -4652,6 +5102,7 @@ namespace PlanetDiscover.Backend
             if (fourLayerLegId.Contains("angelica")) RegisterLegendaryRecruited("paladina_solar");
             else if (fourLayerLegId.Contains("valerius")) RegisterLegendaryRecruited("grao_arquiteto_lamina");
             else if (fourLayerLegId.Contains("dante")) RegisterLegendaryRecruited("engenheiro_balistico");
+            else if (fourLayerLegId.Contains("rhea")) RegisterLegendaryRecruited("quebradora_sistemas");
             else if (fourLayerLegId.Contains("lucien")) RegisterLegendaryRecruited("inquisidor_psionico");
             else if (fourLayerLegId.Contains("nyra")) RegisterLegendaryRecruited("hibrida_draconica");
             else if (fourLayerLegId.Contains("kieran")) RegisterLegendaryRecruited("mercenario_dimensional");
@@ -5562,12 +6013,52 @@ namespace PlanetDiscover.Backend
             string normalized = contractId.Trim();
             if (IsAureaNexoContractCompleted(normalized)) return false;
             CompletedAureaNexoContractIds.Add(normalized);
-            var body = new AureaContractClaimBody
+            string accountId = ActiveAccountId ?? "";
+            var acceptBody = new AureaContractIdBody
             {
-                accountId = ActiveAccountId ?? "",
+                accountId = accountId,
                 contractId = normalized
             };
-            TrySyncStoryOnline((api, token) => api.ClaimAureaContract(token, body, blocking: false, null));
+            var progressBody = new AureaContractProgressBody
+            {
+                accountId = accountId,
+                contractId = normalized
+            };
+            var claimBody = new AureaContractClaimBody
+            {
+                accountId = accountId,
+                contractId = normalized
+            };
+
+            void SendClaim()
+            {
+                TrySyncStoryOnline((api, token) => api.ClaimAureaContract(token, claimBody, blocking: false, null));
+            }
+
+            void SendProgressThenClaim()
+            {
+                TrySyncStoryOnline((api, token) => api.ProgressAureaContract(token, progressBody, blocking: false, progRes =>
+                {
+                    if (progRes == null || !progRes.Ok || !progRes.Body.ok)
+                        return;
+                    SendClaim();
+                }));
+            }
+
+            TrySyncStoryOnline((api, token) => api.AcceptAureaContract(token, acceptBody, blocking: false, acceptRes =>
+            {
+                bool acceptedOk = (acceptRes != null && acceptRes.Ok && acceptRes.Body.ok)
+                    || (acceptRes != null && acceptRes.Status == 409 && acceptRes.Body != null
+                        && string.Equals(acceptRes.Body.code, "already_accepted", StringComparison.OrdinalIgnoreCase));
+                if (!acceptedOk)
+                    return;
+                if (acceptRes.Body != null && string.Equals(acceptRes.Body.status, "completed", StringComparison.OrdinalIgnoreCase))
+                {
+                    SendClaim();
+                    return;
+                }
+                SendProgressThenClaim();
+            }));
             OnStateChanged?.Invoke();
             return true;
         }
@@ -5888,7 +6379,7 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Avança a contagem regressiva de 25,0 segundos após conversar com O Anão.
+        /// Avança a contagem regressiva de 2 minutos (120,0 segundos) após conversar com O Anão.
         /// Se zerar, o jogador MORRE no desabamento e volta ao Auto-Checkpoint da entrada do Boss (precisa matar o Boss de novo!).
         /// </summary>
         public bool TickCenarioCEvacuationEscape(float deltaSeconds, string customDirectory = null)
@@ -5896,14 +6387,19 @@ namespace PlanetDiscover.Backend
             if (CenarioCBossDilemma == null) return false;
             if (!CenarioCBossDilemma.TickEvacuationEscape(deltaSeconds)) return false;
 
+            int preservedDeaths = CenarioCBossDilemma.TimedOutDeathsCount;
             var repo = EnsureSaveRepository(customDirectory);
             string cid = EnsureCampaignId();
-            if (repo.HasBossEntryAutoCheckpointForCampaign(cid, allowLegacyUnbound: true))
+            if (repo.HasBossEntryAutoCheckpointForCampaign(cid, allowLegacyUnbound: false))
             {
-                repo.TryLoadBossEntryAutoCheckpointForCampaign(this, cid, allowLegacyUnbound: true);
+                repo.TryLoadBossEntryAutoCheckpointForCampaign(this, cid, allowLegacyUnbound: false);
             }
-            CenarioCBossDilemma.ResetToBossEntryCheckpoint();
-            string deathMsg = "O tempo de 25 segundos acabou e a caverna desabou! Você morreu e precisa derrotar o Colosso Subterrâneo novamente.";
+            if (CenarioCBossDilemma != null)
+            {
+                CenarioCBossDilemma.TimedOutDeathsCount = Math.Max(CenarioCBossDilemma.TimedOutDeathsCount, preservedDeaths);
+                CenarioCBossDilemma.ResetToBossEntryCheckpoint();
+            }
+            string deathMsg = "O tempo de 2 minutos acabou e a caverna desabou! Você morreu e precisa derrotar o Colosso Subterrâneo novamente.";
             OnCenarioCDilemmaTimedOutDeath?.Invoke(deathMsg);
             OnStateChanged?.Invoke();
             return true;
@@ -5917,13 +6413,18 @@ namespace PlanetDiscover.Backend
             if (CenarioCBossDilemma == null) return false;
             if (!CenarioCBossDilemma.TickSlowMoDecision(unscaledDeltaSeconds)) return false;
 
+            int preservedDeaths = CenarioCBossDilemma.TimedOutDeathsCount;
             var repo = EnsureSaveRepository(customDirectory);
             string cid = EnsureCampaignId();
-            if (repo.HasBossEntryAutoCheckpointForCampaign(cid, allowLegacyUnbound: true))
+            if (repo.HasBossEntryAutoCheckpointForCampaign(cid, allowLegacyUnbound: false))
             {
-                repo.TryLoadBossEntryAutoCheckpointForCampaign(this, cid, allowLegacyUnbound: true);
+                repo.TryLoadBossEntryAutoCheckpointForCampaign(this, cid, allowLegacyUnbound: false);
             }
-            CenarioCBossDilemma.ResetToBossEntryCheckpoint();
+            if (CenarioCBossDilemma != null)
+            {
+                CenarioCBossDilemma.TimedOutDeathsCount = Math.Max(CenarioCBossDilemma.TimedOutDeathsCount, preservedDeaths);
+                CenarioCBossDilemma.ResetToBossEntryCheckpoint();
+            }
             string deathMsg = "Você hesitou por mais de 7 segundos e morreu no desabamento! Retornando ao Checkpoint da entrada do Boss — derrote o Colosso Subterrâneo novamente.";
             OnCenarioCDilemmaTimedOutDeath?.Invoke(deathMsg);
             return true;
@@ -5934,6 +6435,14 @@ namespace PlanetDiscover.Backend
             if (CenarioCBossDilemma == null) return ActionResult.Fail("Dilema não iniciado.");
             if (!CenarioCBossDilemma.TryChooseOption(choice, out string banner))
                 return ActionResult.Fail(banner);
+
+            if (MainStory != null)
+            {
+                var makoStance = choice == CenarioCDilemmaChoice.SaveCidadeDoKoor
+                    ? ChapterConsequenceStance.CompassionBrutalHorde
+                    : ChapterConsequenceStance.ShortcutAtCost;
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(MainStory, 1, makoStance);
+            }
 
             if (choice == CenarioCDilemmaChoice.AbandonCityGoDirect)
                 ConfirmCenarioCAbandonEscapeToCaveExit();
@@ -7691,7 +8200,10 @@ namespace PlanetDiscover.Backend
                 {
                     accountId = ActiveAccountId ?? "",
                     actId = res.ActId,
-                    enemyShipsDestroyed = Math.Max(0, enemyShipsDestroyed)
+                    enemyShipsDestroyed = Math.Max(0, enemyShipsDestroyed),
+                    playerKills = Math.Max(0, enemyShipsDestroyed),
+                    objectiveIntegrity01 = 1f,
+                    durationSeconds = 0f
                 };
                 TrySyncStoryOnline((api, token) => api.CompleteCosmicAct(token, body, blocking: false, null));
                 Log(res.SummaryMessage);
@@ -8244,9 +8756,9 @@ namespace PlanetDiscover.Backend
             if (stance == ChapterConsequenceStance.AwakenedThirdWay && !MainStory.ChapterPuzzleSolved)
                 return ActionResult.Fail($"Resolva primeiro o Enigma Integrado ('{ch.PuzzleTitle}') para despertar a Terceira Via!");
 
-            // Evita burlar a horda vencendo uma luta fraca antes de trocar para Horda Brutal
-            if (stance == ChapterConsequenceStance.CompassionBrutalHorde &&
-                MainStory.SelectedChapterStance != ChapterConsequenceStance.CompassionBrutalHorde)
+            // Evita burlar a horda/formação tática vencendo uma luta fraca antes de trocar para Horda Brutal ou Terceira Via
+            if ((stance == ChapterConsequenceStance.CompassionBrutalHorde || stance == ChapterConsequenceStance.AwakenedThirdWay) &&
+                MainStory.SelectedChapterStance != stance)
             {
                 MainStory.ChapterHordeCleared = false;
             }
@@ -8266,6 +8778,8 @@ namespace PlanetDiscover.Backend
                     msg = $"[{ch.ActLabel}] TERCEIRA VIA DESPERTADA! Enfrente a formação tática ({enemyCount} inimigos) usando o Enigma '{ch.PuzzleTitle}' para salvar {ch.AnchorSpec.AnchorNpcName}!";
                     break;
             }
+            var stancePayload = StoryBackendApiClient.BuildCurrentChapterPayload(this);
+            TrySyncStoryOnline((api, token) => api.SelectStanceDetailed(token, stancePayload, blocking: false, null));
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -8299,6 +8813,9 @@ namespace PlanetDiscover.Backend
             {
                 MainStory.CurrentChapterProgress = Math.Max(MainStory.CurrentChapterProgress, ch.RequiredCount);
             }
+
+            var puzzlePayload = StoryBackendApiClient.BuildCurrentChapterPayload(this);
+            TrySyncStoryOnline((api, token) => api.SyncChapterDetailed(token, puzzlePayload, blocking: false, null));
 
             string msg = $"[{ch.ActLabel}] Enigma '{ch.PuzzleTitle}' resolvido em {ch.WorldName}! A Terceira Via foi liberada para o dilema deste capítulo.";
             Log(msg);
@@ -8526,14 +9043,26 @@ namespace PlanetDiscover.Backend
                 }
             }
 
-            // 2. Assinatura Cosmética Expressiva / Monumento Final do Epílogo
+            // 2. Assinatura Cosmética Expressiva / Monumento Final do Epílogo (IDs canônicos mon_*)
+            string canonicalMonumentId = "";
             if (ch.CosmeticChoices != null && ch.CosmeticChoices.Count > 0)
             {
-                var cos = ch.CosmeticChoices.Find(c => c.OptionId == cosmeticOrChoiceArg) ?? ch.CosmeticChoices[0];
-                if (!MainStory.UnlockedCosmeticSignatures.Contains(cos.OptionId))
-                    MainStory.UnlockedCosmeticSignatures.Add(cos.OptionId);
+                string requestedNormalized = NormalizeCanonicalMonumentId(cosmeticOrChoiceArg);
+                var cos = ch.CosmeticChoices.Find(c =>
+                    string.Equals(c.OptionId, cosmeticOrChoiceArg, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrEmpty(requestedNormalized) &&
+                     string.Equals(NormalizeCanonicalMonumentId(c.OptionId), requestedNormalized, StringComparison.OrdinalIgnoreCase)))
+                    ?? ch.CosmeticChoices[0];
+                string storedOptionId = cos.Category == "EpilogueMonument"
+                    ? NormalizeCanonicalMonumentId(cos.OptionId)
+                    : cos.OptionId;
+                if (!MainStory.UnlockedCosmeticSignatures.Contains(storedOptionId))
+                    MainStory.UnlockedCosmeticSignatures.Add(storedOptionId);
                 if (cos.Category == "EpilogueMonument")
-                    MainStory.EpilogueMonumentId = cos.OptionId;
+                {
+                    canonicalMonumentId = storedOptionId;
+                    MainStory.EpilogueMonumentId = storedOptionId;
+                }
             }
 
             // 3. Recompensas com multiplicadores ativos de Poções
@@ -8654,6 +9183,16 @@ namespace PlanetDiscover.Backend
                 }
             }
 
+            bool capturedPuzzleSolved = MainStory.ChapterPuzzleSolved;
+            int capturedProgress = Math.Max(1, Math.Max(ch.RequiredCount, MainStory.CurrentChapterProgress));
+            bool capturedBossDefeated = MainStory.ChapterBossDefeated || ch.ChapterIndex >= 1;
+            bool capturedHordeCleared = MainStory.ChapterHordeCleared
+                || stance == ChapterConsequenceStance.CompassionBrutalHorde
+                || stance == ChapterConsequenceStance.AwakenedThirdWay;
+            string capturedMonumentId = !string.IsNullOrEmpty(canonicalMonumentId)
+                ? canonicalMonumentId
+                : NormalizeCanonicalMonumentId(MainStory.EpilogueMonumentId);
+
             MainStory.CurrentChapterIndex = Math.Max(MainStory.CurrentChapterIndex + 1, ch.ChapterIndex + 1);
             MainStory.CurrentChapterProgress = 0;
             MainStory.ChapterPuzzleSolved = false;
@@ -8664,6 +9203,17 @@ namespace PlanetDiscover.Backend
 
             if (MainStory.CurrentChapterIndex >= MainStoryChroniclesCatalog.Chapters.Count)
                 MainStory.ChroniclesCompleted = true;
+
+            SyncChapterCompletedOnline(
+                ch.ChapterId,
+                ch.ChapterIndex,
+                capturedPuzzleSolved,
+                (int)stance,
+                ch.ChapterIndex == 10 ? capturedMonumentId : "",
+                afterComplete: null,
+                bossDefeated: capturedBossDefeated,
+                hordeCleared: capturedHordeCleared,
+                currentChapterProgress: capturedProgress);
 
             string msg = $"[{ch.ActLabel}] '{ch.Title}' concluído! +{gold:N0} SOB · +{dust} Pó de Estrela · +{xp} XP · +{jp} JP.{unlockExtra}{consequenceNote}";
             Log(msg);
@@ -9776,9 +10326,8 @@ namespace PlanetDiscover.Backend
                 }
                 SyncDestinyCrystalGems(); // Cristal da Matéria cai na bolsa como gema do destino
             }
-            Inventory.Gold += 320;
-            CrystalDust += 70;
-            string msg = "FRAGMENTO 1/7 (CRISTAL DA MATÉRIA) COLETADO! +320 SOB · +70 Pó de Estrela · Capítulo I concluído!";
+            // Recompensa de SOB/Pó de Estrela é paga uma única vez em ClaimCurrentMainStoryChapter (evita payout duplicado).
+            string msg = "FRAGMENTO 1/7 (CRISTAL DA MATÉRIA) COLETADO! Conclua o Capítulo I nas Crônicas para resgatar sua recompensa.";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -10408,19 +10957,45 @@ namespace PlanetDiscover.Backend
         }
 
         public void NotifyWorldEnemyDefeated(int count = 1, bool isBoss = false, bool fireStateChanged = true)
+            => NotifyWorldEnemyDefeated(count, isBoss, fireStateChanged, countAsBattleVictory: false, bossChapterId: null);
+
+        public void NotifyWorldEnemyDefeated(
+            int count,
+            bool isBoss,
+            bool fireStateChanged,
+            bool countAsBattleVictory,
+            string bossChapterId = null)
         {
             if (count <= 0) return;
             EnsureDailyBoardUpToDate();
             SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.DefeatMonsters, count);
-            SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.WinCombats, 1);
             DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.DefeatMonsters, count);
-            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.WinTacticalBattles, 1);
-            MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.WinTacticalBattles, 1);
-            if (isBoss && MainStory != null)
+            if (countAsBattleVictory)
             {
-                MainStory.ChapterBossDefeated = true;
-                MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.DefeatChapterBoss, 1);
+                SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.WinCombats, 1);
+                DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.WinTacticalBattles, 1);
+                MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.WinTacticalBattles, 1);
             }
+            if (isBoss && MainStory != null && !string.IsNullOrWhiteSpace(bossChapterId))
+            {
+                var currentChapter = MainStoryChroniclesCatalog.GetCurrentChapter(MainStory);
+                if (currentChapter != null &&
+                    string.Equals(currentChapter.ChapterId, bossChapterId.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    MainStory.ChapterBossDefeated = true;
+                    MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.DefeatChapterBoss, 1);
+                }
+            }
+            if (fireStateChanged) OnStateChanged?.Invoke();
+        }
+
+        public void NotifyWorldTacticalBattleWon(int count = 1, bool fireStateChanged = true)
+        {
+            if (count <= 0) return;
+            EnsureDailyBoardUpToDate();
+            SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.WinCombats, count);
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.WinTacticalBattles, count);
+            MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.WinTacticalBattles, count);
             if (fireStateChanged) OnStateChanged?.Invoke();
         }
 
@@ -10552,13 +11127,62 @@ namespace PlanetDiscover.Backend
             if (SideQuests.TrackedSideQuestId == questId)
                 SideQuests.TrackedSideQuestId = "";
 
-            var body = new SideQuestClaimBody
+            string accountId = ActiveAccountId ?? "";
+            var acceptBody = new SideQuestAcceptBody
             {
-                accountId = ActiveAccountId ?? "",
+                accountId = accountId,
+                questId = questId
+            };
+            var claimBody = new SideQuestClaimBody
+            {
+                accountId = accountId,
                 questId = questId,
                 progress = def.RequiredCount
             };
-            TrySyncStoryOnline((api, token) => api.ClaimSideQuest(token, body, blocking: false, null));
+            int totalRequired = Math.Max(1, def.RequiredCount);
+
+            void SendClaim()
+            {
+                TrySyncStoryOnline((api, token) => api.ClaimSideQuest(token, claimBody, blocking: false, null));
+            }
+
+            void SendProgressBatch(int remaining)
+            {
+                if (remaining <= 0)
+                {
+                    SendClaim();
+                    return;
+                }
+                int delta = Math.Min(StoryBackendApiClient.MaxSideProgressDelta, remaining);
+                var progBody = new SideQuestProgressBody
+                {
+                    accountId = accountId,
+                    questId = questId,
+                    amount = delta
+                };
+                TrySyncStoryOnline((api, token) => api.ProgressSideQuest(token, progBody, blocking: false, progRes =>
+                {
+                    if (progRes == null || !progRes.Ok || !progRes.Body.ok)
+                        return;
+                    if ((progRes.Body.target > 0 && progRes.Body.progress >= progRes.Body.target)
+                        || string.Equals(progRes.Body.status, "completed", StringComparison.OrdinalIgnoreCase))
+                    {
+                        SendClaim();
+                        return;
+                    }
+                    SendProgressBatch(remaining - delta);
+                }));
+            }
+
+            TrySyncStoryOnline((api, token) => api.AcceptSideQuest(token, acceptBody, blocking: false, acceptRes =>
+            {
+                bool acceptedOk = (acceptRes != null && acceptRes.Ok && acceptRes.Body.ok)
+                    || (acceptRes != null && acceptRes.Status == 409 && acceptRes.Body != null
+                        && string.Equals(acceptRes.Body.code, "already_accepted", StringComparison.OrdinalIgnoreCase));
+                if (!acceptedOk)
+                    return;
+                SendProgressBatch(totalRequired);
+            }));
 
             string msg = $"Missão Secundária '{def.Title}' concluída! +{gold:N0} SOB · +{dust} Pó de Estrela · +{xp} XP · +{jp} JP.{classMsg}{bonusGearMsg}";
             Log(msg);
@@ -10604,6 +11228,107 @@ namespace PlanetDiscover.Backend
         // =========================================================================
         // 3º PILAR — MISSÕES DIÁRIAS (RECOMPENSAS EM PÓ DE ESTRELA & DIA A DIA)
         // =========================================================================
+        /// <summary>
+        /// Sincroniza o quadro diário UTC com o servidor (GET /api/dailies/today) quando online.
+        /// Offline-first: se offline ou fora de PlayMode, mantém o quadro local intacto.
+        /// </summary>
+        public void SyncDailiesFromServerIfOnline(Action<bool> onDone = null)
+        {
+            var backend = VpsAccountBackend.ActiveBackend;
+            if (!UnityEngine.Application.isPlaying || backend == null || !backend.IsOnline || string.IsNullOrWhiteSpace(backend.ActivePlayToken))
+            {
+                onDone?.Invoke(false);
+                return;
+            }
+
+            TrySyncStoryOnline((api, token) => api.GetDailiesToday(token, blocking: false, res =>
+            {
+                if (res == null || !res.Ok || res.Body == null || !res.Body.ok)
+                {
+                    onDone?.Invoke(false);
+                    return;
+                }
+
+                if (DailyMissions == null) DailyMissions = new DailyMissionBoardState();
+                DailyMissions.DailyStreakDays = Math.Max(0, res.Body.streakDays);
+                DailyMissions.FullCompletionChestClaimed = res.Body.chestClaimed;
+                LastSyncedDailyUtcDay = res.Body.utcDay ?? "";
+
+                if (res.Body.missions != null && res.Body.missions.Count > 0)
+                {
+                    var templates = DailyMissionSystem.AllTemplates;
+                    var synced = new List<DailyMissionInstance>(res.Body.missions.Count);
+                    for (int i = 0; i < res.Body.missions.Count; i++)
+                    {
+                        var dto = res.Body.missions[i];
+                        if (dto == null || string.IsNullOrWhiteSpace(dto.templateId)) continue;
+                        DailyMissionTemplate tpl = null;
+                        for (int t = 0; t < templates.Count; t++)
+                        {
+                            if (string.Equals(templates[t].TemplateId, dto.templateId, StringComparison.OrdinalIgnoreCase))
+                            {
+                                tpl = templates[t];
+                                break;
+                            }
+                        }
+
+                        var existing = DailyMissions.TodayMissions.Find(x =>
+                            x != null && string.Equals(x.TemplateId, dto.templateId, StringComparison.OrdinalIgnoreCase));
+                        int target = dto.target > 0 ? dto.target : (tpl != null ? tpl.TargetCount : 1);
+                        int progress = Math.Max(existing != null ? existing.CurrentCount : 0, dto.progress);
+                        progress = Math.Min(target, Math.Max(0, progress));
+
+                        synced.Add(new DailyMissionInstance
+                        {
+                            TemplateId = dto.templateId,
+                            Title = !string.IsNullOrWhiteSpace(dto.title) ? dto.title : (tpl != null ? tpl.Title : dto.templateId),
+                            Description = tpl != null ? tpl.Description : (existing != null ? existing.Description : ""),
+                            TaskType = tpl != null ? tpl.TaskType : (existing != null ? existing.TaskType : DailyTaskType.HarvestCrops),
+                            CurrentCount = progress,
+                            TargetCount = target,
+                            RewardCrystalDust = dto.rewardDust > 0 ? dto.rewardDust : (tpl != null ? tpl.RewardCrystalDust : 0),
+                            RewardGold = dto.rewardGold > 0 ? dto.rewardGold : (tpl != null ? tpl.RewardGold : 0),
+                            RewardJp = dto.rewardJp > 0 ? dto.rewardJp : (tpl != null ? tpl.RewardJp : 0),
+                            RewardItemId = tpl != null ? tpl.RewardItemId : (existing != null ? existing.RewardItemId : ""),
+                            RewardItemQty = tpl != null ? tpl.RewardItemQty : (existing != null ? existing.RewardItemQty : 1),
+                            Claimed = dto.claimed
+                        });
+                    }
+                    if (synced.Count > 0)
+                    {
+                        DailyMissions.TodayMissions.Clear();
+                        DailyMissions.TodayMissions.AddRange(synced);
+                        if (Clock != null) DailyMissions.ActiveDayNumber = Clock.Day;
+                    }
+                }
+
+                OnStateChanged?.Invoke();
+                onDone?.Invoke(true);
+            }));
+        }
+
+        private void SendDailyProgressBatchOnlineThen(List<DailyProgressBody> updates, Action thenSendClaim)
+        {
+            if (updates == null || updates.Count == 0)
+            {
+                thenSendClaim?.Invoke();
+                return;
+            }
+
+            void SendAt(int idx)
+            {
+                if (idx >= updates.Count)
+                {
+                    thenSendClaim?.Invoke();
+                    return;
+                }
+                var progBody = updates[idx];
+                TrySyncStoryOnline((api, token) => api.ProgressDaily(token, progBody, blocking: false, _ => SendAt(idx + 1)));
+            }
+
+            SendAt(0);
+        }
+
         public ActionResult ClaimDailyMission(string templateId)
         {
             DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed);
@@ -10632,12 +11357,19 @@ namespace PlanetDiscover.Backend
             m.Claimed = true;
             DailyMissions.TotalDailiesCompletedEver++;
 
+            var progressBody = new DailyProgressBody
+            {
+                accountId = ActiveAccountId ?? "",
+                templateId = m.TemplateId,
+                amount = Math.Max(1, m.TargetCount)
+            };
             var dailyBody = new DailyClaimBody
             {
                 accountId = ActiveAccountId ?? "",
                 templateId = m.TemplateId
             };
-            TrySyncStoryOnline((api, token) => api.ClaimDaily(token, dailyBody, blocking: false, null));
+            TrySyncStoryOnline((api, token) => api.ProgressDaily(token, progressBody, blocking: false, _ =>
+                TrySyncStoryOnline((api2, token2) => api2.ClaimDaily(token2, dailyBody, blocking: false, null))));
 
             string chestHint = DailyMissions.IsFullChestReady ? " [BAÚ CÓSMICO DIÁRIO 5/5 PRONTO!]" : "";
             string msg = $"[Diária Concluída] {m.Title}: +{dust} Pó de Estrela · +{gold:N0} SOB · +{jp} JP!{chestHint}";
@@ -10666,11 +11398,24 @@ namespace PlanetDiscover.Backend
             Inventory.Gold += gold;
             Inventory.AddItem(DailyMissionSystem.DailyChestBonusItemId, 1);
 
+            var progressBatch = new List<DailyProgressBody>(DailyMissions.TodayMissions.Count);
+            for (int i = 0; i < DailyMissions.TodayMissions.Count; i++)
+            {
+                var dm = DailyMissions.TodayMissions[i];
+                if (dm == null || dm.Claimed || string.IsNullOrWhiteSpace(dm.TemplateId)) continue;
+                progressBatch.Add(new DailyProgressBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    templateId = dm.TemplateId,
+                    amount = Math.Max(1, dm.TargetCount)
+                });
+            }
             var chestBody = new DailyChestClaimBody
             {
                 accountId = ActiveAccountId ?? ""
             };
-            TrySyncStoryOnline((api, token) => api.ClaimDailyChest(token, chestBody, blocking: false, null));
+            SendDailyProgressBatchOnlineThen(progressBatch, () =>
+                TrySyncStoryOnline((api, token) => api.ClaimDailyChest(token, chestBody, blocking: false, null)));
 
             string msg = $"[BAÚ CÓSMICO DIÁRIO 5/5] +{dust} Pó de Estrela · +{gold:N0} SOB · 1x Elixir Supremo da Borboleta de ANU! (Sequência: {DailyMissions.DailyStreakDays} dia(s)!)";
             Log(msg);

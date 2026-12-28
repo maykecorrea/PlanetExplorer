@@ -37,9 +37,22 @@ namespace PlanetDiscover.Presentation.VaelMora
             _treeChoiceVoicePlayed = false;
         }
 
+        private int _pendingTreeClickedOption = -1;
+
+        private void HandleTreeDialogueOptionClicked(int idx)
+        {
+            if (!_treeChoiceOpen) return;
+            _pendingTreeClickedOption = idx;
+        }
+
         private void TickTreeChoice()
         {
             if (!_treeChoiceOpen) return;
+            if (_hud != null)
+            {
+                _hud.OnDialogueOptionClicked -= HandleTreeDialogueOptionClicked;
+                _hud.OnDialogueOptionClicked += HandleTreeDialogueOptionClicked;
+            }
             var choiceLine = VaelMoraDialogueCatalog.Cena3ArvoreEscolhaLine;
             string speaker = choiceLine.SpeakerName(HeroName, Lang);
             string body = choiceLine.Text(Lang);
@@ -54,17 +67,23 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _treeChoiceVoicePlayed = true;
                 VoiceLineService.EnsureGlobal()?.PlayLine("enemy_boss", body, choiceLine.AudioId);
             }
-            if (GameInputBindings.WasPressed(GameInputAction.Skill1))
+            if (UIInputBlocker.IsModalOpen) return;
+            int clicked = _pendingTreeClickedOption;
+            _pendingTreeClickedOption = -1;
+            if (clicked == 0 || GameInputBindings.WasPressed(GameInputAction.Skill1))
             {
                 _treeChoiceOpen = false;
+                if (_hud != null) _hud.OnDialogueOptionClicked -= HandleTreeDialogueOptionClicked;
                 _hud.HideDialogue();
                 Progress.SeenDialogueIds.Add(VaelMoraDialogueCatalog.Cena3GiganteArvore.Id);
+                SaveVaelMoraProgressToSession();
                 Tree.AcceptPeaceQuest();
                 _hud.Toast(Ui("vaelmora.ui.tree_quest"), 4.5f);
             }
-            else if (GameInputBindings.WasPressed(GameInputAction.Skill2))
+            else if (clicked == 1 || GameInputBindings.WasPressed(GameInputAction.Skill2))
             {
                 _treeChoiceOpen = false;
+                if (_hud != null) _hud.OnDialogueOptionClicked -= HandleTreeDialogueOptionClicked;
                 _hud.HideDialogue();
                 ChooseAttackTree();
             }
@@ -74,7 +93,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void ChooseAttackTree()
         {
             _treeChoiceOpen = false;
+            if (_hud != null) _hud.OnDialogueOptionClicked -= HandleTreeDialogueOptionClicked;
             if (Tree.IsResolved) return;
+            Progress.SeenDialogueIds.Add(VaelMoraDialogueCatalog.Cena3GiganteArvore.Id);
+            SaveVaelMoraProgressToSession();
             Tree.StartCombat();
             ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena3ArvoreCombateInicioLine, 5.0f);
             // intro em vídeo antes da luta; nos últimos 0,4 s cruza para a pose viva do boss

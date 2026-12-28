@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.SelvaVyr;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
@@ -83,12 +84,15 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         private float _venomHazardTick;
         private bool _isRewindingDeath;
         private bool _usedDropInSelvaBgm;
+        private string _lastActivatedCheckpointId = "";
 
         private Canvas _hudCanvas;
         private Font _hudFont;
         private SaveSlotsModalPanel _saveSlotsModal;
 
-        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+        private GameLanguage CurrentLang => GameSettingsManager.CurrentLanguage;
+        private bool IsEnglish => CurrentLang == GameLanguage.EN;
+        private string Tr(string pt, string enHint = null) => MultiLanguageTextCatalog.Translate(pt, CurrentLang, enHint);
 
         private bool IsUiBlockingMovement =>
             _narrativeModalOpen
@@ -126,6 +130,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
 
             _progress = SelvaVyrProgress.FromSaveString(_session.SelvaVyrProgressSerialized);
+            HydratePollinationEnigmaFromProgress();
             _session.CurrentSaveSceneName = SelvaVyrIds.SceneName;
             _session.CurrentSaveLocationLabel = "Selva de Vyr — 06a Pântano de Esporos";
             _session.NotifyWorldPlanetVisited(SelvaVyrIds.SpacePlanetId);
@@ -163,6 +168,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
             // 3. Spawna os monstros progressivos (Lv. 65 -> 78), Mini-Boss Soberana e Boss Final Alquimista Corrompido
             SpawnAllSelvaVyrEnemies();
+            SpawnDilemmaHordeReinforcementsIfNeeded();
             InitializePlanetaryMonsters();
 
             // 4. Sincroniza estado visual salvo (3 Flores-Mãe, Barreira de Esporos, Baús, Checkpoints, Cristal 6 e Nyra)
@@ -190,9 +196,9 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             {
                 _progress.IntroSeen = true;
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ Welcome to Poisonous Jungle of Vyr (Ch. VI)! Speak with Nyra Astria [F] in the Spore Swamp."
-                    : "✦ Bem-vindo à Selva Venenosa de Vyr (Cap. VI)! Fale com Nyra Astria [F] no Pântano de Esporos.", 4.8f);
+                ShowToast(Tr(
+                    "✦ Bem-vindo à Selva Venenosa de Vyr (Cap. VI)! Fale com Nyra Astria [F] no Pântano de Esporos.",
+                    "✦ Welcome to Poisonous Jungle of Vyr (Ch. VI)! Speak with Nyra Astria [F] in the Spore Swamp."), 4.8f);
             }
         }
 
@@ -363,8 +369,11 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         {
             if (_world?.DredgeBarrierSporeWall != null)
                 _world.DredgeBarrierSporeWall.SetActive(!open);
-            if (_world?.DredgeBarrierVisualRoot != null && open)
-                _world.DredgeBarrierVisualRoot.transform.position = new Vector3(SelvaVyrWorldData.BarrierGateX, 14.5f, SelvaVyrWorldData.BarrierGateZ);
+            if (_world?.DredgeBarrierVisualRoot != null)
+            {
+                Vector3 basePos = _world.DredgeBarrierClosedPosition;
+                _world.DredgeBarrierVisualRoot.transform.position = open ? basePos + Vector3.up * 11.5f : basePos;
+            }
         }
 
         private void ActivateNyraCompanionInField()
@@ -446,7 +455,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
         private bool IsSelvaBarrierBlocked(Vector3 cur, float candX, float candZ)
         {
-            return !_progress.DredgeBarrierOpened
+            return _progress != null
+                && !_progress.DredgeBarrierOpened
                 && candZ > SelvaVyrWorldData.BarrierGateZ - 2.5f
                 && cur.z <= SelvaVyrWorldData.BarrierGateZ - 1.5f
                 && Mathf.Abs(candX - SelvaVyrWorldData.BarrierGateX) < SelvaVyrWorldData.BarrierGateHalfWidth;
@@ -867,23 +877,23 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             var buttons = new List<(string, Action)>();
             if (!_progress.NyraRecruited)
             {
-                buttons.Add((en ? "✦ Recruit Nyra Astria (Draconic Hybrid)" : "✦ Recrutar Nyra Astria (Híbrida Dracônica)", () =>
+                buttons.Add((Tr("✦ Recrutar Nyra Astria (Híbrida Dracônica)", "✦ Recruit Nyra Astria (Draconic Hybrid)"), () =>
                 {
                     _progress.NyraRecruited = true;
                     _session?.EnsureNyraAstriaInPlayerSquad();
                     ActivateNyraCompanionInField();
                     PersistProgress();
                     CloseNarrativeModal();
-                    ShowToast(en
-                        ? "✦ Nyra Astria joined your squad with her Living Draconic Stellar Whip!"
-                        : "✦ Nyra Astria juntou-se ao Esquadrão com o Chicote Vivo Dracônico Estelar!", 4.5f);
+                    ShowToast(Tr(
+                        "✦ Nyra Astria juntou-se ao Esquadrão com o Chicote Vivo Dracônico Estelar!",
+                        "✦ Nyra Astria joined your squad with her Living Draconic Stellar Whip!"), 4.5f);
                 }));
             }
             else
             {
-                buttons.Add((en ? "Review Breath of the Mother-Canopy" : "Revisar A Respiração da Copa-Mãe", CloseNarrativeModal));
+                buttons.Add((Tr("Revisar A Respiração da Copa-Mãe", "Review Breath of the Mother-Canopy"), CloseNarrativeModal));
             }
-            OpenNarrativeModal(SelvaVyrDialogueCatalog.GetNyraIntroTitle(en), SelvaVyrDialogueCatalog.GetNyraIntroBody(en), buttons);
+            OpenNarrativeModal(SelvaVyrDialogueCatalog.GetNyraIntroTitle(en), SelvaVyrDialogueCatalog.GetNyraIntroBody(en), buttons, portraitKey: "nyra_astria");
         }
 
         private void OpenCriaAlbinaDilemmaModal()
@@ -896,24 +906,24 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             {
                 if (_progress.CanChooseThirdWay)
                 {
-                    buttons.Add((en
-                        ? "✦ [THIRD WAY] Containment Spores (3/3 Mother-Flowers · Saves Hatchling +130 Dust)"
-                        : "✦ [TERCEIRA VIA] Esporos de Contenção (3/3 Flores-Mãe · Salva Cria +130 Pó)",
+                    buttons.Add((Tr(
+                        "✦ [TERCEIRA VIA] Esporos de Contenção (3/3 Flores-Mãe · Salva Cria +130 Pó)",
+                        "✦ [THIRD WAY] Containment Spores (3/3 Mother-Flowers · Saves Hatchling +130 Dust)"),
                         () => ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice.ThirdWayContainmentSpores)));
                 }
-                buttons.Add((en
-                    ? "[COMPASSION] Trial of Fragile Life (Brutal Horde · Saves Hatchling +155 Dust)"
-                    : "[COMPAIXÃO] Provação da Vida Frágil (Horda Brutal · Salva Cria +155 Pó)",
+                buttons.Add((Tr(
+                    "[COMPAIXÃO] Provação da Vida Frágil (Horda Brutal · Salva Cria +155 Pó)",
+                    "[COMPASSION] Trial of Fragile Life (Brutal Horde · Saves Hatchling +155 Dust)"),
                     () => ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice.CompassionFragileLife)));
 
-                buttons.Add((en
-                    ? "[SHORTCUT] Direct Hunt (+450 SOB · Sacrifices Albino Hatchling)"
-                    : "[ATALHO] Caçada Direta (+450 SOB · Sacrifica a Cria Albina)",
+                buttons.Add((Tr(
+                    "[ATALHO] Caçada Direta (+450 SOB · Sacrifica a Cria Albina)",
+                    "[SHORTCUT] Direct Hunt (+450 SOB · Sacrifices Albino Hatchling)"),
                     () => ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice.ShortcutDirectHunt)));
             }
             else
             {
-                buttons.Add((en ? "Soothe the Nursery & Restore Squad HP/MP" : "Acalmar o Berçário & Restaurar HP/MP", () =>
+                buttons.Add((Tr("Acalmar o Berçário & Restaurar HP/MP", "Soothe the Nursery & Restore Squad HP/MP"), () =>
                 {
                     CloseNarrativeModal();
                     HealSquadAtPurifyingNectarFountain();
@@ -925,6 +935,16 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
         private void ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice choice)
         {
+            if (_progress == null || _progress.DilemmaChoice != SelvaVyrDilemmaChoice.None || choice == SelvaVyrDilemmaChoice.None)
+                return;
+            if (choice == SelvaVyrDilemmaChoice.ThirdWayContainmentSpores && !_progress.CanChooseThirdWay)
+            {
+                ShowToast(Tr(
+                    "Polinize as 3 Flores-Mãe antes de escolher a Terceira Via.",
+                    "Pollinate all 3 Mother-Flowers before choosing the Third Way."), 3.8f);
+                return;
+            }
+
             _progress.DilemmaChoice = choice;
             if (choice == SelvaVyrDilemmaChoice.ShortcutDirectHunt && _session?.Inventory != null)
                 _session.Inventory.Gold += 450;
@@ -938,20 +958,43 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             CloseNarrativeModal();
 
             string msg = choice == SelvaVyrDilemmaChoice.ThirdWayContainmentSpores
-                ? "✦ TERCEIRA VIA ATIVADA! Esporos de Contenção salvaram a Cria Albina e abriram o acesso à Draga!"
+                ? Tr("✦ TERCEIRA VIA ATIVADA! Esporos de Contenção salvaram a Cria Albina e abriram o acesso à Draga!",
+                     "✦ THIRD WAY ACTIVATED! Containment Spores saved the Albino Hatchling and opened access to the Dredge!")
                 : choice == SelvaVyrDilemmaChoice.CompassionFragileLife
-                    ? "PROVAÇÃO DA VIDA FRÁGIL! Cria Albina protegida — reforços tóxicos avançam no Santuário da Draga!"
-                    : "ATALHO DA CAÇADA DIRETA (+450 SOB). O bloqueio da Comporta Alquímica foi forçado.";
+                    ? Tr("PROVAÇÃO DA VIDA FRÁGIL! Cria Albina protegida — reforços tóxicos avançam no Santuário da Draga!",
+                         "TRIAL OF FRAGILE LIFE! Albino Hatchling protected — toxic reinforcements advance at the Dredge Sanctuary!")
+                    : Tr("ATALHO DA CAÇADA DIRETA (+450 SOB). O bloqueio da Comporta Alquímica foi forçado.",
+                         "DIRECT HUNT SHORTCUT (+450 SOB). The Alchemical Floodgate blockade has been forced open.");
             ShowToast(msg, 4.6f);
         }
 
         private readonly SelvaVyrPollinationEnigma _pollinationEnigma = new SelvaVyrPollinationEnigma();
 
+        private void HydratePollinationEnigmaFromProgress()
+        {
+            if (_progress == null) return;
+            bool flagSolved = _session != null && _session.IsPhaseEnigmaSolved(SelvaVyrPollinationEnigma.SolvedFlagId);
+            if (flagSolved && !_progress.CanopyBreathSolved)
+            {
+                _progress.MotherFlowerAlphaPollinated = true;
+                _progress.MotherFlowerBetaPollinated = true;
+                _progress.MotherFlowerGammaPollinated = true;
+            }
+            else if (_progress.CanopyBreathSolved && _session != null && !flagSolved)
+            {
+                _session.MarkPhaseEnigmaSolved(SelvaVyrPollinationEnigma.SolvedFlagId);
+            }
+            _pollinationEnigma.RestoreFromProgress(_progress);
+            _progress.MotherFlowerAlphaPollinated = _pollinationEnigma.IsFlowerPollinated(0);
+            _progress.MotherFlowerBetaPollinated = _pollinationEnigma.IsFlowerPollinated(1);
+            _progress.MotherFlowerGammaPollinated = _pollinationEnigma.IsFlowerPollinated(2);
+        }
+
         private void HandleMotherFlowerInteraction(SelvaVyrInteractKind kind)
         {
             if (_progress.CanopyBreathSolved || (_session != null && _session.IsPhaseEnigmaSolved(SelvaVyrPollinationEnigma.SolvedFlagId)))
             {
-                ShowToast(IsEnglish ? "The Breath of the Mother-Canopy is already restored (100%)." : "A Respiração da Copa-Mãe já foi purificada (100%).", 2.8f);
+                ShowToast(Tr("A Respiração da Copa-Mãe já foi purificada (100%).", "The Breath of the Mother-Canopy is already restored (100%)."), 2.8f);
                 return;
             }
 
@@ -975,16 +1018,16 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
             if (!ok)
             {
-                ShowToast(_pollinationEnigma.CurrentHint, 4.6f);
+                ShowToast(Tr(_pollinationEnigma.CurrentHint), 4.6f);
                 return;
             }
 
-            string toast = _pollinationEnigma.CurrentHint;
+            string toast = Tr(_pollinationEnigma.CurrentHint);
             if (_progress.CanopyBreathSolved)
             {
-                toast += IsEnglish
-                    ? " · BREATH OF THE MOTHER-CANOPY SOLVED! Aid the Albino Hatchling (06c) or open the Spore Barrier!"
-                    : " · RESPIRAÇÃO DA COPA-MÃE COMPLETA! Socorra a Cria Albina (06c) ou abra a Barreira de Esporos!";
+                toast += Tr(
+                    " · RESPIRAÇÃO DA COPA-MÃE COMPLETA! Socorra a Cria Albina (06c) ou abra a Barreira de Esporos!",
+                    " · BREATH OF THE MOTHER-CANOPY SOLVED! Aid the Albino Hatchling (06c) or open the Spore Barrier!");
             }
             ShowToast(toast, 4.8f);
         }
@@ -993,24 +1036,24 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         {
             if (_progress.DredgeBarrierOpened)
             {
-                ShowToast(IsEnglish ? "The Spore Barrier is already open." : "A Barreira de Esporos / Comporta Alquímica já está aberta.", 2.4f);
+                ShowToast(Tr("A Barreira de Esporos / Comporta Alquímica já está aberta.", "The Spore Barrier is already open."), 2.4f);
                 return;
             }
 
             if (!_progress.CanOpenDredgeBarrier)
             {
-                ShowToast(IsEnglish
-                    ? $"Spore Barrier sealed! Pollinate the 3 Mother-Flowers ({_progress.MotherFlowersPollinatedCount}/3 in 06a/06b) or decide the Nursery Dilemma (06c East)."
-                    : $"Barreira de Esporos selada! Polinize as 3 Flores-Mãe ({_progress.MotherFlowersPollinatedCount}/3 em 06a/06b) ou resolva o Dilema no Berçário (06c Leste).", 4.6f);
+                ShowToast(Tr(
+                    $"Barreira de Esporos selada! Polinize as 3 Flores-Mãe ({_progress.MotherFlowersPollinatedCount}/3 em 06a/06b) ou resolva o Dilema no Berçário (06c Leste).",
+                    $"Spore Barrier sealed! Pollinate the 3 Mother-Flowers ({_progress.MotherFlowersPollinatedCount}/3 in 06a/06b) or decide the Nursery Dilemma (06c East)."), 4.6f);
                 return;
             }
 
             _progress.DredgeBarrierOpened = true;
             SetDredgeBarrierVisualOpen(true);
             PersistProgress();
-            ShowToast(IsEnglish
-                ? "✦ SPORE BARRIER OPENED! Enter the Incendiary Dredge Arena and confront the Corrupted Order Alchemist!"
-                : "✦ BARREIRA DE ESPOROS ABERTA! Invada a Arena da Draga Incendiária e enfrente o Alquimista Corrompido da Ordem!", 4.8f);
+            ShowToast(Tr(
+                "✦ BARREIRA DE ESPOROS ABERTA! Invada a Arena da Draga Incendiária e enfrente o Alquimista Corrompido da Ordem!",
+                "✦ SPORE BARRIER OPENED! Enter the Incendiary Dredge Arena and confront the Corrupted Order Alchemist!"), 4.8f);
         }
 
         private void HealSquadAtPurifyingNectarFountain()
@@ -1028,9 +1071,55 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (_heroActor != null)
                 FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, _heroUnit != null ? _heroUnit.MaxHp : 900, DamagePopupKind.Heal);
             _unifiedCompactHud?.Refresh(_session);
-            ShowToast(IsEnglish
-                ? "✦ Purifying Nectar Fountain: 100% HP & MP restored and all venom cleansed!"
-                : "✦ Fonte de Néctar Purificador: 100% de HP/MP restaurados e venenos purificados!", 3.4f);
+            ShowToast(Tr(
+                "✦ Fonte de Néctar Purificador: 100% de HP/MP restaurados e venenos purificados!",
+                "✦ Purifying Nectar Fountain: 100% HP & MP restored and all venom cleansed!"), 3.4f);
+        }
+
+        private void DropOverflowItemOnGround(RolledDropResult drop, Vector3 worldPos)
+        {
+            if (drop == null || string.IsNullOrEmpty(drop.ItemId)) return;
+            var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+            lootMgr?.SpawnMonsterLootDrops(
+                worldPos,
+                0,
+                new List<RolledDropResult> { drop },
+                groundYSampler: (pt, defY) =>
+                {
+                    float gy = SelvaVyrWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool ok);
+                    return ok ? gy : defY;
+                });
+        }
+
+        private void EnsureBossUniqueItemGuaranteed(string itemId, Vector3 worldPos)
+        {
+            if (_session?.Inventory == null || string.IsNullOrEmpty(itemId)) return;
+            if (_session.Inventory.GetCount(itemId) > 0) return;
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null)
+            {
+                for (int i = 0; i < lootMgr.ActiveDrops.Count; i++)
+                {
+                    var ad = lootMgr.ActiveDrops[i];
+                    if (ad != null && string.Equals(ad.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
+            }
+            bool added = _session.Inventory.TryAddItemWithReason(itemId, 1, out _);
+            if (!added)
+            {
+                var def = ItemCatalog.Get(itemId);
+                DropOverflowItemOnGround(new RolledDropResult
+                {
+                    ItemId = itemId,
+                    Quantity = 1,
+                    RarityTier = def != null ? def.RarityTier : EquipmentRarityTier.BossUnique
+                }, worldPos);
+                string nm = def != null ? def.Name : itemId;
+                ShowToast(Tr(
+                    $"Inventário cheio! {nm} caiu no chão para não ser perdido.",
+                    $"Inventory full! {nm} dropped on the ground so it is not lost."), 5.0f);
+            }
         }
 
         private void OpenSelvaVyrTreasureChest(string chestId, bool isSuper)
@@ -1052,6 +1141,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             int gold = res != null ? res.GoldEarned : (isSuper ? 960 : 420);
             int dust = res != null ? res.CrystalDustEarned : 0;
             string firstItemName = "Relíquias da Copa-Mãe";
+            bool droppedOverflow = false;
+            Vector3 dropPos = _heroActor != null ? _heroActor.position : new Vector3(SelvaVyrWorldData.DefaultSpawnX, _floorY, SelvaVyrWorldData.DefaultSpawnZ);
             if (_session?.Inventory != null)
             {
                 _session.Inventory.Gold += gold;
@@ -1062,7 +1153,11 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     {
                         var d = res.DroppedItems[i];
                         if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
-                        _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _))
+                        {
+                            DropOverflowItemOnGround(d, dropPos);
+                            droppedOverflow = true;
+                        }
                         if (i == 0) firstItemName = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
                     }
                 }
@@ -1070,14 +1165,21 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
 
-            ShowToast($"✦ {(isSuper ? "SUPER BAÚ" : "BAÚ")} ABERTO: +{gold} SOB · {firstItemName}!", 3.8f);
+            string chestLabelPt = isSuper ? "SUPER BAÚ" : "BAÚ";
+            string chestLabelEn = isSuper ? "SUPER CHEST" : "CHEST";
+            string msg = droppedOverflow
+                ? Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName} (inventário cheio — item caiu no chão!)",
+                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName} (inventory full — item dropped on ground!)")
+                : Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName}!",
+                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName}!");
+            ShowToast(msg, 4.2f);
         }
 
         private void ClaimLifeCrystalFragment06()
         {
             if (!_progress.AlchemistBossDefeated)
             {
-                ShowToast(IsEnglish ? "Defeat the Corrupted Order Alchemist first!" : "Derrote o Alquimista Corrompido da Ordem primeiro!", 3.0f);
+                ShowToast(Tr("Derrote o Alquimista Corrompido da Ordem primeiro!", "Defeat the Corrupted Order Alchemist first!"), 3.0f);
                 return;
             }
             if (_progress.CrystalClaimed) return;
@@ -1095,15 +1197,63 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             bool en = IsEnglish;
             var buttons = new List<(string, Action)>
             {
-                (en ? "✦ Return to Planetary Mothership (Next: Ch. VII Debris Rift)" : "✦ Retornar à Nave-Mãe Planetária (Próx.: Cap. VII Fenda dos Destroços)", ReturnToMotherShipFromSelvaVyr),
-                (en ? "Continue Exploring Jungle of Vyr" : "Continuar Explorando a Selva de Vyr", CloseNarrativeModal)
+                (Tr("✦ Retornar à Nave-Mãe Planetária (Próx.: Cap. VII Fenda dos Destroços)", "✦ Return to Planetary Mothership (Next: Ch. VII Debris Rift)"), ReturnToMotherShipFromSelvaVyr),
+                (Tr("Continuar Explorando a Selva de Vyr", "Continue Exploring Jungle of Vyr"), CloseNarrativeModal)
             };
-            OpenNarrativeModal(SelvaVyrDialogueCatalog.GetChapterVictoryTitle(en), SelvaVyrDialogueCatalog.GetChapterVictoryBody(_progress, en), buttons);
+            OpenNarrativeModal(SelvaVyrDialogueCatalog.GetChapterVictoryTitle(en), SelvaVyrDialogueCatalog.GetChapterVictoryBody(_progress, en), buttons, portraitKey: "nyra_astria");
+        }
+
+        private static readonly string[] CheckpointPriorityOrder =
+        {
+            SelvaVyrIds.Checkpoint03Nursery,
+            SelvaVyrWorldData.Checkpoint05NectarSpring,
+            SelvaVyrIds.Checkpoint02Canopy,
+            SelvaVyrWorldData.Checkpoint04Mangrove,
+            SelvaVyrIds.Checkpoint01Spores
+        };
+
+        private void ResolveLastActivatedCheckpointPosition(out float rx, out float rz)
+        {
+            rx = SelvaVyrWorldData.DefaultSpawnX;
+            rz = SelvaVyrWorldData.DefaultSpawnZ;
+            if (_progress == null || _world == null) return;
+
+            string chosenId = null;
+            if (!string.IsNullOrEmpty(_lastActivatedCheckpointId) && _progress.ActivatedCheckpoints.Contains(_lastActivatedCheckpointId))
+            {
+                chosenId = _lastActivatedCheckpointId;
+            }
+            else
+            {
+                for (int i = 0; i < CheckpointPriorityOrder.Length; i++)
+                {
+                    if (_progress.ActivatedCheckpoints.Contains(CheckpointPriorityOrder[i]))
+                    {
+                        chosenId = CheckpointPriorityOrder[i];
+                        break;
+                    }
+                }
+            }
+
+            if (string.IsNullOrEmpty(chosenId)) return;
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st == null || st.InteractKind != SelvaVyrInteractKind.Checkpoint) continue;
+                if (!string.Equals(st.InteractRefId, chosenId, StringComparison.OrdinalIgnoreCase)) continue;
+                Vector3 candidate = st.transform.position + new Vector3(2.8f, 0f, 0f);
+                SelvaVyrWorldData.SampleWalkableFloorY(candidate.x, candidate.z, out bool ok);
+                if (!ok) candidate = st.transform.position;
+                rx = candidate.x;
+                rz = candidate.z;
+                return;
+            }
         }
 
         private void ActivateCheckpoint(string cpId, string label, bool openSaveSlotsModal)
         {
             if (_session == null) return;
+            _lastActivatedCheckpointId = cpId ?? "";
             _progress.ActivatedCheckpoints.Add(cpId);
             if (_world != null && _world.Checkpoints.TryGetValue(cpId, out var vis) && vis != null)
                 vis.SetActivated(true, instant: false);
@@ -1128,13 +1278,15 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             _session.ActivateAndPersistCheckpoint(cpId, label, SelvaVyrIds.SceneName, out int savedSlot, px, pz, pyaw);
             _unifiedCompactHud?.Refresh(_session);
 
-            string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP consolidado)" : "";
+            string xpNote = consolidatedXp > 0L
+                ? Tr($" (+{consolidatedXp:N0} XP consolidado)", $" (+{consolidatedXp:N0} XP consolidated)")
+                : "";
             ShowToast(savedSlot > 0
-                ? $"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!"
-                : $"✦ Checkpoint Salvo na Selva de Vyr{xpNote}!", 3.8f);
+                ? Tr($"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!", $"✦ Checkpoint Saved to Slot {savedSlot}{xpNote}!")
+                : Tr($"✦ Checkpoint Salvo na Selva de Vyr{xpNote}!", $"✦ Checkpoint Saved in Jungle of Vyr{xpNote}!"), 3.8f);
 
             if (openSaveSlotsModal && _saveSlotsModal != null)
-                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+                _saveSlotsModal.Open(_session, label, () => ShowToast(Tr($"Save sincronizado em {label}.", $"Save synced at {label}.")));
         }
 
         public void ReturnToMotherShipFromSelvaVyr()
@@ -1304,7 +1456,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             return _unifiedDialogueModal;
         }
 
-        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "")
         {
             var modal = EnsureUnifiedDialogueModal();
             if (modal == null) return;
@@ -1313,7 +1465,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             UIInputBlocker.SetModalOpen("selva_vyr_modal", true);
             modal.ShowInteractiveDialogue(
                 speaker: title,
-                portraitKey: "",
+                portraitKey: portraitKey ?? "",
                 body: body,
                 choices: buttons,
                 onClose: () =>
@@ -1321,7 +1473,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     _narrativeModalOpen = false;
                     UIInputBlocker.SetModalOpen("selva_vyr_modal", false);
                 },
-                closeLabel: IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+                closeLabel: Tr("Fechar [ESC]", "Close [ESC]"));
         }
 
         private void CloseNarrativeModal()

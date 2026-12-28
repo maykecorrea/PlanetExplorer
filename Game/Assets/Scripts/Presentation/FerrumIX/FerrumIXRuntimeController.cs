@@ -5,6 +5,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
@@ -83,12 +84,15 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private float _toastTimer;
         private float _lavaHazardTick;
         private bool _isRewindingDeath;
+        private string _lastActivatedCheckpointId = "";
 
         private Canvas _hudCanvas;
         private Font _hudFont;
         private SaveSlotsModalPanel _saveSlotsModal;
 
-        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+        private GameLanguage CurrentLang => GameSettingsManager.CurrentLanguage;
+        private bool IsEnglish => CurrentLang == GameLanguage.EN;
+        private string Tr(string pt, string enHint = null) => MultiLanguageTextCatalog.Translate(pt, CurrentLang, enHint);
 
         private bool IsUiBlockingMovement =>
             _narrativeModalOpen
@@ -126,6 +130,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
 
             _progress = FerrumIXProgress.FromSaveString(_session.FerrumIXProgressSerialized);
+            HydrateManometerEnigmaFromProgress();
             _session.CurrentSaveSceneName = FerrumIXIds.SceneName;
             _session.CurrentSaveLocationLabel = "Ferrum-IX — 03a Plataforma Oxidada";
             _session.NotifyWorldPlanetVisited(FerrumIXIds.SpacePlanetId);
@@ -146,6 +151,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             // 3. Spawna os monstros progressivos (Lv. 22 -> 34), Mini-Boss Andarilho e Chefe Final General Kargos
             SpawnAllFerrumEnemies();
+            SpawnDilemmaHordeReinforcementsIfNeeded();
             InitializePlanetaryMonsters();
 
             // 4. Sincroniza estado visual salvo (manômetros, portão blindado, baús, checkpoints, cristal e Dante)
@@ -187,9 +193,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
             {
                 _progress.IntroSeen = true;
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ Welcome to Ferrum-IX (Ch. III)! Speak with Dante Ferros [F] on the Oxidized Platform."
-                    : "✦ Bem-vindo a Ferrum-IX (Cap. III)! Fale com Dante Ferros [F] na Plataforma Oxidada.", 4.6f);
+                ShowToast(Tr(
+                    "✦ Bem-vindo a Ferrum-IX (Cap. III)! Fale com Dante Ferros [F] na Plataforma Oxidada.",
+                    "✦ Welcome to Ferrum-IX (Ch. III)! Speak with Dante Ferros [F] on the Oxidized Platform."), 4.6f);
             }
         }
 
@@ -859,23 +865,23 @@ namespace PlanetDiscover.Presentation.FerrumIX
             var buttons = new List<(string, Action)>();
             if (!_progress.DanteRecruited)
             {
-                buttons.Add((en ? "✦ Recruit Dante Ferros (Ballistic Engineer)" : "✦ Recrutar Dante Ferros (Engenheiro Balístico)", () =>
+                buttons.Add((Tr("✦ Recrutar Dante Ferros (Engenheiro Balístico)", "✦ Recruit Dante Ferros (Ballistic Engineer)"), () =>
                 {
                     _progress.DanteRecruited = true;
                     _session?.EnsureDanteFerrosInPlayerSquad();
                     ActivateDanteCompanionInField();
                     PersistProgress();
                     CloseNarrativeModal();
-                    ShowToast(en
-                        ? "✦ Dante Ferros joined your squad with his Gravitational Pulse Rifle!"
-                        : "✦ Dante Ferros juntou-se ao Esquadrão com o Canhão Gravitacional Singular!", 4.4f);
+                    ShowToast(Tr(
+                        "✦ Dante Ferros juntou-se ao Esquadrão com o Canhão Gravitacional Singular!",
+                        "✦ Dante Ferros joined your squad with his Gravitational Pulse Rifle!"), 4.4f);
                 }));
             }
             else
             {
-                buttons.Add((en ? "Review Pressure Grid Objective" : "Revisar Objetivo da Malha de Pressão", CloseNarrativeModal));
+                buttons.Add((Tr("Revisar Objetivo da Malha de Pressão", "Review Pressure Grid Objective"), CloseNarrativeModal));
             }
-            OpenNarrativeModal(FerrumIXDialogueCatalog.GetDanteIntroTitle(en), FerrumIXDialogueCatalog.GetDanteIntroBody(en), buttons);
+            OpenNarrativeModal(FerrumIXDialogueCatalog.GetDanteIntroTitle(en), FerrumIXDialogueCatalog.GetDanteIntroBody(en), buttons, portraitKey: "dante_ferros");
         }
 
         private void OpenDoctorNedaDilemmaModal()
@@ -888,24 +894,24 @@ namespace PlanetDiscover.Presentation.FerrumIX
             {
                 if (_progress.CanChooseThirdWay)
                 {
-                    buttons.Add((en
-                        ? "✦ [THIRD WAY] Kinetic Bypass (Pressure Grid 3/3 · Saves Dr. Neda +90 Dust)"
-                        : "✦ [TERCEIRA VIA] Bypass Cinético (Malha 3/3 · Salva Dra. Neda +90 Pó)",
+                    buttons.Add((Tr(
+                        "✦ [TERCEIRA VIA] Bypass Cinético (Malha 3/3 · Salva Dra. Neda +90 Pó)",
+                        "✦ [THIRD WAY] Kinetic Bypass (Pressure Grid 3/3 · Saves Dr. Neda +90 Dust)"),
                         () => ResolveSouthDomeDilemma(FerrumIXDilemmaChoice.ThirdWayKineticBypass)));
                 }
-                buttons.Add((en
-                    ? "[COMPASSION] Thermodynamic Trial (Brutal Horde · Saves Dr. Neda +110 Dust)"
-                    : "[COMPAIXÃO] Provação Termodinâmica (Horda Brutal · Salva Dra. Neda +110 Pó)",
+                buttons.Add((Tr(
+                    "[COMPAIXÃO] Provação Termodinâmica (Horda Brutal · Salva Dra. Neda +110 Pó)",
+                    "[COMPASSION] Thermodynamic Trial (Brutal Horde · Saves Dr. Neda +110 Dust)"),
                     () => ResolveSouthDomeDilemma(FerrumIXDilemmaChoice.CompassionBrutalHorde)));
 
-                buttons.Add((en
-                    ? "[SHORTCUT] Fast Core Extraction (+350 SOB · Sacrifices South Dome)"
-                    : "[ATALHO] Extração Rápida (+350 SOB · Sacrifica a Cúpula Sul)",
+                buttons.Add((Tr(
+                    "[ATALHO] Extração Rápida (+350 SOB · Sacrifica a Cúpula Sul)",
+                    "[SHORTCUT] Fast Core Extraction (+350 SOB · Sacrifices South Dome)"),
                     () => ResolveSouthDomeDilemma(FerrumIXDilemmaChoice.ShortcutExtract)));
             }
             else
             {
-                buttons.Add((en ? "Rest & Heal Squad (100% HP/MP)" : "Restaurar 100% HP/MP no Posto Médico", () =>
+                buttons.Add((Tr("Restaurar 100% HP/MP no Posto Médico", "Rest & Heal Squad (100% HP/MP)"), () =>
                 {
                     CloseNarrativeModal();
                     HealSquadAtSouthDomeMedic();
@@ -917,6 +923,16 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private void ResolveSouthDomeDilemma(FerrumIXDilemmaChoice choice)
         {
+            if (_progress == null || _progress.DilemmaChoice != FerrumIXDilemmaChoice.None || choice == FerrumIXDilemmaChoice.None)
+                return;
+            if (choice == FerrumIXDilemmaChoice.ThirdWayKineticBypass && !_progress.CanChooseThirdWay)
+            {
+                ShowToast(Tr(
+                    "Equalize os 3 Manômetros da Malha de Pressão antes de escolher a Terceira Via.",
+                    "Equalize all 3 Pressure Grid Manometers before choosing the Third Way."), 3.8f);
+                return;
+            }
+
             _progress.DilemmaChoice = choice;
             if (choice == FerrumIXDilemmaChoice.ShortcutExtract && _session?.Inventory != null)
                 _session.Inventory.Gold += 350;
@@ -930,20 +946,43 @@ namespace PlanetDiscover.Presentation.FerrumIX
             CloseNarrativeModal();
 
             string msg = choice == FerrumIXDilemmaChoice.ThirdWayKineticBypass
-                ? "✦ TERCEIRA VIA ATIVADA! Bypass Cinético salvou os 400 operários e liberou o Portão da Refinaria!"
+                ? Tr("✦ TERCEIRA VIA ATIVADA! Bypass Cinético salvou os 400 operários e liberou o Portão da Refinaria!",
+                     "✦ THIRD WAY ACTIVATED! Kinetic Bypass saved all 400 workers and unlocked the Refinery Gate!")
                 : choice == FerrumIXDilemmaChoice.CompassionBrutalHorde
-                    ? "PROVAÇÃO TERMODINÂMICA! Cúpula Sul evacuada — horda de reforço detectada na Refinaria!"
-                    : "ATALHO ESCOLHIDO (+350 SOB). O bloqueio da Refinaria foi forçado.";
+                    ? Tr("PROVAÇÃO TERMODINÂMICA! Cúpula Sul evacuada — horda de reforço detectada na Refinaria!",
+                         "THERMODYNAMIC TRIAL! South Dome evacuated — reinforcement horde detected at the Refinery!")
+                    : Tr("ATALHO ESCOLHIDO (+350 SOB). O bloqueio da Refinaria foi forçado.",
+                         "SHORTCUT CHOSEN (+350 SOB). The Refinery blockade has been forced open.");
             ShowToast(msg, 4.5f);
         }
 
         private readonly FerrumManometerEnigma _manometerEnigma = new FerrumManometerEnigma();
 
+        private void HydrateManometerEnigmaFromProgress()
+        {
+            if (_progress == null) return;
+            bool flagSolved = _session != null && _session.IsPhaseEnigmaSolved(FerrumManometerEnigma.SolvedFlagId);
+            if (flagSolved && !_progress.PressureGridSolved)
+            {
+                _progress.ManometerAlphaEqualized = true;
+                _progress.ManometerBetaEqualized = true;
+                _progress.ManometerGammaEqualized = true;
+            }
+            else if (_progress.PressureGridSolved && _session != null && !flagSolved)
+            {
+                _session.MarkPhaseEnigmaSolved(FerrumManometerEnigma.SolvedFlagId);
+            }
+            _manometerEnigma.RestoreFromProgress(_progress);
+            _progress.ManometerAlphaEqualized = _manometerEnigma.IsValveLocked(0);
+            _progress.ManometerBetaEqualized = _manometerEnigma.IsValveLocked(1);
+            _progress.ManometerGammaEqualized = _manometerEnigma.IsValveLocked(2);
+        }
+
         private void HandleManometerInteraction(FerrumIXInteractKind kind)
         {
             if (_progress.PressureGridSolved || (_session != null && _session.IsPhaseEnigmaSolved(FerrumManometerEnigma.SolvedFlagId)))
             {
-                ShowToast(IsEnglish ? "The pressure grid is already equalized at 60/60/60 bar." : "A malha de pressão já está equalizada em 60/60/60 bar.", 2.8f);
+                ShowToast(Tr("A malha de pressão já está equalizada em 60/60/60 bar.", "The pressure grid is already equalized at 60/60/60 bar."), 2.8f);
                 return;
             }
 
@@ -967,16 +1006,16 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             if (!ok)
             {
-                ShowToast(_manometerEnigma.CurrentHint, 4.6f);
+                ShowToast(Tr(_manometerEnigma.CurrentHint), 4.6f);
                 return;
             }
 
-            string toast = _manometerEnigma.CurrentHint;
+            string toast = Tr(_manometerEnigma.CurrentHint);
             if (_progress.PressureGridSolved)
             {
-                toast += IsEnglish
-                    ? " · PRESSURE GRID SOLVED! Return to Dr. Neda for the Third Way or breach the Refinery Gate!"
-                    : " · MALHA DE PRESSÃO EQUALIZADA! Fale com Dra. Neda para a Terceira Via ou destrave o Portão!";
+                toast += Tr(
+                    " · MALHA DE PRESSÃO EQUALIZADA! Fale com Dra. Neda para a Terceira Via ou destrave o Portão!",
+                    " · PRESSURE GRID SOLVED! Return to Dr. Neda for the Third Way or breach the Refinery Gate!");
             }
             ShowToast(toast, 4.8f);
         }
@@ -985,24 +1024,24 @@ namespace PlanetDiscover.Presentation.FerrumIX
         {
             if (_progress.RefineryGateOpened)
             {
-                ShowToast(IsEnglish ? "The Refinery Blast Gate is already open." : "O Portão Blindado da Refinaria já está aberto.", 2.4f);
+                ShowToast(Tr("O Portão Blindado da Refinaria já está aberto.", "The Refinery Blast Gate is already open."), 2.4f);
                 return;
             }
 
             if (!_progress.CanOpenRefineryGate)
             {
-                ShowToast(IsEnglish
-                    ? $"Refinery Gate sealed! Equalize the 3 Manometers ({_progress.ManometersEqualizedCount}/3 East) or decide the South Dome Dilemma (West)."
-                    : $"Portão da Refinaria selado! Equalize os 3 Manômetros ({_progress.ManometersEqualizedCount}/3 Leste) ou decida o Dilema na Cúpula Sul (Oeste).", 4.4f);
+                ShowToast(Tr(
+                    $"Portão da Refinaria selado! Equalize os 3 Manômetros ({_progress.ManometersEqualizedCount}/3 Nordeste) ou decida o Dilema na Cúpula Sul (Sudoeste).",
+                    $"Refinery Gate sealed! Equalize the 3 Manometers ({_progress.ManometersEqualizedCount}/3 Northeast) or decide the South Dome Dilemma (Southwest)."), 4.4f);
                 return;
             }
 
             _progress.RefineryGateOpened = true;
             SetBlastGateVisualOpen(true);
             PersistProgress();
-            ShowToast(IsEnglish
-                ? "✦ REFINERY BLAST GATE UNLOCKED! Destroy the Siege Walker and confront General Kargos!"
-                : "✦ PORTÃO BLINDADO DA REFINARIA DESTRAVADO! Destrua o Andarilho de Cerco e enfrente o General Kargos!", 4.5f);
+            ShowToast(Tr(
+                "✦ PORTÃO BLINDADO DA REFINARIA DESTRAVADO! Destrua o Andarilho de Cerco e enfrente o General Kargos!",
+                "✦ REFINERY BLAST GATE UNLOCKED! Destroy the Siege Walker and confront General Kargos!"), 4.5f);
         }
 
         private void HealSquadAtSouthDomeMedic()
@@ -1020,7 +1059,53 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (_heroActor != null)
                 FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, _heroUnit != null ? _heroUnit.MaxHp : 500, DamagePopupKind.Heal);
             _unifiedCompactHud?.Refresh(_session);
-            ShowToast(IsEnglish ? "✦ South Dome Medical Pod: 100% HP & MP restored!" : "✦ Posto Médico da Cúpula Sul: 100% de HP e MP restaurados!", 3.2f);
+            ShowToast(Tr("✦ Posto Médico da Cúpula Sul: 100% de HP e MP restaurados!", "✦ South Dome Medical Pod: 100% HP & MP restored!"), 3.2f);
+        }
+
+        private void DropOverflowItemOnGround(RolledDropResult drop, Vector3 worldPos)
+        {
+            if (drop == null || string.IsNullOrEmpty(drop.ItemId)) return;
+            var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+            lootMgr?.SpawnMonsterLootDrops(
+                worldPos,
+                0,
+                new List<RolledDropResult> { drop },
+                groundYSampler: (pt, defY) =>
+                {
+                    float gy = FerrumIXWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool ok);
+                    return ok ? gy : defY;
+                });
+        }
+
+        private void EnsureBossUniqueItemGuaranteed(string itemId, Vector3 worldPos)
+        {
+            if (_session?.Inventory == null || string.IsNullOrEmpty(itemId)) return;
+            if (_session.Inventory.GetCount(itemId) > 0) return;
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null)
+            {
+                for (int i = 0; i < lootMgr.ActiveDrops.Count; i++)
+                {
+                    var ad = lootMgr.ActiveDrops[i];
+                    if (ad != null && string.Equals(ad.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                        return;
+                }
+            }
+            bool added = _session.Inventory.TryAddItemWithReason(itemId, 1, out _);
+            if (!added)
+            {
+                var def = ItemCatalog.Get(itemId);
+                DropOverflowItemOnGround(new RolledDropResult
+                {
+                    ItemId = itemId,
+                    Quantity = 1,
+                    RarityTier = def != null ? def.RarityTier : EquipmentRarityTier.BossUnique
+                }, worldPos);
+                string nm = def != null ? def.Name : itemId;
+                ShowToast(Tr(
+                    $"Inventário cheio! {nm} caiu no chão para não ser perdido.",
+                    $"Inventory full! {nm} dropped on the ground so it is not lost."), 5.0f);
+            }
         }
 
         private void OpenFerrumTreasureChest(string chestId, bool isSuper)
@@ -1042,6 +1127,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
             int gold = res != null ? res.GoldEarned : (isSuper ? 420 : 180);
             int dust = res != null ? res.CrystalDustEarned : 0;
             string firstItemName = "Suprimentos de Ferrum-IX";
+            bool droppedOverflow = false;
+            Vector3 dropPos = _heroActor != null ? _heroActor.position : new Vector3(FerrumIXWorldData.DefaultSpawnX, _floorY, FerrumIXWorldData.DefaultSpawnZ);
             if (_session?.Inventory != null)
             {
                 _session.Inventory.Gold += gold;
@@ -1052,7 +1139,11 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     {
                         var d = res.DroppedItems[i];
                         if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
-                        _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _))
+                        {
+                            DropOverflowItemOnGround(d, dropPos);
+                            droppedOverflow = true;
+                        }
                         if (i == 0) firstItemName = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
                     }
                 }
@@ -1060,14 +1151,21 @@ namespace PlanetDiscover.Presentation.FerrumIX
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
 
-            ShowToast($"✦ {(isSuper ? "SUPER BAÚ" : "BAÚ")} ABERTO: +{gold} SOB · {firstItemName}!", 3.8f);
+            string chestLabelPt = isSuper ? "SUPER BAÚ" : "BAÚ";
+            string chestLabelEn = isSuper ? "SUPER CHEST" : "CHEST";
+            string msg = droppedOverflow
+                ? Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName} (inventário cheio — item caiu no chão!)",
+                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName} (inventory full — item dropped on ground!)")
+                : Tr($"✦ {chestLabelPt} ABERTO: +{gold} SOB · {firstItemName}!",
+                     $"✦ {chestLabelEn} OPENED: +{gold} SOB · {firstItemName}!");
+            ShowToast(msg, 4.2f);
         }
 
         private void ClaimKineticCrystalFragment03()
         {
             if (!_progress.KargosDefeated)
             {
-                ShowToast(IsEnglish ? "Defeat Armored General Kargos first!" : "Derrote o General Blindado Kargos primeiro!", 3.0f);
+                ShowToast(Tr("Derrote o General Blindado Kargos primeiro!", "Defeat Armored General Kargos first!"), 3.0f);
                 return;
             }
             if (_progress.KineticCrystalClaimed) return;
@@ -1085,15 +1183,63 @@ namespace PlanetDiscover.Presentation.FerrumIX
             bool en = IsEnglish;
             var buttons = new List<(string, Action)>
             {
-                (en ? "✦ Return to Planetary Mothership (Next: Ch. IV Node-Zero)" : "✦ Retornar à Nave-Mãe Planetária (Próx.: Cap. IV Nó-Zero)", ReturnToMotherShipFromFerrumIX),
-                (en ? "Continue Exploring Ferrum-IX" : "Continuar Explorando Ferrum-IX", CloseNarrativeModal)
+                (Tr("✦ Retornar à Nave-Mãe Planetária (Próx.: Cap. IV Nó-Zero)", "✦ Return to Planetary Mothership (Next: Ch. IV Node-Zero)"), ReturnToMotherShipFromFerrumIX),
+                (Tr("Continuar Explorando Ferrum-IX", "Continue Exploring Ferrum-IX"), CloseNarrativeModal)
             };
-            OpenNarrativeModal(FerrumIXDialogueCatalog.GetChapterVictoryTitle(en), FerrumIXDialogueCatalog.GetChapterVictoryBody(_progress, en), buttons);
+            OpenNarrativeModal(FerrumIXDialogueCatalog.GetChapterVictoryTitle(en), FerrumIXDialogueCatalog.GetChapterVictoryBody(_progress, en), buttons, portraitKey: "dante_ferros");
+        }
+
+        private static readonly string[] CheckpointPriorityOrder =
+        {
+            FerrumIXIds.Checkpoint03Refinery,
+            FerrumIXIds.Checkpoint02SouthDome,
+            FerrumIXWorldData.Checkpoint05PressureGridId,
+            FerrumIXWorldData.Checkpoint04AshDesertId,
+            FerrumIXIds.Checkpoint01Platform
+        };
+
+        private void ResolveLastActivatedCheckpointPosition(out float rx, out float rz)
+        {
+            rx = FerrumIXWorldData.DefaultSpawnX;
+            rz = FerrumIXWorldData.DefaultSpawnZ;
+            if (_progress == null || _world == null) return;
+
+            string chosenId = null;
+            if (!string.IsNullOrEmpty(_lastActivatedCheckpointId) && _progress.ActivatedCheckpoints.Contains(_lastActivatedCheckpointId))
+            {
+                chosenId = _lastActivatedCheckpointId;
+            }
+            else
+            {
+                for (int i = 0; i < CheckpointPriorityOrder.Length; i++)
+                {
+                    if (_progress.ActivatedCheckpoints.Contains(CheckpointPriorityOrder[i]))
+                    {
+                        chosenId = CheckpointPriorityOrder[i];
+                        break;
+                    }
+                }
+            }
+
+            if (string.IsNullOrEmpty(chosenId)) return;
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st == null || st.InteractKind != FerrumIXInteractKind.Checkpoint) continue;
+                if (!string.Equals(st.InteractRefId, chosenId, StringComparison.OrdinalIgnoreCase)) continue;
+                Vector3 candidate = st.transform.position + new Vector3(2.8f, 0f, 0f);
+                FerrumIXWorldData.SampleWalkableFloorY(candidate.x, candidate.z, out bool ok);
+                if (!ok) candidate = st.transform.position;
+                rx = candidate.x;
+                rz = candidate.z;
+                return;
+            }
         }
 
         private void ActivateCheckpoint(string cpId, string label, bool openSaveSlotsModal)
         {
             if (_session == null) return;
+            _lastActivatedCheckpointId = cpId ?? "";
             _progress.ActivatedCheckpoints.Add(cpId);
             if (_world != null && _world.Checkpoints.TryGetValue(cpId, out var vis) && vis != null)
                 vis.SetActivated(true, instant: false);
@@ -1119,13 +1265,15 @@ namespace PlanetDiscover.Presentation.FerrumIX
             _session.ActivateAndPersistCheckpoint(cpId, label, FerrumIXIds.SceneName, out int savedSlot, px, pz, pyaw);
             _unifiedCompactHud?.Refresh(_session);
 
-            string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP consolidado)" : "";
+            string xpNote = consolidatedXp > 0L
+                ? Tr($" (+{consolidatedXp:N0} XP consolidado)", $" (+{consolidatedXp:N0} XP consolidated)")
+                : "";
             ShowToast(savedSlot > 0
-                ? $"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!"
-                : $"✦ Checkpoint Salvo em Ferrum-IX{xpNote}!", 3.8f);
+                ? Tr($"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!", $"✦ Checkpoint Saved to Slot {savedSlot}{xpNote}!")
+                : Tr($"✦ Checkpoint Salvo em Ferrum-IX{xpNote}!", $"✦ Checkpoint Saved on Ferrum-IX{xpNote}!"), 3.8f);
 
             if (openSaveSlotsModal && _saveSlotsModal != null)
-                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+                _saveSlotsModal.Open(_session, label, () => ShowToast(Tr($"Save sincronizado em {label}.", $"Save synced at {label}.")));
         }
 
         internal void CollectCheckpointFastTravelPoints(List<FastTravelMapPoint> into)
@@ -1173,9 +1321,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     _danteFollowActor.position = new Vector3(tp.x - 1.8f, fy, tp.z - 1.5f);
                 _hasMoveTarget = false;
                 _habitatDirector?.ForceEvaluateNow(snapFog: false);
-                ShowToast(IsEnglish
-                    ? $"[FAST TRAVEL] {st.DisplayNameEn}"
-                    : $"[VIAGEM RÁPIDA] {st.DisplayNamePt}", 3.0f);
+                ShowToast(Tr(
+                    $"[VIAGEM RÁPIDA] {st.DisplayNamePt}",
+                    $"[FAST TRAVEL] {st.DisplayNameEn}"), 3.0f);
                 return true;
             }
             return false;
@@ -1348,7 +1496,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             return _unifiedDialogueModal;
         }
 
-        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "")
         {
             var modal = EnsureUnifiedDialogueModal();
             if (modal == null) return;
@@ -1357,7 +1505,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             UIInputBlocker.SetModalOpen("ferrum_ix_modal", true);
             modal.ShowInteractiveDialogue(
                 speaker: title,
-                portraitKey: "",
+                portraitKey: portraitKey ?? "",
                 body: body,
                 choices: buttons,
                 onClose: () =>
@@ -1365,7 +1513,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     _narrativeModalOpen = false;
                     UIInputBlocker.SetModalOpen("ferrum_ix_modal", false);
                 },
-                closeLabel: IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+                closeLabel: Tr("Fechar [ESC]", "Close [ESC]"));
         }
 
         private void CloseNarrativeModal()

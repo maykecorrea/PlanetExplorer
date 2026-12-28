@@ -195,25 +195,27 @@ test('Space Missions: quotes persistem em SQLite apos restart, pilotLevel e clam
     assert.equal(acceptRes.body.alreadyActive, false);
     assert.equal(acceptRes.body.bounty.rewards.sovereigns, targetBounty.rewards.sovereigns, 'Quote deve persistir em SQLite apos restart sem escalar para Nv.120.');
 
-    // Completar instantaneamente (elapsedSeconds < 5) -> 422 bounty_too_fast
+    // Completar instantaneamente mesmo enviando elapsedSeconds: 999 -> 422 bounty_too_fast (valida relógio real do server)
     const tooFast = await reqJson(baseUrl2, 'POST', '/api/space/bounties/complete', p1.token, {
       accountId: p1.accountId,
       bountyId: targetBounty.bountyId,
       success: true,
-      elapsedSeconds: 0,
+      elapsedSeconds: 999,
     });
     assert.equal(tooFast.status, 422);
     assert.equal(tooFast.body.code, 'bounty_too_fast');
 
-    // Completar com tempo valido (>= 5s) -> 200 OK
+    // Avança relógio real do servidor >= 5s -> 200 OK
+    fakeNowMs += 12 * 1000;
     const okComplete = await reqJson(baseUrl2, 'POST', '/api/space/bounties/complete', p1.token, {
       accountId: p1.accountId,
       bountyId: targetBounty.bountyId,
       success: true,
-      elapsedSeconds: 12,
+      elapsedSeconds: 1,
     });
     assert.equal(okComplete.status, 200);
     assert.equal(okComplete.body.ok, true);
+    assert.equal(okComplete.body.elapsedSeconds, 12);
   } finally {
     if (!app1Closed) {
       app1.closeAllConnections?.();
@@ -268,6 +270,7 @@ test('Planet Conquest: clear-orbit valida heroLevel, report-battle exige nivel/o
       won: true,
       orbitCleared: true,
       heroLevel: 1,
+      durationSeconds: 30,
     });
     assert.equal(blindOrbit.status, 409);
     assert.equal(blindOrbit.body.code, 'orbit_not_cleared');
@@ -283,6 +286,7 @@ test('Planet Conquest: clear-orbit valida heroLevel, report-battle exige nivel/o
       planetId: 'planet_terra_verde',
       won: true,
       heroLevel: 1,
+      durationSeconds: 30,
     })).status, 200);
     assert.equal((await reqJson(baseUrl, 'POST', '/api/conquest/found-colony', p1.token, {
       accountId: p1.accountId,

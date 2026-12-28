@@ -40,7 +40,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _arenaDone = false;
             if (World.ArenaVictoryReturnPortal != null) World.ArenaVictoryReturnPortal.gameObject.SetActive(false);
             if (World.CrystalGuardian != null) World.CrystalGuardian.gameObject.SetActive(true);
-            if (!TryBeginVael() && World.CrystalGuardian != null) GuardianBoss = VaelMoraCrystalGuardianBoss.AttachTo(World.CrystalGuardian);
+            if (!TryBeginVael(mods) && World.CrystalGuardian != null) GuardianBoss = VaelMoraCrystalGuardianBoss.AttachTo(World.CrystalGuardian);
         }
 
         private void TickArena(float dt, Vector3 feet)
@@ -198,6 +198,13 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void ArenaRingSlow()
         {
+            if (Vael != null && !Vael.Defeated)
+            {
+                if (!Vael.TryRingSlow()) { _hud.Toast(Ui("vaelmora.ui.ring_cooldown"), 1.2f); _audio.Play(_audio.Deny); return; }
+                _hud.RadialFlash(new Color(0.5f, 0.8f, 1f), 0.3f);
+                _hud.Toast(string.Format(Ui("vaelmora.ui.ring_slow"), Vael.RingCooldownSeconds.ToString("0.0")), 2f);
+                return;
+            }
             var f = ArenaFight;
             if (f == null || !f.TryRingSlow()) { _hud.Toast(Ui("vaelmora.ui.ring_cooldown"), 1.2f); _audio.Play(_audio.Deny); return; }
             _hud.RadialFlash(new Color(0.5f, 0.8f, 1f), 0.3f);
@@ -313,7 +320,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 SaveVaelMoraProgressToSession();
                 if (Session?.Journey != null && Session.Journey.IsDwarfForgeMissionActive)
-                    _hud?.Toast("★ NOVA MISSÃO: Retorne à Nave-Mãe (Deck 2), fale com o Anão e clique no Shopping de Itens!", 6f);
+                    _hud?.Toast(LocalizationCatalog.T(
+                        "NOVA MISSÃO: Retorne à Nave-Mãe (Deck 2), fale com o Anão e clique no Shopping de Itens!",
+                        "NEW MISSION: Return to the MotherShip (Deck 2), speak with the Dwarf and open the Item Shop!",
+                        Lang), 6f);
             }
 
             if (!Progress.SeenDialogueIds.Contains(VaelMoraDialogueCatalog.Cena7VitoriaVael.Id))

@@ -738,23 +738,31 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             var buttons = new List<(string, Action)>();
             if (!_progress.KieranRecruited)
             {
-                buttons.Add((en ? "✦ Recruit Kieran Ashvale (Dimensional Mercenary)" : "✦ Recrutar Kieran Ashvale (Mercenario Dimensional)", () =>
+                buttons.Add((LocalizationCatalog.T(
+                    "✦ Recrutar Kieran Ashvale (Mercenario Dimensional)",
+                    "✦ Recruit Kieran Ashvale (Dimensional Mercenary)"), () =>
                 {
                     _progress.KieranRecruited = true;
                     _session?.EnsureKieranAshvaleInPlayerSquad();
                     ActivateKieranCompanionInField();
                     PersistProgress();
                     CloseNarrativeModal();
-                    ShowToast(en
-                        ? "✦ Kieran Ashvale joined your squad with his Dimensional Anchor!"
-                        : "✦ Kieran Ashvale juntou-se ao Esquadrao com a Ancora Dimensional de Fenda!", 4.4f);
+                    ShowToast(LocalizationCatalog.T(
+                        "✦ Kieran Ashvale juntou-se ao Esquadrao com a Ancora Dimensional de Fenda!",
+                        "✦ Kieran Ashvale joined your squad with his Dimensional Anchor!"), 4.4f);
                 }));
             }
             else
             {
-                buttons.Add((en ? "Shift Plane with Kieran" : "Fechar e Ancorar os 3 Farois", CloseNarrativeModal));
+                buttons.Add((LocalizationCatalog.T(
+                    "Fechar e Ancorar os 3 Farois",
+                    "Shift Plane with Kieran"), CloseNarrativeModal));
             }
-            OpenNarrativeModal(FendaDestrocosDialogueCatalog.GetKieranIntroTitle(en), FendaDestrocosDialogueCatalog.GetKieranIntroBody(en), buttons);
+            OpenNarrativeModal(
+                FendaDestrocosDialogueCatalog.GetKieranIntroTitle(en),
+                FendaDestrocosDialogueCatalog.GetKieranIntroBody(en),
+                buttons,
+                portraitKey: "kieran_ashvale");
         }
 
         private void HandleRealityBeacon(int beaconIdx)
@@ -782,34 +790,54 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             {
                 if (_progress.CanChooseThirdWay)
                 {
-                    buttons.Add((en
-                        ? "✦ [THIRD WAY · AWAKENED] Phase Anchors (1.6x · 5 Elites · Saves Vex +145 Dust)"
-                        : "✦ [TERCEIRA VIA · DESPERTO] Ancoras de Fase (1.6x · 5 Elites · Salva Vex +145 Po)",
+                    buttons.Add((LocalizationCatalog.T(
+                        "✦ [TERCEIRA VIA · DESPERTO] Ancoras de Fase (1.6x · 5 Elites · Salva Vex +145 Po)",
+                        "✦ [THIRD WAY · AWAKENED] Phase Anchors (1.6x · 5 Elites · Saves Vex +145 Dust)"),
                         () => ResolveVexDilemma(FendaDestrocosDilemmaChoice.ThirdWayPhaseAnchors)));
                 }
-                buttons.Add((en
-                    ? "[COMPASSION] Extended Hand Trial (2.8x Brutal Horde · 9 Enemies · Boss 1.75x HP · +175 Dust)"
-                    : "[COMPAIXAO] Provacao da Mao Estendida (Horda 2.8x · 9 Inimigos · Chefe 1.75x HP · +175 Po)",
+                buttons.Add((LocalizationCatalog.T(
+                    "[COMPAIXAO] Provacao da Mao Estendida (Horda 2.8x · 9 Inimigos · Chefe 1.75x HP · +175 Po)",
+                    "[COMPASSION] Extended Hand Trial (2.8x Brutal Horde · 9 Enemies · Boss 1.75x HP · +175 Dust)"),
                     () => ResolveVexDilemma(FendaDestrocosDilemmaChoice.CompassionExtendedHand)));
-                buttons.Add((en
-                    ? "[SHORTCUT] Pragmatic Shortcut (1.0x · 3 Enemies · +550 SOB · Vex -> Memorial)"
-                    : "[ATALHO] Atalho Pragmatico (1.0x · 3 Inimigos · +550 SOB · Vex -> Memorial)",
+                buttons.Add((LocalizationCatalog.T(
+                    "[ATALHO] Atalho Pragmatico (1.0x · 3 Inimigos · +550 SOB · Vex -> Memorial)",
+                    "[SHORTCUT] Pragmatic Shortcut (1.0x · 3 Enemies · +550 SOB · Vex -> Memorial)"),
                     () => ResolveVexDilemma(FendaDestrocosDilemmaChoice.ShortcutPragmatic)));
             }
             else
             {
-                buttons.Add((en ? "Repair Squad at Tugboat Relay" : "Reparar Esquadrao na Estacao do Rebocador", () =>
+                buttons.Add((LocalizationCatalog.T(
+                    "Reparar Esquadrao na Estacao do Rebocador",
+                    "Repair Squad at Tugboat Relay"), () =>
                 {
                     CloseNarrativeModal();
                     HealSquadAtRepairRelay();
                 }));
             }
 
-            OpenNarrativeModal(FendaDestrocosDialogueCatalog.GetVexDilemmaTitle(en), FendaDestrocosDialogueCatalog.GetVexDilemmaBody(_progress, en), buttons);
+            OpenNarrativeModal(
+                FendaDestrocosDialogueCatalog.GetVexDilemmaTitle(en),
+                FendaDestrocosDialogueCatalog.GetVexDilemmaBody(_progress, en),
+                buttons,
+                portraitKey: "kieran_ashvale");
         }
 
         private void ResolveVexDilemma(FendaDestrocosDilemmaChoice choice)
         {
+            if (_progress == null || choice == FendaDestrocosDilemmaChoice.None) return;
+            if (_progress.DilemmaChoice != FendaDestrocosDilemmaChoice.None)
+            {
+                CloseNarrativeModal();
+                return;
+            }
+            if (choice == FendaDestrocosDilemmaChoice.ThirdWayPhaseAnchors && !_progress.CanChooseThirdWay)
+            {
+                ShowToast(LocalizationCatalog.T(
+                    "Ancore os 3 Farois de Realidade antes de escolher a Terceira Via!",
+                    "Anchor all 3 Reality Beacons before choosing the Third Way!"), 4.0f);
+                return;
+            }
+
             _progress.DilemmaChoice = choice;
             ChapterConsequenceStance stance;
             if (choice == FendaDestrocosDilemmaChoice.ShortcutPragmatic)
@@ -836,10 +864,16 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             CloseNarrativeModal();
 
             string msg = choice == FendaDestrocosDilemmaChoice.ThirdWayPhaseAnchors
-                ? "✦ [DESPERTO] TERCEIRA VIA ATIVADA! 5 Guardioes Elite surgem — derrote-os para liberar a Eclusa!"
+                ? LocalizationCatalog.T(
+                    "✦ [DESPERTO] TERCEIRA VIA ATIVADA! 5 Guardioes Elite surgem — derrote-os para liberar a Eclusa!",
+                    "✦ [AWAKENED] THIRD WAY ACTIVATED! 5 Elite Guardians appear — defeat them to unlock the Airlock!")
                 : choice == FendaDestrocosDilemmaChoice.CompassionExtendedHand
-                    ? "PROVACAO DA MAO ESTENDIDA (2.8x)! Horda de 9 invasores + Chefe em Furia (1.75x HP)! Saida travada ate vencer!"
-                    : "ATALHO PRAGMATICO (+550 SOB). Piloto-Batedora Vex registrada no Memorial. 3 batedores atacam!";
+                    ? LocalizationCatalog.T(
+                        "PROVACAO DA MAO ESTENDIDA (2.8x)! Horda de 9 invasores + Chefe em Furia (1.75x HP)! Saida travada ate vencer!",
+                        "EXTENDED HAND TRIAL (2.8x)! Horde of 9 raiders + Enraged Boss (1.75x HP)! Exit locked until cleared!")
+                    : LocalizationCatalog.T(
+                        "ATALHO PRAGMATICO (+550 SOB). Piloto-Batedora Vex registrada no Memorial. 3 batedores atacam!",
+                        "PRAGMATIC SHORTCUT (+550 SOB). Scout Pilot Vex recorded on the Memorial. 3 scouts attack!");
             ShowToast(msg, 5.2f);
         }
 
@@ -926,12 +960,17 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
         {
             if (!_progress.CommanderBossDefeated)
             {
-                ShowToast(IsEnglish ? "Defeat the Dark Cruiser Commander first!" : "Derrote o Comandante do Cruzador Sombrio primeiro!", 3.0f);
+                ShowToast(LocalizationCatalog.T(
+                    "Derrote o Comandante do Cruzador Sombrio primeiro!",
+                    "Defeat the Dark Cruiser Commander first!"), 3.0f);
                 return;
             }
             if (HasAliveDilemmaWaveEnemies())
             {
-                ShowToast($"Horda do dilema ainda ativa! Derrote os {CountAliveDilemmaWaveEnemies()} inimigos restantes primeiro.", 3.6f);
+                int left = CountAliveDilemmaWaveEnemies();
+                ShowToast(LocalizationCatalog.T(
+                    $"Horda do dilema ainda ativa! Derrote os {left} inimigos restantes primeiro.",
+                    $"Dilemma horde still active! Defeat the remaining {left} enemies first."), 3.6f);
                 return;
             }
             if (_progress.EclipseMapClaimed) return;
@@ -952,13 +991,20 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             bool en = IsEnglish;
             var buttons = new List<(string, Action)>
             {
-                (en ? "✦ Return to Mothership (Launch Cosmic Act VIII)" : "✦ Retornar a Nave-Mae (Ato VIII do Cosmos)", ReturnToMotherShipFromFendaDestrocos),
-                (en ? "Continue Exploring Debris Rift" : "Continuar Explorando a Fenda", CloseNarrativeModal)
+                (LocalizationCatalog.T(
+                    "✦ Retornar a Nave-Mae (Ato VIII do Cosmos)",
+                    "✦ Return to Mothership (Launch Cosmic Act VIII)"), ReturnToMotherShipFromFendaDestrocos),
+                (LocalizationCatalog.T(
+                    "Continuar Explorando a Fenda",
+                    "Continue Exploring Debris Rift"), CloseNarrativeModal)
             };
             OpenNarrativeModal(
-                en ? "Chapter VII Complete — Eclipse Map Secured" : "Capitulo VII Concluido — Mapa do Eclipse",
+                LocalizationCatalog.T(
+                    "Capitulo VII Concluido — Mapa do Eclipse",
+                    "Chapter VII Complete — Eclipse Map Secured"),
                 FendaDestrocosDialogueCatalog.GetVictoryLine(en) + "\n\n" + FendaDestrocosDialogueCatalog.GetLifeLessonTeaching(en),
-                buttons);
+                buttons,
+                portraitKey: "cronicas_de_anu");
         }
 
         private void ActivateCheckpoint(string cpId, string label, bool openSaveSlotsModal)
@@ -987,17 +1033,22 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             _session.ActivateAndPersistCheckpoint(cpId, label, FendaDestrocosIds.SceneName, out int savedSlot, px, pz, pyaw);
             _unifiedCompactHud?.Refresh(_session);
             string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP consolidado)" : "";
-            ShowToast(savedSlot > 0 ? $"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!" : $"✦ Checkpoint Salvo{xpNote}!", 3.6f);
+            ShowToast(savedSlot > 0
+                ? LocalizationCatalog.T($"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!", $"✦ Checkpoint Saved to Slot {savedSlot}{xpNote}!")
+                : LocalizationCatalog.T($"✦ Checkpoint Salvo{xpNote}!", $"✦ Checkpoint Saved{xpNote}!"), 3.6f);
 
             if (openSaveSlotsModal && _saveSlotsModal != null)
-                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+                _saveSlotsModal.Open(_session, label, () => ShowToast(LocalizationCatalog.T($"Save sincronizado em {label}.", $"Save synced at {label}.")));
         }
 
         public void ReturnToMotherShipFromFendaDestrocos()
         {
             if (HasAliveDilemmaWaveEnemies())
             {
-                ShowToast($"Saida travada! Derrote a horda do dilema ({CountAliveDilemmaWaveEnemies()} restantes) primeiro!", 3.8f);
+                int left = CountAliveDilemmaWaveEnemies();
+                ShowToast(LocalizationCatalog.T(
+                    $"Saida travada! Derrote a horda do dilema ({left} restantes) primeiro!",
+                    $"Exit locked! Defeat the dilemma horde ({left} remaining) first!"), 3.8f);
                 return;
             }
             PersistProgress();
@@ -1159,16 +1210,16 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             return _unifiedDialogueModal;
         }
 
-        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons, string portraitKey = "")
         {
             var modal = EnsureUnifiedDialogueModal();
             if (modal == null) return;
             _narrativeModalOpen = true;
             UIInputBlocker.SetModalOpen("fenda_destrocos_modal", true);
             modal.ShowInteractiveDialogue(
-                speaker: title, portraitKey: "", body: body, choices: buttons,
+                speaker: title, portraitKey: portraitKey, body: body, choices: buttons,
                 onClose: () => { _narrativeModalOpen = false; UIInputBlocker.SetModalOpen("fenda_destrocos_modal", false); },
-                closeLabel: IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+                closeLabel: LocalizationCatalog.T("Fechar [ESC]", "Close [ESC]"));
         }
 
         private void CloseNarrativeModal()

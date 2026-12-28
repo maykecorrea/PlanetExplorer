@@ -146,7 +146,11 @@ namespace PlanetDiscover.Tests.EditMode
             var s = new GameSession(9001);
             s.ConfigureNewGameHero("Aelira", true);
 
-            Assert.IsTrue(s.CompleteChapter07FendaDestrocos(out bool map1).Ok);
+            Assert.IsFalse(s.CompleteChapter07FendaDestrocos(out bool blockedMap).Ok,
+                "Anti-skip deve bloquear Cap. VII sem capítulos anteriores.");
+            Assert.IsFalse(blockedMap);
+
+            Assert.IsTrue(s.CompleteChapter07FendaDestrocos(out bool map1, devOverride: true).Ok);
             Assert.IsTrue(map1);
             Assert.IsTrue(s.CompleteChapter07FendaDestrocos(out bool map2).Ok);
             Assert.IsFalse(map2);

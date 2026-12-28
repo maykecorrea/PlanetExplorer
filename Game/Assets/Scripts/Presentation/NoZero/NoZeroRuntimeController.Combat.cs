@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.NoZero;
 using PlanetDiscover.Core.World;
@@ -284,26 +285,40 @@ namespace PlanetDiscover.Presentation.NoZero
             _enemies.Add(enemy);
         }
 
+        private bool _dilemmaHordeSpawned;
+
         private void SpawnDilemmaHordeReinforcementsIfNeeded()
         {
-            int extra = _progress != null ? _progress.ExtraHordeCount : 0;
+            if (_dilemmaHordeSpawned || _progress == null || _progress.SentinelBossDefeated || _progress.Chapter04Completed) return;
+            int extra = _progress.ExtraHordeCount;
             if (extra <= 0 || _world?.WorldRoot == null) return;
+            for (int i = 0; i < _enemies.Count; i++)
+                if (_enemies[i]?.Spec != null && _enemies[i].Spec.IsHordeReinforcement) { _dilemmaHordeSpawned = true; return; }
+            _dilemmaHordeSpawned = true;
             var host = _world.WorldRoot.transform.Find("NoZero_Enemies_3D") ?? _world.WorldRoot.transform;
             var loader = new NoZeroAssetSlotLoader();
             for (int i = 0; i < extra; i++)
             {
                 float angle = (i / (float)extra) * Mathf.PI * 2f;
+                float px = Mathf.Cos(angle) * 14f;
+                float pz = -238f + Mathf.Sin(angle) * 10f;
+                NoZeroWorldData.SampleWalkableFloorY(px, pz, out bool hordeWalkable);
+                if (!hordeWalkable)
+                {
+                    px = 0f;
+                    pz = -238f;
+                }
                 var sp = new NoZeroEnemySpawnSpec
                 {
                     SpawnId = $"nozero_horde_{i + 1:00}",
                     SpeciesId = i % 2 == 0 ? NoZeroIds.LoopWraithSpeciesId : NoZeroIds.CrystalCrabSpeciesId,
                     DisplayNamePt = i % 2 == 0 ? "Espectro da Horda do Metrônomo" : "Caranguejo-Cristal da Horda",
                     DisplayNameEn = i % 2 == 0 ? "Metronome Horde Wraith" : "Horde Crystal Crab",
-                    Zone = NoZeroZoneId.Zone04d_TorreMetronomo,
+                    Zone = NoZeroZoneId.Zone04b_AvenidaDosReflexos,
                     Level = 41 + (i % 2),
                     IsHordeReinforcement = true,
-                    PosX = Mathf.Cos(angle) * 24f,
-                    PosZ = Mathf.Sin(angle) * 24f,
+                    PosX = px,
+                    PosZ = pz,
                     PatrolRadius = 8f,
                     DropInModelPath = i % 2 == 0
                         ? $"{NoZeroIds.DropInModelsRoot}/Monsters/monster_nozero_loop_wraith"
@@ -683,19 +698,20 @@ namespace PlanetDiscover.Presentation.NoZero
             {
                 _progress.PaladinMiniBossDefeated = true;
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ WINGED ABYSSAL PALADIN DEFEATED! Tune the High Frequency Tower and breach the Metronome Tower North!"
-                    : "✦ PALADINO ABISSAL ALADO DERROTADO! Sintonize a Torre Aguda e avance à Torre do Metrônomo ao Norte!", 4.8f);
+                ShowToast(Tr(
+                    "✦ PALADINO ABISSAL ALADO DERROTADO! Sintonize as Torres (Grave SE, Média Oeste, Aguda NE) e avance à Barreira de Fase ao Sul do Disco Central!",
+                    "✦ WINGED ABYSSAL PALADIN DEFEATED! Tune the Towers (Low SE, Mid West, High NE) and breach the Phase Barrier South of the Central Disc!"), 4.8f);
             }
             else if (e.Spec.IsFinalBoss)
             {
                 _progress.SentinelBossDefeated = true;
+                EnsureBossUniqueItemGuaranteed(NoZeroIds.BossUniqueItemId, deathPos);
                 if (_world?.PastCrystalAltarRoot != null)
                     _world.PastCrystalAltarRoot.SetActive(true);
                 PersistProgress();
-                ShowToast(IsEnglish
-                    ? "✦ SENTINEL OF YESTERDAY SHATTERED! Claim Fragment 4/7 — Crystal of the Past [F] at the North Altar!"
-                    : "✦ SENTINELA DO ONTEM ESTILHAÇADA! Recolha o Fragmento 4/7 — Cristal do Passado [F] no Altar ao Norte!", 5.5f);
+                ShowToast(Tr(
+                    "✦ SENTINELA DO ONTEM ESTILHAÇADA! Recolha o Fragmento 4/7 — Cristal do Passado [F] no Altar ao Norte!",
+                    "✦ SENTINEL OF YESTERDAY SHATTERED! Claim Fragment 4/7 — Crystal of the Past [F] at the North Altar!"), 5.5f);
             }
 
             if (ReferenceEquals(_selectedEnemy, e))
@@ -733,8 +749,10 @@ namespace PlanetDiscover.Presentation.NoZero
             long xpLost = 0L;
             _session?.ForfeitSessionUnconsolidatedXpOnDeath(out xpLost, out _);
             string lore = xpLost > 0L
-                ? $"Loop reiniciado em Nó-Zero — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint..."
-                : "Loop reiniciado em Nó-Zero — Retornando ao último Checkpoint...";
+                ? Tr($"Loop reiniciado em Nó-Zero — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint...",
+                     $"Loop reset on Node-Zero — {xpLost:N0} unconsolidated XP lost. Returning to last Checkpoint...")
+                : Tr("Loop reiniciado em Nó-Zero — Retornando ao último Checkpoint...",
+                     "Loop reset on Node-Zero — Returning to last Checkpoint...");
 
             TimeLoopRewindOverlay.Play(lore, midRestore: () =>
             {
@@ -750,12 +768,19 @@ namespace PlanetDiscover.Presentation.NoZero
                         u.CurrentMp = u.MaxMp;
                     }
                 }
-                float rx = NoZeroWorldData.DefaultSpawnX;
-                float rz = NoZeroWorldData.DefaultSpawnZ;
-                if (_progress.ActivatedCheckpoints.Contains(NoZeroIds.Checkpoint03Metronome)) { rx = -20f; rz = 90f; }
-                else if (_progress.ActivatedCheckpoints.Contains(NoZeroIds.Checkpoint02Avenue)) { rx = -116f; rz = -14f; }
+                ResolveLastActivatedCheckpointPosition(out float rx, out float rz);
                 _floorY = NoZeroWorldData.SampleWalkableFloorY(rx, rz, out _);
-                if (_heroActor != null) _heroActor.position = new Vector3(rx, _floorY, rz);
+                if (_heroActor != null)
+                    _heroActor.position = new Vector3(rx, _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f), rz);
+                if (_rheaFollowActor != null)
+                {
+                    float cx = rx - 1.8f;
+                    float cz = rz - 1.5f;
+                    float cy = NoZeroWorldData.SampleWalkableFloorY(cx, cz, out bool cOk);
+                    _rheaFollowActor.position = new Vector3(cx, cOk ? cy : _floorY, cz);
+                }
+                _hasMoveTarget = false;
+                _habitatDirector?.ForceEvaluateNow(snapFog: false);
                 _unifiedCompactHud?.Refresh(_session);
             });
         }

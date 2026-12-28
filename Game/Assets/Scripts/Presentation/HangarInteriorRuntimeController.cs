@@ -1141,15 +1141,32 @@ namespace PlanetDiscover.Presentation
         public void LaunchCosmicStoryActFromHangar(string actId)
         {
             if (_session == null || string.IsNullOrWhiteSpace(actId)) return;
+            string prevPending = _session.PendingCosmicStoryActId;
             _session.PendingCosmicStoryActId = actId;
             CloseCosmicStoryModal();
             LaunchSpaceFlight3DFromHangar();
+            if (GameBootstrapController.PendingCrossSceneSpaceFlightLaunch == false)
+                _session.PendingCosmicStoryActId = prevPending;
         }
 
         public void LaunchSpaceFlight3DFromHangar()
         {
             if (_session == null) return;
             var jq = _session.Journey;
+            if (jq != null && jq.IsMotherShipExploreQuestActive)
+            {
+                if (!jq.MotherShipQuestTalkedToDwarf && _session.CenarioCBossDilemma != null && _session.CenarioCBossDilemma.KorrCityAbandoned)
+                    jq.MotherShipQuestTalkedToDwarf = true;
+                bool all4Done = jq.MotherShipQuestTalkedToDwarf
+                    && jq.MotherShipQuestClickedWarpDrive
+                    && jq.MotherShipQuestCookedFirstDish
+                    && jq.MotherShipHangarStepCompleted;
+                if (!all4Done)
+                {
+                    ShowToast(jq.GetMotherShipExploreQuestObjectivePt());
+                    return;
+                }
+            }
             if (jq != null && string.IsNullOrWhiteSpace(_session.PendingCosmicStoryActId))
             {
                 if (jq.IsMotherShipExploreQuestActive
@@ -1173,6 +1190,7 @@ namespace PlanetDiscover.Presentation
                 ShowToast(res.Message);
                 return;
             }
+            _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
             GameBootstrapController.PendingCrossScenePlanetResume = true;
             GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = true;

@@ -34,7 +34,9 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 _world != null && _world.WorldRoot != null ? _world.WorldRoot.transform : transform,
                 this,
                 (float x, float z, out bool walkable) => SelvaVyrWorldData.SampleWalkableFloorY(x, z, out walkable),
-                null,
+                (float curX, float curZ, float nextX, float nextZ) =>
+                    _progress != null && (IsSelvaBarrierBlocked(new Vector3(curX, 0f, curZ), nextX, nextZ)
+                                       || IsSelvaBarrierBlocked(new Vector3(nextX, 0f, nextZ), curX, curZ)),
                 keepOuts,
                 heroStart,
                 HandlePlanetaryMonsterDamageHero,

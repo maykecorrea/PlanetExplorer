@@ -288,8 +288,8 @@ MonoBehaviour:
   AutoInitialize: 1
   PlayArrivalCutscene: 1
   DebugAssumeGenesisCrystal: 0
-  TimeShiftKey: 40
-  TacticalPauseKey: 35
+  TimeShiftKey: 35
+  TacticalPauseKey: 40
 --- !u!4 &1712919377
 Transform:
   m_ObjectHideFlags: 0

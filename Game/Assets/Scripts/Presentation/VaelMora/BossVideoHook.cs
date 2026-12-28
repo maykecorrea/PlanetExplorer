@@ -52,8 +52,37 @@ namespace PlanetDiscover.Presentation.VaelMora
             var tr = (RectTransform)tg.transform; tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 0.5f); tr.sizeDelta = new Vector2(1400f, 120f);
             _title = tg.AddComponent<Text>(); _title.font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont; _title.fontSize = 44; _title.alignment = TextAnchor.MiddleCenter;
             _title.color = new Color(0.85f, 1f, 0.95f); _title.raycastTarget = false; _title.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _vp = gameObject.AddComponent<VideoPlayer>(); _vp.playOnAwake = false; _vp.isLooping = false; _vp.audioOutputMode = VideoAudioOutputMode.None;
+            _vp = gameObject.AddComponent<VideoPlayer>(); _vp.playOnAwake = false; _vp.isLooping = false; _vp.audioOutputMode = VideoAudioOutputMode.Direct;
+            _vp.controlledAudioTrackCount = 1;
+            _vp.EnableAudioTrack(0, true);
             _vp.renderMode = VideoRenderMode.RenderTexture;
+        }
+
+        private bool _bgmSuspended;
+
+        private static float ResolveVideoVolume()
+        {
+            GameSettingsManager.EnsureLoaded();
+            float configured = Mathf.Max(GameSettingsManager.MusicVolume, GameSettingsManager.VoiceVolume);
+            return configured > 0.001f ? Mathf.Clamp01(configured) : 0.90f;
+        }
+
+        private void SuspendBgmIfNeeded()
+        {
+            if (_bgmSuspended) return;
+            var audio = PlanetDiscover.Presentation.Audio.GameAudioManager.Instance;
+            if (audio != null)
+            {
+                audio.SetBgmSuspended(true);
+                _bgmSuspended = true;
+            }
+        }
+
+        private void RestoreBgmIfNeeded()
+        {
+            if (!_bgmSuspended) return;
+            _bgmSuspended = false;
+            PlanetDiscover.Presentation.Audio.GameAudioManager.Instance?.SetBgmSuspended(false);
         }
 
         /// <param name="placeholderTitle">texto do cartão quando o vídeo não existe.</param>
@@ -64,7 +93,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!IsPlaceholder)
             {
                 if (_rt == null) _rt = new RenderTexture(1280, 720, 0);
-                _vp.targetTexture = _rt; _vp.url = new Uri(PathOf(file)).AbsoluteUri; _vp.Play();
+                _vp.targetTexture = _rt; _vp.url = new Uri(PathOf(file)).AbsoluteUri;
+                float vol = ResolveVideoVolume();
+                _vp.SetDirectAudioMute(0, false);
+                _vp.SetDirectAudioVolume(0, vol);
+                SuspendBgmIfNeeded();
+                _vp.Play();
+                _vp.SetDirectAudioMute(0, false);
+                _vp.SetDirectAudioVolume(0, vol);
                 _img.texture = _rt; _img.color = Color.white; _title.text = "";
                 Length = KnownLength(file);
             }
@@ -75,14 +111,23 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void Step(float dt)
         {
             if (!Playing) return;
-            if (!IsPlaceholder && _vp.isPrepared && _vp.length > 0.5) Length = (float)_vp.length;
+            if (!IsPlaceholder && _vp.isPrepared && _vp.length > 0.5)
+            {
+                Length = (float)_vp.length;
+                if (_vp.audioTrackCount == 0) RestoreBgmIfNeeded();
+            }
             T += dt;
             if (!CrossfadeStarted && T >= Length - Crossfade) { CrossfadeStarted = true; _onCrossfade?.Invoke(); }
             if (CrossfadeStarted) _group.alpha = Mathf.Clamp01((Length - T) / Crossfade);
-            if (T >= Length) { Playing = false; _group.alpha = 0f; if (_vp.isPlaying) _vp.Stop(); var d = _onDone; _onDone = null; d?.Invoke(); }
+            if (T >= Length) { Playing = false; _group.alpha = 0f; if (_vp.isPlaying) _vp.Stop(); RestoreBgmIfNeeded(); var d = _onDone; _onDone = null; d?.Invoke(); }
         }
 
         private void Update() { if (Application.isPlaying) Step(Time.unscaledDeltaTime); }
-        private void OnDestroy() { if (_rt != null) _rt.Release(); }
+        private void OnDestroy()
+        {
+            RestoreBgmIfNeeded();
+            if (_vp != null && _vp.targetTexture == _rt) _vp.targetTexture = null;
+            if (_rt != null) { _rt.Release(); Destroy(_rt); _rt = null; }
+        }
     }
 }

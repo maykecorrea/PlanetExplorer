@@ -4095,8 +4095,11 @@ namespace PlanetDiscover.Presentation
                 BeginValeriusIntroWithFade();
                 return true;
             }
-            // Vídeo já visto num save antigo, mas o diálogo não: retoma pelo diálogo
-            if (!playing && MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(prog))
+            bool partyFlowActive = _party != null && _party.Flow.Stage != PlanetDiscover.Core.Story.PartyJoinStage.Idle;
+            // Vídeo já visto num save antigo, mas o diálogo/modal não concluído: retoma pelo diálogo
+            if (!playing && !partyFlowActive && (MeditatingMentorCutsceneRules.ShouldPlayEncounterDialogue(prog)
+                || (prog.HasWatchedCutscene(MeditatingMentorCutsceneRules.ValeriusIntroCutsceneId)
+                    && !prog.ValeriusKorrRecruited && !prog.ValeriusJoinModalSeen)))
             {
                 _valeriusIntroArmed = false;
                 StartValeriusEncounterDialogue();
@@ -4177,7 +4180,25 @@ namespace PlanetDiscover.Presentation
             // caixa emoldurada (PartyDialogueBoxPanel) com as mesmas falas canônicas e, em seguida, o modal de entrada.
             if (PartyOwnsEncounterDialogue)
             {
-                Session?.Chapter01Trilogy?.MarkCutsceneWatched(ValeriusEncounterDialogue.DialogueSeenId);
+                if (_party != null)
+                {
+                    Action<PlanetDiscover.Core.Story.PartyJoinStage> markSeen = null;
+                    markSeen = stage =>
+                    {
+                        if (stage == PlanetDiscover.Core.Story.PartyJoinStage.JoinModal ||
+                            stage == PlanetDiscover.Core.Story.PartyJoinStage.Following)
+                        {
+                            Session?.Chapter01Trilogy?.MarkCutsceneWatched(ValeriusEncounterDialogue.DialogueSeenId);
+                            PartyCompanionDirector.JoinStageChanged -= markSeen;
+                        }
+                        else if (stage == PlanetDiscover.Core.Story.PartyJoinStage.Idle)
+                        {
+                            PartyCompanionDirector.JoinStageChanged -= markSeen;
+                        }
+                    };
+                    PartyCompanionDirector.JoinStageChanged -= markSeen;
+                    PartyCompanionDirector.JoinStageChanged += markSeen;
+                }
                 FinishValeriusEncounterScene(false);
                 return;
             }
@@ -4411,7 +4432,11 @@ namespace PlanetDiscover.Presentation
                         new Vector2(child.position.x, child.position.z));
                     if (distCp <= CheckpointAutoTriggerRadiusMeters)
                     {
-                        if (_autoSavedCheckpointsInRange.Add(cpName))
+                        var dilemma = Session?.CenarioCBossDilemma;
+                        bool suppressBossEntrySave = cpName == "Socket_Checkpoint_BossEntry"
+                            && dilemma != null
+                            && (dilemma.EvacuationCountdownActive || dilemma.IsCavernCollapsing);
+                        if (!suppressBossEntrySave && _autoSavedCheckpointsInRange.Add(cpName))
                             ActivateAndAutoSaveCheckpoint(child, openSaveSlotsModal: false);
                     }
                     else if (distCp >= CheckpointRearmRadiusMeters)
@@ -4742,9 +4767,9 @@ namespace PlanetDiscover.Presentation
                 _pillarPuzzle.Interact(pillarIdx); // modal "Qual você quer ativar?"
                 return;
             }
-            if (n.StartsWith("Socket_Pillar_"))
+            if (pillarIdx >= 0 || n.StartsWith("Socket_Pillar_"))
             {
-                int idx = n.EndsWith("NE") ? 0 : (n.EndsWith("SE") ? 1 : (n.EndsWith("NW") ? 2 : 3));
+                int idx = pillarIdx >= 0 ? pillarIdx : (n.EndsWith("NE") ? 0 : (n.EndsWith("SE") ? 1 : (n.EndsWith("NW") ? 2 : 3)));
                 int face = prog.RotateCenarioBPillar(idx);
                 bool solved = prog.VerifyCenarioBPillars(out bool ambush);
                 if (solved && Session.MainStory != null && Session.MainStory.CurrentChapterIndex == 1)
@@ -5133,6 +5158,7 @@ namespace PlanetDiscover.Presentation
                 var d = Session?.CenarioCBossDilemma;
                 if (d == null) return false;
                 return d.Phase == CenarioCBossSequencePhase.PlayingTremorVideo ||
+                       d.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor ||
                        d.Phase == CenarioCBossSequencePhase.SlowMoDecisionActive ||
                        d.Phase == CenarioCBossSequencePhase.DecisionResolved;
             }
@@ -5147,7 +5173,7 @@ namespace PlanetDiscover.Presentation
             if (_gridC != null) { var d = _gridC.Sockets.Find(x => x.Name == socketName); if (d != null) gridLevel = d.SuggestedEnemyLevel; }
             if (gridLevel <= 0 && !string.IsNullOrEmpty(socketName))
             {
-                var socketsRoot = GameObject.Find("KharDun_Sockets");
+                var socketsRoot = GetSocketsRoot();
                 var sockTf = socketsRoot != null ? socketsRoot.transform.Find(socketName) : null;
                 if (sockTf != null)
                 {
@@ -7551,8 +7577,17 @@ namespace PlanetDiscover.Presentation
                 CavernCollapseRocks.SetCollapseActive(false);
             }
 
-            // Fallback seguro para saves antigos carregados já em CavernCollapsingToDoor: abre a escolha direto sem depender do botão removido
-            if (dilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor && (SlowMoDilemmaOverlay == null || !SlowMoDilemmaOverlay.IsActive))
+            // Fallback seguro para saves antigos carregados já em CavernCollapsingToDoor, PlayingTremorVideo sem vídeo ativo,
+            // ou SlowMoDecisionActive sem overlay ativo: abre a escolha direto sem travar.
+            bool videoPlaying = CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying;
+            bool overlayActive = SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive;
+            bool stuckInTremorVideo = dilemma.Phase == CenarioCBossSequencePhase.PlayingTremorVideo
+                && !videoPlaying
+                && _postBossCollapseDelayRemaining <= 0f;
+            bool stuckInSlowMo = dilemma.Phase == CenarioCBossSequencePhase.SlowMoDecisionActive && !overlayActive;
+            if ((dilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor && !overlayActive)
+                || stuckInTremorVideo
+                || stuckInSlowMo)
             {
                 OpenCenarioCDoorDilemma();
                 return;
@@ -7639,6 +7674,8 @@ namespace PlanetDiscover.Presentation
             CavernCollapseRocks?.SetCollapseActive(false);
             SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(false, 0f);
             Session?.ConfirmCenarioCAbandonEscapeToCaveExit();
+            if (Session?.MainStory != null)
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(Session.MainStory, 1, ChapterConsequenceStance.ShortcutAtCost);
 
             SharedPhase1Session = Session;
             PendingReturnSpawnSocketId = CenarioCAbandonEscapeRules.CaveExitSocketId;
@@ -7927,6 +7964,14 @@ namespace PlanetDiscover.Presentation
             SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(false, 0f);
             if (Session?.CenarioCBossDilemma != null && Session.CenarioCBossDilemma.MustBacktrackThroughEntry)
                 Session.Chapter01Trilogy?.CompleteBacktrackAndFinishPhase1(Session.CenarioCBossDilemma);
+            if (Session?.MainStory != null)
+            {
+                bool rescued = Session.CenarioCBossDilemma == null || !Session.CenarioCBossDilemma.KorrCityAbandoned;
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(
+                    Session.MainStory,
+                    1,
+                    rescued ? ChapterConsequenceStance.CompassionBrutalHorde : ChapterConsequenceStance.ShortcutAtCost);
+            }
             var shipRes = Session != null ? Session.CompleteCenarioCBacktrackEscapeToShip() : ActionResult.Success("FASE 1 CONCLUÍDA! Decolando no Caça ANU-00 para o Ato 1 do Cosmos!");
             SharedPhase1Session = Session;
             SyncSceneVisualsWithProgress();
@@ -7947,6 +7992,9 @@ namespace PlanetDiscover.Presentation
                 foreach (var u in Session.PlayerSquad)
                 {
                     if (u == null) continue;
+                    u.IsDowned = false;
+                    u.DownedRoundsRemaining = 0;
+                    u.Statuses?.Clear();
                     u.CurrentHp = u.MaxHp;
                     u.CurrentMp = u.MaxMp;
                 }

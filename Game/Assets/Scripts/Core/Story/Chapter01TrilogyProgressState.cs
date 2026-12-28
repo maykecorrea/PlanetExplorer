@@ -32,7 +32,7 @@ namespace PlanetDiscover.Core.Story
         public int[] CenarioBPillarChosenSymbols = { -1, -1, -1, -1 };
         public int CenarioBPillarWrongAttempts;      // erros acumulados (não voltam no rewind da morte)
         public bool CenarioBPillarPuzzleSolved;      // verde → roxo+azul, ponte liberada
-        public bool CenarioBPillarSolvedByPartner;   // Valerius: "Deixa que eu resolvo." (após 3 erros)
+        public bool CenarioBPillarSolvedByPartner;   // Valerius: "Deixa que eu resolvo." (após 2 erros)
         public bool CenarioBPillarWarActive;         // combinação errada: 20 monstros das trevas no mapa
 
         // 1ª derrota de encontros comuns e Generais (recompensa/objetivo, gravada 1×; os monstros renascem no mapa) e Baús abertos (abrem 1×!)
@@ -210,7 +210,7 @@ namespace PlanetDiscover.Core.Story
             }
             if (dilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && dilemma.EvacuationCountdownActive)
             {
-                ActiveObjectiveText = "EVACUAÇÃO EM ANDAMENTO! Volte pelo caminho original até a entrada da caverna em menos de 25 segundos!";
+                ActiveObjectiveText = "EVACUAÇÃO EM ANDAMENTO! Volte pelo caminho original até a entrada da caverna em menos de 2 minutos (02:00)!";
                 return;
             }
             if (dilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && dilemma.MustBacktrackThroughEntry && !dilemma.BacktrackEscapeCompleted)
@@ -267,6 +267,46 @@ namespace PlanetDiscover.Core.Story
                 return PartyCompanionIds.ValeriusKorr;
             }
             return trimmed;
+        }
+
+        public bool HasSeenPartyDialogue(string memberId)
+        {
+            string norm = NormalizePartyAiMemberId(memberId);
+            if (string.Equals(norm, PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase))
+                return ValeriusEncounterDialogueSeen;
+            return HasWatchedCutscene("party_dialogue_seen:" + norm);
+        }
+
+        public bool MarkPartyDialogueSeen(string memberId)
+        {
+            string norm = NormalizePartyAiMemberId(memberId);
+            if (string.Equals(norm, PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase))
+            {
+                bool changed = !ValeriusEncounterDialogueSeen;
+                ValeriusEncounterDialogueSeen = true;
+                return changed;
+            }
+            return MarkCutsceneWatched("party_dialogue_seen:" + norm);
+        }
+
+        public bool HasSeenPartyJoinModal(string memberId)
+        {
+            string norm = NormalizePartyAiMemberId(memberId);
+            if (string.Equals(norm, PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase))
+                return ValeriusJoinModalSeen;
+            return HasWatchedCutscene("party_join_modal_seen:" + norm);
+        }
+
+        public bool MarkPartyJoinModalSeen(string memberId)
+        {
+            string norm = NormalizePartyAiMemberId(memberId);
+            if (string.Equals(norm, PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase))
+            {
+                bool changed = !ValeriusJoinModalSeen;
+                ValeriusJoinModalSeen = true;
+                return changed;
+            }
+            return MarkCutsceneWatched("party_join_modal_seen:" + norm);
         }
 
         /// <summary>Retorna (ou cria) o perfil de IA persistido do membro informado. O parceiro primário usa a instância <see cref="PartnerAi"/>.</summary>
@@ -363,7 +403,8 @@ namespace PlanetDiscover.Core.Story
                 ((dilemma.ChosenOption == CenarioCDilemmaChoice.AbandonCityGoDirect && !dilemma.PendingReturnToCrashedShip && dilemma.Phase == CenarioCBossSequencePhase.DecisionResolved) ||
                  (dilemma.BacktrackEscapeCompleted && !dilemma.PendingReturnToCrashedShip));
 
-            if (journeyChapter01Completed || Phase1Completed || completedByDilemma)
+            bool pendingReturn = dilemma != null && dilemma.PendingReturnToCrashedShip;
+            if (journeyChapter01Completed || (!pendingReturn && (Phase1Completed || completedByDilemma)))
             {
                 Phase1Completed = true;
                 ValeriusKorrRecruited = true;

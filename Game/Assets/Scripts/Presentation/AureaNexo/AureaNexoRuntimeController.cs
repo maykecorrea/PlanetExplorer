@@ -1284,6 +1284,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             CloseServiceModal();
             ForceExitInteriorForTeleport();
+            if (_session != null)
+            {
+                _session.EnterMotherShipDeck(MotherShipDeckLevel.Level1_Cockpit);
+                KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            }
             if (!MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", _session))
                 SceneManager.LoadScene("Scene_MotherShip_Base");
         }

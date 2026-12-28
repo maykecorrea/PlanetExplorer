@@ -674,7 +674,19 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             {
                 _progress.VanguardBossDefeated = true;
                 if (_session?.Inventory != null && _session.Inventory.GetCount(EclipsePerpetuoIds.BossUniqueItemId) <= 0)
-                    _session.Inventory.TryAddItemWithReason(EclipsePerpetuoIds.BossUniqueItemId, 1, out _);
+                {
+                    if (!_session.Inventory.TryAddItemWithReason(EclipsePerpetuoIds.BossUniqueItemId, 1, out _))
+                    {
+                        WorldLootDropManager.EnsureForScene(gameObject.scene)?.SpawnMonsterLootDrops(
+                            deathPos, 0,
+                            new[] { new RolledDropResult { ItemId = EclipsePerpetuoIds.BossUniqueItemId, Quantity = 1, RarityTier = EquipmentRarityTier.BossUnique } },
+                            (p, unused) => EclipsePerpetuoWorldData.SampleWalkableFloorY(p.x, p.z, out _),
+                            p => { EclipsePerpetuoWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok); return ok; });
+                        ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                            "Inventario cheio! Reliquia do Eclipse caiu no chao — colete com [F]!",
+                            "Inventory full! Eclipse unique relic dropped on the ground — press [F]!"), 5.5f);
+                    }
+                }
                 if (_world?.PolarityCrystalAltarRoot != null)
                     _world.PolarityCrystalAltarRoot.SetActive(true);
                 PersistProgress();

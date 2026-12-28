@@ -217,8 +217,10 @@ namespace PlanetDiscover.Presentation
         private void StartWar()
         {
             var wc = _scene != null ? _scene.WorldCombat : null;
-            if (wc == null) return;
+            if (wc == null) { OnWarCleared(); return; }
             wc.StartPillarWar(PlazaCenter, KharDunPillarPuzzleData.WarMonsterCount, KharDunPillarPuzzleData.WarMinLevel, KharDunPillarPuzzleData.WarMaxLevel);
+            if (!wc.IsPillarWarActive && Prog != null && Prog.CenarioBPillarWarActive)
+                OnWarCleared();
         }
 
         private void OnWarCleared()

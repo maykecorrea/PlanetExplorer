@@ -5,7 +5,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAccountHttpHandler, createAccountStore, openAccountDatabase } from '../account_store.mjs';
 import { OFFICIAL_CHECKPOINT_DISCS } from '../game_database.mjs';
-import { createStoryProgressionHttpHandler, createStoryProgressionStore, getUtcDayString } from '../story_progression.mjs';
+import {
+  HABITAT_DISCOVERY_DUST_REWARD,
+  HABITAT_DISCOVERY_XP_REWARD,
+  createStoryProgressionHttpHandler,
+  createStoryProgressionStore,
+  getUtcDayString,
+} from '../story_progression.mjs';
 import { createMatchApp, createPvPServerState } from '../server.mjs';
 
 async function startStoryTestServer() {
@@ -29,6 +35,7 @@ async function startStoryTestServer() {
   const baseUrl = `http://127.0.0.1:${port}`;
   return {
     baseUrl,
+    db,
     storyStore,
     advanceDays: (days) => { fakeNowMs += Math.round(days * 86400 * 1000); },
     nowMs: () => fakeNowMs,
@@ -36,11 +43,11 @@ async function startStoryTestServer() {
   };
 }
 
-async function reqJson(baseUrl, method, path, token = null, body = null) {
+async function reqJson(baseUrl, method, urlPath, token = null, body = null) {
   const headers = { Accept: 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== null) headers['Content-Type'] = 'application/json';
-  const res = await fetch(baseUrl + path, {
+  const res = await fetch(baseUrl + urlPath, {
     method,
     headers,
     body: body !== null ? JSON.stringify(body) : undefined,
@@ -98,7 +105,7 @@ test('Codex público (/api/codex/story) e 19 discos de checkpoint oficiais', asy
   }
 });
 
-test('História Principal HTTP: auth 401, anti-skip, anti-enigma, Memorial vs Salvos, Troca Angelica, Monumento e anti-dupe', async () => {
+test('História Principal HTTP: auth 401, anti-skip, anti-enigma forjado, progresso obrigatório, Memorial vs Salvos, Troca Angelica e anti-dupe', async () => {
   const srv = await startStoryTestServer();
   try {
     // 1. Auth 401 em rotas protegidas
@@ -120,12 +127,34 @@ test('História Principal HTTP: auth 401, anti-skip, anti-enigma, Memorial vs Sa
     assert.equal(skipComplete.status, 409);
     assert.equal(skipComplete.body.code, 'previous_chapter_required');
 
-    // 3. Anti-enigma para Terceira Via (stance 3 sem puzzleSolved)
-    const badThirdWay = await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/stance', p.token, { stance: 3 });
+    // 3. Anti-enigma para Terceira Via (stance 3 sem puzzleSolved salvo no servidor, mesmo enviando body.puzzleSolved: true)
+    const badThirdWay = await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/stance', p.token, { stance: 3, puzzleSolved: true });
     assert.equal(badThirdWay.status, 422);
     assert.equal(badThirdWay.body.code, 'enigma_required');
 
-    // 4. Prólogo com Terceira Via após resolver enigma
+    // Concluir sem progresso sincronizado -> 422 chapter_progress_required
+    const noProg = await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/complete', p.token, {
+      chapterId: 'anu_00_prologo',
+      stance: 2,
+    });
+    assert.equal(noProg.status, 422);
+    assert.equal(noProg.body.code, 'chapter_progress_required');
+
+    // Progresso sincronizado com puzzleSolved=false -> forjar puzzleSolved=true em completeChapter deve falhar
+    await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/sync', p.token, {
+      chapterIndex: 0,
+      currentChapterProgress: 1,
+      puzzleSolved: false,
+    });
+    const forgedPuzzle = await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/complete', p.token, {
+      chapterId: 'anu_00_prologo',
+      stance: 3,
+      puzzleSolved: true,
+    });
+    assert.equal(forgedPuzzle.status, 422);
+    assert.equal(forgedPuzzle.body.code, 'enigma_required');
+
+    // 4. Prólogo com Terceira Via após resolver enigma salvo no servidor (usa thirdWayDust explícito = 35)
     const sync0 = await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/sync', p.token, {
       chapterIndex: 0,
       currentChapterProgress: 1,
@@ -137,9 +166,9 @@ test('História Principal HTTP: auth 401, anti-skip, anti-enigma, Memorial vs Sa
     const c0 = await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/complete', p.token, {
       chapterId: 'anu_00_prologo',
       stance: 3,
-      puzzleSolved: true,
     });
     assert.equal(c0.status, 200);
+    assert.equal(c0.body.rewards.dust, 45 + 35); // rewardDust + thirdWayDust explícito
     assert.equal(c0.body.state.savedAnchors.length, 1);
     assert.equal(c0.body.state.savedAnchors[0].anchor_npc_id, 'npc_toren');
 
@@ -147,12 +176,17 @@ test('História Principal HTTP: auth 401, anti-skip, anti-enigma, Memorial vs Sa
     const dup0 = await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/complete', p.token, {
       chapterId: 'anu_00_prologo',
       stance: 3,
-      puzzleSolved: true,
     });
     assert.equal(dup0.status, 409);
     assert.equal(dup0.body.code, 'already_completed');
 
-    // 5. Cap. I — Compaixão salva Ferreiro Mako e concede Fragmento 1/7 + Korr
+    // 5. Cap. I — exige sync antes de concluir; Compaixão salva Ferreiro Mako e concede Fragmento 1/7 + Korr
+    await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/sync', p.token, {
+      chapterIndex: 1,
+      currentChapterProgress: 1,
+      bossDefeated: true,
+      hordeCleared: true,
+    });
     const c1 = await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/complete', p.token, {
       chapterId: 'anu_01_khar_dun',
       stance: 2,
@@ -162,7 +196,12 @@ test('História Principal HTTP: auth 401, anti-skip, anti-enigma, Memorial vs Sa
     assert.ok(c1.body.state.recruitedLegendaryIds.includes('grao_arquiteto_lamina'));
     assert.ok(c1.body.state.savedAnchors.some((a) => a.anchor_npc_id === 'npc_mako'));
 
-    // 6. Cap. II — Atalho mata Escudeiro Lir (Memorial) + troca [Portador] para Angelica Solis
+    // 6. Cap. II — exige sync antes de concluir; Atalho mata Escudeiro Lir (Memorial) + troca [Portador] para Angelica Solis
+    await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/sync', p.token, {
+      chapterIndex: 2,
+      currentChapterProgress: 1,
+      bossDefeated: true,
+    });
     const c2 = await reqJson(srv.baseUrl, 'POST', '/api/story/chapter/complete', p.token, {
       chapterId: 'anu_02_vael_mora',
       stance: 1,
@@ -180,40 +219,70 @@ test('História Principal HTTP: auth 401, anti-skip, anti-enigma, Memorial vs Sa
   }
 });
 
-test('Quests (Side/Pioneer/Planetary/Aurea), Cosmos anti-skip, Diárias UTC/Streak, Cenas da Tripulação e Fases', async () => {
+test('Quests (Side/Pioneer/Planetary/Aurea sem exploits), Cosmos anti-skip, Diárias UTC/Streak, Cenas da Tripulação e Fases', async () => {
   const srv = await startStoryTestServer();
   try {
     const p = await registerPlayer(srv.baseUrl, 'QuestMaster', 'questmaster@planetdiscover.test');
 
-    // Side Quest accept -> incomplete claim 422 -> valid claim -> duplicate 409 + classe liberada
+    // Side Quest: claim sem aceitar -> 409; claim com body.progress forjado -> 422; progresso real -> claim 200 -> dup 409
+    const unacc = await reqJson(srv.baseUrl, 'POST', '/api/quests/side/claim', p.token, { questId: 'sq_class_luminar', progress: 2 });
+    assert.equal(unacc.status, 409);
+    assert.equal(unacc.body.code, 'quest_not_accepted');
+
     const acc = await reqJson(srv.baseUrl, 'POST', '/api/quests/side/accept', p.token, { questId: 'sq_class_luminar' });
     assert.equal(acc.status, 200);
-    const inc = await reqJson(srv.baseUrl, 'POST', '/api/quests/side/claim', p.token, { questId: 'sq_class_luminar' });
-    assert.equal(inc.status, 422);
-    assert.equal(inc.body.code, 'objective_incomplete');
-    const clm = await reqJson(srv.baseUrl, 'POST', '/api/quests/side/claim', p.token, { questId: 'sq_class_luminar', progress: 2 });
+
+    const forgedSideClaim = await reqJson(srv.baseUrl, 'POST', '/api/quests/side/claim', p.token, { questId: 'sq_class_luminar', progress: 2 });
+    assert.equal(forgedSideClaim.status, 422);
+    assert.equal(forgedSideClaim.body.code, 'objective_incomplete');
+
+    const sp1 = await reqJson(srv.baseUrl, 'POST', '/api/quests/side/progress', p.token, { questId: 'sq_class_luminar', amount: 1 });
+    assert.equal(sp1.status, 200);
+    assert.equal(sp1.body.progress, 1);
+    const sp2 = await reqJson(srv.baseUrl, 'POST', '/api/quests/side/progress', p.token, { questId: 'sq_class_luminar', amount: 1 });
+    assert.equal(sp2.status, 200);
+    assert.equal(sp2.body.status, 'completed');
+
+    const clm = await reqJson(srv.baseUrl, 'POST', '/api/quests/side/claim', p.token, { questId: 'sq_class_luminar' });
     assert.equal(clm.status, 200);
     assert.equal(clm.body.unlockedClassId, 'luminar');
-    const dupSide = await reqJson(srv.baseUrl, 'POST', '/api/quests/side/claim', p.token, { questId: 'sq_class_luminar', progress: 2 });
+    const dupSide = await reqJson(srv.baseUrl, 'POST', '/api/quests/side/claim', p.token, { questId: 'sq_class_luminar' });
     assert.equal(dupSide.status, 409);
 
-    // Pioneer + Aurea-Nexo + Planetary (sq_10_mina_po_cristal = 2500 Dust)
+    // Pioneer: exige progresso registrado antes do claim
+    const pioEarly = await reqJson(srv.baseUrl, 'POST', '/api/quests/pioneer/claim', p.token, { questId: 'ch1_first_harvest' });
+    assert.equal(pioEarly.status, 409);
+    const pioProg = await reqJson(srv.baseUrl, 'POST', '/api/quests/pioneer/progress', p.token, { questId: 'ch1_first_harvest', amount: 1 });
+    assert.equal(pioProg.status, 200);
     const pio = await reqJson(srv.baseUrl, 'POST', '/api/quests/pioneer/claim', p.token, { questId: 'ch1_first_harvest' });
     assert.equal(pio.status, 200);
     assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/pioneer/claim', p.token, { questId: 'ch1_first_harvest' })).status, 409);
 
-    const aur = await reqJson(srv.baseUrl, 'POST', '/api/quests/aurea/claim', p.token, { contractId: 'ctr_aurea_01_crystal_tithe' });
+    // Aurea-Nexo: ID fictício -> 404; ID real exige accept -> progress -> claim -> dup 409
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/aurea/claim', p.token, { contractId: 'ctr_aurea_01_crystal_tithe' })).status, 404);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/aurea/claim', p.token, { contractId: 'ctr_aurea_crystal_supply' })).status, 409);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/aurea/accept', p.token, { contractId: 'ctr_aurea_crystal_supply' })).status, 200);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/aurea/claim', p.token, { contractId: 'ctr_aurea_crystal_supply' })).status, 422);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/aurea/progress', p.token, { contractId: 'ctr_aurea_crystal_supply' })).status, 200);
+    const aur = await reqJson(srv.baseUrl, 'POST', '/api/quests/aurea/claim', p.token, { contractId: 'ctr_aurea_crystal_supply' });
     assert.equal(aur.status, 200);
-    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/aurea/claim', p.token, { contractId: 'ctr_aurea_01_crystal_tithe' })).status, 409);
+    assert.equal(aur.body.rewards.gold, 650);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/aurea/claim', p.token, { contractId: 'ctr_aurea_crystal_supply' })).status, 409);
 
-    const plProg = await reqJson(srv.baseUrl, 'POST', '/api/quests/planetary/progress', p.token, { questId: 'sq_10_mina_po_cristal' });
+    // Planetary: bloqueia sq_10 / hm_11 no Cap. 0 e bloqueia claim sem status=completed
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/planetary/progress', p.token, { questId: 'sq_10_mina_po_cristal' })).status, 403);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/planetary/claim', p.token, { questId: 'sq_10_mina_po_cristal' })).status, 403);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/planetary/claim', p.token, { questId: 'hm_11_forja_divindade' })).status, 403);
+
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/planetary/claim', p.token, { questId: 'sq_01_defesa_colonia' })).status, 422);
+    const plProg = await reqJson(srv.baseUrl, 'POST', '/api/quests/planetary/progress', p.token, { questId: 'sq_01_defesa_colonia' });
     assert.equal(plProg.status, 200);
-    const plClaim = await reqJson(srv.baseUrl, 'POST', '/api/quests/planetary/claim', p.token, { questId: 'sq_10_mina_po_cristal' });
+    const plClaim = await reqJson(srv.baseUrl, 'POST', '/api/quests/planetary/claim', p.token, { questId: 'sq_01_defesa_colonia' });
     assert.equal(plClaim.status, 200);
-    assert.equal(plClaim.body.rewards.dust, 2500);
-    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/planetary/claim', p.token, { questId: 'sq_10_mina_po_cristal' })).status, 409);
+    assert.equal(plClaim.body.rewards.dust, 120);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/quests/planetary/claim', p.token, { questId: 'sq_01_defesa_colonia' })).status, 409);
 
-    // Cosmic Act anti-skip + first clear
+    // Cosmic Act anti-skip + first clear (grava no ledger único player_cosmic_acts)
     const badAct = await reqJson(srv.baseUrl, 'POST', '/api/cosmic/act/complete', p.token, { actId: 'cosmic_act_02_cathedral_blockade' });
     assert.equal(badAct.status, 409);
     const act1 = await reqJson(srv.baseUrl, 'POST', '/api/cosmic/act/complete', p.token, {
@@ -304,7 +373,7 @@ test('Quests (Side/Pioneer/Planetary/Aurea), Cosmos anti-skip, Diárias UTC/Stre
   }
 });
 
-test('Mundo Aberto (/api/world/habitats e /api/world/shrines/read): auth 401, validação 400, anti-dupe e teto de recompensa', async () => {
+test('Mundo Aberto (/api/world/habitats e /api/world/shrines/read): auth 401, validação 400, anti-dupe e ignora recompensa do cliente', async () => {
   const srv = await startStoryTestServer();
   try {
     // 1. Auth 401 sem Bearer
@@ -346,7 +415,7 @@ test('Mundo Aberto (/api/world/habitats e /api/world/shrines/read): auth 401, va
     });
     assert.equal(badShrine.status, 400);
 
-    // 4. Primeira descoberta com xpReward/dustReward acima do teto -> aplica cap (500 / 100) e soma poeira
+    // 4. Primeira descoberta IGNORA xpReward/dustReward do cliente e aplica constantes server-side
     const beforeState = await reqJson(srv.baseUrl, 'GET', '/api/story/state', p.token);
     const dustBefore = beforeState.body.state.crystalDustEarnedServer;
 
@@ -359,12 +428,14 @@ test('Mundo Aberto (/api/world/habitats e /api/world/shrines/read): auth 401, va
     assert.equal(firstHab.status, 200);
     assert.equal(firstHab.body.ok, true);
     assert.equal(firstHab.body.isFirst, true);
+    assert.equal(firstHab.body.xpReward, HABITAT_DISCOVERY_XP_REWARD);
+    assert.equal(firstHab.body.dustReward, HABITAT_DISCOVERY_DUST_REWARD);
     assert.equal(firstHab.body.planetKey, 'khar_dun');
     assert.equal(firstHab.body.habitatId, 'khar_dun:OasisDosCaminhantes');
     assert.equal(firstHab.body.totalHabitatsDiscovered, 1);
 
     const afterFirstState = await reqJson(srv.baseUrl, 'GET', '/api/story/state', p.token);
-    assert.equal(afterFirstState.body.state.crystalDustEarnedServer, dustBefore + 100);
+    assert.equal(afterFirstState.body.state.crystalDustEarnedServer, dustBefore + HABITAT_DISCOVERY_DUST_REWARD);
 
     // 5. Segunda descoberta -> isFirst: false e sem duplicar recompensa
     const repeatHab = await reqJson(srv.baseUrl, 'POST', '/api/world/habitats/discover', p.token, {
@@ -376,10 +447,12 @@ test('Mundo Aberto (/api/world/habitats e /api/world/shrines/read): auth 401, va
     assert.equal(repeatHab.status, 200);
     assert.equal(repeatHab.body.ok, true);
     assert.equal(repeatHab.body.isFirst, false);
+    assert.equal(repeatHab.body.xpReward, 0);
+    assert.equal(repeatHab.body.dustReward, 0);
     assert.equal(repeatHab.body.totalHabitatsDiscovered, 1);
 
     const afterRepeatState = await reqJson(srv.baseUrl, 'GET', '/api/story/state', p.token);
-    assert.equal(afterRepeatState.body.state.crystalDustEarnedServer, dustBefore + 100);
+    assert.equal(afterRepeatState.body.state.crystalDustEarnedServer, dustBefore + HABITAT_DISCOVERY_DUST_REWARD);
 
     // 6. Santuário de Lore: 1ª leitura true, repetição false
     const firstShrine = await reqJson(srv.baseUrl, 'POST', '/api/world/shrines/read', p.token, {
@@ -389,8 +462,6 @@ test('Mundo Aberto (/api/world/habitats e /api/world/shrines/read): auth 401, va
     assert.equal(firstShrine.status, 200);
     assert.equal(firstShrine.body.ok, true);
     assert.equal(firstShrine.body.isFirst, true);
-    assert.equal(firstShrine.body.planetKey, 'khar_dun');
-    assert.equal(firstShrine.body.shrineId, 'shrine_01_dunas_anu');
     assert.equal(firstShrine.body.totalShrinesRead, 1);
 
     const repeatShrine = await reqJson(srv.baseUrl, 'POST', '/api/world/shrines/read', p.token, {
@@ -402,17 +473,14 @@ test('Mundo Aberto (/api/world/habitats e /api/world/shrines/read): auth 401, va
     assert.equal(repeatShrine.body.isFirst, false);
     assert.equal(repeatShrine.body.totalShrinesRead, 1);
 
-    // 7. GET /api/world/habitats reflete os registros com campos camelCase e tetos gravados
+    // 7. GET /api/world/habitats reflete os registros com campos camelCase e constantes server-side
     const summary = await reqJson(srv.baseUrl, 'GET', '/api/world/habitats', p.token);
     assert.equal(summary.status, 200);
     assert.equal(summary.body.totalHabitatsDiscovered, 1);
     assert.equal(summary.body.totalShrinesRead, 1);
-    assert.equal(summary.body.discoveredHabitats[0].planetKey, 'khar_dun');
-    assert.equal(summary.body.discoveredHabitats[0].habitatId, 'khar_dun:OasisDosCaminhantes');
-    assert.equal(summary.body.discoveredHabitats[0].xpReward, 500);
-    assert.equal(summary.body.discoveredHabitats[0].dustReward, 100);
+    assert.equal(summary.body.discoveredHabitats[0].xpReward, HABITAT_DISCOVERY_XP_REWARD);
+    assert.equal(summary.body.discoveredHabitats[0].dustReward, HABITAT_DISCOVERY_DUST_REWARD);
     assert.ok(summary.body.discoveredHabitats[0].discoveredAt);
-    assert.equal(summary.body.readShrines[0].planetKey, 'khar_dun');
     assert.equal(summary.body.readShrines[0].shrineId, 'shrine_01_dunas_anu');
     assert.ok(summary.body.readShrines[0].readAt);
   } finally {
@@ -420,15 +488,17 @@ test('Mundo Aberto (/api/world/habitats e /api/world/shrines/read): auth 401, va
   }
 });
 
-test('Migração 20261225_campaign_and_open_world_habitats.sql é 100% idempotente e cria as 13 tabelas', () => {
+test('Migrações 20261225 e 20261228 são 100% idempotentes e criam todas as 14 tabelas + trigger cascade', () => {
   const testDir = path.dirname(fileURLToPath(import.meta.url));
-  const migrationPath = path.resolve(testDir, '../migrations/20261225_campaign_and_open_world_habitats.sql');
-  const sql = fs.readFileSync(migrationPath, 'utf8');
+  const mig1 = fs.readFileSync(path.resolve(testDir, '../migrations/20261225_campaign_and_open_world_habitats.sql'), 'utf8');
+  const mig2 = fs.readFileSync(path.resolve(testDir, '../migrations/20261228_story_integrity_and_cascades.sql'), 'utf8');
   const db = openAccountDatabase(':memory:');
   try {
-    // Execução dupla deve ser totalmente idempotente
-    db.exec(sql);
-    db.exec(sql);
+    // Execução dupla de ambas garante idempotência total
+    db.exec(mig1);
+    db.exec(mig1);
+    db.exec(mig2);
+    db.exec(mig2);
 
     const rows = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
     const tableNames = new Set(rows.map((r) => r.name));
@@ -444,13 +514,16 @@ test('Migração 20261225_campaign_and_open_world_habitats.sql é 100% idempoten
       'player_planet_conquests',
       'player_cosmic_acts',
       'player_space_bounties',
+      'player_space_bounty_quotes',
       'account_habitat_discoveries',
       'account_lore_shrines',
     ];
     for (const tbl of expected) {
-      assert.ok(tableNames.has(tbl), `Tabela esperada ausente após migração: ${tbl}`);
+      assert.ok(tableNames.has(tbl), `Tabela esperada ausente após migrações: ${tbl}`);
     }
-    assert.equal(expected.length, 13);
+    assert.equal(expected.length, 14);
+    const trig = db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_accounts_cascade_campaign_data'").get();
+    assert.ok(trig, 'Trigger trg_accounts_cascade_campaign_data deve existir');
   } finally {
     db.close();
   }

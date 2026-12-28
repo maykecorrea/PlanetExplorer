@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.UI;
@@ -81,7 +82,9 @@ namespace PlanetDiscover.Presentation.Party
             bannerImg.sprite = ProceduralModalArt.BannerPlaqueSprite;
             bannerImg.raycastTarget = false;
 
-            _banner = PartyUiKit.Label(bannerRt, "BannerTxt", "NOVO PARCEIRO NO GRUPO", PartyUiKit.TitleFont, 21,
+            _banner = PartyUiKit.Label(bannerRt, "BannerTxt",
+                LocalizationCatalog.T("NOVO PARCEIRO NO GRUPO", "NEW PARTY MEMBER"),
+                PartyUiKit.TitleFont, 21,
                 new Color(0.93f, 0.85f, 0.69f), TextAnchor.MiddleCenter, FontStyle.Bold, shadow: true);
             _banner.verticalOverflow = VerticalWrapMode.Overflow;
             _banner.resizeTextForBestFit = true;
@@ -158,7 +161,9 @@ namespace PlanetDiscover.Presentation.Party
             var divider = PartyUiKit.Solid(col, "Divider", new Color(0.75f, 0.60f, 0.32f, 0.48f));
             TopRow((RectTransform)divider.transform, 208f, 1.5f);
 
-            var objHdr = PartyUiKit.Label(col, "ObjHdr", "PRÓXIMO OBJETIVO", PartyUiKit.BodyFont, 14, new Color(0.82f, 0.67f, 0.39f), TextAnchor.UpperLeft, FontStyle.Bold);
+            var objHdr = PartyUiKit.Label(col, "ObjHdr",
+                LocalizationCatalog.T("PRÓXIMO OBJETIVO", "NEXT OBJECTIVE"),
+                PartyUiKit.BodyFont, 14, new Color(0.82f, 0.67f, 0.39f), TextAnchor.UpperLeft, FontStyle.Bold);
             TopRow((RectTransform)objHdr.transform, 222f, 22f);
 
             _objective = PartyUiKit.Label(col, "Objective", "", PartyUiKit.BodyFont, 18, new Color(0.90f, 0.91f, 0.94f), TextAnchor.UpperLeft, FontStyle.Normal);
@@ -177,9 +182,13 @@ namespace PlanetDiscover.Presentation.Party
             hl.childForceExpandWidth = true;
             hl.childForceExpandHeight = true;
 
-            BuildActionButton(actions, "BtnAi", "Ver Controle da IA", PartyCompanionDirector.AiPanelKeyLabel,
+            BuildActionButton(actions, "BtnAi",
+                LocalizationCatalog.T("Ver Controle da IA", "View AI Control"),
+                PartyCompanionDirector.AiPanelKeyLabel,
                 isGoldPrimary: false, liveRebindKey: true, () => OpenAiPanelClicked?.Invoke());
-            BuildActionButton(actions, "BtnContinue", "Continuar", "Enter",
+            BuildActionButton(actions, "BtnContinue",
+                LocalizationCatalog.T("Continuar", "Continue"),
+                "Enter",
                 isGoldPrimary: true, liveRebindKey: false, () => ContinueClicked?.Invoke());
         }
 
@@ -262,7 +271,9 @@ namespace PlanetDiscover.Presentation.Party
         {
             _name.text = string.IsNullOrEmpty(c.Name) ? "" : c.Name.ToUpperInvariant();
             _title.text = c.Title ?? "";
-            _slot.text = $"{(c.SlotLabel ?? "1º PARCEIRO").ToUpperInvariant()}  ·  ENTROU NO GRUPO";
+            string defaultSlot = LocalizationCatalog.T("1º PARCEIRO", "1ST PARTNER");
+            string joinedTag = LocalizationCatalog.T("ENTROU NO GRUPO", "JOINED THE PARTY");
+            _slot.text = $"{(string.IsNullOrEmpty(c.SlotLabel) ? defaultSlot : c.SlotLabel).ToUpperInvariant()}  ·  {joinedTag}";
             _lore.text = string.IsNullOrEmpty(c.LoreLine) ? "" : $"“{c.LoreLine}”";
             _objective.text = c.NextObjective ?? "";
 

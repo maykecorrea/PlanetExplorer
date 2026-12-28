@@ -217,13 +217,14 @@ namespace PlanetDiscover.Presentation.Party
         }
 
         private Transform _choicesRoot;
+        private Transform _choicesVerticalRoot;
         private RectTransform _hintsRt;
         private bool _hasActiveChoices;
 
         /// <summary>
         /// Abre o modal cinematográfico AAA do Koor com botões de escolha (usado em diálogos interativos das Fases 3–6 e NPCs):
         /// retrato sem moldura à esquerda, placa flutuante de nome, máquina de escrever anti-pulo (52 chars/s), voz e botões
-        /// estilizados logo abaixo do texto.
+        /// estilizados logo abaixo do texto. Quando há 3 ou mais escolhas, empilha verticalmente para evitar truncamento.
         /// </summary>
         public void ShowInteractiveDialogue(
             string speaker,
@@ -237,11 +238,31 @@ namespace PlanetDiscover.Presentation.Party
             EnsureChoicesRoot();
             ClearChoices();
 
-            bool hasChoices = choices != null && choices.Count > 0;
+            int choiceCount = choices != null ? choices.Count : 0;
+            bool hasChoices = choiceCount > 0;
+            bool useVerticalStack = choiceCount >= 3;
+            int totalButtons = choiceCount + 1;
+            const float vBtnHeight = 36f;
+            const float vBtnSpacing = 6f;
+            float vStackHeight = useVerticalStack ? (totalButtons * vBtnHeight + (totalButtons - 1) * vBtnSpacing) : 48f;
+            float choicesAreaHeight = useVerticalStack ? (vStackHeight + 24f) : 78f;
+
             _hasActiveChoices = true;
             _onInteractiveClosed = onClose;
             if (_box != null)
-                _box.sizeDelta = new Vector2(1180f, hasChoices ? 328f : 268f);
+            {
+                float boxH = useVerticalStack
+                    ? Mathf.Max(360f, 224f + vStackHeight)
+                    : (hasChoices ? 328f : 268f);
+                _box.sizeDelta = new Vector2(1180f, boxH);
+            }
+
+            if (useVerticalStack && _choicesVerticalRoot != null)
+            {
+                var vrt = (RectTransform)_choicesVerticalRoot;
+                vrt.offsetMin = new Vector2(250f, 14f);
+                vrt.offsetMax = new Vector2(-46f, 14f + vStackHeight);
+            }
 
             var line = new Chapter01DialogueLine
             {
@@ -249,63 +270,107 @@ namespace PlanetDiscover.Presentation.Party
                 PortraitKey = portraitKey ?? "",
                 Text = body ?? ""
             };
-            ShowLineInternal(line, 0, 0, hasChoicesArea: true);
+            ShowLineInternal(line, 0, 0, hasChoicesArea: true, choicesAreaBottomPad: choicesAreaHeight);
 
+            Transform activeParent = useVerticalStack ? _choicesVerticalRoot : _choicesRoot;
             if (choices != null)
             {
                 for (int i = 0; i < choices.Count; i++)
                 {
                     var captured = choices[i].OnClick;
-                    AddChoiceButton(choices[i].Label, () => captured?.Invoke(), isClose: false);
+                    AddChoiceButton(activeParent, choices[i].Label, () => captured?.Invoke(), isClose: false, isStacked: useVerticalStack);
                 }
             }
             AddChoiceButton(
+                activeParent,
                 string.IsNullOrEmpty(closeLabel) ? PlanetDiscover.Core.LocalizationCatalog.T("Fechar [Esc]", "Close [Esc]") : closeLabel,
                 () => { Close(); onClose?.Invoke(); },
-                isClose: true);
+                isClose: true,
+                isStacked: useVerticalStack);
 
-            if (_choicesRoot != null) _choicesRoot.gameObject.SetActive(true);
+            if (_choicesRoot != null) _choicesRoot.gameObject.SetActive(!useVerticalStack);
+            if (_choicesVerticalRoot != null) _choicesVerticalRoot.gameObject.SetActive(useVerticalStack);
             if (_hintsRt != null) _hintsRt.gameObject.SetActive(false);
         }
 
         private void EnsureChoicesRoot()
         {
-            if (_choicesRoot != null || _box == null) return;
-            var go = new GameObject("InteractiveChoices", typeof(RectTransform), typeof(HorizontalLayoutGroup));
-            go.transform.SetParent(_box, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(1f, 0f);
-            rt.pivot = new Vector2(0.5f, 0f);
-            rt.offsetMin = new Vector2(250f, 18f);
-            rt.offsetMax = new Vector2(-46f, 66f);
-            var hlg = go.GetComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 12f;
-            hlg.childAlignment = TextAnchor.MiddleRight;
-            hlg.childControlWidth = true;
-            hlg.childControlHeight = true;
-            hlg.childForceExpandWidth = false;
-            hlg.childForceExpandHeight = true;
-            _choicesRoot = go.transform;
-            go.SetActive(false);
+            if (_box == null) return;
+            if (_choicesRoot == null)
+            {
+                var go = new GameObject("InteractiveChoices", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+                go.transform.SetParent(_box, false);
+                var rt = (RectTransform)go.transform;
+                rt.anchorMin = new Vector2(0f, 0f);
+                rt.anchorMax = new Vector2(1f, 0f);
+                rt.pivot = new Vector2(0.5f, 0f);
+                rt.offsetMin = new Vector2(250f, 18f);
+                rt.offsetMax = new Vector2(-46f, 66f);
+                var hlg = go.GetComponent<HorizontalLayoutGroup>();
+                hlg.spacing = 12f;
+                hlg.childAlignment = TextAnchor.MiddleRight;
+                hlg.childControlWidth = true;
+                hlg.childControlHeight = true;
+                hlg.childForceExpandWidth = false;
+                hlg.childForceExpandHeight = true;
+                _choicesRoot = go.transform;
+                go.SetActive(false);
+            }
+            if (_choicesVerticalRoot == null)
+            {
+                var go = new GameObject("InteractiveChoicesVertical", typeof(RectTransform), typeof(VerticalLayoutGroup));
+                go.transform.SetParent(_box, false);
+                var rt = (RectTransform)go.transform;
+                rt.anchorMin = new Vector2(0f, 0f);
+                rt.anchorMax = new Vector2(1f, 0f);
+                rt.pivot = new Vector2(0.5f, 0f);
+                rt.offsetMin = new Vector2(250f, 14f);
+                rt.offsetMax = new Vector2(-46f, 176f);
+                var vlg = go.GetComponent<VerticalLayoutGroup>();
+                vlg.spacing = 6f;
+                vlg.childAlignment = TextAnchor.LowerCenter;
+                vlg.childControlWidth = true;
+                vlg.childControlHeight = true;
+                vlg.childForceExpandWidth = true;
+                vlg.childForceExpandHeight = false;
+                _choicesVerticalRoot = go.transform;
+                go.SetActive(false);
+            }
         }
 
         private void ClearChoices()
         {
-            if (_choicesRoot == null) return;
-            for (int i = _choicesRoot.childCount - 1; i >= 0; i--)
-                Destroy(_choicesRoot.GetChild(i).gameObject);
+            if (_choicesRoot != null)
+            {
+                for (int i = _choicesRoot.childCount - 1; i >= 0; i--)
+                    Destroy(_choicesRoot.GetChild(i).gameObject);
+            }
+            if (_choicesVerticalRoot != null)
+            {
+                for (int i = _choicesVerticalRoot.childCount - 1; i >= 0; i--)
+                    Destroy(_choicesVerticalRoot.GetChild(i).gameObject);
+            }
         }
 
-        private void AddChoiceButton(string label, Action onClick, bool isClose)
+        private void AddChoiceButton(Transform parent, string label, Action onClick, bool isClose, bool isStacked)
         {
-            if (_choicesRoot == null) return;
+            if (parent == null) return;
             var go = new GameObject("ChoiceBtn", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
-            go.transform.SetParent(_choicesRoot, false);
+            go.transform.SetParent(parent, false);
             var le = go.GetComponent<LayoutElement>();
-            le.minWidth = isClose ? 154f : 200f;
-            le.preferredHeight = 44f;
-            le.flexibleWidth = isClose ? 0f : 1f;
+            if (isStacked)
+            {
+                le.minWidth = 240f;
+                le.minHeight = 36f;
+                le.preferredHeight = 36f;
+                le.flexibleWidth = 1f;
+            }
+            else
+            {
+                le.minWidth = isClose ? 154f : 200f;
+                le.preferredHeight = 44f;
+                le.flexibleWidth = isClose ? 0f : 1f;
+            }
             var img = go.GetComponent<Image>();
             img.color = isClose ? new Color(0.16f, 0.06f, 0.09f, 0.94f) : new Color(0.06f, 0.14f, 0.26f, 0.96f);
             var outl = go.AddComponent<Outline>();
@@ -314,9 +379,12 @@ namespace PlanetDiscover.Presentation.Party
             var btn = go.GetComponent<Button>();
             btn.targetGraphic = img;
             btn.onClick.AddListener(() => onClick?.Invoke());
-            var lbl = PartyUiKit.Label(go.transform, "Lbl", label ?? "", PartyUiKit.BodyFont, 16,
+            var lbl = PartyUiKit.Label(go.transform, "Lbl", label ?? "", PartyUiKit.BodyFont, isStacked ? 15 : 16,
                 isClose ? new Color(1.00f, 0.86f, 0.88f, 1f) : new Color(1.00f, 0.96f, 0.84f, 1f),
                 TextAnchor.MiddleCenter, FontStyle.Bold);
+            lbl.resizeTextForBestFit = true;
+            lbl.resizeTextMinSize = 11;
+            lbl.resizeTextMaxSize = isStacked ? 15 : 16;
             PartyUiKit.Stretch((RectTransform)lbl.transform, 14, 2, 14, 2);
         }
 
@@ -325,12 +393,13 @@ namespace PlanetDiscover.Presentation.Party
         {
             _hasActiveChoices = false;
             if (_choicesRoot != null) _choicesRoot.gameObject.SetActive(false);
+            if (_choicesVerticalRoot != null) _choicesVerticalRoot.gameObject.SetActive(false);
             if (_hintsRt != null) _hintsRt.gameObject.SetActive(true);
             if (_box != null) _box.sizeDelta = new Vector2(1180f, 236f);
             ShowLineInternal(line, index, total, hasChoicesArea: false);
         }
 
-        private void ShowLineInternal(Chapter01DialogueLine line, int index, int total, bool hasChoicesArea)
+        private void ShowLineInternal(Chapter01DialogueLine line, int index, int total, bool hasChoicesArea, float choicesAreaBottomPad = 78f)
         {
             if (line == null) return;
             if (!IsOpen) Open();
@@ -340,6 +409,7 @@ namespace PlanetDiscover.Presentation.Party
             _counterText.text = total > 0 ? $"{index + 1}/{total}" : "";
 
             bool narrator = string.Equals(line.Speaker, "Crônicas de ANU", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(line.Speaker, "Chronicles of ANU", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(line.PortraitKey, "narrator", StringComparison.OrdinalIgnoreCase)
                 || string.IsNullOrWhiteSpace(line.Speaker);
             bool isValerius = IsValeriusLine(line);
@@ -362,7 +432,7 @@ namespace PlanetDiscover.Presentation.Party
             ApplyPortrait(_rightRaw, _rightFallback, rightTex, string.IsNullOrEmpty(_heroName) ? "K" : _heroName.Substring(0, 1));
 
             _namePlate.gameObject.SetActive(true);
-            _nameText.text = narrator ? "Crônicas de ANU" : CurrentSpeaker;
+            _nameText.text = narrator ? PlanetDiscover.Core.LocalizationCatalog.T("Crônicas de ANU", "Chronicles of ANU") : CurrentSpeaker;
             Color accent = narrator
                 ? GlobalCosmicChatTheme.NarratorAccentIndigo
                 : (isNpcLeft ? GlobalCosmicChatTheme.MentorAccentGold : GlobalCosmicChatTheme.HeroAccentCyan);
@@ -395,7 +465,7 @@ namespace PlanetDiscover.Presentation.Party
             var bodyRt = (RectTransform)_bodyText.transform;
             float l = isNpcLeft ? 250f : 70f, r = isHero ? 250f : 70f;
             if (narrator) { l = 120f; r = 120f; }
-            float bottomPad = hasChoicesArea ? 78f : 58f;
+            float bottomPad = hasChoicesArea ? choicesAreaBottomPad : 58f;
             bodyRt.offsetMin = new Vector2(l, bottomPad);
             bodyRt.offsetMax = new Vector2(-r, -46f);
             _bodyText.fontStyle = narrator ? FontStyle.Italic : FontStyle.Normal;

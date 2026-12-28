@@ -265,7 +265,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(ItemCatalog.Get(NoZeroIds.BossUniqueItemId));
             Assert.IsTrue(BossUniqueItemRules.IsBossExclusive(NoZeroIds.BossUniqueItemId));
 
-            session.CompleteChapter04NoZero(out bool firstGrant);
+            Assert.IsTrue(session.CompleteChapter04NoZero(out bool firstGrant, devOverride: true).Ok);
             Assert.IsTrue(firstGrant);
             Assert.IsTrue(session.Journey.Chapter04Completed);
             Assert.GreaterOrEqual(session.MainStory.CurrentChapterIndex, 5);

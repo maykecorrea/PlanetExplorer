@@ -345,6 +345,44 @@ export function createCompleteGameDatabase(initialVault = null) {
     return entry;
   }
 
+  function createDefaultCosmic4LayersRecord(accountId, now = new Date().toISOString()) {
+    return {
+      accountId,
+      activeCosmicLayer: 1,
+      shipPosX: 14,
+      shipPosY: 0,
+      shipPosZ: 0,
+      visitedPlanetsJson: JSON.stringify(['planet_01_terra_nova']),
+      completedQuests2Json: JSON.stringify([]),
+      hiddenMissionsJson: JSON.stringify([]),
+      unlockedLegendariesJson: JSON.stringify([]),
+      defeatedEnemyFleetsJson: JSON.stringify([]),
+      updatedAtUtc: now,
+    };
+  }
+
+  function createDefaultStoryAndBaseRecord(accountId, now = new Date().toISOString()) {
+    return {
+      accountId,
+      currentStoryChapter: 0,
+      sovereignSacrificeCarrier: 'PRINCE_OF_ANU',
+      solvedPuzzlesJson: JSON.stringify([]),
+      lifeDeathChoicesJson: JSON.stringify([]),
+      baseBuildingsJson: JSON.stringify({
+        baseHub: 1,
+        hangar: 1,
+        starshipFactory: 1,
+        planetaryMine: 1,
+        biodome: 1,
+        barracks: 1,
+        mothershipPad: 1,
+        spiderCollectors: 3,
+      }),
+      equippedPetId: 'pet_roundrover',
+      updatedAtUtc: now,
+    };
+  }
+
   function initializeDefaultTablesForAccount(accountId) {
     const now = new Date().toISOString();
 
@@ -384,39 +422,8 @@ export function createCompleteGameDatabase(initialVault = null) {
       updatedAtUtc: now,
     };
 
-    db.cosmic4LayersAndPlanets[accountId] = {
-      accountId,
-      activeCosmicLayer: 1,
-      shipPosX: 14,
-      shipPosY: 0,
-      shipPosZ: 0,
-      visitedPlanetsJson: JSON.stringify(['planet_01_terra_nova']),
-      completedQuests2Json: JSON.stringify([]),
-      hiddenMissionsJson: JSON.stringify([]),
-      unlockedLegendariesJson: JSON.stringify([]),
-      defeatedEnemyFleetsJson: JSON.stringify([]),
-      updatedAtUtc: now,
-    };
-
-    db.storyAndPlanetaryBase[accountId] = {
-      accountId,
-      currentStoryChapter: 0,
-      sovereignSacrificeCarrier: 'PRINCE_OF_ANU',
-      solvedPuzzlesJson: JSON.stringify([]),
-      lifeDeathChoicesJson: JSON.stringify([]),
-      baseBuildingsJson: JSON.stringify({
-        baseHub: 1,
-        hangar: 1,
-        starshipFactory: 1,
-        planetaryMine: 1,
-        biodome: 1,
-        barracks: 1,
-        mothershipPad: 1,
-        spiderCollectors: 3,
-      }),
-      equippedPetId: 'pet_roundrover',
-      updatedAtUtc: now,
-    };
+    db.cosmic4LayersAndPlanets[accountId] = createDefaultCosmic4LayersRecord(accountId, now);
+    db.storyAndPlanetaryBase[accountId] = createDefaultStoryAndBaseRecord(accountId, now);
   }
 
   return {
@@ -754,32 +761,18 @@ export function createCompleteGameDatabase(initialVault = null) {
 
     upsertStoryAndPlanetaryBase(accountId, patch = {}) {
       if (!accountId) return { ok: false, error: 'accountId obrigatório.' };
-      const prev = db.storyAndPlanetaryBase[accountId] || {
-        currentChapterIndex: 0,
-        completedChapterIds: [],
-        swordFragmentsCollected: 0,
-        recruitedLegendaryIds: [],
-        solvedPuzzles: [],
-        baseBuildings: {},
-        updatedAtUtc: new Date().toISOString(),
-      };
-      const next = { ...prev, ...patch, updatedAtUtc: new Date().toISOString() };
+      const now = new Date().toISOString();
+      const prev = db.storyAndPlanetaryBase[accountId] || createDefaultStoryAndBaseRecord(accountId, now);
+      const next = { ...prev, ...patch, accountId, updatedAtUtc: now };
       db.storyAndPlanetaryBase[accountId] = next;
       return { ok: true, storyAndPlanetaryBase: next };
     },
 
     upsertCosmic4LayersAndPlanets(accountId, patch = {}) {
       if (!accountId) return { ok: false, error: 'accountId obrigatório.' };
-      const prev = db.cosmic4LayersAndPlanets[accountId] || {
-        activeLayer: 1,
-        visitedPlanetIds: [],
-        completedSecondaryQuestIds: [],
-        completedHiddenMissionIds: [],
-        unlockedLegendaryHeroIds: [],
-        completedCosmicActIds: [],
-        updatedAtUtc: new Date().toISOString(),
-      };
-      const next = { ...prev, ...patch, updatedAtUtc: new Date().toISOString() };
+      const now = new Date().toISOString();
+      const prev = db.cosmic4LayersAndPlanets[accountId] || createDefaultCosmic4LayersRecord(accountId, now);
+      const next = { ...prev, ...patch, accountId, updatedAtUtc: now };
       db.cosmic4LayersAndPlanets[accountId] = next;
       return { ok: true, cosmic4LayersAndPlanets: next };
     },

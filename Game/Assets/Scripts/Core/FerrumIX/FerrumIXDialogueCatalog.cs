@@ -12,14 +12,14 @@ namespace PlanetDiscover.Core.FerrumIX
         public static string GetDanteIntroBody(bool en) => en
             ? "\"Know what karma is, royalty? Karma is just barrel recoil. Someone up top fired crooked — and the people living down below get their shoulders dislocated.\"\n\n" +
               "The Order's Armored General Kargos sealed the Refinery Core to rip out the 3rd Fragment — the Kinetic Crystal — while letting acid ducts rupture over the South Civic Dome.\n\n" +
-              "• East (03c): Equalize all 3 Pressure Grid Manometers (Alpha · Beta · Gamma) to unlock the Kinetic Bypass.\n" +
-              "• West (03b): Speak with Dr. Neda at the South Dome.\n" +
-              "• North (03d): Breach the Refinery Core and defeat General Kargos!"
+              "• Northeast (03c): Equalize all 3 Pressure Grid Manometers (Alpha · Beta · Gamma) to unlock the Kinetic Bypass.\n" +
+              "• Southwest (03b): Speak with Dr. Neda at the South Dome.\n" +
+              "• Southeast (03d): Breach the Refinery Core and defeat General Kargos!"
             : "«Sabe o que é karma, realeza? Karma é só recuo de cano. Alguém lá em cima atirou torto, e quem desloca o ombro é quem mora embaixo.»\n\n" +
               "O General Blindado Kargos selou o Núcleo da Refinaria para arrancar o 3º Fragmento — o Cristal Cinético — deixando os dutos de ácido romperem sobre a Cúpula Sul.\n\n" +
-              "• Leste (03c): Equalize os 3 Manômetros da Malha de Pressão (Alfa · Beta · Gama) para liberar o Bypass Cinético.\n" +
-              "• Oeste (03b): Fale com a Doutora Neda na Cúpula Sul (400 Operários).\n" +
-              "• Norte (03d): Rompa o Portão da Refinaria e derrote o General Kargos!";
+              "• Nordeste (03c): Equalize os 3 Manômetros da Malha de Pressão (Alfa · Beta · Gama) para liberar o Bypass Cinético.\n" +
+              "• Sudoeste (03b): Fale com a Doutora Neda na Cúpula Sul (400 Operários).\n" +
+              "• Sudeste (03d): Rompa o Portão da Refinaria e derrote o General Kargos!";
 
         public static string GetDoctorNedaTitle(bool en) =>
             en ? "DR. NEDA · SOUTH CIVIC DOME (400 WORKERS)" : "DOUTORA NEDA · CÚPULA SUL (400 OPERÁRIOS)";
@@ -32,13 +32,13 @@ namespace PlanetDiscover.Core.FerrumIX
             {
                 string status = solved
                     ? "✦ PRESSURE GRID EQUALIZED (3/3)! The Kinetic Bypass (Third Way) is READY — we can save all 400 workers AND unlock the Refinery Gate!"
-                    : $"Pressure Grid status: {cnt}/3 manometers equalized (East, Zone 03c). Equalize all 3 first to unlock the Third Way — Kinetic Bypass!";
+                    : $"Pressure Grid status: {cnt}/3 manometers equalized (Northeast, Zone 03c). Equalize all 3 first to unlock the Third Way — Kinetic Bypass!";
                 return "\"The acid pipelines are cracking right above our medical dome while the Siege Walker tears at the Kinetic Crystal!\"\n\n" +
                        status + "\n\nChoose how to breach the Refinery Core:";
             }
             string statusPt = solved
                 ? "✦ MALHA DE PRESSÃO EQUALIZADA (3/3)! O Bypass Cinético (Terceira Via) está PRONTO — podemos salvar os 400 operários E destravar o Portão da Refinaria!"
-                : $"Malha de Pressão: {cnt}/3 manômetros equalizados (Leste, Zona 03c). Equalize os 3 primeiro para liberar a Terceira Via — Bypass Cinético!";
+                : $"Malha de Pressão: {cnt}/3 manômetros equalizados (Nordeste, Zona 03c). Equalize os 3 primeiro para liberar a Terceira Via — Bypass Cinético!";
             return "«Os dutos de ácido estão se rompendo sobre a Cúpula Sul enquanto o Andarilho de Cerco tenta arrancar o Cristal Cinético!»\n\n" +
                    statusPt + "\n\nEscolha como romper o bloqueio do Núcleo da Refinaria:";
         }

@@ -274,6 +274,13 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         internal bool TryFastTravelToCheckpoint(string checkpointId)
         {
             if (_heroActor == null || _world == null || string.IsNullOrEmpty(checkpointId)) return false;
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                    "Viagem rapida bloqueada durante a horda do dilema!",
+                    "Fast-Travel locked during dilemma horde!"), 3.2f);
+                return false;
+            }
             for (int i = 0; i < _world.Interactables.Count; i++)
             {
                 var st = _world.Interactables[i];

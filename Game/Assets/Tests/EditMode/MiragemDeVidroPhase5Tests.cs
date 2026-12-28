@@ -264,7 +264,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(ItemCatalog.Get(MiragemIds.BossUniqueItemId));
             Assert.IsTrue(BossUniqueItemRules.IsBossExclusive(MiragemIds.BossUniqueItemId));
 
-            session.CompleteChapter05MiragemDeVidro(out bool firstGrant);
+            Assert.IsTrue(session.CompleteChapter05MiragemDeVidro(out bool firstGrant, devOverride: true).Ok);
             Assert.IsTrue(firstGrant);
             Assert.IsTrue(session.Journey.Chapter05Completed);
             Assert.GreaterOrEqual(session.MainStory.CurrentChapterIndex, 6);
