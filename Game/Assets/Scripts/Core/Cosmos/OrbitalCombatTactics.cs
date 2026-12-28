@@ -81,9 +81,9 @@ namespace PlanetDiscover.Core.Cosmos
         public void InitializeForTier(int bossMaxHp)
         {
             HasBossParts = true;
-            ShieldGenMaxHp = Math.Max(120, (int)Math.Round(bossMaxHp * 0.28f));
+            ShieldGenMaxHp = Math.Max(90, (int)Math.Round(bossMaxHp * 0.28f));
             ShieldGenHp = ShieldGenMaxHp;
-            TurretsMaxHp = Math.Max(140, (int)Math.Round(bossMaxHp * 0.30f));
+            TurretsMaxHp = Math.Max(105, (int)Math.Round(bossMaxHp * 0.30f));
             TurretsHp = TurretsMaxHp;
             CoreBonusHits = 0;
             TargetedPart = OrbitalBossPartKind.ShieldGenerator;

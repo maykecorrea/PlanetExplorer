@@ -88,8 +88,8 @@ namespace PlanetDiscover.Core.Cosmos
         // DS-224: dogfight legível — hostis mais lentos e mais resistentes; corridas de ataque retas + curvas decisivas de retorno.
         /// <summary>Multiplicador de velocidade de cruzeiro das naves hostis (≈ -38%).</summary>
         public const float HostileSpeedMultiplier = 0.62f;
-        /// <summary>Multiplicador de casco das naves hostis (+90%).</summary>
-        public const float HostileHullMultiplier = 1.90f;
+        /// <summary>Multiplicador base de casco das naves hostis (-25% base: 1.90f -> 1.425f); progressão escalada no spawn via SpaceEnemyScalingRules.</summary>
+        public const float HostileHullMultiplier = SpaceEnemyScalingRules.HostileFleetBaseHullMultiplier;
         /// <summary>Multiplicador de taxa de giro das naves hostis (curvas decisivas de engajamento).</summary>
         public const float HostileTurnRateMultiplier = 0.72f;
         /// <summary>Distância do alvo a partir da qual a curva ampla de retorno termina e começa nova corrida reta.</summary>

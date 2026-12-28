@@ -438,6 +438,7 @@ namespace PlanetDiscover.Core.Cosmos
         private PlanetNode _cachedTargetPlanet;
         private IList<HangarShipInstance> _cachedMarshalShips;
         private int _cachedFlagshipStructuralDamagePct;
+        private float _currentEnemyDurabilityMult = SpaceEnemyScalingRules.BaseEnemyShipDurabilityMultiplier;
 
         public OrbitalBattleSimulation(Random rng = null)
         {
@@ -1017,6 +1018,8 @@ namespace PlanetDiscover.Core.Cosmos
 
             float eAtkMult = EnemyFormation == OrbitalFleetFormation.Spearhead ? 1.12f : 1.0f;
             float eDefMult = EnemyFormation == OrbitalFleetFormation.Phalanx ? 1.18f : 1.0f;
+            float enemyHpMult = SpaceEnemyScalingRules.EvaluateOrbitalEnemyDurabilityMultiplier(enemyTier, targetPlanet.DangerLevel);
+            _currentEnemyDurabilityMult = enemyHpMult;
 
             CombatShipRole[] enemyRoles = { CombatShipRole.InfantryFighter, CombatShipRole.TankBomber, CombatShipRole.LongRangeArtillery };
             for (int i = 0; i < enemyCount; i++)
@@ -1034,7 +1037,8 @@ namespace PlanetDiscover.Core.Cosmos
                 float laneZ = (i - (enemyCount - 1) * 0.5f) * 3.0f;
                 float xBase = role == CombatShipRole.InfantryFighter ? 5.5f :
                               role == CombatShipRole.TankBomber ? 8.0f : 11.0f;
-                int eShield = role == CombatShipRole.TankBomber ? 70 * enemyTier : 40 * enemyTier;
+                int eHp = Math.Max(1, (int)Math.Round(template.MaxHp * enemyHpMult));
+                int eShield = Math.Max(0, (int)Math.Round((role == CombatShipRole.TankBomber ? 70 * enemyTier : 40 * enemyTier) * enemyHpMult));
                 Actors.Add(new OrbitalCombatShipActor
                 {
                     ActorId = $"e_{i + 1}",
@@ -1046,8 +1050,8 @@ namespace PlanetDiscover.Core.Cosmos
                     VisualModelId = role == CombatShipRole.InfantryFighter ? "Enemies/enemy_void_interceptor"
                                   : role == CombatShipRole.TankBomber ? "Enemies/enemy_archon_cruiser"
                                   : template.VisualModelId,
-                    MaxHp = template.MaxHp,
-                    CurrentHp = template.MaxHp,
+                    MaxHp = eHp,
+                    CurrentHp = eHp,
                     MaxShield = eShield,
                     CurrentShield = eShield,
                     AttackPower = (int)Math.Round(template.AttackPower * eAtkMult),
@@ -1066,8 +1070,8 @@ namespace PlanetDiscover.Core.Cosmos
             // Boss Orbital com 3 Partes Destrutíveis (Gerador de Escudo, Torretas, Núcleo)
             if (spawnBoss)
             {
-                int bossHp = 340 + enemyTier * 160;
-                int bossShield = 150 + enemyTier * 65;
+                int bossHp = Math.Max(1, (int)Math.Round((340 + enemyTier * 160) * enemyHpMult));
+                int bossShield = Math.Max(0, (int)Math.Round((150 + enemyTier * 65) * enemyHpMult));
                 var bossParts = new OrbitalBossPartsState();
                 bossParts.InitializeForTier(bossHp);
                 Actors.Add(new OrbitalCombatShipActor
@@ -1300,6 +1304,8 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 string sid = $"e_siphon_{EventDirector.EventsTriggeredCount}";
                 ev.SpawnedActorId = sid;
+                int siphonHp = Math.Max(1, (int)Math.Round(115f * _currentEnemyDurabilityMult));
+                int siphonShield = Math.Max(1, (int)Math.Round(30f * _currentEnemyDurabilityMult));
                 Actors.Add(new OrbitalCombatShipActor
                 {
                     ActorId = sid,
@@ -1309,10 +1315,10 @@ namespace PlanetDiscover.Core.Cosmos
                     Role = CombatShipRole.TankBomber, // Vulnerável aos seus Caças!
                     UpgradeTier = 1,
                     VisualModelId = "Enemies/enemy_void_interceptor",
-                    MaxHp = 115,
-                    CurrentHp = 115,
-                    MaxShield = 30,
-                    CurrentShield = 30,
+                    MaxHp = siphonHp,
+                    CurrentHp = siphonHp,
+                    MaxShield = siphonShield,
+                    CurrentShield = siphonShield,
                     AttackPower = 0,
                     DefensePower = 6,
                     Speed = 12,

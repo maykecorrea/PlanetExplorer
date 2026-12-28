@@ -981,7 +981,8 @@ namespace PlanetDiscover.Presentation
                     isBoss: false,
                     bossTitle: "",
                     callsign: $"SWARM-{_cosmicLastSwarmWaveCount}-{i + 1}",
-                    wingRole: BattleFleetWingRole.Vanguard);
+                    wingRole: BattleFleetWingRole.Vanguard,
+                    hostileHpExtraMult: SpaceEnemyScalingRules.EvaluateStoryActHostileHpMult(ActiveCosmicStoryAct != null ? ActiveCosmicStoryAct.ActNumber : 6));
                 SpawnUniqueRingWaveVfx(SpaceOriginOffset + pos, new Color(1.00f, 0.22f, 0.52f), 4f, 26f, 0.85f);
             }
         }

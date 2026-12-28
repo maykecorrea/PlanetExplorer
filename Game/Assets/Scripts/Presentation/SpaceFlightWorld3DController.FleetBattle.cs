@@ -122,6 +122,13 @@ namespace PlanetDiscover.Presentation
             }
 
             // 2. Ala de Patrulha Hostil Arconte (usa as novas naves 3D Arconte em perímetro orbital distante)
+            int patrolLv = TerraNovaOrbitalEntryRules.ResolveSpaceEnemyLevel(
+                _session?.ActivePlanet?.PlanetId,
+                _session?.Galaxy,
+                ResolveMainHeroLevel(),
+                isBoss: false,
+                isRoamer: false);
+            float patrolHpMult = SpaceEnemyScalingRules.EvaluateFleetProgressionHpMult(patrolLv);
             string[] ambientArchons =
             {
                 "ship_archon_void_scythe",
@@ -139,7 +146,7 @@ namespace PlanetDiscover.Presentation
                 float rad = isHeavy ? 760f : (ambientArchons[i] == "ship_archon_lightning_lance" ? 660f : 580f);
                 float elev = ((i % 3) - 1) * 32f;
                 Vector3 localPos = shipLocal + new Vector3(Mathf.Cos(ang) * rad, elev, Mathf.Sin(ang) * rad);
-                SpawnArmadaFleetShip(SpaceFleetFaction.HostileArchon, ambientArchons[i], localPos, 0.92f, false, false, "", $"ARC-PAT-{i + 1}", BattleFleetWingRole.Vanguard);
+                SpawnArmadaFleetShip(SpaceFleetFaction.HostileArchon, ambientArchons[i], localPos, 0.92f, false, false, "", $"ARC-PAT-{i + 1}", BattleFleetWingRole.Vanguard, hostileHpExtraMult: patrolHpMult);
             }
         }
 
@@ -226,7 +233,8 @@ namespace PlanetDiscover.Presentation
             bool isBoss,
             string bossTitle,
             string callsign,
-            BattleFleetWingRole wingRole)
+            BattleFleetWingRole wingRole,
+            float hostileHpExtraMult = 1.0f)
         {
             if (_fleetEngine == null || _fleetRoot == null || _fleetEngine.AgentCount >= _fleetEngine.Capacity)
                 return -1;
@@ -263,7 +271,8 @@ namespace PlanetDiscover.Presentation
                 foreach (var rb in fitted.GetComponentsInChildren<Rigidbody>(true)) SafeDestroy(rb);
             }
 
-            float hpScale = statScale * def.HullHpMult * (isBoss ? 2.45f : 1.0f) * (def.ShipClass == PlayableShipClass.PlanetaryCapital ? 2.2f : 1.0f);
+            float hostileScale = faction == SpaceFleetFaction.HostileArchon ? Mathf.Max(0.25f, hostileHpExtraMult) : 1.0f;
+            float hpScale = statScale * def.HullHpMult * (isBoss ? 2.45f : 1.0f) * (def.ShipClass == PlayableShipClass.PlanetaryCapital ? 2.2f : 1.0f) * hostileScale;
             float dmgScale = statScale * def.AttackMult * (isBoss ? 1.35f : 1.0f);
             float spdScale = def.SpeedMult * (isBoss ? 0.78f : 1.0f);
             float rngScale = (wingRole == BattleFleetWingRole.Artillery || def.ShipClass == PlayableShipClass.RailArtillery) ? 1.35f : 1.05f;

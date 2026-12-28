@@ -875,6 +875,7 @@ namespace PlanetDiscover.Presentation
                 : (isMsDefenseSpawn ? _storyArenaCenterLocal : shipLocal);
             if (wave.HostileShips != null)
             {
+                float actHostileHpMult = SpaceEnemyScalingRules.EvaluateStoryActHostileHpMult(ActiveCosmicStoryAct.ActNumber);
                 for (int i = 0; i < wave.HostileShips.Count; i++)
                 {
                     var entry = wave.HostileShips[i];
@@ -909,7 +910,8 @@ namespace PlanetDiscover.Presentation
                             isBoss: entry.IsBoss,
                             bossTitle: TLocal(entry.BossTitlePt, entry.BossTitleEn),
                             callsign: entry.IsBoss ? "BOSS-ARCONTE" : $"ARC-W{CosmicStoryCurrentWave}-{hIdx + 1}",
-                            wingRole: BattleFleetWingRole.Vanguard);
+                            wingRole: BattleFleetWingRole.Vanguard,
+                            hostileHpExtraMult: actHostileHpMult);
 
                         if (isMsDefenseSpawn && agentIdx >= 0 && _fleetEngine != null)
                         {
@@ -1029,7 +1031,8 @@ namespace PlanetDiscover.Presentation
                     isBoss: false,
                     bossTitle: "",
                     callsign: $"ARC-R-{_act1ReplacementCounter}",
-                    wingRole: BattleFleetWingRole.Vanguard);
+                    wingRole: BattleFleetWingRole.Vanguard,
+                    hostileHpExtraMult: SpaceEnemyScalingRules.EvaluateStoryActHostileHpMult(1));
                 if (agentIdx >= 0)
                 {
                     Vector3 toMs = (msLocal - pos).normalized;
@@ -1049,6 +1052,8 @@ namespace PlanetDiscover.Presentation
             if (aliveHostile >= desiredAlive) return;
 
             Vector3 anchorLocal = GetCosmicStoryObjectiveAnchorLocal();
+            int actNum = ActiveCosmicStoryAct != null ? ActiveCosmicStoryAct.ActNumber : 9;
+            float actHostileHpMult = SpaceEnemyScalingRules.EvaluateStoryActHostileHpMult(actNum);
             int toSpawn = desiredAlive - aliveHostile;
             for (int k = 0; k < toSpawn; k++)
             {
@@ -1087,7 +1092,8 @@ namespace PlanetDiscover.Presentation
                     isBoss: false,
                     bossTitle: "",
                     callsign: $"ARC-C-{_act1ReplacementCounter}",
-                    wingRole: BattleFleetWingRole.Vanguard);
+                    wingRole: BattleFleetWingRole.Vanguard,
+                    hostileHpExtraMult: actHostileHpMult);
                 if (agentIdx >= 0)
                 {
                     Vector3 toAnchor = anchorLocal - pos;

@@ -1095,10 +1095,18 @@ namespace PlanetDiscover.Presentation
             string rolePt = isBoss ? "CAPITÂNIA" : (variant == 1 ? "PESADA" : (variant == 2 ? "SNIPER" : "CAÇA"));
             string roleEn = isBoss ? "FLAGSHIP" : (variant == 1 ? "HEAVY" : (variant == 2 ? "SNIPER" : "FIGHTER"));
 
-            // HP aumentado (+80%) para dogfights táticos e satisfatórios
-            // DS-224: +70% de vida/escudo para dogfights com peso e leitura
-            float maxHp = isBoss ? 730f : (variant == 1 ? 325f : 190f);
-            float maxShield = isBoss ? 375f : (variant == 1 ? 128f : 0f);
+            // Base -25% (SpaceEnemyScalingRules) com escalonamento progressivo pelo nível espacial do planeta/corsário
+            float baseMaxHp = isBoss ? 730f : (variant == 1 ? 325f : 190f);
+            float baseMaxShield = isBoss ? 375f : (variant == 1 ? 128f : 0f);
+            int spaceEnemyLv = TerraNovaOrbitalEntryRules.ResolveSpaceEnemyLevel(
+                planetId,
+                _session?.Galaxy,
+                ResolveMainHeroLevel(),
+                isBoss,
+                isSectorRoamer);
+            float durabilityMult = SpaceEnemyScalingRules.EvaluateGuardDurabilityMultiplier(spaceEnemyLv);
+            float maxHp = Mathf.Max(1f, Mathf.Round(baseMaxHp * durabilityMult));
+            float maxShield = baseMaxShield > 0f ? Mathf.Max(0f, Mathf.Round(baseMaxShield * durabilityMult)) : 0f;
 
             _enemyGuards.Add(new EnemyGuardShip
             {
