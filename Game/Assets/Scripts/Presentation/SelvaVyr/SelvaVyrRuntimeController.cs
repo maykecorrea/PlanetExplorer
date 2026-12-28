@@ -83,7 +83,6 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         private float _toastTimer;
         private float _venomHazardTick;
         private bool _isRewindingDeath;
-        private bool _usedDropInSelvaBgm;
         private string _lastActivatedCheckpointId = "";
 
         private Canvas _hudCanvas;
@@ -234,8 +233,6 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             CleanupUnifiedSelvaVyrHudSubscriptions();
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("selva_vyr_modal", false);
-            if (_usedDropInSelvaBgm && GameAudioManager.Instance != null)
-                GameAudioManager.Instance.SetAutoEnvironmentMode();
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 _session.LiveWorldPoseSync = null;
         }

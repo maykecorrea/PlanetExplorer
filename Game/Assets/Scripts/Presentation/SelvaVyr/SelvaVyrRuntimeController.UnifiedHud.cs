@@ -193,26 +193,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 if (bgm != null)
                 {
                     bgm.SetBgmSuspended(false);
-                    var dropInClip = Resources.Load<AudioClip>("Audio/BGM/bgm_selva_vyr");
-                    if (dropInClip != null)
-                    {
-                        _usedDropInSelvaBgm = true;
-                        bgm.SelectPlayerTrack(new BgmPlaylistEntry
-                        {
-                            Id = "radio:bgm_selva_vyr",
-                            FileStem = "bgm_selva_vyr",
-                            Track = GameBgmTrack.SelvaVyr,
-                            Category = BgmRadioCategory.Nature,
-                            Title = "Selva Venenosa de Vyr",
-                            Subtitle = "Capitulo VI - Copa-Mae",
-                            IsCustomFile = false
-                        });
-                    }
-                    else
-                    {
-                        _usedDropInSelvaBgm = false;
-                        bgm.PlayBgm(GameBgmTrack.SelvaVyr);
-                    }
+                    bgm.PlayBgm(GameBgmTrack.SelvaVyr);
 
                     var radio = BgmMusicPlayerOverlay.Ensure(bgm);
                     radio?.SetDiscreetModalMode(false);

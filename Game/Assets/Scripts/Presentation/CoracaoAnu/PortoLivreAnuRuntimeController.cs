@@ -217,7 +217,17 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 if (bgm != null)
                 {
                     bgm.SetBgmSuspended(false);
-                    bgm.PlayBgm(GameBgmTrack.PortoLivreAnu);
+                    var radio = BgmMusicPlayerOverlay.Ensure(bgm);
+                    radio?.SetDiscreetModalMode(false);
+                    radio?.SetExternalSuppressed(false);
+                    if (!bgm.IsManualTrackOverrideActive
+                        && (bgm.CurrentBgm == GameBgmTrack.None
+                            || bgm.CurrentBgm == GameBgmTrack.MainMenu
+                            || bgm.CurrentBgm == GameBgmTrack.Login
+                            || string.IsNullOrEmpty(bgm.CurrentEntryId)))
+                    {
+                        bgm.PlayBgm(GameBgmTrack.PortoLivreAnu);
+                    }
                 }
             }
 

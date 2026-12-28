@@ -69,6 +69,8 @@ namespace PlanetDiscover.Presentation
         private ShipEquipmentModalView _shipEquipModal;
         private bool _openingVideoInProgress;
         private bool _isTransitioningOutOfFrontend;
+        private GameBgmTrack _lastAutoRequestedBgmTrack = GameBgmTrack.None;
+        private bool _wasInFrontend;
 
         public bool IsBaseKitchenModalOpen => _baseKitchenModal != null && _baseKitchenModal.IsOpen;
         public bool IsMothershipEquipmentModalOpen => _shipEquipModal != null && _shipEquipModal.IsOpen;
@@ -216,6 +218,8 @@ namespace PlanetDiscover.Presentation
             PendingCrossSceneConquestPlanetId = null;
             GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
             SuppressWorldRefreshDuringManualSlotLoad = false;
+            _lastAutoRequestedBgmTrack = GameBgmTrack.None;
+            _wasInFrontend = false;
 
             Session = (resumingFromOtherScene || (openMainMenuOnBoot && KharDunSceneRuntimeController.SharedPhase1Session != null))
                 ? KharDunSceneRuntimeController.SharedPhase1Session
@@ -730,6 +734,7 @@ namespace PlanetDiscover.Presentation
             _surfaceRenderer?.SetWorldVisible(false);
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
             GlobalOnlineChatOverlay.Instance?.SetExternallySuppressed(true);
+            _lastAutoRequestedBgmTrack = GameBgmTrack.None;
             AudioManager?.PlayBgm(GameBgmTrack.MainMenu);
         }
 
@@ -772,6 +777,11 @@ namespace PlanetDiscover.Presentation
             // Prólogo, Vídeo de Saída da Nave-Mãe e transições de cena (MapLoading / LoadScene):
             // mantém Base Terra Nova, HUD de gameplay e Rádio 100% ocultos e bloqueia cliques no mundo 3D!
             bool inFrontend = ShouldSuppressPlanetaryWorldAndHud();
+            if (inFrontend != _wasInFrontend)
+            {
+                _wasInFrontend = inFrontend;
+                _lastAutoRequestedBgmTrack = GameBgmTrack.None;
+            }
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(inFrontend);
             GlobalOnlineChatOverlay.Instance?.SetExternallySuppressed(inFrontend);
             if (inFrontend)
@@ -798,7 +808,13 @@ namespace PlanetDiscover.Presentation
                         : (activePanel == ExclusivePanelId.LanguageSelection || activePanel == ExclusivePanelId.Login)
                             ? GameBgmTrack.Login
                             : GameBgmTrack.MainMenu;
-                    AudioManager.PlayBgm(frontendTrack);
+                    if (frontendTrack != _lastAutoRequestedBgmTrack
+                        || ((!AudioManager.IsManualTrackOverrideActive || frontendTrack == GameBgmTrack.None)
+                            && AudioManager.CurrentBgm != frontendTrack))
+                    {
+                        _lastAutoRequestedBgmTrack = frontendTrack;
+                        AudioManager.PlayBgm(frontendTrack);
+                    }
                 }
                 return;
             }
@@ -982,7 +998,20 @@ namespace PlanetDiscover.Presentation
                 {
                     targetTrack = ResolvePlanetSurfaceBgmTrack(Session.ActivePlanet?.PlanetId);
                 }
-                AudioManager.PlayBgm(targetTrack);
+                if (targetTrack == GameBgmTrack.None)
+                {
+                    if (_lastAutoRequestedBgmTrack != GameBgmTrack.None || AudioManager.CurrentBgm != GameBgmTrack.None)
+                    {
+                        AudioManager.PlayBgm(GameBgmTrack.None);
+                        _lastAutoRequestedBgmTrack = GameBgmTrack.None;
+                    }
+                }
+                else if (targetTrack != _lastAutoRequestedBgmTrack
+                    || (!AudioManager.IsManualTrackOverrideActive && AudioManager.CurrentBgm == GameBgmTrack.None))
+                {
+                    _lastAutoRequestedBgmTrack = targetTrack;
+                    AudioManager.PlayBgm(targetTrack);
+                }
             }
 
             if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat && Session.ArenaCombat != null)
@@ -2813,6 +2842,8 @@ namespace PlanetDiscover.Presentation
         private void OnDestroy()
         {
             SuppressWorldRefreshDuringManualSlotLoad = false;
+            _lastAutoRequestedBgmTrack = GameBgmTrack.None;
+            _wasInFrontend = false;
             SplitCharacterModalPanel.OnUnitEquipmentChanged -= HandleModalUnitEquipmentChanged;
             MapTransitionLoadingController.OnBeforeFadeOut -= HandleLoadingBeforeFadeOut;
             if (_spaceFlightWorld != null)

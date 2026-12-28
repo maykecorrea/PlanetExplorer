@@ -25,10 +25,16 @@ namespace PlanetDiscover.Presentation.Audio
             public float LastPlayedUnscaled;
         }
 
+        private sealed class TrackedLoop
+        {
+            public AudioSource Source;
+            public float VolumeScale;
+        }
+
         private readonly Dictionary<string, AudioClip> _clipCache = new Dictionary<string, AudioClip>(128);
         private readonly Dictionary<string, MonsterCooldownEntry> _cooldowns = new Dictionary<string, MonsterCooldownEntry>(64);
         private readonly List<AudioSource> _oneShotPool = new List<AudioSource>(PoolSize);
-        private readonly List<AudioSource> _activeLoops = new List<AudioSource>(16);
+        private readonly List<TrackedLoop> _activeLoops = new List<TrackedLoop>(16);
 
         private AudioSource _ambA;
         private AudioSource _ambB;
@@ -40,6 +46,7 @@ namespace PlanetDiscover.Presentation.Audio
         private float _bgmDuckFactor = 1f;
         private float _targetAmbientGain = 0.34f;
         private float _prevAmbientGain = 0f;
+        private float _lastAppliedAmbientVolume = -1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
@@ -77,7 +84,7 @@ namespace PlanetDiscover.Presentation.Audio
             }
 
             GameSettingsManager.EnsureLoaded();
-            GameSettingsManager.OnSettingsChanged += RefreshAmbientVolumes;
+            GameSettingsManager.OnSettingsChanged += OnSettingsChanged;
 
             if (!_sceneHooked)
             {
@@ -90,7 +97,7 @@ namespace PlanetDiscover.Presentation.Audio
 
         private void OnDestroy()
         {
-            GameSettingsManager.OnSettingsChanged -= RefreshAmbientVolumes;
+            GameSettingsManager.OnSettingsChanged -= OnSettingsChanged;
             if (_sceneHooked)
             {
                 SceneManager.sceneLoaded -= OnSceneLoaded;
@@ -126,12 +133,10 @@ namespace PlanetDiscover.Presentation.Audio
 
         private void Update()
         {
-            // Atenua suavemente o ambiente estéreo quando a BGM oficial estiver tocando (mix limpa e suave!)
+            // Atenua suavemente o ambiente estéreo quando a BGM/Rádio estiver tocando (mix limpa e suave!).
             bool bgmActive = GameAudioManager.Instance != null
-                && GameAudioManager.Instance.CurrentBgm != GameBgmTrack.None
-                && !GameAudioManager.Instance.IsBgmSuspended
-                && !GameAudioManager.Instance.IsPlayerPaused;
-            float desiredDuck = bgmActive ? 0.58f : 1.0f;
+                && GameAudioManager.Instance.HasActiveAudioOrVideoBgm;
+            float desiredDuck = bgmActive ? 0.42f : 1.0f;
             _bgmDuckFactor = Mathf.MoveTowards(_bgmDuckFactor, desiredDuck, Time.unscaledDeltaTime * 1.1f);
 
             if (_ambFadeT < 1f)
@@ -140,12 +145,19 @@ namespace PlanetDiscover.Presentation.Audio
             RefreshAmbientVolumes();
 
             for (int i = _activeLoops.Count - 1; i >= 0; i--)
-                if (_activeLoops[i] == null) _activeLoops.RemoveAt(i);
+                if (_activeLoops[i] == null || _activeLoops[i].Source == null) _activeLoops.RemoveAt(i);
+        }
+
+        private void OnSettingsChanged()
+        {
+            _lastAppliedAmbientVolume = -1f;
+            RefreshAmbientVolumes();
         }
 
         private void RefreshAmbientVolumes()
         {
-            float ambSetting = GameSettingsManager.AmbientVolume * _bgmDuckFactor;
+            float rawAmb = GameSettingsManager.AmbientVolume;
+            float ambSetting = rawAmb * _bgmDuckFactor;
             var active = _usingAmbA ? _ambA : _ambB;
             var fading = _usingAmbA ? _ambB : _ambA;
             if (active != null) active.volume = Mathf.Clamp01(ambSetting * _targetAmbientGain * _ambFadeT);
@@ -154,6 +166,21 @@ namespace PlanetDiscover.Presentation.Audio
                 float fadeVol = Mathf.Clamp01(ambSetting * _prevAmbientGain * (1f - _ambFadeT));
                 fading.volume = fadeVol;
                 if (_ambFadeT >= 1f && fading.isPlaying) fading.Stop();
+            }
+
+            if (!Mathf.Approximately(rawAmb, _lastAppliedAmbientVolume))
+            {
+                _lastAppliedAmbientVolume = rawAmb;
+                for (int i = _activeLoops.Count - 1; i >= 0; i--)
+                {
+                    var entry = _activeLoops[i];
+                    if (entry == null || entry.Source == null)
+                    {
+                        _activeLoops.RemoveAt(i);
+                        continue;
+                    }
+                    entry.Source.volume = Mathf.Clamp01(rawAmb * entry.VolumeScale);
+                }
             }
         }
 
@@ -173,7 +200,22 @@ namespace PlanetDiscover.Presentation.Audio
 
             var profile = MysticAudioCatalog.GetEnvironmentProfile(env);
             var clip = LoadClip(profile.AmbientLoopResourcePath);
-            if (clip == null) return;
+            if (clip == null)
+            {
+                _prevAmbientGain = _targetAmbientGain * _ambFadeT;
+                _targetAmbientGain = 0f;
+                _usingAmbA = !_usingAmbA;
+                var silentNext = _usingAmbA ? _ambA : _ambB;
+                if (silentNext != null)
+                {
+                    if (silentNext.isPlaying) silentNext.Stop();
+                    silentNext.clip = null;
+                    silentNext.volume = 0f;
+                }
+                _ambFadeT = immediate ? 1f : 0f;
+                RefreshAmbientVolumes();
+                return;
+            }
 
             var prev = _usingAmbA ? _ambA : _ambB;
             if (prev != null && prev.clip == clip && prev.isPlaying) return;
@@ -182,11 +224,14 @@ namespace PlanetDiscover.Presentation.Audio
             _targetAmbientGain = profile.DefaultAmbientVolume;
             _usingAmbA = !_usingAmbA;
             var next = _usingAmbA ? _ambA : _ambB;
-            next.clip = clip;
-            next.loop = true;
-            next.spatialBlend = 0f;
-            next.time = 0f;
-            next.Play();
+            if (next != null)
+            {
+                next.clip = clip;
+                next.loop = true;
+                next.spatialBlend = 0f;
+                next.time = 0f;
+                next.Play();
+            }
             _ambFadeT = immediate ? 1f : 0f;
             RefreshAmbientVolumes();
         }
@@ -290,14 +335,22 @@ namespace PlanetDiscover.Presentation.Audio
             src.volume = Mathf.Clamp01(GameSettingsManager.AmbientVolume * volumeScale);
             src.time = Random.Range(0f, clip.length * 0.85f);
             src.Play();
-            svc._activeLoops.Add(src);
+            svc._activeLoops.Add(new TrackedLoop { Source = src, VolumeScale = volumeScale });
             return src;
         }
 
         public static void StopLoop(AudioSource src)
         {
             if (src == null) return;
-            if (Instance != null) Instance._activeLoops.Remove(src);
+            if (Instance != null)
+            {
+                var loops = Instance._activeLoops;
+                for (int i = loops.Count - 1; i >= 0; i--)
+                {
+                    if (loops[i] == null || loops[i].Source == null || loops[i].Source == src)
+                        loops.RemoveAt(i);
+                }
+            }
             Destroy(src.gameObject);
         }
 
@@ -342,8 +395,9 @@ namespace PlanetDiscover.Presentation.Audio
         {
             for (int i = 0; i < _activeLoops.Count; i++)
             {
-                if (_activeLoops[i] != null)
-                    Destroy(_activeLoops[i].gameObject);
+                var entry = _activeLoops[i];
+                if (entry != null && entry.Source != null)
+                    Destroy(entry.Source.gameObject);
             }
             _activeLoops.Clear();
         }

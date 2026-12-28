@@ -140,6 +140,7 @@ namespace PlanetDiscover.Presentation.Audio
             new RadioTrackDef("bgm_no_zero", GameBgmTrack.NoZero, BgmRadioCategory.Dark, "Horizonte do Nó Zero", "Fronteira Quântica"),
             new RadioTrackDef("bgm_aurea_nexo", GameBgmTrack.AureaNexo, BgmRadioCategory.Calm, "Sinfonia de Áurea-Nexo", "Capital Estelar · 9 Distritos"),
             new RadioTrackDef("bgm_dream_world", GameBgmTrack.DreamWorld, BgmRadioCategory.Calm, "Véu Onírico de ANU", "Mundo dos Sonhos · Ilhas Etéreas"),
+            new RadioTrackDef("bgm_selva_vyr", GameBgmTrack.SelvaVyr, BgmRadioCategory.Nature, "Selva Venenosa de Vyr", "Capítulo VI - Copa-Mãe"),
 
             // === 27 TRILHAS EXTRAS DA RÁDIO CÓSMICA (StreamingAssets/Audio/BGM/*.mp4) ===
             new RadioTrackDef("login", GameBgmTrack.Login, BgmRadioCategory.ShipAndSpace, "Ecos de ANU", "Rádio · Login & Menu"),
@@ -244,6 +245,7 @@ namespace PlanetDiscover.Presentation.Audio
         public float CurrentVideoAspect => _currentVideoAspect;
         public bool IsInitialized { get; private set; }
         public bool IsBgmSuspended => _bgmSuspended;
+        public bool HasActiveAudioOrVideoBgm => CurrentBgm != GameBgmTrack.None && !_bgmSuspended && !_playerPaused && GameSettingsManager.MusicVolume > 0.001f;
         public AudioSource ActiveBgmSource => _playingVideoBgm ? _bgmVideoAudioSource : (_usingSourceA ? _bgmSourceA : _bgmSourceB);
 
         public event Action OnTrackChanged;
@@ -576,14 +578,24 @@ namespace PlanetDiscover.Presentation.Audio
                         _bgmVideoPlayer.Play();
                     if (_bgmVideoAudioSource != null && Application.isPlaying && !_bgmVideoAudioSource.isPlaying)
                         _bgmVideoAudioSource.UnPause();
+                    AudioSource fadingFromClip = _usingSourceA ? _bgmSourceA : _bgmSourceB;
+                    if (_crossfadeProgress < 1f && fadingFromClip != null && fadingFromClip.clip != null && CurrentBgm != GameBgmTrack.None && Application.isPlaying)
+                    {
+                        if (!fadingFromClip.isPlaying) fadingFromClip.UnPause();
+                    }
                 }
                 else
                 {
                     AudioSource active = _usingSourceA ? _bgmSourceA : _bgmSourceB;
+                    AudioSource fading = _usingSourceA ? _bgmSourceB : _bgmSourceA;
                     if (active != null && active.clip != null && CurrentBgm != GameBgmTrack.None && Application.isPlaying)
                     {
                         if (!active.isPlaying) active.UnPause();
                         if (!active.isPlaying) active.Play();
+                    }
+                    if (_crossfadeProgress < 1f && fading != null && fading.clip != null && CurrentBgm != GameBgmTrack.None && Application.isPlaying)
+                    {
+                        if (!fading.isPlaying) fading.UnPause();
                     }
                 }
                 SyncVolumes();
@@ -705,11 +717,13 @@ namespace PlanetDiscover.Presentation.Audio
             if (track == GameBgmTrack.None)
             {
                 CurrentBgm = GameBgmTrack.None;
+                IsManualTrackOverrideActive = false;
                 CurrentEntryId = string.Empty;
                 CurrentFileStem = string.Empty;
                 CurrentTrackTitle = string.Empty;
                 CurrentTrackSubtitle = string.Empty;
                 _audioClipPlaybackStarted = false;
+                _crossfadeProgress = 1f;
                 StopVideoBgmInternal();
                 if (_bgmSourceA != null) _bgmSourceA.Stop();
                 if (_bgmSourceB != null) _bgmSourceB.Stop();
@@ -720,6 +734,8 @@ namespace PlanetDiscover.Presentation.Audio
             bool zoneChanged = RequestedZoneTrack != track;
             RequestedZoneTrack = track;
             if (IsManualTrackOverrideActive && !string.IsNullOrEmpty(CurrentEntryId))
+                return;
+            if (_playerPaused && CurrentBgm != GameBgmTrack.None && !string.IsNullOrEmpty(CurrentEntryId))
                 return;
 
             // Se já está tocando (ou carregando) uma faixa válida pertencente a esta mesma zona, não reinicia!
@@ -1043,7 +1059,7 @@ namespace PlanetDiscover.Presentation.Audio
 
             if (!forceRestartIfSame && string.Equals(CurrentEntryId, entryId, StringComparison.OrdinalIgnoreCase))
             {
-                if (_playingVideoBgm && hasVideoFile && _bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || _bgmSuspended || _playerPaused))
+                if (_playingVideoBgm && hasVideoFile && _bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || !_videoPrepared || _bgmSuspended || _playerPaused))
                     return;
                 AudioSource currentActive = _usingSourceA ? _bgmSourceA : _bgmSourceB;
                 if (!_playingVideoBgm && !hasVideoFile && ((currentActive != null && currentActive.isPlaying) || _bgmSuspended || _playerPaused))
@@ -1111,6 +1127,7 @@ namespace PlanetDiscover.Presentation.Audio
             AudioSource next = _usingSourceA ? _bgmSourceA : _bgmSourceB;
             AudioSource prev = _usingSourceA ? _bgmSourceB : _bgmSourceA;
 
+            next.Stop();
             next.clip = clip;
             next.loop = shouldLoop;
             next.mute = false;
@@ -1362,6 +1379,7 @@ namespace PlanetDiscover.Presentation.Audio
 
             if (_crossfadeProgress < 1f)
             {
+                if (_bgmSuspended || _playerPaused) return;
                 _crossfadeProgress = Mathf.Clamp01(_crossfadeProgress + Time.unscaledDeltaTime / CrossfadeSeconds);
                 SyncVolumes();
                 if (_crossfadeProgress >= 1f)

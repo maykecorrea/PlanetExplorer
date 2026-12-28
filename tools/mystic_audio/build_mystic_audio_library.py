@@ -197,8 +197,8 @@ AMBIENCE_SPECS = [
     ("amb_eclipse_perpetuo_loop", "eclipse_sanctum",  "choir_ooh_dm",      "pad_choir_a2",     "tubular_bell_d3", -4.0, 2500, 165, 0.36, "eclipse"),
     ("amb_mar_de_nevoa_loop",     "mist_sea",         "pad_halo_d3",       "cello_c2",         "horn_c3",        -6.0, 2200, 150, 0.32, "mist_sea"),
     ("amb_coracao_anu_loop",      "golden_heart",     "choir_ooh_c3",      "harp_cmaj9",       "celesta_chime",   0.0, 4200, 380, 0.38, "golden"),
-    ("amb_porto_livre_anu_loop",  "golden_heart",     "pad_newage_d3",     "harp_cmaj9",       "flute_d5",        2.0, 4000, 320, 0.30, "harbor"),
-    ("amb_aurea_nexo_loop",       "golden_heart",     "strings_warm_c3",   "celesta_chime",    "harp_cmaj9",      0.0, 4100, 360, 0.32, "city"),
+    ("amb_porto_livre_anu_loop",  "none",             "none",              "none",             "none",            0.0, 3400, 260, 0.14, "harbor"),
+    ("amb_aurea_nexo_loop",       "none",             "none",              "none",             "none",            0.0, 3600, 340, 0.16, "city"),
     ("amb_dream_world_loop",      "dream_cloud",      "pad_halo_d3",       "celesta_chime",    "choir_aah_d3",    2.0, 4200, 420, 0.40, "dream"),
     ("amb_space_deep_loop",       "cosmic_veil",      "fx_atmos_d3",       "pad_bowed_glass_c3","fx_echoes_d3",   -4.0, 2800, 160, 0.40, "space"),
     ("amb_secret_sanctuary_loop", "golden_heart",     "choir_aah_d3",      "fx_crystal_chord", "harp_cmaj9",      0.0, 4100, 350, 0.40, "sanctuary"),
@@ -206,11 +206,249 @@ AMBIENCE_SPECS = [
 ]
 
 
+def _rms_norm(x: np.ndarray, target_rms: float = 1.0) -> np.ndarray:
+    rms = float(np.sqrt(np.mean(x * x) + 1e-12))
+    return (x * (target_rms / max(1e-9, rms))).astype(np.float32)
+
+
+def _stereo_noise_bed(n: int, rng: np.random.Generator, kind: str = "pink", corr: float = 0.35) -> np.ndarray:
+    """Independent stereo noise streams anchored with a shared center (zero comb filtering)."""
+    gen = pink_noise if kind == "pink" else brown_noise
+    c = _rms_norm(gen(n, rng))
+    l = _rms_norm(gen(n, rng))
+    r = _rms_norm(gen(n, rng))
+    w_c = math.sqrt(max(0.0, min(1.0, corr)))
+    w_s = math.sqrt(max(0.0, 1.0 - w_c * w_c))
+    out = np.stack([w_c * c + w_s * l, w_c * c + w_s * r], axis=1)
+    return _rms_norm(out, 1.0)
+
+
+def _smooth_stochastic_env(n: int, cutoff_hz: float, rng: np.random.Generator, lo: float = 0.0, hi: float = 1.0) -> np.ndarray:
+    """Circular Gaussian-smoothed random modulation curve in [lo, hi] (non-periodic, zero ringing)."""
+    w = rng.standard_normal(n).astype(np.float64)
+    spec = np.fft.rfft(w)
+    f = np.fft.rfftfreq(n, 1.0 / SR)
+    spec *= np.exp(-0.5 * (f / max(0.05, cutoff_hz)) ** 2)
+    y = np.fft.irfft(spec, n=n)
+    y = (y - float(np.mean(y))) / (float(np.std(y)) + 1e-9)
+    # Softly map to [0, 1] without hard clipping
+    u = 0.5 + 0.5 * np.tanh(y * 0.78)
+    return (lo + (hi - lo) * u).astype(np.float32)
+
+
+def _apply_diffuse_air_reverb(x: np.ndarray, rng: np.random.Generator, rt60_sec: float = 0.50, lp_hz: float = 2500.0, wet: float = 0.18) -> np.ndarray:
+    """Pure non-tonal diffuse outdoor stereo reverb (no shimmer sine tones, no discrete comb spikes)."""
+    from scipy.signal import fftconvolve
+
+    st = ensure_stereo(x)
+    n_ir = int(SR * min(1.2, rt60_sec * 1.15))
+    t = np.arange(n_ir, dtype=np.float32) / SR
+    decay = np.exp(-6.907755 * t / max(0.20, rt60_sec))
+    atk_n = max(16, int(0.024 * SR))
+    decay[:atk_n] *= 0.5 - 0.5 * np.cos(np.linspace(0.0, math.pi, atk_n, dtype=np.float32))
+    ir = np.stack([
+        rng.standard_normal(n_ir).astype(np.float32) * decay,
+        rng.standard_normal(n_ir).astype(np.float32) * decay,
+    ], axis=1)
+    ir = butter_lp(ir, lp_hz, order=2)
+    # True L2 impulse-response normalization: unit energy gain per channel for broadband noise
+    ir[:, 0] /= max(1e-6, float(np.sqrt(np.sum(ir[:, 0] ** 2))))
+    ir[:, 1] /= max(1e-6, float(np.sqrt(np.sum(ir[:, 1] ** 2))))
+    wl = fftconvolve(st[:, 0], ir[:, 0], mode="full")[:len(st)]
+    wr = fftconvolve(st[:, 1], ir[:, 1], mode="full")[:len(st)]
+    dry_mix = math.sqrt(max(0.0, 1.0 - wet * wet))
+    out = st * dry_mix + np.stack([wl, wr], axis=1) * wet
+    return out.astype(np.float32)
+
+
+def _build_city_ambience(rng: np.random.Generator, raw_dur: float = 18.0, loop_dur: float = 15.6) -> np.ndarray:
+    """Aurea-Nexo: 100% non-musical sky-terrace breeze, fountain/canal water, plaza murmur, distant air-shuttle."""
+    n = int(SR * raw_dur)
+    t = np.arange(n, dtype=np.float32) / SR
+    omega1 = TWO_PI / loop_dur
+    omega2 = TWO_PI / (loop_dur * 0.5)
+    buf = np.zeros((n, 2), dtype=np.float32)
+
+    # 1. Gentle high-altitude breeze across stone terraces (180..1100 Hz)
+    breeze_main = _rms_norm(butter_bp(_stereo_noise_bed(n, rng, "pink", corr=0.38), 180.0, 1100.0, order=2), 1.0)
+    breeze_warm = _rms_norm(butter_bp(_stereo_noise_bed(n, rng, "brown", corr=0.45), 140.0, 460.0, order=2), 1.0)
+    breeze_drift = _smooth_stochastic_env(n, 0.22, rng, 0.72, 1.0)
+    breeze_lfo = 0.80 + 0.20 * np.sin(omega2 * t + float(rng.uniform(0.0, TWO_PI)))
+    pan_b = 0.26 * np.sin(omega1 * t + float(rng.uniform(0.0, TWO_PI)))
+    breeze_l = (0.52 - 0.36 * pan_b) * breeze_lfo * breeze_drift
+    breeze_r = (0.52 + 0.36 * pan_b) * breeze_lfo * breeze_drift
+    breeze_gain = np.stack([breeze_l, breeze_r], axis=1).astype(np.float32)
+    buf += (breeze_main * 0.58 + breeze_warm * 0.34) * breeze_gain
+
+    # 2. Subtle crystal canal water / fountain bed (broad filtered noise + sparse non-tonal splash bursts)
+    water_bed = _rms_norm(butter_bp(_stereo_noise_bed(n, rng, "pink", corr=0.22), 420.0, 2200.0, order=1), 1.0)
+    water_soft = _rms_norm(butter_bp(_stereo_noise_bed(n, rng, "pink", corr=0.30), 260.0, 1200.0, order=2), 1.0)
+    babble_l = _smooth_stochastic_env(n, 5.5, rng, 0.68, 1.08) * _smooth_stochastic_env(n, 0.65, rng, 0.78, 1.0)
+    babble_r = _smooth_stochastic_env(n, 5.8, rng, 0.68, 1.08) * _smooth_stochastic_env(n, 0.65, rng, 0.78, 1.0)
+    buf += (water_bed * 0.19 + water_soft * 0.15) * np.stack([babble_l, babble_r], axis=1).astype(np.float32)
+
+    for _ in range(16):
+        dur = float(rng.uniform(0.055, 0.19))
+        gn = max(64, int(round(dur * SR)))
+        lo_hz = float(rng.uniform(560.0, 1250.0))
+        hi_hz = float(rng.uniform(max(lo_hz + 450.0, 1300.0), 2900.0))
+        burst = _rms_norm(butter_bp(pink_noise(gn, rng), lo_hz, hi_hz, order=1), 1.0)[:, 0]
+        # Purely non-tonal organic splash/trickle envelope
+        flut = _smooth_stochastic_env(gn, float(rng.uniform(14.0, 28.0)), rng, 0.35, 1.0)
+        env = smooth_ar_env(gn, dur * float(rng.uniform(0.12, 0.28)), dur * float(rng.uniform(0.45, 0.72)))
+        sp = pan_mono(burst * flut * env, float(rng.uniform(-0.72, 0.72)))
+        mix_at(buf, sp, float(rng.uniform(0.8, loop_dur - 0.9)), gain=float(rng.uniform(0.06, 0.125)))
+
+    # 3. Very soft, distant, warm open-plaza murmur (wide diffused noise, zero voice/formants/drone)
+    murmur_l = _rms_norm(butter_bp(pink_noise(n, rng), 210.0, 1250.0, order=1), 1.0)[:, 0]
+    murmur_r = _rms_norm(butter_bp(pink_noise(n, rng), 210.0, 1250.0, order=1), 1.0)[:, 0]
+    murmur_c = _rms_norm(butter_bp(brown_noise(n, rng), 180.0, 880.0, order=2), 1.0)[:, 0]
+    md_l = _smooth_stochastic_env(n, 0.42, rng, 0.62, 1.0)
+    md_r = _smooth_stochastic_env(n, 0.42, rng, 0.62, 1.0)
+    murmur_st = np.stack([
+        (0.55 * murmur_c + 0.83 * murmur_l) * md_l,
+        (0.55 * murmur_c + 0.83 * murmur_r) * md_r,
+    ], axis=1).astype(np.float32)
+    buf += _rms_norm(murmur_st, 0.20)
+
+    # 4. Occasional distant cushioned air-shuttle glide-by (low gentle bandpass whoosh, zero whine)
+    for start_sec, direction in ((1.9, 1.0), (9.7, -1.0)):
+        dur = 3.5
+        sn = int(round(dur * SR))
+        u = np.linspace(0.0, 1.0, sn, dtype=np.float32)
+        src = _rms_norm(0.65 * brown_noise(sn, rng) + 0.35 * pink_noise(sn, rng), 1.0)
+        b_app = _rms_norm(butter_bp(src, 125.0, 380.0, order=2), 1.0)[:, 0]
+        b_mid = _rms_norm(butter_bp(src, 210.0, 680.0, order=2), 1.0)[:, 0]
+        b_dep = _rms_norm(butter_bp(src, 100.0, 290.0, order=2), 1.0)[:, 0]
+        w_app = np.clip(1.0 - 2.0 * u, 0.0, 1.0)
+        w_dep = np.clip(2.0 * u - 1.0, 0.0, 1.0)
+        w_mid = 1.0 - np.abs(2.0 * u - 1.0)
+        whoosh = (b_app * np.sqrt(w_app) + b_mid * np.sqrt(w_mid) + b_dep * np.sqrt(w_dep))
+        bell = (0.5 - 0.5 * np.cos(TWO_PI * u)) ** 1.45
+        pan = direction * (-0.68 + 1.36 * u)
+        angle = (pan + 1.0) * (math.pi * 0.25)
+        sh_st = np.stack([whoosh * bell * np.cos(angle), whoosh * bell * np.sin(angle)], axis=1).astype(np.float32)
+        mix_at(buf, sh_st, start_sec, gain=0.34)
+
+    return _apply_diffuse_air_reverb(buf, rng, rt60_sec=0.48, lp_hz=2600.0, wet=0.18)
+
+
+def _build_harbor_ambience(rng: np.random.Generator, raw_dur: float = 18.0, loop_dur: float = 15.6) -> np.ndarray:
+    """Porto Livre de ANU: 100% non-musical ocean surf/foam (7.8s swell), sea breeze, timber dock creaks/rigging."""
+    n = int(SR * raw_dur)
+    t = np.arange(n, dtype=np.float32) / SR
+    wave_period = loop_dur * 0.5  # 7.8s -> exactly 2 seamless wave cycles per 15.6s loop
+    omega1 = TWO_PI / loop_dur
+    buf = np.zeros((n, 2), dtype=np.float32)
+
+    # 1. Gentle slow ocean surf & shoreline foam wash (60..2400 Hz)
+    phi_swell = np.mod(t / wave_period, 1.0)
+    # Asymmetrical natural wave envelope: smooth approach peaking at 0.34, gentle receding wash
+    swell_curve = np.where(
+        phi_swell < 0.34,
+        0.5 - 0.5 * np.cos(math.pi * phi_swell / 0.34),
+        0.5 + 0.5 * np.cos(math.pi * (phi_swell - 0.34) / 0.66),
+    ).astype(np.float32) ** 1.35
+
+    phi_foam = np.mod((t - 0.42) / wave_period, 1.0)
+    foam_curve = np.where(
+        phi_foam < 0.24,
+        0.5 - 0.5 * np.cos(math.pi * phi_foam / 0.24),
+        0.5 + 0.5 * np.cos(math.pi * (phi_foam - 0.24) / 0.76),
+    ).astype(np.float32) ** 1.65
+
+    phi_retreat = np.mod((t - 1.35) / wave_period, 1.0)
+    retreat_curve = np.where(
+        phi_retreat < 0.30,
+        0.5 - 0.5 * np.cos(math.pi * phi_retreat / 0.30),
+        0.5 + 0.5 * np.cos(math.pi * (phi_retreat - 0.30) / 0.70),
+    ).astype(np.float32) ** 1.5
+
+    surf_drift = _smooth_stochastic_env(n, 0.25, rng, 0.84, 1.08)
+    wave_pan = 0.26 * np.sin(TWO_PI * t / wave_period + 0.4)
+    pan_l = np.sqrt(np.clip(0.5 - 0.5 * wave_pan, 0.05, 0.95)).astype(np.float32)
+    pan_r = np.sqrt(np.clip(0.5 + 0.5 * wave_pan, 0.05, 0.95)).astype(np.float32)
+
+    swell_noise = _rms_norm(butter_bp(_stereo_noise_bed(n, rng, "brown", corr=0.48), 60.0, 460.0, order=2), 1.0)
+    foam_noise = _rms_norm(butter_bp(_stereo_noise_bed(n, rng, "pink", corr=0.28), 380.0, 2400.0, order=2), 1.0)
+    retreat_noise = _rms_norm(butter_bp(_stereo_noise_bed(n, rng, "pink", corr=0.32), 220.0, 1250.0, order=1), 1.0)
+
+    swell_env = (0.36 + 0.64 * swell_curve) * surf_drift
+    foam_env = (0.14 + 0.86 * foam_curve) * surf_drift
+    retreat_env = (0.18 + 0.62 * retreat_curve) * surf_drift
+
+    buf += swell_noise * 0.56 * np.stack([swell_env * pan_l, swell_env * pan_r], axis=1)
+    buf += foam_noise * 0.32 * np.stack([foam_env * pan_l, foam_env * pan_r], axis=1)
+    buf += retreat_noise * 0.22 * np.stack([retreat_env * pan_r, retreat_env * pan_l], axis=1)
+
+    # 2. Warm sea breeze bed (160..1150 Hz)
+    breeze = _rms_norm(butter_bp(_stereo_noise_bed(n, rng, "pink", corr=0.38), 160.0, 1150.0, order=2), 1.0)
+    breeze_lfo = 0.78 + 0.22 * np.sin(omega1 * t + float(rng.uniform(0.0, TWO_PI)))
+    breeze_drift = _smooth_stochastic_env(n, 0.20, rng, 0.78, 1.0)
+    bp_pan = 0.22 * np.sin(omega1 * t + 1.8)
+    b_l = np.sqrt(np.clip(0.5 - 0.5 * bp_pan, 0.1, 0.9)).astype(np.float32) * breeze_lfo * breeze_drift
+    b_r = np.sqrt(np.clip(0.5 + 0.5 * bp_pan, 0.1, 0.9)).astype(np.float32) * breeze_lfo * breeze_drift
+    buf += breeze * 0.30 * np.stack([b_l, b_r], axis=1)
+
+    # 3. Subtle non-tonal distant rigging rustles (broad filtered noise flutter)
+    for _ in range(5):
+        dur = float(rng.uniform(0.16, 0.40))
+        gn = max(64, int(round(dur * SR)))
+        lo_hz = float(rng.uniform(480.0, 820.0))
+        hi_hz = float(rng.uniform(1450.0, 2250.0))
+        n_src = _rms_norm(butter_bp(pink_noise(gn, rng), lo_hz, hi_hz, order=1), 1.0)[:, 0]
+        flutter = _smooth_stochastic_env(gn, float(rng.uniform(9.0, 16.0)), rng, 0.25, 1.0)
+        env = smooth_ar_env(gn, dur * 0.28, dur * 0.48)
+        mix_at(buf, pan_mono(n_src * flutter * env, float(rng.uniform(-0.78, 0.78))),
+               float(rng.uniform(1.1, loop_dur - 1.3)), gain=float(rng.uniform(0.075, 0.13)))
+
+    # 4. Subtle non-tonal timber dock creaks / hull shifts (broadband wood-friction bursts, zero tones)
+    for _ in range(4):
+        dur = float(rng.uniform(0.13, 0.30))
+        gn = max(64, int(round(dur * SR)))
+        low_body = _rms_norm(butter_bp(brown_noise(gn, rng), 90.0, 340.0, order=2), 1.0)[:, 0]
+        fric = _rms_norm(butter_bp(pink_noise(gn, rng), 260.0, 920.0, order=2), 1.0)[:, 0]
+        # Irregular stick-slip stochastic bursts (purely aperiodic)
+        slip = _smooth_stochastic_env(gn, float(rng.uniform(18.0, 34.0)), rng, 0.05, 1.0) ** 1.8
+        env = smooth_ar_env(gn, dur * 0.16, dur * 0.42)
+        creak = (0.58 * low_body + 0.42 * fric) * slip * env
+        mix_at(buf, pan_mono(creak, float(rng.uniform(-0.68, 0.68))),
+               float(rng.uniform(1.2, loop_dur - 1.2)), gain=float(rng.uniform(0.12, 0.20)))
+
+    return _apply_diffuse_air_reverb(buf, rng, rt60_sec=0.42, lp_hz=2400.0, wet=0.16)
+
+
 def build_one_ambience(spec) -> tuple[str, dict, str]:
     name, ir, pad_a, pad_b, accent, semi, lp_hz, wind_hz, wet, kind = spec
     rng = seed_for("amb:" + name)
     raw_dur = 18.0
     n = int(SR * raw_dur)
+
+    # Pure non-musical environmental soundscapes for hub cities (zero clash with Radio BGM)
+    if kind in ("city", "harbor"):
+        loop_dur = 15.6
+        if kind == "city":
+            buf = _build_city_ambience(rng, raw_dur=raw_dur, loop_dur=loop_dur)
+            hp_hz = 55.0
+            warmth_db = 0.6
+        else:
+            buf = _build_harbor_ambience(rng, raw_dur=raw_dur, loop_dur=loop_dur)
+            hp_hz = 45.0
+            warmth_db = 0.5
+        buf = master_soft(
+            buf,
+            target_rms_db=-23.5,
+            peak_ceiling_db=-3.0,
+            hp_hz=hp_hz,
+            lp_hz=lp_hz,
+            warmth_db=warmth_db,
+            is_loop=True,
+            loop_crossfade_sec=raw_dur - loop_dur,
+        )
+        out = SFX_ROOT / "ambience" / f"{name}.ogg"
+        qa, guid = encode_ogg(out, buf, mono=False, quality=5.0, is_loop=True, is_stereo_amb=True)
+        return name, qa, guid
+
     buf = np.zeros((n, 2), dtype=np.float32)
 
     # Layer 1: Warm evolving FluidR3_GM harmonic pad swells

@@ -142,11 +142,18 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 GameAudioManager.EnsureAudioListener(MainCamera);
                 if (bgm != null)
                 {
-                    bgm.SetBgmSuspended(false);
-                    bgm.PlayBgm(GameBgmTrack.AureaNexo);
                     var radio = BgmMusicPlayerOverlay.Ensure(bgm);
                     radio?.SetDiscreetModalMode(false);
                     radio?.SetExternalSuppressed(false);
+                    bgm.SetBgmSuspended(false);
+                    if (!bgm.IsManualTrackOverrideActive &&
+                        (bgm.CurrentBgm == GameBgmTrack.None ||
+                         bgm.CurrentBgm == GameBgmTrack.MainMenu ||
+                         bgm.CurrentBgm == GameBgmTrack.Login ||
+                         string.IsNullOrEmpty(bgm.CurrentEntryId)))
+                    {
+                        bgm.PlayBgm(GameBgmTrack.AureaNexo);
+                    }
                 }
 
                 if (_heroActor != null)
