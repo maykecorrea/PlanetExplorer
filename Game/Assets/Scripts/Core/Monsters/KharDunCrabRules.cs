@@ -174,6 +174,7 @@ namespace PlanetDiscover.Core.Monsters
             if (IsCrystalScorpionName(suggestedAssetId)) return CrystalScorpionSpeciesId;
             if (IsScarabGeneralName(suggestedAssetId)) return ScarabGeneralSpeciesId;
             if (IsCommonCrabName(suggestedAssetId)) return CommonCrabSpeciesId;
+            if (KharDunLavaWolfRules.IsLavaWolfName(suggestedAssetId)) return KharDunLavaWolfRules.WolfSpeciesId;
             return sceneDefaultSpecies;
         }
 

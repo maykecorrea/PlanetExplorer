@@ -58,19 +58,60 @@ namespace PlanetDiscover.Tests.EditMode
         public void Sockets_de_caranguejo_do_CenarioC_tem_especie_e_drops_proprios()
         {
             var grid = KharDunCenarioCGridData.Build();
+            var resolvedSpecies = new HashSet<string>();
             int crabs = 0;
+            int wolves = 0;
+            int beetles = 0;
             foreach (var s in grid.Sockets)
             {
                 if (s.Category != KharDunCenarioCSocketCategory.EncounterEnemy) continue;
                 string species = KharDunCrabRules.ResolveEncounterSpecies(s.SuggestedAssetId, "khardun_scout_strong");
+                resolvedSpecies.Add(species);
                 if (s.SuggestedAssetId == KharDunCrabRules.CommonCrabAssetId)
                 {
                     crabs++;
                     Assert.AreEqual(KharDunCrabRules.CommonCrabSpeciesId, species, s.Name);
                 }
+                else if (KharDunLavaWolfRules.IsLavaWolfName(s.SuggestedAssetId))
+                {
+                    wolves++;
+                    Assert.AreEqual(KharDunLavaWolfRules.WolfSpeciesId, species, s.Name);
+                }
+                else if (KharDunCrabRules.IsCrystalBeetleName(s.SuggestedAssetId))
+                {
+                    beetles++;
+                    Assert.AreEqual(KharDunCrabRules.CrystalBeetleSpeciesId, species, s.Name);
+                }
+                else if (KharDunCrabRules.IsCrystalScorpionName(s.SuggestedAssetId))
+                {
+                    Assert.AreEqual(KharDunCrabRules.CrystalScorpionSpeciesId, species, s.Name);
+                }
+                else if (KharDunCrabRules.IsScarabGeneralName(s.SuggestedAssetId))
+                {
+                    Assert.AreEqual(KharDunCrabRules.ScarabGeneralSpeciesId, species, s.Name);
+                }
                 else Assert.AreEqual("khardun_scout_strong", species, s.Name);
             }
             Assert.Greater(crabs, 0, "o Cenário C tem caranguejos comuns nos encontros");
+            Assert.Greater(wolves, 0, "o Cenário C tem lobos de magma (monster_besta_crosta) nos encontros");
+            Assert.Greater(beetles, 0, "o Cenário C tem besouros de cristal (monster_besouro_cristal) nos encontros");
+
+            foreach (var speciesId in resolvedSpecies)
+            {
+                var speciesEntry = MonsterBestiaryCodex.GetMonster(speciesId);
+                Assert.IsNotNull(speciesEntry, $"espécie resolvida no Códice: {speciesId}");
+                Assert.Greater(speciesEntry.Drops.Count, 0, $"espécie resolvida solta drops: {speciesId}");
+            }
+
+            var wolfEntry = MonsterBestiaryCodex.GetMonster(KharDunLavaWolfRules.WolfSpeciesId);
+            Assert.IsNotNull(wolfEntry, "lobo de magma no Códice");
+            Assert.AreEqual(KharDunLavaWolfRules.WolfAssetId, wolfEntry.ModelAssetId);
+            Assert.Greater(wolfEntry.Drops.Count, 0, "lobo de magma solta drops");
+
+            var beetleEntry = MonsterBestiaryCodex.GetMonster(KharDunCrabRules.CrystalBeetleSpeciesId);
+            Assert.IsNotNull(beetleEntry, "besouro de cristal no Códice");
+            Assert.AreEqual(KharDunCrabRules.CrystalBeetleAssetId, beetleEntry.ModelAssetId);
+            Assert.Greater(beetleEntry.Drops.Count, 0, "besouro de cristal solta drops");
 
             var entry = MonsterBestiaryCodex.GetMonster(KharDunCrabRules.CommonCrabSpeciesId);
             Assert.IsNotNull(entry, "caranguejo comum no Códice");

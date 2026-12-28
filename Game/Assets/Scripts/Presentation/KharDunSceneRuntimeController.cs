@@ -2870,7 +2870,10 @@ namespace PlanetDiscover.Presentation
                 if (n.Contains("scout") || n.Contains("colosso") || n.Contains("monster") || n.Contains("dwarf") ||
                     n.Contains("miner") || n.Contains("scavenger") || n.Contains("npc_koor"))
                 {
-                    KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(go, $"Models/KharDun/{go.name}");
+                    string assetName = go.name.Replace("(Clone)", string.Empty).Trim();
+                    int socketIdx = assetName.IndexOf("_Socket_", StringComparison.OrdinalIgnoreCase);
+                    if (socketIdx > 0) assetName = assetName.Substring(0, socketIdx);
+                    KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(go, $"Models/KharDun/{assetName}");
                     // Remove LODGroup estático quebrado (herdava renderer nulo após conversão para SkinnedMeshRenderer)
                     var staleLod = go.GetComponent<LODGroup>();
                     if (staleLod != null) Destroy(staleLod);

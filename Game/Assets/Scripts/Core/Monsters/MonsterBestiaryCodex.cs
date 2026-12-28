@@ -752,6 +752,10 @@ namespace PlanetDiscover.Core.Monsters
             AddWithRank(KharDunCrabRules.CommonCrabSpeciesId, KharDunCrabRules.CommonCrabDisplayName, "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 1, 5, MonsterTier.Tier1_Normal, MonsterCombatRank.Soldier, KharDunCrabRules.CommonCrabAssetId,
                 MonsterBehaviorType.Aggressive, ElementType.Fire, ElementType.Water, "Caranguejo de carapaça vulcânica com rachaduras de lava; anda de lado pelas galerias e ataca com as pinças.",
                 D("ore_iron", 0.80f, 1, 2, 1), D("pot_heal", 0.40f, 1, 1, 1), D("ore_crystal", 0.25f, 1, 1, 1), D("eq_t1_md_explorador", 0.08f, 1, 1, 1));
+            // Lobo de Magma da Crosta (modelo monster_besta_crosta): espécie e drops próprios (antes caía em Batedor Pesado da Horda no Cenário C).
+            AddWithRank(KharDunLavaWolfRules.WolfSpeciesId, KharDunLavaWolfRules.WolfDisplayName, "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 2, 11, MonsterTier.Tier2_Rare, MonsterCombatRank.Soldier, KharDunLavaWolfRules.WolfAssetId,
+                MonsterBehaviorType.Aggressive, ElementType.Fire, ElementType.Water, "Besta quadrúpede de crosta vulcânica com chaminés de lava no dorso; cospe bolas de fogo à distância e dispara Rajada de Magma.",
+                D("ore_iron", 0.78f, 1, 2, 1), D("ore_crystal", 0.42f, 1, 2, 2), D("pot_heal", 0.45f, 1, 1, 1), D("eq_t1_md_explorador", 0.10f, 1, 1, 1));
             // Escorpião de Cristal das Dunas (área externa da 1ª fase — Khar-Dûn Cenário A)
             AddWithRank(KharDunCrabRules.CrystalScorpionSpeciesId, KharDunCrabRules.CrystalScorpionDisplayName, "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 2, 5, MonsterTier.Tier2_Rare, MonsterCombatRank.Soldier, KharDunCrabRules.CrystalScorpionAssetId,
                 MonsterBehaviorType.Flanker, ElementType.Cosmic, ElementType.Fire, "Escorpião blindado branco e dourado com ferrão de cristal ciano que patrulha as dunas e ravinas externas de Khar-Dûn.",
