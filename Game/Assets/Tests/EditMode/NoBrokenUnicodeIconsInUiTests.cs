@@ -566,5 +566,101 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("TryCloseCommissionModal()", hangarCtrl,
                 "Tecla ESC no Hangar deve fechar primeiro o modal de comissionamento antes de fechar a seleção de naves.");
         }
+
+        [Test]
+        public void UiStylesheetsAndMonsterAreas_ContainZeroBrokenUnicodeEmojiOrTofuIconGlyphs()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string uiDir = Path.Combine(assetsRoot, "Resources", "UI");
+            string scriptsRoot = Path.Combine(assetsRoot, "Scripts");
+            Assert.IsTrue(Directory.Exists(uiDir), $"Pasta de USS não encontrada em '{uiDir}'.");
+            Assert.IsTrue(Directory.Exists(scriptsRoot), $"Pasta de scripts não encontrada em '{scriptsRoot}'.");
+
+            var violations = new List<string>();
+
+            // 1) Varre todos os arquivos .uss (incluindo PlanetaryMonsterSkillUx.uss, SpaceMonsterSkillUx.uss, PlanetaryConquestModals.uss)
+            foreach (string ussFile in Directory.GetFiles(uiDir, "*.uss", SearchOption.AllDirectories))
+            {
+                string src = System.Text.RegularExpressions.Regex.Replace(
+                    File.ReadAllText(ussFile), @"/\*[\s\S]*?\*/", match => new string('\n', match.Value.Split('\n').Length - 1));
+                string[] lines = src.Split('\n');
+                for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
+                {
+                    string line = lines[lineIdx];
+                    for (int k = 0; k < line.Length; k++)
+                    {
+                        int cp = char.IsHighSurrogate(line, k) && k + 1 < line.Length && char.IsLowSurrogate(line, k + 1)
+                            ? char.ConvertToUtf32(line, k++)
+                            : line[k];
+                        if (IsForbiddenIconCodePoint(cp))
+                        {
+                            violations.Add($"{Path.GetFileName(ussFile)}:{lineIdx + 1} U+{cp:X4}");
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 2) Garante cobertura e ausência de escapes \uXXXX / \UXXXXXXXX proibidos nas áreas críticas
+            string[] requiredAreas =
+            {
+                "PlanetaryMonster",
+                "SpaceMonster",
+                "StrategicMiniBoss",
+                "SquadBattle",
+                "SecretPlanet",
+                "ArchonBase"
+            };
+            var areaCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (string area in requiredAreas) areaCounts[area] = 0;
+
+            var escapeRx = new System.Text.RegularExpressions.Regex(@"\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+            foreach (string file in Directory.GetFiles(scriptsRoot, "*.cs", SearchOption.AllDirectories))
+            {
+                string norm = file.Replace('\\', '/');
+                if (norm.Contains("/Editor/")) continue;
+
+                bool matchedArea = false;
+                foreach (string area in requiredAreas)
+                {
+                    if (norm.IndexOf(area, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        areaCounts[area]++;
+                        matchedArea = true;
+                    }
+                }
+                if (!matchedArea) continue;
+
+                string[] lines = File.ReadAllLines(file);
+                for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
+                {
+                    string trimmed = lines[lineIdx].TrimStart();
+                    if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("*", StringComparison.Ordinal))
+                        continue;
+                    int commentIdx = lines[lineIdx].IndexOf("//", StringComparison.Ordinal);
+                    string codeLine = commentIdx >= 0 ? lines[lineIdx].Substring(0, commentIdx) : lines[lineIdx];
+
+                    foreach (System.Text.RegularExpressions.Match m in escapeRx.Matches(codeLine))
+                    {
+                        string hex = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+                        int cp = Convert.ToInt32(hex, 16);
+                        if (IsForbiddenIconCodePoint(cp))
+                        {
+                            violations.Add($"{Path.GetFileName(file)}:{lineIdx + 1} escape U+{cp:X4}");
+                            break;
+                        }
+                    }
+                }
+            }
+
+            foreach (string area in requiredAreas)
+                Assert.Greater(areaCounts[area], 0, $"Nenhum script de runtime encontrado para área obrigatória '{area}'.");
+
+            Assert.IsEmpty(violations,
+                "Encontrados glifos/escapes Unicode proibidos em USS ou áreas de Mini-Boss/Monstros/RTS/Planetas Secretos/ArchonBase:\n"
+                + string.Join("\n", violations.GetRange(0, Math.Min(30, violations.Count))));
+        }
     }
 }

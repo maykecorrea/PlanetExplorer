@@ -70,8 +70,6 @@ namespace PlanetDiscover.Tests.EditMode
                 ("Armature|skill2", CustomMonsterClip.Skill2),
                 ("castmagic", CustomMonsterClip.Skill2),
                 ("Armature|castmagic", CustomMonsterClip.Skill2),
-                ("defend", CustomMonsterClip.Hit),
-                ("Armature|defend", CustomMonsterClip.Hit),
                 ("hit", CustomMonsterClip.Hit),
                 ("Armature|hit", CustomMonsterClip.Hit),
                 ("death", CustomMonsterClip.Death),
@@ -84,6 +82,11 @@ namespace PlanetDiscover.Tests.EditMode
                     $"Expected '{tc.name}' to parse as {tc.expected}");
                 Assert.AreEqual(tc.expected, parsed, $"Unexpected slot for '{tc.name}'");
             }
+
+            Assert.IsFalse(KharDunCustomMonsterClipRules.TryParseClipName("defend", out _),
+                "'defend' must not be misclassified as Hit in the 7-slot classic clip catalog.");
+            Assert.IsFalse(KharDunCustomMonsterClipRules.TryParseClipName("Armature|defend", out _),
+                "'Armature|defend' must not be misclassified as Hit in the 7-slot classic clip catalog.");
         }
 
         [Test]

@@ -158,6 +158,51 @@ namespace PlanetDiscover.Tests.EditMode
                 ossario, ultCd, 6.0f, 540f, 540f, anotherMiniBossTelegraphing: false));
         }
 
+        private static void AssertValidRgbaPngAndSpriteMeta(string fullPngPath, string metaTxt, string label)
+        {
+            Assert.IsTrue(File.Exists(fullPngPath), $"PNG ausente: {fullPngPath}");
+            long bytes = new FileInfo(fullPngPath).Length;
+            Assert.Greater(bytes, 1024L, $"{label}: PNG <= 1 KB ({bytes} bytes).");
+
+            byte[] header = new byte[26];
+            using (var fs = File.OpenRead(fullPngPath))
+            {
+                int read = fs.Read(header, 0, header.Length);
+                Assert.AreEqual(26, read, $"{label}: cabeçalho PNG truncado.");
+            }
+            Assert.IsTrue(
+                header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47
+                && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A,
+                $"{label}: assinatura PNG inválida.");
+            uint width = (uint)((header[16] << 24) | (header[17] << 16) | (header[18] << 8) | header[19]);
+            uint height = (uint)((header[20] << 24) | (header[21] << 16) | (header[22] << 8) | header[23]);
+            byte colorType = header[25];
+            Assert.Greater(width, 0u, $"{label}: largura PNG inválida.");
+            Assert.Greater(height, 0u, $"{label}: altura PNG inválida.");
+            Assert.AreEqual(6, colorType, $"{label}: PNG deve ser RGBA (color_type=6), obtido {colorType}.");
+
+            Assert.IsTrue(Regex.IsMatch(metaTxt, @"^\s*textureType:\s*8\s*$", RegexOptions.Multiline),
+                $"{label}: .png.meta deve conter textureType: 8 (Sprite).");
+            Assert.IsTrue(Regex.IsMatch(metaTxt, @"^\s*alphaIsTransparency:\s*1\s*$", RegexOptions.Multiline),
+                $"{label}: .png.meta deve conter alphaIsTransparency: 1.");
+        }
+
+        private static string StripCSharpLineComments(string src)
+        {
+            var sb = new System.Text.StringBuilder(src.Length);
+            string[] lines = src.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                string trimmed = line.TrimStart();
+                if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("*", StringComparison.Ordinal))
+                    continue;
+                int commentIdx = line.IndexOf("//", StringComparison.Ordinal);
+                sb.AppendLine(commentIdx >= 0 ? line.Substring(0, commentIdx) : line);
+            }
+            return sb.ToString();
+        }
+
         [Test]
         public void AssetsOnDisk_AllModelsClipsTexturesPortraitsIconsAndSigilsExistWithUniqueGuids()
         {
@@ -165,7 +210,7 @@ namespace PlanetDiscover.Tests.EditMode
             string resRoot = Path.Combine(assetsRoot, "Resources");
             var guids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            void AssertAssetAndMeta(string relFromResources, bool checkClips = false)
+            void AssertAssetAndMeta(string relFromResources, bool checkClips = false, bool checkSpritePng = false)
             {
                 string full = Path.Combine(resRoot, relFromResources.Replace('/', Path.DirectorySeparatorChar));
                 string meta = full + ".meta";
@@ -176,6 +221,9 @@ namespace PlanetDiscover.Tests.EditMode
                 var m = Regex.Match(metaTxt, @"^guid:\s*([0-9a-f]{32})", RegexOptions.Multiline);
                 Assert.IsTrue(m.Success, $"GUID inválido em {meta}");
                 Assert.IsTrue(guids.Add(m.Groups[1].Value), $"GUID duplicado em {meta}: {m.Groups[1].Value}");
+
+                if (checkSpritePng)
+                    AssertValidRgbaPngAndSpriteMeta(full, metaTxt, relFromResources);
 
                 if (checkClips)
                 {
@@ -192,11 +240,11 @@ namespace PlanetDiscover.Tests.EditMode
                 AssertAssetAndMeta(sp.TexturePrefix + "_normal.png");
                 AssertAssetAndMeta(sp.TexturePrefix + "_roughness.png");
                 AssertAssetAndMeta(sp.TexturePrefix + "_emissive.png");
-                AssertAssetAndMeta(sp.PortraitResourcePath + ".png");
-                AssertAssetAndMeta(sp.SigilResourcePath + ".png");
+                AssertAssetAndMeta(sp.PortraitResourcePath + ".png", checkSpritePng: true);
+                AssertAssetAndMeta(sp.SigilResourcePath + ".png", checkSpritePng: true);
 
                 for (int s = 0; s < 3; s++)
-                    AssertAssetAndMeta(sp.Skills[s].IconResourcePath + ".png");
+                    AssertAssetAndMeta(sp.Skills[s].IconResourcePath + ".png", checkSpritePng: true);
             }
         }
 
@@ -261,7 +309,7 @@ namespace PlanetDiscover.Tests.EditMode
             string resRoot = Path.Combine(assetsRoot, "Resources");
             var guids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            void AssertFileAndMeta(string relFromResources, bool checkClips = false, bool checkSizeGuard = false)
+            void AssertFileAndMeta(string relFromResources, bool checkClips = false, bool checkSizeGuard = false, bool checkSpritePng = false)
             {
                 string full = Path.Combine(resRoot, relFromResources.Replace('/', Path.DirectorySeparatorChar));
                 string meta = full + ".meta";
@@ -276,6 +324,8 @@ namespace PlanetDiscover.Tests.EditMode
                 var m = Regex.Match(metaTxt, @"^guid:\s*([0-9a-f]{32})", RegexOptions.Multiline);
                 Assert.IsTrue(m.Success, $"GUID inválido em {meta}");
                 Assert.IsTrue(guids.Add(m.Groups[1].Value), $"GUID duplicado em {meta}");
+                if (checkSpritePng)
+                    AssertValidRgbaPngAndSpriteMeta(full, metaTxt, relFromResources);
                 if (checkClips)
                 {
                     foreach (string clip in RequiredClips)
@@ -284,10 +334,112 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             AssertFileAndMeta(sp.ModelResourcePath + ".fbx", checkClips: true, checkSizeGuard: true);
-            AssertFileAndMeta(sp.PortraitResourcePath + ".png");
-            AssertFileAndMeta(sp.SigilResourcePath + ".png");
+            AssertFileAndMeta(sp.PortraitResourcePath + ".png", checkSpritePng: true);
+            AssertFileAndMeta(sp.SigilResourcePath + ".png", checkSpritePng: true);
             for (int s = 0; s < 3; s++)
-                AssertFileAndMeta(sp.Skills[s].IconResourcePath + ".png");
+                AssertFileAndMeta(sp.Skills[s].IconResourcePath + ".png", checkSpritePng: true);
+        }
+
+        [Test]
+        public void StrategicMiniBossUiAssets_All25PngsExistWithValidRgbaAndSpriteMeta()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string uiRoot = Path.Combine(assetsRoot, "Resources", "Textures", "UI", "StrategicMiniBosses");
+            Assert.IsTrue(Directory.Exists(uiRoot), $"Diretório ausente: {uiRoot}");
+
+            string[] pngs = Directory.GetFiles(uiRoot, "*.png", SearchOption.AllDirectories);
+            Assert.AreEqual(25, pngs.Length,
+                $"Esperados exatamente 25 PNGs em StrategicMiniBosses (5 retratos + 15 ícones + 5 sigilos), encontrados {pngs.Length}.");
+
+            var guids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string png in pngs)
+            {
+                string metaPath = png + ".meta";
+                Assert.IsTrue(File.Exists(metaPath), $".meta ausente: {metaPath}");
+                string metaTxt = File.ReadAllText(metaPath);
+                var m = Regex.Match(metaTxt, @"^guid:\s*([0-9a-f]{32})", RegexOptions.Multiline);
+                Assert.IsTrue(m.Success, $"GUID inválido em {metaPath}");
+                Assert.IsTrue(guids.Add(m.Groups[1].Value), $"GUID duplicado em {metaPath}: {m.Groups[1].Value}");
+                AssertValidRgbaPngAndSpriteMeta(png, metaTxt, Path.GetFileName(png));
+            }
+        }
+
+        [Test]
+        public void StrategicPlacements_IncludesQuarryHydra_AndAll5ResolveNonMistFallbackSigils()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string rulesPath = Path.Combine(assetsRoot, "Scripts", "Core", "Monsters", "StrategicMiniBossRules.cs");
+            Assert.IsTrue(File.Exists(rulesPath), $"Arquivo ausente: {rulesPath}");
+            string rulesSrc = File.ReadAllText(rulesPath);
+            int valStart = rulesSrc.IndexOf("ValidateStrategicPlacements(", StringComparison.Ordinal);
+            Assert.Greater(valStart, 0, "Método ValidateStrategicPlacements não encontrado.");
+            int valEnd = rulesSrc.IndexOf("private static float FlatDist", valStart, StringComparison.Ordinal);
+            Assert.Greater(valEnd, valStart, "Fim de ValidateStrategicPlacements não encontrado.");
+            string valBody = rulesSrc.Substring(valStart, valEnd - valStart);
+            Assert.IsTrue(
+                valBody.Contains("AllCenarioAMiniBosses")
+                || valBody.Contains("QuarryHydraPlacement")
+                || valBody.Contains("IdHydraGeneral"),
+                "ValidateStrategicPlacements deve validar também a Hidra da Pedreira (AllCenarioAMiniBosses / QuarryHydraPlacement).");
+
+            var grid = KharDunCenarioAGridData.Build();
+            Assert.IsTrue(StrategicMiniBossRules.ValidateStrategicPlacements(grid, out var errors),
+                "Erros em ValidateStrategicPlacements:\n" + string.Join("\n", errors));
+
+            string overlayPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "PlanetaryMonsterSkillUxOverlay.cs");
+            Assert.IsTrue(File.Exists(overlayPath), $"Overlay ausente: {overlayPath}");
+            string overlaySrc = File.ReadAllText(overlayPath);
+            int fbStart = overlaySrc.IndexOf("ResolveFallbackSigilPath", StringComparison.Ordinal);
+            Assert.Greater(fbStart, 0, "ResolveFallbackSigilPath não encontrado.");
+            int fbEnd = overlaySrc.IndexOf("private static string CompactSkillLabel", fbStart, StringComparison.Ordinal);
+            Assert.Greater(fbEnd, fbStart, "Fim de ResolveFallbackSigilPath não encontrado.");
+            string fbBody = overlaySrc.Substring(fbStart, fbEnd - fbStart);
+
+            PlanetaryMonsterSkillUxArchetype[] miniBossArchetypes =
+            {
+                PlanetaryMonsterSkillUxArchetype.MawCrownDevourer,
+                PlanetaryMonsterSkillUxArchetype.TwinSkullOssuary,
+                PlanetaryMonsterSkillUxArchetype.CrimsonScorpionArchon,
+                PlanetaryMonsterSkillUxArchetype.VolcanicBasaltHound,
+                PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra
+            };
+
+            foreach (var arch in miniBossArchetypes)
+            {
+                string caseToken = $"case PlanetaryMonsterSkillUxArchetype.{arch}:";
+                int caseIdx = fbBody.IndexOf(caseToken, StringComparison.Ordinal);
+                Assert.GreaterOrEqual(caseIdx, 0, $"ResolveFallbackSigilPath deve tratar explicitamente {arch}.");
+                string after = fbBody.Substring(caseIdx + caseToken.Length);
+                var retMatch = Regex.Match(after, @"return\s+([^;]+);");
+                Assert.IsTrue(retMatch.Success, $"ResolveFallbackSigilPath não retorna sigilo válido para {arch}.");
+                int defaultIdx = after.IndexOf("default:", StringComparison.Ordinal);
+                Assert.IsTrue(defaultIdx < 0 || retMatch.Index < defaultIdx,
+                    $"{arch} não pode cair em default: dentro de ResolveFallbackSigilPath.");
+                string retExpr = retMatch.Groups[1].Value.Trim();
+                Assert.AreNotEqual("PlanetaryMonsterCatalog.SigilMist", retExpr,
+                    $"{arch} não deve usar fallback genérico SigilMist.");
+                Assert.IsTrue(retExpr.Contains("Sigil"), $"{arch}: retorno inesperado '{retExpr}'.");
+            }
+
+            // Verifica zero shaders built-in proibidos ou _BLENDMODE_ADD ativo nos scripts de VFX de Mini-Boss
+            string[] mbVfxFiles =
+            {
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "KharDunWorldCombatController.StrategicMiniBosses.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Vfx", "MonsterSkillVfxChoreographyController.cs")
+            };
+            var forbiddenShaderRx = new Regex(
+                @"Shader\.Find\s*\(\s*""(Unlit/Transparent|Unlit/Color|Standard|Particles/Standard Unlit)""\s*\)",
+                RegexOptions.Compiled);
+            var blendAddRx = new Regex(@"EnableKeyword\s*\(\s*""_BLENDMODE_ADD""\s*\)", RegexOptions.Compiled);
+            foreach (string file in mbVfxFiles)
+            {
+                Assert.IsTrue(File.Exists(file), $"Script VFX ausente: {file}");
+                string code = StripCSharpLineComments(File.ReadAllText(file));
+                Assert.IsFalse(forbiddenShaderRx.IsMatch(code),
+                    $"{Path.GetFileName(file)} não pode usar fallback Built-In proibido em Shader.Find(...).");
+                Assert.IsFalse(blendAddRx.IsMatch(code),
+                    $"{Path.GetFileName(file)} não pode usar keyword obsoleta _BLENDMODE_ADD.");
+            }
         }
     }
 }

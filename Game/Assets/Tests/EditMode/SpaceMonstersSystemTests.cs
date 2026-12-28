@@ -90,6 +90,132 @@ namespace PlanetDiscover.Tests.EditMode
             return string.Empty;
         }
 
+        private static void AssertValidRgbaPng(string fullPngPath, string label)
+        {
+            Assert.IsTrue(File.Exists(fullPngPath), $"PNG ausente: {fullPngPath}");
+            long bytes = new FileInfo(fullPngPath).Length;
+            Assert.Greater(bytes, 1024L, $"{label}: PNG <= 1 KB ({bytes} bytes).");
+
+            byte[] header = new byte[26];
+            using (var fs = File.OpenRead(fullPngPath))
+            {
+                int read = fs.Read(header, 0, header.Length);
+                Assert.AreEqual(26, read, $"{label}: cabecalho PNG truncado.");
+            }
+            Assert.IsTrue(
+                header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47
+                && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A,
+                $"{label}: assinatura PNG invalida.");
+            uint width = (uint)((header[16] << 24) | (header[17] << 16) | (header[18] << 8) | header[19]);
+            uint height = (uint)((header[20] << 24) | (header[21] << 16) | (header[22] << 8) | header[23]);
+            byte colorType = header[25];
+            Assert.Greater(width, 0u, $"{label}: largura PNG invalida.");
+            Assert.Greater(height, 0u, $"{label}: altura PNG invalida.");
+            Assert.AreEqual(6, colorType, $"{label}: PNG deve ser RGBA (color_type=6), obtido {colorType}.");
+        }
+
+        private static void AssertSpriteMeta(string metaPath, string label)
+        {
+            string metaTxt = File.ReadAllText(metaPath);
+            Assert.IsTrue(Regex.IsMatch(metaTxt, @"^\s*textureType:\s*8\s*$", RegexOptions.Multiline),
+                $"{label}: .png.meta deve conter textureType: 8 (Sprite).");
+            Assert.IsTrue(Regex.IsMatch(metaTxt, @"^\s*alphaIsTransparency:\s*1\s*$", RegexOptions.Multiline),
+                $"{label}: .png.meta deve conter alphaIsTransparency: 1.");
+        }
+
+        private static string StripCSharpLineComments(string src)
+        {
+            var sb = new System.Text.StringBuilder(src.Length);
+            string[] lines = src.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                string trimmed = line.TrimStart();
+                if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("*", StringComparison.Ordinal))
+                    continue;
+                int commentIdx = line.IndexOf("//", StringComparison.Ordinal);
+                sb.AppendLine(commentIdx >= 0 ? line.Substring(0, commentIdx) : line);
+            }
+            return sb.ToString();
+        }
+
+        private static string ExtractCaseBlock(string src, string enumTypeName, string caseName)
+        {
+            string token = $"case {enumTypeName}.{caseName}:";
+            int start = src.IndexOf(token, StringComparison.Ordinal);
+            Assert.GreaterOrEqual(start, 0, $"Case '{token}' nao encontrado.");
+            int bodyStart = start + token.Length;
+            int nextCase = src.IndexOf($"case {enumTypeName}.", bodyStart, StringComparison.Ordinal);
+            int braceEnd = -1;
+            int firstBrace = src.IndexOf('{', bodyStart);
+            if (firstBrace >= 0 && (nextCase < 0 || firstBrace < nextCase))
+            {
+                int depth = 0;
+                for (int i = firstBrace; i < src.Length; i++)
+                {
+                    if (src[i] == '{') depth++;
+                    else if (src[i] == '}')
+                    {
+                        depth--;
+                        if (depth == 0) { braceEnd = i + 1; break; }
+                    }
+                }
+            }
+            int end = braceEnd > bodyStart ? braceEnd : (nextCase > bodyStart ? nextCase : src.Length);
+            return src.Substring(start, end - start);
+        }
+
+        private static List<(string[] args, string after)> ExtractArcCalls(string block)
+        {
+            var results = new List<(string[] args, string after)>();
+            int searchIdx = 0;
+            while (searchIdx < block.Length)
+            {
+                int callIdx = block.IndexOf(".Arc(", searchIdx, StringComparison.Ordinal);
+                if (callIdx < 0) break;
+                int openParen = callIdx + 4;
+                int depth = 0;
+                int closeParen = -1;
+                for (int i = openParen; i < block.Length; i++)
+                {
+                    if (block[i] == '(') depth++;
+                    else if (block[i] == ')')
+                    {
+                        depth--;
+                        if (depth == 0) { closeParen = i; break; }
+                    }
+                }
+                Assert.Greater(closeParen, openParen, "Chamada .Arc(...) sem parentese de fechamento.");
+                string rawArgs = block.Substring(openParen + 1, closeParen - openParen - 1);
+                var parts = new List<string>();
+                int argStart = 0;
+                int pDepth = 0;
+                for (int i = 0; i < rawArgs.Length; i++)
+                {
+                    if (rawArgs[i] == '(') pDepth++;
+                    else if (rawArgs[i] == ')') pDepth--;
+                    else if (rawArgs[i] == ',' && pDepth == 0)
+                    {
+                        parts.Add(rawArgs.Substring(argStart, i - argStart).Trim());
+                        argStart = i + 1;
+                    }
+                }
+                parts.Add(rawArgs.Substring(argStart).Trim());
+
+                int tailStart = closeParen + 1;
+                int nextStroke = block.IndexOf(".Stroke(", tailStart, StringComparison.Ordinal);
+                int nextFill = block.IndexOf(".Fill(", tailStart, StringComparison.Ordinal);
+                int nextEnd = block.Length;
+                if (nextStroke >= 0 && nextStroke < nextEnd) nextEnd = nextStroke;
+                if (nextFill >= 0 && nextFill < nextEnd) nextEnd = nextFill;
+                string after = block.Substring(tailStart, Math.Max(0, nextEnd - tailStart));
+
+                results.Add((parts.ToArray(), after));
+                searchIdx = closeParen + 1;
+            }
+            return results;
+        }
+
         [Test]
         public void Catalog_HasAll11Species_And33UniqueSkills_WithValidStatsAndPaths()
         {
@@ -218,7 +344,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             var metaGuids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-            void RegisterMeta(string assetPath)
+            string RegisterMeta(string assetPath)
             {
                 string metaPath = assetPath + ".meta";
                 Assert.IsTrue(File.Exists(metaPath), $".meta ausente: {metaPath}");
@@ -227,6 +353,7 @@ namespace PlanetDiscover.Tests.EditMode
                 if (metaGuids.TryGetValue(guid, out string existing))
                     Assert.Fail($"GUID duplicado '{guid}' entre '{existing}' e '{metaPath}'.");
                 metaGuids[guid] = metaPath;
+                return metaPath;
             }
 
             int totalClipsVerified = 0;
@@ -273,17 +400,17 @@ namespace PlanetDiscover.Tests.EditMode
 
                 // Retrato PNG
                 string portraitPath = Path.Combine(resourcesRoot, def.PortraitResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".png");
-                Assert.IsTrue(File.Exists(portraitPath), $"Retrato ausente: {portraitPath}");
-                Assert.Greater(new FileInfo(portraitPath).Length, 1024L, $"Retrato <= 1 KB: {portraitPath}");
-                RegisterMeta(portraitPath);
+                AssertValidRgbaPng(portraitPath, $"{def.SpeciesId} portrait");
+                string portraitMeta = RegisterMeta(portraitPath);
+                AssertSpriteMeta(portraitMeta, $"{def.SpeciesId} portrait");
 
                 // 3 icones de skill PNG
                 for (int s = 0; s < def.Skills.Count; s++)
                 {
                     string iconPath = Path.Combine(resourcesRoot, def.Skills[s].IconResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".png");
-                    Assert.IsTrue(File.Exists(iconPath), $"Icone de skill ausente: {iconPath}");
-                    Assert.Greater(new FileInfo(iconPath).Length, 1024L, $"Icone <= 1 KB: {iconPath}");
-                    RegisterMeta(iconPath);
+                    AssertValidRgbaPng(iconPath, def.Skills[s].SkillId);
+                    string iconMeta = RegisterMeta(iconPath);
+                    AssertSpriteMeta(iconMeta, def.Skills[s].SkillId);
                 }
             }
             Assert.AreEqual(66, totalClipsVerified, "Devem existir 66 clipes explicitos (11 x 6) nos .fbx.meta.");
@@ -293,19 +420,23 @@ namespace PlanetDiscover.Tests.EditMode
             foreach (string frameFile in RequiredFrames)
             {
                 string full = Path.Combine(framesDir, frameFile);
-                Assert.IsTrue(File.Exists(full), $"Moldura ausente: {full}");
-                Assert.Greater(new FileInfo(full).Length, 1024L, $"Moldura <= 1 KB: {full}");
-                RegisterMeta(full);
+                AssertValidRgbaPng(full, frameFile);
+                string fMeta = RegisterMeta(full);
+                AssertSpriteMeta(fMeta, frameFile);
             }
 
             string vfxDir = Path.Combine(resourcesRoot, SpaceMonsterCatalog.VfxRoot.Replace('/', Path.DirectorySeparatorChar));
             foreach (string sigilFile in RequiredSigils)
             {
                 string full = Path.Combine(vfxDir, sigilFile);
-                Assert.IsTrue(File.Exists(full), $"Sigilo VFX ausente: {full}");
-                Assert.Greater(new FileInfo(full).Length, 1024L, $"Sigilo <= 1 KB: {full}");
-                RegisterMeta(full);
+                AssertValidRgbaPng(full, sigilFile);
+                string sMeta = RegisterMeta(full);
+                AssertSpriteMeta(sMeta, sigilFile);
             }
+
+            Assert.AreEqual(52,
+                Directory.GetFiles(Path.Combine(resourcesRoot, "Textures", "UI", "SpaceMonsters"), "*.png", SearchOption.AllDirectories).Length,
+                "Devem existir exatamente 52 PNGs de UI em SpaceMonsters (3 frames + 5 sigils + 11 portraits + 33 skills).");
 
             // Texturas 3D dos monstros, USS e scripts C# novos
             string texDir = Path.Combine(resourcesRoot, SpaceMonsterCatalog.TexturesRoot.Replace('/', Path.DirectorySeparatorChar));
@@ -624,6 +755,86 @@ namespace PlanetDiscover.Tests.EditMode
                 existingPos.Add(respawnPos);
                 existingSep.Add(def.SeparationRadiusMeters);
             }
+        }
+
+        [Test]
+        public void SpaceVfxAndAnimationScripts_HaveZeroForbiddenBuiltInShaders_AndZeroObsoleteBlendModeAdd()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string[] shaderScripts =
+            {
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "SpaceFlightWorld3DController.SpaceMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Cosmos", "SpaceMonsterAnimationDriver.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "SpaceMonsterSkillUxOverlay.cs")
+            };
+            string[] blendKeywordScripts =
+            {
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "SpaceFlightWorld3DController.SpaceMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "SpaceFlightWorld3DController.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Cosmos", "SpaceMonsterAnimationDriver.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "SpaceMonsterSkillUxOverlay.cs")
+            };
+
+            var forbiddenShaderRx = new Regex(
+                @"Shader\.Find\s*\(\s*""(Unlit/Transparent|Unlit/Color|Standard|Particles/Standard Unlit)""\s*\)",
+                RegexOptions.Compiled);
+            var blendAddEnableRx = new Regex(@"EnableKeyword\s*\(\s*""_BLENDMODE_ADD""\s*\)", RegexOptions.Compiled);
+            var violations = new List<string>();
+
+            foreach (string file in shaderScripts)
+            {
+                Assert.IsTrue(File.Exists(file), $"Script VFX espacial ausente: {file}");
+                string code = StripCSharpLineComments(File.ReadAllText(file));
+                foreach (Match m in forbiddenShaderRx.Matches(code))
+                    violations.Add($"{Path.GetFileName(file)}: {m.Value}");
+            }
+
+            foreach (string file in blendKeywordScripts)
+            {
+                Assert.IsTrue(File.Exists(file), $"Script espacial ausente: {file}");
+                string code = StripCSharpLineComments(File.ReadAllText(file));
+                foreach (Match m in blendAddEnableRx.Matches(code))
+                    violations.Add($"{Path.GetFileName(file)}: {m.Value}");
+            }
+
+            Assert.IsEmpty(violations,
+                "Encontrados shaders Built-In proibidos ou EnableKeyword(\"_BLENDMODE_ADD\") em scripts espaciais:\n"
+                + string.Join("\n", violations));
+        }
+
+        [Test]
+        public void SpaceSkillUxOverlay_CelestialFeatherAndAllArcs_HaveNoInvertedOrUnclosedArcs()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string overlayPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "SpaceMonsterSkillUxOverlay.cs");
+            Assert.IsTrue(File.Exists(overlayPath), $"Overlay espacial ausente: {overlayPath}");
+            string src = StripCSharpLineComments(File.ReadAllText(overlayPath));
+
+            var violations = new List<string>();
+
+            // 1) CelestialFeather deve especificar ArcDirection ao desenhar a asa esquerda invertida (baseDeg -> baseDeg - 46f)
+            string cfBlock = ExtractCaseBlock(src, "SpaceMonsterSkillUxArchetype", "CelestialFeather");
+            string cfCompact = Regex.Replace(cfBlock, @"\s+", "");
+            bool hasNegativeWingOffset = cfCompact.Contains(":-46f") || cfCompact.Contains("-46f");
+            foreach (var (args, _) in ExtractArcCalls(cfBlock))
+            {
+                if (args.Length >= 4 && !(args[2] == "0f" && args[3] == "360f"))
+                {
+                    if (args.Length < 5 && hasNegativeWingOffset)
+                        violations.Add("CelestialFeather: Arc() usa angulo invertido sem ArcDirection explicito.");
+                }
+            }
+
+            // 2) Todo arco 0f..360f em SpaceMonsterSkillUxOverlay.cs deve fechar com ClosePath() antes de Stroke()/Fill()
+            foreach (var (args, after) in ExtractArcCalls(src))
+            {
+                if (args.Length >= 4 && args[2] == "0f" && args[3] == "360f" && !after.Contains("ClosePath("))
+                    violations.Add($"SpaceMonsterSkillUxOverlay: Arc({string.Join(", ", args)}) sem ClosePath() antes de Stroke()/Fill().");
+            }
+
+            Assert.IsEmpty(violations,
+                "Encontrados problemas de Painter2D.Arc em SpaceMonsterSkillUxOverlay.cs:\n"
+                + string.Join("\n", violations));
         }
     }
 }
