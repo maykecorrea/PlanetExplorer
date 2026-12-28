@@ -586,8 +586,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                         TreeModel?.PlayHit();
                         if (Tree.IsResolved)
                         {
+                            PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_arvore_ancestral", PlanetDiscover.Core.Audio.MysticMonsterAction.Death, trunk + Vector3.up * 2.5f, 1.0f);
                             ClearLockedBossTarget();
                             OnTreeResolved();
+                        }
+                        else
+                        {
+                            PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_arvore_ancestral", PlanetDiscover.Core.Audio.MysticMonsterAction.Hurt, impactPos, 0.72f);
                         }
                     }
                     return dealt;
@@ -630,6 +635,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         SerpentFight.BeginFight(false);
                         _hud?.Banner(Ui("vaelmora.ui.serpent_fight"), 2.5f);
+                        PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_serpente_cosmica", PlanetDiscover.Core.Audio.MysticMonsterAction.Spawn, World.SerpentRoot.position, 1.0f);
                     }
                     if (SerpentFight.Phase == GuardianPhase.Combate && SerpentCombat == null)
                         BeginSerpentCombat(feet);
@@ -651,8 +657,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                         SerpentModel?.Model?.PlayHit();
                         if (SerpentCombat.Defeated)
                         {
+                            PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_serpente_cosmica", PlanetDiscover.Core.Audio.MysticMonsterAction.Death, hitPos, 1.0f);
                             ClearLockedBossTarget();
                             ResolveSerpentCombat();
+                        }
+                        else
+                        {
+                            PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_serpente_cosmica", PlanetDiscover.Core.Audio.MysticMonsterAction.Hurt, hitPos, 0.72f);
                         }
                     }
                     return dealt;
@@ -669,7 +680,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                         int dealt = Mathf.Max(1, hpBefore - (Vael.Fight != null ? Vael.Fight.Hp : 0));
                         Vector3 impactPos = Vael.Fight != null && Vael.Fight.CrystalVulnerable ? Vael.CrystalPosition : (Vael.BossPosition + Vector3.up * 2.4f);
                         SpawnBossHitFeedback(impactPos, Vael.Model != null ? Vael.Model.transform : null, dealt, element, _lastHitWasCrit, heavy, isSkill, feet, spawnDamagePopup: false);
-                        if (Vael.Defeated) ClearLockedBossTarget();
+                        if (Vael.Defeated)
+                        {
+                            PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_guardiao_cristal", PlanetDiscover.Core.Audio.MysticMonsterAction.Death, impactPos, 1.0f);
+                            ClearLockedBossTarget();
+                        }
+                        else
+                        {
+                            PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_guardiao_cristal", PlanetDiscover.Core.Audio.MysticMonsterAction.Hurt, impactPos, 0.72f);
+                        }
                         return dealt;
                     }
                     if (World == null || World.CrystalGuardian == null) return 0;
@@ -691,6 +710,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     }
                     if (ArenaFight.Defeated)
                     {
+                        PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_guardiao_cristal", PlanetDiscover.Core.Audio.MysticMonsterAction.Death, World.CrystalGuardian.position, 1.0f);
                         ClearLockedBossTarget();
                         OnArenaGuardianDefeated();
                     }

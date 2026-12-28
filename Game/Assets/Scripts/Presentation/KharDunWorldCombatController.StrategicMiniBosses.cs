@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Audio;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Combat;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -341,6 +343,8 @@ namespace PlanetDiscover.Presentation
                 e.MiniBossAnim?.TriggerCastMagic(e.MiniBossCastDuration);
             else
                 e.MiniBossAnim?.TriggerSkill(e.MiniBossCastDuration);
+            if (e.T != null)
+                MysticAudioRuntimeService.PlayMonster(e.SpeciesId, MysticMonsterAction.Skill, e.T.position, skill.IsUltimate ? 1.0f : 0.9f);
 
             // Anel telégrafo 3D no solo
             CleanupMiniBossTelegraph(e);
@@ -454,6 +458,8 @@ namespace PlanetDiscover.Presentation
             }
 
             e.MiniBossAnim?.TriggerHitFlash();
+            if (e.Hp - dealt > 0 && e.T != null)
+                MysticAudioRuntimeService.PlayMonster(e.SpeciesId, MysticMonsterAction.Hurt, e.T.position, 0.8f);
             if (_miniBossVfxRoot != null)
                 PlanetaryMonsterVfxFactory.SpawnHitSpark(_miniBossVfxRoot, EnemyPos(e) + Vector3.up * (e.Height * 0.55f), e.MiniBossPrimaryColor);
 
@@ -491,6 +497,8 @@ namespace PlanetDiscover.Presentation
                 e.MiniBossAnim.TriggerDeath();
                 e.DyingTimer = 2.15f;
             }
+            if (e.T != null)
+                MysticAudioRuntimeService.PlayMonster(e.SpeciesId, MysticMonsterAction.Death, e.T.position, 1.0f);
             if (_miniBossVfxRoot != null && e.T != null)
             {
                 PlanetaryMonsterVfxFactory.SpawnDeathDissolveBurst(
@@ -531,6 +539,8 @@ namespace PlanetDiscover.Presentation
             }
 
             e.MiniBossAnim?.ResetAfterRespawn();
+            if (e.T != null)
+                MysticAudioRuntimeService.PlayMonster(e.SpeciesId, MysticMonsterAction.Spawn, e.T.position, 0.95f);
             if (_miniBossVfxRoot != null && e.T != null)
             {
                 PlanetaryMonsterVfxFactory.SpawnEmergenceRing(

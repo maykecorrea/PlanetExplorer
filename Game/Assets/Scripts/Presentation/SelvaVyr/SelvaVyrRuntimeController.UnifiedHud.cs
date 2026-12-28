@@ -201,7 +201,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                         {
                             Id = "radio:bgm_selva_vyr",
                             FileStem = "bgm_selva_vyr",
-                            Track = GameBgmTrack.VaelMora,
+                            Track = GameBgmTrack.SelvaVyr,
                             Category = BgmRadioCategory.Nature,
                             Title = "Selva Venenosa de Vyr",
                             Subtitle = "Capitulo VI - Copa-Mae",
@@ -211,7 +211,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     else
                     {
                         _usedDropInSelvaBgm = false;
-                        bgm.PlayBgm(GameBgmTrack.VaelMora);
+                        bgm.PlayBgm(GameBgmTrack.SelvaVyr);
                     }
 
                     var radio = BgmMusicPlayerOverlay.Ensure(bgm);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Audio;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
@@ -966,6 +967,8 @@ namespace PlanetDiscover.Presentation
         private void FireSpaceMonsterBasicAttack(SpaceMonsterEntity m, Vector3 playerWorldPos)
         {
             if (m.AnimDriver != null) m.AnimDriver.TriggerAttack();
+            if (m.Root != null && m.Species != null)
+                MysticAudioRuntimeService.PlayMonster(m.Species.SpeciesId, MysticMonsterAction.Attack, m.Root.position, 0.85f);
             Vector3 origin = m.Root.position + m.Root.forward * (m.Species.HitRadiusMeters * 0.85f);
             Vector3 dir = (playerWorldPos - origin).normalized;
             float dmg = m.Species.Attack * (1f + (m.Level - m.Species.MinLevel) * 0.015f);
@@ -986,6 +989,8 @@ namespace PlanetDiscover.Presentation
             Color pri = ParseSmHex(sk.PrimaryHex, m.PrimaryColor);
             Color sec = ParseSmHex(sk.SecondaryHex, m.SecondaryColor);
             Vector3 origin = m.Root.position;
+            if (m.Species != null)
+                MysticAudioRuntimeService.PlayMonster(m.Species.SpeciesId, MysticMonsterAction.Skill, origin, sk.IsUltimate ? 1.0f : 0.90f);
             Vector3 toPlayer = playerWorldPos - origin;
             float dist = toPlayer.magnitude;
             Vector3 dir = dist > 0.1f ? (toPlayer / dist) : m.Root.forward;
@@ -1666,6 +1671,8 @@ namespace PlanetDiscover.Presentation
             if (m.AnimDriver != null) m.AnimDriver.TriggerDeath();
 
             Vector3 boomPos = m.Root != null ? m.Root.position : hitWorldPos;
+            if (m.Species != null)
+                MysticAudioRuntimeService.PlayMonster(m.Species.SpeciesId, MysticMonsterAction.Death, boomPos, 1.0f);
             bool isApex = m.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss;
             bool isElite = m.Species.ThreatTier == SpaceMonsterThreatTier.Elite;
 

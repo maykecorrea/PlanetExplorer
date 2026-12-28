@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Audio;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 
@@ -779,6 +781,8 @@ namespace PlanetDiscover.Presentation.Combat
             {
                 inst.AttackCooldown = inst.Species.ThreatTier == PlanetaryMonsterThreatTier.Apex ? 1.85f : 2.15f;
                 inst.AnimDriver?.TriggerAttack(1.07f);
+                if (inst.Root != null)
+                    MysticAudioRuntimeService.PlayMonster(inst.Species.SpeciesId, MysticMonsterAction.Attack, inst.Root.position, 0.85f);
                 float variance = 0.88f + NextFloat01() * 0.24f;
                 int dmg = Mathf.Max(1, Mathf.RoundToInt(inst.Attack * variance));
                 _onDamageHero?.Invoke(dmg, null, StatusEffectType.None, 0f, null);
@@ -797,6 +801,8 @@ namespace PlanetDiscover.Presentation.Combat
             inst.CastElapsed = 0f;
             inst.CastDuration = castDur;
             inst.SkillCooldowns[slotIndex] = Mathf.Max(4.0f, skill.CooldownSec);
+            if (inst.Root != null)
+                MysticAudioRuntimeService.PlayMonster(inst.Species.SpeciesId, MysticMonsterAction.Skill, inst.Root.position, skill.IsUltimate ? 1.0f : 0.88f);
 
             Color pri = ParseHexColor(skill.PrimaryHex, inst.PrimaryColor);
             Color sec = ParseHexColor(skill.SecondaryHex, inst.SecondaryColor);
@@ -927,6 +933,8 @@ namespace PlanetDiscover.Presentation.Combat
 
             // 3. Feedback visual (HitFlash + HitSpark + FloatingDamageNumber)
             inst.AnimDriver?.TriggerHitFlash();
+            if (inst.Hp > 0f && inst.Root != null)
+                MysticAudioRuntimeService.PlayMonster(inst.Species.SpeciesId, MysticMonsterAction.Hurt, inst.Root.position, 0.72f);
             if (inst.HitSparkCooldown <= 0f && inst.Root != null)
             {
                 inst.HitSparkCooldown = HitFlashCooldownSec;
@@ -987,6 +995,8 @@ namespace PlanetDiscover.Presentation.Combat
             inst.Statuses.Clear();
 
             inst.AnimDriver?.TriggerDeath();
+            if (inst.Root != null)
+                MysticAudioRuntimeService.PlayMonster(inst.Species.SpeciesId, MysticMonsterAction.Death, inst.Root.position, 0.95f);
             if (inst.Root != null)
             {
                 PlanetaryMonsterVfxFactory.SpawnDeathDissolveBurst(

@@ -38,6 +38,39 @@ namespace PlanetDiscover.Editor
                 return;
             }
 
+            if (normalized.Contains("Resources/Audio/SFX/ambience/") || normalized.Contains("Resources/Audio/VaelMora/amb_"))
+            {
+                var ambImporter = (AudioImporter)assetImporter;
+                ambImporter.forceToMono = false;
+                ambImporter.loadInBackground = true;
+                var ambDefault = ambImporter.defaultSampleSettings;
+                ambDefault.loadType = AudioClipLoadType.Streaming;
+                ambDefault.compressionFormat = AudioCompressionFormat.Vorbis;
+                ambDefault.quality = 0.78f;
+                ambDefault.preloadAudioData = false;
+                ambImporter.defaultSampleSettings = ambDefault;
+                return;
+            }
+
+            if (normalized.Contains("Resources/Audio/SFX/monsters_")
+                || normalized.Contains("Resources/Audio/SFX/mystic_general/")
+                || normalized.Contains("Resources/Audio/VaelMora/"))
+            {
+                var sfxImporter = (AudioImporter)assetImporter;
+                bool keepStereo = normalized.Contains("monsters_sm/")
+                    || normalized.Contains("monsters_secret/")
+                    || normalized.Contains("mystic_general/");
+                sfxImporter.forceToMono = !keepStereo;
+                sfxImporter.loadInBackground = false;
+                var sfxDefault = sfxImporter.defaultSampleSettings;
+                sfxDefault.loadType = AudioClipLoadType.CompressedInMemory;
+                sfxDefault.compressionFormat = AudioCompressionFormat.Vorbis;
+                sfxDefault.quality = 0.75f;
+                sfxDefault.preloadAudioData = true;
+                sfxImporter.defaultSampleSettings = sfxDefault;
+                return;
+            }
+
             if (!normalized.Contains("Resources/Audio/Voices/")) return;
 
             var importer = (AudioImporter)assetImporter;

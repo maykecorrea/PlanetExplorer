@@ -215,8 +215,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 case TreeEventKind.SkillStart:
                     if (e.Skill == TreeSkill.ChamadoClareira) v.Spawn("tree_call_column", TreeW(0f, 0f, 6f), 14f, em, 1.4f, TreeVfx.Facing.Billboard, 1.4f);
-                    if (e.Skill == TreeSkill.ChuvaFolhas) _audio.Play(_audio.Chime, 0.7f, 1.4f); // sinos de cristal (placeholder de áudio)
+                    if (e.Skill == TreeSkill.ChuvaFolhas) _audio.Play(_audio.Chime, 0.7f, 1.4f);
                     if (e.Skill == TreeSkill.AcoiteGalhos) v.Spawn("tree_lash_halo", TreeW(0f, 0f, 0.1f), 26f, gold, 1.7f, TreeVfx.Facing.Ground, 0.8f);
+                    PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_arvore_ancestral", PlanetDiscover.Core.Audio.MysticMonsterAction.Skill, TreeW(0f, 0f, 3f), 0.92f);
                     break;
                 case TreeEventKind.RootLine:
                 {
@@ -278,6 +279,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     fx.Spin = e.Index == 0 ? 0f : 40f;
                     v.Spawn("tree_lash_mist", TreeW(e.X * 6f, e.Z * 6f, 1f), 10f, em, 0.8f, TreeVfx.Facing.Billboard, 0.7f);
                     _audio.Play(_audio.Impact, 0.8f, 0.7f);
+                    PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_arvore_ancestral", PlanetDiscover.Core.Audio.MysticMonsterAction.Attack, TreeW(e.X * 6f, e.Z * 6f, 1f), 0.85f);
                     break;
                 }
                 case TreeEventKind.BranchStuck:
@@ -288,6 +290,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case TreeEventKind.SpecialStart:
                     _hud.Banner(LocalizationCatalog.T("MIL INVERNOS DE VIDRO", "A THOUSAND GLASS WINTERS", Lang), 3f);
                     v.Spawn("tree_esp_seismic", TreeW(0f, 0f, 0.1f), 12f, gold, 1.2f, TreeVfx.Facing.Ground, 1.4f);
+                    PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.PlayMonster("boss_arvore_ancestral", PlanetDiscover.Core.Audio.MysticMonsterAction.Spawn, TreeW(0f, 0f, 3f), 1.0f);
                     break;
                 case TreeEventKind.Pulse:
                 {

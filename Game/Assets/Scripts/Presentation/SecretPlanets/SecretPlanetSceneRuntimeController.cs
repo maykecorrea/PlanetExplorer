@@ -1410,10 +1410,15 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             GuardianHp = Mathf.Max(0, GuardianHp - Mathf.Max(1, dmg));
             _guardianHitFlashTimer = 0.28f;
             GameAudioManager.Instance?.PlaySfx(isBurst ? GameSfxKind.SkillchainBurst : GameSfxKind.SwordSlash, 0.9f);
+            string guardianSfxId = PlanetDiscover.Core.Audio.MysticAudioCatalog.ResolveSecretGuardianIdForPlanet(CurrentSpec.PlanetId);
+            Vector3 guardianPos = _guardianGo != null ? _guardianGo.transform.position : transform.position;
+            if (GuardianHp > 0)
+                MysticAudioRuntimeService.PlayMonster(guardianSfxId, PlanetDiscover.Core.Audio.MysticMonsterAction.Hurt, guardianPos, 0.85f);
 
             if (GuardianHp <= 0)
             {
                 GuardianDefeated = true;
+                MysticAudioRuntimeService.PlayMonster(guardianSfxId, PlanetDiscover.Core.Audio.MysticMonsterAction.Death, guardianPos, 1.0f);
                 bool firstDefeat = _session == null || _session.MarkSecretPlanetGuardianDefeated(CurrentSpec.PlanetId);
                 if (firstDefeat)
                     GrantGuardianRewards();

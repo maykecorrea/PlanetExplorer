@@ -58,6 +58,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             Underwater = on;
             _from = _lp.cutoffFrequency; _target = on ? UnderwaterCutoff : SurfaceCutoff; _blendT = 0f;
             _reverb.enabled = on;
+            PlanetDiscover.Presentation.Audio.MysticAudioRuntimeService.Instance?.ApplyEnvironment(
+                on ? PlanetDiscover.Core.Audio.MysticAcousticEnvironment.VaelMoraSubmerged
+                   : PlanetDiscover.Core.Audio.MysticAcousticEnvironment.VaelMoraSurface);
             RefreshAmbientVolume();
         }
 

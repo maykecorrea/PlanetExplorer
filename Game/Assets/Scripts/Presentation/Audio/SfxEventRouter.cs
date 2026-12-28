@@ -385,6 +385,18 @@ namespace PlanetDiscover.Presentation.Audio
         private void StartAmbience(string name)
         {
             StopAmbience();
+            // MysticAudioRuntimeService gerencia os 18 ambientes estereo sem costura de todas as 26 cenas
+            // com crossfade e ducking automatico da BGM (evita camada dobrada em Khar-Dun/Nave-Mae).
+            if (MysticAudioRuntimeService.Ensure() != null)
+            {
+                if (name == "amb_cavern_loop")
+                    MysticAudioRuntimeService.Instance.ApplyEnvironment(PlanetDiscover.Core.Audio.MysticAcousticEnvironment.CavernCrystal);
+                else if (name == "amb_khardun_crater_loop")
+                    MysticAudioRuntimeService.Instance.ApplyEnvironment(PlanetDiscover.Core.Audio.MysticAcousticEnvironment.KharDunCrater);
+                else if (name == "amb_mothership_loop")
+                    MysticAudioRuntimeService.Instance.ApplyEnvironment(PlanetDiscover.Core.Audio.MysticAcousticEnvironment.SpaceDeep);
+                return;
+            }
             _ambience = _mx.StartLoop("world", name, null, Vector3.zero);
         }
 
@@ -880,34 +892,49 @@ namespace PlanetDiscover.Presentation.Audio
 
                 if (prevState == KharDunWorldCombatController.SfxEnemyState.Dead && alive)
                 {
-                    PlayRef("monsters/respawn", p);
+                    if (PlanetDiscover.Core.Audio.MysticAudioCatalog.HasDedicatedMonsterBank(v.SpeciesId))
+                        MysticAudioRuntimeService.PlayMonster(v.SpeciesId, PlanetDiscover.Core.Audio.MysticMonsterAction.Spawn, p);
+                    else
+                        PlayRef("monsters/respawn", p);
                     tr.LastPos = p;
                     tr.StepDist = 0f;
                 }
                 else if (wasAlive && !alive)
                 {
-                    PlayRef("monsters/" + k + "_death", p);
+                    if (PlanetDiscover.Core.Audio.MysticAudioCatalog.HasDedicatedMonsterBank(v.SpeciesId))
+                        MysticAudioRuntimeService.PlayMonster(v.SpeciesId, PlanetDiscover.Core.Audio.MysticMonsterAction.Death, p);
+                    else
+                        PlayRef("monsters/" + k + "_death", p);
                     After(0.55f, "monsters/bodyfall", p, 0.85f);
                     tr.Status.Tick.Clear();
                     if (tr.Loop != null) { _mx.StopLoop(tr.Loop); tr.Loop = null; }
                 }
                 else if (alive)
                 {
+                    bool hasMystic = PlanetDiscover.Core.Audio.MysticAudioCatalog.HasDedicatedMonsterBank(v.SpeciesId);
                     if (prevState == KharDunWorldCombatController.SfxEnemyState.Idle
                         && (v.State == KharDunWorldCombatController.SfxEnemyState.Chase || v.State == KharDunWorldCombatController.SfxEnemyState.Attack))
-                        PlayRef("monsters/" + k + "_aggro", p);
+                    {
+                        if (hasMystic) MysticAudioRuntimeService.PlayMonster(v.SpeciesId, PlanetDiscover.Core.Audio.MysticMonsterAction.Aggro, p);
+                        else PlayRef("monsters/" + k + "_aggro", p);
+                    }
 
                     if (v.Hp < tr.Hp && tr.HurtCd <= 0f)
                     {
                         tr.HurtCd = 0.25f;
-                        PlayRef("monsters/" + k + "_hurt", p, 0.9f);
+                        if (hasMystic) MysticAudioRuntimeService.PlayMonster(v.SpeciesId, PlanetDiscover.Core.Audio.MysticMonsterAction.Hurt, p, 0.9f);
+                        else PlayRef("monsters/" + k + "_hurt", p, 0.9f);
                     }
 
                     if (!tr.Tele && v.AttackTelegraphing)
                     {
-                        // início do golpe telegrafado: Colosso só o swing (o "attack" pesado sai no impacto)
-                        PlayRef("monsters/" + k + "_swing", p);
-                        if (!colosso) PlayRef("monsters/" + k + "_attack", p);
+                        if (hasMystic) MysticAudioRuntimeService.PlayMonster(v.SpeciesId, PlanetDiscover.Core.Audio.MysticMonsterAction.Attack, p);
+                        else
+                        {
+                            // início do golpe telegrafado: Colosso só o swing (o "attack" pesado sai no impacto)
+                            PlayRef("monsters/" + k + "_swing", p);
+                            if (!colosso) PlayRef("monsters/" + k + "_attack", p);
+                        }
                     }
                     else if (tr.Tele && !v.AttackTelegraphing && colosso && v.State == KharDunWorldCombatController.SfxEnemyState.Attack)
                         PlayRef("monsters/" + k + "_attack", p);
@@ -920,7 +947,11 @@ namespace PlanetDiscover.Presentation.Audio
                         if (tr.IdleTimer <= 0f)
                         {
                             tr.IdleTimer = Random.Range(6f, 12f);
-                            if (near && !colosso) PlayRef("monsters/" + k + "_idle", p, 0.8f);
+                            if (near && !colosso)
+                            {
+                                if (hasMystic) MysticAudioRuntimeService.PlayMonster(v.SpeciesId, PlanetDiscover.Core.Audio.MysticMonsterAction.Idle, p, 0.72f);
+                                else PlayRef("monsters/" + k + "_idle", p, 0.8f);
+                            }
                         }
                     }
                     if (near && v.T.gameObject.activeInHierarchy)
