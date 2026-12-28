@@ -186,10 +186,13 @@ namespace PlanetDiscover.Presentation.Environment
             return go;
         }
 
+        public const float DefaultScatterMinSpacing = 2.6f;
+
         /// <summary>
         /// Deterministically scatters up to <paramref name="count"/> DriveKit instances in a ring annulus
         /// around (<paramref name="centerX"/>, <paramref name="centerZ"/>), skipping any point where
-        /// <paramref name="keepClearPredicate"/> returns true.
+        /// <paramref name="keepClearPredicate"/> returns true or that lies closer than
+        /// <paramref name="minSpacing"/> meters (XZ) to an already placed DriveKit prop.
         /// </summary>
         public static int ScatterRing(
             Transform parent,
@@ -206,7 +209,8 @@ namespace PlanetDiscover.Presentation.Environment
             float heightScaleMax = 1.25f,
             float embedMeters = 0.08f,
             float maxTiltDeg = 6f,
-            Color? tint = null)
+            Color? tint = null,
+            float minSpacing = DefaultScatterMinSpacing)
         {
             if (parent == null || specs == null || specs.Count == 0 || count <= 0)
                 return 0;
@@ -218,13 +222,22 @@ namespace PlanetDiscover.Presentation.Environment
             float hMin = Mathf.Max(MinScaleMultiplier, SafeFinite(heightScaleMin, 1f));
             float hMax = Mathf.Max(hMin, SafeFinite(heightScaleMax, hMin));
             float tilt = Mathf.Max(0f, SafeFinite(maxTiltDeg, 0f));
+            float spacing = Mathf.Max(0f, SafeFinite(minSpacing, DefaultScatterMinSpacing));
+            float minSpacingSq = spacing * spacing;
 
             float rMinSq = rMin * rMin;
             float rMaxSq = rMax * rMax;
 
+            List<Vector2> placedPositions = null;
+            if (spacing > 0f)
+            {
+                placedPositions = new List<Vector2>();
+                CollectExistingSpawnPositions(parent, placedPositions);
+            }
+
             var rng = new System.Random(seed);
             int spawned = 0;
-            int maxAttempts = count > int.MaxValue / 4 ? count : count * 4;
+            int maxAttempts = count > int.MaxValue / 12 ? count : count * 12;
 
             for (int attempt = 0; attempt < maxAttempts && spawned < count; attempt++)
             {
@@ -243,6 +256,9 @@ namespace PlanetDiscover.Presentation.Environment
                 if (keepClearPredicate != null && keepClearPredicate(px, pz))
                     continue;
 
+                if (placedPositions != null && IsTooCloseToAny(px, pz, placedPositions, minSpacingSq))
+                    continue;
+
                 float baseHeight = IsFinitePositive(spec.NominalHeightMeters) ? spec.NominalHeightMeters : 1f;
                 GameObject instance = SpawnFitted(
                     parent,
@@ -258,10 +274,95 @@ namespace PlanetDiscover.Presentation.Environment
                     tint);
 
                 if (instance != null)
+                {
                     spawned++;
+                    if (placedPositions != null)
+                        placedPositions.Add(new Vector2(px, pz));
+                }
             }
 
             return spawned;
+        }
+
+        /// <summary>
+        /// Collects world-space XZ positions of all existing <c>DK_*</c> DriveKit instances
+        /// under the dressed root owning <paramref name="parent"/> (or under <paramref name="parent"/>
+        /// itself when no dressed root ancestor is found).
+        /// </summary>
+        public static void CollectExistingSpawnPositions(Transform parent, List<Vector2> outPositions)
+        {
+            if (parent == null || outPositions == null)
+                return;
+
+            Transform scopeRoot = ResolveDressedScope(parent);
+            if (scopeRoot == null)
+                return;
+
+            CollectSpawnPositionsRecursive(scopeRoot, outPositions);
+        }
+
+        /// <summary>
+        /// Returns true when (<paramref name="x"/>, <paramref name="z"/>) lies strictly closer
+        /// than <c>sqrt(minSpacingSq)</c> in XZ to any position in <paramref name="existingPositions"/>.
+        /// </summary>
+        public static bool IsTooCloseToAny(float x, float z, List<Vector2> existingPositions, float minSpacingSq)
+        {
+            if (existingPositions == null || minSpacingSq <= 0f)
+                return false;
+
+            for (int i = 0; i < existingPositions.Count; i++)
+            {
+                Vector2 p = existingPositions[i];
+                float dx = x - p.x;
+                float dz = z - p.y;
+                if (dx * dx + dz * dz < minSpacingSq)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static Transform ResolveDressedScope(Transform parent)
+        {
+            Transform cur = parent;
+            while (cur != null)
+            {
+                string name = cur.name;
+                if (!string.IsNullOrEmpty(name) &&
+                    (name.EndsWith("_DriveKit_Dressed", StringComparison.Ordinal) ||
+                     name.EndsWith("_DriveAAA_Root", StringComparison.Ordinal)))
+                {
+                    return cur;
+                }
+                cur = cur.parent;
+            }
+
+            return parent;
+        }
+
+        private static void CollectSpawnPositionsRecursive(Transform node, List<Vector2> outPositions)
+        {
+            int childCount = node.childCount;
+            for (int i = 0; i < childCount; i++)
+            {
+                Transform child = node.GetChild(i);
+                if (child == null)
+                    continue;
+
+                string name = child.name;
+                if (!string.IsNullOrEmpty(name) && name.StartsWith("DK_", StringComparison.Ordinal))
+                {
+                    Vector3 pos = child.position;
+                    if (!float.IsNaN(pos.x) && !float.IsInfinity(pos.x) &&
+                        !float.IsNaN(pos.z) && !float.IsInfinity(pos.z))
+                    {
+                        outPositions.Add(new Vector2(pos.x, pos.z));
+                    }
+                    continue;
+                }
+
+                CollectSpawnPositionsRecursive(child, outPositions);
+            }
         }
 
         /// <summary>

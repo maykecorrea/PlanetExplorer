@@ -139,6 +139,14 @@ namespace PlanetDiscover.Presentation.NoZero
                     SpawnPolar(host, treeSpec, 440f, outerAngles[i], deckY, faceCenter: false, targetHeight: 7.0f + (i % 2) * 1.6f, embed: 0.14f, yawOffset: i * 97f + 20f);
             }
 
+            // Guarantee explicit prism bloom clusters along the garden rim before scattering flora
+            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_flower_prism_bloom", out PlanetaryDriveAssetSpec bloomSpec))
+            {
+                float[] bloomAngles = { -60f, -46f, -30f };
+                for (int i = 0; i < bloomAngles.Length; i++)
+                    SpawnPolar(host, bloomSpec, 395f, bloomAngles[i], deckY, faceCenter: false, targetHeight: 1.45f, embed: 0.04f, yawOffset: i * 64f);
+            }
+
             IReadOnlyList<PlanetaryDriveAssetSpec> floraSpecs = NoZeroPhase4DriveAssetCatalog.GetMany(
                 "nz_flower_prism_bloom",
                 "nz_grass_fiber_blades");
@@ -146,14 +154,6 @@ namespace PlanetDiscover.Presentation.NoZero
             {
                 ScatterArc(host, floraSpecs, 390f, 398f, -72f, -18f, 18, 40101, deckY, keepClear, 0.85f, 1.35f, 0.05f);
                 ScatterArc(host, floraSpecs, 435f, 443f, -72f, -18f, 20, 40102, deckY, keepClear, 0.85f, 1.40f, 0.05f);
-            }
-
-            // Guarantee explicit prism bloom clusters along the garden rim
-            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_flower_prism_bloom", out PlanetaryDriveAssetSpec bloomSpec))
-            {
-                float[] bloomAngles = { -60f, -46f, -30f };
-                for (int i = 0; i < bloomAngles.Length; i++)
-                    SpawnPolar(host, bloomSpec, 395f, bloomAngles[i], deckY, faceCenter: false, targetHeight: 1.45f, embed: 0.04f, yawOffset: i * 64f);
             }
         }
 
@@ -486,14 +486,27 @@ namespace PlanetDiscover.Presentation.NoZero
             Func<float, float, bool> keepClear,
             float heightScaleMin,
             float heightScaleMax,
-            float embedMeters)
+            float embedMeters,
+            float minSpacing = PlanetaryDriveKitDresserBase.DefaultScatterMinSpacing)
         {
             if (parent == null || specs == null || specs.Count == 0 || count <= 0)
                 return;
 
+            float safeSpacing = (float.IsNaN(minSpacing) || float.IsInfinity(minSpacing))
+                ? PlanetaryDriveKitDresserBase.DefaultScatterMinSpacing
+                : Mathf.Max(0f, minSpacing);
+            float minSpacingSq = safeSpacing * safeSpacing;
+
+            List<Vector2> placedPositions = null;
+            if (safeSpacing > 0f)
+            {
+                placedPositions = new List<Vector2>();
+                PlanetaryDriveKitDresserBase.CollectExistingSpawnPositions(parent, placedPositions);
+            }
+
             var rng = new System.Random(seed);
             int spawned = 0;
-            int maxAttempts = count * 5;
+            int maxAttempts = count > int.MaxValue / 12 ? count : count * 12;
             for (int attempt = 0; attempt < maxAttempts && spawned < count; attempt++)
             {
                 float r = minRadius + (maxRadius - minRadius) * (float)rng.NextDouble();
@@ -503,6 +516,12 @@ namespace PlanetDiscover.Presentation.NoZero
                 float z = Mathf.Sin(angRad) * r;
                 if (keepClear != null && keepClear(x, z))
                     continue;
+
+                if (placedPositions != null &&
+                    PlanetaryDriveKitDresserBase.IsTooCloseToAny(x, z, placedPositions, minSpacingSq))
+                {
+                    continue;
+                }
 
                 PlanetaryDriveAssetSpec spec = specs[rng.Next(specs.Count)];
                 float hMul = heightScaleMin + (heightScaleMax - heightScaleMin) * (float)rng.NextDouble();
@@ -518,7 +537,11 @@ namespace PlanetDiscover.Presentation.NoZero
                     embedMeters: embedMeters,
                     emissiveClamp: DefaultEmissiveClamp);
                 if (go != null)
+                {
                     spawned++;
+                    if (placedPositions != null)
+                        placedPositions.Add(new Vector2(x, z));
+                }
             }
         }
 
