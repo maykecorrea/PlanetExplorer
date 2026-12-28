@@ -1030,7 +1030,9 @@ namespace PlanetDiscover.Core.World
                 });
             }
 
-            // 4 Pontes Ornamentais sobre o canal interno nas 4 Avenidas Diagonais
+            // 4 Pontes Ornamentais sobre o canal interno nas 4 Avenidas Diagonais (R=38..55m).
+            // Encaixe arquitetônico intencional: sobreposição de ~1,58m com Arch_StarGate_01/03/05/07 (R=37,5m)
+            // para soldar a soleira do portal ao encontro da ponte sobre o canal (ambos SolidCollider=false).
             for (int i = 0; i < 4; i++)
             {
                 float deg = 45f + i * 90f;
@@ -1097,8 +1099,10 @@ namespace PlanetDiscover.Core.World
                 ("Arch_CrystalSteps_Apoth",    "arch_floating_crystal_steps",AureaNexoDistrict.BoticaReliquiasCosmicas,-78f, 1.95f,  78.0f, 135f, 0.90f, false),
                 ("Arch_Buttress_Citadel_W",    "arch_flying_buttress",       AureaNexoDistrict.CidadelaDoConclave,    -20f,  4.5f,  134.0f,  90f, 1.10f, true),
                 ("Arch_Buttress_Citadel_E",    "arch_flying_buttress",       AureaNexoDistrict.CidadelaDoConclave,     20f,  4.5f,  134.0f, -90f, 1.10f, true),
-                ("Arch_Wall_Bastion_N1",       "arch_wall_straight",         AureaNexoDistrict.CidadelaDoConclave,    -28f,  4.5f,  144.0f, 155f, 1.00f, true),
-                ("Arch_Wall_Bastion_N2",       "arch_wall_straight",         AureaNexoDistrict.CidadelaDoConclave,     28f,  4.5f,  144.0f,-155f, 1.00f, true),
+                // Bastiões Norte reposicionados para dentro do raio do terraço da Cidadela (R=38.5m)
+                // eliminando a penetração OBB (-2.38m) com Bld_Quarter_02_SubL / Bld_Quarter_01_SubR.
+                ("Arch_Wall_Bastion_N1",       "arch_wall_straight",         AureaNexoDistrict.CidadelaDoConclave,    -24.0f,4.5f,  145.0f,  135f, 1.00f, true),
+                ("Arch_Wall_Bastion_N2",       "arch_wall_straight",         AureaNexoDistrict.CidadelaDoConclave,     24.0f,4.5f,  145.0f, -135f, 1.00f, true),
                 ("Arch_Wall_Corner_SW",        "arch_wall_corner",           AureaNexoDistrict.TavernaTermasImperiais,-108f, 2.0f,  -78.0f,  45f, 1.00f, true),
                 ("Arch_Wall_Corner_NE",        "arch_wall_corner",           AureaNexoDistrict.BancoCofreQuantico,    108f,  2.0f,   78.0f,-135f, 1.00f, true),
                 ("Arch_Wall_Bay_Contracts_W",  "arch_wall_bay_window",       AureaNexoDistrict.CamaraDosContratos,    -24f,  2.5f, -128.0f,  25f, 1.00f, true),
