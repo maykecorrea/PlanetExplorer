@@ -59,6 +59,7 @@ namespace PlanetDiscover.Presentation.UI
         private float _nextResolve;
         private VisualElement _targetEl;
         private bool _hasRect;
+        private bool _cardCentered;
         private Rect _lastRect;
         private IVisualElementScheduledItem _scheduledSync;
 
@@ -77,8 +78,10 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_ui == null || _ui.Root == null || _modal == null) return;
             _level = Mathf.Max(LevelUpPointsTutorialRules.MinLevel, level);
+            if (IsOpen) { ShowStep(0); return; }
             BuildUi();
             if (_layer.parent != _ui.Root) _ui.Root.Add(_layer);
+            UIInputBlocker.RegisterPickArea(_card);
             IsOpen = true;
             InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.Tutorial);
             _openTime = Time.realtimeSinceStartup;
@@ -96,6 +99,7 @@ namespace PlanetDiscover.Presentation.UI
             _scheduledSync?.Pause();
             _scheduledSync = null;
             _hasRect = false;
+            _cardCentered = false;
             _targetEl = null;
             CancelGuard = false;
             _syraaStrip?.StopVoiceAndReset();
@@ -204,16 +208,12 @@ namespace PlanetDiscover.Presentation.UI
             if (s.TargetKind == LevelUpTutorialTargetKind.None)
             {
                 _coach.SetBackdropBlurOnly(true);
-                _card.style.width = CardWidth;
-                _card.style.maxWidth = Length.Percent(92);
-                _card.style.maxHeight = Length.Percent(90);
-                _card.style.left = Length.Percent(50);
-                _card.style.top = Length.Percent(50);
-                _card.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
+                CenterCard();
             }
             else
             {
                 _coach.ClearFocus();
+                _cardCentered = false;
                 _card.style.width = CardWidth;
                 _card.style.maxWidth = Length.Percent(92);
                 _card.style.maxHeight = Length.Percent(90);
@@ -231,6 +231,18 @@ namespace PlanetDiscover.Presentation.UI
             }
             _layer.BringToFront();
             TutorialAaaTheme.PlayCardEntranceAnimation(_card);
+        }
+
+        private void CenterCard()
+        {
+            if (_card == null) return;
+            _card.style.width = CardWidth;
+            _card.style.maxWidth = Length.Percent(92);
+            _card.style.maxHeight = Length.Percent(90);
+            _card.style.left = Length.Percent(50);
+            _card.style.top = Length.Percent(50);
+            _card.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
+            _cardCentered = true;
         }
 
         /// <summary>Abre/troca a aba da ficha exigida pelo passo. Abrir pela tecla do host mantém o herói certo carregado na ficha.</summary>
@@ -292,7 +304,7 @@ namespace PlanetDiscover.Presentation.UI
                     dot.style.borderBottomLeftRadius = dot.style.borderBottomRightRadius = 3;
                 dot.style.backgroundColor = active
                     ? CosmicTheme.Gold
-                    : (done ? new Color(0.24f, 0.88f, 0.66f, 0.85f) : new Color(0.45f, 0.56f, 0.72f, 0.35f));
+                    : (done ? new Color(0.24f, 0.88f, 0.66f, 0.85f) : new Color(0.62f, 0.52f, 0.30f, 0.38f));
                 _dots.Add(dot);
             }
         }
@@ -303,8 +315,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_coach == null || s.TargetKind == LevelUpTutorialTargetKind.None) return;
 
-            // A ficha reconstrói o conteúdo ao trocar de aba/gastar ponto: o alvo em cache pode ter ficado órfão, então re-resolve.
-            bool stale = _targetEl == null || _targetEl.panel == null;
+            // A ficha reconstrói o conteúdo ao trocar de aba/gastar ponto: o alvo em cache pode ter ficado órfão ou invisível, então re-resolve.
+            bool stale = !IsVisibleElement(_targetEl);
             if (stale || Time.realtimeSinceStartup >= _nextResolve)
             {
                 _nextResolve = Time.realtimeSinceStartup + ResolveIntervalSeconds;
@@ -313,8 +325,19 @@ namespace PlanetDiscover.Presentation.UI
                 else if (stale) _targetEl = null;
             }
 
-            if (!TryGetRect(_targetEl, out Rect r)) return;
-            if (_hasRect
+            if (!TryGetRect(_targetEl, out Rect r))
+            {
+                if (_hasRect || _coach.HasActiveSpotlight || _coach.IsBackdropBlurOnly || !_cardCentered)
+                {
+                    _hasRect = false;
+                    _lastRect = default;
+                    _coach.ClearFocus();
+                    CenterCard();
+                }
+                return;
+            }
+            if (!_cardCentered
+                && _hasRect
                 && Mathf.Abs(r.x - _lastRect.x) < 0.5f && Mathf.Abs(r.y - _lastRect.y) < 0.5f
                 && Mathf.Abs(r.width - _lastRect.width) < 0.5f && Mathf.Abs(r.height - _lastRect.height) < 0.5f)
                 return;
@@ -325,6 +348,13 @@ namespace PlanetDiscover.Presentation.UI
                 _card.style.width = CardWidth;
                 _card.style.maxWidth = Length.Percent(92);
                 _card.style.maxHeight = Length.Percent(90);
+                if (_cardCentered)
+                {
+                    _card.style.translate = new Translate(0, 0);
+                    _card.style.left = StyleKeyword.Auto;
+                    _card.style.top = StyleKeyword.Auto;
+                    _cardCentered = false;
+                }
             }
             float pad = r.width > 300f || r.height > 120f ? 6f : 8f;
             _coach.FocusRect(r, pad, s.Accent);
@@ -347,7 +377,7 @@ namespace PlanetDiscover.Presentation.UI
             return null;
         }
 
-        /// <summary>Ordem real das abas na ficha: Inventário, Equip., Clã, MAGIAS (3), NÍVEL (4), Profissões, Grupo.</summary>
+        /// <summary>Ordem real das 10 abas na ficha: Inventário (0), Equip. (1), Clã (2), MAGIAS/SkillTree (3), NÍVEL/Attributes (4), Profissões (5), Grupo (6), Missões (7), Passivas (8), Pets (9).</summary>
         public static int TabButtonIndex(LevelUpTutorialTab tab)
         {
             switch (tab)
@@ -379,7 +409,10 @@ namespace PlanetDiscover.Presentation.UI
         private static bool IsVisibleElement(VisualElement el)
         {
             if (el == null || el.panel == null) return false;
-            if (el.resolvedStyle.display == DisplayStyle.None) return false;
+            if (el.resolvedStyle.display == DisplayStyle.None || el.resolvedStyle.visibility == Visibility.Hidden)
+                return false;
+            for (var cur = el.parent; cur != null; cur = cur.parent)
+                if (cur.resolvedStyle.display == DisplayStyle.None) return false;
             Rect wb = el.worldBound;
             return !float.IsNaN(wb.width) && !float.IsNaN(wb.height) && wb.width >= 4f && wb.height >= 4f;
         }
@@ -411,6 +444,7 @@ namespace PlanetDiscover.Presentation.UI
             _layer.RegisterCallback<DetachFromPanelEvent>(_ =>
             {
                 _syraaStrip?.StopVoiceAndReset();
+                UIInputBlocker.UnregisterPickArea(_card);
                 if (IsOpen)
                     Close();
                 else
@@ -502,9 +536,9 @@ namespace PlanetDiscover.Presentation.UI
             contentScroll.Add(_body);
 
             var tipBox = new VisualElement { pickingMode = PickingMode.Ignore };
-            tipBox.style.backgroundColor = new Color(0.036f, 0.088f, 0.152f, 0.92f);
+            tipBox.style.backgroundColor = new Color(0.035f, 0.032f, 0.028f, 0.94f);
             tipBox.style.borderLeftWidth = 2.5f;
-            tipBox.style.borderLeftColor = TutorialAaaTheme.CyanGlow;
+            tipBox.style.borderLeftColor = TutorialAaaTheme.GoldWarm;
             tipBox.style.paddingLeft = 10;
             tipBox.style.paddingRight = 10;
             tipBox.style.paddingTop = 7;
@@ -515,7 +549,7 @@ namespace PlanetDiscover.Presentation.UI
             _tip = new Label { pickingMode = PickingMode.Ignore };
             _tip.style.fontSize = 12;
             _tip.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _tip.style.color = new Color(0.58f, 0.94f, 1f, 1f);
+            _tip.style.color = new Color(0.95f, 0.84f, 0.52f, 1f);
             _tip.style.whiteSpace = WhiteSpace.Normal;
             tipBox.Add(_tip);
             contentScroll.Add(tipBox);
@@ -552,6 +586,7 @@ namespace PlanetDiscover.Presentation.UI
             _card.Add(_keysHint);
 
             _layer.Add(_card);
+            UIInputBlocker.RegisterPickArea(_card);
             _coach.BindCalloutCard(_card, CardWidth);
         }
 
@@ -559,8 +594,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             var b = new Button(() => onClick?.Invoke()) { text = "", focusable = false };
             TutorialAaaTheme.ApplySecondaryButton(b, height: 36f, minWidth: 108f, cyanTint: cyanTint);
-            b.style.paddingLeft = 30f;
-            b.style.paddingRight = 30f;
+            b.style.paddingLeft = 14f;
+            b.style.paddingRight = 14f;
             b.style.marginLeft = 0;
             b.style.marginRight = 0;
             b.style.marginTop = 0;

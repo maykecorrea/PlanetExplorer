@@ -20,13 +20,26 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Dictionary<string, Texture2D> _cache =
             new Dictionary<string, Texture2D>(StringComparer.Ordinal);
 
+        private static readonly Color StripBgColor = new Color(0.035f, 0.032f, 0.028f, 0.94f);
+        private static readonly Color GoldHairlineColor = new Color(0.82f, 0.66f, 0.34f, 0.55f);
+        private static readonly Color GoldAccentBarColor = new Color(0.94f, 0.78f, 0.34f, 0.85f);
+        private static readonly Color GoldHoverBorderColor = new Color(0.98f, 0.84f, 0.44f, 0.95f);
+        private static readonly Color AvatarBgRestColor = new Color(0.022f, 0.022f, 0.022f, 0.96f);
+        private static readonly Color AvatarBgHoverColor = new Color(0.090f, 0.074f, 0.042f, 0.98f);
+        private static readonly Color AvatarTintRestColor = Color.white;
+        private static readonly Color AvatarTintHoverColor = new Color(1.00f, 0.94f, 0.80f, 1.00f);
+        private static readonly Color NameTextColor = new Color(0.98f, 0.84f, 0.40f);
+        private static readonly Color LineTextColor = new Color(0.92f, 0.90f, 0.85f);
+
         private readonly VisualElement _avatarFrame;
         private readonly VisualElement _avatarImg;
+        private readonly VisualElement _replayChip;
         private readonly Label _nameLbl;
         private readonly Label _lineLbl;
         private string _lastAudioKey;
         private AnuAiCompanionTutorialId _lastTutorial;
         private int _lastStepIndex;
+        private bool _hasShownStep;
         private bool _hasSpoken;
 
         public AnuAiGuidePresenterStrip(string elementName = "AnuAiGuidePresenterStrip")
@@ -35,11 +48,11 @@ namespace PlanetDiscover.Presentation.UI
             pickingMode = PickingMode.Ignore;
             style.flexDirection = FlexDirection.Row;
             style.alignItems = Align.Center;
-            style.backgroundColor = new Color(0.024f, 0.060f, 0.138f, 0.90f);
+            style.backgroundColor = StripBgColor;
             style.borderTopWidth = style.borderBottomWidth = style.borderRightWidth = 1f;
             style.borderLeftWidth = 3f;
-            style.borderTopColor = style.borderBottomColor = style.borderRightColor = new Color(0.32f, 0.86f, 1.00f, 0.34f);
-            style.borderLeftColor = new Color(0.94f, 0.78f, 0.34f, 0.82f);
+            style.borderTopColor = style.borderBottomColor = style.borderRightColor = GoldHairlineColor;
+            style.borderLeftColor = GoldAccentBarColor;
             style.borderTopLeftRadius = style.borderTopRightRadius =
                 style.borderBottomLeftRadius = style.borderBottomRightRadius = 8f;
             style.paddingLeft = 8f;
@@ -59,11 +72,11 @@ namespace PlanetDiscover.Presentation.UI
             _avatarFrame.style.flexShrink = 0f;
             _avatarFrame.style.marginRight = 9f;
             _avatarFrame.style.overflow = Overflow.Hidden;
-            _avatarFrame.style.backgroundColor = new Color(0.015f, 0.036f, 0.088f, 0.94f);
+            _avatarFrame.style.backgroundColor = AvatarBgRestColor;
             _avatarFrame.style.borderTopWidth = _avatarFrame.style.borderBottomWidth =
                 _avatarFrame.style.borderLeftWidth = _avatarFrame.style.borderRightWidth = 1.2f;
             _avatarFrame.style.borderTopColor = _avatarFrame.style.borderBottomColor =
-                _avatarFrame.style.borderLeftColor = _avatarFrame.style.borderRightColor = new Color(0.94f, 0.78f, 0.34f, 0.65f);
+                _avatarFrame.style.borderLeftColor = _avatarFrame.style.borderRightColor = GoldHairlineColor;
             _avatarFrame.style.borderTopLeftRadius = _avatarFrame.style.borderTopRightRadius =
                 _avatarFrame.style.borderBottomLeftRadius = _avatarFrame.style.borderBottomRightRadius = 7f;
             _avatarFrame.RegisterCallback<ClickEvent>(evt =>
@@ -71,44 +84,49 @@ namespace PlanetDiscover.Presentation.UI
                 evt.StopPropagation();
                 ReplayCurrentLine();
             });
+            _avatarFrame.RegisterCallback<PointerEnterEvent>(_ => SetAvatarHover(true));
+            _avatarFrame.RegisterCallback<PointerLeaveEvent>(_ => SetAvatarHover(false));
+            _avatarFrame.RegisterCallback<PointerCancelEvent>(_ => SetAvatarHover(false));
+            _avatarFrame.RegisterCallback<DetachFromPanelEvent>(_ => SetAvatarHover(false));
 
             _avatarImg = new VisualElement { pickingMode = PickingMode.Ignore };
             _avatarImg.style.width = Length.Percent(100);
             _avatarImg.style.height = Length.Percent(100);
             _avatarImg.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
+            _avatarImg.style.unityBackgroundImageTintColor = AvatarTintRestColor;
             _avatarFrame.Add(_avatarImg);
 
             var replayTex = LoadPortrait(AudioReplayIconPath);
             if (replayTex != null)
             {
-                var replayChip = new VisualElement
+                _replayChip = new VisualElement
                 {
                     name = "AudioReplayBadge",
                     pickingMode = PickingMode.Ignore
                 };
-                replayChip.style.position = Position.Absolute;
-                replayChip.style.right = 2f;
-                replayChip.style.bottom = 2f;
-                replayChip.style.width = 18f;
-                replayChip.style.height = 18f;
-                replayChip.style.alignItems = Align.Center;
-                replayChip.style.justifyContent = Justify.Center;
-                replayChip.style.backgroundColor = new Color(0.015f, 0.036f, 0.088f, 0.86f);
-                replayChip.style.borderTopWidth = replayChip.style.borderBottomWidth =
-                    replayChip.style.borderLeftWidth = replayChip.style.borderRightWidth = 1f;
-                replayChip.style.borderTopColor = replayChip.style.borderBottomColor =
-                    replayChip.style.borderLeftColor = replayChip.style.borderRightColor = new Color(0.94f, 0.78f, 0.34f, 0.72f);
-                replayChip.style.borderTopLeftRadius = replayChip.style.borderTopRightRadius =
-                    replayChip.style.borderBottomLeftRadius = replayChip.style.borderBottomRightRadius = 5f;
+                _replayChip.style.position = Position.Absolute;
+                _replayChip.style.right = 2f;
+                _replayChip.style.bottom = 2f;
+                _replayChip.style.width = 18f;
+                _replayChip.style.height = 18f;
+                _replayChip.style.alignItems = Align.Center;
+                _replayChip.style.justifyContent = Justify.Center;
+                _replayChip.style.backgroundColor = AvatarBgRestColor;
+                _replayChip.style.borderTopWidth = _replayChip.style.borderBottomWidth =
+                    _replayChip.style.borderLeftWidth = _replayChip.style.borderRightWidth = 1f;
+                _replayChip.style.borderTopColor = _replayChip.style.borderBottomColor =
+                    _replayChip.style.borderLeftColor = _replayChip.style.borderRightColor = GoldHairlineColor;
+                _replayChip.style.borderTopLeftRadius = _replayChip.style.borderTopRightRadius =
+                    _replayChip.style.borderBottomLeftRadius = _replayChip.style.borderBottomRightRadius = 5f;
 
                 var replayIcon = new VisualElement { pickingMode = PickingMode.Ignore };
                 replayIcon.style.width = 14f;
                 replayIcon.style.height = 14f;
                 replayIcon.style.backgroundImage = new StyleBackground(replayTex);
                 replayIcon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
-                replayChip.Add(replayIcon);
+                _replayChip.Add(replayIcon);
 
-                _avatarFrame.Add(replayChip);
+                _avatarFrame.Add(_replayChip);
             }
 
             Add(_avatarFrame);
@@ -123,7 +141,7 @@ namespace PlanetDiscover.Presentation.UI
             _nameLbl.style.fontSize = 10f;
             _nameLbl.style.letterSpacing = 1.2f;
             _nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _nameLbl.style.color = new Color(0.98f, 0.84f, 0.40f);
+            _nameLbl.style.color = NameTextColor;
             _nameLbl.style.marginBottom = 1f;
             _nameLbl.style.whiteSpace = WhiteSpace.Normal;
             textCol.Add(_nameLbl);
@@ -131,17 +149,33 @@ namespace PlanetDiscover.Presentation.UI
             _lineLbl = new Label { pickingMode = PickingMode.Ignore };
             _lineLbl.userData = PreLocalizedText.Marker;
             _lineLbl.style.fontSize = 11.5f;
-            _lineLbl.style.color = new Color(0.76f, 0.93f, 1.00f);
+            _lineLbl.style.color = LineTextColor;
             _lineLbl.style.whiteSpace = WhiteSpace.Normal;
             textCol.Add(_lineLbl);
 
             Add(textCol);
         }
 
+        private void SetAvatarHover(bool hovered)
+        {
+            Color borderColor = hovered ? GoldHoverBorderColor : GoldHairlineColor;
+            _avatarFrame.style.backgroundColor = hovered ? AvatarBgHoverColor : AvatarBgRestColor;
+            _avatarFrame.style.borderTopColor = _avatarFrame.style.borderBottomColor =
+                _avatarFrame.style.borderLeftColor = _avatarFrame.style.borderRightColor = borderColor;
+            _avatarImg.style.unityBackgroundImageTintColor = hovered ? AvatarTintHoverColor : AvatarTintRestColor;
+
+            if (_replayChip != null)
+            {
+                _replayChip.style.borderTopColor = _replayChip.style.borderBottomColor =
+                    _replayChip.style.borderLeftColor = _replayChip.style.borderRightColor = borderColor;
+            }
+        }
+
         public void UpdateForTutorial(AnuAiCompanionTutorialId tutorial, int stepIndex, bool playVoice = false)
         {
             _lastTutorial = tutorial;
             _lastStepIndex = stepIndex;
+            _hasShownStep = true;
             var lang = LocalizationCatalog.ActiveLanguage;
             var info = AnuAiGuideTutorialCatalog.GetCompanionLine(tutorial, stepIndex, lang);
 
@@ -168,6 +202,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void ReplayCurrentLine()
         {
+            if (!_hasShownStep) return;
             _lastAudioKey = null;
             UpdateForTutorial(_lastTutorial, _lastStepIndex, playVoice: true);
         }

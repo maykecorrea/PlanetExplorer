@@ -158,12 +158,14 @@ namespace PlanetDiscover.Presentation.UI
         private readonly VisualElement[] _voiceBars = new VisualElement[VoiceBarCount];
         private VisualElement _stepIconImg;
         private Label _stepTitleLbl;
+        private ScrollView _speechScroll;
         private Label _speechLbl;
         private readonly Button[] _pillButtons = new Button[StepCount];
         private Button _closeBtn;
         private Button _nextBtn;
 
         private IVisualElementScheduledItem _tickItem;
+        private IVisualElementScheduledItem _relayoutItem;
         private EventCallback<GeometryChangedEvent> _hostGeomCb;
         private EventCallback<GeometryChangedEvent> _cardGeomCb;
         private EventCallback<DetachFromPanelEvent> _detachCb;
@@ -179,6 +181,7 @@ namespace PlanetDiscover.Presentation.UI
         private bool _hasSmoothSpot;
         private Rect _smoothSpotRect;
         private bool _prevEnterDown;
+        private bool _prevEscapeDown;
         private VisualElement _resolvedTarget;
 
         public bool IsActive => _isActive && !_isDisposed && _overlay != null && _overlay.style.display == DisplayStyle.Flex;
@@ -248,6 +251,11 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _isActive = false;
                     _tickItem?.Pause();
+                    if (_relayoutItem != null)
+                    {
+                        _relayoutItem.Pause();
+                        _relayoutItem = null;
+                    }
                     if (_overlay != null)
                         _overlay.style.display = DisplayStyle.None;
                     ReleaseGuards();
@@ -262,6 +270,11 @@ namespace PlanetDiscover.Presentation.UI
             try
             {
                 _tickItem?.Pause();
+                if (_relayoutItem != null)
+                {
+                    _relayoutItem.Pause();
+                    _relayoutItem = null;
+                }
                 _resolvedTarget = null;
                 _hasSmoothSpot = false;
                 if (_overlay != null)
@@ -289,6 +302,11 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _isDisposed = true;
                 ReleaseGuards();
+                if (_relayoutItem != null)
+                {
+                    _relayoutItem.Pause();
+                    _relayoutItem = null;
+                }
                 if (_tickItem != null)
                 {
                     _tickItem.Pause();
@@ -498,9 +516,23 @@ namespace PlanetDiscover.Presentation.UI
                 evt.StopPropagation();
             });
 
+            _speechScroll = new ScrollView(ScrollViewMode.Vertical)
+            {
+                name = "ReactorTutSpeechScroll",
+                horizontalScrollerVisibility = ScrollerVisibility.Hidden,
+                verticalScrollerVisibility = ScrollerVisibility.Auto,
+                touchScrollBehavior = ScrollView.TouchScrollBehavior.Clamped,
+                pickingMode = PickingMode.Position
+            };
+            _speechScroll.userData = PreLocalizedText.Marker;
+            _speechScroll.AddToClassList("pd-rctut-speech-scroll");
+            _speechScroll.contentContainer.AddToClassList("pd-rctut-speech-scroll-content");
+            _speechScroll.RegisterCallback<WheelEvent>(evt => evt.StopPropagation());
+
             _speechLbl = CreatePreLocalizedLabel("ReactorTutSpeechText", "pd-rctut-speech-text");
             _speechLbl.enableRichText = true;
-            speechBox.Add(_speechLbl);
+            _speechScroll.Add(_speechLbl);
+            speechBox.Add(_speechScroll);
             copyCol.Add(speechBox);
 
             body.Add(copyCol);
@@ -623,9 +655,11 @@ namespace PlanetDiscover.Presentation.UI
             _stepEnterTime = Time.unscaledTime;
             UpdateSyronAuraGeometry();
             UpdateSpotlightAndCard(snap: false);
-            _overlay?.schedule.Execute(() =>
+            _relayoutItem?.Pause();
+            _relayoutItem = _overlay?.schedule.Execute(() =>
             {
-                if (_isActive)
+                _relayoutItem = null;
+                if (_isActive && !_isDisposed)
                 {
                     _resolvedTarget = ResolveTarget(Steps[_currentStep].TargetKey);
                     UpdateSpotlightAndCard(snap: false);
@@ -700,9 +734,15 @@ namespace PlanetDiscover.Presentation.UI
 
             _fullSpeechText = LocalizationCatalog.T(step.BodyPt, step.BodyEn) ?? string.Empty;
             if (restartTypewriter)
+            {
                 _typedChars = 0f;
+                if (_speechScroll != null)
+                    _speechScroll.scrollOffset = Vector2.zero;
+            }
             else
+            {
                 _typedChars = _fullSpeechText.Length;
+            }
             ApplySpeechText();
         }
 
@@ -753,9 +793,11 @@ namespace PlanetDiscover.Presentation.UI
             if (kb == null)
             {
                 _prevEnterDown = false;
+                _prevEscapeDown = false;
                 return;
             }
             _prevEnterDown = kb.enterKey.isPressed || kb.numpadEnterKey.isPressed;
+            _prevEscapeDown = kb.escapeKey.isPressed;
         }
 
         private void Tick()
@@ -784,6 +826,17 @@ namespace PlanetDiscover.Presentation.UI
             UpdateSpotlightAndCard(snap: false, dt: dt);
 
             Keyboard kb = Keyboard.current;
+            bool escDown = kb != null && kb.escapeKey.isPressed;
+            bool escPressed = DesktopInputRouter.WasCloseModalPressed()
+                              || (kb != null && kb.escapeKey.wasPressedThisFrame)
+                              || (escDown && !_prevEscapeDown);
+            if (!_isMandatoryFirstRun && now - _stepEnterTime >= StepInputGraceSec && escPressed)
+            {
+                OnCloseClicked();
+                LatchKeyboardState();
+                return;
+            }
+
             if (kb != null)
             {
                 bool enterDown = kb.enterKey.isPressed || kb.numpadEnterKey.isPressed;
@@ -798,6 +851,11 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 _prevEnterDown = enterDown;
             }
+            else
+            {
+                _prevEnterDown = false;
+            }
+            _prevEscapeDown = escDown;
         }
 
         private void AnimateSyronAndVoice(float now, bool speaking)

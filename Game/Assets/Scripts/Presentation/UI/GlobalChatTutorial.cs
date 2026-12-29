@@ -36,7 +36,7 @@ namespace PlanetDiscover.Presentation.UI
     /// Não bloqueia o mundo: o jogo continua rodando e o clique fora do foco não é engolido.
     /// Disparo automático na 1ª vez (flag em PlayerPrefs) e reabertura por /ajuda ou pelo botão ? do chat.
     /// </summary>
-    public sealed class GlobalChatTutorial
+    public sealed class GlobalChatTutorial : IDisposable
     {
         public const string SeenPref = "pd_chat_tutorial_seen_v1";
         public const string LayerName = "GlobalChatTutorialLayer";
@@ -157,6 +157,30 @@ namespace PlanetDiscover.Presentation.UI
             if (restoreChannel && _setChannel != null && _getChannel != null && _getChannel() != _channelAtOpen)
                 _setChannel(_channelAtOpen);
             _onClosed?.Invoke();
+        }
+
+        public void Dispose()
+        {
+            CancelGuard = false;
+            DetachPendingGeoTarget();
+            _syraaStrip?.StopVoiceAndReset();
+            if (IsOpen)
+                CloseInternal(restoreChannel: false);
+            else
+                InvulnerabilityGuard.Release(_invulnOwnerId);
+            _coach?.ClearFocus();
+            _coach?.DisposeBlurResources();
+            if (_card != null)
+                UIInputBlocker.UnregisterPickArea(_card);
+            if (_layer != null && _layer.parent != null)
+                _layer.RemoveFromHierarchy();
+            _layer = null;
+            _coach = null;
+            _card = null;
+            _syraaStrip = null;
+            _hasRect = false;
+            _lastRect = default;
+            _step = -1;
         }
 
         public void Next()
@@ -309,7 +333,15 @@ namespace PlanetDiscover.Presentation.UI
                     dot.style.borderBottomLeftRadius = dot.style.borderBottomRightRadius = 3;
                 dot.style.backgroundColor = active
                     ? CosmicTheme.Gold
-                    : (done ? new Color(0.24f, 0.88f, 0.66f, 0.85f) : new Color(0.45f, 0.56f, 0.72f, 0.35f));
+                    : (done ? new Color(0.24f, 0.88f, 0.66f, 0.85f) : new Color(0.07f, 0.065f, 0.055f, 0.88f));
+                if (!active && !done)
+                {
+                    dot.style.borderTopWidth = dot.style.borderRightWidth =
+                        dot.style.borderBottomWidth = dot.style.borderLeftWidth = 1f;
+                    var rim = new Color(0.78f, 0.62f, 0.30f, 0.45f);
+                    dot.style.borderTopColor = dot.style.borderRightColor =
+                        dot.style.borderBottomColor = dot.style.borderLeftColor = rim;
+                }
                 _dots.Add(dot);
             }
         }
@@ -322,16 +354,10 @@ namespace PlanetDiscover.Presentation.UI
             var target = GlobalChatTutorialContent.Get(_step).Target;
             if (!TryGetTargetRect(target, out Rect r))
             {
-                if (!_hasRect)
-                {
-                    _coach.ClearFocus();
-                    if (_card != null)
-                    {
-                        _card.style.width = CardWidth;
-                        _card.style.maxWidth = Length.Percent(92);
-                        _card.style.maxHeight = Length.Percent(92);
-                    }
-                }
+                _hasRect = false;
+                _lastRect = default;
+                _coach.ClearFocus();
+                CenterCardFallback();
                 ScheduleSpotlightResync(target);
                 return;
             }
@@ -347,9 +373,45 @@ namespace PlanetDiscover.Presentation.UI
                 _card.style.width = CardWidth;
                 _card.style.maxWidth = Length.Percent(92);
                 _card.style.maxHeight = Length.Percent(92);
+                _card.style.right = new StyleLength(StyleKeyword.Null);
+                _card.style.bottom = new StyleLength(StyleKeyword.Null);
+                _card.style.translate = new Translate(0f, 0f, 0f);
             }
             float pad = r.width > 300f || r.height > 120f ? 6f : 8f;
             _coach.FocusRect(r, pad, GlobalChatTutorialContent.Get(_step).Accent);
+        }
+
+        private void CenterCardFallback()
+        {
+            if (_card == null) return;
+            _card.style.position = Position.Absolute;
+            _card.style.width = CardWidth;
+            _card.style.maxWidth = Length.Percent(92);
+            _card.style.maxHeight = Length.Percent(92);
+            _card.style.right = new StyleLength(StyleKeyword.Null);
+            _card.style.bottom = new StyleLength(StyleKeyword.Null);
+
+            float vw = _layer != null ? _layer.layout.width : 0f;
+            float vh = _layer != null ? _layer.layout.height : 0f;
+            if ((float.IsNaN(vw) || vw < 64f) && _coach != null) vw = _coach.layout.width;
+            if ((float.IsNaN(vh) || vh < 64f) && _coach != null) vh = _coach.layout.height;
+
+            if (!float.IsNaN(vw) && !float.IsNaN(vh) && vw >= 64f && vh >= 64f)
+            {
+                float cw = _card.layout.width;
+                if (float.IsNaN(cw) || cw < 120f) cw = Mathf.Min(CardWidth, vw * 0.92f);
+                float ch = _card.layout.height;
+                if (float.IsNaN(ch) || ch < 90f) ch = Mathf.Min(360f, vh * 0.92f);
+                _card.style.left = Mathf.Max(16f, (vw - cw) * 0.5f);
+                _card.style.top = Mathf.Max(16f, (vh - ch) * 0.5f);
+                _card.style.translate = new Translate(0f, 0f, 0f);
+            }
+            else
+            {
+                _card.style.left = Length.Percent(50);
+                _card.style.top = Length.Percent(50);
+                _card.style.translate = new Translate(new Length(-50f, LengthUnit.Percent), new Length(-50f, LengthUnit.Percent));
+            }
         }
 
         private VisualElement GetPrimaryTargetElement(ChatTutorialTarget target)
@@ -501,6 +563,7 @@ namespace PlanetDiscover.Presentation.UI
             _card.style.flexDirection = FlexDirection.Column;
             _card.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
             TutorialAaaTheme.ApplyModalFrame(_card, CosmicTheme.Gold, compact: true);
+            CenterCardFallback();
 
             var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
             topRow.style.flexDirection = FlexDirection.Row;
@@ -518,7 +581,7 @@ namespace PlanetDiscover.Presentation.UI
             _kicker.style.fontSize = 11;
             _kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
             _kicker.style.letterSpacing = 1.6f;
-            _kicker.style.color = TutorialAaaTheme.CyanGlow;
+            _kicker.style.color = TutorialAaaTheme.GoldWarm;
             kickerCluster.Add(_kicker);
             topRow.Add(kickerCluster);
 
@@ -568,15 +631,22 @@ namespace PlanetDiscover.Presentation.UI
             _body = new Label { pickingMode = PickingMode.Ignore };
             _body.enableRichText = true;
             _body.style.fontSize = 13.5f;
-            _body.style.color = new Color(0.88f, 0.93f, 0.99f, 1f);
+            _body.style.color = new Color(0.92f, 0.90f, 0.86f, 1f);
             _body.style.whiteSpace = WhiteSpace.Normal;
             _body.style.marginBottom = 10;
             contentScroll.Add(_body);
 
             var tipBox = new VisualElement { pickingMode = PickingMode.Ignore };
-            tipBox.style.backgroundColor = new Color(0.036f, 0.088f, 0.152f, 0.92f);
+            tipBox.style.backgroundColor = new Color(0.045f, 0.040f, 0.032f, 0.96f);
+            tipBox.style.borderTopWidth = 1f;
+            tipBox.style.borderRightWidth = 1f;
+            tipBox.style.borderBottomWidth = 1f;
+            var tipRim = new Color(0.76f, 0.60f, 0.28f, 0.34f);
+            tipBox.style.borderTopColor = tipRim;
+            tipBox.style.borderRightColor = tipRim;
+            tipBox.style.borderBottomColor = tipRim;
             tipBox.style.borderLeftWidth = 2.5f;
-            tipBox.style.borderLeftColor = TutorialAaaTheme.CyanGlow;
+            tipBox.style.borderLeftColor = TutorialAaaTheme.GoldWarm;
             tipBox.style.paddingLeft = 10;
             tipBox.style.paddingRight = 10;
             tipBox.style.paddingTop = 7;
@@ -587,7 +657,7 @@ namespace PlanetDiscover.Presentation.UI
             _tip = new Label { pickingMode = PickingMode.Ignore };
             _tip.style.fontSize = 12;
             _tip.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _tip.style.color = new Color(0.58f, 0.94f, 1f, 1f);
+            _tip.style.color = TutorialAaaTheme.GoldBright;
             _tip.style.whiteSpace = WhiteSpace.Normal;
             tipBox.Add(_tip);
             contentScroll.Add(tipBox);
@@ -605,7 +675,7 @@ namespace PlanetDiscover.Presentation.UI
             var nav = new VisualElement();
             nav.style.flexDirection = FlexDirection.Row;
             nav.style.alignItems = Align.Center;
-            _prevBtn = MakeGhostButton(Previous, cyanTint: true);
+            _prevBtn = MakeGhostButton(Previous, cyanTint: false);
             _prevBtn.style.marginRight = 8;
             nav.Add(_prevBtn);
 
@@ -618,13 +688,14 @@ namespace PlanetDiscover.Presentation.UI
 
             _keysHint = new Label { pickingMode = PickingMode.Ignore };
             _keysHint.style.fontSize = 10.5f;
-            _keysHint.style.color = new Color(0.66f, 0.74f, 0.86f, 0.9f);
+            _keysHint.style.color = new Color(0.76f, 0.72f, 0.64f, 0.88f);
             _keysHint.style.unityTextAlign = TextAnchor.MiddleCenter;
             _keysHint.style.marginTop = 9;
             _card.Add(_keysHint);
 
             _layer.Add(_card);
             _coach.BindCalloutCard(_card, CardWidth);
+            UIInputBlocker.RegisterPickArea(_card);
             _host.Add(_layer);
         }
 
@@ -632,8 +703,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             var b = new Button(() => onClick?.Invoke()) { text = "", focusable = false };
             TutorialAaaTheme.ApplySecondaryButton(b, height: 36f, minWidth: 108f, cyanTint: cyanTint);
-            b.style.paddingLeft = 30f;
-            b.style.paddingRight = 30f;
+            b.style.paddingLeft = 14f;
+            b.style.paddingRight = 14f;
             b.style.marginLeft = 0;
             b.style.marginRight = 0;
             b.style.marginTop = 0;

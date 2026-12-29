@@ -88,10 +88,18 @@ namespace PlanetDiscover.Presentation.Party
         /// <summary>Permite pular com Esc somente quando não há outro painel (IA/Ficha/Loja) para fechar primeiro.</summary>
         public Func<bool> CanHandleCancelKey;
         /// <summary>
-        /// Resolvedor opcional em tempo de execução para focar elementos reais da Ficha do Personagem
-        /// (passos 3, 4 e 5) quando ela estiver aberta; retorna null para usar o fallback estático.
+        /// Resolvedor opcional em tempo de execução para focar elementos reais do HUD, painel da IA ou Ficha do Personagem
+        /// (passos 0..5); retorna null para usar o fallback estático.
         /// </summary>
         public Func<int, VisualElement> LiveTargetResolver;
+
+        private static readonly Color ObsidianBadgeFill = new Color(0.045f, 0.040f, 0.032f, 0.94f);
+        private static readonly Color ObsidianPanelFill = new Color(0.045f, 0.040f, 0.032f, 0.96f);
+        private static readonly Color ObsidianRecessFill = new Color(0.036f, 0.032f, 0.026f, 0.96f);
+        private static readonly Color ObsidianKeycapFill = new Color(0.052f, 0.046f, 0.038f, 0.96f);
+        private static readonly Color ObsidianProgressInactive = new Color(0.145f, 0.130f, 0.105f, 0.78f);
+        private static readonly Color AntiqueGoldBorder = new Color(0.82f, 0.66f, 0.34f, 0.38f);
+        private static readonly Color AntiqueGoldHairline = new Color(0.82f, 0.66f, 0.34f, 0.24f);
 
         private GameObject _docGo;
         private PanelSettings _panelSettings;
@@ -567,7 +575,7 @@ namespace PlanetDiscover.Presentation.Party
                 _accentTopBar.style.borderBottomLeftRadius = _accentTopBar.style.borderBottomRightRadius = 2;
             _accentTopBar.style.marginBottom = 8;
             _accentTopBar.style.flexShrink = 0;
-            _accentTopBar.style.backgroundColor = TutorialAaaTheme.CyanGlow;
+            _accentTopBar.style.backgroundColor = TutorialAaaTheme.GoldWarm;
             _card.Add(_accentTopBar);
 
             // Cabeçalho AAA: medalhão de passo + pílula de categoria + badge "X/7"
@@ -610,7 +618,7 @@ namespace PlanetDiscover.Presentation.Party
             _stepCountBadge.style.paddingRight = 8;
             _stepCountBadge.style.paddingTop = 2;
             _stepCountBadge.style.paddingBottom = 2;
-            _stepCountBadge.style.backgroundColor = new Color(0.055f, 0.095f, 0.175f, 0.92f);
+            _stepCountBadge.style.backgroundColor = ObsidianBadgeFill;
             _stepCountBadge.style.borderTopWidth = _stepCountBadge.style.borderBottomWidth =
                 _stepCountBadge.style.borderLeftWidth = _stepCountBadge.style.borderRightWidth = 1f;
             _stepCountBadge.style.borderTopColor = _stepCountBadge.style.borderBottomColor =
@@ -640,7 +648,11 @@ namespace PlanetDiscover.Presentation.Party
                 seg.style.marginLeft = i == 0 ? 0 : 5;
                 seg.style.borderTopLeftRadius = seg.style.borderTopRightRadius =
                     seg.style.borderBottomLeftRadius = seg.style.borderBottomRightRadius = 3;
-                seg.style.backgroundColor = new Color(0.20f, 0.28f, 0.42f, 0.58f);
+                seg.style.borderTopWidth = seg.style.borderBottomWidth =
+                    seg.style.borderLeftWidth = seg.style.borderRightWidth = 1f;
+                seg.style.borderTopColor = seg.style.borderBottomColor =
+                    seg.style.borderLeftColor = seg.style.borderRightColor = AntiqueGoldHairline;
+                seg.style.backgroundColor = ObsidianProgressInactive;
                 _progressSegments.Add(seg);
                 _progressRow.Add(seg);
             }
@@ -660,11 +672,11 @@ namespace PlanetDiscover.Presentation.Party
             _stepIconFrame.style.minWidth = 52;
             _stepIconFrame.style.minHeight = 52;
             _stepIconFrame.style.flexShrink = 0;
-            _stepIconFrame.style.backgroundColor = new Color(0.030f, 0.056f, 0.115f, 0.96f);
+            _stepIconFrame.style.backgroundColor = ObsidianRecessFill;
             _stepIconFrame.style.borderTopWidth = _stepIconFrame.style.borderBottomWidth =
                 _stepIconFrame.style.borderLeftWidth = _stepIconFrame.style.borderRightWidth = 1.5f;
             _stepIconFrame.style.borderTopColor = _stepIconFrame.style.borderBottomColor =
-                _stepIconFrame.style.borderLeftColor = _stepIconFrame.style.borderRightColor = TutorialAaaTheme.CyanGlow;
+                _stepIconFrame.style.borderLeftColor = _stepIconFrame.style.borderRightColor = TutorialAaaTheme.GoldWarm;
             _stepIconFrame.style.borderTopLeftRadius = _stepIconFrame.style.borderTopRightRadius =
                 _stepIconFrame.style.borderBottomLeftRadius = _stepIconFrame.style.borderBottomRightRadius = 10;
             _stepIconFrame.style.paddingLeft = _stepIconFrame.style.paddingRight =
@@ -740,9 +752,13 @@ namespace PlanetDiscover.Presentation.Party
 
             // Caixa de destaque com caminho/atalho
             _calloutBox = new VisualElement { name = CalloutBoxName, pickingMode = PickingMode.Ignore };
-            _calloutBox.style.backgroundColor = new Color(0.036f, 0.088f, 0.152f, 0.94f);
+            _calloutBox.style.backgroundColor = ObsidianPanelFill;
+            _calloutBox.style.borderTopWidth = _calloutBox.style.borderBottomWidth =
+                _calloutBox.style.borderRightWidth = 1f;
+            _calloutBox.style.borderTopColor = _calloutBox.style.borderBottomColor =
+                _calloutBox.style.borderRightColor = AntiqueGoldHairline;
             _calloutBox.style.borderLeftWidth = 3f;
-            _calloutBox.style.borderLeftColor = TutorialAaaTheme.CyanGlow;
+            _calloutBox.style.borderLeftColor = TutorialAaaTheme.GoldWarm;
             _calloutBox.style.borderTopRightRadius = 6;
             _calloutBox.style.borderBottomRightRadius = 6;
             _calloutBox.style.paddingTop = 8;
@@ -767,11 +783,11 @@ namespace PlanetDiscover.Presentation.Party
             _keysRow.style.flexWrap = Wrap.Wrap;
             _keysRow.style.justifyContent = Justify.Center;
             _keysRow.style.alignItems = Align.Center;
-            _keysRow.style.backgroundColor = new Color(0.036f, 0.068f, 0.135f, 0.90f);
+            _keysRow.style.backgroundColor = ObsidianRecessFill;
             _keysRow.style.borderTopWidth = _keysRow.style.borderBottomWidth =
                 _keysRow.style.borderLeftWidth = _keysRow.style.borderRightWidth = 1f;
             _keysRow.style.borderTopColor = _keysRow.style.borderBottomColor =
-                _keysRow.style.borderLeftColor = _keysRow.style.borderRightColor = new Color(0.32f, 0.78f, 0.98f, 0.34f);
+                _keysRow.style.borderLeftColor = _keysRow.style.borderRightColor = AntiqueGoldBorder;
             _keysRow.style.borderTopLeftRadius = _keysRow.style.borderTopRightRadius =
                 _keysRow.style.borderBottomLeftRadius = _keysRow.style.borderBottomRightRadius = 10;
             _keysRow.style.paddingTop = 8;
@@ -821,7 +837,7 @@ namespace PlanetDiscover.Presentation.Party
 
             // Dica discreta de atalhos de teclado
             _keysHint = new Label { name = "PartnerAiTutorialKeysHint", pickingMode = PickingMode.Ignore };
-            _keysHint.style.color = new Color(0.68f, 0.78f, 0.90f, 0.88f);
+            _keysHint.style.color = new Color(0.80f, 0.76f, 0.68f, 0.88f);
             _keysHint.style.fontSize = 10.5f;
             _keysHint.style.unityTextAlign = TextAnchor.MiddleCenter;
             _keysHint.style.marginTop = 6;
@@ -890,9 +906,9 @@ namespace PlanetDiscover.Presentation.Party
             if (!_built || _layer == null) return;
             EnsureAttachedToDocumentRoot();
 
-            CurrentStep = step;
-            var c = GetStep(step);
-            bool isLast = step >= PartnerAiTutorialFlow.StepCount - 1;
+            CurrentStep = Mathf.Clamp(step, 0, PartnerAiTutorialFlow.StepCount - 1);
+            var c = GetStep(CurrentStep);
+            bool isLast = CurrentStep >= PartnerAiTutorialFlow.StepCount - 1;
 
             if (_accentTopBar != null) _accentTopBar.style.backgroundColor = c.AccentColor;
 
@@ -900,14 +916,14 @@ namespace PlanetDiscover.Presentation.Party
             {
                 SetLocalizedText(_kickerText, c.Category);
                 _kickerText.style.color = c.AccentColor;
-                _kickerText.style.backgroundColor = new Color(c.AccentColor.r * 0.16f, c.AccentColor.g * 0.16f, c.AccentColor.b * 0.22f, 0.94f);
+                _kickerText.style.backgroundColor = new Color(c.AccentColor.r * 0.14f, c.AccentColor.g * 0.14f, c.AccentColor.b * 0.14f, 0.94f);
                 Color kickerBorder = CosmicTheme.WithAlpha(c.AccentColor, 0.56f);
                 _kickerText.style.borderTopColor = _kickerText.style.borderBottomColor =
                     _kickerText.style.borderLeftColor = _kickerText.style.borderRightColor = kickerBorder;
             }
 
-            int displayStep = Mathf.Clamp(step + 1, 1, PartnerAiTutorialFlow.StepCount);
-            int clampedStepIdx = displayStep - 1;
+            int displayStep = CurrentStep + 1;
+            int clampedStepIdx = CurrentStep;
 
             if (_stepCountBadge != null)
             {
@@ -931,9 +947,25 @@ namespace PlanetDiscover.Presentation.Party
 
             for (int i = 0; i < _progressSegments.Count; i++)
             {
-                if (i < clampedStepIdx) _progressSegments[i].style.backgroundColor = TutorialAaaTheme.GoldWarm;
-                else if (i == clampedStepIdx) _progressSegments[i].style.backgroundColor = c.AccentColor;
-                else _progressSegments[i].style.backgroundColor = new Color(0.20f, 0.28f, 0.42f, 0.58f);
+                var seg = _progressSegments[i];
+                if (i < clampedStepIdx)
+                {
+                    seg.style.backgroundColor = TutorialAaaTheme.GoldWarm;
+                    seg.style.borderTopColor = seg.style.borderBottomColor =
+                        seg.style.borderLeftColor = seg.style.borderRightColor = Color.clear;
+                }
+                else if (i == clampedStepIdx)
+                {
+                    seg.style.backgroundColor = c.AccentColor;
+                    seg.style.borderTopColor = seg.style.borderBottomColor =
+                        seg.style.borderLeftColor = seg.style.borderRightColor = Color.clear;
+                }
+                else
+                {
+                    seg.style.backgroundColor = ObsidianProgressInactive;
+                    seg.style.borderTopColor = seg.style.borderBottomColor =
+                        seg.style.borderLeftColor = seg.style.borderRightColor = AntiqueGoldHairline;
+                }
             }
 
             SetLocalizedText(_stepText, T(
@@ -994,7 +1026,7 @@ namespace PlanetDiscover.Presentation.Party
                 cap.style.marginLeft = 3;
                 cap.style.marginRight = 3;
                 cap.style.marginBottom = 4;
-                cap.style.backgroundColor = new Color(0.039f, 0.071f, 0.133f, 0.96f);
+                cap.style.backgroundColor = ObsidianKeycapFill;
                 cap.style.borderTopWidth = 1f;
                 cap.style.borderLeftWidth = 1f;
                 cap.style.borderRightWidth = 1f;
@@ -1159,8 +1191,8 @@ namespace PlanetDiscover.Presentation.Party
             if (!IsOpen) return;
             ApplyAnim(Time.unscaledDeltaTime);
 
-            // Reavalia alvo vivo da Ficha (passos 3, 4 e 5) quando o jogador abre/fecha a Ficha ou troca de aba.
-            if (LiveTargetResolver != null && CurrentStep >= 3 && CurrentStep <= 5
+            // Reavalia alvo vivo em todos os passos com spotlight (0..5) quando HUD, painel da IA ou Ficha mudam.
+            if (LiveTargetResolver != null && CurrentStep >= 0 && CurrentStep <= 5
                 && Time.realtimeSinceStartup >= _nextLiveSyncTime)
             {
                 _nextLiveSyncTime = Time.realtimeSinceStartup + 0.15f;
@@ -1182,7 +1214,7 @@ namespace PlanetDiscover.Presentation.Party
                 || (UnityEngine.InputSystem.Gamepad.current != null && UnityEngine.InputSystem.Gamepad.current.buttonSouth.wasPressedThisFrame);
             if (canConfirm && confirmPressed)
             {
-                NextClicked?.Invoke();
+                OnUiButtonClicked(NextClicked);
                 return;
             }
 
@@ -1190,7 +1222,7 @@ namespace PlanetDiscover.Presentation.Party
                 && (CanHandleCancelKey == null || CanHandleCancelKey())
                 && DesktopInputRouter.WasCloseModalPressed())
             {
-                SkipClicked?.Invoke();
+                OnUiButtonClicked(SkipClicked);
             }
         }
 

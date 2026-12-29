@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -15,11 +16,14 @@ namespace PlanetDiscover.Presentation.UI
     public static class TutorialAaaTheme
     {
         public const string ModalFramePath = "Textures/UI/Tutorial/frame_tutorial_modal_aaa";
+        public const string ObsidianModalFramePath = "Textures/UI/Tutorial/frame_tut_modal_obsidian_9s";
         public const string CleanModalFramePath = "Textures/UI/Tutorial/frame_tut_modal_clean_9s";
         public const string ModalCrestPath = "Textures/UI/Tutorial/crest_tut_modal_wing";
         public const string StepBadgePath = "Textures/UI/Tutorial/badge_tutorial_step_aaa";
         public const string NextButtonPath = "Textures/UI/Tutorial/btn_tutorial_next_aaa";
+        public const string ObsidianButtonPlatePath = "Textures/UI/Tutorial/btn_tut_plate_obsidian_9s";
         public const string SkipButtonPath = "Textures/UI/Tutorial/btn_tutorial_skip_aaa";
+        public const string ActionSparkIconPath = "Textures/UI/Tutorial/icon_tut_action_spark";
         public const string PointerBeaconPath = "Textures/UI/Tutorial/pointer_tutorial_beacon_aaa";
         public const string SpotlightBlurShaderPath = "Shaders/UI/UI_TutorialSpotlightBlur";
 
@@ -27,25 +31,46 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Color ObsidianGlass = new Color(0.028f, 0.028f, 0.028f, 0.88f);
         public static readonly Color GoldBright = new Color(0.98f, 0.86f, 0.48f, 1f);
         public static readonly Color GoldWarm = new Color(0.92f, 0.74f, 0.30f, 1f);
+        public static readonly Color AntiqueGold = new Color(0.88f, 0.72f, 0.36f, 1f);
         public static readonly Color CyanGlow = new Color(0.28f, 0.90f, 1.00f, 1f);
         public static readonly Color PrimaryButtonInk = new Color(0.09f, 0.05f, 0.01f, 1f);
-        public static readonly Color SecondaryButtonInk = new Color(0.88f, 0.94f, 1.00f, 1f);
+        public static readonly Color SecondaryButtonInk = new Color(0.95f, 0.93f, 0.89f, 1f);
+
+        private sealed class ArtHoverState
+        {
+            public Color Idle;
+            public Color Hover;
+            public Color Down;
+            public bool IsHovered;
+            public bool IsPressed;
+        }
+
+        private static readonly ConditionalWeakTable<Button, ArtHoverState> HoverStates = new ConditionalWeakTable<Button, ArtHoverState>();
+        private static readonly ConditionalWeakTable<VisualElement, IVisualElementScheduledItem> ActiveEntranceAnims = new ConditionalWeakTable<VisualElement, IVisualElementScheduledItem>();
 
         private static Texture2D _modalFrame;
+        private static Texture2D _obsidianModalFrame;
         private static Texture2D _cleanModalFrame;
         private static Texture2D _modalCrest;
         private static Texture2D _stepBadge;
         private static Texture2D _nextButton;
+        private static Texture2D _obsidianButtonPlate;
         private static Texture2D _skipButton;
+        private static Texture2D _actionSparkIcon;
         private static Texture2D _pointerBeacon;
         private static Shader _blurShader;
-        private static bool _loadedTextures;
         private static bool _loadedShader;
 
         public static Texture2D LoadModalFrame()
         {
             EnsureTexturesLoaded();
             return _modalFrame;
+        }
+
+        public static Texture2D LoadObsidianModalFrame()
+        {
+            EnsureTexturesLoaded();
+            return _obsidianModalFrame;
         }
 
         public static Texture2D LoadCleanModalFrame()
@@ -72,10 +97,22 @@ namespace PlanetDiscover.Presentation.UI
             return _nextButton;
         }
 
+        public static Texture2D LoadObsidianButtonPlate()
+        {
+            EnsureTexturesLoaded();
+            return _obsidianButtonPlate;
+        }
+
         public static Texture2D LoadSkipButton()
         {
             EnsureTexturesLoaded();
             return _skipButton;
+        }
+
+        public static Texture2D LoadActionSparkIcon()
+        {
+            EnsureTexturesLoaded();
+            return _actionSparkIcon;
         }
 
         public static Texture2D LoadPointerBeacon()
@@ -97,32 +134,61 @@ namespace PlanetDiscover.Presentation.UI
 
         private static void EnsureTexturesLoaded()
         {
-            if (_loadedTextures && (_cleanModalFrame != null || _modalFrame != null)) return;
-            _loadedTextures = true;
-            _cleanModalFrame = Resources.Load<Texture2D>(CleanModalFramePath);
-            _modalCrest = Resources.Load<Texture2D>(ModalCrestPath);
-            _modalFrame = Resources.Load<Texture2D>(ModalFramePath);
-            _stepBadge = Resources.Load<Texture2D>(StepBadgePath);
-            _nextButton = Resources.Load<Texture2D>(NextButtonPath);
-            _skipButton = Resources.Load<Texture2D>(SkipButtonPath);
-            _pointerBeacon = Resources.Load<Texture2D>(PointerBeaconPath);
+            // Retenta individualmente qualquer textura secundaria que ainda nao tenha carregado.
+            if (_obsidianModalFrame == null) _obsidianModalFrame = Resources.Load<Texture2D>(ObsidianModalFramePath);
+            if (_cleanModalFrame == null) _cleanModalFrame = Resources.Load<Texture2D>(CleanModalFramePath);
+            if (_modalCrest == null) _modalCrest = Resources.Load<Texture2D>(ModalCrestPath);
+            if (_modalFrame == null) _modalFrame = Resources.Load<Texture2D>(ModalFramePath);
+            if (_stepBadge == null) _stepBadge = Resources.Load<Texture2D>(StepBadgePath);
+            if (_nextButton == null) _nextButton = Resources.Load<Texture2D>(NextButtonPath);
+            if (_obsidianButtonPlate == null) _obsidianButtonPlate = Resources.Load<Texture2D>(ObsidianButtonPlatePath);
+            if (_skipButton == null) _skipButton = Resources.Load<Texture2D>(SkipButtonPath);
+            if (_actionSparkIcon == null) _actionSparkIcon = Resources.Load<Texture2D>(ActionSparkIconPath);
+            if (_pointerBeacon == null) _pointerBeacon = Resources.Load<Texture2D>(PointerBeaconPath);
         }
 
         /// <summary>
-        /// Aplica a moldura 9-slice limpa <c>frame_tut_modal_clean_9s.png</c> (sem distorção de crista em qualquer largura)
-        /// em qualquer cartão de tutorial, com fallback para <c>frame_tutorial_modal_aaa.png</c> e depois CSS obsidiana.
+        /// Aplica a moldura 9-slice obsidiana-dourada <c>frame_tut_modal_obsidian_9s.png</c> em qualquer cartão de tutorial,
+        /// com fallback para <c>frame_tut_modal_clean_9s.png</c>, <c>frame_tutorial_modal_aaa.png</c> e CSS obsidiana puro.
         /// </summary>
         public static void ApplyModalFrame(VisualElement card, Color accent, bool compact = false)
         {
             if (card == null) return;
-            var cleanFrame = LoadCleanModalFrame();
-            var legacyFrame = cleanFrame == null ? LoadModalFrame() : null;
+            var obsidianFrame = LoadObsidianModalFrame();
+            var cleanFrame = obsidianFrame == null ? LoadCleanModalFrame() : null;
+            var legacyFrame = (obsidianFrame == null && cleanFrame == null) ? LoadModalFrame() : null;
             card.AddToClassList("pd-has-art-bg");
             card.AddToClassList(CosmicThemeApplier.SkipClass);
             card.AddToClassList(SolidTextBackdrop.SkipClass);
-            card.style.overflow = Overflow.Hidden;
+            // Overflow.Visible evita cortar botoes em hover scale (1.025f) e realces da borda dourada.
+            card.style.overflow = Overflow.Visible;
 
-            if (cleanFrame != null)
+            if (obsidianFrame != null)
+            {
+                card.style.backgroundImage = new StyleBackground(obsidianFrame);
+                card.style.backgroundColor = Color.clear;
+                card.style.unityBackgroundImageTintColor = Color.white;
+                card.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                // Bordas 9-slice medidas no PNG final: fechos de latao nos cantos terminam em 85px.
+                card.style.unitySliceLeft = 90;
+                card.style.unitySliceRight = 90;
+                card.style.unitySliceTop = 90;
+                card.style.unitySliceBottom = 90;
+                card.style.unitySliceScale = compact ? 0.36f : 0.42f;
+                card.style.borderTopWidth = 0;
+                card.style.borderBottomWidth = 0;
+                card.style.borderLeftWidth = 0;
+                card.style.borderRightWidth = 0;
+                card.style.borderTopLeftRadius = 0;
+                card.style.borderTopRightRadius = 0;
+                card.style.borderBottomLeftRadius = 0;
+                card.style.borderBottomRightRadius = 0;
+                card.style.paddingLeft = compact ? 24 : 32;
+                card.style.paddingRight = compact ? 24 : 32;
+                card.style.paddingTop = compact ? 24 : 30;
+                card.style.paddingBottom = compact ? 22 : 28;
+            }
+            else if (cleanFrame != null)
             {
                 card.style.backgroundImage = new StyleBackground(cleanFrame);
                 card.style.backgroundColor = Color.clear;
@@ -132,7 +198,7 @@ namespace PlanetDiscover.Presentation.UI
                 card.style.unitySliceRight = 64;
                 card.style.unitySliceTop = 64;
                 card.style.unitySliceBottom = 64;
-                card.style.unitySliceScale = compact ? 0.36f : 0.46f;
+                card.style.unitySliceScale = compact ? 0.36f : 0.44f;
                 card.style.borderTopWidth = 0;
                 card.style.borderBottomWidth = 0;
                 card.style.borderLeftWidth = 0;
@@ -172,15 +238,16 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                card.style.backgroundColor = ObsidianDeep;
-                card.style.borderTopWidth = 2.5f;
+                Color warmGoldBorder = new Color(0.84f, 0.68f, 0.34f, 0.92f);
+                card.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.96f);
+                card.style.borderTopWidth = 2.2f;
                 card.style.borderBottomWidth = 2f;
                 card.style.borderLeftWidth = 1.6f;
                 card.style.borderRightWidth = 1.6f;
-                card.style.borderTopColor = CyanGlow;
+                card.style.borderTopColor = warmGoldBorder;
                 card.style.borderBottomColor = GoldWarm;
-                card.style.borderLeftColor = CosmicTheme.WithAlpha(accent, 0.72f);
-                card.style.borderRightColor = CosmicTheme.WithAlpha(accent, 0.72f);
+                card.style.borderLeftColor = warmGoldBorder;
+                card.style.borderRightColor = warmGoldBorder;
                 card.style.borderTopLeftRadius = 14;
                 card.style.borderTopRightRadius = 14;
                 card.style.borderBottomLeftRadius = 14;
@@ -192,7 +259,7 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        /// <summary>Cria o emblema geométrico dourado-ciano <c>badge_tutorial_step_aaa.png</c> para cabeçalhos de passo.</summary>
+        /// <summary>Cria o emblema geométrico dourado <c>badge_tutorial_step_aaa.png</c> para cabeçalhos de passo.</summary>
         public static VisualElement CreateStepBadge(float size = 34f, string name = "pd_tutorial_step_badge")
         {
             var host = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
@@ -224,7 +291,7 @@ namespace PlanetDiscover.Presentation.UI
             return host;
         }
 
-        /// <summary>Aplica a arte AAA dourada-ciano <c>btn_tutorial_next_aaa.png</c> no botão primário (Próximo / Concluir).</summary>
+        /// <summary>Aplica a arte AAA dourada <c>btn_tutorial_next_aaa.png</c> no botão primário (Próximo / Concluir).</summary>
         public static void ApplyPrimaryButton(Button btn, float height = 42f, float minWidth = 152f)
         {
             if (btn == null) return;
@@ -255,7 +322,7 @@ namespace PlanetDiscover.Presentation.UI
                 btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius = btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 0;
                 btn.style.color = PrimaryButtonInk;
                 btn.style.unityBackgroundImageTintColor = Color.white;
-                AttachArtHoverFx(btn, Color.white, new Color(1.08f, 1.06f, 0.98f, 1f), new Color(0.92f, 0.88f, 0.80f, 1f));
+                AttachArtHoverFx(btn, Color.white, new Color(1.08f, 1.05f, 0.96f, 1f), new Color(0.92f, 0.87f, 0.78f, 1f));
             }
             else
             {
@@ -267,11 +334,15 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        /// <summary>Aplica a arte AAA obsidiana-prata-ciano <c>btn_tutorial_skip_aaa.png</c> em botões secundários (Pular / Voltar).</summary>
+        /// <summary>
+        /// Aplica a placa 9-slice obsidiana-dourada <c>btn_tut_plate_obsidian_9s.png</c> em botões secundários (Pular / Voltar),
+        /// com fallback para <c>btn_tutorial_skip_aaa.png</c> e depois CSS obsidiana neutro com aro dourado.
+        /// </summary>
         public static void ApplySecondaryButton(Button btn, float height = 42f, float minWidth = 128f, bool cyanTint = false)
         {
             if (btn == null) return;
-            var tex = LoadSkipButton();
+            var obsidianPlate = LoadObsidianButtonPlate();
+            var skipTex = obsidianPlate == null ? LoadSkipButton() : null;
             btn.AddToClassList("pd-has-art-bg");
             btn.style.height = height;
             btn.style.minHeight = height;
@@ -284,9 +355,29 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.unityTextAlign = TextAnchor.MiddleCenter;
             btn.style.whiteSpace = WhiteSpace.NoWrap;
 
-            if (tex != null)
+            if (obsidianPlate != null)
             {
-                btn.style.backgroundImage = new StyleBackground(tex);
+                btn.style.backgroundImage = new StyleBackground(obsidianPlate);
+                btn.style.backgroundColor = Color.clear;
+                btn.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                // Bordas 9-slice medidas no PNG final: ponteira losango e chanfro interno terminam em 46px X / 16px Y.
+                btn.style.unitySliceLeft = 50;
+                btn.style.unitySliceRight = 50;
+                btn.style.unitySliceTop = 20;
+                btn.style.unitySliceBottom = 20;
+                btn.style.unitySliceScale = 0.35f;
+                btn.style.borderTopWidth = btn.style.borderBottomWidth = btn.style.borderLeftWidth = btn.style.borderRightWidth = 0;
+                btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius = btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 0;
+                btn.style.color = cyanTint ? GoldBright : SecondaryButtonInk;
+                Color baseTint = cyanTint ? new Color(1.04f, 0.98f, 0.86f, 1f) : Color.white;
+                Color hoverTint = new Color(1.12f, 1.05f, 0.90f, 1f);
+                Color downTint = new Color(0.88f, 0.83f, 0.75f, 1f);
+                btn.style.unityBackgroundImageTintColor = baseTint;
+                AttachArtHoverFx(btn, baseTint, hoverTint, downTint);
+            }
+            else if (skipTex != null)
+            {
+                btn.style.backgroundImage = new StyleBackground(skipTex);
                 btn.style.backgroundColor = Color.clear;
                 btn.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
                 btn.style.unitySliceLeft = 88;
@@ -296,27 +387,34 @@ namespace PlanetDiscover.Presentation.UI
                 btn.style.unitySliceScale = 0.30f;
                 btn.style.borderTopWidth = btn.style.borderBottomWidth = btn.style.borderLeftWidth = btn.style.borderRightWidth = 0;
                 btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius = btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 0;
-                btn.style.color = cyanTint ? new Color(0.76f, 0.96f, 1f, 1f) : SecondaryButtonInk;
-                Color baseTint = cyanTint ? new Color(0.92f, 1.00f, 1.06f, 1f) : Color.white;
-                Color hoverTint = cyanTint ? new Color(1.02f, 1.12f, 1.18f, 1f) : new Color(1.10f, 1.14f, 1.20f, 1f);
+                btn.style.color = cyanTint ? GoldBright : SecondaryButtonInk;
+                Color baseTint = cyanTint ? new Color(1.04f, 0.98f, 0.86f, 1f) : Color.white;
+                Color hoverTint = new Color(1.12f, 1.05f, 0.90f, 1f);
+                Color downTint = new Color(0.88f, 0.83f, 0.75f, 1f);
                 btn.style.unityBackgroundImageTintColor = baseTint;
-                AttachArtHoverFx(btn, baseTint, hoverTint, new Color(0.84f, 0.88f, 0.94f, 1f));
+                AttachArtHoverFx(btn, baseTint, hoverTint, downTint);
             }
             else
             {
-                btn.style.backgroundColor = new Color(0.08f, 0.13f, 0.22f, 0.94f);
-                btn.style.color = cyanTint ? CyanGlow : SecondaryButtonInk;
+                btn.style.backgroundColor = new Color(0.06f, 0.06f, 0.06f, 0.95f);
+                btn.style.color = cyanTint ? GoldBright : SecondaryButtonInk;
                 btn.style.borderTopWidth = btn.style.borderBottomWidth = btn.style.borderLeftWidth = btn.style.borderRightWidth = 1.2f;
-                Color edge = cyanTint ? new Color(0.32f, 0.86f, 1f, 0.62f) : new Color(0.56f, 0.68f, 0.84f, 0.48f);
+                Color edge = cyanTint ? new Color(0.92f, 0.76f, 0.38f, 0.88f) : new Color(0.84f, 0.68f, 0.34f, 0.72f);
                 btn.style.borderTopColor = btn.style.borderBottomColor = btn.style.borderLeftColor = btn.style.borderRightColor = edge;
                 btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius = btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 8;
             }
         }
 
-        /// <summary>Anima entrada suave (scale + fade) do cartão AAA sem bloquear EditMode.</summary>
+        /// <summary>Anima entrada suave (scale + fade) do cartão AAA sem bloquear EditMode, cancelando animação anterior.</summary>
         public static void PlayCardEntranceAnimation(VisualElement card)
         {
             if (card == null) return;
+            if (ActiveEntranceAnims.TryGetValue(card, out var prevAnim))
+            {
+                prevAnim?.Pause();
+                ActiveEntranceAnims.Remove(card);
+            }
+
             if (!Application.isPlaying || card.panel == null)
             {
                 card.style.opacity = 1f;
@@ -335,6 +433,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (card.panel == null)
                 {
                     anim?.Pause();
+                    ActiveEntranceAnims.Remove(card);
                     return;
                 }
                 float t = Mathf.Clamp01((Time.realtimeSinceStartup - startTime) / duration);
@@ -342,32 +441,78 @@ namespace PlanetDiscover.Presentation.UI
                 float sc = Mathf.Lerp(0.94f, 1f, ease);
                 card.style.opacity = Mathf.Lerp(0.08f, 1f, ease);
                 card.style.scale = new Scale(new Vector3(sc, sc, 1f));
-                if (t >= 1f) anim?.Pause();
+                if (t >= 1f)
+                {
+                    anim?.Pause();
+                    ActiveEntranceAnims.Remove(card);
+                }
             }).Every(16);
+            ActiveEntranceAnims.Add(card, anim);
         }
 
         private static void AttachArtHoverFx(Button btn, Color idle, Color hover, Color down)
         {
-            if (btn.ClassListContains("pd-tut-art-hover-wired")) return;
+            if (HoverStates.TryGetValue(btn, out var existing))
+            {
+                existing.Idle = idle;
+                existing.Hover = hover;
+                existing.Down = down;
+                if (!existing.IsPressed)
+                {
+                    btn.style.unityBackgroundImageTintColor = existing.IsHovered ? hover : idle;
+                    btn.style.scale = existing.IsHovered ? new Scale(new Vector3(1.025f, 1.025f, 1f)) : new Scale(Vector3.one);
+                }
+                return;
+            }
+
+            var state = new ArtHoverState { Idle = idle, Hover = hover, Down = down };
+            HoverStates.Add(btn, state);
             btn.AddToClassList("pd-tut-art-hover-wired");
             btn.RegisterCallback<MouseEnterEvent>(_ =>
             {
-                btn.style.unityBackgroundImageTintColor = hover;
+                state.IsHovered = true;
+                if (state.IsPressed) return;
+                btn.style.unityBackgroundImageTintColor = state.Hover;
                 btn.style.scale = new Scale(new Vector3(1.025f, 1.025f, 1f));
             });
             btn.RegisterCallback<MouseLeaveEvent>(_ =>
             {
-                btn.style.unityBackgroundImageTintColor = idle;
+                state.IsHovered = false;
+                state.IsPressed = false;
+                btn.style.unityBackgroundImageTintColor = state.Idle;
                 btn.style.scale = new Scale(Vector3.one);
             });
             btn.RegisterCallback<PointerDownEvent>(_ =>
             {
-                btn.style.unityBackgroundImageTintColor = down;
+                state.IsPressed = true;
+                btn.style.unityBackgroundImageTintColor = state.Down;
                 btn.style.scale = new Scale(new Vector3(0.975f, 0.975f, 1f));
             });
             btn.RegisterCallback<PointerUpEvent>(_ =>
             {
-                btn.style.unityBackgroundImageTintColor = hover;
+                state.IsPressed = false;
+                btn.style.unityBackgroundImageTintColor = state.IsHovered ? state.Hover : state.Idle;
+                btn.style.scale = state.IsHovered ? new Scale(new Vector3(1.025f, 1.025f, 1f)) : new Scale(Vector3.one);
+            });
+            btn.RegisterCallback<PointerCancelEvent>(_ =>
+            {
+                state.IsPressed = false;
+                state.IsHovered = false;
+                btn.style.unityBackgroundImageTintColor = state.Idle;
+                btn.style.scale = new Scale(Vector3.one);
+            });
+            btn.RegisterCallback<PointerCaptureOutEvent>(_ =>
+            {
+                if (!state.IsPressed) return;
+                state.IsPressed = false;
+                btn.style.unityBackgroundImageTintColor = state.IsHovered ? state.Hover : state.Idle;
+                btn.style.scale = Vector3.one;
+            });
+            btn.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                state.IsPressed = false;
+                state.IsHovered = false;
+                btn.style.unityBackgroundImageTintColor = state.Idle;
                 btn.style.scale = new Scale(Vector3.one);
             });
         }
@@ -411,11 +556,13 @@ namespace PlanetDiscover.Presentation.UI
         public const int MaxCompositeRtLongEdge = 1024;
 
         private const float DefaultPointerSize = 54f;
-        private const float PointerEdgeGap = 12f;
-        private const float PointerMaxTravel = 12f;
+        private const float PointerEdgeGap = 7f;
+        private const float PointerMaxTravel = 8f;
         private const float PointerViewportMargin = 8f;
         private const float CameraCaptureIntervalSec = 0.10f;
         private const float CaptureArmTimeoutSec = 0.50f;
+
+        private static readonly Vector3[] SharedWorldCorners = new Vector3[4];
 
         private static readonly int PropBlurRadius = Shader.PropertyToID("_BlurRadius");
         private static readonly int PropFocusRect = Shader.PropertyToID("_FocusRect");
@@ -449,7 +596,7 @@ namespace PlanetDiscover.Presentation.UI
         private float _dimAlpha = 0.68f;
         private float _padding = 8f;
         private Color _accent = CosmicTheme.Gold;
-        private Color _accentSecondary = CosmicTheme.Cyan;
+        private Color _accentSecondary = new Color(0.88f, 0.72f, 0.36f, 1f);
 
         private VisualElement _targetElement;
         private Rect _explicitTargetRect;
@@ -634,10 +781,27 @@ namespace PlanetDiscover.Presentation.UI
             ApplyCurtainColors();
             EnsurePointerArt();
 
-            RegisterCallback<AttachToPanelEvent>(_ => StartAnimation());
+            RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                _fxCanvas.generateVisualContent -= PaintSpotlightFx;
+                _fxCanvas.generateVisualContent += PaintSpotlightFx;
+                _pointerVectorFallback.generateVisualContent -= PaintVectorBeaconArrow;
+                _pointerVectorFallback.generateVisualContent += PaintVectorBeaconArrow;
+                if (_calloutCard != null && _autoPlaceCallout)
+                {
+                    _calloutCard.UnregisterCallback<GeometryChangedEvent>(OnCalloutCardGeometryChanged);
+                    _calloutCard.RegisterCallback<GeometryChangedEvent>(OnCalloutCardGeometryChanged);
+                }
+                if (_hasSpotlight || _backdropBlurOnly)
+                    StartAnimation();
+            });
             RegisterCallback<DetachFromPanelEvent>(_ =>
             {
                 StopAnimation();
+                if (_calloutCard != null)
+                    _calloutCard.UnregisterCallback<GeometryChangedEvent>(OnCalloutCardGeometryChanged);
+                _fxCanvas.generateVisualContent -= PaintSpotlightFx;
+                _pointerVectorFallback.generateVisualContent -= PaintVectorBeaconArrow;
                 DisposeBlurResources();
             });
             RegisterCallback<GeometryChangedEvent>(_ => SyncImmediate());
@@ -647,7 +811,11 @@ namespace PlanetDiscover.Presentation.UI
         public void BindCalloutCard(VisualElement card, float preferredWidth = 396f)
         {
             if (_calloutCard != null)
+            {
                 _calloutCard.UnregisterCallback<GeometryChangedEvent>(OnCalloutCardGeometryChanged);
+                if (_calloutCard != card || _calloutHeightConstrained)
+                    _calloutCard.style.maxHeight = _calloutOriginalMaxHeight;
+            }
             _calloutCard = card;
             _calloutPreferredWidth = Mathf.Max(280f, preferredWidth);
             _calloutOriginalMaxHeight = card != null ? card.style.maxHeight : new StyleLength(StyleKeyword.Null);
@@ -696,6 +864,8 @@ namespace PlanetDiscover.Presentation.UI
                 _targetElement = null;
                 _hasExplicitRect = false;
                 _rectInitialized = false;
+                _lastPointerPlacement = default;
+                _currentPointerRect = default;
                 ClearAvoidCardRect();
                 if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
                 StartAnimation();
@@ -704,36 +874,68 @@ namespace PlanetDiscover.Presentation.UI
             else if (!_hasSpotlight)
             {
                 HideBackdropAndCurtains();
+                StopAnimation();
             }
         }
 
         /// <summary>Aponta o spotlight, blur periférico e ponteiro holográfico para um VisualElement real da tela.</summary>
         public void FocusElement(VisualElement target, float padding = 8f, Color? accent = null)
         {
+            bool targetChanged = _targetElement != target || _hasExplicitRect || _backdropBlurOnly;
             _backdropBlurOnly = false;
             _targetElement = target;
             _hasExplicitRect = false;
             _padding = Mathf.Max(0f, padding);
             if (accent.HasValue) _accent = accent.Value;
             _hasSpotlight = target != null;
+            if (!_hasSpotlight)
+            {
+                _rectInitialized = false;
+                _lastPointerPlacement = default;
+                _currentPointerRect = default;
+                HideBackdropAndCurtains();
+                if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
+                StopAnimation();
+                _fxCanvas?.MarkDirtyRepaint();
+                return;
+            }
             EnsurePointerArt();
             StartAnimation();
-            SyncTargetRect(immediate: !_rectInitialized);
+            SyncTargetRect(immediate: !_rectInitialized || targetChanged);
         }
 
         /// <summary>Aponta o spotlight, blur periférico e ponteiro holográfico para um retângulo lógico (coordenadas top-down).</summary>
         public void FocusRect(Rect localRect, float padding = 6f, Color? accent = null)
         {
+            bool isValidRect = localRect.width > 4f && localRect.height > 4f;
+            bool stepChanged = !_hasExplicitRect
+                               || _targetElement != null
+                               || _backdropBlurOnly
+                               || Mathf.Abs(_explicitTargetRect.center.x - localRect.center.x) > 48f
+                               || Mathf.Abs(_explicitTargetRect.center.y - localRect.center.y) > 48f
+                               || Mathf.Abs(_explicitTargetRect.width - localRect.width) > 48f
+                               || Mathf.Abs(_explicitTargetRect.height - localRect.height) > 48f;
             _backdropBlurOnly = false;
             _targetElement = null;
             _explicitTargetRect = localRect;
-            _hasExplicitRect = localRect.width > 4f && localRect.height > 4f;
+            _hasExplicitRect = isValidRect;
             _padding = Mathf.Max(0f, padding);
             if (accent.HasValue) _accent = accent.Value;
             _hasSpotlight = _hasExplicitRect;
+            if (!_hasSpotlight)
+            {
+                _rectInitialized = false;
+                _lastPointerPlacement = default;
+                _currentPointerRect = default;
+                HideBackdropAndCurtains();
+                if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
+                StopAnimation();
+                _fxCanvas?.MarkDirtyRepaint();
+                return;
+            }
             EnsurePointerArt();
             StartAnimation();
-            SyncTargetRect(immediate: !_rectInitialized);
+            SyncTargetRect(immediate: !_rectInitialized || stepChanged);
         }
 
         /// <summary>Remove o spotlight e o blur de fundo (esconde cortinas, anel, blur e ponteiro).</summary>
@@ -745,10 +947,12 @@ namespace PlanetDiscover.Presentation.UI
             _backdropBlurOnly = false;
             _rectInitialized = false;
             _currentPointerRect = default;
+            _lastPointerPlacement = default;
             if (_calloutCard != null)
                 _calloutCard.style.maxHeight = _calloutOriginalMaxHeight;
             ResetCalloutConstraintState();
             HideBackdropAndCurtains();
+            StopAnimation();
             if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
             _fxCanvas?.MarkDirtyRepaint();
         }
@@ -975,8 +1179,9 @@ namespace PlanetDiscover.Presentation.UI
             float viewportMargin = PointerViewportMargin,
             float maxTravel = PointerMaxTravel)
         {
-            vw = Mathf.Max(pointerSize + viewportMargin * 2f, vw);
-            vh = Mathf.Max(pointerSize + viewportMargin * 2f, vh);
+            float minVp = pointerSize + viewportMargin * 2f;
+            vw = IsFinite(vw) ? Mathf.Max(minVp, vw) : minVp;
+            vh = IsFinite(vh) ? Mathf.Max(minVp, vh) : minVp;
             bool hasAvoid = avoidCardRect.width > 4f && avoidCardRect.height > 4f;
             Rect expandedAvoid = hasAvoid
                 ? new Rect(avoidCardRect.x - 8f, avoidCardRect.y - 8f, avoidCardRect.width + 16f, avoidCardRect.height + 16f)
@@ -985,6 +1190,7 @@ namespace PlanetDiscover.Presentation.UI
             float half = pointerSize * 0.5f;
             float cx = hole.center.x;
             float cy = hole.center.y;
+            bool isWideHorizontalButton = hole.width >= hole.height * 1.8f && hole.width >= 110f;
 
             // Candidatos externos ao longo das 4 bordas do alvo (centro e extremidades para desviar do cartão)
             var candidates = new (float X, float Y, int Edge, Vector2 PullDir)[]
@@ -1028,7 +1234,7 @@ namespace PlanetDiscover.Presentation.UI
                                   && swept.xMax <= vw - viewportMargin
                                   && swept.yMax <= vh - viewportMargin;
                 bool avoidsCard = !hasAvoid || !swept.Overlaps(expandedAvoid);
-                bool outsideHole = !baseRect.Overlaps(hole);
+                bool outsideHole = !baseRect.Overlaps(hole) && !pulledRect.Overlaps(hole);
 
                 float score = 0f;
                 if (inViewport) score += 1000f;
@@ -1037,9 +1243,19 @@ namespace PlanetDiscover.Presentation.UI
                 // Preferir candidatos centralizados na borda (índices 0..3)
                 if (i < 4) score += 120f;
 
-                // Bônus por distância livre do cartão de texto (garante folga visual elegante)
-                if (hasAvoid)
-                    score += Mathf.Min(260f, Vector2.Distance(baseRect.center, avoidCardRect.center) * 0.35f);
+                if (isWideHorizontalButton)
+                {
+                    // Botoes largos horizontais (ex.: VENDER SUCATA): preferir topo-centro, depois base-centro, evitando ponteiro distante nas laterais.
+                    if (c.Edge == 2) score += 240f;
+                    else if (c.Edge == 3) score += 180f;
+                }
+                else
+                {
+                    // Alvos estreitos/altos: preferir o corredor mais curto entre alvo e cartao sem cruzar o cartao.
+                    score -= Vector2.Distance(baseRect.center, hole.center) * 0.05f;
+                    if (hasAvoid)
+                        score -= Mathf.Min(36f, Vector2.Distance(baseRect.center, avoidCardRect.center) * 0.03f);
+                }
 
                 // Penalidade proporcional se sair da viewport
                 if (!inViewport)
@@ -1067,41 +1283,48 @@ namespace PlanetDiscover.Presentation.UI
             float clampedY = Mathf.Clamp(bestBounds.y, viewportMargin, vh - viewportMargin - pointerSize);
             Rect finalBounds = new Rect(clampedX, clampedY, pointerSize, pointerSize);
 
-            // Segurança absoluta: se após clamp ainda encostar no cartão de texto, empurra para fora do cartão
-            if (hasAvoid && finalBounds.Overlaps(expandedAvoid))
+            // Segurança absoluta: se após clamp ainda encostar no cartão de texto ou no alvo, tenta escapar para borda segura
+            bool overlapsAvoidAfterClamp = hasAvoid && finalBounds.Overlaps(expandedAvoid);
+            bool overlapsHoleAfterClamp = finalBounds.Overlaps(hole);
+            if (overlapsAvoidAfterClamp || overlapsHoleAfterClamp)
             {
-                float pushLeft = expandedAvoid.xMin - pointerSize;
-                float pushRight = expandedAvoid.xMax;
-                float pushUp = expandedAvoid.yMin - pointerSize;
-                float pushDown = expandedAvoid.yMax;
-
-                var escapes = new Vector2[]
+                var escapes = new (Vector2 Pos, int Edge, Vector2 PullDir)[]
                 {
-                    new Vector2(pushLeft, clampedY),
-                    new Vector2(pushRight, clampedY),
-                    new Vector2(clampedX, pushUp),
-                    new Vector2(clampedX, pushDown)
+                    (new Vector2(hole.xMin - edgeGap - pointerSize, cy - half), 0, new Vector2(-1f, 0f)),
+                    (new Vector2(hole.xMax + edgeGap, cy - half), 1, new Vector2(1f, 0f)),
+                    (new Vector2(cx - half, hole.yMin - edgeGap - pointerSize), 2, new Vector2(0f, -1f)),
+                    (new Vector2(cx - half, hole.yMax + edgeGap), 3, new Vector2(0f, 1f)),
+                    hasAvoid ? (new Vector2(expandedAvoid.xMin - pointerSize, clampedY), 0, new Vector2(-1f, 0f)) : (Vector2.zero, -1, Vector2.zero),
+                    hasAvoid ? (new Vector2(expandedAvoid.xMax, clampedY), 1, new Vector2(1f, 0f)) : (Vector2.zero, -1, Vector2.zero),
+                    hasAvoid ? (new Vector2(clampedX, expandedAvoid.yMin - pointerSize), 2, new Vector2(0f, -1f)) : (Vector2.zero, -1, Vector2.zero),
+                    hasAvoid ? (new Vector2(clampedX, expandedAvoid.yMax), 3, new Vector2(0f, 1f)) : (Vector2.zero, -1, Vector2.zero)
                 };
 
                 float minHoleDist = float.MaxValue;
                 for (int e = 0; e < escapes.Length; e++)
                 {
-                    var cand = new Rect(escapes[e].x, escapes[e].y, pointerSize, pointerSize);
+                    if (escapes[e].Edge < 0) continue;
+                    var cand = new Rect(escapes[e].Pos.x, escapes[e].Pos.y, pointerSize, pointerSize);
                     if (cand.xMin < viewportMargin || cand.yMin < viewportMargin
                         || cand.xMax > vw - viewportMargin || cand.yMax > vh - viewportMargin)
                         continue;
-                    if (cand.Overlaps(expandedAvoid))
+                    if (hasAvoid && cand.Overlaps(expandedAvoid))
+                        continue;
+                    if (cand.Overlaps(hole))
                         continue;
                     float d = Vector2.Distance(cand.center, hole.center);
                     if (d < minHoleDist)
                     {
                         minHoleDist = d;
                         finalBounds = cand;
+                        edge = escapes[e].Edge;
+                        pullDir = escapes[e].PullDir;
                     }
                 }
             }
 
             bool validPlacement = (!hasAvoid || !finalBounds.Overlaps(expandedAvoid))
+                                  && !finalBounds.Overlaps(hole)
                                   && finalBounds.xMin >= viewportMargin - 0.5f
                                   && finalBounds.yMin >= viewportMargin - 0.5f
                                   && finalBounds.xMax <= vw - viewportMargin + 0.5f
@@ -1137,7 +1360,17 @@ namespace PlanetDiscover.Presentation.UI
                 evt.StopPropagation();
                 TriggerOutsideNudge();
             });
+            el.RegisterCallback<PointerUpEvent>(evt =>
+            {
+                if (!_blockOutside) return;
+                evt.StopPropagation();
+            });
             el.RegisterCallback<ClickEvent>(evt =>
+            {
+                if (!_blockOutside) return;
+                evt.StopPropagation();
+            });
+            el.RegisterCallback<WheelEvent>(evt =>
             {
                 if (!_blockOutside) return;
                 evt.StopPropagation();
@@ -1224,8 +1457,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnTick()
         {
-            if (panel == null || resolvedStyle.display == DisplayStyle.None)
+            if (panel == null || resolvedStyle.display == DisplayStyle.None || (!_hasSpotlight && !_backdropBlurOnly))
+            {
+                StopAnimation();
                 return;
+            }
             SyncTargetRect(immediate: false);
         }
 
@@ -1252,7 +1488,10 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!_hasSpotlight)
             {
+                _lastPointerPlacement = default;
+                _currentPointerRect = default;
                 HideBackdropAndCurtains();
+                StopAnimation();
                 if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
                 _fxCanvas?.MarkDirtyRepaint();
                 return;
@@ -1261,10 +1500,16 @@ namespace PlanetDiscover.Presentation.UI
             if (TryResolveTargetRect(vw, vh, out Rect resolved))
             {
                 _desiredRect = ClampSpotlightRect(ExpandRect(resolved, _padding), vw, vh);
-                if (immediate || !_rectInitialized)
+                bool grewBeyondCurrent = _rectInitialized
+                                         && (_desiredRect.xMin < _currentRect.xMin - 0.5f
+                                             || _desiredRect.yMin < _currentRect.yMin - 0.5f
+                                             || _desiredRect.xMax > _currentRect.xMax + 0.5f
+                                             || _desiredRect.yMax > _currentRect.yMax + 0.5f);
+                if (immediate || !_rectInitialized || grewBeyondCurrent)
                 {
                     _currentRect = _desiredRect;
                     _rectInitialized = true;
+                    _lastTickTime = Time.realtimeSinceStartup;
                 }
                 else
                 {
@@ -1286,12 +1531,14 @@ namespace PlanetDiscover.Presentation.UI
                 // 2. Renderiza o Backdrop Blur real + recorte spotlight transparente no GPU
                 UpdateGpuBackdropBlur(vw, vh, hasHole: true, hole: _currentRect);
 
-                // 3. Atualiza cortinas de picking (ou fallback visual em EditMode/headless) e o ponteiro holográfico
-                ApplyCurtainRects(_currentRect, vw, vh);
+                // 3. Cortinas de picking sempre seguem _desiredRect (evita bloquear cliques durante lerp/troca de passo).
+                ApplyCurtainRects(_desiredRect, vw, vh);
                 UpdateAnimatedPointer(_currentRect, vw, vh);
             }
             else
             {
+                _lastPointerPlacement = default;
+                _currentPointerRect = default;
                 UpdateGpuBackdropBlur(vw, vh, hasHole: false, hole: default);
                 SetCurtainsVisible(true);
                 ApplyCurtainColors();
@@ -1300,6 +1547,8 @@ namespace PlanetDiscover.Presentation.UI
                 _scrimLeft.style.width = 0; _scrimLeft.style.height = 0;
                 _scrimRight.style.width = 0; _scrimRight.style.height = 0;
                 if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
+                if (_autoPlaceCallout && _calloutCard != null)
+                    CenterCalloutCard(vw, vh);
             }
 
             _fxCanvas?.MarkDirtyRepaint();
@@ -1736,8 +1985,7 @@ namespace PlanetDiscover.Presentation.UI
                 ? null
                 : canvas.worldCamera;
 
-            var corners = new Vector3[4];
-            rt.GetWorldCorners(corners);
+            rt.GetWorldCorners(SharedWorldCorners);
 
             float minX = float.PositiveInfinity;
             float minY = float.PositiveInfinity;
@@ -1756,7 +2004,7 @@ namespace PlanetDiscover.Presentation.UI
 
             for (int i = 0; i < 4; i++)
             {
-                Vector2 sp = RectTransformUtility.WorldToScreenPoint(cam, corners[i]);
+                Vector2 sp = RectTransformUtility.WorldToScreenPoint(cam, SharedWorldCorners[i]);
                 if (!IsFinite(sp.x) || !IsFinite(sp.y))
                     return false;
 
@@ -1794,6 +2042,24 @@ namespace PlanetDiscover.Presentation.UI
             return true;
         }
 
+        /// <summary>Verifica se o elemento e todos os seus ancestrais estão anexados ao painel e visíveis.</summary>
+        public static bool IsTargetVisibleAndInteractive(VisualElement el)
+        {
+            if (el == null || el.panel == null)
+                return false;
+            for (VisualElement cur = el; cur != null; cur = cur.parent)
+            {
+                var rs = cur.resolvedStyle;
+                if (rs.display == DisplayStyle.None
+                    || rs.visibility == Visibility.Hidden
+                    || rs.opacity <= 0.01f)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         private bool TryResolveTargetRect(float vw, float vh, out Rect rect)
         {
             if (_hasExplicitRect)
@@ -1803,16 +2069,7 @@ namespace PlanetDiscover.Presentation.UI
                        && rect.width >= 4f && rect.height >= 4f;
             }
 
-            if (_targetElement == null || _targetElement.panel == null)
-            {
-                rect = default;
-                return false;
-            }
-
-            var rs = _targetElement.resolvedStyle;
-            if (rs.display == DisplayStyle.None
-                || rs.visibility == Visibility.Hidden
-                || rs.opacity <= 0.01f)
+            if (!IsTargetVisibleAndInteractive(_targetElement))
             {
                 rect = default;
                 return false;
@@ -1973,7 +2230,7 @@ namespace PlanetDiscover.Presentation.UI
                 glide = 1f - Mathf.SmoothStep(0f, 1f, (cycle - 0.58f) / 0.42f);
 
             float nudge = Mathf.Clamp01(1f - (t - _nudgeTime) / 0.45f);
-            float pullDist = (1f - glide) * PointerMaxTravel + nudge * 4f * Mathf.Sin(t * 24f);
+            float pullDist = Mathf.Clamp((1f - glide) * PointerMaxTravel + nudge * 3.5f * Mathf.Abs(Mathf.Sin(t * 24f)), 0f, PointerMaxTravel);
 
             float x = _lastPointerPlacement.Bounds.x + _lastPointerPlacement.PullbackDirection.x * pullDist;
             float y = _lastPointerPlacement.Bounds.y + _lastPointerPlacement.PullbackDirection.y * pullDist;
@@ -1984,8 +2241,10 @@ namespace PlanetDiscover.Presentation.UI
             Rect expandedAvoid = (avoidRect.width > 4f && avoidRect.height > 4f)
                 ? ExpandRect(avoidRect, 8f)
                 : default;
-            // Trava final: se o deslocamento animado encostar no cartão de texto, fixa na âncora segura
-            if (expandedAvoid.width > 4f && expandedAvoid.height > 4f && animatedRect.Overlaps(expandedAvoid))
+            // Trava final: impede o deslocamento animado de invadir o cartao de texto OU o alvo destacado.
+            bool hitsCard = expandedAvoid.width > 4f && expandedAvoid.height > 4f && animatedRect.Overlaps(expandedAvoid);
+            bool hitsHole = animatedRect.Overlaps(hole);
+            if (hitsCard || hitsHole)
                 animatedRect = _lastPointerPlacement.Bounds;
 
             _currentPointerRect = animatedRect;
@@ -2054,13 +2313,14 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 // Alvo amplo (>55% largura, ex.: skill_tree_scroll) ou viewport compacta:
-                // escolhe a faixa externa de maior folga e reduz largura/altura para evitar sobreposição e clipping.
+                // evita esmagar cardH abaixo de 200px quando houver faixa lateral utilizavel (>= 220px).
                 float maxVertSpace = Mathf.Max(spaceTop, spaceBottom);
                 float maxHorizSpace = Mathf.Max(spaceLeft, spaceRight);
+                float minReadableVertH = Mathf.Min(cardH, 200f);
 
                 if (isWideTarget || maxVertSpace >= maxHorizSpace)
                 {
-                    if (maxVertSpace >= 96f)
+                    if (maxVertSpace >= minReadableVertH || (maxHorizSpace < 220f && maxVertSpace >= 96f))
                     {
                         cardH = Mathf.Min(cardH, maxVertSpace);
                         cardW = Mathf.Min(Mathf.Max(cardW, 560f), safeVw - margin * 2f);
@@ -2068,6 +2328,14 @@ namespace PlanetDiscover.Presentation.UI
                         y = spaceTop >= spaceBottom
                             ? Mathf.Clamp(hole.yMin - gap - cardH, margin, safeVh - margin - cardH)
                             : Mathf.Clamp(hole.yMax + gap, margin, safeVh - margin - cardH);
+                    }
+                    else if (maxHorizSpace >= 220f)
+                    {
+                        cardW = Mathf.Min(cardW, maxHorizSpace);
+                        x = spaceRight >= spaceLeft
+                            ? Mathf.Clamp(hole.xMax + gap, margin, safeVw - margin - cardW)
+                            : Mathf.Clamp(hole.xMin - gap - cardW, margin, safeVw - margin - cardW);
+                        y = Mathf.Clamp(hole.center.y - cardH * 0.5f, margin, safeVh - margin - cardH);
                     }
                     else
                     {
@@ -2098,6 +2366,30 @@ namespace PlanetDiscover.Presentation.UI
             x = Mathf.Clamp(x, margin, Mathf.Max(margin, safeVw - margin - cardW));
             y = Mathf.Clamp(y, margin, Mathf.Max(margin, safeVh - margin - cardH));
             return new Rect(x, y, cardW, cardH);
+        }
+
+        private void CenterCalloutCard(float vw, float vh)
+        {
+            if (_calloutCard == null) return;
+            float safeVw = Mathf.Max(260f, vw);
+            float safeVh = Mathf.Max(220f, vh);
+            float cardW = Mathf.Min(_calloutPreferredWidth, Mathf.Max(220f, safeVw - 36f));
+            float layoutH = _calloutCard.layout.height;
+            if (float.IsNaN(layoutH) || layoutH < 90f) layoutH = 240f;
+            float safeViewportMaxH = Mathf.Max(180f, safeVh - 32f);
+            float cardH = Mathf.Min(layoutH, safeViewportMaxH);
+
+            float x = Mathf.Max(18f, (safeVw - cardW) * 0.5f);
+            float y = Mathf.Max(18f, (safeVh - cardH) * 0.5f);
+            Rect centered = new Rect(x, y, cardW, cardH);
+
+            _calloutCard.style.position = Position.Absolute;
+            _calloutCard.style.left = centered.x;
+            _calloutCard.style.top = centered.y;
+            _calloutCard.style.width = centered.width;
+            _calloutCard.style.maxHeight = ResolveRestoredCalloutMaxHeight(safeViewportMaxH);
+            ResetCalloutConstraintState();
+            SetAvoidCardRect(centered);
         }
 
         private void PositionCalloutCard(Rect hole, float vw, float vh)
@@ -2160,6 +2452,12 @@ namespace PlanetDiscover.Presentation.UI
 
         private StyleLength ResolveRestoredCalloutMaxHeight(float safeViewportMaxH)
         {
+            if (_calloutOriginalMaxHeight.keyword == StyleKeyword.Null)
+                return new StyleLength(StyleKeyword.Null);
+            if (_calloutOriginalMaxHeight.keyword == StyleKeyword.Auto)
+                return new StyleLength(StyleKeyword.Auto);
+            if (_calloutOriginalMaxHeight.keyword == StyleKeyword.None)
+                return new StyleLength(StyleKeyword.None);
             if (_calloutOriginalMaxHeight.keyword == StyleKeyword.Undefined && _calloutOriginalMaxHeight.value.value > 0f)
             {
                 if (_calloutOriginalMaxHeight.value.unit == LengthUnit.Pixel)
@@ -2197,7 +2495,7 @@ namespace PlanetDiscover.Presentation.UI
                     float expand = 2f + k * 24f;
                     float a = _dimAlpha * 0.20f * (1f - k * 0.72f);
                     Rect fr = new Rect(hole.x - expand * 0.35f, hole.y - expand * 0.35f, hole.width + expand * 0.7f, hole.height + expand * 0.7f);
-                    p.strokeColor = new Color(0.008f, 0.014f, 0.032f, a);
+                    p.strokeColor = new Color(0.01f, 0.01f, 0.01f, a);
                     p.lineWidth = 4f + k * 10f;
                     p.lineJoin = LineJoin.Round;
                     StrokeRect(p, fr);
@@ -2219,7 +2517,7 @@ namespace PlanetDiscover.Presentation.UI
                 StrokeRect(p, hole);
             }
 
-            // 2. Cantoneiras Anunnaki animadas (mira AAA dourado-ciano ao redor do recorte nítido)
+            // 2. Cantoneiras Anunnaki animadas (mira AAA dourada ao redor do recorte nítido)
             float bOff = 5.5f + (1f - breathe) * 3.2f + nudge * 3f;
             float arm = Mathf.Clamp(Mathf.Min(hole.width, hole.height) * 0.22f, 14f, 28f);
             p.strokeColor = CosmicTheme.WithAlpha(Color.Lerp(activeAccent, Color.white, 0.24f), 0.94f);
@@ -2227,30 +2525,33 @@ namespace PlanetDiscover.Presentation.UI
             p.lineCap = LineCap.Round;
             DrawCornerBrackets(p, new Rect(hole.x - bOff, hole.y - bOff, hole.width + bOff * 2f, hole.height + bOff * 2f), arm);
 
-            // 3. Onda expansiva luminosa na borda apontada pelo beacon (nunca sobre o texto!)
-            Vector2 tip = _lastPointerPlacement.TipPoint;
-            if (tip.sqrMagnitude > 1f)
+            // 3. Onda expansiva luminosa na borda apontada pelo beacon (somente com posicionamento valido)
+            if (_lastPointerPlacement.IsValid)
             {
-                float cycle = Mathf.Repeat(t / 1.35f, 1f);
-                if (cycle >= 0.40f && cycle <= 0.94f)
+                Vector2 tip = _lastPointerPlacement.TipPoint;
+                if (tip.sqrMagnitude > 1f)
                 {
-                    float rk = (cycle - 0.40f) / 0.54f;
-                    float radius = 5f + rk * 22f;
-                    float alpha = (1f - rk) * (1f - rk) * 0.62f;
-                    p.strokeColor = CosmicTheme.WithAlpha(_accentSecondary, alpha);
-                    p.lineWidth = 2.0f * (1f - rk * 0.5f);
-                    p.BeginPath();
-                    p.Arc(tip, radius, 0f, 360f);
-                    p.Stroke();
-
-                    if (rk < 0.65f)
+                    float cycle = Mathf.Repeat(t / 1.35f, 1f);
+                    if (cycle >= 0.40f && cycle <= 0.94f)
                     {
-                        float r2 = 3f + (rk / 0.65f) * 12f;
-                        p.strokeColor = CosmicTheme.WithAlpha(activeAccent, (1f - rk / 0.65f) * 0.55f);
-                        p.lineWidth = 1.4f;
+                        float rk = (cycle - 0.40f) / 0.54f;
+                        float radius = 5f + rk * 22f;
+                        float alpha = (1f - rk) * (1f - rk) * 0.62f;
+                        p.strokeColor = CosmicTheme.WithAlpha(_accentSecondary, alpha);
+                        p.lineWidth = 2.0f * (1f - rk * 0.5f);
                         p.BeginPath();
-                        p.Arc(tip, r2, 0f, 360f);
+                        p.Arc(tip, radius, 0f, 360f);
                         p.Stroke();
+
+                        if (rk < 0.65f)
+                        {
+                            float r2 = 3f + (rk / 0.65f) * 12f;
+                            p.strokeColor = CosmicTheme.WithAlpha(activeAccent, (1f - rk / 0.65f) * 0.55f);
+                            p.lineWidth = 1.4f;
+                            p.BeginPath();
+                            p.Arc(tip, r2, 0f, 360f);
+                            p.Stroke();
+                        }
                     }
                 }
             }
@@ -2266,30 +2567,33 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // 5. Linha-guia energética elegante conectando o cartão de explicação ao alvo destacado
-            Rect cardBounds = ResolveAvoidCardRect();
-            if (cardBounds.width > 20f && cardBounds.height > 20f)
+            if (_lastPointerPlacement.IsValid)
             {
-                Vector2 from = ClosestPointOnRectBorder(cardBounds, hole.center);
-                Vector2 to = ClosestPointOnRectBorder(hole, cardBounds.center);
-                if (Vector2.Distance(from, to) > 16f)
+                Rect cardBounds = ResolveAvoidCardRect();
+                if (cardBounds.width > 20f && cardBounds.height > 20f)
                 {
-                    p.strokeColor = CosmicTheme.WithAlpha(activeAccent, 0.48f);
-                    p.lineWidth = 1.6f;
-                    p.lineCap = LineCap.Round;
-                    p.BeginPath();
-                    p.MoveTo(from);
-                    p.LineTo(to);
-                    p.Stroke();
+                    Vector2 from = ClosestPointOnRectBorder(cardBounds, hole.center);
+                    Vector2 to = ClosestPointOnRectBorder(hole, cardBounds.center);
+                    if (Vector2.Distance(from, to) > 16f)
+                    {
+                        p.strokeColor = CosmicTheme.WithAlpha(activeAccent, 0.48f);
+                        p.lineWidth = 1.6f;
+                        p.lineCap = LineCap.Round;
+                        p.BeginPath();
+                        p.MoveTo(from);
+                        p.LineTo(to);
+                        p.Stroke();
 
-                    p.fillColor = CosmicTheme.WithAlpha(Color.Lerp(_accentSecondary, Color.white, 0.35f), 0.92f);
-                    p.BeginPath();
-                    p.Arc(to, 4.0f, 0f, 360f);
-                    p.Fill();
+                        p.fillColor = CosmicTheme.WithAlpha(Color.Lerp(_accentSecondary, Color.white, 0.35f), 0.92f);
+                        p.BeginPath();
+                        p.Arc(to, 4.0f, 0f, 360f);
+                        p.Fill();
+                    }
                 }
             }
         }
 
-        /// <summary>Fallback vetorial holográfico (chevron dourado-ciano apontando para a direita, 0°) se a textura não carregar.</summary>
+        /// <summary>Fallback vetorial holográfico (chevron obsidiana-dourado apontando para a direita, 0°) se a textura não carregar.</summary>
         private static void PaintVectorBeaconArrow(MeshGenerationContext ctx)
         {
             var p = ctx.painter2D;
@@ -2297,9 +2601,10 @@ namespace PlanetDiscover.Presentation.UI
             float w = Mathf.Max(20f, r.width);
             float h = Mathf.Max(20f, r.height);
             float cy = h * 0.5f;
+            Color champagneGold = new Color(0.96f, 0.82f, 0.44f, 1f);
 
-            // Sombra sutil
-            p.fillColor = new Color(0.02f, 0.04f, 0.10f, 0.65f);
+            // Sombra obsidiana sutil
+            p.fillColor = new Color(0.02f, 0.02f, 0.02f, 0.72f);
             p.BeginPath();
             p.MoveTo(new Vector2(w * 0.94f, cy + 2f));
             p.LineTo(new Vector2(w * 0.46f, h * 0.16f + 2f));
@@ -2310,7 +2615,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Seta principal dourada
             p.fillColor = TutorialAaaTheme.GoldBright;
-            p.strokeColor = TutorialAaaTheme.CyanGlow;
+            p.strokeColor = champagneGold;
             p.lineWidth = 1.8f;
             p.lineJoin = LineJoin.Round;
             p.BeginPath();
@@ -2322,8 +2627,8 @@ namespace PlanetDiscover.Presentation.UI
             p.Fill();
             p.Stroke();
 
-            // Núcleo cristalino ciano
-            p.fillColor = TutorialAaaTheme.CyanGlow;
+            // Núcleo champanhe-dourado
+            p.fillColor = champagneGold;
             p.BeginPath();
             p.MoveTo(new Vector2(w * 0.72f, cy));
             p.LineTo(new Vector2(w * 0.56f, cy - h * 0.14f));
