@@ -94,6 +94,22 @@ namespace PlanetDiscover.Core.Combat
         public bool Collected;
     }
 
+    public sealed class TacticalVoidSpecter
+    {
+        public int SpecterId;
+        public string CasterUnitId;
+        public bool IsPlayerTeam;
+        public string SkillId;
+        public TileCoord Position;
+        public int TurnsRemaining;
+        public int ShotCount;
+        public float EffectivePowerMultiplier;
+        public bool IsAscended;
+        public TileCoord LastTargetPosition;
+        public string LastTargetUnitId;
+        internal bool FiredOnCtThisRound;
+    }
+
     /// <summary>
     /// Motor de Combate Tático em Tempo Real (Active Time Tactics estilo Final Fantasy Tactics):
     /// - Barra CT preenche em tempo real com suporte a Pausa Tática
@@ -103,12 +119,41 @@ namespace PlanetDiscover.Core.Combat
     /// </summary>
     public class TacticalCombatEngine
     {
+        public const int TacticalSpecterAttackRange = 5;
+
         public WorldGrid3D Grid { get; }
         public List<CombatUnitState> Units { get; } = new List<CombatUnitState>();
         public List<BattlefieldDropObject> FieldDrops { get; } = new List<BattlefieldDropObject>();
         public List<string> CombatEventsLog { get; } = new List<string>();
         public List<CombatDamagePopupEvent> PendingDamagePopupEvents { get; } = new List<CombatDamagePopupEvent>();
+        public List<TacticalVoidSpecter> ActiveVoidSpecters { get; } = new List<TacticalVoidSpecter>();
+        public int ActiveVoidSpecterCount => ActiveVoidSpecters.Count;
         public bool IsActive { get; private set; }
+
+        public IReadOnlyList<TacticalVoidSpecter> GetActiveVoidSpectersSnapshot()
+        {
+            var snapshot = new List<TacticalVoidSpecter>(ActiveVoidSpecters.Count);
+            for (int i = 0; i < ActiveVoidSpecters.Count; i++)
+            {
+                var s = ActiveVoidSpecters[i];
+                if (s == null) continue;
+                snapshot.Add(new TacticalVoidSpecter
+                {
+                    SpecterId = s.SpecterId,
+                    CasterUnitId = s.CasterUnitId,
+                    IsPlayerTeam = s.IsPlayerTeam,
+                    SkillId = s.SkillId,
+                    Position = s.Position,
+                    TurnsRemaining = s.TurnsRemaining,
+                    ShotCount = s.ShotCount,
+                    EffectivePowerMultiplier = s.EffectivePowerMultiplier,
+                    IsAscended = s.IsAscended,
+                    LastTargetPosition = s.LastTargetPosition,
+                    LastTargetUnitId = s.LastTargetUnitId
+                });
+            }
+            return snapshot;
+        }
 
         private void EmitDamagePopup(
             CombatUnitState target,
@@ -151,6 +196,7 @@ namespace PlanetDiscover.Core.Combat
 
         private readonly Random _rng;
         private float _roundTimer;
+        private int _nextTacticalSpecterId = 1;
         public const float SecondsPerDownedRound = 4.0f; // A cada round tático de CT, decrementa o contador de 3 rounds dos caídos
 
         public TacticalCombatEngine(WorldGrid3D grid, Random rng = null)
@@ -164,6 +210,8 @@ namespace PlanetDiscover.Core.Combat
             Units.Clear();
             FieldDrops.Clear();
             CombatEventsLog.Clear();
+            ActiveVoidSpecters.Clear();
+            _nextTacticalSpecterId = 1;
             _roundTimer = 0f;
             Units.AddRange(participants);
             foreach (var u in Units)
@@ -192,6 +240,7 @@ namespace PlanetDiscover.Core.Combat
 
         public void EndEncounter()
         {
+            ActiveVoidSpecters.Clear();
             IsActive = false;
             IsTacticalPaused = false;
         }
@@ -240,12 +289,16 @@ namespace PlanetDiscover.Core.Combat
             if (!IsActive || IsTacticalPaused || deltaSeconds <= 0f)
                 return readyUnits;
 
+            int roundsElapsed = 0;
             _roundTimer += deltaSeconds;
             while (_roundTimer >= SecondsPerDownedRound)
             {
                 _roundTimer -= SecondsPerDownedRound;
                 AdvanceDownedRoundCounter();
+                roundsElapsed++;
             }
+
+            DismissVoidSpectersWithDeadCasters();
 
             foreach (var unit in Units)
             {
@@ -260,6 +313,7 @@ namespace PlanetDiscover.Core.Combat
                     || unit.HasStatus(StatusEffectType.Sleep))
                     continue;
 
+                float prevCt = unit.ChargeTime;
                 float speedMult = AetherStatusRules.GetChargeTimeMultiplier(unit);
                 if (unit.EquippedPassiveId == "passive_ct_quick") speedMult *= 1.25f;
 
@@ -270,11 +324,33 @@ namespace PlanetDiscover.Core.Combat
                     unit.ChargeTime = Math.Min(100f, unit.ChargeTime + unit.EffectiveSpeed * 3.8f * speedMult * potionSpeedMult * gearAtkSpeedMult * deltaSeconds);
                 }
 
+                if (prevCt < 100f && unit.ChargeTime >= 100f && AetherStatusRules.CanUnitAct(unit))
+                    TickVoidSpectersForCasterTurn(unit, markCtFired: true);
+
                 if (unit.ChargeTime >= 100f && AetherStatusRules.CanUnitAct(unit))
                     readyUnits.Add(unit);
             }
 
+            for (int r = 0; r < roundsElapsed; r++)
+                TickVoidSpectersRoundFallback();
+
             return readyUnits;
+        }
+
+        public List<CombatHitReport> StartTurn(CombatUnitState unit)
+        {
+            if (!IsActive || unit == null || !unit.IsAlive)
+                return new List<CombatHitReport>();
+            DismissVoidSpectersWithDeadCasters();
+            return TickVoidSpectersForCasterTurn(unit, markCtFired: true);
+        }
+
+        public List<CombatHitReport> AdvanceTurn(bool isPlayerTeam = true)
+        {
+            if (!IsActive)
+                return new List<CombatHitReport>();
+            DismissVoidSpectersWithDeadCasters();
+            return TickTacticalSpectersInternal(s => s.IsPlayerTeam == isPlayerTeam, markCtFired: true);
         }
 
         /// <summary>
@@ -449,6 +525,7 @@ namespace PlanetDiscover.Core.Combat
                 unit.ChargeTime = 0f;
                 unit.Statuses.Clear();
             }
+            DismissVoidSpectersForUnit(unit.UnitId);
         }
 
         private void TickStatuses(CombatUnitState unit, float dt)
@@ -760,11 +837,13 @@ namespace PlanetDiscover.Core.Combat
                 return reports;
             }
 
+            bool isVoidSpecter = VoidSpecterSummonRules.IsVoidSpecterSkill(skill.Id);
+            int minRange = isVoidSpecter ? 0 : skill.RangeMin;
             int dist = attacker.Position.ManhattanDistance(targetCenter);
             int maxRange = GetEffectiveSkillMaxRange(attacker, skill);
-            if (dist < skill.RangeMin || dist > maxRange)
+            if (dist < minRange || dist > maxRange)
             {
-                reason = $"Alvo fora do alcance ({skill.RangeMin}–{maxRange}).";
+                reason = $"Alvo fora do alcance ({minRange}–{maxRange}).";
                 return reports;
             }
 
@@ -793,6 +872,11 @@ namespace PlanetDiscover.Core.Combat
                 attacker.Facing = WorldMath.DirectionFromDelta(targetCenter.X - attacker.Position.X, targetCenter.Z - attacker.Position.Z, attacker.Facing);
             }
 
+            if (isVoidSpecter)
+            {
+                return ExecuteTacticalVoidSpecterSummon(attacker, skill, targetCenter, out reason);
+            }
+
             int attackerH = Grid.PeekTile(attacker.Position.X, attacker.Position.Z).Height;
             var affected = GetAffectedTiles(targetCenter, skill);
 
@@ -811,6 +895,359 @@ namespace PlanetDiscover.Core.Combat
                 ? $"{attacker.DisplayNameWithStars} usou {skill.Name}!"
                 : $"{attacker.DisplayNameWithStars} usou {skill.Name}, mas não atingiu ninguém.";
             return reports;
+        }
+
+        private List<CombatHitReport> ExecuteTacticalVoidSpecterSummon(
+            CombatUnitState attacker,
+            SkillDefinition skill,
+            TileCoord targetCenter,
+            out string reason)
+        {
+            var reports = new List<CombatHitReport>();
+            while (ActiveVoidSpecters.Count >= VoidSpecterSummonRules.MaxSimultaneousSpecters)
+                ActiveVoidSpecters.RemoveAt(0);
+
+            bool isAscended = attacker.IsSkillTranscended(skill.Id);
+            float effectivePower = VoidSpecterSummonRules.ComputeEffectivePowerMultiplier(attacker, skill.PowerMultiplier, skill.Id);
+
+            var specter = new TacticalVoidSpecter
+            {
+                SpecterId = _nextTacticalSpecterId++,
+                CasterUnitId = attacker.UnitId,
+                IsPlayerTeam = attacker.IsPlayerTeam,
+                SkillId = skill.Id,
+                Position = targetCenter,
+                TurnsRemaining = VoidSpecterSummonRules.TacticalTurnDuration,
+                ShotCount = 0,
+                EffectivePowerMultiplier = effectivePower,
+                IsAscended = isAscended,
+                LastTargetPosition = targetCenter,
+                LastTargetUnitId = "",
+                FiredOnCtThisRound = false
+            };
+            ActiveVoidSpecters.Add(specter);
+            CombatEventsLog.Add($"{attacker.DisplayNameWithStars} invocou um Espectro do Vazio em {targetCenter} por {specter.TurnsRemaining} turnos!");
+
+            var nearestEnemy = FindNearestEnemyForTacticalSpecter(specter, TacticalSpecterAttackRange);
+            if (nearestEnemy != null)
+            {
+                specter.ShotCount++;
+                var boltReport = ResolveTacticalSpecterBoltHit(specter, attacker, nearestEnemy, skill);
+                reports.Add(boltReport);
+            }
+            else
+            {
+                GrantCombatJpOnly(attacker, 14);
+                EmitDamagePopup(attacker, attacker, 0, ElementType.Dark, skillId: skill.Id, customLabel: "ESPECTRO");
+                reports.Add(new CombatHitReport
+                {
+                    AttackerId = attacker.UnitId,
+                    TargetId = attacker.UnitId,
+                    SkillName = skill.Name,
+                    SkillId = skill.Id,
+                    Element = ElementType.Dark,
+                    Hit = true,
+                    Arc = RelativeArc.Front,
+                    HeightDelta = 0,
+                    FinalAmount = 0,
+                    JpEarned = 14
+                });
+            }
+
+            reason = $"{attacker.DisplayNameWithStars} invocou Espectro do Vazio em {targetCenter}!";
+            return reports;
+        }
+
+        private void DismissVoidSpectersForUnit(string unitId)
+        {
+            if (string.IsNullOrEmpty(unitId) || ActiveVoidSpecters.Count == 0) return;
+            ActiveVoidSpecters.RemoveAll(s => s == null || string.Equals(s.CasterUnitId, unitId, StringComparison.Ordinal));
+        }
+
+        private void DismissVoidSpectersWithDeadCasters()
+        {
+            if (ActiveVoidSpecters.Count == 0) return;
+            for (int i = ActiveVoidSpecters.Count - 1; i >= 0; i--)
+            {
+                var s = ActiveVoidSpecters[i];
+                if (s == null)
+                {
+                    ActiveVoidSpecters.RemoveAt(i);
+                    continue;
+                }
+                var caster = Units.Find(u => u != null && string.Equals(u.UnitId, s.CasterUnitId, StringComparison.Ordinal));
+                if (caster == null || !caster.IsAlive)
+                    ActiveVoidSpecters.RemoveAt(i);
+            }
+        }
+
+        private List<CombatHitReport> TickVoidSpectersForCasterTurn(CombatUnitState caster, bool markCtFired)
+        {
+            if (caster == null || ActiveVoidSpecters.Count == 0)
+                return new List<CombatHitReport>();
+            return TickTacticalSpectersInternal(
+                s => string.Equals(s.CasterUnitId, caster.UnitId, StringComparison.Ordinal),
+                markCtFired);
+        }
+
+        private void TickVoidSpectersRoundFallback()
+        {
+            if (ActiveVoidSpecters.Count == 0) return;
+            var due = new List<TacticalVoidSpecter>(ActiveVoidSpecters.Count);
+            for (int i = 0; i < ActiveVoidSpecters.Count; i++)
+            {
+                var s = ActiveVoidSpecters[i];
+                if (s == null) continue;
+                if (s.FiredOnCtThisRound)
+                    s.FiredOnCtThisRound = false;
+                else
+                    due.Add(s);
+            }
+            if (due.Count == 0) return;
+            TickTacticalSpectersInternal(s => due.Contains(s), markCtFired: false);
+        }
+
+        private List<CombatHitReport> TickTacticalSpectersInternal(Func<TacticalVoidSpecter, bool> predicate, bool markCtFired)
+        {
+            var reports = new List<CombatHitReport>();
+            if (ActiveVoidSpecters.Count == 0 || predicate == null) return reports;
+
+            var snapshot = new List<TacticalVoidSpecter>(ActiveVoidSpecters);
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                var s = snapshot[i];
+                if (s == null || !predicate(s)) continue;
+
+                var caster = Units.Find(u => u != null && string.Equals(u.UnitId, s.CasterUnitId, StringComparison.Ordinal));
+                if (caster == null || !caster.IsAlive)
+                {
+                    ActiveVoidSpecters.Remove(s);
+                    continue;
+                }
+
+                s.TurnsRemaining--;
+                s.FiredOnCtThisRound = markCtFired;
+
+                var enemy = FindNearestEnemyForTacticalSpecter(s, TacticalSpecterAttackRange);
+                if (enemy != null)
+                {
+                    s.ShotCount++;
+                    var skill = JobCatalog.GetSkill(s.SkillId) ?? JobCatalog.GetSkill(ClonePathCatalog.VazInvocarEspectro);
+                    var hitRep = ResolveTacticalSpecterBoltHit(s, caster, enemy, skill);
+                    reports.Add(hitRep);
+                }
+
+                if (s.TurnsRemaining <= 0)
+                {
+                    CombatEventsLog.Add($"[Espectro] Espectro do Vazio de {caster.DisplayNameWithStars} dissipou-se.");
+                    ActiveVoidSpecters.Remove(s);
+                }
+            }
+
+            return reports;
+        }
+
+        private CombatUnitState FindNearestEnemyForTacticalSpecter(TacticalVoidSpecter specter, int maxTiles)
+        {
+            if (specter == null) return null;
+            CombatUnitState best = null;
+            int bestDist = int.MaxValue;
+            for (int i = 0; i < Units.Count; i++)
+            {
+                var u = Units[i];
+                if (u == null || !u.IsAlive || u.IsPlayerTeam == specter.IsPlayerTeam) continue;
+                int d = specter.Position.ManhattanDistance(u.Position);
+                if (d <= maxTiles && d < bestDist)
+                {
+                    bestDist = d;
+                    best = u;
+                }
+            }
+            return best;
+        }
+
+        private CombatHitReport ResolveTacticalSpecterBoltHit(
+            TacticalVoidSpecter specter,
+            CombatUnitState attacker,
+            CombatUnitState target,
+            SkillDefinition skill)
+        {
+            string skillId = skill != null ? skill.Id : ClonePathCatalog.VazInvocarEspectro;
+            string skillName = skill != null ? skill.Name : "Invocar Espectro do Vazio";
+            float statusDuration = skill != null && skill.StatusDuration > 0f ? skill.StatusDuration : 10f;
+
+            int specterH = Grid.PeekTile(specter.Position.X, specter.Position.Z).Height;
+            int targetH = Grid.PeekTile(target.Position.X, target.Position.Z).Height;
+            int heightDelta = specterH - targetH;
+            var arc = WorldMath.ComputeAttackArc(specter.Position, target.Position, target.Facing);
+            int effectiveHeightDelta = heightDelta
+                + (attacker.HasStatus(StatusEffectType.Float) ? 1 : 0)
+                - (target.HasStatus(StatusEffectType.Float) ? 1 : 0);
+
+            var attackerGear = GearPassiveEffectsEngine.Evaluate(attacker);
+            var targetGear = GearPassiveEffectsEngine.Evaluate(target);
+
+            float boltPowerMult = VoidSpecterSummonRules.ComputeBoltPowerMultiplier(specter.EffectivePowerMultiplier, specter.ShotCount, specter.IsAscended);
+            bool isOvercharge = VoidSpecterSummonRules.IsOverchargeShot(specter.ShotCount);
+            float skillNecklaceMult = attacker.GetEquippedSkillPowerMultiplier(skillId);
+            float defConversionBonus = attackerGear.ConvertDefToOffense25Pct ? attacker.EffectiveDef * 0.25f : 0f;
+            float rawStat = (attacker.EffectiveMag + defConversionBonus) * 1.45f;
+            float penMult = Math.Max(0.25f, 1.0f - attackerGear.MDefPenetrationPercent);
+            float pressagioDefMult = target.HasStatus(StatusEffectType.Pressagio)
+                ? SpecialCosmicMageClassSystem.PressagioMagicDefMultiplier
+                : 1.0f;
+            float defenseMitigation = target.EffectiveDef * 0.45f * penMult * pressagioDefMult;
+            float gearOffenseMult = 1.0f + attackerGear.MagicalDamageBonusPercent;
+            if (attackerGear.ExecuteBelow50HpBonusPercent > 0f && target.MaxHp > 0 && ((float)target.CurrentHp / target.MaxHp) < 0.50f)
+                gearOffenseMult += attackerGear.ExecuteBelow50HpBonusPercent;
+
+            float levelGapMult = CombatEarlyGameBalanceSystem.ComputeLevelGapDamageMultiplier(attacker.Level, target.Level);
+            float baseDmg = Math.Max(6f, rawStat - defenseMitigation) * boltPowerMult * skillNecklaceMult * gearOffenseMult * levelGapMult;
+
+            bool targetInWater = Grid.PeekTile(target.Position.X, target.Position.Z).Ground == GroundType.Water;
+            var impactRoll = FFXIEnvironmentAndPhysicsSystem.RollCombatImpact(new CombatImpactRollParams
+            {
+                AttackArc = arc,
+                HeightDelta = effectiveHeightDelta,
+                IsFlankingPincer = false,
+                IsRangedOrPrecision = true,
+                IsSneakBackGuaranteedCrit = false,
+                IsMonkOrMartialArtist = false,
+                AttackerStr = Math.Max(50, attacker.EffectiveAtk * 4 + attacker.Level * 2),
+                AttackerDex = Math.Max(50, attacker.EffectiveSpeed * 6 + attacker.Level * 2),
+                TargetVit = Math.Max(40, target.EffectiveDef * 3 + target.Level * 2),
+                BonusCritChance = attacker.BonusCritChance + (isOvercharge ? 0.35f : 0f),
+                BonusCritDamage = attacker.PotionCritDamageBonus + attackerGear.CritDamageBonusPercent,
+                BonusArcMultiplier = arc != RelativeArc.Front ? attackerGear.BackFlankDamageBonusPercent : 0f,
+                TargetInWater = targetInWater,
+                IsLightningAttack = false,
+                IsMagicalSpell = true
+            }, _rng);
+
+            float elementMult = EventElementalMultiplier;
+            if (!string.IsNullOrEmpty(target.MonsterSpeciesId))
+                elementMult *= MonsterCatalog.GetElementalMultiplierForSpecies(target.MonsterSpeciesId, ElementType.Dark);
+            float baseElemRes = target.GetEffectiveResistanceForElement(ElementType.Dark) / 100f;
+            float totalElemRes = Math.Min(0.90f, baseElemRes + targetGear.AllElementalResistPercent);
+            elementMult *= Math.Max(0f, 1f - totalElemRes);
+
+            if (elementMult <= 0.001f)
+            {
+                EmitDamagePopup(target, attacker, 0, ElementType.Dark, isDodge: true, skillId: skillId, customLabel: "IMUNE");
+                return new CombatHitReport
+                {
+                    AttackerId = attacker.UnitId,
+                    TargetId = target.UnitId,
+                    SkillName = skillName,
+                    SkillId = skillId,
+                    Element = ElementType.Dark,
+                    Hit = false,
+                    Arc = arc,
+                    HeightDelta = effectiveHeightDelta
+                };
+            }
+
+            float shieldMult = target.HasStatus(StatusEffectType.Shield) ? 0.70f : 1.0f;
+            float potionDefMult = 1.0f - target.PotionDamageReduction;
+            float armorMitigationMult = targetGear.AllDamageTakenMult;
+            bool isCrit = impactRoll.IsCritical || isOvercharge;
+            bool isHeadshot = impactRoll.IsHeadshot;
+
+            int finalDmg = Math.Max(4, (int)Math.Round(baseDmg * impactRoll.TotalMultiplier * elementMult * shieldMult * potionDefMult * armorMitigationMult));
+            if (attackerGear.DoubleActionEchoChance > 0f && _rng.NextDouble() < attackerGear.DoubleActionEchoChance)
+            {
+                int bonusEcho = Math.Max(2, (int)Math.Round(finalDmg * 0.65f));
+                finalDmg += bonusEcho;
+            }
+
+            target.CurrentHp = Math.Max(0, target.CurrentHp - finalDmg);
+            StatusEffectType appliedStatusNow = StatusEffectType.None;
+            if (target.CurrentHp > 0)
+            {
+                ApplyStatus(target, StatusEffectType.Poison, statusDuration);
+                if (target.HasStatus(StatusEffectType.Poison))
+                    appliedStatusNow = StatusEffectType.Poison;
+            }
+
+            bool killed = target.CurrentHp <= 0;
+            if (killed && TryTriggerQuantumRollbackOnDeath(target))
+            {
+                killed = false;
+            }
+            else if (killed && target.HasStatus(StatusEffectType.Reraise))
+            {
+                target.Statuses.RemoveAll(s => s.Type == StatusEffectType.Reraise);
+                target.CurrentHp = Math.Max(1, (int)Math.Round(target.MaxHp * 0.25f));
+                killed = false;
+                CombatEventsLog.Add($"BACKUP VITAL (RERAISE)! {target.DisplayNameWithStars} retornou com {target.CurrentHp} HP!");
+            }
+            else if (killed)
+            {
+                MarkUnitDowned(target);
+                CombatEventsLog.Add($"{target.DisplayNameWithStars} caiu em combate! Tem 3 rounds para ser revivido antes de virar Bola Biológica / Baú!");
+            }
+
+            int xpGain = 0;
+            int jpGain = 0;
+            if (attacker.IsPlayerTeam)
+            {
+                bool killGrants = !killed || LevelGapRewardPolicy.GrantsKillRewards(
+                    LevelGapRewardPolicy.ResolvePlayerLevel(Units),
+                    target.Level,
+                    LevelGapRewardPolicy.IsBossExempt(false, ResolveUnitCombatRank(target)));
+                int rawXp = (killed && killGrants) ? (int)Math.Round((65 + target.Level * 15) * attacker.PotionXpMultiplier) : 0;
+                int rawJp = (int)Math.Round(((killed && killGrants) ? 36 : (killed ? 0 : 16)) * attacker.PotionJpMultiplier);
+                if (killed && killGrants)
+                {
+                    var expRes = ExperienceSystem.AwardExperience(attacker, rawXp, rawJp, Units);
+                    xpGain = expRes.xpAwarded;
+                    jpGain = expRes.jpAwarded;
+                }
+                else if (!killed)
+                {
+                    GrantCombatJpOnly(attacker, rawJp);
+                    jpGain = rawJp;
+                }
+            }
+
+            specter.LastTargetPosition = target.Position;
+            specter.LastTargetUnitId = target.UnitId;
+            EmitDamagePopup(
+                target,
+                attacker,
+                finalDmg,
+                ElementType.Dark,
+                isCritical: isCrit,
+                isHeadshot: isHeadshot,
+                isPoison: false,
+                skillId: skillId,
+                attackArc: arc);
+
+            string overTag = isOvercharge ? " [SOBRECARGA]" : "";
+            CombatEventsLog.Add($"[Espectro #{specter.ShotCount}]{overTag} disparou Poder do Vazio em {target.DisplayNameWithStars} ({finalDmg} dano Dark · Poison)!");
+
+            return new CombatHitReport
+            {
+                AttackerId = attacker.UnitId,
+                TargetId = target.UnitId,
+                SkillName = skillName,
+                SkillId = skillId,
+                Element = ElementType.Dark,
+                Hit = true,
+                IsCritical = isCrit,
+                IsHeadshot = isHeadshot,
+                Arc = arc,
+                HeightDelta = heightDelta,
+                ArcMultiplierRolled = impactRoll.ArcRolledMultiplier,
+                CritMultiplierRolled = impactRoll.CritRolledMultiplier,
+                HeadshotMultiplierRolled = impactRoll.HeadshotRolledMultiplier,
+                ImpactBreakdown = impactRoll.BreakdownTag,
+                FinalAmount = finalDmg,
+                TargetDefeated = killed,
+                AppliedStatus = target.IsAlive ? appliedStatusNow : StatusEffectType.None,
+                XpEarned = xpGain,
+                JpEarned = jpGain
+            };
         }
 
         private CombatHitReport ResolveTargetHit(CombatUnitState attacker, CombatUnitState target, SkillDefinition skill, int attackerH)
