@@ -97,6 +97,68 @@ namespace PlanetDiscover.Core.Cosmos
         public int RatingWarp;
     }
 
+    public enum ShipPrimaryLaserPattern
+    {
+        TwinIonSaber = 0,
+        RapidPulseStreaks = 1,
+        SolarFlareStream = 2,
+        HarmonicHelix = 3,
+        RailgunNeedleShock = 4,
+        ThermalBurstTurbulent = 5,
+        VoltaicChainStorm = 6
+    }
+
+    public sealed class PlayableShipLaserStyle
+    {
+        public string ShipId;
+        public string StyleCode;
+        public ShipPrimaryLaserPattern Pattern;
+
+        public float CoreR;
+        public float CoreG;
+        public float CoreB;
+        public float CoreIntensity;
+
+        public float PrimaryR;
+        public float PrimaryG;
+        public float PrimaryB;
+        public float PrimaryIntensity;
+
+        public float SecondaryR;
+        public float SecondaryG;
+        public float SecondaryB;
+        public float SecondaryIntensity;
+
+        public float ArcR;
+        public float ArcG;
+        public float ArcB;
+
+        public float CritR;
+        public float CritG;
+        public float CritB;
+
+        public float MuzzleFlareScale;
+        public float CoreWidth;
+        public float SheathWidth;
+        public float ArcWidth;
+        public float ArcRadius;
+        public float BridgeArcWidth;
+
+        public float BeamSharpness;
+        public float Turbulence;
+        public float NoiseScrollSpeed;
+        public float InternalArcStrength;
+        public float SegmentFreq;
+        public float HelixFreq;
+        public float PulseSpeed;
+        public float MachRingFrequency;
+        public float MaxRangeMeters;
+
+        public float MuzzleXNorm;
+        public float MuzzleYNorm;
+        public float MuzzleZNorm;
+    }
+
     public struct PlayableShipActionResult
     {
         public bool Ok;
@@ -120,8 +182,19 @@ namespace PlanetDiscover.Core.Cosmos
 
         private static readonly List<PlayableShipDefinition> Catalog = BuildCatalog();
         private static readonly Dictionary<string, PlayableShipDefinition> ById = BuildIndex(Catalog);
+        private static readonly List<PlayableShipLaserStyle> LaserStyles = BuildLaserStyles();
+        private static readonly Dictionary<string, PlayableShipLaserStyle> LaserStylesById = BuildLaserStyleIndex(LaserStyles);
 
         public static IReadOnlyList<PlayableShipDefinition> GetAll() => Catalog;
+
+        public static IReadOnlyList<PlayableShipLaserStyle> GetAllLaserStyles() => LaserStyles;
+
+        public static PlayableShipLaserStyle ResolveLaserStyle(string shipId)
+        {
+            if (string.IsNullOrWhiteSpace(shipId))
+                return LaserStylesById[DefaultShipId];
+            return LaserStylesById.TryGetValue(shipId.Trim(), out var style) ? style : LaserStylesById[DefaultShipId];
+        }
 
         public static PlayableShipDefinition Get(string shipId)
         {
@@ -807,6 +880,242 @@ namespace PlanetDiscover.Core.Cosmos
                     EnergyMult = 1.78f, SpeedMult = 0.94f, AgilityMult = 0.86f, WarpMult = 1.45f, RegenMult = 1.60f,
                     BonusCritChance = 0.20f,
                     RatingSpeed = 64, RatingMobility = 58, RatingFirepower = 100, RatingArmor = 100, RatingShield = 100, RatingWarp = 100
+                }
+            };
+        }
+
+        private static Dictionary<string, PlayableShipLaserStyle> BuildLaserStyleIndex(List<PlayableShipLaserStyle> list)
+        {
+            var dict = new Dictionary<string, PlayableShipLaserStyle>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < list.Count; i++)
+                dict[list[i].ShipId] = list[i];
+            return dict;
+        }
+
+        private static List<PlayableShipLaserStyle> BuildLaserStyles()
+        {
+            return new List<PlayableShipLaserStyle>
+            {
+                new PlayableShipLaserStyle
+                {
+                    ShipId = SovereignShipId,
+                    StyleCode = "SOV_TWIN_ION",
+                    Pattern = ShipPrimaryLaserPattern.TwinIonSaber,
+                    CoreR = 0.86f, CoreG = 0.99f, CoreB = 1.00f, CoreIntensity = 7.0f,
+                    PrimaryR = 0.18f, PrimaryG = 0.88f, PrimaryB = 1.00f, PrimaryIntensity = 3.9f,
+                    SecondaryR = 0.24f, SecondaryG = 0.50f, SecondaryB = 1.00f, SecondaryIntensity = 2.3f,
+                    ArcR = 0.34f, ArcG = 0.86f, ArcB = 1.00f,
+                    CritR = 1.00f, CritG = 0.76f, CritB = 0.24f,
+                    MuzzleFlareScale = 0.50f,
+                    CoreWidth = 0.50f, SheathWidth = 1.88f, ArcWidth = 0.58f, ArcRadius = 1.48f, BridgeArcWidth = 0.34f,
+                    BeamSharpness = 16.0f, Turbulence = 0.20f, NoiseScrollSpeed = 48.0f, InternalArcStrength = 2.85f,
+                    SegmentFreq = 0.0f, HelixFreq = 0.0f, PulseSpeed = 4.8f, MachRingFrequency = 2.15f,
+                    MaxRangeMeters = 1450f,
+                    MuzzleXNorm = 0.78f, MuzzleYNorm = -0.10f, MuzzleZNorm = 0.20f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = FalconShipId,
+                    StyleCode = "FLC_RAPID_PULSE",
+                    Pattern = ShipPrimaryLaserPattern.RapidPulseStreaks,
+                    CoreR = 0.94f, CoreG = 0.99f, CoreB = 1.00f, CoreIntensity = 6.5f,
+                    PrimaryR = 0.12f, PrimaryG = 0.96f, PrimaryB = 0.78f, PrimaryIntensity = 3.6f,
+                    SecondaryR = 0.16f, SecondaryG = 0.42f, SecondaryB = 0.88f, SecondaryIntensity = 2.1f,
+                    ArcR = 0.28f, ArcG = 0.96f, ArcB = 0.92f,
+                    CritR = 1.00f, CritG = 0.82f, CritB = 0.28f,
+                    MuzzleFlareScale = 0.44f,
+                    CoreWidth = 0.38f, SheathWidth = 1.25f, ArcWidth = 0.40f, ArcRadius = 1.05f, BridgeArcWidth = 0.24f,
+                    BeamSharpness = 24.0f, Turbulence = 0.12f, NoiseScrollSpeed = 82.0f, InternalArcStrength = 1.95f,
+                    SegmentFreq = 0.22f, HelixFreq = 0.0f, PulseSpeed = 9.5f, MachRingFrequency = 2.95f,
+                    MaxRangeMeters = 1450f,
+                    MuzzleXNorm = 0.76f, MuzzleYNorm = -0.06f, MuzzleZNorm = 0.36f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = "ship_anu_solar_interceptor",
+                    StyleCode = "SOL_FLARE_STREAM",
+                    Pattern = ShipPrimaryLaserPattern.SolarFlareStream,
+                    CoreR = 1.00f, CoreG = 0.97f, CoreB = 0.82f, CoreIntensity = 6.8f,
+                    PrimaryR = 1.00f, PrimaryG = 0.78f, PrimaryB = 0.14f, PrimaryIntensity = 3.9f,
+                    SecondaryR = 1.00f, SecondaryG = 0.44f, SecondaryB = 0.08f, SecondaryIntensity = 2.4f,
+                    ArcR = 1.00f, ArcG = 0.88f, ArcB = 0.36f,
+                    CritR = 0.44f, CritG = 0.96f, CritB = 1.00f,
+                    MuzzleFlareScale = 0.46f,
+                    CoreWidth = 0.44f, SheathWidth = 1.65f, ArcWidth = 0.44f, ArcRadius = 1.22f, BridgeArcWidth = 0.0f,
+                    BeamSharpness = 20.0f, Turbulence = 0.22f, NoiseScrollSpeed = 68.0f, InternalArcStrength = 2.10f,
+                    SegmentFreq = 0.0f, HelixFreq = 0.0f, PulseSpeed = 6.4f, MachRingFrequency = 2.75f,
+                    MaxRangeMeters = 1500f,
+                    MuzzleXNorm = 0.86f, MuzzleYNorm = -0.05f, MuzzleZNorm = 0.34f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = "ship_anu_astrolabe_frigate",
+                    StyleCode = "AST_HARMONIC_HELIX",
+                    Pattern = ShipPrimaryLaserPattern.HarmonicHelix,
+                    CoreR = 0.84f, CoreG = 1.00f, CoreB = 0.94f, CoreIntensity = 6.9f,
+                    PrimaryR = 0.16f, PrimaryG = 0.94f, PrimaryB = 0.54f, PrimaryIntensity = 3.8f,
+                    SecondaryR = 0.20f, SecondaryG = 0.74f, SecondaryB = 0.94f, SecondaryIntensity = 2.3f,
+                    ArcR = 0.24f, ArcG = 0.98f, ArcB = 0.82f,
+                    CritR = 1.00f, CritG = 0.80f, CritB = 0.26f,
+                    MuzzleFlareScale = 0.52f,
+                    CoreWidth = 0.46f, SheathWidth = 1.78f, ArcWidth = 0.52f, ArcRadius = 1.38f, BridgeArcWidth = 0.28f,
+                    BeamSharpness = 22.0f, Turbulence = 0.05f, NoiseScrollSpeed = 46.0f, InternalArcStrength = 2.40f,
+                    SegmentFreq = 0.0f, HelixFreq = 0.28f, PulseSpeed = 4.6f, MachRingFrequency = 2.05f,
+                    MaxRangeMeters = 1550f,
+                    MuzzleXNorm = 0.26f, MuzzleYNorm = -0.12f, MuzzleZNorm = 0.72f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = "ship_anu_railgun_destroyer",
+                    StyleCode = "HRL_RAILGUN_NEEDLE",
+                    Pattern = ShipPrimaryLaserPattern.RailgunNeedleShock,
+                    CoreR = 0.95f, CoreG = 0.98f, CoreB = 1.00f, CoreIntensity = 7.8f,
+                    PrimaryR = 0.32f, PrimaryG = 0.64f, PrimaryB = 1.00f, PrimaryIntensity = 4.3f,
+                    SecondaryR = 1.00f, SecondaryG = 0.82f, SecondaryB = 0.34f, SecondaryIntensity = 2.5f,
+                    ArcR = 0.52f, ArcG = 0.88f, ArcB = 1.00f,
+                    CritR = 1.00f, CritG = 0.86f, CritB = 0.32f,
+                    MuzzleFlareScale = 0.54f,
+                    CoreWidth = 0.32f, SheathWidth = 1.18f, ArcWidth = 0.36f, ArcRadius = 0.55f, BridgeArcWidth = 0.0f,
+                    BeamSharpness = 30.0f, Turbulence = 0.04f, NoiseScrollSpeed = 96.0f, InternalArcStrength = 3.20f,
+                    SegmentFreq = 0.0f, HelixFreq = 0.0f, PulseSpeed = 10.5f, MachRingFrequency = 3.8f,
+                    MaxRangeMeters = 1750f,
+                    MuzzleXNorm = 0.22f, MuzzleYNorm = -0.02f, MuzzleZNorm = 0.78f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = "ship_anu_missile_cruiser",
+                    StyleCode = "ORN_THERMAL_BURST",
+                    Pattern = ShipPrimaryLaserPattern.ThermalBurstTurbulent,
+                    CoreR = 1.00f, CoreG = 0.92f, CoreB = 0.80f, CoreIntensity = 7.0f,
+                    PrimaryR = 1.00f, PrimaryG = 0.48f, PrimaryB = 0.10f, PrimaryIntensity = 4.0f,
+                    SecondaryR = 0.92f, SecondaryG = 0.22f, SecondaryB = 0.08f, SecondaryIntensity = 2.6f,
+                    ArcR = 1.00f, ArcG = 0.62f, ArcB = 0.22f,
+                    CritR = 1.00f, CritG = 0.92f, CritB = 0.44f,
+                    MuzzleFlareScale = 0.58f,
+                    CoreWidth = 0.58f, SheathWidth = 2.25f, ArcWidth = 0.60f, ArcRadius = 1.68f, BridgeArcWidth = 0.30f,
+                    BeamSharpness = 11.0f, Turbulence = 0.34f, NoiseScrollSpeed = 54.0f, InternalArcStrength = 2.30f,
+                    SegmentFreq = 0.08f, HelixFreq = 0.0f, PulseSpeed = 3.8f, MachRingFrequency = 1.85f,
+                    MaxRangeMeters = 1550f,
+                    MuzzleXNorm = 0.30f, MuzzleYNorm = -0.05f, MuzzleZNorm = 0.70f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = "ship_anu_ziggurat_battlecruiser",
+                    StyleCode = "ZIG_CORE_HELIX",
+                    Pattern = ShipPrimaryLaserPattern.HarmonicHelix,
+                    CoreR = 1.00f, CoreG = 0.96f, CoreB = 0.76f, CoreIntensity = 7.4f,
+                    PrimaryR = 0.92f, PrimaryG = 0.68f, PrimaryB = 0.18f, PrimaryIntensity = 4.1f,
+                    SecondaryR = 0.18f, SecondaryG = 0.88f, SecondaryB = 0.82f, SecondaryIntensity = 2.5f,
+                    ArcR = 0.32f, ArcG = 0.96f, ArcB = 0.90f,
+                    CritR = 0.48f, CritG = 0.98f, CritB = 1.00f,
+                    MuzzleFlareScale = 0.64f,
+                    CoreWidth = 0.64f, SheathWidth = 2.45f, ArcWidth = 0.72f, ArcRadius = 1.85f, BridgeArcWidth = 0.40f,
+                    BeamSharpness = 14.0f, Turbulence = 0.14f, NoiseScrollSpeed = 42.0f, InternalArcStrength = 2.75f,
+                    SegmentFreq = 0.0f, HelixFreq = 0.22f, PulseSpeed = 4.2f, MachRingFrequency = 1.95f,
+                    MaxRangeMeters = 1650f,
+                    MuzzleXNorm = 0.20f, MuzzleYNorm = -0.06f, MuzzleZNorm = 0.65f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = "ship_anu_ark_planetary",
+                    StyleCode = "ARK_SOLAR_SOVEREIGN",
+                    Pattern = ShipPrimaryLaserPattern.SolarFlareStream,
+                    CoreR = 1.00f, CoreG = 0.98f, CoreB = 0.90f, CoreIntensity = 7.6f,
+                    PrimaryR = 0.42f, PrimaryG = 0.90f, PrimaryB = 1.00f, PrimaryIntensity = 4.2f,
+                    SecondaryR = 1.00f, SecondaryG = 0.84f, SecondaryB = 0.32f, SecondaryIntensity = 2.7f,
+                    ArcR = 0.62f, ArcG = 0.96f, ArcB = 1.00f,
+                    CritR = 1.00f, CritG = 0.84f, CritB = 0.30f,
+                    MuzzleFlareScale = 0.74f,
+                    CoreWidth = 0.96f, SheathWidth = 3.35f, ArcWidth = 0.95f, ArcRadius = 2.45f, BridgeArcWidth = 0.52f,
+                    BeamSharpness = 15.0f, Turbulence = 0.24f, NoiseScrollSpeed = 38.0f, InternalArcStrength = 3.10f,
+                    SegmentFreq = 0.0f, HelixFreq = 0.0f, PulseSpeed = 3.6f, MachRingFrequency = 1.70f,
+                    MaxRangeMeters = 1750f,
+                    MuzzleXNorm = 0.76f, MuzzleYNorm = -0.04f, MuzzleZNorm = 0.40f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = "ship_archon_void_scythe",
+                    StyleCode = "VSC_VOID_STREAKS",
+                    Pattern = ShipPrimaryLaserPattern.RapidPulseStreaks,
+                    CoreR = 0.98f, CoreG = 0.86f, CoreB = 1.00f, CoreIntensity = 6.6f,
+                    PrimaryR = 0.68f, PrimaryG = 0.20f, PrimaryB = 1.00f, PrimaryIntensity = 3.8f,
+                    SecondaryR = 1.00f, SecondaryG = 0.22f, SecondaryB = 0.74f, SecondaryIntensity = 2.4f,
+                    ArcR = 0.96f, ArcG = 0.34f, ArcB = 1.00f,
+                    CritR = 1.00f, CritG = 0.74f, CritB = 0.32f,
+                    MuzzleFlareScale = 0.45f,
+                    CoreWidth = 0.38f, SheathWidth = 1.42f, ArcWidth = 0.46f, ArcRadius = 1.28f, BridgeArcWidth = 0.26f,
+                    BeamSharpness = 26.0f, Turbulence = 0.26f, NoiseScrollSpeed = 88.0f, InternalArcStrength = 2.65f,
+                    SegmentFreq = 0.16f, HelixFreq = 0.0f, PulseSpeed = 9.8f, MachRingFrequency = 3.10f,
+                    MaxRangeMeters = 1450f,
+                    MuzzleXNorm = 0.64f, MuzzleYNorm = -0.05f, MuzzleZNorm = 0.58f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = "ship_archon_lightning_lance",
+                    StyleCode = "CLL_VOLTAIC_CHAIN",
+                    Pattern = ShipPrimaryLaserPattern.VoltaicChainStorm,
+                    CoreR = 0.94f, CoreG = 0.90f, CoreB = 1.00f, CoreIntensity = 7.2f,
+                    PrimaryR = 0.94f, PrimaryG = 0.26f, PrimaryB = 1.00f, PrimaryIntensity = 4.2f,
+                    SecondaryR = 0.36f, SecondaryG = 0.30f, SecondaryB = 1.00f, SecondaryIntensity = 2.6f,
+                    ArcR = 1.00f, ArcG = 0.42f, ArcB = 1.00f,
+                    CritR = 1.00f, CritG = 0.80f, CritB = 0.28f,
+                    MuzzleFlareScale = 0.56f,
+                    CoreWidth = 0.46f, SheathWidth = 1.82f, ArcWidth = 0.92f, ArcRadius = 2.15f, BridgeArcWidth = 0.58f,
+                    BeamSharpness = 18.0f, Turbulence = 0.38f, NoiseScrollSpeed = 64.0f, InternalArcStrength = 4.4f,
+                    SegmentFreq = 0.0f, HelixFreq = 0.0f, PulseSpeed = 7.4f, MachRingFrequency = 2.60f,
+                    MaxRangeMeters = 1600f,
+                    MuzzleXNorm = 0.18f, MuzzleYNorm = -0.14f, MuzzleZNorm = 0.67f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = "ship_archon_siege_dreadnought",
+                    StyleCode = "CSD_SIEGE_THERMAL",
+                    Pattern = ShipPrimaryLaserPattern.ThermalBurstTurbulent,
+                    CoreR = 1.00f, CoreG = 0.86f, CoreB = 0.90f, CoreIntensity = 7.3f,
+                    PrimaryR = 1.00f, PrimaryG = 0.12f, PrimaryB = 0.30f, PrimaryIntensity = 4.2f,
+                    SecondaryR = 0.88f, SecondaryG = 0.28f, SecondaryB = 0.12f, SecondaryIntensity = 2.7f,
+                    ArcR = 1.00f, ArcG = 0.28f, ArcB = 0.44f,
+                    CritR = 1.00f, CritG = 0.78f, CritB = 0.26f,
+                    MuzzleFlareScale = 0.66f,
+                    CoreWidth = 0.72f, SheathWidth = 2.68f, ArcWidth = 0.74f, ArcRadius = 1.92f, BridgeArcWidth = 0.44f,
+                    BeamSharpness = 9.0f, Turbulence = 0.36f, NoiseScrollSpeed = 34.0f, InternalArcStrength = 3.05f,
+                    SegmentFreq = 0.06f, HelixFreq = 0.0f, PulseSpeed = 3.4f, MachRingFrequency = 1.65f,
+                    MaxRangeMeters = 1650f,
+                    MuzzleXNorm = 0.20f, MuzzleYNorm = -0.08f, MuzzleZNorm = 0.68f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = "ship_archon_singularity_leviathan",
+                    StyleCode = "SGL_ABYSSAL_HELIX",
+                    Pattern = ShipPrimaryLaserPattern.HarmonicHelix,
+                    CoreR = 0.92f, CoreG = 0.84f, CoreB = 1.00f, CoreIntensity = 7.4f,
+                    PrimaryR = 0.48f, PrimaryG = 0.12f, PrimaryB = 0.92f, PrimaryIntensity = 4.1f,
+                    SecondaryR = 0.96f, SecondaryG = 0.10f, SecondaryB = 0.44f, SecondaryIntensity = 2.7f,
+                    ArcR = 0.76f, ArcG = 0.22f, ArcB = 1.00f,
+                    CritR = 1.00f, CritG = 0.68f, CritB = 0.24f,
+                    MuzzleFlareScale = 0.68f,
+                    CoreWidth = 0.62f, SheathWidth = 2.55f, ArcWidth = 0.80f, ArcRadius = 2.05f, BridgeArcWidth = 0.46f,
+                    BeamSharpness = 13.0f, Turbulence = 0.40f, NoiseScrollSpeed = -46.0f, InternalArcStrength = 3.35f,
+                    SegmentFreq = 0.0f, HelixFreq = 0.34f, PulseSpeed = 4.4f, MachRingFrequency = 1.90f,
+                    MaxRangeMeters = 1650f,
+                    MuzzleXNorm = 0.22f, MuzzleYNorm = -0.08f, MuzzleZNorm = 0.70f
+                },
+                new PlayableShipLaserStyle
+                {
+                    ShipId = "ship_archon_world_eater",
+                    StyleCode = "AWE_VOLTAIC_CATACLYSM",
+                    Pattern = ShipPrimaryLaserPattern.VoltaicChainStorm,
+                    CoreR = 1.00f, CoreG = 0.88f, CoreB = 0.86f, CoreIntensity = 7.7f,
+                    PrimaryR = 1.00f, PrimaryG = 0.18f, PrimaryB = 0.48f, PrimaryIntensity = 4.4f,
+                    SecondaryR = 0.46f, SecondaryG = 0.16f, SecondaryB = 0.90f, SecondaryIntensity = 2.8f,
+                    ArcR = 1.00f, ArcG = 0.32f, ArcB = 0.72f,
+                    CritR = 1.00f, CritG = 0.82f, CritB = 0.30f,
+                    MuzzleFlareScale = 0.75f,
+                    CoreWidth = 0.86f, SheathWidth = 3.15f, ArcWidth = 0.90f, ArcRadius = 2.25f, BridgeArcWidth = 0.64f,
+                    BeamSharpness = 10.0f, Turbulence = 0.44f, NoiseScrollSpeed = 58.0f, InternalArcStrength = 3.6f,
+                    SegmentFreq = 0.0f, HelixFreq = 0.0f, PulseSpeed = 5.8f, MachRingFrequency = 2.25f,
+                    MaxRangeMeters = 1800f,
+                    MuzzleXNorm = 0.28f, MuzzleYNorm = 0.14f, MuzzleZNorm = 0.78f
                 }
             };
         }
