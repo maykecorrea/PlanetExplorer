@@ -170,7 +170,7 @@ Shader "PlanetDiscover/Environment/RealisticPlanet"
                 float3 sphB = normalize(cross(dirOS, sphT));
 
                 // Smooth pole guard so tangent frame never pinches at +/-90 deg latitude
-                float poleFade = smoothstep(0.975, 0.88, abs(dirOS.y));
+                float poleFade = 1.0 - smoothstep(0.88, 0.975, abs(dirOS.y));
                 tMacro.xy *= poleFade;
 
                 float3 macroOS = normalize(sphT * tMacro.x + sphB * tMacro.y + normalOS * max(tMacro.z, 0.25h));
@@ -279,8 +279,8 @@ Shader "PlanetDiscover/Environment/RealisticPlanet"
 
                 // 6) Night-side Cities / Bioluminescence / Volcanic Magma / Rift Emission
                 half3 emTex = SAMPLE_TEXTURE2D_GRAD(_EmissionMap, sampler_EmissionMap, sphUV, duvdx, duvdy).rgb;
-                half nightFactor = lerp(1.0h, smoothstep(0.16h, -0.20h, ndlGeo), _NightOnlyEmission);
-                half emissiveBoost = lerp(1.0h, 1.42h, smoothstep(0.20h, -0.25h, ndlGeo));
+                half nightFactor = lerp(1.0h, 1.0h - smoothstep(-0.20h, 0.16h, ndlGeo), _NightOnlyEmission);
+                half emissiveBoost = lerp(1.0h, 1.42h, 1.0h - smoothstep(-0.25h, 0.20h, ndlGeo));
                 half3 emission = emTex * _EmissionColor.rgb * _EmissionStrength * nightFactor * emissiveBoost * (1.0h - cloudAlpha * 0.55h);
 
                 // 7) Rayleigh Atmospheric Fresnel Rim Scattering (strongest on the sunlit limb!)

@@ -168,7 +168,11 @@ namespace PlanetDiscover.Tests.EditMode
                     "AuditScene encontrou interagíveis sem visual válido: " + string.Join(" | ", problems));
 
                 var stations = host.GetComponentsInChildren<AureaNexoInteractableStation>(false);
-                Assert.GreaterOrEqual(stations.Length, 35, "Todas as estações [F] de Áurea-Nexo devem implementar IWorldInteractable.");
+                int expectedExteriorInteractables = AureaNexoWorldData.GetCityAssetSlots().Count(s => s.IsInteractable);
+                Assert.AreEqual(31, expectedExteriorInteractables,
+                    "AureaNexoWorldData.GetCityAssetSlots() deve expor exatamente 31 estações externas interativas (14 portas + 2 NPCs da praça + 8 waypoints + 7 terminais/monumentos).");
+                Assert.AreEqual(expectedExteriorInteractables, stations.Length,
+                    "Todas as estações [F] externas de Áurea-Nexo devem implementar IWorldInteractable.");
 
                 foreach (var st in stations)
                 {
@@ -189,10 +193,17 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void AureaNexoNpcDialogues_All14Npcs_HaveRichBilingual3LineDialogues_AndUniqueCutoutPortraits()
         {
-            var npcSlots = AureaNexoWorldData.GetCityAssetSlots()
+            var exteriorNpcSlots = AureaNexoWorldData.GetCityAssetSlots()
                 .Where(s => s.Category == AureaNexoAssetCategory.Npc)
                 .ToList();
-            Assert.AreEqual(14, npcSlots.Count, "Áurea-Nexo deve possuir exatamente 14 NPCs canônicos.");
+            var interiorNpcSlots = AureaNexoWorldData.GetInteriorHostNpcSpecs();
+            Assert.AreEqual(2, exteriorNpcSlots.Count, "Áurea-Nexo deve possuir exatamente 2 NPCs externos na praça.");
+            Assert.AreEqual(12, interiorNpcSlots.Count, "Áurea-Nexo deve possuir exatamente 12 NPCs exclusivos de interior.");
+
+            var npcSlots = exteriorNpcSlots.Concat(interiorNpcSlots).ToList();
+            Assert.AreEqual(14, npcSlots.Count, "Áurea-Nexo deve possuir exatamente 14 NPCs canônicos (2 externos + 12 internos).");
+            Assert.AreEqual(14, npcSlots.Select(s => s.SlotId).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                "Os 14 SlotIds de NPC devem ser únicos entre exterior e interior.");
 
             var seenPortraits = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var spec in npcSlots)

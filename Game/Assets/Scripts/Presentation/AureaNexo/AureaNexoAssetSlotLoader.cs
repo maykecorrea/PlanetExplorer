@@ -447,6 +447,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private readonly HashSet<string> _loadedInteriorManifestPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _assetsManifestLoaded;
         private Shader _litShader;
+        private bool _loggedMissingShader;
 
         public Material GetOrCreateMasterMaterial(string key)
         {
@@ -485,8 +486,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     mat = BuildUrpMat("MAT_Dark_Imperial_Stone", "tex_wall_dark_imperial_stone", new Color(0.88f, 0.88f, 0.90f), 0.15f, 0.38f, false, Color.black, 0f);
                     break;
             }
-            _matCache[key] = mat;
-            _matCache[mat.name] = mat;
+            if (mat != null)
+            {
+                _matCache[key] = mat;
+                _matCache[mat.name] = mat;
+            }
             return mat;
         }
 
@@ -536,7 +540,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                             Color emC = ParseColor(it.emissionColor, Color.black);
                             string texKey = ExtractFileName(it.albedo);
                             var mat = BuildUrpMat(matKey, texKey, baseC, it.metallic, it.smoothness, it.emissionStrength > 0.01f, emC, it.emissionStrength);
-                            _matCache[matKey] = mat;
+                            if (mat != null) _matCache[matKey] = mat;
                         }
                     }
                 }
@@ -641,6 +645,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 return cached;
 
             EnsureShader();
+            if (!IsShaderValid(_litShader)) return null;
             var mat = new Material(_litShader) { name = matName, enableInstancing = true };
 
             string albedoPath = NormalizeResourcePath(it.albedo);
@@ -811,13 +816,17 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 for (int i = 0; i < shared.Length; i++)
                 {
                     var cur = shared[i];
-                    bool broken = cur == null || cur.shader == null || cur.shader.name == "Hidden/InternalErrorShader";
+                    bool broken = cur == null || !IsShaderValid(cur.shader);
                     if (broken)
                     {
-                        shared[i] = HasTransformAncestorPrefix(r.transform, stopAt, "Floor_")
+                        var replacement = HasTransformAncestorPrefix(r.transform, stopAt, "Floor_")
                             ? fallbackFloor
                             : (i % 2 == 1 ? fallbackGold : fallbackStone);
-                        changed = true;
+                        if (replacement != null)
+                        {
+                            shared[i] = replacement;
+                            changed = true;
+                        }
                     }
                     else if (isWater)
                     {
@@ -898,8 +907,12 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     if (match == null)
                         match = entries[0];
 
-                    shared[i] = GetOrBuildMaterial(match, cache, smoothOverride);
-                    changed = true;
+                    var builtMat = GetOrBuildMaterial(match, cache, smoothOverride);
+                    if (builtMat != null)
+                    {
+                        shared[i] = builtMat;
+                        changed = true;
+                    }
                 }
                 if (changed)
                 {
@@ -1055,17 +1068,29 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
 
             // Combina malhas estáticas por distrito apenas em runtime (preserva colisores intactos em Slot_*!)
+            // Filtra apenas objetos cujos MeshFilters tenham malha legível (SRP Batcher cuida dos demais em Player).
             foreach (var kv in staticBatchBuckets)
             {
                 if (kv.Value.Count < 2) continue;
-                report.StaticBatchedCount += kv.Value.Count;
+                var batchable = new List<GameObject>(kv.Value.Count);
+                for (int i = 0; i < kv.Value.Count; i++)
+                {
+                    var go = kv.Value[i];
+                    if (AreAllMeshesReadable(go))
+                        batchable.Add(go);
+                }
+                if (batchable.Count < 2) continue;
+                report.StaticBatchedCount += batchable.Count;
                 if (Application.isPlaying)
                 {
                     try
                     {
-                        StaticBatchingUtility.Combine(kv.Value.ToArray(), parent.gameObject);
+                        StaticBatchingUtility.Combine(batchable.ToArray(), parent.gameObject);
                     }
-                    catch { /* fallback silencioso em ambientes headless sem batching */ }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"[AureaNexoAssetSlotLoader] StaticBatchingUtility.Combine falhou no distrito '{kv.Key}' ({batchable.Count} objetos): {ex.Message}");
+                    }
                 }
             }
 
@@ -1088,6 +1113,20 @@ namespace PlanetDiscover.Presentation.AureaNexo
             string n = (spec.AssetFileName ?? "").ToLowerInvariant();
             if (n.Contains("portal_arch") || n.Contains("obelisk") || n.Contains("astrolabe") || n.Contains("armillary"))
                 return false;
+            return true;
+        }
+
+        private static bool AreAllMeshesReadable(GameObject root)
+        {
+            if (root == null) return false;
+            var filters = root.GetComponentsInChildren<MeshFilter>(true);
+            if (filters == null || filters.Length == 0) return false;
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var filter = filters[i];
+                if (filter == null || filter.sharedMesh == null || !filter.sharedMesh.isReadable)
+                    return false;
+            }
             return true;
         }
 
@@ -1443,16 +1482,38 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void EnsureShader()
         {
-            if (_litShader == null)
-                _litShader = Shader.Find("Universal Render Pipeline/Lit")
-                          ?? Shader.Find("Standard")
-                          ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (IsShaderValid(_litShader)) return;
+
+            _litShader = FindValidShader("Universal Render Pipeline/Lit")
+                      ?? FindValidShader("Standard")
+                      ?? FindValidShader("Universal Render Pipeline/Unlit");
+            if (_litShader == null && !_loggedMissingShader)
+            {
+                _loggedMissingShader = true;
+                Debug.LogWarning("[AureaNexoAssetSlotLoader] Nenhum shader valido suportado encontrado (URP/Lit, Standard, URP/Unlit).");
+            }
+        }
+
+        private static Shader FindValidShader(string shaderName)
+        {
+            var sh = Shader.Find(shaderName);
+            return IsShaderValid(sh) ? sh : null;
+        }
+
+        private static bool IsShaderValid(Shader sh)
+        {
+            return sh != null
+                && sh.isSupported
+                && !string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal)
+                && !sh.name.StartsWith("Hidden/InternalError", StringComparison.Ordinal);
         }
 
         private Material BuildUrpMat(
             string matName, string texKey, Color baseColor, float metallic, float smoothness,
             bool emissive, Color emColor, float emStrength)
         {
+            EnsureShader();
+            if (!IsShaderValid(_litShader)) return null;
             var mat = new Material(_litShader) { name = matName, enableInstancing = true };
 
             var albedo = !string.IsNullOrEmpty(texKey) ? Resources.Load<Texture2D>(AureaNexoWorldData.TextureRoot + texKey) : null;

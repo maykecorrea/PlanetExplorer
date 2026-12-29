@@ -140,12 +140,10 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void HostNpcs_ExistInWorldData_AndMatchAssetFileName()
         {
-            var cityById = AureaNexoWorldData.GetCityAssetSlots()
-                .ToDictionary(s => s.SlotId, StringComparer.Ordinal);
-
             foreach (var spec in AureaNexoInteriorCatalog.GetAll())
             {
-                Assert.IsTrue(cityById.TryGetValue(spec.HostNpcSlotId, out var npcSlot),
+                var npcSlot = AureaNexoWorldData.FindNpcSpecBySlotId(spec.HostNpcSlotId);
+                Assert.IsNotNull(npcSlot,
                     $"HostNpcSlotId ausente em AureaNexoWorldData para {spec.InteriorId}: {spec.HostNpcSlotId}");
                 Assert.AreEqual(AureaNexoAssetCategory.Npc, npcSlot.Category,
                     $"Slot {spec.HostNpcSlotId} deve ser categoria Npc.");
@@ -153,6 +151,64 @@ namespace PlanetDiscover.Tests.EditMode
                     $"HostNpcAssetFileName divergente em {spec.InteriorId}.");
                 Assert.IsFalse(string.IsNullOrWhiteSpace(spec.ConsoleAssetPath),
                     $"ConsoleAssetPath vazio em {spec.InteriorId}.");
+            }
+        }
+
+        [Test]
+        public void MerchantsAndOfficials_AreStrictlyInsideBuildings_NotDuplicatedOutside()
+        {
+            var citySlots = AureaNexoWorldData.GetCityAssetSlots();
+            var cityById = citySlots.ToDictionary(s => s.SlotId, StringComparer.OrdinalIgnoreCase);
+            var interiorNpcs = AureaNexoWorldData.GetInteriorHostNpcSpecs();
+            var roomByNpcId = AureaNexoInteriorCatalog.GetAll()
+                .ToDictionary(r => r.HostNpcSlotId, StringComparer.OrdinalIgnoreCase);
+
+            Assert.AreEqual(12, interiorNpcs.Count,
+                "Áurea-Nexo deve manter exatamente 12 mercadores/oficiais exclusivos de interior.");
+
+            var seenInteriorIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var npc in interiorNpcs)
+            {
+                Assert.IsTrue(seenInteriorIds.Add(npc.SlotId), $"NPC interior duplicado: {npc.SlotId}");
+                Assert.IsFalse(cityById.ContainsKey(npc.SlotId),
+                    $"NPC de interior não pode estar duplicado na área externa: {npc.SlotId}");
+                Assert.IsTrue(AureaNexoWorldData.IsInteriorOnlyNpcSlot(npc.SlotId),
+                    $"IsInteriorOnlyNpcSlot deve retornar true para {npc.SlotId}.");
+                Assert.IsNotNull(AureaNexoWorldData.FindNpcSpecBySlotId(npc.SlotId),
+                    $"FindNpcSpecBySlotId deve resolver {npc.SlotId}.");
+                Assert.IsTrue(roomByNpcId.TryGetValue(npc.SlotId, out var room),
+                    $"NPC de interior {npc.SlotId} deve corresponder a uma sala em AureaNexoInteriorCatalog.");
+                Assert.AreEqual(room.HostNpcAssetFileName, npc.AssetFileName,
+                    $"AssetFileName divergente entre GetInteriorHostNpcSpecs e {room.InteriorId}.");
+            }
+
+            var exteriorNpcIds = citySlots
+                .Where(s => s.Category == AureaNexoAssetCategory.Npc)
+                .Select(s => s.SlotId)
+                .OrderBy(id => id, StringComparer.Ordinal)
+                .ToList();
+            CollectionAssert.AreEqual(
+                new[] { "Npc_Plaza_Guide_E", "Npc_Plaza_Sentinel_N" },
+                exteriorNpcIds,
+                "Apenas Npc_Plaza_Guide_E e Npc_Plaza_Sentinel_N devem permanecer na praça externa.");
+            Assert.IsFalse(AureaNexoWorldData.IsInteriorOnlyNpcSlot("Npc_Plaza_Guide_E"));
+            Assert.IsFalse(AureaNexoWorldData.IsInteriorOnlyNpcSlot("Npc_Plaza_Sentinel_N"));
+
+            string[] decorativeBypassTerminals =
+            {
+                "Tech_Exchange_HoloTicker_Main",
+                "Tech_Exchange_HoloTicker_N",
+                "Tech_Bank_HoloConsole_NE",
+                "Tech_Apothecary_AlchemyBasin",
+            };
+            foreach (string terminalId in decorativeBypassTerminals)
+            {
+                Assert.IsTrue(cityById.TryGetValue(terminalId, out var terminal),
+                    $"Terminal decorativo externo esperado em GetCityAssetSlots: {terminalId}");
+                Assert.AreEqual(AureaNexoStationKind.None, terminal.StationKind,
+                    $"Terminal externo {terminalId} não pode servir como atalho de mercador fora do prédio.");
+                Assert.IsFalse(terminal.IsInteractable,
+                    $"Terminal externo {terminalId} deve permanecer não-interagível.");
             }
         }
 

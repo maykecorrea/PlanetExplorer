@@ -17,6 +17,9 @@ namespace PlanetDiscover.Tests.EditMode
     public sealed class DoorFrameAuraVfxTests
     {
         private const string ControllerRelPath = "Scripts/Presentation/Vfx/DoorFrameAuraVfxController.cs";
+        private const string CosmicPortalVfxRelPath = "Scripts/Presentation/Vfx/CosmicPortalArchVfx.cs";
+        private const string CosmicPortalShaderRelPath = "Resources/Shaders/VFX/VFX_CosmicPortalVortex.shader";
+        private const string RealisticPlanetShaderRelPath = "Resources/Shaders/Environment/PD_RealisticPlanet.shader";
         private const string SlotLoaderRelPath = "Scripts/Presentation/AureaNexo/AureaNexoAssetSlotLoader.cs";
         private const string VfxDirRelPath = "Scripts/Presentation/Vfx";
 
@@ -34,6 +37,14 @@ namespace PlanetDiscover.Tests.EditMode
 
         private static readonly Regex SmoothstepCallRegex = new Regex(
             @"\bsmoothstep\s*\(",
+            RegexOptions.Compiled);
+
+        private static readonly Regex PowCallRegex = new Regex(
+            @"\bpow\s*\(",
+            RegexOptions.Compiled);
+
+        private static readonly Regex FallBackOffRegex = new Regex(
+            @"(?m)^\s*FallBack\s+Off\b",
             RegexOptions.Compiled);
 
         private static string ResolveGameAssetsRoot()
@@ -621,31 +632,196 @@ namespace PlanetDiscover.Tests.EditMode
                     violations.Add("Missing shader .meta: " + relPath + ".shader.meta");
 
                 string strippedShader = StripShaderComments(File.ReadAllText(shaderFile, Encoding.UTF8));
-                foreach (Match call in SmoothstepCallRegex.Matches(strippedShader))
-                {
-                    int openParen = call.Index + call.Length - 1;
-                    string arg0;
-                    string arg1;
-                    if (!TryExtractFirstTwoCallArgs(strippedShader, openParen, out arg0, out arg1))
-                        continue;
-
-                    double edge0;
-                    double edge1;
-                    if (TryParseHlslFloatLiteral(arg0, out edge0)
-                        && TryParseHlslFloatLiteral(arg1, out edge1)
-                        && edge0 > edge1)
-                    {
-                        int line = CountLineNumber(strippedShader, call.Index);
-                        violations.Add(string.Format(CultureInfo.InvariantCulture,
-                            "{0}.shader:{1} reversed smoothstep({2}, {3}, ...)",
-                            relPath, line, arg0.Trim(), arg1.Trim()));
-                    }
-                }
+                FindReversedSmoothstepViolations(strippedShader, relPath + ".shader", violations);
             }
 
             Assert.IsEmpty(
                 violations,
                 "Shader resource validation failed:\n" + string.Join("\n", violations));
+        }
+
+        private static void FindReversedSmoothstepViolations(string strippedShader, string label, List<string> violations)
+        {
+            foreach (Match call in SmoothstepCallRegex.Matches(strippedShader))
+            {
+                int openParen = call.Index + call.Length - 1;
+                string arg0;
+                string arg1;
+                if (!TryExtractFirstTwoCallArgs(strippedShader, openParen, out arg0, out arg1))
+                    continue;
+
+                double edge0;
+                double edge1;
+                bool hasEdge0 = TryParseHlslFloatLiteral(arg0, out edge0);
+                bool hasEdge1 = TryParseHlslFloatLiteral(arg1, out edge1);
+                string trim1 = arg1.TrimStart();
+
+                bool reversedLiteralPair = hasEdge0 && hasEdge1 && edge0 > edge1;
+                bool reversedPositiveToNegVar = hasEdge0 && !hasEdge1 && edge0 > 0.0 && trim1.StartsWith("-", StringComparison.Ordinal);
+
+                if (reversedLiteralPair || reversedPositiveToNegVar)
+                {
+                    int line = CountLineNumber(strippedShader, call.Index);
+                    violations.Add(string.Format(CultureInfo.InvariantCulture,
+                        "{0}:{1} reversed smoothstep({2}, {3}, ...)",
+                        label, line, arg0.Trim(), arg1.Trim()));
+                }
+            }
+        }
+
+        private static bool TryExtractTwoCallArgs(string src, int openParenIndex, out string arg0, out string arg1)
+        {
+            arg0 = null;
+            arg1 = null;
+            int depth = 0;
+            int argStart = openParenIndex + 1;
+            var args = new List<string>(2);
+
+            for (int i = openParenIndex + 1; i < src.Length; i++)
+            {
+                char c = src[i];
+                if (c == '(') depth++;
+                else if (c == ')')
+                {
+                    if (depth == 0)
+                    {
+                        args.Add(src.Substring(argStart, i - argStart));
+                        if (args.Count >= 2)
+                        {
+                            arg0 = args[0];
+                            arg1 = args[1];
+                            return true;
+                        }
+                        return false;
+                    }
+                    depth--;
+                }
+                else if (c == ',' && depth == 0)
+                {
+                    args.Add(src.Substring(argStart, i - argStart));
+                    argStart = i + 1;
+                    if (args.Count == 2)
+                    {
+                        arg0 = args[0];
+                        arg1 = args[1];
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static void FindUnguardedPowBaseViolations(string strippedShader, string label, List<string> violations)
+        {
+            foreach (Match call in PowCallRegex.Matches(strippedShader))
+            {
+                int openParen = call.Index + call.Length - 1;
+                string arg0;
+                string arg1;
+                if (!TryExtractTwoCallArgs(strippedShader, openParen, out arg0, out arg1))
+                {
+                    int errLine = CountLineNumber(strippedShader, call.Index);
+                    violations.Add(string.Format(CultureInfo.InvariantCulture,
+                        "{0}:{1} could not parse pow(...) arguments",
+                        label, errLine));
+                    continue;
+                }
+
+                string baseTrim = arg0.Trim();
+                double lit;
+                bool isPositiveLiteral = TryParseHlslFloatLiteral(baseTrim, out lit) && lit > 0.0;
+                bool isGuarded = Regex.IsMatch(baseTrim, @"^(?:max|abs)\s*\(");
+
+                if (!isPositiveLiteral && !isGuarded)
+                {
+                    int line = CountLineNumber(strippedShader, call.Index);
+                    violations.Add(string.Format(CultureInfo.InvariantCulture,
+                        "{0}:{1} unguarded pow base (risk of negative/zero NaN): pow({2}, {3})",
+                        label, line, baseTrim, arg1.Trim()));
+                }
+            }
+        }
+
+        [Test]
+        public void CosmicPortalVortexShader_HasZeroReversedSmoothstep_SafePow_AndFallBackOff()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string shaderPath = Path.Combine(assetsRoot, CosmicPortalShaderRelPath.Replace('/', Path.DirectorySeparatorChar));
+            Assert.IsTrue(File.Exists(shaderPath), "Missing shader: " + shaderPath);
+            Assert.IsTrue(File.Exists(shaderPath + ".meta"), "Missing shader .meta: " + shaderPath + ".meta");
+
+            string stripped = StripShaderComments(File.ReadAllText(shaderPath, Encoding.UTF8));
+            var violations = new List<string>();
+
+            FindReversedSmoothstepViolations(stripped, "VFX_CosmicPortalVortex.shader", violations);
+            FindUnguardedPowBaseViolations(stripped, "VFX_CosmicPortalVortex.shader", violations);
+
+            Assert.IsTrue(
+                FallBackOffRegex.IsMatch(stripped),
+                "VFX_CosmicPortalVortex.shader must declare 'FallBack Off' after SubShader.");
+
+            Assert.IsEmpty(
+                violations,
+                "VFX_CosmicPortalVortex.shader validation failed:\n" + string.Join("\n", violations));
+        }
+
+        [Test]
+        public void CosmicPortalArchVfx_FollowsShaderScaleAndCleanupGuards()
+        {
+            string raw = ReadAssetFile(CosmicPortalVfxRelPath);
+            string code = StripCSharpComments(raw);
+
+            Assert.IsTrue(
+                Regex.IsMatch(code, @"\.isSupported\b"),
+                "CosmicPortalArchVfx.cs must validate shader.isSupported.");
+            StringAssert.Contains(
+                "\"Hidden/InternalError",
+                code,
+                "CosmicPortalArchVfx.cs must guard against Hidden/InternalError shaders.");
+
+            Assert.IsTrue(
+                Regex.IsMatch(code, @"\blossyScale\b"),
+                "CosmicPortalArchVfx.cs must read transform.lossyScale to compensate non-unit FBX scales.");
+            Assert.IsTrue(
+                Regex.IsMatch(code, @"_vfxRoot[\s\S]{0,1600}\blocalScale\s*=") || Regex.IsMatch(code, @"localScale\s*=\s*wideAlongX\s*\?[\s\S]{0,200}1f\s*/\s*"),
+                "CosmicPortalArchVfx.cs must compensate root localScale by dividing by lossyScale components.");
+            Assert.IsTrue(
+                Regex.IsMatch(code, @"\b1f\s*/\s*s[xyz]\b"),
+                "CosmicPortalArchVfx.cs must divide _vfxRoot.localScale by sanitized lossyScale components.");
+            StringAssert.Contains(
+                "PortalInnerHorizonHalo",
+                code,
+                "CosmicPortalArchVfx.cs must exclude PortalInnerHorizonHalo when computing arch bounds.");
+
+            var onDestroySig = new Regex(@"\bvoid\s+OnDestroy\s*\(\s*\)", RegexOptions.Compiled);
+            List<string> onDestroyBodies = ExtractMemberBodies(code, onDestroySig);
+            Assert.IsNotEmpty(onDestroyBodies, "CosmicPortalArchVfx.cs must implement OnDestroy().");
+            Assert.IsTrue(
+                BodyCallsDestroyTransitively(code, onDestroyBodies[0], 4),
+                "CosmicPortalArchVfx.OnDestroy() must destroy owned runtime materials.");
+
+            var unicodeViolations = new List<string>();
+            ScanForForbiddenUnicode(raw, "CosmicPortalArchVfx.cs", unicodeViolations);
+            Assert.IsEmpty(
+                unicodeViolations,
+                "Forbidden emoji/tofu Unicode icon glyph(s) found:\n" + string.Join("\n", unicodeViolations));
+        }
+
+        [Test]
+        public void RealisticPlanetShader_HasZeroReversedLiteralSmoothstep()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string shaderPath = Path.Combine(assetsRoot, RealisticPlanetShaderRelPath.Replace('/', Path.DirectorySeparatorChar));
+            Assert.IsTrue(File.Exists(shaderPath), "Missing shader: " + shaderPath);
+            Assert.IsTrue(File.Exists(shaderPath + ".meta"), "Missing shader .meta: " + shaderPath + ".meta");
+
+            string stripped = StripShaderComments(File.ReadAllText(shaderPath, Encoding.UTF8));
+            var violations = new List<string>();
+            FindReversedSmoothstepViolations(stripped, "PD_RealisticPlanet.shader", violations);
+
+            Assert.IsEmpty(
+                violations,
+                "PD_RealisticPlanet.shader validation failed:\n" + string.Join("\n", violations));
         }
     }
 }

@@ -47,10 +47,14 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Ship), 5);
             Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Vehicle), 7);
             Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Tech), 18);
-            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Npc), 14);
+            Assert.AreEqual(2, slots.Count(s => s.Category == AureaNexoAssetCategory.Npc),
+                "Apenas os 2 NPCs da praça externa devem permanecer fora dos prédios.");
+            Assert.AreEqual(12, AureaNexoWorldData.GetInteriorHostNpcSpecs().Count,
+                "Os 12 mercadores e oficiais devem estar exclusivamente nos interiores dos prédios.");
             Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Fauna), 16);
             Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Prop), 55);
-            Assert.GreaterOrEqual(slots.Count(s => s.IsInteractable), 35);
+            Assert.AreEqual(31, slots.Count(s => s.IsInteractable),
+                "Estações externas interativas: 14 portas + 2 NPCs da praça + 8 waypoints + 7 terminais/monumentos não-mercantes.");
             Assert.GreaterOrEqual(slots.Count(s => s.SlotId.StartsWith("Door_") && s.IsInteractable), 14,
                 "Todos os prédios funcionais e píeres devem possuir entradas 3D interativas dedicadas [F].");
         }
@@ -608,9 +612,20 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("tech_quantum_vault_terminal", byId["Tech_Bank_HoloConsole_NE"].AssetFileName);
             Assert.AreEqual("tech_apothecary_aether_cauldron", byId["Tech_Apothecary_AlchemyBasin"].AssetFileName);
 
-            // 14 NPCs span 14 distinct NPC FBX models (max 2 per model)
-            var npcs = slots.Where(s => s.Category == AureaNexoAssetCategory.Npc).ToList();
+            // 2 exterior plaza NPCs + 12 interior host NPCs = 14 NPCs spanning 14 distinct FBX models
+            var exteriorNpcs = slots.Where(s => s.Category == AureaNexoAssetCategory.Npc).ToList();
+            var interiorNpcs = AureaNexoWorldData.GetInteriorHostNpcSpecs();
+            Assert.AreEqual(2, exteriorNpcs.Count);
+            Assert.AreEqual(12, interiorNpcs.Count);
+            CollectionAssert.AreEquivalent(
+                new[] { "Npc_Plaza_Guide_E", "Npc_Plaza_Sentinel_N" },
+                exteriorNpcs.Select(n => n.SlotId).ToList(),
+                "Apenas Npc_Plaza_Guide_E e Npc_Plaza_Sentinel_N devem permanecer na praça externa.");
+
+            var npcs = exteriorNpcs.Concat(interiorNpcs).ToList();
             Assert.AreEqual(14, npcs.Count);
+            Assert.AreEqual(14, npcs.Select(n => n.SlotId).Distinct(System.StringComparer.OrdinalIgnoreCase).Count(),
+                "Zero duplicidade entre NPCs externos e internos.");
             var npcGroups = npcs.GroupBy(n => n.AssetFileName).ToList();
             Assert.AreEqual(14, npcGroups.Count, "Os 14 NPCs de Aurea-Nexo devem usar 14 modelos 3D distintos.");
             foreach (var g in npcGroups)

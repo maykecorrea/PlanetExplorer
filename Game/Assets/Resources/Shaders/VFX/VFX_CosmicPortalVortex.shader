@@ -154,7 +154,7 @@ Shader "PlanetDiscover/VFX/CosmicPortalVortex"
                 // 1. Clean arch silhouette mask (zero hard square corners anywhere!)
                 float sdf = ComputeArchSdf(uv);
                 float feather = max(0.03, _EdgeSoftness);
-                float shapeMask = smoothstep(0.01, -feather, sdf);
+                float shapeMask = 1.0 - smoothstep(-feather, 0.01, sdf);
                 // Soft floor mist fade so the bottom edge melts naturally into the stone threshold
                 float floorFade = smoothstep(0.0, 0.11, uv.y);
                 shapeMask *= floorFade;
@@ -178,18 +178,19 @@ Shader "PlanetDiscover/VFX/CosmicPortalVortex"
                 // Swirling spiral ribbons pulled smoothly inward toward the event horizon
                 float spiralArm1 = 0.5 + 0.5 * sin(angle * 3.0 + r * 8.2 - t * (_SwirlSpeed * 2.2) + nA * 3.8);
                 float spiralArm2 = 0.5 + 0.5 * sin(angle * 5.0 - r * 6.4 + t * (_SwirlSpeed * 1.5) + nB * 3.2);
-                float filaments = pow(saturate(spiralArm1 * 0.65 + spiralArm2 * 0.35), 2.1) * lerp(0.55, 1.25, nB);
+                float filaments = pow(max(saturate(spiralArm1 * 0.65 + spiralArm2 * 0.35), 1e-4), 2.1) * lerp(0.55, 1.25, nB);
 
                 // 4. Event-horizon abyssal core + bright cyan accretion ring around core
                 float coreDarkness = smoothstep(0.06, 0.44, r + (nA - 0.5) * 0.08);
-                float accretionRing = exp(-pow((r - 0.36) * 5.4, 2.0)) * (0.75 + 0.45 * nB);
+                float ringD = (r - 0.36) * 5.4;
+                float accretionRing = exp(-(ringD * ringD)) * (0.75 + 0.45 * nB);
 
                 // 5. Arch boundary luminous rim energy (hugs the stone arch opening cleanly!)
                 float rimBand = smoothstep(-feather * 2.2, -feather * 0.25, sdf) * shapeMask;
                 float rimShimmer = 0.72 + 0.28 * sin(angle * 6.0 + t * 3.2 + nA * 4.0);
 
                 // 6. Subtle starlight motes swirling inside the deep cosmic void
-                float starField = pow(saturate(ValueNoise(warpUvB * 9.5 + float2(0.0, t * 0.6))), 12.0) * 1.8;
+                float starField = pow(max(saturate(ValueNoise(warpUvB * 9.5 + float2(0.0, t * 0.6))), 1e-4), 12.0) * 1.8;
 
                 // 7. Rich layered color composition
                 float pulse = 0.90 + 0.10 * sin(t * 2.3);
@@ -209,4 +210,5 @@ Shader "PlanetDiscover/VFX/CosmicPortalVortex"
             ENDHLSL
         }
     }
+    FallBack Off
 }

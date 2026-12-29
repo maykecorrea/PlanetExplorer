@@ -1401,7 +1401,7 @@ namespace PlanetDiscover.Core.World
                 DisplayNameEn = "Astral Telescope · Open Cosmic Orbital View"
             });
 
-            // 5) CONSOLES HOLOGRÁFICOS DA BOLSA PRISMÁTICA & BANCO QUÂNTICO
+            // 5) CONSOLES HOLOGRÁFICOS DA BOLSA PRISMÁTICA & BANCO QUÂNTICO (ORNAMENTAIS; SERVIÇOS NO INTERIOR)
             s.Add(new AureaNexoAssetSlotSpec
             {
                 SlotId = "Tech_Exchange_HoloTicker_Main",
@@ -1412,10 +1412,11 @@ namespace PlanetDiscover.Core.World
                 PosX = 126f, PosY = 1.5f, PosZ = 0f, YawDegrees = -90f, Scale = 1.15f,
                 ExpectedSizeX = 2.8f, ExpectedSizeY = 2.8f, ExpectedSizeZ = 2.0f,
                 SolidCollider = true,
-                StationKind = AureaNexoStationKind.PrismaticExchangeMarket,
-                InteractRadiusMeters = 5.8f,
-                DisplayNamePt = "Terminal da Bolsa Prismática · Cotações Galácticas (SOB)",
-                DisplayNameEn = "Prismatic Exchange Terminal · Live Galactic Quotes"
+                StationKind = AureaNexoStationKind.None,
+                InteractRadiusMeters = 0f,
+                DisplayNamePt = "Painel Holográfico da Bolsa Prismática (Vitrine)",
+                DisplayNameEn = "Prismatic Exchange Holo Display (Showcase)",
+                RoleNotePt = "Vitrine ornamental; negocie com o Mestre-Corretor Valen dentro da Bolsa Prismática."
             });
             s.Add(new AureaNexoAssetSlotSpec
             {
@@ -1427,10 +1428,11 @@ namespace PlanetDiscover.Core.World
                 PosX = 124f, PosY = 1.5f, PosZ = 14f, YawDegrees = -90f, Scale = 1.0f,
                 ExpectedSizeX = 2.4f, ExpectedSizeY = 2.4f, ExpectedSizeZ = 1.8f,
                 SolidCollider = true,
-                StationKind = AureaNexoStationKind.PrismaticExchangeMarket,
-                InteractRadiusMeters = 5.0f,
-                DisplayNamePt = "Terminal da Bolsa Prismática",
-                DisplayNameEn = "Prismatic Exchange Terminal"
+                StationKind = AureaNexoStationKind.None,
+                InteractRadiusMeters = 0f,
+                DisplayNamePt = "Painel Holográfico da Bolsa Prismática",
+                DisplayNameEn = "Prismatic Exchange Holo Display",
+                RoleNotePt = "Vitrine ornamental; negocie dentro da Bolsa Prismática."
             });
             s.Add(new AureaNexoAssetSlotSpec
             {
@@ -1442,10 +1444,11 @@ namespace PlanetDiscover.Core.World
                 PosX = 81.5f, PosY = 2.0f, PosZ = 66.5f, YawDegrees = -135f, Scale = 1.0f,
                 ExpectedSizeX = 2.14f, ExpectedSizeY = 2.54f, ExpectedSizeZ = 1.45f,
                 SolidCollider = true,
-                StationKind = AureaNexoStationKind.QuantumBankExchange,
-                InteractRadiusMeters = 4.8f,
-                DisplayNamePt = "Terminal de Câmbio Quântico",
-                DisplayNameEn = "Quantum Exchange Terminal"
+                StationKind = AureaNexoStationKind.None,
+                InteractRadiusMeters = 0f,
+                DisplayNamePt = "Painel Ornamental do Banco Quântico",
+                DisplayNameEn = "Quantum Bank Ornamental Display",
+                RoleNotePt = "Vitrine ornamental; faça câmbio com o Magister Orion dentro do Banco Quântico."
             });
 
             // 6) CONTÊINERES BLINDADOS & COFRES DE CRISTAL (Docas + Banco Quântico + Forja)
@@ -1516,10 +1519,11 @@ namespace PlanetDiscover.Core.World
                 PosX = -96.5f, PosY = 2.0f, PosZ = 70.5f, YawDegrees = 135f, Scale = 1.0f,
                 ExpectedSizeX = 2.02f, ExpectedSizeY = 2.31f, ExpectedSizeZ = 2.12f,
                 SolidCollider = true,
-                StationKind = AureaNexoStationKind.CosmicApothecary,
-                InteractRadiusMeters = 4.5f,
-                DisplayNamePt = "Caldeirão Prismático da Botica",
-                DisplayNameEn = "Apothecary Prism Basin"
+                StationKind = AureaNexoStationKind.None,
+                InteractRadiusMeters = 0f,
+                DisplayNamePt = "Caldeirão Ornamental da Botica Cósmica",
+                DisplayNameEn = "Cosmic Apothecary Ornamental Basin",
+                RoleNotePt = "Peça ornamental; compre poções e elixires com a Alquimista Lyria dentro da Botica Cósmica."
             });
 
             // 8) 8 PLATAFORMAS DE TELETRANSPORTE ASTRAL (1 EM CADA DISTRITO DA ESTRELA!)
@@ -1555,90 +1559,10 @@ namespace PlanetDiscover.Core.World
             }
 
             // =========================================================================
-            // 8. NPCs 3D REAIS EM TODOS OS 9 DISTRITOS (8 modelos distintos para 14 cidadaos)
+            // 8. NPCs 3D REAIS EXTERIORES (2 guardiões/guias da Praça da Estrela;
+            //    os 12 mercadores/oficiais de prédios vivem em GetInteriorHostNpcSpecs())
             // =========================================================================
-            var npcDefs = new (string id, string asset, AureaNexoDistrict d, float x, float y, float z, float yaw, AureaNexoStationKind kind, string pt, string en, string dlgPt, string dlgEn)[]
-            {
-                ("Npc_Chancellor_Conclave", "npc_aurea_chanceler_aurelius", AureaNexoDistrict.CidadelaDoConclave, 4.5f, 4.5f, 104f, 180f, AureaNexoStationKind.ConclaveDiplomacy,
-                 "Chanceler Aurelius · Alto Conclave", "Chancellor Aurelius · High Conclave",
-                 "Bem-vindo à capital estelar de Áurea-Nexo! Todas as 8 pontas da estrela ligam o Conclave aos distritos imperiais.",
-                 "Welcome to the star capital of Áurea-Nexo! All 8 star points connect the Conclave to the imperial districts."),
-                ("Npc_Clan_Herald", "npc_aurea_arauto_valerius", AureaNexoDistrict.CidadelaDoConclave, -15.5f, 4.5f, 114f, 120f, AureaNexoStationKind.ClanCitadelHall,
-                 "Arauto Valerius · Chancelaria de Clãs", "Herald Valerius · Clan Chancellery",
-                 "Organize seu Clã, reivindique territórios estelares e monitore o ranking das alianças galácticas.",
-                 "Organize your Clan, claim star territories, and track the galactic alliance leaderboard."),
-                ("Npc_MasterBroker_Exchange", "npc_aurea_corretor_valen", AureaNexoDistrict.DocasImperiaisBolsa, 118f, 1.5f, 6.5f, -110f, AureaNexoStationKind.PrismaticExchangeMarket,
-                 "Mestre-Corretor Valen · Bolsa Prismática", "Master Broker Valen · Prismatic Exchange",
-                 "Cristais de Aetherion em alta hoje! Entre no Grande Empório ou consulte nossas cotações em SOB.",
-                 "Aetherion crystals are surging today! Step into the Grand Emporium or check our live SOB quotes."),
-                ("Npc_DockAdmiral_Starport", "npc_aurea_almirante_kora", AureaNexoDistrict.DocasImperiaisBolsa, 152f, 1.5f, -5.5f, -80f, AureaNexoStationKind.ImperialDocksLaunchSpace,
-                 "Almirante Kora · Docas Imperiais", "Admiral Kora · Imperial Docks",
-                 "Anéis gravitacionais sincronizados. Use os portais nos píeres para decolar ao Espaço 3D, equipar sua nave ou voltar à Nave-Mãe.",
-                 "Gravitational rings synchronized. Use the pier gates to launch into 3D Space, equip your ship, or return to the MotherShip."),
-                ("Npc_Archivist_Lyceum", "npc_aurea_arquivista_selene", AureaNexoDistrict.LiceuAstralArquivo, -104f, 2.5f, 0f, 90f, AureaNexoStationKind.AstralLyceumCodex,
-                 "Arquivista-Chefe Selene · Liceu Astral", "Chief Archivist Selene · Astral Lyceum",
-                 "Cada constelação na Esfera Celeste registra os segredos de ANU. Suba à varanda Oeste para contemplar o cosmos.",
-                 "Every constellation in the Celestial Sphere records ANU's secrets. Walk to the West balcony to gaze upon the cosmos."),
-                ("Npc_Magistrate_Contracts", "npc_aurea_magistrada_lyra", AureaNexoDistrict.CamaraDosContratos, 5.5f, 2.5f, -112f, 0f, AureaNexoStationKind.ContractsBoard,
-                 "Magistrada Lyra · Câmara dos Contratos", "Magistrate Lyra · Chamber of Contracts",
-                 "Contratos imperiais selados em ouro e pagos em SOB vivo. Entre na Câmara para aceitar novas ordens!",
-                 "Imperial contracts sealed in gold and paid in pure SOB. Enter the Chamber to accept new charters!"),
-                ("Npc_Bank_Magister_NE", "npc_aurea_magister_orion", AureaNexoDistrict.BancoCofreQuantico, 78.5f, 2.0f, 79.5f, -135f, AureaNexoStationKind.QuantumBankExchange,
-                 "Magister Orion · Banco Quântico", "Magister Orion · Quantum Bank",
-                 "Converta Metais, Minerais, Matéria Orgânica e Pó de Estrela em SOB com lastro garantido pelo Conclave.",
-                 "Exchange Metals, Minerals, Organic Matter, and Star Dust into SOB backed by the Conclave."),
-                ("Npc_Apothecary_Alchemist_NW", "npc_aurea_alquimista_lyria", AureaNexoDistrict.BoticaReliquiasCosmicas, -79.5f, 2.0f, 78.5f, 135f, AureaNexoStationKind.CosmicApothecary,
-                 "Alquimista Lyria · Botica Cósmica", "Alchemist Lyria · Cosmic Apothecary",
-                 "Elixires supremos, Panacéia Estelar e bebidas raras destiladas com néctar de cristal ciano!",
-                 "Supreme elixirs, Stellar Panacea, and rare cosmic drinks distilled with cyan crystal nectar!"),
-                ("Npc_Tavern_Master_SW", "npc_aurea_mestre_cuca_thalor", AureaNexoDistrict.TavernaTermasImperiais, -78.5f, 2.0f, -79.5f, 45f, AureaNexoStationKind.ImperialTavernKitchen,
-                 "Mestre-Cuca Thalor · Galé Imperial", "Master Chef Thalor · Imperial Galley",
-                 "Prepare banquetes estelares na nossa Cozinha Cósmica ou descanse a equipe para restaurar 100% de HP e MP!",
-                 "Cook stellar banquets in our Cosmic Kitchen or rest your squad to restore 100% HP and MP!"),
-                ("Npc_Forge_Artificer_SE", "npc_aurea_artifice_solon", AureaNexoDistrict.ForjaEstaleiroAether, 79.5f, 2.0f, -78.5f, -45f, AureaNexoStationKind.ImperialForgeWorkshop,
-                 "Artífice Solon · Forja Aether", "Artificer Solon · Aether Forge",
-                 "A energia dos canais abastece nossas forjas! Aprimore armas, funda gemas ou desmonte equipamentos aqui.",
-                 "Canal energy fuels our forges! Enhance weapons, fuse gems, or dismantle gear right here."),
-                ("Npc_Plaza_Merchant_W", "npc_aurea_mercador_emporio", AureaNexoDistrict.AtrioDoSoberano, -17.5f, 0.0f, -12.0f, 55f, AureaNexoStationKind.GrandEmporiumShop,
-                 "Mercador da Praça da Estrela", "Star Plaza Merchant",
-                 "Precisando de suprimentos rápidos? Posso abrir o catálogo do Grande Empório agora mesmo!",
-                 "Need quick supplies? I can open the Grand Emporium catalog right away!"),
-                ("Npc_Plaza_Guide_E", "npc_cosmic_imperial_scholar", AureaNexoDistrict.AtrioDoSoberano, 17.5f, 0.0f, -12.0f, -55f, AureaNexoStationKind.NpcDialogue,
-                 "Cronista de Áurea-Nexo", "Chronicler of Áurea-Nexo",
-                 "Pressione [V] para ver nossa cidade circular e as 8 avenidas em formato de estrela do alto do cosmos, ou [M] para viagem rápida!",
-                 "Press [V] to admire our circular city and 8 star-shaped avenues from orbit, or [M] for fast travel!"),
-                ("Npc_Lyceum_Scholar_01", "npc_aurea_erudito_observatorio", AureaNexoDistrict.LiceuAstralArquivo, -114f, 3.05f, 20f, 180f, AureaNexoStationKind.NpcDialogue,
-                 "Erudito do Arquivo Vivo", "Living Archive Scholar",
-                 "As Corujas-de-Prisma sobrevoam o Liceu desde a fundação dos oito obeliscos estabilizadores.",
-                 "The Prism Owls have soared above the Lyceum since the eight stabilizer obelisks were raised."),
-                ("Npc_Plaza_Sentinel_N", "npc_citadel_sentinel", AureaNexoDistrict.AtrioDoSoberano, -7.5f, 0.0f, 22f, 180f, AureaNexoStationKind.NpcDialogue,
-                 "Sentinela da Trégua Cósmica", "Cosmic Truce Sentinel",
-                 "Áurea-Nexo é santuário de paz orbital. Explore livremente os 9 distritos e a grande avenida circular!",
-                 "Áurea-Nexo is a sanctuary of orbital peace. Freely explore all 9 districts and the grand circular avenue!"),
-            };
-            foreach (var n in npcDefs)
-            {
-                bool isSentinel = n.asset == "npc_citadel_sentinel";
-                s.Add(new AureaNexoAssetSlotSpec
-                {
-                    SlotId = n.id,
-                    AssetFileName = n.asset,
-                    SubFolder = "NPCs",
-                    Category = AureaNexoAssetCategory.Npc,
-                    District = n.d,
-                    PosX = n.x, PosY = n.y, PosZ = n.z, YawDegrees = n.yaw,
-                    ExpectedSizeX = isSentinel ? 1.14f : 0.9f,
-                    ExpectedSizeY = isSentinel ? 2.24f : 1.88f,
-                    ExpectedSizeZ = 0.9f,
-                    SolidCollider = false,
-                    StationKind = n.kind,
-                    InteractRadiusMeters = 4.2f,
-                    DisplayNamePt = n.pt,
-                    DisplayNameEn = n.en,
-                    NpcDialoguePt = n.dlgPt,
-                    NpcDialogueEn = n.dlgEn
-                });
-            }
+            s.AddRange(BuildExteriorPlazaNpcSpecs());
 
             // =========================================================================
             // 9. FAUNA CÓSMICA ANIMADA (ARRAIAS-DO-ÉTER, CARPAS & CORUJAS-DE-PRISMA!)
@@ -1901,6 +1825,156 @@ namespace PlanetDiscover.Core.World
             }
 
             return s;
+        }
+
+        /// <summary>
+        /// Retorna os 12 NPCs mercadores e oficiais hospedados exclusivamente dentro dos prédios
+        /// (Pocket Rooms de <see cref="AureaNexoInteriorCatalog"/>), nunca duplicados no exterior.
+        /// </summary>
+        public static List<AureaNexoAssetSlotSpec> GetInteriorHostNpcSpecs()
+        {
+            var defs = new (string id, string asset, AureaNexoDistrict d, float x, float y, float z, float yaw, AureaNexoStationKind kind, string pt, string en, string dlgPt, string dlgEn)[]
+            {
+                ("Npc_Chancellor_Conclave", "npc_aurea_chanceler_aurelius", AureaNexoDistrict.CidadelaDoConclave, 4.5f, 4.5f, 104f, 180f, AureaNexoStationKind.ConclaveDiplomacy,
+                 "Chanceler Aurelius · Alto Conclave", "Chancellor Aurelius · High Conclave",
+                 "Bem-vindo à capital estelar de Áurea-Nexo! Todas as 8 pontas da estrela ligam o Conclave aos distritos imperiais.",
+                 "Welcome to the star capital of Áurea-Nexo! All 8 star points connect the Conclave to the imperial districts."),
+                ("Npc_Clan_Herald", "npc_aurea_arauto_valerius", AureaNexoDistrict.CidadelaDoConclave, -15.5f, 4.5f, 114f, 120f, AureaNexoStationKind.ClanCitadelHall,
+                 "Arauto Valerius · Chancelaria de Clãs", "Herald Valerius · Clan Chancellery",
+                 "Organize seu Clã, reivindique territórios estelares e monitore o ranking das alianças galácticas.",
+                 "Organize your Clan, claim star territories, and track the galactic alliance leaderboard."),
+                ("Npc_MasterBroker_Exchange", "npc_aurea_corretor_valen", AureaNexoDistrict.DocasImperiaisBolsa, 118f, 1.5f, 6.5f, -110f, AureaNexoStationKind.PrismaticExchangeMarket,
+                 "Mestre-Corretor Valen · Bolsa Prismática", "Master Broker Valen · Prismatic Exchange",
+                 "Cristais de Aetherion em alta hoje! Entre no Grande Empório ou consulte nossas cotações em SOB.",
+                 "Aetherion crystals are surging today! Step into the Grand Emporium or check our live SOB quotes."),
+                ("Npc_DockAdmiral_Starport", "npc_aurea_almirante_kora", AureaNexoDistrict.DocasImperiaisBolsa, 152f, 1.5f, -5.5f, -80f, AureaNexoStationKind.ImperialDocksLaunchSpace,
+                 "Almirante Kora · Docas Imperiais", "Admiral Kora · Imperial Docks",
+                 "Anéis gravitacionais sincronizados. Use os portais nos píeres para decolar ao Espaço 3D, equipar sua nave ou voltar à Nave-Mãe.",
+                 "Gravitational rings synchronized. Use the pier gates to launch into 3D Space, equip your ship, or return to the MotherShip."),
+                ("Npc_Archivist_Lyceum", "npc_aurea_arquivista_selene", AureaNexoDistrict.LiceuAstralArquivo, -104f, 2.5f, 0f, 90f, AureaNexoStationKind.AstralLyceumCodex,
+                 "Arquivista-Chefe Selene · Liceu Astral", "Chief Archivist Selene · Astral Lyceum",
+                 "Cada constelação na Esfera Celeste registra os segredos de ANU. Suba à varanda Oeste para contemplar o cosmos.",
+                 "Every constellation in the Celestial Sphere records ANU's secrets. Walk to the West balcony to gaze upon the cosmos."),
+                ("Npc_Magistrate_Contracts", "npc_aurea_magistrada_lyra", AureaNexoDistrict.CamaraDosContratos, 5.5f, 2.5f, -112f, 0f, AureaNexoStationKind.ContractsBoard,
+                 "Magistrada Lyra · Câmara dos Contratos", "Magistrate Lyra · Chamber of Contracts",
+                 "Contratos imperiais selados em ouro e pagos em SOB vivo. Entre na Câmara para aceitar novas ordens!",
+                 "Imperial contracts sealed in gold and paid in pure SOB. Enter the Chamber to accept new charters!"),
+                ("Npc_Bank_Magister_NE", "npc_aurea_magister_orion", AureaNexoDistrict.BancoCofreQuantico, 78.5f, 2.0f, 79.5f, -135f, AureaNexoStationKind.QuantumBankExchange,
+                 "Magister Orion · Banco Quântico", "Magister Orion · Quantum Bank",
+                 "Converta Metais, Minerais, Matéria Orgânica e Pó de Estrela em SOB com lastro garantido pelo Conclave.",
+                 "Exchange Metals, Minerals, Organic Matter, and Star Dust into SOB backed by the Conclave."),
+                ("Npc_Apothecary_Alchemist_NW", "npc_aurea_alquimista_lyria", AureaNexoDistrict.BoticaReliquiasCosmicas, -79.5f, 2.0f, 78.5f, 135f, AureaNexoStationKind.CosmicApothecary,
+                 "Alquimista Lyria · Botica Cósmica", "Alchemist Lyria · Cosmic Apothecary",
+                 "Elixires supremos, Panacéia Estelar e bebidas raras destiladas com néctar de cristal ciano!",
+                 "Supreme elixirs, Stellar Panacea, and rare cosmic drinks distilled with cyan crystal nectar!"),
+                ("Npc_Tavern_Master_SW", "npc_aurea_mestre_cuca_thalor", AureaNexoDistrict.TavernaTermasImperiais, -78.5f, 2.0f, -79.5f, 45f, AureaNexoStationKind.ImperialTavernKitchen,
+                 "Mestre-Cuca Thalor · Galé Imperial", "Master Chef Thalor · Imperial Galley",
+                 "Prepare banquetes estelares na nossa Cozinha Cósmica ou descanse a equipe para restaurar 100% de HP e MP!",
+                 "Cook stellar banquets in our Cosmic Kitchen or rest your squad to restore 100% HP and MP!"),
+                ("Npc_Forge_Artificer_SE", "npc_aurea_artifice_solon", AureaNexoDistrict.ForjaEstaleiroAether, 79.5f, 2.0f, -78.5f, -45f, AureaNexoStationKind.ImperialForgeWorkshop,
+                 "Artífice Solon · Forja Aether", "Artificer Solon · Aether Forge",
+                 "A energia dos canais abastece nossas forjas! Aprimore armas, funda gemas ou desmonte equipamentos aqui.",
+                 "Canal energy fuels our forges! Enhance weapons, fuse gems, or dismantle gear right here."),
+                ("Npc_Plaza_Merchant_W", "npc_aurea_mercador_emporio", AureaNexoDistrict.AtrioDoSoberano, -17.5f, 0.0f, -12.0f, 55f, AureaNexoStationKind.GrandEmporiumShop,
+                 "Mercador do Grande Empório", "Grand Emporium Merchant",
+                 "Precisando de suprimentos rápidos? Posso abrir o catálogo do Grande Empório agora mesmo!",
+                 "Need quick supplies? I can open the Grand Emporium catalog right away!"),
+                ("Npc_Lyceum_Scholar_01", "npc_aurea_erudito_observatorio", AureaNexoDistrict.LiceuAstralArquivo, -114f, 3.05f, 20f, 180f, AureaNexoStationKind.NpcDialogue,
+                 "Erudito do Arquivo Vivo", "Living Archive Scholar",
+                 "As Corujas-de-Prisma sobrevoam o Liceu desde a fundação dos oito obeliscos estabilizadores.",
+                 "The Prism Owls have soared above the Lyceum since the eight stabilizer obelisks were raised."),
+            };
+
+            var list = new List<AureaNexoAssetSlotSpec>(defs.Length);
+            foreach (var n in defs)
+                list.Add(BuildNpcSpec(n));
+            return list;
+        }
+
+        /// <summary>
+        /// Procura a especificação de um NPC pelo SlotId tanto nos NPCs exteriores
+        /// (<see cref="GetCityAssetSlots"/>) quanto nos 12 anfitriões internos
+        /// (<see cref="GetInteriorHostNpcSpecs"/>).
+        /// </summary>
+        public static AureaNexoAssetSlotSpec FindNpcSpecBySlotId(string slotId)
+        {
+            if (string.IsNullOrWhiteSpace(slotId)) return null;
+            string key = slotId.Trim();
+
+            var exterior = BuildExteriorPlazaNpcSpecs();
+            for (int i = 0; i < exterior.Count; i++)
+            {
+                if (string.Equals(exterior[i].SlotId, key, StringComparison.OrdinalIgnoreCase))
+                    return exterior[i];
+            }
+
+            var interior = GetInteriorHostNpcSpecs();
+            for (int i = 0; i < interior.Count; i++)
+            {
+                if (string.Equals(interior[i].SlotId, key, StringComparison.OrdinalIgnoreCase))
+                    return interior[i];
+            }
+
+            return null;
+        }
+
+        /// <summary>Indica se o SlotId pertence a um NPC exclusivo de interior de prédio.</summary>
+        public static bool IsInteriorOnlyNpcSlot(string slotId)
+        {
+            if (string.IsNullOrWhiteSpace(slotId)) return false;
+            string key = slotId.Trim();
+            var interior = GetInteriorHostNpcSpecs();
+            for (int i = 0; i < interior.Count; i++)
+            {
+                if (string.Equals(interior[i].SlotId, key, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        private static List<AureaNexoAssetSlotSpec> BuildExteriorPlazaNpcSpecs()
+        {
+            var defs = new (string id, string asset, AureaNexoDistrict d, float x, float y, float z, float yaw, AureaNexoStationKind kind, string pt, string en, string dlgPt, string dlgEn)[]
+            {
+                ("Npc_Plaza_Guide_E", "npc_cosmic_imperial_scholar", AureaNexoDistrict.AtrioDoSoberano, 17.5f, 0.0f, -12.0f, -55f, AureaNexoStationKind.NpcDialogue,
+                 "Cronista de Áurea-Nexo", "Chronicler of Áurea-Nexo",
+                 "Pressione [V] para ver nossa cidade circular e as 8 avenidas em formato de estrela do alto do cosmos, ou [M] para viagem rápida!",
+                 "Press [V] to admire our circular city and 8 star-shaped avenues from orbit, or [M] for fast travel!"),
+                ("Npc_Plaza_Sentinel_N", "npc_citadel_sentinel", AureaNexoDistrict.AtrioDoSoberano, -7.5f, 0.0f, 22f, 180f, AureaNexoStationKind.NpcDialogue,
+                 "Sentinela da Trégua Cósmica", "Cosmic Truce Sentinel",
+                 "Áurea-Nexo é santuário de paz orbital. Explore livremente os 9 distritos e a grande avenida circular!",
+                 "Áurea-Nexo is a sanctuary of orbital peace. Freely explore all 9 districts and the grand circular avenue!"),
+            };
+
+            var list = new List<AureaNexoAssetSlotSpec>(defs.Length);
+            foreach (var n in defs)
+                list.Add(BuildNpcSpec(n));
+            return list;
+        }
+
+        private static AureaNexoAssetSlotSpec BuildNpcSpec(
+            (string id, string asset, AureaNexoDistrict d, float x, float y, float z, float yaw, AureaNexoStationKind kind, string pt, string en, string dlgPt, string dlgEn) n)
+        {
+            bool isSentinel = n.asset == "npc_citadel_sentinel";
+            return new AureaNexoAssetSlotSpec
+            {
+                SlotId = n.id,
+                AssetFileName = n.asset,
+                SubFolder = "NPCs",
+                Category = AureaNexoAssetCategory.Npc,
+                District = n.d,
+                PosX = n.x, PosY = n.y, PosZ = n.z, YawDegrees = n.yaw,
+                ExpectedSizeX = isSentinel ? 1.14f : 0.9f,
+                ExpectedSizeY = isSentinel ? 2.24f : 1.88f,
+                ExpectedSizeZ = 0.9f,
+                SolidCollider = false,
+                StationKind = n.kind,
+                InteractRadiusMeters = 4.2f,
+                DisplayNamePt = n.pt,
+                DisplayNameEn = n.en,
+                NpcDialoguePt = n.dlgPt,
+                NpcDialogueEn = n.dlgEn
+            };
         }
 
         private static bool PointOnSegment(float px, float pz, float ax, float az, float bx, float bz, float halfWidth, out float t)

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -21,6 +23,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private static Material _cachedParticleMat;
         private static Texture2D _cachedSoftDiscTex;
 
+        private readonly List<Material> _ownedMaterials = new List<Material>();
         private Transform _vfxRoot;
         private Transform _outerHaloRing;
         private ParticleSystem _portalSparks;
@@ -41,6 +44,8 @@ namespace PlanetDiscover.Presentation.Vfx
         {
             if (_vfxRoot != null) return;
 
+            ReleaseOwnedMaterials();
+
             Transform old = transform.Find(ChildRootName);
             if (old != null)
             {
@@ -48,8 +53,13 @@ namespace PlanetDiscover.Presentation.Vfx
                 else DestroyImmediate(old.gameObject);
             }
 
-            // Mede os bounds locais reais do arco já escalado para encaixar o vórtice 100% DENTRO da abertura de pedra!
-            ComputeLocalArchAperture(out Vector3 localCenter, out float openWidth, out float openHeight, out Vector3 planeForward);
+            Vector3 lossy = transform.lossyScale;
+            float sx = Mathf.Max(0.001f, Mathf.Abs(lossy.x));
+            float sy = Mathf.Max(0.001f, Mathf.Abs(lossy.y));
+            float sz = Mathf.Max(0.001f, Mathf.Abs(lossy.z));
+
+            // Mede os bounds reais do arco em metros (compensando lossyScale != 1) para encaixar o vórtice DENTRO da pedra!
+            ComputeLocalArchAperture(sx, sy, sz, old, out Vector3 localCenter, out float openWidth, out float openHeight, out Vector3 planeForward);
 
             var rootGo = new GameObject(ChildRootName);
             rootGo.transform.SetParent(transform, false);
@@ -57,39 +67,55 @@ namespace PlanetDiscover.Presentation.Vfx
             rootGo.transform.localRotation = planeForward.sqrMagnitude > 0.001f
                 ? Quaternion.LookRotation(planeForward, Vector3.up)
                 : Quaternion.identity;
-            rootGo.transform.localScale = Vector3.one;
+            bool wideAlongX = Mathf.Abs(planeForward.z) >= Mathf.Abs(planeForward.x);
+            rootGo.transform.localScale = wideAlongX
+                ? new Vector3(1f / sx, 1f / sy, 1f / sz)
+                : new Vector3(1f / sz, 1f / sy, 1f / sx);
             _vfxRoot = rootGo.transform;
 
             // 1. Membrana dimensional subdividida com shader VFX_CosmicPortalVortex (recorte suave em arco, ZERO cantos quadrados!)
-            var membraneGo = new GameObject("PortalVortexMembrane");
-            membraneGo.transform.SetParent(_vfxRoot, false);
-            membraneGo.transform.localPosition = Vector3.zero;
-            membraneGo.transform.localRotation = Quaternion.identity;
-            membraneGo.transform.localScale = new Vector3(openWidth, openHeight, 1f);
+            // Se o shader não estiver válido/suportado, omitimos os quads em vez de renderizar plano opaco ou magenta.
+            Material portalMat = ResolvePortalMaterial(primaryTint, secondaryTint);
+            if (portalMat != null)
+            {
+                if (portalMat != _cachedPortalMat)
+                    _ownedMaterials.Add(portalMat);
 
-            var mf = membraneGo.AddComponent<MeshFilter>();
-            mf.sharedMesh = GetOrCreateSubdividedQuad();
+                var membraneGo = new GameObject("PortalVortexMembrane");
+                membraneGo.transform.SetParent(_vfxRoot, false);
+                membraneGo.transform.localPosition = Vector3.zero;
+                membraneGo.transform.localRotation = Quaternion.identity;
+                membraneGo.transform.localScale = new Vector3(openWidth, openHeight, 1f);
 
-            var mr = membraneGo.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = ResolvePortalMaterial(primaryTint, secondaryTint);
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+                var mf = membraneGo.AddComponent<MeshFilter>();
+                mf.sharedMesh = GetOrCreateSubdividedQuad();
 
-            // 2. Halo interior leve de energia em contrarrotação no centro do horizonte de eventos
-            var haloGo = new GameObject("PortalInnerHorizonHalo");
-            haloGo.transform.SetParent(_vfxRoot, false);
-            haloGo.transform.localPosition = new Vector3(0f, -openHeight * 0.04f, 0.04f);
-            haloGo.transform.localRotation = Quaternion.identity;
-            float ringSize = Mathf.Min(openWidth, openHeight) * 0.62f;
-            haloGo.transform.localScale = new Vector3(ringSize, ringSize, 1f);
-            var hmf = haloGo.AddComponent<MeshFilter>();
-            hmf.sharedMesh = GetOrCreateSubdividedQuad();
-            var hmr = haloGo.AddComponent<MeshRenderer>();
-            var haloMat = ResolvePortalMaterial(primaryTint, secondaryTint, ovalMode: true);
-            hmr.sharedMaterial = haloMat;
-            hmr.shadowCastingMode = ShadowCastingMode.Off;
-            hmr.receiveShadows = false;
-            _outerHaloRing = haloGo.transform;
+                var mr = membraneGo.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = portalMat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+
+                // 2. Halo interior leve de energia em contrarrotação no centro do horizonte de eventos
+                Material haloMat = ResolvePortalMaterial(primaryTint, secondaryTint, ovalMode: true);
+                if (haloMat != null)
+                {
+                    _ownedMaterials.Add(haloMat);
+
+                    var haloGo = new GameObject("PortalInnerHorizonHalo");
+                    haloGo.transform.SetParent(_vfxRoot, false);
+                    haloGo.transform.localPosition = new Vector3(0f, -openHeight * 0.04f, 0.04f);
+                    haloGo.transform.localRotation = Quaternion.identity;
+                    float ringSize = Mathf.Min(openWidth, openHeight) * 0.62f;
+                    haloGo.transform.localScale = new Vector3(ringSize, ringSize, 1f);
+                    var hmf = haloGo.AddComponent<MeshFilter>();
+                    hmf.sharedMesh = GetOrCreateSubdividedQuad();
+                    var hmr = haloGo.AddComponent<MeshRenderer>();
+                    hmr.sharedMaterial = haloMat;
+                    hmr.shadowCastingMode = ShadowCastingMode.Off;
+                    hmr.receiveShadows = false;
+                    _outerHaloRing = haloGo.transform;
+                }
+            }
 
             // 3. Partículas cósmicas leves espiralando suavemente na boca do portal
             BuildPortalParticles(_vfxRoot, openWidth, openHeight, primaryTint, secondaryTint);
@@ -110,7 +136,32 @@ namespace PlanetDiscover.Presentation.Vfx
                 _outerHaloRing.Rotate(0f, 0f, -24f * Time.deltaTime, Space.Self);
         }
 
-        private void ComputeLocalArchAperture(out Vector3 localCenter, out float openWidth, out float openHeight, out Vector3 planeForward)
+        private void OnDestroy()
+        {
+            ReleaseOwnedMaterials();
+        }
+
+        private void ReleaseOwnedMaterials()
+        {
+            for (int i = 0; i < _ownedMaterials.Count; i++)
+            {
+                Material mat = _ownedMaterials[i];
+                if (mat == null) continue;
+                if (Application.isPlaying) Destroy(mat);
+                else DestroyImmediate(mat);
+            }
+            _ownedMaterials.Clear();
+        }
+
+        private void ComputeLocalArchAperture(
+            float sx,
+            float sy,
+            float sz,
+            Transform ignoredChildRoot,
+            out Vector3 localCenter,
+            out float openWidth,
+            out float openHeight,
+            out Vector3 planeForward)
         {
             // Padrão medido do door_cosmic_portal_arch.fbx (X=[-3.59, 3.59], Y=[0, 6.20], Z=[-0.93, 0.93]):
             // Abertura interna limpa entre as colunas: largura ~3,76 m (52% da largura total), altura ~5,06 m (82% da altura total).
@@ -121,7 +172,9 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 var f = mfs[i];
                 if (f == null || f.sharedMesh == null) continue;
-                if (f.transform.name.Contains("PortalVortex")) continue;
+                if (ignoredChildRoot != null && f.transform.IsChildOf(ignoredChildRoot)) continue;
+                string childName = f.transform.name;
+                if (childName.Contains("PortalVortex") || childName.Contains("PortalInnerHorizonHalo")) continue;
                 Bounds b = f.sharedMesh.bounds;
                 Vector3[] corners =
                 {
@@ -141,30 +194,34 @@ namespace PlanetDiscover.Presentation.Vfx
 
             if (!any)
             {
-                localCenter = new Vector3(0f, 2.55f, 0f);
+                localCenter = new Vector3(0f, 2.55f / sy, 0f);
                 openWidth = 3.70f;
                 openHeight = 5.05f;
                 planeForward = Vector3.forward;
                 return;
             }
 
-            Vector3 size = maxL - minL;
-            bool wideAlongX = size.x >= size.z;
-            float spanW = wideAlongX ? size.x : size.z;
-            float spanH = Mathf.Max(0.5f, size.y);
+            Vector3 absScale = new Vector3(sx, sy, sz);
+            Vector3 sizeWorld = Vector3.Scale(maxL - minL, absScale);
+            bool wideAlongX = sizeWorld.x >= sizeWorld.z;
+            float spanW = wideAlongX ? sizeWorld.x : sizeWorld.z;
+            float spanH = Mathf.Max(0.5f, sizeWorld.y);
 
-            // Folga leve (+6%) para encaixar dentro da moldura de pedra sem nunca vazar para fora
-            openWidth = Mathf.Max(0.4f, spanW * 0.56f);
-            openHeight = Mathf.Max(0.6f, spanH * 0.84f);
+            // Folga mínima justa dentro da moldura de pedra (~53% largura / ~82% altura) sem vazar para fora
+            openWidth = Mathf.Max(0.4f, spanW * 0.53f);
+            openHeight = Mathf.Max(0.6f, spanH * 0.82f);
             localCenter = new Vector3(
                 (minL.x + maxL.x) * 0.5f,
-                minL.y + openHeight * 0.5f + 0.04f,
+                minL.y + (openHeight * 0.5f + 0.04f) / sy,
                 (minL.z + maxL.z) * 0.5f);
             planeForward = wideAlongX ? Vector3.forward : Vector3.right;
         }
 
         private void BuildPortalParticles(Transform parent, float openWidth, float openHeight, Color? primaryTint, Color? secondaryTint)
         {
+            Material particleMat = GetOrCreateParticleMaterial();
+            if (particleMat == null) return;
+
             var psGo = new GameObject("PortalCosmicMotes");
             psGo.transform.SetParent(parent, false);
             psGo.transform.localPosition = Vector3.zero;
@@ -217,18 +274,31 @@ namespace PlanetDiscover.Presentation.Vfx
             psr.renderMode = ParticleSystemRenderMode.Billboard;
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
-            psr.sharedMaterial = GetOrCreateParticleMaterial();
+            psr.sharedMaterial = particleMat;
+        }
+
+        private static bool IsShaderValid(Shader sh)
+        {
+            return sh != null
+                && sh.isSupported
+                && !sh.name.StartsWith("Hidden/InternalError", StringComparison.OrdinalIgnoreCase);
         }
 
         private static Material ResolvePortalMaterial(Color? primaryTint, Color? secondaryTint, bool ovalMode = false)
         {
-            if (!ovalMode && !primaryTint.HasValue && !secondaryTint.HasValue && _cachedPortalMat != null)
-                return _cachedPortalMat;
+            bool isDefaultShared = !ovalMode && !primaryTint.HasValue && !secondaryTint.HasValue;
+            if (isDefaultShared)
+            {
+                if (_cachedPortalMat != null && IsShaderValid(_cachedPortalMat.shader))
+                    return _cachedPortalMat;
+                _cachedPortalMat = null;
+            }
 
-            Shader sh = Shader.Find(ShaderName)
-                ?? Resources.Load<Shader>("Shaders/VFX/VFX_CosmicPortalVortex")
-                ?? Shader.Find("Universal Render Pipeline/Unlit")
-                ?? Shader.Find("Sprites/Default");
+            Shader sh = Resources.Load<Shader>("Shaders/VFX/VFX_CosmicPortalVortex");
+            if (!IsShaderValid(sh))
+                sh = Shader.Find(ShaderName);
+            if (!IsShaderValid(sh))
+                return null;
 
             var mat = new Material(sh) { name = ovalMode ? "PD_CosmicPortalInnerHalo_Mat" : "PD_CosmicPortalVortex_Mat" };
             if (mat.HasProperty("_SwirlPrimary") && primaryTint.HasValue)
@@ -243,17 +313,25 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (mat.HasProperty("_Intensity")) mat.SetFloat("_Intensity", 0.72f);
                 if (mat.HasProperty("_EdgeSoftness")) mat.SetFloat("_EdgeSoftness", 0.36f);
             }
-            if (!ovalMode && !primaryTint.HasValue && !secondaryTint.HasValue)
+            if (isDefaultShared)
                 _cachedPortalMat = mat;
             return mat;
         }
 
         private static Material GetOrCreateParticleMaterial()
         {
-            if (_cachedParticleMat != null) return _cachedParticleMat;
-            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                ?? Shader.Find("Particles/Standard Unlit")
-                ?? Shader.Find("Sprites/Default");
+            if (_cachedParticleMat != null && IsShaderValid(_cachedParticleMat.shader))
+                return _cachedParticleMat;
+            _cachedParticleMat = null;
+
+            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (!IsShaderValid(sh))
+                sh = Shader.Find("Particles/Standard Unlit");
+            if (!IsShaderValid(sh))
+                sh = Shader.Find("Sprites/Default");
+            if (!IsShaderValid(sh))
+                return null;
+
             var mat = new Material(sh) { name = "PD_CosmicPortalMote_Mat" };
             var tex = GetOrCreateSoftDiscTexture();
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);

@@ -175,8 +175,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     "Npc_Plaza_Merchant_W",
                     new AureaNexoNpcDialogueEntry(
                         "4758318f",
-                        "Boas-vindas à Praça da Estrela, viajante! Trago os melhores suprimentos do Grande Empório direto ao coração do Átrio do Soberano.",
-                        "Welcome to Star Plaza, traveler! I bring the finest supplies from the Grand Emporium straight to the heart of the Sovereign Atrium.",
+                        "Boas-vindas, viajante! Reuni os melhores suprimentos e equipamentos de Áurea-Nexo aqui dentro do Grande Empório.",
+                        "Welcome, traveler! I have gathered Áurea-Nexo's finest supplies and gear right here inside the Grand Emporium.",
                         "Você tem equipamentos e itens essenciais disponíveis sem precisar cruzar toda a cidade?",
                         "Do you carry essential gear and supplies without needing to cross the entire city?",
                         "Sempre em estoque e com entrega imediata! Abra o catálogo do Grande Empório e escolha o que precisar.",
@@ -373,14 +373,35 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public bool OpenNpcDialogueBySlotId(string slotId)
         {
             if (string.IsNullOrWhiteSpace(slotId)) return false;
+            string trimmed = slotId.Trim();
+
+            if (TryFindActiveInteriorNpcWorldPos(trimmed, out Vector3 interiorNpcPos))
+            {
+                var interiorNpcSpec = AureaNexoWorldData.FindNpcSpecBySlotId(trimmed)
+                    ?? FindExteriorSpecBySlotId(trimmed);
+                if (interiorNpcSpec != null)
+                {
+                    OpenNpcDialogue(new RuntimeStation { Spec = interiorNpcSpec, WorldPos = interiorNpcPos });
+                    return IsNpcDialogueOpen;
+                }
+            }
+
             for (int i = 0; i < _stations.Count; i++)
             {
                 var st = _stations[i];
-                if (st?.Spec != null && string.Equals(st.Spec.SlotId, slotId.Trim(), StringComparison.OrdinalIgnoreCase))
+                if (st?.Spec != null && string.Equals(st.Spec.SlotId, trimmed, StringComparison.OrdinalIgnoreCase))
                 {
                     OpenNpcDialogue(st);
                     return IsNpcDialogueOpen;
                 }
+            }
+
+            var npcSpec = AureaNexoWorldData.FindNpcSpecBySlotId(trimmed);
+            if (npcSpec != null)
+            {
+                Vector3 worldPos = new Vector3(npcSpec.PosX, npcSpec.PosY, npcSpec.PosZ);
+                OpenNpcDialogue(new RuntimeStation { Spec = npcSpec, WorldPos = worldPos });
+                return IsNpcDialogueOpen;
             }
             return false;
         }
