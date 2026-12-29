@@ -29,6 +29,7 @@ namespace PlanetDiscover.Presentation
     public sealed class KharDunCavernEnclosureController : MonoBehaviour
     {
         public const string RootName = "KharDun_CavernEnclosure_HighWalls";
+        public const string PhysicalCollidersRootName = "Enclosure_PhysicalColliders";
         public const string ObsidianCliffResourcePath = "Models/KharDun/cavern_obsidian_cliff_a";
         public const string WallStrataAlbedoResource = "Textures/KharDun/khardun_cavern_wall_strata_albedo";
         public const string WallStrataNormalResource = "Textures/KharDun/khardun_cavern_wall_strata_normal";
@@ -134,11 +135,20 @@ namespace PlanetDiscover.Presentation
             Material darkVoidMat = CreateAbyssVoidMaterial(isCenarioB);
             var faderRenderers = new List<Renderer>(192);
 
+            BuiltWallChunkCount = 0;
+            SpawnedObsidianCliffCount = 0;
+            MaxBuiltWallTopY = 0f;
+
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+            Transform physCollidersRoot = ResetOrCreatePhysicalCollidersRoot(obstacleLayer);
+
             // 1. Paredões esculpidos em 3 estratos (19,5–28,5 m) com textura seamless + normal + tangentes
-            BuildChunkedCavernCliffs(width, height, tileSize, originX, originZ, isWall, isWalkable, wallMat, faderRenderers);
+            BuildChunkedCavernCliffs(width, height, tileSize, originX, originZ, isWall, isWalkable, wallMat, faderRenderers, physCollidersRoot, obstacleLayer);
 
             // 2. Formações de obsidiana com veios cristalinos (cavern_obsidian_cliff_a) ao longo das paredes expostas
-            SpawnObsidianCliffAccents(width, height, tileSize, originX, originZ, isWall, isWalkable, isCenarioB, faderRenderers);
+            SpawnObsidianCliffAccents(width, height, tileSize, originX, originZ, isWall, isWalkable, isCenarioB, gridB, gridC, faderRenderers, physCollidersRoot, obstacleLayer);
+
+            Physics.SyncTransforms();
 
             // 3. Anel perimetral monumental UV-tiled de 46 m + abismo escuro sob o mapa
             BuildOuterCavernHorizonEnclosure(width, height, tileSize, originX, originZ, wallMat, darkVoidMat);
@@ -201,17 +211,17 @@ namespace PlanetDiscover.Presentation
             const int ox = KharDunCenarioCGridData.LegacyOffsetX;
             const int oy = KharDunCenarioCGridData.LegacyOffsetY;
 
-            // (gx, gy, radiusX, radiusZ, yawDeg, addShimmerLight) em tiles 100% verificados sobre piso plano andável
+            // (gx, gy, radiusX, radiusZ, yawDeg, addShimmerLight) em tiles 100% verificados sobre piso plano andável (incluindo margem 1,12x para borda úmida)
             var specs = isCenarioB
                 ? new (float gx, float gy, float rx, float rz, float yaw, bool shimmer)[]
                 {
-                    (20.5f,  4.5f, 5.4f, 3.2f,  12f, true),  // Anel Norte úmido
-                    (20.5f, 26.5f, 5.4f, 3.2f, -14f, true),  // Anel Sul úmido
-                    (33.5f, 10.5f, 3.6f, 3.2f,  22f, false), // Alcova Leste-Norte
-                    (33.5f, 21.0f, 3.6f, 3.2f, -18f, false), // Alcova Leste-Sul
+                    (20.5f,  5.3f, 4.6f, 2.3f,   8f, true),  // Anel Norte úmido (fora de CavernWall)
+                    (20.5f, 25.7f, 4.6f, 2.3f,  -8f, true),  // Anel Sul úmido (fora de CavernWall)
+                    (32.4f, 11.0f, 2.6f, 2.1f,  15f, false), // Alcova Leste-Norte (fora de CavernWall)
+                    (32.4f, 20.0f, 2.6f, 2.1f, -15f, false), // Alcova Leste-Sul (fora de CavernWall)
                     (24.0f, 15.5f, 4.4f, 3.8f,   8f, true),  // Margem leste da Ilha Central
-                    (11.5f, 10.5f, 3.4f, 2.8f, -10f, false), // Bacia Noroeste
-                    (11.5f, 21.0f, 3.4f, 2.8f,  15f, false), // Bacia Sudoeste
+                    ( 8.5f, 10.5f, 2.3f, 1.8f, -15f, false), // Bacia Noroeste (sobre piso andável, fora do abismo)
+                    ( 8.5f, 20.5f, 2.3f, 1.8f,  15f, false), // Bacia Sudoeste (sobre piso andável, fora do abismo)
                 }
                 : new (float gx, float gy, float rx, float rz, float yaw, bool shimmer)[]
                 {
@@ -222,16 +232,16 @@ namespace PlanetDiscover.Presentation
                     (ox +  6.0f, oy + 34.0f, 4.8f, 5.4f, -12f, false), // Bacia Sul do Salão dos Ecos
                     // Setor 2 (Galerias das Águas Subterrâneas — centro-leste 5×)
                     ( 93.0f, 30.0f, 5.2f, 4.2f,  14f, true),           // Bacia NO do Salão Central das Águas
-                    (107.5f, 42.0f, 5.4f, 4.2f, -18f, true),           // Bacia SE do Salão Central das Águas
-                    ( 93.5f, 15.0f, 6.0f, 5.4f,   8f, true),           // Lago raso central da Ala Norte Alagada
+                    (107.5f, 42.0f, 4.4f, 3.0f,   0f, true),           // Bacia SE do Salão Central das Águas (elev=0 uniforme)
+                    ( 93.5f, 15.0f, 5.4f, 4.8f,   8f, true),           // Lago raso central da Ala Norte Alagada (elev=0 uniforme)
                     ( 83.0f, 20.0f, 4.2f, 3.4f, -22f, false),          // Poça oeste da Ala Norte
-                    ( 94.0f, 57.5f, 5.8f, 6.0f, -11f, true),           // Espelho d'água da Ala Sul Submersa
+                    ( 94.0f, 57.5f, 4.5f, 5.2f,   0f, true),           // Espelho d'água da Ala Sul Submersa (elev=0 uniforme)
                     (109.0f, 56.0f, 4.0f, 3.6f,  20f, false),          // Poça leste da Ala Sul
                     // Setor 3 (Abismo dos Cristais — centro-oeste 5×)
-                    ( 51.0f, 31.0f, 4.8f, 3.8f,  16f, true),           // Poça cristalina NO da Câmara dos Cristais
-                    ( 63.0f, 41.0f, 4.8f, 3.8f, -15f, false),          // Poça cristalina SE da Câmara dos Cristais
+                    ( 51.0f, 30.0f, 3.5f, 2.0f,   0f, true),           // Poça cristalina NO da Câmara dos Cristais (elev=0 uniforme)
+                    ( 63.0f, 41.0f, 4.2f, 3.2f, -15f, false),          // Poça cristalina SE da Câmara dos Cristais (elev=0 uniforme)
                     ( 50.0f, 16.5f, 6.2f, 5.6f,   6f, true),           // Espelho cristalino da Galeria Norte
-                    ( 41.5f, 56.0f, 7.2f, 6.2f, -10f, true),           // Grande Lago Subterrâneo Sul
+                    ( 41.5f, 57.0f, 6.2f, 5.0f,   0f, true),           // Grande Lago Subterrâneo Sul (elev=0 uniforme)
                     ( 62.0f, 56.5f, 4.2f, 3.8f,  24f, false),          // Poça de entrada do Lago Sul
                     ( 31.0f, 36.0f, 4.2f, 3.4f,  -8f, false),          // Espelho úmido na Avenida do Colosso
                     // Setor 4 (Cidadela Final do Boss no extremo Oeste!)
@@ -402,6 +412,24 @@ namespace PlanetDiscover.Presentation
             _cavernWaterRipples.TickAndPush(Time.deltaTime, _cavernWaterMat, hp, inPool, surfY);
         }
 
+        private Transform ResetOrCreatePhysicalCollidersRoot(int obstacleLayer)
+        {
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                var child = transform.GetChild(i);
+                if (child == null || child.name != PhysicalCollidersRootName) continue;
+                child.gameObject.SetActive(false);
+                child.SetParent(null, false);
+                if (Application.isPlaying) Destroy(child.gameObject);
+                else DestroyImmediate(child.gameObject);
+            }
+
+            var rootGo = new GameObject(PhysicalCollidersRootName);
+            rootGo.layer = obstacleLayer;
+            rootGo.transform.SetParent(transform, false);
+            return rootGo.transform;
+        }
+
         private void BuildChunkedCavernCliffs(
             int width,
             int height,
@@ -411,7 +439,9 @@ namespace PlanetDiscover.Presentation
             bool[,] isWall,
             bool[,] isWalkable,
             Material wallMat,
-            List<Renderer> faderRenderers)
+            List<Renderer> faderRenderers,
+            Transform physCollidersRoot,
+            int obstacleLayer)
         {
             var chunksParent = new GameObject("CavernHighWallChunks").transform;
             chunksParent.SetParent(transform, false);
@@ -444,9 +474,19 @@ namespace PlanetDiscover.Presentation
                 mr.shadowCastingMode = ShadowCastingMode.On;
                 mr.receiveShadows = true;
 
-                // Collider na layer 2 (IgnoreRaycast) usado exclusivamente pelo KharDunEdgeOccluderFader
+                // Collider visual na layer 2 (IgnoreRaycast) usado exclusivamente pelo KharDunEdgeOccluderFader
                 var mc = chunkGo.AddComponent<MeshCollider>();
                 mc.sharedMesh = mesh;
+
+                // Bloqueador físico espelhado na layer WorldObstacle (6) sem MeshRenderer para colisão, navgrid, LoS e câmera
+                var colGo = new GameObject($"CavernWallChunkCol_{cx:00}_{cy:00}");
+                colGo.layer = obstacleLayer;
+                colGo.transform.SetParent(physCollidersRoot, false);
+                colGo.transform.SetPositionAndRotation(chunkGo.transform.position, chunkGo.transform.rotation);
+                var physMc = colGo.AddComponent<MeshCollider>();
+                physMc.sharedMesh = mesh;
+                physMc.convex = false;
+                physMc.isTrigger = false;
 
                 faderRenderers.Add(mr);
                 BuiltWallChunkCount++;
@@ -485,19 +525,30 @@ namespace PlanetDiscover.Presentation
                 float wz0 = originZ + (height - 1 - y) * tileSize;
                 float wz1 = wz0 + tileSize;
 
-                float topY = ComputeCellCliffTopY(x, y, width, height);
-                if (topY > chunkMaxTopY) chunkMaxTopY = topY;
+                // Alturas 100% determinísticas por vértice de grade compartilhado (zero rasgos verticais entre tiles/chunks!)
+                float h00 = VertexTopY(x, y, width, height);
+                float h10 = VertexTopY(x + 1, y, width, height);
+                float h11 = VertexTopY(x + 1, y + 1, width, height);
+                float h01 = VertexTopY(x, y + 1, width, height);
 
-                float h00 = VertexTopY(x, y, width, height, topY);
-                float h10 = VertexTopY(x + 1, y, width, height, topY);
-                float h11 = VertexTopY(x + 1, y + 1, width, height, topY);
-                float h01 = VertexTopY(x, y + 1, width, height, topY);
+                float cellMaxTopY = Mathf.Max(Mathf.Max(h00, h10), Mathf.Max(h11, h01));
+                if (cellMaxTopY > chunkMaxTopY) chunkMaxTopY = cellMaxTopY;
+
+                float low00 = Mathf.Lerp(baseY, h00, 0.30f);
+                float low10 = Mathf.Lerp(baseY, h10, 0.30f);
+                float low11 = Mathf.Lerp(baseY, h11, 0.30f);
+                float low01 = Mathf.Lerp(baseY, h01, 0.30f);
+
+                float high00 = Mathf.Lerp(baseY, h00, 0.66f);
+                float high10 = Mathf.Lerp(baseY, h10, 0.66f);
+                float high11 = Mathf.Lerp(baseY, h11, 0.66f);
+                float high01 = Mathf.Lerp(baseY, h01, 0.66f);
 
                 // Emite paredes verticais APENAS nas faces expostas (vizinho não-parede)
-                bool solidWest = x > 0 && isWall[x - 1, y];
-                bool solidEast = x < width - 1 && isWall[x + 1, y];
-                bool solidNorth = y > 0 && isWall[x, y - 1];
-                bool solidSouth = y < height - 1 && isWall[x, y + 1];
+                bool solidWest = IsWallAt(isWall, width, height, x - 1, y);
+                bool solidEast = IsWallAt(isWall, width, height, x + 1, y);
+                bool solidNorth = IsWallAt(isWall, width, height, x, y - 1);
+                bool solidSouth = IsWallAt(isWall, width, height, x, y + 1);
 
                 // Face superior (cobre o teto dos blocos de rocha — emite sempre para fechar silhueta acima da câmera)
                 AddQuad(verts, uvs, tris,
@@ -507,48 +558,62 @@ namespace PlanetDiscover.Presentation
                     new Vector3(wx1, h11, wz0),
                     uvScale, isHorizontal: true);
 
-                // Cada paredão exposto usa 3 estratos rochosos esculpidos com ressaltos naturais de caverna!
-                float lowY = Mathf.Lerp(baseY, topY, 0.30f);
-                float highY = Mathf.Lerp(baseY, topY, 0.66f);
-
+                // Cada paredão exposto usa 3 estratos rochosos esculpidos com deslocamento compartilhado nos vértices
+                // retos e zerado nos cantos/encontros (zero frestas de luz em toda a geometria da caverna!).
                 if (!solidSouth) // Face virada para -Z (sul)
                 {
-                    float jut1 = FaceStrataJitter(x, y, 1) * 0.28f;
-                    float jut2 = FaceStrataJitter(x, y, 11) * 0.34f;
+                    bool straightW = solidWest && !IsWallAt(isWall, width, height, x - 1, y + 1);
+                    bool straightE = solidEast && !IsWallAt(isWall, width, height, x + 1, y + 1);
+                    float jut1_0 = straightW ? FaceStrataJitter(x, y + 1, 1) * 0.28f : 0f;
+                    float jut2_0 = straightW ? FaceStrataJitter(x, y + 1, 11) * 0.34f : 0f;
+                    float jut1_1 = straightE ? FaceStrataJitter(x + 1, y + 1, 1) * 0.28f : 0f;
+                    float jut2_1 = straightE ? FaceStrataJitter(x + 1, y + 1, 11) * 0.34f : 0f;
                     AddCliffFaceThreeTier(verts, uvs, tris,
                         new Vector3(wx0, baseY, wz0), new Vector3(wx1, baseY, wz0),
-                        new Vector3(wx0, lowY, wz0 - jut1), new Vector3(wx1, lowY, wz0 - jut1),
-                        new Vector3(wx0, highY, wz0 - jut2), new Vector3(wx1, highY, wz0 - jut2),
+                        new Vector3(wx0, low01, wz0 - jut1_0), new Vector3(wx1, low11, wz0 - jut1_1),
+                        new Vector3(wx0, high01, wz0 - jut2_0), new Vector3(wx1, high11, wz0 - jut2_1),
                         new Vector3(wx0, h01, wz0), new Vector3(wx1, h11, wz0), uvScale);
                 }
                 if (!solidNorth) // Face virada para +Z (norte)
                 {
-                    float jut1 = FaceStrataJitter(x, y, 2) * 0.28f;
-                    float jut2 = FaceStrataJitter(x, y, 12) * 0.34f;
+                    bool straightE = solidEast && !IsWallAt(isWall, width, height, x + 1, y - 1);
+                    bool straightW = solidWest && !IsWallAt(isWall, width, height, x - 1, y - 1);
+                    float jut1_0 = straightE ? FaceStrataJitter(x + 1, y, 2) * 0.28f : 0f;
+                    float jut2_0 = straightE ? FaceStrataJitter(x + 1, y, 12) * 0.34f : 0f;
+                    float jut1_1 = straightW ? FaceStrataJitter(x, y, 2) * 0.28f : 0f;
+                    float jut2_1 = straightW ? FaceStrataJitter(x, y, 12) * 0.34f : 0f;
                     AddCliffFaceThreeTier(verts, uvs, tris,
                         new Vector3(wx1, baseY, wz1), new Vector3(wx0, baseY, wz1),
-                        new Vector3(wx1, lowY, wz1 + jut1), new Vector3(wx0, lowY, wz1 + jut1),
-                        new Vector3(wx1, highY, wz1 + jut2), new Vector3(wx0, highY, wz1 + jut2),
+                        new Vector3(wx1, low10, wz1 + jut1_0), new Vector3(wx0, low00, wz1 + jut1_1),
+                        new Vector3(wx1, high10, wz1 + jut2_0), new Vector3(wx0, high00, wz1 + jut2_1),
                         new Vector3(wx1, h10, wz1), new Vector3(wx0, h00, wz1), uvScale);
                 }
                 if (!solidWest) // Face virada para -X (oeste)
                 {
-                    float jut1 = FaceStrataJitter(x, y, 3) * 0.28f;
-                    float jut2 = FaceStrataJitter(x, y, 13) * 0.34f;
+                    bool straightN = solidNorth && !IsWallAt(isWall, width, height, x - 1, y - 1);
+                    bool straightS = solidSouth && !IsWallAt(isWall, width, height, x - 1, y + 1);
+                    float jut1_0 = straightN ? FaceStrataJitter(x, y, 3) * 0.28f : 0f;
+                    float jut2_0 = straightN ? FaceStrataJitter(x, y, 13) * 0.34f : 0f;
+                    float jut1_1 = straightS ? FaceStrataJitter(x, y + 1, 3) * 0.28f : 0f;
+                    float jut2_1 = straightS ? FaceStrataJitter(x, y + 1, 13) * 0.34f : 0f;
                     AddCliffFaceThreeTier(verts, uvs, tris,
                         new Vector3(wx0, baseY, wz1), new Vector3(wx0, baseY, wz0),
-                        new Vector3(wx0 - jut1, lowY, wz1), new Vector3(wx0 - jut1, lowY, wz0),
-                        new Vector3(wx0 - jut2, highY, wz1), new Vector3(wx0 - jut2, highY, wz0),
+                        new Vector3(wx0 - jut1_0, low00, wz1), new Vector3(wx0 - jut1_1, low01, wz0),
+                        new Vector3(wx0 - jut2_0, high00, wz1), new Vector3(wx0 - jut2_1, high01, wz0),
                         new Vector3(wx0, h00, wz1), new Vector3(wx0, h01, wz0), uvScale);
                 }
                 if (!solidEast) // Face virada para +X (leste)
                 {
-                    float jut1 = FaceStrataJitter(x, y, 4) * 0.28f;
-                    float jut2 = FaceStrataJitter(x, y, 14) * 0.34f;
+                    bool straightS = solidSouth && !IsWallAt(isWall, width, height, x + 1, y + 1);
+                    bool straightN = solidNorth && !IsWallAt(isWall, width, height, x + 1, y - 1);
+                    float jut1_0 = straightS ? FaceStrataJitter(x + 1, y + 1, 4) * 0.28f : 0f;
+                    float jut2_0 = straightS ? FaceStrataJitter(x + 1, y + 1, 14) * 0.34f : 0f;
+                    float jut1_1 = straightN ? FaceStrataJitter(x + 1, y, 4) * 0.28f : 0f;
+                    float jut2_1 = straightN ? FaceStrataJitter(x + 1, y, 14) * 0.34f : 0f;
                     AddCliffFaceThreeTier(verts, uvs, tris,
                         new Vector3(wx1, baseY, wz0), new Vector3(wx1, baseY, wz1),
-                        new Vector3(wx1 + jut1, lowY, wz0), new Vector3(wx1 + jut1, lowY, wz1),
-                        new Vector3(wx1 + jut2, highY, wz0), new Vector3(wx1 + jut2, highY, wz1),
+                        new Vector3(wx1 + jut1_0, low11, wz0), new Vector3(wx1 + jut1_1, low10, wz1),
+                        new Vector3(wx1 + jut2_0, high11, wz0), new Vector3(wx1 + jut2_1, high10, wz1),
                         new Vector3(wx1, h11, wz0), new Vector3(wx1, h10, wz1), uvScale);
                 }
             }
@@ -569,20 +634,15 @@ namespace PlanetDiscover.Presentation
             return mesh;
         }
 
-        private static float ComputeCellCliffTopY(int x, int y, int width, int height)
-        {
-            bool perimeter = x <= 2 || x >= width - 3 || y <= 2 || y >= height - 3;
-            float n = Hash01(x, y, 17);
-            if (perimeter)
-                return PerimeterWallHeightMeters + n * 4.5f;
-            return Mathf.Lerp(InteriorWallMinHeightMeters, InteriorWallMaxHeightMeters, n);
-        }
+        private static bool IsWallAt(bool[,] isWall, int width, int height, int x, int y)
+            => x >= 0 && y >= 0 && x < width && y < height && isWall[x, y];
 
-        private static float VertexTopY(int vx, int vy, int width, int height, float fallback)
+        private static float VertexTopY(int vx, int vy, int width, int height)
         {
             bool perimeter = vx <= 2 || vx >= width - 2 || vy <= 2 || vy >= height - 2;
             float baseH = perimeter ? PerimeterWallHeightMeters : (InteriorWallMinHeightMeters + InteriorWallMaxHeightMeters) * 0.5f;
-            return Mathf.Max(fallback * 0.92f, baseH + (Hash01(vx, vy, 73) - 0.35f) * 3.8f);
+            float h = baseH + (Hash01(vx, vy, 73) - 0.35f) * 3.8f;
+            return perimeter ? Mathf.Max(PerimeterWallHeightMeters, h) : h;
         }
 
         private static float FaceStrataJitter(int x, int y, int salt)
@@ -673,7 +733,11 @@ namespace PlanetDiscover.Presentation
             bool[,] isWall,
             bool[,] isWalkable,
             bool isCenarioB,
-            List<Renderer> faderRenderers)
+            KharDunCenarioBGridData gridB,
+            KharDunCenarioCGridData gridC,
+            List<Renderer> faderRenderers,
+            Transform physCollidersRoot,
+            int obstacleLayer)
         {
             var cliffPrefab = Resources.Load<GameObject>(ObsidianCliffResourcePath);
             if (cliffPrefab == null) return;
@@ -709,8 +773,10 @@ namespace PlanetDiscover.Presentation
                 float wx = originX + (x + 0.5f) * tileSize;
                 float wz = originZ + ((height - 1) - y + 0.5f) * tileSize;
 
-                // Mede a distância real até a borda do tile andável mais próximo para zero invasão no piso!
+                // Mede a distância real até a borda do tile andável mais próximo para zero invasão no piso
+                // e captura a altura real do piso adjacente para aterrar a base da rocha sem flutuar nem enterrar demais.
                 float minWalkEdgeDist = float.MaxValue;
+                float nearestWalkY = 0.45f;
                 for (int ux = Mathf.Max(0, x - 5); ux <= Mathf.Min(width - 1, x + 5); ux++)
                 for (int uy = Mathf.Max(0, y - 5); uy <= Mathf.Min(height - 1, y + 5); uy++)
                 {
@@ -722,7 +788,14 @@ namespace PlanetDiscover.Presentation
                     float cx = Mathf.Clamp(wx, tx0, tx1);
                     float cz = Mathf.Clamp(wz, tz0, tz1);
                     float dist = Vector2.Distance(new Vector2(wx, wz), new Vector2(cx, cz));
-                    if (dist < minWalkEdgeDist) minWalkEdgeDist = dist;
+                    if (dist < minWalkEdgeDist)
+                    {
+                        minWalkEdgeDist = dist;
+                        if (isCenarioB && gridB != null)
+                            nearestWalkY = gridB.GetWorldYAt(ux, uy);
+                        else if (!isCenarioB && gridC != null)
+                            nearestWalkY = gridC.GetWorldYAt(ux, uy);
+                    }
                 }
 
                 // Escala QUASE uniforme: o UV da malha foi desenhado para ~1:1:1. A escala antiga (xz = 0,42-0,58 x altura)
@@ -736,7 +809,7 @@ namespace PlanetDiscover.Presentation
                 var inst = Instantiate(cliffPrefab, parent);
                 inst.name = $"ObsidianCliff_{x}_{y}";
                 inst.layer = KharDunEdgeOccluderFader.OccluderLayer;
-                inst.transform.position = new Vector3(wx, -1.2f, wz);
+                inst.transform.position = new Vector3(wx, nearestWalkY - 0.65f, wz);
                 inst.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 inst.transform.localScale = new Vector3(xzScale, hScale, xzScale);
 
@@ -745,11 +818,62 @@ namespace PlanetDiscover.Presentation
 
                 foreach (var col in inst.GetComponentsInChildren<Collider>(true))
                 {
+                    col.enabled = false;
                     if (Application.isPlaying) Destroy(col);
                     else DestroyImmediate(col);
                 }
 
                 var renderers = inst.GetComponentsInChildren<Renderer>(true);
+                float minWorldY = float.MaxValue;
+                bool hasWorldMinY = false;
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    var r = renderers[i];
+                    if (r == null) continue;
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null)
+                    {
+                        Bounds mb = mf.sharedMesh.bounds;
+                        Matrix4x4 l2w = r.transform.localToWorldMatrix;
+                        Vector3 c = mb.center;
+                        Vector3 e = mb.extents;
+                        for (int sx = -1; sx <= 1; sx += 2)
+                        for (int sy = -1; sy <= 1; sy += 2)
+                        for (int sz = -1; sz <= 1; sz += 2)
+                        {
+                            float wy = l2w.MultiplyPoint3x4(new Vector3(c.x + sx * e.x, c.y + sy * e.y, c.z + sz * e.z)).y;
+                            if (wy < minWorldY) minWorldY = wy;
+                        }
+                        hasWorldMinY = true;
+                    }
+                    else
+                    {
+                        float wy = r.bounds.min.y;
+                        if (wy < minWorldY) minWorldY = wy;
+                        hasWorldMinY = true;
+                    }
+                }
+                if (hasWorldMinY)
+                {
+                    float targetMinY = nearestWalkY - 0.65f;
+                    Vector3 pos = inst.transform.position;
+                    pos.y += targetMinY - minWorldY;
+                    inst.transform.position = pos;
+                }
+
+                Transform cliffColParent = physCollidersRoot;
+                int validRendererCount = 0;
+                for (int i = 0; i < renderers.Length; i++)
+                    if (renderers[i] != null) validRendererCount++;
+                if (validRendererCount > 1)
+                {
+                    var groupGo = new GameObject($"ObsidianCliffCol_{x}_{y}");
+                    groupGo.layer = obstacleLayer;
+                    groupGo.transform.SetParent(physCollidersRoot, false);
+                    cliffColParent = groupGo.transform;
+                }
+
+                Vector3 parentLossy = cliffColParent.lossyScale;
                 for (int i = 0; i < renderers.Length; i++)
                 {
                     var r = renderers[i];
@@ -757,11 +881,32 @@ namespace PlanetDiscover.Presentation
                     if (cliffMat != null) r.sharedMaterial = cliffMat;
                     r.shadowCastingMode = ShadowCastingMode.On;
                     r.receiveShadows = true;
-                    if (r.GetComponent<Collider>() == null)
+
+                    // Collider visual na layer 2 (IgnoreRaycast) usado exclusivamente pelo KharDunEdgeOccluderFader
+                    var bc = r.gameObject.AddComponent<BoxCollider>();
+                    bc.isTrigger = false;
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null)
                     {
-                        var bc = r.gameObject.AddComponent<BoxCollider>();
-                        bc.isTrigger = false;
+                        bc.center = mf.sharedMesh.bounds.center;
+                        bc.size = mf.sharedMesh.bounds.size;
                     }
+
+                    // Bloqueador físico espelhado na layer WorldObstacle (6) sem MeshRenderer
+                    var colGo = new GameObject(validRendererCount > 1 ? $"ObsidianCliffCol_{x}_{y}_{i}" : $"ObsidianCliffCol_{x}_{y}");
+                    colGo.layer = obstacleLayer;
+                    colGo.transform.SetParent(cliffColParent, false);
+                    colGo.transform.SetPositionAndRotation(r.transform.position, r.transform.rotation);
+                    Vector3 rLossy = r.transform.lossyScale;
+                    colGo.transform.localScale = new Vector3(
+                        Mathf.Abs(parentLossy.x) > 1e-5f ? rLossy.x / parentLossy.x : rLossy.x,
+                        Mathf.Abs(parentLossy.y) > 1e-5f ? rLossy.y / parentLossy.y : rLossy.y,
+                        Mathf.Abs(parentLossy.z) > 1e-5f ? rLossy.z / parentLossy.z : rLossy.z);
+                    var physBc = colGo.AddComponent<BoxCollider>();
+                    physBc.isTrigger = false;
+                    physBc.center = bc.center;
+                    physBc.size = bc.size;
+
                     faderRenderers.Add(r);
                 }
 

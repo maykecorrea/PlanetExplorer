@@ -296,6 +296,11 @@ namespace PlanetDiscover.Presentation
                     MiniBossAnimPhase = i * 1.37f
                 };
 
+                SnapSpawnToGround(e, root.transform, placement.Species.HitRadiusMeters, placement.Species.ScaleMeters, updateHome: true);
+                wx = root.transform.position.x;
+                wz = root.transform.position.z;
+                groundY = e.GroundY;
+
                 ArmWorldEnemy(e);
                 _enemies.Add(e);
 

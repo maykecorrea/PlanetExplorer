@@ -107,9 +107,24 @@ namespace PlanetDiscover.Presentation
         /// <summary>Se a casa está ocupada (herói, parceiro, outro monstro ou Boss), procura em anéis ao redor uma
         /// posição livre e ANDÁVEL a partir da casa (sem cruzar célula 0/penhasco). Sem achar, fica na casa
         /// (a correção de sobreposição empurra para fora). Sem alocação: sem lista, só 3 anéis × 8 ângulos.</summary>
+        private bool IsSpawnBlockedBySolid(WorldEnemy e, float x, float z)
+        {
+            if (e == null) return false;
+            var nav = Nav;
+            GetEnemyBodyCapsule(e, out float bodyR, out float bodyH);
+            float gridY = nav != null && nav.WorldToCell(x, z, out int rx, out int ry) ? nav.CellWorldY(rx, ry) : e.GroundY;
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            Transform partner = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
+            float gy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(x, gridY, z), gridY, e.T, hero, 0.6f);
+            return CharacterCollisionSweep.IsBlockedAt(
+                new Vector3(x, gy, z), gy, bodyR, bodyH,
+                CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner, extraAlly);
+        }
+
         private void FindFreeSpawnSpot(WorldEnemy e, PlanetDiscover.Core.Navigation.WalkGridNavGraph nav, ref float x, ref float z)
         {
-            if (!SpawnSpotOccupied(e, x, z)) return;
+            if (!SpawnSpotOccupied(e, x, z) && !IsSpawnBlockedBySolid(e, x, z)) return;
             float hx = x, hz = z;
             for (int ring = 1; ring <= 3; ring++)
             {
@@ -120,6 +135,7 @@ namespace PlanetDiscover.Presentation
                     float cx = hx + Mathf.Cos(a) * rad, cz = hz + Mathf.Sin(a) * rad;
                     if (nav != null && !nav.CanMoveWorld(hx, hz, cx, cz)) continue;
                     if (SpawnSpotOccupied(e, cx, cz)) continue;
+                    if (IsSpawnBlockedBySolid(e, cx, cz)) continue;
                     x = cx; z = cz;
                     return;
                 }
@@ -156,6 +172,16 @@ namespace PlanetDiscover.Presentation
 
             e.T.gameObject.SetActive(true);
             if (e.HomeYawSet) e.T.rotation = Quaternion.Euler(0f, e.HomeYaw, 0f);
+            if (IsSpawnBlockedBySolid(e, x, z))
+            {
+                GetEnemyBodyCapsule(e, out float bodyR, out float bodyH);
+                float gridY = nav != null && nav.WorldToCell(x, z, out int rx, out int ry) ? nav.CellWorldY(rx, ry) : e.GroundY;
+                float sampleGy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(x, gridY, z), gridY, e.T, _scene != null ? _scene.HeroTransform : null, 0.6f);
+                e.T.position = new Vector3(x, sampleGy + e.FootOffsetY, z);
+                SnapSpawnToGround(e, e.T, bodyR, bodyH, updateHome: false);
+                x = e.T.position.x;
+                z = e.T.position.z;
+            }
             SetEnemyGroundPos(e, x, z);
 
             ClearEnemyMapStatus(e);   // antes de tudo: devolve a velocidade-base se morreu com Slow/Stop

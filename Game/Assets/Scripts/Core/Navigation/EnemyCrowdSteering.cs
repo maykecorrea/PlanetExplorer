@@ -98,15 +98,18 @@ namespace PlanetDiscover.Core.Navigation
                     if (nav.WorldToCell(x + sx, z + sz, out int sxc, out int syc) && nav.IsWalkable(sxc, syc))
                     { nx = x + sx; nz = z + sz; return true; }
                 }
-                if (FindNearestWalkableWorld(nav, x, z, 5, out float ex, out float ez))
+                if (FindNearestWalkableWorld(nav, x, z, 5, out float ex, out float ez)
+                    && nav.WorldToCell(ex, ez, out int ecx, out int ecy) && nav.IsWalkable(ecx, ecy))
                 {
                     float oldD2 = (x - ex) * (x - ex) + (z - ez) * (z - ez);
                     // Compara com a célula andável mais próxima da NOVA posição: em empates (ex.: esquerda/direita
-                    // equidistantes) qualquer direção que aproxime de uma célula andável é válida.
-                    float newD2 = float.MaxValue;
-                    if (FindNearestWalkableWorld(nav, x + dx, z + dz, 5, out float fx, out float fz))
-                        newD2 = (x + dx - fx) * (x + dx - fx) + (z + dz - fz) * (z + dz - fz);
-                    if (newD2 < oldD2 - 1e-6f) { nx = x + dx; nz = z + dz; return true; }
+                    // equidistantes) qualquer direção que aproxime de uma célula andável real é válida.
+                    if (FindNearestWalkableWorld(nav, x + dx, z + dz, 5, out float fx, out float fz)
+                        && nav.WorldToCell(fx, fz, out int fcx, out int fcy) && nav.IsWalkable(fcx, fcy))
+                    {
+                        float newD2 = (x + dx - fx) * (x + dx - fx) + (z + dz - fz) * (z + dz - fz);
+                        if (newD2 < oldD2 - 1e-4f) { nx = x + dx; nz = z + dz; return true; }
+                    }
                 }
                 return false;
             }
@@ -130,12 +133,19 @@ namespace PlanetDiscover.Core.Navigation
         public static bool FindNearestWalkableWorld(WalkGridNavGraph nav, float x, float z, int maxCellRadius, out float wx, out float wz)
         {
             wx = x; wz = z;
-            if (nav == null) return false;
-            int gx = (int)Math.Floor(x / Math.Max(0.01f, nav.TileSize));
-            int gy = (nav.Height - 1) - (int)Math.Floor(z / Math.Max(0.01f, nav.TileSize));
-            if (gx >= 0 && gx < nav.Width && gy >= 0 && gy < nav.Height && nav.IsWalkable(gx, gy))
+            if (nav == null || nav.Width <= 0 || nav.Height <= 0 || nav.TileSize <= 0f) return false;
+            bool inBounds = nav.WorldToCell(x, z, out int gx, out int gy);
+            if (inBounds && nav.IsWalkable(gx, gy))
             {
                 wx = x; wz = z;
+                return true;
+            }
+            if (gx < 0) gx = 0; else if (gx >= nav.Width) gx = nav.Width - 1;
+            if (gy < 0) gy = 0; else if (gy >= nav.Height) gy = nav.Height - 1;
+            if (!inBounds && nav.IsWalkable(gx, gy))
+            {
+                wx = nav.CellCenterX(gx);
+                wz = nav.CellCenterZ(gy);
                 return true;
             }
             float bestD2 = float.MaxValue;

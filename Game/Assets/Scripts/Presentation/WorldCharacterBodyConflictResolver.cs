@@ -39,7 +39,7 @@ namespace PlanetDiscover.Presentation
         private static readonly List<SolidBodyCircle> ScratchCircles = new List<SolidBodyCircle>(64);
         private static float[] ScratchDx = new float[64];
         private static float[] ScratchDz = new float[64];
-        private static readonly bool[] ScratchPinned = new bool[64];
+        private static bool[] ScratchPinned = new bool[64];
 
         /// <summary>Raio corporal recomendado para companheiros (armaduras pesadas como Valerius/Dante recebem folga extra).</summary>
         public static float ResolveCompanionRadius(Transform actor)
@@ -201,11 +201,12 @@ namespace PlanetDiscover.Presentation
 
         private static void EnsureCapacity(int n)
         {
-            if (ScratchDx.Length < n)
+            if (ScratchDx.Length < n || ScratchDz.Length < n || ScratchPinned.Length < n)
             {
                 int next = Mathf.NextPowerOfTwo(Mathf.Max(64, n));
                 ScratchDx = new float[next];
                 ScratchDz = new float[next];
+                ScratchPinned = new bool[next];
             }
         }
     }

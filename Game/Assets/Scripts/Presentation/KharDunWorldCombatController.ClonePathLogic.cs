@@ -912,8 +912,13 @@ namespace PlanetDiscover.Presentation
                 if (step <= 0.001f) continue;
 
                 Vector3 nextPos = ep + toCenter.normalized * step;
-                if (GridCanMove(ep.x, ep.z, nextPos.x, nextPos.z))
-                    e.T.position = new Vector3(nextPos.x, ep.y, nextPos.z);
+                if (!GridCanMove(ep.x, ep.z, nextPos.x, nextPos.z)) continue;
+                float nx = nextPos.x, nz = nextPos.z;
+                ApplyPropCollisionSlide(e, ep.x, ep.z, ref nx, ref nz);
+                if (Mathf.Abs(nx - ep.x) <= 1e-4f && Mathf.Abs(nz - ep.z) <= 1e-4f) continue;
+                if (!GridCanMove(ep.x, ep.z, nx, nz)) continue;
+                SetEnemyGroundPos(e, nx, nz);
+                SyncSteerAgent(e);
             }
 
             // 2. Pulso periódico de dano gravitacional + Slow

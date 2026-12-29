@@ -1,3 +1,4 @@
+using System;
 using PlanetDiscover.Core.Navigation;
 using UnityEngine;
 
@@ -14,12 +15,27 @@ namespace PlanetDiscover.Presentation
         public static void Refresh(WalkGridNavGraph nav, params Transform[] ignore)
         {
             Refresh(nav, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                CharacterCollisionSweep.DefaultMaxStepUpMeters, ignore);
+                CharacterCollisionSweep.DefaultMaxStepUpMeters, (Func<float, float, float>)null, ignore);
+        }
+
+        public static void Refresh(
+            WalkGridNavGraph nav, Func<float, float, float> sampleGroundY,
+            params Transform[] ignore)
+        {
+            Refresh(nav, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                CharacterCollisionSweep.DefaultMaxStepUpMeters, sampleGroundY, ignore);
         }
 
         public static void Refresh(
             WalkGridNavGraph nav, float heroRadius, float heroHeight, float maxStepUp,
             params Transform[] ignore)
+        {
+            Refresh(nav, heroRadius, heroHeight, maxStepUp, (Func<float, float, float>)null, ignore);
+        }
+
+        public static void Refresh(
+            WalkGridNavGraph nav, float heroRadius, float heroHeight, float maxStepUp,
+            Func<float, float, float> sampleGroundY, params Transform[] ignore)
         {
             if (nav == null) return;
             nav.ClearPropBlocks();
@@ -29,8 +45,16 @@ namespace PlanetDiscover.Presentation
                 for (int gx = 0; gx < nav.Width; gx++)
                 {
                     if (!nav.IsTerrainWalkable(gx, gy)) continue;
+                    float cx = nav.CellCenterX(gx);
+                    float cz = nav.CellCenterZ(gy);
                     float groundY = nav.CellWorldY(gx, gy);
-                    Vector3 center = new Vector3(nav.CellCenterX(gx), groundY, nav.CellCenterZ(gy));
+                    if (sampleGroundY != null)
+                    {
+                        float sampledY = sampleGroundY(cx, cz);
+                        if (!float.IsNaN(sampledY) && !float.IsInfinity(sampledY))
+                            groundY = sampledY;
+                    }
+                    Vector3 center = new Vector3(cx, groundY, cz);
                     if (CharacterCollisionSweep.IsBlockedAt(
                             center, groundY, heroRadius, heroHeight, maxStepUp, ignore))
                         nav.SetPropBlocked(gx, gy, true);

@@ -188,6 +188,7 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Verifica se um passo horizontal de corpo (caminhada, knockback ou dash) está livre de colisores sólidos de parede/raiz.
+        /// Testa em duas alturas (baixa ~0,62-0,65 m e média ~0,95 m) para ignorar degraus abaixo de 0,60 m sem deixar passar rochas, pilares ou paredes acima de 0,62 m.
         /// </summary>
         public static bool HasClearBodyStep(
             Vector3 fromFeet,
@@ -201,9 +202,24 @@ namespace PlanetDiscover.Presentation
             float dist = delta.magnitude;
             if (dist < 0.01f) return true;
             Vector3 dir = delta / dist;
-            Vector3 a = fromFeet + Vector3.up * probeHeight;
-            Vector3 b = a + dir * (dist + bodyRadius);
-            return !SegmentHitsWorldObstacle(a, b, out _, ignoreRoot, null, endpointTrim: 0.02f);
+            float stepLen = dist + bodyRadius;
+
+            float lowHeight = Mathf.Max(0.62f, Mathf.Min(0.65f, probeHeight));
+            Vector3 aLow = fromFeet + Vector3.up * lowHeight;
+            Vector3 bLow = aLow + dir * stepLen;
+            if (SegmentHitsWorldObstacle(aLow, bLow, out _, ignoreRoot, null, endpointTrim: 0.02f))
+                return false;
+
+            float midHeight = Mathf.Max(0.95f, probeHeight);
+            if (Mathf.Abs(midHeight - lowHeight) > 0.05f)
+            {
+                Vector3 aMid = fromFeet + Vector3.up * midHeight;
+                Vector3 bMid = aMid + dir * stepLen;
+                if (SegmentHitsWorldObstacle(aMid, bMid, out _, ignoreRoot, null, endpointTrim: 0.02f))
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -262,38 +278,59 @@ namespace PlanetDiscover.Presentation
             if (ignoreRootA != null && (tr == ignoreRootA || tr.IsChildOf(ignoreRootA))) return false;
             if (ignoreRootB != null && (tr == ignoreRootB || tr.IsChildOf(ignoreRootB))) return false;
 
-            if (IsActorOrNonObstacleTransform(tr)) return false;
+            if (IsActorOrNonObstacleTransform(tr, col)) return false;
             return true;
         }
 
-        private static bool IsActorOrNonObstacleTransform(Transform tr)
+        private static bool IsActorOrNonObstacleTransform(Transform tr, Collider col)
         {
             if (tr == null) return true;
             if (tr.GetComponentInParent<HeroAnimationController>() != null) return true;
             if (tr.GetComponentInParent<CharacterController>() != null) return true;
 
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+            if (obstacleLayer > 0 && tr.gameObject.layer == obstacleLayer)
+                return false;
+
+            if (col != null && SolidWorldPropColliders.IsWalkableGroundCollider(col))
+                return true;
+
+            if (IsGroundOrWaterName(tr.name))
+                return true;
+
             for (Transform cur = tr; cur != null; cur = cur.parent)
             {
-                string n = cur.name;
-                if (string.IsNullOrEmpty(n)) continue;
-                if (n.StartsWith("Mob_", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("Enemy_", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("Monster_", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("Boss_", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("Pet_", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("FX_", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("WorldLoot", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("Hero", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("Valerius", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("Aurelia", StringComparison.OrdinalIgnoreCase)
-                    || n.IndexOf("Ground", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("Terrain", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("FloorCollider", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("Acid_River", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("Water", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (IsActorOrFxName(cur.name))
                     return true;
             }
+
             return false;
+        }
+
+        private static bool IsGroundOrWaterName(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return false;
+            return n.IndexOf("Ground", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("Terrain", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("FloorCollider", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("Acid_River", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("Water", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool IsActorOrFxName(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return false;
+            return n.StartsWith("Mob_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Enemy_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Monster_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Boss_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Pet_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("FX_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("WorldLoot", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Hero", StringComparison.OrdinalIgnoreCase)
+                || (n.StartsWith("Valerius", StringComparison.OrdinalIgnoreCase)
+                    && !n.StartsWith("ValeriusPeak", StringComparison.OrdinalIgnoreCase))
+                || n.StartsWith("Aurelia", StringComparison.OrdinalIgnoreCase);
         }
     }
 }

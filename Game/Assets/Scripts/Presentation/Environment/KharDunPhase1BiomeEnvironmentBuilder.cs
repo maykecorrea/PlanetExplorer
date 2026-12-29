@@ -37,6 +37,7 @@ namespace PlanetDiscover.Presentation.Environment
         private readonly List<Mesh> _ownedSoilMeshes = new List<Mesh>(SoilChunkCountX * SoilChunkCountZ);
         private readonly List<Texture2D> _ownedSoilTextures = new List<Texture2D>(2);
         private readonly List<Material> _ownedSoilMaterials = new List<Material>(2);
+        private readonly List<Material> _ownedMaterials = new List<Material>(16);
         private Transform _collidersRoot;
         private readonly HashSet<int> _collidedPropIds = new HashSet<int>();
         private Shader _shLit;
@@ -57,6 +58,8 @@ namespace PlanetDiscover.Presentation.Environment
             public string Model;
             public bool IsFlushSlab;
             public bool IsFoliage;
+            public float YawDegrees;
+            public bool HasAuthoredYaw;
         }
 
         private readonly List<BiomePropRecord> _spawnedProps = new List<BiomePropRecord>(512);
@@ -137,6 +140,10 @@ namespace PlanetDiscover.Presentation.Environment
             for (int i = 0; i < _ownedSoilMaterials.Count; i++)
                 if (_ownedSoilMaterials[i] != null) SafeDestroyObject(_ownedSoilMaterials[i]);
             _ownedSoilMaterials.Clear();
+
+            for (int i = 0; i < _ownedMaterials.Count; i++)
+                if (_ownedMaterials[i] != null) SafeDestroyObject(_ownedMaterials[i]);
+            _ownedMaterials.Clear();
         }
 
         private static void SafeDestroyObject(UnityEngine.Object obj)
@@ -273,7 +280,7 @@ namespace PlanetDiscover.Presentation.Environment
                 case "01": return new Color(1.30f, 1.28f, 1.25f); // iron gantry
                 case "02": return new Color(1.22f, 1.18f, 1.12f); // lantern
                 case "03": return new Color(1.18f, 1.22f, 1.28f); // crystal cluster
-                case "04": return new Color(1.38f, 1.35f, 1.32f); // basalt columns
+                case "04": return new Color(1.85f, 1.72f, 1.56f); // basalt columns (lift dark charcoal albedo)
                 case "05": return new Color(1.12f, 1.12f, 1.06f); // mossy boulders
                 case "06": return new Color(1.08f, 1.00f, 0.90f); // desert stalagmite mounds
                 case "07": case "10": case "11":
@@ -538,11 +545,9 @@ namespace PlanetDiscover.Presentation.Environment
             ApplyScenarioMaterials(inst, modelName, overrideMat, isPalm, isFoliage);
 
             // Garante orientação em pé (corrige eventuais FBX exportados Z-up) e apoia firmemente no solo
-            var rs = inst.GetComponentsInChildren<Renderer>(true);
-            if (rs.Length > 0)
+            Bounds b = ActiveBounds(inst);
+            if (b.size.sqrMagnitude > 1e-6f)
             {
-                Bounds b = rs[0].bounds;
-                for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
                 // Props do Mayke: FBX Z-up; pecas baixas (lajes, plataforma, degraus, tanque) tem Y >= 0.72*max e escapavam da heuristica, ficando de lado
                 bool driveUpright = false;
                 // (heuristica de proporcao removida: a orientacao vem da rotacao de importacao do prefab)
@@ -553,8 +558,7 @@ namespace PlanetDiscover.Presentation.Environment
                 if (expDim > 0f && curDim > 0.0001f && curDim < expDim * scale.x * 0.15f)
                 {
                     inst.transform.localScale *= 100f;
-                    b = rs[0].bounds;
-                    for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+                    b = ActiveBounds(inst);
                 }
                 // Normaliza altura realista para palmeiras e paredes de pedreira
                 float targetH = 0f;
@@ -571,8 +575,7 @@ namespace PlanetDiscover.Presentation.Environment
                 {
                     float factor = targetH / b.size.y;
                     inst.transform.localScale *= factor;
-                    b = rs[0].bounds;
-                    for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+                    b = ActiveBounds(inst);
                 }
                 inst.transform.position += new Vector3(0f, pos.y - b.min.y - 0.08f, 0f);
             }
@@ -581,7 +584,9 @@ namespace PlanetDiscover.Presentation.Environment
                 Go = inst,
                 Model = modelName,
                 IsFlushSlab = false,
-                IsFoliage = isFoliage
+                IsFoliage = isFoliage,
+                YawDegrees = IsFinite(yawDeg) ? yawDeg : 0f,
+                HasAuthoredYaw = true
             });
             return inst;
         }
@@ -2190,7 +2195,9 @@ namespace PlanetDiscover.Presentation.Environment
                 Go = inst,
                 Model = catalogId,
                 IsFlushSlab = isFlushDetail,
-                IsFoliage = isFoliage
+                IsFoliage = isFoliage,
+                YawDegrees = IsFinite(yawDeg) ? yawDeg : 0f,
+                HasAuthoredYaw = true
             });
             DriveAssetSpawnedCount++;
             return inst;
@@ -2446,11 +2453,11 @@ namespace PlanetDiscover.Presentation.Environment
             float rcx = 43.5f, rcy = 8.8f;
             var ruinsMonolith = SpawnDriveCatalogAsset(cosmic, "eg_rock_celestial_monolith", "Drive_Ruinas_Monolith_N", rcx - 6.0f, rcy - 3.6f, 18f, 7.2f, sink: 0.25f, byHeight: true);
             TintInstanceMaterials(ruinsMonolith, new Color(0.96f, 0.85f, 0.72f, 1f));
-            var ruinsArch = SpawnDriveCatalogAsset(cosmic, "mv_rock_sandstone_arch", "Drive_Ruinas_SandstoneArch", rcx, rcy + 5.2f, 0f, 5.8f, sink: 0.25f, byHeight: true);
+            var ruinsArch = SpawnDriveCatalogAsset(cosmic, "mv_rock_sandstone_arch", "Drive_Ruinas_SandstoneArch", rcx, rcy + 6.5f, 0f, 5.8f, sink: 0.25f, byHeight: true);
             TintInstanceMaterials(ruinsArch, new Color(0.96f, 0.85f, 0.72f, 1f));
-            SpawnDriveCatalogAsset(cosmic, "kd_obelisk_xulazar", "Drive_Ruinas_ObeliskXulazar", rcx + 6.2f, rcy - 2.6f, 210f, 6.8f, sink: 0.20f, byHeight: true);
-            SpawnDriveCatalogAsset(cosmic, "kd_sanctuary_braziers", "Drive_Ruinas_Brazier_L", rcx - 2.2f, rcy + 2.8f, 0f, 1.85f, sink: 0.08f, byHeight: true, lanternLight: true);
-            SpawnDriveCatalogAsset(cosmic, "kd_sanctuary_braziers", "Drive_Ruinas_Brazier_R", rcx + 2.2f, rcy + 2.8f, 180f, 1.85f, sink: 0.08f, byHeight: true, lanternLight: true);
+            SpawnDriveCatalogAsset(cosmic, "kd_obelisk_xulazar", "Drive_Ruinas_ObeliskXulazar", rcx + 7.2f, rcy + 4.6f, 210f, 6.8f, sink: 0.20f, byHeight: true);
+            SpawnDriveCatalogAsset(cosmic, "kd_sanctuary_braziers", "Drive_Ruinas_Brazier_L", rcx - 1.8f, rcy + 0.8f, 0f, 1.85f, sink: 0.08f, byHeight: true, lanternLight: true);
+            SpawnDriveCatalogAsset(cosmic, "kd_sanctuary_braziers", "Drive_Ruinas_Brazier_R", rcx + 1.8f, rcy + 0.8f, 180f, 1.85f, sink: 0.08f, byHeight: true, lanternLight: true);
             SpawnDriveCatalogAsset(cosmic, "clt_mystic_amphora_candles", "Drive_Ruinas_Amphora_L", rcx - 3.2f, rcy - 1.2f, 30f, 1.35f, sink: 0.06f, byHeight: true);
             SpawnDriveCatalogAsset(cosmic, "clt_mystic_amphora_candles", "Drive_Ruinas_Amphora_R", rcx + 3.2f, rcy - 1.2f, 195f, 1.35f, sink: 0.06f, byHeight: true);
             SpawnDriveCatalogAsset(cosmic, "clt_cobble_curb_trim_4m", "Drive_Ruinas_Curb_W", rcx - 3.8f, rcy + 4.4f, 0f, 4.0f, sink: 0.06f, byHeight: false, isFlushDetail: true);
@@ -2461,7 +2468,7 @@ namespace PlanetDiscover.Presentation.Environment
             // 5) Bastião / Pedreira & Átrio da Caverna
             var quarryCave = new GameObject("DriveKit_Bastion_Quarry_Cave").transform;
             quarryCave.SetParent(root, false);
-            SpawnDriveCatalogAsset(quarryCave, "clt_iron_lantern_post", "Drive_Bastion_LanternPost_B", 38.4f, 33.4f, 180f, 3.6f, sink: 0.08f, byHeight: true, lanternLight: true);
+            SpawnDriveCatalogAsset(quarryCave, "clt_iron_lantern_post", "Drive_Bastion_LanternPost_B", 37.2f, 30.8f, 180f, 3.6f, sink: 0.08f, byHeight: true, lanternLight: true);
             SpawnDriveCatalogAsset(quarryCave, "cav_mine_rail_straight_4m", "Drive_Quarry_Rail_01", 50.8f, 32.4f, 10f, 4.0f, sink: 0.04f, byHeight: false, isFlushDetail: true);
             SpawnDriveCatalogAsset(quarryCave, "cav_mine_cart_derailed", "Drive_Quarry_MineCart", 49.6f, 32.6f, 115f, 1.55f, sink: 0.08f, byHeight: true);
 
@@ -2470,11 +2477,11 @@ namespace PlanetDiscover.Presentation.Environment
             Vector3 caveOrigin = new Vector3(caveXZ.x, 0f, caveXZ.y);
             Vector3 caveOut = new Vector3(Mathf.Sin(caveRad), 0f, Mathf.Cos(caveRad));
             Vector3 caveSide = new Vector3(Mathf.Cos(caveRad), 0f, -Mathf.Sin(caveRad));
-            SpawnDriveCatalogAssetWorld(quarryCave, "kd_mountain_cave_entrance", "Drive_Cave_MountainFrame", caveOrigin - caveOut * 6.5f, caveYaw, 10.5f, sink: 0.8f, byHeight: true);
-            // Maciços laterais assimétricos fundindo a entrada da caverna ao paredão rochoso
-            SpawnDriveCatalogAssetWorld(quarryCave, "kd_canyon_cliff_01", "Drive_Cave_FlankCliff_L", caveOrigin - caveOut * 4.2f - caveSide * 10.5f, caveYaw - 18f, 11.4f, sink: 0.9f, byHeight: true);
-            SpawnDriveCatalogAssetWorld(quarryCave, "kd_canyon_cliff_02", "Drive_Cave_FlankCliff_R", caveOrigin - caveOut * 3.4f + caveSide * 11.2f, caveYaw + 24f, 12.1f, sink: 0.9f, byHeight: true);
-            SpawnDriveCatalogAssetWorld(quarryCave, "kd_cave_arch_wide", "Drive_Cave_ArchWide_Flank", caveOrigin + caveOut * 2.0f, caveYaw, 7.6f, sink: 0.35f, byHeight: true);
+            SpawnDriveCatalogAssetWorld(quarryCave, "kd_mountain_cave_entrance", "Drive_Cave_MountainFrame", caveOrigin - caveOut * 18.5f, caveYaw, 10.5f, sink: 0.8f, byHeight: true);
+            // Maciços laterais assimétricos fundindo a entrada da caverna ao paredão rochoso (folga >= 9m dos ombros do átrio)
+            SpawnDriveCatalogAssetWorld(quarryCave, "kd_canyon_cliff_01", "Drive_Cave_FlankCliff_L", caveOrigin - caveOut * 8.5f - caveSide * 22.0f, caveYaw - 18f, 11.4f, sink: 0.9f, byHeight: true);
+            SpawnDriveCatalogAssetWorld(quarryCave, "kd_canyon_cliff_02", "Drive_Cave_FlankCliff_R", caveOrigin - caveOut * 8.5f + caveSide * 22.0f, caveYaw + 24f, 12.1f, sink: 0.9f, byHeight: true);
+            // Drive_Cave_ArchWide_Flank omitido intencionalmente: sobrepunha diretamente o portal real Socket_CaveEntrance_Arch (0, 0).
             // Saias de entulho assimétricas com tint terracota compatível com o arco
             var caveSkirtL = SpawnDriveCatalogAssetWorld(quarryCave, "cav_rubble_cavein_skirt", "Drive_Cave_RubbleSkirt_L", caveOrigin + caveOut * 3.5f - caveSide * 7.8f, caveYaw - 32f, 4.4f, sink: 0.16f, byHeight: false, isFlushDetail: true);
             TintInstanceMaterials(caveSkirtL, new Color(0.95f, 0.72f, 0.56f, 1f));
@@ -2510,7 +2517,7 @@ namespace PlanetDiscover.Presentation.Environment
             }
         }
 
-        private static void TintInstanceMaterials(GameObject inst, Color tint)
+        private void TintInstanceMaterials(GameObject inst, Color tint)
         {
             if (inst == null) return;
             var renderers = inst.GetComponentsInChildren<Renderer>(true);
@@ -2530,6 +2537,7 @@ namespace PlanetDiscover.Presentation.Environment
                         copy.SetColor("_BaseColor", copy.GetColor("_BaseColor") * tint);
                     if (copy.HasProperty("_Color"))
                         copy.SetColor("_Color", copy.GetColor("_Color") * tint);
+                    _ownedMaterials.Add(copy);
                     cloned[m] = copy;
                     changed = true;
                 }
@@ -3067,8 +3075,6 @@ namespace PlanetDiscover.Presentation.Environment
                 if (rec.Go == null) continue;
                 int propId = Unity67IdCompat.LegacyInstanceId(rec.Go);
                 if (_collidedPropIds.Contains(propId)) continue;
-                if (rec.Go.transform.Find("PD_SolidCollider") != null || rec.Go.transform.Find("PD_TrunkCollider") != null)
-                    continue;
 
                 Bounds wb = ActiveBounds(rec.Go);
                 if (!IsFinite(wb) || wb.size.sqrMagnitude <= 1e-5f) continue;
@@ -3076,6 +3082,7 @@ namespace PlanetDiscover.Presentation.Environment
                 var kind = ClassifyBiomeModelCollider(rec.Model, wb.size.y, rec.IsFlushSlab, rec.IsFoliage);
                 if (kind == BiomeColliderKind.None) continue;
 
+                float? authoredYaw = rec.HasAuthoredYaw && IsFinite(rec.YawDegrees) ? rec.YawDegrees : (float?)null;
                 bool created = false;
                 if (kind == BiomeColliderKind.TrunkOrPoleCapsule)
                 {
@@ -3087,12 +3094,12 @@ namespace PlanetDiscover.Presentation.Environment
                 }
                 else if (kind == BiomeColliderKind.OpenArchJambs)
                 {
-                    created = AddOpenArchJambColliders(collidersRoot, rec.Go, obstacleLayer, spawnPos);
+                    created = AddOpenArchJambColliders(collidersRoot, rec.Go, obstacleLayer, spawnPos, authoredYaw);
                 }
                 else if (kind == BiomeColliderKind.SolidBox)
                 {
                     float shrinkXZ = IsMasonryOrSolidStructure(rec.Model) ? 0.92f : 0.82f;
-                    created = AddYawAlignedBoxCollider(collidersRoot, rec.Go, shrinkXZ, obstacleLayer, spawnPos);
+                    created = AddYawAlignedBoxCollider(collidersRoot, rec.Go, shrinkXZ, obstacleLayer, spawnPos, authoredYaw);
                 }
 
                 if (created)
@@ -3119,11 +3126,13 @@ namespace PlanetDiscover.Presentation.Environment
         }
 
         private static bool TryComputeYawLocalBounds(GameObject go, out Bounds localBounds, out float yawDeg)
+            => TryComputeYawLocalBounds(go, go != null ? go.transform.eulerAngles.y : 0f, out localBounds, out yawDeg);
+
+        private static bool TryComputeYawLocalBounds(GameObject go, float authoredYawDeg, out Bounds localBounds, out float yawDeg)
         {
             localBounds = default;
-            yawDeg = go != null ? go.transform.eulerAngles.y : 0f;
+            yawDeg = IsFinite(authoredYawDeg) ? authoredYawDeg : 0f;
             if (go == null) return false;
-            if (!IsFinite(yawDeg)) yawDeg = 0f;
 
             Quaternion invYaw = Quaternion.Inverse(Quaternion.Euler(0f, yawDeg, 0f));
             Vector3 origin = go.transform.position;
@@ -3159,9 +3168,12 @@ namespace PlanetDiscover.Presentation.Environment
         }
 
         private static bool AddYawAlignedBoxCollider(
-            Transform collidersRoot, GameObject go, float shrinkXZ, int obstacleLayer, Vector3 spawnPos)
+            Transform collidersRoot, GameObject go, float shrinkXZ, int obstacleLayer, Vector3 spawnPos, float? authoredYawDeg = null)
         {
-            if (!TryComputeYawLocalBounds(go, out Bounds lb, out float yawDeg)) return false;
+            float resolvedYaw = (authoredYawDeg.HasValue && IsFinite(authoredYawDeg.Value))
+                ? authoredYawDeg.Value
+                : (go != null ? go.transform.eulerAngles.y : 0f);
+            if (!TryComputeYawLocalBounds(go, resolvedYaw, out Bounds lb, out float yawDeg)) return false;
             if (lb.size.y < 0.25f) return false;
 
             Vector3 sanitizedSize = ComputeSanitizedWorldBoxSize(lb.size, shrinkXZ);
@@ -3191,9 +3203,12 @@ namespace PlanetDiscover.Presentation.Environment
         }
 
         private static bool AddOpenArchJambColliders(
-            Transform collidersRoot, GameObject go, int obstacleLayer, Vector3 spawnPos)
+            Transform collidersRoot, GameObject go, int obstacleLayer, Vector3 spawnPos, float? authoredYawDeg = null)
         {
-            if (!TryComputeYawLocalBounds(go, out Bounds lb, out float yawDeg)) return false;
+            float resolvedYaw = (authoredYawDeg.HasValue && IsFinite(authoredYawDeg.Value))
+                ? authoredYawDeg.Value
+                : (go != null ? go.transform.eulerAngles.y : 0f);
+            if (!TryComputeYawLocalBounds(go, resolvedYaw, out Bounds lb, out float yawDeg)) return false;
 
             // Deixa o vão central de ~48% completamente aberto para passagem do jogador e monstros.
             const float jambFrac = 0.26f;
@@ -3222,14 +3237,15 @@ namespace PlanetDiscover.Presentation.Environment
 
             Quaternion yawRot = Quaternion.Euler(0f, yawDeg, 0f);
             Vector3 origin = go.transform.position;
-            Bounds worldAabb = ComputeYawBoxWorldAabb(origin + yawRot * c0, jambSize, yawDeg);
-            worldAabb.Encapsulate(ComputeYawBoxWorldAabb(origin + yawRot * c1, jambSize, yawDeg));
-            if (!IsFinite(worldAabb)) return false;
-            if (IsColliderOverlappingSpawnClearance(worldAabb, spawnPos))
-            {
-                Debug.LogWarning($"[KharDunBiome] Collider ignorado por sobrepor área de spawn: {go.name} ({worldAabb.size})");
-                return false;
-            }
+            Bounds jamb0Aabb = ComputeYawBoxWorldAabb(origin + yawRot * c0, jambSize, yawDeg);
+            Bounds jamb1Aabb = ComputeYawBoxWorldAabb(origin + yawRot * c1, jambSize, yawDeg);
+            bool add0 = IsFinite(jamb0Aabb) && !IsColliderOverlappingSpawnClearance(jamb0Aabb, spawnPos);
+            bool add1 = IsFinite(jamb1Aabb) && !IsColliderOverlappingSpawnClearance(jamb1Aabb, spawnPos);
+            if (!add0 && IsFinite(jamb0Aabb))
+                Debug.LogWarning($"[KharDunBiome] Ombreira 0 de arco ignorada por sobrepor área de spawn: {go.name} ({jamb0Aabb.size})");
+            if (!add1 && IsFinite(jamb1Aabb))
+                Debug.LogWarning($"[KharDunBiome] Ombreira 1 de arco ignorada por sobrepor área de spawn: {go.name} ({jamb1Aabb.size})");
+            if (!add0 && !add1) return false;
 
             var child = new GameObject("PD_SolidCollider");
             child.transform.SetParent(collidersRoot, false);
@@ -3240,12 +3256,18 @@ namespace PlanetDiscover.Presentation.Environment
             var link = child.AddComponent<ColliderVisualRootLink>();
             link.VisualRoot = go.transform;
 
-            var first = child.AddComponent<BoxCollider>();
-            first.center = c0;
-            first.size = jambSize;
-            var second = child.AddComponent<BoxCollider>();
-            second.center = c1;
-            second.size = jambSize;
+            if (add0)
+            {
+                var first = child.AddComponent<BoxCollider>();
+                first.center = c0;
+                first.size = jambSize;
+            }
+            if (add1)
+            {
+                var second = child.AddComponent<BoxCollider>();
+                second.center = c1;
+                second.size = jambSize;
+            }
             return true;
         }
 
@@ -3292,7 +3314,25 @@ namespace PlanetDiscover.Presentation.Environment
                 ? Mathf.Clamp(height, minHeight, MaxSanitizedColliderExtentMeters)
                 : minHeight;
 
-            Vector3 basePos = new Vector3(wb.center.x, wb.min.y, wb.center.z);
+            float baseX = wb.center.x;
+            float baseZ = wb.center.z;
+            bool useRootBase = m.Contains("tamareira_inclinada")
+                || m == "kd_old_gnarled_tree"
+                || (m.StartsWith("palm_", StringComparison.Ordinal) && foot > wb.size.y * 0.45f);
+            if (useRootBase && IsFinite(go.transform.position))
+            {
+                float minX = wb.min.x + radius;
+                float maxX = wb.max.x - radius;
+                float minZ = wb.min.z + radius;
+                float maxZ = wb.max.z - radius;
+                baseX = minX <= maxX
+                    ? Mathf.Clamp(go.transform.position.x, minX, maxX)
+                    : Mathf.Clamp(go.transform.position.x, wb.min.x, wb.max.x);
+                baseZ = minZ <= maxZ
+                    ? Mathf.Clamp(go.transform.position.z, minZ, maxZ)
+                    : Mathf.Clamp(go.transform.position.z, wb.min.z, wb.max.z);
+            }
+            Vector3 basePos = new Vector3(baseX, wb.min.y, baseZ);
             Bounds worldAabb = ComputeUprightCapsuleWorldAabb(basePos, radius, height);
             if (!IsFinite(worldAabb)) return false;
             if (IsColliderOverlappingSpawnClearance(worldAabb, spawnPos))

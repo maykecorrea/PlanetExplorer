@@ -30,6 +30,7 @@ namespace PlanetDiscover.Presentation
         public const string RootName = "KharDun_CenarioC_5xExpansion";
         public const string VisualOnlyDressingRootName = "Cavern5x_EnvironmentalDressing_CavernVisualOnly";
         public const string StructuralDriveRootName = "Cavern5x_StructuralDrive_CavernVisualOnly";
+        public const string StructuralCollidersRootName = "Cavern5x_StructuralColliders";
         public const string CavernFloorShaderName = "PlanetDiscover/KharDun/CavernFloorAAA";
         public const int FloorChunkCells = 24;
         public const int FloorSubCellsPerTile = 2;
@@ -41,6 +42,7 @@ namespace PlanetDiscover.Presentation
         public int SpawnedExpansionEnemyCount { get; private set; }
         public int SpawnedExpansionPropCount { get; private set; }
         public int SpawnedStructuralDriveCount { get; private set; }
+        public int SpawnedStructuralColliderCount { get; private set; }
         public int DistinctDressingAssetCount { get; private set; }
         public int RetiredLegacyPropCount { get; private set; }
         public bool BossRelocatedToFarEnd { get; private set; }
@@ -1049,11 +1051,49 @@ namespace PlanetDiscover.Presentation
         {
             if (grid == null) return;
 
+            Transform existingVisual = transform.Find(StructuralDriveRootName);
+            if (existingVisual != null)
+            {
+                existingVisual.gameObject.SetActive(false);
+                existingVisual.SetParent(null, false);
+                if (Application.isPlaying) Destroy(existingVisual.gameObject);
+                else DestroyImmediate(existingVisual.gameObject);
+            }
+
+            Transform existingCols = transform.Find(StructuralCollidersRootName);
+            if (existingCols != null)
+            {
+                existingCols.gameObject.SetActive(false);
+                existingCols.SetParent(null, false);
+                if (Application.isPlaying) Destroy(existingCols.gameObject);
+                else DestroyImmediate(existingCols.gameObject);
+            }
+
             var root = new GameObject(StructuralDriveRootName).transform;
             root.SetParent(transform, false);
 
+            var colRoot = new GameObject(StructuralCollidersRootName).transform;
+            colRoot.SetParent(transform, false);
+
             var prefabCache = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
             int spawned = 0;
+            int colliderCount = 0;
+
+            var reservedEpicSpots = BuildStructuralClearanceList();
+
+            bool IsClearOfEpicPropsAndBossGatePylons(float gx, float gy)
+            {
+                float wx = KharDunCenarioCGridData.GridToWorldX(gx);
+                float wz = KharDunCenarioCGridData.GridToWorldZ(gy);
+                for (int i = 0; i < reservedEpicSpots.Count; i++)
+                {
+                    var spot = reservedEpicSpots[i];
+                    float dx = wx - spot.Wx;
+                    float dz = wz - spot.Wz;
+                    if (dx * dx + dz * dz < spot.ClearSq) return false;
+                }
+                return true;
+            }
 
             GameObject SpawnDrivePiece(string assetId, string name, float gx, float gy, float yawDeg, float targetH, float yOff, bool allowNearMagma = false)
             {
@@ -1074,6 +1114,8 @@ namespace PlanetDiscover.Presentation
                 string stem = string.IsNullOrEmpty(resolvedPath) ? assetId : Path.GetFileNameWithoutExtension(resolvedPath);
                 EnsureNoMissingOrPinkMaterial(inst, stem);
                 ScaleAndGroundProp(inst.transform, floorY + yOff, targetH, KharDunCenarioCPropRole.WallPerimeter);
+                if (IsSolidStructuralDriveAsset(assetId))
+                    colliderCount += AddStructuralProxyCollider(colRoot, inst, assetId, resolvedPath);
                 spawned++;
                 return inst;
             }
@@ -1150,6 +1192,7 @@ namespace PlanetDiscover.Presentation
                 if (!grid.Walkable[x, y]) continue;
                 if (KharDunCenarioCGridData.IsInsideLegacyBakedFloor(x, y)) continue;
                 if (!IsClearOfSocketsAndBossCenter(x, y, 3.0f)) continue;
+                if (!IsClearOfEpicPropsAndBossGatePylons(x, y)) continue;
 
                 bool rockW = grid.Kinds[x - 1, y] == KharDunCenarioCTileKind.CavernRock;
                 bool rockE = grid.Kinds[x + 1, y] == KharDunCenarioCTileKind.CavernRock;
@@ -1188,7 +1231,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // 3. Colunas de estalactites monumentais emoldurando as grandes câmaras (sem invadir combate ou passagens)
+            // 3. Colunas de estalactites monumentais emoldurando as grandes câmaras (sem invadir combate, passagens ou props épicos)
             (float gx, float gy, float height, float yaw)[] stalactiteAnchors =
             {
                 (112.0f, 27.6f, 9.2f,  25f),
@@ -1207,10 +1250,117 @@ namespace PlanetDiscover.Presentation
             {
                 var a = stalactiteAnchors[i];
                 if (!IsClearOfSocketsAndBossCenter(a.gx, a.gy, 2.6f)) continue;
+                if (!IsClearOfEpicPropsAndBossGatePylons(a.gx, a.gy)) continue;
                 SpawnDrivePiece("cav_pillar_stalactite_col", $"CavHeroStalactite_{i}", a.gx, a.gy, a.yaw, a.height, -0.20f);
             }
 
             SpawnedStructuralDriveCount = spawned;
+            SpawnedStructuralColliderCount = colliderCount;
+            Physics.SyncTransforms();
+        }
+
+        private static List<(float Wx, float Wz, float ClearSq)> BuildStructuralClearanceList()
+        {
+            const float minStructuralClearMeters = 3.0f;
+            var spots = new List<(float Wx, float Wz, float ClearSq)>();
+
+            var epicProps = KharDunCenarioCEpicDressingCatalog.BuildAllProps();
+            for (int i = 0; i < epicProps.Count; i++)
+            {
+                var spec = epicProps[i];
+                if (spec == null || spec.Role == KharDunCenarioCPropRole.FloorInlay) continue;
+                KharDunCenarioCEpicDressingCatalog.ComputePropFootprint(spec, out float hx, out float hz, out _);
+                float clearM = Mathf.Max(minStructuralClearMeters, Mathf.Max(hx, hz) + 1.0f);
+                spots.Add((
+                    KharDunCenarioCGridData.GridToWorldX(spec.GridX),
+                    KharDunCenarioCGridData.GridToWorldZ(spec.GridY),
+                    clearM * clearM));
+            }
+
+            for (int g = 0; g < KharDunCenarioCGridData.BossArenaGateCount; g++)
+            {
+                KharDunCenarioCGridData.GetBossArenaGate(g, out int gx0, out int gy0, out _, out int gy1);
+                KharDunCenarioCEpicDressingCatalog.GetBossGatePylonSpec(
+                    g, out string resPath, out _, out float targetH, out float extraZ);
+                var pylonSpec = new KharDunCenarioCEpicPropSpec
+                {
+                    Id = $"BossGate{g}_Pylon",
+                    Role = KharDunCenarioCPropRole.CitadelSentinel,
+                    ResourcePath = resPath,
+                    TargetHeightMeters = targetH
+                };
+                KharDunCenarioCEpicDressingCatalog.ComputePropFootprint(pylonSpec, out float phx, out float phz, out _);
+                float clearM = Mathf.Max(minStructuralClearMeters, Mathf.Max(phx, phz) + 1.0f);
+                float clearSq = clearM * clearM;
+
+                float gxW = KharDunCenarioCGridData.GridToWorldX(gx0) + 0.35f;
+                float zNorth = KharDunCenarioCGridData.GridToWorldZ(gy0) + extraZ;
+                float zSouth = KharDunCenarioCGridData.GridToWorldZ(gy1) - extraZ;
+                spots.Add((gxW, zNorth, clearSq));
+                spots.Add((gxW, zSouth, clearSq));
+            }
+
+            return spots;
+        }
+
+        private static bool IsSolidStructuralDriveAsset(string assetId)
+        {
+            if (string.IsNullOrEmpty(assetId)) return false;
+            if (string.Equals(assetId, "kd_magma_cascade_fall", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (KharDunPhase1DriveAssetCatalog.TryGet(assetId, out var entry) && entry != null)
+                return entry.IsSolidProp;
+            return true;
+        }
+
+        private static int AddStructuralProxyCollider(Transform colRoot, GameObject inst, string assetId, string resourcePath)
+        {
+            if (colRoot == null || inst == null) return 0;
+            if (!TryComputeLocalMeshBounds(inst.transform, out Bounds lb)) return 0;
+
+            Vector3 ls = inst.transform.lossyScale;
+            float sx = Mathf.Max(1e-4f, Mathf.Abs(ls.x));
+            float sy = Mathf.Max(1e-4f, Mathf.Abs(ls.y));
+            float sz = Mathf.Max(1e-4f, Mathf.Abs(ls.z));
+            float wx = lb.size.x * sx;
+            float wy = lb.size.y * sy;
+            float wz = lb.size.z * sz;
+            if (wx < 0.08f && wz < 0.08f) return 0;
+
+            var proxy = new GameObject($"Col_{inst.name}");
+            proxy.transform.SetParent(colRoot, false);
+            proxy.transform.SetPositionAndRotation(inst.transform.position, inst.transform.rotation);
+            proxy.transform.localScale = Vector3.one;
+            proxy.layer = SolidWorldPropColliders.ObstacleLayerIndex;
+
+            Vector3 worldLocalCenter = new Vector3(lb.center.x * ls.x, lb.center.y * ls.y, lb.center.z * ls.z);
+            float bottomY = Mathf.Min(lb.min.y * ls.y, lb.max.y * ls.y);
+            float effectiveWorldH = Mathf.Max(1.45f, wy);
+
+            string low = ((assetId ?? string.Empty) + "|" + (resourcePath ?? string.Empty)).ToLowerInvariant();
+            bool isWall = low.Contains("wall");
+            bool useCapsule = !isWall && (low.Contains("pillar") || low.Contains("stalactite"));
+
+            if (useCapsule)
+            {
+                float worldRadius = Mathf.Clamp(Mathf.Min(wx, wz) * 0.42f, 0.28f, 3.40f);
+                float worldCapH = Mathf.Max(effectiveWorldH, worldRadius * 2f + 0.08f);
+                var cap = proxy.AddComponent<CapsuleCollider>();
+                cap.direction = 1;
+                cap.radius = worldRadius;
+                cap.height = worldCapH;
+                cap.center = new Vector3(worldLocalCenter.x, bottomY + worldCapH * 0.5f, worldLocalCenter.z);
+                return 1;
+            }
+
+            float inset = isWall ? 0.88f : 0.86f;
+            var box = proxy.AddComponent<BoxCollider>();
+            box.size = new Vector3(
+                Mathf.Max(0.32f, wx * inset),
+                effectiveWorldH,
+                Mathf.Max(0.32f, wz * inset));
+            box.center = new Vector3(worldLocalCenter.x, bottomY + effectiveWorldH * 0.5f, worldLocalCenter.z);
+            return 1;
         }
 
         private static void ClampMagmaCascadeEmission(GameObject cascade, float maxEmissionIntensity)
@@ -1407,12 +1557,14 @@ namespace PlanetDiscover.Presentation
             }
 
             string low = (resourcePath ?? string.Empty).ToLowerInvariant();
-            bool useCapsule = low.Contains("fountain") || low.Contains("lamp") || low.Contains("lantern")
+            bool isWall = low.Contains("wall");
+            bool useCapsule = !isWall && (
+                low.Contains("fountain") || low.Contains("lamp") || low.Contains("lantern")
                 || low.Contains("pillar") || low.Contains("column") || low.Contains("statue")
                 || low.Contains("obelisk") || low.Contains("monument") || low.Contains("astrolabe")
                 || low.Contains("armillary") || low.Contains("beacon") || low.Contains("telescope")
                 || low.Contains("signpost") || low.Contains("crystal") || low.Contains("sword_rock")
-                || low.Contains("planter") || low.Contains("basin") || low.Contains("ore_pile");
+                || low.Contains("planter") || low.Contains("basin") || low.Contains("ore_pile"));
 
             var colHost = new GameObject("PD_SolidPropCol");
             colHost.transform.SetParent(go.transform, false);
@@ -1426,9 +1578,8 @@ namespace PlanetDiscover.Presentation
 
             if (useCapsule)
             {
-                float footprintFactor = low.Contains("fountain") ? 0.42f
-                    : (low.Contains("lamp") || low.Contains("signpost") ? 0.24f : 0.36f);
-                float worldRadius = Mathf.Clamp(Mathf.Min(wx, wz) * footprintFactor, 0.22f, 1.65f);
+                float footprintFactor = (low.Contains("lamp") || low.Contains("signpost")) ? 0.24f : 0.42f;
+                float worldRadius = Mathf.Clamp(Mathf.Min(wx, wz) * footprintFactor, 0.22f, 3.40f);
                 float maxXZ = Mathf.Max(sx, sz);
                 var cap = colHost.AddComponent<CapsuleCollider>();
                 cap.direction = 1;
@@ -1441,7 +1592,7 @@ namespace PlanetDiscover.Presentation
 
             float inset = (low.Contains("building") || low.Contains("stall") || low.Contains("buttress") || low.Contains("ruined"))
                 ? 0.80f
-                : 0.86f;
+                : (isWall ? 0.88f : 0.86f);
             var solidBox = colHost.AddComponent<BoxCollider>();
             solidBox.size = new Vector3(
                 Mathf.Max(0.32f / sx, lb.size.x * inset),
@@ -1565,7 +1716,8 @@ namespace PlanetDiscover.Presentation
                 var c = cols[i];
                 if (c == null) continue;
                 c.enabled = false;
-                if (!Application.isPlaying) DestroyImmediate(c);
+                if (Application.isPlaying) Destroy(c);
+                else DestroyImmediate(c);
             }
         }
 

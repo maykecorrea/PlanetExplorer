@@ -1330,6 +1330,8 @@ namespace PlanetDiscover.Presentation
             { InitStep("atmosphere"); if (sliced) { yield return null; _initSw.Restart(); } }
             EnsureCaveEntranceNeonGlow();
             EnsureOpenFrontierExtension();
+            // Re-bake final: atores, enclosure (B/C), remocao das pedras legadas de borda e frontier ja finalizaram.
+            RefreshPropNavigationBlocks();
             // Cristais e fogos iluminam de verdade (monstros e herói em volta), pisos do KharDunLightingProfile.
             KharDunSourceLightRig.Apply(IsDarkCavernScene);
             { InitStep("neon"); if (sliced) { yield return null; _initSw.Restart(); } }
@@ -1545,9 +1547,69 @@ namespace PlanetDiscover.Presentation
         public void RefreshPropNavigationBlocks()
         {
             if (_nav == null) return;
-            WalkGridPropOccupancy.Refresh(_nav, _heroActor, _partnerActor, _extraAllyActor);
+            WalkGridPropOccupancy.Refresh(_nav, (x, z) => SampleSculptedGroundYForNav(x, z), _heroActor, _partnerActor, _extraAllyActor);
             if (_arenaBarrier != null && _arenaLockdown != null && _arenaLockdown.BarrierActive)
                 _arenaBarrier.SetSolid(true, instant: true);
+        }
+
+        private float SampleSculptedGroundYForNav(float x, float z)
+        {
+            if (_gridA != null)
+                return PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder.SampleUnifiedGroundY(_gridA, x, z);
+
+            if (_gridB != null)
+            {
+                int gx = Mathf.Clamp(Mathf.FloorToInt(x / KharDunCenarioBGridData.TileSizeMeters), 0, KharDunCenarioBGridData.Width - 1);
+                int gy = Mathf.Clamp((KharDunCenarioBGridData.Height - 1) - Mathf.FloorToInt(z / KharDunCenarioBGridData.TileSizeMeters), 0, KharDunCenarioBGridData.Height - 1);
+                if (_gridB.Kinds[gx, gy] == KharDunCenarioBTileKind.CrystalBridge)
+                    return _gridB.GetWorldYAt(gx, gy);
+
+                bool nearAbyss = false;
+                bool nearWall = false;
+                for (int dx = -1; dx <= 1 && (!nearAbyss || !nearWall); dx++)
+                for (int dy = -1; dy <= 1 && (!nearAbyss || !nearWall); dy++)
+                {
+                    if (dx == 0 && dy == 0) continue;
+                    int nx = gx + dx;
+                    int ny = gy + dy;
+                    if (nx < 0 || nx >= KharDunCenarioBGridData.Width || ny < 0 || ny >= KharDunCenarioBGridData.Height)
+                        continue;
+                    var nk = _gridB.Kinds[nx, ny];
+                    if (nk == KharDunCenarioBTileKind.AbyssPrecipice || nk == KharDunCenarioBTileKind.CrystalBridge)
+                        nearAbyss = true;
+                    else if (nk == KharDunCenarioBTileKind.CavernWall)
+                        nearWall = true;
+                }
+                return KharDunTerrainSculptRules.SampleCavernBSculptedFloorY(
+                    gx, gy, _gridB.ElevationSteps[gx, gy], KharDunCenarioBGridData.HeightStepMeters, x, z, nearAbyss, nearWall);
+            }
+
+            if (_gridC != null)
+            {
+                if (!KharDunCenarioCGridData.TryWorldToCell(x, z, out int gx, out int gy))
+                    return 0f;
+                if (KharDunCenarioCGridData.IsInsideLegacyBakedFloor(gx, gy))
+                    return _gridC.GetWorldYAt(gx, gy);
+
+                int elev = _gridC.ElevationSteps[gx, gy];
+                bool nearWall = false;
+                bool nearStep = false;
+                for (int dx = -1; dx <= 1 && (!nearWall || !nearStep); dx++)
+                for (int dy = -1; dy <= 1 && (!nearWall || !nearStep); dy++)
+                {
+                    if (dx == 0 && dy == 0) continue;
+                    int nx = gx + dx;
+                    int ny = gy + dy;
+                    if (!_gridC.InBounds(nx, ny) || _gridC.Kinds[nx, ny] == KharDunCenarioCTileKind.CavernRock)
+                        nearWall = true;
+                    else if (_gridC.Walkable[nx, ny] && _gridC.ElevationSteps[nx, ny] != elev)
+                        nearStep = true;
+                }
+                return KharDunTerrainSculptRules.SampleCavernCSculptedFloorY(
+                    gx, gy, (byte)_gridC.Kinds[gx, gy], elev, KharDunCenarioCGridData.HeightStepMeters, x, z, nearWall, nearStep);
+            }
+
+            return 0f;
         }
 
         private void EnsureHeroStandableAndGroundedAfterBind()
@@ -2418,6 +2480,8 @@ namespace PlanetDiscover.Presentation
                               || low.Contains("prop_orange_crystal")
                               || low.Contains("prop_crystal_lantern");
                 if (!isCrystal) continue;
+                if (n.StartsWith("Phase2Col_", StringComparison.OrdinalIgnoreCase) || IsUnderInstancedPropColliders(tr))
+                    continue;
                 if (tr.GetComponentInParent<CheckpointMonolithVisual>() != null) continue;
                 if (n.StartsWith("Socket_", StringComparison.Ordinal)) continue;
                 if (tr.parent != null && tr.parent.name.IndexOf("crystal", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -2429,6 +2493,16 @@ namespace PlanetDiscover.Presentation
                 if (distXZ <= ShipCrystalClearRadius)
                     tr.gameObject.SetActive(false);
             }
+        }
+
+        private static bool IsUnderInstancedPropColliders(Transform tr)
+        {
+            for (Transform cur = tr; cur != null; cur = cur.parent)
+            {
+                if (cur.name.Equals(KharDunZoneAPhase2StoryDresser.InstancedCollidersRootName, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -2459,6 +2533,8 @@ namespace PlanetDiscover.Presentation
                 bool isCrystalPedestal = low.Contains("prop_crystal_pedestal");
                 bool isCrystalCluster = low.Contains("prop_crystal_cluster");
                 if (!isCrystalPedestal && !isCrystalCluster) continue;
+                if (tr.name.StartsWith("Phase2Col_", StringComparison.OrdinalIgnoreCase) || IsUnderInstancedPropColliders(tr))
+                    continue;
                 if (tr.GetComponentInParent<CheckpointMonolithVisual>() != null) continue;
                 if (tr.name.StartsWith("Socket_", StringComparison.Ordinal)) continue;
 

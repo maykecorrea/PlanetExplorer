@@ -48,6 +48,10 @@ namespace PlanetDiscover.Presentation
         public const float FogLerpSpeed = 1.8f;
         public const float MaxShrineFootprintMeters = 12f;
         public const float TargetShrineHeightMeters = 3.0f;
+        public const float ShrineEmbedMeters = 0.35f;
+        public const float ShrineColliderShrinkXZ = 0.82f;
+        public const float ShrineMinColliderRadiusMeters = 0.45f;
+        public const float ShrineMaxColliderHalfExtentMeters = 3.60f;
 
         private static readonly string[] SafeShrineFallbackPaths =
         {
@@ -294,6 +298,8 @@ namespace PlanetDiscover.Presentation
             IReadOnlyList<HabitatLoreShrineDef> shrines,
             Func<float, float, float> sampleGroundY)
         {
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+
             for (int i = 0; i < shrines.Count; i++)
             {
                 var def = shrines[i];
@@ -307,6 +313,7 @@ namespace PlanetDiscover.Presentation
                 GameObject visual = InstantiateShrineVisual(go.transform, def.FallbackModelPath, def.ShrineId, out string resolvedModelPath);
                 NormalizeShrineVisualScaleAndBounds(visual, go.transform.position);
                 EnsureValidMaterials(visual, resolvedModelPath);
+                AttachShrineCollider(go, visual, def.ShrineId, resolvedModelPath, obstacleLayer);
 
                 var station = go.AddComponent<HabitatLoreShrineStation>();
                 station.ShrineId = def.ShrineId ?? string.Empty;
@@ -322,6 +329,8 @@ namespace PlanetDiscover.Presentation
                 _shrineStations.Add(station);
                 _spawnedShrineObjects.Add(go);
             }
+
+            Physics.SyncTransforms();
         }
 
         private GameObject InstantiateShrineVisual(Transform parent, string preferredPath, string shrineId, out string resolvedModelPath)
@@ -416,7 +425,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 1; i < renderers.Length; i++)
                 combined.Encapsulate(renderers[i].bounds);
 
-            float deltaY = rootWorldPos.y - combined.min.y;
+            float deltaY = (rootWorldPos.y - ShrineEmbedMeters) - combined.min.y;
             if (Mathf.Abs(deltaY) > 0.02f && Mathf.Abs(deltaY) < 25f)
             {
                 Vector3 lp = visual.transform.localPosition;
@@ -486,14 +495,144 @@ namespace PlanetDiscover.Presentation
             return mat;
         }
 
+        private static void AttachShrineCollider(
+            GameObject shrineRoot,
+            GameObject visual,
+            string shrineId,
+            string resolvedModelPath,
+            int obstacleLayer)
+        {
+            if (shrineRoot == null || visual == null) return;
+            if (!TryComputeShrineBoundsInRootSpace(shrineRoot.transform, visual, out Bounds localBounds))
+                return;
+
+            string safeId = string.IsNullOrEmpty(shrineId) ? "shrine" : shrineId;
+            var colGo = new GameObject($"ShrineCol_{safeId}");
+            colGo.transform.SetParent(shrineRoot.transform, false);
+            colGo.transform.localPosition = Vector3.zero;
+            colGo.transform.localRotation = Quaternion.identity;
+            colGo.transform.localScale = Vector3.one;
+            if (obstacleLayer > 0) colGo.layer = obstacleLayer;
+
+            if (ShouldUseShrineCapsule(resolvedModelPath))
+            {
+                float minXZ = Mathf.Min(localBounds.size.x, localBounds.size.z);
+                float radius = Mathf.Clamp(minXZ * 0.5f * ShrineColliderShrinkXZ, ShrineMinColliderRadiusMeters, ShrineMaxColliderHalfExtentMeters);
+                float height = Mathf.Max(localBounds.size.y, radius * 2f + 0.05f);
+
+                var cap = colGo.AddComponent<CapsuleCollider>();
+                cap.direction = 1;
+                cap.radius = radius;
+                cap.height = height;
+                cap.center = new Vector3(localBounds.center.x, localBounds.min.y + height * 0.5f, localBounds.center.z);
+            }
+            else
+            {
+                float minSide = ShrineMinColliderRadiusMeters * 2f;
+                float maxSide = ShrineMaxColliderHalfExtentMeters * 2f;
+                float sizeX = Mathf.Clamp(localBounds.size.x * ShrineColliderShrinkXZ, minSide, maxSide);
+                float sizeY = Mathf.Max(localBounds.size.y, 1.2f);
+                float sizeZ = Mathf.Clamp(localBounds.size.z * ShrineColliderShrinkXZ, minSide, maxSide);
+
+                var box = colGo.AddComponent<BoxCollider>();
+                box.center = new Vector3(localBounds.center.x, localBounds.min.y + sizeY * 0.5f, localBounds.center.z);
+                box.size = new Vector3(sizeX, sizeY, sizeZ);
+            }
+        }
+
+        private static bool ShouldUseShrineCapsule(string resolvedModelPath)
+        {
+            // Fallback procedural e uma coluna cilindrica
+            if (string.IsNullOrEmpty(resolvedModelPath)) return true;
+
+            string p = resolvedModelPath.ToLowerInvariant();
+            return p.IndexOf("obelisk", StringComparison.Ordinal) >= 0
+                || p.IndexOf("crystal", StringComparison.Ordinal) >= 0
+                || p.IndexOf("pillar", StringComparison.Ordinal) >= 0
+                || p.IndexOf("pedestal", StringComparison.Ordinal) >= 0
+                || p.IndexOf("lantern", StringComparison.Ordinal) >= 0
+                || p.IndexOf("beacon", StringComparison.Ordinal) >= 0
+                || p.IndexOf("totem", StringComparison.Ordinal) >= 0
+                || p.IndexOf("stele", StringComparison.Ordinal) >= 0
+                || p.IndexOf("tree", StringComparison.Ordinal) >= 0;
+        }
+
+        private static bool TryComputeShrineBoundsInRootSpace(Transform shrineRoot, GameObject visual, out Bounds rootBounds)
+        {
+            rootBounds = default;
+            if (shrineRoot == null || visual == null) return false;
+
+            bool any = false;
+            var filters = visual.GetComponentsInChildren<MeshFilter>(false);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr != null && !mr.enabled) continue;
+                if (SolidWorldPropColliders.IsStaticBatchedMesh(mf, mr)) continue;
+
+                Bounds mb = mf.sharedMesh.bounds;
+                if (!IsFiniteVector(mb.center) || !IsFiniteVector(mb.extents)) continue;
+
+                Matrix4x4 l2w = mf.transform.localToWorldMatrix;
+                for (int ix = -1; ix <= 1; ix += 2)
+                for (int iy = -1; iy <= 1; iy += 2)
+                for (int iz = -1; iz <= 1; iz += 2)
+                {
+                    Vector3 worldPt = l2w.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3(ix, iy, iz)));
+                    if (!IsFiniteVector(worldPt)) continue;
+                    Vector3 localPt = shrineRoot.InverseTransformPoint(worldPt);
+                    if (!IsFiniteVector(localPt)) continue;
+                    if (!any) { rootBounds = new Bounds(localPt, Vector3.zero); any = true; }
+                    else rootBounds.Encapsulate(localPt);
+                }
+            }
+
+            if (!any)
+            {
+                var renderers = visual.GetComponentsInChildren<Renderer>(false);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    var r = renderers[i];
+                    if (r == null || !r.enabled) continue;
+                    Bounds wb = r.bounds;
+                    if (!IsFiniteVector(wb.center) || !IsFiniteVector(wb.extents)) continue;
+                    for (int ix = -1; ix <= 1; ix += 2)
+                    for (int iy = -1; iy <= 1; iy += 2)
+                    for (int iz = -1; iz <= 1; iz += 2)
+                    {
+                        Vector3 worldPt = wb.center + Vector3.Scale(wb.extents, new Vector3(ix, iy, iz));
+                        Vector3 localPt = shrineRoot.InverseTransformPoint(worldPt);
+                        if (!IsFiniteVector(localPt)) continue;
+                        if (!any) { rootBounds = new Bounds(localPt, Vector3.zero); any = true; }
+                        else rootBounds.Encapsulate(localPt);
+                    }
+                }
+            }
+
+            return any
+                && IsFiniteVector(rootBounds.center)
+                && IsFiniteVector(rootBounds.extents)
+                && rootBounds.size.sqrMagnitude > 1e-5f;
+        }
+
+        private static bool IsFiniteVector(Vector3 v)
+        {
+            return !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z)
+                && !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+        }
+
         private static void StripUnexpectedRootColliders(GameObject go)
         {
             if (go == null) return;
             var cols = go.GetComponentsInChildren<Collider>(true);
             for (int i = 0; i < cols.Length; i++)
             {
-                if (cols[i] != null)
-                    DestroySafe(cols[i]);
+                var c = cols[i];
+                if (c == null) continue;
+                c.enabled = false;
+                DestroySafe(c);
             }
         }
 

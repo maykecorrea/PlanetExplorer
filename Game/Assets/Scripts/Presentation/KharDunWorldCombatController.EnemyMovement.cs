@@ -96,11 +96,19 @@ namespace PlanetDiscover.Presentation
                 if (e.MoveInit) continue;
                 e.MoveInit = true;
                 if (e.T != null) { e.HomeYaw = e.T.eulerAngles.y; e.HomeYawSet = true; } // direção original no mapa (renascimento)
-                e.Radius = e.Crab != null
+                float computedRadius = e.Crab != null
                     ? (e.Rank == MonsterCombatRank.General ? 1.10f : 0.78f)
                     : (e.CustomAnim != null
                         ? (e.Rank == MonsterCombatRank.General ? 1.35f : 0.72f)
                         : (e.Rank == MonsterCombatRank.General ? 0.7f : 0.45f));
+                if (e.IsStrategicMiniBoss)
+                {
+                    if (e.Radius <= 0.05f) e.Radius = Mathf.Max(1.35f, computedRadius);
+                }
+                else if (e.Radius <= 0.75f)
+                {
+                    e.Radius = computedRadius;
+                }
                 int seed = EnemyCrowdSteering.StableHash(e.Id);
                 e.Rng = new System.Random(seed);
                 // Escalona repath e sentidos: nunca todos no mesmo frame
@@ -498,8 +506,17 @@ namespace PlanetDiscover.Presentation
                 DriveEnemyAnim(e, e.Velocity, dt, faceMove);
                 return Vector3.zero;
             }
-            if (nav == null) { nx = p.x + dx; nz = p.z + dz; }
-            else if (!EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, dx, dz, out nx, out nz)) { nx = p.x; nz = p.z; }
+            if (nav == null)
+            {
+                nx = p.x + dx;
+                nz = p.z + dz;
+            }
+            else if (!EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, dx, dz, out nx, out nz))
+            {
+                nx = p.x;
+                nz = p.z;
+            }
+            // Mesmo sem _nav (ou se o grid bloqueou o passo), aplica colisao/slide e escape de props solidos.
             ApplyPropCollisionSlide(e, p.x, p.z, ref nx, ref nz);
 
             Vector3 moved = new Vector3(nx - p.x, 0f, nz - p.z);
@@ -516,41 +533,181 @@ namespace PlanetDiscover.Presentation
 
 
         /// <summary>
-        /// Desliza no eixo se o passo no grid cair dentro de um prop sólido.
-        /// Usa <see cref="CharacterCollisionSweep.IsMoveBlockedBySolid"/> para permitir passo de escape
-        /// caso um General ou monstro comece encostado num prop/portão (impedindo travamento no lugar).
+        /// Desliza no eixo se o passo no grid cair dentro de um prop solido, usando o tamanho real do corpo
+        /// do monstro e a altura do chao amostrada no candidato XZ. Quando o monstro ja estiver sobreposto
+        /// a um prop/coluna e ambos os slides falharem, aplica escape curto via
+        /// <see cref="CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ"/> validado por <c>nav.CanMoveWorld</c>.
         /// </summary>
         private void ApplyPropCollisionSlide(WorldEnemy e, float fromX, float fromZ, ref float nx, ref float nz)
         {
-            if (Mathf.Abs(nx - fromX) < 1e-6f && Mathf.Abs(nz - fromZ) < 1e-6f) return;
-            float gy = e.GroundY;
-            Vector3 from = new Vector3(fromX, gy, fromZ);
+            if (e == null) return;
+            float bodyR = Mathf.Clamp(
+                e.Radius > 0.05f ? e.Radius : CharacterCollisionSweep.DefaultRadius,
+                CharacterCollisionSweep.DefaultRadius, 2.2f);
+            float bodyH = Mathf.Clamp(
+                e.Height > 0.2f ? e.Height : CharacterCollisionSweep.DefaultHeight,
+                1.0f, 5.5f);
+            float maxStepUp = CharacterCollisionSweep.DefaultMaxStepUpMeters;
             Transform hero = _scene != null ? _scene.HeroTransform : null;
             Transform partner = _scene != null ? _scene.PartnerTransform : null;
             Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
-            if (!CharacterCollisionSweep.IsMoveBlockedBySolid(from, new Vector3(nx, gy, nz), gy,
-                    CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner, extraAlly))
+
+            float ddx = nx - fromX;
+            float ddz = nz - fromZ;
+            bool hasX = Mathf.Abs(ddx) >= 1e-6f;
+            bool hasZ = Mathf.Abs(ddz) >= 1e-6f;
+            if (!hasX && !hasZ)
+            {
+                float dtStep = Time.deltaTime > 1e-4f ? Mathf.Clamp(Time.deltaTime * 4.5f, 0.04f, 0.25f) : 0.08f;
+                float escapeGy = Mathf.Max(e.GroundY, SampleEnemyGroundY(e, fromX, fromZ));
+                if (TryApplyPropOverlapEscape(e, fromX, fromZ, escapeGy, bodyR, bodyH, maxStepUp,
+                        hero, partner, extraAlly, dtStep, out float ex, out float ez))
+                {
+                    nx = ex;
+                    nz = ez;
+                }
                 return;
-            if (!CharacterCollisionSweep.IsMoveBlockedBySolid(from, new Vector3(nx, gy, fromZ), gy,
-                    CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner, extraAlly))
-            { nz = fromZ; return; }
-            if (!CharacterCollisionSweep.IsMoveBlockedBySolid(from, new Vector3(fromX, gy, nz), gy,
-                    CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner, extraAlly))
-            { nx = fromX; return; }
+            }
+
+            float gy = ResolveEnemySweepGroundY(e, fromX, fromZ, nx, nz);
+            if (!CharacterCollisionSweep.IsMoveBlockedBySolid(
+                    new Vector3(fromX, gy, fromZ), new Vector3(nx, gy, nz), gy,
+                    bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
+                return;
+
+            if (hasX)
+            {
+                float gyX = ResolveEnemySweepGroundY(e, fromX, fromZ, nx, fromZ);
+                if (!CharacterCollisionSweep.IsMoveBlockedBySolid(
+                        new Vector3(fromX, gyX, fromZ), new Vector3(nx, gyX, fromZ), gyX,
+                        bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
+                {
+                    nz = fromZ;
+                    return;
+                }
+            }
+
+            if (hasZ)
+            {
+                float gyZ = ResolveEnemySweepGroundY(e, fromX, fromZ, fromX, nz);
+                if (!CharacterCollisionSweep.IsMoveBlockedBySolid(
+                        new Vector3(fromX, gyZ, fromZ), new Vector3(fromX, gyZ, nz), gyZ,
+                        bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
+                {
+                    nx = fromX;
+                    return;
+                }
+            }
+
+            float stepLen = Mathf.Sqrt(ddx * ddx + ddz * ddz);
+            float preferredStep = stepLen > 0.01f
+                ? Mathf.Clamp(stepLen, 0.04f, 0.25f)
+                : (Time.deltaTime > 1e-4f ? Mathf.Clamp(Time.deltaTime * 4.5f, 0.04f, 0.25f) : 0.08f);
+            float curEscapeGy = Mathf.Max(e.GroundY, SampleEnemyGroundY(e, fromX, fromZ));
+            if (TryApplyPropOverlapEscape(e, fromX, fromZ, curEscapeGy, bodyR, bodyH, maxStepUp,
+                    hero, partner, extraAlly, preferredStep, out float escX, out float escZ))
+            {
+                nx = escX;
+                nz = escZ;
+                return;
+            }
+
             nx = fromX;
             nz = fromZ;
+        }
+
+        private bool TryApplyPropOverlapEscape(
+            WorldEnemy e, float fromX, float fromZ, float groundY,
+            float bodyR, float bodyH, float maxStepUp,
+            Transform hero, Transform partner, Transform extraAlly,
+            float preferredStep, out float escX, out float escZ)
+        {
+            escX = fromX;
+            escZ = fromZ;
+            Vector3 cur = new Vector3(fromX, groundY, fromZ);
+            if (!CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
+                    cur, groundY, out Vector3 escDir, bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
+                return false;
+
+            float primary = Mathf.Clamp(preferredStep, 0.04f, 0.25f);
+            if (TryAcceptOverlapEscapeStep(e, fromX, fromZ, escDir, primary, bodyR, bodyH, maxStepUp,
+                    hero, partner, extraAlly, out escX, out escZ))
+                return true;
+            if (primary > 0.10f)
+            {
+                return TryAcceptOverlapEscapeStep(e, fromX, fromZ, escDir, 0.08f, bodyR, bodyH, maxStepUp,
+                    hero, partner, extraAlly, out escX, out escZ);
+            }
+            return false;
+        }
+
+        private bool TryAcceptOverlapEscapeStep(
+            WorldEnemy e, float fromX, float fromZ, Vector3 escDir, float stepDist,
+            float bodyR, float bodyH, float maxStepUp,
+            Transform hero, Transform partner, Transform extraAlly,
+            out float escX, out float escZ)
+        {
+            escX = fromX;
+            escZ = fromZ;
+            float candX = fromX + escDir.x * stepDist;
+            float candZ = fromZ + escDir.z * stepDist;
+            var nav = Nav;
+            if (nav != null && !nav.CanMoveWorld(fromX, fromZ, candX, candZ))
+                return false;
+
+            float candGroundY = ResolveEnemySweepGroundY(e, fromX, fromZ, candX, candZ);
+            if (CharacterCollisionSweep.IsMoveBlockedBySolid(
+                    new Vector3(fromX, candGroundY, fromZ),
+                    new Vector3(candX, candGroundY, candZ),
+                    candGroundY, bodyR, bodyH, maxStepUp, e.T, hero, partner, extraAlly))
+                return false;
+
+            escX = candX;
+            escZ = candZ;
+            return true;
+        }
+
+        private float SampleEnemyGroundY(WorldEnemy e, float x, float z)
+        {
+            var nav = Nav;
+            float gridY = nav != null && nav.WorldToCell(x, z, out int gx, out int gz) ? nav.CellWorldY(gx, gz) : e.GroundY;
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                new Vector3(x, Mathf.Max(gridY, e.GroundY), z),
+                gridY, e.T, hero, CharacterCollisionSweep.DefaultMaxStepUpMeters, e.GroundY);
+        }
+
+        private float ResolveEnemySweepGroundY(WorldEnemy e, float fromX, float fromZ, float candX, float candZ)
+        {
+            float candY = SampleEnemyGroundY(e, candX, candZ);
+            float curY = e.GroundY;
+            bool hasCur = !float.IsNaN(curY) && !float.IsInfinity(curY);
+            bool hasCand = !float.IsNaN(candY) && !float.IsInfinity(candY);
+            if (!hasCand) return hasCur ? curY : 0f;
+            if (!hasCur) return candY;
+
+            var nav = Nav;
+            if (nav != null
+                && nav.WorldToCell(fromX, fromZ, out int fgx, out int fgz)
+                && nav.WorldToCell(candX, candZ, out int cgx, out int cgz))
+            {
+                float fromGridY = nav.CellWorldY(fgx, fgz);
+                float toGridY = nav.CellWorldY(cgx, cgz);
+                if (toGridY < fromGridY - 0.02f)
+                {
+                    float drop = fromGridY - toGridY;
+                    if (drop <= CharacterCollisionSweep.DefaultMaxStepUpMeters + 0.05f)
+                        return Mathf.Max(candY, curY - drop);
+                }
+            }
+            return Mathf.Max(curY, candY);
         }
 
         private const float GroundSmoothRate = 18f, GroundSmoothMaxStep = 0.45f;
 
         private void SetEnemyGroundPos(WorldEnemy e, float nx, float nz)
         {
-            var nav = Nav;
-            float gridY = nav != null && nav.WorldToCell(nx, nz, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
-            float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(nx, Mathf.Max(gridY, e.GroundY), nz), gridY, e.T, _scene.HeroTransform, 0.6f, e.GroundY);
+            float groundY = SampleEnemyGroundY(e, nx, nz);
             e.GroundY = groundY;
             float y = groundY + e.FootOffsetY;
             // Sem "degrau seco" andando (t410u): pequenas variações do terreno são suavizadas (~55 ms);
@@ -682,10 +839,18 @@ namespace PlanetDiscover.Presentation
                 var e = _enemies[i];
                 if (!IsMovableEnemy(e)) continue;
                 Vector3 p = e.T.position;
-                float nx, nz;
-                if (nav == null) { nx = p.x + dx; nz = p.z + dz; }
-                else if (!EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, dx, dz, out nx, out nz)) continue;
-                float ox = nx, oz = nz;
+                float ox, oz;
+                if (nav == null)
+                {
+                    ox = p.x + dx;
+                    oz = p.z + dz;
+                }
+                else if (!EnemyCrowdSteering.TryMoveOnGrid(nav, p.x, p.z, dx, dz, out ox, out oz))
+                {
+                    ox = p.x;
+                    oz = p.z;
+                }
+                // Mesmo sem _nav (ou se o grid bloqueou), valida colisao/slide e escape contra props solidos.
                 ApplyPropCollisionSlide(e, p.x, p.z, ref ox, ref oz);
                 if (Mathf.Abs(ox - p.x) < 1e-6f && Mathf.Abs(oz - p.z) < 1e-6f) continue;
                 SetEnemyGroundPos(e, ox, oz);

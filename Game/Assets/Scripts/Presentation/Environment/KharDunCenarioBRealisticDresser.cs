@@ -25,6 +25,7 @@ namespace PlanetDiscover.Presentation
         public const string RootName = "KharDun_CenarioB_RealisticDressing";
         public const string FloorObjectName = "CavB_SculptedFloor_Continuous";
         public const string VisualOnlyPropsRootName = "CavB_DriveProps_CavernVisualOnly";
+        public const string SolidPropCollidersRootName = "CavB_DrivePropColliders";
         public const string CavernFloorShaderName = "PlanetDiscover/KharDun/CavernFloorAAA";
 
         public const int SubCellsPerTile = 2;
@@ -47,13 +48,13 @@ namespace PlanetDiscover.Presentation
         // Mesmas coordenadas de poças d'água de KharDunCavernEnclosureController para aplicar umidade/musgo natural no piso
         private static readonly Vector2[] WaterPoolGridCenters =
         {
-            new Vector2(20.5f,  4.5f),
-            new Vector2(20.5f, 26.5f),
-            new Vector2(33.5f, 10.5f),
-            new Vector2(33.5f, 21.0f),
+            new Vector2(20.5f,  5.3f),
+            new Vector2(20.5f, 25.7f),
+            new Vector2(32.4f, 11.0f),
+            new Vector2(32.4f, 20.0f),
             new Vector2(24.0f, 15.5f),
-            new Vector2(11.5f, 10.5f),
-            new Vector2(11.5f, 21.0f)
+            new Vector2( 8.5f, 10.5f),
+            new Vector2( 8.5f, 20.5f)
         };
 
         private struct DrivePropPlacement
@@ -76,6 +77,8 @@ namespace PlanetDiscover.Presentation
         public int DeactivatedLegacyFloorCount { get; private set; }
         public int SpawnedPropCount { get; private set; }
         public int DistinctPropCount { get; private set; }
+        public int SolidPropObjectCount { get; private set; }
+        public int SolidPropColliderCount { get; private set; }
         public bool UsingCavernFloorShader { get; private set; }
         public MeshCollider FloorMeshCollider { get; private set; }
 
@@ -447,8 +450,22 @@ namespace PlanetDiscover.Presentation
 
         private void DressWithDriveAssets(KharDunCenarioBGridData grid)
         {
+            DestroyChildByNameSafe(transform, VisualOnlyPropsRootName);
+            DestroyChildByNameSafe(transform, SolidPropCollidersRootName);
+
             var propsRoot = new GameObject(VisualOnlyPropsRootName).transform;
             propsRoot.SetParent(transform, false);
+
+            var collidersRoot = new GameObject(SolidPropCollidersRootName).transform;
+            collidersRoot.SetParent(transform, false);
+            collidersRoot.localPosition = Vector3.zero;
+            collidersRoot.localRotation = Quaternion.identity;
+            collidersRoot.localScale = Vector3.one;
+
+            SpawnedPropCount = 0;
+            DistinctPropCount = 0;
+            SolidPropObjectCount = 0;
+            SolidPropColliderCount = 0;
 
             var placements = BuildCenarioBDrivePlacements();
             var prefabCache = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
@@ -479,10 +496,22 @@ namespace PlanetDiscover.Presentation
                 var inst = Instantiate(prefab, pos, Quaternion.Euler(0f, p.YawDeg, 0f), propsRoot);
                 inst.name = p.InstanceId;
 
-                // Mantém todos os props decorativos sem colisores intrusivos bloqueando o anel externo ou o portal
+                // Remove colisores importados do FBX visual; colisores fisicos reais ficam em CavB_DrivePropColliders (Layer 6).
                 StripCollidersSafe(inst);
                 UpgradeMaterialsIfNeeded(inst, resolvedPath);
                 ScaleAndGround(inst.transform, floorY + p.VerticalOffsetMeters, p.TargetHeightMeters);
+
+                bool isSolid = KharDunPhase1DriveAssetCatalog.TryGet(p.AssetId, out var entry)
+                               && entry != null && entry.IsSolidProp;
+                if (isSolid)
+                {
+                    int addedCols = AddSolidPropColliders(collidersRoot, inst, p.InstanceId, p.AssetId);
+                    if (addedCols > 0)
+                    {
+                        SolidPropObjectCount++;
+                        SolidPropColliderCount += addedCols;
+                    }
+                }
 
                 if (p.AddWarmLight && !PerformanceProfile.IsLowSpec)
                 {
@@ -508,6 +537,7 @@ namespace PlanetDiscover.Presentation
             }
 
             DistinctPropCount = distinctIds.Count;
+            Physics.SyncTransforms();
         }
 
         /// <summary>Snapshot somente-leitura das posições Drive planejadas (usado pelos testes EditMode de integridade).</summary>
@@ -554,37 +584,37 @@ namespace PlanetDiscover.Presentation
                 new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_IslandE1", AssetId = "kd_sanctuary_braziers", GridX = 22.8f, GridY = 12.6f, YawDeg = -90f, TargetHeightMeters = 1.55f, VerticalOffsetMeters = -0.04f },
                 new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_IslandE2", AssetId = "kd_sanctuary_braziers", GridX = 22.8f, GridY = 18.4f, YawDeg = -90f, TargetHeightMeters = 1.55f, VerticalOffsetMeters = -0.04f },
 
-                // --- Veios de cristal encostados nas bases andáveis dos paredões ---
-                new DrivePropPlacement { InstanceId = "CavB_WallVein_North1", AssetId = "cav_crystal_wall_vein", GridX = 20.5f, GridY = 3.2f, YawDeg = 180f, TargetHeightMeters = 3.8f, VerticalOffsetMeters = -0.10f },
-                new DrivePropPlacement { InstanceId = "CavB_WallVein_South1", AssetId = "cav_crystal_wall_vein", GridX = 20.5f, GridY = 27.8f, YawDeg = 0f, TargetHeightMeters = 3.8f, VerticalOffsetMeters = -0.10f },
-                new DrivePropPlacement { InstanceId = "CavB_WallVein_EastN", AssetId = "cav_crystal_wall_vein", GridX = 34.4f, GridY = 8.8f, YawDeg = -135f, TargetHeightMeters = 3.5f, VerticalOffsetMeters = -0.10f },
-                new DrivePropPlacement { InstanceId = "CavB_WallVein_EastS", AssetId = "cav_crystal_wall_vein", GridX = 34.4f, GridY = 22.2f, YawDeg = -45f, TargetHeightMeters = 3.5f, VerticalOffsetMeters = -0.10f },
+                // --- Veios de cristal em piso seco (fora das poças e sem invadir os paredões) ---
+                new DrivePropPlacement { InstanceId = "CavB_WallVein_North1", AssetId = "cav_crystal_wall_vein", GridX = 19.3f, GridY = 6.8f, YawDeg = 180f, TargetHeightMeters = 3.8f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallVein_South1", AssetId = "cav_crystal_wall_vein", GridX = 19.3f, GridY = 24.2f, YawDeg = 0f, TargetHeightMeters = 3.8f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallVein_EastN", AssetId = "cav_crystal_wall_vein", GridX = 30.8f, GridY = 9.8f, YawDeg = -135f, TargetHeightMeters = 3.5f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallVein_EastS", AssetId = "cav_crystal_wall_vein", GridX = 30.8f, GridY = 21.2f, YawDeg = -45f, TargetHeightMeters = 3.5f, VerticalOffsetMeters = -0.10f },
                 new DrivePropPlacement { InstanceId = "CavB_WallVein_WestN", AssetId = "cav_crystal_wall_vein", GridX = 6.2f, GridY = 10.2f, YawDeg = 135f, TargetHeightMeters = 3.6f, VerticalOffsetMeters = -0.10f },
                 new DrivePropPlacement { InstanceId = "CavB_WallVein_WestS", AssetId = "cav_crystal_wall_vein", GridX = 6.2f, GridY = 20.8f, YawDeg = 45f, TargetHeightMeters = 3.6f, VerticalOffsetMeters = -0.10f },
 
                 // --- Saias de desabamento/rocha assentadas no piso andável junto aos paredões externos ---
                 new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_N", AssetId = "cav_rubble_cavein_skirt", GridX = 25.2f, GridY = 4.4f, YawDeg = 175f, TargetHeightMeters = 2.1f, VerticalOffsetMeters = -0.12f },
-                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_S", AssetId = "cav_rubble_cavein_skirt", GridX = 16.5f, GridY = 27.0f, YawDeg = 5f, TargetHeightMeters = 2.1f, VerticalOffsetMeters = -0.12f },
-                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_NE", AssetId = "cav_rubble_cavein_skirt", GridX = 32.3f, GridY = 6.8f, YawDeg = -140f, TargetHeightMeters = 1.9f, VerticalOffsetMeters = -0.12f },
-                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_SE", AssetId = "cav_rubble_cavein_skirt", GridX = 32.3f, GridY = 24.2f, YawDeg = -40f, TargetHeightMeters = 1.9f, VerticalOffsetMeters = -0.12f },
-                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_NW", AssetId = "cav_rubble_cavein_skirt", GridX = 8.2f, GridY = 7.6f, YawDeg = 125f, TargetHeightMeters = 2.0f, VerticalOffsetMeters = -0.12f },
-                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_SW", AssetId = "cav_rubble_cavein_skirt", GridX = 8.2f, GridY = 23.4f, YawDeg = 55f, TargetHeightMeters = 2.0f, VerticalOffsetMeters = -0.12f },
+                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_S", AssetId = "cav_rubble_cavein_skirt", GridX = 16.5f, GridY = 26.8f, YawDeg = 5f, TargetHeightMeters = 2.1f, VerticalOffsetMeters = -0.12f },
+                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_NE", AssetId = "cav_rubble_cavein_skirt", GridX = 30.9f, GridY = 6.6f, YawDeg = -140f, TargetHeightMeters = 1.9f, VerticalOffsetMeters = -0.12f },
+                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_SE", AssetId = "cav_rubble_cavein_skirt", GridX = 30.9f, GridY = 24.4f, YawDeg = -40f, TargetHeightMeters = 1.9f, VerticalOffsetMeters = -0.12f },
+                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_NW", AssetId = "cav_rubble_cavein_skirt", GridX = 9.0f, GridY = 8.0f, YawDeg = 125f, TargetHeightMeters = 2.0f, VerticalOffsetMeters = -0.12f },
+                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_SW", AssetId = "cav_rubble_cavein_skirt", GridX = 9.0f, GridY = 23.0f, YawDeg = 55f, TargetHeightMeters = 2.0f, VerticalOffsetMeters = -0.12f },
 
                 // --- Colunas de estalactites nos cantos externos do anel (fora da linha de visão da Praça da Placa) ---
-                new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_N", AssetId = "cav_pillar_stalactite_col", GridX = 16.0f, GridY = 3.5f, YawDeg = 18f, TargetHeightMeters = 7.8f, VerticalOffsetMeters = -0.16f },
-                new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_S", AssetId = "cav_pillar_stalactite_col", GridX = 25.0f, GridY = 27.2f, YawDeg = -22f, TargetHeightMeters = 7.8f, VerticalOffsetMeters = -0.16f },
+                new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_N", AssetId = "cav_pillar_stalactite_col", GridX = 16.0f, GridY = 4.3f, YawDeg = 18f, TargetHeightMeters = 7.8f, VerticalOffsetMeters = -0.16f },
+                new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_S", AssetId = "cav_pillar_stalactite_col", GridX = 25.0f, GridY = 26.8f, YawDeg = -22f, TargetHeightMeters = 7.8f, VerticalOffsetMeters = -0.16f },
                 new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_ENE", AssetId = "cav_pillar_stalactite_col", GridX = 31.2f, GridY = 8.2f, YawDeg = 64f, TargetHeightMeters = 6.2f, VerticalOffsetMeters = -0.14f },
                 new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_ESE", AssetId = "cav_pillar_stalactite_col", GridX = 31.2f, GridY = 22.8f, YawDeg = -54f, TargetHeightMeters = 6.2f, VerticalOffsetMeters = -0.14f },
 
                 // --- Cristais iridescentes & violetas (PortalN/S simétricos em relação a Socket_Portal_ToCenarioC (4, 15)) ---
                 new DrivePropPlacement { InstanceId = "CavB_CrystalIrid_IslandN", AssetId = "kd_crystal_iridescent", GridX = 19.4f, GridY = 11.4f, YawDeg = 35f, TargetHeightMeters = 2.4f, VerticalOffsetMeters = -0.08f },
                 new DrivePropPlacement { InstanceId = "CavB_CrystalIrid_IslandS", AssetId = "kd_crystal_iridescent", GridX = 19.4f, GridY = 19.6f, YawDeg = -140f, TargetHeightMeters = 2.4f, VerticalOffsetMeters = -0.08f },
-                new DrivePropPlacement { InstanceId = "CavB_CrystalIrid_OuterN", AssetId = "kd_crystal_iridescent", GridX = 22.3f, GridY = 3.6f, YawDeg = 15f, TargetHeightMeters = 2.6f, VerticalOffsetMeters = -0.08f },
-                new DrivePropPlacement { InstanceId = "CavB_CrystalIrid_OuterS", AssetId = "kd_crystal_iridescent", GridX = 18.6f, GridY = 27.4f, YawDeg = 165f, TargetHeightMeters = 2.6f, VerticalOffsetMeters = -0.08f },
+                new DrivePropPlacement { InstanceId = "CavB_CrystalIrid_OuterN", AssetId = "kd_crystal_iridescent", GridX = 22.8f, GridY = 6.8f, YawDeg = 15f, TargetHeightMeters = 2.6f, VerticalOffsetMeters = -0.08f },
+                new DrivePropPlacement { InstanceId = "CavB_CrystalIrid_OuterS", AssetId = "kd_crystal_iridescent", GridX = 22.8f, GridY = 24.2f, YawDeg = 165f, TargetHeightMeters = 2.6f, VerticalOffsetMeters = -0.08f },
                 new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_PortalN", AssetId = "kd_crystal_violet", GridX = 4.8f, GridY = 13.5f, YawDeg = 85f, TargetHeightMeters = 2.5f, VerticalOffsetMeters = -0.08f },
                 new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_PortalS", AssetId = "kd_crystal_violet", GridX = 4.8f, GridY = 16.5f, YawDeg = 95f, TargetHeightMeters = 2.5f, VerticalOffsetMeters = -0.08f },
-                new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_NW", AssetId = "kd_crystal_violet", GridX = 8.2f, GridY = 9.4f, YawDeg = 120f, TargetHeightMeters = 2.3f, VerticalOffsetMeters = -0.08f },
-                new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_SW", AssetId = "kd_crystal_violet", GridX = 8.2f, GridY = 21.6f, YawDeg = 60f, TargetHeightMeters = 2.3f, VerticalOffsetMeters = -0.08f },
+                new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_NW", AssetId = "kd_crystal_violet", GridX = 9.6f, GridY = 9.2f, YawDeg = 120f, TargetHeightMeters = 2.3f, VerticalOffsetMeters = -0.08f },
+                new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_SW", AssetId = "kd_crystal_violet", GridX = 9.6f, GridY = 21.8f, YawDeg = 60f, TargetHeightMeters = 2.3f, VerticalOffsetMeters = -0.08f },
 
                 // --- Ânforas místicas com velas ---
                 new DrivePropPlacement { InstanceId = "CavB_Amphora_TabletNE", AssetId = "clt_mystic_amphora_candles", GridX = 35.2f, GridY = 13.8f, YawDeg = 20f, TargetHeightMeters = 1.05f, VerticalOffsetMeters = -0.03f },
@@ -600,14 +630,14 @@ namespace PlanetDiscover.Presentation
                 new DrivePropPlacement { InstanceId = "CavB_Mushroom_IslandE", AssetId = "kd_mushroom_cluster", GridX = 25.4f, GridY = 14.2f, YawDeg = 80f, TargetHeightMeters = 0.82f, VerticalOffsetMeters = -0.04f },
                 new DrivePropPlacement { InstanceId = "CavB_Mushroom_NW", AssetId = "kd_mushroom_cluster", GridX = 9.6f, GridY = 10.6f, YawDeg = 15f, TargetHeightMeters = 0.82f, VerticalOffsetMeters = -0.04f },
                 new DrivePropPlacement { InstanceId = "CavB_Mushroom_SW", AssetId = "kd_mushroom_cluster", GridX = 9.6f, GridY = 20.4f, YawDeg = -70f, TargetHeightMeters = 0.82f, VerticalOffsetMeters = -0.04f },
-                new DrivePropPlacement { InstanceId = "CavB_Mushroom_EN", AssetId = "kd_mushroom_cluster", GridX = 33.8f, GridY = 10.6f, YawDeg = 195f, TargetHeightMeters = 0.76f, VerticalOffsetMeters = -0.04f },
-                new DrivePropPlacement { InstanceId = "CavB_Mushroom_ES", AssetId = "kd_mushroom_cluster", GridX = 33.8f, GridY = 20.4f, YawDeg = 55f, TargetHeightMeters = 0.76f, VerticalOffsetMeters = -0.04f },
+                new DrivePropPlacement { InstanceId = "CavB_Mushroom_EN", AssetId = "kd_mushroom_cluster", GridX = 34.4f, GridY = 10.2f, YawDeg = 195f, TargetHeightMeters = 0.76f, VerticalOffsetMeters = -0.04f },
+                new DrivePropPlacement { InstanceId = "CavB_Mushroom_ES", AssetId = "kd_mushroom_cluster", GridX = 34.4f, GridY = 20.8f, YawDeg = 55f, TargetHeightMeters = 0.76f, VerticalOffsetMeters = -0.04f },
 
                 // --- Acabamento rochoso orgânico na borda andável do precipício (sem flutuar sobre o abismo) ---
                 new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_NE1", AssetId = "kd_boulder_namaq_02", GridX = 24.2f, GridY = 11.4f, YawDeg = 32f, TargetHeightMeters = 0.78f, VerticalOffsetMeters = -0.22f },
                 new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_SE1", AssetId = "kd_boulder_namaq_05", GridX = 24.2f, GridY = 19.6f, YawDeg = 148f, TargetHeightMeters = 0.72f, VerticalOffsetMeters = -0.20f },
-                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_NW1", AssetId = "kd_boulder_namaq_05", GridX = 10.8f, GridY = 9.2f, YawDeg = 74f, TargetHeightMeters = 0.82f, VerticalOffsetMeters = -0.24f },
-                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_SW1", AssetId = "kd_boulder_namaq_02", GridX = 10.8f, GridY = 21.8f, YawDeg = 212f, TargetHeightMeters = 0.80f, VerticalOffsetMeters = -0.24f },
+                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_NW1", AssetId = "kd_boulder_namaq_05", GridX = 12.8f, GridY = 8.0f, YawDeg = 74f, TargetHeightMeters = 0.82f, VerticalOffsetMeters = -0.24f },
+                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_SW1", AssetId = "kd_boulder_namaq_02", GridX = 12.8f, GridY = 23.0f, YawDeg = 212f, TargetHeightMeters = 0.80f, VerticalOffsetMeters = -0.24f },
                 new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_OuterN", AssetId = "kd_boulder_namaq_02", GridX = 26.8f, GridY = 7.4f, YawDeg = 118f, TargetHeightMeters = 0.88f, VerticalOffsetMeters = -0.28f },
                 new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_OuterS", AssetId = "kd_boulder_namaq_05", GridX = 26.6f, GridY = 23.6f, YawDeg = 265f, TargetHeightMeters = 0.86f, VerticalOffsetMeters = -0.28f }
             };
@@ -719,10 +749,197 @@ namespace PlanetDiscover.Presentation
             var cols = go.GetComponentsInChildren<Collider>(true);
             for (int i = 0; i < cols.Length; i++)
             {
-                if (cols[i] == null) continue;
-                cols[i].enabled = false;
-                if (!Application.isPlaying) DestroyImmediate(cols[i]);
+                var c = cols[i];
+                if (c == null) continue;
+                c.enabled = false;
+                if (Application.isPlaying) Destroy(c);
+                else DestroyImmediate(c);
             }
+        }
+
+        private static void DestroyChildByNameSafe(Transform parent, string childName)
+        {
+            if (parent == null || string.IsNullOrEmpty(childName)) return;
+            for (int i = parent.childCount - 1; i >= 0; i--)
+            {
+                Transform child = parent.GetChild(i);
+                if (child == null || !string.Equals(child.name, childName, StringComparison.Ordinal))
+                    continue;
+                DestroyObjectSafe(child.gameObject);
+            }
+        }
+
+        private static void DestroyObjectSafe(GameObject go)
+        {
+            if (go == null) return;
+            go.SetActive(false);
+            if (Application.isPlaying) Destroy(go);
+            else DestroyImmediate(go);
+        }
+
+        private static string SanitizeColliderHostName(string instanceId)
+        {
+            string safe = string.IsNullOrEmpty(instanceId) ? "SolidProp" : instanceId;
+            // Evita o token "skirt" de SolidWorldPropColliders.StrongGroundTokens para que
+            // CharacterCollisionSweep nao trate as saias de desabamento como piso caminhavel.
+            safe = safe.Replace("Skirt", "CaveIn").Replace("skirt", "cavein");
+            return "CavBCol_" + safe;
+        }
+
+        private static bool IsCapsuleSolidAsset(string assetId)
+        {
+            if (string.IsNullOrEmpty(assetId)) return false;
+            return string.Equals(assetId, "int_standing_brazier_fire", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assetId, "int_chained_column_sconce", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assetId, "cav_pillar_stalactite_col", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assetId, "kd_crystal_iridescent", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assetId, "kd_crystal_violet", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assetId, "clt_mystic_amphora_candles", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static int AddSolidPropColliders(Transform collidersRoot, GameObject inst, string instanceId, string assetId)
+        {
+            if (collidersRoot == null || inst == null) return 0;
+
+            if (!TryComputeLocalMeshBounds(inst.transform, out Bounds lb)
+                && !TryComputeLocalRendererBounds(inst.transform, out lb))
+            {
+                return 0;
+            }
+
+            Vector3 ls = inst.transform.lossyScale;
+            float sx = Mathf.Max(1e-4f, Mathf.Abs(ls.x));
+            float sy = Mathf.Max(1e-4f, Mathf.Abs(ls.y));
+            float sz = Mathf.Max(1e-4f, Mathf.Abs(ls.z));
+            float wx = lb.size.x * sx;
+            float wy = lb.size.y * sy;
+            float wz = lb.size.z * sz;
+            if (wx < 0.08f && wz < 0.08f) return 0;
+
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+            Vector3 worldBottomCenter = inst.transform.TransformPoint(new Vector3(lb.center.x, lb.min.y, lb.center.z));
+
+            var host = new GameObject(SanitizeColliderHostName(instanceId));
+            host.layer = obstacleLayer;
+            host.transform.SetParent(collidersRoot, false);
+            host.transform.SetPositionAndRotation(worldBottomCenter, inst.transform.rotation);
+            host.transform.localScale = Vector3.one;
+
+            // Arcos de santuario (oeste e leste): 2 BoxColliders apenas nas colunas laterais, mantendo o vao central livre.
+            if (string.Equals(assetId, "eg_cave_sanctuary_arch", StringComparison.OrdinalIgnoreCase))
+            {
+                bool wideAlongX = wx >= wz;
+                float spanW = wideAlongX ? wx : wz;
+                float depthW = wideAlongX ? wz : wx;
+                if (spanW < 1.85f)
+                {
+                    DestroyObjectSafe(host);
+                    return 0;
+                }
+
+                float jambWorldW = Mathf.Clamp(spanW * 0.20f, 0.32f, 1.45f);
+                float jambWorldD = Mathf.Clamp(depthW * 0.65f, 0.32f, 1.50f);
+                float jambWorldH = Mathf.Max(2.2f, wy);
+
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var box = host.AddComponent<BoxCollider>();
+                    if (wideAlongX)
+                    {
+                        box.size = new Vector3(jambWorldW, jambWorldH, jambWorldD);
+                        box.center = new Vector3(side * (wx * 0.5f - jambWorldW * 0.5f), jambWorldH * 0.5f, 0f);
+                    }
+                    else
+                    {
+                        box.size = new Vector3(jambWorldD, jambWorldH, jambWorldW);
+                        box.center = new Vector3(0f, jambWorldH * 0.5f, side * (wz * 0.5f - jambWorldW * 0.5f));
+                    }
+                }
+                return 2;
+            }
+
+            float effectiveWorldH = Mathf.Max(1.45f, wy);
+
+            if (IsCapsuleSolidAsset(assetId))
+            {
+                float footprintFactor = (string.Equals(assetId, "cav_pillar_stalactite_col", StringComparison.OrdinalIgnoreCase)
+                                         || (!string.IsNullOrEmpty(assetId) && assetId.StartsWith("kd_crystal_", StringComparison.OrdinalIgnoreCase)))
+                    ? 0.36f
+                    : 0.34f;
+                float worldRadius = Mathf.Clamp(Mathf.Min(wx, wz) * footprintFactor, 0.24f, 1.65f);
+                float worldCapH = Mathf.Max(effectiveWorldH, worldRadius * 2f + 0.08f);
+                var cap = host.AddComponent<CapsuleCollider>();
+                cap.direction = 1;
+                cap.radius = worldRadius;
+                cap.height = worldCapH;
+                cap.center = new Vector3(0f, worldCapH * 0.5f, 0f);
+                return 1;
+            }
+
+            float inset = (string.Equals(assetId, "cav_rubble_cavein_skirt", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(assetId, "cav_crystal_wall_vein", StringComparison.OrdinalIgnoreCase))
+                ? 0.82f
+                : 0.86f;
+            var solidBox = host.AddComponent<BoxCollider>();
+            solidBox.size = new Vector3(
+                Mathf.Max(0.32f, wx * inset),
+                effectiveWorldH,
+                Mathf.Max(0.32f, wz * inset));
+            solidBox.center = new Vector3(0f, effectiveWorldH * 0.5f, 0f);
+            return 1;
+        }
+
+        private static bool TryComputeLocalMeshBounds(Transform root, out Bounds localBounds)
+        {
+            localBounds = default;
+            if (root == null) return false;
+            var filters = root.GetComponentsInChildren<MeshFilter>(true);
+            bool any = false;
+            Matrix4x4 invRoot = root.worldToLocalMatrix;
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                Matrix4x4 toRoot = invRoot * mf.transform.localToWorldMatrix;
+                Vector3 c = mb.center;
+                Vector3 e = mb.extents;
+                for (int ix = -1; ix <= 1; ix += 2)
+                for (int iy = -1; iy <= 1; iy += 2)
+                for (int iz = -1; iz <= 1; iz += 2)
+                {
+                    Vector3 p = toRoot.MultiplyPoint3x4(new Vector3(c.x + ix * e.x, c.y + iy * e.y, c.z + iz * e.z));
+                    if (!any) { localBounds = new Bounds(p, Vector3.zero); any = true; }
+                    else localBounds.Encapsulate(p);
+                }
+            }
+            return any && localBounds.size.sqrMagnitude > 1e-6f;
+        }
+
+        private static bool TryComputeLocalRendererBounds(Transform root, out Bounds localBounds)
+        {
+            localBounds = default;
+            if (root == null) return false;
+            var rends = root.GetComponentsInChildren<Renderer>(true);
+            bool any = false;
+            Matrix4x4 invRoot = root.worldToLocalMatrix;
+            for (int i = 0; i < rends.Length; i++)
+            {
+                var r = rends[i];
+                if (r == null) continue;
+                Bounds wb = r.bounds;
+                Vector3 c = wb.center;
+                Vector3 e = wb.extents;
+                for (int ix = -1; ix <= 1; ix += 2)
+                for (int iy = -1; iy <= 1; iy += 2)
+                for (int iz = -1; iz <= 1; iz += 2)
+                {
+                    Vector3 p = invRoot.MultiplyPoint3x4(new Vector3(c.x + ix * e.x, c.y + iy * e.y, c.z + iz * e.z));
+                    if (!any) { localBounds = new Bounds(p, Vector3.zero); any = true; }
+                    else localBounds.Encapsulate(p);
+                }
+            }
+            return any && localBounds.size.sqrMagnitude > 1e-6f;
         }
 
         private static readonly int PropBaseMap = Shader.PropertyToID("_BaseMap");

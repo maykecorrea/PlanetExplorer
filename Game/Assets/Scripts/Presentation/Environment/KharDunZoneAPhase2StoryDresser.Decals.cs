@@ -120,7 +120,7 @@ namespace PlanetDiscover.Presentation
                 cave + caveOutward * 11.2f + caveSide * 5.8f,
                 cave + caveOutward * 20.2f - caveSide * 6.0f,
                 cave + caveOutward * 20.2f + caveSide * 6.0f,
-                new Vector2(KharDunCenarioAGridData.GridToWorldX(26f), KharDunCenarioAGridData.GridToWorldZ(7f)),
+                new Vector2(KharDunCenarioAGridData.GridToWorldX(29f), KharDunCenarioAGridData.GridToWorldZ(7f)),
                 new Vector2(KharDunCenarioAGridData.GridToWorldX(32f), KharDunCenarioAGridData.GridToWorldZ(37f)),
                 new Vector2(KharDunCenarioAGridData.GridToWorldX(48f), KharDunCenarioAGridData.GridToWorldZ(36f)),
                 new Vector2(KharDunCenarioAGridData.GridToWorldX(45f), KharDunCenarioAGridData.GridToWorldZ(8f))

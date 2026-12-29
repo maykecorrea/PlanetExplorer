@@ -12,7 +12,7 @@ namespace PlanetDiscover.Presentation
     /// - Clusters determinísticos de 3 a 7 peças (alvo ~425 peças, sempre entre 350 e 500)
     /// - Denso nas laterais rochosas e rigorosamente limpo no eixo central da trilha / arenas / sockets
     /// - Escala variando de 0,7× a 2,5× (âncora maior + satélites menores) com inclinação orgânica
-    /// - `prop_stalagmite_a` restrito EXCLUSIVAMENTE à vizinhança da caverna.
+    /// - `prop_stalagmite_a/b` restritos EXCLUSIVAMENTE à vizinhança da caverna.
     /// Renderização por GPU Instancing (`Graphics.RenderMeshInstanced`) em chunks de 24 m com culling
     /// de frustum/distância e materiais URP/Lit PBR texturizados (zero 425 GameObjects/shadow-storm).
     /// </summary>
@@ -24,6 +24,8 @@ namespace PlanetDiscover.Presentation
         private const float PropChunkSize = 24f;
         private const float PropDrawDistanceNormal = 72f;
         private const float PropDrawDistanceLowSpec = 46f;
+        private const float MinPropSpacingMeters = 1.35f;
+        private const float PropSpacingRadiusFactor = 0.50f;
 
         private readonly struct PropCatalogEntry
         {
@@ -56,6 +58,7 @@ namespace PlanetDiscover.Presentation
             public Mesh CollisionMesh;
             public bool UsesColMesh;
             public bool UsesNonConvexColMesh;
+            public bool FallbackToYawAlignedBox;
             public Matrix4x4 Part0LocalMatrix = Matrix4x4.identity;
             public bool ColMeshMatchesRootSpace = true;
             public readonly List<PropMeshPart> Parts = new List<PropMeshPart>(2);
@@ -144,6 +147,39 @@ namespace PlanetDiscover.Presentation
             return x >= x0 && x <= x1 && z >= z0 && z <= z1;
         }
 
+        private static float EstimatePropHorizontalRadius(string assetKey, float scale)
+        {
+            float baseRadius;
+            switch (assetKey)
+            {
+                case "prop_basalt_boulder": baseRadius = 1.01f; break;
+                case "prop_rock_cluster": baseRadius = 1.50f; break;
+                case "prop_basalt_columns": baseRadius = 1.25f; break;
+                case "prop_sword_rock_a": baseRadius = 0.75f; break;
+                case "prop_sword_rock_b": baseRadius = 1.30f; break;
+                case "prop_tree_ancient_dead": baseRadius = 0.74f; break;
+                case "prop_orange_crystal_01": baseRadius = 0.36f; break;
+                case "prop_orange_crystal_03": baseRadius = 0.66f; break;
+                case "prop_stalagmite_a": baseRadius = 1.24f; break;
+                case "prop_stalagmite_b": baseRadius = 0.95f; break;
+                case "prop_crystal_cluster": baseRadius = 0.94f; break;
+                default: baseRadius = 1.05f; break;
+            }
+            return baseRadius * scale;
+        }
+
+        private static bool OverlapsPlacedProp(Vector2 posXZ, float radius, List<(Vector2 pos, float radius)> placed)
+        {
+            for (int i = 0; i < placed.Count; i++)
+            {
+                var other = placed[i];
+                float minDist = Mathf.Max(MinPropSpacingMeters, (radius + other.radius) * PropSpacingRadiusFactor);
+                if ((posXZ - other.pos).sqrMagnitude < minDist * minDist)
+                    return true;
+            }
+            return false;
+        }
+
         private static void PlanClusteredProps(KharDunCenarioAGridData grid, KharDunZoneAHeightField hf, ZoneAPhase2LayoutPlan plan)
         {
             var edgeCandidates = new List<Vector2>(768);
@@ -160,12 +196,12 @@ namespace PlanetDiscover.Presentation
                     if (KharDunPhase1BiomeEnvironmentBuilder.IsInCaveForecourtCorridor(
                         plan.CaveXZ, caveYaw, x, z, fwdMin: -3.0f, fwdMax: 29.0f, halfWidth: 10.5f, archRadius: 11.5f)) continue;
 
-                    // SignedDistAt > 0 = dentro da rocha / não-andável (zero props invadindo estradas ou praças!)
+                    // SignedDistAt > 0 = dentro da rocha / não-andável (mantém pedras grandes fora das estradas e bordas!)
                     float sd = hf.SignedDistAt(x, z);
-                    if (sd < 0.45f || sd > 9.2f) continue;
+                    if (sd < 0.65f || sd > 9.2f) continue;
 
-                    if (IsNearAnySocket(grid, x, z, 4.6f)) continue;
-                    if (IsNearAnyArenaCenter(grid, x, z, 0.8f)) continue;
+                    if (IsNearAnySocket(grid, x, z, 5.2f)) continue;
+                    if (IsNearAnyArenaCenter(grid, x, z, 2.2f)) continue;
 
                     var p = new Vector2(x, z);
                     if (Vector2.Distance(p, plan.CaveXZ) <= CaveStalagmiteMaxRadiusMeters - 4.5f)
@@ -180,14 +216,15 @@ namespace PlanetDiscover.Presentation
             ShuffleDeterministic(caveCandidates, rng);
 
             var placedClusterCenters = new List<Vector2>(140);
+            var placedProps = new List<(Vector2 pos, float radius)>(MaxScatteredPropCount);
             int clusterId = 0;
 
             PlaceClustersFromPool(
-                grid, hf, plan, caveCandidates, placedClusterCenters, rng,
+                grid, hf, plan, caveCandidates, placedClusterCenters, placedProps, rng,
                 ref clusterId, maxClusters: 16, isCaveZone: true, minCenterSpacing: 5.0f, caveYaw: caveYaw);
 
             PlaceClustersFromPool(
-                grid, hf, plan, edgeCandidates, placedClusterCenters, rng,
+                grid, hf, plan, edgeCandidates, placedClusterCenters, placedProps, rng,
                 ref clusterId, maxClusters: 120, isCaveZone: false, minCenterSpacing: 5.8f, caveYaw: caveYaw);
         }
 
@@ -197,6 +234,7 @@ namespace PlanetDiscover.Presentation
             ZoneAPhase2LayoutPlan plan,
             List<Vector2> candidates,
             List<Vector2> placedCenters,
+            List<(Vector2 pos, float radius)> placedProps,
             System.Random rng,
             ref int clusterId,
             int maxClusters,
@@ -228,6 +266,7 @@ namespace PlanetDiscover.Presentation
                 if (desiredSize < 3) break;
 
                 var members = new List<ZoneAPropPlacementSpec>(desiredSize);
+                var memberFootprints = new List<(Vector2 pos, float radius)>(desiredSize);
                 var pool = isCaveZone ? CaveNeighborPool : DesertLateralPool;
 
                 for (int m = 0; m < desiredSize; m++)
@@ -251,15 +290,16 @@ namespace PlanetDiscover.Presentation
                         plan.CaveXZ, caveYaw, posXZ.x, posXZ.y, fwdMin: -3.0f, fwdMax: 29.0f, halfWidth: 10.5f, archRadius: 11.5f)) continue;
 
                     float sd = hf.SignedDistAt(posXZ.x, posXZ.y);
-                    if (sd < 0.30f) continue;
-                    if (IsNearAnySocket(grid, posXZ.x, posXZ.y, 4.0f)) continue;
-                    if (IsNearAnyArenaCenter(grid, posXZ.x, posXZ.y, 0.5f)) continue;
+                    if (sd < 0.48f) continue;
+                    if (IsNearAnySocket(grid, posXZ.x, posXZ.y, 4.8f)) continue;
+                    if (IsNearAnyArenaCenter(grid, posXZ.x, posXZ.y, 2.2f)) continue;
 
                     PropCatalogEntry entry = (isCaveZone && isAnchor && !guaranteedCaveStalagmite)
                         ? CaveNeighborPool[0] // prop_stalagmite_a garantido nas encostas próximas da caverna
                         : pool[rng.Next(pool.Length)];
-                    if (string.Equals(entry.AssetKey, "prop_stalagmite_a", StringComparison.Ordinal) &&
-                        Vector2.Distance(posXZ, plan.CaveXZ) > CaveStalagmiteMaxRadiusMeters)
+                    bool isStalagmite = string.Equals(entry.AssetKey, "prop_stalagmite_a", StringComparison.Ordinal)
+                                     || string.Equals(entry.AssetKey, "prop_stalagmite_b", StringComparison.Ordinal);
+                    if (isStalagmite && Vector2.Distance(posXZ, plan.CaveXZ) > CaveStalagmiteMaxRadiusMeters)
                     {
                         entry = DesertLateralPool[0];
                     }
@@ -269,23 +309,37 @@ namespace PlanetDiscover.Presentation
                     {
                         entry = DesertLateralPool[m % 2]; // prop_basalt_boulder / prop_rock_cluster
                     }
-                    if (isCaveZone && string.Equals(entry.AssetKey, "prop_stalagmite_a", StringComparison.Ordinal))
-                        guaranteedCaveStalagmite = true;
 
                     float scale = isAnchor
                         ? (1.50f + (float)rng.NextDouble() * 1.00f)
                         : (0.70f + (float)rng.NextDouble() * 1.05f);
                     scale = Mathf.Clamp(scale, 0.70f, 2.50f);
 
+                    float propRadius = EstimatePropHorizontalRadius(entry.AssetKey, scale);
+                    if (OverlapsPlacedProp(posXZ, propRadius, memberFootprints) ||
+                        OverlapsPlacedProp(posXZ, propRadius, placedProps))
+                    {
+                        if (isAnchor) break;
+                        continue;
+                    }
+
+                    if (isCaveZone && string.Equals(entry.AssetKey, "prop_stalagmite_a", StringComparison.Ordinal))
+                        guaranteedCaveStalagmite = true;
+
                     float yaw = (float)(rng.NextDouble() * 360.0);
                     bool uprightProp = entry.AssetKey.IndexOf("stalagmite", StringComparison.OrdinalIgnoreCase) >= 0
                                     || entry.AssetKey.IndexOf("crystal", StringComparison.OrdinalIgnoreCase) >= 0
                                     || entry.AssetKey.IndexOf("basalt_columns", StringComparison.OrdinalIgnoreCase) >= 0;
-                    float tiltSpan = uprightProp ? 9f : 18f;
+                    float tiltSpan = uprightProp ? 6f : 12f;
                     float tiltX = ((float)rng.NextDouble() - 0.5f) * tiltSpan;
                     float tiltZ = ((float)rng.NextDouble() - 0.5f) * tiltSpan;
-                    float y = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, posXZ.x, posXZ.y) - 0.08f;
+                    float baseSink = uprightProp ? 0.22f : 0.35f;
+                    float tiltRad = Mathf.Sqrt(tiltX * tiltX + tiltZ * tiltZ) * Mathf.Deg2Rad;
+                    float tiltSink = propRadius * Mathf.Sin(tiltRad) * 0.85f;
+                    float sink = Mathf.Clamp(baseSink + tiltSink, baseSink, 0.95f);
+                    float y = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, posXZ.x, posXZ.y) - sink;
 
+                    memberFootprints.Add((posXZ, propRadius));
                     members.Add(new ZoneAPropPlacementSpec(
                         entry.ResourcePath,
                         entry.AssetKey,
@@ -300,6 +354,7 @@ namespace PlanetDiscover.Presentation
                 if (members.Count >= 3 && members.Count <= 7)
                 {
                     placedCenters.Add(center);
+                    placedProps.AddRange(memberFootprints);
                     plan.ClusterSizes.Add(members.Count);
                     plan.ScatteredProps.AddRange(members);
                     clusterId++;
@@ -356,7 +411,7 @@ namespace PlanetDiscover.Presentation
                 Matrix4x4 groundShift = Matrix4x4.Translate(new Vector3(0f, -tpl.MinLocalY, 0f));
                 Matrix4x4 propRootM = worldTrs * groundShift;
 
-                if (TryCreateInstancedPropCollider(colRoot.transform, spec.AssetKey, i, spec.Position, tpl, propRootM, obstacleLayer))
+                if (TryCreateInstancedPropCollider(colRoot.transform, spec.AssetKey, i, spec.Position, spec.YawDegrees, tpl, propRootM, obstacleLayer))
                     createdCols++;
 
                 long chunkKey = ((long)Mathf.FloorToInt(spec.Position.x / PropChunkSize) << 32)
@@ -403,7 +458,7 @@ namespace PlanetDiscover.Presentation
                         mx = Vector3.Max(mx, items[i].pos);
                     }
                     var b = new Bounds();
-                    b.SetMinMax(mn - new Vector3(4.5f, 2f, 4.5f), mx + new Vector3(4.5f, 7f, 4.5f));
+                    b.SetMinMax(mn - new Vector3(4.5f, 2f, 4.5f), mx + new Vector3(4.5f, 8.5f, 4.5f));
                     batch.Chunks.Add(new PropInstancedChunk { Bounds = b, Matrices = mats });
                 }
 
@@ -422,6 +477,7 @@ namespace PlanetDiscover.Presentation
             string assetKey,
             int index,
             Vector3 rootBasePos,
+            float yawDegrees,
             PropAssetTemplate tpl,
             Matrix4x4 propRootM,
             int obstacleLayer)
@@ -437,12 +493,20 @@ namespace PlanetDiscover.Presentation
 
             if (cat == SolidWorldPropColliders.PropCollisionCategory.SolidTree)
             {
-                // Árvore: apenas 1 cápsula vertical ancorada na base do tronco (permite passar sob a copa mesmo em árvore inclinada).
+                // Árvore: 1 cápsula ancorada na base do tronco e alinhada ao eixo inclinado do tronco.
+                Bounds lbTree = tpl.CombinedLocalBounds;
+                Vector3 worldUpCol = propRootM.GetColumn(1);
+                float scaleY = worldUpCol.magnitude;
+                Vector3 treeUp = scaleY > 1e-4f ? (worldUpCol / scaleY) : Vector3.up;
+                Vector3 trunkBase = propRootM.MultiplyPoint3x4(new Vector3(lbTree.center.x, lbTree.min.y, lbTree.center.z));
+                if (!IsFiniteVector(trunkBase)) trunkBase = new Vector3(rootBasePos.x, wb.min.y, rootBasePos.z);
+
                 float foot = Mathf.Max(wb.size.x, wb.size.z);
                 float radius = Mathf.Clamp(foot * 0.12f, 0.18f, 0.70f);
-                float height = Mathf.Max(wb.size.y * 0.60f, radius * 2f + 0.10f);
-                go.transform.position = new Vector3(rootBasePos.x, wb.min.y, rootBasePos.z);
-                go.transform.rotation = Quaternion.identity;
+                float trunkLen = Mathf.Max(lbTree.size.y * Mathf.Max(scaleY, 1e-4f), wb.size.y);
+                float height = Mathf.Max(trunkLen * 0.60f, radius * 2f + 0.10f);
+                go.transform.position = trunkBase;
+                go.transform.rotation = Quaternion.FromToRotation(Vector3.up, treeUp);
                 go.transform.localScale = Vector3.one;
                 var cap = go.AddComponent<CapsuleCollider>();
                 cap.direction = 1;
@@ -459,6 +523,23 @@ namespace PlanetDiscover.Presentation
                 var mc = go.AddComponent<MeshCollider>();
                 mc.sharedMesh = tpl.CollisionMesh;
                 mc.convex = !tpl.UsesNonConvexColMesh;
+                return true;
+            }
+
+            if (tpl.FallbackToYawAlignedBox)
+            {
+                Quaternion yawRot = Quaternion.Euler(0f, yawDegrees, 0f);
+                Matrix4x4 yawSpaceM = Matrix4x4.Rotate(Quaternion.Euler(0f, -yawDegrees, 0f)) * propRootM;
+                Bounds yb = TransformBounds(yawSpaceM, tpl.CombinedLocalBounds);
+                float boxShrink = cat == SolidWorldPropColliders.PropCollisionCategory.SolidStructure
+                    ? 1f
+                    : (cat == SolidWorldPropColliders.PropCollisionCategory.SolidCrystal ? 0.78f : 0.85f);
+                go.transform.position = yawRot * yb.center;
+                go.transform.rotation = yawRot;
+                go.transform.localScale = Vector3.one;
+                var yawBox = go.AddComponent<BoxCollider>();
+                yawBox.center = Vector3.zero;
+                yawBox.size = new Vector3(yb.size.x * boxShrink, yb.size.y, yb.size.z * boxShrink);
                 return true;
             }
 
@@ -485,6 +566,24 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        private static bool IsFiniteVector(Vector3 v) =>
+            !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z) &&
+            !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+
+        private static bool AxisSizesMatch(Vector3 colSize, Vector3 targetSize)
+        {
+            return AxisClose(colSize.x, targetSize.x)
+                && AxisClose(colSize.y, targetSize.y)
+                && AxisClose(colSize.z, targetSize.z);
+        }
+
+        private static bool AxisClose(float a, float b)
+        {
+            float diff = Mathf.Abs(a - b);
+            float tol = Mathf.Max(0.08f, Mathf.Max(Mathf.Abs(a), Mathf.Abs(b)) * 0.08f);
+            return diff <= tol;
+        }
+
         private static void ApplyWorldMatrix(Transform tr, Matrix4x4 m)
         {
             Vector3 c0 = m.GetColumn(0);
@@ -493,8 +592,21 @@ namespace PlanetDiscover.Presentation
             float sx = Mathf.Max(1e-4f, c0.magnitude);
             float sy = Mathf.Max(1e-4f, c1.magnitude);
             float sz = Mathf.Max(1e-4f, c2.magnitude);
+            Vector3 up = c1.sqrMagnitude > 1e-8f ? c1 / sy : Vector3.up;
+            Vector3 fwd = c2.sqrMagnitude > 1e-8f ? c2 / sz : Vector3.forward;
+            if (Vector3.Cross(fwd, up).sqrMagnitude < 1e-8f)
+            {
+                if (fwd.sqrMagnitude < 1e-8f) fwd = Vector3.forward;
+                else fwd.Normalize();
+                up = Mathf.Abs(Vector3.Dot(fwd, Vector3.up)) > 0.99f ? Vector3.right : Vector3.up;
+                Vector3 orthoRight = Vector3.Cross(up, fwd).normalized;
+                up = Vector3.Cross(fwd, orthoRight).normalized;
+            }
+            float det = Vector3.Dot(c0, Vector3.Cross(c1, c2));
+            if (det < 0f)
+                sx = -sx;
             tr.position = m.GetColumn(3);
-            tr.rotation = Quaternion.LookRotation(c2 / sz, c1 / sy);
+            tr.rotation = Quaternion.LookRotation(fwd, up);
             tr.localScale = new Vector3(sx, sy, sz);
         }
 
@@ -523,6 +635,13 @@ namespace PlanetDiscover.Presentation
             Material pbrMat = GetOrCreatePropPbrMaterial(assetKey, prefab);
             if (pbrMat == null) return null;
 
+            Transform rootTr = prefab.transform;
+            bool hasRootRot = Quaternion.Angle(rootTr.localRotation, Quaternion.identity) > 0.5f;
+            bool hasRootScale = (rootTr.localScale - Vector3.one).sqrMagnitude > 1e-4f;
+            Matrix4x4 rootLocalM = (hasRootRot || hasRootScale)
+                ? Matrix4x4.TRS(Vector3.zero, rootTr.localRotation, rootTr.localScale)
+                : Matrix4x4.identity;
+
             var tpl = new PropAssetTemplate();
             Bounds combined = default;
             bool anyBounds = false;
@@ -533,7 +652,7 @@ namespace PlanetDiscover.Presentation
                 var mf = mfs[i];
                 if (mf == null || mf.sharedMesh == null) continue;
                 Mesh mesh = mf.sharedMesh;
-                Matrix4x4 localM = ComputeRelativeMatrix(mf.transform, prefab.transform);
+                Matrix4x4 localM = rootLocalM * ComputeRelativeMatrix(mf.transform, rootTr);
 
                 if (!capturedPart0)
                 {
@@ -570,12 +689,30 @@ namespace PlanetDiscover.Presentation
                 SolidWorldPropColliders.TryLoadCollisionMesh(assetKey, out Mesh colMesh) &&
                 colMesh != null)
             {
-                tpl.CollisionMesh = colMesh;
-                tpl.UsesColMesh = true;
-                tpl.UsesNonConvexColMesh = colStyle == SolidWorldPropColliders.ColliderStyle.MeshAccurate;
-                float rootErr = (colMesh.bounds.size - combined.size).sqrMagnitude;
-                float part0Err = (colMesh.bounds.size - tpl.Parts[0].Mesh.bounds.size).sqrMagnitude;
-                tpl.ColMeshMatchesRootSpace = rootErr <= part0Err + 1e-4f;
+                Vector3 colSize = colMesh.bounds.size;
+                Vector3 part0Size = tpl.Parts[0].Mesh.bounds.size;
+                bool matchesRoot = AxisSizesMatch(colSize, combined.size);
+                bool matchesPart0 = AxisSizesMatch(colSize, part0Size);
+                if (matchesRoot || matchesPart0)
+                {
+                    tpl.CollisionMesh = colMesh;
+                    tpl.UsesColMesh = true;
+                    tpl.UsesNonConvexColMesh = colStyle == SolidWorldPropColliders.ColliderStyle.MeshAccurate;
+                    if (matchesRoot && matchesPart0)
+                    {
+                        float rootErr = (colSize - combined.size).sqrMagnitude;
+                        float part0Err = (colSize - part0Size).sqrMagnitude;
+                        tpl.ColMeshMatchesRootSpace = rootErr <= part0Err + 1e-4f;
+                    }
+                    else
+                    {
+                        tpl.ColMeshMatchesRootSpace = matchesRoot;
+                    }
+                }
+                else
+                {
+                    tpl.FallbackToYawAlignedBox = true;
+                }
             }
             return tpl;
         }

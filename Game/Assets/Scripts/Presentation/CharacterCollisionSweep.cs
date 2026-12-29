@@ -15,18 +15,20 @@ namespace PlanetDiscover.Presentation
         public const float DefaultSkinMeters = 0.05f;
         public const float DefaultMaxStepUpMeters = 0.6f;
 
-        private const int OverlapCapacity = 64;
+        private const int OverlapCapacity = 128;
         private const int CastCapacity = 16;
         private static readonly Collider[] OverlapBuffer = new Collider[OverlapCapacity];
         private static readonly Collider[] ToOverlapBuffer = new Collider[OverlapCapacity];
+        private static readonly Collider[] StepOverlapBuffer = new Collider[OverlapCapacity];
         private static readonly RaycastHit[] CastBuffer = new RaycastHit[CastCapacity];
 
         /// <summary>
-        /// Camadas usadas na varredura: tudo menos Ignore Raycast. Inclui Default e
-        /// <see cref="SolidWorldPropColliders.ObstacleLayerName"/> quando ela existe.
+        /// Camadas usadas na varredura: exclui TransparentFX (1), Ignore Raycast (2), Water (4) e UI (5).
+        /// Mantém Default (0) e <see cref="SolidWorldPropColliders.ObstacleLayerName"/> (6) quando ela existe.
         /// A matriz de física do projeto está totalmente habilitada.
         /// </summary>
-        public static int ObstacleLayerMask => Physics.DefaultRaycastLayers;
+        public static int ObstacleLayerMask =>
+            Physics.DefaultRaycastLayers & ~((1 << 1) | (1 << 4) | (1 << 5));
 
         public static void GetCapsulePoints(
             Vector3 position, float groundY, float radius, float height, float skin,
@@ -177,6 +179,39 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
+        /// Verifica se o passo <paramref name="from"/> → <paramref name="to"/> cruza o plano central XZ
+        /// associado à face mais próxima de <paramref name="from"/> em <paramref name="b"/> (impedindo
+        /// atravessar da face de entrada para a face oposta durante escape de sobreposição).
+        /// </summary>
+        private static bool CrossesNearestFaceCenterPlaneXZ(Bounds b, Vector3 from, Vector3 to)
+        {
+            Vector3 c = b.center;
+            float dxOut = from.x < b.min.x ? b.min.x - from.x : (from.x > b.max.x ? from.x - b.max.x : 0f);
+            float dzOut = from.z < b.min.z ? b.min.z - from.z : (from.z > b.max.z ? from.z - b.max.z : 0f);
+
+            bool checkX;
+            bool checkZ;
+            if (dxOut > 0f || dzOut > 0f)
+            {
+                checkX = dxOut >= dzOut - 1e-4f && dxOut > 1e-5f;
+                checkZ = dzOut >= dxOut - 1e-4f && dzOut > 1e-5f;
+            }
+            else
+            {
+                float distX = Mathf.Min(from.x - b.min.x, b.max.x - from.x);
+                float distZ = Mathf.Min(from.z - b.min.z, b.max.z - from.z);
+                checkX = distX <= distZ + 1e-4f;
+                checkZ = distZ <= distX + 1e-4f;
+            }
+
+            if (checkX && ((from.x < c.x - 1e-5f && to.x > c.x + 1e-5f) || (from.x > c.x + 1e-5f && to.x < c.x - 1e-5f)))
+                return true;
+            if (checkZ && ((from.z < c.z - 1e-5f && to.z > c.z + 1e-5f) || (from.z > c.z + 1e-5f && to.z < c.z - 1e-5f)))
+                return true;
+            return false;
+        }
+
+        /// <summary>
         /// Direção unitária XZ de saída mais curta de uma AABB: se fora da caixa, afasta do ponto mais próximo;
         /// se dentro, aponta para a face XZ mais próxima (determinístico em empates).
         /// </summary>
@@ -254,13 +289,16 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        private static bool IsNonConvexMeshCollider(Collider col) => col is MeshCollider mc && !mc.convex;
+
         /// <summary>
         /// Verifica se o passo <paramref name="from"/> → <paramref name="to"/> é bloqueado por obstáculo sólido.
-        /// Se a origem estiver livre, qualquer obstáculo no destino bloqueia (comportamento padrão).
+        /// Passos maiores que <c>max(0.25, radius * 0.6)</c> executam sub-passos intermediários para evitar tunneling.
+        /// Se a origem estiver livre, qualquer obstáculo no destino ou no trajeto bloqueia (comportamento padrão).
         /// Se o personagem JÁ estiver sobrepondo 1 ou mais colliders sólidos na origem (ex.: canto/quina entre
-        /// rochas, cercas ou props do acampamento), permite escape se o passo NÃO entrar em nenhum collider novo
-        /// e reduzir a penetração total (ou avançar na direção ponderada de saída em caso de empate), evitando
-        /// paralisia permanente em quinas de 2+ colliders.
+        /// rochas, cercas ou props do acampamento), permite escape se o passo NÃO entrar em nenhum collider novo,
+        /// NÃO cruzar o plano central de um sólido convexo até a face oposta e reduzir a penetração (ou avançar
+        /// ao longo da direção agregada de escape), evitando paralisia permanente em quinas e em MeshColliders não-convexos.
         /// </summary>
         public static bool IsMoveBlockedBySolid(
             Vector3 from, Vector3 to, float groundY,
@@ -271,6 +309,12 @@ namespace PlanetDiscover.Presentation
                 return true;
 
             float r = Mathf.Max(0.05f, radius);
+            float dxStep = to.x - from.x;
+            float dzStep = to.z - from.z;
+            float distXZ = Mathf.Sqrt(dxStep * dxStep + dzStep * dzStep);
+            float maxProbeStep = Mathf.Max(0.25f, r * 0.6f);
+            int steps = distXZ > maxProbeStep ? Mathf.Clamp(Mathf.CeilToInt(distXZ / maxProbeStep), 1, 6) : 1;
+
             GetCapsulePoints(to, groundY, r, height, DefaultSkinMeters, out Vector3 toBottom, out Vector3 toTop);
             int toN = Physics.OverlapCapsuleNonAlloc(
                 toBottom, toTop, r, ToOverlapBuffer, ObstacleLayerMask, QueryTriggerInteraction.Ignore);
@@ -284,7 +328,7 @@ namespace PlanetDiscover.Presentation
                 ToBlockingFlags[i] = blocks;
                 if (blocks) toBlockingCount++;
             }
-            if (toBlockingCount == 0) return false;
+            if (toBlockingCount == 0 && steps <= 1) return false;
 
             GetCapsulePoints(from, groundY, r, height, DefaultSkinMeters, out Vector3 fromBottom, out Vector3 fromTop);
             int fromN = Physics.OverlapCapsuleNonAlloc(
@@ -299,6 +343,42 @@ namespace PlanetDiscover.Presentation
                 FromBlockingFlags[i] = blocks;
                 if (blocks) fromBlockingCount++;
             }
+
+            // Anti-tunneling: testa sub-passos intermediários de from -> to (ignora s == 0 e s == steps).
+            if (steps > 1)
+            {
+                for (int s = 1; s < steps; s++)
+                {
+                    float t = s / (float)steps;
+                    Vector3 mid = new Vector3(from.x + dxStep * t, from.y, from.z + dzStep * t);
+                    GetCapsulePoints(mid, groundY, r, height, DefaultSkinMeters, out Vector3 midBottom, out Vector3 midTop);
+                    int midN = Physics.OverlapCapsuleNonAlloc(
+                        midBottom, midTop, r, StepOverlapBuffer, ObstacleLayerMask, QueryTriggerInteraction.Ignore);
+                    for (int i = 0; i < midN; i++)
+                    {
+                        Collider col = StepOverlapBuffer[i];
+                        if (!ColliderBlocksStanding(col, groundY, maxStepUp, ignore) ||
+                            IsWalkableSurfaceUnder(col, mid, groundY, r, height, maxStepUp))
+                            continue;
+
+                        bool wasBlockingFrom = false;
+                        for (int j = 0; j < fromN; j++)
+                        {
+                            if (FromBlockingFlags[j] && OverlapBuffer[j] == col)
+                            {
+                                wasBlockingFrom = true;
+                                break;
+                            }
+                        }
+                        if (!wasBlockingFrom) return true;
+                        if (toBlockingCount == 0 && !IsNonConvexMeshCollider(col) &&
+                            CrossesNearestFaceCenterPlaneXZ(col.bounds, from, to))
+                            return true;
+                    }
+                }
+            }
+
+            if (toBlockingCount == 0) return false;
             if (fromBlockingCount == 0) return true; // origem livre: não entra em obstáculo sólido
 
             // Todo obstáculo bloqueante no destino precisa já estar bloqueando na origem (nunca entra em collider novo).
@@ -318,7 +398,9 @@ namespace PlanetDiscover.Presentation
                 if (!wasBlockingFrom) return true;
             }
 
-            // Caso simples (1 collider sobreposto): não permite afundar e exige sair em penetração OU em distância do centro.
+            // Caso simples (1 collider sobreposto): não permite afundar; para sólidos convexos, bloqueia cruzar
+            // o plano central até o lado oposto, mas libera saídas diagonais que reduzam a penetração (paredes finas longas).
+            // Para MeshCollider não-convexo, ignora plano central e dot-product com bounds.center (o centro da AABB pode cair no vão aberto).
             if (fromBlockingCount == 1)
             {
                 for (int j = 0; j < fromN; j++)
@@ -335,18 +417,29 @@ namespace PlanetDiscover.Presentation
                     float tx = to.x - c.x, tz = to.z - c.z;
                     float dFrom2 = fx * fx + fz * fz;
                     float dTo2 = tx * tx + tz * tz;
-                    return !(penTo < penFrom - 1e-4f || dTo2 > dFrom2 + 1e-5f);
+
+                    if (IsNonConvexMeshCollider(col))
+                        return !(penTo < penFrom - 1e-4f || dTo2 > dFrom2 + 1e-5f);
+
+                    if (CrossesNearestFaceCenterPlaneXZ(b, from, to)) return true;
+                    if (penTo < penFrom - 1e-4f) return false;
+                    if (dxStep * (-fx) + dzStep * (-fz) > 1e-5f) return true;
+
+                    return !(dTo2 > dFrom2 + 1e-5f);
                 }
                 return true;
             }
 
-            // Caso de quina/pinça (2+ colliders sobrepostos): avalia o conjunto inteiro em vez de exigir
-            // afastamento simultâneo de cada centro (impossível matematicamente em cantos).
+            // Caso de quina/pinça (2+ colliders sobrepostos): avalia o conjunto agregado sem exigir
+            // afastamento simultâneo de todos os centros (que trava em quinas de 3 colliders ou pinças colineares).
+            // Ignora plano central, distância ao centro e vetor de escape da AABB em MeshColliders não-convexos.
             float sumPenFrom = 0f;
             float sumPenTo = 0f;
             float sumDistFrom = 0f;
             float sumDistTo = 0f;
+            int convexCount = 0;
             bool allFurtherFromCenter = true;
+            bool anyCrossedCenter = false;
             Vector3 escapeSum = Vector3.zero;
 
             for (int j = 0; j < fromN; j++)
@@ -358,6 +451,11 @@ namespace PlanetDiscover.Presentation
                 float penTo = ComputeOverlapPenetrationXZ(b, to, r);
                 sumPenFrom += penFrom;
                 sumPenTo += penTo;
+
+                if (IsNonConvexMeshCollider(col)) continue;
+
+                convexCount++;
+                if (CrossesNearestFaceCenterPlaneXZ(b, from, to)) anyCrossedCenter = true;
 
                 Vector3 c = b.center;
                 float fx = from.x - c.x, fz = from.z - c.z;
@@ -372,18 +470,22 @@ namespace PlanetDiscover.Presentation
             }
 
             if (sumPenTo > sumPenFrom + 1e-4f) return true;
+            if (anyCrossedCenter) return true;
             if (sumPenTo < sumPenFrom - 1e-4f) return false;
-            if (allFurtherFromCenter) return false;
+            if (convexCount > 0 && allFurtherFromCenter) return false;
 
-            Vector3 stepXZ = new Vector3(to.x - from.x, 0f, to.z - from.z);
+            Vector3 stepXZ = new Vector3(dxStep, 0f, dzStep);
+            float stepMag = stepXZ.magnitude;
             if (escapeSum.sqrMagnitude > 1e-6f)
             {
-                if (Vector3.Dot(stepXZ, escapeSum.normalized) > 1e-4f && sumDistTo >= sumDistFrom - 1e-4f)
+                if (stepMag > 1e-4f &&
+                    Vector3.Dot(stepXZ / stepMag, escapeSum.normalized) > 0.15f &&
+                    sumDistTo >= sumDistFrom - 1e-4f)
                     return false;
                 return true;
             }
 
-            return !(sumDistTo > sumDistFrom + 1e-4f);
+            return !(convexCount > 0 && sumDistTo > sumDistFrom + 1e-4f);
         }
 
         /// <summary>

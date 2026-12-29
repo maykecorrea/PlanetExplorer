@@ -115,6 +115,8 @@ namespace PlanetDiscover.Presentation
             "TacticalCamera",
             "CavernVisualOnly",
             "KharDun_Phase1_BiomeEnvironments",
+            "FrontierCol_",
+            "ShrineCol_",
             "Biome_PhysicalColliders"
         };
 
@@ -150,24 +152,39 @@ namespace PlanetDiscover.Presentation
         {
             "chao", "terrain_", "zonea_terrain", "_chunkedterrain", "montanha", "mountain", "skirt", "bedrock", "horizon", "sculptedsoil"
         };
+        /// <summary>Props sólidos que carregam "mountain"/"skirt" no nome mas não são piso caminhável.</summary>
+        private static readonly string[] SolidOverrideGroundTokens =
+        {
+            "mountainside", "cave_entrance", "rubble_skirt", "cavein_skirt"
+        };
 
         private static readonly string[] VfxTokens =
         {
             "fogo", "fogueira", "fire", "flame", "faisca", "spark", "smoke", "fumaca", "ember", "brasa"
         };
+        /// <summary>Estruturas sólidas que carregam "fire" no nome; chamas/brasas/fumaça continuam VFX.</summary>
+        private static readonly string[] SolidFirePropTokens = { "fire_pit", "firepit", "brazier" };
+        private static readonly string[] PureVfxTokens =
+        {
+            "fogo", "fogueira", "flame", "faisca", "spark", "smoke", "fumaca", "ember", "brasa", "vfx", "particle"
+        };
+        /// <summary>Corpos sólidos onde "moss" no nome indica apenas musgo sobre pedra, não vegetação rasteira.</summary>
+        private static readonly string[] SolidBeatMossTokens = { "boulder", "rock", "cliff", "monolith" };
 
         private static readonly string[] TreeTokens = { "tree", "arvore", "trunk", "tronco" };
         private static readonly string[] CrystalTokens = { "crystal", "cristal" };
         private static readonly string[] RockTokens =
         {
-            "rock", "rocha", "pedra", "boulder", "basalt", "cliff", "penhasco", "stalagmite", "estalagmite", "column", "coluna"
+            "rock", "rocha", "pedra", "boulder", "basalt", "cliff", "penhasco", "stalagmite", "estalagmite", "column", "coluna", "cavein_skirt"
         };
         private static readonly string[] StructureTokens =
         {
             "crashed_ship", "nave", "ship", "wreckage", "destroco", "camp_shelter", "camp_supplies", "shelter", "tent",
             "arch", "arco", "cave_wall", "cave_entrance", "wall", "parede", "stairs", "escada", "pillar", "pilar",
             "chest", "bau", "crate", "caixa", "barrel", "barril", "platform", "plataforma", "basin", "statue", "estatua",
-            "pedestal", "lantern", "totem", "skeleton", "tora_"
+            "pedestal", "lantern", "totem", "skeleton", "tora_",
+            "mine_brace", "mine_cart", "shrine", "_pod", "waystone", "signpost", "obelisk",
+            "altar", "dais", "brazier", "amphora", "fire_pit", "firepit", "rubble_skirt"
         };
 
         /// <summary>Nome normalizado: minúsculo, sem (Clone) e sem prefixos de zona/gerador (ZA_, EnvF_ ...).</summary>
@@ -207,15 +224,53 @@ namespace PlanetDiscover.Presentation
         {
             if (string.IsNullOrEmpty(name)) return false;
             string n = NormalizePropName(name);
-            return n.IndexOf("_lv", StringComparison.Ordinal) >= 0
+            return HasLevelSuffixToken(n)
                 || n.StartsWith("edge_", StringComparison.Ordinal)
                 || ContainsSkipToken(name);
+        }
+
+        private static bool HasLevelSuffixToken(string n)
+        {
+            int idx = 0;
+            while ((idx = n.IndexOf("_lv", idx, StringComparison.Ordinal)) >= 0)
+            {
+                int after = idx + 3;
+                if (after >= n.Length) return true;
+                char ch = n[after];
+                if (char.IsDigit(ch) || ch == '_' || ch == '-' || ch == ' ')
+                    return true;
+                idx = after;
+            }
+            return false;
+        }
+
+        private static bool IsVfxNameNormalized(string n)
+        {
+            if (HasAny(n, PureVfxTokens)
+                || n.StartsWith("fx_", StringComparison.Ordinal)
+                || n.EndsWith("_fx", StringComparison.Ordinal)
+                || n.IndexOf("_fx_", StringComparison.Ordinal) >= 0)
+                return true;
+            if (HasAny(n, SolidFirePropTokens))
+                return false;
+            return HasAny(n, VfxTokens);
         }
 
         private static bool IsVfxContainerName(string name)
         {
             if (string.IsNullOrEmpty(name)) return false;
-            return HasAny(NormalizePropName(name), VfxTokens);
+            return IsVfxNameNormalized(NormalizePropName(name));
+        }
+
+        private static bool HasPlantToken(string n, bool solidBeatsMoss)
+        {
+            for (int i = 0; i < PlantTokens.Length; i++)
+            {
+                string tok = PlantTokens[i];
+                if (solidBeatsMoss && (tok == "moss" || tok == "musgo")) continue;
+                if (n.IndexOf(tok, StringComparison.Ordinal) >= 0) return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -230,14 +285,16 @@ namespace PlanetDiscover.Presentation
 
             // Geometria de nível (blockout *_Lv, com collider autoral), bordas fora do grid (Edge_*, o grid já bloqueia
             // e o collider delas é só do fader da câmera), fogueiras/FX (ZA_Fogo_Nave_*) e objetos com lógica própria: não mexe.
-            if (IsExcludedSubtreeName(name) || HasAny(n, VfxTokens))
+            if (IsExcludedSubtreeName(name) || IsVfxNameNormalized(n))
                 return PropCollisionCategory.Other;
-            if (HasAny(n, StrongGroundTokens)) return PropCollisionCategory.Ground;
+            bool solidGroundOverride = HasAny(n, SolidOverrideGroundTokens);
+            if (!solidGroundOverride && HasAny(n, StrongGroundTokens)) return PropCollisionCategory.Ground;
             bool tree = HasAny(n, TreeTokens);
-            if (HasAny(n, PlantTokens) && !tree) return PropCollisionCategory.PlantVisualOnly;
+            bool solidBeatsMoss = HasAny(n, SolidBeatMossTokens);
+            if (HasPlantToken(n, solidBeatsMoss) && !tree) return PropCollisionCategory.PlantVisualOnly;
             if (HasAny(n, ClutterTokens)) return PropCollisionCategory.SmallClutter;
             bool rock = HasAny(n, RockTokens);
-            if (HasAny(n, GroundTokens) && !rock) return PropCollisionCategory.Ground;
+            if (!solidGroundOverride && HasAny(n, GroundTokens) && !rock) return PropCollisionCategory.Ground;
 
             bool crystal = HasAny(n, CrystalTokens);
             bool structure = HasAny(n, StructureTokens) || IsCompoundHullProp(n);
@@ -373,9 +430,12 @@ namespace PlanetDiscover.Presentation
         {
             if (string.IsNullOrEmpty(name)) return false;
             string n = name.ToLowerInvariant();
+            bool solidBeatsMoss = HasAny(n, SolidBeatMossTokens);
             for (int i = 0; i < DecorationTokens.Length; i++)
             {
-                if (n.IndexOf(DecorationTokens[i], StringComparison.Ordinal) >= 0)
+                string tok = DecorationTokens[i];
+                if (solidBeatsMoss && tok == "moss") continue;
+                if (n.IndexOf(tok, StringComparison.Ordinal) >= 0)
                     return true;
             }
             return false;
@@ -616,7 +676,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < cols.Length; i++)
             {
                 var c = cols[i];
-                if (c == null || c.isTrigger) continue;
+                if (c == null || c.isTrigger || ContainsSkipToken(c.gameObject.name)) continue;
                 n++;
                 if (Application.isPlaying) c.enabled = false;
                 else UnityEngine.Object.DestroyImmediate(c);
@@ -736,11 +796,46 @@ namespace PlanetDiscover.Presentation
 
         private static readonly System.Collections.Generic.Dictionary<int, bool> GroundCache = new System.Collections.Generic.Dictionary<int, bool>();
 
+        private const string CenarioCExpansionRootName = "KharDun_CenarioC_5xExpansion";
+        private static readonly string[] ManagedChildColliderNames =
+        {
+            "PD_SolidPropCol", "PD_ArchSideJambs", "PD_WalkableBridgeDeck"
+        };
+
+        private static bool IsUnderCenarioCExpansion(Transform tr)
+        {
+            for (Transform t = tr; t != null; t = t.parent)
+            {
+                if (string.Equals(t.name, CenarioCExpansionRootName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool HasManagedChildCollider(Transform root)
+        {
+            if (root == null) return false;
+            var cols = root.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var c = cols[i];
+                if (c == null || c.isTrigger) continue;
+                string cn = c.gameObject.name;
+                for (int j = 0; j < ManagedChildColliderNames.Length; j++)
+                {
+                    if (string.Equals(cn, ManagedChildColliderNames[j], StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>Garante colliders no prop (e em cada malha filha). Não usa um Box único no bounds conjunto.</summary>
         public static int EnsureOnProp(GameObject prop)
         {
             if (prop == null) return 0;
             if (!IsSolidPropName(prop.name)) return 0;
+            if (IsUnderCenarioCExpansion(prop.transform) || HasManagedChildCollider(prop.transform)) return 0;
 
             var style = StyleFor(prop.name);
             var filters = prop.GetComponentsInChildren<MeshFilter>(true);

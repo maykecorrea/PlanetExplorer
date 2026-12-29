@@ -737,58 +737,167 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>
-        /// Mayke t410u: nunca nasce no ar. O FBX assado na cena podia ficar acima do terreno novo (zona A 4×)
-        /// e só "caía" no 1º passo. Ancora o pé no chão (grid andável + raycast do terreno) já no load.
-        /// </summary>
-        private void SnapSpawnToGround(WorldEnemy e, Transform visual)
+        private void GetEnemyBodyCapsule(WorldEnemy e, out float bodyR, out float bodyH)
+        {
+            if (e == null)
+            {
+                bodyR = CharacterCollisionSweep.DefaultRadius;
+                bodyH = CharacterCollisionSweep.DefaultHeight;
+                return;
+            }
+
+            float rawR;
+            if (e.IsBoss)
+            {
+                rawR = BossCollisionRadius;
+            }
+            else if (e.Radius > 0.05f && (e.MoveInit || Mathf.Abs(e.Radius - 0.45f) > 0.001f))
+            {
+                rawR = e.Radius;
+            }
+            else if (e.Crab != null)
+            {
+                rawR = e.Rank == MonsterCombatRank.General ? 1.10f : 0.78f;
+            }
+            else if (e.CustomAnim != null)
+            {
+                rawR = e.Rank == MonsterCombatRank.General ? 1.35f : 0.72f;
+            }
+            else
+            {
+                rawR = e.Rank == MonsterCombatRank.General ? 0.70f : 0.45f;
+            }
+
+            if (e.MiniBossSpecies != null && e.MiniBossSpecies.HitRadiusMeters > rawR)
+                rawR = e.MiniBossSpecies.HitRadiusMeters;
+
+            bodyR = Mathf.Max(CharacterCollisionSweep.DefaultRadius, rawR);
+            float fallbackH = e.IsBoss
+                ? BossCollisionHeight
+                : (e.MiniBossSpecies != null ? e.MiniBossSpecies.ScaleMeters : CharacterCollisionSweep.DefaultHeight);
+            float rawH = e.Height > 0.1f ? e.Height : fallbackH;
+            bodyH = Mathf.Max(bodyR * 2f + 0.02f, rawH);
+        }
+
+        private bool TryFindClearSpawnPosition(
+            Transform visual,
+            float x,
+            float z,
+            float refGroundY,
+            float bodyR,
+            float bodyH,
+            out float outX,
+            out float outZ,
+            out float outGroundY,
+            Func<float, float, bool> rejectCandidate = null)
         {
             var nav = Nav;
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            Transform partner = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
+
+            float vx = x, vz = z;
+            if (nav != null && (!nav.WorldToCell(vx, vz, out int scx, out int scy) || !nav.IsWalkable(scx, scy)))
+            {
+                if (EnemyCrowdSteering.FindNearestWalkableWorld(nav, vx, vz, 6, out float wx, out float wz)
+                    && nav.WorldToCell(wx, wz, out int wgx, out int wgy) && nav.IsWalkable(wgx, wgy))
+                {
+                    vx = wx;
+                    vz = wz;
+                }
+                else if (nav.WorldToCell(vx, vz, out int fx, out int fy) && nav.FindNearestWalkable(fx, fy, 6, out int ncx, out int ncy))
+                {
+                    vx = nav.CellCenterX(ncx);
+                    vz = nav.CellCenterZ(ncy);
+                }
+            }
+
+            float gridY = nav != null && nav.WorldToCell(vx, vz, out int gcx, out int gcy) ? nav.CellWorldY(gcx, gcy) : refGroundY;
+            float gy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(vx, gridY, vz), gridY, visual, hero, 0.6f);
+            bool initialWalkable = nav == null || (nav.WorldToCell(vx, vz, out int icx, out int icy) && nav.IsWalkable(icx, icy));
+            bool initialRejected = rejectCandidate != null && rejectCandidate(vx, vz);
+            if (initialWalkable && !initialRejected
+                && !CharacterCollisionSweep.IsBlockedAt(
+                    new Vector3(vx, gy, vz), gy, bodyR, bodyH,
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters, visual, hero, partner, extraAlly))
+            {
+                outX = vx;
+                outZ = vz;
+                outGroundY = gy;
+                return true;
+            }
+
+            for (int ring = 1; ring <= 7; ring++)
+            {
+                float rad = ring == 7 ? 8.0f : ring * 1.2f;
+                int angleSteps = ring <= 4 ? 12 : 16;
+                for (int a = 0; a < angleSteps; a++)
+                {
+                    float ang = (a / (float)angleSteps) * Mathf.PI * 2f;
+                    float cx = vx + Mathf.Cos(ang) * rad;
+                    float cz = vz + Mathf.Sin(ang) * rad;
+                    if (rejectCandidate != null && rejectCandidate(cx, cz)) continue;
+                    if (nav != null && (!nav.WorldToCell(cx, cz, out int cgx, out int cgy) || !nav.IsWalkable(cgx, cgy))) continue;
+                    float cGridY = nav != null && nav.WorldToCell(cx, cz, out int cgx2, out int cgy2) ? nav.CellWorldY(cgx2, cgy2) : gridY;
+                    float cGy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(cx, cGridY, cz), cGridY, visual, hero, 0.6f);
+                    if (!CharacterCollisionSweep.IsBlockedAt(
+                            new Vector3(cx, cGy, cz), cGy, bodyR, bodyH,
+                            CharacterCollisionSweep.DefaultMaxStepUpMeters, visual, hero, partner, extraAlly))
+                    {
+                        outX = cx;
+                        outZ = cz;
+                        outGroundY = cGy;
+                        return true;
+                    }
+                }
+            }
+
+            outX = vx;
+            outZ = vz;
+            outGroundY = gy;
+            return false;
+        }
+
+        /// <summary>
+        /// Mayke t410u: nunca nasce no ar. O FBX assado na cena podia ficar acima do terreno novo (zona A 4x)
+        /// e só "caía" no 1º passo. Ancora o pé no chão (grid andável + raycast do terreno + cápsula real do monstro) já no load.
+        /// </summary>
+        private void SnapSpawnToGround(WorldEnemy e, Transform visual, float radiusOverride = -1f, float heightOverride = -1f, bool updateHome = true)
+        {
+            if (visual == null) return;
             // Qualquer collider físico no próprio modelo do inimigo/General vira trigger:
             // o bloqueio de corpo é tratado por BodyBlocking/EnemyCrowdSteering e nunca pode
             // prender o próprio General no CharacterCollisionSweep ou no WalkGridPropOccupancy!
             foreach (var col in visual.GetComponentsInChildren<Collider>(true))
                 if (col != null && !col.isTrigger) col.isTrigger = true;
 
+            GetEnemyBodyCapsule(e, out float bodyR, out float bodyH);
+            if (radiusOverride > 0.05f) bodyR = Mathf.Max(CharacterCollisionSweep.DefaultRadius, radiusOverride);
+            if (heightOverride > 0.1f) bodyH = heightOverride;
+            bodyH = Mathf.Max(bodyR * 2f + 0.02f, bodyH);
+
             Vector3 vp = visual.position;
-            if (nav != null && (!nav.WorldToCell(vp.x, vp.z, out int scx, out int scy) || !nav.IsWalkable(scx, scy)))
+            float footOffsetY = e != null ? e.FootOffsetY : 0f;
+            float groundNow = vp.y - footOffsetY;
+            bool foundClear = TryFindClearSpawnPosition(visual, vp.x, vp.z, groundNow, bodyR, bodyH, out float outX, out float outZ, out float gy);
+            if (!foundClear)
             {
-                if (EnemyCrowdSteering.FindNearestWalkableWorld(nav, vp.x, vp.z, 6, out float wx, out float wz))
-                    vp = new Vector3(wx, vp.y, wz);
+                string label = e != null && !string.IsNullOrEmpty(e.Id) ? e.Id : visual.name;
+                Debug.LogWarning($"[KharDunWorldCombatController] Spawn still blocked after 8.0m search for '{label}' at ({outX:F2}, {gy:F2}, {outZ:F2}) (r={bodyR:F2}, h={bodyH:F2}).");
             }
 
-            float groundNow = vp.y - e.FootOffsetY;
-            float gridY = nav != null && nav.WorldToCell(vp.x, vp.z, out int gcx, out int gcy) ? nav.CellWorldY(gcx, gcy) : groundNow;
-            float gy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(vp.x, gridY, vp.z), gridY, visual, _scene.HeroTransform, 0.6f);
-            if (CharacterCollisionSweep.IsBlockedAt(vp, gy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                    CharacterCollisionSweep.DefaultMaxStepUpMeters, visual, _scene.HeroTransform, _scene.PartnerTransform, _scene.ExtraAllyTransform))
+            if (Mathf.Abs(gy - groundNow) <= 0.03f && Mathf.Abs(outX - vp.x) <= 0.01f && Mathf.Abs(outZ - vp.z) <= 0.01f)
             {
-                bool foundClear = false;
-                for (float rad = 1.2f; rad <= 4.8f && !foundClear; rad += 1.2f)
-                {
-                    for (int a = 0; a < 12; a++)
-                    {
-                        float ang = (a / 12f) * Mathf.PI * 2f;
-                        Vector3 cand = new Vector3(vp.x + Mathf.Cos(ang) * rad, vp.y, vp.z + Mathf.Sin(ang) * rad);
-                        if (nav != null && (!nav.WorldToCell(cand.x, cand.z, out int cgx, out int cgy) || !nav.IsWalkable(cgx, cgy))) continue;
-                        float cGridY = nav != null && nav.WorldToCell(cand.x, cand.z, out int cgx2, out int cgy2) ? nav.CellWorldY(cgx2, cgy2) : gridY;
-                        float cGy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(cand.x, cGridY, cand.z), cGridY, visual, _scene.HeroTransform, 0.6f);
-                        if (!CharacterCollisionSweep.IsBlockedAt(cand, cGy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                                CharacterCollisionSweep.DefaultMaxStepUpMeters, visual, _scene.HeroTransform, _scene.PartnerTransform, _scene.ExtraAllyTransform))
-                        {
-                            vp = cand;
-                            gridY = cGridY;
-                            gy = cGy;
-                            foundClear = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (Mathf.Abs(gy - groundNow) <= 0.03f && Mathf.Abs(vp.x - visual.position.x) <= 0.01f && Mathf.Abs(vp.z - visual.position.z) <= 0.01f)
+                if (e != null) e.GroundY = gy;
                 return;
-            visual.position = new Vector3(vp.x, gy + e.FootOffsetY, vp.z);
-            e.Home = visual.position;
+            }
+            visual.position = new Vector3(outX, gy + footOffsetY, outZ);
+            if (e != null)
+            {
+                e.GroundY = gy;
+                if (updateHome) e.Home = visual.position;
+                SyncSteerAgent(e);
+            }
         }
 
         /// <summary>Raízes (mais altas na hierarquia) de visuais de inimigo ativos: Animator OU nome de inimigo/caranguejo.</summary>
@@ -968,6 +1077,22 @@ namespace PlanetDiscover.Presentation
             }
             KharDunCrabMaterials.ApplyBossMaterial(bossGo); // carapaça PBR (URP Lit) obsidiana + brilho ametista natural
 
+            bool bossClear = TryFindClearSpawnPosition(
+                bossGo.transform, sp.x, sp.z, sp.y,
+                BossCollisionRadius, BossCollisionHeight,
+                out float bossX, out float bossZ, out float bossGy);
+            if (!bossClear)
+                Debug.LogWarning($"[KharDunWorldCombatController] Boss spawn still blocked after 8.0m search at ({bossX:F2}, {bossGy:F2}, {bossZ:F2}).");
+            if (Mathf.Abs(bossX - sp.x) > 0.01f || Mathf.Abs(bossZ - sp.z) > 0.01f)
+            {
+                sp = new Vector3(bossX, bossGy, bossZ);
+                bossGo.transform.position = sp;
+            }
+            else
+            {
+                sp = new Vector3(bossX, bossGy, bossZ);
+            }
+
             var brain = CreateBossBrain(sp, bossGo.transform);
             var ctrl = bossGo.GetComponent<KharDunCrabBossController>() ?? bossGo.AddComponent<KharDunCrabBossController>();
             ctrl.Initialize(brain);
@@ -1020,6 +1145,8 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Distância mínima do pivô do Boss até a parede/borda da câmara para o corpo nunca invadir rocha ou pisar no vazio.</summary>
         public const float BossArenaWallInsetMeters = 2.0f;
+        private const float BossCollisionRadius = 1.15f;
+        private const float BossCollisionHeight = 2.8f;
 
         private CrabBossCombatBrain CreateBossBrain(Vector3 home, Transform bossTransform = null)
         {
@@ -1038,7 +1165,7 @@ namespace PlanetDiscover.Presentation
                     // Garante chão sólido sob a pegada das 4 patas (raio 1,15m) para nunca pisar no vazio!
                     if (!nav.WorldToCell(tx, tz, out int cx, out int cy)) return false;
                     float baseY = nav.CellWorldY(cx, cy);
-                    const float footR = 1.15f;
+                    const float footR = BossCollisionRadius;
                     for (int i = 0; i < 4; i++)
                     {
                         float ox = i == 0 ? footR : (i == 1 ? -footR : 0f);
@@ -1046,6 +1173,40 @@ namespace PlanetDiscover.Presentation
                         if (!nav.WorldToCell(tx + ox, tz + oz, out int px, out int py)) return false;
                         if (!nav.IsWalkable(px, py)) return false;
                         if (Mathf.Abs(nav.CellWorldY(px, py) - baseY) > 0.65f) return false;
+                    }
+
+                    Transform hero = _scene != null ? _scene.HeroTransform : null;
+                    Transform partner = _scene != null ? _scene.PartnerTransform : null;
+                    Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
+                    float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(tx, baseY, tz), baseY, bossTransform, hero, 1.4f);
+                    float dx = tx - fx, dz = tz - fz;
+                    float moveDist = Mathf.Sqrt(dx * dx + dz * dz);
+                    if (moveDist <= 1e-4f)
+                    {
+                        return !CharacterCollisionSweep.IsBlockedAt(
+                            new Vector3(tx, groundY, tz), groundY,
+                            BossCollisionRadius, BossCollisionHeight,
+                            CharacterCollisionSweep.DefaultMaxStepUpMeters,
+                            bossTransform, hero, partner, extraAlly);
+                    }
+
+                    int steps = Mathf.Max(1, Mathf.CeilToInt(moveDist / (BossCollisionRadius * 0.5f)));
+                    float curX = fx, curZ = fz;
+                    for (int s = 1; s <= steps; s++)
+                    {
+                        float t = s / (float)steps;
+                        float candX = fx + dx * t;
+                        float candZ = fz + dz * t;
+                        if (CharacterCollisionSweep.IsMoveBlockedBySolid(
+                                new Vector3(curX, groundY, curZ),
+                                new Vector3(candX, groundY, candZ),
+                                groundY,
+                                BossCollisionRadius, BossCollisionHeight,
+                                CharacterCollisionSweep.DefaultMaxStepUpMeters,
+                                bossTransform, hero, partner, extraAlly))
+                            return false;
+                        curX = candX;
+                        curZ = candZ;
                     }
                     return true;
                 }
@@ -2487,18 +2648,46 @@ namespace PlanetDiscover.Presentation
             if (step.magnitude > e.Knockback.magnitude) step = e.Knockback;
             e.Knockback -= step;
             if (e.Knockback.sqrMagnitude < 0.0004f) e.Knockback = Vector3.zero;
-            float nx = p.x + step.x, nz = p.z + step.z;
-            if (nav != null && !nav.CanMoveWorld(p.x, p.z, nx, nz)) { e.Knockback = Vector3.zero; return; }
-            if (CharacterCollisionSweep.IsBlockedAt(
-                    new Vector3(nx, e.GroundY, nz), e.GroundY,
-                    CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                    CharacterCollisionSweep.DefaultMaxStepUpMeters,
-                    e.T, _scene != null ? _scene.HeroTransform : null, _scene != null ? _scene.PartnerTransform : null))
-            { e.Knockback = Vector3.zero; return; }
-            float gridY = nav != null && nav.WorldToCell(nx, nz, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
-            float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(nx, gridY, nz), gridY, e.T, _scene.HeroTransform, 0.6f);
+            float moveLen = Mathf.Sqrt(step.x * step.x + step.z * step.z);
+            if (moveLen <= 1e-5f) return;
+
+            GetEnemyBodyCapsule(e, out float bodyR, out float bodyH);
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            Transform partner = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
+
+            int steps = Mathf.Max(1, Mathf.CeilToInt(moveLen / Mathf.Max(0.2f, bodyR * 0.5f)));
+            float curX = p.x, curZ = p.z;
+            for (int s = 1; s <= steps; s++)
+            {
+                float t = s / (float)steps;
+                float candX = p.x + step.x * t;
+                float candZ = p.z + step.z * t;
+                if (nav != null && !nav.CanMoveWorld(curX, curZ, candX, candZ))
+                {
+                    e.Knockback = Vector3.zero;
+                    break;
+                }
+                if (CharacterCollisionSweep.IsMoveBlockedBySolid(
+                        new Vector3(curX, e.GroundY, curZ),
+                        new Vector3(candX, e.GroundY, candZ),
+                        e.GroundY, bodyR, bodyH,
+                        CharacterCollisionSweep.DefaultMaxStepUpMeters,
+                        e.T, hero, partner, extraAlly))
+                {
+                    e.Knockback = Vector3.zero;
+                    break;
+                }
+                curX = candX;
+                curZ = candZ;
+            }
+
+            if (Mathf.Abs(curX - p.x) <= 1e-5f && Mathf.Abs(curZ - p.z) <= 1e-5f) return;
+            float gridY = nav != null && nav.WorldToCell(curX, curZ, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
+            float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(curX, gridY, curZ), gridY, e.T, hero, 0.6f);
             e.GroundY = groundY;
-            e.T.position = new Vector3(nx, groundY + e.FootOffsetY, nz);
+            e.T.position = new Vector3(curX, groundY + e.FootOffsetY, curZ);
+            SyncSteerAgent(e);
         }
 
         private void TickEnemyCombat(WorldEnemy e, float dt)

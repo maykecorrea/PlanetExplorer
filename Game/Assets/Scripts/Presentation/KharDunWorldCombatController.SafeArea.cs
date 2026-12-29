@@ -51,14 +51,39 @@ namespace PlanetDiscover.Presentation
         /// <summary>Casas de monstros dentro da área vão para fora (raio + folga) e o monstro é reposicionado.</summary>
         private void EnforceSpawnsOutsideSafeArea()
         {
+            var nav = Nav;
+            Transform hero = _scene != null ? _scene.HeroTransform : null;
+            Transform partner = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
                 if (e == null || e.T == null || e.IsBoss) continue;
                 if (!SafeAreaRules.TryPushOutside(e.Home.x, e.Home.z, _safeAreaCenter.x, _safeAreaCenter.z,
                         _safeAreaRadius, SafeAreaRules.SpawnClearanceMeters, out float nx, out float nz)) continue;
-                e.Home = new Vector3(nx, e.Home.y, nz);
-                SetEnemyGroundPos(e, nx, nz);
+
+                GetEnemyBodyCapsule(e, out float bodyR, out float bodyH);
+                int gx = 0, gy = 0;
+                bool inGrid = nav != null && nav.WorldToCell(nx, nz, out gx, out gy);
+                float gridY = inGrid ? nav.CellWorldY(gx, gy) : e.GroundY;
+                float candY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(nx, gridY, nz), gridY, e.T, hero, 0.6f);
+                bool gridOk = nav == null || (inGrid && nav.IsWalkable(gx, gy) && nav.CanMoveWorld(e.Home.x, e.Home.z, nx, nz));
+                bool clearOk = !CharacterCollisionSweep.IsBlockedAt(
+                    new Vector3(nx, candY, nz), candY, bodyR, bodyH,
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner, extraAlly);
+
+                float finalX = nx, finalZ = nz, finalGy = candY;
+                if (!gridOk || !clearOk)
+                {
+                    if (!TryFindClearSpawnPosition(e.T, nx, nz, candY, bodyR, bodyH, out finalX, out finalZ, out finalGy,
+                            (cx, cz) => IsInSafeArea(new Vector3(cx, 0f, cz))))
+                    {
+                        Debug.LogWarning($"[KharDunWorldCombatController] SafeArea push blocked for '{e.Id}' near ({nx:F2}, {nz:F2}); leaving spawn unchanged.");
+                        continue;
+                    }
+                }
+                e.Home = new Vector3(finalX, finalGy + e.FootOffsetY, finalZ);
+                SetEnemyGroundPos(e, finalX, finalZ);
             }
         }
 

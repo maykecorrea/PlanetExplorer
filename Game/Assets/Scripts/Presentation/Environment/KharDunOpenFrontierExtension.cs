@@ -44,6 +44,21 @@ namespace PlanetDiscover.Presentation
         public Transform LandmarksRoot { get; private set; }
         public Transform ShrinesRoot { get; private set; }
         public int SpawnedLandmarks { get; private set; }
+        public int SpawnedLandmarkColliders { get; private set; }
+
+        private const float MaxColliderExtentMeters = 80f;
+        private const float MinSolidBoxExtentMeters = 0.30f;
+        private const float SolidBoxShrinkXZ = 0.85f;
+        private const float OpenArchJambFraction = 0.26f;
+
+        private enum FrontierColliderKind
+        {
+            None,
+            SolidBox,
+            TrunkOrPoleCapsule,
+            CrystalCapsule,
+            OpenArchJambs
+        }
 
         public static KharDunOpenFrontierExtension Attach(
             Transform parent,
@@ -235,6 +250,8 @@ namespace PlanetDiscover.Presentation
                 && !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
         }
 
+        private static bool IsFiniteFloat(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
         private void Build(
             GameSession session,
             Func<Vector3> heroPosProvider,
@@ -390,7 +407,9 @@ namespace PlanetDiscover.Presentation
             if (landmarks == null) return;
 
             var cache = new Dictionary<string, GameObject>(StringComparer.Ordinal);
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
             SpawnedLandmarks = 0;
+            SpawnedLandmarkColliders = 0;
 
             for (int i = 0; i < landmarks.Count; i++)
             {
@@ -407,7 +426,9 @@ namespace PlanetDiscover.Presentation
                 if (prefab == null) continue;
 
                 var instance = Instantiate(prefab, parent, false);
-                instance.name = string.IsNullOrEmpty(def.Id) ? $"KD_Landmark_{i}" : def.Id;
+                string rawId = string.IsNullOrEmpty(def.Id) ? $"KD_Landmark_{i}" : def.Id;
+                string safeId = SanitizeObstacleToken(rawId);
+                instance.name = safeId;
                 StripHeavyColliders(instance);
                 PlanetDiscover.Presentation.Environment.PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(
                     instance, def.ResourcePath);
@@ -425,8 +446,12 @@ namespace PlanetDiscover.Presentation
                 }
                 instance.transform.rotation = Quaternion.Euler(pitch, def.YawDegrees, roll);
 
+                float extraSlopeEmbed = ComputeSlopeExtraEmbed(def.ResourcePath, def.PosX, def.PosZ, groundY, def.TargetHeightMeters);
                 if (def.TargetHeightMeters > 0.1f)
-                    FitHeightAndGround(instance, def.TargetHeightMeters, groundY, def.EmbedMeters);
+                    FitHeightAndGround(instance, def.TargetHeightMeters, groundY, def.EmbedMeters, extraSlopeEmbed);
+
+                if (AttachLandmarkCollider(instance, safeId, def.ResourcePath, def.YawDegrees, obstacleLayer))
+                    SpawnedLandmarkColliders++;
 
                 Color habTint = ResolveHabitatLandmarkTint(def.HabitatId);
                 var mpb = new MaterialPropertyBlock();
@@ -440,6 +465,335 @@ namespace PlanetDiscover.Presentation
 
                 SpawnedLandmarks++;
             }
+
+            Physics.SyncTransforms();
+        }
+
+        private static string SanitizeObstacleToken(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return id;
+            // SolidWorldPropColliders.StrongGroundTokens trata "mountain" como piso pisavel
+            // ao subir a hierarquia, o que ignoraria paredoes cliff_mountainside na colisao.
+            return id.Replace("mountainside", "mtn_side")
+                     .Replace("Mountainside", "Mtn_Side")
+                     .Replace("mountain", "mtn")
+                     .Replace("Mountain", "Mtn");
+        }
+
+        private static string ExtractModelName(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return string.Empty;
+            string p = resourcePath.Replace('\\', '/');
+            int slash = p.LastIndexOf('/');
+            if (slash >= 0 && slash < p.Length - 1)
+                p = p.Substring(slash + 1);
+            int dot = p.LastIndexOf('.');
+            if (dot > 0)
+                p = p.Substring(0, dot);
+            return p.Trim().ToLowerInvariant();
+        }
+
+        private static FrontierColliderKind ClassifyFrontierLandmarkCollider(string resourcePath)
+        {
+            string m = ExtractModelName(resourcePath);
+            if (m.Length == 0) return FrontierColliderKind.None;
+
+            // Visual-only VFX cascade
+            if (m == "kd_magma_cascade_fall" || m.IndexOf("magma_cascade", StringComparison.Ordinal) >= 0)
+                return FrontierColliderKind.None;
+
+            // Explicit solid models checked before any foliage/moss tokens (e.g. kd_boulder_mossy)
+            if (m == "kd_boulder_mossy"
+                || m == "clt_waystone_signpost"
+                || m == "kd_obelisk_xulazar"
+                || m == "kd_sanctuary_braziers"
+                || m == "kd_crashed_scout_pod"
+                || m == "int_ritual_altar_dais"
+                || m == "eg_rock_celestial_monolith"
+                || m == "kd_colony_ship_wreck"
+                || m == "clt_explorer_camp_tent")
+            {
+                if (m == "clt_waystone_signpost" || m == "kd_obelisk_xulazar")
+                    return FrontierColliderKind.TrunkOrPoleCapsule;
+                return FrontierColliderKind.SolidBox;
+            }
+
+            // Open arch: two side jamb colliders so the central span stays walkable
+            if (m == "mv_rock_sandstone_arch" || m.IndexOf("arch", StringComparison.Ordinal) >= 0)
+                return FrontierColliderKind.OpenArchJambs;
+
+            // Upright trunks, poles, signposts and obelisks
+            if (m == "kd_old_gnarled_tree"
+                || m == "kd_dead_tree_trunk"
+                || m.IndexOf("signpost", StringComparison.Ordinal) >= 0
+                || m.IndexOf("obelisk", StringComparison.Ordinal) >= 0
+                || m.IndexOf("tree", StringComparison.Ordinal) >= 0
+                || m.IndexOf("lantern_post", StringComparison.Ordinal) >= 0)
+                return FrontierColliderKind.TrunkOrPoleCapsule;
+
+            // Exempt foliage and small ground clutter
+            if (m.IndexOf("grass", StringComparison.Ordinal) >= 0
+                || m.IndexOf("shrub", StringComparison.Ordinal) >= 0
+                || m.IndexOf("bush", StringComparison.Ordinal) >= 0
+                || m.IndexOf("flower", StringComparison.Ordinal) >= 0
+                || m.IndexOf("fern", StringComparison.Ordinal) >= 0
+                || m.IndexOf("reed", StringComparison.Ordinal) >= 0
+                || m.IndexOf("mushroom", StringComparison.Ordinal) >= 0
+                || m.IndexOf("flora", StringComparison.Ordinal) >= 0
+                || m.IndexOf("pebble", StringComparison.Ordinal) >= 0
+                || m.IndexOf("decal", StringComparison.Ordinal) >= 0)
+                return FrontierColliderKind.None;
+
+            // Crystals use upright capsule colliders matching KharDunPhase1BiomeEnvironmentBuilder
+            if (m.IndexOf("crystal", StringComparison.Ordinal) >= 0)
+                return FrontierColliderKind.CrystalCapsule;
+
+            // Solid geological & structural models
+            if (m.IndexOf("rock", StringComparison.Ordinal) >= 0
+                || m.IndexOf("cliff", StringComparison.Ordinal) >= 0
+                || m.IndexOf("basalt", StringComparison.Ordinal) >= 0
+                || m.IndexOf("boulder", StringComparison.Ordinal) >= 0
+                || m.IndexOf("wreck", StringComparison.Ordinal) >= 0
+                || m.IndexOf("pod", StringComparison.Ordinal) >= 0
+                || m.IndexOf("monolith", StringComparison.Ordinal) >= 0
+                || m.IndexOf("pillar", StringComparison.Ordinal) >= 0
+                || m.IndexOf("mesa", StringComparison.Ordinal) >= 0
+                || m.IndexOf("spire", StringComparison.Ordinal) >= 0
+                || m.IndexOf("altar", StringComparison.Ordinal) >= 0
+                || m.IndexOf("brazier", StringComparison.Ordinal) >= 0
+                || m.IndexOf("tent", StringComparison.Ordinal) >= 0
+                || m.IndexOf("wall", StringComparison.Ordinal) >= 0)
+                return FrontierColliderKind.SolidBox;
+
+            return FrontierColliderKind.None;
+        }
+
+        private static bool AttachLandmarkCollider(
+            GameObject instance,
+            string safeId,
+            string resourcePath,
+            float yawDeg,
+            int obstacleLayer)
+        {
+            if (instance == null) return false;
+            var kind = ClassifyFrontierLandmarkCollider(resourcePath);
+            if (kind == FrontierColliderKind.None) return false;
+
+            string modelName = ExtractModelName(resourcePath);
+            Vector3 parentScale = instance.transform.lossyScale;
+            float sx = Mathf.Abs(parentScale.x) > 1e-4f ? Mathf.Abs(parentScale.x) : 1f;
+            float sy = Mathf.Abs(parentScale.y) > 1e-4f ? Mathf.Abs(parentScale.y) : 1f;
+            float sz = Mathf.Abs(parentScale.z) > 1e-4f ? Mathf.Abs(parentScale.z) : 1f;
+            bool isUniformScale = Mathf.Abs(sx - sy) <= 1e-3f && Mathf.Abs(sx - sz) <= 1e-3f;
+
+            Quaternion basisRot = isUniformScale ? Quaternion.Euler(0f, yawDeg, 0f) : instance.transform.rotation;
+            if (!TryComputeBoundsInBasis(instance, basisRot, out Bounds lb)) return false;
+            if (lb.size.y < 0.25f) return false;
+
+            var colGo = new GameObject($"FrontierCol_{safeId}");
+            colGo.transform.SetParent(instance.transform, false);
+            colGo.transform.position = instance.transform.position;
+            colGo.transform.rotation = basisRot;
+            colGo.transform.localScale = new Vector3(1f / sx, 1f / sy, 1f / sz);
+            if (obstacleLayer > 0) colGo.layer = obstacleLayer;
+
+            if (kind == FrontierColliderKind.OpenArchJambs)
+            {
+                Vector3 fullSize = ClampBoxSize(lb.size, 1.0f, 0.35f);
+                Vector3 c0;
+                Vector3 c1;
+                Vector3 jambSize;
+                if (fullSize.x >= fullSize.z)
+                {
+                    float jambW = Mathf.Clamp(fullSize.x * OpenArchJambFraction, 0.35f, MaxColliderExtentMeters);
+                    float jambD = Mathf.Clamp(fullSize.z * 0.90f, 0.35f, MaxColliderExtentMeters);
+                    float off = Mathf.Max(0f, fullSize.x * 0.5f - jambW * 0.5f);
+                    c0 = new Vector3(lb.center.x - off, lb.center.y, lb.center.z);
+                    c1 = new Vector3(lb.center.x + off, lb.center.y, lb.center.z);
+                    jambSize = new Vector3(jambW, fullSize.y, jambD);
+                }
+                else
+                {
+                    float jambD = Mathf.Clamp(fullSize.z * OpenArchJambFraction, 0.35f, MaxColliderExtentMeters);
+                    float jambW = Mathf.Clamp(fullSize.x * 0.90f, 0.35f, MaxColliderExtentMeters);
+                    float off = Mathf.Max(0f, fullSize.z * 0.5f - jambD * 0.5f);
+                    c0 = new Vector3(lb.center.x, lb.center.y, lb.center.z - off);
+                    c1 = new Vector3(lb.center.x, lb.center.y, lb.center.z + off);
+                    jambSize = new Vector3(jambW, fullSize.y, jambD);
+                }
+
+                var first = colGo.AddComponent<BoxCollider>();
+                first.center = c0;
+                first.size = jambSize;
+                var second = colGo.AddComponent<BoxCollider>();
+                second.center = c1;
+                second.size = jambSize;
+                return true;
+            }
+
+            if (kind == FrontierColliderKind.TrunkOrPoleCapsule)
+            {
+                float foot = Mathf.Max(lb.size.x, lb.size.z);
+                float minXZ = Mathf.Min(lb.size.x, lb.size.z);
+
+                // A horizontal fallen log uses a fitted box so its full length remains solid
+                if (modelName == "kd_dead_tree_trunk" && foot > lb.size.y * 1.8f)
+                {
+                    var logBox = colGo.AddComponent<BoxCollider>();
+                    logBox.center = lb.center;
+                    logBox.size = ClampBoxSize(lb.size, SolidBoxShrinkXZ, MinSolidBoxExtentMeters);
+                    return true;
+                }
+
+                float radius;
+                float height;
+                if (modelName == "clt_waystone_signpost" || modelName.IndexOf("signpost", StringComparison.Ordinal) >= 0)
+                {
+                    radius = Mathf.Clamp(minXZ * 0.28f, 0.22f, 0.55f);
+                    height = Mathf.Max(lb.size.y, radius * 2f + 0.05f);
+                }
+                else if (modelName == "kd_obelisk_xulazar" || modelName.IndexOf("obelisk", StringComparison.Ordinal) >= 0)
+                {
+                    radius = Mathf.Clamp(minXZ * 0.36f, 0.35f, 1.80f);
+                    height = Mathf.Max(lb.size.y, radius * 2f + 0.05f);
+                }
+                else if (modelName == "kd_dead_tree_trunk")
+                {
+                    radius = Mathf.Clamp(foot * 0.12f, 0.22f, 0.65f);
+                    height = Mathf.Clamp(lb.size.y * 0.60f, Mathf.Max(1.6f, radius * 2f + 0.05f), 4.5f);
+                }
+                else
+                {
+                    radius = Mathf.Clamp(foot * 0.10f, 0.22f, 0.70f);
+                    height = Mathf.Clamp(lb.size.y * 0.55f, Mathf.Max(1.6f, radius * 2f + 0.05f), 4.2f);
+                }
+
+                var cap = colGo.AddComponent<CapsuleCollider>();
+                cap.direction = 1;
+                cap.radius = radius;
+                cap.height = Mathf.Clamp(height, radius * 2f + 0.05f, MaxColliderExtentMeters);
+                cap.center = new Vector3(lb.center.x, lb.min.y + cap.height * 0.5f, lb.center.z);
+                return true;
+            }
+
+            if (kind == FrontierColliderKind.CrystalCapsule)
+            {
+                float minXZ = Mathf.Min(lb.size.x, lb.size.z);
+                bool wideBase = (minXZ / Mathf.Max(0.1f, lb.size.y)) >= 0.75f;
+                float radius = Mathf.Clamp(minXZ * (wideBase ? 0.42f : 0.34f), 0.30f, 3.60f);
+                float height = Mathf.Clamp(lb.size.y, radius * 2f + 0.05f, MaxColliderExtentMeters);
+
+                var cap = colGo.AddComponent<CapsuleCollider>();
+                cap.direction = 1;
+                cap.radius = radius;
+                cap.height = height;
+                cap.center = new Vector3(lb.center.x, lb.min.y + height * 0.5f, lb.center.z);
+                return true;
+            }
+
+            var box = colGo.AddComponent<BoxCollider>();
+            box.center = lb.center;
+            box.size = ClampBoxSize(lb.size, SolidBoxShrinkXZ, MinSolidBoxExtentMeters);
+            return true;
+        }
+
+        private static Vector3 ClampBoxSize(Vector3 size, float shrinkXZ, float minExtent)
+        {
+            return new Vector3(
+                Mathf.Clamp(size.x * shrinkXZ, minExtent, MaxColliderExtentMeters),
+                Mathf.Clamp(size.y, minExtent, MaxColliderExtentMeters),
+                Mathf.Clamp(size.z * shrinkXZ, minExtent, MaxColliderExtentMeters));
+        }
+
+        private static bool TryComputeBoundsInBasis(GameObject go, Quaternion basisRot, out Bounds localBounds)
+        {
+            localBounds = default;
+            if (go == null) return false;
+
+            Quaternion invBasis = Quaternion.Inverse(basisRot);
+            Vector3 origin = go.transform.position;
+            if (!IsFiniteVector(origin)) return false;
+
+            bool any = false;
+            var filters = go.GetComponentsInChildren<MeshFilter>(false);
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr != null && !mr.enabled) continue;
+                if (SolidWorldPropColliders.IsStaticBatchedMesh(mf, mr)) continue;
+
+                Bounds mb = mf.sharedMesh.bounds;
+                if (!IsFiniteVector(mb.center) || !IsFiniteVector(mb.extents)) continue;
+
+                Matrix4x4 l2w = mf.transform.localToWorldMatrix;
+                for (int ix = -1; ix <= 1; ix += 2)
+                for (int iy = -1; iy <= 1; iy += 2)
+                for (int iz = -1; iz <= 1; iz += 2)
+                {
+                    Vector3 worldPt = l2w.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3(ix, iy, iz)));
+                    if (!IsFiniteVector(worldPt)) continue;
+                    Vector3 localPt = invBasis * (worldPt - origin);
+                    if (!IsFiniteVector(localPt)) continue;
+                    if (!any) { localBounds = new Bounds(localPt, Vector3.zero); any = true; }
+                    else localBounds.Encapsulate(localPt);
+                }
+            }
+
+            if (!any)
+            {
+                var renderers = go.GetComponentsInChildren<Renderer>(false);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    var r = renderers[i];
+                    if (r == null || !r.enabled) continue;
+                    Bounds wb = r.bounds;
+                    if (!IsFiniteVector(wb.center) || !IsFiniteVector(wb.extents)) continue;
+                    for (int ix = -1; ix <= 1; ix += 2)
+                    for (int iy = -1; iy <= 1; iy += 2)
+                    for (int iz = -1; iz <= 1; iz += 2)
+                    {
+                        Vector3 worldPt = wb.center + Vector3.Scale(wb.extents, new Vector3(ix, iy, iz));
+                        Vector3 localPt = invBasis * (worldPt - origin);
+                        if (!IsFiniteVector(localPt)) continue;
+                        if (!any) { localBounds = new Bounds(localPt, Vector3.zero); any = true; }
+                        else localBounds.Encapsulate(localPt);
+                    }
+                }
+            }
+
+            return any
+                && IsFiniteVector(localBounds.center)
+                && IsFiniteVector(localBounds.extents)
+                && IsFiniteFloat(localBounds.size.x)
+                && localBounds.size.sqrMagnitude > 1e-5f;
+        }
+
+        private static float ComputeSlopeExtraEmbed(
+            string resourcePath, float posX, float posZ, float groundY, float targetHeightMeters)
+        {
+            string m = ExtractModelName(resourcePath);
+            if (m.IndexOf("boulder", StringComparison.Ordinal) < 0
+                && m.IndexOf("dead_tree", StringComparison.Ordinal) < 0)
+            {
+                return 0f;
+            }
+
+            float sampleRadius = Mathf.Clamp(targetHeightMeters * 0.65f, 1.5f, 6.0f);
+            float maxDrop = 0f;
+            for (int k = 0; k < 4; k++)
+            {
+                float sx = posX + (k == 0 ? sampleRadius : (k == 1 ? -sampleRadius : 0f));
+                float sz = posZ + (k == 2 ? sampleRadius : (k == 3 ? -sampleRadius : 0f));
+                if (!KharDunOpenFrontierWorldData.IsInsideFrontierBounds(sx, sz)) continue;
+                if (KharDunOpenFrontierWorldData.IsInsideCoreCenarioA(sx, sz, 0f)) continue;
+                float rimY = KharDunOpenFrontierWorldData.SampleFrontierTerrainY(sx, sz);
+                float drop = groundY - rimY;
+                if (drop > maxDrop) maxDrop = drop;
+            }
+
+            return Mathf.Clamp(Mathf.Max(0.30f, maxDrop), 0.30f, 0.45f);
         }
 
         private static bool ShouldAllowTerrainTilt(string resourcePath)
@@ -547,12 +901,20 @@ namespace PlanetDiscover.Presentation
 
         private static void StripHeavyColliders(GameObject go)
         {
-            var meshCols = go.GetComponentsInChildren<MeshCollider>(true);
-            for (int i = 0; i < meshCols.Length; i++)
-                DestroyImmediate(meshCols[i]);
+            if (go == null) return;
+            var cols = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var c = cols[i];
+                if (c == null) continue;
+                c.enabled = false;
+                if (Application.isPlaying) Destroy(c);
+                else DestroyImmediate(c);
+            }
         }
 
-        private static void FitHeightAndGround(GameObject go, float targetHeightMeters, float groundY, float embedMeters)
+        private static void FitHeightAndGround(
+            GameObject go, float targetHeightMeters, float groundY, float embedMeters, float extraSlopeEmbed = 0f)
         {
             var renderers = go.GetComponentsInChildren<Renderer>(true);
             if (renderers == null || renderers.Length == 0) return;
@@ -571,7 +933,11 @@ namespace PlanetDiscover.Presentation
             for (int i = 1; i < renderers.Length; i++)
                 b.Encapsulate(renderers[i].bounds);
 
-            go.transform.position += Vector3.up * ((groundY - embedMeters) - b.min.y);
+            float finalEmbed = extraSlopeEmbed > 0f
+                ? Mathf.Min(embedMeters + extraSlopeEmbed, targetHeightMeters * 0.25f)
+                : embedMeters;
+
+            go.transform.position += Vector3.up * ((groundY - finalEmbed) - b.min.y);
         }
     }
 }
