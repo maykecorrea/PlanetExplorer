@@ -32,6 +32,7 @@ import json
 import math
 import argparse
 from mathutils import Vector, Matrix, Quaternion
+from mathutils.kdtree import KDTree
 
 REPO = "/home/antigravity/maykecorrea/PlanetExplorer"
 ANIM_DIR = os.path.join(REPO, "Game/Assets/Resources/Animations/Hero")
@@ -55,10 +56,10 @@ PROFILES = [
         "l_toe_yaw": 10.0,
         "r_toe_yaw": -7.0,
         # Hips contrapposto & height drop (ensures athletic knee softness, never hyperextended)
-        "hip_drop": 0.022,
-        "hip_shift_x": -0.014,
+        "hip_drop": 0.020,
+        "hip_shift_x": -0.012,
         "hip_yaw": -5.5,
-        "hip_roll": 2.2,       # subtle dip on left (unloaded leg)
+        "hip_roll": 2.0,       # subtle dip on left (unloaded leg)
         "hip_pitch": -1.2,
         # Sway (periodic harmonic amplitudes)
         "sway_x": 0.009,
@@ -79,23 +80,24 @@ PROFILES = [
         "head_yaw_amp": 7.5,
         "head_yaw_cycles": 1,
         "head_roll_amp": 1.8,
-        # Hand targets relative to character rest hip-X-width & shoulder height (dx from body center, dy forward=-Y, dz above floor)
-        # Left arm relaxed & poised slightly away from sash/hip; Right arm poised strong at side (great unarmed & armed!)
-        "l_hand_rel": (0.318, -0.020, 0.915),
-        "r_hand_rel": (-0.308, -0.088, 0.935),
-        "l_elbow_pole": (0.55, 0.80, -0.15),
-        "r_elbow_pole": (-0.58, 0.78, -0.10),
+        # Lowered slightly so elbows stay softly relaxed (<= 22 deg) and arms stay tight (splay <= 22 deg)
+        "l_hand_rel": (0.310, -0.020, 0.855),
+        "r_hand_rel": (-0.318, -0.062, 0.865),
+        "l_elbow_pole": (0.34, 0.92, -0.16),
+        "r_elbow_pole": (-0.34, 0.92, -0.16),
         "l_palm_back_deg": 18.0,
         "r_palm_back_deg": 14.0,
-        "l_wrist_in_deg": 5.0,
+        "l_wrist_in_deg": 4.0,
         "r_wrist_in_deg": 4.0,
-        "l_hand_breath_y": -0.007,
-        "r_hand_breath_y": -0.009,
-        "l_hand_breath_z": 0.007,
-        "r_hand_breath_z": 0.008,
+        "l_hand_breath_y": -0.006,
+        "r_hand_breath_y": -0.008,
+        "l_hand_breath_z": 0.006,
+        "r_hand_breath_z": 0.007,
         "finger_curl_l": 1.0,
         "finger_curl_r": 1.25,
-        "min_clear_mm": 58.0,
+        "min_clear_mm": 36.0,
+        "max_push_m": 0.035,
+        "max_wrist_bend_deg": 7.0,
         "animate_dreads": True,
     },
     {
@@ -109,44 +111,45 @@ PROFILES = [
         "r_foot_off": (-0.006, -0.042),
         "l_toe_yaw": 7.0,
         "r_toe_yaw": -9.0,
-        "hip_drop": 0.018,
-        "hip_shift_x": 0.012,
+        "hip_drop": 0.016,
+        "hip_shift_x": 0.010,
         "hip_yaw": 5.0,
-        "hip_roll": -2.0,
+        "hip_roll": -1.8,
         "hip_pitch": -1.0,
         "sway_x": -0.008,
         "sway_z": 0.0035,
         "sway_cycles": 1,
         "spine_pitch": -3.5,
         "spine_yaw": -4.5,
-        "spine_roll": 1.8,
+        "spine_roll": 1.6,
         "breath_cycles": 2,
         "breath_pitch": -1.6,
         "sh_rise_deg": 1.1,
-        "sh_back_deg": 4.0,
-        "sh_drop_deg": 2.4,
+        "sh_back_deg": 2.6,
+        "sh_drop_deg": 2.2,
         "head_pitch": -2.2,
         "head_yaw_base": -2.0,
         "head_yaw_amp": 7.0,
         "head_yaw_cycles": 1,
         "head_roll_amp": 2.5,
-        # Aelira's flared skirt flares sideways (hipHalfW = 0.331m at Z=0.795m);
-        # lifting hands slightly higher and forward gracefully clears the skirt rim with ZERO stiff A-pose!
-        "l_hand_rel": (0.295, -0.155, 0.865),
-        "r_hand_rel": (-0.285, -0.130, 0.850),
-        "l_elbow_pole": (0.48, 0.86, -0.12),
-        "r_elbow_pole": (-0.46, 0.86, -0.14),
-        "l_palm_back_deg": 22.0,
-        "r_palm_back_deg": 18.0,
-        "l_wrist_in_deg": 6.0,
-        "r_wrist_in_deg": 5.0,
-        "l_hand_breath_y": -0.008,
+        # Aelira's flared skirt narrows in front (0.262-0.286m at y<-0.10); soft forward poise clears skirt cleanly without stiff flare
+        "l_hand_rel": (0.295, -0.195, 0.875),
+        "r_hand_rel": (-0.292, -0.188, 0.870),
+        "l_elbow_pole": (0.34, 0.92, -0.15),
+        "r_elbow_pole": (-0.34, 0.92, -0.15),
+        "l_palm_back_deg": 20.0,
+        "r_palm_back_deg": 16.0,
+        "l_wrist_in_deg": 5.0,
+        "r_wrist_in_deg": 4.0,
+        "l_hand_breath_y": -0.007,
         "r_hand_breath_y": -0.006,
-        "l_hand_breath_z": 0.007,
-        "r_hand_breath_z": 0.006,
+        "l_hand_breath_z": 0.006,
+        "r_hand_breath_z": 0.005,
         "finger_curl_l": 0.72,
         "finger_curl_r": 0.80,
-        "min_clear_mm": 55.0,
+        "min_clear_mm": 24.0,
+        "max_push_m": 0.022,
+        "max_wrist_bend_deg": 7.0,
     },
     {
         "id": "paladina_solar",
@@ -179,10 +182,10 @@ PROFILES = [
         "head_yaw_amp": 5.0,
         "head_yaw_cycles": 1,
         "head_roll_amp": 1.2,
-        "l_hand_rel": (0.375, -0.020, 0.900),
-        "r_hand_rel": (-0.365, -0.095, 0.925),
-        "l_elbow_pole": (0.60, 0.78, -0.10),
-        "r_elbow_pole": (-0.62, 0.75, -0.08),
+        "l_hand_rel": (0.340, -0.020, 0.892),
+        "r_hand_rel": (-0.342, -0.075, 0.905),
+        "l_elbow_pole": (0.36, 0.92, -0.14),
+        "r_elbow_pole": (-0.36, 0.92, -0.14),
         "l_palm_back_deg": 16.0,
         "r_palm_back_deg": 12.0,
         "l_wrist_in_deg": 4.0,
@@ -193,76 +196,80 @@ PROFILES = [
         "r_hand_breath_z": 0.006,
         "finger_curl_l": 1.05,
         "finger_curl_r": 1.25,
-        "min_clear_mm": 60.0,
+        "min_clear_mm": 38.0,
+        "max_push_m": 0.035,
+        "max_wrist_bend_deg": 7.0,
     },
     {
         "id": "grao_arquiteto_lamina",
         "out": "Idle_Authored_grao_arquiteto_lamina.fbx",
         "char": "Models/Characters/Legendaries/Legendary_02_ValeriusKorr.fbx",
         "albedo": "Models/Characters/Legendaries/Textures/Legendary_02_ValeriusKorr_albedo.png",
-        "desc": "Valerius Korr (Blade Architect): monumental stoic armored stance, asymmetric gauntlets clear of wide tassets, slow deep breath",
-        "l_foot_off": (0.024, 0.020),
-        "r_foot_off": (-0.020, -0.045),
-        "l_toe_yaw": 12.0,
-        "r_toe_yaw": -10.0,
-        "hip_drop": 0.026,
+        "desc": "Valerius Korr (Blade Architect): monumental stoic armored stance, tight natural gauntlets clear of tassets, backward elbow poles, zero T-Rex bow",
+        "l_foot_off": (0.020, 0.018),
+        "r_foot_off": (-0.018, -0.040),
+        "l_toe_yaw": 9.0,
+        "r_toe_yaw": -8.0,
+        "hip_drop": 0.024,
         "hip_shift_x": 0.008,
-        "hip_yaw": 7.0,
+        "hip_yaw": 6.5,
         "hip_roll": -1.2,
         "hip_pitch": -1.0,
         "sway_x": -0.005,
         "sway_z": 0.0035,
         "sway_cycles": 1,
         "spine_pitch": -2.8,
-        "spine_yaw": -5.5,
+        "spine_yaw": -5.0,
         "spine_roll": 0.8,
         "breath_cycles": 1,
         "breath_pitch": -2.0,
-        "sh_rise_deg": 1.5,
+        "sh_rise_deg": 1.4,
         "sh_back_deg": 3.5,
-        "sh_drop_deg": 2.2,
+        "sh_drop_deg": 2.4,
         "head_pitch": -1.8,
         "head_yaw_base": -2.5,
         "head_yaw_amp": 5.5,
         "head_yaw_cycles": 1,
         "head_roll_amp": 1.0,
-        # Valerius has huge armor tassets (hipHalfW = 0.353m)!
-        "l_hand_rel": (0.415, -0.010, 0.905),
-        "r_hand_rel": (-0.425, -0.105, 0.945),
-        "l_elbow_pole": (0.68, 0.72, -0.08),
-        "r_elbow_pole": (-0.68, 0.70, -0.05),
+        # Tight majestic armored stance with backward elbow poles (eliminates bowed T-Rex silhouette and clears tassets cleanly!)
+        "l_hand_rel": (0.355, -0.015, 0.815),
+        "r_hand_rel": (-0.355, -0.025, 0.825),
+        "l_elbow_pole": (0.32, 0.93, -0.16),
+        "r_elbow_pole": (-0.32, 0.93, -0.16),
         "l_palm_back_deg": 15.0,
         "r_palm_back_deg": 10.0,
-        "l_wrist_in_deg": 4.0,
-        "r_wrist_in_deg": 5.0,
+        "l_wrist_in_deg": 3.5,
+        "r_wrist_in_deg": 4.0,
         "l_hand_breath_y": -0.005,
-        "r_hand_breath_y": -0.008,
-        "l_hand_breath_z": 0.006,
-        "r_hand_breath_z": 0.007,
+        "r_hand_breath_y": -0.007,
+        "l_hand_breath_z": 0.005,
+        "r_hand_breath_z": 0.006,
         "finger_curl_l": 1.35,
         "finger_curl_r": 1.45,
-        "min_clear_mm": 60.0,
+        "min_clear_mm": 38.0,
+        "max_push_m": 0.068,
+        "max_wrist_bend_deg": 5.5,
     },
     {
         "id": "engenheiro_balistico",
         "out": "Idle_Authored_engenheiro_balistico.fbx",
         "char": "Models/Characters/Legendaries/Legendary_03_DanteFerros.fbx",
         "albedo": "Models/Characters/Legendaries/Textures/Legendary_03_DanteFerros_albedo.png",
-        "desc": "Dante Ferros (Ballistic Engineer): fixes 3.1mm left-hip clipping; alert tactical stance, active horizon scan, brisk breath",
+        "desc": "Dante Ferros (Ballistic Engineer): alert tactical stance, relaxed poised arms clear of belt, active horizon scan, brisk breath",
         "l_foot_off": (0.015, -0.052),
         "r_foot_off": (-0.012, 0.032),
         "l_toe_yaw": 11.0,
         "r_toe_yaw": -8.0,
-        "hip_drop": 0.028,
+        "hip_drop": 0.026,
         "hip_shift_x": -0.010,
-        "hip_yaw": -8.5,
+        "hip_yaw": -8.0,
         "hip_roll": 1.5,
         "hip_pitch": -0.5,
         "sway_x": 0.007,
         "sway_z": 0.004,
         "sway_cycles": 2,
         "spine_pitch": -1.8,
-        "spine_yaw": 6.5,
+        "spine_yaw": 6.0,
         "spine_roll": -1.2,
         "breath_cycles": 2,
         "breath_pitch": -1.5,
@@ -274,21 +281,23 @@ PROFILES = [
         "head_yaw_amp": 10.5,
         "head_yaw_cycles": 1,
         "head_roll_amp": 1.5,
-        "l_hand_rel": (0.345, -0.105, 0.940),
-        "r_hand_rel": (-0.340, -0.130, 0.960),
-        "l_elbow_pole": (0.62, 0.76, -0.12),
-        "r_elbow_pole": (-0.60, 0.78, -0.10),
+        "l_hand_rel": (0.335, -0.085, 0.905),
+        "r_hand_rel": (-0.335, -0.105, 0.920),
+        "l_elbow_pole": (0.36, 0.92, -0.14),
+        "r_elbow_pole": (-0.36, 0.92, -0.14),
         "l_palm_back_deg": 16.0,
         "r_palm_back_deg": 12.0,
-        "l_wrist_in_deg": 5.0,
-        "r_wrist_in_deg": 6.0,
-        "l_hand_breath_y": -0.008,
-        "r_hand_breath_y": -0.010,
-        "l_hand_breath_z": 0.007,
-        "r_hand_breath_z": 0.007,
+        "l_wrist_in_deg": 4.0,
+        "r_wrist_in_deg": 4.5,
+        "l_hand_breath_y": -0.007,
+        "r_hand_breath_y": -0.009,
+        "l_hand_breath_z": 0.006,
+        "r_hand_breath_z": 0.006,
         "finger_curl_l": 1.15,
         "finger_curl_r": 1.25,
-        "min_clear_mm": 60.0,
+        "min_clear_mm": 38.0,
+        "max_push_m": 0.030,
+        "max_wrist_bend_deg": 7.0,
     },
     {
         "id": "inquisidor_psionico",
@@ -321,43 +330,45 @@ PROFILES = [
         "head_yaw_amp": 6.0,
         "head_yaw_cycles": 1,
         "head_roll_amp": 2.8,
-        # Wide robe hipHalfW = 0.325m
-        "l_hand_rel": (0.378, -0.035, 0.905),
-        "r_hand_rel": (-0.360, -0.140, 0.985),
-        "l_elbow_pole": (0.56, 0.80, -0.12),
-        "r_elbow_pole": (-0.58, 0.78, -0.08),
-        "l_palm_back_deg": 20.0,
-        "r_palm_back_deg": 10.0,
-        "l_wrist_in_deg": 5.0,
-        "r_wrist_in_deg": 3.0,
+        # Lowered right hand from 0.985 -> 0.905 so elbow stays soft (<= 20 deg) and clear of robe
+        "l_hand_rel": (0.352, -0.025, 0.895),
+        "r_hand_rel": (-0.348, -0.110, 0.905),
+        "l_elbow_pole": (0.35, 0.92, -0.14),
+        "r_elbow_pole": (-0.35, 0.92, -0.14),
+        "l_palm_back_deg": 18.0,
+        "r_palm_back_deg": 12.0,
+        "l_wrist_in_deg": 4.0,
+        "r_wrist_in_deg": 3.5,
         "l_hand_breath_y": -0.005,
-        "r_hand_breath_y": -0.009,
+        "r_hand_breath_y": -0.008,
         "l_hand_breath_z": 0.005,
-        "r_hand_breath_z": 0.009,
+        "r_hand_breath_z": 0.008,
         "finger_curl_l": 0.85,
         "finger_curl_r": 0.65,
-        "min_clear_mm": 60.0,
+        "min_clear_mm": 38.0,
+        "max_push_m": 0.035,
+        "max_wrist_bend_deg": 7.0,
     },
     {
         "id": "hibrida_draconica",
         "out": "Idle_Authored_hibrida_draconica.fbx",
         "char": "Models/Characters/Legendaries/Legendary_05_NyraAstria.fbx",
         "albedo": "Models/Characters/Legendaries/Textures/Legendary_05_NyraAstria_albedo.png",
-        "desc": "Nyra Astria (Draconic Hybrid): agile bladed stance, spring-ready knees, curved poised elbows, lively gaze sweep",
+        "desc": "Nyra Astria (Draconic Hybrid): agile bladed stance, spring-ready knees, relaxed poised arms, lively gaze sweep",
         "l_foot_off": (0.016, -0.056),
         "r_foot_off": (-0.014, 0.040),
         "l_toe_yaw": 12.0,
         "r_toe_yaw": -9.0,
-        "hip_drop": 0.028,
+        "hip_drop": 0.026,
         "hip_shift_x": -0.014,
-        "hip_yaw": -10.0,
+        "hip_yaw": -9.5,
         "hip_roll": 2.0,
         "hip_pitch": -0.6,
         "sway_x": 0.010,
         "sway_z": 0.006,
         "sway_cycles": 2,
         "spine_pitch": -2.4,
-        "spine_yaw": 7.5,
+        "spine_yaw": 7.0,
         "spine_roll": -1.5,
         "breath_cycles": 2,
         "breath_pitch": -1.8,
@@ -369,44 +380,45 @@ PROFILES = [
         "head_yaw_amp": 9.0,
         "head_yaw_cycles": 1,
         "head_roll_amp": 2.2,
-        # Slim armor hipHalfW = 0.216m
-        "l_hand_rel": (0.312, -0.105, 0.910),
-        "r_hand_rel": (-0.302, -0.068, 0.895),
-        "l_elbow_pole": (0.58, 0.78, -0.12),
-        "r_elbow_pole": (-0.58, 0.80, -0.10),
+        "l_hand_rel": (0.295, -0.085, 0.890),
+        "r_hand_rel": (-0.295, -0.060, 0.885),
+        "l_elbow_pole": (0.35, 0.92, -0.15),
+        "r_elbow_pole": (-0.35, 0.92, -0.15),
         "l_palm_back_deg": 14.0,
         "r_palm_back_deg": 18.0,
-        "l_wrist_in_deg": 5.0,
-        "r_wrist_in_deg": 6.0,
-        "l_hand_breath_y": -0.009,
+        "l_wrist_in_deg": 4.5,
+        "r_wrist_in_deg": 5.0,
+        "l_hand_breath_y": -0.008,
         "r_hand_breath_y": -0.007,
-        "l_hand_breath_z": 0.008,
+        "l_hand_breath_z": 0.007,
         "r_hand_breath_z": 0.007,
         "finger_curl_l": 1.10,
         "finger_curl_r": 0.95,
-        "min_clear_mm": 58.0,
+        "min_clear_mm": 38.0,
+        "max_push_m": 0.030,
+        "max_wrist_bend_deg": 7.0,
     },
     {
         "id": "quebradora_sistemas",
         "out": "Idle_Authored_quebradora_sistemas.fbx",
         "char": "Models/Characters/Legendaries/Legendary_06_RheaVoss.fbx",
         "albedo": "Models/Characters/Legendaries/Textures/Legendary_06_RheaVoss_albedo.png",
-        "desc": "Rhea Voss (System Breaker): fixes belt/coat clipping (27/12mm); confident rebel contrapposto, energetic bounce & tilt",
+        "desc": "Rhea Voss (System Breaker): confident rebel contrapposto, tight relaxed arms (16-22 deg splay), energetic bounce & tilt",
         "l_foot_off": (0.014, 0.032),
         "r_foot_off": (-0.010, -0.052),
         "l_toe_yaw": 9.0,
         "r_toe_yaw": -12.0,
-        "hip_drop": 0.025,
-        "hip_shift_x": 0.018,
-        "hip_yaw": 8.0,
-        "hip_roll": -3.0,
+        "hip_drop": 0.024,
+        "hip_shift_x": 0.016,
+        "hip_yaw": 7.5,
+        "hip_roll": -2.8,
         "hip_pitch": -0.8,
         "sway_x": -0.011,
         "sway_z": 0.007,
         "sway_cycles": 2,
         "spine_pitch": -2.5,
-        "spine_yaw": -6.5,
-        "spine_roll": 2.4,
+        "spine_yaw": -6.0,
+        "spine_roll": 2.2,
         "breath_cycles": 2,
         "breath_pitch": -1.7,
         "sh_rise_deg": 1.4,
@@ -417,29 +429,31 @@ PROFILES = [
         "head_yaw_amp": 8.5,
         "head_yaw_cycles": 1,
         "head_roll_amp": 3.0,
-        # Coat flare extends to the sides; positioning hands slightly forward clears flaps cleanly!
-        "l_hand_rel": (0.310, -0.175, 0.945),
-        "r_hand_rel": (-0.305, -0.190, 0.960),
-        "l_elbow_pole": (0.48, 0.85, -0.12),
-        "r_elbow_pole": (-0.48, 0.85, -0.10),
+        # Coat narrows in front (0.153-0.234m); keep max_push_m capped so inner hanging cuff cannot flare arms out to 35-38 deg
+        "l_hand_rel": (0.325, -0.195, 0.920),
+        "r_hand_rel": (-0.325, -0.205, 0.928),
+        "l_elbow_pole": (0.35, 0.92, -0.15),
+        "r_elbow_pole": (-0.35, 0.92, -0.15),
         "l_palm_back_deg": 18.0,
         "r_palm_back_deg": 16.0,
-        "l_wrist_in_deg": 5.0,
-        "r_wrist_in_deg": 6.0,
-        "l_hand_breath_y": -0.008,
-        "r_hand_breath_y": -0.010,
-        "l_hand_breath_z": 0.009,
-        "r_hand_breath_z": 0.010,
+        "l_wrist_in_deg": 4.5,
+        "r_wrist_in_deg": 5.0,
+        "l_hand_breath_y": -0.007,
+        "r_hand_breath_y": -0.008,
+        "l_hand_breath_z": 0.008,
+        "r_hand_breath_z": 0.008,
         "finger_curl_l": 1.05,
         "finger_curl_r": 1.20,
-        "min_clear_mm": 60.0,
+        "min_clear_mm": 36.0,
+        "max_push_m": 0.028,
+        "max_wrist_bend_deg": 7.0,
     },
     {
         "id": "mercenario_dimensional",
         "out": "Idle_Authored_mercenario_dimensional.fbx",
         "char": "Models/Characters/Legendaries/Legendary_07_KieranAshvale.fbx",
         "albedo": "Models/Characters/Legendaries/Textures/Legendary_07_KieranAshvale_albedo.png",
-        "desc": "Kieran Ashvale (Dimensional Mercenary): fixes boxy floating elbows; loose confident weight shift, relaxed poised hands",
+        "desc": "Kieran Ashvale (Dimensional Mercenary): loose confident weight shift, relaxed close arms with backward elbow poles",
         "l_foot_off": (0.012, -0.044),
         "r_foot_off": (-0.008, 0.036),
         "l_toe_yaw": 10.0,
@@ -465,12 +479,11 @@ PROFILES = [
         "head_yaw_amp": 8.5,
         "head_yaw_cycles": 1,
         "head_roll_amp": 2.4,
-        # Sleek body hipHalfW = 0.223m — bring arms nicely closer without clipping!
-        "l_hand_rel": (0.292, -0.032, 0.885),
-        "r_hand_rel": (-0.298, -0.078, 0.905),
-        "l_elbow_pole": (0.48, 0.85, -0.18),
-        "r_elbow_pole": (-0.50, 0.84, -0.16),
-        "l_palm_back_deg": 22.0,
+        "l_hand_rel": (0.295, -0.032, 0.880),
+        "r_hand_rel": (-0.315, -0.072, 0.890),
+        "l_elbow_pole": (0.34, 0.92, -0.16),
+        "r_elbow_pole": (-0.34, 0.92, -0.16),
+        "l_palm_back_deg": 20.0,
         "r_palm_back_deg": 16.0,
         "l_wrist_in_deg": 4.0,
         "r_wrist_in_deg": 4.0,
@@ -480,14 +493,16 @@ PROFILES = [
         "r_hand_breath_z": 0.007,
         "finger_curl_l": 1.00,
         "finger_curl_r": 1.25,
-        "min_clear_mm": 58.0,
+        "min_clear_mm": 38.0,
+        "max_push_m": 0.030,
+        "max_wrist_bend_deg": 7.0,
     },
     {
         "id": "gemea_celeste",
         "out": "Idle_Authored_gemea_celeste.fbx",
         "char": "Models/Characters/Legendaries/Legendary_08A_SeleneVaelor.fbx",
         "albedo": "Models/Characters/Legendaries/Textures/Legendary_08A_SeleneVaelor_albedo.png",
-        "desc": "Selene Vaelor (Celestial Twin): serene ethereal grace, delicately arched wrists clear of celestial robes, tranquil slow breath",
+        "desc": "Selene Vaelor (Celestial Twin): serene ethereal grace, delicately poised hands clear of celestial robes, tranquil slow breath",
         "l_foot_off": (-0.010, 0.022),
         "r_foot_off": (0.006, -0.028),
         "l_toe_yaw": 6.0,
@@ -513,29 +528,31 @@ PROFILES = [
         "head_yaw_amp": 5.5,
         "head_yaw_cycles": 1,
         "head_roll_amp": 2.6,
-        # Celestial robe hipHalfW = 0.303m
-        "l_hand_rel": (0.352, -0.105, 0.925),
-        "r_hand_rel": (-0.345, -0.140, 0.960),
-        "l_elbow_pole": (0.56, 0.80, -0.12),
-        "r_elbow_pole": (-0.54, 0.82, -0.10),
-        "l_palm_back_deg": 28.0,
-        "r_palm_back_deg": 30.0,
-        "l_wrist_in_deg": 6.0,
-        "r_wrist_in_deg": 7.0,
+        # Right drape is wider (-0.303) than left (0.204)
+        "l_hand_rel": (0.312, -0.095, 0.905),
+        "r_hand_rel": (-0.335, -0.125, 0.920),
+        "l_elbow_pole": (0.35, 0.92, -0.14),
+        "r_elbow_pole": (-0.35, 0.92, -0.14),
+        "l_palm_back_deg": 24.0,
+        "r_palm_back_deg": 26.0,
+        "l_wrist_in_deg": 5.0,
+        "r_wrist_in_deg": 5.5,
         "l_hand_breath_y": -0.007,
-        "r_hand_breath_y": -0.009,
-        "l_hand_breath_z": 0.008,
-        "r_hand_breath_z": 0.010,
+        "r_hand_breath_y": -0.008,
+        "l_hand_breath_z": 0.007,
+        "r_hand_breath_z": 0.009,
         "finger_curl_l": 0.55,
         "finger_curl_r": 0.60,
-        "min_clear_mm": 60.0,
+        "min_clear_mm": 38.0,
+        "max_push_m": 0.035,
+        "max_wrist_bend_deg": 7.5,
     },
     {
         "id": "gemeo_abissal",
         "out": "Idle_Authored_gemeo_abissal.fbx",
         "char": "Models/Characters/Legendaries/Legendary_08B_NoxianVaelor.fbx",
         "albedo": "Models/Characters/Legendaries/Textures/Legendary_08B_NoxianVaelor_albedo.png",
-        "desc": "Noxian Vaelor (Abyssal Twin): commanding dark sovereign stance, asymmetric menace replacing boxy arms, heavy slow breath",
+        "desc": "Noxian Vaelor (Abyssal Twin): commanding dark sovereign stance, asymmetric menace with natural wrists & elbows, heavy slow breath",
         "l_foot_off": (0.018, -0.036),
         "r_foot_off": (-0.010, 0.032),
         "l_toe_yaw": 10.0,
@@ -561,22 +578,23 @@ PROFILES = [
         "head_yaw_amp": 6.5,
         "head_yaw_cycles": 1,
         "head_roll_amp": 1.4,
-        # Abyssal robe hipHalfW = 0.271m
-        "l_hand_rel": (0.338, -0.025, 0.900),
-        "r_hand_rel": (-0.348, -0.105, 0.935),
-        "l_elbow_pole": (0.58, 0.78, -0.12),
-        "r_elbow_pole": (-0.60, 0.76, -0.10),
+        "l_hand_rel": (0.340, -0.025, 0.895),
+        "r_hand_rel": (-0.342, -0.090, 0.915),
+        "l_elbow_pole": (0.35, 0.92, -0.14),
+        "r_elbow_pole": (-0.35, 0.92, -0.14),
         "l_palm_back_deg": 18.0,
         "r_palm_back_deg": 12.0,
         "l_wrist_in_deg": 4.0,
-        "r_wrist_in_deg": 5.0,
+        "r_wrist_in_deg": 4.5,
         "l_hand_breath_y": -0.006,
         "r_hand_breath_y": -0.008,
         "l_hand_breath_z": 0.006,
-        "r_hand_breath_z": 0.008,
+        "r_hand_breath_z": 0.007,
         "finger_curl_l": 1.10,
         "finger_curl_r": 1.35,
-        "min_clear_mm": 60.0,
+        "min_clear_mm": 38.0,
+        "max_push_m": 0.035,
+        "max_wrist_bend_deg": 7.0,
     },
     {
         "id": "corsario_estelar",
@@ -584,7 +602,7 @@ PROFILES = [
         "char": "Models/Characters/Legendaries/Legendary_09_DarianLocke.fbx",
         "albedo": "Models/Characters/Legendaries/Textures/Legendary_09_DarianLocke_albedo.png",
         "face_albedo": "Models/Characters/Legendaries/Textures/Legendary_09_DarianLocke_face_albedo.png",
-        "desc": "Darian Locke (Star Corsair): fixes left-hand-on-belt clipping (32mm); swaggering sea-legs contrapposto, roguish gaze sweep",
+        "desc": "Darian Locke (Star Corsair): swaggering sea-legs contrapposto, clear of holster/coat without flare, roguish gaze sweep",
         "l_foot_off": (0.024, -0.048),
         "r_foot_off": (-0.018, 0.042),
         "l_toe_yaw": 14.0,
@@ -610,22 +628,23 @@ PROFILES = [
         "head_yaw_amp": 9.0,
         "head_yaw_cycles": 1,
         "head_roll_amp": 2.8,
-        # Corsair coat/holster hipHalfW = 0.306m; poised balanced clearance
-        "l_hand_rel": (0.340, -0.088, 0.905),
-        "r_hand_rel": (-0.358, -0.095, 0.920),
-        "l_elbow_pole": (0.60, 0.78, -0.10),
-        "r_elbow_pole": (-0.62, 0.76, -0.08),
+        "l_hand_rel": (0.320, -0.080, 0.890),
+        "r_hand_rel": (-0.348, -0.095, 0.900),
+        "l_elbow_pole": (0.35, 0.92, -0.14),
+        "r_elbow_pole": (-0.35, 0.92, -0.14),
         "l_palm_back_deg": 18.0,
         "r_palm_back_deg": 15.0,
-        "l_wrist_in_deg": 5.0,
-        "r_wrist_in_deg": 5.0,
-        "l_hand_breath_y": -0.007,
-        "r_hand_breath_y": -0.008,
-        "l_hand_breath_z": 0.007,
-        "r_hand_breath_z": 0.007,
+        "l_wrist_in_deg": 4.0,
+        "r_wrist_in_deg": 4.5,
+        "l_hand_breath_y": -0.006,
+        "r_hand_breath_y": -0.007,
+        "l_hand_breath_z": 0.006,
+        "r_hand_breath_z": 0.006,
         "finger_curl_l": 1.05,
         "finger_curl_r": 1.25,
-        "min_clear_mm": 60.0,
+        "min_clear_mm": 38.0,
+        "max_push_m": 0.035,
+        "max_wrist_bend_deg": 7.0,
     },
 ]
 
@@ -663,6 +682,26 @@ def shortest_arc_q(v_from, v_to):
         axis = a.orthogonal().normalized()
         return Quaternion(axis, math.pi)
     return a.rotation_difference(b).normalized()
+
+def swing_twist_world(q, axis):
+    """Decomposes quaternion q into (swing, twist, twist_deg) such that q == swing @ twist."""
+    a = axis.normalized()
+    v = Vector((q.x, q.y, q.z))
+    proj = a * v.dot(a)
+    tw = Quaternion((q.w, proj.x, proj.y, proj.z))
+    if tw.magnitude < 1e-8:
+        sw = q.normalized()
+        if sw.w < 0.0:
+            sw.negate()
+        return sw, Quaternion((1.0, 0.0, 0.0, 0.0)), 0.0
+    tw.normalize()
+    if tw.w < 0.0:
+        tw.negate()
+    ang = 2.0 * math.atan2(Vector((tw.x, tw.y, tw.z)).dot(a), tw.w)
+    sw = (q @ tw.inverted()).normalized()
+    if sw.w < 0.0:
+        sw.negate()
+    return sw, tw, math.degrees(ang)
 
 def solve_2bone_ik(root_pos, l1, l2, target_pos, pole_dir):
     to_t = target_pos - root_pos
@@ -899,9 +938,10 @@ def pose_frame(arm, rest, palm_info, prof, t, clear_push_l=0.0, clear_push_r=0.0
         d2_new = (eff_hand - elbow_actual).normalized()
         # Compute neutral forearm twist so palm faces inward toward thigh (-sgn * X) + slightly back (+Y)
         fdir_r, across_r, pnorm_r = palm_info[side]
-        # Align hand direction slightly curled inward from forearm direction
+        # Align hand direction gently inward from forearm direction (zero arbitrary droop bias)
         inward_vec = Vector((-sgn, 0.0, 0.0))
-        hand_dir = (d2_new + inward_vec * math.sin(math.radians(wrist_in)) + Vector((0, 0, -0.05))).normalized()
+        wrist_in_clamped = max(-6.0, min(6.0, wrist_in))
+        hand_dir = (d2_new + inward_vec * math.sin(math.radians(wrist_in_clamped))).normalized()
         q_hand_align = shortest_arc_q(fdir_r, hand_dir)
         cur_pnorm = (q_hand_align @ pnorm_r).normalized()
         # Desired palm normal: facing inward toward thigh with slight back angle (so thumb faces forward-inward!)
@@ -915,11 +955,24 @@ def pose_frame(arm, rest, palm_info, prof, t, clear_push_l=0.0, clear_push_r=0.0
             twist_ang = math.atan2(hand_dir.dot(cp.cross(wp)), max(-1.0, min(1.0, cp.dot(wp))))
             q_hand_align = (Quaternion(hand_dir, twist_ang) @ q_hand_align).normalized()
 
-        # Blend 45% of palm twist onto forearm (anatomical pronation/supination!) and 100% onto hand
-        q_fa_base = (shortest_arc_q(d2_rest, d2_new) @ fa_r["rot"]).normalized()
-        set_pose_bone_world(arm, pb(fa_n), q_fa_base, fa_r["scale"], mw_inv=mw_inv)
+        # Decompose relative wrist rotation around d2_new:
+        #   - Clamp wrist bend (swing) strictly <= max_wrist_bend_deg
+        #   - Transfer 70% of axial twist onto ForeArm (anatomical pronation/supination), <= 30% on Hand!
+        q_fa_base_delta = shortest_arc_q(d2_rest, d2_new)
+        q_wr_rel = (q_hand_align @ q_fa_base_delta.inverted()).normalized()
+        sw_wr, _, wr_tw_deg = swing_twist_world(q_wr_rel, d2_new)
+        max_wr_b = float(prof.get("max_wrist_bend_deg", 7.0))
+        sw_ang_deg = math.degrees(sw_wr.angle)
+        if sw_ang_deg > max_wr_b and sw_ang_deg > 1e-4:
+            sw_wr = Quaternion(sw_wr.axis, math.radians(max_wr_b))
+        fa_tw_share = max(-35.0, min(35.0, wr_tw_deg * 0.70))
+        hd_tw_rem = max(-10.0, min(10.0, wr_tw_deg - fa_tw_share))
+        q_fa_delta = (Quaternion(d2_new, math.radians(fa_tw_share)) @ q_fa_base_delta).normalized()
+        q_fa_w = (q_fa_delta @ fa_r["rot"]).normalized()
+        set_pose_bone_world(arm, pb(fa_n), q_fa_w, fa_r["scale"], mw_inv=mw_inv)
         bpy.context.view_layer.update()
 
+        q_hand_align = (sw_wr @ Quaternion(d2_new, math.radians(fa_tw_share + hd_tw_rem)) @ q_fa_base_delta).normalized()
         q_hand_w = (q_hand_align @ hd_r["rot"]).normalized()
         set_pose_bone_world(arm, pb(hd_n), q_hand_w, hd_r["scale"], mw_inv=mw_inv)
         bpy.context.view_layer.update()
@@ -984,7 +1037,7 @@ def pose_frame(arm, rest, palm_info, prof, t, clear_push_l=0.0, clear_push_r=0.0
     bpy.context.view_layer.update()
 
 def measure_mesh_metrics(arm, meshes, deps):
-    """Returns (min_z_mm, l_clear_mm, r_clear_mm)."""
+    """Returns (min_z_mm, l_clear_mm, r_clear_mm) using exact KDTree distances."""
     all_bones = {b.name for b in arm.data.bones}
     min_z = 999.0
     body_pts = []
@@ -1007,17 +1060,18 @@ def measure_mesh_metrics(arm, meshes, deps):
         hand_g = {b for b in all_bones if b.startswith(f"mixamorig:{side}Hand")}
         arm_g |= hand_g
         h_pts = [wp for wp, dom in body_pts if dom in hand_g]
-        t_pts = [wp for wp, dom in body_pts if dom not in arm_g and 0.45 < wp.z < 1.55]
+        t_pts = [wp for wp, dom in body_pts if dom not in arm_g and 0.40 < wp.z < 1.55]
         if not h_pts or not t_pts:
             return 999.0
-        sh = max(1, len(h_pts) // 80)
-        st = max(1, len(t_pts) // 500)
+        kd = KDTree(len(t_pts))
+        for i, tp in enumerate(t_pts):
+            kd.insert(tp, i)
+        kd.balance()
         best = 999.0
-        for hp in h_pts[::sh]:
-            for tp in t_pts[::st]:
-                d = (hp - tp).length
-                if d < best:
-                    best = d
+        for hp in h_pts:
+            _, _, d = kd.find(hp)
+            if d < best:
+                best = d
         return round(best * 1000.0, 1)
 
     return round(min_z * 1000.0, 2), clear_for("Left"), clear_for("Right")
@@ -1081,9 +1135,10 @@ def author_one(prof, dry_run=False):
                 mod.show_viewport = False
                 arm_mods.append(mod)
 
-    # Automated clearance calibration at mid-breath & extremes!
+    # Automated clearance calibration at mid-breath & extremes (capped by max_push_m!)
     push_l, push_r = 0.0, 0.0
     min_req = prof["min_clear_mm"]
+    max_push = float(prof.get("max_push_m", 0.050))
     for it in range(6):
         min_l, min_r = 999.0, 999.0
         for t_check in (0.0, 0.25, 0.5, 0.75):
@@ -1094,14 +1149,14 @@ def author_one(prof, dry_run=False):
             for mod in arm_mods: mod.show_viewport = False
             min_l = min(min_l, cl)
             min_r = min(min_r, cr)
-        need_l = min_l < min_req
-        need_r = min_r < min_req
+        need_l = min_l < min_req and push_l < max_push - 1e-5
+        need_r = min_r < min_req and push_r < max_push - 1e-5
         if not need_l and not need_r:
             break
         if need_l:
-            push_l += max(0.014, (min_req - min_l) / 1000.0 + 0.010)
+            push_l = min(max_push, push_l + max(0.010, (min_req - min_l) / 1000.0 + 0.008))
         if need_r:
-            push_r += max(0.014, (min_req - min_r) / 1000.0 + 0.010)
+            push_r = min(max_push, push_r + max(0.010, (min_req - min_r) / 1000.0 + 0.008))
 
     # Create clean Action named "Scene"
     act = bpy.data.actions.new(name="Scene")
@@ -1126,6 +1181,50 @@ def author_one(prof, dry_run=False):
     f1_scl = {}
     lfoot_pts, rfoot_pts, ltoe_pts, rtoe_pts = [], [], [], []
     mw = arm.matrix_world
+    mw3 = mw.to_3x3()
+    pk = {
+        "spl_l": 0.0, "spl_r": 0.0,
+        "elb_l": 0.0, "elb_r": 0.0,
+        "fa_tw_l": 0.0, "fa_tw_r": 0.0,
+        "wr_b_l": 0.0, "wr_b_r": 0.0,
+        "wr_tw_l": 0.0, "wr_tw_r": 0.0,
+    }
+    mid = {}
+
+    def sample_arm_metrics(f_idx):
+        for side, sgn, sfx in (("Left", 1.0, "l"), ("Right", -1.0, "r")):
+            ua_n = f"mixamorig:{side}Arm"
+            fa_n = f"mixamorig:{side}ForeArm"
+            hd_n = f"mixamorig:{side}Hand"
+            p_ua = mw @ arm.pose.bones[ua_n].head
+            p_fa = mw @ arm.pose.bones[fa_n].head
+            p_hd = mw @ arm.pose.bones[hd_n].head
+            d_ua = (p_fa - p_ua).normalized()
+            d_fa = (p_hd - p_fa).normalized()
+            spl = math.degrees(math.atan2(sgn * d_ua.x, -d_ua.z))
+            fwd = math.degrees(math.atan2(-d_ua.y, -d_ua.z))
+            elb = math.degrees(d_ua.angle(d_fa))
+            q_ua = (mw3 @ arm.pose.bones[ua_n].matrix.to_3x3()).normalized().to_quaternion()
+            q_fa = (mw3 @ arm.pose.bones[fa_n].matrix.to_3x3()).normalized().to_quaternion()
+            q_hd = (mw3 @ arm.pose.bones[hd_n].matrix.to_3x3()).normalized().to_quaternion()
+            q_ua_d = q_ua @ rest[ua_n]["rot"].inverted()
+            q_fa_d = q_fa @ rest[fa_n]["rot"].inverted()
+            q_hd_d = q_hd @ rest[hd_n]["rot"].inverted()
+            _, _, fa_tw = swing_twist_world((q_fa_d @ q_ua_d.inverted()).normalized(), d_fa)
+            sw_wr, _, wr_tw = swing_twist_world((q_hd_d @ q_fa_d.inverted()).normalized(), d_fa)
+            wr_b = math.degrees(sw_wr.angle)
+            pk[f"spl_{sfx}"] = max(pk[f"spl_{sfx}"], spl)
+            pk[f"elb_{sfx}"] = max(pk[f"elb_{sfx}"], elb)
+            pk[f"fa_tw_{sfx}"] = max(pk[f"fa_tw_{sfx}"], abs(fa_tw))
+            pk[f"wr_b_{sfx}"] = max(pk[f"wr_b_{sfx}"], wr_b)
+            pk[f"wr_tw_{sfx}"] = max(pk[f"wr_tw_{sfx}"], abs(wr_tw))
+            if f_idx == 103:
+                mid[f"spl_{sfx}"] = round(spl, 1)
+                mid[f"fwd_{sfx}"] = round(fwd, 1)
+                mid[f"elb_{sfx}"] = round(elb, 1)
+                mid[f"fa_tw_{sfx}"] = round(fa_tw, 1)
+                mid[f"wr_b_{sfx}"] = round(wr_b, 1)
+                mid[f"wr_tw_{sfx}"] = round(wr_tw, 1)
 
     for f in range(1, FRAMES + 1):
         scene.frame_set(f)
@@ -1144,6 +1243,8 @@ def author_one(prof, dry_run=False):
                 pb.rotation_quaternion = f1_rot[pb.name]
                 pb.scale = f1_scl[pb.name]
             bpy.context.view_layer.update()
+
+        sample_arm_metrics(f)
 
         for pb in arm.pose.bones:
             pb.keyframe_insert(data_path="location", frame=f)
@@ -1168,6 +1269,11 @@ def author_one(prof, dry_run=False):
     f1_check_q = {pb.name: pb.rotation_quaternion.copy() for pb in arm.pose.bones}
     deps = bpy.context.evaluated_depsgraph_get()
     min_z_mm, l_clr_mm, r_clr_mm = measure_mesh_metrics(arm, meshes, deps)
+    scene.frame_set(103); bpy.context.view_layer.update()
+    deps_mid = bpy.context.evaluated_depsgraph_get()
+    _, l_clr_mid, r_clr_mid = measure_mesh_metrics(arm, meshes, deps_mid)
+    l_clr_mm = min(l_clr_mm, l_clr_mid)
+    r_clr_mm = min(r_clr_mm, r_clr_mid)
 
     def quat_angle_deg_f64(q1, q2):
         # Double-cover-safe exact float64 angle (avoids float32 acos(1-1e-7) ~ 0.056 deg noise)
@@ -1205,6 +1311,8 @@ def author_one(prof, dry_run=False):
         "rtoe_slide_mm": slide_3d(rtoe_pts),
         "lhand_clear_mm": l_clr_mm,
         "rhand_clear_mm": r_clr_mm,
+        "mid": mid,
+        "peak": {k: round(v, 1) for k, v in pk.items()},
         "seam_loc": round(seam_loc, 8),
         "seam_rot_deg": round(seam_rot, 8),
         "bytes": os.path.getsize(out_path) if (not dry_run and os.path.exists(out_path)) else 0,

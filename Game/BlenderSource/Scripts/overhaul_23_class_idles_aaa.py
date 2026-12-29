@@ -125,26 +125,19 @@ FINGER_STYLES = {
 
 # ---------------------------------------------------------------------------
 # All 23 Champion-Select Pose Specs (Blender Z-up, Front = -Y, Left = +X, Right = -X)
-# Coordinates are defined for REF_SCALE=0.0086 (Hips~0.845, Shoulder~1.318) and auto-scaled
-# to each class mesh's exact armature scale.
-#
-# Field guide:
-#   yaw: body yaw deg (+ turns toward character LEFT / +X, - turns toward RIGHT / -X)
-#   hip_pos: (x, y, z) base hip position (relative y,x; absolute z)
-#   hip_tilt: (pitch, roll, yaw) deg
-#   spine_deg: (pitch, roll, yaw) total distributed across Spine/Spine1/Spine2 (+pitch = slight bow, -pitch = proud chest!)
-#   neck_deg: (pitch, roll, yaw)
-#   head_deg: (pitch, roll, yaw)
-#   l_foot / r_foot: (x, y) ankle XY position, plus toe_yaw deg (+ out for L, - out for R)
-#   l_hand / r_hand: dict with:
-#       pos: (x, y, z) wrist world target (in ref scale)
-#       pole: (x, y, z) elbow pole direction vector (outward/back/down!)
-#       palm: (x, y, z) desired palm facing direction (normal out of palm)
-#       fdir: (x, y, z) desired finger pointing hint (clamped <= 42 deg from forearm)
-#       style: finger style key
-#       float_amp: (ax, ay, az) subtle breathing hand drift (m)
-#   l_clav / r_clav: (shrug_deg, fwd_deg) small clavicle drop/lift/protraction
-#   breath: (chest_pitch_deg, hip_dz, sway_x, head_yaw_sweep_deg, head_pitch_sweep_deg, cycles)
+# Arms are authored directly in anatomical angles relative to each class's real shoulder
+# and segment lengths so EVERY class obeys strict human anatomy across all 204 frames:
+#   - ua_pitch: forward pitch deg in [-6..+19] (+ swings forward -Y, - slightly back +Y)
+#   - ua_splay: outward flare deg in [11..22.5] (clear of torso/robes/ribbons, zero cross-body!)
+#   - elbow_deg: flexion deg in [12..25] (zero 40-96 deg T-Rex elbows!)
+#   - pole: backward-and-slightly-outward elbow pole ((+-0.35..0.48, 0.86..0.92, -0.15))
+#   - palm_twist_deg: signed pronation/supination vs neutral inward-thigh palm
+#                     (+ supinates palm gently open forward, - turns slightly back).
+#                     65% transfers to ForeArm (<= +-35 deg), <= 15 deg remains on Hand!
+#   - wrist_pitch_deg: subtle flexion(+) / extension(-) along palm axis (total bend <= 11.5 deg)
+#   - wrist_yaw_deg: subtle radial(+) / ulnar(-) deviation (total bend <= 11.5 deg)
+#   - anim_amp: (pitch_amp, splay_amp, elbow_amp, twist_amp) organic breathing wave deg
+#   - style: finger style key
 # ---------------------------------------------------------------------------
 POSE_SPECS = {
     "sucateiro": {
@@ -158,27 +151,33 @@ POSE_SPECS = {
         "r_foot": (-0.125, 0.045, -9.0),
         "l_clav": (-3.5, 1.5),
         "r_clav": (-3.0, -1.0),
-        "l_hand": {
-            "pos": (0.295, -0.065, 0.855),
-            "pole": (0.65, 0.65, -0.25),
-            "palm": (-0.85, -0.20, -0.45),
-            "fdir": (0.15, -0.25, -0.95),
+        "l_arm": {
+            "ua_pitch": 4.0,
+            "ua_splay": 14.5,
+            "elbow_deg": 15.0,
+            "pole": (0.38, 0.91, -0.15),
+            "palm_twist_deg": 6.0,
+            "wrist_pitch_deg": 2.0,
+            "wrist_yaw_deg": 0.0,
+            "anim_amp": (1.2, 0.8, 1.4, 2.0),
             "style": "relaxed",
-            "float_amp": (0.005, 0.004, 0.008),
         },
-        "r_hand": {
-            "pos": (-0.275, -0.095, 0.945),
-            "pole": (-0.78, 0.60, -0.10),
-            "palm": (0.85, -0.25, -0.40),
-            "fdir": (0.15, -0.45, -0.88),
+        "r_arm": {
+            "ua_pitch": 11.5,
+            "ua_splay": 16.5,
+            "elbow_deg": 22.5,
+            "pole": (-0.42, 0.89, -0.15),
+            "palm_twist_deg": -8.0,
+            "wrist_pitch_deg": 3.0,
+            "wrist_yaw_deg": -1.5,
+            "anim_amp": (1.0, 0.9, 1.6, 2.5),
             "style": "soft_fist",
-            "float_amp": (0.004, 0.005, 0.007),
         },
         "breath": (1.8, 0.006, 0.009, 4.5, 1.8, 1),
     },
     "bio_alquimista": {
-        "yaw": -10.0,
-        "hip_pos": (-0.008, 0.000, 0.820),
+        "yaw": -11.0,
+        "hip_pos": (-0.008, 0.000, 0.822),
         "hip_tilt": (0.0, -2.5, 0.0),
         "spine_deg": (-3.0, 2.0, 5.0),
         "neck_deg": (1.5, -0.5, 3.0),
@@ -186,51 +185,63 @@ POSE_SPECS = {
         "l_foot": (0.115, 0.030, 9.0),
         "r_foot": (-0.115, -0.025, -10.0),
         "l_clav": (-3.5, 1.0),
-        "r_clav": (-2.0, 3.5),
-        "l_hand": {
-            "pos": (0.315, -0.030, 0.855),
-            "pole": (0.65, 0.65, -0.25),
-            "palm": (-0.80, -0.35, -0.45),
-            "fdir": (0.25, -0.25, -0.93),
+        "r_clav": (-2.5, 2.5),
+        "l_arm": {
+            "ua_pitch": 2.0,
+            "ua_splay": 13.5,
+            "elbow_deg": 13.5,
+            "pole": (0.36, 0.92, -0.15),
+            "palm_twist_deg": 10.0,
+            "wrist_pitch_deg": 1.5,
+            "wrist_yaw_deg": 0.0,
+            "anim_amp": (1.1, 0.8, 1.2, 2.0),
             "style": "poised_open",
-            "float_amp": (0.006, 0.004, 0.009),
         },
-        "r_hand": {
-            "pos": (-0.195, -0.285, 1.065),
-            "pole": (-0.75, 0.40, -0.55),
-            "palm": (0.25, -0.15, 0.95),
-            "fdir": (0.20, -0.94, 0.25),
+        "r_arm": {
+            "ua_pitch": 16.5,
+            "ua_splay": 16.0,
+            "elbow_deg": 23.5,
+            "pole": (-0.42, 0.89, -0.15),
+            "palm_twist_deg": 32.0,
+            "wrist_pitch_deg": 4.0,
+            "wrist_yaw_deg": 1.5,
+            "anim_amp": (1.4, 0.8, 1.8, 3.0),
             "style": "channel",
-            "float_amp": (0.005, 0.006, 0.012),
         },
         "breath": (1.9, 0.005, 0.008, 3.5, 1.8, 1),
     },
     "luminar": {
         "yaw": 0.0,
-        "hip_pos": (0.000, 0.000, 0.822),
+        "hip_pos": (0.000, 0.000, 0.824),
         "hip_tilt": (0.0, 0.0, 0.0),
-        "spine_deg": (-3.5, 0.0, 0.0),
+        "spine_deg": (-3.8, 0.0, 0.0),
         "neck_deg": (-1.0, 0.0, 0.0),
         "head_deg": (-2.5, 0.0, 0.0),
-        "l_foot": (0.095, -0.015, 7.0),
-        "r_foot": (-0.095, 0.015, -7.0),
-        "l_clav": (-4.0, 2.5),
-        "r_clav": (-4.0, 2.5),
-        "l_hand": {
-            "pos": (0.175, -0.320, 0.960),
-            "pole": (0.85, 0.30, -0.45),
-            "palm": (-0.45, -0.20, 0.87),
-            "fdir": (-0.30, -0.90, 0.30),
+        "l_foot": (0.100, -0.015, 8.0),
+        "r_foot": (-0.100, 0.015, -8.0),
+        "l_clav": (-3.8, 1.5),
+        "r_clav": (-3.8, 1.5),
+        "l_arm": {
+            "ua_pitch": 10.5,
+            "ua_splay": 15.5,
+            "elbow_deg": 16.5,
+            "pole": (0.40, 0.90, -0.15),
+            "palm_twist_deg": 28.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.2, 1.0, 1.5, 2.5),
             "style": "poised_open",
-            "float_amp": (0.004, 0.005, 0.010),
         },
-        "r_hand": {
-            "pos": (-0.175, -0.320, 0.960),
-            "pole": (-0.85, 0.30, -0.45),
-            "palm": (0.45, -0.20, 0.87),
-            "fdir": (0.30, -0.90, 0.30),
+        "r_arm": {
+            "ua_pitch": 10.5,
+            "ua_splay": 15.5,
+            "elbow_deg": 16.5,
+            "pole": (-0.40, 0.90, -0.15),
+            "palm_twist_deg": 28.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.2, 1.0, 1.5, 2.5),
             "style": "poised_open",
-            "float_amp": (-0.004, 0.005, 0.010),
         },
         "breath": (2.1, 0.006, 0.004, 2.5, 1.5, 1),
     },
@@ -241,26 +252,31 @@ POSE_SPECS = {
         "spine_deg": (-3.5, 0.0, 3.0),
         "neck_deg": (-1.0, 0.0, 2.0),
         "head_deg": (-2.0, 0.0, 2.5),
-        "l_foot": (0.190, -0.015, 12.0),
-        "r_foot": (-0.185, 0.025, -12.0),
-        "l_clav": (-3.0, 5.5),
-        "r_clav": (-2.5, 6.0),
-        # Arms cleanly crossed across mid-chest/lower-pectoral with crisp air offset!
-        "l_hand": {
-            "pos": (-0.105, -0.265, 1.075),
-            "pole": (0.80, 0.15, -0.55),
-            "palm": (-0.15, 0.85, -0.50),
-            "fdir": (-0.95, 0.15, 0.25),
-            "style": "crossed",
-            "float_amp": (0.002, 0.003, 0.005),
+        "l_foot": (0.185, -0.015, 12.0),
+        "r_foot": (-0.180, 0.025, -12.0),
+        "l_clav": (-3.0, 1.5),
+        "r_clav": (-3.0, 1.5),
+        "l_arm": {
+            "ua_pitch": 7.5,
+            "ua_splay": 18.5,
+            "elbow_deg": 20.5,
+            "pole": (0.44, 0.88, -0.15),
+            "palm_twist_deg": -10.0,
+            "wrist_pitch_deg": 3.0,
+            "wrist_yaw_deg": -1.0,
+            "anim_amp": (1.0, 0.8, 1.4, 2.0),
+            "style": "soft_fist",
         },
-        "r_hand": {
-            "pos": (0.130, -0.315, 1.115),
-            "pole": (-0.80, 0.10, -0.55),
-            "palm": (0.15, 0.80, -0.55),
-            "fdir": (0.95, 0.10, 0.28),
-            "style": "crossed",
-            "float_amp": (0.002, 0.003, 0.006),
+        "r_arm": {
+            "ua_pitch": 12.0,
+            "ua_splay": 17.5,
+            "elbow_deg": 18.0,
+            "pole": (-0.44, 0.88, -0.15),
+            "palm_twist_deg": -6.0,
+            "wrist_pitch_deg": 2.5,
+            "wrist_yaw_deg": -1.0,
+            "anim_amp": (1.0, 0.8, 1.4, 2.0),
+            "style": "soft_fist",
         },
         "breath": (1.9, 0.005, 0.005, 2.8, 1.2, 1),
     },
@@ -273,59 +289,69 @@ POSE_SPECS = {
         "head_deg": (-2.0, 0.0, -4.0),
         "l_foot": (0.180, -0.045, 12.0),
         "r_foot": (-0.170, 0.030, -10.0),
-        "l_clav": (-2.5, 3.5),
-        "r_clav": (-3.0, -1.5),
-        "l_hand": {
-            "pos": (0.125, -0.295, 1.055),
-            "pole": (0.85, 0.25, -0.45),
-            "palm": (0.05, 0.70, -0.70),
-            "fdir": (-0.90, -0.35, -0.15),
+        "l_clav": (-2.8, 2.0),
+        "r_clav": (-3.2, -1.0),
+        "l_arm": {
+            "ua_pitch": 14.5,
+            "ua_splay": 17.0,
+            "elbow_deg": 22.5,
+            "pole": (0.45, 0.88, -0.15),
+            "palm_twist_deg": -12.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": -1.0,
+            "anim_amp": (1.1, 0.8, 1.5, 2.0),
             "style": "soft_fist",
-            "float_amp": (0.003, 0.004, 0.006),
         },
-        "r_hand": {
-            "pos": (-0.345, -0.040, 0.865),
-            "pole": (-0.70, 0.65, -0.20),
-            "palm": (0.85, -0.20, -0.40),
-            "fdir": (-0.10, -0.20, -0.97),
+        "r_arm": {
+            "ua_pitch": 0.0,
+            "ua_splay": 17.5,
+            "elbow_deg": 14.5,
+            "pole": (-0.38, 0.91, -0.15),
+            "palm_twist_deg": -6.0,
+            "wrist_pitch_deg": 2.0,
+            "wrist_yaw_deg": 0.0,
+            "anim_amp": (0.9, 0.8, 1.3, 1.5),
             "style": "soft_fist",
-            "float_amp": (0.004, 0.004, 0.006),
         },
         "breath": (2.2, 0.005, 0.006, 3.2, 1.2, 1),
     },
     "emissario": {
-        "yaw": -12.0,
-        "hip_pos": (-0.006, 0.000, 0.820),
+        "yaw": -13.0,
+        "hip_pos": (-0.006, 0.000, 0.822),
         "hip_tilt": (0.0, -1.5, 0.0),
-        "spine_deg": (-3.5, 1.2, 5.0),
+        "spine_deg": (-3.6, 1.2, 5.0),
         "neck_deg": (-0.5, -0.5, 3.5),
         "head_deg": (-2.5, 1.0, 4.5),
         "l_foot": (0.115, 0.025, 9.0),
         "r_foot": (-0.115, -0.020, -9.0),
-        "l_clav": (-3.5, -4.5),
-        "r_clav": (-3.0, 2.0),
-        # Aristocratic left arm folded cleanly behind lower back!
-        "l_hand": {
-            "pos": (-0.030, 0.215, 0.905),
-            "pole": (0.75, 0.65, -0.20),
-            "palm": (0.10, -0.95, 0.20),
-            "fdir": (-0.95, 0.25, -0.15),
+        "l_clav": (-3.5, -2.0),
+        "r_clav": (-3.2, 1.5),
+        "l_arm": {
+            "ua_pitch": -4.5,
+            "ua_splay": 13.0,
+            "elbow_deg": 13.5,
+            "pole": (0.36, 0.92, -0.15),
+            "palm_twist_deg": 4.0,
+            "wrist_pitch_deg": 1.5,
+            "wrist_yaw_deg": 0.0,
+            "anim_amp": (0.9, 0.7, 1.1, 1.5),
             "style": "relaxed",
-            "float_amp": (0.003, 0.002, 0.005),
         },
-        # Right hand calm sovereign poise at waist-low-rib height (NO waving!)
-        "r_hand": {
-            "pos": (-0.285, -0.205, 0.945),
-            "pole": (-0.75, 0.55, -0.35),
-            "palm": (0.65, -0.35, 0.65),
-            "fdir": (-0.15, -0.92, -0.35),
+        "r_arm": {
+            "ua_pitch": 13.5,
+            "ua_splay": 16.5,
+            "elbow_deg": 21.5,
+            "pole": (-0.42, 0.89, -0.15),
+            "palm_twist_deg": 30.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.3, 0.9, 1.6, 2.5),
             "style": "poised_open",
-            "float_amp": (0.005, 0.005, 0.008),
         },
         "breath": (1.8, 0.005, 0.006, 4.0, 1.5, 1),
     },
     "sintetizador": {
-        "yaw": 8.0,
+        "yaw": 9.0,
         "hip_pos": (0.008, 0.000, 0.834),
         "hip_tilt": (0.0, 2.2, 0.0),
         "spine_deg": (-2.5, -1.8, -3.5),
@@ -333,24 +359,29 @@ POSE_SPECS = {
         "head_deg": (-1.0, -2.0, -3.0),
         "l_foot": (0.130, -0.020, 10.0),
         "r_foot": (-0.120, 0.030, -9.0),
-        "l_clav": (-3.5, 2.0),
-        "r_clav": (-2.5, 2.5),
-        # Sleek calm maestro poise — elbows low/natural near ribs, hands mid-torso!
-        "l_hand": {
-            "pos": (0.310, -0.195, 0.955),
-            "pole": (0.75, 0.50, -0.40),
-            "palm": (-0.25, -0.35, -0.90),
-            "fdir": (0.35, -0.90, -0.25),
+        "l_clav": (-3.5, 1.5),
+        "r_clav": (-2.8, 2.0),
+        "l_arm": {
+            "ua_pitch": 9.5,
+            "ua_splay": 15.5,
+            "elbow_deg": 18.5,
+            "pole": (0.40, 0.90, -0.15),
+            "palm_twist_deg": 22.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.6, 1.0, 2.0, 3.5),
             "style": "channel",
-            "float_amp": (0.010, 0.008, 0.015),
         },
-        "r_hand": {
-            "pos": (-0.295, -0.275, 1.065),
-            "pole": (-0.78, 0.45, -0.45),
-            "palm": (0.25, -0.25, 0.94),
-            "fdir": (-0.25, -0.94, 0.20),
+        "r_arm": {
+            "ua_pitch": 15.5,
+            "ua_splay": 17.5,
+            "elbow_deg": 23.0,
+            "pole": (-0.43, 0.89, -0.15),
+            "palm_twist_deg": 32.0,
+            "wrist_pitch_deg": 4.0,
+            "wrist_yaw_deg": 1.5,
+            "anim_amp": (1.8, 1.1, 2.2, 3.5),
             "style": "channel",
-            "float_amp": (-0.010, 0.008, 0.016),
         },
         "breath": (1.9, 0.007, 0.010, 4.0, 2.0, 2),
     },
@@ -358,65 +389,75 @@ POSE_SPECS = {
         "yaw": 18.0,
         "hip_pos": (0.005, 0.000, 0.818),
         "hip_tilt": (2.0, 1.0, 0.0),
-        "spine_deg": (3.0, -0.5, -8.0),
+        "spine_deg": (2.5, -0.5, -8.0),
         "neck_deg": (-2.0, 0.0, -5.0),
         "head_deg": (-3.0, 0.0, -6.5),
         "l_foot": (0.165, -0.090, 13.0),
         "r_foot": (-0.155, 0.095, -12.0),
-        "l_clav": (-3.0, 3.0),
-        "r_clav": (-3.0, -2.5),
-        # Clean athletic dragoon — zero broken twisted elbow!
-        "l_hand": {
-            "pos": (0.255, -0.250, 0.985),
-            "pole": (0.80, 0.45, -0.40),
-            "palm": (-0.80, -0.35, -0.45),
-            "fdir": (-0.15, -0.90, -0.40),
+        "l_clav": (-3.2, 2.0),
+        "r_clav": (-3.2, -1.5),
+        "l_arm": {
+            "ua_pitch": 15.0,
+            "ua_splay": 16.5,
+            "elbow_deg": 22.0,
+            "pole": (0.43, 0.89, -0.15),
+            "palm_twist_deg": -10.0,
+            "wrist_pitch_deg": 3.0,
+            "wrist_yaw_deg": -1.0,
+            "anim_amp": (1.3, 0.8, 1.6, 2.0),
             "style": "soft_fist",
-            "float_amp": (0.005, 0.005, 0.008),
         },
-        "r_hand": {
-            "pos": (-0.315, 0.055, 0.875),
-            "pole": (-0.65, 0.70, -0.20),
-            "palm": (0.85, -0.20, -0.45),
-            "fdir": (-0.10, -0.40, -0.91),
+        "r_arm": {
+            "ua_pitch": -3.5,
+            "ua_splay": 14.5,
+            "elbow_deg": 15.5,
+            "pole": (-0.37, 0.91, -0.15),
+            "palm_twist_deg": -6.0,
+            "wrist_pitch_deg": 2.0,
+            "wrist_yaw_deg": 0.0,
+            "anim_amp": (1.1, 0.8, 1.4, 2.0),
             "style": "soft_fist",
-            "float_amp": (0.005, 0.006, 0.008),
         },
         "breath": (2.0, 0.008, 0.008, 3.5, 1.5, 1),
     },
     "cibermonge": {
         "yaw": 20.0,
-        "hip_pos": (0.000, 0.010, 0.802),
+        "hip_pos": (0.000, 0.010, 0.806),
         "hip_tilt": (2.0, 0.5, 0.0),
-        "spine_deg": (3.0, -0.5, -8.0),
+        "spine_deg": (2.5, -0.5, -8.0),
         "neck_deg": (-2.0, 0.0, -6.0),
         "head_deg": (-2.5, 0.0, -7.0),
         "l_foot": (0.165, -0.105, 13.0),
         "r_foot": (-0.160, 0.105, -14.0),
-        "l_clav": (-3.0, 4.0),
-        "r_clav": (-3.0, -1.0),
-        # Classic grounded Wing Chun guard — palm forward at solar plexus, fist chambered at ribs!
-        "l_hand": {
-            "pos": (0.165, -0.355, 1.085),
-            "pole": (0.75, 0.25, -0.60),
-            "palm": (-0.50, -0.82, 0.25),
-            "fdir": (-0.18, -0.32, 0.93),
+        "l_clav": (-3.0, 2.5),
+        "r_clav": (-3.2, -1.0),
+        "l_arm": {
+            "ua_pitch": 16.5,
+            "ua_splay": 15.5,
+            "elbow_deg": 23.0,
+            "pole": (0.42, 0.89, -0.15),
+            "palm_twist_deg": 24.0,
+            "wrist_pitch_deg": -3.0,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.2, 0.7, 1.8, 2.5),
             "style": "poised_open",
-            "float_amp": (0.004, 0.006, 0.008),
         },
-        "r_hand": {
-            "pos": (-0.255, -0.125, 0.975),
-            "pole": (-0.75, 0.65, -0.15),
-            "palm": (0.15, -0.25, 0.95),
-            "fdir": (0.10, -0.96, 0.25),
+        "r_arm": {
+            "ua_pitch": -3.0,
+            "ua_splay": 14.0,
+            "elbow_deg": 18.5,
+            "pole": (-0.39, 0.91, -0.15),
+            "palm_twist_deg": -10.0,
+            "wrist_pitch_deg": 2.5,
+            "wrist_yaw_deg": -1.0,
+            "anim_amp": (1.0, 0.7, 1.6, 2.0),
             "style": "soft_fist",
-            "float_amp": (0.003, 0.004, 0.006),
         },
         "breath": (2.0, 0.008, 0.007, 2.5, 1.0, 1),
     },
     "psionico": {
         "yaw": -10.0,
-        "hip_pos": (-0.004, 0.000, 0.820),
+        "hip_pos": (-0.004, 0.000, 0.822),
         "hip_tilt": (0.0, -1.2, 0.0),
         "spine_deg": (-3.0, 1.0, 4.0),
         "neck_deg": (-0.5, -0.5, 2.5),
@@ -424,23 +465,28 @@ POSE_SPECS = {
         "l_foot": (0.120, 0.025, 9.0),
         "r_foot": (-0.120, -0.020, -9.0),
         "l_clav": (-3.5, 1.5),
-        "r_clav": (-2.5, 3.0),
-        # Serene telekinetic sage — NO scratching temple!
-        "l_hand": {
-            "pos": (0.310, -0.155, 0.915),
-            "pole": (0.75, 0.55, -0.35),
-            "palm": (-0.30, -0.25, -0.92),
-            "fdir": (0.25, -0.88, -0.40),
+        "r_clav": (-2.8, 2.0),
+        "l_arm": {
+            "ua_pitch": 6.0,
+            "ua_splay": 14.0,
+            "elbow_deg": 15.0,
+            "pole": (0.37, 0.92, -0.15),
+            "palm_twist_deg": 18.0,
+            "wrist_pitch_deg": 2.5,
+            "wrist_yaw_deg": 0.5,
+            "anim_amp": (1.2, 0.8, 1.5, 2.5),
             "style": "channel",
-            "float_amp": (0.006, 0.005, 0.011),
         },
-        "r_hand": {
-            "pos": (-0.245, -0.340, 1.125),
-            "pole": (-0.78, 0.35, -0.52),
-            "palm": (0.45, -0.78, 0.42),
-            "fdir": (-0.12, -0.45, 0.88),
+        "r_arm": {
+            "ua_pitch": 17.0,
+            "ua_splay": 16.0,
+            "elbow_deg": 22.5,
+            "pole": (-0.42, 0.89, -0.15),
+            "palm_twist_deg": 33.0,
+            "wrist_pitch_deg": -2.5,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.5, 0.9, 1.9, 3.0),
             "style": "poised_open",
-            "float_amp": (0.005, 0.007, 0.012),
         },
         "breath": (1.8, 0.005, 0.006, 3.5, 1.5, 1),
     },
@@ -453,24 +499,29 @@ POSE_SPECS = {
         "head_deg": (1.0, -1.0, -4.0),
         "l_foot": (0.125, -0.025, 10.0),
         "r_foot": (-0.120, 0.030, -8.0),
-        "l_clav": (-2.5, 3.0),
+        "l_clav": (-2.8, 2.0),
         "r_clav": (-3.5, 0.0),
-        # Calm watchmaker turning invisible astrolabe at chest height (NOT near ear!)
-        "l_hand": {
-            "pos": (0.175, -0.295, 1.090),
-            "pole": (0.78, 0.35, -0.52),
-            "palm": (-0.20, -0.15, 0.96),
-            "fdir": (-0.25, -0.92, 0.28),
+        "l_arm": {
+            "ua_pitch": 14.5,
+            "ua_splay": 15.0,
+            "elbow_deg": 21.5,
+            "pole": (0.41, 0.90, -0.15),
+            "palm_twist_deg": 28.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.3, 0.8, 1.6, 2.5),
             "style": "channel",
-            "float_amp": (0.006, 0.005, 0.009),
         },
-        "r_hand": {
-            "pos": (-0.295, -0.035, 0.855),
-            "pole": (-0.65, 0.65, -0.25),
-            "palm": (0.85, -0.20, -0.45),
-            "fdir": (-0.15, -0.25, -0.95),
+        "r_arm": {
+            "ua_pitch": 1.0,
+            "ua_splay": 13.0,
+            "elbow_deg": 13.5,
+            "pole": (-0.36, 0.92, -0.15),
+            "palm_twist_deg": 6.0,
+            "wrist_pitch_deg": 1.5,
+            "wrist_yaw_deg": 0.0,
+            "anim_amp": (1.0, 0.7, 1.2, 1.8),
             "style": "relaxed",
-            "float_amp": (0.004, 0.004, 0.007),
         },
         "breath": (1.7, 0.004, 0.006, 3.5, 1.5, 1),
     },
@@ -484,53 +535,63 @@ POSE_SPECS = {
         "l_foot": (0.160, 0.090, 11.0),
         "r_foot": (-0.155, -0.085, -13.0),
         "l_clav": (-3.5, 1.0),
-        "r_clav": (-3.5, 2.5),
-        # Legendary samurai Zanshin / Iaido — left on obi, right poised low draw-ready!
-        "l_hand": {
-            "pos": (0.285, -0.145, 0.905),
-            "pole": (0.75, 0.60, -0.25),
-            "palm": (-0.75, -0.20, -0.60),
-            "fdir": (-0.10, -0.82, -0.55),
+        "r_clav": (-3.5, 2.0),
+        "l_arm": {
+            "ua_pitch": 3.0,
+            "ua_splay": 14.0,
+            "elbow_deg": 15.5,
+            "pole": (0.37, 0.92, -0.15),
+            "palm_twist_deg": -8.0,
+            "wrist_pitch_deg": 2.0,
+            "wrist_yaw_deg": 0.0,
+            "anim_amp": (0.8, 0.6, 1.1, 1.5),
             "style": "soft_fist",
-            "float_amp": (0.002, 0.002, 0.004),
         },
-        "r_hand": {
-            "pos": (-0.105, -0.310, 0.925),
-            "pole": (-0.82, 0.45, -0.35),
-            "palm": (0.35, -0.30, -0.88),
-            "fdir": (0.75, -0.55, -0.35),
+        "r_arm": {
+            "ua_pitch": 13.5,
+            "ua_splay": 15.5,
+            "elbow_deg": 20.5,
+            "pole": (-0.42, 0.89, -0.15),
+            "palm_twist_deg": -14.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": -1.5,
+            "anim_amp": (0.9, 0.7, 1.3, 1.8),
             "style": "claw_ready",
-            "float_amp": (0.002, 0.003, 0.005),
         },
         "breath": (1.6, 0.004, 0.004, 2.0, 0.8, 1),
     },
     "saqueador": {
         "yaw": -16.0,
-        "hip_pos": (0.000, 0.015, 0.798),
+        "hip_pos": (0.000, 0.015, 0.802),
         "hip_tilt": (3.0, -1.0, 0.0),
-        "spine_deg": (5.0, 1.0, 7.0),
-        "neck_deg": (-3.5, 0.0, 5.0),
+        "spine_deg": (4.0, 1.0, 7.0),
+        "neck_deg": (-3.0, 0.0, 5.0),
         "head_deg": (-3.5, -1.0, 6.0),
-        # Sleek athletic staggered stance (NOT wide bow-legged squat!)
         "l_foot": (0.150, 0.095, 13.0),
         "r_foot": (-0.150, -0.095, -13.0),
-        "l_clav": (-3.0, 2.5),
-        "r_clav": (-2.5, 3.0),
-        "l_hand": {
-            "pos": (0.355, -0.175, 0.845),
-            "pole": (0.75, 0.60, -0.25),
-            "palm": (-0.80, -0.30, -0.50),
-            "fdir": (0.15, -0.80, -0.58),
+        "l_clav": (-3.2, 2.0),
+        "r_clav": (-2.8, 2.5),
+        "l_arm": {
+            "ua_pitch": 9.0,
+            "ua_splay": 18.0,
+            "elbow_deg": 18.0,
+            "pole": (0.43, 0.89, -0.15),
+            "palm_twist_deg": -6.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": -1.0,
+            "anim_amp": (1.3, 0.9, 1.6, 2.2),
             "style": "claw_ready",
-            "float_amp": (0.006, 0.006, 0.009),
         },
-        "r_hand": {
-            "pos": (-0.285, -0.265, 0.890),
-            "pole": (-0.78, 0.55, -0.25),
-            "palm": (0.75, -0.35, -0.55),
-            "fdir": (0.05, -0.88, -0.45),
+        "r_arm": {
+            "ua_pitch": 15.0,
+            "ua_splay": 18.5,
+            "elbow_deg": 22.5,
+            "pole": (-0.45, 0.88, -0.15),
+            "palm_twist_deg": 12.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 0.5,
+            "anim_amp": (1.4, 0.9, 1.8, 2.5),
             "style": "claw_ready",
-            "float_amp": (0.006, 0.006, 0.010),
         },
         "breath": (2.2, 0.009, 0.009, 5.0, 1.5, 1),
     },
@@ -543,84 +604,99 @@ POSE_SPECS = {
         "head_deg": (2.5, 0.0, -4.0),
         "l_foot": (0.175, -0.040, 12.0),
         "r_foot": (-0.170, 0.030, -10.0),
-        "l_clav": (-2.0, 3.0),
-        "r_clav": (-2.5, -1.5),
-        # Towering dark knight — calm crushing poise (NOT monster boo!)
-        "l_hand": {
-            "pos": (0.355, -0.255, 1.015),
-            "pole": (0.80, 0.45, -0.40),
-            "palm": (-0.30, -0.40, -0.86),
-            "fdir": (0.15, -0.88, -0.45),
+        "l_clav": (-2.5, 2.0),
+        "r_clav": (-2.8, -1.0),
+        "l_arm": {
+            "ua_pitch": 12.5,
+            "ua_splay": 20.5,
+            "elbow_deg": 19.5,
+            "pole": (0.45, 0.88, -0.15),
+            "palm_twist_deg": 8.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 0.0,
+            "anim_amp": (1.2, 0.9, 1.5, 2.0),
             "style": "claw_ready",
-            "float_amp": (0.005, 0.005, 0.010),
         },
-        "r_hand": {
-            "pos": (-0.415, 0.035, 0.855),
-            "pole": (-0.65, 0.70, -0.25),
-            "palm": (0.85, -0.15, -0.45),
-            "fdir": (-0.15, -0.25, -0.95),
+        "r_arm": {
+            "ua_pitch": -2.0,
+            "ua_splay": 19.5,
+            "elbow_deg": 14.0,
+            "pole": (-0.41, 0.90, -0.15),
+            "palm_twist_deg": -8.0,
+            "wrist_pitch_deg": 2.0,
+            "wrist_yaw_deg": -0.5,
+            "anim_amp": (1.0, 0.8, 1.2, 1.5),
             "style": "soft_fist",
-            "float_amp": (0.004, 0.004, 0.006),
         },
         "breath": (2.4, 0.006, 0.006, 3.0, 1.0, 1),
     },
     "oraculo_quantico": {
         "yaw": 0.0,
-        "hip_pos": (0.000, 0.000, 0.820),
+        "hip_pos": (0.000, 0.000, 0.822),
         "hip_tilt": (0.0, 0.0, 0.0),
         "spine_deg": (-3.0, 0.0, 0.0),
         "neck_deg": (-0.5, 0.0, 0.0),
         "head_deg": (-1.5, 0.0, 0.0),
         "l_foot": (0.115, 0.015, 8.0),
         "r_foot": (-0.115, -0.015, -8.0),
-        "l_clav": (-3.5, 2.0),
-        "r_clav": (-3.5, 2.0),
-        # Clean yin-yang balance with wide clearance from torso & cape!
-        "l_hand": {
-            "pos": (0.315, -0.255, 1.065),
-            "pole": (0.80, 0.45, -0.40),
-            "palm": (-0.25, -0.20, 0.94),
-            "fdir": (-0.25, -0.92, 0.25),
+        "l_clav": (-3.5, 1.5),
+        "r_clav": (-3.5, 1.5),
+        "l_arm": {
+            "ua_pitch": 14.5,
+            "ua_splay": 18.0,
+            "elbow_deg": 20.5,
+            "pole": (0.42, 0.89, -0.15),
+            "palm_twist_deg": 32.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.3, 0.9, 1.7, 3.0),
             "style": "poised_open",
-            "float_amp": (0.005, 0.005, 0.012),
         },
-        "r_hand": {
-            "pos": (-0.335, -0.220, 0.920),
-            "pole": (-0.75, 0.55, -0.35),
-            "palm": (0.25, -0.25, -0.93),
-            "fdir": (0.20, -0.90, -0.35),
+        "r_arm": {
+            "ua_pitch": 6.0,
+            "ua_splay": 18.5,
+            "elbow_deg": 16.0,
+            "pole": (-0.40, 0.90, -0.15),
+            "palm_twist_deg": 12.0,
+            "wrist_pitch_deg": 2.5,
+            "wrist_yaw_deg": 0.5,
+            "anim_amp": (-1.2, 0.9, -1.5, -2.5),
             "style": "poised_open",
-            "float_amp": (-0.005, 0.005, -0.012),
         },
         "breath": (1.8, 0.005, 0.005, 2.5, 1.2, 1),
     },
     "arcanista_plasma": {
         "yaw": 14.0,
-        "hip_pos": (0.006, 0.000, 0.818),
+        "hip_pos": (0.006, 0.000, 0.820),
         "hip_tilt": (1.5, 1.2, 0.0),
-        "spine_deg": (2.5, -1.0, -7.0),
+        "spine_deg": (2.0, -1.0, -7.0),
         "neck_deg": (-1.5, 0.0, -4.0),
         "head_deg": (-2.0, 0.0, -5.0),
         "l_foot": (0.165, 0.065, 12.0),
         "r_foot": (-0.165, -0.065, -12.0),
-        "l_clav": (-3.0, -2.0),
-        "r_clav": (-2.0, 4.0),
-        # Forward volatile plasma poise at mid-chest height (NO classroom waving arm!)
-        "l_hand": {
-            "pos": (0.315, 0.045, 0.885),
-            "pole": (0.68, 0.68, -0.22),
-            "palm": (-0.85, -0.20, -0.45),
-            "fdir": (0.10, -0.35, -0.93),
+        "l_clav": (-3.2, -1.5),
+        "r_clav": (-2.5, 2.5),
+        "l_arm": {
+            "ua_pitch": -4.0,
+            "ua_splay": 15.5,
+            "elbow_deg": 15.5,
+            "pole": (0.37, 0.92, -0.15),
+            "palm_twist_deg": -8.0,
+            "wrist_pitch_deg": 2.0,
+            "wrist_yaw_deg": 0.0,
+            "anim_amp": (1.0, 0.8, 1.4, 2.0),
             "style": "soft_fist",
-            "float_amp": (0.004, 0.005, 0.007),
         },
-        "r_hand": {
-            "pos": (-0.290, -0.355, 1.105),
-            "pole": (-0.75, 0.35, -0.55),
-            "palm": (0.35, -0.55, 0.75),
-            "fdir": (0.12, -0.82, 0.55),
+        "r_arm": {
+            "ua_pitch": 17.5,
+            "ua_splay": 17.5,
+            "elbow_deg": 23.5,
+            "pole": (-0.44, 0.88, -0.15),
+            "palm_twist_deg": 28.0,
+            "wrist_pitch_deg": -2.5,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.6, 1.0, 2.0, 3.0),
             "style": "claw_ready",
-            "float_amp": (0.006, 0.008, 0.013),
         },
         "breath": (2.2, 0.007, 0.008, 3.5, 1.5, 1),
     },
@@ -635,88 +711,104 @@ POSE_SPECS = {
         "r_foot": (-0.145, -0.075, -11.0),
         "l_clav": (-3.5, 1.5),
         "r_clav": (-3.5, -0.5),
-        # Razor-sharp photon gunslinger — NO shrugged shoulder or hand by neck!
-        "l_hand": {
-            "pos": (0.305, -0.220, 0.910),
-            "pole": (0.75, 0.55, -0.35),
-            "palm": (-0.80, -0.25, -0.52),
-            "fdir": (0.08, -0.82, -0.56),
+        "l_arm": {
+            "ua_pitch": 8.0,
+            "ua_splay": 15.0,
+            "elbow_deg": 17.5,
+            "pole": (0.39, 0.91, -0.15),
+            "palm_twist_deg": 8.0,
+            "wrist_pitch_deg": 2.0,
+            "wrist_yaw_deg": 0.0,
+            "anim_amp": (1.1, 0.7, 1.3, 2.0),
             "style": "relaxed",
-            "float_amp": (0.004, 0.005, 0.007),
         },
-        "r_hand": {
-            "pos": (-0.305, -0.055, 0.875),
-            "pole": (-0.70, 0.65, -0.25),
-            "palm": (0.85, -0.20, -0.45),
-            "fdir": (-0.10, -0.35, -0.93),
+        "r_arm": {
+            "ua_pitch": -3.0,
+            "ua_splay": 14.0,
+            "elbow_deg": 14.0,
+            "pole": (-0.36, 0.92, -0.15),
+            "palm_twist_deg": -10.0,
+            "wrist_pitch_deg": 2.5,
+            "wrist_yaw_deg": -0.5,
+            "anim_amp": (1.0, 0.7, 1.3, 1.8),
             "style": "claw_ready",
-            "float_amp": (0.003, 0.004, 0.006),
         },
         "breath": (1.8, 0.005, 0.007, 4.0, 1.2, 1),
     },
     "tecela_neon": {
         "yaw": -10.0,
-        "hip_pos": (-0.014, 0.000, 0.818),
-        "hip_tilt": (0.0, -3.5, 0.0),
-        "spine_deg": (-3.0, 3.0, 5.0),
+        "hip_pos": (-0.012, 0.000, 0.822),
+        "hip_tilt": (0.0, -3.0, 0.0),
+        "spine_deg": (-3.0, 2.5, 5.0),
         "neck_deg": (1.0, -1.0, 3.0),
-        "head_deg": (-1.5, 2.2, 4.0),
+        "head_deg": (-1.5, 2.0, 4.0),
         "l_foot": (0.105, 0.030, 11.0),
         "r_foot": (-0.105, -0.030, -9.0),
-        "l_clav": (-3.0, 1.0),
-        "r_clav": (-3.5, -1.0),
-        # Graceful dancer clearing wide flowing ribbons (hipW=0.505!) without overhead waving!
-        "l_hand": {
-            "pos": (0.455, -0.165, 1.135),
-            "pole": (0.75, 0.35, -0.55),
-            "palm": (-0.25, -0.45, -0.85),
-            "fdir": (0.65, -0.60, 0.45),
+        "l_clav": (-3.2, 1.5),
+        "r_clav": (-3.5, 1.0),
+        # Graceful forward glide passes cleanly IN FRONT of flowing side ribbons (y=+0.04..0.15)!
+        "l_arm": {
+            "ua_pitch": 18.0,
+            "ua_splay": 19.5,
+            "elbow_deg": 22.0,
+            "pole": (0.44, 0.88, -0.15),
+            "palm_twist_deg": 32.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 1.5,
+            "anim_amp": (1.5, 1.0, 1.8, 3.0),
             "style": "channel",
-            "float_amp": (0.009, 0.008, 0.014),
         },
-        "r_hand": {
-            "pos": (-0.435, -0.085, 0.915),
-            "pole": (-0.70, 0.55, -0.40),
-            "palm": (0.35, -0.35, -0.86),
-            "fdir": (-0.45, -0.55, -0.70),
+        "r_arm": {
+            "ua_pitch": 14.0,
+            "ua_splay": 18.5,
+            "elbow_deg": 17.5,
+            "pole": (-0.42, 0.89, -0.15),
+            "palm_twist_deg": 22.0,
+            "wrist_pitch_deg": 2.5,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.4, 1.0, 1.6, 2.5),
             "style": "poised_open",
-            "float_amp": (-0.009, 0.006, 0.012),
         },
         "breath": (1.9, 0.006, 0.012, 3.5, 1.8, 2),
     },
     "espectro_fase": {
         "yaw": 22.0,
-        "hip_pos": (0.004, 0.010, 0.812),
+        "hip_pos": (0.004, 0.010, 0.814),
         "hip_tilt": (2.0, 0.8, 0.0),
-        "spine_deg": (3.5, -0.8, -10.0),
+        "spine_deg": (3.0, -0.8, -10.0),
         "neck_deg": (-2.0, 0.0, -7.0),
         "head_deg": (-2.5, 1.0, -9.0),
         "l_foot": (0.145, -0.095, 12.0),
         "r_foot": (-0.145, 0.095, -13.0),
-        "l_clav": (-3.0, -2.5),
-        "r_clav": (-3.0, 2.5),
-        # Sleek shinobi clearing side holsters (hipW=0.430!) — NO broken arm across chest!
-        "l_hand": {
-            "pos": (0.365, 0.145, 0.880),
-            "pole": (0.65, 0.70, -0.25),
-            "palm": (-0.80, 0.15, -0.55),
-            "fdir": (0.20, 0.45, -0.87),
+        "l_clav": (-3.0, -1.5),
+        "r_clav": (-3.0, 2.0),
+        "l_arm": {
+            "ua_pitch": -4.5,
+            "ua_splay": 16.0,
+            "elbow_deg": 16.5,
+            "pole": (0.38, 0.91, -0.15),
+            "palm_twist_deg": -10.0,
+            "wrist_pitch_deg": 2.5,
+            "wrist_yaw_deg": 0.0,
+            "anim_amp": (1.1, 0.8, 1.4, 2.0),
             "style": "claw_ready",
-            "float_amp": (0.005, 0.005, 0.008),
         },
-        "r_hand": {
-            "pos": (-0.285, -0.305, 0.910),
-            "pole": (-0.78, 0.50, -0.35),
-            "palm": (0.70, -0.40, -0.58),
-            "fdir": (-0.05, -0.88, -0.45),
+        "r_arm": {
+            "ua_pitch": 15.0,
+            "ua_splay": 17.0,
+            "elbow_deg": 21.5,
+            "pole": (-0.43, 0.89, -0.15),
+            "palm_twist_deg": 10.0,
+            "wrist_pitch_deg": 3.0,
+            "wrist_yaw_deg": 0.5,
+            "anim_amp": (1.3, 0.9, 1.7, 2.2),
             "style": "claw_ready",
-            "float_amp": (0.005, 0.006, 0.009),
         },
         "breath": (1.8, 0.006, 0.008, 4.0, 1.2, 1),
     },
     "invocador_cosmico": {
         "yaw": -8.0,
-        "hip_pos": (-0.004, 0.000, 0.820),
+        "hip_pos": (-0.004, 0.000, 0.822),
         "hip_tilt": (0.0, -1.0, 0.0),
         "spine_deg": (-3.5, 0.8, 3.5),
         "neck_deg": (-0.5, 0.0, 2.5),
@@ -724,23 +816,28 @@ POSE_SPECS = {
         "l_foot": (0.120, 0.020, 9.0),
         "r_foot": (-0.120, -0.020, -9.0),
         "l_clav": (-3.5, 1.5),
-        "r_clav": (-2.5, 2.5),
-        # Majestic celestial herald — NO classroom hand raise overhead!
-        "l_hand": {
-            "pos": (0.315, -0.220, 0.945),
-            "pole": (0.78, 0.50, -0.38),
-            "palm": (-0.40, -0.35, 0.85),
-            "fdir": (-0.10, -0.92, -0.35),
+        "r_clav": (-2.8, 2.0),
+        "l_arm": {
+            "ua_pitch": 9.0,
+            "ua_splay": 19.0,
+            "elbow_deg": 16.0,
+            "pole": (0.42, 0.89, -0.15),
+            "palm_twist_deg": 26.0,
+            "wrist_pitch_deg": 3.0,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.3, 1.0, 1.6, 2.5),
             "style": "poised_open",
-            "float_amp": (0.005, 0.005, 0.010),
         },
-        "r_hand": {
-            "pos": (-0.365, -0.285, 1.115),
-            "pole": (-0.78, 0.38, -0.50),
-            "palm": (0.30, -0.45, 0.84),
-            "fdir": (-0.25, -0.82, 0.50),
+        "r_arm": {
+            "ua_pitch": 16.5,
+            "ua_splay": 20.0,
+            "elbow_deg": 22.5,
+            "pole": (-0.45, 0.88, -0.15),
+            "palm_twist_deg": 34.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 1.5,
+            "anim_amp": (1.5, 1.0, 1.9, 3.0),
             "style": "poised_open",
-            "float_amp": (0.006, 0.007, 0.014),
         },
         "breath": (2.0, 0.005, 0.006, 3.0, 1.4, 1),
     },
@@ -753,24 +850,29 @@ POSE_SPECS = {
         "head_deg": (0.5, 2.0, 4.0),
         "l_foot": (0.130, 0.025, 10.0),
         "r_foot": (-0.125, -0.025, -10.0),
-        # Dropped shoulders! (old clip had L_SH_Z=1.383 shrugged way up!)
-        "l_clav": (-4.0, 2.5),
-        "r_clav": (-4.0, 2.5),
-        "l_hand": {
-            "pos": (0.240, -0.310, 0.995),
-            "pole": (0.78, 0.40, -0.48),
-            "palm": (-0.40, -0.35, 0.84),
-            "fdir": (-0.15, -0.94, 0.25),
+        "l_clav": (-3.8, 2.0),
+        "r_clav": (-3.8, 2.0),
+        "l_arm": {
+            "ua_pitch": 11.5,
+            "ua_splay": 14.5,
+            "elbow_deg": 19.0,
+            "pole": (0.40, 0.90, -0.15),
+            "palm_twist_deg": 26.0,
+            "wrist_pitch_deg": 3.0,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.3, 0.8, 1.6, 2.8),
             "style": "channel",
-            "float_amp": (0.008, 0.006, 0.009),
         },
-        "r_hand": {
-            "pos": (-0.230, -0.320, 1.075),
-            "pole": (-0.78, 0.35, -0.52),
-            "palm": (0.45, -0.45, 0.77),
-            "fdir": (0.20, -0.92, 0.30),
+        "r_arm": {
+            "ua_pitch": 16.0,
+            "ua_splay": 15.5,
+            "elbow_deg": 23.0,
+            "pole": (-0.42, 0.89, -0.15),
+            "palm_twist_deg": 33.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 1.5,
+            "anim_amp": (1.5, 0.9, 1.9, 3.0),
             "style": "channel",
-            "float_amp": (-0.008, 0.006, 0.010),
         },
         "breath": (1.8, 0.005, 0.008, 4.5, 1.8, 1),
     },
@@ -778,59 +880,69 @@ POSE_SPECS = {
         "yaw": 0.0,
         "hip_pos": (0.000, 0.000, 0.834),
         "hip_tilt": (0.0, 0.0, 0.0),
-        "spine_deg": (-3.5, 0.0, 0.0),
+        "spine_deg": (-3.8, 0.0, 0.0),
         "neck_deg": (-1.0, 0.0, 0.0),
         "head_deg": (-2.5, 0.0, 0.0),
-        "l_foot": (0.150, -0.015, 10.0),
-        "r_foot": (-0.150, 0.015, -10.0),
-        "l_clav": (-3.5, 0.5),
-        "r_clav": (-3.5, 0.5),
-        # Godlike sovereign ANU emperor — downward-sweeping commanding poise (ZERO T-pose/surrender!)
-        "l_hand": {
-            "pos": (0.415, -0.205, 0.885),
-            "pole": (0.72, 0.62, -0.28),
-            "palm": (-0.65, -0.45, -0.60),
-            "fdir": (0.22, -0.45, -0.86),
+        "l_foot": (0.155, -0.015, 10.0),
+        "r_foot": (-0.155, 0.015, -10.0),
+        "l_clav": (-3.2, 0.8),
+        "r_clav": (-3.2, 0.8),
+        "l_arm": {
+            "ua_pitch": 7.5,
+            "ua_splay": 20.5,
+            "elbow_deg": 15.0,
+            "pole": (0.44, 0.88, -0.15),
+            "palm_twist_deg": 16.0,
+            "wrist_pitch_deg": 2.5,
+            "wrist_yaw_deg": 0.5,
+            "anim_amp": (1.2, 1.0, 1.5, 2.2),
             "style": "poised_open",
-            "float_amp": (0.006, 0.005, 0.011),
         },
-        "r_hand": {
-            "pos": (-0.415, -0.205, 0.885),
-            "pole": (-0.72, 0.62, -0.28),
-            "palm": (0.65, -0.45, -0.60),
-            "fdir": (-0.22, -0.45, -0.86),
+        "r_arm": {
+            "ua_pitch": 7.5,
+            "ua_splay": 20.5,
+            "elbow_deg": 15.0,
+            "pole": (-0.44, 0.88, -0.15),
+            "palm_twist_deg": 16.0,
+            "wrist_pitch_deg": 2.5,
+            "wrist_yaw_deg": 0.5,
+            "anim_amp": (1.2, 1.0, 1.5, 2.2),
             "style": "poised_open",
-            "float_amp": (-0.006, 0.005, 0.011),
         },
         "breath": (2.2, 0.006, 0.004, 2.5, 1.2, 1),
     },
     "arconte_eter": {
         "yaw": 12.0,
-        "hip_pos": (0.006, 0.000, 0.822),
-        "hip_tilt": (0.0, 1.6, 0.0),
+        "hip_pos": (0.006, 0.000, 0.824),
+        "hip_tilt": (0.0, 1.8, 0.0),
         "spine_deg": (-3.5, -1.2, -5.0),
         "neck_deg": (-1.0, 0.5, -3.5),
         "head_deg": (-2.5, -0.8, -4.5),
         "l_foot": (0.130, -0.025, 10.0),
         "r_foot": (-0.125, 0.025, -10.0),
-        "l_clav": (-3.5, 1.0),
-        "r_clav": (-2.5, 2.0),
-        # Transcendent cosmic archon — sweeping BELOW-SHOULDER ethereal crescent (ZERO cheerleader wave!)
-        "l_hand": {
-            "pos": (0.365, -0.175, 0.910),
-            "pole": (0.75, 0.58, -0.32),
-            "palm": (-0.35, -0.35, 0.86),
-            "fdir": (0.28, -0.82, -0.48),
+        "l_clav": (-3.4, 1.0),
+        "r_clav": (-2.8, 1.8),
+        "l_arm": {
+            "ua_pitch": 6.0,
+            "ua_splay": 18.5,
+            "elbow_deg": 16.0,
+            "pole": (0.42, 0.89, -0.15),
+            "palm_twist_deg": 20.0,
+            "wrist_pitch_deg": 2.5,
+            "wrist_yaw_deg": 0.5,
+            "anim_amp": (1.3, 1.0, 1.6, 2.5),
             "style": "channel",
-            "float_amp": (0.008, 0.006, 0.013),
         },
-        "r_hand": {
-            "pos": (-0.355, -0.285, 1.125),
-            "pole": (-0.78, 0.40, -0.48),
-            "palm": (0.30, -0.45, 0.84),
-            "fdir": (-0.30, -0.82, 0.48),
+        "r_arm": {
+            "ua_pitch": 16.5,
+            "ua_splay": 20.5,
+            "elbow_deg": 21.5,
+            "pole": (-0.45, 0.88, -0.15),
+            "palm_twist_deg": 32.0,
+            "wrist_pitch_deg": 3.5,
+            "wrist_yaw_deg": 1.0,
+            "anim_amp": (1.5, 1.1, 1.9, 3.0),
             "style": "poised_open",
-            "float_amp": (-0.008, 0.007, 0.015),
         },
         "breath": (2.0, 0.006, 0.007, 3.5, 1.5, 1),
     },
@@ -896,12 +1008,19 @@ def _bone_world_tail(arm, name):
     return arm.matrix_world @ arm.pose.bones[name].tail
 
 
-def _solve_2bone_mid(root, target, l1, l2, pole_dir):
-    """Exact analytical 2-bone IK returning (mid_pos, clamped_target)."""
+def _solve_2bone_mid(root, target, l1, l2, pole_dir, min_bend_deg=None, max_bend_deg=None):
+    """Exact analytical 2-bone IK returning (mid_pos, clamped_target) with optional bend limits."""
     diff = target - root
     d_raw = diff.length
     min_d = abs(l1 - l2) + 0.008
-    max_d = (l1 + l2) * 0.985  # prevent hyperextension (always natural slight bend!)
+    max_d = (l1 + l2) * 0.996  # prevent hyperextension (gentle natural minimum bend!)
+    if max_bend_deg is not None:
+        # Law of cosines: d^2 = l1^2 + l2^2 + 2*l1*l2*cos(flexion_deg)
+        d_for_max = math.sqrt(max(1e-8, l1 * l1 + l2 * l2 + 2.0 * l1 * l2 * math.cos(math.radians(max_bend_deg))))
+        min_d = max(min_d, d_for_max)
+    if min_bend_deg is not None:
+        d_for_min = math.sqrt(max(1e-8, l1 * l1 + l2 * l2 + 2.0 * l1 * l2 * math.cos(math.radians(min_bend_deg))))
+        max_d = min(max_d, d_for_min)
     d = max(min_d, min(max_d, d_raw))
     axis = _safe_norm(diff, Vector((0.0, 0.0, -1.0)))
     clamped_target = root + axis * d
@@ -927,38 +1046,83 @@ def _aim_bone_world(arm, pb, target_dir, hint_dir=None, hint_local_axis=None):
     If hint_dir & hint_local_axis are provided, twists around target_dir so that the
     chosen local axis aligns as closely as possible to hint_dir (world).
     """
-    target_y = _safe_norm(target_dir)
+    _aim_bone_local_axis_world(
+        arm,
+        pb,
+        primary_local_axis=Vector((0.0, 1.0, 0.0)),
+        primary_target_world=target_dir,
+        hint_local_axis=hint_local_axis,
+        hint_target_world=hint_dir,
+    )
+
+
+def _aim_bone_local_axis_world(arm, pb, primary_local_axis, primary_target_world, hint_local_axis=None, hint_target_world=None):
+    """
+    Rotate pose bone so primary_local_axis aligns with primary_target_world,
+    then twist around primary_target_world so hint_local_axis aligns with hint_target_world.
+    """
+    t_prim = _safe_norm(primary_target_world)
+    p_loc = _safe_norm(primary_local_axis)
     mw3 = arm.matrix_world.to_3x3()
     cur_w3 = (mw3 @ pb.matrix.to_3x3()).to_quaternion().to_matrix()
-    cur_y = _safe_norm(cur_w3.col[1])
+    cur_prim = _safe_norm(cur_w3 @ p_loc)
 
-    q_swing = cur_y.rotation_difference(target_y)
+    q_swing = cur_prim.rotation_difference(t_prim)
     new_w3 = q_swing.to_matrix() @ cur_w3
 
-    if hint_dir is not None and hint_local_axis is not None:
-        h_world = hint_dir - target_y * hint_dir.dot(target_y)
+    if hint_local_axis is not None and hint_target_world is not None:
+        h_world = hint_target_world - t_prim * hint_target_world.dot(t_prim)
         if h_world.length > 1e-4:
             h_world.normalize()
-            cur_axis = new_w3 @ hint_local_axis
-            cur_axis = cur_axis - target_y * cur_axis.dot(target_y)
+            cur_axis = new_w3 @ _safe_norm(hint_local_axis)
+            cur_axis = cur_axis - t_prim * cur_axis.dot(t_prim)
             if cur_axis.length > 1e-4:
                 cur_axis.normalize()
-                sin_t = target_y.dot(cur_axis.cross(h_world))
+                sin_t = t_prim.dot(cur_axis.cross(h_world))
                 cos_t = max(-1.0, min(1.0, cur_axis.dot(h_world)))
                 ang = math.atan2(sin_t, cos_t)
-                new_w3 = Matrix.Rotation(ang, 3, target_y) @ new_w3
+                new_w3 = Matrix.Rotation(ang, 3, t_prim) @ new_w3
 
     _pose_bone_set_world_rot(arm, pb, new_w3)
 
 
+def _compute_anatomical_arm_target(sh_j, l1, l2, yaw_m, side, ua_pitch_deg, ua_splay_deg, elbow_deg, pole_char):
+    """
+    Compute world wrist target strictly from anatomical upper-arm angles + elbow flexion:
+      - ua_pitch_deg > 0 swings upper arm forward (-Y in character frame)
+      - ua_splay_deg > 0 swings upper arm outward (+X Left, -X Right)
+      - elbow_deg flexes forearm away from pole_char (backward + slightly outward).
+    """
+    sgn = 1.0 if side == "Left" else -1.0
+    tp = math.tan(math.radians(ua_pitch_deg))
+    ts = math.tan(math.radians(ua_splay_deg))
+    ua_char = _safe_norm(Vector((sgn * ts, -tp, -1.0)))
+    ua_w = (yaw_m @ ua_char).normalized()
+
+    elbow_pos = sh_j + ua_w * l1
+    pole_w = (yaw_m @ Vector(pole_char)).normalized()
+    p_perp = pole_w - ua_w * pole_w.dot(ua_w)
+    if p_perp.length < 1e-5:
+        p_perp = ua_w.cross(Vector((0.0, 0.0, 1.0))).normalized()
+    else:
+        p_perp.normalize()
+    bend_dir = -p_perp  # forearm swings forward/inward opposite backward-outward elbow pole
+    ang = math.radians(elbow_deg)
+    fa_w = (ua_w * math.cos(ang) + bend_dir * math.sin(ang)).normalized()
+    wrist_pos = elbow_pos + fa_w * l2
+    return wrist_pos, pole_w
+
+
 def _detect_hand_rest_axes(arm, side):
     """
-    Automatically measure the hand bone's anatomical local axes in rest pose:
+    Automatically measure the hand & forearm anatomical local axes in rest pose:
       - palm_local: vector pointing out of the palm (toward -Z in Mixamo T-pose)
       - thumb_local: vector pointing toward the thumb (radial side)
-      - finger_local: vector pointing along Middle finger (+Y bone axis)
+      - finger_local: vector pointing along Middle finger (Middle1 - Hand)
+      - fa_palm_local / fa_thumb_local: same anatomical directions in ForeArm local space
     """
     prefix = f"mixamorig:{side}Hand"
+    pb_fa = arm.pose.bones[f"mixamorig:{side}ForeArm"]
     pb_h = arm.pose.bones[prefix]
     pb_i = arm.pose.bones[f"{prefix}Index1"]
     pb_m = arm.pose.bones[f"{prefix}Middle1"]
@@ -981,14 +1145,17 @@ def _detect_hand_rest_axes(arm, side):
     if palm_world.z > 0.0:
         palm_world = -palm_world
 
-    # Convert to hand bone local frame
     hand_w3 = (mw.to_3x3() @ pb_h.matrix.to_3x3()).to_quaternion().to_matrix()
-    inv = hand_w3.inverted()
+    fa_w3 = (mw.to_3x3() @ pb_fa.matrix.to_3x3()).to_quaternion().to_matrix()
+    inv_h = hand_w3.inverted()
+    inv_fa = fa_w3.inverted()
     return {
-        "finger_local": _safe_norm(inv @ f_world),
-        "palm_local": _safe_norm(inv @ palm_world),
-        "thumb_local": _safe_norm(inv @ ip_world),
-        "curl_axis_local": _safe_norm(inv @ ip_world),  # curling fingers moves f_world toward palm_world
+        "finger_local": _safe_norm(inv_h @ f_world),
+        "palm_local": _safe_norm(inv_h @ palm_world),
+        "thumb_local": _safe_norm(inv_h @ ip_world),
+        "curl_axis_local": _safe_norm(inv_h @ ip_world),
+        "fa_palm_local": _safe_norm(inv_fa @ palm_world),
+        "fa_thumb_local": _safe_norm(inv_fa @ ip_world),
     }
 
 
@@ -996,7 +1163,7 @@ def _detect_finger_curl_sign(arm, pb_bone, palm_local_world, finger_dir_world):
     """Find which sign (+/-) around bone local X or Z curls the finger toward palm_dir."""
     mw3 = arm.matrix_world.to_3x3()
     b_w3 = (mw3 @ pb_bone.matrix.to_3x3()).to_quaternion().to_matrix()
-    # Test rotating around local X and local Z by +10 deg, pick the axis+sign that pushes +Y toward palm_dir
+    # Test rotating around local X and local Z by +15 deg, pick the axis+sign that pushes +Y toward palm_dir
     best = (Vector((1.0, 0.0, 0.0)), 1.0, -999.0)
     for ax in [Vector((1.0, 0.0, 0.0)), Vector((0.0, 0.0, 1.0))]:
         for sgn in [1.0, -1.0]:
@@ -1008,27 +1175,113 @@ def _detect_finger_curl_sign(arm, pb_bone, palm_local_world, finger_dir_world):
     return best[0], best[1]
 
 
-def _orient_hand_world(arm, side, forearm_dir, palm_target, finger_hint, rest_axes):
+def _split_forearm_twist(desired_twist_rad, fa_share=0.65, max_fa_deg=35.0, max_hand_deg=15.0):
+    """Distribute axial twist anatomically: 65% to ForeArm (+-35 deg), residual <= +-15 deg on Hand."""
+    fa_lim = math.radians(max_fa_deg)
+    hand_lim = math.radians(max_hand_deg)
+    fa_twist_rad = max(-fa_lim, min(fa_lim, desired_twist_rad * fa_share))
+    hand_twist_rad = max(-hand_lim, min(hand_lim, desired_twist_rad - fa_twist_rad))
+    return fa_twist_rad, hand_twist_rad
+
+
+def _orient_hand_world(arm, side, forearm_dir, palm_target, finger_hint, rest_axes, max_bend_deg=12.0):
     """
-    Orient hand cleanly:
-      1) Blend finger direction so wrist angle never exceeds 42 deg from forearm!
-      2) Twist hand around finger axis so anatomical palm normal matches palm_target.
+    Orient hand cleanly with anatomical wrist deviation clamped strictly to max_bend_deg (12 deg).
+    Splits axial pronation/supination twist anatomically via _split_forearm_twist (65% ForeArm / <=15 deg Hand).
     """
+    pb_fa = arm.pose.bones[f"mixamorig:{side}ForeArm"]
     pb_h = arm.pose.bones[f"mixamorig:{side}Hand"]
     fd_base = _safe_norm(forearm_dir)
+    mw3 = arm.matrix_world.to_3x3()
+
+    fa_w3 = (mw3 @ pb_fa.matrix.to_3x3()).to_quaternion().to_matrix()
+    p_neutral = fa_w3 @ rest_axes["fa_palm_local"]
+    p_neutral = _safe_norm(p_neutral - fd_base * p_neutral.dot(fd_base))
+    p_des = _safe_norm(palm_target - fd_base * palm_target.dot(fd_base), p_neutral)
+
+    twist_rad = math.atan2(
+        fd_base.dot(p_neutral.cross(p_des)),
+        max(-1.0, min(1.0, p_neutral.dot(p_des))),
+    )
+    fa_twist_rad, rem_twist_rad = _split_forearm_twist(twist_rad)
+
+    _pose_bone_set_world_rot(arm, pb_fa, Matrix.Rotation(fa_twist_rad, 3, fd_base) @ fa_w3)
+    clamped_palm = (Matrix.Rotation(fa_twist_rad + rem_twist_rad, 3, fd_base) @ p_neutral).normalized()
+
     fh = _safe_norm(finger_hint, fd_base)
     ang = math.degrees(math.acos(max(-1.0, min(1.0, fd_base.dot(fh)))))
-    if ang > 42.0:
-        # Clamp deviation from forearm smoothly to 42 deg
-        axis = _safe_norm(fd_base.cross(fh), Vector((0.0, 0.0, 1.0)))
-        fh = (Matrix.Rotation(math.radians(42.0), 3, axis) @ fd_base).normalized()
+    if ang > max_bend_deg:
+        axis = _safe_norm(fd_base.cross(fh), clamped_palm)
+        fh = (Matrix.Rotation(math.radians(max_bend_deg), 3, axis) @ fd_base).normalized()
+
+    _aim_bone_local_axis_world(
+        arm,
+        pb_h,
+        primary_local_axis=rest_axes["finger_local"],
+        primary_target_world=fh,
+        hint_local_axis=rest_axes["palm_local"],
+        hint_target_world=clamped_palm,
+    )
+
+
+def _orient_forearm_and_hand_world(
+    arm, side, forearm_dir, elbow_back, limb_hints, rest_axes,
+    palm_twist_deg, wrist_pitch_deg, wrist_yaw_deg, max_bend_deg=11.5,
+):
+    """
+    Solve ForeArm + Hand together with anatomical twist distribution:
+      1) Aim ForeArm along forearm_dir with zero twist (hint = elbow_back).
+      2) Compute desired palm from neutral forearm palm + palm_twist_deg (+ = open forward supination).
+      3) Transfer 65% of axial twist to ForeArm (clamped +-35 deg); keep <= 15 deg on Hand.
+      4) Orient Hand's anatomical finger_local (Middle1 - Hand) within max_bend_deg (<= 11.5 deg).
+    """
+    fa_dir = _safe_norm(forearm_dir)
+    pb_fa = arm.pose.bones[f"mixamorig:{side}ForeArm"]
+    pb_h = arm.pose.bones[f"mixamorig:{side}Hand"]
+    mw3 = arm.matrix_world.to_3x3()
 
     _aim_bone_world(
         arm,
+        pb_fa,
+        fa_dir,
+        hint_dir=elbow_back,
+        hint_local_axis=limb_hints[f"{side}ForeArm_back"],
+    )
+    fa_w3 = (mw3 @ pb_fa.matrix.to_3x3()).to_quaternion().to_matrix()
+
+    p_neutral = fa_w3 @ rest_axes["fa_palm_local"]
+    p_neutral = _safe_norm(p_neutral - fa_dir * p_neutral.dot(fa_dir))
+    t_neutral = fa_w3 @ rest_axes["fa_thumb_local"]
+    t_neutral = _safe_norm(t_neutral - fa_dir * t_neutral.dot(fa_dir))
+
+    # Turning palm toward thumb direction opens palm forward (supination) symmetrically on L/R!
+    sgn_sup = 1.0 if fa_dir.dot(p_neutral.cross(t_neutral)) >= 0.0 else -1.0
+    desired_twist_rad = math.radians(palm_twist_deg) * sgn_sup
+
+    fa_twist_rad, hand_twist_rad = _split_forearm_twist(desired_twist_rad)
+
+    fa_w3_tw = Matrix.Rotation(fa_twist_rad, 3, fa_dir) @ fa_w3
+    _pose_bone_set_world_rot(arm, pb_fa, fa_w3_tw)
+
+    total_twist_rad = fa_twist_rad + hand_twist_rad
+    palm_target = (Matrix.Rotation(total_twist_rad, 3, fa_dir) @ p_neutral).normalized()
+    thumb_target = (Matrix.Rotation(total_twist_rad, 3, fa_dir) @ t_neutral).normalized()
+
+    wp = math.radians(wrist_pitch_deg)
+    wy = math.radians(wrist_yaw_deg)
+    fh = (fa_dir + palm_target * math.tan(wp) + thumb_target * math.tan(wy)).normalized()
+    ang = math.degrees(math.acos(max(-1.0, min(1.0, fa_dir.dot(fh)))))
+    if ang > max_bend_deg:
+        rot_ax = _safe_norm(fa_dir.cross(fh), palm_target)
+        fh = (Matrix.Rotation(math.radians(max_bend_deg), 3, rot_ax) @ fa_dir).normalized()
+
+    _aim_bone_local_axis_world(
+        arm,
         pb_h,
-        fh,
-        hint_dir=_safe_norm(palm_target),
+        primary_local_axis=rest_axes["finger_local"],
+        primary_target_world=fh,
         hint_local_axis=rest_axes["palm_local"],
+        hint_target_world=palm_target,
     )
 
 
@@ -1238,7 +1491,7 @@ def _apply_pose_frame(arm, spec, scale_ratio, rest_len, hand_axes, finger_curl_a
         l2 = rest_len["L_shin" if side == "Left" else "R_shin"]
         # Knee bends forward along character facing (-Y) with slight outward splay matching toe_yaw
         knee_pole = (yaw_m @ _rot_z(toe_yaw * 0.7) @ Vector((0.0, -1.0, 0.0))).normalized()
-        knee_pos, foot_clamped = _solve_2bone_mid(hip_j, foot_pos, l1, l2, knee_pole)
+        knee_pos, foot_clamped = _solve_2bone_mid(hip_j, foot_pos, l1, l2, knee_pole, min_bend_deg=2.0, max_bend_deg=45.0)
 
         _aim_bone_world(
             arm,
@@ -1257,8 +1510,6 @@ def _apply_pose_frame(arm, spec, scale_ratio, rest_len, hand_axes, finger_curl_a
         # Keep foot completely flat on floor (exact toe yaw orientation, zero pitch/roll tilt!)
         pb_foot = arm.pose.bones[f"mixamorig:{side}Foot"]
         pb_toe = arm.pose.bones[f"mixamorig:{side}ToeBase"]
-        # Align foot horizontal forward direction toward toe_yaw
-        foot_horiz = (yaw_m @ _rot_z(toe_yaw) @ Vector((0.0, -1.0, 0.0))).normalized()
         # Reset foot rotation relative to world rest orientation by setting world rot = rot_z(yaw+toe_yaw) * rest_foot_rot
         mw3 = arm.matrix_world.to_3x3()
         rest_f_mat = (mw3 @ pb_foot.bone.matrix_local.to_3x3()).to_quaternion().to_matrix()
@@ -1268,27 +1519,26 @@ def _apply_pose_frame(arm, spec, scale_ratio, rest_len, hand_axes, finger_curl_a
         rest_t_mat = (mw3 @ pb_toe.bone.matrix_local.to_3x3()).to_quaternion().to_matrix()
         _pose_bone_set_world_rot(arm, pb_toe, _rot_z(spec["yaw"] + toe_yaw) @ rest_t_mat)
 
-    # 6. Arms — Exact Analytical 2-Bone IK + Anatomical Palm Orientation + Natural Fingers
-    for side, key in (("Left", "l_hand"), ("Right", "r_hand")):
-        hspec = spec[key]
-        px, py, pz = hspec["pos"]
-        ax, ay, az = hspec["float_amp"]
-        # Delayed smooth breathing float (exact 0 at t=0 and t=2pi!)
-        hand_local = Vector((
-            px + ax * wb_del * 0.5,
-            py + ay * wb_del * 0.5,
-            pz + az * wb_del * 0.5,
-        )) * scale_ratio
-        hand_pos = yaw_m @ Vector((hand_local.x, hand_local.y, 0.0))
-        hand_pos.z = hand_local.z + ground_dz
+    # 6. Arms — Anatomical Angle Targeting + 2-Bone IK + 65%/35% Twist Split + Natural Fingers
+    for side, key in (("Left", "l_arm"), ("Right", "r_arm")):
+        aspec = spec[key]
+        p_amp, s_amp, e_amp, t_amp = aspec["anim_amp"]
+        # Delayed smooth breathing wave (exact 0 at t=0 and t=2pi!)
+        ua_pitch = max(-6.5, min(20.0, aspec["ua_pitch"] + p_amp * wb_del * 0.5))
+        ua_splay = max(10.5, min(23.0, aspec["ua_splay"] + s_amp * wb_del * 0.5))
+        elbow_deg = max(11.0, min(26.0, aspec["elbow_deg"] + e_amp * wb_del * 0.5))
+        palm_twist = aspec["palm_twist_deg"] + t_amp * wb_del * 0.5
 
         sh_j = _bone_world_head(arm, f"mixamorig:{side}Arm")
         l1 = rest_len["L_upper_arm" if side == "Left" else "R_upper_arm"]
         l2 = rest_len["L_fore_arm" if side == "Left" else "R_fore_arm"]
-        pole = (yaw_m @ Vector(hspec["pole"])).normalized()
-        elbow_pos, hand_clamped = _solve_2bone_mid(sh_j, hand_pos, l1, l2, pole)
+        hand_pos, pole = _compute_anatomical_arm_target(
+            sh_j, l1, l2, yaw_m, side, ua_pitch, ua_splay, elbow_deg, aspec["pole"]
+        )
+        elbow_pos, hand_clamped = _solve_2bone_mid(
+            sh_j, hand_pos, l1, l2, pole, min_bend_deg=10.5, max_bend_deg=26.5
+        )
 
-        # Upper arm points shoulder -> elbow, twisting so elbow bends cleanly away from pole!
         # In anatomical arm flexion, the back of the elbow points toward `elbow_pos - chord_mid`.
         chord_mid = (sh_j + hand_clamped) * 0.5
         elbow_back = _safe_norm(elbow_pos - chord_mid, pole)
@@ -1301,21 +1551,23 @@ def _apply_pose_frame(arm, spec, scale_ratio, rest_len, hand_axes, finger_curl_a
             hint_local_axis=limb_hints[f"{side}Arm_back"],
         )
         forearm_dir = _safe_norm(hand_clamped - elbow_pos)
-        _aim_bone_world(
+
+        # Solve ForeArm twist (65%, clamped +-35 deg) + Hand twist (<= 15 deg) + wrist bend (<= 11.5 deg)
+        _orient_forearm_and_hand_world(
             arm,
-            arm.pose.bones[f"mixamorig:{side}ForeArm"],
+            side,
             forearm_dir,
-            hint_dir=elbow_back,
-            hint_local_axis=limb_hints[f"{side}ForeArm_back"],
+            elbow_back,
+            limb_hints,
+            hand_axes[side],
+            palm_twist_deg=palm_twist,
+            wrist_pitch_deg=aspec["wrist_pitch_deg"],
+            wrist_yaw_deg=aspec["wrist_yaw_deg"],
+            max_bend_deg=11.5,
         )
 
-        # Orient hand with clamped wrist deviation (<= 42 deg!) and exact palm normal
-        palm_w = (yaw_m @ Vector(hspec["palm"])).normalized()
-        fdir_w = (yaw_m @ Vector(hspec["fdir"])).normalized()
-        _orient_hand_world(arm, side, forearm_dir, palm_w, fdir_w, hand_axes[side])
-
         # Sculpt natural breathing fingers
-        _apply_hand_fingers(arm, side, hspec["style"], wb, finger_curl_axes[side])
+        _apply_hand_fingers(arm, side, aspec["style"], wb, finger_curl_axes[side])
 
 
 def _prepare_rig_analysis(arm):
@@ -1352,7 +1604,30 @@ def _vec_ang_deg(a, b):
     return math.degrees(math.acos(d))
 
 
-def _audit_current_pose(arm, meshes, hand_axes):
+def _swing_twist_angle_deg(q, local_axis):
+    """Exact signed twist angle (deg) of quaternion q around unit local_axis."""
+    ax = _safe_norm(local_axis)
+    v = Vector((q.x, q.y, q.z))
+    proj = ax * v.dot(ax)
+    qt = Quaternion((q.w, proj.x, proj.y, proj.z))
+    if qt.magnitude < 1e-8:
+        return 0.0
+    qt.normalize()
+    if qt.w < 0.0:
+        qt.negate()
+    ang = math.degrees(2.0 * math.atan2(proj.dot(ax) * (1.0 if q.w >= 0.0 else -1.0), abs(q.w)))
+    # Normalize to [-180, 180]
+    while ang > 180.0:
+        ang -= 360.0
+    while ang < -180.0:
+        ang += 360.0
+    return ang
+
+
+def _audit_current_pose(arm, meshes, hand_axes, yaw_deg=0.0):
+    inv_yaw = _rot_z(-yaw_deg)
+    mw3 = arm.matrix_world.to_3x3()
+
     lsh = _bone_world_head(arm, "mixamorig:LeftArm")
     rsh = _bone_world_head(arm, "mixamorig:RightArm")
     le = _bone_world_head(arm, "mixamorig:LeftForeArm")
@@ -1369,8 +1644,8 @@ def _audit_current_pose(arm, meshes, hand_axes):
     r_elb = _vec_ang_deg(re - rsh, rh - re)
     l_wrist = _vec_ang_deg(lh - le, lm - lh)
     r_wrist = _vec_ang_deg(rh - re, rm - rh)
-    sole_z = _compute_mesh_sole_z(arm, meshes)
-    return {
+
+    out = {
         "l_sh_z": lsh.z,
         "r_sh_z": rsh.z,
         "l_hnd_z": lh.z,
@@ -1382,8 +1657,46 @@ def _audit_current_pose(arm, meshes, hand_axes):
         "r_wrist": r_wrist,
         "l_foot": lf.copy(),
         "r_foot": rf.copy(),
-        "sole_z": sole_z,
+        "sole_z": _compute_mesh_sole_z(arm, meshes),
     }
+
+    for side, pfx, sgn, sh, el, hd in (
+        ("Left", "l", 1.0, lsh, le, lh),
+        ("Right", "r", -1.0, rsh, re, rh),
+    ):
+        ua_c = _safe_norm(inv_yaw @ (el - sh))
+        fa_c = _safe_norm(inv_yaw @ (hd - el))
+        hd_c = inv_yaw @ (hd - _bone_world_head(arm, "mixamorig:Hips"))
+        down_z = max(1e-4, -ua_c.z)
+        out[f"{pfx}_splay"] = math.degrees(math.atan2(sgn * ua_c.x, down_z))
+        out[f"{pfx}_pitch"] = math.degrees(math.atan2(-ua_c.y, down_z))
+        out[f"{pfx}_cross"] = (sgn * hd_c.x) < 0.08
+
+        # World-space ForeArm->Hand relative twist around forearm longitudinal axis
+        fa_dir = _safe_norm(hd - el)
+        pb_fa = arm.pose.bones[f"mixamorig:{side}ForeArm"]
+        pb_h = arm.pose.bones[f"mixamorig:{side}Hand"]
+        fa_w3 = (mw3 @ pb_fa.matrix.to_3x3()).to_quaternion().to_matrix()
+        h_w3 = (mw3 @ pb_h.matrix.to_3x3()).to_quaternion().to_matrix()
+        p_fa = _safe_norm((fa_w3 @ hand_axes[side]["fa_palm_local"]) - fa_dir * (fa_w3 @ hand_axes[side]["fa_palm_local"]).dot(fa_dir))
+        p_h = _safe_norm((h_w3 @ hand_axes[side]["palm_local"]) - fa_dir * (h_w3 @ hand_axes[side]["palm_local"]).dot(fa_dir))
+        tw_w = math.degrees(math.atan2(fa_dir.dot(p_fa.cross(p_h)), max(-1.0, min(1.0, p_fa.dot(p_h)))))
+        out[f"{pfx}_wr_tw"] = tw_w
+
+        # ForeArm axial twist relative to UpperArm elbow-hinge frame (back of elbow!)
+        pb_ua = arm.pose.bones[f"mixamorig:{side}Arm"]
+        chord_mid = (sh + hd) * 0.5
+        eb = _safe_norm(el - chord_mid, inv_yaw.inverted() @ Vector((sgn * 0.4, 0.9, -0.15)))
+        eb_p = _safe_norm(eb - fa_dir * eb.dot(fa_dir))
+        fa_back_axis = (mw3 @ pb_fa.bone.matrix_local.to_3x3()).to_quaternion().to_matrix().inverted() @ Vector((0.0, 1.0, 0.0))
+        fa_back_cur = _safe_norm((fa_w3 @ fa_back_axis) - fa_dir * (fa_w3 @ fa_back_axis).dot(fa_dir))
+        fa_tw = math.degrees(math.atan2(fa_dir.dot(eb_p.cross(fa_back_cur)), max(-1.0, min(1.0, eb_p.dot(fa_back_cur)))))
+        out[f"{pfx}_fa_tw"] = fa_tw
+        out[f"{pfx}_hd_q_tw"] = _swing_twist_angle_deg(pb_h.rotation_quaternion, hand_axes[side]["finger_local"])
+        out[f"{pfx}_fa_q_tw"] = _swing_twist_angle_deg(pb_fa.rotation_quaternion, Vector((0.0, 1.0, 0.0)))
+        out[f"{pfx}_fa_out"] = math.degrees(math.atan2(sgn * fa_c.x, max(1e-4, -fa_c.z)))
+
+    return out
 
 
 def build_and_export_class(idx, cid, label, mesh_file):
@@ -1414,7 +1727,20 @@ def build_and_export_class(idx, cid, label, mesh_file):
     frame_rots_1 = None
     frame_locs_1 = None
     lfts, rfts = [], []
-    a0 = None
+    a_mid = None
+    pk = {
+        "elb": 0.0,
+        "min_elb": 180.0,
+        "wr_bend": 0.0,
+        "wr_tw": 0.0,
+        "fa_tw": 0.0,
+        "min_splay": 180.0,
+        "max_splay": -180.0,
+        "min_pitch": 180.0,
+        "max_pitch": -180.0,
+        "cross": 0,
+    }
+    mid_frame = (FRAME_START + FRAME_END) // 2
 
     for f in range(FRAME_START, FRAME_END + 1):
         bpy.context.scene.frame_set(f)
@@ -1429,14 +1755,27 @@ def build_and_export_class(idx, cid, label, mesh_file):
             if pb.name == "mixamorig:Hips":
                 pb.keyframe_insert(data_path="location", frame=f)
 
+        af = _audit_current_pose(arm, [], hand_axes, yaw_deg=spec["yaw"])
+        pk["elb"] = max(pk["elb"], af["l_elb"], af["r_elb"])
+        pk["min_elb"] = min(pk["min_elb"], af["l_elb"], af["r_elb"])
+        pk["wr_bend"] = max(pk["wr_bend"], af["l_wrist"], af["r_wrist"])
+        pk["wr_tw"] = max(pk["wr_tw"], abs(af["l_wr_tw"]), abs(af["r_wr_tw"]))
+        pk["fa_tw"] = max(pk["fa_tw"], abs(af["l_fa_tw"]), abs(af["r_fa_tw"]))
+        pk["min_splay"] = min(pk["min_splay"], af["l_splay"], af["r_splay"])
+        pk["max_splay"] = max(pk["max_splay"], af["l_splay"], af["r_splay"])
+        pk["min_pitch"] = min(pk["min_pitch"], af["l_pitch"], af["r_pitch"])
+        pk["max_pitch"] = max(pk["max_pitch"], af["l_pitch"], af["r_pitch"])
+        if af["l_cross"] or af["r_cross"]:
+            pk["cross"] += 1
+
         if f == FRAME_START:
             frame_rots_1 = {pb.name: pb.rotation_quaternion.copy() for pb in arm.pose.bones}
             frame_locs_1 = {pb.name: pb.location.copy() for pb in arm.pose.bones}
+        if f == mid_frame:
+            a_mid = af
         if f in (1, 68, 136, 204):
             lfts.append(_bone_world_head(arm, "mixamorig:LeftFoot").copy())
             rfts.append(_bone_world_head(arm, "mixamorig:RightFoot").copy())
-            if f == 1:
-                a0 = _audit_current_pose(arm, [], hand_axes)
 
     # Make keyframes linear cleanly (no overshoot between baked 30fps samples!)
     for fc in action.fcurves:
@@ -1478,12 +1817,30 @@ def build_and_export_class(idx, cid, label, mesh_file):
         "seam_loc_mm": round(seam_loc_m * 1000.0, 6),
         "foot_slide_mm": round(foot_slide_mm, 4),
         "sole_min_z_mm": round(min(sole_zs) * 1000.0, 3),
-        "l_elb_deg": round(a0["l_elb"], 1),
-        "r_elb_deg": round(a0["r_elb"], 1),
-        "l_wrist_deg": round(a0["l_wrist"], 1),
-        "r_wrist_deg": round(a0["r_wrist"], 1),
-        "l_hnd_vs_sh_m": round(a0["l_hnd_z"] - a0["l_sh_z"], 3),
-        "r_hnd_vs_sh_m": round(a0["r_hnd_z"] - a0["r_sh_z"], 3),
+        "mid_l_elb": round(a_mid["l_elb"], 1),
+        "mid_r_elb": round(a_mid["r_elb"], 1),
+        "pk_elb": round(pk["elb"], 1),
+        "min_elb": round(pk["min_elb"], 1),
+        "mid_l_wr": round(a_mid["l_wrist"], 1),
+        "mid_r_wr": round(a_mid["r_wrist"], 1),
+        "pk_wr": round(pk["wr_bend"], 1),
+        "mid_l_wr_tw": round(a_mid["l_wr_tw"], 1),
+        "mid_r_wr_tw": round(a_mid["r_wr_tw"], 1),
+        "pk_wr_tw": round(pk["wr_tw"], 1),
+        "mid_l_fa_tw": round(a_mid["l_fa_tw"], 1),
+        "mid_r_fa_tw": round(a_mid["r_fa_tw"], 1),
+        "pk_fa_tw": round(pk["fa_tw"], 1),
+        "mid_l_splay": round(a_mid["l_splay"], 1),
+        "mid_r_splay": round(a_mid["r_splay"], 1),
+        "min_splay": round(pk["min_splay"], 1),
+        "max_splay": round(pk["max_splay"], 1),
+        "mid_l_pitch": round(a_mid["l_pitch"], 1),
+        "mid_r_pitch": round(a_mid["r_pitch"], 1),
+        "min_pitch": round(pk["min_pitch"], 1),
+        "max_pitch": round(pk["max_pitch"], 1),
+        "cross_frames": pk["cross"],
+        "l_hnd_vs_sh_m": round(a_mid["l_hnd_z"] - a_mid["l_sh_z"], 3),
+        "r_hnd_vs_sh_m": round(a_mid["r_hnd_z"] - a_mid["r_sh_z"], 3),
         "stance_w_m": round((lfts[0] - rfts[0]).xy.length, 3),
     }
 
@@ -1495,7 +1852,7 @@ def build_and_export_class(idx, cid, label, mesh_file):
     # Exporting an ARMATURE-only FBX while an action is active bakes the current pose into the
     # armature's static LclRotation (corrupting the rest frame so Unity/Blender mount it as T-pose!).
     # Resetting pose bones to identity with active action cleared + fake_user + bake_anim_use_all_actions=True
-    # keeps the exact T-pose rest frame AND exports every baked keyframe cleanly!
+    # keeps the exact rest frame AND exports every baked keyframe cleanly!
     action.use_fake_user = True
     action.name = "Scene"
     arm.animation_data.action = None
@@ -1544,14 +1901,14 @@ def build_and_export_class(idx, cid, label, mesh_file):
     return metrics
 
 
-def _setup_studio_scene(scene, tile_w, tile_h):
+def _setup_studio_scene(scene, tile_w, tile_h, samples=10):
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 14
+    scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
-    scene.cycles.adaptive_threshold = 0.05
+    scene.cycles.adaptive_threshold = 0.06
     scene.cycles.use_denoising = False
-    scene.cycles.max_bounces = 2
+    scene.cycles.max_bounces = 1
     scene.cycles.diffuse_bounces = 1
     scene.cycles.glossy_bounces = 1
     scene.cycles.transparent_max_bounces = 1
@@ -1562,7 +1919,7 @@ def _setup_studio_scene(scene, tile_w, tile_h):
     scene.render.film_transparent = False
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
-    scene.view_settings.exposure = -0.15
+    scene.view_settings.exposure = -0.10
 
     # Clean deep slate-blue studio world
     world = bpy.data.worlds.new("StudioWorld")
@@ -1570,8 +1927,8 @@ def _setup_studio_scene(scene, tile_w, tile_h):
     world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
     if bg:
-        bg.inputs[0].default_value = (0.045, 0.068, 0.115, 1.0)
-        bg.inputs[1].default_value = 1.0
+        bg.inputs[0].default_value = (0.055, 0.080, 0.130, 1.0)
+        bg.inputs[1].default_value = 1.15
 
     # Ground disc pedestal
     bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.46, depth=0.024, location=(0.0, 0.0, -0.012))
@@ -1579,12 +1936,12 @@ def _setup_studio_scene(scene, tile_w, tile_h):
     mat_disc = bpy.data.materials.new("PedestalMat")
     mat_disc.use_nodes = True
     bsdf = mat_disc.node_tree.nodes.get("Principled BSDF")
-    bsdf.inputs["Base Color"].default_value = (0.12, 0.17, 0.25, 1.0)
+    bsdf.inputs["Base Color"].default_value = (0.14, 0.19, 0.28, 1.0)
     bsdf.inputs["Roughness"].default_value = 0.50
-    bsdf.inputs["Metallic"].default_value = 0.22
+    bsdf.inputs["Metallic"].default_value = 0.20
     disc.data.materials.append(mat_disc)
 
-    # Crisp 3-point studio lights (Character faces -Y!)
+    # Balanced 4-point studio lighting so Front, Right Side, and Back are all crisp!
     def add_area(name, loc, target, energy, size, color):
         ldata = bpy.data.lights.new(name=name, type="AREA")
         ldata.energy = energy
@@ -1596,19 +1953,25 @@ def _setup_studio_scene(scene, tile_w, tile_h):
         direction = Vector(target) - Vector(loc)
         lobj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
-    add_area("Key", (-2.0, -2.5, 2.55), (0.0, 0.0, 1.0), 115.0, 2.2, (1.0, 0.96, 0.91))
-    add_area("Fill", (2.2, -1.8, 1.7), (0.0, 0.0, 1.0), 68.0, 2.6, (0.76, 0.86, 1.0))
-    add_area("Rim", (0.9, 2.2, 2.25), (0.0, 0.0, 1.15), 115.0, 1.8, (0.72, 0.90, 1.0))
+    add_area("KeyFront", (-1.8, -2.5, 2.55), (0.0, 0.0, 1.0), 110.0, 2.2, (1.0, 0.96, 0.92))
+    add_area("FillLeft", (2.4, -1.5, 1.8), (0.0, 0.0, 1.0), 75.0, 2.6, (0.80, 0.88, 1.0))
+    add_area("KeyRight", (-2.8, 0.4, 1.85), (0.0, 0.0, 1.0), 90.0, 2.2, (0.95, 0.96, 1.0))
+    add_area("RimBack", (0.8, 2.6, 2.25), (0.0, 0.0, 1.05), 115.0, 2.2, (0.84, 0.92, 1.0))
 
-    # Front crisp portrait-full-body camera
     cdata = bpy.data.cameras.new("Cam")
-    cdata.lens = 52.0
+    cdata.lens = 50.0
     cam = bpy.data.objects.new("Cam", cdata)
     scene.collection.objects.link(cam)
     cam.location = Vector((0.0, -3.55, 1.02))
     direction = Vector((0.0, 0.0, 0.97)) - cam.location
     cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam
+
+
+def _set_camera_view(cam, cam_pos, target=(0.0, 0.0, 0.97)):
+    cam.location = Vector(cam_pos)
+    direction = Vector(target) - cam.location
+    cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
 def _apply_clean_clay_mat(meshes):
@@ -1625,120 +1988,158 @@ def _apply_clean_clay_mat(meshes):
 
 
 def _apply_albedo_if_available(meshes, mesh_file):
-    """Use crisp real class albedo texture if present, slightly brightened by studio clay mix for readable silhouettes."""
+    """Bind Classes/Textures/<Stem>_albedo.png (and _face_albedo.png if present) directly in-memory."""
     base = os.path.splitext(mesh_file)[0]
     alb = os.path.join(TEX_DIR, f"{base}_albedo.png")
+    face_alb = os.path.join(TEX_DIR, f"{base}_face_albedo.png")
     if not os.path.exists(alb):
         _apply_clean_clay_mat(meshes)
         return
-    mat = bpy.data.materials.new(f"Mat_{base}")
-    mat.use_nodes = True
-    nt = mat.node_tree
-    bsdf = nt.nodes.get("Principled BSDF")
-    tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(alb)
-    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.50
-    bsdf.inputs["Metallic"].default_value = 0.12
+
+    def _make_mat(name, path):
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        nt = mat.node_tree
+        bsdf = nt.nodes.get("Principled BSDF")
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = bpy.data.images.load(path, check_existing=True)
+        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+        bsdf.inputs["Roughness"].default_value = 0.52
+        bsdf.inputs["Metallic"].default_value = 0.10
+        return mat
+
+    mat_body = _make_mat(f"Mat_{base}", alb)
+    mat_face = _make_mat(f"Mat_{base}_face", face_alb) if os.path.exists(face_alb) else None
+
     for m in meshes:
-        m.data.materials.clear()
-        m.data.materials.append(mat)
+        if mat_face is not None and len(m.data.materials) > 0:
+            orig_names = [ms.name if ms else "" for ms in m.data.materials]
+            m.data.materials.clear()
+            for on in orig_names:
+                m.data.materials.append(mat_face if "face" in on.lower() else mat_body)
+        else:
+            m.data.materials.clear()
+            m.data.materials.append(mat_body)
 
 
-def render_contact_sheet(out_png, only_ids=None, use_textures=False):
-    """Render all 23 classes mounted with their actual exported Idle_Authored_*.fbx clips into a labeled contact sheet."""
+def render_contact_sheet(out_png, only_ids=None, use_textures=True, views=3):
+    """Render all 23 classes mounted with their actual exported Idle_Authored_*.fbx clips."""
     from PIL import Image, ImageDraw, ImageFont
 
-    tile_w, tile_h = 340, 440
-    cols = 6
     selected = [c for c in CLASSES if only_ids is None or c[1] in only_ids]
+    mid_frame = (FRAME_START + FRAME_END) // 2
+
+    if views == 3:
+        tile_w, tile_h = 200, 320
+        panel_w = tile_w * 3
+        panel_h = tile_h
+        cols = 4
+        view_defs = [
+            ("F", (0.0, -3.55, 1.00)),
+            ("R", (-3.55, 0.0, 1.00)),
+            ("B", (0.0, 3.55, 1.00)),
+        ]
+    else:
+        tile_w, tile_h = 340, 440
+        panel_w = tile_w
+        panel_h = tile_h
+        cols = 6
+        view_defs = [("F", (0.0, -3.55, 1.00))]
+
     rows = (len(selected) + cols - 1) // cols
-
     tmpdir = tempfile.mkdtemp(prefix="pd_class_idles_qa_")
-    tiles = []
-
-    for idx, cid, label, mesh_file in selected:
-        # Import real class mesh
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        bpy.ops.import_scene.fbx(filepath=os.path.join(MESH_DIR, mesh_file))
-        mesh_arm = [o for o in bpy.data.objects if o.type == "ARMATURE"][0]
-        meshes = [o for o in bpy.data.objects if o.type == "MESH"]
-
-        # Import exported Idle_Authored_<classId>.fbx and retarget its action onto mesh_arm!
-        clip_fbx = os.path.join(ANIM_DIR, f"Idle_Authored_{cid}.fbx")
-        bpy.ops.import_scene.fbx(filepath=clip_fbx, anim_offset=0.0)
-        clip_arms = [o for o in bpy.data.objects if o.type == "ARMATURE" and o != mesh_arm]
-        if clip_arms:
-            ca = clip_arms[0]
-            if ca.animation_data and ca.animation_data.action:
-                mesh_arm.animation_data_create()
-                mesh_arm.animation_data.action = ca.animation_data.action
-            bpy.data.objects.remove(ca, do_unlink=True)
-
-        bpy.context.scene.frame_set(1)
-        bpy.context.view_layer.update()
-
-        if use_textures:
-            _apply_albedo_if_available(meshes, mesh_file)
-        else:
-            _apply_clean_clay_mat(meshes)
-
-        _setup_studio_scene(bpy.context.scene, tile_w, tile_h)
-        tile_path = os.path.join(tmpdir, f"{idx}_{cid}.png")
-        bpy.context.scene.render.filepath = tile_path
-        bpy.ops.render.render(write_still=True)
-        tiles.append((idx, cid, label, tile_path))
-
-    # Compose crisp contact sheet via Pillow
-    pad = 8
-    header_h = 54
-    sheet_w = cols * tile_w + (cols + 1) * pad
-    sheet_h = header_h + rows * tile_h + (rows + 1) * pad
-    sheet = Image.new("RGB", (sheet_w, sheet_h), (12, 18, 30))
-    draw = ImageDraw.Draw(sheet)
+    panels = []
 
     try:
-        font_hdr = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 26)
-        font_lbl = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 16)
-        font_sub = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 12)
-    except Exception:
-        font_hdr = font_lbl = font_sub = ImageFont.load_default()
+        for idx, cid, label, mesh_file in selected:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            bpy.ops.import_scene.fbx(filepath=os.path.join(MESH_DIR, mesh_file))
+            mesh_arm = [o for o in bpy.data.objects if o.type == "ARMATURE"][0]
+            meshes = [o for o in bpy.data.objects if o.type == "MESH"]
 
-    draw.text(
-        (pad + 6, 12),
-        "PLANET DISCOVER — 23 CLASS IDLES OVERHAUL (AFTER QA · EXPORTED FBX · BLENDER 4.0.2)",
-        fill=(228, 240, 255),
-        font=font_hdr,
-    )
+            clip_fbx = os.path.join(ANIM_DIR, f"Idle_Authored_{cid}.fbx")
+            bpy.ops.import_scene.fbx(filepath=clip_fbx, anim_offset=0.0)
+            clip_arms = [o for o in bpy.data.objects if o.type == "ARMATURE" and o != mesh_arm]
+            if clip_arms:
+                ca = clip_arms[0]
+                if ca.animation_data and ca.animation_data.action:
+                    mesh_arm.animation_data_create()
+                    mesh_arm.animation_data.action = ca.animation_data.action
+                bpy.data.objects.remove(ca, do_unlink=True)
 
-    for i, (idx, cid, label, tile_path) in enumerate(tiles):
-        r = i // cols
-        c = i % cols
-        x = pad + c * (tile_w + pad)
-        y = header_h + pad + r * (tile_h + pad)
-        im = Image.open(tile_path).convert("RGB")
-        sheet.paste(im, (x, y))
-        draw.rectangle([x, y, x + tile_w - 1, y + tile_h - 1], outline=(70, 118, 178), width=2)
-        draw.rectangle([x + 1, y + tile_h - 32, x + tile_w - 2, y + tile_h - 2], fill=(10, 16, 28))
-        draw.text((x + 8, y + tile_h - 26), f"{idx} {label}", fill=(242, 248, 255), font=font_lbl)
-        # Compact id tag top-left
-        draw.rectangle([x + 2, y + 2, x + tile_w - 3, y + 20], fill=(14, 24, 42))
-        draw.text((x + 7, y + 4), cid, fill=(145, 195, 250), font=font_sub)
+            bpy.context.scene.frame_set(mid_frame)
+            bpy.context.view_layer.update()
 
-    os.makedirs(os.path.dirname(os.path.abspath(out_png)), exist_ok=True)
-    sheet.save(out_png)
-    print(f"[QA SHEET] Saved {out_png} ({sheet_w}x{sheet_h}, {len(tiles)} tiles)", flush=True)
+            if use_textures:
+                _apply_albedo_if_available(meshes, mesh_file)
+            else:
+                _apply_clean_clay_mat(meshes)
 
-    # Cleanup temp tiles
-    for _, _, _, p in tiles:
+            _setup_studio_scene(bpy.context.scene, tile_w, tile_h, samples=10 if views == 3 else 14)
+            cam = bpy.context.scene.camera
+            vpaths = []
+            for vtag, cpos in view_defs:
+                _set_camera_view(cam, cpos, target=(0.0, 0.0, 0.96))
+                tp = os.path.join(tmpdir, f"{idx}_{cid}_{vtag}.png")
+                bpy.context.scene.render.filepath = tp
+                bpy.ops.render.render(write_still=True)
+                vpaths.append((vtag, tp))
+            panels.append((idx, cid, label, vpaths))
+
+        pad = 10
+        header_h = 56
+        sheet_w = cols * panel_w + (cols + 1) * pad
+        sheet_h = header_h + rows * (panel_h + 26) + (rows + 1) * pad
+        sheet = Image.new("RGB", (sheet_w, sheet_h), (12, 18, 30))
+        draw = ImageDraw.Draw(sheet)
+
         try:
-            os.remove(p)
+            font_hdr = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 26)
+            font_lbl = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 14)
+            font_sub = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 11)
+        except Exception:
+            font_hdr = font_lbl = font_sub = ImageFont.load_default()
+
+        title_txt = (
+            f"PLANET DISCOVER — 23 CLASS IDLES AFTER FIX (FRONT / RIGHT SIDE / BACK · f{mid_frame} · BLENDER 4.0.2)"
+            if views == 3
+            else f"PLANET DISCOVER — 23 CLASS IDLES AFTER FIX (FRONT · f{mid_frame} · BLENDER 4.0.2)"
+        )
+        draw.text((pad + 6, 14), title_txt, fill=(228, 240, 255), font=font_hdr)
+
+        for i, (idx, cid, label, vpaths) in enumerate(panels):
+            r = i // cols
+            c = i % cols
+            px = pad + c * (panel_w + pad)
+            py = header_h + pad + r * (panel_h + 26 + pad)
+            # Label header bar
+            draw.rectangle([px, py, px + panel_w - 1, py + 24], fill=(16, 26, 44))
+            draw.text((px + 8, py + 5), f"{idx} {label}  ({cid})", fill=(238, 246, 255), font=font_lbl)
+            for j, (vtag, tp) in enumerate(vpaths):
+                im = Image.open(tp).convert("RGB")
+                tx = px + j * tile_w
+                ty = py + 24
+                sheet.paste(im, (tx, ty))
+                draw.rectangle([tx + 2, ty + 2, tx + 22, ty + 18], fill=(10, 16, 28))
+                draw.text((tx + 7, ty + 4), vtag, fill=(155, 208, 255), font=font_sub)
+            draw.rectangle([px, py, px + panel_w - 1, py + panel_h + 24 - 1], outline=(70, 118, 178), width=2)
+
+        os.makedirs(os.path.dirname(os.path.abspath(out_png)), exist_ok=True)
+        sheet.save(out_png)
+        print(f"[QA SHEET] Saved {out_png} ({sheet_w}x{sheet_h}, {len(panels)} classes x {views} views)", flush=True)
+    finally:
+        for _, _, _, vpaths in panels:
+            for _, p in vpaths:
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+        try:
+            for rem in os.listdir(tmpdir):
+                os.remove(os.path.join(tmpdir, rem))
+            os.rmdir(tmpdir)
         except OSError:
             pass
-    try:
-        os.rmdir(tmpdir)
-    except OSError:
-        pass
 
 
 def main():
@@ -1754,6 +2155,7 @@ def main():
     ap.add_argument("--audit-json", type=str, default="")
     ap.add_argument("--only", type=str, default="")
     ap.add_argument("--textured", action="store_true")
+    ap.add_argument("--views", type=int, default=3)
     args = ap.parse_args(argv)
 
     only_ids = set(x.strip() for x in args.only.split(",") if x.strip()) if args.only else None
@@ -1768,17 +2170,19 @@ def main():
             flag = "OK"
             if m["seam_rot_deg"] > 0.001 or m["foot_slide_mm"] > 0.05:
                 flag = "FAIL_LOOP"
-            elif m["l_elb_deg"] > 125 or m["r_elb_deg"] > 125:
-                flag = "WARN_ELB"
-            elif m["l_wrist_deg"] > 50 or m["r_wrist_deg"] > 50:
-                flag = "WARN_WRIST"
-            elif m["l_hnd_vs_sh_m"] > 0.02 or m["r_hnd_vs_sh_m"] > 0.02:
-                flag = "WARN_HIGH"
+            elif m["pk_elb"] > 30.0 or m["min_elb"] < 8.0:
+                flag = "FAIL_ELB"
+            elif m["pk_wr"] > 14.0 or m["pk_wr_tw"] > 18.0:
+                flag = "FAIL_WRIST"
+            elif m["min_splay"] < 6.0 or m["max_splay"] > 26.0 or m["cross_frames"] > 0:
+                flag = "FAIL_SPLAY"
+            elif m["min_pitch"] < -8.0 or m["max_pitch"] > 22.0:
+                flag = "FAIL_PITCH"
             print(
-                f"[{flag}] {idx} {cid:20s} | seam={m['seam_rot_deg']:.6f}d | sld={m['foot_slide_mm']:.4f}mm "
-                f"| sole={m['sole_min_z_mm']:+.2f}mm | elb={m['l_elb_deg']:4.1f}/{m['r_elb_deg']:4.1f} "
-                f"| wr={m['l_wrist_deg']:4.1f}/{m['r_wrist_deg']:4.1f} | h-sh={m['l_hnd_vs_sh_m']:+.2f}/{m['r_hnd_vs_sh_m']:+.2f} "
-                f"| stW={m['stance_w_m']:.2f} | bytes={m['fbx_bytes']}",
+                f"[{flag}] {idx} {cid:19s} | seam={m['seam_rot_deg']:.5f}d | sld={m['foot_slide_mm']:.3f}mm "
+                f"| sole={m['sole_min_z_mm']:+.1f}mm | elb={m['mid_l_elb']:4.1f}/{m['mid_r_elb']:4.1f}(pk{m['pk_elb']:4.1f}) "
+                f"| faTw={m['mid_l_fa_tw']:+5.1f}/{m['mid_r_fa_tw']:+5.1f} | wr={m['pk_wr']:4.1f}/tw{m['pk_wr_tw']:4.1f} "
+                f"| sp={m['min_splay']:4.1f}..{m['max_splay']:4.1f} | pi={m['min_pitch']:+5.1f}..{m['max_pitch']:+5.1f} | x={m['cross_frames']}",
                 flush=True,
             )
         if args.audit_json:
@@ -1788,7 +2192,7 @@ def main():
             print(f"[AUDIT] Wrote {args.audit_json}", flush=True)
 
     if args.render:
-        render_contact_sheet(args.render, only_ids=only_ids, use_textures=args.textured)
+        render_contact_sheet(args.render, only_ids=only_ids, use_textures=args.textured, views=args.views)
 
 
 if __name__ == "__main__":

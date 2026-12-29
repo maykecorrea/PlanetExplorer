@@ -183,6 +183,8 @@ namespace PlanetDiscover.Presentation
             public bool HasLastWrittenArmPose;
             public Quaternion LastWrittenHandLocalRot;
             public Quaternion LastWrittenForeArmLocalRot;
+            public Quaternion LastBaseForeArmLocalRot;
+            public float LastAppliedForeArmShareDeg;
         }
 
         private readonly Animator _animator;
@@ -286,14 +288,21 @@ namespace PlanetDiscover.Presentation
         {
             if (arm.Hand == null || arm.ForeArm == null) return;
 
+            bool handUnchanged = arm.HasLastWrittenArmPose
+                && Quaternion.Angle(arm.Hand.localRotation, arm.LastWrittenHandLocalRot) < 0.01f;
+            bool foreArmUnchanged = arm.HasLastWrittenArmPose
+                && Quaternion.Angle(arm.ForeArm.localRotation, arm.LastWrittenForeArmLocalRot) < 0.01f;
+
             // Idempotência: se o Animator não reavaliou os ossos desde a última escrita (ex.: pause/manual render),
             // evita multiplicar rotação incremental no antebraço repetidamente.
-            if (arm.HasLastWrittenArmPose
-                && Quaternion.Angle(arm.Hand.localRotation, arm.LastWrittenHandLocalRot) < 0.01f
-                && Quaternion.Angle(arm.ForeArm.localRotation, arm.LastWrittenForeArmLocalRot) < 0.01f)
+            if (handUnchanged && foreArmUnchanged)
             {
                 return;
             }
+
+            Quaternion baseForeArmRot = foreArmUnchanged
+                ? arm.LastBaseForeArmLocalRot
+                : arm.ForeArm.localRotation;
 
             // 1) Decompõe a rotação do punho (relativa ao bind pose) em Swing + Twist axial
             Quaternion relHand = Quaternion.Inverse(arm.HandBindRot) * arm.Hand.localRotation;
@@ -302,23 +311,46 @@ namespace PlanetDiscover.Presentation
             // 2) Redistribuição anatômica Rádio-Ulna: compartilha excesso de torção axial do punho com o antebraço
             //    (evita punho/bracelete esmagado em espiral "candy-wrapper"!).
             float twistDeg = AnatomicalArmMath.SignedTwistAngleDegrees(handTwist, arm.HandAxisLocal);
-            float maxWristTwist = isFreeSwingAction ? 62f : 38f;
-            if (Mathf.Abs(twistDeg) > 12f)
+            float maxWristTwist = isFreeSwingAction ? 62f : 26f;
+            float appliedForeArmShare = 0f;
+            if (handUnchanged)
+            {
+                // Se o Animator não reavaliou a mão neste frame, mantém o share já aplicado em vez de drenar o twist
+                appliedForeArmShare = arm.LastAppliedForeArmShareDeg;
+                float clampedTwist = Mathf.Clamp(twistDeg, -maxWristTwist, maxWristTwist);
+                handTwist = Quaternion.AngleAxis(clampedTwist, arm.HandAxisLocal);
+            }
+            else if (Mathf.Abs(twistDeg) > 12f)
             {
                 float shareToForearm = Mathf.Clamp(twistDeg * 0.34f, -24f, 24f);
                 float remainWrist = Mathf.Clamp(twistDeg - shareToForearm, -maxWristTwist, maxWristTwist);
                 handTwist = Quaternion.AngleAxis(remainWrist, arm.HandAxisLocal);
-                // Aplica o giro suave compartilhado no eixo longitudinal do antebraço
-                arm.ForeArm.localRotation = arm.ForeArm.localRotation * Quaternion.AngleAxis(shareToForearm, arm.ForeArmAxisLocal);
+                appliedForeArmShare = shareToForearm;
+
+                // Conjuga o swing pela fração transferida ao antebraço para manter o plano de flexão estável
+                Quaternion foreDeltaInHand = Quaternion.AngleAxis(shareToForearm, arm.HandAxisLocal);
+                handSwing = Quaternion.Inverse(foreDeltaInHand) * handSwing * foreDeltaInHand;
+            }
+
+            // Aplica a torção compartilhada sempre sobre a rotação base (sem acumular em ForeArm não reavaliado)
+            if (Mathf.Abs(appliedForeArmShare) > 1e-4f)
+            {
+                arm.ForeArm.localRotation = baseForeArmRot * Quaternion.AngleAxis(appliedForeArmShare, arm.ForeArmAxisLocal);
+            }
+            else if (foreArmUnchanged && Mathf.Abs(arm.LastAppliedForeArmShareDeg) > 1e-4f)
+            {
+                arm.ForeArm.localRotation = baseForeArmRot;
             }
 
             // 3) Guarda de punho quebrado em Idle/Locomoção (evita mão dobrada 80-90° para dentro da saia/corpo)
-            float maxWristSwing = isFreeSwingAction ? 74f : 42f;
+            float maxWristSwing = isFreeSwingAction ? 74f : 30f;
             handSwing = AnatomicalArmMath.ClampSwingAngle(handSwing, maxWristSwing);
 
             arm.Hand.localRotation = arm.HandBindRot * handSwing * handTwist;
             arm.LastWrittenHandLocalRot = arm.Hand.localRotation;
             arm.LastWrittenForeArmLocalRot = arm.ForeArm.localRotation;
+            arm.LastBaseForeArmLocalRot = baseForeArmRot;
+            arm.LastAppliedForeArmShareDeg = appliedForeArmShare;
             arm.HasLastWrittenArmPose = true;
         }
 
@@ -405,8 +437,10 @@ namespace PlanetDiscover.Presentation
             rig.ForeArmBindRot = ResolveBindLocalRotation(rig.ForeArm);
             rig.HandBindRot = ResolveBindLocalRotation(rig.Hand);
 
-            // Eixo longitudinal local do antebraço (cotovelo -> punho)
-            Vector3 faDir = rig.ForeArm.InverseTransformPoint(rig.Hand.position);
+            // Eixo longitudinal local do antebraço (cotovelo -> punho), invariante à pose quando filho direto
+            Vector3 faDir = rig.Hand.parent == rig.ForeArm
+                ? rig.Hand.localPosition
+                : rig.ForeArm.InverseTransformPoint(rig.Hand.position);
             rig.ForeArmAxisLocal = faDir.sqrMagnitude > 1e-6f ? faDir.normalized : Vector3.up;
 
             // Resolve os 5 dedos (15 falanges) via HumanBodyBones com fallback Mixamo
@@ -442,12 +476,25 @@ namespace PlanetDiscover.Presentation
                 else if (f == 4) pinky1 = b1;
             }
 
-            // Eixo longitudinal local da mão (punho -> nó do dedo médio)
+            // Eixo longitudinal local da mão (punho -> nó do dedo médio; sem dedos, usa ForeArm -> Hand em bind pose)
             Vector3 handDirWorld = middle1 != null
                 ? (middle1.position - rig.Hand.position)
                 : (rig.Hand.position - rig.ForeArm.position);
-            Vector3 handDirLocal = rig.Hand.InverseTransformDirection(handDirWorld);
-            rig.HandAxisLocal = handDirLocal.sqrMagnitude > 1e-6f ? handDirLocal.normalized : Vector3.up;
+            if (middle1 == null && rig.Hand.parent == rig.ForeArm)
+            {
+                // Converte ForeArm -> Hand do frame local do ForeArm para o frame local de bind da Hand
+                // (invariante às rotações animadas de ForeArm e Hand).
+                Vector3 handDirInForeArm = rig.Hand.localPosition.sqrMagnitude > 1e-6f
+                    ? rig.Hand.localPosition.normalized
+                    : rig.ForeArmAxisLocal;
+                Vector3 bindHandAxis = Quaternion.Inverse(rig.HandBindRot) * handDirInForeArm;
+                rig.HandAxisLocal = bindHandAxis.sqrMagnitude > 1e-6f ? bindHandAxis.normalized : Vector3.up;
+            }
+            else
+            {
+                Vector3 handDirLocal = rig.Hand.InverseTransformDirection(handDirWorld);
+                rig.HandAxisLocal = handDirLocal.sqrMagnitude > 1e-6f ? handDirLocal.normalized : Vector3.up;
+            }
 
             // Calcula a direção palmar verdadeira da mão a partir dos ossos rígidos da palma (Hand -> Middle1 e Index1 -> Pinky1).
             // Nunca depende de middle2 (que dobra durante o clipe!), garantindo eixo palmar 100% imutável mesmo se
