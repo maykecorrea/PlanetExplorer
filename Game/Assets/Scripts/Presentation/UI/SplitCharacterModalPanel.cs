@@ -801,7 +801,7 @@ namespace PlanetDiscover.Presentation.UI
                 var captured = _hoverTooltipItemDef;
                 Color accent = _hoverTooltipAccent;
                 HideHoverComparisonTooltip(force: true);
-                Item3DFullInspectorModal.OpenItem(captured, accent);
+                Item3DFullInspectorModal.OpenItem(captured, accent, enhanceLevel: BlacksmithEnchantAndDismantleSystem.ResolveWeaponEnhanceLevel(ResolveSession()?.WeaponEnchants, captured));
             }
         }
 
@@ -8543,7 +8543,13 @@ namespace PlanetDiscover.Presentation.UI
             titleRow.style.flexWrap = Wrap.Wrap;
             titleRow.style.marginBottom = 3;
 
-            var titleLbl = new Label(report.CandidateName) { name = "hover_tooltip_title", pickingMode = PickingMode.Ignore };
+            int candWpnLv = BlacksmithEnchantAndDismantleSystem.ResolveWeaponEnhanceLevel(ResolveSession()?.WeaponEnchants, def);
+            bool safeRich = candWpnLv > 0 && report.CandidateName != null && report.CandidateName.IndexOf('<') < 0;
+            string titleText = safeRich
+                ? $"{report.CandidateName} <color=#FFE675>+{candWpnLv}</color>"
+                : BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(report.CandidateName, candWpnLv);
+            var titleLbl = new Label(titleText) { name = "hover_tooltip_title", pickingMode = PickingMode.Ignore };
+            titleLbl.enableRichText = safeRich;
             titleLbl.AddToClassList("pd-tip-title");
             if (!isEquip) titleLbl.AddToClassList("pd-tip-title--compact");
             titleLbl.style.fontSize = isEquip ? 16.5f : 15f;
@@ -8634,8 +8640,14 @@ namespace PlanetDiscover.Presentation.UI
             // ── 2. COMPARAÇÃO DE EQUIPAMENTO (COMPACTA, ORGANIZADA E FUTURISTA) ──
             if (isEquip)
             {
+                ItemDefinition eqDef = report.HasEquippedItem && !string.IsNullOrEmpty(report.EquippedItemId)
+                    ? ItemCatalog.Get(report.EquippedItemId)
+                    : null;
+                string eqDisplayName = report.HasEquippedItem
+                    ? BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(report.EquippedName, ResolveSession()?.WeaponEnchants, eqDef)
+                    : null;
                 string eqText = report.HasEquippedItem
-                    ? $"Equipado atual: {report.EquippedName}"
+                    ? $"Equipado atual: {eqDisplayName}"
                     : "Equipado atual: Espaço vazio";
                 var eqLbl = new Label(eqText) { name = "hover_tooltip_equipped_line", pickingMode = PickingMode.Ignore };
                 eqLbl.AddToClassList("pd-tip-equipped-line");
@@ -9173,7 +9185,7 @@ namespace PlanetDiscover.Presentation.UI
                 opts.OnExpandRequested = () =>
                 {
                     HideHoverComparisonTooltip(force: true);
-                    Item3DFullInspectorModal.OpenItem(capturedDef, capturedCol);
+                    Item3DFullInspectorModal.OpenItem(capturedDef, capturedCol, enhanceLevel: BlacksmithEnchantAndDismantleSystem.ResolveWeaponEnhanceLevel(ResolveSession()?.WeaponEnchants, capturedDef));
                 };
                 created3DViewport = Item3DViewportFactory.TryCreateInteractive3DViewport(def, opts);
             }

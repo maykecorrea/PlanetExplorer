@@ -507,6 +507,27 @@ namespace PlanetDiscover.Core.Items
             };
         }
 
+        /// <summary>Retorna o nivel de encantamento (+0..+17) de uma arma/escudo, ou 0 quando invalido.</summary>
+        public static int ResolveWeaponEnhanceLevel(WeaponEnchantProgressState state, ItemDefinition def)
+        {
+            if (state == null || def == null || !IsWeaponOrShield(def)) return 0;
+            return Math.Max(0, Math.Min(MaxEnhanceLevel, state.GetEnhanceLevel(def.Id)));
+        }
+
+        /// <summary>Formata o nome da arma com sufixo +N apenas quando o nivel de encantamento e maior que zero.</summary>
+        public static string FormatWeaponNameWithEnhance(string baseName, int enhanceLevel)
+        {
+            string safeName = baseName ?? string.Empty;
+            int clamped = Math.Max(0, Math.Min(MaxEnhanceLevel, enhanceLevel));
+            return clamped > 0 ? $"{safeName} +{clamped}" : safeName;
+        }
+
+        /// <summary>Formata o nome da arma com sufixo +N resolvido a partir do estado de encantamento.</summary>
+        public static string FormatWeaponNameWithEnhance(string baseName, WeaponEnchantProgressState state, ItemDefinition def)
+        {
+            return FormatWeaponNameWithEnhance(baseName, ResolveWeaponEnhanceLevel(state, def));
+        }
+
         /// <summary>
         /// Concede XP de Maestria &amp; Evolução de Arma ao abater um monstro em combate:
         /// - Taxa exata: 10 XP de mob = 1 XP de arma (com resto acumulado para zero perda).

@@ -2645,6 +2645,7 @@ namespace PlanetDiscover.Presentation.UI
             var def = row.Definition;
             var effectLines = BuildItemEffectLines(def);
             string displayName = ShopText.Data(row.DisplayName);
+            displayName = BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(displayName, _sessionProvider?.Invoke()?.WeaponEnchants, def);
             string descText = !string.IsNullOrEmpty(row.Description) ? ShopText.Data(row.Description) : string.Empty;
             var layout = ComputeInspectorResponsiveLayout(availW, availH, effectLines.Count, descText.Length);
             bool has3DPreview = Item3DModelResolver.HasUi3DPreview(row.ItemId);
