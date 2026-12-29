@@ -17,7 +17,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         private IWorldCombatTarget _selectedPlanetaryEnemy;
         private bool _heroStatusesTickedThisUpdate;
 
-        private const float SelectedPlanetaryMaxKeepDistanceMeters = 48f;
+        private const float SelectedPlanetaryMaxKeepDistanceMeters = 14f;
+        private int _planetAutoDetourSide = 1;
 
         public PlanetaryMonsterFieldDirector PlanetaryMonsterDirector => _planetaryDirector;
 
@@ -127,9 +128,64 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             return true;
         }
 
+        private static float ComputeTargetSurfaceDistance(Vector3 fromPos, IWorldCombatTarget target)
+        {
+            if (target == null) return float.MaxValue;
+            Vector3 tp = target.Transform != null ? target.Transform.position : target.WorldPosition;
+            float bodyR = Mathf.Max(0.45f, target.VisualHeightMeters * 0.25f);
+            return AutoCombatRules.SurfaceDistance(
+                new Vector2(fromPos.x, fromPos.z),
+                new Vector2(tp.x, tp.z),
+                bodyR);
+        }
+
+        private bool IsAutoMovePointBlocked(Vector3 probeWorld)
+        {
+            if (_heroActor == null) return true;
+            Vector3 cur = _heroActor.position;
+            if (_progress != null && !_progress.LabyrinthSealOpened
+                && MiragemWorldData.IsBlockedByBlindSpotSeal(false, cur.x, cur.z, probeWorld.x, probeWorld.z))
+            {
+                return true;
+            }
+            MiragemWorldData.SampleWalkableFloorY(probeWorld.x, probeWorld.z, out bool walkable);
+            return !walkable;
+        }
+
+        private Vector3 ResolveAutoChaseGoal(Vector3 heroPos, Vector3 targetPos, float centerDist, Transform targetTransform, ref int detourSide)
+        {
+            bool straightBlocked = !CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, targetPos, _heroActor, targetTransform);
+            if (!straightBlocked && centerDist > 0.25f)
+            {
+                Vector3 dir = targetPos - heroPos;
+                dir.y = 0f;
+                float probeDist = Mathf.Min(1.8f, centerDist);
+                if (dir.sqrMagnitude > 0.0001f && IsAutoMovePointBlocked(heroPos + dir.normalized * probeDist))
+                    straightBlocked = true;
+            }
+            if (!straightBlocked)
+                return targetPos;
+
+            Vector3 detourDir = CombatLineOfSightAndDetour.ChooseDetourDirection(
+                heroPos,
+                targetPos,
+                2.6f,
+                ref detourSide,
+                IsAutoMovePointBlocked,
+                _heroActor,
+                targetTransform);
+            if (detourDir.sqrMagnitude > 0.001f)
+            {
+                Vector3 goal = heroPos + detourDir * Mathf.Clamp(centerDist, 1.8f, 3.0f);
+                goal.y = MiragemWorldData.SampleWalkableFloorY(goal.x, goal.z, out _);
+                return goal;
+            }
+            return targetPos;
+        }
+
         private bool TryTickPlanetaryAutoAttack(UnifiedWorldCombatService svc, float dt, float attackRange)
         {
-            if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null)
+            if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null || _heroActor == null)
                 return false;
 
             _selectedEnemy = null;
@@ -141,17 +197,25 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 return false;
             }
 
-            Vector3 toE = _selectedPlanetaryEnemy.Transform.position - _heroActor.position;
+            Vector3 heroPos = _heroActor.position;
+            Vector3 targetPos = _selectedPlanetaryEnemy.Transform.position;
+            Vector3 toE = targetPos - heroPos;
             toE.y = 0f;
-            float dist = toE.magnitude;
-            if (dist > attackRange)
+            float centerDist = toE.magnitude;
+            float bodyR = Mathf.Max(0.45f, _selectedPlanetaryEnemy.VisualHeightMeters * 0.25f);
+            float surfDist = AutoCombatRules.SurfaceDistance(
+                new Vector2(heroPos.x, heroPos.z),
+                new Vector2(targetPos.x, targetPos.z),
+                bodyR);
+            if (surfDist > attackRange)
             {
                 if (svc.CheckPlanetAutoChaseStuck(_selectedPlanetaryEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
                 {
                     _selectedPlanetaryEnemy = null;
                     return false;
                 }
-                svc.SetPlanetAutoMoveGoal(_selectedPlanetaryEnemy.Transform.position, ref _moveTargetPos, ref _hasMoveTarget);
+                Vector3 goal = ResolveAutoChaseGoal(heroPos, targetPos, centerDist, _selectedPlanetaryEnemy.Transform, ref _planetAutoDetourSide);
+                svc.SetPlanetAutoMoveGoal(goal, ref _moveTargetPos, ref _hasMoveTarget);
             }
             else
             {
@@ -169,10 +233,18 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null || companion == null)
                 return false;
 
-            float dist = Vector3.Distance(companion.position, _selectedPlanetaryEnemy.Transform.position);
+            Vector3 compPos = companion.position;
+            Vector3 tgtPos = _selectedPlanetaryEnemy.Transform.position;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(compPos.y, tgtPos.y))
+                return false;
+
+            float dist = Vector3.Distance(compPos, tgtPos);
             if (dist > maxRange) return false;
 
-            Vector3 aim = _selectedPlanetaryEnemy.Transform.position - companion.position;
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(compPos, tgtPos, companion, _selectedPlanetaryEnemy.Transform))
+                return false;
+
+            Vector3 aim = tgtPos - compPos;
             aim.y = 0f;
             if (aim.sqrMagnitude > 0.01f)
                 companion.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);

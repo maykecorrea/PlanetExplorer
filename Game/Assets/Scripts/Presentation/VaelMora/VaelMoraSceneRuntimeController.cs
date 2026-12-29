@@ -2599,28 +2599,55 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_hero == null || _heroHp <= 0f) return;
             Vector3 feet = _hero.position - Vector3.up * _heroFoot;
 
+            Vector2 feetXZ = new Vector2(feet.x, feet.z);
+            Vector2 fromXZ = new Vector2(from.x, from.z);
+            float leash = AutoAttackToggleRules.LeashMeters;
+
             // Encontra o agressor mais próximo da origem do golpe (mob de superfície ou boss/soldado)
             SurfaceMob bestMob = null;
             float bestMobDist = float.MaxValue;
+            float bestMobDistFeet = float.MaxValue;
             for (int i = 0; i < SurfaceMobs.Count; i++)
             {
                 var m = SurfaceMobs[i];
                 if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
-                float d = Vector3.Distance(m.T.position, from);
-                if (d < bestMobDist) { bestMobDist = d; bestMob = m; }
+                Vector3 mPos = m.T.position;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(feet.y, mPos.y)) continue;
+                float mRadius = Mathf.Max(0.5f, m.Body);
+                Vector2 mXZ = new Vector2(mPos.x, mPos.z);
+                float dFeet = AutoCombatRules.SurfaceDistance(feetXZ, mXZ, mRadius);
+                float dFrom = AutoCombatRules.SurfaceDistance(fromXZ, mXZ, mRadius);
+                if (dFeet > leash || dFrom > leash) continue;
+                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(feet, mPos, _hero, m.T)) continue;
+                if (dFrom < bestMobDist)
+                {
+                    bestMobDist = dFrom;
+                    bestMobDistFeet = dFeet;
+                    bestMob = m;
+                }
             }
 
-            bool foundBoss = FindAutoBossTarget(from, PlanetDiscover.Core.Combat.AutoAttackToggleRules.LeashMeters, out var bk, out int bi, out _);
+            bool foundBoss = FindAutoBossTarget(feet, leash, out var bk, out int bi, out _);
             float bestBossDist = float.MaxValue;
-            if (foundBoss && TryGetBossTargetInfo(bk, bi, from, out Vector3 bpos, out _, out _, out _, out _))
-                bestBossDist = Vector3.Distance(bpos, from);
+            if (foundBoss && TryGetBossTargetInfo(bk, bi, feet, out Vector3 bpos, out _, out float brad, out _, out Transform bTransform))
+            {
+                Vector2 bXZ = new Vector2(bpos.x, bpos.z);
+                float bDistFeet = AutoCombatRules.SurfaceDistance(feetXZ, bXZ, brad);
+                float bDistFrom = AutoCombatRules.SurfaceDistance(fromXZ, bXZ, brad);
+                if (bDistFeet <= leash && bDistFrom <= leash
+                    && AutoAttackToggleRules.HasVerticalDeltaOk(feet.y, bpos.y)
+                    && CombatLineOfSightAndDetour.HasCombatLineOfSight(feet, bpos, _hero, bTransform))
+                    bestBossDist = bDistFrom;
+                else
+                    foundBoss = false;
+            }
             else
                 foundBoss = false;
 
             bool hasCurrent = (_lockedTarget != null && _lockedTarget.Alive)
                 || (_lockedBossKind != VmBossTargetKind.None && IsBossTargetValid(_lockedBossKind, _lockedBossIndex));
 
-            if (foundBoss && bestBossDist <= bestMobDist && bestBossDist <= PlanetDiscover.Core.Combat.AutoAttackToggleRules.LeashMeters)
+            if (foundBoss && bestBossDist <= bestMobDist && bestBossDist <= leash)
             {
                 if (!hasCurrent || _lockedBossKind == VmBossTargetKind.None)
                 {
@@ -2630,9 +2657,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 _autoHuntChainActive = true;
                 _clickMoveGoal = null;
-                _vmAutoAttackIdleSeconds = PlanetDiscover.Core.Combat.AutoAttackToggleRules.ResumeIdleSeconds;
+                _vmAutoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
             }
-            else if (bestMob != null && bestMobDist <= PlanetDiscover.Core.Combat.AutoAttackToggleRules.LeashMeters)
+            else if (bestMob != null && bestMobDist <= leash)
             {
                 if (!hasCurrent)
                 {
@@ -2641,14 +2668,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 _autoHuntChainActive = true;
                 _clickMoveGoal = null;
-                _vmAutoAttackIdleSeconds = PlanetDiscover.Core.Combat.AutoAttackToggleRules.ResumeIdleSeconds;
+                _vmAutoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
             }
             else if (hasCurrent)
             {
                 _autoHuntChainActive = true;
-                _vmAutoAttackIdleSeconds = PlanetDiscover.Core.Combat.AutoAttackToggleRules.ResumeIdleSeconds;
+                _vmAutoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
             }
-            if (bestMob != null && Vector3.Distance(feet, bestMob.T.position) <= PlanetDiscover.Core.Combat.AutoAttackToggleRules.LeashMeters && _atkCd > 0.08f)
+            // bestMob já passou por SurfaceDistance (feet e from <= leash), HasVerticalDeltaOk e HasCombatLineOfSight.
+            if (bestMob != null && bestMobDistFeet <= leash && _atkCd > 0.08f)
                 _atkCd = 0f;
         }
 

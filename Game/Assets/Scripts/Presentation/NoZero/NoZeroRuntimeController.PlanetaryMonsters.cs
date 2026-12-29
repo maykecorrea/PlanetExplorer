@@ -17,7 +17,7 @@ namespace PlanetDiscover.Presentation.NoZero
         private IWorldCombatTarget _selectedPlanetaryEnemy;
         private bool _heroStatusesTickedThisUpdate;
 
-        private const float SelectedPlanetaryMaxKeepDistanceMeters = 48f;
+        private const float SelectedPlanetaryMaxKeepDistanceMeters = 14f;
 
         public PlanetaryMonsterFieldDirector PlanetaryMonsterDirector => _planetaryDirector;
 
@@ -134,16 +134,23 @@ namespace PlanetDiscover.Presentation.NoZero
 
             _selectedEnemy = null;
 
-            if (!svc.IsPlanetTargetValidForAutoAttack(_selectedPlanetaryEnemy, AutoAttackToggleRules.LeashMeters))
+            Vector3 heroPos = _heroActor.position;
+            Vector3 targetPos = _selectedPlanetaryEnemy.Transform.position;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, targetPos.y)
+                || !svc.IsPlanetTargetValidForAutoAttack(_selectedPlanetaryEnemy, AutoAttackToggleRules.LeashMeters))
             {
                 _selectedPlanetaryEnemy = null;
                 svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
                 return false;
             }
 
-            Vector3 toE = _selectedPlanetaryEnemy.Transform.position - _heroActor.position;
+            Vector3 toE = targetPos - heroPos;
             toE.y = 0f;
-            float dist = toE.magnitude;
+            float bodyR = Mathf.Max(0.45f, _selectedPlanetaryEnemy.VisualHeightMeters * 0.25f);
+            float dist = AutoCombatRules.SurfaceDistance(
+                new Vector2(heroPos.x, heroPos.z),
+                new Vector2(targetPos.x, targetPos.z),
+                bodyR);
             if (dist > attackRange)
             {
                 if (svc.CheckPlanetAutoChaseStuck(_selectedPlanetaryEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
@@ -151,7 +158,8 @@ namespace PlanetDiscover.Presentation.NoZero
                     _selectedPlanetaryEnemy = null;
                     return false;
                 }
-                svc.SetPlanetAutoMoveGoal(_selectedPlanetaryEnemy.Transform.position, ref _moveTargetPos, ref _hasMoveTarget);
+                Vector3 chaseGoal = ResolveAutoChaseGoal(targetPos, _selectedPlanetaryEnemy.Transform);
+                svc.SetPlanetAutoMoveGoal(chaseGoal, ref _moveTargetPos, ref _hasMoveTarget);
             }
             else
             {
@@ -169,10 +177,17 @@ namespace PlanetDiscover.Presentation.NoZero
             if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null || companion == null)
                 return false;
 
-            float dist = Vector3.Distance(companion.position, _selectedPlanetaryEnemy.Transform.position);
+            Vector3 targetPos = _selectedPlanetaryEnemy.Transform.position;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(companion.position.y, targetPos.y))
+                return false;
+
+            float dist = Vector3.Distance(companion.position, targetPos);
             if (dist > maxRange) return false;
 
-            Vector3 aim = _selectedPlanetaryEnemy.Transform.position - companion.position;
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(companion.position, targetPos, companion, _selectedPlanetaryEnemy.Transform))
+                return false;
+
+            Vector3 aim = targetPos - companion.position;
             aim.y = 0f;
             if (aim.sqrMagnitude > 0.01f)
                 companion.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);

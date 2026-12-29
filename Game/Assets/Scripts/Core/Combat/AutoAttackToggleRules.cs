@@ -13,11 +13,15 @@ namespace PlanetDiscover.Core.Combat
         public bool Reachable;
         public bool Engaged;
         public bool PassiveNeutral;
+        public bool IsPriorityTarget;
 
         public AutoAttackCandidate(int index, float x, float z, float bodyRadius, bool targetable)
-            : this(index, x, z, bodyRadius, targetable, reachable: true, engaged: false, passiveNeutral: false) { }
+            : this(index, x, z, bodyRadius, targetable, reachable: true, engaged: false, passiveNeutral: false, isPriorityTarget: false) { }
 
         public AutoAttackCandidate(int index, float x, float z, float bodyRadius, bool targetable, bool reachable, bool engaged, bool passiveNeutral)
+            : this(index, x, z, bodyRadius, targetable, reachable, engaged, passiveNeutral, isPriorityTarget: false) { }
+
+        public AutoAttackCandidate(int index, float x, float z, float bodyRadius, bool targetable, bool reachable, bool engaged, bool passiveNeutral, bool isPriorityTarget)
         {
             Index = index;
             X = x;
@@ -27,6 +31,7 @@ namespace PlanetDiscover.Core.Combat
             Reachable = reachable;
             Engaged = engaged;
             PassiveNeutral = passiveNeutral;
+            IsPriorityTarget = isPriorityTarget;
         }
     }
 
@@ -45,25 +50,28 @@ namespace PlanetDiscover.Core.Combat
 
     /// <summary>
     /// Regras puras do modo ATAQUE AUTOMÁTICO (toggle do botão da espada no HUD, t812u):
-    /// ligado, o herói controlado engaja sozinho apenas hostis reais, alcançáveis e próximos (9 m), priorizando quem
-    /// já está atacando o grupo, ignorando entidades passivas/neutras (ex.: Coletor Dourado aguardando golpe) e
-    /// bloqueadas por paredes/abismos. Movimento manual (WASD/setas/gamepad) solta alvos auto-adquiridos e pausa o
-    /// modo até o herói parar por <see cref="ResumeIdleSeconds"/>. Sem dependência de UnityEngine.
+    /// ligado, o herói controlado engaja sozinho apenas hostis reais, alcançáveis e próximos (6,5 m; coleira de 10 m),
+    /// priorizando quem já está atacando o grupo e alvos prioritários (ex.: Coletor Dourado / Golden Goblin),
+    /// ignorando entidades passivas/neutras (ex.: NPCs neutros) e alvos bloqueados por paredes/abismos/desnível vertical.
+    /// Movimento manual (WASD/setas/gamepad) solta alvos auto-adquiridos e pausa o modo até o herói parar por
+    /// <see cref="ResumeIdleSeconds"/>. Sem dependência de UnityEngine.
     /// </summary>
     public static class AutoAttackToggleRules
     {
-        /// <summary>Raio tático curto (m, até a superfície do corpo) em que um hostil alcançável é escolhido no Ataque Automático.</summary>
-        public const float AggroRadiusMeters = 9f;
-        /// <summary>Coleira tática (m, até a superfície): alvo auto-adquirido além disso é solto imediatamente.</summary>
-        public const float LeashMeters = 14f;
+        /// <summary>Raio tático curto (6,5 m, até a superfície do corpo) em que um hostil alcançável é escolhido no Ataque Automático.</summary>
+        public const float AggroRadiusMeters = 6.5f;
+        /// <summary>Coleira tática (10 m, até a superfície): alvo auto-adquirido além disso é solto imediatamente.</summary>
+        public const float LeashMeters = 10.0f;
         /// <summary>Tempo parado (s) depois do movimento manual para o modo retomar.</summary>
         public const float ResumeIdleSeconds = 0.55f;
         /// <summary>Cooldown (s) para ignorar um alvo que não possui caminho andável ou travou o herói.</summary>
         public const float UnreachableCooldownSeconds = 6f;
-        /// <summary>Desnível vertical máximo (m) aceito para aquisição automática de alvo.</summary>
-        public const float MaxVerticalDeltaMeters = 4f;
+        /// <summary>Desnível vertical máximo (3 m) aceito para aquisição automática de alvo.</summary>
+        public const float MaxVerticalDeltaMeters = 3.0f;
         /// <summary>Bônus de prioridade (m) para inimigos já engajados em combate contra inimigos passivos/patrulhando.</summary>
         public const float EngagedPriorityBonusMeters = 2.5f;
+        /// <summary>Bônus de prioridade (m) para alvos prioritários/jackpot (ex.: Coletor Dourado / Golden Goblin).</summary>
+        public const float JackpotPriorityBonusMeters = 3.0f;
         public const string PrefKey = "pd.combat.autoAttackToggle";
 
         public static float SurfaceDistance(float fromX, float fromZ, float cx, float cz, float bodyRadius)
@@ -72,6 +80,9 @@ namespace PlanetDiscover.Core.Combat
             float d = (float)Math.Sqrt(dx * dx + dz * dz) - Math.Max(0f, bodyRadius);
             return d < 0f ? 0f : d;
         }
+
+        /// <summary>Desnível vertical entre dois pontos está dentro do limite tático <see cref="MaxVerticalDeltaMeters"/>?</summary>
+        public static bool HasVerticalDeltaOk(float yA, float yB) => Math.Abs(yA - yB) <= MaxVerticalDeltaMeters;
 
         /// <summary>Índice (campo Index) do hostil golpeável e alcançável melhor pontuado dentro do raio; -1 se nenhum.</summary>
         public static int PickNearest(float heroX, float heroZ, IList<AutoAttackCandidate> candidates, float radius)
@@ -85,7 +96,7 @@ namespace PlanetDiscover.Core.Combat
                 if (!c.Targetable || !c.Reachable || c.PassiveNeutral) continue;
                 float d = SurfaceDistance(heroX, heroZ, c.X, c.Z, c.BodyRadius);
                 if (d > radius) continue;
-                float score = c.Engaged ? Math.Max(0f, d - EngagedPriorityBonusMeters) : d;
+                float score = d - (c.Engaged ? EngagedPriorityBonusMeters : 0f) - (c.IsPriorityTarget ? JackpotPriorityBonusMeters : 0f);
                 if (score < bestScore - 1e-4f) { bestScore = score; best = c.Index; }
             }
             return best;
@@ -135,9 +146,15 @@ namespace PlanetDiscover.Core.Combat
         public static AutoAttackDecision Decide(bool canAct, bool currentAliveAndTargetable, float currentSurfaceDistance,
             float heroX, float heroZ, IList<AutoAttackCandidate> candidates, out int pickedIndex)
         {
+            return Decide(canAct, currentAliveAndTargetable, currentReachable: true, currentSurfaceDistance, heroX, heroZ, candidates, out pickedIndex);
+        }
+
+        public static AutoAttackDecision Decide(bool canAct, bool currentAliveAndTargetable, bool currentReachable, float currentSurfaceDistance,
+            float heroX, float heroZ, IList<AutoAttackCandidate> candidates, out int pickedIndex)
+        {
             pickedIndex = -1;
             if (!canAct) return AutoAttackDecision.Inactive;
-            if (KeepCurrentTarget(currentAliveAndTargetable, currentSurfaceDistance)) return AutoAttackDecision.KeepTarget;
+            if (KeepCurrentTarget(currentAliveAndTargetable, currentReachable, currentSurfaceDistance)) return AutoAttackDecision.KeepTarget;
             pickedIndex = PickNearest(heroX, heroZ, candidates, AggroRadiusMeters);
             return pickedIndex >= 0 ? AutoAttackDecision.Acquire : AutoAttackDecision.Wait;
         }

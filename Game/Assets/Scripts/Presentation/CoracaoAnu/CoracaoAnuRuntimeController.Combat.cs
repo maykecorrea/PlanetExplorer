@@ -93,6 +93,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         private string _lastEnemyClickId = "";
         private Transform _overheadBarsParent;
         private bool _hordeSpawned;
+        private int _autoChaseDetourSide = 1;
         private readonly System.Random _combatRng = new System.Random(1010);
 
         private UnifiedWorldCombatService EnsureCombatService()
@@ -345,11 +346,9 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             if (kb != null && kb.spaceKey.wasPressedThisFrame)
             {
                 bool on = AutoAttackToggleState.Toggle();
-                if (on && (_selectedEnemy == null || !_selectedEnemy.Alive))
+                if (on && (_selectedEnemy == null || !_selectedEnemy.Alive) && _heroActor != null)
                 {
-                    var near = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                    if (near != null && svc.IsPlanetTargetValidForAutoAttack(near, AutoAttackToggleRules.AggroRadiusMeters))
-                        _selectedEnemy = near;
+                    _selectedEnemy = FindBestAutoAttackLegacyEnemy(svc, _heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
                 }
             }
             if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, _selectedEnemy, 3.5f, ref _moveTargetPos, ref _hasMoveTarget))
@@ -363,21 +362,52 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                     _selectedEnemy = null;
                     svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
                 }
-                if (_selectedEnemy == null || !_selectedEnemy.Alive)
+                if ((_selectedEnemy == null || !_selectedEnemy.Alive) && _heroActor != null)
                 {
-                    var cand = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                    if (cand != null && svc.IsPlanetTargetValidForAutoAttack(cand, AutoAttackToggleRules.AggroRadiusMeters))
-                        _selectedEnemy = cand;
+                    _selectedEnemy = FindBestAutoAttackLegacyEnemy(svc, _heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
                 }
-                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && _heroActor != null)
                 {
-                    Vector3 toE = _selectedEnemy.Root.position - _heroActor.position; toE.y = 0f;
-                    if (toE.magnitude > 3.6f)
+                    Vector3 heroPos = _heroActor.position;
+                    Vector3 targetPos = _selectedEnemy.Root.position;
+                    Vector3 toE = targetPos - heroPos; toE.y = 0f;
+                    float heroBasicRange = ResolveHeroBasicAttackRange();
+                    float surfaceDist = AutoCombatRules.SurfaceDistance(
+                        new Vector2(heroPos.x, heroPos.z),
+                        new Vector2(targetPos.x, targetPos.z),
+                        ResolveEnemyBodyRadius(_selectedEnemy));
+                    if (surfaceDist > heroBasicRange)
                     {
                         if (svc.CheckPlanetAutoChaseStuck(_selectedEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
+                        {
                             _selectedEnemy = null;
+                        }
                         else
-                            svc.SetPlanetAutoMoveGoal(_selectedEnemy.Root.position, ref _moveTargetPos, ref _hasMoveTarget);
+                        {
+                            Vector3 goal = targetPos;
+                            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, targetPos, _heroActor, _selectedEnemy.Root))
+                            {
+                                Vector3 detourDir = CombatLineOfSightAndDetour.ChooseDetourDirection(
+                                    heroPos,
+                                    targetPos,
+                                    lookaheadMeters: 2.5f,
+                                    ref _autoChaseDetourSide,
+                                    isPointBlocked: p =>
+                                    {
+                                        float py = CoracaoAnuWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                                        return !ok || Mathf.Abs(py - _floorY) > 2.8f;
+                                    },
+                                    ignoreRootA: _heroActor,
+                                    ignoreRootB: _selectedEnemy.Root);
+                                if (detourDir.sqrMagnitude > 0.001f)
+                                {
+                                    Vector3 cand = heroPos + detourDir * 2.5f;
+                                    cand.y = CoracaoAnuWorldData.SampleWalkableFloorY(cand.x, cand.z, out _);
+                                    goal = cand;
+                                }
+                            }
+                            svc.SetPlanetAutoMoveGoal(goal, ref _moveTargetPos, ref _hasMoveTarget);
+                        }
                     }
                     else
                     {
@@ -501,7 +531,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                         if (dist <= e.TelegraphRadius)
                         {
                             float mult = e.Spec.IsFinalBoss ? (e.BossPhase >= 3 ? 2.25f : 1.85f) : 1.45f;
-                            ApplyDamageToHero(Mathf.RoundToInt(e.Attack * mult), e.ActiveSkillName, e.ActiveSkillDamageKind);
+                            ApplyDamageToHero(Mathf.RoundToInt(e.Attack * mult), e.ActiveSkillName, e.ActiveSkillDamageKind, e);
                         }
                         e.ActiveSkillName = "";
                     }
@@ -558,7 +588,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                         {
                             e.AttackCooldown = e.Spec.IsFinalBoss ? 1.40f : 1.75f;
                             e.Animator?.PlayAttack();
-                            ApplyDamageToHero(Mathf.RoundToInt(e.Attack * (0.85f + (float)_combatRng.NextDouble() * 0.25f)), null, DamagePopupKind.Cosmic);
+                            ApplyDamageToHero(Mathf.RoundToInt(e.Attack * (0.85f + (float)_combatRng.NextDouble() * 0.25f)), null, DamagePopupKind.Cosmic, e);
                         }
                     }
                     e.Animator?.SetMoving(moved, moveSpd);
@@ -629,21 +659,59 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
 
             if (ReferenceEquals(_selectedEnemy, e))
-                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
+            {
+                _selectedEnemy = (AutoAttackToggleState.Enabled && _heroActor != null)
+                    ? FindBestAutoAttackLegacyEnemy(EnsureCombatService(), _heroActor.position, AutoAttackToggleRules.AggroRadiusMeters)
+                    : null;
+            }
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
         }
 
-        private void ApplyDamageToHero(int rawDmg, string label, DamagePopupKind popupKind = DamagePopupKind.IncomingEnemyDamage)
+        private void ApplyDamageToHero(int rawDmg, string label, DamagePopupKind popupKind = DamagePopupKind.IncomingEnemyDamage, CoracaoAnuEnemyRuntime attacker = null)
         {
             if (InvulnerabilityGuard.IsInvulnerable) return;
             if (_heroUnit == null || _isRewindingDeath) return;
             _combatService?.NotifyHeroDamaged();
             int mit = Mathf.Max(1, rawDmg - Mathf.RoundToInt(_heroUnit.EffectiveDef * 0.25f));
             _heroUnit.CurrentHp = Mathf.Max(0, _heroUnit.CurrentHp - mit);
-            FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, DamagePopupKind.IncomingEnemyDamage);
-            if (!string.IsNullOrEmpty(label))
-                FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, label);
+            if (_heroActor != null)
+            {
+                FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, DamagePopupKind.IncomingEnemyDamage);
+                if (!string.IsNullOrEmpty(label))
+                    FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, label);
+            }
+
+            if (_heroUnit.CurrentHp > 0
+                && AutoAttackToggleState.Enabled
+                && _heroActor != null
+                && (_selectedEnemy == null || !_selectedEnemy.Alive))
+            {
+                var svc = EnsureCombatService();
+                Vector3 heroPos = _heroActor.position;
+                Vector2 heroXZ = new Vector2(heroPos.x, heroPos.z);
+                CoracaoAnuEnemyRuntime retaliate = null;
+                if (attacker != null
+                    && attacker.Alive
+                    && attacker.Root != null
+                    && attacker.Root.gameObject.activeInHierarchy)
+                {
+                    Vector3 ap = attacker.Root.position;
+                    float atkSurf = AutoCombatRules.SurfaceDistance(heroXZ, new Vector2(ap.x, ap.z), ResolveEnemyBodyRadius(attacker));
+                    if (atkSurf <= AutoAttackToggleRules.LeashMeters
+                        && AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, ap.y)
+                        && svc.IsPlanetTargetValidForAutoAttack(attacker, AutoAttackToggleRules.LeashMeters)
+                        && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, ap, _heroActor, attacker.Root))
+                    {
+                        retaliate = attacker;
+                    }
+                }
+                if (retaliate == null)
+                    retaliate = FindBestAutoAttackLegacyEnemy(svc, heroPos, AutoAttackToggleRules.LeashMeters);
+                if (retaliate != null)
+                    _selectedEnemy = retaliate;
+            }
+
             _unifiedCompactHud?.Refresh(_session);
             if (_heroUnit.CurrentHp <= 0) TriggerCoracaoAnuDeathRewind();
         }
@@ -758,13 +826,48 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             return null;
         }
 
+        private static float ResolveEnemyBodyRadius(CoracaoAnuEnemyRuntime e)
+            => (e != null && e.Spec != null) ? Mathf.Max(0.45f, e.Spec.VisualHeightMeters * 0.25f) : 0.45f;
+
+        private float ResolveHeroBasicAttackRange()
+        {
+            string fallbackWeaponPath = (_heroRig != null && _heroRig.WeaponController != null)
+                ? _heroRig.WeaponController.ActiveRightModelPath
+                : null;
+            var profile = WeaponBasicAttackDynamics.ResolveForUnit(_heroUnit, fallbackWeaponPath);
+            if (profile == null) return 3.6f;
+            return Mathf.Clamp(profile.IsRanged ? profile.ReachMeters : 3.6f, 3.6f, 7.5f);
+        }
+
+        private CoracaoAnuEnemyRuntime FindBestAutoAttackLegacyEnemy(UnifiedWorldCombatService svc, Vector3 pos, float maxDist)
+        {
+            CoracaoAnuEnemyRuntime best = null;
+            float bestDist = float.MaxValue;
+            Vector2 posXZ = new Vector2(pos.x, pos.z);
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || !e.Alive || e.Root == null || !e.Root.gameObject.activeInHierarchy) continue;
+                Vector3 ep = e.Root.position;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, ep.y)) continue;
+                float surf = AutoCombatRules.SurfaceDistance(posXZ, new Vector2(ep.x, ep.z), ResolveEnemyBodyRadius(e));
+                if (surf > maxDist || surf >= bestDist) continue;
+                if (svc != null && !svc.IsPlanetTargetValidForAutoAttack(e, maxDist)) continue;
+                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(pos, ep, _heroActor, e.Root)) continue;
+                bestDist = surf;
+                best = e;
+            }
+            return best;
+        }
+
         private CoracaoAnuEnemyRuntime FindNearestAliveEnemy(Vector3 pos, float maxDist)
         {
             CoracaoAnuEnemyRuntime best = null; float bestD = maxDist;
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (!e.Alive || e.Root == null) continue;
+                if (e == null || !e.Alive || e.Root == null) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, e.Root.position.y)) continue;
                 float d = Vector3.Distance(pos, e.Root.position);
                 if (d < bestD) { bestD = d; best = e; }
             }

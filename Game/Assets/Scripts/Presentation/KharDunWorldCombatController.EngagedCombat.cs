@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -16,8 +18,8 @@ namespace PlanetDiscover.Presentation
         private bool _engagedCombat;
         private float _engagedEmptySeconds;
         private WorldEnemy _engagedLastPick;
-        private WorldEnemy _engagedBlacklisted;
-        private float _engagedBlacklistTimer;
+        private readonly Dictionary<WorldEnemy, float> _engagedBlacklist = new Dictionary<WorldEnemy, float>(8);
+        private readonly List<WorldEnemy> _engagedBlacklistPruneScratch = new List<WorldEnemy>(8);
 
         /// <summary>Herói em combate engajado. Para o sistema de animação (postura de combate) ler.</summary>
         public bool IsInCombat => _engagedCombat;
@@ -45,10 +47,36 @@ namespace PlanetDiscover.Presentation
             InCombatChanged?.Invoke(false);
         }
 
+        private bool IsEngagedBlacklisted(WorldEnemy e)
+        {
+            if (e == null) return true;
+            if (!_engagedBlacklist.TryGetValue(e, out float until)) return false;
+            if (Time.unscaledTime >= until)
+            {
+                _engagedBlacklist.Remove(e);
+                return false;
+            }
+            return true;
+        }
+
+        private void PruneExpiredEngagedBlacklist()
+        {
+            if (_engagedBlacklist.Count == 0) return;
+            float now = Time.unscaledTime;
+            _engagedBlacklistPruneScratch.Clear();
+            foreach (var kv in _engagedBlacklist)
+            {
+                if (now >= kv.Value || !IsAlive(kv.Key))
+                    _engagedBlacklistPruneScratch.Add(kv.Key);
+            }
+            for (int i = 0; i < _engagedBlacklistPruneScratch.Count; i++)
+                _engagedBlacklist.Remove(_engagedBlacklistPruneScratch[i]);
+        }
+
         private void TickEngagedCombat(float dt)
         {
             if (!_engagedCombat) return;
-            if (_engagedBlacklistTimer > 0f && (_engagedBlacklistTimer -= dt) <= 0f) _engagedBlacklisted = null;
+            PruneExpiredEngagedBlacklist();
 
             bool manualMove = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f && !_clickedEnemyThisFrame;
             bool safe = EngagedCombatSafeAreaCheck != null && EngagedCombatSafeAreaCheck();
@@ -61,8 +89,9 @@ namespace PlanetDiscover.Presentation
             // Skill na fila ou alvo vivo (clicado/travado/escolhido): o TickHeroEngage existente cuida de aproximar e golpear.
             if (_queuedSlot >= 0 || (_target != null && IsAlive(_target))) { _engagedEmptySeconds = 0f; return; }
 
-            // Alvo escolhido por nós que sumiu vivo (caminho impossível): fica 3 s de fora da escolha.
-            if (_engagedLastPick != null && IsAlive(_engagedLastPick)) { _engagedBlacklisted = _engagedLastPick; _engagedBlacklistTimer = EngagedCombatRules.UnreachableBlacklistSeconds; }
+            // Alvo escolhido por nós que sumiu vivo (caminho impossível): fica na lista negra temporária para evitar oscilação A <-> B.
+            if (_engagedLastPick != null && IsAlive(_engagedLastPick))
+                _engagedBlacklist[_engagedLastPick] = Time.unscaledTime + EngagedCombatRules.UnreachableBlacklistSeconds;
             _engagedLastPick = null;
 
             var next = FindEngagedTarget();
@@ -87,16 +116,20 @@ namespace PlanetDiscover.Presentation
             float radius = EngagedCombatRules.RadiusMeters;
             Vector3 heroPos = HeroPos;
             Vector2 hp = Flat2(heroPos);
+            Transform heroTf = _scene != null ? _scene.HeroTransform : null;
             for (int i = -1; i < _enemies.Count; i++)
             {
                 var e = i < 0 ? _boss : _enemies[i];
-                if (e == null || !IsTargetable(e) || e == _engagedBlacklisted) continue;
+                if (e == null || !IsTargetable(e) || IsEngagedBlacklisted(e)) continue;
                 if (e.IsBoss && !_bossEngaged) continue;
                 if (e.State == EnemyState.Return) continue; // voltando ao ponto de origem (leash)
+                if (!IsJackpotAutoAttackEligible(e)) continue;
+                if (IsAutoTargetOnUnreachableCooldown(e)) continue;
                 Vector3 ep = EnemyPos(e);
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, ep.y)) continue;
                 float d = AutoCombatRules.SurfaceDistance(hp, Flat2(ep), TargetBodyRadius(e));
                 if (!EngagedCombatRules.IsWithinRadius(d, radius) || d >= bestDist) continue;
-                if (!HasClearAttackLineOfSight(heroPos, ep, _scene != null ? _scene.HeroTransform : null, e.T)) continue;
+                if (!HasClearAttackLineOfSightForTarget(heroPos, e, heroTf)) continue;
                 bestDist = d; best = e;
             }
             return best;

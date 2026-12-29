@@ -492,6 +492,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             kind = VmBossTargetKind.None;
             index = -1;
             bestScore = float.MaxValue;
+            float clampedMax = Mathf.Min(maxSurfaceDist, AutoAttackToggleRules.LeashMeters);
+            if (clampedMax < 0f) return false;
             Vector2 f2 = new Vector2(fromFeet.x, fromFeet.z);
 
             // Soldados vivos da Árvore Ancestral (reduzem dano do tronco em 25%, então têm prioridade alta quando próximos!)
@@ -503,7 +505,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (s == null || !s.Alive) continue;
                     Vector3 sp = GetTreeSoldierWorldPos(s);
                     float surf = AutoCombatRules.SurfaceDistance(f2, new Vector2(sp.x, sp.z), 0.95f * s.Scale);
-                    if (surf > maxSurfaceDist) continue;
+                    if (surf > clampedMax) continue;
+                    if (!AutoAttackToggleRules.HasVerticalDeltaOk(fromFeet.y, sp.y)) continue;
+                    Transform st = _treeSoldierGo.TryGetValue(s.Id, out var sgo) && sgo != null ? sgo.transform : null;
+                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(fromFeet, sp, _hero, st)) continue;
                     float score = AutoCombatRules.TargetScore(surf, isBoss: true, isGenesisNode: false, engaged: true) - 0.5f;
                     if (score < bestScore) { bestScore = score; kind = VmBossTargetKind.TreeSoldier; index = s.Id; }
                 }
@@ -514,7 +519,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 Vector3 tp = World.GiantTree.position;
                 float surf = AutoCombatRules.SurfaceDistance(f2, new Vector2(tp.x, tp.z), AncestralTreeBodyRadius);
-                if (surf <= Mathf.Max(maxSurfaceDist, 28f))
+                if (surf <= clampedMax
+                    && AutoAttackToggleRules.HasVerticalDeltaOk(fromFeet.y, tp.y)
+                    && CombatLineOfSightAndDetour.HasCombatLineOfSight(fromFeet, tp, _hero, World.GiantTree))
                 {
                     float score = AutoCombatRules.TargetScore(surf, isBoss: true, isGenesisNode: false, engaged: true);
                     if (score < bestScore) { bestScore = score; kind = VmBossTargetKind.AncestralTree; index = 0; }
@@ -525,11 +532,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (IsBossTargetValid(VmBossTargetKind.CosmicSerpent, -1))
             {
                 int hIdx = ResolveBestSerpentHeadIndex(fromFeet, -1);
-                float surf = Vector3.Distance(Flat(fromFeet), Flat(SerpAltarW));
-                if (surf <= Mathf.Max(maxSurfaceDist, 36f))
+                if (TryGetBossTargetInfo(VmBossTargetKind.CosmicSerpent, hIdx, fromFeet, out Vector3 sp, out _, out float sr, out _, out Transform serpentT))
                 {
-                    float score = AutoCombatRules.TargetScore(Mathf.Max(0f, surf - 5f), isBoss: true, isGenesisNode: false, engaged: true);
-                    if (score < bestScore) { bestScore = score; kind = VmBossTargetKind.CosmicSerpent; index = hIdx; }
+                    float surf = AutoCombatRules.SurfaceDistance(f2, new Vector2(sp.x, sp.z), sr);
+                    Transform serpentIgnore = World.SerpentRoot != null ? World.SerpentRoot : serpentT;
+                    if (surf <= clampedMax
+                        && AutoAttackToggleRules.HasVerticalDeltaOk(fromFeet.y, sp.y)
+                        && CombatLineOfSightAndDetour.HasCombatLineOfSight(fromFeet, sp, _hero, serpentIgnore))
+                    {
+                        float score = AutoCombatRules.TargetScore(surf, isBoss: true, isGenesisNode: false, engaged: true);
+                        if (score < bestScore) { bestScore = score; kind = VmBossTargetKind.CosmicSerpent; index = hIdx; }
+                    }
                 }
             }
 
@@ -538,8 +551,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 Vector3 bp = Vael != null ? Vael.BossPosition : World.CrystalGuardian.position;
                 float br = Vael != null ? VaelMoraCrystalGuardianBoss.TargetHeightMeters * 0.26f : ArenaGuardianBodyRadius;
+                Transform bt = Vael != null ? (Vael.Model != null ? Vael.Model.transform : null) : World.CrystalGuardian;
                 float surf = AutoCombatRules.SurfaceDistance(f2, new Vector2(bp.x, bp.z), br);
-                if (surf <= Mathf.Max(maxSurfaceDist, 42f))
+                if (surf <= clampedMax
+                    && AutoAttackToggleRules.HasVerticalDeltaOk(fromFeet.y, bp.y)
+                    && CombatLineOfSightAndDetour.HasCombatLineOfSight(fromFeet, bp, _hero, bt))
                 {
                     float score = AutoCombatRules.TargetScore(surf, isBoss: true, isGenesisNode: false, engaged: true);
                     if (score < bestScore) { bestScore = score; kind = VmBossTargetKind.ArenaBoss; index = 0; }
