@@ -209,7 +209,7 @@ namespace PlanetDiscover.Presentation.UI
             if (hasReal)
             {
                 realSharedMat = PlanetDiscover.Presentation.Characters.EquipmentPbrMaterialBinder
-                    .TryGetSharedPbrMaterial(realPath, emissionIntensity: 1.65f);
+                    .TryGetSharedPbrMaterial(realPath, emissionIntensity: 0.42f);
 
                 // Mede 1 amostra para normalizar exatamente para StandardCoinDiameterMeters (0,058 m)
                 var sample = UnityEngine.Object.Instantiate(realPrefab);
@@ -336,7 +336,7 @@ namespace PlanetDiscover.Presentation.UI
                             inst.transform.localScale = Vector3.one * realNormScale;
                             StripPhysicsComponents(inst);
                             bool boundPbr = PlanetDiscover.Presentation.Characters.EquipmentPbrMaterialBinder
-                                .ApplyExternalPbrOrPreserveNative(inst, realPath, disableShadows: false, emissionIntensity: 1.65f);
+                                .ApplyExternalPbrOrPreserveNative(inst, realPath, disableShadows: false, emissionIntensity: 0.42f);
                             if (!boundPbr)
                                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, realAssetKey);
                         }
@@ -360,9 +360,9 @@ namespace PlanetDiscover.Presentation.UI
             coin.transform.localRotation = localRot;
             coin.transform.localScale = Vector3.one * scale;
 
-            Material matGold = GetSharedMaterial(0xF5BE38, 0.90f, 0.84f, 0x7A4B00, 0.25f);
-            Material matRim = GetSharedMaterial(0xFFE68A, 0.94f, 0.90f, 0xB87E14, 0.35f);
-            Material matCore = GetSharedMaterial(0xFFF6C2, 0.50f, 0.92f, 0xFFCF48, 1.30f);
+            Material matGold = GetSharedMaterial(0xF5BE38, 0.90f, 0.84f, 0x7A4B00, 0.08f);
+            Material matRim = GetSharedMaterial(0xFFE68A, 0.94f, 0.90f, 0xB87E14, 0.12f);
+            Material matCore = GetSharedMaterial(0xFFF6C2, 0.50f, 0.92f, 0xFFCF48, 0.38f);
 
             float d = WorldLootDropRules.StandardCoinDiameterMeters;
             float t = WorldLootDropRules.StandardCoinThicknessMeters;
