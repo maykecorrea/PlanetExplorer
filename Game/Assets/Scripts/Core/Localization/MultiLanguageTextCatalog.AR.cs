@@ -554,7 +554,11 @@ namespace PlanetDiscover.Core
             ["Semente"] = "بذرة",
             ["Colheita"] = "محصول",
             ["Consumível"] = "مستهلك",
-            ["Minério"] = "خام"
+            ["Minério"] = "خام",
+            ["Adubo Bio-Ativo"] = "سماد حيوي نشط",
+            ["Ração Espacial"] = "علف فضائي",
+            ["Tônico Animal"] = "منشط حيواني",
+            ["Célula de Dobra"] = "خلية طي"
         };
 
         private static readonly RegexRule[] TemplatesAr =
@@ -684,7 +688,11 @@ namespace PlanetDiscover.Core
             new GlossaryEntry("insumo agrícola", "مستلزمات زراعية"),
             new GlossaryEntry("insumo pecuário", "مستلزمات الثروة الحيوانية"),
             new GlossaryEntry("gema de encaixe", "جوهرة للتركيب"),
+            new GlossaryEntry("adubo bio-ativo", "سماد حيوي نشط"),
+            new GlossaryEntry("célula de dobra", "خلية طي"),
             new GlossaryEntry("produto animal", "منتج حيواني"),
+            new GlossaryEntry("ração espacial", "علف فضائي"),
+            new GlossaryEntry("tônico animal", "منشط حيواني"),
             new GlossaryEntry("minério / metal", "خام / معدن"),
             new GlossaryEntry("bolsa ∞", "حقيبة ∞"),
             new GlossaryEntry("alimento", "طعام"),

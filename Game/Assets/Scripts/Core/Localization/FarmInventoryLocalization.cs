@@ -748,6 +748,229 @@ namespace PlanetDiscover.Core.Localization
             }
         }
 
+        private static bool ContainsLatin1Accent(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return false;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (c >= '\u00C0' && c <= '\u00FF')
+                    return true;
+            }
+            return false;
+        }
+
+        private static string GetNeutralItemFallbackLabel(GameLanguage lang) => Pick(lang,
+            "Item",
+            "Item",
+            "Item",
+            "Objet",
+            "Gegenstand",
+            "物品",
+            "عنصر");
+
+        /// <summary>
+        /// Resolve o nome localizado do item agrícola, insumo ou combustível de nave nos 7 idiomas oficiais
+        /// (<see cref="GameLanguage.BR"/>, <see cref="GameLanguage.PT"/>, <see cref="GameLanguage.EN"/>,
+        /// <see cref="GameLanguage.FR"/>, <see cref="GameLanguage.AL"/>, <see cref="GameLanguage.CH"/>,
+        /// <see cref="GameLanguage.AR"/>), evitando vazamento de acentos ou texto cru em PT-BR.
+        /// </summary>
+        public static string GetLocalizedItemName(ItemDefinition def, GameLanguage lang)
+        {
+            if (def == null)
+                return string.Empty;
+
+            string id = string.IsNullOrWhiteSpace(def.Id)
+                ? string.Empty
+                : def.Id.Trim().ToLowerInvariant();
+
+            switch (id)
+            {
+                case "item_fertilizer":
+                    return Pick(lang,
+                        "Adubo Bio-Ativo",
+                        "Adubo Bio-Ativo",
+                        "Bio-Active Fertilizer",
+                        "Engrais Bio-Actif",
+                        "Bio-Aktiver Dünger",
+                        "生物活性肥料",
+                        "سماد حيوي نشط");
+                case "item_animal_feed":
+                    return Pick(lang,
+                        "Ração Espacial",
+                        "Ração Espacial",
+                        "Space Feed",
+                        "Ration Spatiale",
+                        "Weltraum-Tierfutter",
+                        "太空饲料",
+                        "علف فضائي");
+                case "item_medkit":
+                    return Pick(lang,
+                        "Tônico Animal",
+                        "Tónico Animal",
+                        "Animal Tonic",
+                        "Tonique Animal",
+                        "Tiertonikum",
+                        "动物补剂",
+                        "منشط حيواني");
+                case "item_warp_fuel":
+                    return Pick(lang,
+                        "Célula de Dobra",
+                        "Célula de Dobra",
+                        "Warp Cell",
+                        "Cellule de Distorsion",
+                        "Warp-Zelle",
+                        "跃迁电池",
+                        "خلية طي");
+                case "seed_turnip":
+                    return Pick(lang,
+                        "Semente de Nabo",
+                        "Semente de Nabo",
+                        "Turnip Seed",
+                        "Graine de Navet",
+                        "Rübensamen",
+                        "萝卜种子",
+                        "بذور اللفت");
+                case "crop_turnip":
+                    return Pick(lang,
+                        "Nabo Estelar",
+                        "Nabo Estelar",
+                        "Stellar Turnip",
+                        "Navet Stellaire",
+                        "Sternenrübe",
+                        "星际萝卜",
+                        "لفت نجمي");
+                case "seed_moonwheat":
+                    return Pick(lang,
+                        "Semente de Trigo Lunar",
+                        "Semente de Trigo Lunar",
+                        "Moonwheat Seed",
+                        "Graine de Blé Lunaire",
+                        "Mondweizen-Samen",
+                        "月麦种子",
+                        "بذور قمح القمر");
+                case "crop_moonwheat":
+                    return Pick(lang,
+                        "Trigo Lunar",
+                        "Trigo Lunar",
+                        "Moonwheat",
+                        "Blé Lunaire",
+                        "Mondweizen",
+                        "月麦",
+                        "قمح القمر");
+                case "seed_solarpepper":
+                    return Pick(lang,
+                        "Semente de Pimenta Solar",
+                        "Semente de Pimenta Solar",
+                        "Solar Pepper Seed",
+                        "Graine de Piment Solaire",
+                        "Sonnenpfeffer-Samen",
+                        "太阳椒种子",
+                        "بذور الفلفل الشمسي");
+                case "crop_solarpepper":
+                    return Pick(lang,
+                        "Pimenta Solar",
+                        "Pimenta Solar",
+                        "Solar Pepper",
+                        "Piment Solaire",
+                        "Sonnenpfeffer",
+                        "太阳椒",
+                        "فلفل شمسي");
+                case "seed_crystalberry":
+                    return Pick(lang,
+                        "Semente de Fruta-Cristal",
+                        "Semente de Fruta-Cristal",
+                        "Crystal Fruit Seed",
+                        "Graine de Fruit-Cristal",
+                        "Kristallfrucht-Samen",
+                        "水晶果种子",
+                        "بذور ثمرة البلور");
+                case "crop_crystalberry":
+                    return Pick(lang,
+                        "Fruta-Cristal",
+                        "Fruta-Cristal",
+                        "Crystal Fruit",
+                        "Fruit-Cristal",
+                        "Kristallfrucht",
+                        "水晶果",
+                        "ثمرة البلور");
+                case "prod_milk":
+                    return Pick(lang,
+                        "Leite Galáctico",
+                        "Leite Galáctico",
+                        "Galactic Milk",
+                        "Lait Galactique",
+                        "Galaktische Milch",
+                        "星系牛奶",
+                        "حليب مجري");
+                case "prod_egg":
+                    return Pick(lang,
+                        "Ovo de Cristal",
+                        "Ovo de Cristal",
+                        "Crystal Egg",
+                        "Œuf de Cristal",
+                        "Kristallei",
+                        "水晶蛋",
+                        "بيضة بلورية");
+                case "prod_wool":
+                    return Pick(lang,
+                        "Bio-Lã Nebulosa",
+                        "Bio-Lã Nebulosa",
+                        "Nebula Bio-Wool",
+                        "Bio-Laine Nébuleuse",
+                        "Nebel-Biowolle",
+                        "星云生物毛",
+                        "صوف سديمي حيوي");
+            }
+
+            bool isFarmOrFuel = InventorySystem.IsFarmItem(def)
+                || InventorySystem.IsShipFuelItem(id)
+                || id.StartsWith("seed_", StringComparison.Ordinal)
+                || id.StartsWith("crop_", StringComparison.Ordinal)
+                || id.StartsWith("prod_", StringComparison.Ordinal);
+
+            string rawName = string.IsNullOrWhiteSpace(def.Name) ? def.Id : def.Name;
+            if (string.IsNullOrWhiteSpace(rawName))
+            {
+                if (lang == GameLanguage.BR)
+                    return string.Empty;
+                return isFarmOrFuel ? GetItemCategoryLabel(def, lang) : GetNeutralItemFallbackLabel(lang);
+            }
+
+            if (lang == GameLanguage.BR)
+                return rawName;
+
+            if (lang == GameLanguage.EN)
+            {
+                string enTranslated = EnglishTextCatalog.Translate(rawName);
+                if (!string.IsNullOrWhiteSpace(enTranslated) && !ContainsLatin1Accent(enTranslated))
+                    return enTranslated;
+
+                return isFarmOrFuel ? GetItemCategoryLabel(def, lang) : GetNeutralItemFallbackLabel(lang);
+            }
+
+            string translated = LocalizationCatalog.TranslateText(rawName, lang);
+            if (lang == GameLanguage.PT)
+                return !string.IsNullOrWhiteSpace(translated) ? translated : rawName;
+
+            if (!string.IsNullOrWhiteSpace(translated)
+                && (!string.Equals(translated, rawName, StringComparison.Ordinal) || !ContainsLatin1Accent(rawName)))
+            {
+                return translated;
+            }
+
+            string enFallback = EnglishTextCatalog.Translate(rawName);
+            if (!string.IsNullOrWhiteSpace(enFallback)
+                && !string.Equals(enFallback, rawName, StringComparison.Ordinal)
+                && !ContainsLatin1Accent(enFallback))
+            {
+                return enFallback;
+            }
+
+            return isFarmOrFuel ? GetItemCategoryLabel(def, lang) : GetNeutralItemFallbackLabel(lang);
+        }
+
         /// <summary>Dica localizada quando um item especializado não é consumível direto na mochila.</summary>
         public static string GetSpecializedNonUsableHint(ItemDefinition def, GameLanguage lang)
         {
@@ -763,49 +986,53 @@ namespace PlanetDiscover.Core.Localization
                     "لا يمكن استخدام هذا العنصر مباشرة من الحقيبة.");
             }
 
+            string itemName = GetLocalizedItemName(def, lang);
+            if (string.IsNullOrWhiteSpace(itemName))
+                itemName = GetItemCategoryLabel(def, lang);
+
             if (string.Equals(def.Id, "item_fertilizer", StringComparison.OrdinalIgnoreCase))
             {
                 return Pick(lang,
-                    $"{def.Name} é um Insumo Agrícola — use nos canteiros da Fazenda ou venda no comércio.",
-                    $"{def.Name} é um Insumo Agrícola — use nos canteiros da Fazenda ou venda no comércio.",
-                    $"{def.Name} is an Agricultural Supply — apply on Farm plots or sell at shops.",
-                    $"{def.Name} est un Intrant Agricole — utilisez-le sur vos parcelles ou vendez-le.",
-                    $"{def.Name} ist Agrarbedarf — auf Farmbeeten nutzen oder verkaufen.",
-                    $"{def.Name} 是农业物资 — 用于农场耕地施肥或在商店出售。",
-                    $"{def.Name} مستلزم زراعي — استخدمه في أحواض المزرعة أو بِعه في المتاجر.");
+                    $"{itemName} é um Insumo Agrícola — use nos canteiros da Fazenda ou venda no comércio.",
+                    $"{itemName} é um Insumo Agrícola — use nos canteiros da Fazenda ou venda no comércio.",
+                    $"{itemName} is an Agricultural Supply — apply on Farm plots or sell at shops.",
+                    $"{itemName} est un Intrant Agricole — utilisez-le sur vos parcelles ou vendez-le.",
+                    $"{itemName} ist Agrarbedarf — auf Farmbeeten nutzen oder verkaufen.",
+                    $"{itemName} 是农业物资 — 用于农场耕地施肥或在商店出售。",
+                    $"{itemName} مستلزم زراعي — استخدمه في أحواض المزرعة أو بِعه في المتاجر.");
             }
             if (string.Equals(def.Id, "item_animal_feed", StringComparison.OrdinalIgnoreCase))
             {
                 return Pick(lang,
-                    $"{def.Name} é um Insumo Pecuário — alimente animais no Celeiro ou venda no comércio.",
-                    $"{def.Name} é um Insumo Pecuário — alimente animais no Celeiro ou venda no comércio.",
-                    $"{def.Name} is a Livestock Supply — feed Barn animals or sell at shops.",
-                    $"{def.Name} est un Intrant d'Élevage — nourrissez les bêtes à l'Étable ou vendez-le.",
-                    $"{def.Name} ist Viehbedarf — füttere Tiere im Stall oder verkaufe es.",
-                    $"{def.Name} 是畜牧物资 — 用于喂养畜棚动物或在商店出售。",
-                    $"{def.Name} مستلزم حيواني — أطعم به حيوانات الحظيرة أو بِعه في المتاجر.");
+                    $"{itemName} é um Insumo Pecuário — alimente animais no Celeiro ou venda no comércio.",
+                    $"{itemName} é um Insumo Pecuário — alimente animais no Celeiro ou venda no comércio.",
+                    $"{itemName} is a Livestock Supply — feed Barn animals or sell at shops.",
+                    $"{itemName} est un Intrant d'Élevage — nourrissez les bêtes à l'Étable ou vendez-le.",
+                    $"{itemName} ist Viehbedarf — füttere Tiere im Stall oder verkaufe es.",
+                    $"{itemName} 是畜牧物资 — 用于喂养畜棚动物或在商店出售。",
+                    $"{itemName} مستلزم حيواني — أطعم به حيوانات الحظيرة أو بِعه في المتاجر.");
             }
             if (string.Equals(def.Id, "item_medkit", StringComparison.OrdinalIgnoreCase))
             {
                 return Pick(lang,
-                    $"{def.Name} é um Insumo Pecuário — trate animais doentes no Celeiro da Fazenda.",
-                    $"{def.Name} é um Insumo Pecuário — trate animais doentes no Celeiro da Fazenda.",
-                    $"{def.Name} is a Livestock Supply — treat sick animals in the Farm Barn.",
-                    $"{def.Name} est un Intrant d'Élevage — soignez les animaux malades à l'Étable.",
-                    $"{def.Name} ist Viehbedarf — behandle kranke Tiere im Farmstall.",
-                    $"{def.Name} 是畜牧物资 — 用于治疗农场畜棚中的生病动物。",
-                    $"{def.Name} مستلزم حيواني — عالج به الحيوانات المريضة في حظيرة المزرعة.");
+                    $"{itemName} é um Insumo Pecuário — trate animais doentes no Celeiro da Fazenda.",
+                    $"{itemName} é um Insumo Pecuário — trate animais doentes no Celeiro da Fazenda.",
+                    $"{itemName} is a Livestock Supply — treat sick animals in the Farm Barn.",
+                    $"{itemName} est un Intrant d'Élevage — soignez les animaux malades à l'Étable.",
+                    $"{itemName} ist Viehbedarf — behandle kranke Tiere im Farmstall.",
+                    $"{itemName} 是畜牧物资 — 用于治疗农场畜棚中的生病动物。",
+                    $"{itemName} مستلزم حيواني — عالج به الحيوانات المريضة في حظيرة المزرعة.");
             }
             if (string.Equals(def.Id, "item_warp_fuel", StringComparison.OrdinalIgnoreCase))
             {
                 return Pick(lang,
-                    $"{def.Name} é Combustível de Nave — use no Console da Nave-Mãe para saltos espaciais.",
-                    $"{def.Name} é Combustível de Nave — use no Console da Nave-Mãe para saltos espaciais.",
-                    $"{def.Name} is Ship Warp Fuel — use at the Mothership Console for warp jumps.",
-                    $"{def.Name} est du Carburant de Vaisseau — utilisez-le à la console du Vaisseau-Mère.",
-                    $"{def.Name} ist Schiffstreibstoff — an der Mutterschiff-Konsole für Warpsprünge nutzen.",
-                    $"{def.Name} 是飞船跃迁燃料 — 在母舰控制台用于星际跃迁。",
-                    $"{def.Name} وقود سفينة — استخدمه من لوحة تحكم السفينة الأم للقفز الفضائي.");
+                    $"{itemName} é Combustível de Nave — use no Console da Nave-Mãe para saltos espaciais.",
+                    $"{itemName} é Combustível de Nave — use no Console da Nave-Mãe para saltos espaciais.",
+                    $"{itemName} is Ship Warp Fuel — use at the Mothership Console for warp jumps.",
+                    $"{itemName} est du Carburant de Vaisseau — utilisez-le à la console du Vaisseau-Mère.",
+                    $"{itemName} ist Schiffstreibstoff — an der Mutterschiff-Konsole für Warpsprünge nutzen.",
+                    $"{itemName} 是飞船跃迁燃料 — 在母舰控制台用于星际跃迁。",
+                    $"{itemName} وقود سفينة — استخدمه من لوحة تحكم السفينة الأم للقفز الفضائي.");
             }
 
             return GetPrimaryUseSummary(def, lang);

@@ -554,7 +554,11 @@ namespace PlanetDiscover.Core
             ["Semente"] = "种子",
             ["Colheita"] = "收成",
             ["Consumível"] = "消耗品",
-            ["Minério"] = "矿石"
+            ["Minério"] = "矿石",
+            ["Adubo Bio-Ativo"] = "生物活性肥料",
+            ["Ração Espacial"] = "太空饲料",
+            ["Tônico Animal"] = "动物补剂",
+            ["Célula de Dobra"] = "跃迁电池"
         };
 
         private static readonly RegexRule[] TemplatesCh =
@@ -683,7 +687,11 @@ namespace PlanetDiscover.Core
             new GlossaryEntry("insumo agrícola", "农业物资"),
             new GlossaryEntry("insumo pecuário", "畜牧物资"),
             new GlossaryEntry("gema de encaixe", "镶嵌宝石"),
+            new GlossaryEntry("adubo bio-ativo", "生物活性肥料"),
+            new GlossaryEntry("célula de dobra", "跃迁电池"),
             new GlossaryEntry("produto animal", "动物产品"),
+            new GlossaryEntry("ração espacial", "太空饲料"),
+            new GlossaryEntry("tônico animal", "动物补剂"),
             new GlossaryEntry("minério / metal", "矿石 / 金属"),
             new GlossaryEntry("bolsa ∞", "背包 ∞"),
             new GlossaryEntry("alimento", "食物"),

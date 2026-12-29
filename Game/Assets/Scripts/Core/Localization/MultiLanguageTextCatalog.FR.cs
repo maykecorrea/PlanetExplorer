@@ -542,7 +542,11 @@ namespace PlanetDiscover.Core
             ["Semente"] = "Graine",
             ["Colheita"] = "Récolte",
             ["Consumível"] = "Consommable",
-            ["Minério"] = "Minerai"
+            ["Minério"] = "Minerai",
+            ["Adubo Bio-Ativo"] = "Engrais Bio-Actif",
+            ["Ração Espacial"] = "Ration Spatiale",
+            ["Tônico Animal"] = "Tonique Animal",
+            ["Célula de Dobra"] = "Cellule de Distorsion"
         };
 
         private static readonly RegexRule[] TemplatesFr =
@@ -659,7 +663,11 @@ namespace PlanetDiscover.Core
             new GlossaryEntry("insumo agrícola", "Intrant agricole"),
             new GlossaryEntry("insumo pecuário", "Intrant d'élevage"),
             new GlossaryEntry("gema de encaixe", "Gemme à sertir"),
+            new GlossaryEntry("adubo bio-ativo", "Engrais Bio-Actif"),
+            new GlossaryEntry("célula de dobra", "Cellule de Distorsion"),
             new GlossaryEntry("produto animal", "Produit animal"),
+            new GlossaryEntry("ração espacial", "Ration Spatiale"),
+            new GlossaryEntry("tônico animal", "Tonique Animal"),
             new GlossaryEntry("minério / metal", "Minerai / Métal"),
             new GlossaryEntry("bolsa ∞", "Sac ∞"),
             new GlossaryEntry("alimento", "Nourriture"),
