@@ -20,7 +20,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private const float InteriorWallMargin = 0.65f;
         private const float InteriorMinOrbitPitch = -16f;
         private const float InteriorMaxOrbitPitch = 48f;
-        private const float InteriorPortalInteractRadius = 4.6f;
+        private const float InteriorPortalInteractRadius = 3.0f;
         private const float InteriorConsoleInteractRadius = 4.2f;
         private const float InteriorNpcInteractRadius = 3.8f;
 
@@ -101,6 +101,16 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private bool _interiorFadeSwapped;
         private Action _pendingInteriorSwapAction;
         private bool IsInteriorFadeActive => _interiorFadeElapsed >= 0f;
+
+        private sealed class SuppressedEntryPortal
+        {
+            public AureaNexoInteractableStation Station;
+            public float SpawnHorizDist;
+            public float InteractRadius;
+        }
+
+        private readonly List<SuppressedEntryPortal> _suppressedEntryPortals = new List<SuppressedEntryPortal>(2);
+        private readonly List<RuntimeStation> _filteredInteriorStations = new List<RuntimeStation>(8);
 
         // ==================== API DE ENTRADA / SAIDA / TROCA ====================
 
@@ -190,6 +200,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             QueueInteriorTransition(() =>
             {
                 _observatoryTempOverviewActive = true;
+                ClearSuppressedEntryPortals();
                 if (_activeInteriorRoom != null && _activeInteriorRoom.RootGo != null)
                     _activeInteriorRoom.RootGo.SetActive(false);
                 RestoreExteriorRootsAndEnvironment();
@@ -458,6 +469,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void DeactivateAllInteriorRooms()
         {
+            ClearSuppressedEntryPortals();
             foreach (var kv in _builtInteriors)
             {
                 if (kv.Value?.RootGo != null && kv.Value.RootGo.activeSelf)
@@ -520,6 +532,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 room.PocketOrigin.z + spawnLocalZ);
 
             MoveHeroAndCameraImmediate(worldSpawn, spawnYaw, spec.CameraDefaultDist, Mathf.Clamp(14f, InteriorMinOrbitPitch, InteriorMaxOrbitPitch));
+            CaptureEntryPortalsToSuppress(room, worldSpawn);
             RefreshWorldDropsGroundAnchor();
             UpdateDistrictHud();
 
@@ -1083,13 +1096,36 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private AureaNexoAssetSlotSpec FindExteriorSpecBySlotId(string slotId)
         {
             if (string.IsNullOrWhiteSpace(slotId)) return null;
+            string trimmed = slotId.Trim();
             for (int i = 0; i < _stations.Count; i++)
             {
                 var s = _stations[i]?.Spec;
-                if (s != null && string.Equals(s.SlotId, slotId.Trim(), StringComparison.OrdinalIgnoreCase))
+                if (s != null && string.Equals(s.SlotId, trimmed, StringComparison.OrdinalIgnoreCase))
                     return s;
             }
-            return null;
+            return AureaNexoWorldData.FindNpcSpecBySlotId(trimmed);
+        }
+
+        private bool TryFindActiveInteriorNpcWorldPos(string npcSlotId, out Vector3 worldPos)
+        {
+            worldPos = Vector3.zero;
+            if (!IsInsideInterior || _activeInteriorRoom == null || string.IsNullOrWhiteSpace(npcSlotId))
+                return false;
+            string trimmed = npcSlotId.Trim();
+            for (int i = 0; i < _activeInteriorRoom.Stations.Count; i++)
+            {
+                var comp = _activeInteriorRoom.Stations[i]?.StationComponent;
+                if (comp == null) continue;
+                if (_interiorStationBindings.TryGetValue(comp, out var binding) &&
+                    binding != null &&
+                    binding.ActionKind == InteriorStationActionKind.HostNpc &&
+                    string.Equals(binding.NpcSlotId, trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    worldPos = binding.WorldPos;
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static string ExtractBaseAssetName(string relPath)
@@ -1145,9 +1181,91 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
         }
 
+        private void ClearSuppressedEntryPortals()
+        {
+            _suppressedEntryPortals.Clear();
+            _filteredInteriorStations.Clear();
+        }
+
+        private void CaptureEntryPortalsToSuppress(InteriorRoomInstance room, Vector3 spawnWorldPos)
+        {
+            ClearSuppressedEntryPortals();
+            if (room == null) return;
+            for (int i = 0; i < room.Stations.Count; i++)
+            {
+                var st = room.Stations[i];
+                if (st?.StationComponent == null || st.Spec == null) continue;
+                if (!_interiorStationBindings.TryGetValue(st.StationComponent, out var binding) || binding == null)
+                    continue;
+                if (binding.ActionKind != InteriorStationActionKind.ExitToExterior
+                    && binding.ActionKind != InteriorStationActionKind.ExitToParentInterior
+                    && binding.ActionKind != InteriorStationActionKind.EnterLinkedInterior)
+                    continue;
+
+                float dx = spawnWorldPos.x - st.WorldPos.x;
+                float dz = spawnWorldPos.z - st.WorldPos.z;
+                float horizDist = Mathf.Sqrt(dx * dx + dz * dz);
+                if (horizDist <= st.Spec.InteractRadiusMeters)
+                {
+                    _suppressedEntryPortals.Add(new SuppressedEntryPortal
+                    {
+                        Station = st.StationComponent,
+                        SpawnHorizDist = horizDist,
+                        InteractRadius = st.Spec.InteractRadiusMeters
+                    });
+                }
+            }
+        }
+
         private List<RuntimeStation> GetActiveStationsList()
         {
-            return (IsInsideInterior && _activeInteriorRoom != null) ? _activeInteriorRoom.Stations : _stations;
+            if (!IsInsideInterior || _activeInteriorRoom == null)
+                return _stations;
+            if (_suppressedEntryPortals.Count == 0)
+                return _activeInteriorRoom.Stations;
+
+            if (_heroActor != null)
+            {
+                Vector3 hp = _heroActor.position;
+                for (int i = _suppressedEntryPortals.Count - 1; i >= 0; i--)
+                {
+                    var entry = _suppressedEntryPortals[i];
+                    if (entry?.Station == null)
+                    {
+                        _suppressedEntryPortals.RemoveAt(i);
+                        continue;
+                    }
+                    Vector3 wp = entry.Station.transform.position;
+                    float dx = hp.x - wp.x;
+                    float dz = hp.z - wp.z;
+                    float horizDist = Mathf.Sqrt(dx * dx + dz * dz);
+                    // Libera o prompt assim que o jogador sai do raio ou recua em direcao a porta.
+                    if (horizDist > entry.InteractRadius + 0.2f || horizDist <= entry.SpawnHorizDist - 0.25f)
+                        _suppressedEntryPortals.RemoveAt(i);
+                }
+            }
+
+            if (_suppressedEntryPortals.Count == 0)
+                return _activeInteriorRoom.Stations;
+
+            _filteredInteriorStations.Clear();
+            var all = _activeInteriorRoom.Stations;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var st = all[i];
+                bool suppressed = false;
+                for (int j = 0; j < _suppressedEntryPortals.Count; j++)
+                {
+                    if (_suppressedEntryPortals[j].Station == st?.StationComponent)
+                    {
+                        suppressed = true;
+                        break;
+                    }
+                }
+                if (!suppressed)
+                    _filteredInteriorStations.Add(st);
+            }
+            return _filteredInteriorStations;
         }
 
         private List<Transform> GetActiveNpcBodyTransforms()
@@ -1311,6 +1429,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
             _createdWaterMaterials.Clear();
             _waterMaterialClones.Clear();
+            ClearSuppressedEntryPortals();
             _interiorStationBindings.Clear();
             _builtInteriors.Clear();
         }
