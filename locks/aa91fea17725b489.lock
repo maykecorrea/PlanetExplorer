@@ -1,0 +1,6 @@
+path=Game/Assets/Resources/Shaders/Environment/PD_RealisticPlanet.shader
+agent=altair
+task=revisar-fisica-orbital-e-rotacao-dos
+branch=agent/altair/revisar-fisica-orbital-e-rotacao-dos
+since=2026-12-29T22:48:00Z
+expires=1798613280
