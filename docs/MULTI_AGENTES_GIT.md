@@ -388,3 +388,5 @@ Nao precisa mais: a fila de merge automatico faz esse papel. So intervenha quand
 | `.gitattributes` | Smart Merge do Unity + binarios (sem mexer em fim de linha) |
 | `docs/MULTI_AGENTES_GIT.md` | Este documento |
 | `AGENTS_MULTIAGENTE_REGRAS.md` | Bloco para colar no fim do `AGENTS.md` |
+
+> Teste ao vivo (29/12/2026): PR de agente entregue com `land` e juntado sozinho pela fila de merge automatico.
