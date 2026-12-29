@@ -1130,6 +1130,9 @@ namespace PlanetDiscover.Presentation
                         new Color(0.54f, 0.36f, 0.14f), () => _ctrl.OpenBaseKitchenModal());
                     CreateButton(_drawerContent, "Administração da Nave (Gerenciar Itens & Skills)",
                         new Color(0.14f, 0.44f, 0.62f), () => _ctrl.OpenGroundBaseShipArsenalModal());
+                    AddDrawerLabel(BuildFarmStockpileSummaryLabel(s.Inventory, includeBarnSupplies: false));
+                    CreateButton(_drawerContent, "Abrir Inventário Exclusivo da Fazenda",
+                        new Color(0.16f, 0.46f, 0.30f), OpenExclusiveFarmInventoryFromHud);
                     foreach (var kv in BaseUpgradeManager.Catalog)
                     {
                         var mod = kv.Key;
@@ -1173,17 +1176,7 @@ namespace PlanetDiscover.Presentation
                     }
 
                     AddDrawerLabel("─── Vender Colheitas / Produtos / Minérios ───");
-                    s.Inventory.EnsureGridSynchronized();
-                    foreach (var st in s.Inventory.Stacks)
-                    {
-                        var def = ItemCatalog.Get(st.ItemId);
-                        if (def == null || def.Category == ItemCategory.Seed || !def.CanSell) continue; // históricos/Pets nunca à venda
-                        int sell = s.Trade.GetSellPrice(st.ItemId, st.Quality, planet);
-                        string sid = st.ItemId;
-                        var qual = st.Quality;
-                        CreateButton(_drawerContent, $"Vender 1x {def.Name} [{qual}] — +{sell:N0} SOB",
-                            new Color(0.46f, 0.34f, 0.16f), () => _ctrl.SellMarketItem(sid, qual));
-                    }
+                    AppendMarketSellButtons(s.Inventory, planet);
 
                     AddDrawerLabel("─── Contratos Comerciais Interplanetários ───");
                     foreach (var c in s.Trade.ActiveContracts)
@@ -1198,6 +1191,9 @@ namespace PlanetDiscover.Presentation
 
                 case HudTab.Animals:
                     _drawerTitle.text = $"Celeiro ({s.Livestock.Animals.Count}/{s.Livestock.MaxCapacity(s.Upgrades.BarnLevel)})";
+                    AddDrawerLabel(BuildFarmStockpileSummaryLabel(s.Inventory, includeBarnSupplies: true));
+                    CreateButton(_drawerContent, "Abrir Inventário Exclusivo da Fazenda",
+                        new Color(0.16f, 0.46f, 0.30f), OpenExclusiveFarmInventoryFromHud);
                     CreateButton(_drawerContent, "Comprar Moowarp (220 SOB)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.Moowarp));
                     CreateButton(_drawerContent, "Comprar Galinha-Cristal (130 SOB)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.CrystalHen));
                     CreateButton(_drawerContent, "Comprar Ovelha Nebulosa (280 SOB)", new Color(0.22f, 0.40f, 0.28f), () => _ctrl.BuyAnimal(AnimalSpecies.NebulaSheep));
@@ -1566,6 +1562,105 @@ namespace PlanetDiscover.Presentation
                         }
                     }
                     break;
+            }
+        }
+
+        private sealed class MarketSellEntry
+        {
+            public string ItemId;
+            public ItemQuality Quality;
+            public ItemDefinition Def;
+            public int Quantity;
+        }
+
+        private static string BuildFarmStockpileSummaryLabel(InventorySystem inv, bool includeBarnSupplies)
+        {
+            int totalQty = inv != null ? inv.TotalFarmItemQuantity : 0;
+            int varieties = inv != null ? inv.DistinctFarmVarietyCount : 0;
+            if (includeBarnSupplies)
+            {
+                int feedQty = inv != null ? inv.GetCount("item_animal_feed") : 0;
+                int tonicQty = inv != null ? inv.GetCount("item_medkit") : 0;
+                return $"Estoque da Fazenda: {totalQty} itens ({varieties} tipos · 0 kg na mochila) · Ração: {feedQty} · Tônico: {tonicQty}";
+            }
+            return $"Estoque da Fazenda: {totalQty} itens ({varieties} tipos · 0 kg na mochila)";
+        }
+
+        private void OpenExclusiveFarmInventoryFromHud()
+        {
+            var modal = SplitCharacterModalPanel.Instance ?? _ctrl?.ExclusiveUI?.SplitCharacterModal;
+            if (modal == null)
+            {
+                ShowSurfaceToast("Inventário Exclusivo da Fazenda indisponível no momento.");
+                return;
+            }
+
+            if (_ctrl?.Session != null)
+            {
+                modal.SetSession(_ctrl.Session);
+                modal.SetMedicalBackpack(_ctrl.Session.MedicalBackpack);
+            }
+            if (_openTab != HudTab.None)
+                ToggleTab(HudTab.None);
+
+            if (SplitCharacterModalPanel.Instance != null)
+                SplitCharacterModalPanel.Instance?.OpenFarmInventory();
+            else
+                modal.OpenFarmInventory();
+        }
+
+        private void AppendMarketSellButtons(InventorySystem inv, PlanetNode planet)
+        {
+            if (inv == null || planet == null || _ctrl?.Session?.Trade == null) return;
+            inv.EnsureGridSynchronized();
+
+            var aggregated = new List<MarketSellEntry>();
+            var indexByKey = new Dictionary<string, int>(StringComparer.Ordinal);
+            AccumulateMarketSellEntries(inv.Stacks, aggregated, indexByKey);
+            AccumulateMarketSellEntries(inv.FarmStacks, aggregated, indexByKey);
+
+            for (int i = 0; i < aggregated.Count; i++)
+            {
+                var entry = aggregated[i];
+                int sell = _ctrl.Session.Trade.GetSellPrice(entry.ItemId, entry.Quality, planet);
+                if (sell <= 0) continue;
+                string sid = entry.ItemId;
+                var qual = entry.Quality;
+                CreateButton(_drawerContent, $"Vender 1x {entry.Def.Name} [{qual}] (×{entry.Quantity}) — +{sell:N0} SOB",
+                    new Color(0.46f, 0.34f, 0.16f), () => _ctrl.SellMarketItem(sid, qual));
+            }
+        }
+
+        private static void AccumulateMarketSellEntries(
+            List<ItemStack> source,
+            List<MarketSellEntry> aggregated,
+            Dictionary<string, int> indexByKey)
+        {
+            if (source == null) return;
+            for (int i = 0; i < source.Count; i++)
+            {
+                var st = source[i];
+                if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
+                var def = ItemCatalog.Get(st.ItemId);
+                if (def == null || def.Category == ItemCategory.Seed || !def.CanSell) continue; // históricos/Pets nunca à venda
+
+                string key = st.ItemId + "|" + ((int)st.Quality).ToString();
+                if (indexByKey.TryGetValue(key, out int existingIdx))
+                {
+                    long sum = (long)aggregated[existingIdx].Quantity + st.Quantity;
+                    aggregated[existingIdx].Quantity = sum > int.MaxValue ? int.MaxValue : (int)sum;
+                }
+                else
+                {
+                    indexByKey[key] = aggregated.Count;
+                    aggregated.Add(new MarketSellEntry
+                    {
+                        ItemId = st.ItemId,
+                        Quality = st.Quality,
+                        Def = def,
+                        Quantity = st.Quantity
+                    });
+                }
             }
         }
 

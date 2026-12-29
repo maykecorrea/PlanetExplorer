@@ -36,6 +36,16 @@ namespace PlanetDiscover.Core.Items
         Farming = 9
     }
 
+    /// <summary>Filtro de subcategoria para o inventário exclusivo da Fazenda.</summary>
+    public enum FarmInventoryCategoryFilter
+    {
+        All = 0,
+        Seeds = 1,
+        Crops = 2,
+        Livestock = 3,
+        Supplies = 4
+    }
+
     [Serializable]
     public class ItemStack
     {
@@ -80,6 +90,8 @@ namespace PlanetDiscover.Core.Items
         public List<ItemStack> OverflowMailbox = new List<ItemStack>();
         /// <summary>Coleção exclusiva de Pets Companheiros (0 kg, 0 espaço na grade Tetris e fora de MaxSlots). Persistida no save e compatível com v1..v8.</summary>
         public List<string> OwnedPetIds = new List<string>();
+        /// <summary>Armazenamento exclusivo da Fazenda (sementes, colheitas, produtos animais e insumos agrícolas/pecuários; 0 kg e 0 espaço na grade Tetris). Persistido no save e compatível com saves antigos.</summary>
+        public List<ItemStack> FarmStacks = new List<ItemStack>();
 
         /// <summary>Número efetivo de linhas da grade (8 no modo padrão; expande automaticamente quando InfiniteBackpack está ativo).</summary>
         public int EffectiveGridRows
@@ -128,8 +140,6 @@ namespace PlanetDiscover.Core.Items
 
         public void SeedStarterItems()
         {
-            TryAddItemWithReason("tool_hoe", 1, out _);
-            TryAddItemWithReason("tool_can", 1, out _);
             TryAddItemWithReason("seed_turnip", 5, out _);
         }
 
@@ -145,6 +155,7 @@ namespace PlanetDiscover.Core.Items
                     if (s == null || s.Quantity <= 0) continue;
                     var def = ItemCatalog.Get(s.ItemId);
                     if (HistoricalItemRules.IsPet(def)) continue;
+                    if (IsFarmItem(def)) continue;
                     double unitW = def != null ? Math.Max(0d, (double)def.Weight) : 0.25d;
                     total += unitW * (long)s.Quantity;
                 }
@@ -316,12 +327,305 @@ namespace PlanetDiscover.Core.Items
             return moved;
         }
 
+        public static bool IsFarmSupplyConsumable(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            return string.Equals(itemId, "item_fertilizer", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(itemId, "item_animal_feed", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(itemId, "item_medkit", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsShipFuelItem(string itemId)
+        {
+            return !string.IsNullOrEmpty(itemId)
+                && string.Equals(itemId, "item_warp_fuel", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsFarmItem(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            var def = ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant());
+            return IsFarmItem(def);
+        }
+
+        public static bool IsFarmItem(ItemDefinition def)
+        {
+            return def != null && (
+                def.Category == ItemCategory.Seed ||
+                def.Category == ItemCategory.Crop ||
+                def.Category == ItemCategory.AnimalProduct ||
+                IsFarmSupplyConsumable(def.Id));
+        }
+
+        public static FarmInventoryCategoryFilter ClassifyFarmCategory(ItemDefinition def)
+        {
+            if (def == null) return FarmInventoryCategoryFilter.All;
+            switch (def.Category)
+            {
+                case ItemCategory.Seed:          return FarmInventoryCategoryFilter.Seeds;
+                case ItemCategory.Crop:          return FarmInventoryCategoryFilter.Crops;
+                case ItemCategory.AnimalProduct: return FarmInventoryCategoryFilter.Livestock;
+                default:
+                    return IsFarmSupplyConsumable(def.Id)
+                        ? FarmInventoryCategoryFilter.Supplies
+                        : FarmInventoryCategoryFilter.All;
+            }
+        }
+
+        public int TotalFarmItemQuantity
+        {
+            get
+            {
+                if (FarmStacks == null || FarmStacks.Count == 0) return 0;
+                long total = 0;
+                for (int i = 0; i < FarmStacks.Count; i++)
+                {
+                    var s = FarmStacks[i];
+                    if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                    total += s.Quantity;
+                }
+                return total > int.MaxValue ? int.MaxValue : (int)total;
+            }
+        }
+
+        public int DistinctFarmVarietyCount
+        {
+            get
+            {
+                if (FarmStacks == null || FarmStacks.Count == 0) return 0;
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < FarmStacks.Count; i++)
+                {
+                    var s = FarmStacks[i];
+                    if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                    seen.Add(s.ItemId);
+                }
+                return seen.Count;
+            }
+        }
+
+        public int GetFarmCount(string itemId, ItemQuality? qualityFilter = null)
+        {
+            if (FarmStacks == null || FarmStacks.Count == 0 || string.IsNullOrEmpty(itemId)) return 0;
+            long total = 0;
+            for (int i = 0; i < FarmStacks.Count; i++)
+            {
+                var s = FarmStacks[i];
+                if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                if (!string.Equals(s.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (qualityFilter.HasValue && s.Quality != qualityFilter.Value) continue;
+                total += s.Quantity;
+            }
+            return total > int.MaxValue ? int.MaxValue : (int)total;
+        }
+
+        public List<ItemStack> GetFilteredFarmStacks(FarmInventoryCategoryFilter filter = FarmInventoryCategoryFilter.All)
+        {
+            var result = new List<ItemStack>();
+            if (FarmStacks == null || FarmStacks.Count == 0) return result;
+
+            for (int i = 0; i < FarmStacks.Count; i++)
+            {
+                var s = FarmStacks[i];
+                if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                var def = ItemCatalog.Get(s.ItemId) ?? ItemCatalog.Get(s.ItemId.ToLowerInvariant());
+                if (filter != FarmInventoryCategoryFilter.All)
+                {
+                    if (def == null || ClassifyFarmCategory(def) != filter)
+                        continue;
+                }
+                result.Add(new ItemStack
+                {
+                    ItemId = def != null ? def.Id : s.ItemId,
+                    Quality = s.Quality,
+                    Quantity = s.Quantity
+                });
+            }
+
+            result.Sort((a, b) =>
+            {
+                var da = ItemCatalog.Get(a.ItemId) ?? ItemCatalog.Get((a.ItemId ?? string.Empty).ToLowerInvariant());
+                var db = ItemCatalog.Get(b.ItemId) ?? ItemCatalog.Get((b.ItemId ?? string.Empty).ToLowerInvariant());
+                var ca = ClassifyFarmCategory(da);
+                var cb = ClassifyFarmCategory(db);
+                int ra = ca == FarmInventoryCategoryFilter.All ? 99 : (int)ca;
+                int rb = cb == FarmInventoryCategoryFilter.All ? 99 : (int)cb;
+                if (ra != rb) return ra.CompareTo(rb);
+
+                int ta = da != null ? (int)da.RarityTier : (int)EquipmentRarityTier.Normal;
+                int tb = db != null ? (int)db.RarityTier : (int)EquipmentRarityTier.Normal;
+                if (ta != tb) return tb.CompareTo(ta);
+
+                string na = da != null && !string.IsNullOrEmpty(da.Name) ? da.Name : (a.ItemId ?? string.Empty);
+                string nb = db != null && !string.IsNullOrEmpty(db.Name) ? db.Name : (b.ItemId ?? string.Empty);
+                int nc = string.Compare(na, nb, StringComparison.OrdinalIgnoreCase);
+                if (nc != 0) return nc;
+
+                int qc = ((int)b.Quality).CompareTo((int)a.Quality);
+                if (qc != 0) return qc;
+
+                return b.Quantity.CompareTo(a.Quantity);
+            });
+
+            return result;
+        }
+
+        public bool AddFarmItem(string itemId, int quantity, ItemQuality quality = ItemQuality.Normal)
+        {
+            if (quantity <= 0 || string.IsNullOrEmpty(itemId)) return false;
+            var def = ItemCatalog.Get(itemId) ?? ItemCatalog.Get(itemId.ToLowerInvariant());
+            if (def == null || !IsFarmItem(def)) return false;
+            if (FarmStacks == null) FarmStacks = new List<ItemStack>();
+
+            string canonicalId = def.Id;
+            int maxStack = Math.Max(1, def.MaxStack);
+            long remaining = quantity;
+
+            for (int i = 0; i < FarmStacks.Count && remaining > 0; i++)
+            {
+                var s = FarmStacks[i];
+                if (s == null || s.Quantity <= 0) continue;
+                if (string.Equals(s.ItemId, canonicalId, StringComparison.OrdinalIgnoreCase) &&
+                    s.Quality == quality &&
+                    s.Quantity < maxStack)
+                {
+                    long room = (long)maxStack - s.Quantity;
+                    int add = (int)Math.Min(remaining, room);
+                    s.Quantity += add;
+                    remaining -= add;
+                }
+            }
+
+            while (remaining > 0)
+            {
+                int chunk = (int)Math.Min(remaining, (long)maxStack);
+                FarmStacks.Add(new ItemStack
+                {
+                    ItemId = canonicalId,
+                    Quality = quality,
+                    Quantity = chunk
+                });
+                remaining -= chunk;
+            }
+
+            return true;
+        }
+
+        public bool RemoveFarmItem(string itemId, int quantity, ItemQuality? exactQuality = null)
+        {
+            if (quantity <= 0 || string.IsNullOrEmpty(itemId) || FarmStacks == null) return false;
+            if (GetFarmCount(itemId, exactQuality) < quantity) return false;
+
+            int remaining = quantity;
+            for (int i = FarmStacks.Count - 1; i >= 0 && remaining > 0; i--)
+            {
+                var s = FarmStacks[i];
+                if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                if (!string.Equals(s.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (exactQuality.HasValue && s.Quality != exactQuality.Value) continue;
+
+                int take = Math.Min(remaining, s.Quantity);
+                s.Quantity -= take;
+                remaining -= take;
+                if (s.Quantity <= 0)
+                    FarmStacks.RemoveAt(i);
+            }
+
+            return remaining == 0;
+        }
+
+        /// <summary>
+        /// Migra qualquer item da Fazenda encontrado em <see cref="Stacks"/>, <see cref="GridPlacements"/> ou <see cref="OverflowMailbox"/>
+        /// para <see cref="FarmStacks"/> (preservando <see cref="ItemQuality"/>), mantendo o lockstep 1:1 e as coordenadas dos demais itens.
+        /// Não é chamado por <see cref="EnsureGridSynchronized"/> (os chamadores executam explicitamente ao carregar ou sincronizar).
+        /// </summary>
+        public int MigrateFarmItemsFromBag()
+        {
+            if (Stacks == null) Stacks = new List<ItemStack>();
+            if (GridPlacements == null) GridPlacements = new List<InventoryGridPlacement>();
+            if (OverflowMailbox == null) OverflowMailbox = new List<ItemStack>();
+            if (FarmStacks == null) FarmStacks = new List<ItemStack>();
+
+            bool inLockstep = Stacks.Count == GridPlacements.Count;
+            if (inLockstep)
+            {
+                for (int i = 0; i < Stacks.Count; i++)
+                {
+                    var s = Stacks[i];
+                    var p = GridPlacements[i];
+                    if (s == null || p == null || s.ItemId != p.ItemId || s.Quality != p.Quality || s.Quantity != p.Quantity)
+                    {
+                        inLockstep = false;
+                        break;
+                    }
+                }
+            }
+
+            int moved = 0;
+            if (inLockstep)
+            {
+                for (int i = Stacks.Count - 1; i >= 0; i--)
+                {
+                    var s = Stacks[i];
+                    if (s == null || !IsFarmItem(s.ItemId)) continue;
+                    if (s.Quantity > 0 && AddFarmItem(s.ItemId, s.Quantity, s.Quality))
+                        moved += s.Quantity;
+                    Stacks.RemoveAt(i);
+                    GridPlacements.RemoveAt(i);
+                }
+            }
+            else
+            {
+                var movedFarmIdsFromStacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = Stacks.Count - 1; i >= 0; i--)
+                {
+                    var s = Stacks[i];
+                    if (s == null || !IsFarmItem(s.ItemId)) continue;
+                    if (s.Quantity > 0 && AddFarmItem(s.ItemId, s.Quantity, s.Quality))
+                    {
+                        moved += s.Quantity;
+                        movedFarmIdsFromStacks.Add(s.ItemId);
+                    }
+                    Stacks.RemoveAt(i);
+                }
+
+                for (int i = GridPlacements.Count - 1; i >= 0; i--)
+                {
+                    var p = GridPlacements[i];
+                    if (p == null || !IsFarmItem(p.ItemId)) continue;
+                    if (p.Quantity > 0 && !movedFarmIdsFromStacks.Contains(p.ItemId))
+                    {
+                        if (AddFarmItem(p.ItemId, p.Quantity, p.Quality))
+                            moved += p.Quantity;
+                    }
+                    GridPlacements.RemoveAt(i);
+                }
+            }
+
+            for (int i = OverflowMailbox.Count - 1; i >= 0; i--)
+            {
+                var st = OverflowMailbox[i];
+                if (st == null || !IsFarmItem(st.ItemId)) continue;
+                if (st.Quantity > 0 && AddFarmItem(st.ItemId, st.Quantity, st.Quality))
+                    moved += st.Quantity;
+                OverflowMailbox.RemoveAt(i);
+            }
+
+            if (!inLockstep)
+                EnsureGridSynchronized();
+
+            return moved;
+        }
+
         public int GetCount(string itemId, ItemQuality? qualityFilter = null)
         {
             if (string.IsNullOrEmpty(itemId)) return 0;
             long total = 0;
             if (IsPetItem(itemId) && (!qualityFilter.HasValue || qualityFilter.Value == ItemQuality.Normal))
                 total += GetOwnedPetCount(itemId);
+
+            if (IsFarmItem(itemId))
+                total += GetFarmCount(itemId, qualityFilter);
 
             if (Stacks != null)
             {
@@ -454,6 +758,8 @@ namespace PlanetDiscover.Core.Items
         {
             if (def == null) return InventoryItemTypeFilter.All;
             if (GemSocketRules.IsSocketableId(def.Id)) return InventoryItemTypeFilter.Gems;
+            if (IsFarmItem(def)) return InventoryItemTypeFilter.Farming;
+            if (IsShipFuelItem(def.Id)) return InventoryItemTypeFilter.ShipParts;
 
             switch (def.Category)
             {
@@ -787,6 +1093,13 @@ namespace PlanetDiscover.Core.Items
                 return true;
             }
 
+            if (IsFarmItem(def))
+            {
+                AddFarmItem(def.Id, quantity, quality);
+                reason = InventoryRejectReason.None;
+                return true;
+            }
+
             EnsureGridSynchronized();
 
             if (!InfiniteBackpack)
@@ -919,6 +1232,33 @@ namespace PlanetDiscover.Core.Items
                             OwnedPetIds.RemoveAt(i);
                             remaining--;
                         }
+                    }
+                }
+
+                if (remaining <= 0)
+                    return true;
+
+                EnsureGridSynchronized();
+            }
+            else if (IsFarmItem(itemId))
+            {
+                if (GetCount(itemId, exactQuality) < quantity)
+                    return false;
+
+                if (FarmStacks != null)
+                {
+                    for (int i = FarmStacks.Count - 1; i >= 0 && remaining > 0; i--)
+                    {
+                        var fs = FarmStacks[i];
+                        if (fs == null || fs.Quantity <= 0 || string.IsNullOrEmpty(fs.ItemId)) continue;
+                        if (!string.Equals(fs.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (exactQuality.HasValue && fs.Quality != exactQuality.Value) continue;
+
+                        int take = Math.Min(remaining, fs.Quantity);
+                        fs.Quantity -= take;
+                        remaining -= take;
+                        if (fs.Quantity <= 0)
+                            FarmStacks.RemoveAt(i);
                     }
                 }
 

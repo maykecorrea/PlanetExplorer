@@ -579,11 +579,21 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(trade.BuyFromPlanet("crop_moonwheat", int.MaxValue, terra, inv, false, out _));
             Assert.AreEqual(5000, inv.Gold);
 
-            // Compra sem capacidade de peso nao desconta ouro
+            // Compra sem capacidade de peso nao desconta ouro para item comum da mochila (ore_iron = 0.40f > 0.05f)
             var tightInv = new InventorySystem { Gold = 5000, MaxSlots = 48, MaxWeight = 0.05f };
-            Assert.IsFalse(trade.BuyFromPlanet("crop_moonwheat", 1, terra, tightInv, false, out _));
+            Assert.IsFalse(trade.BuyFromPlanet("ore_iron", 1, terra, tightInv, false, out _));
             Assert.AreEqual(5000, tightInv.Gold);
-            Assert.AreEqual(0, tightInv.GetCount("crop_moonwheat"));
+            Assert.AreEqual(0, tightInv.GetCount("ore_iron"));
+
+            // Item da Fazenda (crop_moonwheat) roteia para FarmStacks com 0 kg de impacto na mochila mesmo com MaxWeight apertado
+            int expectedMoonwheatCost = trade.GetBuyPrice("crop_moonwheat", terra, false);
+            Assert.IsTrue(trade.BuyFromPlanet("crop_moonwheat", 1, terra, tightInv, false, out _));
+            Assert.AreEqual(5000 - expectedMoonwheatCost, tightInv.Gold);
+            Assert.AreEqual(1, tightInv.GetFarmCount("crop_moonwheat"));
+            Assert.AreEqual(1, tightInv.GetCount("crop_moonwheat"));
+            Assert.AreEqual(1, tightInv.FarmStacks.Count);
+            Assert.AreEqual(0, tightInv.Stacks.Count);
+            Assert.AreEqual(0f, tightInv.CurrentWeight, 0.0001f);
 
             // Venda com qualidade ausente e com int.MaxValue nao credita ouro
             Assert.IsTrue(inv.AddItem("ore_iron", 1, ItemQuality.Normal));

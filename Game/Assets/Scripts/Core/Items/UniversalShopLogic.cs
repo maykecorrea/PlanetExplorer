@@ -200,6 +200,19 @@ namespace PlanetDiscover.Core.Items
                         }
                     }
 
+                    if (inventory.FarmStacks != null)
+                    {
+                        for (int i = 0; i < inventory.FarmStacks.Count; i++)
+                        {
+                            var fst = inventory.FarmStacks[i];
+                            if (fst == null || string.IsNullOrEmpty(fst.ItemId) || fst.Quantity <= 0) continue;
+                            var fstDef = ItemCatalog.Get(fst.ItemId) ?? ItemCatalog.Get(fst.ItemId.ToLowerInvariant());
+                            if (fstDef == null) continue;
+                            long sum = (counts.TryGetValue(fstDef.Id, out int cur) ? (long)cur : 0L) + fst.Quantity;
+                            counts[fstDef.Id] = sum > int.MaxValue ? int.MaxValue : (int)sum;
+                        }
+                    }
+
                     foreach (var kv in counts)
                     {
                         var def = ItemCatalog.Get(kv.Key);
@@ -326,8 +339,11 @@ namespace PlanetDiscover.Core.Items
             int maxByGold = inventory != null ? Math.Max(0, inventory.Gold / unitPrice) : maxByStock;
             if (maxByGold <= 0) return 0;
 
+            bool skipsBackpackLimits = row.Definition != null
+                && (InventorySystem.IsFarmItem(row.Definition) || HistoricalItemRules.IsPet(row.Definition));
+
             int maxByWeight = maxByStock;
-            if (inventory != null && !inventory.InfiniteBackpack && row.Definition != null && row.Definition.Weight > 0.0001f)
+            if (!skipsBackpackLimits && inventory != null && !inventory.InfiniteBackpack && row.Definition != null && row.Definition.Weight > 0.0001f)
             {
                 float freeWeight = Math.Max(0f, inventory.MaxWeight - inventory.CurrentWeight);
                 double rawWeightFit = ((double)freeWeight + 0.0001) / row.Definition.Weight;
@@ -336,7 +352,7 @@ namespace PlanetDiscover.Core.Items
             if (maxByWeight <= 0) return 0;
 
             int maxBySpace = maxByStock;
-            if (inventory != null && !inventory.InfiniteBackpack && row.Definition != null)
+            if (!skipsBackpackLimits && inventory != null && !inventory.InfiniteBackpack && row.Definition != null)
             {
                 int maxStack = Math.Max(1, row.Definition.MaxStack);
                 int itemW = Math.Max(1, row.Definition.GridWidth);
@@ -465,8 +481,10 @@ namespace PlanetDiscover.Core.Items
             if (BossUniqueItemRules.IsBossExclusive(def)) return false; // Únicos de Chefe nunca são sucata
             if (def.RarityTier > EquipmentRarityTier.Normal) return false; // Raro/Épico/Lendário/Ultra/Único/Único de Chefe nunca são sucata
             if (GemSocketManager.IsGem(def.Id)) return false;
+            if (InventorySystem.IsFarmItem(def)) return false;
+            if (InventorySystem.IsShipFuelItem(def.Id)) return false;
             if (def.Category == ItemCategory.Consumable || def.Category == ItemCategory.Food) return false;
-            if (def.Category == ItemCategory.Seed || def.Category == ItemCategory.Crop) return false;
+            if (def.Category == ItemCategory.Seed || def.Category == ItemCategory.Crop || def.Category == ItemCategory.AnimalProduct) return false;
             if (def.Category == ItemCategory.ShipPart) return false;
             if (def.EquipSlot == EquipmentSlot.Backpack) return false;
 

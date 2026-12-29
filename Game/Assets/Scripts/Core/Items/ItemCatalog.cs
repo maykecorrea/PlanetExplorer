@@ -303,10 +303,46 @@ namespace PlanetDiscover.Core.Items
 
         private static void RegisterConsumablesAndManaItems()
         {
-            Add(new ItemDefinition { Id = "item_fertilizer", Name = "Adubo Bio-Ativo", Category = ItemCategory.Consumable, BasePrice = 25, Weight = 0.25f });
-            Add(new ItemDefinition { Id = "item_medkit", Name = "Tônico Animal", Category = ItemCategory.Consumable, BasePrice = 40, Weight = 0.25f });
-            Add(new ItemDefinition { Id = "item_animal_feed", Name = "Ração Espacial", Category = ItemCategory.Consumable, BasePrice = 12, Weight = 0.25f });
-            Add(new ItemDefinition { Id = "item_warp_fuel", Name = "Célula de Dobra", Category = ItemCategory.Consumable, BasePrice = 60, Weight = 0.25f });
+            Add(new ItemDefinition
+            {
+                Id = "item_fertilizer",
+                Name = "Adubo Bio-Ativo",
+                Description = "Adubo orgânico de bioengenharia para fertilizar os canteiros da Fazenda (+30% de qualidade na colheita, até +50%).",
+                Category = ItemCategory.Consumable,
+                BasePrice = 25,
+                Weight = 0.25f,
+                DisallowQuickUse = true
+            });
+            Add(new ItemDefinition
+            {
+                Id = "item_medkit",
+                Name = "Tônico Animal",
+                Description = "Tônico veterinário concentrado para tratar animais doentes no Celeiro da Fazenda.",
+                Category = ItemCategory.Consumable,
+                BasePrice = 40,
+                Weight = 0.25f,
+                DisallowQuickUse = true
+            });
+            Add(new ItemDefinition
+            {
+                Id = "item_animal_feed",
+                Name = "Ração Espacial",
+                Description = "Ração balanceada para alimentar os animais do Celeiro e abastecer a colônia.",
+                Category = ItemCategory.Consumable,
+                BasePrice = 12,
+                Weight = 0.25f,
+                DisallowQuickUse = true
+            });
+            Add(new ItemDefinition
+            {
+                Id = "item_warp_fuel",
+                Name = "Célula de Dobra",
+                Description = "Célula energética de dobra espacial para saltos e propulsão da Nave-Mãe.",
+                Category = ItemCategory.Consumable,
+                BasePrice = 60,
+                Weight = 0.25f,
+                DisallowQuickUse = true
+            });
 
             // Cura de HP contínua em %/s — 6 Tiers (T1: 3.5% HP/s por 10s = 35% HP -> T6: 14.5% HP/s por 15s = 217.5% HP; apenas Vida!)
             var t1Heal = CombatEarlyGameBalanceSystem.HealingPotionTiers[0];

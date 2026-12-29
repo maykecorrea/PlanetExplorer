@@ -25,8 +25,24 @@ namespace PlanetDiscover.Core
             InventoryItemTypeFilter.Farming
         };
 
-        /// <summary>Ordem canônica dos filtros exibidos no seletor da mochila.</summary>
+        private static readonly InventoryItemTypeFilter[] BagOrderedFilters =
+        {
+            InventoryItemTypeFilter.All,
+            InventoryItemTypeFilter.Equipment,
+            InventoryItemTypeFilter.Potions,
+            InventoryItemTypeFilter.Food,
+            InventoryItemTypeFilter.Drinks,
+            InventoryItemTypeFilter.Gems,
+            InventoryItemTypeFilter.Ores,
+            InventoryItemTypeFilter.Drops,
+            InventoryItemTypeFilter.ShipParts
+        };
+
+        /// <summary>Ordem canônica completa dos filtros de tipo (mantida para compatibilidade).</summary>
         public static IReadOnlyList<InventoryItemTypeFilter> AllTypeFilters => OrderedFilters;
+
+        /// <summary>Ordem canônica dos 9 filtros da mochila de aventura (sem itens da Fazenda, que ficam na aba exclusiva).</summary>
+        public static IReadOnlyList<InventoryItemTypeFilter> BagTypeFilters => BagOrderedFilters;
 
         /// <summary>Rótulo principal do botão de ordenação da grade no idioma ativo.</summary>
         public static string GetSortButtonLabel(InventorySortMode mode, GameLanguage lang)
@@ -93,24 +109,24 @@ namespace PlanetDiscover.Core
             }
         }
 
-        /// <summary>Tooltip do botão de ordenação no idioma ativo.</summary>
+        /// <summary>Tooltip do botão de ordenação da mochila no idioma ativo.</summary>
         public static string GetSortTooltip(GameLanguage lang)
         {
             switch (lang)
             {
                 case GameLanguage.BR:
                 case GameLanguage.PT:
-                    return "Clique para alternar a ordenação da mochila: Manual → Tier (maior/menor) → Tipo + Tier (agrupa Equip., Poções, Comida, Bebidas, Gemas, Minérios, Drops, Nave e Cultivo).";
+                    return "Clique para alternar a ordenação da mochila: Manual → Tier (maior/menor) → Tipo + Tier (agrupa Equip., Poções, Comida, Bebidas, Gemas, Minérios, Drops e Nave).";
                 case GameLanguage.EN:
-                    return "Click to cycle bag sorting: Manual → Tier (high/low) → Type + Tier (groups Equip., Potions, Food, Drinks, Gems, Ores, Drops, Ship and Farming).";
+                    return "Click to cycle bag sorting: Manual → Tier (high/low) → Type + Tier (groups Equip., Potions, Food, Drinks, Gems, Ores, Drops and Ship).";
                 case GameLanguage.FR:
-                    return "Cliquez pour changer le tri du sac : Manuel → Tier (haut/bas) → Type + Tier (regroupe Équip., Potions, Nourriture, Boissons, Gemmes, Minerais, Butin, Vaisseau et Culture).";
+                    return "Cliquez pour changer le tri du sac : Manuel → Tier (haut/bas) → Type + Tier (regroupe Équip., Potions, Nourriture, Boissons, Gemmes, Minerais, Butin et Vaisseau).";
                 case GameLanguage.AL:
-                    return "Klicken zum Wechseln der Taschensortierung: Manuell → Tier (hoch/tief) → Typ + Tier (gruppiert Ausrüst., Tränke, Essen, Getränke, Edelsteine, Erze, Beute, Schiff und Anbau).";
+                    return "Klicken zum Wechseln der Taschensortierung: Manuell → Tier (hoch/tief) → Typ + Tier (gruppiert Ausrüst., Tränke, Essen, Getränke, Edelsteine, Erze, Beute und Schiff).";
                 case GameLanguage.CH:
-                    return "点击切换背包排序：手动 → 等阶（高/低）→ 类型+等阶（按装备、药水、食物、饮品、宝石、矿石、掉落、飞船与种植分组）。";
+                    return "点击切换背包排序：手动 → 等阶（高/低）→ 类型+等阶（按装备、药水、食物、饮品、宝石、矿石、掉落与飞船分组）。";
                 case GameLanguage.AR:
-                    return "انقر لتبديل ترتيب الحقيبة: يدوي → الفئة (الأعلى/الأدنى) → النوع + الفئة (يجمع العتاد والجرعات والطعام والمشروبات والأحجار والخامات والغنائم والسفينة والزراعة).";
+                    return "انقر لتبديل ترتيب الحقيبة: يدوي → الفئة (الأعلى/الأدنى) → النوع + الفئة (يجمع العتاد والجرعات والطعام والمشروبات والأحجار والخامات والغنائم والسفينة).";
                 default:
                     return GetSortTooltip(GameLanguage.BR);
             }
@@ -245,24 +261,24 @@ namespace PlanetDiscover.Core
             }
         }
 
-        /// <summary>Tooltip do botão seletor de tipo no idioma ativo.</summary>
+        /// <summary>Tooltip do botão seletor de tipo da mochila no idioma ativo.</summary>
         public static string GetTypeFilterTooltip(GameLanguage lang)
         {
             switch (lang)
             {
                 case GameLanguage.BR:
                 case GameLanguage.PT:
-                    return "Destacar e filtrar itens da mochila por categoria (Equipamento, Poções, Comida, Bebidas, Gemas, Minérios, Drops, Nave e Cultivo). Não move nem remove nenhum item.";
+                    return "Destacar e filtrar itens da mochila por categoria (Equipamento, Poções, Comida, Bebidas, Gemas, Minérios, Drops e Nave). Itens da Fazenda ficam na aba exclusiva. Não move nem remove nenhum item.";
                 case GameLanguage.EN:
-                    return "Highlight and filter bag items by category (Equipment, Potions, Food, Drinks, Gems, Ores, Drops, Ship and Farming). Never moves or deletes any item.";
+                    return "Highlight and filter bag items by category (Equipment, Potions, Food, Drinks, Gems, Ores, Drops and Ship). Farm items are kept in the exclusive Farm tab. Never moves or deletes any item.";
                 case GameLanguage.FR:
-                    return "Mettre en évidence et filtrer les objets par catégorie (Équipement, Potions, Repas, Boissons, Gemmes, Minerais, Butin, Vaisseau et Culture). Ne déplace ni ne supprime aucun objet.";
+                    return "Mettre en évidence et filtrer les objets du sac par catégorie (Équipement, Potions, Repas, Boissons, Gemmes, Minerais, Butin et Vaisseau). Les objets agricoles ont leur onglet exclusif. Ne déplace ni ne supprime aucun objet.";
                 case GameLanguage.AL:
-                    return "Taschengegenstände nach Kategorie hervorheben und filtern (Ausrüstung, Tränke, Essen, Getränke, Edelsteine, Erze, Beute, Schiff und Anbau). Verschiebt oder löscht nichts.";
+                    return "Taschengegenstände nach Kategorie hervorheben und filtern (Ausrüstung, Tränke, Essen, Getränke, Edelsteine, Erze, Beute und Schiff). Farminhalte befinden sich im eigenen Reiter. Verschiebt oder löscht nichts.";
                 case GameLanguage.CH:
-                    return "按类型高亮并筛选背包物品（装备、药水、食物、饮品、宝石、矿石、掉落、飞船与种植），不会移动或删除任何物品。";
+                    return "按类型高亮并筛选背包物品（装备、药水、食物、饮品、宝石、矿石、掉落与飞船）。农场物品位于专属农场标签页。不会移动或删除任何物品。";
                 case GameLanguage.AR:
-                    return "تمييز وتصفية عناصر الحقيبة حسب الفئة (العتاد، الجرعات، الطعام، المشروبات، الأحجار، الخامات، الغنائم، السفينة والزراعة) دون نقل أو حذف أي عنصر.";
+                    return "تمييز وتصفية عناصر الحقيبة حسب الفئة (العتاد، الجرعات، الطعام، المشروبات، الأحجار، الخامات، الغنائم والسفينة). عناصر المزرعة محفوظة في تبويب المزرعة المخصص، دون نقل أو حذف أي عنصر.";
                 default:
                     return GetTypeFilterTooltip(GameLanguage.BR);
             }

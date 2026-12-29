@@ -175,6 +175,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_inventoryTypeFilterBtn == null) return;
             var lang = GameSettingsManager.CurrentLanguage;
             var filter = GameSettingsManager.InventoryTypeFilter;
+            if (filter == InventoryItemTypeFilter.Farming)
+                filter = InventoryItemTypeFilter.All;
             _inventoryTypeFilterBtn.text = "▼ " + InventorySortFilterLocalization.GetTypeFilterButtonLabel(filter, lang);
             _inventoryTypeFilterBtn.tooltip = InventorySortFilterLocalization.GetTypeFilterTooltip(lang);
 
@@ -214,16 +216,18 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Seleciona diretamente um filtro de tipo de item na mochila e atualiza a visualização.</summary>
         public void SelectInventoryTypeFilter(InventoryItemTypeFilter filter)
         {
+            if (filter == InventoryItemTypeFilter.Farming)
+                filter = InventoryItemTypeFilter.All;
             GameSettingsManager.SetInventoryTypeFilter(filter);
             CloseInventoryTypeFilterMenu();
             UpdateInventoryTypeFilterButtonLabel();
             if (IsOpen && _activeTab == CharacterModalTab.Inventory) RefreshActiveTabContent();
         }
 
-        /// <summary>Alterna rapidamente para o próximo filtro de tipo de item.</summary>
+        /// <summary>Alterna rapidamente para o próximo filtro de tipo de item na Mochila.</summary>
         public void CycleInventoryTypeFilter()
         {
-            var all = InventorySortFilterLocalization.AllTypeFilters;
+            var all = InventorySortFilterLocalization.BagTypeFilters;
             var cur = GameSettingsManager.InventoryTypeFilter;
             int idx = 0;
             for (int i = 0; i < all.Count; i++)
@@ -258,6 +262,8 @@ namespace PlanetDiscover.Presentation.UI
 
             var lang = GameSettingsManager.CurrentLanguage;
             var curFilter = GameSettingsManager.InventoryTypeFilter;
+            if (curFilter == InventoryItemTypeFilter.Farming)
+                curFilter = InventoryItemTypeFilter.All;
 
             var menu = new VisualElement { name = "inventory_type_filter_menu" };
             menu.style.position = Position.Absolute;
@@ -284,12 +290,12 @@ namespace PlanetDiscover.Presentation.UI
             titleLbl.style.paddingLeft = 4;
             menu.Add(titleLbl);
 
-            var filters = InventorySortFilterLocalization.AllTypeFilters;
+            var filters = InventorySortFilterLocalization.BagTypeFilters;
             for (int i = 0; i < filters.Count; i++)
             {
                 var f = filters[i];
                 bool selected = f == curFilter;
-                int count = _inventory != null ? _inventory.CountPlacementsMatchingType(f) : 0;
+                int count = CountNonFarmBagPlacements(_inventory, f);
                 string labelText = InventorySortFilterLocalization.GetTypeFilterLabel(f, lang);
                 var rowBtn = new Button(() => SelectInventoryTypeFilter(f))
                 {
@@ -388,10 +394,11 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        /// <summary>Mostra os botões de ordenação, filtro por tipo e seleção múltipla só na aba Inventário e reaplica a ordenação salva uma vez por abertura.</summary>
+        /// <summary>Mostra os botões de ordenação, filtro por tipo e seleção múltipla só na aba Inventário (compartimento Mochila) e reaplica a ordenação salva uma vez por abertura.</summary>
         private void SyncInventorySortForActiveTab()
         {
-            bool showInvControls = _activeTab == CharacterModalTab.Inventory;
+            bool showInvControls = _activeTab == CharacterModalTab.Inventory
+                && _activeInventoryCompartment == InventoryCompartment.Bag;
             if (_inventorySortBtn != null)
                 _inventorySortBtn.style.display = showInvControls ? DisplayStyle.Flex : DisplayStyle.None;
             if (_inventoryTypeFilterBtn != null)
@@ -403,6 +410,8 @@ namespace PlanetDiscover.Presentation.UI
                 CloseInventoryTypeFilterMenu();
                 return;
             }
+            if (GameSettingsManager.InventoryTypeFilter == InventoryItemTypeFilter.Farming)
+                GameSettingsManager.SetInventoryTypeFilter(InventoryItemTypeFilter.All);
             UpdateInventorySortButtonLabel();
             UpdateInventoryTypeFilterButtonLabel();
             UpdateInventoryMultiSelectButtonVisual();

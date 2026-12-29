@@ -461,29 +461,14 @@ namespace PlanetDiscover.Core.Story
                 return false;
             }
 
-            // Captura as qualidades exatamente na mesma ordem (fim -> início) que InventorySystem.RemoveItem remove.
+            // Captura as qualidades exatamente na mesma ordem (fim -> início) que InventorySystem.RemoveItem remove:
+            // itens da Fazenda saem primeiro de FarmStacks (fim -> início) e, se restar legado não migrado, de Stacks.
             var removedByQuality = new List<KeyValuePair<ItemQuality, int>>();
             int simRemaining = quantity;
-            for (int i = inventory.Stacks.Count - 1; i >= 0 && simRemaining > 0; i--)
-            {
-                var s = inventory.Stacks[i];
-                if (s == null || s.ItemId != itemId || s.Quantity <= 0) continue;
-                int take = Math.Min(simRemaining, s.Quantity);
-                simRemaining -= take;
-                ItemQuality q = Enum.IsDefined(typeof(ItemQuality), s.Quality) ? s.Quality : ItemQuality.Normal;
-                bool merged = false;
-                for (int ri = 0; ri < removedByQuality.Count; ri++)
-                {
-                    if (removedByQuality[ri].Key == q)
-                    {
-                        removedByQuality[ri] = new KeyValuePair<ItemQuality, int>(q, removedByQuality[ri].Value + take);
-                        merged = true;
-                        break;
-                    }
-                }
-                if (!merged)
-                    removedByQuality.Add(new KeyValuePair<ItemQuality, int>(q, take));
-            }
+            if (InventorySystem.IsFarmItem(def) && inventory.FarmStacks != null)
+                AccumulateRemovedQualitiesFromStacks(inventory.FarmStacks, itemId, true, ref simRemaining, removedByQuality);
+            if (inventory.Stacks != null && simRemaining > 0)
+                AccumulateRemovedQualitiesFromStacks(inventory.Stacks, itemId, false, ref simRemaining, removedByQuality);
             if (simRemaining > 0)
             {
                 message = $"Você não possui {quantity}× {def.Name} para vender.";
@@ -538,6 +523,37 @@ namespace PlanetDiscover.Core.Story
 
             message = $"Vendeu {quantity}× {def.Name} para {DisplayName} por +{goldReceived} SOB (25% do valor de compra: {unitSell} SOB/un). Disponível em Buy Back (+5%: {buybackUnit} SOB/un).";
             return true;
+        }
+
+        private static void AccumulateRemovedQualitiesFromStacks(
+            IList<ItemStack> stacks,
+            string itemId,
+            bool caseInsensitive,
+            ref int simRemaining,
+            List<KeyValuePair<ItemQuality, int>> removedByQuality)
+        {
+            if (stacks == null || simRemaining <= 0) return;
+            StringComparison comparison = caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            for (int i = stacks.Count - 1; i >= 0 && simRemaining > 0; i--)
+            {
+                var s = stacks[i];
+                if (s == null || s.Quantity <= 0 || !string.Equals(s.ItemId, itemId, comparison)) continue;
+                int take = Math.Min(simRemaining, s.Quantity);
+                simRemaining -= take;
+                ItemQuality q = Enum.IsDefined(typeof(ItemQuality), s.Quality) ? s.Quality : ItemQuality.Normal;
+                bool merged = false;
+                for (int ri = 0; ri < removedByQuality.Count; ri++)
+                {
+                    if (removedByQuality[ri].Key == q)
+                    {
+                        removedByQuality[ri] = new KeyValuePair<ItemQuality, int>(q, removedByQuality[ri].Value + take);
+                        merged = true;
+                        break;
+                    }
+                }
+                if (!merged)
+                    removedByQuality.Add(new KeyValuePair<ItemQuality, int>(q, take));
+            }
         }
 
         /// <summary>

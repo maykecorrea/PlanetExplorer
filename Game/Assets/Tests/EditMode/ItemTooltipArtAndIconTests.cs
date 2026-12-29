@@ -331,7 +331,8 @@ namespace PlanetDiscover.Tests.EditMode
             foreach (string pt in new[]
             {
                 "Espólio de Monstro", "Gema de Encaixe", "Elixir / Poção de Buff", "Poção / Consumível", "Refeição Especial", "Alimento",
-                "Semente Agrícola", "Colheita Orgânica", "Produto Animal", "Minério / Metal", "Componente de Nave", "Equipamento", "Recurso"
+                "Semente Agrícola", "Colheita Orgânica", "Produto Animal", "Minério / Metal", "Componente de Nave", "Equipamento", "Recurso",
+                "Insumo Agrícola", "Insumo Pecuário", "Combustível de Nave", "Inventário da Fazenda", "Bolsa ∞"
             })
             {
                 string t = EnglishTextCatalog.Translate(pt);
@@ -339,6 +340,124 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsFalse(t.Any(c => c >= '\u00C0' && c <= '\u00FF'), $"'{pt}' -> '{t}' ainda tem português");
             }
             Assert.AreEqual("Monster Loot", EnglishTextCatalog.Translate("Espólio de Monstro"));
+            Assert.AreEqual("Agricultural Supply", EnglishTextCatalog.Translate("Insumo Agrícola"));
+            Assert.AreEqual("Livestock Supply", EnglishTextCatalog.Translate("Insumo Pecuário"));
+            Assert.AreEqual("Ship Warp Fuel", EnglishTextCatalog.Translate("Combustível de Nave"));
+            Assert.AreEqual("Farm Inventory", EnglishTextCatalog.Translate("Inventário da Fazenda"));
+            Assert.AreEqual("Infinite Bag", EnglishTextCatalog.Translate("Bolsa ∞"));
+
+            string farmMetaEn = EnglishTextCatalog.Translate("Insumo Agrícola  ·  0,3 kg  ·  Venda: 6 Soberanos");
+            StringAssert.Contains("Agricultural Supply", farmMetaEn);
+            StringAssert.DoesNotContain("Insumo", farmMetaEn);
+            Assert.IsFalse(farmMetaEn.Any(c => c >= '\u00C0' && c <= '\u00FF'), farmMetaEn);
+
+            var expectedHoverLabels = new[]
+            {
+                new System.Collections.Generic.KeyValuePair<string, string>("item_fertilizer", "Insumo Agrícola"),
+                new System.Collections.Generic.KeyValuePair<string, string>("item_animal_feed", "Insumo Pecuário"),
+                new System.Collections.Generic.KeyValuePair<string, string>("item_medkit", "Insumo Pecuário"),
+                new System.Collections.Generic.KeyValuePair<string, string>("item_warp_fuel", "Combustível de Nave")
+            };
+
+            foreach (var pair in expectedHoverLabels)
+            {
+                var def = ItemCatalog.Get(pair.Key);
+                Assert.IsNotNull(def, $"Definição ausente: {pair.Key}");
+                Assert.IsTrue(def.DisallowQuickUse, $"{pair.Key} não pode entrar no Uso Rápido");
+                Assert.IsFalse(def.CanAssignToQuickUse, $"{pair.Key} não pode entrar no Uso Rápido");
+
+                string directLabel = ItemHoverComparisonEngine.GetCategoryDisplayNamePtBr(def);
+                Assert.AreEqual(pair.Value, directLabel, pair.Key);
+
+                var report = ItemHoverComparisonEngine.BuildComparison(def, null, 1);
+                Assert.IsNotNull(report, pair.Key);
+                Assert.IsFalse(report.IsEquippable, pair.Key);
+                Assert.AreEqual(pair.Value, report.TargetSlotDisplayName, pair.Key);
+                StringAssert.DoesNotContain("Consumível", report.TargetSlotDisplayName, pair.Key);
+                StringAssert.DoesNotContain("Poção", report.TargetSlotDisplayName, pair.Key);
+                StringAssert.DoesNotContain("CONSUMÍVEL", report.VerdictLabel ?? string.Empty, pair.Key);
+                StringAssert.DoesNotContain("POÇÃO", report.VerdictLabel ?? string.Empty, pair.Key);
+
+                string translatedSlot = EnglishTextCatalog.Translate(report.TargetSlotDisplayName);
+                Assert.AreNotEqual(report.TargetSlotDisplayName, translatedSlot, pair.Key);
+                Assert.IsFalse(translatedSlot.Any(c => c >= '\u00C0' && c <= '\u00FF'), translatedSlot);
+            }
+
+            Assert.AreEqual("Consumível", ItemHoverComparisonEngine.GetCategoryDisplayNamePtBr(ItemCatalog.Get("pot_heal")));
+        }
+
+        [Test]
+        public void FarmTabIcon_Exists_IsSquareTransparent256Png_WithValidMeta()
+        {
+            string tabsDir = Path.Combine(Application.dataPath, "Resources", "Textures", "UI", "Tabs");
+            string pngPath = Path.Combine(tabsDir, "tab_farm_icon.png");
+            string metaPath = pngPath + ".meta";
+            string petsMetaPath = Path.Combine(tabsDir, "tab_pets_icon.png.meta");
+
+            Assert.IsTrue(File.Exists(pngPath), $"Ícone da aba Fazenda ausente: {pngPath}");
+            Assert.IsTrue(File.Exists(metaPath), $".meta do ícone da aba Fazenda ausente: {metaPath}");
+
+            Assert.IsTrue(TryReadPngSize(pngPath, out int sw, out int sh), "Cabeçalho PNG inválido em tab_farm_icon.png");
+            Assert.AreEqual(256, sw);
+            Assert.AreEqual(256, sh);
+            Assert.AreEqual(sw, sh);
+
+            var tex = ReadPng(pngPath);
+            try
+            {
+                Assert.AreEqual(0f, tex.GetPixel(2, 2).a, 0.01f, "Canto superior/inferior esquerdo deve ser transparente");
+                Assert.AreEqual(0f, tex.GetPixel(tex.width - 3, 2).a, 0.01f);
+                Assert.AreEqual(0f, tex.GetPixel(2, tex.height - 3).a, 0.01f);
+                Assert.AreEqual(0f, tex.GetPixel(tex.width - 3, tex.height - 3).a, 0.01f);
+
+                var px = tex.GetPixels32();
+                int x0 = tex.width, y0 = tex.height, x1 = -1, y1 = -1;
+                for (int y = 0; y < tex.height; y++)
+                {
+                    for (int x = 0; x < tex.width; x++)
+                    {
+                        if (px[y * tex.width + x].a > 16)
+                        {
+                            if (x < x0) x0 = x;
+                            if (x > x1) x1 = x;
+                            if (y < y0) y0 = y;
+                            if (y > y1) y1 = y;
+                        }
+                    }
+                }
+                Assert.GreaterOrEqual(x1, 0, "tab_farm_icon.png não pode estar vazio");
+                float fill = Mathf.Max(x1 - x0 + 1, y1 - y0 + 1) / (float)Mathf.Max(tex.width, tex.height);
+                Assert.GreaterOrEqual(fill, 0.88f, $"tab_farm_icon.png fill={fill:0.00}");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(tex); }
+
+            var imported = Resources.Load<Texture2D>("Textures/UI/Tabs/tab_farm_icon");
+            Assert.IsNotNull(imported, "Resources.Load<Texture2D>(\"Textures/UI/Tabs/tab_farm_icon\") retornou null");
+            Assert.AreEqual(imported.width, imported.height, "tab_farm_icon importado deve manter proporção 1:1");
+            Assert.AreEqual(256, imported.width);
+
+            string meta = File.ReadAllText(metaPath);
+            var guidMatch = System.Text.RegularExpressions.Regex.Match(
+                meta,
+                @"^guid:\s*([0-9a-fA-F]{32})\s*$",
+                System.Text.RegularExpressions.RegexOptions.Multiline);
+            Assert.IsTrue(guidMatch.Success, "tab_farm_icon.png.meta precisa de guid válido de 32 hex");
+            StringAssert.Contains("TextureImporter:", meta);
+            StringAssert.Contains("textureType: 0", meta);
+            StringAssert.Contains("alphaIsTransparency: 1", meta);
+            StringAssert.Contains("alphaUsage: 1", meta);
+            StringAssert.Contains("enableMipMap: 0", meta);
+
+            if (File.Exists(petsMetaPath))
+            {
+                string petsMeta = File.ReadAllText(petsMetaPath);
+                var petsGuid = System.Text.RegularExpressions.Regex.Match(
+                    petsMeta,
+                    @"^guid:\s*([0-9a-fA-F]{32})\s*$",
+                    System.Text.RegularExpressions.RegexOptions.Multiline);
+                if (petsGuid.Success)
+                    Assert.AreNotEqual(petsGuid.Groups[1].Value, guidMatch.Groups[1].Value, "GUID do tab_farm_icon não pode colidir com tab_pets_icon");
+            }
         }
 
         // ───────────── banner de equipar ─────────────

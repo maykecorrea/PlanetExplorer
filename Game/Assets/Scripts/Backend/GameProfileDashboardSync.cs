@@ -290,7 +290,7 @@ namespace PlanetDiscover.Backend
 
             int gemAndCrystalCount = 0;
 
-            // Inventário completo (itens, armas, armaduras, consumíveis, recursos, pets, gemas e cristais)
+            // Inventário completo da mochila (itens, armas, armaduras, consumíveis, recursos, gemas e cristais)
             if (inv != null && inv.Stacks != null)
             {
                 for (int i = 0; i < inv.Stacks.Count && payload.items.Count < 350; i++)
@@ -299,24 +299,27 @@ namespace PlanetDiscover.Backend
                     if (st == null || string.IsNullOrEmpty(st.ItemId) || st.Quantity <= 0) continue;
                     var def = ItemCatalog.Get(st.ItemId);
                     bool isGem = IsGemOrCrystal(st.ItemId, def);
-                    var dto = new VpsGameItemDto
+                    var dto = BuildInventoryItemDto(st.ItemId, def, st.Quality, st.Quantity, isGem);
+                    payload.items.Add(dto);
+                    if (isGem)
                     {
-                        itemId = st.ItemId,
-                        name = def != null && !string.IsNullOrEmpty(def.Name) ? def.Name : st.ItemId,
-                        category = ResolveCategoryLabel(def, isGem),
-                        rarity = ResolveRarityLabel(def),
-                        quality = st.Quality.ToString(),
-                        quantity = st.Quantity,
-                        requiredLevel = def != null ? Math.Max(1, def.RequiredLevel) : 1,
-                        bonusAtk = def != null ? def.BonusAtk : 0,
-                        bonusMag = def != null ? def.BonusMag : 0,
-                        bonusDef = def != null ? def.BonusDef : 0,
-                        isHistorical = def != null && def.IsHistorical,
-                        isGem = isGem,
-                        description = def != null && !string.IsNullOrEmpty(def.Description)
-                            ? (def.Description.Length > 160 ? def.Description.Substring(0, 160) : def.Description)
-                            : "",
-                    };
+                        payload.gems.Add(dto);
+                        gemAndCrystalCount += st.Quantity;
+                    }
+                }
+            }
+
+            // Armazenamento exclusivo da Fazenda (sementes, colheitas, produtos animais e insumos agrícolas/pecuários)
+            if (inv != null && inv.FarmStacks != null)
+            {
+                for (int i = 0; i < inv.FarmStacks.Count && payload.items.Count < 350; i++)
+                {
+                    var st = inv.FarmStacks[i];
+                    if (st == null || string.IsNullOrEmpty(st.ItemId) || st.Quantity <= 0) continue;
+                    var def = ItemCatalog.Get(st.ItemId) ?? ItemCatalog.Get(st.ItemId.ToLowerInvariant());
+                    string canonicalId = def != null && !string.IsNullOrEmpty(def.Id) ? def.Id : st.ItemId;
+                    bool isGem = IsGemOrCrystal(canonicalId, def);
+                    var dto = BuildInventoryItemDto(canonicalId, def, st.Quality, st.Quantity, isGem);
                     payload.items.Add(dto);
                     if (isGem)
                     {
@@ -577,6 +580,33 @@ namespace PlanetDiscover.Backend
                                                         || def.Name.IndexOf("Cristal", StringComparison.OrdinalIgnoreCase) >= 0));
         }
 
+        private static VpsGameItemDto BuildInventoryItemDto(
+            string itemId,
+            ItemDefinition def,
+            ItemQuality quality,
+            int quantity,
+            bool isGem)
+        {
+            return new VpsGameItemDto
+            {
+                itemId = itemId,
+                name = def != null && !string.IsNullOrEmpty(def.Name) ? def.Name : itemId,
+                category = ResolveCategoryLabel(def, isGem),
+                rarity = ResolveRarityLabel(def),
+                quality = quality.ToString(),
+                quantity = quantity,
+                requiredLevel = def != null ? Math.Max(1, def.RequiredLevel) : 1,
+                bonusAtk = def != null ? def.BonusAtk : 0,
+                bonusMag = def != null ? def.BonusMag : 0,
+                bonusDef = def != null ? def.BonusDef : 0,
+                isHistorical = def != null && def.IsHistorical,
+                isGem = isGem,
+                description = def != null && !string.IsNullOrEmpty(def.Description)
+                    ? (def.Description.Length > 160 ? def.Description.Substring(0, 160) : def.Description)
+                    : "",
+            };
+        }
+
         private static string ResolveCategoryLabel(ItemDefinition def, bool isGem)
         {
             if (isGem) return "Gem";
@@ -584,6 +614,15 @@ namespace PlanetDiscover.Backend
             if (def.EquipSlot == EquipmentSlot.Pet) return "Pet";
             if (def.EquipSlot == EquipmentSlot.Weapon || def.EquipSlot == EquipmentSlot.Shield) return "Weapon";
             if (def.EquipSlot != EquipmentSlot.None) return "Armor";
+            if (InventorySystem.IsFarmSupplyConsumable(def.Id))
+            {
+                if (string.Equals(def.Id, "item_animal_feed", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(def.Id, "item_medkit", StringComparison.OrdinalIgnoreCase))
+                    return "Insumo Pecuário";
+                return "Insumo Agrícola";
+            }
+            if (InventorySystem.IsShipFuelItem(def.Id))
+                return "Combustível de Nave";
             return def.Category.ToString();
         }
 

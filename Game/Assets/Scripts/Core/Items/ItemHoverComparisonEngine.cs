@@ -80,7 +80,7 @@ namespace PlanetDiscover.Core.Items
                 TargetSlot = candidate.EquipSlot,
                 TargetSlotDisplayName = candidate.EquipSlot != EquipmentSlot.None
                     ? EquipmentManager.GetSlotDisplayName(candidate.EquipSlot)
-                    : GetCategoryDisplayNamePtBr(candidate.Category),
+                    : GetCategoryDisplayNamePtBr(candidate),
                 IsEquippable = candidate.EquipSlot != EquipmentSlot.None && candidate.EquipSlot != EquipmentSlot.Backpack,
                 TotalWeightKg = Math.Max(0f, candidate.Weight) * qty,
                 SellPriceSovereigns = candidate.CanSell ? Math.Max(1, (int)Math.Round(candidate.BasePrice * 0.25f)) : 0
@@ -215,6 +215,19 @@ namespace PlanetDiscover.Core.Items
                 default:
                     return ItemStatComparisonDirection.Neutral;
             }
+        }
+
+        public static string GetCategoryDisplayNamePtBr(ItemDefinition def)
+        {
+            if (def == null) return "Recurso";
+            if (string.Equals(def.Id, "item_fertilizer", StringComparison.OrdinalIgnoreCase))
+                return "Insumo Agrícola";
+            if (string.Equals(def.Id, "item_medkit", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(def.Id, "item_animal_feed", StringComparison.OrdinalIgnoreCase))
+                return "Insumo Pecuário";
+            if (string.Equals(def.Id, "item_warp_fuel", StringComparison.OrdinalIgnoreCase))
+                return "Combustível de Nave";
+            return GetCategoryDisplayNamePtBr(def.Category);
         }
 
         private static string GetCategoryDisplayNamePtBr(ItemCategory category)
