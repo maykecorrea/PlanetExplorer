@@ -1893,5 +1893,513 @@ namespace PlanetDiscover.Tests.EditMode
                 Object.DestroyImmediate(host);
             }
         }
+
+        [Test]
+        public void SpaceFlight3D_DualLaser_ExtendedRange_OpenSpaceMissVsLongRangeHit_AndMachRings()
+        {
+            var fxHost = new GameObject("DualLaserExtendedRangeHost");
+            fxHost.transform.position = new Vector3(0f, 8000f, 0f);
+            var camGo = new GameObject("DualLaserExtendedRangeCam");
+            try
+            {
+                var cam = camGo.AddComponent<Camera>();
+                camGo.transform.position = fxHost.transform.position + new Vector3(0f, 3f, -14f);
+                camGo.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+
+                var leftMuzzleGo = new GameObject("LeftMuzzle");
+                leftMuzzleGo.transform.SetParent(fxHost.transform, false);
+                leftMuzzleGo.transform.localPosition = new Vector3(-1.5f, 0f, 2f);
+
+                var rightMuzzleGo = new GameObject("RightMuzzle");
+                rightMuzzleGo.transform.SetParent(fxHost.transform, false);
+                rightMuzzleGo.transform.localPosition = new Vector3(1.5f, 0f, 2f);
+
+                var vfx = fxHost.AddComponent<PlanetDiscover.Presentation.Vfx.MotherShipDualLaserVfxController>();
+                vfx.ExternalStepDriven = true;
+
+                bool simulateHitAt950m = false;
+                Vector3 aimPoint950 = fxHost.transform.position + Vector3.forward * 952f;
+
+                vfx.ConfigureRuntimeSockets(
+                    leftMuzzleGo.transform,
+                    rightMuzzleGo.transform,
+                    cam,
+                    customHitResolver: (origin, dir, maxDist) =>
+                    {
+                        if (simulateHitAt950m && maxDist >= 945f)
+                        {
+                            return new PlanetDiscover.Presentation.Vfx.LaserBeamHitResult
+                            {
+                                DidHit = true,
+                                Point = origin + dir * 950f,
+                                Normal = -dir,
+                                Distance = 950f,
+                                HitTag = "DistantTarget950m"
+                            };
+                        }
+                        return new PlanetDiscover.Presentation.Vfx.LaserBeamHitResult
+                        {
+                            DidHit = false,
+                            Point = origin + dir * maxDist,
+                            Normal = -dir,
+                            Distance = maxDist
+                        };
+                    },
+                    customAimResolver: () => aimPoint950);
+
+                var sovereignStyle = PlayableShipCatalog.ResolveLaserStyle(PlayableShipCatalog.SovereignShipId);
+                Assert.GreaterOrEqual(sovereignStyle.MaxRangeMeters, 1450f, "Estilo padrão Sovereign deve ter alcance >= 1450m.");
+                vfx.ApplyShipLaserStyle(sovereignStyle);
+                Assert.GreaterOrEqual(vfx.MaxRange, 1450f);
+
+                var railgunStyle = PlayableShipCatalog.ResolveLaserStyle("ship_anu_railgun_destroyer");
+                Assert.GreaterOrEqual(railgunStyle.MaxRangeMeters, 1450f, "Estilo Railgun Destroyer deve ter alcance >= 1450m.");
+                vfx.ApplyShipLaserStyle(railgunStyle);
+                Assert.AreEqual(railgunStyle.MaxRangeMeters, vfx.MaxRange, 0.01f);
+
+                Transform leftCoreTf = leftMuzzleGo.transform.Find("LeftLaserRig/CoreLightsaber");
+                Transform leftSheathTf = leftMuzzleGo.transform.Find("LeftLaserRig/PlasmaSheath");
+                Transform rightCoreTf = rightMuzzleGo.transform.Find("RightLaserRig/CoreLightsaber");
+                Transform apexTf = fxHost.transform.Find("LaserConvergenceApexRig");
+                Transform leftImpactTf = fxHost.transform.Find("LeftLaserRig_ImpactRig");
+                Transform rightImpactTf = fxHost.transform.Find("RightLaserRig_ImpactRig");
+
+                Assert.IsNotNull(leftCoreTf);
+                Assert.IsNotNull(leftSheathTf);
+                Assert.IsNotNull(rightCoreTf);
+                Assert.IsNotNull(apexTf, "LaserConvergenceApexRig precisa existir na hierarquia do VFX.");
+                Assert.IsNotNull(leftImpactTf);
+                Assert.IsNotNull(rightImpactTf);
+
+                var leftCoreLr = leftCoreTf.GetComponent<LineRenderer>();
+                var leftSheathLr = leftSheathTf.GetComponent<LineRenderer>();
+                var rightCoreLr = rightCoreTf.GetComponent<LineRenderer>();
+
+                // 1. Open-space miss mirando a 950m: alcance passa longe de 420m, sem orbe no ar e _MissTipFade > 0.5
+                simulateHitAt950m = false;
+                vfx.FireLaserBurst(sustainOverride: 0.70f, isCrit: false);
+                StepDualLaserIntoSustain(vfx);
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.PlasmaSustain, vfx.CurrentStage);
+
+                Assert.IsFalse(vfx.LastLeftHit.DidHit, "Em espaço aberto (miss), LastLeftHit.DidHit deve ser falso.");
+                Assert.IsFalse(vfx.LastRightHit.DidHit, "Em espaço aberto (miss), LastRightHit.DidHit deve ser falso.");
+
+                float missLeftLen = Vector3.Distance(leftCoreLr.GetPosition(0), leftCoreLr.GetPosition(1));
+                float missRightLen = Vector3.Distance(rightCoreLr.GetPosition(0), rightCoreLr.GetPosition(1));
+                Assert.Greater(missLeftLen, 930f, "Feixe esquerdo em miss para 950m não pode ser truncado no antigo limite de 420m.");
+                Assert.Greater(missRightLen, 930f, "Feixe direito em miss para 950m não pode ser truncado no antigo limite de 420m.");
+                Assert.AreEqual(950f, missLeftLen, 4f);
+
+                Assert.IsFalse(apexTf.gameObject.activeSelf,
+                    "LaserConvergenceApexRig não pode ficar ativo flutuando no meio do ar em tiro sem colisão.");
+                Assert.IsFalse(leftImpactTf.gameObject.activeSelf, "ImpactRig esquerdo deve permanecer desligado em miss.");
+                Assert.IsFalse(rightImpactTf.gameObject.activeSelf, "ImpactRig direito deve permanecer desligado em miss.");
+
+                Assert.IsNotNull(leftCoreLr.sharedMaterial);
+                Assert.IsTrue(leftCoreLr.sharedMaterial.HasProperty("_MissTipFade"),
+                    "Material do feixe precisa expor _MissTipFade para suavizar a ponta no vácuo.");
+                Assert.Greater(leftCoreLr.sharedMaterial.GetFloat("_MissTipFade"), 0.5f,
+                    "Em miss no espaço aberto, _MissTipFade do material deve ser > 0.5.");
+                Assert.Greater(leftSheathLr.sharedMaterial.GetFloat("_MissTipFade"), 0.5f);
+
+                var mpbMiss = new MaterialPropertyBlock();
+                leftCoreLr.GetPropertyBlock(mpbMiss);
+                Assert.Greater(mpbMiss.GetFloat("_MissTipFade"), 0.5f,
+                    "MaterialPropertyBlock do núcleo deve receber _MissTipFade > 0.5 em miss.");
+
+                // Verifica que os anéis de compressão Mach viajam além do antigo teto de 92m ao disparar para 950m
+                float maxMachDistMiss = MeasureMaxActiveMachRingDistance(
+                    vfx, fxHost.transform, leftMuzzleGo.transform.position, "LeftLaserRig_MachRing_", steps: 10, dt: 0.03f);
+                Assert.Greater(maxMachDistMiss, 92f,
+                    "Anéis Mach devem viajar muito além do antigo teto de 92m em feixes longos de 950m.");
+                Assert.Greater(maxMachDistMiss, 300f,
+                    "Com feixe de 950m e alcance estendido, anéis Mach devem percorrer centenas de metros.");
+
+                // 2. Distant hit em 950m: LastLeftHit.DidHit == true, ImpactRig ativo perto de 950m e LaserConvergenceApexRig ativo
+                vfx.ForceStopImmediate();
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.Inactive, vfx.CurrentStage);
+
+                simulateHitAt950m = true;
+                vfx.FireLaserBurst(sustainOverride: 0.70f, isCrit: false);
+                StepDualLaserIntoSustain(vfx);
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.PlasmaSustain, vfx.CurrentStage);
+
+                Assert.IsTrue(vfx.LastLeftHit.DidHit, "Em acerto distante a 950m, LastLeftHit.DidHit deve ser verdadeiro.");
+                Assert.AreEqual(950f, vfx.LastLeftHit.Distance, 2.5f);
+                Assert.IsTrue(vfx.LastRightHit.DidHit, "Em acerto distante a 950m, LastRightHit.DidHit deve ser verdadeiro.");
+                Assert.AreEqual(950f, vfx.LastRightHit.Distance, 2.5f);
+
+                Assert.IsTrue(leftImpactTf.gameObject.activeSelf, "ImpactRig esquerdo deve ativar no impacto em 950m.");
+                Assert.IsTrue(rightImpactTf.gameObject.activeSelf, "ImpactRig direito deve ativar no impacto em 950m.");
+                Assert.AreEqual(950f, Vector3.Distance(leftMuzzleGo.transform.position, leftImpactTf.position), 3.0f);
+
+                Assert.IsTrue(apexTf.gameObject.activeSelf, "LaserConvergenceApexRig deve ativar quando há colisão real em 950m.");
+                Assert.AreEqual(950f, Vector3.Distance(fxHost.transform.position, apexTf.position), 4.0f);
+
+                Assert.Less(leftCoreLr.sharedMaterial.GetFloat("_MissTipFade"), 0.1f,
+                    "Em colisão real, _MissTipFade deve retornar a 0 para manter impacto nítido.");
+                var mpbHit = new MaterialPropertyBlock();
+                leftCoreLr.GetPropertyBlock(mpbHit);
+                Assert.Less(mpbHit.GetFloat("_MissTipFade"), 0.1f);
+
+                float maxMachDistHit = MeasureMaxActiveMachRingDistance(
+                    vfx, fxHost.transform, leftMuzzleGo.transform.position, "LeftLaserRig_MachRing_", steps: 10, dt: 0.03f);
+                Assert.Greater(maxMachDistHit, 92f,
+                    "Anéis Mach também devem superar 92m quando há colisão a 950m.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(fxHost);
+                Object.DestroyImmediate(camGo);
+            }
+        }
+
+        [Test]
+        public void SpaceFlight3D_DualLaser_All13ShipStyles_ColorsRangesAndTransparentQuads()
+        {
+            var fxHost = new GameObject("DualLaserAll13StylesHost");
+            fxHost.transform.position = new Vector3(0f, 8000f, 0f);
+            var camGo = new GameObject("DualLaserAll13StylesCam");
+            try
+            {
+                var cam = camGo.AddComponent<Camera>();
+                camGo.transform.position = fxHost.transform.position + new Vector3(0f, 3f, -14f);
+                camGo.transform.rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+
+                var leftMuzzleGo = new GameObject("LeftMuzzle");
+                leftMuzzleGo.transform.SetParent(fxHost.transform, false);
+                leftMuzzleGo.transform.localPosition = new Vector3(-1.5f, 0f, 2f);
+
+                var rightMuzzleGo = new GameObject("RightMuzzle");
+                rightMuzzleGo.transform.SetParent(fxHost.transform, false);
+                rightMuzzleGo.transform.localPosition = new Vector3(1.5f, 0f, 2f);
+
+                var vfx = fxHost.AddComponent<PlanetDiscover.Presentation.Vfx.MotherShipDualLaserVfxController>();
+                vfx.ExternalStepDriven = true;
+                vfx.ConfigureRuntimeSockets(leftMuzzleGo.transform, rightMuzzleGo.transform, cam);
+
+                // Valida que todos os quads aditivos e materiais de faísca habilitam _SURFACE_TYPE_TRANSPARENT sem _BLENDMODE_ADD
+                var quadRenderers = fxHost.GetComponentsInChildren<MeshRenderer>(true);
+                Assert.GreaterOrEqual(quadRenderers.Length, 25,
+                    "Todos os quads aditivos (boca, anéis Mach, impacto e ápice) devem estar construídos.");
+                for (int q = 0; q < quadRenderers.Length; q++)
+                {
+                    Material quadMat = quadRenderers[q].sharedMaterial;
+                    Assert.IsNotNull(quadMat, $"Quad '{quadRenderers[q].name}' precisa de material válido.");
+                    Assert.IsTrue(quadMat.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT"),
+                        $"Quad '{quadRenderers[q].name}' deve habilitar _SURFACE_TYPE_TRANSPARENT para evitar artefato branco opaco.");
+                    Assert.IsFalse(quadMat.IsKeywordEnabled("_BLENDMODE_ADD"),
+                        $"Quad '{quadRenderers[q].name}' não pode habilitar _BLENDMODE_ADD.");
+                }
+
+                var sparkRenderers = fxHost.GetComponentsInChildren<ParticleSystemRenderer>(true);
+                for (int s = 0; s < sparkRenderers.Length; s++)
+                {
+                    Material sparkMat = sparkRenderers[s].sharedMaterial;
+                    if (sparkMat == null) continue;
+                    Assert.IsTrue(sparkMat.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT"),
+                        $"Partícula '{sparkRenderers[s].name}' deve habilitar _SURFACE_TYPE_TRANSPARENT.");
+                    Assert.IsFalse(sparkMat.IsKeywordEnabled("_BLENDMODE_ADD"),
+                        $"Partícula '{sparkRenderers[s].name}' não pode habilitar _BLENDMODE_ADD.");
+                }
+
+                var coreLr = leftMuzzleGo.transform.Find("LeftLaserRig/CoreLightsaber").GetComponent<LineRenderer>();
+                var leftLight = leftMuzzleGo.transform.Find("LeftLaserRig/MuzzleHdrLight").GetComponent<Light>();
+                var rightLight = rightMuzzleGo.transform.Find("RightLaserRig/MuzzleHdrLight").GetComponent<Light>();
+                Assert.IsNotNull(coreLr);
+                Assert.IsNotNull(leftLight);
+                Assert.IsNotNull(rightLight);
+
+                var allShips = PlayableShipCatalog.GetAll();
+                Assert.AreEqual(13, allShips.Count, "Catálogo precisa conter todas as 13 naves.");
+
+                var lightColors = new System.Collections.Generic.List<Color>(13);
+                var glowColors = new System.Collections.Generic.List<Color>(13);
+
+                for (int i = 0; i < allShips.Count; i++)
+                {
+                    var ship = allShips[i];
+                    var style = PlayableShipCatalog.ResolveLaserStyle(ship.ShipId);
+                    Assert.IsNotNull(style);
+                    Assert.AreEqual(ship.ShipId, style.ShipId);
+
+                    vfx.ApplyShipLaserStyle(style);
+
+                    Assert.IsNotNull(vfx.ActiveStyle);
+                    Assert.AreEqual(ship.ShipId, vfx.ActiveStyle.ShipId);
+                    Assert.AreEqual(style.StyleCode, vfx.ActiveStyle.StyleCode);
+                    Assert.AreEqual(style.MaxRangeMeters, vfx.MaxRange, 0.01f);
+                    Assert.GreaterOrEqual(vfx.MaxRange, 1450f);
+                    Assert.LessOrEqual(vfx.MaxRange, 1800f);
+
+                    Assert.AreEqual(style.PrimaryR, leftLight.color.r, 0.01f, $"Left MuzzleLight.r divergente em {ship.ShipId}");
+                    Assert.AreEqual(style.PrimaryG, leftLight.color.g, 0.01f, $"Left MuzzleLight.g divergente em {ship.ShipId}");
+                    Assert.AreEqual(style.PrimaryB, leftLight.color.b, 0.01f, $"Left MuzzleLight.b divergente em {ship.ShipId}");
+                    Assert.AreEqual(style.PrimaryR, rightLight.color.r, 0.01f, $"Right MuzzleLight.r divergente em {ship.ShipId}");
+                    Assert.AreEqual(style.PrimaryG, rightLight.color.g, 0.01f, $"Right MuzzleLight.g divergente em {ship.ShipId}");
+                    Assert.AreEqual(style.PrimaryB, rightLight.color.b, 0.01f, $"Right MuzzleLight.b divergente em {ship.ShipId}");
+                    lightColors.Add(leftLight.color);
+
+                    Material coreMat = coreLr.sharedMaterial;
+                    Assert.IsNotNull(coreMat);
+                    if (coreMat.HasProperty("_BeamPattern"))
+                        Assert.AreEqual((float)(int)style.Pattern, coreMat.GetFloat("_BeamPattern"), 0.01f);
+                    if (coreMat.HasProperty("_GlowColor"))
+                    {
+                        float primInt = style.PrimaryIntensity > 0.01f ? style.PrimaryIntensity : 3.9f;
+                        Color glow = coreMat.GetColor("_GlowColor");
+                        Assert.AreEqual(style.PrimaryR * primInt, glow.r, 0.05f, $"_GlowColor.r divergente em {ship.ShipId}");
+                        Assert.AreEqual(style.PrimaryG * primInt, glow.g, 0.05f, $"_GlowColor.g divergente em {ship.ShipId}");
+                        Assert.AreEqual(style.PrimaryB * primInt, glow.b, 0.05f, $"_GlowColor.b divergente em {ship.ShipId}");
+                        glowColors.Add(glow);
+                    }
+                }
+
+                for (int a = 0; a < lightColors.Count; a++)
+                {
+                    for (int b = a + 1; b < lightColors.Count; b++)
+                    {
+                        float dr = lightColors[a].r - lightColors[b].r;
+                        float dg = lightColors[a].g - lightColors[b].g;
+                        float db = lightColors[a].b - lightColors[b].b;
+                        float sqDist = dr * dr + dg * dg + db * db;
+                        Assert.Greater(sqDist, 0.015f,
+                            $"Cores primárias da luz de laser entre {allShips[a].ShipId} e {allShips[b].ShipId} precisam ser visualmente distintas.");
+                    }
+                }
+
+                if (glowColors.Count == allShips.Count)
+                {
+                    for (int a = 0; a < glowColors.Count; a++)
+                    {
+                        for (int b = a + 1; b < glowColors.Count; b++)
+                        {
+                            float dr = glowColors[a].r - glowColors[b].r;
+                            float dg = glowColors[a].g - glowColors[b].g;
+                            float db = glowColors[a].b - glowColors[b].b;
+                            float sqDist = dr * dr + dg * dg + db * db;
+                            Assert.Greater(sqDist, 0.05f,
+                                $"Cores HDR _GlowColor do shader entre {allShips[a].ShipId} e {allShips[b].ShipId} precisam ser distintas.");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(fxHost);
+                Object.DestroyImmediate(camGo);
+            }
+        }
+
+        [Test]
+        public void SpaceFlight3D_SwitchingPilotShips_SyncsLaserStyleMirroredMuzzlesAndOpenSpaceRange()
+        {
+            var session = new GameSession(7742);
+            var host = new GameObject("SpaceFlightAll13ShipMuzzleSyncHost");
+            SpaceFlightWorld3DController ctrl = null;
+            try
+            {
+                ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                Assert.IsNotNull(ctrl.PlayerShipObject);
+                Assert.IsNotNull(ctrl.DualLaserVfx);
+                Assert.AreEqual(PlayableShipCatalog.SovereignShipId, ctrl.DualLaserVfx.ActiveStyle.ShipId,
+                    "Ao montar a nave inicial no espaço, _dualLaserVfx já deve nascer com o estilo da Sovereign.");
+
+                Transform pivot = ctrl.PlayerShipObject.transform.Find("ShipVisualPivot");
+                Assert.IsNotNull(pivot);
+                Transform leftMuzzle = pivot.Find("LeftLaserMuzzle");
+                Transform rightMuzzle = pivot.Find("RightLaserMuzzle");
+                Assert.IsNotNull(leftMuzzle);
+                Assert.IsNotNull(rightMuzzle);
+
+                Vector3 sovRightMuzzleLocal = Vector3.zero;
+                Vector3 railgunRightMuzzleLocal = Vector3.zero;
+                Vector3 worldEaterRightMuzzleLocal = Vector3.zero;
+
+                var allShips = PlayableShipCatalog.GetAll();
+                Assert.AreEqual(13, allShips.Count);
+
+                for (int i = 0; i < allShips.Count; i++)
+                {
+                    var ship = allShips[i];
+                    if (!session.Hangar.UnlockedPilotShipIds.Contains(ship.ShipId))
+                        session.Hangar.UnlockedPilotShipIds.Add(ship.ShipId);
+
+                    var selectRes = session.SelectPilotShip(ship.ShipId);
+                    Assert.IsTrue(selectRes.Ok, selectRes.Message);
+
+                    ctrl.EnsureActivePlayerShipVisualSynced();
+
+                    var expectedStyle = PlayableShipCatalog.ResolveLaserStyle(ship.ShipId);
+                    Assert.IsNotNull(ctrl.DualLaserVfx.ActiveStyle);
+                    Assert.AreEqual(ship.ShipId, ctrl.DualLaserVfx.ActiveStyle.ShipId,
+                        $"_dualLaserVfx.ActiveStyle.ShipId deve atualizar para {ship.ShipId}.");
+                    Assert.AreEqual(expectedStyle.MaxRangeMeters, ctrl.DualLaserVfx.MaxRange, 0.01f,
+                        $"_dualLaserVfx.MaxRange deve sincronizar com {ship.ShipId}.");
+
+                    Transform shipVisual = pivot.Find($"ShipVisual_{ship.ShipId}");
+                    Assert.IsNotNull(shipVisual, $"Visual 3D ShipVisual_{ship.ShipId} deve existir em ShipVisualPivot.");
+                    Assert.IsTrue(TryComputeShipBoundsInPivotSpace(pivot, shipVisual, out Bounds shipBounds),
+                        $"Bounds geométricos válidos são necessários para calibrar canhões de {ship.ShipId}.");
+                    Assert.GreaterOrEqual(shipBounds.extents.x, 0.2f);
+                    Assert.GreaterOrEqual(shipBounds.extents.z, 0.2f);
+
+                    Vector3 leftLp = leftMuzzle.localPosition;
+                    Vector3 rightLp = rightMuzzle.localPosition;
+                    float expectedWingX = Mathf.Max(0.25f, shipBounds.extents.x * Mathf.Abs(expectedStyle.MuzzleXNorm));
+                    float expectedY = shipBounds.center.y + shipBounds.extents.y * expectedStyle.MuzzleYNorm;
+                    float expectedZ = shipBounds.center.z + shipBounds.extents.z * expectedStyle.MuzzleZNorm;
+
+                    Assert.Less(leftLp.x, shipBounds.center.x, $"LeftLaserMuzzle deve estar em -X para {ship.ShipId}.");
+                    Assert.Greater(rightLp.x, shipBounds.center.x, $"RightLaserMuzzle deve estar em +X para {ship.ShipId}.");
+                    Assert.Less(leftLp.x, 0f, $"LeftLaserMuzzle.x deve ser negativo para {ship.ShipId}.");
+                    Assert.Greater(rightLp.x, 0f, $"RightLaserMuzzle.x deve ser positivo para {ship.ShipId}.");
+                    Assert.AreEqual(0f, (leftLp.x - shipBounds.center.x) + (rightLp.x - shipBounds.center.x), 0.01f,
+                        $"Canhões esquerdo/direito devem espelhar simetricamente em -X/+X para {ship.ShipId}.");
+                    Assert.AreEqual(shipBounds.center.x - expectedWingX, leftLp.x, 0.02f);
+                    Assert.AreEqual(shipBounds.center.x + expectedWingX, rightLp.x, 0.02f);
+                    Assert.AreEqual(expectedY, leftLp.y, 0.02f);
+                    Assert.AreEqual(expectedY, rightLp.y, 0.02f);
+                    Assert.AreEqual(expectedZ, leftLp.z, 0.02f);
+                    Assert.AreEqual(expectedZ, rightLp.z, 0.02f);
+
+                    Assert.LessOrEqual(rightLp.x, shipBounds.max.x + 0.05f);
+                    Assert.GreaterOrEqual(leftLp.x, shipBounds.min.x - 0.05f);
+                    Assert.LessOrEqual(rightLp.z, shipBounds.max.z + 0.05f);
+                    Assert.GreaterOrEqual(rightLp.z, shipBounds.min.z - 0.05f);
+
+                    if (ship.ShipId == PlayableShipCatalog.SovereignShipId)
+                        sovRightMuzzleLocal = rightLp;
+                    else if (ship.ShipId == "ship_anu_railgun_destroyer")
+                        railgunRightMuzzleLocal = rightLp;
+                    else if (ship.ShipId == "ship_archon_world_eater")
+                        worldEaterRightMuzzleLocal = rightLp;
+                }
+
+                // Comparação direta entre geometrias distintas: Sovereign vs Railgun Destroyer vs Archon World-Eater
+                Assert.Greater(railgunRightMuzzleLocal.z, sovRightMuzzleLocal.z + 0.5f,
+                    "Canhões da Railgun Destroyer (MuzzleZNorm=0.78) devem avançar mais à proa (+Z) que os da Sovereign.");
+                Assert.Greater(worldEaterRightMuzzleLocal.y, sovRightMuzzleLocal.y + 0.5f,
+                    "Canhões do Archon World-Eater (MuzzleYNorm=0.14) devem ficar mais altos (+Y) que os da Sovereign.");
+
+                // Valida troca em tempo real via StepAndSync + alcance completo em espaço aberto (1750m na Railgun Destroyer)
+                Assert.IsTrue(session.SelectPilotShip("ship_anu_railgun_destroyer").Ok);
+                ctrl.PhysicsWorld.Ship.Position = new CosmicVec3(45000f, 0f, 0f);
+                ctrl.PhysicsWorld.Ship.Velocity = CosmicVec3.Zero;
+                ctrl.PhysicsWorld.Ship.Orientation = CosmicQuat.Identity;
+                ctrl.StepAndSync(0.05f, readLiveInput: false);
+
+                Assert.AreEqual("ship_anu_railgun_destroyer", ctrl.DualLaserVfx.ActiveStyle.ShipId,
+                    "StepAndSync deve sincronizar troca de nave em voo automaticamente.");
+                Assert.AreEqual(1750f, ctrl.DualLaserVfx.MaxRange, 0.01f);
+
+                ctrl.CombatState.SyncCaps(ctrl.CurrentStats, refillAll: true);
+                Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.LaserTwin));
+                for (int s = 0; s < 5; s++)
+                    ctrl.StepAndSync(0.05f, readLiveInput: false);
+
+                Assert.AreEqual(PlanetDiscover.Presentation.Vfx.LaserBeamStage.PlasmaSustain, ctrl.DualLaserVfx.CurrentStage);
+                var worldCoreLr = leftMuzzle.Find("LeftLaserRig/CoreLightsaber").GetComponent<LineRenderer>();
+                Assert.IsNotNull(worldCoreLr);
+                float worldBeamLen = Vector3.Distance(worldCoreLr.GetPosition(0), worldCoreLr.GetPosition(1));
+                Assert.Greater(worldBeamLen, 1400f,
+                    "Disparo em espaço aberto com a Railgun Destroyer no SpaceFlightWorld3DController deve estender o feixe muito além de 420m.");
+
+                Transform worldRoot = ctrl.PlayerShipObject.transform.parent;
+                Transform worldApex = worldRoot != null ? worldRoot.Find("LaserConvergenceApexRig") : null;
+                Assert.IsNotNull(worldApex);
+                Assert.IsFalse(worldApex.gameObject.activeSelf,
+                    "Em disparo em vácuo no SpaceFlightWorld3DController, LaserConvergenceApexRig deve ficar desligado.");
+            }
+            finally
+            {
+                if (ctrl != null && ctrl.IsActive)
+                    ctrl.SetActive(false);
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        private static void StepDualLaserIntoSustain(PlanetDiscover.Presentation.Vfx.MotherShipDualLaserVfxController vfx)
+        {
+            vfx.StepSimulation(0.05f);
+            vfx.StepSimulation(0.05f);
+            vfx.StepSimulation(0.07f);
+            vfx.StepSimulation(0.04f);
+        }
+
+        private static float MeasureMaxActiveMachRingDistance(
+            PlanetDiscover.Presentation.Vfx.MotherShipDualLaserVfxController vfx,
+            Transform fxParent,
+            Vector3 muzzleWorldPos,
+            string ringPrefix,
+            int steps,
+            float dt)
+        {
+            float maxDist = 0f;
+            for (int step = 0; step < steps; step++)
+            {
+                vfx.StepSimulation(dt);
+                for (int k = 0; k < 3; k++)
+                {
+                    Transform ringTf = fxParent.Find($"{ringPrefix}{k}");
+                    Assert.IsNotNull(ringTf, $"Anel Mach {ringPrefix}{k} precisa existir.");
+                    Assert.IsTrue(ringTf.gameObject.activeSelf, $"Anel Mach {ringPrefix}{k} deve estar ativo durante PlasmaSustain.");
+                    float d = Vector3.Distance(muzzleWorldPos, ringTf.position);
+                    if (d > maxDist) maxDist = d;
+                }
+            }
+            return maxDist;
+        }
+
+        private static bool TryComputeShipBoundsInPivotSpace(Transform pivot, Transform shipVisual, out Bounds localBounds)
+        {
+            bool hasBounds = false;
+            localBounds = default;
+            if (pivot == null || shipVisual == null) return false;
+
+            Matrix4x4 worldToPivot = pivot.worldToLocalMatrix;
+            var meshFilters = shipVisual.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                var mf = meshFilters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                var r = mf.GetComponent<Renderer>();
+                if (r == null || !r.enabled || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                EncapsulateMeshBoundsForTest(ref hasBounds, ref localBounds, mf.sharedMesh.bounds, worldToPivot * mf.transform.localToWorldMatrix);
+            }
+
+            var skinned = shipVisual.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                var smr = skinned[i];
+                if (smr == null || !smr.enabled || smr.sharedMesh == null) continue;
+                EncapsulateMeshBoundsForTest(ref hasBounds, ref localBounds, smr.sharedMesh.bounds, worldToPivot * smr.transform.localToWorldMatrix);
+            }
+            return hasBounds;
+        }
+
+        private static void EncapsulateMeshBoundsForTest(ref bool hasBounds, ref Bounds target, Bounds meshBounds, Matrix4x4 toPivotLocal)
+        {
+            Vector3 c = meshBounds.center;
+            Vector3 e = meshBounds.extents;
+            for (int sx = -1; sx <= 1; sx += 2)
+            for (int sy = -1; sy <= 1; sy += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                Vector3 corner = toPivotLocal.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+                if (!hasBounds)
+                {
+                    target = new Bounds(corner, Vector3.zero);
+                    hasBounds = true;
+                }
+                else
+                {
+                    target.Encapsulate(corner);
+                }
+            }
+        }
     }
 }

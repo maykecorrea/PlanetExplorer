@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Cosmos;
@@ -209,6 +213,510 @@ namespace PlanetDiscover.Tests.EditMode
 
             Assert.Greater(combatBoosted.WeaponCharges.Missiles.ChargePercent, combatNormal.WeaponCharges.Missiles.ChargePercent + 5.0f,
                 "Pulso IA Regenerativa [5] deve acelerar a recarga percentual das armas em 1,65×.");
+        }
+
+        [Test]
+        public void PlayableShipCatalog_All13Ships_ResolveDistinctCalibratedLaserStyles_WithAll7Patterns_AndSafeFallback()
+        {
+            var ships = PlayableShipCatalog.GetAll();
+            Assert.IsNotNull(ships);
+            Assert.AreEqual(13, ships.Count, "Catálogo deve conter exatamente 13 naves pilotáveis.");
+
+            var allStyles = PlayableShipCatalog.GetAllLaserStyles();
+            Assert.IsNotNull(allStyles);
+            Assert.AreEqual(13, allStyles.Count, "GetAllLaserStyles deve retornar exatamente 13 estilos.");
+
+            var seenStyleCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenPatterns = new HashSet<ShipPrimaryLaserPattern>();
+            var resolved = new List<PlayableShipLaserStyle>(ships.Count);
+
+            for (int i = 0; i < ships.Count; i++)
+            {
+                PlayableShipDefinition ship = ships[i];
+                Assert.IsNotNull(ship);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(ship.ShipId), $"ShipId vazio no índice {i}.");
+
+                PlayableShipLaserStyle style = PlayableShipCatalog.ResolveLaserStyle(ship.ShipId);
+                Assert.IsNotNull(style, $"ResolveLaserStyle retornou null para '{ship.ShipId}'.");
+                Assert.AreEqual(ship.ShipId, style.ShipId, $"ShipId divergente em ResolveLaserStyle('{ship.ShipId}').");
+                Assert.AreEqual(ship.ShipId, allStyles[i].ShipId, $"Ordem de GetAllLaserStyles deve acompanhar GetAll() no índice {i}.");
+                Assert.AreSame(style, allStyles[i], $"ResolveLaserStyle e GetAllLaserStyles[{i}] devem retornar a mesma instância.");
+
+                PlayableShipLaserStyle normalizedLookup = PlayableShipCatalog.ResolveLaserStyle("  " + ship.ShipId.ToUpperInvariant() + "  ");
+                Assert.AreSame(style, normalizedLookup, $"ResolveLaserStyle deve aceitar caixa/espaços para '{ship.ShipId}'.");
+
+                Assert.IsFalse(string.IsNullOrWhiteSpace(style.StyleCode), $"StyleCode vazio para '{ship.ShipId}'.");
+                Assert.IsTrue(seenStyleCodes.Add(style.StyleCode), $"StyleCode duplicado '{style.StyleCode}' em '{ship.ShipId}'.");
+
+                AssertChannel01(style.CoreR, ship.ShipId, "CoreR");
+                AssertChannel01(style.CoreG, ship.ShipId, "CoreG");
+                AssertChannel01(style.CoreB, ship.ShipId, "CoreB");
+                AssertChannel01(style.PrimaryR, ship.ShipId, "PrimaryR");
+                AssertChannel01(style.PrimaryG, ship.ShipId, "PrimaryG");
+                AssertChannel01(style.PrimaryB, ship.ShipId, "PrimaryB");
+                AssertChannel01(style.SecondaryR, ship.ShipId, "SecondaryR");
+                AssertChannel01(style.SecondaryG, ship.ShipId, "SecondaryG");
+                AssertChannel01(style.SecondaryB, ship.ShipId, "SecondaryB");
+                AssertChannel01(style.ArcR, ship.ShipId, "ArcR");
+                AssertChannel01(style.ArcG, ship.ShipId, "ArcG");
+                AssertChannel01(style.ArcB, ship.ShipId, "ArcB");
+                AssertChannel01(style.CritR, ship.ShipId, "CritR");
+                AssertChannel01(style.CritG, ship.ShipId, "CritG");
+                AssertChannel01(style.CritB, ship.ShipId, "CritB");
+
+                Assert.Greater(style.CoreIntensity, 0f, $"CoreIntensity deve ser > 0 em '{ship.ShipId}'.");
+                Assert.Greater(style.PrimaryIntensity, 0f, $"PrimaryIntensity deve ser > 0 em '{ship.ShipId}'.");
+                Assert.Greater(style.SecondaryIntensity, 0f, $"SecondaryIntensity deve ser > 0 em '{ship.ShipId}'.");
+
+                Assert.GreaterOrEqual(style.MaxRangeMeters, 1450f, $"MaxRangeMeters abaixo de 1450m em '{ship.ShipId}'.");
+                Assert.LessOrEqual(style.MaxRangeMeters, 1800f, $"MaxRangeMeters acima de 1800m em '{ship.ShipId}'.");
+
+                Assert.Greater(style.CoreWidth, 0f, $"CoreWidth deve ser > 0 em '{ship.ShipId}'.");
+                Assert.Greater(style.SheathWidth, style.CoreWidth, $"SheathWidth deve exceder CoreWidth em '{ship.ShipId}'.");
+                Assert.Greater(style.ArcWidth, 0f, $"ArcWidth deve ser > 0 em '{ship.ShipId}'.");
+                Assert.Greater(style.ArcRadius, 0f, $"ArcRadius deve ser > 0 em '{ship.ShipId}'.");
+                Assert.GreaterOrEqual(style.BridgeArcWidth, 0f, $"BridgeArcWidth não pode ser negativo em '{ship.ShipId}'.");
+
+                Assert.Greater(style.BeamSharpness, 0f, $"BeamSharpness deve ser > 0 em '{ship.ShipId}'.");
+                Assert.GreaterOrEqual(style.Turbulence, 0f, $"Turbulence não pode ser negativa em '{ship.ShipId}'.");
+                Assert.Greater(style.MachRingFrequency, 0f, $"MachRingFrequency deve ser > 0 em '{ship.ShipId}'.");
+
+                Assert.Greater(style.MuzzleXNorm, 0.1f, $"MuzzleXNorm deve ser > 0.1f em '{ship.ShipId}'.");
+                Assert.LessOrEqual(style.MuzzleXNorm, 1.0f, $"MuzzleXNorm deve ser <= 1.0f em '{ship.ShipId}'.");
+                Assert.GreaterOrEqual(style.MuzzleYNorm, -0.5f, $"MuzzleYNorm fora da faixa esperada em '{ship.ShipId}'.");
+                Assert.LessOrEqual(style.MuzzleYNorm, 0.5f, $"MuzzleYNorm fora da faixa esperada em '{ship.ShipId}'.");
+                Assert.Greater(style.MuzzleZNorm, 0.05f, $"MuzzleZNorm deve ser > 0.05f em '{ship.ShipId}'.");
+                Assert.LessOrEqual(style.MuzzleZNorm, 1.0f, $"MuzzleZNorm deve ser <= 1.0f em '{ship.ShipId}'.");
+
+                Assert.Greater(style.MuzzleFlareScale, 0.1f, $"MuzzleFlareScale deve ser > 0.1f em '{ship.ShipId}'.");
+                Assert.LessOrEqual(style.MuzzleFlareScale, 0.85f, $"MuzzleFlareScale deve ser <= 0.85f (sem clarão excessivo) em '{ship.ShipId}'.");
+
+                seenPatterns.Add(style.Pattern);
+                resolved.Add(style);
+            }
+
+            // Todas as 13 naves devem possuir cores primárias visivelmente distintas (distância RGB² > 0.015f)
+            const float minPrimaryRgbSqDist = 0.015f;
+            for (int i = 0; i < resolved.Count; i++)
+            {
+                for (int j = i + 1; j < resolved.Count; j++)
+                {
+                    PlayableShipLaserStyle a = resolved[i];
+                    PlayableShipLaserStyle b = resolved[j];
+                    float dr = a.PrimaryR - b.PrimaryR;
+                    float dg = a.PrimaryG - b.PrimaryG;
+                    float db = a.PrimaryB - b.PrimaryB;
+                    float sqDist = dr * dr + dg * dg + db * db;
+                    Assert.Greater(sqDist, minPrimaryRgbSqDist,
+                        $"Naves '{a.ShipId}' e '{b.ShipId}' têm Primary RGB idêntica ou próxima demais (sqDist={sqDist:0.0000} <= {minPrimaryRgbSqDist:0.0000}).");
+                }
+            }
+
+            // Todos os 7 padrões de ShipPrimaryLaserPattern precisam estar representados
+            Array patternValues = Enum.GetValues(typeof(ShipPrimaryLaserPattern));
+            Assert.AreEqual(7, patternValues.Length, "ShipPrimaryLaserPattern deve possuir exatamente 7 valores (0..6).");
+            foreach (object val in patternValues)
+            {
+                var pattern = (ShipPrimaryLaserPattern)val;
+                Assert.IsTrue(seenPatterns.Contains(pattern),
+                    $"Padrão '{pattern}' ({(int)pattern}) não está representado em nenhuma das 13 naves.");
+            }
+
+            // Fallback seguro para nulo / vazio / desconhecido retorna DefaultShipId (ship_sovereign_cosmic)
+            Assert.AreEqual("ship_sovereign_cosmic", PlayableShipCatalog.DefaultShipId);
+            PlayableShipLaserStyle defaultStyle = PlayableShipCatalog.ResolveLaserStyle(PlayableShipCatalog.DefaultShipId);
+            Assert.IsNotNull(defaultStyle);
+            Assert.AreEqual(PlayableShipCatalog.DefaultShipId, defaultStyle.ShipId);
+
+            string[] invalidInputs = { null, "", "   ", "ship_unknown_does_not_exist" };
+            for (int i = 0; i < invalidInputs.Length; i++)
+            {
+                PlayableShipLaserStyle fallback = PlayableShipCatalog.ResolveLaserStyle(invalidInputs[i]);
+                Assert.IsNotNull(fallback, $"ResolveLaserStyle retornou null para entrada '{invalidInputs[i] ?? "<null>"}'.");
+                Assert.AreEqual(PlayableShipCatalog.DefaultShipId, fallback.ShipId);
+                Assert.AreSame(defaultStyle, fallback);
+            }
+        }
+
+        [Test]
+        public void CosmicLaserBeamShader_DeclaresAll5NewUniforms_InsideSingleUnityPerMaterialCbuffer()
+        {
+            string shaderRaw = ReadAssetsFile("Resources/Shaders/PD_CosmicLaserBeamHDR.shader");
+            string shaderCode = StripComments(shaderRaw);
+
+            int subShaderIdx = shaderCode.IndexOf("SubShader", StringComparison.Ordinal);
+            Assert.Greater(subShaderIdx, 0, "PD_CosmicLaserBeamHDR.shader precisa conter bloco SubShader.");
+            string propertiesBlock = shaderCode.Substring(0, subShaderIdx);
+
+            MatchCollection cbufferStarts = Regex.Matches(shaderCode, @"\bCBUFFER_START\s*\(\s*UnityPerMaterial\s*\)");
+            Assert.AreEqual(1, cbufferStarts.Count,
+                "PD_CosmicLaserBeamHDR.shader deve declarar exatamente 1 bloco CBUFFER_START(UnityPerMaterial) para compatibilidade SRP Batcher.");
+
+            MatchCollection cbufferEnds = Regex.Matches(shaderCode, @"\bCBUFFER_END\b");
+            Assert.AreEqual(1, cbufferEnds.Count,
+                "PD_CosmicLaserBeamHDR.shader deve declarar exatamente 1 CBUFFER_END.");
+
+            int startIdx = cbufferStarts[0].Index + cbufferStarts[0].Length;
+            int endIdx = cbufferEnds[0].Index;
+            Assert.Greater(endIdx, startIdx, "CBUFFER_END deve aparecer após CBUFFER_START(UnityPerMaterial).");
+            string cbufferBody = shaderCode.Substring(startIdx, endIdx - startIdx);
+
+            string[] newUniforms = { "_BeamPattern", "_SegmentFreq", "_HelixFreq", "_PulseSpeed", "_MissTipFade" };
+            for (int i = 0; i < newUniforms.Length; i++)
+            {
+                string prop = newUniforms[i];
+                Assert.IsTrue(
+                    Regex.IsMatch(propertiesBlock, @"(?m)^\s*" + Regex.Escape(prop) + @"\s*\("),
+                    $"Propriedade '{prop}' precisa existir no bloco Properties de PD_CosmicLaserBeamHDR.shader.");
+                Assert.IsTrue(
+                    Regex.IsMatch(cbufferBody, @"\bfloat\s+" + Regex.Escape(prop) + @"\s*;"),
+                    $"Uniform '{prop}' precisa estar declarado dentro do único bloco CBUFFER_START(UnityPerMaterial) de PD_CosmicLaserBeamHDR.shader.");
+            }
+
+            string[] preservedUniforms =
+            {
+                "_CoreColor", "_GlowColor", "_OuterColor",
+                "_CritCoreColor", "_CritGlowColor", "_CritOuterColor",
+                "_BeamMode", "_BeamLengthMeters", "_UseMainTex",
+                "_CoreSharpness", "_AuraFalloff", "_ScrollSpeed",
+                "_Turbulence", "_InternalArcIntensity", "_InternalArcFreq",
+                "_CritBlend", "_ChargePulse"
+            };
+            for (int i = 0; i < preservedUniforms.Length; i++)
+            {
+                string prop = preservedUniforms[i];
+                Assert.IsTrue(
+                    Regex.IsMatch(cbufferBody, @"\b(?:float4|float)\s+" + Regex.Escape(prop) + @"\s*;"),
+                    $"Uniform legado '{prop}' precisa permanecer dentro de CBUFFER_START(UnityPerMaterial).");
+            }
+
+            StringAssert.Contains("round(_BeamPattern)", shaderCode,
+                "PD_CosmicLaserBeamHDR.shader deve selecionar o estilo a partir de _BeamPattern.");
+            StringAssert.Contains("_MissTipFade", shaderCode.Substring(endIdx),
+                "Fragment shader de PD_CosmicLaserBeamHDR.shader deve aplicar _MissTipFade para suavizar a ponta no vácuo.");
+        }
+
+        [Test]
+        public void DualLaserVfxController_SourceContract_ExposesStyleApi_GatesApexOnHit_PassesMissFade_AndForbidsLegacyKeywords()
+        {
+            string rawSrc = ReadAssetsFile("Scripts/Presentation/Vfx/MotherShipDualLaserVfxController.cs");
+            string code = StripComments(rawSrc);
+
+            // API pública exigida pelos controladores de voo e catálogo de naves
+            Assert.IsTrue(Regex.IsMatch(code, @"\bpublic\s+float\s+MaxRange\b"),
+                "MotherShipDualLaserVfxController.cs deve expor public float MaxRange.");
+            Assert.IsTrue(Regex.IsMatch(code, @"\bpublic\s+PlayableShipLaserStyle\s+ActiveStyle\b"),
+                "MotherShipDualLaserVfxController.cs deve expor public PlayableShipLaserStyle ActiveStyle.");
+            Assert.IsTrue(Regex.IsMatch(code, @"\bpublic\s+void\s+ApplyShipLaserStyle\s*\(\s*PlayableShipLaserStyle\s+style\s*\)"),
+                "MotherShipDualLaserVfxController.cs deve expor public void ApplyShipLaserStyle(PlayableShipLaserStyle style).");
+
+            // Trava contra retorno do limite curto 420f como padrão de maxRange ou anéis Mach presos em 92m
+            Assert.IsFalse(Regex.IsMatch(code, @"private\s+float\s+maxRange\s*=\s*420f\s*;"),
+                "maxRange serializado padrão não deve mais ser 420f.");
+            StringAssert.DoesNotContain("Mathf.Min(92f", code,
+                "UpdateMachCompressionRings não pode mais limitar os anéis Mach a 92f.");
+
+            // Trava da singularidade de convergência (_apexRoot): só aparece quando hasHit == true!
+            string apexBody = ExtractMethodBody(code, "private void UpdateConvergenceApex(");
+            Assert.IsTrue(Regex.IsMatch(apexBody, @"\bbool\s+hasHit\s*=\s*false\s*;"),
+                "UpdateConvergenceApex deve iniciar hasHit = false.");
+            Assert.IsTrue(Regex.IsMatch(apexBody, @"\bLastHit\.DidHit\b"),
+                "UpdateConvergenceApex deve avaliar LastHit.DidHit nos canhões.");
+            Assert.IsTrue(Regex.IsMatch(apexBody, @"\bbool\s+show\s*=\s*hasHit\s*&&"),
+                "UpdateConvergenceApex deve travar 'show' em 'hasHit && ...' para nunca exibir orbe flutuando no espaço aberto.");
+            StringAssert.Contains("_apexRoot.SetActive(show);", apexBody,
+                "UpdateConvergenceApex deve controlar _apexRoot.SetActive(show).");
+
+            // Passa _MissTipFade via MaterialPropertyBlock e materiais quando erra no espaço aberto
+            Assert.IsTrue(Regex.IsMatch(code, @"Shader\.PropertyToID\s*\(\s*""_MissTipFade""\s*\)"),
+                "MotherShipDualLaserVfxController.cs deve resolver Shader.PropertyToID(\"_MissTipFade\").");
+            string mpbBody = ExtractMethodBody(code, "private static void ApplyBeamMpb(");
+            StringAssert.Contains("MissTipFadePropId", mpbBody,
+                "ApplyBeamMpb deve aplicar MissTipFadePropId no MaterialPropertyBlock do feixe.");
+            string activeBeamBody = ExtractMethodBody(code, "private void UpdateActiveBeam(");
+            StringAssert.Contains("hit.DidHit ? 0f : 1f", activeBeamBody,
+                "UpdateActiveBeam deve calcular missTipFade = hit.DidHit ? 0f : 1f.");
+
+            // Configura _SURFACE_TYPE_TRANSPARENT nos quads aditivos e partículas, e NUNCA usa keywords/shaders legados
+            string quadBody = ExtractMethodBody(code, "private (Transform, Material) CreateAdditiveQuad(");
+            StringAssert.Contains("EnableKeyword(\"_SURFACE_TYPE_TRANSPARENT\")", quadBody,
+                "CreateAdditiveQuad deve habilitar _SURFACE_TYPE_TRANSPARENT.");
+            StringAssert.Contains("SetOverrideTag(\"RenderType\", \"Transparent\")", quadBody,
+                "CreateAdditiveQuad deve configurar RenderType=Transparent.");
+
+            string sparkMatBody = ExtractMethodBody(code, "private static Material CreateSparkMaterial(");
+            StringAssert.Contains("EnableKeyword(\"_SURFACE_TYPE_TRANSPARENT\")", sparkMatBody,
+                "CreateSparkMaterial deve habilitar _SURFACE_TYPE_TRANSPARENT.");
+
+            string[] forbiddenKeywords =
+            {
+                "Unlit/Transparent",
+                "Unlit/Color",
+                "Particles/Standard Unlit",
+                "_BLENDMODE_ADD"
+            };
+            for (int i = 0; i < forbiddenKeywords.Length; i++)
+            {
+                string forbidden = forbiddenKeywords[i];
+                StringAssert.DoesNotContain(forbidden, rawSrc,
+                    $"MotherShipDualLaserVfxController.cs não deve conter keyword/shader proibido '{forbidden}'.");
+            }
+        }
+
+        [Test]
+        public void SpaceFlightControllers_SourceContract_Remove420mAnd560mLaserClamps_AndSyncShipLaserStyles()
+        {
+            string guardsRaw = ReadAssetsFile("Scripts/Presentation/SpaceFlightWorld3DController.EnemyGuardsAndPlanetEntry.cs");
+            string guardsCode = StripComments(guardsRaw);
+            string convergeBody = ExtractMethodBody(guardsCode, "private Vector3 ResolveSpaceLaserConvergeAimPoint()");
+
+            StringAssert.DoesNotContain("const float beamRange = 420f", convergeBody,
+                "ResolveSpaceLaserConvergeAimPoint não pode mais fixar const float beamRange = 420f.");
+            Assert.IsFalse(Regex.IsMatch(convergeBody, @"\b420f\b"),
+                "ResolveSpaceLaserConvergeAimPoint não deve conter nenhuma trava hardcoded de 420f.");
+            StringAssert.Contains("_dualLaserVfx.MaxRange", convergeBody,
+                "ResolveSpaceLaserConvergeAimPoint deve consultar _dualLaserVfx.MaxRange.");
+            StringAssert.Contains("ResolveAnalyticalSpaceLaserHit(rayOrigin, aimDir, beamRange)", convergeBody,
+                "ResolveSpaceLaserConvergeAimPoint deve testar o hit analítico até beamRange completo.");
+
+            int activeTargetIdx = convergeBody.IndexOf("ResolveUnifiedActiveTargetWorldPos(beamRange", StringComparison.Ordinal);
+            int aiAssistIdx = convergeBody.IndexOf("TryFindAiAimAssistTarget(", StringComparison.Ordinal);
+            Assert.Greater(activeTargetIdx, 0,
+                "ResolveSpaceLaserConvergeAimPoint deve consultar ResolveUnifiedActiveTargetWorldPos(beamRange, ...).");
+            Assert.Greater(aiAssistIdx, activeTargetIdx,
+                "Alvo ativo unificado deve ter prioridade sobre AiAimAssist próximo para não sequestrar alvos distantes.");
+
+            string actRaw = ReadAssetsFile("Scripts/Presentation/SpaceFlightWorld3DController.CosmicActMechanics.cs");
+            string actCode = StripComments(actRaw);
+            string tickSubBody = ExtractMethodBody(actCode, "private void TickSubObjectiveNodes(");
+            StringAssert.DoesNotContain("proj <= 560f", tickSubBody,
+                "TickSubObjectiveNodes não deve limitar acertos do laser em sub-objetivos de Ato a 560f.");
+            StringAssert.Contains("_dualLaserVfx.MaxRange", tickSubBody,
+                "TickSubObjectiveNodes deve acompanhar _dualLaserVfx.MaxRange.");
+
+            string flightMainRaw = ReadAssetsFile("Scripts/Presentation/SpaceFlightWorld3DController.cs");
+            string flightMainCode = StripComments(flightMainRaw);
+            string ensureShipBody = ExtractMethodBody(flightMainCode, "public void EnsureActivePlayerShipVisualSynced()");
+            StringAssert.Contains("ApplyShipLaserStyle(", ensureShipBody,
+                "EnsureActivePlayerShipVisualSynced deve aplicar o estilo de laser da nave ativa no controlador 3D.");
+            string recalibrateBody = ExtractMethodBody(flightMainCode, "private void RecalibrateShipMuzzlesAndThrustersToBounds()");
+            StringAssert.Contains("MuzzleXNorm", recalibrateBody,
+                "RecalibrateShipMuzzlesAndThrustersToBounds deve calibrar os canhões usando MuzzleXNorm.");
+            StringAssert.Contains("MuzzleZNorm", recalibrateBody,
+                "RecalibrateShipMuzzlesAndThrustersToBounds deve calibrar os canhões usando MuzzleZNorm.");
+        }
+
+        private static void AssertChannel01(float value, string shipId, string channelName)
+        {
+            Assert.IsFalse(float.IsNaN(value) || float.IsInfinity(value),
+                $"Canal '{channelName}' inválido (NaN/Inf) em '{shipId}'.");
+            Assert.GreaterOrEqual(value, 0f, $"Canal '{channelName}' deve ser >= 0f em '{shipId}'.");
+            Assert.LessOrEqual(value, 1f, $"Canal '{channelName}' deve ser <= 1f em '{shipId}'.");
+        }
+
+        private static string ResolveGameAssetsRoot()
+        {
+            string dir = Directory.GetCurrentDirectory();
+            for (int depth = 0; depth < 6 && !string.IsNullOrEmpty(dir); depth++)
+            {
+                string candidate = Path.Combine(dir, "Game", "Assets");
+                if (Directory.Exists(Path.Combine(candidate, "Scripts")))
+                    return candidate;
+
+                string direct = Path.Combine(dir, "Assets");
+                if (Directory.Exists(Path.Combine(direct, "Scripts")))
+                    return direct;
+
+                dir = Directory.GetParent(dir)?.FullName;
+            }
+
+            return Path.Combine(Directory.GetCurrentDirectory(), "Game", "Assets");
+        }
+
+        private static string ReadAssetsFile(string relativeFromAssets)
+        {
+            string full = Path.Combine(
+                ResolveGameAssetsRoot(),
+                relativeFromAssets.Replace('/', Path.DirectorySeparatorChar));
+            Assert.IsTrue(File.Exists(full), $"Arquivo esperado do repositório não encontrado: {relativeFromAssets} ({full})");
+            return File.ReadAllText(full);
+        }
+
+        private static string StripComments(string source)
+        {
+            char[] chars = source.ToCharArray();
+            int len = chars.Length;
+            bool inString = false;
+            bool inVerbatim = false;
+            bool inChar = false;
+            bool inLineComment = false;
+            bool inBlockComment = false;
+
+            for (int i = 0; i < len; i++)
+            {
+                char c = chars[i];
+                char next = i + 1 < len ? chars[i + 1] : '\0';
+
+                if (inLineComment)
+                {
+                    if (c == '\n' || c == '\r') inLineComment = false;
+                    else chars[i] = ' ';
+                    continue;
+                }
+
+                if (inBlockComment)
+                {
+                    if (c == '*' && next == '/')
+                    {
+                        chars[i] = ' ';
+                        chars[i + 1] = ' ';
+                        i++;
+                        inBlockComment = false;
+                    }
+                    else if (c != '\n' && c != '\r')
+                    {
+                        chars[i] = ' ';
+                    }
+                    continue;
+                }
+
+                if (inString)
+                {
+                    if (inVerbatim)
+                    {
+                        if (c == '"' && next == '"') i++;
+                        else if (c == '"') { inString = false; inVerbatim = false; }
+                    }
+                    else
+                    {
+                        if (c == '\\') i++;
+                        else if (c == '"') inString = false;
+                    }
+                    continue;
+                }
+
+                if (inChar)
+                {
+                    if (c == '\\') i++;
+                    else if (c == '\'') inChar = false;
+                    continue;
+                }
+
+                if (c == '/' && next == '/')
+                {
+                    chars[i] = ' ';
+                    chars[i + 1] = ' ';
+                    i++;
+                    inLineComment = true;
+                }
+                else if (c == '/' && next == '*')
+                {
+                    chars[i] = ' ';
+                    chars[i + 1] = ' ';
+                    i++;
+                    inBlockComment = true;
+                }
+                else if (c == '@' && next == '"')
+                {
+                    inString = true;
+                    inVerbatim = true;
+                    i++;
+                }
+                else if (((c == '$' && next == '@') || (c == '@' && next == '$')) && i + 2 < len && chars[i + 2] == '"')
+                {
+                    inString = true;
+                    inVerbatim = true;
+                    i += 2;
+                }
+                else if (c == '"')
+                {
+                    inString = true;
+                    inVerbatim = false;
+                }
+                else if (c == '\'' && i + 2 < len && (next == '\\' || chars[i + 2] == '\''))
+                {
+                    inChar = true;
+                }
+            }
+
+            return new string(chars);
+        }
+
+        private static string ExtractMethodBody(string source, string signatureMarker)
+        {
+            int sigIdx = source.IndexOf(signatureMarker, StringComparison.Ordinal);
+            Assert.GreaterOrEqual(sigIdx, 0, $"Assinatura de método não encontrada: {signatureMarker}");
+
+            int openBrace = source.IndexOf('{', sigIdx);
+            Assert.GreaterOrEqual(openBrace, 0, $"Chave de abertura '{{' não encontrada para: {signatureMarker}");
+
+            int depth = 0;
+            bool inString = false;
+            bool inVerbatim = false;
+            bool inChar = false;
+
+            for (int i = openBrace; i < source.Length; i++)
+            {
+                char c = source[i];
+                char next = i + 1 < source.Length ? source[i + 1] : '\0';
+
+                if (inString)
+                {
+                    if (inVerbatim)
+                    {
+                        if (c == '"' && next == '"') i++;
+                        else if (c == '"') { inString = false; inVerbatim = false; }
+                    }
+                    else
+                    {
+                        if (c == '\\') i++;
+                        else if (c == '"') inString = false;
+                    }
+                    continue;
+                }
+
+                if (inChar)
+                {
+                    if (c == '\\') i++;
+                    else if (c == '\'') inChar = false;
+                    continue;
+                }
+
+                if (c == '@' && next == '"')
+                {
+                    inString = true;
+                    inVerbatim = true;
+                    i++;
+                }
+                else if (((c == '$' && next == '@') || (c == '@' && next == '$')) && i + 2 < source.Length && source[i + 2] == '"')
+                {
+                    inString = true;
+                    inVerbatim = true;
+                    i += 2;
+                }
+                else if (c == '"')
+                {
+                    inString = true;
+                    inVerbatim = false;
+                }
+                else if (c == '\'' && i + 2 < source.Length && (next == '\\' || source[i + 2] == '\''))
+                {
+                    inChar = true;
+                }
+                else if (c == '{')
+                {
+                    depth++;
+                }
+                else if (c == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                        return source.Substring(openBrace, i - openBrace + 1);
+                }
+            }
+
+            Assert.Fail($"Chave de fechamento '}}' não encontrada para: {signatureMarker}");
+            return string.Empty;
         }
     }
 }
