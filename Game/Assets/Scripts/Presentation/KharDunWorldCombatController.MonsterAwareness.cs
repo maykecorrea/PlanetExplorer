@@ -61,12 +61,12 @@ namespace PlanetDiscover.Presentation
             return h != null && MapStatusRules.BlocksSightAggro(h.Statuses);
         }
 
-        /// <summary>Raycast olho → peito do herói; ignora gatilhos, o próprio bicho, outros monstros e o grupo.</summary>
+        /// <summary>Raycast olho → peito do alvo; ignora gatilhos, o próprio bicho, outros monstros e o grupo.</summary>
         private bool HasLineOfSight(WorldEnemy e, Vector3 target)
         {
             if (e.T == null) return false;
             Vector3 eye = e.T.position + Vector3.up * Mathf.Max(0.5f, e.Height * MonsterPerceptionRules.EyeHeightFraction);
-            Vector3 to = new Vector3(target.x, _scene.CurrentHeroGroundY + MonsterPerceptionRules.HeroChestHeightMeters, target.z) - eye;
+            Vector3 to = new Vector3(target.x, target.y + MonsterPerceptionRules.HeroChestHeightMeters, target.z) - eye;
             float dist = to.magnitude;
             if (dist < 0.05f) return true;
             int n = Physics.RaycastNonAlloc(eye, to / dist, _losHits, dist - 0.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -128,10 +128,11 @@ namespace PlanetDiscover.Presentation
             var next = MonsterPerceptionRules.NextAwareness(e.Awareness, senses, d, prox, sees, e.AlertSeconds, e.UnseenSeconds);
             if (next == MonsterAwareness.Engaged)
             {
-                // Só persegue com rota andável (ou se for lobo ranged com linha de visada direta!)
-                bool canReach = (e.IsRangedFireWolf && d <= e.AttackRange && HasLineOfSight(e, probePos))
-                             || Nav == null
-                             || Nav.FindPathWorld(p.x, p.z, probePos.x, probePos.z, null);
+                // Só persegue no mesmo piso/altura e com rota andável (ou se for lobo ranged com linha de visada direta!)
+                bool canReach = Mathf.Abs(p.y - probePos.y) <= 3.5f
+                             && ((e.IsRangedFireWolf && d <= e.AttackRange && HasLineOfSight(e, probePos))
+                                 || Nav == null
+                                 || Nav.FindPathWorld(p.x, p.z, probePos.x, probePos.z, null));
                 if (canReach) EngageEnemy(e, prox, closestKind);
                 else SetAwareness(e, MonsterAwareness.Alert); // sem rota agora: fica atento encarando (nunca esquece)
                 return;

@@ -377,6 +377,9 @@ namespace PlanetDiscover.Presentation
             {
                 var e = _waveEnemies[i];
                 CancelEmergence(e);
+                CancelCustomMonsterSkill(e);
+                e.AttackImpactTimer = -1f;
+                e.WolfPendingBarrage = false;
                 if (_target == e) { _target = null; _queuedSlot = -1; _bufferedAttack = false; }
                 if (_hovered == e) _hovered = null;
                 if (e.T != null) e.T.gameObject.SetActive(false);
