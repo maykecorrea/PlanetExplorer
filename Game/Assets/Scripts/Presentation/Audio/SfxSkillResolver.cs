@@ -9,6 +9,50 @@ namespace PlanetDiscover.Presentation.Audio
     /// </summary>
     public static class SfxSkillResolver
     {
+        public static bool IsSummonSkillId(string skillId)
+        {
+            if (string.IsNullOrWhiteSpace(skillId)) return false;
+            string s = skillId.Trim();
+            return string.Equals(s, ClonePathCatalog.VazInvocarEspectro, StringComparison.OrdinalIgnoreCase)
+                || s.StartsWith("inv_", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsVoidSpecterBoltTag(string tag, out bool isOvercharge)
+        {
+            isOvercharge = false;
+            if (string.IsNullOrWhiteSpace(tag)) return false;
+            string s = tag.Trim();
+            if (string.Equals(s, ClonePathCatalog.VazInvocarEspectro, StringComparison.OrdinalIgnoreCase))
+                return true;
+            bool looksLikeBolt =
+                s.StartsWith(ClonePathCatalog.VazInvocarEspectro + "_", StringComparison.OrdinalIgnoreCase)
+                || s.StartsWith(ClonePathCatalog.VazInvocarEspectro + ":", StringComparison.OrdinalIgnoreCase)
+                || s.IndexOf("specter_bolt", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("espectro_bolt", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!looksLikeBolt) return false;
+            isOvercharge = s.IndexOf("overcharge", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("sobrecarga", StringComparison.OrdinalIgnoreCase) >= 0;
+            return true;
+        }
+
+        private static bool IsVoidSpecterRootId(string skillId)
+            => !string.IsNullOrWhiteSpace(skillId)
+               && string.Equals(skillId.Trim(), ClonePathCatalog.VazInvocarEspectro, StringComparison.OrdinalIgnoreCase);
+
+        public static string[] SummonSpawnRefs(string skillId) =>
+            new[] { "skills/support_summon", "skills/cast_dark" };
+
+        public static string[] SummonBoltCastRefs() =>
+            new[] { "skills/cast_dark", "skills/line_dark" };
+
+        public static string[] SummonBoltImpactRefs(bool isOvercharge) =>
+            isOvercharge
+                ? new[] { "skills/area_dark", "skills/impact_dark" }
+                : new[] { "skills/impact_dark", "skills/area_dark" };
+
+        public static string[] SummonDismissRefs() =>
+            new[] { "skills/blink_out", "status/debuff_end" };
+
         public static ElementType ElementOf(string skillId)
         {
             if (SkillSfxCatalog.TryGet(skillId, out var e) && !string.IsNullOrEmpty(e.Element)
@@ -16,6 +60,8 @@ namespace PlanetDiscover.Presentation.Audio
                 return el;
             if (ClonePathCatalog.TryGetSkill(skillId, out var csk))
                 return csk.Element;
+            if (IsVoidSpecterBoltTag(skillId, out _))
+                return ElementType.Dark;
             return ElementType.Physical;
         }
 
@@ -28,6 +74,8 @@ namespace PlanetDiscover.Presentation.Audio
                 if (csk.IsPureSupport) return null;
                 return "skills/" + SfxLibrary.CastName(csk.Element);
             }
+            if (IsVoidSpecterBoltTag(skillId, out _))
+                return "skills/cast_dark";
             return "skills/" + SfxLibrary.CastName(ElementType.Physical);
         }
 
@@ -36,6 +84,10 @@ namespace PlanetDiscover.Presentation.Audio
         {
             if (SkillSfxCatalog.TryGet(skillId, out var e) && !string.IsNullOrEmpty(e.Impact))
                 return new[] { e.Impact };
+            if (IsVoidSpecterBoltTag(skillId, out bool isOvercharge) && !IsVoidSpecterRootId(skillId))
+                return SummonBoltImpactRefs(isOvercharge);
+            if (IsSummonSkillId(skillId))
+                return new[] { "skills/support_summon" };
             if (ClonePathCatalog.TryGetSkill(skillId, out var csk) && csk.IsPureSupport)
                 return new[] { csk.IsSupportHeal ? "skills/support_heal" : "skills/support_buff" };
             var names = SfxLibrary.ImpactNames(type, ElementOf(skillId));
@@ -50,7 +102,10 @@ namespace PlanetDiscover.Presentation.Audio
         {
             if (SkillSfxCatalog.TryGet(skillId, out var e) && !string.IsNullOrEmpty(e.FlightLoop))
                 return new[] { e.FlightLoop, "skills/projectile_loop_physical" };
-            return new[] { "skills/" + SfxLibrary.ProjectileLoopName(ElementOf(skillId)), "skills/projectile_loop_physical" };
+            var el = ElementOf(skillId);
+            if (el == ElementType.Dark)
+                return new[] { "skills/" + SfxLibrary.ProjectileLoopName(el), "skills/projectile_loop_cosmic", "skills/projectile_loop_physical" };
+            return new[] { "skills/" + SfxLibrary.ProjectileLoopName(el), "skills/projectile_loop_physical" };
         }
 
         public static bool HasExtra(string skillId, string reference)
@@ -139,11 +194,25 @@ namespace PlanetDiscover.Presentation.Audio
             if (string.IsNullOrEmpty(message)) return null;
             string m = message.ToLowerInvariant();
             if (m.EndsWith(" ativado.") || m.EndsWith(" ativado")) return null; // buff ligado: o som já veio da skill (antes do erro: "sobrecarga" contém "recarga")
-            // Evita falso positivo em "desbloqueado/desbloquear" ("bloque") e "sobrecarga" fora de alerta crítico ("recarga").
-            string errScan = m.Replace("desbloque", " ");
+            // Evita falso positivo em "desbloqueado/desbloquear" ("bloque"), "sobrecarga" fora de alerta crítico ("recarga")
+            // e referências ao Espectro/Caminho do Vazio ou invocação ("vazio") fora de erro real de slot/inventário vazio.
+            string errScan = (" " + m)
+                .Replace("desbloque", " ")
+                .Replace("espectros do vazio", " ")
+                .Replace("espectro do vazio", " ")
+                .Replace(" do vazio", " ")
+                .Replace("(do vazio", " ")
+                .Replace(" no vazio", " ")
+                .Replace(" ao vazio", " ")
+                .Replace(" pelo vazio", " ")
+                .Replace(" vazio cósmico", " ")
+                .Replace(" vazio cosmico", " ")
+                .Replace(" vazio transcendental", " ");
             if (!errScan.Contains("sobrecarga crít") && !errScan.Contains("sobrecarga crit"))
                 errScan = errScan.Replace("sobrecarga", " ");
-            if (m.Contains("insuficiente") || m.Contains("sem alvo") || m.Contains("vazio") || m.Contains("libera no")
+            bool hasEmptyVazio = errScan.Contains("vazio")
+                && (!m.Contains("invocad") || errScan.Contains("slot vazio") || errScan.Contains("inventário vazio") || errScan.Contains("inventario vazio"));
+            if (m.Contains("insuficiente") || m.Contains("sem alvo") || hasEmptyVazio || m.Contains("libera no")
                 || errScan.Contains("bloque") || m.Contains("não pode") || m.Contains("nao pode") || errScan.Contains("recarga")
                 || m.Contains("silenc") || m.Contains("falh") || m.StartsWith("erro") || m.Contains(" erro")) // palavra "erro": "derrotado" contém "erro"
                 return "error";

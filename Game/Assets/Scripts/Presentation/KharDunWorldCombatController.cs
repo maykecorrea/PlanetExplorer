@@ -285,6 +285,7 @@ namespace PlanetDiscover.Presentation
             _headerShownEnemy = null;
             CancelActiveCastSilently();
             CleanupAllPhysicsDefyingSpells(restoreGround: true);
+            ResetClonePathEffectsOnHeroDeath();
             DisposeStrategicMiniBossOverlay();
             if (_scene != null) _scene.HeroStatusMoveMultiplier = 1f;
         }
@@ -293,6 +294,7 @@ namespace PlanetDiscover.Presentation
         {
             CancelActiveCastSilently();
             CleanupAllPhysicsDefyingSpells(restoreGround: true);
+            ResetClonePathEffectsOnHeroDeath();
             DisposeStrategicMiniBossOverlay();
             if (_scene != null) _scene.HeroStatusMoveMultiplier = 1f;
         }
@@ -1612,7 +1614,8 @@ namespace PlanetDiscover.Presentation
                 _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery: false);
                 Session?.NotifyWorldSkillCast(1);
             }
-            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, HeroPos, HeroPos, _scene.CurrentHeroGroundY);
+            if (!VoidSpecterSummonRules.IsVoidSpecterSkill(s.SkillId))
+                PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, HeroPos, HeroPos, _scene.CurrentHeroGroundY);
             // Cura/buff com tempo medido: o efeito sai no ápice do gesto (~0,35 s), não no clique
             float impact = 0f;
             var ha = _scene.HeroAnimator;
@@ -1646,26 +1649,29 @@ namespace PlanetDiscover.Presentation
         {
             var hero = Hero;
             if (_heroDeathTimer > 0f) return;
-            HeroStrikeImpact?.Invoke(s.SkillId, HeroPos, false);
-            var supportSpec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
-            if (supportSpec != null)
+            if (!VoidSpecterSummonRules.IsVoidSpecterSkill(s.SkillId))
             {
-                var artFx = AetherMagicArtEffect3DController.SpawnNow(supportSpec, HeroPos, HeroPos, _scene != null ? _scene.HeroTransform : null);
-                if (artFx != null)
-                    artFx.GetComponent<MagicArtEffectRunner>()?.SanitizeAntiTornadoAndScaleLimits(s.SkillId);
-            }
-            if (Application.isPlaying && !string.IsNullOrEmpty(s.SkillId))
-            {
-                var archetype = SkillVfxArchetypeCatalog.ResolveForSkill(s.SkillId, s.Element, s.IsHeal, s.IsSelfOrPartyBuff);
-                SkillVfxLayers.NoteSkillElement(s.SkillId, s.Element);
-                SkillVfxLayers.NoteSkillArchetype(s.SkillId, archetype);
-                Color primary = supportSpec != null ? supportSpec.PrimaryColor : new Color(0.35f, 0.92f, 1f);
-                Color secondary = supportSpec != null ? supportSpec.SecondaryColor : Color.white;
-                float scale = Mathf.Clamp(supportSpec != null ? supportSpec.Scale : 1.0f, 0.65f, 1.55f);
-                float groundY = _scene != null ? _scene.CurrentHeroGroundY : HeroPos.y;
-                Vector3 at = new Vector3(HeroPos.x, groundY + 0.30f, HeroPos.z);
-                SkillWorldVfx.SpawnArchetypeImpact(s.SkillId, HeroPos, at, groundY, primary, secondary, scale, 2.4f, 0.95f, s.Element);
-                SkillVfxLayers.PlayResidue(s.SkillId, at, groundY, 2.2f, 0.90f);
+                HeroStrikeImpact?.Invoke(s.SkillId, HeroPos, false);
+                var supportSpec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
+                if (supportSpec != null)
+                {
+                    var artFx = AetherMagicArtEffect3DController.SpawnNow(supportSpec, HeroPos, HeroPos, _scene != null ? _scene.HeroTransform : null);
+                    if (artFx != null)
+                        artFx.GetComponent<MagicArtEffectRunner>()?.SanitizeAntiTornadoAndScaleLimits(s.SkillId);
+                }
+                if (Application.isPlaying && !string.IsNullOrEmpty(s.SkillId))
+                {
+                    var archetype = SkillVfxArchetypeCatalog.ResolveForSkill(s.SkillId, s.Element, s.IsHeal, s.IsSelfOrPartyBuff);
+                    SkillVfxLayers.NoteSkillElement(s.SkillId, s.Element);
+                    SkillVfxLayers.NoteSkillArchetype(s.SkillId, archetype);
+                    Color primary = supportSpec != null ? supportSpec.PrimaryColor : new Color(0.35f, 0.92f, 1f);
+                    Color secondary = supportSpec != null ? supportSpec.SecondaryColor : Color.white;
+                    float scale = Mathf.Clamp(supportSpec != null ? supportSpec.Scale : 1.0f, 0.65f, 1.55f);
+                    float groundY = _scene != null ? _scene.CurrentHeroGroundY : HeroPos.y;
+                    Vector3 at = new Vector3(HeroPos.x, groundY + 0.30f, HeroPos.z);
+                    SkillWorldVfx.SpawnArchetypeImpact(s.SkillId, HeroPos, at, groundY, primary, secondary, scale, 2.4f, 0.95f, s.Element);
+                    SkillVfxLayers.PlayResidue(s.SkillId, at, groundY, 2.2f, 0.90f);
+                }
             }
             if (TryApplyClonePathSupportSkill(s)) return;
             ApplySupportSkillStatuses(s); // Haste/Regen/Protect/Shell do registro e remove debuffs
@@ -3754,6 +3760,8 @@ namespace PlanetDiscover.Presentation
         {
             CancelActiveCastSilently();
             CleanupAllPhysicsDefyingSpells(restoreGround: true);
+            ResetClonePathEffectsOnHeroDeath();
+            _pendingHits.Clear();
             _target = null; _queuedSlot = -1; _bufferedAttack = false; _hovered = null;
             ClearPillarWar(silent: true);
             _suppressEmergence = true; // o rewind recoloca todos na hora (atrás do overlay), sem sigilo
@@ -3833,6 +3841,8 @@ namespace PlanetDiscover.Presentation
         {
             CancelActiveCastSilently();
             CleanupAllPhysicsDefyingSpells(restoreGround: true);
+            ResetClonePathEffectsOnHeroDeath();
+            _pendingHits.Clear();
             _target = null;
             _hovered = null;
             _headerShownEnemy = null;

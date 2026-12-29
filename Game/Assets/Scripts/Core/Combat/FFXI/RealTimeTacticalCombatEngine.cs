@@ -176,6 +176,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
             IsDowned = src.IsDowned;
             IsPermanentlyDead = src.IsPermanentlyDead;
             DownedRoundsRemaining = src.DownedRoundsRemaining;
+            IsVoidSpecterAscended = src.IsSkillTranscended(ClonePathCatalog.VazInvocarEspectro);
+            VoidSpecterTreePowerMultiplier = Math.Max(1.0f, SkillTreeSystem.GetEffectiveSkillPowerMultiplier(src, ClonePathCatalog.VazInvocarEspectro));
             if (!src.IsAlive)
             {
                 ActiveCast = null;
@@ -184,6 +186,9 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 ActiveTelegraph = null;
             }
         }
+
+        public bool IsVoidSpecterAscended;
+        public float VoidSpecterTreePowerMultiplier = 1.0f;
 
         /// <summary>Preserva a fração atual de HP/MP ao reescalar o máximo (não enche automaticamente).</summary>
         public static int ScaleVitalToNewMax(int current, int sourceMax, int destMax)
@@ -348,6 +353,54 @@ namespace PlanetDiscover.Core.Combat.FFXI
         public float SourceZ;
     }
 
+    public sealed class ActiveRealTimeSpecter
+    {
+        public int SpecterId;
+        public string CasterUnitId;
+        public bool IsPlayerTeam;
+        public string SkillId;
+        public float PositionX;
+        public float PositionZ;
+        public float ElevationY;
+        public float FacingYawDeg;
+        public float DurationSeconds;
+        public float RemainingSeconds;
+        public float AttackCooldownSeconds;
+        public float EffectivePowerMultiplier;
+        public bool IsAscended;
+        public int ShotCount;
+        public string CurrentTargetUnitId;
+        public float TargetX;
+        public float TargetZ;
+        public bool HasTarget;
+        public float OrbitPhaseOffsetRad;
+    }
+
+    public enum RealTimeSpecterEventKind
+    {
+        Spawned = 0,
+        BoltFired = 1,
+        Expired = 2
+    }
+
+    public sealed class RealTimeSpecterEvent
+    {
+        public RealTimeSpecterEventKind Kind;
+        public int SpecterId;
+        public string CasterUnitId;
+        public string TargetUnitId;
+        public float OriginX;
+        public float OriginY;
+        public float OriginZ;
+        public float TargetX;
+        public float TargetY;
+        public float TargetZ;
+        public float BoltPowerMultiplier;
+        public int ShotNumber;
+        public bool IsOvercharge;
+        public bool IsAscended;
+    }
+
     /// <summary>
     /// Motor Oficial de Combate Híbrido: Arena Fechada Livre 360° (FFXI) + Leis Táticas do FFT.
     /// - Movimentação contínua 360° dentro de arena fechada com custo real de Move Points (sem kiting infinito)
@@ -360,13 +413,147 @@ namespace PlanetDiscover.Core.Combat.FFXI
     /// </summary>
     public sealed class RealTimeTacticalCombatEngine
     {
+        private struct VoidSpecterOwnerMeta
+        {
+            public string CasterUnitId;
+            public bool IsPlayerTeam;
+            public string SkillId;
+            public float DurationSeconds;
+            public float FacingYawDeg;
+            public string CurrentTargetUnitId;
+            public float LastX;
+            public float LastY;
+            public float LastZ;
+            public bool IsAscended;
+        }
+
         public readonly List<FFXICombatant> Combatants = new List<FFXICombatant>();
         public readonly List<string> CombatLog = new List<string>();
         public readonly List<MonsterCombatActionEvent> PendingMonsterActionEvents = new List<MonsterCombatActionEvent>();
         public readonly List<CharacterMotionActionEvent> PendingCharacterMotionEvents = new List<CharacterMotionActionEvent>();
         public readonly List<CombatDamagePopupEvent> PendingDamagePopupEvents = new List<CombatDamagePopupEvent>();
         public readonly CombatFieldEntitySystem FieldEntities = new CombatFieldEntitySystem();
+        public readonly List<ActiveRealTimeSpecter> ActiveVoidSpecters = new List<ActiveRealTimeSpecter>(VoidSpecterSummonRules.MaxSimultaneousSpecters);
+        public readonly List<RealTimeSpecterEvent> PendingVoidSpecterEvents = new List<RealTimeSpecterEvent>();
+
+        private readonly VoidSpecterRosterSim _voidSpecterRoster = new VoidSpecterRosterSim();
+        private readonly Dictionary<int, VoidSpecterOwnerMeta> _voidSpecterMeta = new Dictionary<int, VoidSpecterOwnerMeta>();
+        private readonly List<VoidSpecterTargetCandidate> _specterTargetScratch = new List<VoidSpecterTargetCandidate>(16);
+        private readonly List<VoidSpecterFireCommand> _specterFireScratch = new List<VoidSpecterFireCommand>(4);
+        private readonly List<int> _specterExpiredScratch = new List<int>(4);
+        private float _voidSpecterElapsedSeconds;
         private readonly Random _rng;
+
+        public int ActiveVoidSpecterCount => ActiveVoidSpecters.Count;
+
+        public float MaxVoidSpecterRemainingSeconds
+        {
+            get
+            {
+                float max = 0f;
+                for (int i = 0; i < ActiveVoidSpecters.Count; i++)
+                {
+                    var s = ActiveVoidSpecters[i];
+                    if (s != null && s.RemainingSeconds > max)
+                        max = s.RemainingSeconds;
+                }
+                return max;
+            }
+        }
+
+        public IReadOnlyList<ActiveRealTimeSpecter> GetActiveVoidSpectersSnapshot()
+        {
+            var snapshot = new List<ActiveRealTimeSpecter>(ActiveVoidSpecters.Count);
+            for (int i = 0; i < ActiveVoidSpecters.Count; i++)
+            {
+                var s = ActiveVoidSpecters[i];
+                if (s == null) continue;
+                snapshot.Add(new ActiveRealTimeSpecter
+                {
+                    SpecterId = s.SpecterId,
+                    CasterUnitId = s.CasterUnitId,
+                    IsPlayerTeam = s.IsPlayerTeam,
+                    SkillId = s.SkillId,
+                    PositionX = s.PositionX,
+                    PositionZ = s.PositionZ,
+                    ElevationY = s.ElevationY,
+                    FacingYawDeg = s.FacingYawDeg,
+                    DurationSeconds = s.DurationSeconds,
+                    RemainingSeconds = s.RemainingSeconds,
+                    AttackCooldownSeconds = s.AttackCooldownSeconds,
+                    EffectivePowerMultiplier = s.EffectivePowerMultiplier,
+                    IsAscended = s.IsAscended,
+                    ShotCount = s.ShotCount,
+                    CurrentTargetUnitId = s.CurrentTargetUnitId,
+                    TargetX = s.TargetX,
+                    TargetZ = s.TargetZ,
+                    HasTarget = s.HasTarget,
+                    OrbitPhaseOffsetRad = s.OrbitPhaseOffsetRad
+                });
+            }
+            return snapshot;
+        }
+
+        public void ClearActiveVoidSpecters(bool emitExpiredEvents = false)
+        {
+            if (emitExpiredEvents)
+            {
+                for (int i = 0; i < ActiveVoidSpecters.Count; i++)
+                {
+                    var s = ActiveVoidSpecters[i];
+                    if (s == null) continue;
+                    EmitVoidSpecterEvent(new RealTimeSpecterEvent
+                    {
+                        Kind = RealTimeSpecterEventKind.Expired,
+                        SpecterId = s.SpecterId,
+                        CasterUnitId = s.CasterUnitId,
+                        TargetUnitId = s.CurrentTargetUnitId,
+                        OriginX = s.PositionX,
+                        OriginY = s.ElevationY,
+                        OriginZ = s.PositionZ,
+                        TargetX = s.TargetX,
+                        TargetY = s.ElevationY,
+                        TargetZ = s.TargetZ,
+                        ShotNumber = s.ShotCount,
+                        IsAscended = s.IsAscended
+                    });
+                }
+            }
+            _voidSpecterRoster.Clear();
+            _voidSpecterMeta.Clear();
+            ActiveVoidSpecters.Clear();
+            if (!emitExpiredEvents)
+                PendingVoidSpecterEvents.Clear();
+        }
+
+        public void EndCombat()
+        {
+            ClearActiveVoidSpecters(emitExpiredEvents: true);
+            FieldEntities.ActiveEntities.Clear();
+            FieldEntities.PendingVisualEvents.Clear();
+            IsTacticalPaused = false;
+        }
+
+        public void ResetCombatState()
+        {
+            ClearActiveVoidSpecters(emitExpiredEvents: false);
+            FieldEntities.ActiveEntities.Clear();
+            FieldEntities.PendingVisualEvents.Clear();
+            PendingMonsterActionEvents.Clear();
+            PendingCharacterMotionEvents.Clear();
+            PendingDamagePopupEvents.Clear();
+            _voidSpecterElapsedSeconds = 0f;
+            _downedRoundTimer = 0f;
+            IsTacticalPaused = false;
+        }
+
+        private void EmitVoidSpecterEvent(RealTimeSpecterEvent ev)
+        {
+            if (ev == null) return;
+            PendingVoidSpecterEvents.Add(ev);
+            if (PendingVoidSpecterEvents.Count > 64)
+                PendingVoidSpecterEvents.RemoveAt(0);
+        }
 
         private void EmitDamagePopup(
             FFXICombatant target,
@@ -720,6 +907,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 if (tickStatus != StatusEffectType.None && enemy.IsAlive)
                     ApplyOrRefreshStatus(enemy, tickStatus, 4.5f);
             });
+
+            TickVoidSpecters(dt);
 
             foreach (var c in Combatants)
             {
@@ -2451,6 +2640,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             if (!target.IsPlayerTeam)
                 EmitMonsterActionEvent(target, null, "Death");
             Log($"{target.Name} caiu! Restam 3 rounds para reanimação (Lei FFT).");
+            DismissVoidSpectersForUnit(target.UnitId);
         }
 
         private void AdvanceDownedCounters()
@@ -2673,6 +2863,10 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 return false;
             }
 
+            // 0. Invocacao 3D Real do Espectro do Vazio (nunca aplica Poison no conjurador!)
+            if (VoidSpecterSummonRules.IsVoidSpecterSkill(slot.SkillId))
+                return ExecuteVoidSpecterSummonSkill(caster, targetId, slot, arenaMpCost, out message);
+
             // 1. Cura da classe (ex.: Ressonância do Gene Divino, Bio-Alquimista, Luminar)
             if (slot.IsHeal)
             {
@@ -2866,6 +3060,385 @@ namespace PlanetDiscover.Core.Combat.FFXI
             message = $"{caster.Name} usou {slot.DisplayName} ({totalDamage} dano em {hitTargets} alvo(s) · {cdTag})!";
             Log(message);
             return true;
+        }
+
+        private bool ExecuteVoidSpecterSummonSkill(
+            FFXICombatant caster,
+            string targetId,
+            ClassSkillBarSlotData slot,
+            int arenaMpCost,
+            out string message)
+        {
+            caster.CurrentMp -= arenaMpCost;
+            if (slot.TpCost > 0) caster.Tp = Math.Max(0, caster.Tp - slot.TpCost);
+
+            bool isAscended = caster.IsVoidSpecterAscended;
+            float dur = VoidSpecterSummonRules.ResolveDurationSeconds(isAscended);
+            float basePower = slot.PowerMultiplier > 0f ? slot.PowerMultiplier : 1.42f;
+            float effPower = Math.Max(1.0f, basePower) * Math.Max(1.0f, caster.VoidSpecterTreePowerMultiplier);
+
+            var target = !string.IsNullOrEmpty(targetId) ? Get(targetId) : null;
+            if (target == null || !target.IsAlive || target.IsPlayerTeam == caster.IsPlayerTeam)
+                target = FindNearestAliveOpponent(caster);
+
+            float dirX;
+            float dirZ;
+            if (target != null && target.IsAlive)
+            {
+                float tdx = target.PositionX - caster.PositionX;
+                float tdz = target.PositionZ - caster.PositionZ;
+                float tlen = (float)Math.Sqrt(tdx * tdx + tdz * tdz);
+                if (tlen > 0.05f)
+                {
+                    dirX = tdx / tlen;
+                    dirZ = tdz / tlen;
+                }
+                else
+                {
+                    float rad = caster.FacingYawDeg * (float)(Math.PI / 180.0);
+                    dirX = (float)Math.Sin(rad);
+                    dirZ = (float)Math.Cos(rad);
+                }
+                caster.FacingYawDeg = ComputeYawTowards(caster.PositionX, caster.PositionZ, target.PositionX, target.PositionZ, caster.FacingYawDeg);
+            }
+            else
+            {
+                float rad = caster.FacingYawDeg * (float)(Math.PI / 180.0);
+                dirX = (float)Math.Sin(rad);
+                dirZ = (float)Math.Cos(rad);
+            }
+
+            float spawnX = caster.PositionX + dirX * 1.8f;
+            float spawnZ = caster.PositionZ + dirZ * 1.8f;
+            ClampArenaPosition(ref spawnX, ref spawnZ);
+            float spawnY = SampleArenaElevation(spawnX, spawnZ);
+            float facingYaw = target != null
+                ? ComputeYawTowards(spawnX, spawnZ, target.PositionX, target.PositionZ, caster.FacingYawDeg)
+                : caster.FacingYawDeg;
+
+            int newId = _voidSpecterRoster.Spawn(spawnX, spawnZ, dur, effPower, isAscended, out int evictedId);
+            if (evictedId > 0)
+            {
+                if (_voidSpecterMeta.TryGetValue(evictedId, out var evMeta))
+                {
+                    EmitVoidSpecterEvent(new RealTimeSpecterEvent
+                    {
+                        Kind = RealTimeSpecterEventKind.Expired,
+                        SpecterId = evictedId,
+                        CasterUnitId = evMeta.CasterUnitId,
+                        TargetUnitId = evMeta.CurrentTargetUnitId,
+                        OriginX = evMeta.LastX,
+                        OriginY = evMeta.LastY,
+                        OriginZ = evMeta.LastZ,
+                        TargetX = evMeta.LastX,
+                        TargetY = evMeta.LastY,
+                        TargetZ = evMeta.LastZ,
+                        IsAscended = evMeta.IsAscended
+                    });
+                    _voidSpecterMeta.Remove(evictedId);
+                }
+            }
+
+            _voidSpecterMeta[newId] = new VoidSpecterOwnerMeta
+            {
+                CasterUnitId = caster.UnitId,
+                IsPlayerTeam = caster.IsPlayerTeam,
+                SkillId = slot.SkillId,
+                DurationSeconds = dur,
+                FacingYawDeg = facingYaw,
+                CurrentTargetUnitId = target != null ? target.UnitId : "",
+                LastX = spawnX,
+                LastY = spawnY,
+                LastZ = spawnZ,
+                IsAscended = isAscended
+            };
+            SyncActiveVoidSpecterList();
+
+            EmitVoidSpecterEvent(new RealTimeSpecterEvent
+            {
+                Kind = RealTimeSpecterEventKind.Spawned,
+                SpecterId = newId,
+                CasterUnitId = caster.UnitId,
+                TargetUnitId = target != null ? target.UnitId : "",
+                OriginX = spawnX,
+                OriginY = spawnY,
+                OriginZ = spawnZ,
+                TargetX = target != null ? target.PositionX : spawnX,
+                TargetY = target != null ? target.ElevationY : spawnY,
+                TargetZ = target != null ? target.PositionZ : spawnZ,
+                IsAscended = isAscended
+            });
+
+            if (slot.CooldownTotalSeconds > 0f)
+                caster.StartSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
+            caster.TriggerGlobalCooldown();
+
+            EmitCharacterMotionEvent(caster, target ?? caster, CharacterMotionEventKind.MagicCast, slot.SkillId);
+            message = $"{caster.Name} invocou um Espectro do Vazio por {dur:0}s!";
+            Log(message);
+            return true;
+        }
+
+        private void DismissVoidSpectersForUnit(string unitId)
+        {
+            if (string.IsNullOrEmpty(unitId) || _voidSpecterRoster.Count == 0) return;
+
+            bool anyRemaining = false;
+            var toExpire = new List<int>(4);
+            var active = _voidSpecterRoster.ActiveSpecters;
+            for (int i = 0; i < active.Count; i++)
+            {
+                var sim = active[i];
+                if (_voidSpecterMeta.TryGetValue(sim.Id, out var meta) && string.Equals(meta.CasterUnitId, unitId, StringComparison.Ordinal))
+                    toExpire.Add(sim.Id);
+                else
+                    anyRemaining = true;
+            }
+            if (toExpire.Count == 0) return;
+
+            if (!anyRemaining)
+            {
+                ClearActiveVoidSpecters(emitExpiredEvents: true);
+                return;
+            }
+
+            for (int i = 0; i < active.Count; i++)
+            {
+                var sim = active[i];
+                if (_voidSpecterMeta.TryGetValue(sim.Id, out var meta) && string.Equals(meta.CasterUnitId, unitId, StringComparison.Ordinal))
+                    sim.RemainingSeconds = 0f;
+            }
+            _voidSpecterRoster.Step(0.001f, 0f, 0f, _voidSpecterElapsedSeconds, null, _specterFireScratch, _specterExpiredScratch);
+            for (int i = 0; i < _specterExpiredScratch.Count; i++)
+            {
+                int expId = _specterExpiredScratch[i];
+                if (_voidSpecterMeta.TryGetValue(expId, out var expMeta))
+                {
+                    EmitVoidSpecterEvent(new RealTimeSpecterEvent
+                    {
+                        Kind = RealTimeSpecterEventKind.Expired,
+                        SpecterId = expId,
+                        CasterUnitId = expMeta.CasterUnitId,
+                        TargetUnitId = expMeta.CurrentTargetUnitId,
+                        OriginX = expMeta.LastX,
+                        OriginY = expMeta.LastY,
+                        OriginZ = expMeta.LastZ,
+                        TargetX = expMeta.LastX,
+                        TargetY = expMeta.LastY,
+                        TargetZ = expMeta.LastZ,
+                        IsAscended = expMeta.IsAscended
+                    });
+                    _voidSpecterMeta.Remove(expId);
+                }
+            }
+            SyncActiveVoidSpecterList();
+        }
+
+        private void TickVoidSpecters(float dt)
+        {
+            _voidSpecterElapsedSeconds += dt;
+            if (_voidSpecterRoster.Count == 0)
+            {
+                if (ActiveVoidSpecters.Count > 0) ActiveVoidSpecters.Clear();
+                return;
+            }
+            if (Combatants.Count == 0)
+            {
+                ClearActiveVoidSpecters(emitExpiredEvents: true);
+                return;
+            }
+
+            bool hasHero = false;
+            float heroX = 0f;
+            float heroZ = 0f;
+            bool primaryTeam = true;
+            var sims = _voidSpecterRoster.ActiveSpecters;
+            for (int i = 0; i < sims.Count; i++)
+            {
+                var sim = sims[i];
+                if (!_voidSpecterMeta.TryGetValue(sim.Id, out var meta))
+                {
+                    sim.RemainingSeconds = 0f;
+                    continue;
+                }
+                var caster = Get(meta.CasterUnitId);
+                if (caster == null || !caster.IsAlive)
+                {
+                    sim.RemainingSeconds = 0f;
+                    continue;
+                }
+                if (!hasHero)
+                {
+                    hasHero = true;
+                    heroX = caster.PositionX;
+                    heroZ = caster.PositionZ;
+                    primaryTeam = caster.IsPlayerTeam;
+                }
+            }
+
+            _specterTargetScratch.Clear();
+            for (int i = 0; i < Combatants.Count; i++)
+            {
+                var c = Combatants[i];
+                if (c == null || !c.IsAlive || c.IsPlayerTeam == primaryTeam) continue;
+                float bodyRadius = (c.HasTailSpikeFlail || c.MaxHp >= 5000) ? 1.25f : 0.6f;
+                bool isBoss = c.HasTailSpikeFlail || c.MaxHp >= 5000;
+                _specterTargetScratch.Add(new VoidSpecterTargetCandidate(i, c.PositionX, c.PositionZ, bodyRadius, isBoss));
+            }
+
+            _voidSpecterRoster.Step(dt, heroX, heroZ, _voidSpecterElapsedSeconds, _specterTargetScratch, _specterFireScratch, _specterExpiredScratch);
+
+            for (int i = 0; i < _specterExpiredScratch.Count; i++)
+            {
+                int expId = _specterExpiredScratch[i];
+                if (_voidSpecterMeta.TryGetValue(expId, out var expMeta))
+                {
+                    EmitVoidSpecterEvent(new RealTimeSpecterEvent
+                    {
+                        Kind = RealTimeSpecterEventKind.Expired,
+                        SpecterId = expId,
+                        CasterUnitId = expMeta.CasterUnitId,
+                        TargetUnitId = expMeta.CurrentTargetUnitId,
+                        OriginX = expMeta.LastX,
+                        OriginY = expMeta.LastY,
+                        OriginZ = expMeta.LastZ,
+                        TargetX = expMeta.LastX,
+                        TargetY = expMeta.LastY,
+                        TargetZ = expMeta.LastZ,
+                        IsAscended = expMeta.IsAscended
+                    });
+                    _voidSpecterMeta.Remove(expId);
+                }
+            }
+
+            for (int i = 0; i < _voidSpecterRoster.ActiveSpecters.Count; i++)
+            {
+                var sim = _voidSpecterRoster.ActiveSpecters[i];
+                float cx = sim.PosX;
+                float cz = sim.PosZ;
+                ClampArenaPosition(ref cx, ref cz);
+                if (Math.Abs(cx - sim.PosX) > 1e-4f || Math.Abs(cz - sim.PosZ) > 1e-4f)
+                    _voidSpecterRoster.TrySetPosition(sim.Id, cx, cz);
+                float cy = SampleArenaElevation(cx, cz);
+
+                if (_voidSpecterMeta.TryGetValue(sim.Id, out var meta))
+                {
+                    meta.LastX = cx;
+                    meta.LastY = cy;
+                    meta.LastZ = cz;
+                    if (sim.HasTarget)
+                        meta.FacingYawDeg = ComputeYawTowards(cx, cz, sim.LastTargetX, sim.LastTargetZ, meta.FacingYawDeg);
+                    else
+                        meta.FacingYawDeg = ComputeYawTowards(cx, cz, heroX, heroZ, meta.FacingYawDeg);
+                    _voidSpecterMeta[sim.Id] = meta;
+                }
+            }
+
+            for (int i = 0; i < _specterFireScratch.Count; i++)
+            {
+                var cmd = _specterFireScratch[i];
+                FFXICombatant enemy = (cmd.TargetId >= 0 && cmd.TargetId < Combatants.Count) ? Combatants[cmd.TargetId] : null;
+                if (enemy == null || !enemy.IsAlive) continue;
+                if (!_voidSpecterMeta.TryGetValue(cmd.SpecterId, out var meta)) continue;
+
+                var caster = Get(meta.CasterUnitId) ?? Combatants.Find(u => u != null && u.IsAlive && u.IsPlayerTeam == meta.IsPlayerTeam);
+                if (caster == null || !caster.IsAlive) continue;
+
+                meta.CurrentTargetUnitId = enemy.UnitId;
+                meta.FacingYawDeg = ComputeYawTowards(cmd.OriginX, cmd.OriginZ, enemy.PositionX, enemy.PositionZ, meta.FacingYawDeg);
+                _voidSpecterMeta[cmd.SpecterId] = meta;
+
+                var casterGear = EvaluateCombatantGear(caster);
+                var targetGear = EvaluateCombatantGear(enemy);
+                float baseStat = caster.Attack * 0.45f + caster.Int * 6.5f;
+                float magicGearMult = 1.0f + casterGear.MagicalDamageBonusPercent;
+                float baseElemResist = enemy.GetEffectiveElementalResistFraction(ElementType.Dark);
+                float totalElemRes = Math.Min(0.95f, Math.Max(-0.50f, baseElemResist + targetGear.AllElementalResistPercent));
+                float elemMult = baseElemResist >= 0.999f ? 0f : Math.Max(0.05f, 1f - totalElemRes);
+                float dayWeatherMult = 1f + Math.Max(-0.25f, Math.Min(0.45f,
+                    FFXIEnvironmentAndPhysicsSystem.ComputeDayAndWeatherBonus(ElementType.Dark, CurrentDay, CurrentWeather)));
+
+                if (elemMult <= 0.001f)
+                {
+                    EmitDamagePopup(enemy, caster, 0, ElementType.Dark, isDodge: true, skillId: ClonePathCatalog.VazInvocarEspectro, customLabel: "IMUNE");
+                }
+                else
+                {
+                    int rawDmg = Math.Max(35, (int)Math.Round(baseStat * cmd.BoltPowerMultiplier * magicGearMult * elemMult * dayWeatherMult));
+                    int hpBefore = enemy.CurrentHp;
+                    ApplyDamage(
+                        caster,
+                        enemy,
+                        rawDmg,
+                        isPhysical: false,
+                        ignoreShadows: true,
+                        element: ElementType.Dark,
+                        isCritical: cmd.IsOvercharge,
+                        isPoison: false,
+                        skillId: ClonePathCatalog.VazInvocarEspectro,
+                        allowReflect: false);
+                    int dealt = Math.Max(0, hpBefore - enemy.CurrentHp);
+
+                    if (enemy.IsAlive)
+                        ApplyOrRefreshStatus(enemy, StatusEffectType.Poison, 10f);
+
+                    string boltTag = cmd.IsOvercharge ? "PODER DO VAZIO [SOBRECARGA]" : "Poder do Vazio";
+                    Log($"[Espectro #{cmd.ShotNumber}] {boltTag} atingiu {enemy.Name} ({dealt} dano · Poison)!");
+                }
+
+                EmitVoidSpecterEvent(new RealTimeSpecterEvent
+                {
+                    Kind = RealTimeSpecterEventKind.BoltFired,
+                    SpecterId = cmd.SpecterId,
+                    CasterUnitId = caster.UnitId,
+                    TargetUnitId = enemy.UnitId,
+                    OriginX = cmd.OriginX,
+                    OriginY = SampleArenaElevation(cmd.OriginX, cmd.OriginZ),
+                    OriginZ = cmd.OriginZ,
+                    TargetX = enemy.PositionX,
+                    TargetY = enemy.ElevationY,
+                    TargetZ = enemy.PositionZ,
+                    BoltPowerMultiplier = cmd.BoltPowerMultiplier,
+                    ShotNumber = cmd.ShotNumber,
+                    IsOvercharge = cmd.IsOvercharge,
+                    IsAscended = cmd.IsAscended
+                });
+            }
+
+            SyncActiveVoidSpecterList();
+        }
+
+        private void SyncActiveVoidSpecterList()
+        {
+            ActiveVoidSpecters.Clear();
+            var sims = _voidSpecterRoster.ActiveSpecters;
+            for (int i = 0; i < sims.Count; i++)
+            {
+                var sim = sims[i];
+                _voidSpecterMeta.TryGetValue(sim.Id, out var meta);
+                ActiveVoidSpecters.Add(new ActiveRealTimeSpecter
+                {
+                    SpecterId = sim.Id,
+                    CasterUnitId = meta.CasterUnitId ?? "",
+                    IsPlayerTeam = meta.IsPlayerTeam,
+                    SkillId = meta.SkillId ?? ClonePathCatalog.VazInvocarEspectro,
+                    PositionX = sim.PosX,
+                    PositionZ = sim.PosZ,
+                    ElevationY = meta.LastY,
+                    FacingYawDeg = meta.FacingYawDeg,
+                    DurationSeconds = meta.DurationSeconds > 0f ? meta.DurationSeconds : VoidSpecterSummonRules.ResolveDurationSeconds(sim.IsAscended),
+                    RemainingSeconds = sim.RemainingSeconds,
+                    AttackCooldownSeconds = sim.AttackCooldownSeconds,
+                    EffectivePowerMultiplier = sim.EffectivePowerMultiplier,
+                    IsAscended = sim.IsAscended,
+                    ShotCount = sim.ShotCount,
+                    CurrentTargetUnitId = meta.CurrentTargetUnitId ?? "",
+                    TargetX = sim.LastTargetX,
+                    TargetZ = sim.LastTargetZ,
+                    HasTarget = sim.HasTarget,
+                    OrbitPhaseOffsetRad = sim.OrbitPhaseOffsetRad
+                });
+            }
         }
 
         private void ClampArenaPosition(ref float x, ref float z)

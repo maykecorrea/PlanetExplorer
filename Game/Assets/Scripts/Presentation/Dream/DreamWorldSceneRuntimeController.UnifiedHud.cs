@@ -8,6 +8,8 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Combat;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
@@ -208,6 +210,26 @@ namespace PlanetDiscover.Presentation.Dream
         private string _activeDreamRegionTitle = "";
         private DreamInteractable _focusedDreamInteractable;
         private SurrealTeleporter _focusedDreamTeleporter;
+
+        private sealed class DreamSpecterPoisonDot
+        {
+            public Transform EchoTransform;
+            public PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor Jackpot;
+            public float RemainingSeconds;
+            public float TickTimer;
+            public int TickDamage;
+        }
+
+        private VoidSpecterSummonDirector _dreamSpecterDirector;
+        private VoidSpecterHostAdapter _dreamSpecterAdapter;
+        private readonly List<Vector3> _dreamSpecterEchoPosScratch = new List<Vector3>(8);
+        private readonly Dictionary<Transform, int> _dreamSpecterIdByTransform = new Dictionary<Transform, int>(16);
+        private readonly Dictionary<int, Transform> _dreamSpecterTransformById = new Dictionary<int, Transform>(16);
+        private readonly HashSet<Transform> _dreamSpecterCollectedEchoes = new HashSet<Transform>();
+        private readonly List<DreamSpecterPoisonDot> _dreamSpecterPoisonDots = new List<DreamSpecterPoisonDot>(8);
+        private PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor _dreamJackpotProxyTarget;
+        private int _dreamNextSpecterTargetId = 1;
+        private const int DreamJackpotProxyId = -9001;
 
         public bool IsDreamMenuOpen { get; private set; }
         public HudQuestTrackerCard QuestTracker => _dreamQuestTracker;
@@ -575,6 +597,17 @@ namespace PlanetDiscover.Presentation.Dream
                     HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_hero.gameObject, hero, _session?.Avatar);
             }
 
+            if (_deathT >= 0f || _waking || IsBeamingToMotherShip)
+            {
+                ClearDreamVoidSpecters();
+            }
+            else if (_dreamSpecterDirector != null)
+            {
+                if (!IsDreamMenuOpen && !UIInputBlocker.AreGameplayKeysBlocked)
+                    TickDreamSpecterPoisonDots(dt);
+                _dreamSpecterDirector.Tick(dt, GetOrCreateDreamSpecterAdapter());
+            }
+
             RefreshDreamPartyHud();
         }
 
@@ -611,6 +644,49 @@ namespace PlanetDiscover.Presentation.Dream
                 toEcho.y = 0f;
                 if (toEcho.sqrMagnitude > 0.001f)
                     _hero.rotation = Quaternion.LookRotation(toEcho.normalized, Vector3.up);
+            }
+
+            if (VoidSpecterSummonRules.IsVoidSpecterSkill(slot.SkillId))
+            {
+                Vector3 heroFwd = _hero.forward;
+                heroFwd.y = 0f;
+                if (heroFwd.sqrMagnitude < 0.001f) heroFwd = Vector3.forward;
+                heroFwd.Normalize();
+
+                Vector3 spawnPos = heroFeet + heroFwd * 1.85f;
+                spawnPos = CombatLineOfSightAndDetour.ClampPointBeforeWall(heroFeet, spawnPos, _hero);
+                if (!SampleWalkableFloor(spawnPos + Vector3.up * 2.5f, out float spawnGroundY, 10f))
+                {
+                    spawnPos = heroFeet + heroFwd * 0.9f;
+                    spawnGroundY = SampleDreamSpecterGroundY(spawnPos);
+                }
+                spawnPos.y = spawnGroundY;
+
+                _heroAnim?.PlaySkillChoreography(slot.SkillId, spawnPos, 0.72f);
+
+                bool isAscended = hero.IsSkillTranscended(slot.SkillId);
+                float duration = VoidSpecterSummonRules.ResolveDurationForUnit(hero, slot.SkillId);
+                float effPower = VoidSpecterSummonRules.ComputeEffectivePowerMultiplier(hero, slot.PowerMultiplier, slot.SkillId);
+
+                _dreamSpecterDirector = VoidSpecterSummonDirector.EnsureForScene(gameObject.scene);
+                _dreamSpecterDirector.SpawnSpecter(
+                    spawnPos,
+                    duration,
+                    effPower,
+                    isAscended,
+                    GetOrCreateDreamSpecterAdapter(),
+                    triggerPortalChoreography: true,
+                    playSpawnSfx: false);
+
+                SfxEventRouter.TryPlayBestRef(SfxSkillResolver.SummonSpawnRefs(slot.SkillId), heroFeet);
+                string ptToast = duration >= 14.5f
+                    ? "Espectro do Vazio invocado por 15s!"
+                    : "Espectro do Vazio invocado por 12s!";
+                string enToast = duration >= 14.5f
+                    ? "Void Specter summoned for 15s!"
+                    : "Void Specter summoned for 12s!";
+                _hud?.Toast(LocalizationCatalog.T(ptToast, enToast, GameSettingsManager.CurrentLanguage), 2.2f);
+                return true;
             }
 
             Vector3 targetPos = nearestEcho != null ? nearestEcho.position : (_hero.position + _hero.forward * 3.2f);
@@ -735,10 +811,284 @@ namespace PlanetDiscover.Presentation.Dream
 
         private void ClearDreamInputGates()
         {
+            ClearDreamVoidSpecters();
             UnregisterDreamHotbarCaster();
             UIInputBlocker.SetSoftMenuOpen("DreamWorld_GameplayMenu", false);
             UIInputBlocker.SetModalOpen("DreamWorld_HardModal", false);
             PartyUiInputGate.Set("ai-panel", false);
+        }
+
+        private void ClearDreamVoidSpecters()
+        {
+            if (_dreamSpecterDirector != null)
+                _dreamSpecterDirector.ClearAll(false);
+            _dreamSpecterPoisonDots.Clear();
+            _dreamSpecterIdByTransform.Clear();
+            _dreamSpecterTransformById.Clear();
+            _dreamSpecterCollectedEchoes.Clear();
+            _dreamJackpotProxyTarget = null;
+        }
+
+        private float SampleDreamSpecterGroundY(Vector3 pos)
+        {
+            float fallback = _hero != null ? (_hero.position.y - _heroFoot) : pos.y;
+            if (SampleWalkableFloor(pos + Vector3.up * 2.5f, out float walkableY, 12f))
+                return walkableY;
+            float? g = SampleGround(pos + Vector3.up * 2.5f, 14f);
+            return g.HasValue ? g.Value : fallback;
+        }
+
+        private VoidSpecterHostAdapter GetOrCreateDreamSpecterAdapter()
+        {
+            if (_dreamSpecterAdapter != null)
+                return _dreamSpecterAdapter;
+
+            _dreamSpecterAdapter = new VoidSpecterHostAdapter
+            {
+                GetHeroFeetPos = () => _hero != null ? (_hero.position - Vector3.up * _heroFoot) : Vector3.zero,
+                GetHeroForward = () => _hero != null ? _hero.forward : Vector3.forward,
+                SampleGroundY = SampleDreamSpecterGroundY,
+                HasLineClear = (from, to) => CombatLineOfSightAndDetour.HasCombatLineOfSight(from, to, _hero, null),
+                IsPausedOrDead = () => !Ready || _waking || IsBeamingToMotherShip || _deathT >= 0f || _hero == null || _heroHp <= 0f || IsDreamMenuOpen || UIInputBlocker.AreGameplayKeysBlocked,
+                GetHeroUnit = () => (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0) ? _session.PlayerSquad[0] : null,
+                CollectTargets = CollectDreamSpecterTargets,
+                ResolveLiveTargetPos = ResolveDreamSpecterLiveTargetPos,
+                OnBoltImpact = HandleDreamSpecterBoltImpact
+            };
+            return _dreamSpecterAdapter;
+        }
+
+        private int GetOrAssignDreamSpecterTargetId(Transform t)
+        {
+            if (t == null) return 0;
+            if (_dreamSpecterIdByTransform.TryGetValue(t, out int existing))
+            {
+                _dreamSpecterTransformById[existing] = t;
+                return existing;
+            }
+            int id = _dreamNextSpecterTargetId++;
+            _dreamSpecterIdByTransform[t] = id;
+            _dreamSpecterTransformById[id] = t;
+            return id;
+        }
+
+        private void CollectDreamSpecterTargets(List<VoidSpecterTargetProxy> into)
+        {
+            if (into == null) return;
+
+            if (_nightmare != null)
+            {
+                _dreamSpecterEchoPosScratch.Clear();
+                _dreamSpecterCollectedEchoes.Clear();
+                _nightmare.CollectAlivePositions(_dreamSpecterEchoPosScratch);
+                for (int i = 0; i < _dreamSpecterEchoPosScratch.Count; i++)
+                {
+                    Vector3 echoPos = _dreamSpecterEchoPosScratch[i];
+                    Transform echoTf = _nightmare.FindNearestAliveEcho(echoPos, 0.9f);
+                    if (echoTf == null || !_nightmare.IsEchoAlive(echoTf) || !_dreamSpecterCollectedEchoes.Add(echoTf))
+                        continue;
+
+                    int id = GetOrAssignDreamSpecterTargetId(echoTf);
+                    if (id == 0) continue;
+
+                    into.Add(new VoidSpecterTargetProxy
+                    {
+                        Id = id,
+                        Payload = echoTf,
+                        Position = echoTf.position,
+                        BodyRadius = 0.65f,
+                        IsBoss = false
+                    });
+                }
+            }
+
+            var jackpot = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveInScene(gameObject.scene);
+            if (jackpot != null && jackpot.IsTargetable)
+            {
+                _dreamJackpotProxyTarget = jackpot;
+                into.Add(new VoidSpecterTargetProxy
+                {
+                    Id = DreamJackpotProxyId,
+                    Payload = jackpot,
+                    Position = jackpot.WorldPosition,
+                    BodyRadius = PlanetDiscover.Core.Monsters.JackpotGoblinRules.CollisionRadiusMeters,
+                    IsBoss = false
+                });
+            }
+            else
+            {
+                _dreamJackpotProxyTarget = null;
+            }
+        }
+
+        private Vector3? ResolveDreamSpecterLiveTargetPos(int targetId)
+        {
+            if (targetId == DreamJackpotProxyId)
+            {
+                return _dreamJackpotProxyTarget != null && _dreamJackpotProxyTarget.IsTargetable
+                    ? _dreamJackpotProxyTarget.WorldPosition
+                    : (Vector3?)null;
+            }
+
+            if (_dreamSpecterTransformById.TryGetValue(targetId, out Transform echoTf)
+                && echoTf != null
+                && _nightmare != null
+                && _nightmare.IsEchoAlive(echoTf))
+            {
+                return echoTf.position;
+            }
+            return null;
+        }
+
+        private void HandleDreamSpecterBoltImpact(
+            VoidSpecterTargetProxy proxy,
+            float boltPowerMult,
+            bool isOvercharge,
+            int shotNumber,
+            Vector3 specterPos,
+            Vector3 impactPos)
+        {
+            if (!Ready || _waking || IsBeamingToMotherShip || _deathT >= 0f) return;
+
+            var hero = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0) ? _session.PlayerSquad[0] : null;
+            float heroStat = hero != null ? Mathf.Max(hero.EffectiveAtk, hero.EffectiveMag) * 0.72f : 0f;
+            float baseDreamStat = Mathf.Max(DreamNightmare.HeroAttackDamage * 1.15f, heroStat);
+            float dmg = Mathf.Max(12f, baseDreamStat * Mathf.Max(0.4f, boltPowerMult));
+            int dmgInt = Mathf.Max(1, Mathf.RoundToInt(dmg));
+            int dotTickDmg = Mathf.Max(5, Mathf.RoundToInt(dmg * 0.22f));
+
+            if (proxy.Payload is PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor jackpot && jackpot != null)
+            {
+                if (!jackpot.IsTargetable) return;
+                int dealt = jackpot.ApplyDamage(dmgInt, isOvercharge);
+                if (dealt > 0)
+                {
+                    FloatingDamageNumberSystem.Spawn(
+                        jackpot.WorldPosition + Vector3.up * 1.45f,
+                        dealt,
+                        DamagePopupKind.TypeMagical,
+                        isCritical: isOvercharge);
+                    if (jackpot.IsTargetable)
+                        ApplyOrRefreshDreamSpecterPoison(null, jackpot, dotTickDmg, jackpot.WorldPosition);
+                }
+                return;
+            }
+
+            Transform echoTf = proxy.Payload as Transform;
+            if (echoTf == null && _dreamSpecterTransformById.TryGetValue(proxy.Id, out Transform mapped))
+                echoTf = mapped;
+
+            if (echoTf != null && _nightmare != null && _nightmare.IsEchoAlive(echoTf))
+            {
+                var echoArc = PlanetDiscover.Core.Combat.TacticalTerrainRules.ComputeArc(
+                    specterPos.x, specterPos.z, echoTf.position.x, echoTf.position.z, echoTf.eulerAngles.y);
+                if (_nightmare.ApplyRangedHeroHit(echoTf, specterPos, dmg))
+                {
+                    FloatingDamageNumberSystem.Spawn(
+                        echoTf.position + Vector3.up * 1.45f,
+                        dmgInt,
+                        DamagePopupKind.TypeMagical,
+                        isCritical: isOvercharge,
+                        attackArc: echoArc);
+                    if (_nightmare.IsEchoAlive(echoTf))
+                        ApplyOrRefreshDreamSpecterPoison(echoTf, null, dotTickDmg, echoTf.position);
+                }
+            }
+        }
+
+        private void ApplyOrRefreshDreamSpecterPoison(
+            Transform echoTf,
+            PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor jackpot,
+            int tickDamage,
+            Vector3 targetPos)
+        {
+            for (int i = 0; i < _dreamSpecterPoisonDots.Count; i++)
+            {
+                var existing = _dreamSpecterPoisonDots[i];
+                if ((echoTf != null && existing.EchoTransform == echoTf)
+                    || (jackpot != null && existing.Jackpot == jackpot))
+                {
+                    existing.RemainingSeconds = 8.0f;
+                    existing.TickDamage = Mathf.Max(existing.TickDamage, tickDamage);
+                    return;
+                }
+            }
+
+            _dreamSpecterPoisonDots.Add(new DreamSpecterPoisonDot
+            {
+                EchoTransform = echoTf,
+                Jackpot = jackpot,
+                RemainingSeconds = 8.0f,
+                TickTimer = 1.6f,
+                TickDamage = Mathf.Max(4, tickDamage)
+            });
+
+            string poisonLabel = LocalizationCatalog.T("VENENO", "POISON", GameSettingsManager.CurrentLanguage);
+            FloatingDamageNumberSystem.Spawn(targetPos + Vector3.up * 1.95f, 0, DamagePopupKind.Poison, false, false, poisonLabel);
+            SfxEventRouter.TryPlayBestRef(
+                SfxSkillResolver.StatusApplyRefs(ClonePathCatalog.VazInvocarEspectro, StatusEffectType.Poison),
+                targetPos,
+                0.72f);
+        }
+
+        private void TickDreamSpecterPoisonDots(float dt)
+        {
+            if (dt <= 0f || _dreamSpecterPoisonDots.Count == 0) return;
+
+            for (int i = _dreamSpecterPoisonDots.Count - 1; i >= 0; i--)
+            {
+                var dot = _dreamSpecterPoisonDots[i];
+                if (dot.EchoTransform != null)
+                {
+                    if (_nightmare == null || !_nightmare.IsEchoAlive(dot.EchoTransform))
+                    {
+                        _dreamSpecterPoisonDots.RemoveAt(i);
+                        continue;
+                    }
+                }
+                else if (dot.Jackpot == null || !dot.Jackpot.IsTargetable)
+                {
+                    _dreamSpecterPoisonDots.RemoveAt(i);
+                    continue;
+                }
+
+                dot.RemainingSeconds -= dt;
+                if (dot.RemainingSeconds <= 0f)
+                {
+                    _dreamSpecterPoisonDots.RemoveAt(i);
+                    continue;
+                }
+
+                dot.TickTimer -= dt;
+                if (dot.TickTimer > 0f)
+                    continue;
+                dot.TickTimer += 1.6f;
+
+                if (dot.EchoTransform != null)
+                {
+                    Vector3 pos = dot.EchoTransform.position;
+                    Vector3 fakeFrom = pos - dot.EchoTransform.forward * 0.5f;
+                    if (_nightmare.ApplyRangedHeroHit(dot.EchoTransform, fakeFrom, dot.TickDamage))
+                    {
+                        FloatingDamageNumberSystem.Spawn(pos + Vector3.up * 1.35f, dot.TickDamage, DamagePopupKind.Poison, mergeTicks: true);
+                        string tickRef = SfxSkillResolver.StatusTickRef(StatusEffectType.Poison);
+                        if (!string.IsNullOrEmpty(tickRef))
+                            SfxEventRouter.TryPlayRef(tickRef, pos, 0.55f);
+                    }
+                }
+                else if (dot.Jackpot != null && dot.Jackpot.IsTargetable)
+                {
+                    Vector3 pos = dot.Jackpot.WorldPosition;
+                    int dealt = dot.Jackpot.ApplyDamage(dot.TickDamage, false);
+                    if (dealt > 0)
+                    {
+                        FloatingDamageNumberSystem.Spawn(pos + Vector3.up * 1.35f, dealt, DamagePopupKind.Poison, mergeTicks: true);
+                        string tickRef = SfxSkillResolver.StatusTickRef(StatusEffectType.Poison);
+                        if (!string.IsNullOrEmpty(tickRef))
+                            SfxEventRouter.TryPlayRef(tickRef, pos, 0.55f);
+                    }
+                }
+            }
         }
     }
 }

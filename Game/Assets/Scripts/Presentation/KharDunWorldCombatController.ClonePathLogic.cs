@@ -1,7 +1,12 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Combat;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -10,7 +15,7 @@ namespace PlanetDiscover.Presentation
     /// Lógica exclusiva em tempo real (3D) de TODAS as 21 habilidades da Raiz do Clone (Sol, Vazio e Eterno):
     /// - O Caminho do Sol: Cura com luz solar + limpeza de debuffs, Coroa Solar flamejante 10s (aura de dano/Queimadura),
     ///   Julgamento Radiante híbrido (Cone ofensivo + Cegueira + Cura de luz na party) e Supernova Central AoE gigante (5 ondas + Stun/Burn + Cura/Regen).
-    /// - O Caminho do Vazio: Invocação 3D real de Espectro do Vazio (persegue e golpeia monstros autonomamente por 12s),
+    /// - O Caminho do Vazio: Invocação 3D real de Espectro do Vazio (persegue e conjura poderes sombrios autonomamente por 12s),
     ///   Névoa Pestilenta (Veneno + Presságio + zona tóxica 4.5s), Maldição do Abismo (triplo debuff + 15% dreno de vida),
     ///   Chuva de Meteoros Sombrios 3D, Buraco Negro Gravitacional 3D (puxa fisicamente os monstros para o centro + pulsos) e
     ///   Eclipse Supremo AoE (Buraco Negro colossal + Meteoros + 2 Espectros + Veneno/Presságio/Stun).
@@ -26,6 +31,8 @@ namespace PlanetDiscover.Presentation
             public float Remaining;
             public float AttackCd;
             public float PowerMult;
+            public int ShotCount;
+            public bool IsAscended;
             public ClonePathWorldEffectsController.VoidSpecterVisualHandle Visual;
         }
 
@@ -53,6 +60,11 @@ namespace PlanetDiscover.Presentation
         private readonly List<ActiveVoidSpecter> _voidSpecters = new List<ActiveVoidSpecter>(4);
         private readonly List<ActiveBlackHoleVortex> _blackHoles = new List<ActiveBlackHoleVortex>(3);
         private readonly List<ActiveToxicMistZone> _toxicMistZones = new List<ActiveToxicMistZone>(3);
+        private VoidSpecterSummonDirector _voidSpecterDirector;
+        private VoidSpecterHostAdapter _voidSpecterAdapter;
+        private readonly Dictionary<WorldEnemy, int> _voidSpecterTargetIds = new Dictionary<WorldEnemy, int>(32);
+        private readonly Dictionary<int, WorldEnemy> _voidSpecterTargetsById = new Dictionary<int, WorldEnemy>(32);
+        private int _nextVoidSpecterTargetId = 1;
         private float _solarCrownRemaining;
         private float _solarCrownTickTimer;
         private float _solarCrownPowerMult = 1.38f;
@@ -154,12 +166,25 @@ namespace PlanetDiscover.Presentation
 
                 case ClonePathCatalog.VazInvocarEspectro:
                 {
-                    Vector3 spawnPos = HeroPos + (_scene.HeroTransform != null ? _scene.HeroTransform.forward * 1.8f : Vector3.forward * 1.8f);
-                    spawnPos.y = _scene.CurrentHeroGroundY;
-                    SpawnVoidSpecterEntity(spawnPos, 12f, Mathf.Max(1.0f, s.PowerMultiplier));
+                    Vector3 heroFeet = GetVoidSpecterHeroFeetPos();
+                    Vector3 fwd = GetVoidSpecterHeroForward();
+                    Vector3 spawnPos = ResolveWalkableSpecterSpawnPos(heroFeet, heroFeet + fwd * 1.8f);
+                    float duration = VoidSpecterSummonRules.ResolveDurationForUnit(hero, s.SkillId);
+                    float effPower = VoidSpecterSummonRules.ComputeEffectivePowerMultiplier(hero, s.PowerMultiplier, s.SkillId);
+                    bool isAscended = hero.IsSkillTranscended(s.SkillId);
+
                     PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.Trigger(
-                        ClonePathCatalog.VazInvocarEspectro, HeroPos, spawnPos, _scene.CurrentHeroGroundY, _scene.HeroTransform);
-                    _scene.Toast("Espectro do Vazio invocado por 12s!");
+                        ClonePathCatalog.VazInvocarEspectro, heroFeet, spawnPos, spawnPos.y, _scene.HeroTransform);
+                    PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(
+                        ClonePathCatalog.VazInvocarEspectro, heroFeet, spawnPos, spawnPos.y, isAscended);
+
+                    SpawnVoidSpecterEntity(spawnPos, duration, effPower, isAscended, triggerPortalChoreography: false, playSpawnSfx: true);
+
+                    GameLanguage lang = Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+                    _scene.Toast(LocalizationCatalog.T(
+                        $"Espectro do Vazio invocado por {duration:0}s!",
+                        $"Void Specter summoned for {duration:0}s!",
+                        lang));
                     return true;
                 }
 
@@ -466,8 +491,13 @@ namespace PlanetDiscover.Presentation
                             if (_heroDeathTimer > 0f) return;
                             HD2DCameraRig.TriggerGlobalMicroShake(0.60f, 0.42f);
                             SpawnBlackHoleVortex(center, rad, 5.0f, pullSpeed: 6.4f, pwr, ClonePathCatalog.VazColapsoApocalipse, isUltimate: true);
-                            SpawnVoidSpecterEntity(center + Vector3.right * 1.9f, 12f, 1.35f);
-                            SpawnVoidSpecterEntity(center - Vector3.right * 1.9f, 12f, 1.35f);
+                            bool ultAscended = Hero != null && (Hero.IsSkillTranscended(ClonePathCatalog.VazColapsoApocalipse) || Hero.IsSkillTranscended(ClonePathCatalog.VazInvocarEspectro));
+                            float ultDur = VoidSpecterSummonRules.ResolveDurationSeconds(ultAscended);
+                            float ultPower = VoidSpecterSummonRules.ComputeEffectivePowerMultiplier(Hero, 1.35f, ClonePathCatalog.VazInvocarEspectro);
+                            Vector3 rightPos = ResolveWalkableSpecterSpawnPos(center, center + Vector3.right * 1.9f);
+                            Vector3 leftPos = ResolveWalkableSpecterSpawnPos(center, center - Vector3.right * 1.9f);
+                            SpawnVoidSpecterEntity(rightPos, ultDur, ultPower, ultAscended, triggerPortalChoreography: false, playSpawnSfx: false);
+                            SpawnVoidSpecterEntity(leftPos, ultDur, ultPower, ultAscended, triggerPortalChoreography: false, playSpawnSfx: false);
                         }
                     });
                     break;
@@ -709,25 +739,37 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // B) Espectros do Vazio Invocados (vaz_invocar_espectro / vaz_colapso_apocalipse)
-            float maxVoidSpecterRemaining = 0f;
-            for (int i = _voidSpecters.Count - 1; i >= 0; i--)
+            // B) Espectros do Vazio Invocados (vaz_invocar_espectro / vaz_colapso_apocalipse) via VoidSpecterSummonDirector
+            var director = _voidSpecterDirector;
+            if (director != null)
             {
-                var sp = _voidSpecters[i];
-                sp.Remaining -= dt;
-                if (sp.Remaining <= 0f)
+                director.Tick(dt, EnsureVoidSpecterAdapter());
+                int activeCount = director.ActiveCount;
+                if (activeCount > 0 || _lastReportedVoidSpecterCount > 0)
                 {
-                    PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.PlaySpecterDismiss(sp.Pos);
-                    sp.Visual?.Destroy();
-                    _voidSpecters.RemoveAt(i);
-                    continue;
+                    _lastReportedVoidSpecterCount = activeCount;
+                    PlanetDiscover.Presentation.UI.CompactSceneVitalsAndClassBarHud.NotifyVoidSpecterActive(
+                        activeCount, director.MaxRemainingSeconds);
                 }
-                if (sp.Remaining > maxVoidSpecterRemaining)
-                    maxVoidSpecterRemaining = sp.Remaining;
-                TickVoidSpecter(sp, dt);
             }
-            if (_voidSpecters.Count > 0 || _lastReportedVoidSpecterCount > 0)
+            else if (_voidSpecters.Count > 0 || _lastReportedVoidSpecterCount > 0)
             {
+                float maxVoidSpecterRemaining = 0f;
+                for (int i = _voidSpecters.Count - 1; i >= 0; i--)
+                {
+                    var sp = _voidSpecters[i];
+                    sp.Remaining -= dt;
+                    if (sp.Remaining <= 0f)
+                    {
+                        PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.PlaySpecterDismiss(sp.Pos);
+                        sp.Visual?.Destroy();
+                        _voidSpecters.RemoveAt(i);
+                        continue;
+                    }
+                    if (sp.Remaining > maxVoidSpecterRemaining)
+                        maxVoidSpecterRemaining = sp.Remaining;
+                    TickVoidSpecter(sp, dt);
+                }
                 _lastReportedVoidSpecterCount = _voidSpecters.Count;
                 PlanetDiscover.Presentation.UI.CompactSceneVitalsAndClassBarHud.NotifyVoidSpecterActive(
                     _voidSpecters.Count, maxVoidSpecterRemaining);
@@ -770,20 +812,49 @@ namespace PlanetDiscover.Presentation
             PlanetDiscover.Presentation.Vfx.HeroSignatureSkillVfx.StopAll();
             _solarCrownRemaining = 0f;
             _solarCrownTickTimer = 0f;
+            if (_voidSpecterDirector != null)
+                _voidSpecterDirector.ClearAll(false);
             for (int i = _voidSpecters.Count - 1; i >= 0; i--)
                 _voidSpecters[i].Visual?.Destroy();
             _voidSpecters.Clear();
+            _voidSpecterTargetIds.Clear();
+            _voidSpecterTargetsById.Clear();
+            _nextVoidSpecterTargetId = 1;
             _lastReportedVoidSpecterCount = 0;
             PlanetDiscover.Presentation.UI.CompactSceneVitalsAndClassBarHud.NotifyVoidSpecterActive(0, 0f);
             _blackHoles.Clear();
             _toxicMistZones.Clear();
         }
 
-        private void SpawnVoidSpecterEntity(Vector3 groundPos, float duration, float powerMult)
+        private void SpawnVoidSpecterEntity(
+            Vector3 groundPos,
+            float duration,
+            float powerMult,
+            bool isAscended = false,
+            bool triggerPortalChoreography = false,
+            bool playSpawnSfx = true)
         {
-            // Limite de 3 espectros simultâneos para performance zero-GC
-            while (_voidSpecters.Count >= 3)
+            var director = EnsureVoidSpecterDirector();
+            if (director != null)
             {
+                director.SpawnSpecter(
+                    groundPos,
+                    duration,
+                    powerMult,
+                    isAscended,
+                    EnsureVoidSpecterAdapter(),
+                    triggerPortalChoreography,
+                    playSpawnSfx);
+                return;
+            }
+
+            if (playSpawnSfx)
+                SfxEventRouter.TryPlayBestRef(SfxSkillResolver.SummonSpawnRefs(ClonePathCatalog.VazInvocarEspectro), groundPos);
+
+            // Limite de 3 espectros simultâneos para performance zero-GC
+            while (_voidSpecters.Count >= VoidSpecterSummonRules.MaxSimultaneousSpecters)
+            {
+                PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.PlaySpecterDismiss(_voidSpecters[0].Pos);
                 _voidSpecters[0].Visual?.Destroy();
                 _voidSpecters.RemoveAt(0);
             }
@@ -791,12 +862,297 @@ namespace PlanetDiscover.Presentation
             _voidSpecters.Add(new ActiveVoidSpecter
             {
                 Pos = groundPos,
-                Remaining = duration,
-                AttackCd = 0.45f,
+                Remaining = VoidSpecterSummonRules.ResolveDurationSeconds(isAscended, duration),
+                AttackCd = VoidSpecterSummonRules.InitialAttackDelaySeconds,
                 PowerMult = powerMult,
+                ShotCount = 0,
+                IsAscended = isAscended,
                 Visual = vis
             });
             SkillWorldVfx.Impact(groundPos + Vector3.up * 0.9f, groundPos.y, new Color(0.68f, 0.24f, 1f), new Color(0.35f, 0.98f, 0.55f), 1.15f, 1.8f, 0.85f);
+        }
+
+        private VoidSpecterSummonDirector EnsureVoidSpecterDirector()
+        {
+            if (!Application.isPlaying) return null;
+            if (_voidSpecterDirector == null)
+                _voidSpecterDirector = VoidSpecterSummonDirector.EnsureForScene(gameObject.scene);
+            return _voidSpecterDirector;
+        }
+
+        private VoidSpecterHostAdapter EnsureVoidSpecterAdapter()
+        {
+            if (_voidSpecterAdapter != null) return _voidSpecterAdapter;
+            _voidSpecterAdapter = new VoidSpecterHostAdapter
+            {
+                GetHeroFeetPos = GetVoidSpecterHeroFeetPos,
+                GetHeroForward = GetVoidSpecterHeroForward,
+                SampleGroundY = SampleVoidSpecterGroundY,
+                HasLineClear = SkillLineClear,
+                IsPausedOrDead = IsVoidSpecterPausedOrDead,
+                GetHeroUnit = () => Hero,
+                CollectTargets = CollectVoidSpecterTargets,
+                ResolveLiveTargetPos = ResolveVoidSpecterLiveTargetPos,
+                OnBoltImpact = OnVoidSpecterBoltImpact
+            };
+            return _voidSpecterAdapter;
+        }
+
+        private Vector3 GetVoidSpecterHeroFeetPos()
+        {
+            Vector3 p = HeroPos;
+            if (_scene != null) p.y = _scene.CurrentHeroGroundY;
+            return p;
+        }
+
+        private Vector3 GetVoidSpecterHeroForward()
+        {
+            Vector3 f = _scene != null && _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
+            f.y = 0f;
+            return f.sqrMagnitude > 0.0001f ? f.normalized : Vector3.forward;
+        }
+
+        private float SampleVoidSpecterGroundY(Vector3 worldPos)
+        {
+            float fallbackY = _scene != null ? _scene.CurrentHeroGroundY : worldPos.y;
+            var nav = Nav;
+            float gridY = (nav != null && nav.WorldToCell(worldPos.x, worldPos.z, out int gx, out int gy))
+                ? nav.CellWorldY(gx, gy)
+                : fallbackY;
+            if (_scene != null)
+            {
+                return HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                    new Vector3(worldPos.x, gridY, worldPos.z),
+                    gridY,
+                    null,
+                    _scene.HeroTransform,
+                    0.8f);
+            }
+            return gridY;
+        }
+
+        private Vector3 ResolveWalkableSpecterSpawnPos(Vector3 origin, Vector3 desiredPos)
+        {
+            Vector3 clamped = ClampPointToClearLine(origin, desiredPos);
+            var nav = Nav;
+            if (nav != null && (!nav.WorldToCell(clamped.x, clamped.z, out int cx, out int cy) || !nav.IsWalkable(cx, cy)))
+            {
+                if (_scene != null && HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(clamped, _scene.IsWorldPointStandable, out Vector3 snapped, out _)
+                    && GridLineClear(origin, snapped))
+                    clamped = snapped;
+                else
+                    clamped = origin;
+            }
+            clamped.y = SampleVoidSpecterGroundY(clamped);
+            return clamped;
+        }
+
+        private bool IsVoidSpecterPausedOrDead()
+        {
+            return _scene == null
+                || Hero == null
+                || _heroDeathTimer > 0f
+                || Hero.IsDowned
+                || Hero.CurrentHp <= 0
+                || MenuOpenState.IsAnyFullMenuOpen;
+        }
+
+        private int GetOrAssignVoidSpecterTargetId(WorldEnemy e)
+        {
+            if (_voidSpecterTargetIds.TryGetValue(e, out int existing))
+                return existing;
+            int id = _nextVoidSpecterTargetId++;
+            _voidSpecterTargetIds[e] = id;
+            _voidSpecterTargetsById[id] = e;
+            return id;
+        }
+
+        private void CollectVoidSpecterTargets(List<VoidSpecterTargetProxy> into)
+        {
+            for (int i = -1; i < _enemies.Count; i++)
+            {
+                var e = i < 0 ? _boss : _enemies[i];
+                if (!IsAlive(e) || IsCharmedEnemy(e) || e.T == null) continue;
+                if (e.IsBoss && (!_bossEngaged || e.Boss == null || e.Boss.Brain == null || e.Boss.Brain.IsVanishedInSpecial)) continue;
+                if (e.IsJackpotGoblin && (e.JackpotActor == null || !e.JackpotActor.IsTargetable)) continue;
+                into.Add(new VoidSpecterTargetProxy
+                {
+                    Id = GetOrAssignVoidSpecterTargetId(e),
+                    Payload = e,
+                    Position = GroundAt(e),
+                    BodyRadius = TargetBodyRadius(e),
+                    IsBoss = e.IsBoss
+                });
+            }
+        }
+
+        private Vector3? ResolveVoidSpecterLiveTargetPos(int id)
+        {
+            if (!_voidSpecterTargetsById.TryGetValue(id, out var e) || !IsAlive(e) || e.T == null)
+                return null;
+            if (e.IsBoss && (!_bossEngaged || e.Boss == null || e.Boss.Brain == null || e.Boss.Brain.IsVanishedInSpecial))
+                return null;
+            if (e.IsJackpotGoblin && (e.JackpotActor == null || !e.JackpotActor.IsTargetable))
+                return null;
+            return GroundAt(e);
+        }
+
+        private void OnVoidSpecterBoltImpact(
+            VoidSpecterTargetProxy proxy,
+            float boltPowerMult,
+            bool isOvercharge,
+            int shotNumber,
+            Vector3 specterPos,
+            Vector3 impactPos)
+        {
+            if (_heroDeathTimer > 0f || Hero == null || Hero.IsDowned || Hero.CurrentHp <= 0)
+                return;
+
+            WorldEnemy target = proxy.Payload as WorldEnemy;
+            if (target == null && proxy.Id != 0)
+                _voidSpecterTargetsById.TryGetValue(proxy.Id, out target);
+
+            ApplyVoidSpecterBoltDamage(target, boltPowerMult, isOvercharge, specterPos);
+        }
+
+        private void ApplyVoidSpecterBoltDamage(WorldEnemy target, float boltPowerMult, bool isOvercharge, Vector3 specterPos)
+        {
+            var hero = Hero;
+            if (hero == null || hero.IsDowned || hero.CurrentHp <= 0 || _heroDeathTimer > 0f)
+                return;
+            if (target == null || !IsAlive(target) || IsEmerging(target) || !IsTargetable(target))
+                return;
+            if (target.IsBoss && (!_bossEngaged || target.Boss == null || target.Boss.Brain == null || target.Boss.Brain.IsVanishedInSpecial))
+                return;
+
+            Vector3 ep = EnemyPos(target);
+            float specterY = specterPos.y;
+            float eY = target.IsBoss ? _bossGroundY : target.GroundY;
+            float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(specterY, eY);
+            RelativeArc arc = TacticalTerrainRules.ComputeArc(specterPos.x, specterPos.z, ep.x, ep.z, target.T != null ? target.T.eulerAngles.y : 0f);
+            float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session?.Rng);
+
+            float power = Mathf.Max(0.15f, boltPowerMult);
+            power *= AetherChroniclesCatalog.ComputePassiveDamageDealtMultiplier(hero);
+            power *= MapStatusRules.MagicPowerMultiplier(hero.Statuses);
+            var formProfile = Session != null ? Session.ActivePartyFormationProfile : null;
+            if (formProfile != null)
+                power *= formProfile.MagicalDamageMult;
+
+            float critChance = Mathf.Clamp01(ResolveHeroCritChance(hero, arc) + ResolvePassiveCritBonus(hero) + (formProfile != null ? formProfile.CritChanceBonus : 0f));
+            bool crit = UnityEngine.Random.value < critChance;
+            int offense = ResolveHeroOffenseStat(hero, ElementType.Dark, forceMagicStat: true);
+
+            int dealt;
+            WetElementalModifierResult wetMod = WetElementalModifierResult.Neutral;
+            if (target.IsBoss)
+            {
+                var brain = target.Boss.Brain;
+                var bu = EnemyStatus(target, false);
+                float defMult = bu != null
+                    ? MapStatusRules.MagicDefenseMultiplierForRank(bu.Statuses, StatusTargetRank.Boss)
+                    : 1f;
+                int effDef = Math.Max(0, (int)Math.Round(brain.DefensePower * defMult));
+                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, brain.Level, offense, effDef, crit, arcMult, power);
+                raw = WetEnvironmentElementalRules.ApplyToDamage(raw, ElementType.Dark, ClonePathCatalog.VazInvocarEspectro, WorldWeatherCombatContext.EffectiveWetness01, out wetMod);
+                dealt = brain.TakeDamage(raw, specterY, eY, ResolveHeroBossZone());
+                target.Hp = brain.CurrentHp;
+                _bossEngaged = true;
+            }
+            else if (target.IsJackpotGoblin && target.JackpotActor != null)
+            {
+                dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, target.Level, offense, target.Def, crit, heightMult * arcMult, power);
+                dealt = WetEnvironmentElementalRules.ApplyToDamage(dealt, ElementType.Dark, ClonePathCatalog.VazInvocarEspectro, WorldWeatherCombatContext.EffectiveWetness01, out wetMod);
+                dealt = target.JackpotActor.ApplyDamage(dealt, crit);
+                target.Hp = Mathf.Max(0, Mathf.RoundToInt(target.JackpotActor.Hp));
+                if (target.Hp <= 0 || !target.JackpotActor.IsTargetable)
+                {
+                    target.State = EnemyState.Dead;
+                    if (_target == target) _target = null;
+                }
+            }
+            else
+            {
+                dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, target.Level, offense, target.Def, crit, heightMult * arcMult, power);
+                dealt = WetEnvironmentElementalRules.ApplyToDamage(dealt, ElementType.Dark, ClonePathCatalog.VazInvocarEspectro, WorldWeatherCombatContext.EffectiveWetness01, out wetMod);
+                if (target.IsStrategicMiniBoss)
+                    ApplyStrategicMiniBossDamageMitigation(target, ref dealt, crit, isSkill: true);
+                target.Hp = Mathf.Max(0, target.Hp - dealt);
+                // Dano do Espectro invocado nunca chama BreakHeroInvisible() e nunca reflete no Heroi (StrategicMiniBoss Reflect).
+                if (target.Hp > 0)
+                {
+                    if (target.AttackImpactTimer < 0f) target.Anim?.TriggerTimedHitReact(specterPos);
+                    target.Crab?.PlayHit();
+                    target.Wolf?.PlayHit();
+                    target.CustomAnim?.PlayHit();
+                    float push = (isOvercharge ? 0.34f : 0.16f) + (crit ? 0.12f : 0f);
+                    if (target.Rank == MonsterCombatRank.General) push *= 0.5f;
+                    if (target.IsStrategicMiniBoss) push *= 0.4f;
+                    Vector3 away = new Vector3(ep.x - specterPos.x, 0f, ep.z - specterPos.z);
+                    if (away.sqrMagnitude > 0.0001f) target.Knockback += away.normalized * push;
+                }
+            }
+
+            RegisterEnemyDamageAggro(target, EnemyPriorityTargetKind.Hero, specterPos, dealt);
+
+            Vector3 popAt = ep + Vector3.up * Mathf.Min(target.Height, 3.2f);
+            FloatingDamageNumberSystem.Spawn(
+                popAt,
+                dealt,
+                FloatingDamageNumberSystem.ResolveKindFromHit(ClonePathCatalog.VazInvocarEspectro, ElementType.Dark, forceMagicStat: true),
+                crit,
+                attackArc: arc);
+
+            if (isOvercharge)
+            {
+                GameLanguage lang = Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+                FloatingDamageNumberSystem.Spawn(
+                    popAt + Vector3.up * 0.72f,
+                    0,
+                    DamagePopupKind.Status,
+                    false,
+                    false,
+                    LocalizationCatalog.T("SOBRECARGA DO VAZIO", "VOID OVERCHARGE", lang));
+            }
+            if (wetMod.IsModified && !string.IsNullOrEmpty(wetMod.ShortTagPt))
+            {
+                FloatingDamageNumberSystem.Spawn(
+                    popAt + Vector3.up * 1.15f,
+                    0,
+                    wetMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
+                    false,
+                    false,
+                    wetMod.ShortTagPt);
+            }
+
+            var bloodArch = ResolveEnemyBloodArchetype(target);
+            VisceralCombatImpactController.PlayStaggeredHitSequence(
+                ep,
+                specterPos,
+                ElementType.Dark,
+                crit,
+                spawnBlood: !target.IsBoss,
+                intensity: isOvercharge ? 1.28f : 1.05f,
+                bloodArchetype: bloodArch);
+            if (target.Hp > 0 && Application.isPlaying)
+            {
+                PlanetDiscover.Presentation.Vfx.EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
+                    ep, target.Height, target.SpeciesId, target.Name, ep - specterPos, crit,
+                    targetKey: target.T != null ? Unity67IdCompat.LegacyInstanceId(target.T) : 0,
+                    groundYSampler: (pt, defY) => SampleFluidFloorY(pt, target.IsBoss ? _bossGroundY : target.GroundY),
+                    assetHint: target.T != null ? target.T.name : null);
+            }
+            if (target.T != null)
+                TargetHitFlash.Flash(target.T, crit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, (crit || isOvercharge) ? 0.11f : 0.08f);
+            if (dealt > 0 && target == _headerShownEnemy && _targetHeader != null)
+                _targetHeader.TriggerHitFeedback(dealt, crit);
+
+            RecordChronoEchoDamage(target, dealt, ClonePathCatalog.VazInvocarEspectro);
+            if (target.Hp > 0 && IsAlive(target))
+                ApplyExplicitEnemyStatus(target, StatusEffectType.Poison, ClonePathCatalog.VazInvocarEspectro, showImmunePopup: false);
+
+            if (target.Hp <= 0)
+                OnEnemyKilled(target);
         }
 
         private void SpawnBlackHoleVortex(Vector3 center, float radius, float duration, float pullSpeed, float powerMult, string skillId, bool isUltimate)
@@ -840,9 +1196,9 @@ namespace PlanetDiscover.Presentation
 
         private void TickVoidSpecter(ActiveVoidSpecter sp, float dt)
         {
-            // Encontra o inimigo vivo mais próximo do espectro ou do herói (raio 14 m)
+            // Fallback local para EditMode / modo nao-PlayMode quando VoidSpecterSummonDirector nao e instanciado
             WorldEnemy target = null;
-            float bestDist = 14f;
+            float bestDist = VoidSpecterSummonRules.SearchRadiusMeters;
             for (int i = -1; i < _enemies.Count; i++)
             {
                 var e = i < 0 ? _boss : _enemies[i];
@@ -852,35 +1208,32 @@ namespace PlanetDiscover.Presentation
                 if (d < bestDist) { bestDist = d; target = e; }
             }
 
-            Vector3 desiredPos = HeroPos + new Vector3(Mathf.Cos(Time.time * 1.9f) * 2.0f, 0f, Mathf.Sin(Time.time * 1.9f) * 2.0f);
-            Vector3 lookAt = HeroPos + Vector3.forward;
+            Vector3 desiredPos = HeroPos + new Vector3(Mathf.Cos(Time.time * 1.9f) * VoidSpecterSummonRules.FollowOrbitRadiusMeters, 0f, Mathf.Sin(Time.time * 1.9f) * VoidSpecterSummonRules.FollowOrbitRadiusMeters);
+            Vector3 lookAt = HeroPos + GetVoidSpecterHeroForward();
 
             if (target != null)
             {
                 Vector3 tp = EnemyPos(target);
                 lookAt = tp;
-                float engageDist = 1.85f + (target.IsBoss ? BossBodyExtra : 0f);
-                if (bestDist > engageDist)
+                float preferred = VoidSpecterSummonRules.PreferredCastRangeMeters + TargetBodyRadius(target);
+                if (bestDist > preferred)
                 {
                     Vector3 to = tp - sp.Pos; to.y = 0f;
-                    sp.Pos += to.normalized * Mathf.Min(bestDist - engageDist * 0.85f, 7.2f * dt);
+                    sp.Pos += to.normalized * Mathf.Min(bestDist - preferred * 0.85f, VoidSpecterSummonRules.ChaseSpeedMetersPerSecond * dt);
                 }
                 else
                 {
                     sp.AttackCd -= dt;
                     if (sp.AttackCd <= 0f)
                     {
-                        sp.AttackCd = 1.45f;
-                        sp.Visual?.TriggerAttackSlash();
+                        sp.AttackCd = VoidSpecterSummonRules.PowerCastIntervalSeconds;
+                        sp.ShotCount += 1;
+                        bool isOvercharge = VoidSpecterSummonRules.IsOverchargeShot(sp.ShotCount);
+                        float boltPower = VoidSpecterSummonRules.ComputeBoltPowerMultiplier(sp.PowerMult, sp.ShotCount, sp.IsAscended);
+                        sp.Visual?.TriggerPowerCast(tp + Vector3.up * 0.95f);
                         PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.PlaySpecterStrike(tp);
-                        int dmg = ComputeSkillTotalDamage(target, sp.PowerMult * 0.56f, ElementType.Dark, out bool crit, out RelativeArc arc);
-                        ApplyHeroDamagePart(target, dmg, crit, arc, ElementType.Dark, true, ClonePathCatalog.VazInvocarEspectro, 0);
-                        SkillWorldVfx.Impact(tp + Vector3.up * 0.9f, tp.y, new Color(0.72f, 0.24f, 1f), new Color(0.36f, 0.96f, 0.52f), 0.95f, 1.3f, 0.8f);
-                        if (IsAlive(target))
-                        {
-                            float pSec = MapStatusRules.ResolveDurationFor(ClonePathCatalog.VazInvocarEspectro, StatusEffectType.Poison, RankOf(target));
-                            if (pSec > 0f) MapStatusRules.ApplyOrRefresh(EnemyStatus(target, true).Statuses, StatusEffectType.Poison, pSec);
-                        }
+                        ApplyVoidSpecterBoltDamage(target, boltPower, isOvercharge, sp.Pos);
+                        SkillWorldVfx.Impact(tp + Vector3.up * 0.9f, tp.y, new Color(0.72f, 0.24f, 1f), new Color(0.36f, 0.96f, 0.52f), isOvercharge ? 1.25f : 0.95f, 1.3f, 0.8f);
                     }
                 }
             }
@@ -888,10 +1241,10 @@ namespace PlanetDiscover.Presentation
             {
                 Vector3 toHero = desiredPos - sp.Pos; toHero.y = 0f;
                 if (toHero.magnitude > 0.35f)
-                    sp.Pos += toHero.normalized * Mathf.Min(toHero.magnitude, 6.2f * dt);
+                    sp.Pos += toHero.normalized * Mathf.Min(toHero.magnitude, VoidSpecterSummonRules.FollowSpeedMetersPerSecond * dt);
             }
 
-            sp.Pos.y = _scene.CurrentHeroGroundY;
+            sp.Pos.y = SampleVoidSpecterGroundY(sp.Pos);
             sp.Visual?.Update(sp.Pos, lookAt, dt);
         }
 

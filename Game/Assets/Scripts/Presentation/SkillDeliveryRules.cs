@@ -98,12 +98,27 @@ namespace PlanetDiscover.Presentation
         /// <summary>
         /// A barra marca como buff qualquer texto com "concede"/"ativa " (ClassSkillBarAndCooldownSystem), inclusive
         /// skills que atacam ("ataca rápido e concede Haste", "devastando inimigos e concedendo Haste"). Essas são
-        /// ofensivas no mundo; cura nunca é reclassificada.
+        /// ofensivas no mundo; cura e invocações nunca são reclassificadas.
         /// </summary>
         public static bool IsOffensiveDespiteBuffFlag(bool isHeal, bool isBuff, string mechanics)
         {
             if (isHeal || !isBuff) return false;
-            return Hit((mechanics ?? "").ToLowerInvariant(), KOffensiveInBuff) != null;
+            string lower = (mechanics ?? "").ToLowerInvariant();
+            if (Hit(lower, KSummon) != null) return false;
+            return Hit(lower, KOffensiveInBuff) != null;
+        }
+
+        /// <summary>
+        /// Sobrecarga com <paramref name="skillId"/>: garante que invocações como o Espectro do Vazio ou <c>inv_*</c>
+        /// nunca sejam desviadas para ataque AoE ofensivo, independentemente do texto descritivo.
+        /// </summary>
+        public static bool IsOffensiveDespiteBuffFlag(bool isHeal, bool isBuff, string mechanics, string skillId)
+        {
+            if (!string.IsNullOrEmpty(skillId)
+                && (VoidSpecterSummonRules.IsVoidSpecterSkill(skillId)
+                    || skillId.StartsWith("inv_", StringComparison.OrdinalIgnoreCase)))
+                return false;
+            return IsOffensiveDespiteBuffFlag(isHeal, isBuff, mechanics);
         }
 
         public static SupportGesture ClassifySupportGesture(bool isHeal, string mechanics, string skillId)

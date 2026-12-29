@@ -110,7 +110,9 @@ namespace PlanetDiscover.Presentation
         private bool IsSupportSlot(ClassSkillBarSlotData s)
             => s != null
                && !PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(s.SkillId)
-               && (s.IsHeal || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description)));
+               && (s.IsHeal
+                   || VoidSpecterSummonRules.IsVoidSpecterSkill(s.SkillId)
+                   || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description, s.SkillId)));
 
         private static bool IsSelfOrGroundPhysicsSpell(string skillId)
         {

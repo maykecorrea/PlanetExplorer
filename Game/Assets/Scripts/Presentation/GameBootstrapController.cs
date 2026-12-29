@@ -15,6 +15,7 @@ using PlanetDiscover.Core.TimeEvents;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -132,6 +133,31 @@ namespace PlanetDiscover.Presentation
         }
 
         private Func<int, bool> _surfaceHotbarCaster;
+
+        private sealed class ArenaVoidSpecterVisualEntry
+        {
+            public int SpecterId;
+            public Vector3 WorldPos;
+            public ClonePathWorldEffectsController.VoidSpecterVisualHandle Visual;
+        }
+
+        private sealed class ArenaVoidSpecterBoltEntry
+        {
+            public string TargetUnitId;
+            public Vector3 CurrentPos;
+            public Vector3 LastTargetAimPos;
+            public float TargetGroundY;
+            public float AimHeightOffset;
+            public bool IsOvercharge;
+            public float ElapsedSeconds;
+            public GameObject Vfx;
+        }
+
+        private readonly Dictionary<int, ArenaVoidSpecterVisualEntry> _arenaVoidSpecters = new Dictionary<int, ArenaVoidSpecterVisualEntry>(4);
+        private readonly List<int> _arenaSpecterPruneIds = new List<int>(4);
+        private readonly List<ArenaVoidSpecterBoltEntry> _arenaVoidBolts = new List<ArenaVoidSpecterBoltEntry>(12);
+        private RealTimeTacticalCombatEngine _trackedArenaSpecterEngine;
+        private int _lastArenaReportedSpecterCount;
 
         private float _moveCooldown;
         private float _clockUiTimer;
@@ -661,6 +687,7 @@ namespace PlanetDiscover.Presentation
         {
             if (rewards == null)
             {
+                ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
                 Session?.ConfirmArenaVictoryAndReturn();
                 _dirtyVisual = true;
                 RefreshVisualsNow();
@@ -672,6 +699,7 @@ namespace PlanetDiscover.Presentation
             {
                 ExclusiveUI.CombatPanels.ShowVictoryRewards(rewards, onContinue: () =>
                 {
+                    ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
                     Session?.ConfirmArenaVictoryAndReturn();
                     _dirtyVisual = true;
                     RefreshVisualsNow();
@@ -687,6 +715,7 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
+                ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
                 Session?.ConfirmArenaVictoryAndReturn();
                 _dirtyVisual = true;
                 RefreshVisualsNow();
@@ -726,6 +755,7 @@ namespace PlanetDiscover.Presentation
             SuppressWorldRefreshDuringManualSlotLoad = false;
             UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
             InvulnerabilityGuard.ClearSceneScopedOwners();
+            ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
             ClearSurfaceClickMove();
             _hud?.SetGameplayHudVisible(false);
             _conquestHud?.SetVisible(false);
@@ -786,6 +816,7 @@ namespace PlanetDiscover.Presentation
             GlobalOnlineChatOverlay.Instance?.SetExternallySuppressed(inFrontend);
             if (inFrontend)
             {
+                ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
                 _hud?.SetGameplayHudVisible(false);
                 _conquestHud?.SetVisible(false);
                 _spaceFlightHud?.SetVisible(false);
@@ -1027,9 +1058,15 @@ namespace PlanetDiscover.Presentation
                     _cameraRig.SetFocus(PlanetSurfaceRenderer.TileToWorldPos(leader.PositionX, leader.PositionZ, fy));
                 }
                 _surfaceRenderer.UpdateFreeRoamArenaTransforms(Session, Time.deltaTime);
+                SyncFreeRoamArenaVoidSpecters(Time.deltaTime);
                 _hud.RefreshAll();
             }
-            else if (Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena)
+            else
+            {
+                ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
+            }
+
+            if (Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena)
             {
                 var active = Session.Combat.Units.Find(u => u.UnitId == ActiveCombatUnitId && u.IsAlive)
                              ?? Session.Combat.Units.Find(u => u.IsAlive);
@@ -2885,8 +2922,14 @@ namespace PlanetDiscover.Presentation
             _hud?.RefreshAll();
         }
 
+        private void OnDisable()
+        {
+            ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
+        }
+
         private void OnDestroy()
         {
+            ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
             SuppressWorldRefreshDuringManualSlotLoad = false;
             _lastAutoRequestedBgmTrack = GameBgmTrack.None;
             _wasInFrontend = false;
@@ -3182,6 +3225,7 @@ namespace PlanetDiscover.Presentation
 
         public void StartFreeRoamArenaBattle(bool isBoss = false)
         {
+            ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
             var res = Session.StartFreeRoamArenaEncounter(isBoss ? 4 : 3, isBoss);
             if (!res.Ok) Session.Log(res.Message);
             _dirtyVisual = true;
@@ -3195,6 +3239,7 @@ namespace PlanetDiscover.Presentation
         {
             Action enterArena = () =>
             {
+                ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
                 var res = Session.StartWhiteboxCombatSandbox();
                 if (!res.Ok) Session.Log(res.Message);
                 _dirtyVisual = true;
@@ -3961,6 +4006,7 @@ namespace PlanetDiscover.Presentation
 
             if (Session != null && Session.IsWhiteboxSandboxArena)
             {
+                ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
                 Session.StartWhiteboxCombatSandbox();
                 _dirtyVisual = true;
                 RefreshVisualsNow();
@@ -4005,7 +4051,10 @@ namespace PlanetDiscover.Presentation
             var u = Session?.ArenaCombat?.Get(unitId);
             if (u != null && _surfaceRenderer != null)
             {
-                float wy = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, Mathf.RoundToInt(u.PositionX), Mathf.RoundToInt(u.PositionZ)) + u.ElevationY * 0.65f;
+                float baseY = Session.IsWhiteboxSandboxArena
+                    ? 0f
+                    : _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, Mathf.RoundToInt(u.PositionX), Mathf.RoundToInt(u.PositionZ));
+                float wy = baseY + u.ElevationY * 0.65f;
                 return PlanetSurfaceRenderer.TileToWorldPos(u.PositionX, u.PositionZ, wy);
             }
             return Vector3.zero;
@@ -4035,8 +4084,34 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (slot != null)
                 {
-                    Vector3 vfxDest = (slot.IsHeal || slot.IsSelfOrPartyBuff) ? leaderPos : targetPos;
-                    AetherMagicArtEffect3DController.PlaySkillEffect(slot.SkillId, leaderPos, vfxDest, this);
+                    if (VoidSpecterSummonRules.IsVoidSpecterSkill(slot.SkillId))
+                    {
+                        Vector3 spawnPos = ResolveLatestArenaSpecterWorldPos(arena, leaderPos, leader);
+                        VoidPathSkillsChoreographyController.Trigger(
+                            slot.SkillId, leaderPos, spawnPos, spawnPos.y, null);
+                        SfxEventRouter.TryPlayBestRef(SfxSkillResolver.SummonSpawnRefs(slot.SkillId), spawnPos);
+                        SkillWorldVfx.Impact(
+                            spawnPos + Vector3.up * 0.9f,
+                            spawnPos.y,
+                            new Color(0.68f, 0.24f, 1.0f, 1.0f),
+                            new Color(0.35f, 0.98f, 0.55f, 1.0f),
+                            1.15f,
+                            1.8f,
+                            0.88f);
+                        var heroUnit = Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null;
+                        float dur = VoidSpecterSummonRules.ResolveDurationForUnit(heroUnit, slot.SkillId);
+                        string toastMsg = LocalizationCatalog.T(
+                            dur >= 14.5f ? "Espectro do Vazio invocado por 15s!" : "Espectro do Vazio invocado por 12s!",
+                            dur >= 14.5f ? "Void Specter summoned for 15s!" : "Void Specter summoned for 12s!",
+                            GameSettingsManager.CurrentLanguage);
+                        ExclusiveUI?.Feedback?.ShowToast(toastMsg, CombatFeedbackStyle.AchievementToast, 2.2f);
+                        SyncFreeRoamArenaVoidSpecters(0f);
+                    }
+                    else
+                    {
+                        Vector3 vfxDest = (slot.IsHeal || slot.IsSelfOrPartyBuff) ? leaderPos : targetPos;
+                        AetherMagicArtEffect3DController.PlaySkillEffect(slot.SkillId, leaderPos, vfxDest, this);
+                    }
                 }
                 _hud?.RefreshAll();
                 return;
@@ -4197,9 +4272,349 @@ namespace PlanetDiscover.Presentation
 
         public void RetreatFromFreeRoamArena()
         {
+            ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
             Session.RetreatFromFreeRoamArena();
             _dirtyVisual = true;
             _hud.RefreshAll();
+        }
+
+        private Vector3 ResolveArenaPointWorldPos(float arenaX, float arenaZ, float elevationY)
+        {
+            float baseY = (Session != null && !Session.IsWhiteboxSandboxArena && _surfaceRenderer != null && Session.ActiveGrid != null)
+                ? _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, Mathf.RoundToInt(arenaX), Mathf.RoundToInt(arenaZ))
+                : 0f;
+            return PlanetSurfaceRenderer.TileToWorldPos(arenaX, arenaZ, baseY + elevationY * 0.65f);
+        }
+
+        private Vector3 ResolveArenaUnitWorldPosOrPoint(
+            RealTimeTacticalCombatEngine arena,
+            string unitId,
+            float fallbackX,
+            float fallbackZ,
+            float fallbackY)
+        {
+            if (_surfaceRenderer != null && !string.IsNullOrEmpty(unitId) &&
+                _surfaceRenderer.TryGetCombatUnitWorldPos(unitId, out Vector3 trackedPos))
+                return trackedPos;
+
+            var combatant = (arena != null && !string.IsNullOrEmpty(unitId)) ? arena.Get(unitId) : null;
+            if (combatant != null)
+                return ResolveArenaPointWorldPos(combatant.PositionX, combatant.PositionZ, combatant.ElevationY);
+
+            return ResolveArenaPointWorldPos(fallbackX, fallbackZ, fallbackY);
+        }
+
+        private Vector3 ResolveLatestArenaSpecterWorldPos(
+            RealTimeTacticalCombatEngine arena,
+            Vector3 leaderPos,
+            FFXICombatant leader)
+        {
+            if (arena != null && arena.ActiveVoidSpecters != null && arena.ActiveVoidSpecters.Count > 0)
+            {
+                var latest = arena.ActiveVoidSpecters[arena.ActiveVoidSpecters.Count - 1];
+                if (latest != null)
+                    return ResolveArenaPointWorldPos(latest.PositionX, latest.PositionZ, latest.ElevationY);
+            }
+
+            float yaw = leader != null ? leader.FacingYawDeg : (Session != null ? Session.HeroYawDegrees : 0f);
+            float yawRad = yaw * Mathf.Deg2Rad;
+            return leaderPos + new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad)) * 1.8f;
+        }
+
+        private void SyncFreeRoamArenaVoidSpecters(float dt)
+        {
+            var arena = (Session != null && Session.CurrentMode == GameModeState.FreeRoamArenaCombat) ? Session.ArenaCombat : null;
+            if (arena == null)
+            {
+                ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
+                return;
+            }
+
+            if (!ReferenceEquals(_trackedArenaSpecterEngine, arena))
+            {
+                ClearFreeRoamArenaVoidSpecters(playDismissVfx: false);
+                _trackedArenaSpecterEngine = arena;
+            }
+
+            var pending = arena.PendingVoidSpecterEvents;
+            for (int i = 0; i < pending.Count; i++)
+            {
+                var ev = pending[i];
+                if (ev == null) continue;
+
+                switch (ev.Kind)
+                {
+                    case RealTimeSpecterEventKind.Spawned:
+                    {
+                        if (!_arenaVoidSpecters.ContainsKey(ev.SpecterId))
+                        {
+                            Vector3 spawnWorld = ResolveArenaPointWorldPos(ev.OriginX, ev.OriginZ, ev.OriginY);
+                            var vis = ClonePathWorldEffectsController.SpawnVoidSpecterVisual(spawnWorld);
+                            _arenaVoidSpecters[ev.SpecterId] = new ArenaVoidSpecterVisualEntry
+                            {
+                                SpecterId = ev.SpecterId,
+                                WorldPos = spawnWorld,
+                                Visual = vis
+                            };
+                        }
+                        break;
+                    }
+
+                    case RealTimeSpecterEventKind.BoltFired:
+                    {
+                        _arenaVoidSpecters.TryGetValue(ev.SpecterId, out var spEntry);
+                        Vector3 specterPos = spEntry != null
+                            ? spEntry.WorldPos
+                            : ResolveArenaPointWorldPos(ev.OriginX, ev.OriginZ, ev.OriginY);
+                        Vector3 targetWorld = ResolveArenaUnitWorldPosOrPoint(arena, ev.TargetUnitId, ev.TargetX, ev.TargetZ, ev.TargetY);
+
+                        var targetMob = !string.IsNullOrEmpty(ev.TargetUnitId) ? arena.Get(ev.TargetUnitId) : null;
+                        bool isBoss = targetMob != null && (targetMob.HasTailSpikeFlail || targetMob.MaxHp >= 5000);
+                        float aimHeightOffset = isBoss ? 1.35f : 0.95f;
+                        Vector3 targetAim = targetWorld + Vector3.up * aimHeightOffset;
+
+                        if (spEntry != null && spEntry.Visual != null)
+                            spEntry.Visual.TriggerPowerCast(targetAim);
+
+                        SfxEventRouter.TryPlayBestRef(SfxSkillResolver.SummonBoltCastRefs(), specterPos, 0.88f);
+
+                        Vector3 origin = (spEntry != null && spEntry.Visual != null && spEntry.Visual.Root != null)
+                            ? spEntry.Visual.GetCastOriginWorldPos()
+                            : (specterPos + Vector3.up * 1.41f);
+                        Vector3 dir = targetAim - origin;
+                        if (dir.sqrMagnitude < 0.0001f)
+                            dir = Vector3.forward;
+                        else
+                            dir.Normalize();
+
+                        Color primaryCol = ev.IsOvercharge
+                            ? new Color(0.86f, 0.34f, 1.0f, 1.0f)
+                            : new Color(0.68f, 0.24f, 1.0f, 1.0f);
+                        Color secondaryCol = ev.IsOvercharge
+                            ? new Color(0.32f, 1.0f, 0.64f, 1.0f)
+                            : new Color(0.28f, 0.94f, 0.96f, 1.0f);
+                        float boltScale = ev.IsOvercharge ? 1.25f : 0.96f;
+
+                        GameObject vfx = SkillWorldVfx.SpawnProjectile(origin, dir, primaryCol, secondaryCol, boltScale);
+                        _arenaVoidBolts.Add(new ArenaVoidSpecterBoltEntry
+                        {
+                            TargetUnitId = ev.TargetUnitId,
+                            CurrentPos = origin,
+                            LastTargetAimPos = targetAim,
+                            TargetGroundY = targetWorld.y,
+                            AimHeightOffset = aimHeightOffset,
+                            IsOvercharge = ev.IsOvercharge,
+                            ElapsedSeconds = 0f,
+                            Vfx = vfx
+                        });
+                        break;
+                    }
+
+                    case RealTimeSpecterEventKind.Expired:
+                    {
+                        if (_arenaVoidSpecters.TryGetValue(ev.SpecterId, out var expEntry))
+                        {
+                            VoidPathSkillsChoreographyController.PlaySpecterDismiss(expEntry.WorldPos);
+                            SfxEventRouter.TryPlayBestRef(SfxSkillResolver.SummonDismissRefs(), expEntry.WorldPos, 0.8f);
+                            expEntry.Visual?.Destroy();
+                            _arenaVoidSpecters.Remove(ev.SpecterId);
+                        }
+                        break;
+                    }
+                }
+            }
+            pending.Clear();
+
+            var snapshot = arena.GetActiveVoidSpectersSnapshot();
+            float animDt = arena.IsTacticalPaused ? 0f : Mathf.Max(0f, dt);
+
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                var s = snapshot[i];
+                if (s == null) continue;
+
+                Vector3 worldPos = ResolveArenaPointWorldPos(s.PositionX, s.PositionZ, s.ElevationY);
+                Vector3 lookTarget;
+                if (!string.IsNullOrEmpty(s.CurrentTargetUnitId))
+                {
+                    lookTarget = ResolveArenaUnitWorldPosOrPoint(arena, s.CurrentTargetUnitId, s.TargetX, s.TargetZ, s.ElevationY);
+                }
+                else if (s.HasTarget)
+                {
+                    lookTarget = ResolveArenaPointWorldPos(s.TargetX, s.TargetZ, s.ElevationY);
+                }
+                else
+                {
+                    float yawRad = s.FacingYawDeg * Mathf.Deg2Rad;
+                    lookTarget = worldPos + new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad)) * 3.0f;
+                }
+
+                if (!_arenaVoidSpecters.TryGetValue(s.SpecterId, out var entry))
+                {
+                    var vis = ClonePathWorldEffectsController.SpawnVoidSpecterVisual(worldPos);
+                    if (vis != null && vis.Root != null)
+                        vis.Root.transform.rotation = Quaternion.Euler(0f, s.FacingYawDeg, 0f);
+                    entry = new ArenaVoidSpecterVisualEntry
+                    {
+                        SpecterId = s.SpecterId,
+                        WorldPos = worldPos,
+                        Visual = vis
+                    };
+                    _arenaVoidSpecters[s.SpecterId] = entry;
+                }
+
+                entry.WorldPos = worldPos;
+                entry.Visual?.Update(worldPos, lookTarget, animDt);
+            }
+
+            if (_arenaVoidSpecters.Count > snapshot.Count)
+            {
+                _arenaSpecterPruneIds.Clear();
+                foreach (var kv in _arenaVoidSpecters)
+                {
+                    bool found = false;
+                    for (int i = 0; i < snapshot.Count; i++)
+                    {
+                        if (snapshot[i] != null && snapshot[i].SpecterId == kv.Key)
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found)
+                        _arenaSpecterPruneIds.Add(kv.Key);
+                }
+
+                for (int i = 0; i < _arenaSpecterPruneIds.Count; i++)
+                {
+                    int pruneId = _arenaSpecterPruneIds[i];
+                    if (_arenaVoidSpecters.TryGetValue(pruneId, out var oldEntry))
+                    {
+                        VoidPathSkillsChoreographyController.PlaySpecterDismiss(oldEntry.WorldPos);
+                        oldEntry.Visual?.Destroy();
+                        _arenaVoidSpecters.Remove(pruneId);
+                    }
+                }
+                _arenaSpecterPruneIds.Clear();
+            }
+
+            if (!arena.IsTacticalPaused)
+                TickArenaVoidBolts(arena, dt);
+
+            int liveCount = snapshot.Count;
+            if (liveCount > 0 || _lastArenaReportedSpecterCount > 0)
+            {
+                _lastArenaReportedSpecterCount = liveCount;
+                CompactSceneVitalsAndClassBarHud.NotifyVoidSpecterActive(liveCount, arena.MaxVoidSpecterRemainingSeconds);
+            }
+        }
+
+        private void TickArenaVoidBolts(RealTimeTacticalCombatEngine arena, float dt)
+        {
+            if (dt <= 0f || _arenaVoidBolts.Count == 0) return;
+
+            for (int i = _arenaVoidBolts.Count - 1; i >= 0; i--)
+            {
+                var bolt = _arenaVoidBolts[i];
+                bolt.ElapsedSeconds += dt;
+
+                if (arena != null && !string.IsNullOrEmpty(bolt.TargetUnitId))
+                {
+                    var mob = arena.Get(bolt.TargetUnitId);
+                    if (mob != null && mob.IsAlive)
+                    {
+                        Vector3 liveWorld = ResolveArenaUnitWorldPosOrPoint(arena, bolt.TargetUnitId, mob.PositionX, mob.PositionZ, mob.ElevationY);
+                        bolt.TargetGroundY = liveWorld.y;
+                        bolt.LastTargetAimPos = liveWorld + Vector3.up * bolt.AimHeightOffset;
+                    }
+                }
+
+                Vector3 targetAim = bolt.LastTargetAimPos;
+                Vector3 toTarget = targetAim - bolt.CurrentPos;
+                float dist = toTarget.magnitude;
+                float step = VoidSpecterSummonRules.BoltProjectileSpeedMetersPerSecond * dt;
+                Vector3 moveDir = dist > 0.0001f ? (toTarget / dist) : Vector3.forward;
+
+                if (dist > 0.0001f)
+                    bolt.CurrentPos += moveDir * Mathf.Min(dist, step);
+
+                if (bolt.Vfx != null)
+                    SkillWorldVfx.MoveProjectile(bolt.Vfx, bolt.CurrentPos, moveDir);
+
+                float remainingDist = (targetAim - bolt.CurrentPos).magnitude;
+                if (remainingDist > 0.65f && bolt.ElapsedSeconds < 1.2f)
+                    continue;
+
+                if (bolt.Vfx != null)
+                    SkillWorldVfx.EndProjectile(bolt.Vfx);
+
+                Vector3 arrivalAim = remainingDist <= 0.65f ? targetAim : bolt.CurrentPos;
+                Vector3 impactFeet = new Vector3(arrivalAim.x, bolt.TargetGroundY, arrivalAim.z);
+
+                VoidPathSkillsChoreographyController.PlaySpecterStrike(impactFeet);
+                if (bolt.IsOvercharge)
+                {
+                    SkillWorldVfx.Impact(
+                        impactFeet + Vector3.up * 0.95f,
+                        impactFeet.y,
+                        new Color(0.86f, 0.34f, 1.0f, 1.0f),
+                        new Color(0.32f, 1.0f, 0.64f, 1.0f),
+                        1.32f,
+                        VoidSpecterSummonRules.BoltSplashRadiusMeters,
+                        1.18f);
+                }
+                else
+                {
+                    SkillWorldVfx.Impact(
+                        impactFeet + Vector3.up * 0.9f,
+                        impactFeet.y,
+                        new Color(0.68f, 0.24f, 1.0f, 1.0f),
+                        new Color(0.35f, 0.98f, 0.55f, 1.0f),
+                        0.98f,
+                        1.35f,
+                        0.85f);
+                }
+
+                SfxEventRouter.TryPlayBestRef(
+                    SfxSkillResolver.SummonBoltImpactRefs(bolt.IsOvercharge),
+                    impactFeet,
+                    0.92f);
+
+                _arenaVoidBolts.RemoveAt(i);
+            }
+        }
+
+        private void ClearFreeRoamArenaVoidSpecters(bool playDismissVfx)
+        {
+            if (_arenaVoidSpecters.Count > 0)
+            {
+                foreach (var kv in _arenaVoidSpecters)
+                {
+                    if (playDismissVfx)
+                        VoidPathSkillsChoreographyController.PlaySpecterDismiss(kv.Value.WorldPos);
+                    kv.Value.Visual?.Destroy();
+                }
+                _arenaVoidSpecters.Clear();
+            }
+            _arenaSpecterPruneIds.Clear();
+
+            if (_arenaVoidBolts.Count > 0)
+            {
+                for (int i = 0; i < _arenaVoidBolts.Count; i++)
+                {
+                    if (_arenaVoidBolts[i].Vfx != null)
+                        SkillWorldVfx.EndProjectile(_arenaVoidBolts[i].Vfx);
+                }
+                _arenaVoidBolts.Clear();
+            }
+
+            _trackedArenaSpecterEngine = null;
+
+            if (_lastArenaReportedSpecterCount > 0)
+            {
+                _lastArenaReportedSpecterCount = 0;
+                CompactSceneVitalsAndClassBarHud.NotifyVoidSpecterActive(0, 0f);
+            }
         }
 
         public void AcceptSideQuest(string questId)

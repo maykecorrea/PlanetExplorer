@@ -73,6 +73,8 @@ namespace PlanetDiscover.Presentation.UI
         private static Texture2D _voidEclipseGravityPulseTex;
         private static Texture2D _voidSpecterBadgeTex;
         private static Texture2D _voidSpecterEmblemTex;
+        private static Font _cachedCjkHudFont;
+        private static Font _cachedArabicHudFont;
 
         // Kit Screen-Space UI/UX da Ultimate Colapso Eterno da Realidade (ete_juizo_eternidade)
         private GameObject _collapseOverlayRoot;
@@ -573,7 +575,7 @@ namespace PlanetDiscover.Presentation.UI
                 _crystalHints.TickVitals(hero.CurrentHp, hero.MaxHp, hero.CurrentMp, hero.MaxMp);
             }
             bool cheap = HudUiKit.CheapMotion;
-            bool english = LocalizationCatalog.IsEnglishActive;
+            GameLanguage hudLang = ResolveHudLanguage();
             for (int i = 0; i < _slots.Count; i++)
             {
                 var ui = _slots[i];
@@ -611,7 +613,12 @@ namespace PlanetDiscover.Presentation.UI
                 if (ui.EmptyGlyph != null) ui.EmptyGlyph.color = new Color(0.62f, 0.84f, 1f, 0f);
 
                 ui.Icon.texture = CombatSkillIconResolver.Resolve(d.IconKey, d.OwnerClassId);
-                ui.Label.text = english ? (string.IsNullOrEmpty(d.ShortLabelEn) ? d.ShortLabel : d.ShortLabelEn) : d.ShortLabel;
+                string resolvedShortLabel = ResolveHotbarShortLabel(d, hudLang);
+                Font shortFont = ResolveFontForHudText(hudLang, resolvedShortLabel, _font);
+                if (shortFont != null && ui.Label.font != shortFont)
+                    ui.Label.font = shortFont;
+                if (!string.Equals(ui.Label.text, resolvedShortLabel, StringComparison.Ordinal))
+                    ui.Label.text = resolvedShortLabel;
                 if (ui.LockIcon != null)
                     ui.LockIcon.enabled = false;
 
@@ -1556,6 +1563,7 @@ namespace PlanetDiscover.Presentation.UI
             _voidSpecterText = CreateLabel(specterGo.transform, "SpecterTimerLabel", "",
                 11, FontStyle.Bold, new Color(0.84f, 0.96f, 0.90f, 0f),
                 TextAnchor.MiddleCenter, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(-34f, -18f), new Vector2(34f, 0f));
+            _voidSpecterText.horizontalOverflow = HorizontalWrapMode.Overflow;
         }
 
         private void StartVoidEclipseHudSequence(float eclipseDuration)
@@ -1601,6 +1609,7 @@ namespace PlanetDiscover.Presentation.UI
                 _voidSpecterRemaining = Mathf.Max(_voidSpecterRemaining, specterDuration);
                 if (_voidSpecterBadge != null && _voidSpecterEmblemTex != null)
                     _voidSpecterBadge.texture = _voidSpecterEmblemTex;
+                SyncVoidSpecterBadgeText();
             }
 
             if (_voidEclipseGravityPulseTex == null)
@@ -1641,6 +1650,7 @@ namespace PlanetDiscover.Presentation.UI
                 var tex = activeCount >= 2 ? _voidSpecterEmblemTex : _voidSpecterBadgeTex;
                 if (tex != null) _voidSpecterBadge.texture = tex;
             }
+            SyncVoidSpecterBadgeText();
         }
 
         private void UpdateVoidEclipseHudOverlay(float dt)
@@ -1788,16 +1798,12 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         if (_voidSpecterActiveCount >= 2)
                         {
-                            _voidSpecterText.text = LocalizationCatalog.IsEnglishActive
-                                ? $"SPECTERS x{_voidSpecterActiveCount}  {_voidSpecterRemaining:0.0}s"
-                                : $"ESPECTROS x{_voidSpecterActiveCount}  {_voidSpecterRemaining:0.0}s";
+                            SyncVoidSpecterBadgeText();
                             _voidSpecterText.color = new Color(0.95f, 0.80f, 1.0f, a);
                         }
                         else if (_voidSpecterActiveCount == 1)
                         {
-                            _voidSpecterText.text = LocalizationCatalog.IsEnglishActive
-                                ? $"SPECTER {_voidSpecterRemaining:0.0}s"
-                                : $"ESPECTRO {_voidSpecterRemaining:0.0}s";
+                            SyncVoidSpecterBadgeText();
                             _voidSpecterText.color = new Color(0.76f, 1.0f, 0.88f, a);
                         }
                         else
@@ -1823,6 +1829,112 @@ namespace PlanetDiscover.Presentation.UI
                 float s = (1f + 0.08f * f) * (1f + 0.07f * ui.HoverT - 0.09f * ui.PressT);
                 ui.Root.localScale = new Vector3(s, s, 1f);
             }
+        }
+
+        private void SyncVoidSpecterBadgeText()
+        {
+            if (_voidSpecterText == null || _voidSpecterActiveCount <= 0)
+                return;
+
+            GameLanguage hudLang = ResolveHudLanguage();
+            string specterText = FormatVoidSpecterBadgeText(hudLang, _voidSpecterActiveCount, _voidSpecterRemaining);
+            Font specterFont = ResolveFontForHudText(hudLang, specterText, _font);
+            if (specterFont != null && _voidSpecterText.font != specterFont)
+                _voidSpecterText.font = specterFont;
+            if (!string.Equals(_voidSpecterText.text, specterText, StringComparison.Ordinal))
+                _voidSpecterText.text = specterText;
+        }
+
+        private static GameLanguage ResolveHudLanguage()
+        {
+            GameLanguage settingsLang = GameSettingsManager.CurrentLanguage;
+            return LocalizationCatalog.ActiveLanguage != settingsLang
+                ? LocalizationCatalog.ActiveLanguage
+                : settingsLang;
+        }
+
+        private static string ResolveHotbarShortLabel(ClassSkillBarSlotData d, GameLanguage lang)
+        {
+            if (d == null) return string.Empty;
+            if (LocalizationCatalog.IsPortuguese(lang))
+                return d.ShortLabel ?? string.Empty;
+            if (lang == GameLanguage.EN)
+                return string.IsNullOrEmpty(d.ShortLabelEn) ? (d.ShortLabel ?? string.Empty) : d.ShortLabelEn;
+
+            string ptLabel = d.ShortLabel ?? string.Empty;
+            string translated = LocalizationCatalog.TranslateText(ptLabel, lang);
+            if (!string.IsNullOrEmpty(translated) && !string.Equals(translated, ptLabel, StringComparison.OrdinalIgnoreCase))
+                return translated;
+
+            return string.IsNullOrEmpty(d.ShortLabelEn) ? ptLabel : d.ShortLabelEn;
+        }
+
+        private static string FormatVoidSpecterBadgeText(GameLanguage lang, int activeCount, float remainingSeconds)
+        {
+            bool isPt = LocalizationCatalog.IsPortuguese(lang);
+            if (activeCount >= 2)
+            {
+                string pluralWord = isPt
+                    ? "ESPECTROS"
+                    : (lang == GameLanguage.EN
+                        ? "SPECTERS"
+                        : LocalizationCatalog.TranslateText("ESPECTROS", lang));
+                if (string.IsNullOrEmpty(pluralWord))
+                    pluralWord = "ESPECTROS";
+                return $"{pluralWord} x{activeCount}  {remainingSeconds:0.0}s";
+            }
+
+            string singularWord = isPt
+                ? "ESPECTRO"
+                : (lang == GameLanguage.EN
+                    ? "SPECTER"
+                    : LocalizationCatalog.TranslateText("ESPECTRO", lang));
+            if (string.IsNullOrEmpty(singularWord))
+                singularWord = "ESPECTRO";
+            return $"{singularWord} {remainingSeconds:0.0}s";
+        }
+
+        private static Font ResolveFontForHudText(GameLanguage lang, string text, Font defaultFont)
+        {
+            if (lang != GameLanguage.CH && lang != GameLanguage.AR)
+                return defaultFont;
+            if (string.IsNullOrEmpty(text) || !ContainsNonAscii(text))
+                return defaultFont;
+
+            if (lang == GameLanguage.CH)
+            {
+                if (_cachedCjkHudFont == null)
+                    _cachedCjkHudFont = TryCreateOsHudFont(new[] { "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "WenQuanYi Zen Hei", "Segoe UI", "Arial" });
+                return _cachedCjkHudFont ?? defaultFont;
+            }
+
+            if (_cachedArabicHudFont == null)
+                _cachedArabicHudFont = TryCreateOsHudFont(new[] { "Segoe UI", "Tahoma", "Arial", "Noto Sans Arabic", "DejaVu Sans" });
+            return _cachedArabicHudFont ?? defaultFont;
+        }
+
+        private static bool ContainsNonAscii(string text)
+        {
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] > 0x7F)
+                    return true;
+            }
+            return false;
+        }
+
+        private static Font TryCreateOsHudFont(string[] candidates)
+        {
+            try
+            {
+                var f = Font.CreateDynamicFontFromOSFont(candidates, 14);
+                if (f != null) return f;
+            }
+            catch
+            {
+                // Headless/CI fallback
+            }
+            return null;
         }
 
         private static string L(string key, params object[] args)
