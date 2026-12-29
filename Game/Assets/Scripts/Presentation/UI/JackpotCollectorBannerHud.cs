@@ -26,6 +26,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private const float DefaultTopPx = 66f;
         private const float BelowTargetHudTopPx = 114f;
+        private const float BelowPlanetaryCardTopPx = 240f;
         private const float BelowEvacuationTopPx = 148f;
         private const float BelowEvacuationWithToastTopPx = 228f;
 
@@ -292,6 +293,12 @@ namespace PlanetDiscover.Presentation.UI
 
             float targetTop = (_targetHud != null && _targetHud.IsVisible) ? BelowTargetHudTopPx : DefaultTopPx;
             bool snapTop = justShown;
+            if (PlanetaryMonsterSkillUxOverlay.IsAnyTargetCardVisible)
+            {
+                targetTop = Mathf.Max(targetTop, BelowPlanetaryCardTopPx);
+                if (BelowPlanetaryCardTopPx > _currentTopPx + 1f)
+                    snapTop = true;
+            }
             if (CenarioCSlowMoDilemmaOverlay.IsAnyEvacuationHudVisible)
             {
                 bool toastVisible = KharDunSceneRuntimeController.IsAnyToastVisible;

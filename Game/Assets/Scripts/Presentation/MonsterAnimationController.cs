@@ -27,6 +27,7 @@ namespace PlanetDiscover.Presentation
         private bool _isDead;
         private float _deathElapsed;
         private bool _deathFinished;
+        private float _deathClipLength;
 
         private ProceduralQuadrupedRig _legRig;
         private Vector3 _lastRootPos; private bool _hasLastRoot; private Vector3 _rootVel;
@@ -87,8 +88,19 @@ namespace PlanetDiscover.Presentation
                 ConfigureWrapMode("Skill", WrapMode.Once);
                 ConfigureWrapMode("Hit", WrapMode.Once);
                 ConfigureWrapMode("Death", WrapMode.ClampForever);
+                CacheDeathClipLength();
                 PlayLoop("Idle", instant: true);
             }
+        }
+
+        private void CacheDeathClipLength()
+        {
+            _deathClipLength = 0f;
+            if (_anim == null) return;
+            string deathClip = ResolveClipName("Death");
+            AnimationState deathState = !string.IsNullOrEmpty(deathClip) ? _anim[deathClip] : null;
+            if (deathState != null && !float.IsNaN(deathState.length) && !float.IsInfinity(deathState.length) && deathState.length > 0.05f)
+                _deathClipLength = deathState.length;
         }
 
         /// <summary>
@@ -217,7 +229,7 @@ namespace PlanetDiscover.Presentation
             if (slash >= 0) id = id.Substring(slash + 1);
             ModelId = id;
             var clip = Resources.Load<AnimationClip>(AuthoredIdleResourceFolder + "Idle_Authored_" + id);
-            if (clip == null || !clip.legacy) return;
+            if (clip == null || !clip.legacy || !(clip.length > 0.05f)) return;
             if (_anim[AuthoredIdleClipName] == null) _anim.AddClip(clip, AuthoredIdleClipName);
             _anim[AuthoredIdleClipName].wrapMode = WrapMode.Loop;
             _resolvedClipNames[AuthoredIdleClipName] = AuthoredIdleClipName;
@@ -329,19 +341,23 @@ namespace PlanetDiscover.Presentation
                 _deathElapsed = 0f;
                 _deathFinished = false;
                 _oneShotLockTimer = 999f;
+                CacheDeathClipLength();
                 PlayClipInternal("Death", 0.14f, isDeath: true, preserveSpeed: false);
                 return;
             }
 
+            bool isHit = string.Equals(clipName, "Hit", StringComparison.OrdinalIgnoreCase);
+
             // Evita interromper um Attack/Skill já em curso apenas por um pequeno Hit react
-            if (string.Equals(clipName, "Hit", StringComparison.OrdinalIgnoreCase) && _oneShotLockTimer > 0.18f)
+            if (isHit && _oneShotLockTimer > 0.18f)
                 return;
 
             string resolved = ResolveClipName(clipName);
             AnimationState st = (resolved != null && _anim != null) ? _anim[resolved] : null;
-            float maxClipCap = lockDuration > 1.25f ? 3.5f : 1.25f;
+            float maxClipCap = isHit ? 1.0f : 3.5f;
             float clipLen = lockDuration;
             bool stretched = false;
+            bool useFullClipLength = false;
             if (st != null)
             {
                 bool validOverride = preserveSpeed
@@ -349,14 +365,19 @@ namespace PlanetDiscover.Presentation
                     && !float.IsInfinity(st.speed)
                     && st.speed > 0.01f;
                 float effectiveSpeed = validOverride ? st.speed : 1f;
-                float effectiveLen = st.length / effectiveSpeed;
+                float rawLen = (!float.IsNaN(st.length) && !float.IsInfinity(st.length)) ? st.length : 0f;
                 stretched = validOverride && Mathf.Abs(effectiveSpeed - 1f) > 0.01f;
-                if (stretched)
-                    maxClipCap = 3.5f;
-                clipLen = Mathf.Clamp(effectiveLen, 0.35f, maxClipCap);
+                useFullClipLength = !preserveSpeed && rawLen > 0.05f;
+                if (rawLen > 0.05f)
+                {
+                    float effectiveLen = rawLen / effectiveSpeed;
+                    clipLen = Mathf.Clamp(effectiveLen, isHit ? 0.28f : 0.35f, maxClipCap);
+                }
             }
 
-            float targetLock = stretched ? Mathf.Max(lockDuration, clipLen) : Mathf.Min(lockDuration, clipLen);
+            float targetLock = useFullClipLength
+                ? clipLen
+                : (stretched ? Mathf.Max(lockDuration, clipLen) : Mathf.Min(lockDuration, clipLen));
             _oneShotLockTimer = Mathf.Max(0.28f, Mathf.Min(targetLock, maxClipCap));
             PlayClipInternal(clipName, 0.10f, isDeath: false, preserveSpeed: preserveSpeed);
         }
@@ -414,7 +435,8 @@ namespace PlanetDiscover.Presentation
             if (_isDead)
             {
                 _deathElapsed += dt;
-                float hold = CombatLogicSettings.Active != null ? CombatLogicSettings.Active.DeathAnimationHoldSeconds : 1.25f;
+                float defaultHold = CombatLogicSettings.Active != null ? CombatLogicSettings.Active.DeathAnimationHoldSeconds : 1.25f;
+                float hold = Mathf.Clamp(Mathf.Max(defaultHold, _deathClipLength), 0.4f, 3.5f);
                 if (!_deathFinished && _deathElapsed > hold)
                 {
                     float fadeT = Mathf.Clamp01((_deathElapsed - hold) / 0.45f);

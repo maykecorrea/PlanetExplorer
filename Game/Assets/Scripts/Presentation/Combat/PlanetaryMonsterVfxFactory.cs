@@ -32,7 +32,6 @@ namespace PlanetDiscover.Presentation.Combat
         private static readonly Color WardCyan = new Color(0.24f, 0.90f, 1.00f, 1f);
         private static readonly Color WardGold = new Color(1.00f, 0.84f, 0.38f, 1f);
         private const float ConeBreathHalfAngleDeg = 22.0f;
-        private static readonly float ConeBreathWidthRatio = 2f * Mathf.Tan(ConeBreathHalfAngleDeg * Mathf.Deg2Rad);
 
         private static Material _sharedAdditiveMat;
         private static Material _sharedAdditiveRingMat;
@@ -147,18 +146,24 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
-        public static GameObject SpawnWardDome(Transform followTarget, float radius, Color accent, float durationSec)
+        public static GameObject SpawnWardDome(
+            Transform followTarget,
+            float radius,
+            Color accent,
+            float durationSec,
+            float domeCenterYOverride = -1f)
         {
             float r = Mathf.Max(0.75f, radius);
             float dur = Mathf.Max(0.35f, durationSec);
             Vector3 origin = followTarget != null ? followTarget.position : Vector3.zero;
+            float domeCenterY = domeCenterYOverride >= 0f ? domeCenterYOverride : (r * 0.52f);
 
             // Sem parenting direto para evitar distorcao por escala nao-uniforme durante Spawn/Death.
             GameObject root = CreateRoot("PM_Vfx_WardDome", null, origin);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(dur, followTarget, Vector3.zero, destroyWhenTargetLost: followTarget != null);
 
-            PopulateWardDomeItems(root.transform, runner, r, accent, domeCenterY: r * 0.52f);
+            PopulateWardDomeItems(root.transform, runner, r, accent, domeCenterY: domeCenterY);
             return root;
         }
 
@@ -362,7 +367,11 @@ namespace PlanetDiscover.Presentation.Combat
             Color primary,
             Color secondary,
             float durationSec,
-            PlanetaryMonsterThreatTier threatTier)
+            PlanetaryMonsterThreatTier threatTier,
+            float coneHalfAngleDeg = ConeBreathHalfAngleDeg,
+            float coneLengthScale = 0.88f,
+            float coneMaxLength = 10.5f,
+            float overrideRadius = -1f)
         {
             float range = Mathf.Max(1.4f, rangeMeters);
             float dur = Mathf.Max(0.45f, durationSec);
@@ -370,13 +379,13 @@ namespace PlanetDiscover.Presentation.Combat
             switch (delivery)
             {
                 case PlanetaryMonsterSkillDelivery.GroundNova:
-                    BuildGroundNova(parent, origin, range, primary, secondary, dur);
+                    BuildGroundNova(parent, origin, range, primary, secondary, dur, overrideRadius);
                     break;
                 case PlanetaryMonsterSkillDelivery.ProjectileVolley:
                     BuildProjectileVolley(parent, origin, targetPos, range, primary, secondary, dur);
                     break;
                 case PlanetaryMonsterSkillDelivery.ConeBreath:
-                    BuildConeBreath(parent, origin, targetPos, range, primary, secondary, dur);
+                    BuildConeBreath(parent, origin, targetPos, range, primary, secondary, dur, coneHalfAngleDeg, coneLengthScale, coneMaxLength);
                     break;
                 case PlanetaryMonsterSkillDelivery.LungeRush:
                     BuildLungeRush(parent, origin, targetPos, range, primary, secondary, dur, threatTier);
@@ -394,7 +403,7 @@ namespace PlanetDiscover.Presentation.Combat
                     BuildVortexPull(parent, targetPos, range, primary, secondary, dur);
                     break;
                 default:
-                    BuildGroundNova(parent, origin, range, primary, secondary, dur);
+                    BuildGroundNova(parent, origin, range, primary, secondary, dur, overrideRadius);
                     break;
             }
         }
@@ -503,9 +512,16 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
-        private static void BuildGroundNova(Transform parent, Vector3 origin, float range, Color primary, Color secondary, float dur)
+        private static void BuildGroundNova(
+            Transform parent,
+            Vector3 origin,
+            float range,
+            Color primary,
+            Color secondary,
+            float dur,
+            float overrideRadius = -1f)
         {
-            float visualRadius = Mathf.Clamp(range * 0.72f, 2.2f, 9.5f);
+            float visualRadius = overrideRadius > 0f ? overrideRadius : Mathf.Clamp(range * 0.72f, 2.2f, 9.5f);
             GameObject root = CreateRoot("PM_Vfx_GroundNova", parent, origin);
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
             runner.Initialize(Mathf.Clamp(dur, 0.65f, 1.65f));
@@ -645,7 +661,17 @@ namespace PlanetDiscover.Presentation.Combat
             }
         }
 
-        private static void BuildConeBreath(Transform parent, Vector3 origin, Vector3 targetPos, float range, Color primary, Color secondary, float dur)
+        private static void BuildConeBreath(
+            Transform parent,
+            Vector3 origin,
+            Vector3 targetPos,
+            float range,
+            Color primary,
+            Color secondary,
+            float dur,
+            float coneHalfAngleDeg = ConeBreathHalfAngleDeg,
+            float coneLengthScale = 0.88f,
+            float coneMaxLength = 10.5f)
         {
             Vector3 dir = targetPos - origin;
             dir.y = 0f;
@@ -653,8 +679,10 @@ namespace PlanetDiscover.Presentation.Combat
             dir.Normalize();
 
             float runDur = Mathf.Clamp(dur, 0.70f, 2.10f);
-            float coneLen = Mathf.Clamp(range * 0.88f, 2.4f, 10.5f);
-            float coneWidth = coneLen * ConeBreathWidthRatio;
+            float safeHalfAngle = Mathf.Clamp(coneHalfAngleDeg, 5f, 75f);
+            float coneLen = Mathf.Clamp(range * coneLengthScale, 2.4f, Mathf.Max(2.4f, coneMaxLength));
+            float widthRatio = 2f * Mathf.Tan(safeHalfAngle * Mathf.Deg2Rad);
+            float coneWidth = coneLen * widthRatio;
             float coneHeight = Mathf.Clamp(coneLen * 0.36f, 1.4f, 3.8f);
             GameObject root = CreateRoot("PM_Vfx_ConeBreath", parent, origin, Quaternion.LookRotation(dir));
             var runner = root.AddComponent<PlanetaryMonsterVfxRunner>();
@@ -691,7 +719,7 @@ namespace PlanetDiscover.Presentation.Combat
             const int streams = 10;
             for (int i = 0; i < streams; i++)
             {
-                float yaw = Random.Range(-ConeBreathHalfAngleDeg, ConeBreathHalfAngleDeg) * Mathf.Deg2Rad;
+                float yaw = Random.Range(-safeHalfAngle, safeHalfAngle) * Mathf.Deg2Rad;
                 float pitch = Random.Range(-6f, 8f) * Mathf.Deg2Rad;
                 Vector3 streamDir = new Vector3(Mathf.Sin(yaw), Mathf.Sin(pitch), Mathf.Cos(yaw)).normalized;
                 MeshRenderer mote = CreateMeshNode(

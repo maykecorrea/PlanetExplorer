@@ -718,12 +718,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             string normalized = NormalizePath(usedModelPath);
             string speciesId = ExtractModelId(normalized);
 
-            bool isMiniBoss = normalized.IndexOf("StrategicMiniBosses/", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isHydraModel = string.Equals(speciesId, "monster_dragao_tres_cabecas", StringComparison.OrdinalIgnoreCase);
+            bool isMiniBoss = normalized.IndexOf("StrategicMiniBosses/", StringComparison.OrdinalIgnoreCase) >= 0 || isHydraModel;
             bool isPlanetary = normalized.IndexOf("PlanetaryMonsters/", StringComparison.OrdinalIgnoreCase) >= 0;
             if (isMiniBoss || isPlanetary)
             {
+                string lookupId = isHydraModel ? StrategicMiniBossCatalog.IdHydraGeneral : speciesId;
                 PlanetaryMonsterSpeciesDef rawSpecies = isMiniBoss
-                    ? StrategicMiniBossCatalog.GetBySpeciesId(speciesId)?.Species
+                    ? StrategicMiniBossCatalog.GetBySpeciesId(lookupId)?.Species
                     : PlanetaryMonsterCatalog.GetSpecies(speciesId);
                 if (rawSpecies != null)
                 {

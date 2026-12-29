@@ -270,6 +270,7 @@ namespace PlanetDiscover.Core.Audio
             }
             if (MiniBossSet.Contains(speciesId))
             {
+                if (action == MysticMonsterAction.Idle) act = "idle_loop";
                 return MiniBossPrefix + speciesId + "_" + act;
             }
             if (KharDunSet.Contains(speciesId))

@@ -3018,12 +3018,16 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Dictionary<string, Texture2D> TexCache =
             new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         private static int _activeInstances;
+        private static int _visibleTargetCardCount;
+
+        public static bool IsAnyTargetCardVisible => _visibleTargetCardCount > 0;
 
         private GameObject _docGo;
         private UIDocument _doc;
         private PanelSettings _ownedPanelSettings;
         private VisualElement _root;
         private bool _countedActive;
+        private bool _targetCardVisible;
 
         // Target lock 3-skill tactical card
         private VisualElement _targetWrap;
@@ -3445,10 +3449,19 @@ namespace PlanetDiscover.Presentation.UI
             return _debuffPool[index];
         }
 
+        private void SetTargetCardVisible(bool visible)
+        {
+            if (_targetCardVisible == visible) return;
+            _targetCardVisible = visible;
+            _visibleTargetCardCount = Mathf.Max(0, _visibleTargetCardCount + (visible ? 1 : -1));
+        }
+
         public void SetVisible(bool visible)
         {
             if (_root != null)
                 _root.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!visible)
+                SetTargetCardVisible(false);
         }
 
         public void UpdateFrame(
@@ -3477,6 +3490,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void HideAll()
         {
+            SetTargetCardVisible(false);
             if (_root == null) return;
             if (_targetWrap != null) _targetWrap.style.display = DisplayStyle.None;
             if (_telegraphBanner != null) _telegraphBanner.style.display = DisplayStyle.None;
@@ -3505,8 +3519,13 @@ namespace PlanetDiscover.Presentation.UI
 
         private void SyncTargetCard(in PlanetaryTargetCardData data, bool show, bool isPt)
         {
-            if (_targetWrap == null) return;
+            if (_targetWrap == null)
+            {
+                SetTargetCardVisible(false);
+                return;
+            }
             _targetWrap.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            SetTargetCardVisible(show);
             if (!show) return;
 
             var def = data.Species;
@@ -4022,6 +4041,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Dispose()
         {
+            SetTargetCardVisible(false);
             if (_threatCanvas != null)
             {
                 _threatCanvas.Detach();
