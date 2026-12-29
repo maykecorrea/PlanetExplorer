@@ -304,10 +304,6 @@ namespace PlanetDiscover.Core.Story
                 "Models/KharDun/prop_cave_mushrooms", 126.8f, 53.2f, 40f, 0.98f, -0.04f);
             Add("Z3_CaveFlora_EchoBasinS", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
                 "Models/KharDun/prop_cave_flora", 129.2f, 52.8f, -65f, 1.25f);
-            Add("Z3_LightPillar_EchoCenterN", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/cavern_light_pillar_4sides", 131.6f, 29.8f, 0f, 3.6f);
-            Add("Z3_LightPillar_EchoCenterS", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/cavern_light_pillar_4sides", 131.6f, 42.2f, 0f, 3.6f);
 
             // =========================================================================
             // ZONA 4 — GALERIAS DAS ÁGUAS SUBTERRÂNEAS (AQUEDUTO LIMPO, gx 72..120)
