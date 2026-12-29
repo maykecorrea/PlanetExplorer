@@ -23,6 +23,9 @@ namespace PlanetDiscover.Presentation.UI
         public const string NextButtonName = "gameplay_tutorial_next";
         public const string ConfirmName = "gameplay_tutorial_skip_confirm";
         private const string InvulnerableOwnerId = "gameplay-tutorial";
+        private const float LiveSpotlightRelayoutInterval = 0.15f;
+        private static readonly Color ObsidianSurface = new Color(0.043f, 0.039f, 0.031f, 0.92f); // #0B0A08
+        private static readonly Color AntiqueGoldTrim = new Color(0.82f, 0.66f, 0.34f, 0.42f);
 
         public GameplayTutorialFlow Flow { get; private set; } = new GameplayTutorialFlow();
         public bool IsVisible => Flow != null && Flow.IsVisible;
@@ -56,6 +59,8 @@ namespace PlanetDiscover.Presentation.UI
         private GameplayTutorialStep _paintedStep;
         private bool _paintedConfirm;
         private bool _paintedSummaryOnly;
+        private float _nextLiveRelayoutTime;
+        private HudCameraModeToggleButton _cachedCamBtn;
 
         public TutorialSpotlightCoach SpotlightCoach => _spotlight;
 
@@ -176,6 +181,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            _cachedCamBtn = null;
+            _nextLiveRelayoutTime = 0f;
             _syraaStrip?.StopVoiceAndReset();
             _spotlight?.DisposeBlurResources();
             PlanetDiscover.Presentation.Input.UIInputBlocker.UnregisterPickArea(_card);
@@ -193,9 +200,26 @@ namespace PlanetDiscover.Presentation.UI
             if (!IsVisible) return;
             PollSkipAndConfirm();
             if (!Flow.IsAwaitingSkipConfirm && !Flow.IsSummaryOnly && !Flow.IsSummary)
+            {
                 PollGameplayActions();
+                PollLiveSpotlightRelayout();
+            }
             else if (Flow.IsSummary && !Flow.IsAwaitingSkipConfirm)
                 PollSummaryDismiss();
+        }
+
+        private void PollLiveSpotlightRelayout()
+        {
+            if (Flow.IsSummary || Flow.IsSummaryOnly || Flow.IsAwaitingSkipConfirm)
+                return;
+            var step = Flow.CurrentStep;
+            if (step != GameplayTutorialStep.Camera && step != GameplayTutorialStep.Attack && step != GameplayTutorialStep.Inventory)
+                return;
+            float now = Time.unscaledTime;
+            if (now < _nextLiveRelayoutTime)
+                return;
+            _nextLiveRelayoutTime = now + LiveSpotlightRelayoutInterval;
+            Relayout();
         }
 
         private void PollSkipAndConfirm()
@@ -352,10 +376,10 @@ namespace PlanetDiscover.Presentation.UI
             _kicker = new Label("TUTORIAL") { name = "gameplay_tutorial_kicker" };
             _kicker.AddToClassList("pd-tut-kicker");
             _kicker.pickingMode = PickingMode.Ignore;
-            _kicker.style.backgroundColor = new Color(0.055f, 0.125f, 0.220f, 0.92f);
+            _kicker.style.backgroundColor = ObsidianSurface;
             _kicker.style.borderTopColor = _kicker.style.borderBottomColor =
-                _kicker.style.borderLeftColor = _kicker.style.borderRightColor = new Color(0.32f, 0.88f, 1.00f, 0.56f);
-            _kicker.style.color = new Color(0.70f, 0.95f, 1.00f, 1f);
+                _kicker.style.borderLeftColor = _kicker.style.borderRightColor = AntiqueGoldTrim;
+            _kicker.style.color = new Color(0.95f, 0.86f, 0.60f, 1f);
             kickerCluster.Add(_kicker);
             headerRow.Add(kickerCluster);
 
@@ -410,17 +434,17 @@ namespace PlanetDiscover.Presentation.UI
 
             _keysRow = new VisualElement { name = "gameplay_tutorial_keys", pickingMode = PickingMode.Ignore };
             _keysRow.AddToClassList("pd-tut-keys");
-            _keysRow.style.backgroundColor = new Color(0.036f, 0.068f, 0.135f, 0.90f);
+            _keysRow.style.backgroundColor = ObsidianSurface;
             _keysRow.style.borderTopColor = _keysRow.style.borderBottomColor =
-                _keysRow.style.borderLeftColor = _keysRow.style.borderRightColor = new Color(0.32f, 0.78f, 0.98f, 0.34f);
+                _keysRow.style.borderLeftColor = _keysRow.style.borderRightColor = AntiqueGoldTrim;
             _stepScroll.Add(_keysRow);
 
             _footer = new Label { name = "gameplay_tutorial_footer" };
             _footer.AddToClassList("pd-tut-footer");
             _footer.pickingMode = PickingMode.Ignore;
-            _footer.style.backgroundColor = new Color(0.045f, 0.105f, 0.195f, 0.88f);
-            _footer.style.borderLeftColor = TutorialAaaTheme.CyanGlow;
-            _footer.style.color = new Color(0.84f, 0.94f, 1.00f, 1f);
+            _footer.style.backgroundColor = ObsidianSurface;
+            _footer.style.borderLeftColor = AntiqueGoldTrim;
+            _footer.style.color = new Color(0.94f, 0.90f, 0.80f, 1f);
             _footer.style.marginBottom = 4;
             _stepScroll.Add(_footer);
             _card.Add(_stepScroll);
@@ -550,7 +574,6 @@ namespace PlanetDiscover.Presentation.UI
 
             var yes = new Button(FromUiButton(ConfirmSkip)) { name = "gameplay_tutorial_skip_yes", text = GameplayTutorialCopy.SkipConfirmYes };
             yes.AddToClassList("pd-tw-btn");
-            yes.AddToClassList("pd-tw-btn-crimson");
             TutorialAaaTheme.ApplyPrimaryButton(yes, height: 42f, minWidth: 140f);
             yes.style.flexGrow = 1;
             yes.style.fontSize = 13f;
@@ -617,17 +640,25 @@ namespace PlanetDiscover.Presentation.UI
                         seg.AddToClassList("pd-tut-progress-seg--done");
                         seg.style.width = 16;
                         seg.style.backgroundColor = TutorialAaaTheme.GoldWarm;
+                        seg.style.borderTopWidth = seg.style.borderBottomWidth =
+                            seg.style.borderLeftWidth = seg.style.borderRightWidth = 0f;
                     }
                     else if (i == stepIdx)
                     {
                         seg.AddToClassList("pd-tut-progress-seg--active");
                         seg.style.width = 28;
                         seg.style.backgroundColor = TutorialAaaTheme.CyanGlow;
+                        seg.style.borderTopWidth = seg.style.borderBottomWidth =
+                            seg.style.borderLeftWidth = seg.style.borderRightWidth = 0f;
                     }
                     else
                     {
                         seg.style.width = 12;
-                        seg.style.backgroundColor = new Color(0.28f, 0.38f, 0.56f, 0.45f);
+                        seg.style.backgroundColor = ObsidianSurface;
+                        seg.style.borderTopWidth = seg.style.borderBottomWidth =
+                            seg.style.borderLeftWidth = seg.style.borderRightWidth = 1f;
+                        seg.style.borderTopColor = seg.style.borderBottomColor =
+                            seg.style.borderLeftColor = seg.style.borderRightColor = AntiqueGoldTrim;
                     }
                 }
             }
@@ -1026,6 +1057,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void HideVisuals()
         {
+            _cachedCamBtn = null;
+            _nextLiveRelayoutTime = 0f;
             _syraaStrip?.StopVoiceAndReset();
             _spotlight?.ClearFocus();
             if (_layer != null)
@@ -1049,7 +1082,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (HudRightRailStyle.YieldsToSidebar(rightInset))
                     return false;
-                var camBtn = FindFirstObjectByType<HudCameraModeToggleButton>();
+                if (_cachedCamBtn == null || !_cachedCamBtn.isActiveAndEnabled)
+                    _cachedCamBtn = FindFirstObjectByType<HudCameraModeToggleButton>();
+                var camBtn = _cachedCamBtn;
                 if (camBtn != null && camBtn.isActiveAndEnabled
                     && TutorialSpotlightCoach.TryProjectRectTransformToPanel(camBtn.transform as RectTransform, _layer, out Rect rawCam))
                 {
@@ -1086,6 +1121,7 @@ namespace PlanetDiscover.Presentation.UI
         private void Relayout()
         {
             if (_layer == null || _card == null || !IsVisible) return;
+            _nextLiveRelayoutTime = Time.unscaledTime + LiveSpotlightRelayoutInterval;
             float w = _layer.layout.width > 10f ? _layer.layout.width : GameplayTutorialLayout.ReferenceWidth;
             float h = _layer.layout.height > 10f ? _layer.layout.height : GameplayTutorialLayout.ReferenceHeight;
             float rightInset = HudSafeArea.RightInset;

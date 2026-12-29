@@ -21,8 +21,9 @@ namespace PlanetDiscover.Presentation.UI
 
         private static LevelUpPointsTutorialDriver _instance;
 
-        /// <summary>Outros sistemas (ex.: tutorial do chat, cutscene) podem devolver true para adiar o guia.</summary>
-        public static Func<bool> ExternalBusyProbe = () => GlobalChatTutorial.AnyOpen; // adia enquanto o tutorial do chat está aberto
+        /// <summary>Outros sistemas (ex.: tutorial do chat, IA de parceiros, cutscene) podem devolver true para adiar o guia.</summary>
+        public static Func<bool> ExternalBusyProbe = () =>
+            GlobalChatTutorial.AnyOpen || PlanetDiscover.Presentation.Party.PartnerAiTutorialOverlay.AnyOpen; // adia enquanto outro tutorial está aberto
 
         private LevelUpPointsTutorial _tutorial;
         private SplitCharacterModalPanel _modal;
@@ -144,8 +145,10 @@ namespace PlanetDiscover.Presentation.UI
                 HasSheetAndRoot = _modal != null && _theme != null && _theme.Root != null,
                 CombatBusy = combat,
                 CalmSeconds = now - calmFrom,
-                OtherPanelOpen = _theme != null && _theme.ActivePanel != ExclusivePanelId.None,
-                OtherTutorialOpen = _gameplayTutorial != null && _gameplayTutorial.IsVisible,
+                OtherPanelOpen = (_theme != null && _theme.ActivePanel != ExclusivePanelId.None)
+                    || IsAnyKoorShopOpen(),
+                OtherTutorialOpen = (_gameplayTutorial != null && _gameplayTutorial.IsVisible)
+                    || PlanetDiscover.Presentation.Party.PartnerAiTutorialOverlay.AnyOpen,
                 FrontendBlocking = _theme != null && _theme.IsBlockingFrontendScreenOpen
             };
             if (!LevelUpPointsTutorialRules.CanOpenNow(ctx)) return;
@@ -153,6 +156,14 @@ namespace PlanetDiscover.Presentation.UI
             if (_tutorial == null) _tutorial = new LevelUpPointsTutorial(_theme, _modal, OnTutorialClosed);
             _pending = false;
             _tutorial.Open(_pendingLevel);
+        }
+
+        private static bool IsAnyKoorShopOpen()
+        {
+            var shops = FindObjectsByType<KoorDwarfShopPanel>(FindObjectsSortMode.None);
+            for (int i = 0; i < shops.Length; i++)
+                if (shops[i] != null && shops[i].IsOpen) return true;
+            return false;
         }
 
         private void OnTutorialClosed()

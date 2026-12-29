@@ -70,19 +70,22 @@ namespace PlanetDiscover.Presentation.UI
         private const float PortraitPadBottom = 0f;
         private const int VoiceBarCount = 9;
 
-        private static readonly Color SlateTextColor = new Color(0xE2 / 255f, 0xF2 / 255f, 1.00f);
+        private static readonly Color ObsidianDeepBg = new Color(9f / 255f, 9f / 255f, 9f / 255f, 0.94f);
+        private static readonly Color ObsidianSurfaceBg = new Color(13f / 255f, 13f / 255f, 13f / 255f, 0.92f);
+        private static readonly Color ObsidianBorderGold = new Color(0.84f, 0.68f, 0.34f, 0.52f);
+        private static readonly Color InactiveProgressSegColor = new Color(0.24f, 0.20f, 0.14f, 0.72f);
+        private static readonly Color SlateTextColor = new Color(0.95f, 0.93f, 0.88f);
         private static readonly Color SlateHoverTextColor = Color.white;
-        private static readonly Color SubtleSlateTextColor = new Color(0xC8 / 255f, 0xDC / 255f, 0xF2 / 255f);
-        private static readonly Color SubtleSlateHoverTextColor = new Color(0xF0 / 255f, 0xF8 / 255f, 1.00f);
+        private static readonly Color SubtleSlateTextColor = new Color(0.84f, 0.80f, 0.72f);
+        private static readonly Color SubtleSlateHoverTextColor = new Color(0.98f, 0.95f, 0.88f);
         private static readonly Color GoldPlateInkColor = new Color(0x18 / 255f, 0x0F / 255f, 0x02 / 255f);
-        private static readonly Color HairlineGoldColor = new Color(232f / 255f, 196f / 255f, 108f / 255f, 0.34f);
-        private static readonly Color HairlineCyanColor = new Color(92f / 255f, 200f / 255f, 232f / 255f, 0.32f);
-        private static readonly Color PresetActiveBg = new Color(24f / 255f, 104f / 255f, 152f / 255f, 0.95f);
-        private static readonly Color PresetActiveBorder = new Color(239f / 255f, 200f / 255f, 107f / 255f, 0.88f);
-        private static readonly Color PresetInactiveBg = new Color(10f / 255f, 22f / 255f, 42f / 255f, 0.90f);
-        private static readonly Color PresetInactiveHoverBg = new Color(16f / 255f, 42f / 255f, 74f / 255f, 0.94f);
-        private static readonly Color PresetInactiveBorder = new Color(68f / 255f, 118f / 255f, 168f / 255f, 0.38f);
-        private static readonly Color PresetInactiveHoverBorder = new Color(108f / 255f, 196f / 255f, 240f / 255f, 0.68f);
+        private static readonly Color HairlineGoldColor = ObsidianBorderGold;
+        private static readonly Color PresetActiveBg = new Color(0.24f, 0.18f, 0.07f, 0.96f);
+        private static readonly Color PresetActiveBorder = new Color(239f / 255f, 200f / 255f, 107f / 255f, 0.92f);
+        private static readonly Color PresetInactiveBg = ObsidianSurfaceBg;
+        private static readonly Color PresetInactiveHoverBg = new Color(0.11f, 0.095f, 0.065f, 0.96f);
+        private static readonly Color PresetInactiveBorder = new Color(0.84f, 0.68f, 0.34f, 0.42f);
+        private static readonly Color PresetInactiveHoverBorder = new Color(0.96f, 0.80f, 0.42f, 0.78f);
 
         private static readonly Dictionary<string, Texture2D> _texCache =
             new Dictionary<string, Texture2D>(StringComparer.Ordinal);
@@ -168,6 +171,7 @@ namespace PlanetDiscover.Presentation.UI
 
         // State
         private bool _isOpen;
+        private bool _holdsInputLocks;
         private bool _manualMode;
         private int _currentStep;
         private readonly bool[] _stepConfirmed = new bool[AnuAiGuideTutorialCatalog.SpaceFlightStepCount];
@@ -182,7 +186,6 @@ namespace PlanetDiscover.Presentation.UI
         private IVisualElementScheduledItem _tickItem;
         private IVisualElementScheduledItem _keyPollItem;
         private bool _prevEnterDown;
-        private bool _prevEscDown;
         private bool _prevLeftDown;
         private bool _prevRightDown;
 
@@ -245,6 +248,7 @@ namespace PlanetDiscover.Presentation.UI
             _lastTickTime = Time.unscaledTime;
             StartTickLoop();
 
+            _holdsInputLocks = true;
             UIInputBlocker.RegisterPickArea(_backdrop);
             UIInputBlocker.SetModalOpen(ModalOwnerId, true);
             InvulnerabilityGuard.SetActive(ModalOwnerId, true, InvulnerabilityReason.Tutorial);
@@ -274,9 +278,13 @@ namespace PlanetDiscover.Presentation.UI
                 _backdrop.style.display = DisplayStyle.None;
                 UIInputBlocker.UnregisterPickArea(_backdrop);
             }
-            UIInputBlocker.SetModalOpen(ModalOwnerId, false);
+            if (_holdsInputLocks)
+            {
+                _holdsInputLocks = false;
+                UIInputBlocker.SetModalOpen(ModalOwnerId, false);
+                GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
+            }
             InvulnerabilityGuard.Release(ModalOwnerId);
-            GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
             if (wasOpen)
             {
                 SfxBus.RaisePanel("space_flight_tutorial", false);
@@ -324,12 +332,24 @@ namespace PlanetDiscover.Presentation.UI
             _backdrop.style.position = Position.Absolute;
             _backdrop.style.left = 0; _backdrop.style.right = 0;
             _backdrop.style.top = 0; _backdrop.style.bottom = 0;
-            _backdrop.style.backgroundColor = new Color(0.006f, 0.014f, 0.036f, 0.56f);
+            _backdrop.style.backgroundColor = Color.clear;
             _backdrop.style.alignItems = Align.Center;
             _backdrop.style.justifyContent = Justify.Center;
             _backdrop.style.display = DisplayStyle.None;
             _backdrop.RegisterCallback<DetachFromPanelEvent>(_ =>
             {
+                _isOpen = false;
+                _tickItem?.Pause();
+                _keyPollItem?.Pause();
+                _blurCoach?.ClearFocus();
+                if (_backdrop != null)
+                    UIInputBlocker.UnregisterPickArea(_backdrop);
+                if (_holdsInputLocks)
+                {
+                    _holdsInputLocks = false;
+                    UIInputBlocker.SetModalOpen(ModalOwnerId, false);
+                    GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
+                }
                 InvulnerabilityGuard.Release(ModalOwnerId);
                 if (_startedVoiceLine)
                 {
@@ -363,7 +383,7 @@ namespace PlanetDiscover.Presentation.UI
             _card.style.flexShrink = 1;
             _card.style.minHeight = 0;
             _card.style.flexDirection = FlexDirection.Column;
-            TutorialAaaTheme.ApplyModalFrame(_card, TutorialAaaTheme.CyanGlow, compact: false);
+            TutorialAaaTheme.ApplyModalFrame(_card, TutorialAaaTheme.GoldWarm, compact: false);
 
             bool hasCleanFrame = LoadTutorialTexture(CleanModalFramePath) != null;
             bool hasLegacyFrame = !hasCleanFrame && LoadTutorialTexture(TutorialAaaTheme.ModalFramePath) != null;
@@ -430,7 +450,7 @@ namespace PlanetDiscover.Presentation.UI
             titleWrap.style.minWidth = 0;
             titleWrap.style.marginRight = 14;
 
-            var crestWrap = CreateIconMedallion(IconFlight6Dof, 48f, TutorialAaaTheme.CyanGlow, "SpaceTutorialHeaderCrest");
+            var crestWrap = CreateIconMedallion(IconFlight6Dof, 48f, TutorialAaaTheme.GoldWarm, "SpaceTutorialHeaderCrest");
             crestWrap.style.marginRight = 14;
             crestWrap.style.flexShrink = 0;
             titleWrap.Add(crestWrap);
@@ -445,7 +465,7 @@ namespace PlanetDiscover.Presentation.UI
             _hdrKickerLbl.style.fontSize = 11f;
             _hdrKickerLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _hdrKickerLbl.style.letterSpacing = 1.6f;
-            _hdrKickerLbl.style.color = TutorialAaaTheme.CyanGlow;
+            _hdrKickerLbl.style.color = new Color(0.88f, 0.74f, 0.42f);
             _hdrKickerLbl.style.whiteSpace = WhiteSpace.Normal;
 
             _hdrTitleLbl = new Label { name = "SpaceTutorialHeaderTitle" };
@@ -481,10 +501,10 @@ namespace PlanetDiscover.Presentation.UI
             _stepCounterLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _stepCounterLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             _stepCounterLbl.style.color = TutorialAaaTheme.GoldBright;
-            _stepCounterLbl.style.backgroundColor = new Color(8f / 255f, 18f / 255f, 38f / 255f, 0.92f);
+            _stepCounterLbl.style.backgroundColor = ObsidianSurfaceBg;
             _stepCounterLbl.style.paddingLeft = 14; _stepCounterLbl.style.paddingRight = 14;
             _stepCounterLbl.style.paddingTop = 0; _stepCounterLbl.style.paddingBottom = 0;
-            SetBorder(_stepCounterLbl, 1f, new Color(232f / 255f, 196f / 255f, 108f / 255f, 0.42f), 8f);
+            SetBorder(_stepCounterLbl, 1f, ObsidianBorderGold, 8f);
             _stepCounterLbl.style.marginRight = 10;
             _stepCounterLbl.style.flexShrink = 0;
             _hdrRightCluster.Add(_stepCounterLbl);
@@ -516,8 +536,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 closeX.text = "X";
                 closeX.style.fontSize = 16; closeX.style.unityFontStyleAndWeight = FontStyle.Bold;
-                closeX.style.color = new Color(0.94f, 0.97f, 1.00f);
-                closeX.style.backgroundColor = new Color(0.10f, 0.16f, 0.28f, 0.94f);
+                closeX.style.color = new Color(0.96f, 0.94f, 0.88f);
+                closeX.style.backgroundColor = ObsidianSurfaceBg;
                 SetBorder(closeX, 1f, HairlineGoldColor, 10f);
             }
             _hdrRightCluster.Add(closeX);
@@ -545,7 +565,7 @@ namespace PlanetDiscover.Presentation.UI
                 seg.style.marginRight = i < _progressSegs.Length - 1 ? 6 : 0;
                 seg.style.borderTopLeftRadius = seg.style.borderTopRightRadius =
                     seg.style.borderBottomLeftRadius = seg.style.borderBottomRightRadius = 3;
-                seg.style.backgroundColor = new Color(0.18f, 0.28f, 0.44f, 0.56f);
+                seg.style.backgroundColor = InactiveProgressSegColor;
                 seg.RegisterCallback<PointerDownEvent>(_ => GoToStep(idx));
                 _progressSegs[i] = seg;
                 bar.Add(seg);
@@ -570,7 +590,7 @@ namespace PlanetDiscover.Presentation.UI
             _syraaCol.style.marginRight = 24;
             _syraaCol.style.flexDirection = FlexDirection.Column;
             _syraaCol.style.justifyContent = Justify.FlexEnd;
-            _syraaCol.style.backgroundColor = new Color(0.014f, 0.032f, 0.078f, 0.96f);
+            _syraaCol.style.backgroundColor = ObsidianDeepBg;
             SetBorder(_syraaCol, 1f, HairlineGoldColor, 12f);
             _syraaCol.style.overflow = Overflow.Hidden;
 
@@ -642,9 +662,9 @@ namespace PlanetDiscover.Presentation.UI
             nameplate.style.justifyContent = Justify.SpaceBetween;
             nameplate.style.paddingLeft = 18; nameplate.style.paddingRight = 18;
             nameplate.style.paddingTop = 12; nameplate.style.paddingBottom = 13;
-            nameplate.style.backgroundColor = new Color(5f / 255f, 11f / 255f, 24f / 255f, 0.96f);
+            nameplate.style.backgroundColor = ObsidianDeepBg;
             nameplate.style.borderTopWidth = 1f;
-            nameplate.style.borderTopColor = new Color(232f / 255f, 196f / 255f, 108f / 255f, 0.38f);
+            nameplate.style.borderTopColor = ObsidianBorderGold;
 
             var npText = new VisualElement();
             npText.style.flexShrink = 1;
@@ -663,7 +683,7 @@ namespace PlanetDiscover.Presentation.UI
             _syraaRoleLbl.style.fontSize = 10.5f;
             _syraaRoleLbl.style.letterSpacing = 1.3f;
             _syraaRoleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _syraaRoleLbl.style.color = new Color(0x6C / 255f, 0xE4 / 255f, 0xFF / 255f);
+            _syraaRoleLbl.style.color = new Color(0.88f, 0.74f, 0.42f);
             _syraaRoleLbl.style.marginTop = 2;
 
             npText.Add(_syraaNameLbl);
@@ -715,7 +735,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 replayHovered = true;
                 _replayVoiceBtn.style.scale = new Scale(new Vector3(1.10f, 1.10f, 1f));
-                if (replayImg != null) replayImg.tintColor = new Color(1.16f, 1.18f, 1.22f, 1f);
+                if (replayImg != null) replayImg.tintColor = new Color(1.16f, 1.12f, 1.04f, 1f);
             });
             _replayVoiceBtn.RegisterCallback<MouseLeaveEvent>(_ =>
             {
@@ -726,12 +746,12 @@ namespace PlanetDiscover.Presentation.UI
             _replayVoiceBtn.RegisterCallback<PointerDownEvent>(_ =>
             {
                 _replayVoiceBtn.style.scale = new Scale(new Vector3(0.92f, 0.92f, 1f));
-                if (replayImg != null) replayImg.tintColor = new Color(0.84f, 0.92f, 1.00f, 1f);
+                if (replayImg != null) replayImg.tintColor = new Color(0.88f, 0.84f, 0.76f, 1f);
             });
             _replayVoiceBtn.RegisterCallback<PointerUpEvent>(_ =>
             {
                 _replayVoiceBtn.style.scale = replayHovered ? new Scale(new Vector3(1.10f, 1.10f, 1f)) : new Scale(Vector3.one);
-                if (replayImg != null) replayImg.tintColor = replayHovered ? new Color(1.16f, 1.18f, 1.22f, 1f) : Color.white;
+                if (replayImg != null) replayImg.tintColor = replayHovered ? new Color(1.16f, 1.12f, 1.04f, 1f) : Color.white;
             });
             voiceCluster.Add(_replayVoiceBtn);
 
@@ -747,7 +767,7 @@ namespace PlanetDiscover.Presentation.UI
                 b.style.marginLeft = i == 0 ? 0f : 2.5f;
                 b.style.borderTopLeftRadius = b.style.borderTopRightRadius =
                     b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = 1.5f;
-                b.style.backgroundColor = new Color(0.92f, 0.78f, 0.36f, 0.56f);
+                b.style.backgroundColor = new Color(0.84f, 0.68f, 0.34f, 0.48f);
                 _voiceBars[i] = b;
                 eqRow.Add(b);
             }
@@ -769,7 +789,7 @@ namespace PlanetDiscover.Presentation.UI
             _stepIllusFrame.style.marginBottom = 16;
             _stepIllusFrame.style.overflow = Overflow.Hidden;
             _stepIllusFrame.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
-            SetBorder(_stepIllusFrame, 1f, HairlineCyanColor, 12f);
+            SetBorder(_stepIllusFrame, 1f, ObsidianBorderGold, 12f);
             rightScroll.Add(_stepIllusFrame);
 
             var stepHdr = new VisualElement();
@@ -777,7 +797,7 @@ namespace PlanetDiscover.Presentation.UI
             stepHdr.style.alignItems = Align.Center;
             stepHdr.style.marginBottom = 12;
 
-            _stepIconWrap = CreateIconMedallion(IconQuickTune, 52f, TutorialAaaTheme.CyanGlow, "SpaceTutorialStepIconWrap");
+            _stepIconWrap = CreateIconMedallion(IconQuickTune, 52f, TutorialAaaTheme.GoldWarm, "SpaceTutorialStepIconWrap");
             _stepIconWrap.style.marginRight = 14;
             _stepIconWrap.style.flexShrink = 0;
             _stepIconImg = _stepIconWrap.childCount > 0 ? _stepIconWrap[0] : null;
@@ -794,11 +814,11 @@ namespace PlanetDiscover.Presentation.UI
             _stepBadgeLbl.style.fontSize = 11f;
             _stepBadgeLbl.style.letterSpacing = 1.0f;
             _stepBadgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _stepBadgeLbl.style.color = new Color(0.32f, 0.94f, 1.00f);
-            _stepBadgeLbl.style.backgroundColor = new Color(0.05f, 0.16f, 0.28f, 0.95f);
+            _stepBadgeLbl.style.color = TutorialAaaTheme.GoldBright;
+            _stepBadgeLbl.style.backgroundColor = ObsidianSurfaceBg;
             _stepBadgeLbl.style.paddingLeft = 11; _stepBadgeLbl.style.paddingRight = 11;
             _stepBadgeLbl.style.paddingTop = 3; _stepBadgeLbl.style.paddingBottom = 3;
-            SetBorder(_stepBadgeLbl, 1f, new Color(92f / 255f, 200f / 255f, 232f / 255f, 0.34f), 6f);
+            SetBorder(_stepBadgeLbl, 1f, ObsidianBorderGold, 6f);
             _stepBadgeLbl.style.marginBottom = 4;
 
             _stepTitleLbl = new Label { name = "SpaceTutorialStepTitle" };
@@ -816,8 +836,8 @@ namespace PlanetDiscover.Presentation.UI
 
             // Speech panel (SYRON monologue with rich-text invisible tail typewriter)
             _speechBox = new VisualElement { name = "SpaceTutorialSpeechBox" };
-            _speechBox.style.backgroundColor = new Color(9f / 255f, 20f / 255f, 44f / 255f, 0.90f);
-            SetBorder(_speechBox, 1f, new Color(92f / 255f, 200f / 255f, 232f / 255f, 0.24f), 12f);
+            _speechBox.style.backgroundColor = ObsidianDeepBg;
+            SetBorder(_speechBox, 1f, ObsidianBorderGold, 12f);
             _speechBox.style.borderLeftWidth = 3f;
             _speechBox.style.borderLeftColor = TutorialAaaTheme.GoldWarm;
             _speechBox.style.paddingLeft = 26; _speechBox.style.paddingRight = 26;
@@ -829,7 +849,7 @@ namespace PlanetDiscover.Presentation.UI
             _stepSpeechLbl.userData = PreLocalizedText.Marker;
             _stepSpeechLbl.enableRichText = true;
             _stepSpeechLbl.style.fontSize = 18f;
-            _stepSpeechLbl.style.color = new Color(0xEB / 255f, 0xF4 / 255f, 1.00f);
+            _stepSpeechLbl.style.color = new Color(0.94f, 0.92f, 0.87f);
             _stepSpeechLbl.style.whiteSpace = WhiteSpace.Normal;
             _speechBox.Add(_stepSpeechLbl);
             rightScroll.Add(_speechBox);
@@ -843,8 +863,8 @@ namespace PlanetDiscover.Presentation.UI
             _practiceBar.style.paddingLeft = 16; _practiceBar.style.paddingRight = 18;
             _practiceBar.style.paddingTop = 10; _practiceBar.style.paddingBottom = 10;
             _practiceBar.style.marginBottom = 16;
-            _practiceBar.style.backgroundColor = new Color(10f / 255f, 26f / 255f, 52f / 255f, 0.80f);
-            SetBorder(_practiceBar, 1f, new Color(92f / 255f, 200f / 255f, 232f / 255f, 0.30f), 10f);
+            _practiceBar.style.backgroundColor = ObsidianSurfaceBg;
+            SetBorder(_practiceBar, 1f, ObsidianBorderGold, 10f);
 
             _practiceIcon = new VisualElement { name = "SpaceTutorialPracticeIcon", pickingMode = PickingMode.Ignore };
             _practiceIcon.style.width = 18;
@@ -858,7 +878,7 @@ namespace PlanetDiscover.Presentation.UI
             _practiceLbl.userData = PreLocalizedText.Marker;
             _practiceLbl.style.fontSize = 14f;
             _practiceLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _practiceLbl.style.color = new Color(0.68f, 0.94f, 1.00f);
+            _practiceLbl.style.color = new Color(0.95f, 0.86f, 0.62f);
             _practiceLbl.style.whiteSpace = WhiteSpace.Normal;
             _practiceLbl.style.flexShrink = 1;
             _practiceBar.Add(_practiceLbl);
@@ -928,7 +948,7 @@ namespace PlanetDiscover.Presentation.UI
         private void BuildSensitivityBox()
         {
             _sensBox = new VisualElement { name = "SpaceTutorialSensitivityBox" };
-            _sensBox.style.backgroundColor = new Color(9f / 255f, 22f / 255f, 48f / 255f, 0.90f);
+            _sensBox.style.backgroundColor = ObsidianDeepBg;
             SetBorder(_sensBox, 1f, HairlineGoldColor, 12f);
             _sensBox.style.paddingLeft = 24; _sensBox.style.paddingRight = 24;
             _sensBox.style.paddingTop = 18; _sensBox.style.paddingBottom = 18;
@@ -963,7 +983,7 @@ namespace PlanetDiscover.Presentation.UI
             _sensValLbl.userData = PreLocalizedText.Marker;
             _sensValLbl.style.fontSize = 19f;
             _sensValLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _sensValLbl.style.color = new Color(0.32f, 0.96f, 1.00f);
+            _sensValLbl.style.color = TutorialAaaTheme.GoldBright;
 
             sensTop.Add(sensTitleWrap);
             sensTop.Add(_sensValLbl);
@@ -1026,7 +1046,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (Mathf.Abs(GameSettingsManager.SpaceShipSensitivity - pv) < 0.08f) return;
                     pb.style.backgroundColor = PresetInactiveHoverBg;
                     SetBorder(pb, 1f, PresetInactiveHoverBorder, 8f);
-                    pb.style.color = new Color(0.92f, 0.97f, 1.00f);
+                    pb.style.color = new Color(0.98f, 0.95f, 0.88f);
                 });
                 pb.RegisterCallback<MouseLeaveEvent>(_ => SyncSensitivityWidgets());
                 if (i < values.Length - 1) pb.style.marginRight = 10;
@@ -1045,7 +1065,7 @@ namespace PlanetDiscover.Presentation.UI
             _footer.style.flexShrink = 0;
             _footer.style.paddingTop = 12;
             _footer.style.borderTopWidth = 1f;
-            _footer.style.borderTopColor = new Color(232f / 255f, 196f / 255f, 108f / 255f, 0.26f);
+            _footer.style.borderTopColor = new Color(0.84f, 0.68f, 0.34f, 0.34f);
 
             _footerLeftGroup = new VisualElement();
             _footerLeftGroup.style.flexDirection = FlexDirection.Row;
@@ -1064,7 +1084,7 @@ namespace PlanetDiscover.Presentation.UI
             _voiceHintLbl = new Label { name = "SpaceTutorialVoiceHint" };
             _voiceHintLbl.userData = PreLocalizedText.Marker;
             _voiceHintLbl.style.fontSize = 11.5f;
-            _voiceHintLbl.style.color = new Color(168f / 255f, 198f / 255f, 228f / 255f, 0.80f);
+            _voiceHintLbl.style.color = new Color(0.76f, 0.72f, 0.64f, 0.88f);
             _voiceHintLbl.style.whiteSpace = WhiteSpace.Normal;
             _voiceHintLbl.style.flexShrink = 1;
             _footerLeftGroup.Add(_voiceHintLbl);
@@ -1274,9 +1294,9 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 string prefix = step.TriggerKind == SpaceFlightTutorialTriggerKind.None ? string.Empty : ui.ManeuverPendingLabel;
                 _practiceLbl.text = prefix + step.PracticeHint;
-                _practiceLbl.style.color = new Color(0.68f, 0.94f, 1.00f);
-                _practiceBar.style.backgroundColor = new Color(10f / 255f, 26f / 255f, 52f / 255f, 0.80f);
-                SetBorder(_practiceBar, 1f, new Color(92f / 255f, 200f / 255f, 232f / 255f, 0.30f), 10f);
+                _practiceLbl.style.color = new Color(0.95f, 0.86f, 0.62f);
+                _practiceBar.style.backgroundColor = ObsidianSurfaceBg;
+                SetBorder(_practiceBar, 1f, ObsidianBorderGold, 10f);
             }
         }
 
@@ -1298,12 +1318,12 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else if (i < _currentStep)
                 {
-                    seg.style.backgroundColor = TutorialAaaTheme.CyanGlow;
+                    seg.style.backgroundColor = new Color(0.84f, 0.68f, 0.34f, 0.78f);
                     seg.style.height = 4;
                 }
                 else
                 {
-                    seg.style.backgroundColor = new Color(0.18f, 0.28f, 0.44f, 0.56f);
+                    seg.style.backgroundColor = InactiveProgressSegColor;
                     seg.style.height = 4;
                 }
             }
@@ -1396,10 +1416,16 @@ namespace PlanetDiscover.Presentation.UI
 
         private void PollKeyLatches()
         {
-            if (!_isOpen || _manualMode) return;
+            if (!_isOpen) return;
+            if (Time.unscaledTime - _stepEnterTime < StepInputGraceSec) return;
+            if (DesktopInputRouter.WasCloseModalPressed())
+            {
+                Close(markSeen: true);
+                return;
+            }
+            if (_manualMode) return;
             var kb = Keyboard.current;
             if (kb == null) return;
-            if (Time.unscaledTime - _stepEnterTime < StepInputGraceSec) return;
             PollLiveManeuver(kb, checkWasPressed: true);
         }
 
@@ -1408,11 +1434,10 @@ namespace PlanetDiscover.Presentation.UI
             var kb = Keyboard.current;
             if (kb == null)
             {
-                _prevEnterDown = _prevEscDown = _prevLeftDown = _prevRightDown = false;
+                _prevEnterDown = _prevLeftDown = _prevRightDown = false;
                 return;
             }
             _prevEnterDown = kb.enterKey.isPressed || kb.numpadEnterKey.isPressed;
-            _prevEscDown = kb.escapeKey.isPressed;
             _prevLeftDown = kb.leftArrowKey.isPressed;
             _prevRightDown = kb.rightArrowKey.isPressed;
         }
@@ -1485,26 +1510,20 @@ namespace PlanetDiscover.Presentation.UI
                     : (3.5f + (4.5f * centerWeight) * (0.35f + 0.65f * Mathf.Abs(Mathf.Sin(now * 2.1f + i * 0.65f))));
                 bar.style.height = amp;
                 bar.style.backgroundColor = speaking
-                    ? new Color(0.32f, 0.96f, 1.00f, 0.94f)
-                    : new Color(0.92f, 0.78f, 0.36f, 0.56f);
+                    ? new Color(0.98f, 0.86f, 0.48f, 0.96f)
+                    : new Color(0.84f, 0.68f, 0.34f, 0.48f);
             }
 
-            // Keyboard navigation + live maneuver checks
+            // Keyboard navigation + live maneuver checks (close modal/ESC handled per-frame in PollKeyLatches)
             var kb = Keyboard.current;
             if (kb == null) return;
 
             bool enterDown = kb.enterKey.isPressed || kb.numpadEnterKey.isPressed;
-            bool escDown = kb.escapeKey.isPressed;
             bool leftDown = kb.leftArrowKey.isPressed;
             bool rightDown = kb.rightArrowKey.isPressed;
 
             if (now - _stepEnterTime >= StepInputGraceSec)
             {
-                if (escDown && !_prevEscDown)
-                {
-                    Close(markSeen: true);
-                    return;
-                }
                 if (enterDown && !_prevEnterDown)
                 {
                     if (!_manualMode && _typedChars < _fullSpeechText.Length)
@@ -1526,7 +1545,6 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             _prevEnterDown = enterDown;
-            _prevEscDown = escDown;
             _prevLeftDown = leftDown;
             _prevRightDown = rightDown;
         }
@@ -1796,7 +1814,7 @@ namespace PlanetDiscover.Presentation.UI
                 var (pv, btn) = _presetBtns[i];
                 bool active = Mathf.Abs(s - pv) < 0.08f;
                 btn.style.backgroundColor = active ? PresetActiveBg : PresetInactiveBg;
-                btn.style.color = active ? Color.white : new Color(0.76f, 0.88f, 0.98f);
+                btn.style.color = active ? new Color(1.00f, 0.94f, 0.76f) : new Color(0.84f, 0.80f, 0.72f);
                 SetBorder(btn, 1f, active ? PresetActiveBorder : PresetInactiveBorder, 8f);
             }
         }
@@ -1901,8 +1919,8 @@ namespace PlanetDiscover.Presentation.UI
                 tracker.style.height = 6;
                 tracker.style.top = Length.Percent(50);
                 tracker.style.marginTop = -3;
-                tracker.style.backgroundColor = new Color(0.03f, 0.08f, 0.18f, 0.96f);
-                SetBorder(tracker, 1f, new Color(92f / 255f, 200f / 255f, 232f / 255f, 0.34f), 3f);
+                tracker.style.backgroundColor = ObsidianDeepBg;
+                SetBorder(tracker, 1f, ObsidianBorderGold, 3f);
             }
 
             var draggerBorder = _sensSlider.Q("unity-dragger-border");
@@ -1961,18 +1979,18 @@ namespace PlanetDiscover.Presentation.UI
                 btn.style.unitySliceBottom = (int)sliceTB;
                 btn.style.unitySliceScale = sliceScale;
                 SetBorder(btn, 0f, Color.clear, 0f);
-                Color idleTint = subtle ? new Color(0.84f, 0.88f, 0.94f, 0.88f) : Color.white;
-                Color hoverTint = subtle ? new Color(1.04f, 1.08f, 1.14f, 1f) : new Color(1.12f, 1.18f, 1.24f, 1f);
-                Color downTint = subtle ? new Color(0.76f, 0.82f, 0.88f, 0.96f) : new Color(0.84f, 0.90f, 0.96f, 1f);
+                Color idleTint = subtle ? new Color(0.86f, 0.84f, 0.80f, 0.88f) : Color.white;
+                Color hoverTint = subtle ? new Color(1.06f, 1.04f, 1.00f, 1f) : new Color(1.12f, 1.10f, 1.04f, 1f);
+                Color downTint = subtle ? new Color(0.78f, 0.76f, 0.72f, 0.96f) : new Color(0.86f, 0.84f, 0.80f, 1f);
                 btn.style.unityBackgroundImageTintColor = idleTint;
                 AttachCleanHoverFx(btn, idleTint, hoverTint, downTint, hoverScale: 1.02f, downScale: 0.975f, idleTextColor: idleText, hoverTextColor: hoverText, labelTarget: labelTarget);
             }
             else
             {
                 btn.style.backgroundColor = subtle
-                    ? new Color(0.06f, 0.11f, 0.20f, 0.90f)
-                    : new Color(0.07f, 0.14f, 0.26f, 0.94f);
-                SetBorder(btn, 1f, new Color(232f / 255f, 196f / 255f, 108f / 255f, subtle ? 0.30f : 0.48f), 8f);
+                    ? ObsidianDeepBg
+                    : ObsidianSurfaceBg;
+                SetBorder(btn, 1f, new Color(0.84f, 0.68f, 0.34f, subtle ? 0.34f : 0.52f), 8f);
                 AttachCleanHoverFx(btn, Color.white, Color.white, Color.white, hoverScale: 1.02f, downScale: 0.975f, idleTextColor: idleText, hoverTextColor: hoverText, labelTarget: labelTarget);
             }
         }
@@ -2095,8 +2113,8 @@ namespace PlanetDiscover.Presentation.UI
             card.style.flexBasis = 0;
             card.style.minWidth = 0;
             card.style.marginRight = marginRight;
-            card.style.backgroundColor = new Color(0.042f, 0.088f, 0.185f, 0.94f);
-            SetBorder(card, 1f, new Color(badgeColor.r, badgeColor.g, badgeColor.b, 0.30f), 12f);
+            card.style.backgroundColor = ObsidianSurfaceBg;
+            SetBorder(card, 1f, ObsidianBorderGold, 12f);
             card.style.paddingLeft = 18; card.style.paddingRight = 18;
             card.style.paddingTop = 16; card.style.paddingBottom = 18;
             _manualCards.Add(card);
@@ -2148,7 +2166,7 @@ namespace PlanetDiscover.Presentation.UI
             tLbl.userData = PreLocalizedText.Marker;
             tLbl.style.fontSize = 17.5f;
             tLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            tLbl.style.color = new Color(0.96f, 0.98f, 1.00f);
+            tLbl.style.color = new Color(0.98f, 0.95f, 0.88f);
             tLbl.style.whiteSpace = WhiteSpace.Normal;
             _manualCardTitles[cardIdx] = tLbl;
 
@@ -2160,7 +2178,7 @@ namespace PlanetDiscover.Presentation.UI
             var bLbl = new Label();
             bLbl.userData = PreLocalizedText.Marker;
             bLbl.style.fontSize = 14f;
-            bLbl.style.color = new Color(0.82f, 0.90f, 0.98f);
+            bLbl.style.color = new Color(0.86f, 0.83f, 0.76f);
             bLbl.style.whiteSpace = WhiteSpace.Normal;
             _manualCardBodies[cardIdx] = bLbl;
             card.Add(bLbl);
@@ -2194,7 +2212,7 @@ namespace PlanetDiscover.Presentation.UI
             box.style.height = sizePx;
             box.style.alignItems = Align.Center;
             box.style.justifyContent = Justify.Center;
-            box.style.backgroundColor = new Color(0.06f, 0.12f, 0.24f, 0.94f);
+            box.style.backgroundColor = ObsidianDeepBg;
             SetBorder(box, 1f, new Color(accent.r, accent.g, accent.b, 0.52f), sizePx * 0.24f);
 
             var img = new VisualElement { pickingMode = PickingMode.Ignore };

@@ -13,7 +13,7 @@ Shader "UI/TutorialSpotlightBlur"
         _FocusRect ("Focus Rect UV (xMin, yMin, xMax, yMax)", Vector) = (0.35, 0.35, 0.65, 0.65)
         _Feather ("Cutout Feather UV", Range(0.002, 0.08)) = 0.016
         _CornerRadius ("Cutout Corner Radius UV", Range(0.0, 0.06)) = 0.014
-        _DimColor ("Backdrop Dim Tint", Color) = (0.010, 0.020, 0.048, 0.64)
+        _DimColor ("Backdrop Dim Tint", Color) = (0.012, 0.012, 0.012, 0.68)
         _VignetteStrength ("Edge Vignette Strength", Range(0.0, 1.0)) = 0.44
         _RingColor ("Primary Ring Color", Color) = (0.96, 0.80, 0.36, 1.0)
         _RingSecondaryColor ("Secondary Ring Color", Color) = (0.24, 0.88, 1.0, 1.0)
@@ -152,7 +152,7 @@ Shader "UI/TutorialSpotlightBlur"
 
             // Desaturate & cool-tint the blurred backdrop slightly so the sharp focus area pops immediately
             float luma = dot(blurredRgb, float3(0.299, 0.587, 0.114));
-            float3 cooledBlur = lerp(blurredRgb, float3(luma * 0.84, luma * 0.92, luma * 1.08), 0.26);
+            float3 cooledBlur = lerp(blurredRgb, float3(luma * 0.96, luma * 0.94, luma * 0.90), 0.20);
             float dimMix = saturate(safeDim * 0.62 + vignette * 0.42);
             float3 backdropWithSrc = lerp(cooledBlur, _DimColor.rgb, dimMix);
 
