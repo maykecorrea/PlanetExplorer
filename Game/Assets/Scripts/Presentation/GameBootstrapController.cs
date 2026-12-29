@@ -1264,28 +1264,34 @@ namespace PlanetDiscover.Presentation
             }
             else if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat)
             {
-                if (GameInputBindings.WasPressed(GameInputAction.Attack)) ToggleFreeRoamArenaPause();
-                if (GameInputBindings.WasPressed(GameInputAction.Skill1)) TriggerActiveClassBarSlot(0);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill2)) TriggerActiveClassBarSlot(1);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill3)) TriggerActiveClassBarSlot(2);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill4)) TriggerActiveClassBarSlot(3);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill5)) TriggerActiveClassBarSlot(4);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill6)) TriggerActiveClassBarSlot(5);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill7)) TriggerActiveClassBarSlot(6);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill8)) TriggerActiveClassBarSlot(7);
+                if (!UIInputBlocker.AreGameplayKeysBlocked)
+                {
+                    if (GameInputBindings.WasPressed(GameInputAction.Attack)) ToggleFreeRoamArenaPause();
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill1)) TriggerActiveClassBarSlot(0);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill2)) TriggerActiveClassBarSlot(1);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill3)) TriggerActiveClassBarSlot(2);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill4)) TriggerActiveClassBarSlot(3);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill5)) TriggerActiveClassBarSlot(4);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill6)) TriggerActiveClassBarSlot(5);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill7)) TriggerActiveClassBarSlot(6);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill8)) TriggerActiveClassBarSlot(7);
+                }
             }
             else if (Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena)
             {
                 // Pausa Tática removida do jogo.
-                if (GameInputBindings.WasPressed(GameInputAction.CycleUnit)) CycleActiveCombatUnit();
-                if (GameInputBindings.WasPressed(GameInputAction.Skill1)) TriggerActiveClassBarSlot(0);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill2)) TriggerActiveClassBarSlot(1);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill3)) TriggerActiveClassBarSlot(2);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill4)) TriggerActiveClassBarSlot(3);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill5)) TriggerActiveClassBarSlot(4);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill6)) TriggerActiveClassBarSlot(5);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill7)) TriggerActiveClassBarSlot(6);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill8)) TriggerActiveClassBarSlot(7);
+                if (!UIInputBlocker.AreGameplayKeysBlocked)
+                {
+                    if (GameInputBindings.WasPressed(GameInputAction.CycleUnit)) CycleActiveCombatUnit();
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill1)) TriggerActiveClassBarSlot(0);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill2)) TriggerActiveClassBarSlot(1);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill3)) TriggerActiveClassBarSlot(2);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill4)) TriggerActiveClassBarSlot(3);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill5)) TriggerActiveClassBarSlot(4);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill6)) TriggerActiveClassBarSlot(5);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill7)) TriggerActiveClassBarSlot(6);
+                    if (GameInputBindings.WasPressed(GameInputAction.Skill8)) TriggerActiveClassBarSlot(7);
+                }
             }
 
             GameplayShortcutRouter.Poll(BuildShortcutHost());
@@ -5108,7 +5114,10 @@ namespace PlanetDiscover.Presentation
             if (battle == null || battle.Phase != OrbitalBattlePhase.Simulating3D) return;
 
             var kb = Keyboard.current;
-            if (kb != null)
+            if (kb != null
+                && !UIInputBlocker.AreGameplayKeysBlocked
+                && !GameInputBindings.IsListening
+                && !GameInputBindings.IsTextInputFocused())
             {
                 // Melhoria 1: Espaço = Câmera Lenta Tática (0.25x — Visão do Marechal)
                 if (kb.spaceKey.wasPressedThisFrame)

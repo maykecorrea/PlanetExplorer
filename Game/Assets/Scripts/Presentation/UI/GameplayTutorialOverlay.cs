@@ -250,9 +250,10 @@ namespace PlanetDiscover.Presentation.UI
             if (DesktopInputRouter.WasPrimaryAttackPressed() && !leftClick)
                 Notify(GameplayTutorialAction.Attack);
 
-            if (SkillHotbarInput.TryReadPressedSlot() >= 0
-                || PlanetDiscover.Presentation.Input.CameraOrbitInput.WorldRightClickThisFrame()
-                || (Gamepad.current != null && Gamepad.current.buttonNorth.wasPressedThisFrame))
+            if (!PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked
+                && (SkillHotbarInput.TryReadPressedSlot() >= 0
+                    || PlanetDiscover.Presentation.Input.CameraOrbitInput.WorldRightClickThisFrame()
+                    || (Gamepad.current != null && Gamepad.current.buttonNorth.wasPressedThisFrame)))
                 Notify(GameplayTutorialAction.Skill);
 
             var kb = Keyboard.current;

@@ -6,6 +6,7 @@ using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -117,6 +118,35 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _itemContextMenu;
         private Vector2 _itemContextLastPointerPos;
         private Color _itemContextAccent = CosmicTheme.Cyan;
+        private const string ItemContextMenuModalOwnerId = "split-character-item-context-menu";
+        private static readonly UnityEngine.InputSystem.Key[] ItemContextMenuDigitKeys =
+        {
+            UnityEngine.InputSystem.Key.Digit1,
+            UnityEngine.InputSystem.Key.Digit2,
+            UnityEngine.InputSystem.Key.Digit3,
+            UnityEngine.InputSystem.Key.Digit4,
+            UnityEngine.InputSystem.Key.Digit5,
+            UnityEngine.InputSystem.Key.Digit6,
+            UnityEngine.InputSystem.Key.Digit7,
+            UnityEngine.InputSystem.Key.Digit8,
+            UnityEngine.InputSystem.Key.Digit9
+        };
+
+        private readonly struct ItemContextMenuHotkeyEntry
+        {
+            public readonly int KeyNumber;
+            public readonly Button Button;
+            public readonly Action InvokeAction;
+
+            public ItemContextMenuHotkeyEntry(int keyNumber, Button button, Action invokeAction)
+            {
+                KeyNumber = keyNumber;
+                Button = button;
+                InvokeAction = invokeAction;
+            }
+        }
+
+        private readonly List<ItemContextMenuHotkeyEntry> _itemContextHotkeyActions = new List<ItemContextMenuHotkeyEntry>(6);
         private VisualElement _modalHeader;
         private Label _modalHeaderTitle;
         private Button _modalHeaderCloseBtn;
@@ -163,6 +193,7 @@ namespace PlanetDiscover.Presentation.UI
         public bool HoverTooltipHas3D => _hoverTooltipHas3D;
         public bool HoverTooltipPinned => _hoverTooltipPinned;
         public bool IsItemContextMenuOpen => _itemContextMenu != null && _itemContextMenu.style.display == DisplayStyle.Flex;
+        public int ItemContextMenuHotkeyCount => _itemContextHotkeyActions.Count;
         public Vector2 CurrentInventoryCellSize => _inventoryCellSize;
 
         public void Initialize(
@@ -565,6 +596,20 @@ namespace PlanetDiscover.Presentation.UI
                 HandleSpeedStatModalInput(); // SplitCharacterModalPanel.SpeedStat.cs
                 return;
             }
+            if (IsItemContextMenuOpen)
+            {
+                if (DesktopInputRouter.WasCloseModalPressed())
+                {
+                    TryConsumeCancelForSubModal();
+                    return;
+                }
+                if (!PlanetDiscover.Presentation.Input.GameInputBindings.IsListening
+                    && !PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused())
+                {
+                    HandleItemContextMenuHotkeyInput(kb);
+                }
+                return;
+            }
             if (DesktopInputRouter.WasCloseModalPressed())
             {
                 if (TryConsumeCancelForSubModal())
@@ -616,6 +661,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDisable()
         {
+            CloseItemContextMenu();
             UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _heroStage?.SetStageVisible(false);
@@ -623,6 +669,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            CloseItemContextMenu();
             UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _partyFormationStage?.ReleaseBackdropVideoResources();
@@ -701,7 +748,7 @@ namespace PlanetDiscover.Presentation.UI
             if (IsSpeedStatModalOpen) { CloseSpeedStatModal(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsQuickUseSlotPickerOpen) { CloseQuickUseSlotPicker(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsInventoryTypeFilterMenuOpen) { CloseInventoryTypeFilterMenu(); _subModalClosedFrame = Time.frameCount; return true; }
-            if (IsItemContextMenuOpen) { CloseItemContextMenu(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (IsItemContextMenuOpen) { CloseItemContextMenu(); _subModalClosedFrame = Time.frameCount; PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer(); return true; }
             if (_activeTab == CharacterModalTab.Equipment && _equipSlotDrawerOpen) { CloseRightSideEquipPicker(); _subModalClosedFrame = Time.frameCount; return true; }
             if (_activeTab == CharacterModalTab.SkillTree && !string.IsNullOrEmpty(_selectedSkillId))
             {
@@ -6395,6 +6442,7 @@ namespace PlanetDiscover.Presentation.UI
             var actionsList = new VisualElement { name = "ctx_actions_list" };
             actionsList.style.flexDirection = FlexDirection.Column;
             actionsList.style.flexShrink = 0;
+            _itemContextHotkeyActions.Clear();
 
             string capturedItemId = placement.ItemId;
             ItemQuality capturedQuality = placement.Quality;
@@ -6406,7 +6454,8 @@ namespace PlanetDiscover.Presentation.UI
             if (isBackpackItem)
             {
                 int bpActionNo = 1;
-                var equipPackBtn = CreateCleanContextButton($"{bpActionNo++}. Equipar", "pd-ctx-btn-gold", () =>
+                int equipPackKey = bpActionNo;
+                Action equipPackAction = () =>
                 {
                     CloseItemContextMenu();
                     string eqMsg = string.Empty;
@@ -6424,13 +6473,16 @@ namespace PlanetDiscover.Presentation.UI
                         PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, _inventory, errMsg, isUnequip: false);
                         _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
                     }
-                }, height: 50f);
+                };
+                var equipPackBtn = CreateCleanContextButton($"{bpActionNo++}. Equipar", "pd-ctx-btn-gold", equipPackAction, height: 50f);
                 equipPackBtn.name = "ctx_btn_equip";
                 StyleItemContextButton(equipPackBtn);
                 equipPackBtn.style.marginBottom = 8;
                 actionsList.Add(equipPackBtn);
+                RegisterItemContextMenuHotkey(equipPackKey, equipPackBtn, equipPackAction);
 
-                var discardPackBtn = CreateCleanContextButton($"{bpActionNo}. Descartar", "pd-ctx-btn-crimson", () =>
+                int discardPackKey = bpActionNo;
+                Action discardPackAction = () =>
                 {
                     CloseItemContextMenu();
                     if (DiscardInventoryItem(capturedItemId, 1, out string dMsg, capturedQuality))
@@ -6443,24 +6495,30 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                     }
-                }, height: 50f);
+                };
+                var discardPackBtn = CreateCleanContextButton($"{bpActionNo}. Descartar", "pd-ctx-btn-crimson", discardPackAction, height: 50f);
                 discardPackBtn.name = "ctx_btn_discard";
                 StyleItemContextButton(discardPackBtn);
                 var discardDef = ItemCatalog.Get(capturedItemId);
-                if (HistoricalItemRules.CanDiscard(discardDef)) actionsList.Add(discardPackBtn);
+                if (HistoricalItemRules.CanDiscard(discardDef))
+                {
+                    actionsList.Add(discardPackBtn);
+                    RegisterItemContextMenuHotkey(discardPackKey, discardPackBtn, discardPackAction);
+                }
                 else if (discardDef != null) actionsList.Add(BuildHistoricalSeal(discardDef));
             }
             else if (isEquippable)
             {
                 int eqActionNo = 1;
                 bool isOneHandWeapon = EquipmentManager.IsOneHandWeapon(def);
+                int primaryEquipKey = eqActionNo;
                 string primaryEquipLabel = isOneHandWeapon
                     ? $"{eqActionNo++}. Equipar na Mão Direita"
                     : $"{eqActionNo++}. Equipar";
                 EquipmentSlot primaryEquipSlot = isOneHandWeapon ? EquipmentSlot.Weapon : EquipmentSlot.None;
 
                 // 1. Equipar (Mão Direita para armas de 1 mão; slot padrão para os demais)
-                var equipBtn = CreateCleanContextButton(primaryEquipLabel, "pd-ctx-btn-gold", () =>
+                Action primaryEquipAction = () =>
                 {
                     CloseItemContextMenu();
                     string eqMsg = string.Empty;
@@ -6478,17 +6536,20 @@ namespace PlanetDiscover.Presentation.UI
                         PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, _inventory, errMsg, isUnequip: false);
                         _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                     }
-                }, height: 50f);
+                };
+                var equipBtn = CreateCleanContextButton(primaryEquipLabel, "pd-ctx-btn-gold", primaryEquipAction, height: 50f);
                 equipBtn.name = "ctx_btn_equip";
                 StyleItemContextButton(equipBtn);
                 equipBtn.style.marginBottom = 8;
                 actionsList.Add(equipBtn);
+                RegisterItemContextMenuHotkey(primaryEquipKey, equipBtn, primaryEquipAction);
 
                 // 2. Equipar na Mão Esquerda — sempre visível para TODA arma de 1 mão!
                 if (_unit != null && isOneHandWeapon)
                 {
                     bool canOffhand = EquipmentManager.CanEquipInSlot(_unit, def, EquipmentSlot.Shield, out string offhandRejectReason);
-                    var equipOffhandBtn = CreateCleanContextButton($"{eqActionNo++}. Equipar na Mão Esquerda", "pd-ctx-btn-cyan", () =>
+                    int offhandEquipKey = eqActionNo;
+                    Action offhandEquipAction = () =>
                     {
                         CloseItemContextMenu();
                         string eqMsg = string.Empty;
@@ -6506,13 +6567,15 @@ namespace PlanetDiscover.Presentation.UI
                             PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, _inventory, errMsg, isUnequip: false);
                             _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
                         }
-                    }, height: 50f);
+                    };
+                    var equipOffhandBtn = CreateCleanContextButton($"{eqActionNo++}. Equipar na Mão Esquerda", "pd-ctx-btn-cyan", offhandEquipAction, height: 50f);
                     equipOffhandBtn.name = "ctx_btn_equip_offhand";
                     StyleItemContextButton(equipOffhandBtn);
                     if (!canOffhand && !string.IsNullOrEmpty(offhandRejectReason))
                         equipOffhandBtn.tooltip = offhandRejectReason;
                     equipOffhandBtn.style.marginBottom = 8;
                     actionsList.Add(equipOffhandBtn);
+                    RegisterItemContextMenuHotkey(offhandEquipKey, equipOffhandBtn, offhandEquipAction);
                 }
 
                 // 2. Evoluir Arma com Pó de Estrela (somente armas/escudos quando há sessão ativa)
@@ -6525,13 +6588,14 @@ namespace PlanetDiscover.Presentation.UI
                     int haveDust = dustSession.CrystalDust;
                     bool canAfford = !isMaxLv && dustCost > 0 && haveDust >= dustCost;
 
+                    int dustLevelKey = eqActionNo;
                     string dustBtnText = isMaxLv
                         ? $"{eqActionNo++}. Nível Máximo (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})"
                         : (canAfford
                             ? $"{eqActionNo++}. Evoluir +{curLv + 1} ({dustCost:N0} Pó de Estrela)"
                             : $"{eqActionNo++}. Evoluir +{curLv + 1} ({haveDust:N0}/{dustCost:N0} Pó de Estrela)");
 
-                    var dustLevelBtn = CreateCleanContextButton(dustBtnText, "pd-ctx-btn-cyan", () =>
+                    Action dustLevelAction = () =>
                     {
                         var res = dustSession.TryLevelUpWeaponWithCrystalDust(capturedItemId);
                         if (res.Ok)
@@ -6548,7 +6612,8 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             _feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage, 2.2f);
                         }
-                    }, height: 50f);
+                    };
+                    var dustLevelBtn = CreateCleanContextButton(dustBtnText, "pd-ctx-btn-cyan", dustLevelAction, height: 50f);
                     dustLevelBtn.name = "ctx_btn_levelup_weapon_dust";
                     StyleItemContextButton(dustLevelBtn);
                     dustLevelBtn.style.backgroundColor = canAfford
@@ -6558,10 +6623,12 @@ namespace PlanetDiscover.Presentation.UI
                     dustLevelBtn.SetEnabled(!isMaxLv);
                     dustLevelBtn.style.marginBottom = 8;
                     actionsList.Add(dustLevelBtn);
+                    RegisterItemContextMenuHotkey(dustLevelKey, dustLevelBtn, dustLevelAction);
                 }
 
                 // Ver na Aba Equipamentos
-                var inspectBtn = CreateCleanContextButton($"{eqActionNo++}. Ver na Aba Equip.", "pd-ctx-btn-cyan", () =>
+                int inspectKey = eqActionNo;
+                Action inspectAction = () =>
                 {
                     CloseItemContextMenu();
                     if (def != null)
@@ -6569,14 +6636,17 @@ namespace PlanetDiscover.Presentation.UI
                     _equipFilterBySlot = true;
                     _equipSlotDrawerOpen = true;
                     SelectTab(CharacterModalTab.Equipment);
-                }, height: 50f);
+                };
+                var inspectBtn = CreateCleanContextButton($"{eqActionNo++}. Ver na Aba Equip.", "pd-ctx-btn-cyan", inspectAction, height: 50f);
                 inspectBtn.name = "ctx_btn_inspect_equip";
                 StyleItemContextButton(inspectBtn);
                 inspectBtn.style.marginBottom = 8;
                 actionsList.Add(inspectBtn);
+                RegisterItemContextMenuHotkey(inspectKey, inspectBtn, inspectAction);
 
                 // Descartar (cai fisicamente em 3D no chão do mapa atual; limpo ao sair do mapa)
-                var discardBtn = CreateCleanContextButton($"{eqActionNo}. Descartar", "pd-ctx-btn-crimson", () =>
+                int discardKey = eqActionNo;
+                Action discardAction = () =>
                 {
                     CloseItemContextMenu();
                     if (DiscardInventoryItem(capturedItemId, 1, out string dMsg, capturedQuality))
@@ -6589,11 +6659,16 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                     }
-                }, height: 50f);
+                };
+                var discardBtn = CreateCleanContextButton($"{eqActionNo}. Descartar", "pd-ctx-btn-crimson", discardAction, height: 50f);
                 discardBtn.name = "ctx_btn_discard";
                 StyleItemContextButton(discardBtn);
                 var discardDef = ItemCatalog.Get(capturedItemId);
-                if (HistoricalItemRules.CanDiscard(discardDef)) actionsList.Add(discardBtn);
+                if (HistoricalItemRules.CanDiscard(discardDef))
+                {
+                    actionsList.Add(discardBtn);
+                    RegisterItemContextMenuHotkey(discardKey, discardBtn, discardAction);
+                }
                 else if (discardDef != null) actionsList.Add(BuildHistoricalSeal(discardDef)); // histórico/Pet: sem "Descartar"
             }
             else
@@ -6603,9 +6678,10 @@ namespace PlanetDiscover.Presentation.UI
                 if (isUsable || isGem)
                 {
                 // 1º Utilizar (consumíveis/poções/comida usam direto; gemas abrem encaixe)
+                int useKey = actionNo;
                 string btn1Label = isGem ? $"{actionNo}. Encaixar Gema" : $"{actionNo}. Utilizar";
                 actionNo++;
-                var useBtn = CreateCleanContextButton(btn1Label, "pd-ctx-btn-gold", () =>
+                Action useAction = () =>
                 {
                     CloseItemContextMenu();
                     if (isUsable)
@@ -6640,31 +6716,37 @@ namespace PlanetDiscover.Presentation.UI
                         string hintMsg = BuildNonUsableActionHint(def);
                         _feedback?.ShowToast(hintMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
                     }
-                }, height: 50f);
+                };
+                var useBtn = CreateCleanContextButton(btn1Label, "pd-ctx-btn-gold", useAction, height: 50f);
                 useBtn.name = "ctx_btn_use";
                 StyleItemContextButton(useBtn);
                 useBtn.style.marginBottom = 8;
                 actionsList.Add(useBtn);
+                RegisterItemContextMenuHotkey(useKey, useBtn, useAction);
                 }
 
                 // 2º Uso Rápido (abre seletor de slot R/T/G/V mostrando ocupados e aviso de substituição)
                 if (CanAssignToQuickUse(def))
                 {
-                var quickBtn = CreateCleanContextButton($"{actionNo}. Uso Rápido", "pd-ctx-btn-cyan", () =>
+                int quickKey = actionNo;
+                Action quickAction = () =>
                 {
                     CloseItemContextMenu();
                     OpenQuickUseSlotPicker(capturedItemId);
-                }, height: 50f);
+                };
+                var quickBtn = CreateCleanContextButton($"{actionNo}. Uso Rápido", "pd-ctx-btn-cyan", quickAction, height: 50f);
                 quickBtn.name = "ctx_btn_quick_use";
                 StyleItemContextButton(quickBtn);
                 quickBtn.style.marginBottom = 8;
                 actionsList.Add(quickBtn);
+                RegisterItemContextMenuHotkey(quickKey, quickBtn, quickAction);
                 actionNo++;
                 }
 
                 // Descartar (cai fisicamente em 3D no chão do mapa atual; limpo ao sair do mapa)
+                int discardKey = actionNo;
                 string singleDiscardLabel = capturedQty > 1 ? $"{actionNo}. Descartar (1x)" : $"{actionNo}. Descartar";
-                var discardBtn = CreateCleanContextButton(singleDiscardLabel, "pd-ctx-btn-crimson", () =>
+                Action discardAction = () =>
                 {
                     CloseItemContextMenu();
                     if (DiscardInventoryItem(capturedItemId, 1, out string dMsg, capturedQuality))
@@ -6677,7 +6759,8 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                     }
-                }, height: 50f);
+                };
+                var discardBtn = CreateCleanContextButton(singleDiscardLabel, "pd-ctx-btn-crimson", discardAction, height: 50f);
                 discardBtn.name = "ctx_btn_discard";
                 StyleItemContextButton(discardBtn);
                 var discardDef = ItemCatalog.Get(capturedItemId);
@@ -6686,10 +6769,12 @@ namespace PlanetDiscover.Presentation.UI
                     if (capturedQty > 1)
                         discardBtn.style.marginBottom = 8;
                     actionsList.Add(discardBtn);
+                    RegisterItemContextMenuHotkey(discardKey, discardBtn, discardAction);
 
                     if (capturedQty > 1)
                     {
-                        var discardStackBtn = CreateCleanContextButton($"{actionNo + 1}. Descartar Pilha (×{capturedQty})", "pd-ctx-btn-crimson", () =>
+                        int discardStackKey = actionNo + 1;
+                        Action discardStackAction = () =>
                         {
                             CloseItemContextMenu();
                             if (DiscardInventoryItem(capturedItemId, capturedQty, out string dMsg, capturedQuality))
@@ -6702,10 +6787,12 @@ namespace PlanetDiscover.Presentation.UI
                             {
                                 _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                             }
-                        }, height: 46f);
+                        };
+                        var discardStackBtn = CreateCleanContextButton($"{actionNo + 1}. Descartar Pilha (×{capturedQty})", "pd-ctx-btn-crimson", discardStackAction, height: 46f);
                         discardStackBtn.name = "ctx_btn_discard_stack";
                         StyleItemContextButton(discardStackBtn);
                         actionsList.Add(discardStackBtn);
+                        RegisterItemContextMenuHotkey(discardStackKey, discardStackBtn, discardStackAction);
                     }
                 }
                 else if (discardDef != null) actionsList.Add(BuildHistoricalSeal(discardDef)); // histórico/Pet: sem "Descartar"
@@ -6717,12 +6804,71 @@ namespace PlanetDiscover.Presentation.UI
             _itemContextMenu.style.display = DisplayStyle.Flex;
             _itemContextBackdrop.BringToFront();
             _itemContextMenu.BringToFront();
+            PlanetDiscover.Presentation.Input.UIInputBlocker.SetModalOpen(ItemContextMenuModalOwnerId, true);
 
             PositionItemContextMenu(pointerPos);
         }
 
+        private void RegisterItemContextMenuHotkey(int keyNumber, Button button, Action invokeAction)
+        {
+            if (button == null || invokeAction == null) return;
+            _itemContextHotkeyActions.Add(new ItemContextMenuHotkeyEntry(keyNumber, button, invokeAction));
+        }
+
+        public bool TryTriggerItemContextMenuHotkey(int keyNumber)
+        {
+            if (!IsItemContextMenuOpen) return false;
+
+            bool found = false;
+            ItemContextMenuHotkeyEntry entry = default;
+            if (ItemContextMenuHotkeyRules.TryResolveActionIndex(keyNumber, _itemContextHotkeyActions.Count, out int idx)
+                && idx >= 0 && idx < _itemContextHotkeyActions.Count
+                && _itemContextHotkeyActions[idx].KeyNumber == keyNumber)
+            {
+                entry = _itemContextHotkeyActions[idx];
+                found = true;
+            }
+            else
+            {
+                for (int i = 0; i < _itemContextHotkeyActions.Count; i++)
+                {
+                    if (_itemContextHotkeyActions[i].KeyNumber == keyNumber)
+                    {
+                        entry = _itemContextHotkeyActions[i];
+                        found = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!found) return false;
+
+            _subModalClosedFrame = Time.frameCount;
+            PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer();
+            if (entry.Button != null && !entry.Button.enabledSelf)
+                return true;
+
+            entry.InvokeAction?.Invoke();
+            return true;
+        }
+
+        private void HandleItemContextMenuHotkeyInput(UnityEngine.InputSystem.Keyboard kb)
+        {
+            if (kb == null || _itemContextHotkeyActions.Count == 0) return;
+            for (int i = 0; i < ItemContextMenuDigitKeys.Length; i++)
+            {
+                if (PlanetDiscover.Presentation.Input.GameInputBindings.KeyWasPressed(kb, ItemContextMenuDigitKeys[i]))
+                {
+                    TryTriggerItemContextMenuHotkey(i + 1);
+                    return;
+                }
+            }
+        }
+
         public void CloseItemContextMenu()
         {
+            _itemContextHotkeyActions.Clear();
+            PlanetDiscover.Presentation.Input.UIInputBlocker.SetModalOpen(ItemContextMenuModalOwnerId, false);
             if (_itemContextBackdrop != null) _itemContextBackdrop.style.display = DisplayStyle.None;
             if (_itemContextMenu != null) _itemContextMenu.style.display = DisplayStyle.None;
             Item3DInspectionStage.ReleaseOwnerIfExists(ContextMenu3DOwnerKey);

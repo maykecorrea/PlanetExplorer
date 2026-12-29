@@ -1417,8 +1417,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                     var labels = opts.Select(o => LocalizationCatalog.T(o.TextPt, o.TextEn, Lang)).ToList();
                     _hud.ShowDialogue(HeadName(r.Head), string.Format(Ui("vaelmora.ui.tribunal_round"), r.Index + 1, Tribunal.Rounds.Count), LocalizationCatalog.T(r.QuestionPt, r.QuestionEn, Lang), labels, Tribunal.TimeRemaining / SerpentTribunal.QuestionSeconds);
                     for (int i = 0; i < 3; i++) rig.SetPose(i, i == (int)r.Head ? VaelMoraSerpentRig.HeadPose.Lean : VaelMoraSerpentRig.HeadPose.Idle, _hero.position + Vector3.up * 7f + (Flat(rig.RestPosition(i) - _hero.position).normalized * 9f));
-                    for (int i = 0; i < opts.Count && i < OptionKeys.Length; i++)
-                        if (GameInputBindings.WasPressed(OptionKeys[i])) { Tribunal.Answer(opts[i].Id); _fakeStrikeGuard = 0.15f; break; }
+                    if (!UIInputBlocker.AreGameplayKeysBlocked)
+                    {
+                        for (int i = 0; i < opts.Count && i < OptionKeys.Length; i++)
+                            if (GameInputBindings.WasPressed(OptionKeys[i])) { Tribunal.Answer(opts[i].Id); _fakeStrikeGuard = 0.15f; break; }
+                    }
                     break;
                 }
                 case TribunalPhase.FalsoBote:
@@ -1429,7 +1432,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     var stop = _hero.position + _hero.forward * 1.6f + Vector3.up * 1.8f;
                     rig.SetPose((int)SerpentHead.Presente, k < 0.25f ? VaelMoraSerpentRig.HeadPose.SlamWindup : VaelMoraSerpentRig.HeadPose.Slam, stop);
                     _hud.ShowDialogue(HeadName(SerpentHead.Presente), "", Ui("vaelmora.ui.fake_strike"), null, Tribunal.FakeStrikeRemaining / SerpentTribunal.FakeStrikeSeconds);
-                    if (_fakeStrikeGuard <= 0f && AnyHostileInput()) Tribunal.ReportHostileInput();
+                    if (_fakeStrikeGuard <= 0f && !UIInputBlocker.AreGameplayKeysBlocked && AnyHostileInput()) Tribunal.ReportHostileInput();
                     break;
                 }
                 case TribunalPhase.Aprovado:
