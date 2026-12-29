@@ -210,5 +210,21 @@ namespace PlanetDiscover.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(step2);
             }
         }
+
+        [Test]
+        public void CidadeKoor_EchoCenterArrowPillars_AreRemoved_WhilePreservingCatalogInvariants()
+        {
+            var props = KharDunCenarioCEpicDressingCatalog.BuildAllProps();
+            Assert.IsFalse(props.Any(p => string.Equals(p.Id, "Z3_LightPillar_EchoCenterN", StringComparison.OrdinalIgnoreCase)),
+                "Pilar com seta Z3_LightPillar_EchoCenterN foi removido a pedido do usuario.");
+            Assert.IsFalse(props.Any(p => string.Equals(p.Id, "Z3_LightPillar_EchoCenterS", StringComparison.OrdinalIgnoreCase)),
+                "Pilar com seta Z3_LightPillar_EchoCenterS foi removido a pedido do usuario.");
+
+            Assert.GreaterOrEqual(props.Count, 100);
+            var distinctAssets = new HashSet<string>(props.Select(p => p.ResourcePath), StringComparer.OrdinalIgnoreCase);
+            Assert.GreaterOrEqual(distinctAssets.Count, 40);
+            Assert.IsTrue(props.Any(p => p.Zone == KharDunCenarioCEpicZone.LoopsAndEchoHall));
+            Assert.IsTrue(distinctAssets.Contains("Models/KharDun/cavern_light_pillar_4sides"));
+        }
     }
 }
