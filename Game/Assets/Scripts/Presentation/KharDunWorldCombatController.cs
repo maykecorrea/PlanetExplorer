@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Audio;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Items;
@@ -9,6 +10,7 @@ using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.UI;
 using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
@@ -1540,9 +1542,9 @@ namespace PlanetDiscover.Presentation
                 _queuedSupport = null;
                 _queuedFreeCast = null;
                 EnterEngagedCombat();
-                WorldEnemy hoveredValid = (_hovered != null && IsTargetable(_hovered) && IsJackpotAutoAttackEligible(_hovered) && !IsAutoTargetOnUnreachableCooldown(_hovered))
+                WorldEnemy physHovered = (_hovered != null && IsTargetable(_hovered) && IsJackpotAutoAttackEligible(_hovered) && !IsAutoTargetOnUnreachableCooldown(_hovered))
                     ? _hovered : null;
-                WorldEnemy physTarget = hoveredValid ?? _target;
+                WorldEnemy physTarget = physHovered ?? _target;
                 if (physTarget != null && !IsTargetable(physTarget)) physTarget = null;
                 TryBeginOrExecuteSkillSlot(s, physTarget, isSupport: false, isFreeCast: true, cancelledRecovery: canCancelBasicPhys);
                 return;
@@ -2624,6 +2626,7 @@ namespace PlanetDiscover.Presentation
                         if (FollowPath(e, e.Home, returnSpeed, 0.6f, enemyDt))
                         {
                             e.State = EnemyState.Idle;
+                            e.Velocity = Vector3.zero;
                             ResetAwareness(e);
                             AbortStrategicMiniBossCast(e, clearDefend: true);
                             e.MiniBossSustainedFocusTimer = 0f;
@@ -3013,6 +3016,7 @@ namespace PlanetDiscover.Presentation
             if (e.MiniBossAnim != null)
             {
                 e.MiniBossAnim.TriggerAttack(impact);
+                if (e.IsStrategicMiniBoss && e.T != null) MysticAudioRuntimeService.PlayMonster(e.SpeciesId, MysticMonsterAction.Attack, e.T.position, 0.9f);
             }
             e.StrikeCounter++;
             return impact;

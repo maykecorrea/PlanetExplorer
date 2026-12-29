@@ -139,6 +139,7 @@ namespace PlanetDiscover.Presentation.Combat
                 _legacyAnim = legacyAnim;
                 _legacy = visualInst.GetComponent<MonsterAnimationController>() ?? visualInst.AddComponent<MonsterAnimationController>();
                 _legacy.Initialize(_modelId);
+                SyncLegacyClipDurations();
                 _path = AnimPath.Legacy;
                 return;
             }
@@ -175,6 +176,64 @@ namespace PlanetDiscover.Presentation.Combat
             }
             _skillBaseDur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
             _skill2BaseDur = KharDunCustomMonsterClipRules.DefaultSkillDuration;
+        }
+
+        private void SyncLegacyClipDurations()
+        {
+            if (_legacyAnim == null)
+                return;
+
+            string attackState = FindLegacyClipStateName(_legacyAnim, "Attack");
+            AnimationState attackSt = !string.IsNullOrEmpty(attackState) ? _legacyAnim[attackState] : null;
+            if (attackSt != null && !float.IsNaN(attackSt.length) && !float.IsInfinity(attackSt.length) && attackSt.length > 0.05f)
+            {
+                float len = attackSt.length;
+                _clipDurations[(int)CustomMonsterClip.Attack] = Mathf.Max(0.20f, len);
+                _attackDur = Mathf.Clamp(len, 0.35f, 2.5f);
+            }
+
+            bool hasSkill = false;
+            string skillState = FindLegacyClipStateName(_legacyAnim, "Skill");
+            AnimationState skillSt = !string.IsNullOrEmpty(skillState) ? _legacyAnim[skillState] : null;
+            if (skillSt != null && !float.IsNaN(skillSt.length) && !float.IsInfinity(skillSt.length) && skillSt.length > 0.05f)
+            {
+                float len = skillSt.length;
+                _clipDurations[(int)CustomMonsterClip.Skill] = Mathf.Max(0.20f, len);
+                _skillDur = Mathf.Clamp(len, 0.45f, 3.0f);
+                _skillBaseDur = _skillDur;
+                hasSkill = true;
+            }
+
+            string skill2State = FindLegacyClipStateName(_legacyAnim, "Skill2");
+            AnimationState skill2St = !string.IsNullOrEmpty(skill2State) ? _legacyAnim[skill2State] : null;
+            if (skill2St != null && !float.IsNaN(skill2St.length) && !float.IsInfinity(skill2St.length) && skill2St.length > 0.05f)
+            {
+                float len = skill2St.length;
+                _clipDurations[(int)CustomMonsterClip.Skill2] = Mathf.Max(0.20f, len);
+                _skill2Dur = Mathf.Clamp(len, 0.45f, 3.0f);
+                _skill2BaseDur = _skill2Dur;
+            }
+            else if (hasSkill)
+            {
+                _skill2Dur = _skillDur;
+                _skill2BaseDur = _skill2Dur;
+            }
+
+            string hitState = FindLegacyClipStateName(_legacyAnim, "Hit");
+            AnimationState hitSt = !string.IsNullOrEmpty(hitState) ? _legacyAnim[hitState] : null;
+            if (hitSt != null && !float.IsNaN(hitSt.length) && !float.IsInfinity(hitSt.length) && hitSt.length > 0.05f)
+            {
+                float len = hitSt.length;
+                _clipDurations[(int)CustomMonsterClip.Hit] = Mathf.Max(0.20f, len);
+                _hitDur = Mathf.Clamp(len, 0.22f, 1.0f);
+            }
+
+            string deathState = FindLegacyClipStateName(_legacyAnim, "Death");
+            AnimationState deathSt = !string.IsNullOrEmpty(deathState) ? _legacyAnim[deathState] : null;
+            if (deathSt != null && !float.IsNaN(deathSt.length) && !float.IsInfinity(deathSt.length) && deathSt.length > 0.05f)
+            {
+                _clipDurations[(int)CustomMonsterClip.Death] = Mathf.Max(0.20f, deathSt.length);
+            }
         }
 
         private static AnimationClip[] LoadIndexedClips(string modelResourcePath)
@@ -427,7 +486,9 @@ namespace PlanetDiscover.Presentation.Combat
                 {
                     if ((string.Equals(desired, "Skill2", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Skill2)
                         || (string.Equals(desired, "Skill", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Skill)
-                        || (string.Equals(desired, "Attack", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Attack))
+                        || (string.Equals(desired, "Attack", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Attack)
+                        || (string.Equals(desired, "Hit", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Hit)
+                        || (string.Equals(desired, "Death", StringComparison.OrdinalIgnoreCase) && parsed == CustomMonsterClip.Death))
                         return st.name;
                 }
             }
@@ -510,6 +571,7 @@ namespace PlanetDiscover.Presentation.Combat
                     _legacy = gameObject.AddComponent<MonsterAnimationController>();
                 _legacy.Initialize(_modelId);
                 _legacyAnim = GetComponent<Animation>() ?? GetComponentInChildren<Animation>(true);
+                SyncLegacyClipDurations();
             }
             else if (_path == AnimPath.GenericPlayable && _graph.IsValid())
             {

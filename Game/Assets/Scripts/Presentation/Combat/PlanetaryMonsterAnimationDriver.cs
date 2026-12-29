@@ -100,6 +100,9 @@ namespace PlanetDiscover.Presentation.Combat
         private readonly List<Color> _baseEmissionColors = new List<Color>(8);
         private MaterialPropertyBlock _mpb;
 
+        private Transform _primaryHeadBone;
+        private readonly List<Transform> _headBones = new List<Transform>(3);
+
         private Vector3 _baseLocalPos;
         private Quaternion _baseLocalRot = Quaternion.identity;
         private Vector3 _baseLocalScale = Vector3.one;
@@ -248,11 +251,58 @@ namespace PlanetDiscover.Presentation.Combat
 
         private void ConfigureHierarchyAndBounds()
         {
+            _primaryHeadBone = null;
+            _headBones.Clear();
+
+            Transform exactHeadC = null;
+            Transform exactHeadL = null;
+            Transform exactHeadR = null;
+            List<Transform> fallbackHeadBones = null;
+
             var allTransforms = _modelRoot.GetComponentsInChildren<Transform>(true);
             for (int i = 0; i < allTransforms.Length; i++)
             {
-                if (allTransforms[i] != null)
-                    allTransforms[i].gameObject.isStatic = false;
+                Transform t = allTransforms[i];
+                if (t == null) continue;
+                t.gameObject.isStatic = false;
+
+                if (t == _modelRoot) continue;
+                string boneName = t.name;
+                if (string.IsNullOrEmpty(boneName)) continue;
+
+                if (string.Equals(boneName, "Head_C", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (exactHeadC == null) exactHeadC = t;
+                }
+                else if (string.Equals(boneName, "Head_L", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (exactHeadL == null) exactHeadL = t;
+                }
+                else if (string.Equals(boneName, "Head_R", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (exactHeadR == null) exactHeadR = t;
+                }
+                else if (boneName.IndexOf("head", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         boneName.IndexOf("mouth", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    if (fallbackHeadBones == null)
+                        fallbackHeadBones = new List<Transform>(3);
+                    fallbackHeadBones.Add(t);
+                }
+            }
+
+            if (exactHeadC != null || exactHeadL != null || exactHeadR != null)
+            {
+                if (exactHeadC != null) _headBones.Add(exactHeadC);
+                if (exactHeadL != null) _headBones.Add(exactHeadL);
+                if (exactHeadR != null) _headBones.Add(exactHeadR);
+                _primaryHeadBone = exactHeadC != null ? exactHeadC : _headBones[0];
+            }
+            else if (fallbackHeadBones != null && fallbackHeadBones.Count > 0)
+            {
+                for (int i = 0; i < fallbackHeadBones.Count; i++)
+                    _headBones.Add(fallbackHeadBones[i]);
+                _primaryHeadBone = _headBones[0];
             }
 
             _animator = _modelRoot.GetComponentInChildren<Animator>(true);
@@ -283,6 +333,44 @@ namespace PlanetDiscover.Presentation.Combat
                 if (mr != null)
                     _renderers.Add(mr);
             }
+        }
+
+        public bool TryGetPrimaryHeadWorldPosition(out Vector3 worldPos)
+        {
+            if (_primaryHeadBone != null)
+            {
+                worldPos = _primaryHeadBone.position;
+                return true;
+            }
+
+            for (int i = 0; i < _headBones.Count; i++)
+            {
+                Transform bone = _headBones[i];
+                if (bone != null)
+                {
+                    worldPos = bone.position;
+                    return true;
+                }
+            }
+
+            worldPos = Vector3.zero;
+            return false;
+        }
+
+        public int TryGetHeadWorldPositions(List<Vector3> results)
+        {
+            if (results == null)
+                return 0;
+
+            results.Clear();
+            for (int i = 0; i < _headBones.Count; i++)
+            {
+                Transform bone = _headBones[i];
+                if (bone != null)
+                    results.Add(bone.position);
+            }
+
+            return results.Count;
         }
 
         private void UpgradeMaterialsToUrpPbr(string speciesId)
@@ -827,6 +915,29 @@ namespace PlanetDiscover.Presentation.Combat
             ResetRedirectedPlayableTime(PlanetaryMonsterAnimState.Skill);
         }
 
+        public void CancelActionOneShot(bool clearDefend = false)
+        {
+            if (_isDead) return;
+
+            _spawnActive = false;
+            _spawnElapsed = 0f;
+            _attackActive = false;
+            _attackElapsed = 0f;
+            _castActive = false;
+            _castElapsed = 0f;
+            _skillActive = false;
+            _skillElapsed = 0f;
+
+            if (clearDefend)
+            {
+                _defendActive = false;
+                _defendElapsed = 0f;
+                _defendAuraActive = false;
+                _defendAuraFromActive = false;
+                _defendAuraClock = 0f;
+            }
+        }
+
         public void TriggerHitFlash()
         {
             _hitFlashRemaining = HitFlashDurationSec;
@@ -884,7 +995,8 @@ namespace PlanetDiscover.Presentation.Combat
 
             _clock += safeDt;
             _idleLoopClock += safeDt;
-            _walkLoopClock += safeDt * Mathf.Lerp(0.78f, 1.38f, speed01);
+            if (speed01 > 0.02f || _currentWeights[(int)PlanetaryMonsterAnimState.Walk] > 0.05f)
+                _walkLoopClock += safeDt * Mathf.Lerp(0.78f, 1.38f, speed01);
 
             AdvanceTimers(safeDt, isDefendingAura);
 
