@@ -30,11 +30,15 @@ namespace PlanetDiscover.Presentation.UI
             public Image IconImg;
             public VisualElement CdCurtain;
             public Label CdBigLbl;
+            public VisualElement BuffBarTrack;
             public VisualElement BuffBarFill;
+            public VisualElement PipsRow;
             public VisualElement[] PhasePips;
             public Label KeyLbl;
             public Label NameLbl;
             public Label CostOrCdLbl;
+            public SlotOverloadVfxWidgets OverloadVfx;
+            public bool LastWasOverloaded;
         }
 
         private static readonly Dictionary<string, Texture2D> SpaceArtCache =
@@ -347,6 +351,8 @@ namespace PlanetDiscover.Presentation.UI
         private int _lastEnergyInt = -1, _lastMaxEnergyInt = -1, _lastEnergyRegenTenths = -1;
         private int _lastStatsSignature = int.MinValue;
         private readonly int[] _lastSkillCdTenths = { -1, -1, -1, -1, -1, -1, -1 };
+        private GameLanguage _lastSkillLang = (GameLanguage)(-1);
+        private float _lastDockVfxUnscaledTime = -1f;
         private readonly List<SkillSlotWidgets> _skillWidgets = new List<SkillSlotWidgets>(7);
 
         private GameSession _session;
@@ -839,7 +845,19 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // --- 7 Slots AAA com Arte 512x512, Carga % + Sobrecarga Térmica ([1]/[2]/[7]), Cortina de Cooldown & 8 Pips ---
+            // --- 7 Slots AAA com Arte 512x512, Carga % + Sobrecarga Termica ([1]/[2]/[7]), VFX Octogonal & 8 Pips ---
+            float vfxTime = Time.unscaledTime;
+            float vfxDt = _lastDockVfxUnscaledTime < 0f
+                ? Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.1f)
+                : Mathf.Clamp(vfxTime - _lastDockVfxUnscaledTime, 0f, 0.1f);
+            _lastDockVfxUnscaledTime = vfxTime;
+
+            var currentSkillLang = GameSettingsManager.CurrentLanguage;
+            bool skillLangChanged = currentSkillLang != _lastSkillLang;
+            bool anyWeaponOverloaded = false;
+            bool anyWeaponFiring = false;
+            float maxOverloadRemaining01 = 0f;
+
             for (int i = 0; i < _skillWidgets.Count; i++)
             {
                 var sw = _skillWidgets[i];
@@ -852,7 +870,22 @@ namespace PlanetDiscover.Presentation.UI
                 float charge01 = chargeCh != null ? chargeCh.Charge01 : 1f;
                 float chargePct = chargeCh != null ? chargeCh.ChargePercent : 100f;
                 bool isLaserStreaming = sw.Id == MothershipSkillId.LaserTwin && _flightCtrl.IsDualLaserBeamActive && !isOverloaded;
-                float overloadPulse = isOverloaded ? (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 10.5f)) : 0f;
+                float overloadPulse = isOverloaded ? (0.5f + 0.5f * Mathf.Sin(vfxTime * SpaceDockOverloadVfxRules.OverloadPulseAngularSpeed)) : 0f;
+                bool overloadChanged = sw.LastWasOverloaded != isOverloaded;
+
+                if (isChargeWeapon)
+                {
+                    if (isOverloaded)
+                    {
+                        anyWeaponOverloaded = true;
+                        float rem01 = Mathf.Clamp01(1f - charge01);
+                        if (rem01 > maxOverloadRemaining01) maxOverloadRemaining01 = rem01;
+                    }
+                    else if (chargeCh != null && (chargeCh.IsActivelyFiring || isLaserStreaming))
+                    {
+                        anyWeaponFiring = true;
+                    }
+                }
 
                 float cd = combat.GetCooldownRemaining(sw.Id);
                 float cdFrac = combat.GetCooldownProgress01(sw.Id);
@@ -873,19 +906,27 @@ namespace PlanetDiscover.Presentation.UI
                     ? isLaserStreaming
                     : (sw.Id == MothershipSkillId.QuantumWarp ? tel.WarpActive : (buffFrac > 0.01f));
 
-                if (string.IsNullOrEmpty(sw.NameLbl.text))
-                    sw.NameLbl.text = LocalizationCatalog.T(def.ShortTagPt, def.ShortTagEn);
+                UpdateSlotOverloadVfx(sw.OverloadVfx, sw.Id, vfxTime, vfxDt, isChargeWeapon, isOverloaded, chargePct, activeNow);
+
+                string baseTag = LocalizationCatalog.T(def.ShortTagPt, def.ShortTagEn);
+                if (sw.NameLbl != null)
+                    ApplySlotNamePillState(sw.NameLbl, sw.Id, baseTag, isChargeWeapon && isOverloaded, overloadPulse);
 
                 if (sw.CdCurtain != null)
                 {
                     if (isChargeWeapon)
                     {
-                        bool showChargeCurtain = isOverloaded || chargePct < 99.5f;
-                        sw.CdCurtain.style.display = showChargeCurtain ? DisplayStyle.Flex : DisplayStyle.None;
-                        sw.CdCurtain.style.height = Length.Percent((1f - charge01) * 100f);
-                        sw.CdCurtain.style.backgroundColor = isOverloaded
-                            ? new Color(0.48f, 0.04f, 0.05f, Mathf.Lerp(0.68f, 0.86f, overloadPulse))
-                            : new Color(0f, 0f, 0f, 0.44f);
+                        if (isOverloaded)
+                        {
+                            sw.CdCurtain.style.display = DisplayStyle.None;
+                        }
+                        else
+                        {
+                            bool showChargeCurtain = chargePct < 99.5f;
+                            sw.CdCurtain.style.display = showChargeCurtain ? DisplayStyle.Flex : DisplayStyle.None;
+                            sw.CdCurtain.style.height = Length.Percent((1f - charge01) * 100f);
+                            sw.CdCurtain.style.backgroundColor = new Color(0f, 0f, 0f, 0.28f);
+                        }
                     }
                     else
                     {
@@ -902,13 +943,13 @@ namespace PlanetDiscover.Presentation.UI
                         sw.CdBigLbl.style.display = isOverloaded ? DisplayStyle.Flex : DisplayStyle.None;
                         if (isOverloaded)
                         {
-                            sw.CdBigLbl.style.fontSize = 8.5f;
-                            sw.CdBigLbl.style.color = Color.Lerp(new Color(1.00f, 0.36f, 0.24f), new Color(1.00f, 0.92f, 0.74f), overloadPulse);
-                            int pctInt = Mathf.RoundToInt(chargePct);
-                            if (i < _lastSkillCdTenths.Length && pctInt != _lastSkillCdTenths[i])
+                            sw.CdBigLbl.style.fontSize = 15f;
+                            sw.CdBigLbl.style.color = Color.Lerp(new Color(1.00f, 0.72f, 0.54f), new Color(1.00f, 0.96f, 0.86f), overloadPulse);
+                            int pctInt = Mathf.Clamp(Mathf.RoundToInt(chargePct), 0, 100);
+                            if (i >= _lastSkillCdTenths.Length || pctInt != _lastSkillCdTenths[i] || overloadChanged || skillLangChanged)
                             {
-                                _lastSkillCdTenths[i] = pctInt;
-                                sw.CdBigLbl.text = LocalizationCatalog.T($"RECARGA\n{pctInt}%", $"RELOAD\n{pctInt}%");
+                                if (i < _lastSkillCdTenths.Length) _lastSkillCdTenths[i] = pctInt;
+                                sw.CdBigLbl.text = SpaceDockOverloadVfxRules.FormatOverloadPercentText(chargePct);
                             }
                         }
                         else if (i < _lastSkillCdTenths.Length)
@@ -925,9 +966,9 @@ namespace PlanetDiscover.Presentation.UI
                             sw.CdBigLbl.style.fontSize = 18;
                             sw.CdBigLbl.style.color = Color.white;
                             int cdTenths = Mathf.RoundToInt(cd * 10f);
-                            if (i < _lastSkillCdTenths.Length && cdTenths != _lastSkillCdTenths[i])
+                            if (i >= _lastSkillCdTenths.Length || cdTenths != _lastSkillCdTenths[i] || overloadChanged || skillLangChanged)
                             {
-                                _lastSkillCdTenths[i] = cdTenths;
+                                if (i < _lastSkillCdTenths.Length) _lastSkillCdTenths[i] = cdTenths;
                                 sw.CdBigLbl.text = $"{cdTenths * 0.1f:0.0}s";
                             }
                         }
@@ -937,6 +978,9 @@ namespace PlanetDiscover.Presentation.UI
                         }
                     }
                 }
+                if (sw.BuffBarTrack != null)
+                    sw.BuffBarTrack.style.display = (isChargeWeapon && isOverloaded) ? DisplayStyle.None : DisplayStyle.Flex;
+
                 if (sw.BuffBarFill != null)
                 {
                     sw.BuffBarFill.style.width = Length.Percent(buffFrac * 100f);
@@ -979,11 +1023,11 @@ namespace PlanetDiscover.Presentation.UI
 
                     if (isOverloaded)
                     {
-                        Color redAlert = new Color(1.00f, 0.14f, 0.12f, 1.00f);
-                        Color blendedTone = Color.Lerp(skillTone, redAlert, 0.46f);
-                        sw.IconImg.tintColor = Color.Lerp(blendedTone, new Color(1.00f, 0.24f, 0.20f, 1.00f), overloadPulse);
+                        Color heatedLow = Color.Lerp(skillTone, new Color(1.00f, 0.34f, 0.22f, 1.00f), 0.36f);
+                        Color heatedHigh = Color.Lerp(skillTone, new Color(1.00f, 0.56f, 0.24f, 1.00f), 0.52f);
+                        sw.IconImg.tintColor = Color.Lerp(heatedLow, heatedHigh, overloadPulse);
                         if (sw.Btn != null)
-                            sw.Btn.style.scale = new Scale(Vector3.one * Mathf.Lerp(0.98f, 1.05f, overloadPulse));
+                            sw.Btn.style.scale = new Scale(Vector3.one * Mathf.Lerp(0.985f, 1.035f, overloadPulse));
                     }
                     else if (isRecharging)
                     {
@@ -1002,6 +1046,9 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 // 8 pips de fase / carga no topo do slot
+                if (sw.PipsRow != null)
+                    sw.PipsRow.style.opacity = (isChargeWeapon && isOverloaded) ? 0.58f : 1f;
+
                 if (sw.PhasePips != null)
                 {
                     Color pipLit = isOverloaded
@@ -1042,71 +1089,75 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 if (sw.CostOrCdLbl != null)
-                    sw.CostOrCdLbl.style.display = (isChargeWeapon && isOverloaded) ? DisplayStyle.None : DisplayStyle.Flex;
-
-                if (isChargeWeapon)
                 {
-                    if (isOverloaded)
+                    if (isChargeWeapon && isOverloaded)
                     {
-                        sw.CostOrCdLbl.text = LocalizationCatalog.T($"RECARGA {chargePct:0}%", $"RELOAD {chargePct:0}%");
-                        sw.CostOrCdLbl.style.color = new Color(1.00f, 0.34f, 0.24f);
-                    }
-                    else if (sw.Id == MothershipSkillId.CosmicMine && playerCapMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines)
-                    {
-                        sw.CostOrCdLbl.text = LocalizationCatalog.T("[H] DETONAR", "[H] DETONATE");
-                        sw.CostOrCdLbl.style.color = new Color(1.00f, 0.36f, 0.32f);
-                    }
-                    else if (sw.Id == MothershipSkillId.LaserTwin)
-                    {
-                        sw.CostOrCdLbl.text = isLaserStreaming
-                            ? LocalizationCatalog.T($"{chargePct:0}% · FOGO", $"{chargePct:0}% · FIRE")
-                            : $"{chargePct:0}%";
-                        sw.CostOrCdLbl.style.color = chargePct < 25f
-                            ? new Color(1.00f, 0.62f, 0.22f)
-                            : (isLaserStreaming ? new Color(0.84f, 1.00f, 1.00f) : new Color(0.46f, 0.96f, 1.00f));
-                    }
-                    else if (sw.Id == MothershipSkillId.MissileSalvo)
-                    {
-                        sw.CostOrCdLbl.text = $"{chargePct:0}% · {chargeCh.ReadyShots}/{SpaceWeaponChargeBank.MissileMaxConsecutiveShots}";
-                        sw.CostOrCdLbl.style.color = chargeCh.ReadyShots <= 0
-                            ? new Color(1.00f, 0.54f, 0.26f)
-                            : new Color(1.00f, 0.86f, 0.36f);
+                        sw.CostOrCdLbl.style.display = DisplayStyle.None;
+                        sw.CostOrCdLbl.text = string.Empty;
                     }
                     else
                     {
-                        sw.CostOrCdLbl.text = $"{chargePct:0}% · {chargeCh.ReadyShots}/{SpaceWeaponChargeBank.MineMaxConsecutiveShots}";
-                        sw.CostOrCdLbl.style.color = minesAlert
-                            ? new Color(1.00f, 0.38f, 0.28f)
-                            : (chargeCh.ReadyShots <= 0 ? new Color(1.00f, 0.52f, 0.44f) : new Color(0.84f, 0.60f, 1.00f));
+                        sw.CostOrCdLbl.style.display = DisplayStyle.Flex;
+                        if (isChargeWeapon)
+                        {
+                            if (sw.Id == MothershipSkillId.CosmicMine && playerCapMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines)
+                            {
+                                sw.CostOrCdLbl.text = LocalizationCatalog.T("[H] DETONAR", "[H] DETONATE");
+                                sw.CostOrCdLbl.style.color = new Color(1.00f, 0.36f, 0.32f);
+                            }
+                            else if (sw.Id == MothershipSkillId.LaserTwin)
+                            {
+                                sw.CostOrCdLbl.text = isLaserStreaming
+                                    ? LocalizationCatalog.T($"{chargePct:0}% · FOGO", $"{chargePct:0}% · FIRE")
+                                    : $"{chargePct:0}%";
+                                sw.CostOrCdLbl.style.color = chargePct < 25f
+                                    ? new Color(1.00f, 0.62f, 0.22f)
+                                    : (isLaserStreaming ? new Color(0.84f, 1.00f, 1.00f) : new Color(0.46f, 0.96f, 1.00f));
+                            }
+                            else if (sw.Id == MothershipSkillId.MissileSalvo)
+                            {
+                                sw.CostOrCdLbl.text = $"{chargePct:0}% · {chargeCh.ReadyShots}/{SpaceWeaponChargeBank.MissileMaxConsecutiveShots}";
+                                sw.CostOrCdLbl.style.color = chargeCh.ReadyShots <= 0
+                                    ? new Color(1.00f, 0.54f, 0.26f)
+                                    : new Color(1.00f, 0.86f, 0.36f);
+                            }
+                            else
+                            {
+                                sw.CostOrCdLbl.text = $"{chargePct:0}% · {chargeCh.ReadyShots}/{SpaceWeaponChargeBank.MineMaxConsecutiveShots}";
+                                sw.CostOrCdLbl.style.color = minesAlert
+                                    ? new Color(1.00f, 0.38f, 0.28f)
+                                    : (chargeCh.ReadyShots <= 0 ? new Color(1.00f, 0.52f, 0.44f) : new Color(0.84f, 0.60f, 1.00f));
+                            }
+                        }
+                        else if (cd > 0.04f)
+                        {
+                            sw.CostOrCdLbl.text = $"{cd:0.0}s";
+                            sw.CostOrCdLbl.style.color = new Color(1.00f, 0.58f, 0.64f);
+                        }
+                        else if (sw.Id == MothershipSkillId.QuantumWarp)
+                        {
+                            sw.CostOrCdLbl.text = tel.WarpActive
+                                ? $"∞ · {tel.WarpFuel01 * 100f:0}%"
+                                : (tel.IsWarpFuelDepleted
+                                    ? LocalizationCatalog.T("SEM COMB.", "NO FUEL")
+                                    : $"{tel.WarpFuel01 * 100f:0}% COMB");
+                            sw.CostOrCdLbl.style.color = tel.IsWarpFuelDepleted
+                                ? new Color(1.00f, 0.36f, 0.34f)
+                                : (tel.IsWarpFuelLow ? new Color(1.00f, 0.72f, 0.24f) : new Color(1.00f, 0.86f, 0.36f));
+                        }
+                        else if (def.EnergyCost <= 0f)
+                        {
+                            sw.CostOrCdLbl.text = "+HP/EN";
+                            sw.CostOrCdLbl.style.color = new Color(0.42f, 0.98f, 0.78f);
+                        }
+                        else
+                        {
+                            sw.CostOrCdLbl.text = $"{def.EnergyCost:0} EN";
+                            sw.CostOrCdLbl.style.color = enoughEnergy
+                                ? new Color(0.56f, 0.92f, 1.00f)
+                                : new Color(1.00f, 0.44f, 0.52f);
+                        }
                     }
-                }
-                else if (cd > 0.04f)
-                {
-                    sw.CostOrCdLbl.text = $"{cd:0.0}s";
-                    sw.CostOrCdLbl.style.color = new Color(1.00f, 0.58f, 0.64f);
-                }
-                else if (sw.Id == MothershipSkillId.QuantumWarp)
-                {
-                    sw.CostOrCdLbl.text = tel.WarpActive
-                        ? $"∞ · {tel.WarpFuel01 * 100f:0}%"
-                        : (tel.IsWarpFuelDepleted
-                            ? LocalizationCatalog.T("SEM COMB.", "NO FUEL")
-                            : $"{tel.WarpFuel01 * 100f:0}% COMB");
-                    sw.CostOrCdLbl.style.color = tel.IsWarpFuelDepleted
-                        ? new Color(1.00f, 0.36f, 0.34f)
-                        : (tel.IsWarpFuelLow ? new Color(1.00f, 0.72f, 0.24f) : new Color(1.00f, 0.86f, 0.36f));
-                }
-                else if (def.EnergyCost <= 0f)
-                {
-                    sw.CostOrCdLbl.text = "+HP/EN";
-                    sw.CostOrCdLbl.style.color = new Color(0.42f, 0.98f, 0.78f);
-                }
-                else
-                {
-                    sw.CostOrCdLbl.text = $"{def.EnergyCost:0} EN";
-                    sw.CostOrCdLbl.style.color = enoughEnergy
-                        ? new Color(0.56f, 0.92f, 1.00f)
-                        : new Color(1.00f, 0.44f, 0.52f);
                 }
 
                 Color rim = isOverloaded
@@ -1133,7 +1184,10 @@ namespace PlanetDiscover.Presentation.UI
                 sw.Btn.style.borderBottomColor = rim;
                 sw.Btn.style.borderLeftColor = rim;
                 sw.Btn.style.borderRightColor = rim;
+                sw.LastWasOverloaded = isOverloaded;
             }
+            _lastSkillLang = currentSkillLang;
+            UpdateDockCrystalLightVfx(vfxTime, anyWeaponOverloaded, anyWeaponFiring, tel.WarpActive, maxOverloadRemaining01);
 
             RefreshSkillTooltip(stats);
             RefreshTacticalCombatOverlay();
@@ -2183,6 +2237,9 @@ namespace PlanetDiscover.Presentation.UI
             _invulnLabel = null;
             _lastInvulnVisible = false;
             _lastInvulnLang = (GameLanguage)(-1);
+            _lastSkillLang = (GameLanguage)(-1);
+            _lastDockVfxUnscaledTime = -1f;
+            _dockCrystalVfx = null;
             _reticleWeaponGauge?.Reset();
             _reticleWeaponGauge = null;
             _propulsionControl?.Dispose();
@@ -3326,6 +3383,7 @@ namespace PlanetDiscover.Presentation.UI
             _skillsRightDock.style.bottom = 8;
             _skillsRightDock.style.width = 546;
             _skillsRightDock.style.height = 316;
+            _skillsRightDock.style.overflow = Overflow.Visible;
             _skillsRightDock.style.transformOrigin = new TransformOrigin(Length.Percent(100f), Length.Percent(100f));
             var rightWingTex = LoadSpaceArt(CosmicWingRightArtResource);
             if (rightWingTex != null)
@@ -3341,6 +3399,7 @@ namespace PlanetDiscover.Presentation.UI
             skillsBarRoot.style.left = 0; skillsBarRoot.style.right = 0;
             skillsBarRoot.style.top = 0; skillsBarRoot.style.bottom = 0;
             _skillsRightDock.Add(skillsBarRoot);
+            AttachDockCrystalLightVfx(_skillsRightDock);
 
             // Coordenadas exatas (cx%, cy%) medidas diretamente dos 7 encaixes octogonais em hud_cosmic_wing_right.png reconstruída (1280x740)
             Vector2[] socketCentersPct =
@@ -3392,6 +3451,7 @@ namespace PlanetDiscover.Presentation.UI
                     RefreshNow();
                 }) { name = "SpaceSkillBtn_" + sk.Id, focusable = false };
                 UIInputBlocker.AllowFreeCursorModifierClicks(btn);
+                NeutralizeDockButtonGlobalTransition(btn);
                 btn.style.position = Position.Absolute;
                 btn.style.left = 0; btn.style.top = 0;
                 btn.style.width = octW;
@@ -3630,6 +3690,9 @@ namespace PlanetDiscover.Presentation.UI
 
                 slotAnchor.Add(btn);
 
+                var overloadVfx = AttachSlotOverloadVfx(slotAnchor, btn, sk.Id);
+                cdBigLbl.BringToFront();
+
                 // Rótulo curto em cápsula escura dourada logo abaixo do octógono (sobre o rodapé da arte reconstruída)
                 var nameLbl = new Label(LocalizationCatalog.T(sk.ShortTagPt, sk.ShortTagEn));
                 nameLbl.pickingMode = PickingMode.Ignore;
@@ -3661,11 +3724,14 @@ namespace PlanetDiscover.Presentation.UI
                     IconImg = iconImg,
                     CdCurtain = cdCurtain,
                     CdBigLbl = cdBigLbl,
+                    BuffBarTrack = buffBarTrack,
                     BuffBarFill = buffBarFill,
+                    PipsRow = pipsRow,
                     PhasePips = pips,
                     KeyLbl = keyLbl,
                     NameLbl = nameLbl,
-                    CostOrCdLbl = costLbl
+                    CostOrCdLbl = costLbl,
+                    OverloadVfx = overloadVfx
                 });
             }
 
