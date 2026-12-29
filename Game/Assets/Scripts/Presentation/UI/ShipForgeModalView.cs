@@ -3032,20 +3032,20 @@ namespace PlanetDiscover.Presentation.UI
             tiersRow.AddToClassList("sf-guide-tiers-row");
             tiersRow.Add(BuildDropTierCard(
                 LocalizationCatalog.T("SOLDADOS PLANETÁRIOS (NV.3+)", "PLANETARY SOLDIERS (LV.3+)"),
-                LocalizationCatalog.T("2,8%–8,5% base · Raro (Nv.3–9), Raro/Épico (Nv.10–24), Épico/Lendário (Nv.25+)",
-                    "2.8%–8.5% base · Rare (Lv.3–9), Rare/Epic (Lv.10–24), Epic/Legendary (Lv.25+)"),
+                LocalizationCatalog.T("1,1%–3,5% base · Raro (Nv.3–9), Raro/Épico (Nv.10–24), Épico/Lendário (Nv.25+)",
+                    "1.1%–3.5% base · Rare (Lv.3–9), Rare/Epic (Lv.10–24), Epic/Legendary (Lv.25+)"),
                 isBoss: false,
                 isLast: false));
             tiersRow.Add(BuildDropTierCard(
                 LocalizationCatalog.T("GENERAIS & CHEFES ÚNICOS", "GENERALS & UNIQUE BOSSES"),
-                LocalizationCatalog.T("Generais: 22% base (até 55%) · Chefes Únicos: 52% base (até 92% c/ Sorte)",
-                    "Generals: 22% base (up to 55%) · Unique Bosses: 52% base (up to 92% w/ Luck)"),
+                LocalizationCatalog.T("Generais: 9,0% base (até 22,6%) · Chefes Únicos: 21,3% base (até 37,7% c/ Sorte)",
+                    "Generals: 9.0% base (up to 22.6%) · Unique Bosses: 21.3% base (up to 37.7% w/ Luck)"),
                 isBoss: true,
                 isLast: false));
             tiersRow.Add(BuildDropTierCard(
                 LocalizationCatalog.T("NAVES EM ÓRBITA (ESPAÇO 3D)", "ORBITAL SHIPS (3D SPACE)"),
-                LocalizationCatalog.T("Caças: 8% · Cruzadores c/ Escudo: 24% · Dreadnoughts Boss: 68%",
-                    "Fighters: 8% · Shielded Cruisers: 24% · Boss Dreadnoughts: 68%"),
+                LocalizationCatalog.T("Caças: 3,3% · Cruzadores c/ Escudo: 9,8% · Dreadnoughts Boss: 27,9%",
+                    "Fighters: 3.3% · Shielded Cruisers: 9.8% · Boss Dreadnoughts: 27.9%"),
                 isBoss: false,
                 isLast: true));
 

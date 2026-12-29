@@ -313,7 +313,8 @@ export function generateDailyBounties({ accountId, utcDay, pilotLevel = 1, chapt
     const diffMult = 1 + (safeChapter * 0.14) + ((levelTier - 1) * 0.12);
     const variance = 0.9 + ((h % 25) / 100);
     const bpIndex = (h + idx * 3 + safeChapter) % BOUNTY_BLUEPRINT_POOL.length;
-    const blueprintChanceHit = (h % 100) < (35 + Math.min(40, safeChapter * 4));
+    // -59% (x0.41) blueprint drop chance reduction: 35%-75% -> 14%-31%.
+    const blueprintChanceHit = (h % 100) < Math.round((35 + Math.min(40, safeChapter * 4)) * 0.41);
     const blueprintId = blueprintChanceHit ? BOUNTY_BLUEPRINT_POOL[bpIndex] : '';
     const targetCount = computeBountyTargetCount(spec, safeChapter);
     const difficulty = computeBountyDifficulty(safeChapter, levelTier);

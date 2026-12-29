@@ -918,3 +918,16 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | :--- | :--- |
 | `Game/Assets/Scripts/Presentation/UI/SpaceFlightHudOverlay.cs` | Remove `_shortcutsBar` (`SpaceShortcutsBar`) e seus 8 botões no topo direito do HUD espacial, preservando atalhos de teclado (`[C]/[K]/[J]/[M]`), `SpaceRadarCard`, gavetas e assets exigidos. |
 | `Game/Assets/Tests/EditMode/SpaceShortcutsBarRemovedTests.cs` | Trava EditMode puro-Core confirmando remoção completa de `SpaceShortcutsBar`/`SpaceBtn*` e preservação de `SpaceRadarCard`, gavetas, `kb.jKey` e assets em `SpaceFlightHudOverlay.cs`. |
+
+---
+
+### Redução de 59% na Probabilidade de Drop de Blueprints
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Scripts/Core/Cosmos/ShipForgeBlueprintSystem.cs` | Adiciona `BlueprintDropRateScale = 0.41f` (`-59%`) em `ShipBlueprintDropRules` e aplica o fator em `ComputeMonsterBlueprintDropChance` (Soldado Nv.3–29+: `1,15%–3,49%` base, máx. `7,38%`; General: `9,02%` base, máx. `22,55%`; Chefe Único: `21,32%` base, máx. `37,72%`) e `ComputeOrbitalShipBlueprintDropChance` (Caça: `3,28%` base, máx. `8,20%`; Elite: `9,84%` base, máx. `24,60%`; Boss: `27,88%` base, máx. `38,95%`). |
+| `Game/Assets/Scripts/Core/Cosmos/SpaceBountyAndEventSystem.cs` | Reduz em `-59%` a chance offline de blueprint nos contratos espaciais: `ConvoyIntercept` passa de `100%` para `41%` e `AnomalyScan` passa de `~33,3%` para `13,7%` (mantendo `CorsairHunt`/`DistressBeacon` em `0%` e a seleção por tier). |
+| `Server/space_missions.mjs` | Reduz em `-59%` a probabilidade online de blueprint nas missões espaciais (`35%–75%` para `14%–31%`). |
+| `Game/Assets/Scripts/Presentation/UI/ShipForgeModalView.cs` | Atualiza os textos do Guia Tático de Drops (PT/EN) em `OpenDropGuideModal` para refletir os novos percentuais (`1,1%–3,5%` / `1.1%–3.5%`, Generais `9,0%`–`22,6%`, Chefes Únicos `21,3%`–`37,7%`, Caças `3,3%`, Cruzadores `9,8%`, Boss Dreadnoughts `27,9%`), preservando layout e retorno de fundição (`45%`). |
+| `Game/Assets/Tests/EditMode/ShipForgeAndBlueprintDropTests.cs` | Atualiza `Drops_MonsterAndOrbitalBlueprintRules_FollowLevelAndRankTiers` para validar `BlueprintDropRateScale = 0.41f`, as chances exatas escaladas por rank/tipo e os limites Monte Carlo compatíveis com `-59%`. |
+| `Game/Assets/Scripts/Core/Cosmos/SpaceMonsterCatalog.cs` | Mantido inalterado propositalmente: monstros espaciais fazem double-roll através de `RollOrbitalShipBlueprintDrop` (já reduzido em `-59%`), evitando dupla redução acidental (`-83,2%`). |

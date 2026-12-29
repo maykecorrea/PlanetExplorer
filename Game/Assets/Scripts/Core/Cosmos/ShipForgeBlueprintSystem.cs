@@ -113,16 +113,24 @@ namespace PlanetDiscover.Core.Cosmos
     /// </summary>
     public static class ShipBlueprintDropRules
     {
-        public const int MinSoldierLevelForBlueprint = 3;
-        public const float SoldierBaseChance = 0.028f;      // 2.8% no Nv.3
-        public const float SoldierPerLevelChance = 0.0022f; // cresce com o nível até o teto
-        public const float SoldierMaxBaseChance = 0.085f;
-        public const float GeneralBaseChance = 0.22f;       // 22% em Generais/Elites
-        public const float BossBaseChance = 0.52f;          // 52% em Chefes Únicos
+        /// <summary>
+        /// Escala global de drop de Blueprints (-59% exato: 1f - 0.59f = 0.41f),
+        /// aplicada sobre as chances base/teto já com Sorte em monstros terrestres e naves orbitais.
+        /// Monstros Espaciais multiplicam SpaceMonsterCatalog.BlueprintDropChance x RollOrbitalShipBlueprintDrop,
+        /// portanto manter SpaceMonsterCatalog.cs intacto aplica -59% exato também a eles (evitando -83.2%).
+        /// </summary>
+        public const float BlueprintDropRateScale = 0.41f;
 
-        public const float OrbitalScoutChance = 0.08f;      // 8% em caças orbitais
-        public const float OrbitalEliteChance = 0.24f;      // 24% em cruzadores com escudo
-        public const float OrbitalBossChance = 0.68f;       // 68% em dreadnoughts chefes
+        public const int MinSoldierLevelForBlueprint = 3;
+        public const float SoldierBaseChance = 0.028f;      // 2.8% pré-escala (1.15% efetivo) no Nv.3
+        public const float SoldierPerLevelChance = 0.0022f; // cresce com o nível até o teto
+        public const float SoldierMaxBaseChance = 0.085f;   // 8.5% pré-escala (3.49% efetivo) no Nv.29+
+        public const float GeneralBaseChance = 0.22f;       // 22% pré-escala (9.02% efetivo) em Generais/Elites
+        public const float BossBaseChance = 0.52f;          // 52% pré-escala (21.32% efetivo) em Chefes Únicos
+
+        public const float OrbitalScoutChance = 0.08f;      // 8% pré-escala (3.28% efetivo) em caças orbitais
+        public const float OrbitalEliteChance = 0.24f;      // 24% pré-escala (9.84% efetivo) em cruzadores com escudo
+        public const float OrbitalBossChance = 0.68f;       // 68% pré-escala (27.88% efetivo) em dreadnoughts chefes
 
         private static readonly string[] RareBlueprints =
         {
@@ -149,26 +157,30 @@ namespace PlanetDiscover.Core.Cosmos
         public static IReadOnlyList<string> GetEpicBlueprints() => EpicBlueprints;
         public static IReadOnlyList<string> GetLegendaryBlueprints() => LegendaryBlueprints;
 
-        /// <summary>Chance efetiva (0..1) de um monstro terrestre dropar 1 Blueprint de Nave.</summary>
+        /// <summary>Chance efetiva (0..1) de um monstro terrestre dropar 1 Blueprint de Nave (escala global -59%).</summary>
         public static float ComputeMonsterBlueprintDropChance(int monsterLevel, MonsterCombatRank rank, float luckMultiplier = 1f)
         {
             float luck = Math.Max(0.5f, Math.Min(2.5f, float.IsNaN(luckMultiplier) || float.IsInfinity(luckMultiplier) ? 1f : luckMultiplier));
             if (rank == MonsterCombatRank.UniqueBoss)
-                return Math.Min(0.92f, BossBaseChance * luck);
+                return Math.Min(0.92f, BossBaseChance * luck) * BlueprintDropRateScale;
             if (rank == MonsterCombatRank.General)
-                return Math.Min(0.55f, GeneralBaseChance * luck);
+                return Math.Min(0.55f, GeneralBaseChance * luck) * BlueprintDropRateScale;
             if (monsterLevel < MinSoldierLevelForBlueprint)
                 return 0f;
             float baseC = Math.Min(SoldierMaxBaseChance, SoldierBaseChance + (monsterLevel - MinSoldierLevelForBlueprint) * SoldierPerLevelChance);
-            return Math.Min(0.18f, baseC * luck);
+            return Math.Min(0.18f, baseC * luck) * BlueprintDropRateScale;
         }
 
-        /// <summary>Chance efetiva (0..1) de uma nave inimiga em órbita dropar 1 Blueprint de Nave.</summary>
+        /// <summary>
+        /// Chance efetiva (0..1) de uma nave inimiga em órbita dropar 1 Blueprint de Nave (escala global -59%).
+        /// Monstros Espaciais multiplicam SpaceMonsterCatalog.BlueprintDropChance x RollOrbitalShipBlueprintDrop,
+        /// então SpaceMonsterCatalog.cs permanece inalterado para manter -59% exato (sem dupla redução de -83.2%).
+        /// </summary>
         public static float ComputeOrbitalShipBlueprintDropChance(bool isBoss, bool isElite, float luckMultiplier = 1f)
         {
             float luck = Math.Max(0.5f, Math.Min(2.5f, float.IsNaN(luckMultiplier) || float.IsInfinity(luckMultiplier) ? 1f : luckMultiplier));
             float baseC = isBoss ? OrbitalBossChance : (isElite ? OrbitalEliteChance : OrbitalScoutChance);
-            return Math.Min(0.95f, baseC * luck);
+            return Math.Min(0.95f, baseC * luck) * BlueprintDropRateScale;
         }
 
         /// <summary>
