@@ -629,7 +629,8 @@ namespace PlanetDiscover.Presentation
                     }
                     Vector3 toNode = nodeWorld - origin;
                     float proj = Vector3.Dot(toNode, dir);
-                    if (proj > 0f && proj <= 560f)
+                    float actLaserRange = _dualLaserVfx != null ? Mathf.Max(560f, _dualLaserVfx.MaxRange) : 1500f;
+                    if (proj > 0f && proj <= actLaserRange)
                     {
                         float perpSq = (nodeWorld - (origin + dir * proj)).sqrMagnitude;
                         if (perpSq <= (node.HitRadius + 14f) * (node.HitRadius + 14f))

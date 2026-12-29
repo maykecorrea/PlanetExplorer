@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Core.Cosmos;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -24,14 +25,14 @@ namespace PlanetDiscover.Presentation.Vfx
 
     /// <summary>
     /// Controlador 3D AAA de Laser Dual Estilo Rail-Plasma + Raios Fractais (Unity 6 URP HDR):
-    /// - 4 camadas volumétricas em metros reais (UV escalada por `_BeamLengthMeters` para nitidez extrema de 2m até 420m):
-    ///   1) Núcleo Sabre de Luz HDR (`CoreLightsaber`, Mode 0) com veio elétrico interno duplo 28 Hz e pulsos Mach
-    ///   2) Bainha de Plasma Turbulento (`PlasmaSheath`, Mode 1) em ciano -> safira -> violeta profundo
+    /// - 4 camadas volumétricas em metros reais (UV escalada por `_BeamLengthMeters` para nitidez extrema de 2m até 2400m):
+    ///   1) Núcleo Sabre de Luz HDR (`CoreLightsaber`, Mode 0) com veio elétrico interno duplo e padrões exclusivos por nave
+    ///   2) Bainha de Plasma Turbulento (`PlasmaSheath`, Mode 1) customizada pela paleta e padrão de cada chassi
     ///   3) 2 Filamentos de Raios Fractais Tesla (`ArcA`/`ArcB`, Mode 2, 28 nós, hélice externa visível)
     ///   4) Arco Tesla de Ponte (`_bridgeArcLine`, Mode 3) saltando entre as pontas das asas durante carga e tiro
     /// - Conjunto cinematográfico dark-field nas bocas: anéis magnéticos perpendiculares ao cano, vórtice em profundidade
-    ///   e flare anamórfico horizontal travado no horizonte da câmera (zero estrela cartoon espinhosa!).
-    /// - 3 Anéis de Compressão Mach por canhão viajando do bocal até o foco + Singularidade de Fusão no Ápice de Convergência.
+    ///   e flare anamórfico horizontal calibrado (zero estrela cartoon e zero artefato branco na lateral da câmera!).
+    /// - 3 Anéis de Compressão Mach por canhão viajando ao longo do feixe + Singularidade de Fusão no Ápice de Impacto real.
     /// - Mantém 100% do contrato EditMode: 15 texturas em `Textures/VFX/Laser/`, 28 segmentos e ciclo de 4 estágios.
     /// </summary>
     public sealed class MotherShipDualLaserVfxController : MonoBehaviour
@@ -63,6 +64,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private const int BridgeArcSegments = 20;
 
         private static readonly int BeamLengthPropId = Shader.PropertyToID("_BeamLengthMeters");
+        private static readonly int MissTipFadePropId = Shader.PropertyToID("_MissTipFade");
         private static readonly Color CyanTint = new Color(0.32f, 0.92f, 1.00f, 1f);
         private static readonly Color SapphireTint = new Color(0.28f, 0.56f, 1.00f, 1f);
         private static readonly Color GoldCritTint = new Color(1.00f, 0.72f, 0.24f, 1f);
@@ -75,7 +77,7 @@ namespace PlanetDiscover.Presentation.Vfx
         [SerializeField] private LayerMask hitMask = ~0;
 
         [Header("Alcance & Mira")]
-        [SerializeField] private float maxRange = 420f;
+        [SerializeField] private float maxRange = 1500f;
         [Tooltip("Posição normalizada do retículo na tela (0.5, 0.58 combina com a câmera 3ª pessoa da nave)")]
         [SerializeField] private Vector2 reticleViewportPos = new Vector2(0.5f, 0.58f);
 
@@ -202,6 +204,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private bool _rigsInitialized;
         private float _currentWidthMultiplier;
         private float _currentBeamAlpha;
+        private PlayableShipLaserStyle _activeStyle;
 
         public LaserBeamStage CurrentStage => _stage;
         public bool IsFiringOrActive => _stage != LaserBeamStage.Inactive;
@@ -215,6 +218,8 @@ namespace PlanetDiscover.Presentation.Vfx
         public bool HasBothBarrelsBuilt => _leftRig != null && _rightRig != null;
         public LaserBeamHitResult LastLeftHit => _leftRig != null ? _leftRig.LastHit : default;
         public LaserBeamHitResult LastRightHit => _rightRig != null ? _rightRig.LastHit : default;
+        public float MaxRange => Mathf.Max(420f, maxRange);
+        public PlayableShipLaserStyle ActiveStyle => _activeStyle ??= PlayableShipCatalog.ResolveLaserStyle(PlayableShipCatalog.DefaultShipId);
 
         public float ChargeDuration => chargeDuration;
         public float IgniteExtendDuration => igniteExtendDuration;
@@ -235,6 +240,16 @@ namespace PlanetDiscover.Presentation.Vfx
             _customHitResolver = customHitResolver;
             _customAimResolver = customAimResolver;
             _continuousEnergyGate = continuousEnergyGate;
+            if (_leftRig != null && left != null && _leftRig.Muzzle != left)
+            {
+                _leftRig.Muzzle = left;
+                if (_leftRig.Root != null) _leftRig.Root.transform.SetParent(left, false);
+            }
+            if (_rightRig != null && right != null && _rightRig.Muzzle != right)
+            {
+                _rightRig.Muzzle = right;
+                if (_rightRig.Root != null) _rightRig.Root.transform.SetParent(right, false);
+            }
             EnsureInitialized();
         }
 
@@ -244,6 +259,19 @@ namespace PlanetDiscover.Presentation.Vfx
         }
 
         public void SetLockedTarget(Transform target) => _lockedTarget = target;
+
+        public void ApplyShipLaserStyle(PlayableShipLaserStyle style)
+        {
+            _activeStyle = style ?? PlayableShipCatalog.ResolveLaserStyle(PlayableShipCatalog.DefaultShipId);
+            float resolvedRange = _activeStyle.MaxRangeMeters > 1f ? _activeStyle.MaxRangeMeters : 1500f;
+            maxRange = Mathf.Clamp(resolvedRange, 420f, 2400f);
+            coreBaseWidth = _activeStyle.CoreWidth > 0.01f ? _activeStyle.CoreWidth : 0.50f;
+            sheathBaseWidth = _activeStyle.SheathWidth > 0.01f ? _activeStyle.SheathWidth : 1.88f;
+            arcBaseWidth = _activeStyle.ArcWidth > 0.01f ? _activeStyle.ArcWidth : 0.58f;
+            arcRadius = _activeStyle.ArcRadius > 0.01f ? _activeStyle.ArcRadius : 1.48f;
+
+            ApplyActiveStyleToMaterialsAndRigs();
+        }
 
         private void Awake()
         {
@@ -310,6 +338,8 @@ namespace PlanetDiscover.Presentation.Vfx
                 EnsureSharedConvergenceAndBridgeRigs();
             }
 
+            ApplyShipLaserStyle(_activeStyle ?? PlayableShipCatalog.ResolveLaserStyle(PlayableShipCatalog.DefaultShipId));
+
             _rigsInitialized = _leftRig != null || _rightRig != null;
             SetRigsActive(false);
         }
@@ -364,6 +394,9 @@ namespace PlanetDiscover.Presentation.Vfx
             _stageElapsed = 0f;
             _currentWidthMultiplier = 0f;
             _currentBeamAlpha = 0f;
+            if (_leftRig != null) _leftRig.LastHit = default;
+            if (_rightRig != null) _rightRig.LastHit = default;
+            SyncBeamMaterialsMissTipFade(0f);
             SetRigsActive(false);
         }
 
@@ -386,6 +419,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 UpdateChargeStage(_rightRig, p);
                 UpdateCrossBarrelBridgeArc(p * 0.95f, widthMult: Mathf.Lerp(0.55f, 1.35f, p));
                 if (_apexRoot != null) _apexRoot.SetActive(false);
+                if (_apexLight != null) _apexLight.enabled = false;
 
                 if (_stageElapsed >= chargeDuration)
                     EnterStage(LaserBeamStage.IgnitionSnap);
@@ -403,6 +437,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 Vector3 aimPoint = ResolveGlobalAimPoint();
                 UpdateActiveBeam(_leftRig, aimPoint, reachProgress: p, widthMultiplier: widthOvershoot, alpha: 1f, isCollapse: false);
                 UpdateActiveBeam(_rightRig, aimPoint, reachProgress: p, widthMultiplier: widthOvershoot, alpha: 1f, isCollapse: false);
+                SyncBeamMaterialsMissTipFade(AnyBarrelHit ? 0f : 1f);
                 UpdateCrossBarrelBridgeArc(1f, widthMult: widthOvershoot * 1.15f);
                 UpdateConvergenceApex(aimPoint, p, widthOvershoot, 1f, isCollapse: false);
 
@@ -424,6 +459,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 Vector3 aimPoint = ResolveGlobalAimPoint();
                 UpdateActiveBeam(_leftRig, aimPoint, reachProgress: 1f, widthMultiplier: pulse, alpha: 1f, isCollapse: false);
                 UpdateActiveBeam(_rightRig, aimPoint, reachProgress: 1f, widthMultiplier: pulse, alpha: 1f, isCollapse: false);
+                SyncBeamMaterialsMissTipFade(AnyBarrelHit ? 0f : 1f);
                 UpdateCrossBarrelBridgeArc(0.72f + 0.28f * Mathf.Sin(_simTime * 38f), widthMult: 0.95f * pulse);
                 UpdateConvergenceApex(aimPoint, 1f, pulse, 1f, isCollapse: false);
 
@@ -470,6 +506,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 Vector3 aimPoint = ResolveGlobalAimPoint();
                 UpdateActiveBeam(_leftRig, aimPoint, reachProgress: 1f, widthMultiplier: coreW, alpha: inv, isCollapse: true, collapseProgress: p);
                 UpdateActiveBeam(_rightRig, aimPoint, reachProgress: 1f, widthMultiplier: coreW, alpha: inv, isCollapse: true, collapseProgress: p);
+                SyncBeamMaterialsMissTipFade(AnyBarrelHit ? 0f : 1f);
                 UpdateCrossBarrelBridgeArc(inv * 0.65f * (0.5f + 0.5f * Mathf.Sin(_simTime * 90f)), widthMult: Mathf.Max(0.25f, inv));
                 UpdateConvergenceApex(aimPoint, 1f, coreW, inv, isCollapse: true);
 
@@ -481,6 +518,10 @@ namespace PlanetDiscover.Presentation.Vfx
             }
         }
 
+        private bool AnyBarrelHit =>
+            (_leftRig != null && _leftRig.LastHit.DidHit)
+            || (_rightRig != null && _rightRig.LastHit.DidHit);
+
         private void EnterStage(LaserBeamStage next)
         {
             _stage = next;
@@ -489,6 +530,8 @@ namespace PlanetDiscover.Presentation.Vfx
             switch (next)
             {
                 case LaserBeamStage.MagneticCharge:
+                    if (_leftRig != null) _leftRig.LastHit = default;
+                    if (_rightRig != null) _rightRig.LastHit = default;
                     EnableMuzzleChargeOnly(true);
                     TriggerMuzzleBurst(_leftRig, 10);
                     TriggerMuzzleBurst(_rightRig, 10);
@@ -533,23 +576,38 @@ namespace PlanetDiscover.Presentation.Vfx
             if (_customAimResolver != null)
                 return _customAimResolver();
 
+            float effectiveRange = MaxRange;
             if (_lockedTarget != null)
-                return _lockedTarget.position;
+            {
+                Vector3 toLocked = _lockedTarget.position - transform.position;
+                float lockedDist = toLocked.magnitude;
+                if (lockedDist > 0.01f)
+                    return lockedDist <= effectiveRange
+                        ? _lockedTarget.position
+                        : transform.position + (toLocked / lockedDist) * effectiveRange;
+            }
 
             if (combatCamera != null)
             {
                 Ray camRay = combatCamera.ViewportPointToRay(new Vector3(reticleViewportPos.x, reticleViewportPos.y, 0f));
-                if (Physics.Raycast(camRay, out RaycastHit camHit, maxRange, hitMask, QueryTriggerInteraction.Ignore))
+                float camDepthOffset = Mathf.Max(0f, Vector3.Dot(transform.position - camRay.origin, camRay.direction));
+                Vector3 rayOrigin = camRay.origin + camRay.direction * camDepthOffset;
+                if (_customHitResolver != null)
+                {
+                    var customCamHit = _customHitResolver(rayOrigin, camRay.direction, effectiveRange);
+                    if (customCamHit.DidHit) return customCamHit.Point;
+                }
+                if (Physics.Raycast(rayOrigin, camRay.direction, out RaycastHit camHit, effectiveRange, hitMask, QueryTriggerInteraction.Ignore))
                     return camHit.point;
-                return camRay.GetPoint(maxRange);
+                return rayOrigin + camRay.direction * effectiveRange;
             }
 
-            return transform.position + transform.forward * maxRange;
+            return transform.position + transform.forward * effectiveRange;
         }
 
         private LaserBeamHitResult ResolveSingleBarrelHit(Vector3 origin, Vector3 dir, float maxDist)
         {
-            float checkDist = Mathf.Min(maxDist, maxRange);
+            float checkDist = Mathf.Min(maxDist, MaxRange);
             if (_customHitResolver != null)
             {
                 var custom = _customHitResolver(origin, dir, checkDist);
@@ -577,54 +635,100 @@ namespace PlanetDiscover.Presentation.Vfx
             };
         }
 
-        private Color ActivePrimaryTint => _isCritSurge ? GoldCritTint : CyanTint;
+        private Color StyleCoreTint => _activeStyle != null
+            ? new Color(_activeStyle.CoreR, _activeStyle.CoreG, _activeStyle.CoreB, 1f)
+            : new Color(0.86f, 0.99f, 1.00f, 1f);
+
+        private Color StylePrimaryTint => _activeStyle != null
+            ? new Color(_activeStyle.PrimaryR, _activeStyle.PrimaryG, _activeStyle.PrimaryB, 1f)
+            : CyanTint;
+
+        private Color StyleSecondaryTint => _activeStyle != null
+            ? new Color(_activeStyle.SecondaryR, _activeStyle.SecondaryG, _activeStyle.SecondaryB, 1f)
+            : SapphireTint;
+
+        private Color StyleArcTint => _activeStyle != null
+            ? new Color(_activeStyle.ArcR, _activeStyle.ArcG, _activeStyle.ArcB, 1f)
+            : CyanTint;
+
+        private Color StyleCritTint => _activeStyle != null
+            ? new Color(_activeStyle.CritR, _activeStyle.CritG, _activeStyle.CritB, 1f)
+            : GoldCritTint;
+
+        private Color ActiveCoreTint => _isCritSurge ? Color.Lerp(StyleCritTint, Color.white, 0.45f) : StyleCoreTint;
+        private Color ActivePrimaryTint => _isCritSurge ? StyleCritTint : StylePrimaryTint;
+        private Color ActiveSecondaryTint => _isCritSurge ? Color.Lerp(StyleCritTint, StyleSecondaryTint, 0.35f) : StyleSecondaryTint;
+        private Color ActiveArcTint => _isCritSurge ? StyleCritTint : StyleArcTint;
+        private Color ActiveCritTint => StyleCritTint;
+
+        private float ComputeMuzzleFlareCamProximityFade(Vector3 flareWorldPos)
+        {
+            Camera cam = combatCamera != null ? combatCamera : Camera.main;
+            if (cam == null) return 1f;
+            float camDist = Vector3.Distance(cam.transform.position, flareWorldPos);
+            if (camDist < 2.8f) return 0f;
+            return Mathf.Clamp01((camDist - 2.8f) / 1.8f);
+        }
 
         private void UpdateChargeStage(BarrelRig rig, float progress)
         {
             if (rig == null || rig.Muzzle == null) return;
             Vector3 aimDir = rig.Muzzle.forward;
             if (aimDir.sqrMagnitude < 0.001f) aimDir = Vector3.forward;
-            Quaternion axialRot = Quaternion.LookRotation(aimDir.normalized);
+            Vector3 normDir = aimDir.normalized;
+            Quaternion axialRot = Quaternion.LookRotation(normDir);
 
             rig.MuzzleLight.enabled = true;
             rig.MuzzleLight.intensity = Mathf.Lerp(1.2f, 8.2f, progress);
             rig.MuzzleLight.color = ActivePrimaryTint;
 
-            float ringScale = Mathf.Lerp(2.45f, 1.05f, progress);
-            float orbScale = Mathf.Lerp(0.18f, 0.92f, progress);
+            float widthRatio = Mathf.Clamp(coreBaseWidth / 0.50f, 0.72f, 1.65f);
+            float ringScale = Mathf.Lerp(2.10f, 0.96f, progress) * widthRatio;
+            float orbScale = Mathf.Lerp(0.18f, 0.85f, progress) * widthRatio;
             float spin = _simTime * 560f;
 
             if (rig.MuzzleRingTf != null)
             {
                 rig.MuzzleRingTf.gameObject.SetActive(true);
-                rig.MuzzleRingTf.position = rig.Muzzle.position + aimDir.normalized * 0.18f;
+                rig.MuzzleRingTf.position = rig.Muzzle.position + normDir * 0.18f;
                 rig.MuzzleRingTf.rotation = axialRot * Quaternion.Euler(0f, 0f, spin);
                 rig.MuzzleRingTf.localScale = Vector3.one * ringScale;
-                SetAdditiveQuadTinted(rig.MuzzleRingMat, ActivePrimaryTint, Mathf.Sin(progress * Mathf.PI * 0.85f), 2.1f);
+                SetAdditiveQuadTinted(rig.MuzzleRingMat, ActivePrimaryTint, Mathf.Sin(progress * Mathf.PI * 0.85f), 1.95f);
             }
             if (rig.MuzzleVortexTf != null)
             {
                 rig.MuzzleVortexTf.gameObject.SetActive(true);
-                rig.MuzzleVortexTf.position = rig.Muzzle.position + aimDir.normalized * 0.82f;
+                rig.MuzzleVortexTf.position = rig.Muzzle.position + normDir * 0.82f;
                 rig.MuzzleVortexTf.rotation = axialRot * Quaternion.Euler(0f, 0f, -spin * 1.35f);
                 rig.MuzzleVortexTf.localScale = Vector3.one * (ringScale * 0.72f);
-                SetAdditiveQuadTinted(rig.MuzzleVortexMat, SapphireTint, progress * 0.92f, 1.85f);
+                SetAdditiveQuadTinted(rig.MuzzleVortexMat, ActiveSecondaryTint, progress * 0.92f, 1.80f);
             }
             if (rig.MuzzlePlasmaOrbTf != null)
             {
                 rig.MuzzlePlasmaOrbTf.gameObject.SetActive(true);
-                rig.MuzzlePlasmaOrbTf.position = rig.Muzzle.position + aimDir.normalized * 0.12f;
+                rig.MuzzlePlasmaOrbTf.position = rig.Muzzle.position + normDir * 0.12f;
                 rig.MuzzlePlasmaOrbTf.localScale = Vector3.one * orbScale;
                 FaceCamera(rig.MuzzlePlasmaOrbTf);
-                SetAdditiveQuadTinted(rig.MuzzlePlasmaOrbMat, ActivePrimaryTint, 0.35f + progress * 0.65f, 1.95f);
+                SetAdditiveQuadTinted(rig.MuzzlePlasmaOrbMat, ActivePrimaryTint, 0.35f + progress * 0.65f, 1.85f);
             }
             if (rig.MuzzleFlareTf != null)
             {
-                rig.MuzzleFlareTf.gameObject.SetActive(progress > 0.28f);
-                float fs = Mathf.Lerp(0.8f, 2.2f, progress);
-                rig.MuzzleFlareTf.localScale = new Vector3(fs * 1.45f, fs * 0.90f, 1f);
-                FaceCamera(rig.MuzzleFlareTf, rollDeg: 0f);
-                SetAdditiveQuadTinted(rig.MuzzleFlareMat, ActivePrimaryTint, progress * 0.88f, 1.75f);
+                float flareScale = _activeStyle != null && _activeStyle.MuzzleFlareScale > 0.05f
+                    ? _activeStyle.MuzzleFlareScale
+                    : 0.56f;
+                Vector3 flarePos = rig.Muzzle.position + normDir * 0.36f;
+                float camProxFade = ComputeMuzzleFlareCamProximityFade(flarePos);
+                bool showFlare = progress > 0.28f && camProxFade > 0.02f;
+                rig.MuzzleFlareTf.gameObject.SetActive(showFlare);
+                if (showFlare)
+                {
+                    float fs = Mathf.Lerp(0.75f, 1.40f, progress) * camProxFade;
+                    rig.MuzzleFlareTf.position = flarePos;
+                    rig.MuzzleFlareTf.localScale = new Vector3(1.25f * fs * flareScale, 0.38f * fs * flareScale, 1f);
+                    FaceCamera(rig.MuzzleFlareTf, rollDeg: 0f);
+                    Color flareTint = _isCritSurge ? ActiveCritTint : Color.Lerp(ActivePrimaryTint, Color.white, 0.25f);
+                    SetAdditiveQuadTinted(rig.MuzzleFlareMat, flareTint, progress * 0.85f * camProxFade, 1.15f);
+                }
             }
             if (rig.MuzzleCollapseTf != null)
                 rig.MuzzleCollapseTf.gameObject.SetActive(false);
@@ -652,27 +756,31 @@ namespace PlanetDiscover.Presentation.Vfx
             Vector3 dir = dist > 0.001f ? (toTarget / dist) : rig.Muzzle.forward;
             Quaternion axialRot = Quaternion.LookRotation(dir);
 
-            var hit = ResolveSingleBarrelHit(origin, dir, Mathf.Min(dist + 2.5f, maxRange));
+            float effectiveRange = MaxRange;
+            var hit = ResolveSingleBarrelHit(origin, dir, Mathf.Min(dist + 4f, effectiveRange));
             rig.LastHit = hit;
-            Vector3 finalEnd = hit.DidHit ? hit.Point : desiredAimPoint;
+            Vector3 finalEnd = hit.DidHit
+                ? hit.Point
+                : (dist <= effectiveRange + 16f ? desiredAimPoint : hit.Point);
             Vector3 currentEnd = Vector3.Lerp(origin, finalEnd, Mathf.Clamp01(reachProgress));
             float beamLen = Mathf.Max(4f, Vector3.Distance(origin, currentEnd));
+            float missTipFade = hit.DidHit ? 0f : 1f;
 
             // 1. Núcleo Sabre de Luz HDR (com _BeamLengthMeters real para detalhe nítido de perto!)
             rig.CoreBeam.widthMultiplier = coreBaseWidth * Mathf.Max(0.01f, widthMultiplier);
             rig.CoreBeam.SetPosition(0, origin);
             rig.CoreBeam.SetPosition(1, currentEnd);
             SetLineAlpha(rig.CoreBeam, alpha);
-            ApplyBeamLengthMpb(rig.CoreBeam, rig.CoreMpb, beamLen);
+            ApplyBeamMpb(rig.CoreBeam, rig.CoreMpb, beamLen, missTipFade);
 
-            // 2. Bainha Volumétrica de Plasma Turbulento (ciano -> safira -> violeta profundo)
+            // 2. Bainha Volumétrica de Plasma Turbulento
             if (rig.PlasmaSheath != null)
             {
                 rig.PlasmaSheath.widthMultiplier = sheathBaseWidth * Mathf.Max(0.02f, widthMultiplier);
                 rig.PlasmaSheath.SetPosition(0, origin);
                 rig.PlasmaSheath.SetPosition(1, currentEnd);
                 SetLineAlpha(rig.PlasmaSheath, alpha * 0.90f);
-                ApplyBeamLengthMpb(rig.PlasmaSheath, rig.SheathMpb, beamLen);
+                ApplyBeamMpb(rig.PlasmaSheath, rig.SheathMpb, beamLen, missTipFade);
             }
 
             // 3. 2 Filamentos de Raios Fractais Tesla (28 nós, claramente visíveis chicoteando FORA do núcleo!)
@@ -680,45 +788,58 @@ namespace PlanetDiscover.Presentation.Vfx
             float arcJitterBoost = isCollapse ? Mathf.Lerp(1.0f, 1.95f, collapseProgress) : 1.0f;
             float arcAlpha = isCollapse ? Mathf.Clamp01((1f - collapseProgress) * (0.65f + 0.55f * Mathf.Sin(_simTime * 90f))) : alpha;
 
-            UpdateElectricArcLine(rig.ArcA, rig.ArcMpbA, rig.ArcBufferA, origin, currentEnd, beamLen, seedOffset: 1.7f, spinSign: 1f, arcWidthFactor, arcAlpha, arcJitterBoost);
-            UpdateElectricArcLine(rig.ArcB, rig.ArcMpbB, rig.ArcBufferB, origin, currentEnd, beamLen, seedOffset: 9.3f, spinSign: -1f, arcWidthFactor * 0.88f, arcAlpha * 0.92f, arcJitterBoost);
+            UpdateElectricArcLine(rig.ArcA, rig.ArcMpbA, rig.ArcBufferA, origin, currentEnd, beamLen, missTipFade, seedOffset: 1.7f, spinSign: 1f, arcWidthFactor, arcAlpha, arcJitterBoost);
+            UpdateElectricArcLine(rig.ArcB, rig.ArcMpbB, rig.ArcBufferB, origin, currentEnd, beamLen, missTipFade, seedOffset: 9.3f, spinSign: -1f, arcWidthFactor * 0.88f, arcAlpha * 0.92f, arcJitterBoost);
 
-            // 4. Anéis de Compressão Mach viajando do bocal até o foco em alta velocidade!
+            // 4. Anéis de Compressão Mach viajando do bocal ao longo do feixe!
             UpdateMachCompressionRings(rig, origin, dir, axialRot, beamLen, alpha, widthMultiplier, isCollapse);
 
-            // 5. Boca do Canhão — Anel Magnético axial + Vórtice em profundidade + Flare Anamórfico horizontal
+            // 5. Boca do Canhão — Anel Magnético axial + Vórtice em profundidade + Flare Anamórfico horizontal calibrado
             rig.MuzzleLight.enabled = alpha > 0.02f;
             rig.MuzzleLight.intensity = 9.0f * alpha * Mathf.Clamp(widthMultiplier, 0.25f, 1.5f);
             rig.MuzzleLight.color = ActivePrimaryTint;
 
+            float widthRatio = Mathf.Clamp(coreBaseWidth / 0.50f, 0.72f, 1.65f);
             if (rig.MuzzleRingTf != null)
             {
                 rig.MuzzleRingTf.gameObject.SetActive(!isCollapse);
                 rig.MuzzleRingTf.position = origin + dir * 0.16f;
                 rig.MuzzleRingTf.rotation = axialRot * Quaternion.Euler(0f, 0f, _simTime * 480f);
-                rig.MuzzleRingTf.localScale = Vector3.one * (1.72f * Mathf.Clamp(widthMultiplier, 0.7f, 1.45f));
-                SetAdditiveQuadTinted(rig.MuzzleRingMat, ActivePrimaryTint, alpha * 0.88f, 1.95f);
+                rig.MuzzleRingTf.localScale = Vector3.one * (1.58f * widthRatio * Mathf.Clamp(widthMultiplier, 0.7f, 1.45f));
+                SetAdditiveQuadTinted(rig.MuzzleRingMat, ActivePrimaryTint, alpha * 0.88f, 1.90f);
             }
             if (rig.MuzzleVortexTf != null)
             {
                 rig.MuzzleVortexTf.gameObject.SetActive(!isCollapse);
                 rig.MuzzleVortexTf.position = origin + dir * 1.15f;
                 rig.MuzzleVortexTf.rotation = axialRot * Quaternion.Euler(0f, 0f, -_simTime * 640f);
-                rig.MuzzleVortexTf.localScale = Vector3.one * (1.28f * Mathf.Clamp(widthMultiplier, 0.65f, 1.4f));
-                SetAdditiveQuadTinted(rig.MuzzleVortexMat, _isCritSurge ? GoldCritTint : SapphireTint, alpha * 0.76f, 1.75f);
+                rig.MuzzleVortexTf.localScale = Vector3.one * (1.18f * widthRatio * Mathf.Clamp(widthMultiplier, 0.65f, 1.4f));
+                SetAdditiveQuadTinted(rig.MuzzleVortexMat, ActiveSecondaryTint, alpha * 0.76f, 1.75f);
             }
             if (rig.MuzzlePlasmaOrbTf != null)
                 rig.MuzzlePlasmaOrbTf.gameObject.SetActive(false);
 
             if (rig.MuzzleFlareTf != null)
             {
-                rig.MuzzleFlareTf.gameObject.SetActive(!isCollapse && alpha > 0.05f);
-                float fPulse = (1.0f + Mathf.Sin(_simTime * 48f) * 0.10f) * Mathf.Clamp(widthMultiplier, 0.45f, 1.45f);
-                rig.MuzzleFlareTf.position = origin + dir * 0.12f;
-                // Flare anamórfico cinematográfico travado na horizontal (zero estrela cartoon girando!)
-                rig.MuzzleFlareTf.localScale = new Vector3(3.45f * fPulse, 1.95f * fPulse, 1f);
-                FaceCamera(rig.MuzzleFlareTf, rollDeg: 0f);
-                SetAdditiveQuadTinted(rig.MuzzleFlareMat, _isCritSurge ? GoldCritTint : Color.white, alpha, 2.05f);
+                float flareScale = _activeStyle != null && _activeStyle.MuzzleFlareScale > 0.05f
+                    ? _activeStyle.MuzzleFlareScale
+                    : 0.56f;
+                Vector3 flarePos = origin + dir * 0.36f;
+                float camProxFade = ComputeMuzzleFlareCamProximityFade(flarePos);
+                bool showFlare = !isCollapse && alpha > 0.05f && camProxFade > 0.02f;
+                rig.MuzzleFlareTf.gameObject.SetActive(showFlare);
+                if (showFlare)
+                {
+                    float fPulse = (1.0f + Mathf.Sin(_simTime * 48f) * 0.10f) * Mathf.Clamp(widthMultiplier, 0.45f, 1.45f) * camProxFade;
+                    rig.MuzzleFlareTf.position = flarePos;
+                    // Flare anamórfico horizontal calibrado (sem artefato branco gigante nas bordas da câmera)
+                    rig.MuzzleFlareTf.localScale = new Vector3(1.42f * fPulse * flareScale, 0.44f * fPulse * flareScale, 1f);
+                    FaceCamera(rig.MuzzleFlareTf, rollDeg: 0f);
+                    Color flareTint = _isCritSurge
+                        ? ActiveCritTint
+                        : Color.Lerp(ActivePrimaryTint, Color.white, 0.25f);
+                    SetAdditiveQuadTinted(rig.MuzzleFlareMat, flareTint, alpha * camProxFade, 1.18f);
+                }
             }
 
             if (rig.MuzzleCollapseTf != null)
@@ -727,9 +848,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (isCollapse)
                 {
                     rig.MuzzleCollapseTf.position = origin + dir * 0.15f;
-                    rig.MuzzleCollapseTf.localScale = Vector3.one * Mathf.Lerp(0.95f, 2.65f, collapseProgress);
+                    rig.MuzzleCollapseTf.localScale = Vector3.one * (Mathf.Lerp(0.95f, 2.40f, collapseProgress) * widthRatio);
                     FaceCamera(rig.MuzzleCollapseTf, rollDeg: collapseProgress * 120f);
-                    SetAdditiveQuadTinted(rig.MuzzleCollapseMat, ActivePrimaryTint, (1f - collapseProgress) * 1.1f, 2.1f);
+                    SetAdditiveQuadTinted(rig.MuzzleCollapseMat, ActivePrimaryTint, (1f - collapseProgress) * 1.1f, 1.95f);
                 }
             }
 
@@ -748,19 +869,21 @@ namespace PlanetDiscover.Presentation.Vfx
                     {
                         rig.ImpactShockwaveTf.localScale = Vector3.one * (3.25f * impPulse * widthMultiplier);
                         rig.ImpactShockwaveTf.localRotation = Quaternion.Euler(0f, 0f, _simTime * 220f);
-                        SetAdditiveQuadTinted(rig.ImpactShockwaveMat, ActivePrimaryTint, alpha * 0.88f, 2.1f);
+                        SetAdditiveQuadTinted(rig.ImpactShockwaveMat, ActivePrimaryTint, alpha * 0.88f, 2.0f);
                     }
                     if (rig.ImpactElectricTf != null)
                     {
                         rig.ImpactElectricTf.localScale = Vector3.one * (3.15f * impPulse);
                         FaceCamera(rig.ImpactElectricTf, rollDeg: Mathf.Floor(_simTime * 24f) * 47f);
-                        SetAdditiveQuadTinted(rig.ImpactElectricMat, _isCritSurge ? GoldCritTint : Color.white, alpha, 2.25f);
+                        Color impElecTint = _isCritSurge ? ActiveCritTint : Color.Lerp(ActiveCoreTint, ActivePrimaryTint, 0.45f);
+                        SetAdditiveQuadTinted(rig.ImpactElectricMat, impElecTint, alpha, 1.95f);
                     }
                     if (rig.ImpactAmberTf != null)
                     {
                         rig.ImpactAmberTf.localScale = Vector3.one * (2.45f * impPulse);
                         FaceCamera(rig.ImpactAmberTf, rollDeg: -_simTime * 140f);
-                        SetAdditiveQuadTinted(rig.ImpactAmberMat, Color.white, alpha * 0.92f, 2.2f);
+                        Color impSecTint = Color.Lerp(ActiveCritTint, ActiveSecondaryTint, 0.35f);
+                        SetAdditiveQuadTinted(rig.ImpactAmberMat, impSecTint, alpha * 0.92f, 1.90f);
                     }
                     if (rig.ImpactLight != null)
                     {
@@ -791,8 +914,13 @@ namespace PlanetDiscover.Presentation.Vfx
             bool isCollapse)
         {
             if (rig.MachRingTfs == null) return;
-            float maxTravel = Mathf.Min(92f, beamLen * 0.86f);
+            float maxTravel = Mathf.Min(beamLen * 0.88f, Mathf.Max(320f, MaxRange * 0.72f));
             bool visible = !isCollapse && alpha > 0.12f && maxTravel > 4f;
+            float ringFreq = _activeStyle != null && _activeStyle.MachRingFrequency > 0.1f
+                ? _activeStyle.MachRingFrequency
+                : 2.15f;
+            float widthRatio = Mathf.Clamp(coreBaseWidth / 0.50f, 0.75f, 1.75f);
+
             for (int i = 0; i < rig.MachRingTfs.Length; i++)
             {
                 var tf = rig.MachRingTfs[i];
@@ -801,27 +929,30 @@ namespace PlanetDiscover.Presentation.Vfx
                 tf.gameObject.SetActive(visible);
                 if (!visible) continue;
 
-                float phase = Mathf.Repeat(_simTime * 2.15f + i / (float)rig.MachRingTfs.Length, 1f);
+                float phase = Mathf.Repeat(_simTime * ringFreq + i / (float)rig.MachRingTfs.Length, 1f);
                 float dist = Mathf.Lerp(1.2f, maxTravel, phase * phase * 0.35f + phase * 0.65f);
                 tf.position = origin + dir * dist;
                 tf.rotation = axialRot * Quaternion.Euler(0f, 0f, _simTime * (340f + i * 95f));
-                float scale = Mathf.Lerp(1.55f, 3.15f, phase) * Mathf.Clamp(widthMult, 0.7f, 1.35f);
+                float scale = Mathf.Lerp(1.55f, 3.35f, phase) * widthRatio * Mathf.Clamp(widthMult, 0.7f, 1.35f);
                 tf.localScale = Vector3.one * scale;
-                float ringA = Mathf.Sin(phase * Mathf.PI) * alpha * 0.82f;
-                SetAdditiveQuadTinted(mat, i % 2 == 0 ? ActivePrimaryTint : (_isCritSurge ? GoldCritTint : SapphireTint), ringA, 1.85f);
+                float edgeFade = Mathf.Sin(phase * Mathf.PI);
+                float travelFade = Mathf.Clamp01(1f - Mathf.Max(0f, phase - 0.60f) / 0.40f);
+                float ringA = edgeFade * Mathf.Lerp(0.42f, 1.0f, travelFade) * alpha * 0.84f;
+                Color ringTint = (i % 2 == 0) ? ActivePrimaryTint : ActiveSecondaryTint;
+                SetAdditiveQuadTinted(mat, ringTint, ringA, 1.85f);
             }
         }
 
         private void UpdateCrossBarrelBridgeArc(float alpha, float widthMult)
         {
             if (_bridgeArcLine == null || _leftRig?.Muzzle == null || _rightRig?.Muzzle == null) return;
-            bool show = alpha > 0.05f;
+            float bridgeBaseW = _activeStyle != null ? _activeStyle.BridgeArcWidth : 0.34f;
+            bool show = alpha > 0.05f && bridgeBaseW > 0.01f;
             _bridgeArcLine.enabled = show;
             if (!show) return;
 
             Vector3 a = _leftRig.Muzzle.position;
             Vector3 b = _rightRig.Muzzle.position;
-            Vector3 diff = b - a;
             Vector3 fwd = transform.forward.sqrMagnitude > 0.001f ? transform.forward : Vector3.forward;
             Vector3 up = transform.up.sqrMagnitude > 0.001f ? transform.up : Vector3.up;
             float stepped = Mathf.Floor(_simTime * 42f) * 0.51f;
@@ -835,7 +966,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 float ju = (Mathf.PerlinNoise(stepped, t * 11f + 3.2f) - 0.5f) * 2.1f;
                 _bridgeBuffer[i] = basePos + (fwd * jf * 0.75f + up * ju * 0.85f + fwd * 0.35f) * env;
             }
-            _bridgeArcLine.widthMultiplier = 0.34f * Mathf.Max(0.25f, widthMult);
+            if (_bridgeMat != null && _bridgeMat.HasProperty(BeamLengthPropId))
+                _bridgeMat.SetFloat(BeamLengthPropId, Mathf.Max(6f, Vector3.Distance(a, b)));
+            _bridgeArcLine.widthMultiplier = bridgeBaseW * Mathf.Max(0.25f, widthMult);
             _bridgeArcLine.SetPositions(_bridgeBuffer);
             SetLineAlpha(_bridgeArcLine, alpha);
         }
@@ -843,17 +976,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private void UpdateConvergenceApex(Vector3 aimPoint, float reachProgress, float widthMult, float alpha, bool isCollapse)
         {
             if (_apexRoot == null) return;
-            bool show = !isCollapse && reachProgress >= 0.80f && alpha > 0.14f;
-            _apexRoot.SetActive(show);
-            if (!show)
-            {
-                if (_apexLight != null) _apexLight.enabled = false;
-                if (_apexSparks != null && _apexSparks.isPlaying)
-                    _apexSparks.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-                return;
-            }
 
-            // Se qualquer canhão atingiu um alvo real mais perto, cola a singularidade lá; caso contrário, no foco de convergência!
             Vector3 apexPos = aimPoint;
             bool hasHit = false;
             float bestDist = float.MaxValue;
@@ -870,10 +993,21 @@ namespace PlanetDiscover.Presentation.Vfx
                 hasHit = true;
             }
 
+            // Só ativa a singularidade de impacto quando há colisão real (evita orbe flutuando no vácuo!)
+            bool show = hasHit && !isCollapse && reachProgress >= 0.88f && alpha > 0.14f;
+            _apexRoot.SetActive(show);
+            if (!show)
+            {
+                if (_apexLight != null) _apexLight.enabled = false;
+                if (_apexSparks != null && _apexSparks.isPlaying)
+                    _apexSparks.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                return;
+            }
+
             _apexRoot.transform.position = apexPos;
             float camDist = combatCamera != null ? Vector3.Distance(combatCamera.transform.position, apexPos) : 60f;
-            // Escala compensada pela perspectiva para o nó de fusão continuar épico tanto a 20m quanto a 320m!
-            float sizeBase = Mathf.Clamp(camDist * 0.042f, 3.2f, 18.5f) * (hasHit ? 1.25f : 0.96f);
+            // Escala compensada pela perspectiva para o nó de fusão continuar épico em curta ou longa distância!
+            float sizeBase = Mathf.Clamp(camDist * 0.042f, 3.2f, 18.5f) * 1.25f;
             float pulse = 0.92f + Mathf.PerlinNoise(_simTime * 34f, 6.7f) * 0.34f;
             float s = sizeBase * pulse * Mathf.Clamp(widthMult, 0.55f, 1.45f);
 
@@ -881,27 +1015,28 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 _apexBurstTf.localScale = Vector3.one * s;
                 FaceCamera(_apexBurstTf, rollDeg: _simTime * 110f);
-                SetAdditiveQuadTinted(_apexBurstMat, _isCritSurge ? GoldCritTint : Color.white, alpha * 0.96f, 2.35f);
+                Color burstTint = _isCritSurge ? ActiveCritTint : Color.Lerp(ActiveCoreTint, ActivePrimaryTint, 0.35f);
+                SetAdditiveQuadTinted(_apexBurstMat, burstTint, alpha * 0.96f, 2.20f);
             }
             if (_apexFlareTf != null)
             {
-                // Flare anamórfico horizontal no ponto de convergência dos 2 raios
-                _apexFlareTf.localScale = new Vector3(s * 2.45f, s * 1.15f, 1f);
+                // Flare anamórfico horizontal no ponto de impacto dos raios
+                _apexFlareTf.localScale = new Vector3(s * 2.15f, s * 0.92f, 1f);
                 FaceCamera(_apexFlareTf, rollDeg: 0f);
-                SetAdditiveQuadTinted(_apexFlareMat, ActivePrimaryTint, alpha, 2.25f);
+                SetAdditiveQuadTinted(_apexFlareMat, ActivePrimaryTint, alpha, 2.05f);
             }
             if (_apexShockTf != null)
             {
                 float wavePhase = Mathf.Repeat(_simTime * 2.4f, 1f);
                 _apexShockTf.localScale = Vector3.one * (s * Mathf.Lerp(0.75f, 1.85f, wavePhase));
                 FaceCamera(_apexShockTf, rollDeg: -_simTime * 75f);
-                SetAdditiveQuadTinted(_apexShockMat, ActivePrimaryTint, (1f - wavePhase) * alpha * 0.80f, 1.85f);
+                SetAdditiveQuadTinted(_apexShockMat, ActiveSecondaryTint, (1f - wavePhase) * alpha * 0.80f, 1.85f);
             }
             if (_apexLight != null)
             {
                 _apexLight.enabled = true;
                 _apexLight.color = ActivePrimaryTint;
-                _apexLight.intensity = (hasHit ? 12.0f : 8.5f) * alpha * pulse;
+                _apexLight.intensity = 12.0f * alpha * pulse;
             }
             if (_apexSparks != null && !_apexSparks.isPlaying)
                 _apexSparks.Play();
@@ -914,6 +1049,7 @@ namespace PlanetDiscover.Presentation.Vfx
             Vector3 start,
             Vector3 end,
             float beamLen,
+            float missTipFade,
             float seedOffset,
             float spinSign,
             float widthMult,
@@ -940,7 +1076,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 float t = i / (float)(count - 1);
                 Vector3 basePos = Vector3.Lerp(start, end, t);
 
-                // Ancorado no anel magnético (t=0) e no ápice de fusão (t=1), chicoteando largo fora da bainha no meio!
+                // Ancorado no anel magnético (t=0) e no ápice (t=1), chicoteando largo fora da bainha no meio!
                 float envelope = (i == 0 || i == count - 1) ? 0f : Mathf.Pow(Mathf.Sin(t * Mathf.PI), 0.72f);
                 float angle = (t * 16f * spinSign) - (_simTime * 26f * spinSign);
 
@@ -956,14 +1092,15 @@ namespace PlanetDiscover.Presentation.Vfx
             arcLine.widthMultiplier = arcBaseWidth * Mathf.Max(0.24f, widthMult);
             arcLine.SetPositions(buffer);
             SetLineAlpha(arcLine, alpha);
-            ApplyBeamLengthMpb(arcLine, mpb, beamLen);
+            ApplyBeamMpb(arcLine, mpb, beamLen, missTipFade);
         }
 
-        private static void ApplyBeamLengthMpb(LineRenderer lr, MaterialPropertyBlock mpb, float lenMeters)
+        private static void ApplyBeamMpb(LineRenderer lr, MaterialPropertyBlock mpb, float lenMeters, float missTipFade)
         {
             if (lr == null || mpb == null) return;
             lr.GetPropertyBlock(mpb);
             mpb.SetFloat(BeamLengthPropId, Mathf.Max(6f, lenMeters));
+            mpb.SetFloat(MissTipFadePropId, missTipFade);
             lr.SetPropertyBlock(mpb);
         }
 
@@ -996,24 +1133,25 @@ namespace PlanetDiscover.Presentation.Vfx
             lightGo.transform.SetParent(root.transform, false);
             rig.MuzzleLight = lightGo.AddComponent<Light>();
             rig.MuzzleLight.type = LightType.Point;
-            rig.MuzzleLight.color = CyanTint;
+            rig.MuzzleLight.color = ActivePrimaryTint;
             rig.MuzzleLight.range = 12f;
             rig.MuzzleLight.intensity = 0f;
             rig.MuzzleLight.shadows = LightShadows.None;
 
-            (rig.MuzzleRingTf, rig.MuzzleRingMat) = CreateAdditiveQuad(root.transform, "MuzzleChargeRing", _texMuzzleRing, CyanTint, 0.16f);
-            (rig.MuzzleVortexTf, rig.MuzzleVortexMat) = CreateAdditiveQuad(root.transform, "MuzzleChargeVortex", _texMuzzleRing ?? _texMuzzleVortex, SapphireTint, 0.95f);
-            (rig.MuzzlePlasmaOrbTf, rig.MuzzlePlasmaOrbMat) = CreateAdditiveQuad(root.transform, "MuzzlePlasmaOrb", _texMuzzlePlasmaOrb, CyanTint, 0.12f);
-            (rig.MuzzleFlareTf, rig.MuzzleFlareMat) = CreateAdditiveQuad(root.transform, "MuzzleAnamorphicFlare", _texMuzzleFlare, Color.white, 0.12f);
-            (rig.MuzzleCollapseTf, rig.MuzzleCollapseMat) = CreateAdditiveQuad(root.transform, "MuzzleCollapsePuff", _texCollapsePuff, CyanTint, 0.15f);
+            (rig.MuzzleRingTf, rig.MuzzleRingMat) = CreateAdditiveQuad(root.transform, "MuzzleChargeRing", _texMuzzleRing, ActivePrimaryTint, 0.16f);
+            (rig.MuzzleVortexTf, rig.MuzzleVortexMat) = CreateAdditiveQuad(root.transform, "MuzzleChargeVortex", _texMuzzleVortex ?? _texMuzzleRing, ActiveSecondaryTint, 0.95f);
+            (rig.MuzzlePlasmaOrbTf, rig.MuzzlePlasmaOrbMat) = CreateAdditiveQuad(root.transform, "MuzzlePlasmaOrb", _texMuzzlePlasmaOrb, ActivePrimaryTint, 0.12f);
+            (rig.MuzzleFlareTf, rig.MuzzleFlareMat) = CreateAdditiveQuad(root.transform, "MuzzleAnamorphicFlare", _texMuzzleFlare, Color.Lerp(ActivePrimaryTint, Color.white, 0.25f), 0.36f);
+            (rig.MuzzleCollapseTf, rig.MuzzleCollapseMat) = CreateAdditiveQuad(root.transform, "MuzzleCollapsePuff", _texCollapsePuff, ActivePrimaryTint, 0.15f);
 
             for (int k = 0; k < CompressionRingCount; k++)
             {
+                Color ringInitColor = k % 2 == 0 ? ActivePrimaryTint : ActiveSecondaryTint;
                 (rig.MachRingTfs[k], rig.MachRingMats[k]) = CreateAdditiveQuad(
                     transform.parent != null ? transform.parent : transform,
                     $"{rigName}_MachRing_{k}",
                     _texMuzzleRing,
-                    CyanTint,
+                    ringInitColor,
                     0f);
             }
 
@@ -1021,15 +1159,15 @@ namespace PlanetDiscover.Presentation.Vfx
 
             rig.ImpactRoot = new GameObject($"{rigName}_ImpactRig");
             rig.ImpactRoot.transform.SetParent(transform.parent != null ? transform.parent : transform, false);
-            (rig.ImpactShockwaveTf, rig.ImpactShockwaveMat) = CreateAdditiveQuad(rig.ImpactRoot.transform, "ImpactShockwave", _texImpactShockwave, CyanTint, 0f);
-            (rig.ImpactElectricTf, rig.ImpactElectricMat) = CreateAdditiveQuad(rig.ImpactRoot.transform, "ImpactElectricBurst", _texImpactElectric, Color.white, 0.05f);
-            (rig.ImpactAmberTf, rig.ImpactAmberMat) = CreateAdditiveQuad(rig.ImpactRoot.transform, "ImpactAmberSparks", _texImpactAmber, Color.white, 0.09f);
+            (rig.ImpactShockwaveTf, rig.ImpactShockwaveMat) = CreateAdditiveQuad(rig.ImpactRoot.transform, "ImpactShockwave", _texImpactShockwave, ActivePrimaryTint, 0f);
+            (rig.ImpactElectricTf, rig.ImpactElectricMat) = CreateAdditiveQuad(rig.ImpactRoot.transform, "ImpactElectricBurst", _texImpactElectric, Color.Lerp(ActiveCoreTint, ActivePrimaryTint, 0.45f), 0.05f);
+            (rig.ImpactAmberTf, rig.ImpactAmberMat) = CreateAdditiveQuad(rig.ImpactRoot.transform, "ImpactAmberSparks", _texImpactAmber, Color.Lerp(ActiveCritTint, ActiveSecondaryTint, 0.35f), 0.09f);
 
             var impLightGo = new GameObject("ImpactHdrLight");
             impLightGo.transform.SetParent(rig.ImpactRoot.transform, false);
             rig.ImpactLight = impLightGo.AddComponent<Light>();
             rig.ImpactLight.type = LightType.Point;
-            rig.ImpactLight.color = CyanTint;
+            rig.ImpactLight.color = ActivePrimaryTint;
             rig.ImpactLight.range = 18f;
             rig.ImpactLight.intensity = 0f;
             rig.ImpactLight.shadows = LightShadows.None;
@@ -1047,7 +1185,8 @@ namespace PlanetDiscover.Presentation.Vfx
             if (_bridgeArcLine == null)
             {
                 _bridgeBuffer = new Vector3[BridgeArcSegments];
-                _bridgeArcLine = CreateBeamLine(fxParent, "CrossBarrelTeslaBridge", BridgeArcSegments, 0.34f, isCore: false, _bridgeMat);
+                float bridgeW = _activeStyle != null && _activeStyle.BridgeArcWidth > 0.01f ? _activeStyle.BridgeArcWidth : 0.34f;
+                _bridgeArcLine = CreateBeamLine(fxParent, "CrossBarrelTeslaBridge", BridgeArcSegments, bridgeW, isCore: false, _bridgeMat);
                 _bridgeArcLine.enabled = false;
             }
 
@@ -1055,9 +1194,9 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 _apexRoot = new GameObject("LaserConvergenceApexRig");
                 _apexRoot.transform.SetParent(fxParent, false);
-                (_apexBurstTf, _apexBurstMat) = CreateAdditiveQuad(_apexRoot.transform, "ApexFusionBurst", _texImpactElectric, Color.white, 0f);
-                (_apexFlareTf, _apexFlareMat) = CreateAdditiveQuad(_apexRoot.transform, "ApexAnamorphicFlare", _texMuzzleFlare, CyanTint, 0.04f);
-                (_apexShockTf, _apexShockMat) = CreateAdditiveQuad(_apexRoot.transform, "ApexShockRing", _texImpactShockwave ?? _texMuzzleRing, CyanTint, 0.08f);
+                (_apexBurstTf, _apexBurstMat) = CreateAdditiveQuad(_apexRoot.transform, "ApexFusionBurst", _texImpactElectric, Color.Lerp(ActiveCoreTint, ActivePrimaryTint, 0.35f), 0f);
+                (_apexFlareTf, _apexFlareMat) = CreateAdditiveQuad(_apexRoot.transform, "ApexAnamorphicFlare", _texMuzzleFlare, ActivePrimaryTint, 0.04f);
+                (_apexShockTf, _apexShockMat) = CreateAdditiveQuad(_apexRoot.transform, "ApexShockRing", _texImpactShockwave ?? _texMuzzleRing, ActiveSecondaryTint, 0.08f);
 
                 _apexBurstTf.gameObject.SetActive(true);
                 _apexFlareTf.gameObject.SetActive(true);
@@ -1067,7 +1206,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 apexLightGo.transform.SetParent(_apexRoot.transform, false);
                 _apexLight = apexLightGo.AddComponent<Light>();
                 _apexLight.type = LightType.Point;
-                _apexLight.color = CyanTint;
+                _apexLight.color = ActivePrimaryTint;
                 _apexLight.range = 24f;
                 _apexLight.intensity = 0f;
                 _apexLight.shadows = LightShadows.None;
@@ -1085,7 +1224,9 @@ namespace PlanetDiscover.Presentation.Vfx
             quad.transform.SetParent(parent, false);
             quad.transform.localPosition = new Vector3(0f, 0f, localZ);
 
-            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+            var tmpl = Resources.Load<Material>("VFX/SkillVfxAdditive");
+            Shader sh = (tmpl != null && tmpl.shader != null && tmpl.shader.isSupported ? tmpl.shader : null)
+                     ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
                      ?? Shader.Find("Universal Render Pipeline/Unlit")
                      ?? Shader.Find("Sprites/Default");
             var mat = new Material(sh) { name = $"Mat_{objName}" };
@@ -1103,6 +1244,10 @@ namespace PlanetDiscover.Presentation.Vfx
             mat.SetInt("_DstBlend", (int)BlendMode.One);
             mat.SetInt("_ZWrite", 0);
             mat.SetInt("_Cull", (int)CullMode.Off);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
             mat.renderQueue = (int)RenderQueue.Transparent + 26;
 
             var mr = quad.GetComponent<MeshRenderer>();
@@ -1149,16 +1294,16 @@ namespace PlanetDiscover.Presentation.Vfx
             var curve = new AnimationCurve();
             if (isCore)
             {
-                curve.AddKey(0.00f, 0.58f);
+                curve.AddKey(0.00f, 0.62f);
                 curve.AddKey(0.05f, 1.00f);
-                curve.AddKey(0.92f, 0.90f);
-                curve.AddKey(1.00f, 0.42f);
+                curve.AddKey(0.92f, 0.92f);
+                curve.AddKey(1.00f, 0.78f);
             }
             else
             {
                 curve.AddKey(0.00f, 0.35f);
                 curve.AddKey(0.45f, 1.00f);
-                curve.AddKey(1.00f, 0.28f);
+                curve.AddKey(1.00f, 0.32f);
             }
             lr.widthCurve = curve;
             lr.widthMultiplier = width;
@@ -1190,30 +1335,7 @@ namespace PlanetDiscover.Presentation.Vfx
             shape.angle = isImpact ? 60f : 26f;
             shape.radius = isImpact ? 0.35f : 0.16f;
 
-            var col = ps.colorOverLifetime;
-            col.enabled = true;
-            var grad = new Gradient();
-            grad.SetKeys(
-                isImpact
-                    ? new[]
-                    {
-                        new GradientColorKey(new Color(1.00f, 0.96f, 0.85f), 0f),
-                        new GradientColorKey(new Color(1.00f, 0.58f, 0.14f), 0.38f),
-                        new GradientColorKey(new Color(0.18f, 0.84f, 1.00f), 1f)
-                    }
-                    : new[]
-                    {
-                        new GradientColorKey(new Color(0.84f, 0.99f, 1.00f), 0f),
-                        new GradientColorKey(new Color(0.16f, 0.80f, 1.00f), 0.44f),
-                        new GradientColorKey(new Color(0.62f, 0.36f, 1.00f), 1f)
-                    },
-                new[]
-                {
-                    new GradientAlphaKey(1.0f, 0f),
-                    new GradientAlphaKey(0.88f, 0.55f),
-                    new GradientAlphaKey(0.0f, 1f)
-                });
-            col.color = grad;
+            ApplySparksStyle(ps, StyleCoreTint, StylePrimaryTint, StyleSecondaryTint, StyleCritTint, isImpact);
 
             var pr = ps.GetComponent<ParticleSystemRenderer>();
             if (pr != null)
@@ -1276,6 +1398,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (_coreMat.HasProperty("_BeamMode")) _coreMat.SetFloat("_BeamMode", 0f);
                 if (_coreMat.HasProperty("_UseMainTex")) _coreMat.SetFloat("_UseMainTex", _texBeamCore != null ? 0.85f : 0f);
                 if (_coreMat.HasProperty("_ScrollSpeed")) _coreMat.SetFloat("_ScrollSpeed", 48f);
+                if (_coreMat.HasProperty(MissTipFadePropId)) _coreMat.SetFloat(MissTipFadePropId, 0f);
             }
 
             if (_sheathMat == null && beamShader != null)
@@ -1286,6 +1409,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (_sheathMat.HasProperty("_BeamMode")) _sheathMat.SetFloat("_BeamMode", 1f);
                 if (_sheathMat.HasProperty("_UseMainTex")) _sheathMat.SetFloat("_UseMainTex", _texBeamPlasma != null ? 0.92f : 0f);
                 if (_sheathMat.HasProperty("_ScrollSpeed")) _sheathMat.SetFloat("_ScrollSpeed", 36f);
+                if (_sheathMat.HasProperty(MissTipFadePropId)) _sheathMat.SetFloat(MissTipFadePropId, 0f);
             }
 
             if (_arcMatA == null && beamShader != null)
@@ -1296,6 +1420,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (_texBeamPlasma != null && _arcMatA.HasProperty("_NoiseTex")) _arcMatA.SetTexture("_NoiseTex", _texBeamPlasma);
                 if (_arcMatA.HasProperty("_BeamMode")) _arcMatA.SetFloat("_BeamMode", 2f);
                 if (_arcMatA.HasProperty("_UseMainTex")) _arcMatA.SetFloat("_UseMainTex", boltA != null ? 0.94f : 0f);
+                if (_arcMatA.HasProperty(MissTipFadePropId)) _arcMatA.SetFloat(MissTipFadePropId, 0f);
             }
 
             if (_arcMatB == null && beamShader != null)
@@ -1306,6 +1431,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (_texBeamPlasma != null && _arcMatB.HasProperty("_NoiseTex")) _arcMatB.SetTexture("_NoiseTex", _texBeamPlasma);
                 if (_arcMatB.HasProperty("_BeamMode")) _arcMatB.SetFloat("_BeamMode", 2f);
                 if (_arcMatB.HasProperty("_UseMainTex")) _arcMatB.SetFloat("_UseMainTex", boltB != null ? 0.94f : 0f);
+                if (_arcMatB.HasProperty(MissTipFadePropId)) _arcMatB.SetFloat(MissTipFadePropId, 0f);
             }
 
             if (_bridgeMat == null && beamShader != null)
@@ -1313,7 +1439,10 @@ namespace PlanetDiscover.Presentation.Vfx
                 _bridgeMat = new Material(beamShader) { name = "Mat_LaserBridgeTesla_HDR" };
                 Texture2D bolt = _texBoltA ?? _texBeamArc;
                 if (bolt != null && _bridgeMat.HasProperty("_MainTex")) _bridgeMat.SetTexture("_MainTex", bolt);
+                if (_texBeamPlasma != null && _bridgeMat.HasProperty("_NoiseTex")) _bridgeMat.SetTexture("_NoiseTex", _texBeamPlasma);
                 if (_bridgeMat.HasProperty("_BeamMode")) _bridgeMat.SetFloat("_BeamMode", 3f);
+                if (_bridgeMat.HasProperty("_UseMainTex")) _bridgeMat.SetFloat("_UseMainTex", bolt != null ? 0.92f : 0f);
+                if (_bridgeMat.HasProperty(MissTipFadePropId)) _bridgeMat.SetFloat(MissTipFadePropId, 0f);
             }
 
             if (_proceduralSparkTex == null)
@@ -1333,14 +1462,24 @@ namespace PlanetDiscover.Presentation.Vfx
                 _proceduralSparkTex.Apply(false, false);
             }
 
-            Shader urpParticleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+            var particleTmpl = Resources.Load<Material>("VFX/SkillVfxAdditive");
+            Shader urpParticleShader = (particleTmpl != null && particleTmpl.shader != null && particleTmpl.shader.isSupported ? particleTmpl.shader : null)
+                                    ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
                                     ?? Shader.Find("Sprites/Default")
                                     ?? beamShader;
 
             if (_muzzleSparkMat == null && urpParticleShader != null)
-                _muzzleSparkMat = CreateSparkMaterial(urpParticleShader, _texSparkCyan ?? _proceduralSparkTex, new Color(2.4f, 3.3f, 4.2f, 1f), "Mat_LaserMuzzleSparks");
+            {
+                Color muzzleSparkCol = Color.Lerp(StylePrimaryTint, Color.white, 0.28f) * 3.4f;
+                muzzleSparkCol.a = 1f;
+                _muzzleSparkMat = CreateSparkMaterial(urpParticleShader, _texSparkCyan ?? _proceduralSparkTex, muzzleSparkCol, "Mat_LaserMuzzleSparks");
+            }
             if (_impactSparkMat == null && urpParticleShader != null)
-                _impactSparkMat = CreateSparkMaterial(urpParticleShader, _texSparkAmber ?? _proceduralSparkTex, new Color(3.6f, 2.4f, 1.3f, 1f), "Mat_LaserImpactSparks");
+            {
+                Color impactSparkCol = Color.Lerp(StyleCritTint, StylePrimaryTint, 0.32f) * 3.6f;
+                impactSparkCol.a = 1f;
+                _impactSparkMat = CreateSparkMaterial(urpParticleShader, _texSparkAmber ?? _proceduralSparkTex, impactSparkCol, "Mat_LaserImpactSparks");
+            }
         }
 
         private static Material CreateSparkMaterial(Shader sh, Texture2D tex, Color hdrColor, string matName)
@@ -1358,19 +1497,213 @@ namespace PlanetDiscover.Presentation.Vfx
             mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
             mat.SetInt("_DstBlend", (int)BlendMode.One);
             mat.SetInt("_ZWrite", 0);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
             mat.renderQueue = (int)RenderQueue.Transparent + 28;
             return mat;
         }
 
+        private void ApplyActiveStyleToMaterialsAndRigs()
+        {
+            var style = ActiveStyle;
+            Color coreTint = StyleCoreTint;
+            Color primaryTint = StylePrimaryTint;
+            Color secondaryTint = StyleSecondaryTint;
+            Color arcTint = StyleArcTint;
+            Color critTint = StyleCritTint;
+
+            float coreInt = style.CoreIntensity > 0.01f ? style.CoreIntensity : 7.0f;
+            float primInt = style.PrimaryIntensity > 0.01f ? style.PrimaryIntensity : 3.9f;
+            float secInt = style.SecondaryIntensity > 0.01f ? style.SecondaryIntensity : 2.3f;
+
+            Color coreHdr = coreTint * coreInt;
+            Color primaryHdr = primaryTint * primInt;
+            Color secondaryHdr = secondaryTint * secInt;
+            Color critCoreHdr = Color.Lerp(critTint, Color.white, 0.45f) * Mathf.Max(5.8f, coreInt);
+            Color critGlowHdr = critTint * Mathf.Max(3.6f, primInt);
+            Color critOuterHdr = Color.Lerp(critTint, secondaryTint, 0.30f) * Mathf.Max(2.0f, secInt);
+
+            ApplyBeamPalette(_coreMat, coreHdr, primaryHdr, secondaryHdr, critCoreHdr, critGlowHdr, critOuterHdr);
+            ApplyBeamPalette(_sheathMat, coreHdr * 0.88f, primaryHdr, secondaryHdr, critCoreHdr * 0.88f, critGlowHdr, critOuterHdr);
+            ApplyBeamPalette(
+                _arcMatA,
+                Color.Lerp(coreTint, arcTint, 0.30f) * (coreInt * 0.90f),
+                arcTint * primInt,
+                secondaryHdr,
+                critCoreHdr,
+                critGlowHdr,
+                critOuterHdr);
+            ApplyBeamPalette(
+                _arcMatB,
+                Color.Lerp(coreTint, secondaryTint, 0.25f) * (coreInt * 0.85f),
+                Color.Lerp(arcTint, secondaryTint, 0.45f) * (primInt * 0.95f),
+                secondaryHdr,
+                critCoreHdr,
+                critGlowHdr,
+                critOuterHdr);
+            ApplyBeamPalette(
+                _bridgeMat,
+                Color.Lerp(coreTint, arcTint, 0.35f) * (coreInt * 0.92f),
+                arcTint * primInt,
+                secondaryHdr,
+                critCoreHdr,
+                critGlowHdr,
+                critOuterHdr);
+
+            if (_muzzleSparkMat != null)
+            {
+                Color mSpark = Color.Lerp(primaryTint, Color.white, 0.28f) * 3.4f;
+                mSpark.a = 1f;
+                if (_muzzleSparkMat.HasProperty("_BaseColor")) _muzzleSparkMat.SetColor("_BaseColor", mSpark);
+                if (_muzzleSparkMat.HasProperty("_Color")) _muzzleSparkMat.SetColor("_Color", mSpark);
+            }
+            if (_impactSparkMat != null)
+            {
+                Color iSpark = Color.Lerp(critTint, primaryTint, 0.32f) * 3.6f;
+                iSpark.a = 1f;
+                if (_impactSparkMat.HasProperty("_BaseColor")) _impactSparkMat.SetColor("_BaseColor", iSpark);
+                if (_impactSparkMat.HasProperty("_Color")) _impactSparkMat.SetColor("_Color", iSpark);
+            }
+
+            ApplyStyleToRig(_leftRig, coreTint, primaryTint, secondaryTint, critTint);
+            ApplyStyleToRig(_rightRig, coreTint, primaryTint, secondaryTint, critTint);
+
+            if (_bridgeArcLine != null)
+            {
+                if (style.BridgeArcWidth <= 0.01f)
+                    _bridgeArcLine.enabled = false;
+                else
+                    _bridgeArcLine.widthMultiplier = style.BridgeArcWidth;
+            }
+            if (_apexLight != null)
+                _apexLight.color = ActivePrimaryTint;
+            ApplySparksStyle(_apexSparks, coreTint, primaryTint, secondaryTint, critTint, isImpact: true);
+
+            ApplyBeamShaderRuntimeParams(critBlend: _isCritSurge ? 1f : 0f, chargePulse: 0f);
+        }
+
+        private static void ApplyBeamPalette(
+            Material mat,
+            Color coreHdr,
+            Color glowHdr,
+            Color outerHdr,
+            Color critCoreHdr,
+            Color critGlowHdr,
+            Color critOuterHdr)
+        {
+            if (mat == null) return;
+            coreHdr.a = 1f;
+            glowHdr.a = 1f;
+            outerHdr.a = 1f;
+            critCoreHdr.a = 1f;
+            critGlowHdr.a = 1f;
+            critOuterHdr.a = 1f;
+
+            if (mat.HasProperty("_CoreColor")) mat.SetColor("_CoreColor", coreHdr);
+            if (mat.HasProperty("_GlowColor")) mat.SetColor("_GlowColor", glowHdr);
+            if (mat.HasProperty("_OuterColor")) mat.SetColor("_OuterColor", outerHdr);
+            if (mat.HasProperty("_CritCoreColor")) mat.SetColor("_CritCoreColor", critCoreHdr);
+            if (mat.HasProperty("_CritGlowColor")) mat.SetColor("_CritGlowColor", critGlowHdr);
+            if (mat.HasProperty("_CritOuterColor")) mat.SetColor("_CritOuterColor", critOuterHdr);
+        }
+
+        private void ApplyStyleToRig(BarrelRig rig, Color coreTint, Color primaryTint, Color secondaryTint, Color critTint)
+        {
+            if (rig == null) return;
+            if (rig.CoreBeam != null) rig.CoreBeam.widthMultiplier = coreBaseWidth;
+            if (rig.PlasmaSheath != null) rig.PlasmaSheath.widthMultiplier = sheathBaseWidth;
+            if (rig.ArcA != null) rig.ArcA.widthMultiplier = arcBaseWidth;
+            if (rig.ArcB != null) rig.ArcB.widthMultiplier = arcBaseWidth * 0.85f;
+            if (rig.MuzzleLight != null) rig.MuzzleLight.color = ActivePrimaryTint;
+            if (rig.ImpactLight != null) rig.ImpactLight.color = ActivePrimaryTint;
+            ApplySparksStyle(rig.MuzzleSparks, coreTint, primaryTint, secondaryTint, critTint, isImpact: false);
+            ApplySparksStyle(rig.ImpactSparks, coreTint, primaryTint, secondaryTint, critTint, isImpact: true);
+        }
+
+        private static void ApplySparksStyle(
+            ParticleSystem ps,
+            Color coreTint,
+            Color primaryTint,
+            Color secondaryTint,
+            Color critTint,
+            bool isImpact)
+        {
+            if (ps == null) return;
+            var main = ps.main;
+            main.startColor = isImpact
+                ? new ParticleSystem.MinMaxGradient(Color.Lerp(coreTint, Color.white, 0.25f), critTint)
+                : new ParticleSystem.MinMaxGradient(Color.Lerp(coreTint, Color.white, 0.20f), primaryTint);
+
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                isImpact
+                    ? new[]
+                    {
+                        new GradientColorKey(Color.Lerp(coreTint, Color.white, 0.35f), 0f),
+                        new GradientColorKey(critTint, 0.38f),
+                        new GradientColorKey(primaryTint, 1f)
+                    }
+                    : new[]
+                    {
+                        new GradientColorKey(Color.Lerp(coreTint, Color.white, 0.25f), 0f),
+                        new GradientColorKey(primaryTint, 0.44f),
+                        new GradientColorKey(secondaryTint, 1f)
+                    },
+                new[]
+                {
+                    new GradientAlphaKey(1.0f, 0f),
+                    new GradientAlphaKey(0.88f, 0.55f),
+                    new GradientAlphaKey(0.0f, 1f)
+                });
+            col.color = grad;
+        }
+
+        private void SyncBeamMaterialsMissTipFade(float missTipFade)
+        {
+            Material[] mats = { _coreMat, _sheathMat, _arcMatA, _arcMatB };
+            for (int i = 0; i < mats.Length; i++)
+            {
+                var m = mats[i];
+                if (m != null && m.HasProperty(MissTipFadePropId))
+                    m.SetFloat(MissTipFadePropId, missTipFade);
+            }
+        }
+
         private void ApplyBeamShaderRuntimeParams(float critBlend, float chargePulse)
         {
+            var style = ActiveStyle;
+            float patternVal = (float)(int)style.Pattern;
+            float segFreq = Mathf.Max(0f, style.SegmentFreq);
+            float helixFreq = Mathf.Max(0f, style.HelixFreq);
+            float pulseSpeed = style.PulseSpeed > 0.01f ? style.PulseSpeed : 4.8f;
+            float sharpness = style.BeamSharpness > 0.1f ? style.BeamSharpness : 16f;
+            float turbulence = Mathf.Clamp(style.Turbulence, 0f, 0.50f);
+            float scrollSpeed = Mathf.Abs(style.NoiseScrollSpeed) > 0.01f ? style.NoiseScrollSpeed : 48f;
+            float internalArc = Mathf.Clamp(style.InternalArcStrength, 0f, 5.0f);
+
             Material[] mats = { _coreMat, _sheathMat, _arcMatA, _arcMatB, _bridgeMat };
+            float[] scrollScale = { 1.0f, 0.75f, 0.90f, 0.95f, 0.85f };
             for (int i = 0; i < mats.Length; i++)
             {
                 var m = mats[i];
                 if (m == null) continue;
                 if (m.HasProperty("_CritBlend")) m.SetFloat("_CritBlend", critBlend);
                 if (m.HasProperty("_ChargePulse")) m.SetFloat("_ChargePulse", chargePulse);
+                if (m.HasProperty("_BeamPattern")) m.SetFloat("_BeamPattern", patternVal);
+                if (m.HasProperty("_SegmentFreq")) m.SetFloat("_SegmentFreq", segFreq);
+                if (m.HasProperty("_HelixFreq")) m.SetFloat("_HelixFreq", helixFreq);
+                if (m.HasProperty("_PulseSpeed")) m.SetFloat("_PulseSpeed", pulseSpeed);
+                if (m.HasProperty("_CoreSharpness")) m.SetFloat("_CoreSharpness", sharpness);
+                if (m.HasProperty("_Sharpness")) m.SetFloat("_Sharpness", sharpness);
+                if (m.HasProperty("_Turbulence")) m.SetFloat("_Turbulence", turbulence);
+                if (m.HasProperty("_ScrollSpeed")) m.SetFloat("_ScrollSpeed", scrollSpeed * scrollScale[i]);
+                if (m.HasProperty("_NoiseScrollSpeed")) m.SetFloat("_NoiseScrollSpeed", scrollSpeed * scrollScale[i]);
+                if (m.HasProperty("_InternalArcIntensity")) m.SetFloat("_InternalArcIntensity", internalArc);
+                if (m.HasProperty("_InternalArcStrength")) m.SetFloat("_InternalArcStrength", internalArc);
             }
         }
 
@@ -1417,6 +1750,8 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 if (_bridgeArcLine != null) _bridgeArcLine.enabled = false;
                 if (_apexRoot != null) _apexRoot.SetActive(false);
+                if (_apexLight != null) _apexLight.enabled = false;
+                if (_apexSparks != null) _apexSparks.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             }
         }
 
@@ -1429,6 +1764,7 @@ namespace PlanetDiscover.Presentation.Vfx
             if (rig.ArcA != null) rig.ArcA.enabled = false;
             if (rig.ArcB != null) rig.ArcB.enabled = false;
             if (rig.ImpactRoot != null) rig.ImpactRoot.SetActive(false);
+            if (rig.ImpactLight != null) rig.ImpactLight.enabled = false;
             HideMachRings(rig);
 
             if (!active)
@@ -1454,6 +1790,8 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 if (_bridgeArcLine != null) _bridgeArcLine.enabled = false;
                 if (_apexRoot != null) _apexRoot.SetActive(false);
+                if (_apexLight != null) _apexLight.enabled = false;
+                if (_apexSparks != null) _apexSparks.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             }
         }
 
@@ -1468,6 +1806,7 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 HideMachRings(rig);
                 if (rig.ImpactRoot != null) rig.ImpactRoot.SetActive(false);
+                if (rig.ImpactLight != null) rig.ImpactLight.enabled = false;
             }
         }
 

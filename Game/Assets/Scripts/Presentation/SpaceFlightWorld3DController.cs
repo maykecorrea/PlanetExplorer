@@ -743,6 +743,7 @@ namespace PlanetDiscover.Presentation
 
             ApplyJetFlightCursorLock(wantJetLock);
 
+            EnsureActivePlayerShipVisualSynced();
             SyncMothershipStatsToPhysics(refillVitals: false);
             CombatState.Tick(deltaTime, CurrentStats);
             CombatState.TickHullBreach(unscaledDt, CurrentStats);
@@ -1931,46 +1932,86 @@ namespace PlanetDiscover.Presentation
             ps.Pause();
         }
 
+        private string ResolveActivePlayerShipId()
+        {
+            if (!string.IsNullOrWhiteSpace(_builtPlayerShipId))
+                return _builtPlayerShipId;
+            if (_session != null)
+            {
+                var active = _session.GetActivePilotShip();
+                if (active != null && !string.IsNullOrWhiteSpace(active.ShipId))
+                    return active.ShipId;
+            }
+            return PlayableShipCatalog.DefaultShipId;
+        }
+
         public void EnsureActivePlayerShipVisualSynced()
         {
             if (_shipVisualPivot == null) return;
-            var active = _session != null
+            var active = (_session != null
                 ? _session.GetActivePilotShip()
-                : PlayableShipCatalog.Get(PlayableShipCatalog.SovereignShipId);
+                : null) ?? PlayableShipCatalog.Get(PlayableShipCatalog.SovereignShipId);
+            string desiredShipId = !string.IsNullOrWhiteSpace(active.ShipId)
+                ? active.ShipId
+                : PlayableShipCatalog.DefaultShipId;
 
-            if (_playerShipVisualGo != null && string.Equals(_builtPlayerShipId, active.ShipId, StringComparison.OrdinalIgnoreCase))
-                return;
+            bool visualMatches = _playerShipVisualGo != null
+                && string.Equals(_builtPlayerShipId, desiredShipId, StringComparison.OrdinalIgnoreCase);
 
-            if (_playerShipVisualGo != null)
+            if (!visualMatches)
             {
-                SafeDestroy(_playerShipVisualGo);
-                _playerShipVisualGo = null;
+                if (_playerShipVisualGo != null)
+                {
+                    SafeDestroy(_playerShipVisualGo);
+                    _playerShipVisualGo = null;
+                }
+                ClearPlayerShipRuntimeMaterials();
+
+                _builtPlayerShipId = desiredShipId;
+                _playerShipVisualGo = PlayableShipVisualHelper.InstantiateFittedShip(
+                    active,
+                    _shipVisualPivot,
+                    targetRadius: active.FlightVisualRadius,
+                    lockedHologram: false,
+                    disableShadows: false,
+                    createdMaterialsOut: _playerShipRuntimeMats);
+
+                if (_shipEngineLight != null)
+                    _shipEngineLight.color = Color.Lerp(new Color(0.22f, 0.86f, 1.00f), new Color(active.AccentR, active.AccentG, active.AccentB), 0.55f);
+
+                RecalibrateShipMuzzlesAndThrustersToBounds();
             }
-            ClearPlayerShipRuntimeMaterials();
 
-            _builtPlayerShipId = active.ShipId;
-            _playerShipVisualGo = PlayableShipVisualHelper.InstantiateFittedShip(
-                active,
-                _shipVisualPivot,
-                targetRadius: active.FlightVisualRadius,
-                lockedHologram: false,
-                disableShadows: false,
-                createdMaterialsOut: _playerShipRuntimeMats);
-
-            if (_shipEngineLight != null)
-                _shipEngineLight.color = Color.Lerp(new Color(0.22f, 0.86f, 1.00f), new Color(active.AccentR, active.AccentG, active.AccentB), 0.55f);
-
-            RecalibrateShipMuzzlesAndThrustersToBounds();
+            if (_dualLaserVfx != null)
+            {
+                var currentStyle = _dualLaserVfx.ActiveStyle;
+                if (!visualMatches
+                    || currentStyle == null
+                    || !string.Equals(currentStyle.ShipId, desiredShipId, StringComparison.OrdinalIgnoreCase))
+                {
+                    var style = PlayableShipCatalog.ResolveLaserStyle(desiredShipId);
+                    if (!visualMatches
+                        || currentStyle == null
+                        || !string.Equals(currentStyle.ShipId, style.ShipId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _dualLaserVfx.ApplyShipLaserStyle(style);
+                    }
+                }
+            }
         }
 
         /// <summary>
-        /// Alinha dinamicamente os canhões laser (pontas reais das asas) e os 4 propulsores/trilhas azuis
-        /// (bocais traseiros reais) aos bounds do modelo 3D da nave ativa, eliminando tiros no ar acima do casco
-        /// e jatos tortos/deslocados para baixo.
+        /// Alinha dinamicamente os canhões laser (via offsets normalizados de <see cref="PlayableShipLaserStyle"/>)
+        /// e os 4 propulsores/trilhas aos bounds do modelo 3D da nave ativa, eliminando tiros no ar fora do casco
+        /// e jatos tortos/deslocados.
         /// </summary>
         private void RecalibrateShipMuzzlesAndThrustersToBounds()
         {
             if (_shipVisualPivot == null || _playerShipVisualGo == null) return;
+
+            string activeShipId = ResolveActivePlayerShipId();
+            var activeDef = PlayableShipCatalog.Get(activeShipId);
+            var laserStyle = PlayableShipCatalog.ResolveLaserStyle(activeShipId);
 
             bool hasBounds = false;
             Bounds localBounds = default;
@@ -1994,21 +2035,43 @@ namespace PlanetDiscover.Presentation
                 EncapsulateMeshBounds(ref hasBounds, ref localBounds, smr.sharedMesh.bounds, worldToPivot * smr.transform.localToWorldMatrix);
             }
 
-            if (!hasBounds) return;
-
             Vector3 minL = localBounds.min;
             Vector3 center = localBounds.center;
             Vector3 ext = localBounds.extents;
-            if (ext.x < 0.2f || ext.z < 0.2f) return;
+            if (!hasBounds || ext.x < 0.2f || ext.z < 0.2f)
+            {
+                float fallbackRadius = activeDef != null ? Mathf.Max(1.0f, activeDef.FlightVisualRadius) : 3.25f;
+                float fallbackX = Mathf.Max(0.35f, fallbackRadius * Mathf.Abs(laserStyle.MuzzleXNorm));
+                float fallbackY = fallbackRadius * 0.45f * laserStyle.MuzzleYNorm;
+                float fallbackZ = fallbackRadius * laserStyle.MuzzleZNorm;
+                if (fallbackZ < 0.25f)
+                    fallbackZ = Mathf.Max(0.5f, LeftLaserMuzzleOffset.z * (fallbackRadius / 3.25f));
+                if (_leftLaserMuzzle != null)
+                    _leftLaserMuzzle.localPosition = new Vector3(-fallbackX, fallbackY, fallbackZ);
+                if (_rightLaserMuzzle != null)
+                    _rightLaserMuzzle.localPosition = new Vector3(fallbackX, fallbackY, fallbackZ);
 
-            // Pontas exatas dos canhões nas asas (esquerda/direita) — nunca flutuando acima do meio da nave
-            float wingCannonX = ext.x * 0.82f;
-            float wingCannonY = center.y - ext.y * 0.06f;
-            float wingCannonZ = center.z + ext.z * 0.34f;
+                if (_shipThruster != null)          _shipThruster.transform.localPosition = CenterMainNozzleOffset;
+                if (_shipThrusterLower != null)     _shipThrusterLower.transform.localPosition = CenterLowerNozzleOffset;
+                if (_shipThrusterPort != null)      _shipThrusterPort.transform.localPosition = PortRearNozzleOffset;
+                if (_shipThrusterStarboard != null) _shipThrusterStarboard.transform.localPosition = StarboardRearNozzleOffset;
+
+                if (_shipTrail != null)          _shipTrail.transform.localPosition = CenterMainNozzleOffset + new Vector3(0f, 0f, -0.05f);
+                if (_shipTrailLower != null)     _shipTrailLower.transform.localPosition = CenterLowerNozzleOffset + new Vector3(0f, 0f, -0.05f);
+                if (_shipTrailPort != null)      _shipTrailPort.transform.localPosition = PortRearNozzleOffset + new Vector3(0f, 0f, -0.05f);
+                if (_shipTrailStarboard != null) _shipTrailStarboard.transform.localPosition = StarboardRearNozzleOffset + new Vector3(0f, 0f, -0.05f);
+                if (_shipEngineLight != null)    _shipEngineLight.transform.localPosition = new Vector3(0f, 0.14f, -3.45f);
+                return;
+            }
+
+            // Canhões gêmeos calibrados por nave pelos offsets normalizados de PlayableShipLaserStyle sobre bounds reais
+            float wingCannonX = Mathf.Max(0.25f, ext.x * Mathf.Abs(laserStyle.MuzzleXNorm));
+            float wingCannonY = center.y + ext.y * laserStyle.MuzzleYNorm;
+            float wingCannonZ = center.z + ext.z * laserStyle.MuzzleZNorm;
             if (_leftLaserMuzzle != null)
-                _leftLaserMuzzle.localPosition = new Vector3(-wingCannonX, wingCannonY, wingCannonZ);
+                _leftLaserMuzzle.localPosition = new Vector3(center.x - wingCannonX, wingCannonY, wingCannonZ);
             if (_rightLaserMuzzle != null)
-                _rightLaserMuzzle.localPosition = new Vector3(wingCannonX, wingCannonY, wingCannonZ);
+                _rightLaserMuzzle.localPosition = new Vector3(center.x + wingCannonX, wingCannonY, wingCannonZ);
 
             // Bocais traseiros reais da nave — alinhados na traseira (-Z) sem deslocamento torto/para baixo
             float rearZ = minL.z + Mathf.Min(0.12f, ext.z * 0.06f);
@@ -2065,9 +2128,12 @@ namespace PlanetDiscover.Presentation
 
             _builtPlayerShipId = "";
             _playerShipVisualGo = null;
+            _leftLaserMuzzle = null;
+            _rightLaserMuzzle = null;
+            _dualLaserVfx = null;
             EnsureActivePlayerShipVisualSynced();
 
-            // Sockets gêmeos dos canhões frontais (LeftLaserMuzzle / RightLaserMuzzle) calibrados na fuselagem real de ship_cosmic_base.fbx
+            // Sockets gêmeos dos canhões frontais (LeftLaserMuzzle / RightLaserMuzzle) calibrados na fuselagem real da nave ativa
             // e controlador 3D AAA de Laser Estilo Sabre de Luz HDR + Raios Elétricos 28 nós + 15 elementos gráficos!
             var leftMuzzleGo = new GameObject("LeftLaserMuzzle");
             leftMuzzleGo.transform.SetParent(_shipVisualPivot, false);
@@ -2092,6 +2158,8 @@ namespace PlanetDiscover.Presentation
                 TryConsumeContinuousLaserEnergy);
             _dualLaserVfx.OnStageChanged += HandleDualLaserStageChanged;
             _dualLaserVfx.OnBeamDamagePulse += HandleDualLaserBeamDamagePulse;
+            RecalibrateShipMuzzlesAndThrustersToBounds();
+            _dualLaserVfx.ApplyShipLaserStyle(PlayableShipCatalog.ResolveLaserStyle(ResolveActivePlayerShipId()));
 
             // Campos 3D de Geometria Sagrada dedicados para Escudo (Metatron/Merkaba) e Cura (Flor da Vida/Lótus)
             // + pequena deformação do espaço-tempo ao redor do campo magnético
