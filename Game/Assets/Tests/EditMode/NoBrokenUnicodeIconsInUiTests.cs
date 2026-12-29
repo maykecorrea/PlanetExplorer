@@ -211,20 +211,38 @@ namespace PlanetDiscover.Tests.EditMode
 
             StringAssert.Contains(".sf-submodal-bg", sfUss,
                 "ShipForgeModal.uss precisa conter o fundo escuro .sf-submodal-bg sob a moldura (sem vazamento nos cantos).");
-            StringAssert.Contains("top: 26.8%;", sfUss,
-                "Safe-area superior de .sf-submodal-content precisa ficar abaixo do brasão alado (26.39%) de frame_ship_forge_blueprint_modal.png.");
-            StringAssert.Contains("bottom: 14.0%;", sfUss,
-                "Safe-area inferior de .sf-submodal-content precisa ficar acima do diamante inferior (13.19%) da moldura.");
+            var subModalFrameBlock = System.Text.RegularExpressions.Regex.Match(sfUss, @"\.sf-submodal-frame\s*\{[^}]*display:\s*none;", System.Text.RegularExpressions.RegexOptions.Singleline);
+            Assert.IsTrue(subModalFrameBlock.Success,
+                "Moldura ornamental .sf-submodal-frame precisa permanecer oculta (display: none) para liberar espaço útil aos sub-modais.");
             var topMatch = System.Text.RegularExpressions.Regex.Match(sfUss, @"\.sf-submodal-content\s*\{[^}]*top:\s*([0-9]+(?:\.[0-9]+)?)%;", System.Text.RegularExpressions.RegexOptions.Singleline);
             Assert.IsTrue(topMatch.Success, "Não foi possível extrair top% de .sf-submodal-content.");
-            Assert.GreaterOrEqual(float.Parse(topMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 26.4f,
-                "Safe-area superior de .sf-submodal-content precisa ser >= 26.4%.");
+            Assert.LessOrEqual(float.Parse(topMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 5.0f,
+                "Safe-area superior de .sf-submodal-content precisa ser <= 5.0% com borda fina.");
             var bottomMatch = System.Text.RegularExpressions.Regex.Match(sfUss, @"\.sf-submodal-content\s*\{[^}]*bottom:\s*([0-9]+(?:\.[0-9]+)?)%;", System.Text.RegularExpressions.RegexOptions.Singleline);
             Assert.IsTrue(bottomMatch.Success, "Não foi possível extrair bottom% de .sf-submodal-content.");
-            Assert.GreaterOrEqual(float.Parse(bottomMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 13.2f,
-                "Safe-area inferior de .sf-submodal-content precisa ser >= 13.2%.");
-            StringAssert.Contains("left: 9.8%;", sfUss,
-                "Safe-area lateral de .sf-submodal-content precisa limpar os pilares e gemas laterais (9.67%).");
+            Assert.LessOrEqual(float.Parse(bottomMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 5.0f,
+                "Safe-area inferior de .sf-submodal-content precisa ser <= 5.0% com borda fina.");
+            var leftMatch = System.Text.RegularExpressions.Regex.Match(sfUss, @"\.sf-submodal-content\s*\{[^}]*left:\s*([0-9]+(?:\.[0-9]+)?)%;", System.Text.RegularExpressions.RegexOptions.Singleline);
+            Assert.IsTrue(leftMatch.Success, "Não foi possível extrair left% de .sf-submodal-content.");
+            Assert.LessOrEqual(float.Parse(leftMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 4.0f,
+                "Safe-area lateral de .sf-submodal-content precisa ser <= 4.0% com borda fina.");
+            var contentPaddingMatch = System.Text.RegularExpressions.Regex.Match(sfUss, @"\.sf-submodal-content\s*\{[^}]*padding:\s*14px\s+18px\s+16px\s+18px;", System.Text.RegularExpressions.RegexOptions.Singleline);
+            Assert.IsTrue(contentPaddingMatch.Success,
+                "Safe-area .sf-submodal-content precisa manter padding: 14px 18px 16px 18px; para respiro interno acessível.");
+            void AssertFontSizeAtLeast(string selector, float minPx)
+            {
+                string pattern = @"#ShipForgeModalBackdrop\s+" + System.Text.RegularExpressions.Regex.Escape(selector) + @"\s*\{[^}]*font-size:\s*([0-9]+(?:\.[0-9]+)?)px\s*;";
+                var match = System.Text.RegularExpressions.Regex.Match(sfUss, pattern, System.Text.RegularExpressions.RegexOptions.Singleline);
+                Assert.IsTrue(match.Success, $"Não foi possível extrair font-size de {selector} em ShipForgeModal.uss.");
+                float fontSize = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                Assert.GreaterOrEqual(fontSize, minPx,
+                    $"Legibilidade baixa visão: {selector} precisa ter font-size >= {minPx.ToString(System.Globalization.CultureInfo.InvariantCulture)}px (atual: {fontSize.ToString(System.Globalization.CultureInfo.InvariantCulture)}px).");
+            }
+            AssertFontSizeAtLeast("Label.sf-sub-title", 28f);
+            AssertFontSizeAtLeast("Label.sf-sub-body", 16f);
+            AssertFontSizeAtLeast("Label.sf-guide-name", 16f);
+            AssertFontSizeAtLeast("Label.sf-guide-source", 14f);
+            AssertFontSizeAtLeast("Label.sf-guide-tier-desc", 14f);
             StringAssert.Contains("sf-submodal-bg", sfCs,
                 "ShipForgeModalView deve instanciar o fundo contido sf-submodal-bg dentro do sub-modal.");
             StringAssert.Contains("sf-guide-tier-card--last", sfCs,
