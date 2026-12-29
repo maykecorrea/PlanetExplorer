@@ -11986,7 +11986,9 @@ namespace PlanetDiscover.Backend
             if (Inventory != null)
             {
                 if (Inventory.OwnedPetIds == null) Inventory.OwnedPetIds = new List<string>();
+                Inventory.FarmStacks ??= new List<ItemStack>();
                 Inventory.MigratePetsFromBag();
+                Inventory.MigrateFarmItemsFromBag();
             }
             Livestock = livestock;
             Upgrades = upgrades;
