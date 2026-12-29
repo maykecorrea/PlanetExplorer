@@ -173,6 +173,7 @@ namespace PlanetDiscover.Backend
         public List<string> SecretPlanetDefeatedGuardians = new List<string>();
         public List<string> DefeatedArchonGeneralIds = new List<string>();
         public List<string> BossBuffWarningShownIds = new List<string>();
+        public List<string> CompletedNpcFirstConversationIds = new List<string>();
         public bool ArchonBaseVisited;
         public List<string> StarMapSecretDiscoveries = new List<string>();
         public string PreferredWavePreset = "Balanced";
@@ -807,6 +808,19 @@ namespace PlanetDiscover.Backend
                 snap.BossBuffWarningShownIds.Sort(StringComparer.OrdinalIgnoreCase);
             }
 
+            if (session.CompletedNpcFirstConversationIds != null)
+            {
+                var seenNpcIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var id in session.CompletedNpcFirstConversationIds)
+                {
+                    if (string.IsNullOrWhiteSpace(id)) continue;
+                    string trimmed = id.Trim();
+                    if (seenNpcIds.Add(trimmed))
+                        snap.CompletedNpcFirstConversationIds.Add(trimmed);
+                }
+                snap.CompletedNpcFirstConversationIds.Sort(StringComparer.OrdinalIgnoreCase);
+            }
+
             if (session.PhaseEnigmaSolvedFlags != null)
             {
                 foreach (var kv in session.PhaseEnigmaSolvedFlags)
@@ -980,6 +994,7 @@ namespace PlanetDiscover.Backend
                 snap.StarMapSecretDiscoveries,
                 snap.PreferredWavePreset);
             session.RestoreBossBuffWarningShownIds(snap.BossBuffWarningShownIds);
+            session.RestoreCompletedNpcFirstConversationIds(snap.CompletedNpcFirstConversationIds);
             session.RestorePhaseEnigmaSolvedFlags(snap.PhaseEnigmaSolvedFlags);
             session.LastLoadedPartyVitals = snap.PartyVitalsAtSave;
             if (Application.isPlaying && VpsAccountBackend.ActiveBackend != null && VpsAccountBackend.ActiveBackend.IsOnline)

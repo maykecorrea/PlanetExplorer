@@ -96,6 +96,10 @@ namespace PlanetDiscover.Core
                 case "mothership_travel_hint": return GetMotherShipTravelToAureaNexoHint(language);
                 case "modal_close": return GetModalCloseButton(language);
                 case "inventory_full_toast": return GetCommonInventoryFullToast(language);
+                case "dialogue_advance": return GetDialogueAdvanceLabel(language);
+                case "dialogue_click": return GetDialogueClickLabel(language);
+                case "dialogue_skip": return GetDialogueSkipLabel(language);
+                case "dialogue_quick_shop": return GetDialogueQuickShopLabel(language);
                 default: return key;
             }
         }
@@ -1640,6 +1644,59 @@ namespace PlanetDiscover.Core
                 $"[F] {tag}",
                 $"[F] {tag}",
                 $"[F] {tag}");
+        }
+
+        // ==================== DIÁLOGO / ATALHO RÁPIDO ====================
+
+        public static string GetDialogueAdvanceLabel(GameLanguage language)
+        {
+            return Pick(language, "Avançar", "Avançar", "Advance", "Suivant", "Weiter", "继续", "التالي");
+        }
+
+        public static string GetDialogueClickLabel(GameLanguage language)
+        {
+            return Pick(language, "Clique", "Clique", "Click", "Clic", "Klick", "点击", "نقر");
+        }
+
+        public static string GetDialogueSkipLabel(GameLanguage language)
+        {
+            return Pick(language, "Pular", "Saltar", "Skip", "Passer", "Überspringen", "跳过", "تخطي");
+        }
+
+        public static string GetDialogueQuickShopLabel(GameLanguage language)
+        {
+            return Pick(language, "Ir para Loja", "Ir para Loja", "Go to Shop", "Aller à la Boutique", "Zum Laden", "前往商店", "انتقل إلى المتجر");
+        }
+
+        public static string GetDialogueGoToServiceLabel(AureaNexoStationKind kind, GameLanguage language)
+        {
+            switch (kind)
+            {
+                case AureaNexoStationKind.GrandEmporiumShop:
+                    return Pick(language, "Ir ao Empório", "Ir ao Empório", "Go to Shop", "Boutique", "Zum Markt", "前往商行", "إلى السوق");
+                case AureaNexoStationKind.CosmicApothecary:
+                    return Pick(language, "Ir à Botica", "Ir à Botica", "Go to Apothecary", "Apothicairerie", "Zur Apotheke", "前往药房", "إلى الصيدلية");
+                case AureaNexoStationKind.PrismaticExchangeMarket:
+                    return Pick(language, "Ir ao Mercado", "Ir ao Mercado", "Go to Exchange", "Bourse", "Zur Börse", "前往交易所", "إلى البورصة");
+                case AureaNexoStationKind.QuantumBankExchange:
+                    return Pick(language, "Ir ao Banco", "Ir ao Banco", "Go to Bank", "Banque", "Zur Bank", "前往银行", "إلى البنك");
+                case AureaNexoStationKind.ImperialForgeWorkshop:
+                    return Pick(language, "Ir à Forja", "Ir à Forja", "Go to Forge", "Forge", "Zur Schmiede", "前往锻炉", "إلى المسبك");
+                case AureaNexoStationKind.ImperialTavernKitchen:
+                    return Pick(language, "Ir à Taverna", "Ir à Taverna", "Go to Tavern", "Taverne", "Zur Taverne", "前往酒馆", "إلى الحانة");
+                case AureaNexoStationKind.ContractsBoard:
+                    return Pick(language, "Ir a Contratos", "Ir a Contratos", "Go to Contracts", "Contrats", "Verträge", "前往契约", "إلى العقود");
+                case AureaNexoStationKind.ImperialDocksLaunchSpace:
+                    return Pick(language, "Ir às Docas", "Ir ao Cais", "Go to Docks", "Docks", "Zu den Docks", "前往船坞", "إلى الأرصفة");
+                case AureaNexoStationKind.AstralLyceumCodex:
+                    return Pick(language, "Ir ao Liceu", "Ir ao Liceu", "Go to Lyceum", "Lycée", "Zum Lyzeum", "前往学宫", "إلى الأكاديمية");
+                case AureaNexoStationKind.ConclaveDiplomacy:
+                    return Pick(language, "Ir ao Conclave", "Ir ao Conclave", "Go to Conclave", "Conclave", "Zum Konklave", "前往议会", "إلى المجمع");
+                case AureaNexoStationKind.ClanCitadelHall:
+                    return Pick(language, "Ir aos Clãs", "Ir aos Clãs", "Go to Clans", "Clans", "Zu den Clans", "前往公会", "إلى العشائر");
+                default:
+                    return string.Empty;
+            }
         }
     }
 }

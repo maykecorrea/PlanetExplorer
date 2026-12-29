@@ -412,7 +412,116 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _activeNpcDialogueIndex = 0;
 
             if (_activeNpcDialogueLines != null && _activeNpcDialogueLines.Count > 0)
-                panel.ShowLine(_activeNpcDialogueLines[0], 0, _activeNpcDialogueLines.Count);
+                ShowActiveNpcDialogueLine();
+        }
+
+        private static readonly Dictionary<AureaNexoStationKind, Sprite> QuickServiceIconCache =
+            new Dictionary<AureaNexoStationKind, Sprite>();
+
+        public static string ResolveQuickServiceIconPath(AureaNexoStationKind kind)
+        {
+            switch (kind)
+            {
+                case AureaNexoStationKind.CosmicApothecary:
+                    return "Textures/UI/AureaNexo/icon_aurea_apothecary";
+                case AureaNexoStationKind.GrandEmporiumShop:
+                    return "Textures/UI/AureaNexo/Shops/icon_aurea_shop_sell";
+                case AureaNexoStationKind.PrismaticExchangeMarket:
+                    return "Textures/UI/AureaNexo/icon_aurea_exchange";
+                case AureaNexoStationKind.QuantumBankExchange:
+                    return "Textures/UI/AureaNexo/icon_aurea_bank";
+                case AureaNexoStationKind.ImperialForgeWorkshop:
+                    return "Textures/UI/panels/icon_anvil_hammer_forge";
+                case AureaNexoStationKind.ImperialTavernKitchen:
+                    return "Textures/UI/AureaNexo/icon_aurea_tavern";
+                case AureaNexoStationKind.ContractsBoard:
+                    return "Textures/UI/AureaNexo/icon_aurea_contracts";
+                case AureaNexoStationKind.ImperialDocksLaunchSpace:
+                    return "Textures/UI/AureaNexo/icon_aurea_docks";
+                case AureaNexoStationKind.AstralLyceumCodex:
+                    return "Textures/UI/AureaNexo/icon_aurea_lyceum";
+                case AureaNexoStationKind.ConclaveDiplomacy:
+                    return "Textures/UI/AureaNexo/icon_aurea_conclave";
+                case AureaNexoStationKind.ClanCitadelHall:
+                    return "Textures/UI/AureaNexo/icon_aurea_truce";
+                default:
+                    return string.Empty;
+            }
+        }
+
+        private static Sprite LoadQuickServiceIconSprite(AureaNexoStationKind kind)
+        {
+            if (QuickServiceIconCache.TryGetValue(kind, out var cached) && cached != null)
+                return cached;
+
+            string path = ResolveQuickServiceIconPath(kind);
+            if (string.IsNullOrEmpty(path)) return null;
+
+            Sprite sprite = Resources.Load<Sprite>(path);
+            if (sprite == null)
+            {
+                Texture2D tex = Resources.Load<Texture2D>(path);
+                if (tex != null)
+                {
+                    sprite = Sprite.Create(
+                        tex,
+                        new Rect(0f, 0f, tex.width, tex.height),
+                        new Vector2(0.5f, 0.5f),
+                        100f);
+                    sprite.name = tex.name + "_QuickServiceSprite";
+                }
+            }
+
+            if (sprite != null)
+                QuickServiceIconCache[kind] = sprite;
+            return sprite;
+        }
+
+        private void ShowActiveNpcDialogueLine()
+        {
+            if (_npcDialoguePanel == null || _activeNpcDialogueLines == null ||
+                _activeNpcDialogueIndex < 0 || _activeNpcDialogueIndex >= _activeNpcDialogueLines.Count)
+                return;
+
+            var line = _activeNpcDialogueLines[_activeNpcDialogueIndex];
+            _npcDialoguePanel.ShowLine(line, _activeNpcDialogueIndex, _activeNpcDialogueLines.Count);
+
+            if (_activeNpcDialogueStation != null &&
+                _activeNpcDialogueStation.Spec != null &&
+                AureaNexoShopCatalog.IsQuickServiceStation(_activeNpcDialogueStation.Spec.StationKind) &&
+                _session != null &&
+                _session.HasCompletedNpcFirstConversation(
+                    AureaNexoShopCatalog.GetNpcFirstConversationKey(_activeNpcDialogueStation.Spec.SlotId)))
+            {
+                var kind = _activeNpcDialogueStation.Spec.StationKind;
+                string label = AureaNexoLocalizationCatalog.GetDialogueGoToServiceLabel(kind, ResolveCityLanguage());
+                Sprite icon = LoadQuickServiceIconSprite(kind);
+                _npcDialoguePanel.SetQuickAction(label, icon, JumpFromDialogueToStationService);
+            }
+            else
+            {
+                _npcDialoguePanel.ClearQuickAction();
+            }
+        }
+
+        public bool TryJumpNpcDialogueToService()
+        {
+            if (_npcDialoguePanel == null || !_npcDialoguePanel.IsOpen) return false;
+            if (_activeNpcDialogueStation == null || _activeNpcDialogueStation.Spec == null) return false;
+
+            var spec = _activeNpcDialogueStation.Spec;
+            if (!AureaNexoShopCatalog.IsQuickServiceStation(spec.StationKind)) return false;
+
+            string key = AureaNexoShopCatalog.GetNpcFirstConversationKey(spec.SlotId);
+            if (_session == null || !_session.HasCompletedNpcFirstConversation(key)) return false;
+
+            CloseNpcDialogue(triggerFollowup: true);
+            return true;
+        }
+
+        private void JumpFromDialogueToStationService()
+        {
+            TryJumpNpcDialogueToService();
         }
 
         public void AdvanceNpcDialogue()
@@ -433,7 +542,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _activeNpcDialogueIndex++;
             if (_activeNpcDialogueLines != null && _activeNpcDialogueIndex < _activeNpcDialogueLines.Count)
             {
-                _npcDialoguePanel.ShowLine(_activeNpcDialogueLines[_activeNpcDialogueIndex], _activeNpcDialogueIndex, _activeNpcDialogueLines.Count);
+                ShowActiveNpcDialogueLine();
                 return;
             }
             CloseNpcDialogue(triggerFollowup: true);
@@ -457,19 +566,27 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _npcDialoguePanel.Close();
             PartyUiInputGate.Set("dialogue", false);
 
-            if (!triggerFollowup || finishedStation?.Spec == null) return;
-
-            var kind = finishedStation.Spec.StationKind;
-            if (kind == AureaNexoStationKind.NpcDialogue) return;
-
-            // Almirante Kora abre um Console de Comando das Docas seguro (evita descarregar a cena por acidente após o diálogo).
-            if (kind == AureaNexoStationKind.ImperialDocksLaunchSpace)
+            if (triggerFollowup && finishedStation?.Spec != null)
             {
-                OpenImperialDocksCommandModal();
-                return;
-            }
+                if (_session != null)
+                {
+                    string key = AureaNexoShopCatalog.GetNpcFirstConversationKey(finishedStation.Spec.SlotId);
+                    if (!string.IsNullOrEmpty(key) && _session.MarkNpcFirstConversationCompleted(key))
+                        _session.TryAutoPersistActiveCampaignSlot();
+                }
 
-            DispatchStationService(kind, null);
+                var kind = finishedStation.Spec.StationKind;
+                if (kind == AureaNexoStationKind.NpcDialogue) return;
+
+                // Almirante Kora abre um Console de Comando das Docas seguro (evita descarregar a cena por acidente após o diálogo).
+                if (kind == AureaNexoStationKind.ImperialDocksLaunchSpace)
+                {
+                    OpenImperialDocksCommandModal();
+                    return;
+                }
+
+                DispatchStationService(kind, null);
+            }
         }
 
         private void OpenImperialDocksCommandModal()

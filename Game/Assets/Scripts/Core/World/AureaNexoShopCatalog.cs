@@ -19,6 +19,8 @@ namespace PlanetDiscover.Core.World
 
         public const int UnlimitedStock = -1;
 
+        public const string NpcFirstConversationKeyPrefix = "aurea_nexo:";
+
         private struct StockSpec
         {
             public readonly string ItemId;
@@ -162,6 +164,33 @@ namespace PlanetDiscover.Core.World
             }
 
             return found;
+        }
+
+        public static string GetNpcFirstConversationKey(string slotId)
+        {
+            if (string.IsNullOrWhiteSpace(slotId)) return string.Empty;
+            return NpcFirstConversationKeyPrefix + slotId.Trim().ToLowerInvariant();
+        }
+
+        public static bool IsQuickServiceStation(AureaNexoStationKind kind)
+        {
+            switch (kind)
+            {
+                case AureaNexoStationKind.CosmicApothecary:
+                case AureaNexoStationKind.GrandEmporiumShop:
+                case AureaNexoStationKind.PrismaticExchangeMarket:
+                case AureaNexoStationKind.QuantumBankExchange:
+                case AureaNexoStationKind.ImperialForgeWorkshop:
+                case AureaNexoStationKind.ImperialTavernKitchen:
+                case AureaNexoStationKind.ContractsBoard:
+                case AureaNexoStationKind.ImperialDocksLaunchSpace:
+                case AureaNexoStationKind.AstralLyceumCodex:
+                case AureaNexoStationKind.ConclaveDiplomacy:
+                case AureaNexoStationKind.ClanCitadelHall:
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         private static NpcMerchantShop FindShop(List<NpcMerchantShop> store, string npcId)

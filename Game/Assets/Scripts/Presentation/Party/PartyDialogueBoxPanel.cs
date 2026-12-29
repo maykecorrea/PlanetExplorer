@@ -1,6 +1,8 @@
 using System;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -18,16 +20,44 @@ namespace PlanetDiscover.Presentation.Party
         public const float CharsPerSecond = 52f;
         public const int SortingOrder = 270;
 
+        private const string BannerActiveResourcePath = "Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_active";
+        private const string BannerIdleResourcePath = "Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_idle";
+        private static readonly Vector4 BannerSliceBorder = new Vector4(58f, 20f, 58f, 20f);
+        // Banner textures are 768x220; dividing by 5.5 keeps the beveled hex caps unstretched at height 40.
+        private const float BannerPpuMultiplier = 5.5f;
+        private static readonly Color QuickActionGoldText = new Color(0.965f, 0.875f, 0.667f, 1f); // #F6DFAA
+
+        private const float ActionRowBottomY = 14f;
+        private const float HintsCenteredWidth = 560f;
+        private const float HintsCompactWidth = 396f;
+        private const float HintsCompactOffsetX = -136f; // -334..+62 (20px clear of PortraitLeft at -354)
+        private const float QuickActionWidth = 252f;
+        private const float QuickActionHeight = 40f;
+        private const float QuickActionOffsetX = 204f; // +78..+330 (16px gap from Hints, 24px clear of PortraitRight at +354)
+        private const float BodyBottomPadDefault = 58f;
+        private const float BodyBottomPadWithQuickAction = 62f;
+
+        private static Sprite _cachedBannerActiveSprite;
+        private static Sprite _cachedBannerIdleSprite;
+
         public Canvas Canvas { get; private set; }
         public bool IsOpen { get; private set; }
         public bool IsTyping => _visibleChars < _fullText.Length;
         public string CurrentSpeaker { get; private set; } = "";
         public string CurrentText => _fullText;
+        public bool HasQuickAction => _quickActionRt != null && _quickActionRt.gameObject.activeSelf && _onQuickAction != null;
+        public string QuickActionLabel => _quickActionLabel != null ? _quickActionLabel.text : string.Empty;
 
         public event Action AdvanceRequested;
         public event Action SkipRequested;
 
         private RectTransform _root, _box, _leftPortrait, _rightPortrait, _namePlate;
+        private RectTransform _quickActionRt, _quickActionContentRt, _hintClickKeycap;
+        private Button _quickActionButton;
+        private Image _quickActionBgImage, _quickActionIconImage;
+        private Text _quickActionLabel;
+        private Action _onQuickAction;
+        private Text _hintAdvanceLabel, _hintClickLabel, _hintSkipLabel;
         private RawImage _leftRaw, _rightRaw;
         private Text _nameText, _bodyText, _counterText, _leftFallback, _rightFallback;
         private GlobalCosmicChatTheme.UguiChatChrome _boxChrome;
@@ -91,17 +121,22 @@ namespace PlanetDiscover.Presentation.Party
 
             // Dicas de tecla (pd-frame-keycap)
             var hints = PartyUiKit.Place(PartyUiKit.Rect(_box, "Hints"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 14f), new Vector2(560f, 40f));
+                new Vector2(0f, ActionRowBottomY), new Vector2(HintsCenteredWidth, 40f));
             _hintsRt = hints;
             var hl = hints.gameObject.AddComponent<HorizontalLayoutGroup>();
             hl.spacing = 8; hl.childAlignment = TextAnchor.MiddleCenter; hl.childControlWidth = false; hl.childControlHeight = false;
             hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
+            var activeLang = LocalizationCatalog.ActiveLanguage;
             PartyUiKit.Keycap(hints, "F", 34f);
-            HintLabel(hints, PlanetDiscover.Core.LocalizationCatalog.T("Avançar", "Advance"));
-            PartyUiKit.Keycap(hints, PlanetDiscover.Core.LocalizationCatalog.T("Clique", "Click"), 34f);
+            _hintAdvanceLabel = HintLabel(hints, AureaNexoLocalizationCatalog.GetDialogueAdvanceLabel(activeLang));
+            _hintClickKeycap = PartyUiKit.Keycap(hints, LocalizationCatalog.T("Clique", "Click"), 34f);
+            _hintClickLabel = _hintClickKeycap.Find("K")?.GetComponent<Text>();
             HintLabel(hints, "  ");
             PartyUiKit.Keycap(hints, "Esc", 34f);
-            HintLabel(hints, PlanetDiscover.Core.LocalizationCatalog.T("Pular", "Skip"));
+            _hintSkipLabel = HintLabel(hints, AureaNexoLocalizationCatalog.GetDialogueSkipLabel(activeLang));
+            RefreshHintLabels();
+
+            BuildQuickActionButton();
 
             _leftPortrait = BuildPortrait(_box, "PortraitLeft", true, out _leftRaw, out _leftFallback);
             _rightPortrait = BuildPortrait(_box, "PortraitRight", false, out _rightRaw, out _rightFallback);
@@ -119,10 +154,147 @@ namespace PlanetDiscover.Presentation.Party
             Canvas.gameObject.SetActive(false);
         }
 
-        private static void HintLabel(Transform parent, string s)
+        private static Text HintLabel(Transform parent, string s)
         {
             var t = PartyUiKit.Label(parent, "H", s, PartyUiKit.BodyFont, 15, PartyUiKit.TextSoft, TextAnchor.MiddleLeft);
-            ((RectTransform)t.transform).sizeDelta = new Vector2(s.Trim().Length == 0 ? 10 : 12 + s.Length * 9, 34);
+            SetHintLabelWidth(t, s);
+            return t;
+        }
+
+        private static void SetHintLabelWidth(Text label, string s)
+        {
+            if (label == null) return;
+            string safe = s ?? string.Empty;
+            float w = safe.Trim().Length == 0 ? 10f : Mathf.Max(34f, 10f + safe.Length * 8.2f);
+            ((RectTransform)label.transform).sizeDelta = new Vector2(w, 34f);
+        }
+
+        private void RefreshHintLabels()
+        {
+            var lang = LocalizationCatalog.ActiveLanguage;
+            if (_hintAdvanceLabel != null)
+            {
+                string adv = AureaNexoLocalizationCatalog.GetDialogueAdvanceLabel(lang);
+                _hintAdvanceLabel.text = adv;
+                SetHintLabelWidth(_hintAdvanceLabel, adv);
+            }
+            if (_hintClickLabel != null && _hintClickKeycap != null)
+            {
+                string clk = AureaNexoLocalizationCatalog.GetDialogueClickLabel(lang);
+                _hintClickLabel.text = clk;
+                float kw = Mathf.Max(34f, 18f + clk.Length * 11f);
+                _hintClickKeycap.sizeDelta = new Vector2(kw, 34f);
+                var le = _hintClickKeycap.GetComponent<LayoutElement>();
+                if (le != null)
+                {
+                    le.preferredWidth = kw;
+                    le.preferredHeight = 34f;
+                }
+            }
+            if (_hintSkipLabel != null)
+            {
+                string skp = AureaNexoLocalizationCatalog.GetDialogueSkipLabel(lang);
+                _hintSkipLabel.text = skp;
+                SetHintLabelWidth(_hintSkipLabel, skp);
+            }
+        }
+
+        private static Sprite LoadBannerSprite(string resourcePath, ref Sprite cache)
+        {
+            if (cache != null) return cache;
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null || tex.width <= 0 || tex.height <= 0) return null;
+            cache = Sprite.Create(
+                tex,
+                new Rect(0f, 0f, tex.width, tex.height),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect,
+                BannerSliceBorder);
+            return cache;
+        }
+
+        private void BuildQuickActionButton()
+        {
+            if (_box == null || _quickActionRt != null) return;
+            _quickActionRt = PartyUiKit.Place(
+                PartyUiKit.Rect(_box, "QuickActionButton"),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(QuickActionOffsetX, ActionRowBottomY),
+                new Vector2(QuickActionWidth, QuickActionHeight));
+
+            _quickActionBgImage = _quickActionRt.gameObject.AddComponent<Image>();
+            _quickActionBgImage.raycastTarget = true;
+            var banner = LoadBannerSprite(BannerActiveResourcePath, ref _cachedBannerActiveSprite)
+                ?? LoadBannerSprite(BannerIdleResourcePath, ref _cachedBannerIdleSprite);
+            if (banner != null)
+            {
+                _quickActionBgImage.sprite = banner;
+                _quickActionBgImage.type = Image.Type.Sliced;
+                _quickActionBgImage.pixelsPerUnitMultiplier = BannerPpuMultiplier;
+                _quickActionBgImage.color = Color.white;
+            }
+            else
+            {
+                // Graceful obsidian + gold fallback when banner textures are unavailable (e.g. headless/EditMode).
+                _quickActionBgImage.sprite = HudUiKit.WhiteSprite;
+                _quickActionBgImage.color = new Color(0.05f, 0.06f, 0.09f, 0.96f);
+                var outline = _quickActionRt.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0.847f, 0.706f, 0.424f, 0.92f);
+                outline.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+
+            _quickActionButton = _quickActionRt.gameObject.AddComponent<Button>();
+            _quickActionButton.targetGraphic = _quickActionBgImage;
+            _quickActionButton.transition = Selectable.Transition.ColorTint;
+            var colors = _quickActionButton.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.12f, 1.06f, 0.94f, 1f);
+            colors.pressedColor = new Color(0.90f, 0.84f, 0.72f, 1f);
+            colors.selectedColor = new Color(1.08f, 1.03f, 0.92f, 1f);
+            colors.disabledColor = new Color(0.55f, 0.55f, 0.55f, 0.70f);
+            colors.colorMultiplier = 1f;
+            colors.fadeDuration = 0.08f;
+            _quickActionButton.colors = colors;
+            _quickActionButton.onClick.AddListener(OnQuickActionButtonClicked);
+
+            _quickActionContentRt = PartyUiKit.Stretch(PartyUiKit.Rect(_quickActionRt, "Content"), 18f, 3f, 18f, 3f);
+            var hlg = _quickActionContentRt.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 7f;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = false;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
+
+            var iconRt = PartyUiKit.Rect(_quickActionContentRt, "Icon");
+            iconRt.sizeDelta = new Vector2(22f, 22f);
+            _quickActionIconImage = iconRt.gameObject.AddComponent<Image>();
+            _quickActionIconImage.preserveAspect = true;
+            _quickActionIconImage.raycastTarget = false;
+            var iconLe = iconRt.gameObject.AddComponent<LayoutElement>();
+            iconLe.minWidth = 22f;
+            iconLe.preferredWidth = 22f;
+            iconLe.minHeight = 22f;
+            iconLe.preferredHeight = 22f;
+            iconLe.flexibleWidth = 0f;
+            iconRt.gameObject.SetActive(false);
+
+            _quickActionLabel = PartyUiKit.Label(
+                _quickActionContentRt, "Label", "", PartyUiKit.BodyFont, 15,
+                QuickActionGoldText, TextAnchor.MiddleCenter, FontStyle.Bold, shadow: true);
+            _quickActionLabel.resizeTextForBestFit = true;
+            _quickActionLabel.resizeTextMinSize = 12;
+            _quickActionLabel.resizeTextMaxSize = 16;
+            _quickActionLabel.raycastTarget = false;
+            var labelRt = (RectTransform)_quickActionLabel.transform;
+            labelRt.sizeDelta = new Vector2(0f, 34f);
+            var labelLe = _quickActionLabel.gameObject.AddComponent<LayoutElement>();
+            labelLe.minWidth = 0f;
+            labelLe.flexibleWidth = 0f;
+
+            _quickActionRt.gameObject.SetActive(false);
         }
 
         /// <summary>
@@ -190,6 +362,7 @@ namespace PlanetDiscover.Presentation.Party
 
         public void Close()
         {
+            ClearQuickAction();
             if (!IsOpen) return;
             IsOpen = false;
             VoiceLineService.Instance?.Stop();
@@ -235,6 +408,7 @@ namespace PlanetDiscover.Presentation.Party
             string closeLabel = null)
         {
             if (!IsOpen) Open();
+            ClearQuickAction();
             EnsureChoicesRoot();
             ClearChoices();
 
@@ -392,6 +566,7 @@ namespace PlanetDiscover.Presentation.Party
         public void ShowLine(Chapter01DialogueLine line, int index, int total)
         {
             _hasActiveChoices = false;
+            ClearQuickAction();
             if (_choicesRoot != null) _choicesRoot.gameObject.SetActive(false);
             if (_choicesVerticalRoot != null) _choicesVerticalRoot.gameObject.SetActive(false);
             if (_hintsRt != null) _hintsRt.gameObject.SetActive(true);
@@ -399,10 +574,89 @@ namespace PlanetDiscover.Presentation.Party
             ShowLineInternal(line, index, total, hasChoicesArea: false);
         }
 
+        /// <summary>
+        /// Exibe um botão rápido obsidiana+ouro ao lado das dicas de tecla (ex.: "Ir ao Empório")
+        /// sem disparar AdvanceRequested no ClickCatcher.
+        /// </summary>
+        public void SetQuickAction(string label, Sprite icon, Action onTriggered)
+        {
+            if (string.IsNullOrWhiteSpace(label) || onTriggered == null)
+            {
+                ClearQuickAction();
+                return;
+            }
+            if (_quickActionRt == null) return;
+
+            _onQuickAction = onTriggered;
+            if (_quickActionLabel != null)
+                _quickActionLabel.text = label.Trim();
+            if (_quickActionIconImage != null)
+            {
+                _quickActionIconImage.sprite = icon;
+                _quickActionIconImage.gameObject.SetActive(icon != null);
+            }
+            _quickActionRt.gameObject.SetActive(true);
+            UpdateBottomActionLayout();
+            if (_quickActionContentRt != null && _quickActionRt.gameObject.activeInHierarchy)
+                LayoutRebuilder.ForceRebuildLayoutImmediate(_quickActionContentRt);
+        }
+
+        public void ClearQuickAction()
+        {
+            _onQuickAction = null;
+            if (_quickActionRt != null)
+                _quickActionRt.gameObject.SetActive(false);
+            if (_quickActionIconImage != null)
+            {
+                _quickActionIconImage.sprite = null;
+                _quickActionIconImage.gameObject.SetActive(false);
+            }
+            if (_quickActionLabel != null)
+                _quickActionLabel.text = string.Empty;
+            UpdateBottomActionLayout();
+        }
+
+        public void TriggerQuickAction()
+        {
+            if (!HasQuickAction) return;
+            UIInputBlocker.SwallowPointer();
+            var cb = _onQuickAction;
+            ClearQuickAction();
+            cb?.Invoke();
+        }
+
+        private void OnQuickActionButtonClicked()
+        {
+            if (Time.unscaledTime - _openedAt < 0.25f) return;
+            TriggerQuickAction();
+        }
+
+        private void UpdateBottomActionLayout()
+        {
+            bool showQuick = HasQuickAction;
+            if (_hintsRt != null)
+            {
+                _hintsRt.anchoredPosition = new Vector2(showQuick ? HintsCompactOffsetX : 0f, ActionRowBottomY);
+                _hintsRt.sizeDelta = new Vector2(showQuick ? HintsCompactWidth : HintsCenteredWidth, 40f);
+            }
+            if (_quickActionRt != null)
+            {
+                _quickActionRt.anchoredPosition = new Vector2(QuickActionOffsetX, ActionRowBottomY);
+                _quickActionRt.sizeDelta = new Vector2(QuickActionWidth, QuickActionHeight);
+            }
+            if (!_hasActiveChoices && _bodyText != null)
+            {
+                var bodyRt = (RectTransform)_bodyText.transform;
+                float bottomPad = showQuick ? BodyBottomPadWithQuickAction : BodyBottomPadDefault;
+                bodyRt.offsetMin = new Vector2(bodyRt.offsetMin.x, bottomPad);
+            }
+        }
+
         private void ShowLineInternal(Chapter01DialogueLine line, int index, int total, bool hasChoicesArea, float choicesAreaBottomPad = 78f)
         {
             if (line == null) return;
             if (!IsOpen) Open();
+            RefreshHintLabels();
             CurrentSpeaker = line.Speaker ?? "";
             _fullText = line.Text ?? "";
             _visibleChars = 0f;
@@ -465,7 +719,7 @@ namespace PlanetDiscover.Presentation.Party
             var bodyRt = (RectTransform)_bodyText.transform;
             float l = isNpcLeft ? 250f : 70f, r = isHero ? 250f : 70f;
             if (narrator) { l = 120f; r = 120f; }
-            float bottomPad = hasChoicesArea ? choicesAreaBottomPad : 58f;
+            float bottomPad = hasChoicesArea ? choicesAreaBottomPad : (HasQuickAction ? BodyBottomPadWithQuickAction : BodyBottomPadDefault);
             bodyRt.offsetMin = new Vector2(l, bottomPad);
             bodyRt.offsetMax = new Vector2(-r, -46f);
             _bodyText.fontStyle = narrator ? FontStyle.Italic : FontStyle.Normal;
@@ -545,6 +799,7 @@ namespace PlanetDiscover.Presentation.Party
 
         private void OnDisable()
         {
+            ClearQuickAction();
             if (IsOpen)
             {
                 VoiceLineService.Instance?.Stop();

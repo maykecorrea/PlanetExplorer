@@ -229,6 +229,8 @@ namespace PlanetDiscover.Backend
         public HashSet<string> DefeatedArchonGeneralIds { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>IDs dos bosses cujo aviso de preparação de poções de buff já foi exibido na campanha atual.</summary>
         public HashSet<string> BossBuffWarningShownIds { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>IDs dos NPCs cuja primeira conversa já foi concluída na campanha atual.</summary>
+        public HashSet<string> CompletedNpcFirstConversationIds { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Indica se o jogador ja visitou a Fortaleza Imperial Arconde (Scene_ArchonBase).</summary>
         public bool ArchonBaseVisited { get; private set; }
         /// <summary>IDs de planetas secretos descobertos no Mapa Estelar (isolado por conta/campanha, substitui PlayerPrefs global).</summary>
@@ -380,6 +382,8 @@ namespace PlanetDiscover.Backend
             else DefeatedArchonGeneralIds.Clear();
             if (BossBuffWarningShownIds == null) BossBuffWarningShownIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             else BossBuffWarningShownIds.Clear();
+            if (CompletedNpcFirstConversationIds == null) CompletedNpcFirstConversationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            else CompletedNpcFirstConversationIds.Clear();
             ArchonBaseVisited = false;
             if (StarMapSecretDiscoveries == null) StarMapSecretDiscoveries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             else StarMapSecretDiscoveries.Clear();
@@ -6434,6 +6438,37 @@ namespace PlanetDiscover.Backend
             {
                 if (!string.IsNullOrWhiteSpace(id))
                     BossBuffWarningShownIds.Add(id.Trim());
+            }
+        }
+
+        public bool HasCompletedNpcFirstConversation(string npcId)
+            => !string.IsNullOrWhiteSpace(npcId)
+               && CompletedNpcFirstConversationIds != null
+               && CompletedNpcFirstConversationIds.Contains(npcId.Trim());
+
+        public bool MarkNpcFirstConversationCompleted(string npcId)
+        {
+            if (string.IsNullOrWhiteSpace(npcId)) return false;
+            if (CompletedNpcFirstConversationIds == null)
+                CompletedNpcFirstConversationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!CompletedNpcFirstConversationIds.Add(npcId.Trim()))
+                return false;
+            OnStateChanged?.Invoke();
+            return true;
+        }
+
+        public void RestoreCompletedNpcFirstConversationIds(List<string> ids)
+        {
+            if (CompletedNpcFirstConversationIds == null)
+                CompletedNpcFirstConversationIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            else
+                CompletedNpcFirstConversationIds.Clear();
+
+            if (ids == null) return;
+            foreach (var id in ids)
+            {
+                if (!string.IsNullOrWhiteSpace(id))
+                    CompletedNpcFirstConversationIds.Add(id.Trim());
             }
         }
 
