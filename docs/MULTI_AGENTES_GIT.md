@@ -1,6 +1,6 @@
 ---
 title: Multi-agentes no mesmo repositorio Git - Planet Discover
-versao: 1.0
+versao: 2.0 (merge automatico)
 ---
 
 # Varios agentes no mesmo repositorio sem um apagar o trabalho do outro
@@ -25,7 +25,7 @@ O Git nunca guarda "duas versoes" escondidas do mesmo arquivo. O perigo real e:
 | 1. Isolamento | Cada agente tem um branch proprio (`agent/<nome>/<tarefa>`) e uma pasta propria (worktree). Ninguem trabalha na `main`. | `agent.sh start` |
 | 2. Reserva (lock) | Antes de editar um arquivo compartilhado, o agente reserva o arquivo. Se outro agente ja reservou, recebe `OCUPADO`. As reservas ficam no branch `agent-locks` do GitHub; o push e atomico, entao so um agente ganha. | `agent.sh claim` |
 | 3. Travas automaticas | Os hooks `pre-commit` e `pre-push` bloqueiam: commit na `main`, commit de arquivo reservado por outro, arquivo quente sem reserva, push na `main` e force-push em branch alheio. | `tools/agent/hooks/` |
-| 4. Integracao controlada | Entrada na `main` so por Pull Request. O CI reprova PR que mexe em arquivo reservado por outro. Um integrador faz merge de um PR por vez. | `.github/workflows/agent-locks-check.yml` |
+| 4. Integracao AUTOMATICA | Entrada na `main` so por Pull Request. O CI reprova PR que mexe em arquivo reservado por outro. A **fila de merge automatico** junta sozinha, um por vez, todo PR aprovado e sem conflito, libera as reservas e dispara o build. Ninguem precisa olhar. | `.github/workflows/agent-locks-check.yml` + `tools/agent/ci-merge-queue.sh` |
 
 ```mermaid
 flowchart LR
@@ -37,10 +37,11 @@ flowchart LR
     D --> F["sync de novo"]
     F -- "conflito (rc 3)" --> G["junta AS DUAS versoes"]
     G --> F
-    F -- "ok" --> H["finish: push + Pull Request"]
+    F -- "ok" --> H["land: push + Pull Request"]
     H --> I["CI verifica reservas"]
-    I --> J["integrador faz merge"]
-    J --> K["done: libera reservas e remove worktree"]
+    I -- "verde e sem conflito" --> J["merge AUTOMATICO na main + reservas liberadas + build"]
+    I -- "reprovado ou conflito" --> D
+    J --> K["land termina sozinho: volta para a main limpa"]
 ```
 
 ---
@@ -52,13 +53,13 @@ flowchart LR
 3. **`OCUPADO` significa NAO EDITE.** Escolha outra tarefa ou espere.
 4. **`sync` com frequencia:** no inicio, a cada ~1 hora e antes de entregar.
 5. **Em conflito, junte as duas versoes.** Proibido apagar o codigo do outro agente.
-6. **Entrega so por Pull Request** (`agent.sh finish`).
+6. **Entrega so por Pull Request:** `agent.sh land` (abre o PR, espera o merge automatico e limpa tudo).
 7. **Proibido:**
    - `git push --force` em branch que nao e seu;
    - push direto na `main`;
    - `AGENT_SKIP_HOOKS=1`;
    - `git commit --no-verify`.
-8. **Depois do merge, rode `agent.sh done`.** Reserva esquecida trava os outros.
+8. **Nao abandone tarefa no meio.** O `land` libera as reservas sozinho apos o merge; se desistir da tarefa, rode `agent.sh release --all`.
 9. **Commits pequenos, com prefixo:** `[seu-nome] o que mudou`.
 10. **Prefira criar arquivo novo** (classe `partial`) a crescer arquivo gigante compartilhado.
 
@@ -89,13 +90,18 @@ O `setup` configura:
 ## 4. Fluxo diario do agente
 
 ### 4.1 Comecar uma tarefa
+**Cada agente na sua propria maquina/VM (ex.: cada conversa do Antigravity) - use `--here`:**
 ```bash
-bash tools/agent/agent.sh start <seu-nome> <tarefa>
-# exemplo:
+bash tools/agent/agent.sh start agente-ui inventario-filtros --here
+```
+O proprio clone passa para o branch `agent/agente-ui/inventario-filtros` (criado a partir da `main` atual). Nao duplica o checkout de ~13 GB.
+
+**Varios agentes na MESMA maquina - sem `--here`:**
+```bash
 bash tools/agent/agent.sh start agente-ui inventario-filtros
 cd ../PlanetExplorer-wt/agente-ui-inventario-filtros
 ```
-Isso cria o branch `agent/agente-ui/inventario-filtros` a partir da `main` atual e uma pasta so sua. **Trabalhe somente nessa pasta.**
+Cria uma pasta so sua (worktree). **Trabalhe somente nessa pasta.**
 
 Nomes: letras minusculas, numeros, `-` e `_`. Use sempre o **mesmo nome de agente**.
 
@@ -134,18 +140,26 @@ bash tools/agent/agent.sh sync
 ```
 Faz `fetch` e `rebase` do seu branch em cima da `main` mais nova. Se der conflito, para com **codigo 3** e mostra o protocolo (secao 7).
 
-### 4.5 Entregar
+### 4.5 Entregar (tudo automatico)
 ```bash
-bash tools/agent/agent.sh finish          # sync + check + push + abre Pull Request (com gh)
-bash tools/agent/agent.sh finish --no-pr  # so envia o branch; abra o PR no site
+bash tools/agent/agent.sh land
 ```
-**Nao libere as reservas agora.** Elas protegem o seu PR ate o merge.
+O `land` faz tudo sozinho:
+1. `sync` + `check` + push + abre o Pull Request;
+2. espera o CI e a **fila de merge automatico** juntarem o PR na `main` (sem humano);
+3. apos o merge: libera as reservas, apaga o branch e volta para a `main` atualizada.
 
-### 4.6 Depois do merge
-```bash
-bash tools/agent/agent.sh done
-```
-O `done` confere que o branch entrou na `main`, depois libera todas as suas reservas, remove o worktree e apaga o branch local. Para a proxima tarefa, use `start` de novo.
+Se algo impedir o merge, o `land` para e diz o que fazer:
+
+| Saida | Significado | O agente faz |
+|---|---|---|
+| 0 | Entrou na `main` e foi limpo | Pode comecar outra tarefa (`start ... --here`) |
+| 1 | CI reprovou (reserva alheia, arquivo quente sem claim, marcador de conflito) | Corrige, commita e roda `land` de novo |
+| 3 | Conflito com a `main` | `sync`, junta as duas versoes, commita e roda `land` de novo |
+| 5 | Demorou mais que 60 min | Roda `land` de novo depois (ou `land --timeout 120`) |
+| 6 | PR precisa de merge manual (ex.: mexeu em `.github/workflows/`) | Avisa o dono do repo |
+
+Comandos manuais (se nao tiver `gh`): `finish` (push + PR) e, depois do merge, `done`.
 
 ---
 
@@ -155,7 +169,7 @@ O `done` confere que o branch entrou na `main`, depois libera todas as suas rese
 |---|---|---|
 | `setup` | Instala hooks, cria `agent-locks`, configura o git | 0 / 1 |
 | `doctor` | Diagnostico (hooks, reservas, branch atual, gh) | 0 ok / 1 problema |
-| `start <agente> <tarefa>` | Branch `agent/<agente>/<tarefa>` + worktree em `../PlanetExplorer-wt/` | 0 / 1 |
+| `start <agente> <tarefa> [--here]` | Branch `agent/<agente>/<tarefa>`. Padrao: worktree em `../PlanetExplorer-wt/`. `--here`: usa o proprio clone | 0 / 1 |
 | `claim <caminho>... [--ttl H] [--wait M]` | Reserva arquivos/pastas | 0 ok / **2 ocupado** |
 | `release <caminho>... \| --all` | Libera reservas suas | 0 / 1 |
 | `renew [--ttl H]` | Renova o prazo de todas as suas reservas | 0 / 1 |
@@ -164,8 +178,9 @@ O `done` confere que o branch entrou na `main`, depois libera todas as suas rese
 | `hot` | Mostra a lista de arquivos quentes | 0 |
 | `sync` | Rebase na `main` atual | 0 / **3 conflito** |
 | `check [--staged\|--branch]` | Confere se voce tocou em algo reservado por outro | 0 / 1 |
+| `land [--timeout MIN]` | **Recomendado.** finish + espera o merge automatico + done | 0 / 1 / 3 / 5 / 6 |
 | `finish [--no-pr]` | sync + check + push + PR | 0 / 1 / 3 |
-| `done` | Apos merge: libera reservas e remove o worktree | 0 / 1 |
+| `done` | Apos merge: libera reservas e remove o worktree (no `--here` volta para a `main`) | 0 / 1 |
 | `steal <caminho>` | Toma reserva **expirada** de outro agente | 0 / 1 |
 | `unlock-force <caminho>` | So o integrador (`AGENT_ROLE=integrator`): remove qualquer reserva | 0 / 1 |
 
@@ -236,7 +251,7 @@ Quando o `sync` para com `CONFLITO NO REBASE`:
    git add <arquivo>
    git rebase --continue
    ```
-7. Compile e rode os testes. So depois disso, `agent.sh finish`.
+7. Compile e rode os testes. So depois disso, `agent.sh land`.
 8. Se aparecerem marcadores esquecidos (`<<<<<<<`), o CI reprova o PR.
 
 Binario (png, fbx, wav e outros) nao tem merge: em conflito, sobra escolher uma versao inteira. Por isso binario compartilhado so se edita com reserva.
@@ -258,18 +273,27 @@ Binario (png, fbx, wav e outros) nao tem merge: em conflito, sobra escolher uma 
 
 ---
 
-## 9. O agente integrador (fila de merge)
+## 9. Merge automatico (ninguem precisa olhar)
 
-Um unico agente (ou pessoa) faz o papel de **integrador**:
+O workflow `.github/workflows/agent-locks-check.yml` tem dois trabalhos:
 
-1. Pega os PRs **um de cada vez**, do mais antigo para o mais novo.
-2. Confere que o CI "Reservas de arquivos" esta verde.
-3. Se o PR ficou para tras da `main`, pede ao autor `agent.sh sync` + `finish`, ou atualiza o PR pelo botao "Update branch".
-4. Faz o merge (squash ou merge commit) e roda build/testes da `main`.
-5. Avisa o autor para rodar `agent.sh done`.
-6. Resolve reservas abandonadas com `AGENT_ROLE=integrator agent.sh unlock-force <caminho>`.
+1. **Reservas de arquivos** (em todo PR): reprova PR com arquivo reservado por outro agente, arquivo quente sem reserva ou marcador de conflito.
+2. **Fila de merge automatico** (logo apos o check verde e tambem a cada 10 minutos): pega os PRs abertos de branches `agent/...`, do mais antigo para o mais novo, e para cada um:
+   - pula se for rascunho (draft) ou tiver a etiqueta `hold`;
+   - pula se algum check reprovou ou ainda esta rodando;
+   - se conflita com a `main`: comenta no PR pedindo `agent.sh sync` (o `land` do agente ve e resolve);
+   - senao: **merge squash**, apaga o branch, libera as reservas daquele branch e dispara o build Windows (se mexeu em `Game/`) / Portal (se mexeu em `Portal/`).
 
-Opcional (admin do GitHub): `bash tools/agent/setup-github-protection.sh` protege a `main`. Com isso o GitHub exige PR, exige o check verde, exige branch atualizado e proibe force-push.
+O que continua manual (raro):
+- PR que altera `.github/workflows/`: o GitHub nao deixa o robo juntar. O PR ganha a etiqueta `precisa-merge-manual` e um comentario; o dono do repo clica em Merge.
+- Segurar um PR especifico: coloque a etiqueta `hold` (ou deixe como draft).
+- Desligar o merge automatico inteiro: no GitHub, Settings > Secrets and variables > Actions > Variables, crie `AGENT_AUTO_MERGE` = `false`.
+- Reserva abandonada por agente que travou: `AGENT_ROLE=integrator bash tools/agent/agent.sh unlock-force <caminho>`.
+
+> [!WARNING]
+> O merge automatico confia nas travas de reserva e no conflito do Git, mas **nao compila o Unity antes** (o build Windows roda depois do merge, na `main`). Se o build da `main` quebrar, reverta o commit do PR (`git revert`) e avise o agente.
+
+Opcional (admin): `bash tools/agent/setup-github-protection.sh` protege a `main` no GitHub.
 
 ---
 
@@ -277,11 +301,11 @@ Opcional (admin do GitHub): `bash tools/agent/setup-github-protection.sh` proteg
 
 | Situacao | O que fazer |
 |---|---|
-| Reserva de agente que sumiu/travou | Se expirou, `agent.sh steal <caminho>`. Se ainda vale, peca ao integrador o `unlock-force`. |
+| Reserva de agente que sumiu/travou | Se expirou, `agent.sh steal <caminho>`. Se ainda vale, o dono do repo roda `unlock-force`. |
 | Rebase virou bagunca | `git rebase --abort` volta ao estado anterior. Depois `agent.sh sync` de novo, com calma. |
 | Commitei na main sem querer (local) | `git branch agent/<eu>/<tarefa>` (salva o commit), depois `git reset --hard origin/main` na main e continue no branch novo. |
 | Alguem apagou trabalho na main | Integrador: `git reflog` / historico do PR para achar o commit, e `git revert` do merge ruim. Nada se perde no Git enquanto houver um commit. |
-| Sem internet | Os hooks usam a ultima copia conhecida das reservas e avisam. `claim` e `finish` precisam de rede. |
+| Sem internet | Os hooks usam a ultima copia conhecida das reservas e avisam. `claim`, `finish` e `land` precisam de rede. |
 | Erro "agente sem nome" | Voce esta fora do worktree. `cd` para a pasta do `start`, ou `export AGENT_NAME=<nome>`. |
 | Preciso mexer em arquivo reservado por outro | Combine com o dono, espere com `claim --wait 60` ou peca ao integrador. Nunca contorne. |
 
@@ -318,9 +342,8 @@ Siga OBRIGATORIAMENTE o protocolo de docs/MULTI_AGENTES_GIT.md. Resumo:
 
 SEU NOME DE AGENTE: <NOME>        SUA TAREFA: <TAREFA>
 
-1. No clone principal: bash tools/agent/agent.sh doctor  (se falhar: bash tools/agent/agent.sh setup)
-2. bash tools/agent/agent.sh start <NOME> <TAREFA>
-   e depois cd ../PlanetExplorer-wt/<NOME>-<TAREFA>  (trabalhe SO nessa pasta, nunca na main)
+1. No clone: git checkout main && git pull ; bash tools/agent/agent.sh doctor  (se falhar: bash tools/agent/agent.sh setup)
+2. bash tools/agent/agent.sh start <NOME> <TAREFA> --here      (nunca trabalhe na main)
 3. Consulte GUIA_DA_BIBLIOTECA.md para achar os arquivos.
 4. ANTES de editar qualquer arquivo existente que outro agente possa tocar:
    bash tools/agent/agent.sh claim <arquivo-ou-pasta/>
@@ -330,26 +353,22 @@ SEU NOME DE AGENTE: <NOME>        SUA TAREFA: <TAREFA>
 6. Rode bash tools/agent/agent.sh sync no inicio, a cada hora e antes de entregar.
    Em conflito: junte AS DUAS versoes; nunca apague o trabalho de outro agente.
    Se nao entender o codigo do outro: git rebase --abort e me avise.
-7. Entregue com: bash tools/agent/agent.sh finish   (abre Pull Request; NAO libere as reservas)
-8. Depois que eu disser que o PR entrou: bash tools/agent/agent.sh done
+7. Entregue com: bash tools/agent/agent.sh land
+   (abre o PR, espera o MERGE AUTOMATICO e limpa tudo; pode levar alguns minutos - aguarde)
+   - saida 1 (CI reprovou): corrija, commite e rode land de novo
+   - saida 3 (conflito): rode sync, junte as duas versoes, commite e rode land de novo
+   - saida 5 (demorou): rode land de novo
+   - saida 6 (precisa merge manual): me avise
+8. So considere a tarefa concluida quando o land terminar com sucesso (saida 0).
 PROIBIDO: push na main, git push --force em branch alheio, --no-verify, AGENT_SKIP_HOOKS=1,
 editar arquivo reservado por outro, desligar ou alterar os hooks.
 Continue cumprindo as regras do AGENTS.md (GUIA, visual 3D nos interagiveis [F], zero emoji na UI).
-Ao terminar, responda com: branch, link do PR, arquivos alterados e reservas usadas.
+Ao terminar, responda com: link do PR (ja mergeado), arquivos alterados e um resumo do que mudou.
 ```
 
-### Prompt para o agente INTEGRADOR
+### Integrador
 
-```text
-Voce e o INTEGRADOR do repositorio PlanetExplorer. So voce faz merge na main.
-1. Liste os PRs abertos (gh pr list). Processe UM por vez, do mais antigo para o mais novo.
-2. So faca merge se o check "Reservas de arquivos" estiver verde e o PR estiver atualizado com a main.
-   Se estiver desatualizado: peca ao autor "agent.sh sync + finish" ou use Update branch.
-3. Depois de cada merge, rode build/testes da main. Se quebrar, reverta (git revert) e avise o autor.
-4. Avise o autor para rodar "agent.sh done".
-5. Reservas abandonadas: AGENT_ROLE=integrator bash tools/agent/agent.sh unlock-force <caminho>
-6. Nunca use force-push na main.
-```
+Nao precisa mais: a fila de merge automatico faz esse papel. So intervenha quando um PR ganhar a etiqueta `precisa-merge-manual` (o GitHub tambem manda e-mail/notificacao).
 
 ---
 
@@ -361,9 +380,10 @@ Voce e o INTEGRADOR do repositorio PlanetExplorer. So voce faz merge na main.
 | `tools/agent/hooks/pre-commit` | Trava de commit |
 | `tools/agent/hooks/pre-push` | Trava de push |
 | `tools/agent/hot-files.txt` | Lista de arquivos quentes |
+| `tools/agent/ci-merge-queue.sh` | Fila de merge automatico (roda no GitHub Actions) |
 | `tools/agent/setup-github-protection.sh` | (Opcional, admin) protecao da main no GitHub |
-| `tools/agent/test/e2e_test.sh` | Teste automatico do kit (41 verificacoes) |
-| `.github/workflows/agent-locks-check.yml` | CI que verifica reservas em todo PR |
+| `tools/agent/test/e2e_test.sh` | Teste automatico do kit |
+| `.github/workflows/agent-locks-check.yml` | CI que verifica reservas em todo PR + merge automatico |
 | `.github/pull_request_template.md` | Checklist do PR |
 | `.gitattributes` | Smart Merge do Unity + binarios (sem mexer em fim de linha) |
 | `docs/MULTI_AGENTES_GIT.md` | Este documento |

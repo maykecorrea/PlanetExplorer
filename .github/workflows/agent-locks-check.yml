@@ -1,31 +1,41 @@
 name: Agent Locks Check
 
-# Roda em todo Pull Request para a main. Reprova o PR se ele altera arquivo
-# reservado por OUTRO agente, ou arquivo QUENTE que o autor nao reservou.
-# Branch do autor deve seguir o padrao agent/<agente>/<tarefa>.
+# 1) Em todo Pull Request para a main: reprova se o PR altera arquivo reservado
+#    por OUTRO agente, arquivo QUENTE sem reserva, ou tem marcador de conflito.
+# 2) Fila de merge AUTOMATICO: PR de branch agent/<agente>/<tarefa> aprovado e
+#    sem conflito entra sozinho na main (squash), as reservas sao liberadas e o
+#    build e disparado. Roda apos cada check e a cada 10 minutos (varredura).
+#    Desligar: variavel do repo AGENT_AUTO_MERGE=false. Pular um PR: etiqueta "hold" ou draft.
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: agent-locks-${{ github.event.pull_request.number }}
+  group: agent-locks-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   locks:
     name: Reservas de arquivos
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Checkout (sem LFS, historico completo)
+      # Repo tem ~13 GB: baixa so historico/arvores (sem blobs) e so a pasta do kit.
+      - name: Checkout leve
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: tools/agent
           lfs: false
 
       - name: Verificar reservas
@@ -38,13 +48,45 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          files=$(git diff --name-only --diff-filter=ACM "origin/$BASE_REF...HEAD" -- '*.cs' '*.md' '*.json' '*.js' '*.ts' '*.py' '*.yml' '*.yaml' '*.unity' '*.prefab' '*.asset' || true)
+          files=$(git diff --name-only --diff-filter=ACM "origin/$BASE_REF...HEAD" -- '*.cs' '*.md' '*.json' '*.js' '*.ts' '*.py' '*.yml' '*.yaml' '*.unity' '*.prefab' '*.asset' '*.txt' '*.sh' || true)
           [ -z "$files" ] && { echo "nada a verificar"; exit 0; }
           bad=0
           while IFS= read -r f; do
-            [ -f "$f" ] || continue
-            if grep -nE '^(<<<<<<< |>>>>>>> |\|\|\|\|\|\|\| )' "$f"; then
+            if git show "HEAD:$f" 2>/dev/null | grep -nE '^(<<<<<<< |>>>>>>> |\|\|\|\|\|\|\| )'; then
               echo "::error file=$f::marcador de conflito esquecido"; bad=1
             fi
           done <<< "$files"
           exit $bad
+
+  merge-queue:
+    name: Fila de merge automatico
+    needs: locks
+    if: >-
+      always() && vars.AGENT_AUTO_MERGE != 'false' &&
+      (github.event_name != 'pull_request' ||
+       (needs.locks.result == 'success' && startsWith(github.head_ref, 'agent/') &&
+        github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+    concurrency:
+      group: agent-merge-queue
+      cancel-in-progress: false
+    steps:
+      # Usa SEMPRE os scripts da main (codigo confiavel), nunca os do PR.
+      - name: Checkout da main (so o kit)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          sparse-checkout: tools/agent
+          lfs: false
+
+      - name: Merge dos PRs prontos
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash tools/agent/ci-merge-queue.sh

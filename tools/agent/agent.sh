@@ -235,8 +235,10 @@ CONFIGURACAO (1x por clone)
   doctor                        Diagnostico da configuracao.
 
 TRABALHO DIARIO
-  start <agente> <tarefa>       Cria branch agent/<agente>/<tarefa> + worktree
-                                em ../<repo>-wt/<agente>-<tarefa> a partir da main.
+  start <agente> <tarefa> [--here]
+                                Cria branch agent/<agente>/<tarefa> a partir da main.
+                                Padrao: worktree em ../<repo>-wt/<agente>-<tarefa>.
+                                --here: usa o proprio clone (cada agente na sua VM).
   claim <caminho>... [--ttl H] [--wait M]
                                 Reserva arquivos ou pastas (pasta termina com /).
                                 --ttl H: prazo em horas (inteiro, padrao 8).
@@ -249,7 +251,11 @@ TRABALHO DIARIO
   sync                          fetch + rebase na main atual (para em conflito).
   check [--staged|--branch]     Verifica se voce mexeu em algo reservado por outro.
   finish [--no-pr]              sync + check + push do branch + abre Pull Request.
-  done                          Depois do merge: libera reservas e remove worktree.
+  land [--timeout MIN]          finish + espera o MERGE AUTOMATICO + done (recomendado).
+                                Saida 1 = CI reprovou, 3 = conflito (rode sync), 5 = demorou,
+                                6 = precisa merge manual do dono do repo.
+  done                          Depois do merge: libera reservas e remove worktree
+                                (no modo --here volta o clone para a main).
 
 EMERGENCIA
   steal <caminho>               Toma reserva EXPIRADA de outro agente.
@@ -257,6 +263,7 @@ EMERGENCIA
 
 CODIGOS DE SAIDA
   0 ok | 1 erro/bloqueio | 2 caminho ocupado por outro agente | 3 conflito no rebase
+  5 land: tempo esgotado | 6 land: precisa merge manual
 
 VARIAVEIS
   AGENT_NAME            nome do agente (alternativa ao arquivo .agent-id)
@@ -325,33 +332,50 @@ cmd_doctor() {
 }
 
 cmd_start() {
-  [ $# -ge 2 ] || die "uso: agent.sh start <agente> <tarefa>"
+  local here=0 args=()
+  while [ $# -gt 0 ]; do case "$1" in --here) here=1; shift ;; *) args+=("$1"); shift ;; esac; done
+  [ ${#args[@]} -ge 2 ] || die "uso: agent.sh start <agente> <tarefa> [--here]"
   local agent task mwt wtbase wt br
-  agent="$(sanitize "$1")"; task="$(sanitize "$2")"
+  agent="$(sanitize "${args[0]}")"; task="$(sanitize "${args[1]}")"
   [ -n "$agent" ] && [ -n "$task" ] || die "nome de agente/tarefa invalido"
   mwt="$(main_worktree)"
   br="$BRANCH_PREFIX/$agent/$task"
-  wtbase="${AGENT_WORKTREE_BASE:-$(dirname "$mwt")/$(basename "$mwt")-wt}"
-  wt="$wtbase/$agent-$task"
   [ "$(git config core.hooksPath || true)" = "tools/agent/hooks" ] || { info "hooks nao instalados, rodando setup..."; (cmd_setup) || exit 1; }
   fetch_main || die "falha no fetch de $REMOTE/$MAIN_BRANCH"
-  mkdir -p "$wtbase"
-  if [ -e "$wt" ]; then
-    info "worktree ja existe: $wt"
-  elif git show-ref -q --verify "refs/heads/$br"; then
-    git worktree add -q "$wt" "$br" || die "falha ao criar worktree"
-  elif git ls-remote --exit-code "$REMOTE" "refs/heads/$br" >/dev/null 2>&1; then
-    { cgit fetch -q "$REMOTE" "refs/heads/$br:refs/heads/$br" && git worktree add -q "$wt" "$br"; } || die "falha ao criar worktree"
+  if [ $here -eq 1 ]; then
+    # Modo --here: o proprio clone vira o branch do agente (ideal quando cada
+    # agente tem a sua maquina/VM: nao duplica o checkout de ~13 GB).
+    wt="$(repo_root)"
+    [ -z "$(git status --porcelain --untracked-files=no)" ] || die "ha alteracoes nao commitadas neste clone. Commit/stash antes do start --here."
+    if git show-ref -q --verify "refs/heads/$br"; then git checkout -q "$br" || die "falha no checkout de $br"
+    elif git ls-remote --exit-code "$REMOTE" "refs/heads/$br" >/dev/null 2>&1; then
+      { cgit fetch -q "$REMOTE" "refs/heads/$br:refs/heads/$br" && git checkout -q "$br"; } || die "falha no checkout de $br"
+    else
+      git checkout -q --no-track -b "$br" "$REMOTE/$MAIN_BRANCH" || die "falha ao criar $br (arquivo nao versionado no caminho?)"
+    fi
   else
-    git worktree add -q --no-track -b "$br" "$wt" "$REMOTE/$MAIN_BRANCH" || die "falha ao criar worktree"
+    wtbase="${AGENT_WORKTREE_BASE:-$(dirname "$mwt")/$(basename "$mwt")-wt}"
+    wt="$wtbase/$agent-$task"
+    mkdir -p "$wtbase"
+    if [ -e "$wt" ]; then
+      info "worktree ja existe: $wt"
+    elif git show-ref -q --verify "refs/heads/$br"; then
+      git worktree add -q "$wt" "$br" || die "falha ao criar worktree"
+    elif git ls-remote --exit-code "$REMOTE" "refs/heads/$br" >/dev/null 2>&1; then
+      { cgit fetch -q "$REMOTE" "refs/heads/$br:refs/heads/$br" && git worktree add -q "$wt" "$br"; } || die "falha ao criar worktree"
+    else
+      git worktree add -q --no-track -b "$br" "$wt" "$REMOTE/$MAIN_BRANCH" || die "falha ao criar worktree"
+    fi
   fi
   printf 'agent=%s\ntask=%s\nbranch=%s\ncreated=%s\n' "$agent" "$task" "$br" "$(now_iso)" > "$wt/$ID_FILE"
   ok "pronto. Branch: $br"
   echo
-  echo "  Entre na pasta e trabalhe SO nela:"
+  echo "  Pasta de trabalho (trabalhe SO nela):"
   echo "    cd \"$wt\""
   echo "  Antes de editar arquivo compartilhado:"
   echo "    tools/agent/agent.sh claim <arquivo>"
+  echo "  Para entregar (PR + merge automatico + limpeza):"
+  echo "    tools/agent/agent.sh land"
 }
 
 cmd_claim() {
@@ -568,7 +592,7 @@ cmd_finish() {
   else
     info "abra o Pull Request de '$br' para '$MAIN_BRANCH' no GitHub."
   fi
-  info "NAO libere as reservas ainda. Depois do merge rode: tools/agent/agent.sh done"
+  info "NAO libere as reservas ainda. O merge e automatico; use 'agent.sh land' para esperar e limpar sozinho."
 }
 
 cmd_done() {
@@ -580,13 +604,84 @@ cmd_done() {
   fi
   cmd_release --all
   mwt="$(main_worktree)"
-  if [ "$root" = "$mwt" ]; then ok "reservas liberadas (voce esta no clone principal; nada a remover)"; return 0; fi
+  if [ "$root" = "$mwt" ]; then
+    # modo --here: volta o clone para a main atualizada
+    case "$br" in
+      "$BRANCH_PREFIX/$me/"*)
+        git checkout -q -B "$MAIN_BRANCH" "$REMOTE/$MAIN_BRANCH" || die "nao consegui voltar para a $MAIN_BRANCH (alteracoes nao commitadas?)"
+        git branch -q -D "$br" 2>/dev/null || true
+        rm -f "$root/$ID_FILE" ;;
+    esac
+    ok "tarefa encerrada; clone na $MAIN_BRANCH atualizada. Nova tarefa: tools/agent/agent.sh start $me <nova-tarefa> --here"
+    return 0
+  fi
   info "removendo worktree $root ..."
   cd "$mwt" || exit 1
   rm -f "$root/$ID_FILE"
   git worktree remove "$root" || die "nao consegui remover o worktree (ha arquivos nao commitados?)"
   git branch -q -D "$br" 2>/dev/null || true
   ok "tarefa encerrada. Para nova tarefa: tools/agent/agent.sh start $me <nova-tarefa>"
+}
+
+# land = finish + espera o merge automatico do GitHub + done. Sem intervencao humana.
+# Saidas: 0 merge feito e limpo | 1 CI reprovou | 3 conflito com a main | 5 tempo esgotado | 6 precisa merge manual
+cmd_land() {
+  local timeout_min=60
+  [ "${1:-}" = "--timeout" ] && timeout_min="${2:-60}"
+  is_int "$timeout_min" || die "--timeout precisa ser minutos (inteiro)"
+  command -v gh >/dev/null 2>&1 || die "land precisa do gh (GitHub CLI). Sem gh: use finish e depois done."
+  local br; br="$(current_branch)"
+  cmd_finish
+  local deadline state mergeable rc
+  deadline=$(( $(now_epoch) + timeout_min * 60 ))
+  info "aguardando checagem + merge automatico (ate ${timeout_min} min)..."
+  while :; do
+    state="$(gh pr view "$br" --json state -q .state 2>/dev/null || echo "?")"
+    case "$state" in
+      MERGED) ok "PR entrou na $MAIN_BRANCH."; cmd_done; return 0 ;;
+      CLOSED) die "o PR de $br foi FECHADO sem merge. Veja os comentarios: gh pr view $br --comments" ;;
+    esac
+    mergeable="$(gh pr view "$br" --json mergeable -q .mergeable 2>/dev/null || echo "?")"
+    if [ "$mergeable" = "CONFLICTING" ]; then
+      printf '%s[agent] CONFLITO%s o PR conflita com a main atual.\n' "$c_red" "$c_off" >&2
+      echo "  -> rode: tools/agent/agent.sh sync  (junte as DUAS versoes)  e depois: tools/agent/agent.sh land" >&2
+      exit 3
+    fi
+    if gh pr view "$br" --json labels -q '.labels[].name' 2>/dev/null | grep -qx "precisa-merge-manual"; then
+      warn "o merge automatico nao conseguiu juntar este PR (veja o comentario no PR). O dono do repo precisa fazer o merge."
+      exit 6
+    fi
+    rc="$(gh pr view "$br" --json statusCheckRollup -q '[.statusCheckRollup[] | select(.conclusion=="FAILURE" or .conclusion=="TIMED_OUT" or .conclusion=="ACTION_REQUIRED" or .state=="FAILURE" or .state=="ERROR")] | length' 2>/dev/null || echo 0)"
+    if [ "${rc:-0}" != "0" ]; then
+      printf '%s[agent] CI REPROVOU%s o PR:\n' "$c_red" "$c_off" >&2
+      gh pr checks "$br" >&2 || true
+      echo "  -> corrija, faca commit e rode: tools/agent/agent.sh land" >&2
+      exit 1
+    fi
+    if [ "$(now_epoch)" -ge "$deadline" ]; then
+      warn "ainda sem merge depois de ${timeout_min} min. Rode 'agent.sh land' de novo mais tarde."
+      exit 5
+    fi
+    sleep 30
+  done
+}
+
+# Usado pelo workflow de merge automatico: libera as reservas do branch que entrou na main
+cmd_ci_release() {
+  [ $# -ge 1 ] || die "uso: agent.sh ci-release <branch>"
+  local target="$1" attempt=0 n line lb f
+  mutex_acquire; locks_init
+  while [ $attempt -lt 8 ]; do
+    attempt=$((attempt+1)); n=0
+    locks_refresh
+    while IFS= read -r line; do
+      IFS='|' read -r _ _ _ lb _ _ f <<<"$line"
+      if [ "$lb" = "$target" ]; then rm -f "$f"; n=$((n+1)); fi
+    done < <(locks_list_raw)
+    if locks_push "auto-release(merge): $target"; then mutex_release; ok "$n reserva(s) de $target liberada(s)"; return 0; fi
+    sleep 2
+  done
+  mutex_release; die "falha ao liberar reservas de $target"
 }
 
 cmd_steal() {
@@ -724,6 +819,8 @@ main() {
     check)          cmd_check "$@" ;;
     finish)         cmd_finish "$@" ;;
     done)           cmd_done "$@" ;;
+    land)           cmd_land "$@" ;;
+    ci-release)     cmd_ci_release "$@" ;;
     steal)          cmd_steal "$@" ;;
     unlock-force)   cmd_unlock_force "$@" ;;
     ci-check)       cmd_ci_check "$@" ;;

@@ -132,6 +132,23 @@ echo "== offline: commit usa copia local das reservas"
 ( cd "$WB" && git remote set-url origin "$T/nao-existe.git" && echo "o" >> Game/Assets/Scripts/UI/Painel.cs && git commit -qam off ) >/dev/null 2>&1; expect_rc 0 $? "commit offline com aviso"
 ( cd "$WB" && git remote set-url origin "$T/remote.git" )
 
+echo "== ci-release libera so as reservas do branch que entrou"
+( cd "$WG" && bash $AG claim Game/Assets/Scripts/UI/Painel.cs ) >/dev/null 2>&1
+( cd B && bash $AG ci-release agent/gama/docs ) >/dev/null 2>&1; expect_rc 0 $? "ci-release"
+( cd "$WB" && bash $AG status ) | grep -q gama && fail "reservas de gama ainda existem" || pass "reservas do branch liberadas pelo ci-release"
+
+echo "== start --here (clone proprio, sem worktree) + done"
+git clone -q "$T/remote.git" "$T/C"
+( cd "$T/C" && bash $AG setup >/dev/null && bash $AG start delta tarefa --here ) >/dev/null 2>&1; expect_rc 0 $? "start --here"
+[ "$(git -C "$T/C" branch --show-current)" = "agent/delta/tarefa" ] && pass "clone mudou para agent/delta/tarefa" || fail "branch --here"
+[ ! -d "$T/C-wt" ] && pass "nenhum worktree criado no --here" || fail "worktree criado no --here"
+( cd "$T/C" && bash $AG claim docs/novo.md >/dev/null && mkdir -p docs && echo novo > docs/novo.md && git add docs/novo.md && git commit -qm "[delta] novo" && bash $AG finish --no-pr ) >/dev/null 2>&1; expect_rc 0 $? "commit + finish no --here"
+( cd "$T/I/repo" && git fetch -q origin && git checkout -q main && git reset -q --hard origin/main && git merge -q --no-ff -m "merge delta" origin/agent/delta/tarefa && AGENT_ROLE=integrator git push -q origin main ) >/dev/null 2>&1
+( cd "$T/C" && bash $AG "done" ) >/dev/null 2>&1; expect_rc 0 $? "done no --here"
+[ "$(git -C "$T/C" branch --show-current)" = "main" ] && pass "clone voltou para a main" || fail "clone nao voltou para a main"
+[ ! -f "$T/C/.agent-id" ] && pass ".agent-id removido" || fail ".agent-id ficou"
+
+
 echo
 echo "RESULTADO: $PASS passaram, $FAIL falharam"
 echo "dir: $T"
