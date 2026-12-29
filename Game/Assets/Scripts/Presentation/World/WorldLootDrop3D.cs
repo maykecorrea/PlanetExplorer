@@ -52,6 +52,20 @@ namespace PlanetDiscover.Presentation
 
         public const string SobAuraShaderResourcePath = "Shaders/VFX/VFX_SobCoinRadiantAura";
         public const string SobAuraShaderName = "PlanetDiscover/VFX/SobCoinRadiantAura";
+        public const float SobAuraGroundIntensityMin = 0.18f;
+        public const float SobAuraGroundIntensityMax = 0.34f;
+        public const float SobAuraInnerIntensityMin = 0.14f;
+        public const float SobAuraInnerIntensityMax = 0.28f;
+        public const float SobAuraOuterIntensityMin = 0.08f;
+        public const float SobAuraOuterIntensityMax = 0.18f;
+        public const float SobAuraSparkIntensityMin = 0.28f;
+        public const float SobAuraSparkIntensityMax = 0.48f;
+        public const float SobAuraInnerHeightMin = 0.34f;
+        public const float SobAuraInnerHeightMax = 0.78f;
+        public const float SobAuraLightIntensityMin = 0.16f;
+        public const float SobAuraLightIntensityMax = 0.48f;
+        public const float SobAuraLightRangeMin = 0.95f;
+        public const float SobAuraLightRangeMax = 2.00f;
 
         public Transform VisualPivot { get; private set; }
         public GameObject ModelRoot { get; private set; }
@@ -439,9 +453,9 @@ namespace PlanetDiscover.Presentation
             if (shader != null && string.Equals(shader.name, SobAuraShaderName, StringComparison.Ordinal))
             {
                 var mat = new Material(shader) { name = matName, hideFlags = HideFlags.HideAndDontSave };
-                mat.SetColor(PropCoreColor, new Color(1.38f, 1.35f, 1.24f, 1f));
-                mat.SetColor(PropGoldColor, new Color(1.32f, 0.94f, 0.24f, 1f));
-                mat.SetColor(PropRimColor, new Color(1.28f, 1.14f, 0.72f, 1f));
+                mat.SetColor(PropCoreColor, new Color(0.95f, 0.88f, 0.68f, 1f));
+                mat.SetColor(PropGoldColor, new Color(0.92f, 0.64f, 0.16f, 1f));
+                mat.SetColor(PropRimColor, new Color(0.84f, 0.70f, 0.36f, 1f));
                 mat.SetFloat(PropLayerKind, layerKind);
                 mat.SetFloat(PropIntensity, intensity);
                 mat.SetFloat(PropFade, _sobAuraFade);
@@ -467,12 +481,13 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Constrói a aura radiante AAA branca e dourada emanando diretamente das moedas SOB no chão:
-        /// 1) Halo sedoso no solo (núcleo branco-pérola + ondas douradas expansivas sem borda dura);
-        /// 2) Véu interno branco-dourado subindo em espiral suave;
-        /// 3) Véu externo dourado-real contra-rotativo envolvendo a pilha;
-        /// 4) Partículas estelares brancas e douradas subindo das moedas;
-        /// 5) Luz pontual quente champanhe iluminando o relevo metálico das moedas.
+        /// Constrói a aura suave em ouro quente emanando diretamente das moedas SOB no chão,
+        /// calibrada para manter o brilho legível mesmo com várias pilhas próximas sem estourar a exposição:
+        /// 1) Halo sedoso discreto no solo;
+        /// 2) Véu interno champanhe-dourado baixo em espiral suave;
+        /// 3) Véu externo dourado contra-rotativo envolvendo a pilha;
+        /// 4) Partículas estelares delicadas subindo das moedas;
+        /// 5) Luz pontual quente champanhe suave realçando o relevo metálico.
         /// </summary>
         private void BuildSobWhiteGoldAuraVfx(float footprint, float pileHeight, float beamIntensity)
         {
@@ -480,8 +495,8 @@ namespace PlanetDiscover.Presentation
             float tierNorm = Mathf.Clamp01((beamIntensity - 0.28f) / 1.04f);
             _sobAuraFade = Application.isPlaying ? 0.35f : 1.0f;
 
-            // 1) Halo sedoso no solo (quad XZ procedural com núcleo branco + ondas douradas sem recorte circular duro)
-            _sobGroundHaloDiameter = Mathf.Max(0.62f, (footprint + 0.16f) * 2.85f);
+            // 1) Halo sedoso no solo (quad XZ procedural com núcleo champanhe + ondas douradas suaves sem recorte duro)
+            _sobGroundHaloDiameter = Mathf.Max(0.36f, (footprint + 0.10f) * 1.75f);
             _ringGo = new GameObject("SobAuraGroundHalo");
             _ringGo.transform.SetParent(transform, false);
             _ringGo.transform.localPosition = new Vector3(0f, 0.014f, 0f);
@@ -492,8 +507,8 @@ namespace PlanetDiscover.Presentation
                 auraShader,
                 "PD_SobAuraGround_" + DropUid,
                 layerKind: 0f,
-                intensity: Mathf.Lerp(0.88f, 1.32f, tierNorm),
-                whiteBias: 0.68f,
+                intensity: Mathf.Lerp(SobAuraGroundIntensityMin, SobAuraGroundIntensityMax, tierNorm),
+                whiteBias: 0.35f,
                 flowSpeed: 0.95f,
                 twist: 0f,
                 edgeSoftPower: 1.0f);
@@ -502,9 +517,9 @@ namespace PlanetDiscover.Presentation
             ringMr.shadowCastingMode = ShadowCastingMode.Off;
             ringMr.receiveShadows = false;
 
-            // 2) Véu interno branco-luminoso subindo diretamente do núcleo das moedas
-            float innerRadius = Mathf.Max(0.26f, footprint * 1.48f + 0.08f);
-            float innerHeight = Mathf.Lerp(0.92f, 2.25f, tierNorm) + pileHeight * 0.6f;
+            // 2) Véu interno champanhe-dourado baixo subindo diretamente do núcleo das moedas
+            float innerRadius = Mathf.Max(0.16f, footprint * 1.08f + 0.04f);
+            float innerHeight = Mathf.Lerp(SobAuraInnerHeightMin, SobAuraInnerHeightMax, tierNorm) + pileHeight * 0.35f;
             _beamGo = new GameObject("SobAuraInnerWhiteVeil");
             _beamGo.transform.SetParent(transform, false);
             _beamGo.transform.localPosition = new Vector3(0f, 0.005f, 0f);
@@ -515,8 +530,8 @@ namespace PlanetDiscover.Presentation
                 auraShader,
                 "PD_SobAuraInner_" + DropUid,
                 layerKind: 1f,
-                intensity: Mathf.Lerp(0.92f, 1.35f, tierNorm),
-                whiteBias: 0.80f,
+                intensity: Mathf.Lerp(SobAuraInnerIntensityMin, SobAuraInnerIntensityMax, tierNorm),
+                whiteBias: 0.42f,
                 flowSpeed: 1.15f,
                 twist: 1.85f,
                 edgeSoftPower: 1.25f);
@@ -525,9 +540,9 @@ namespace PlanetDiscover.Presentation
             innerMr.shadowCastingMode = ShadowCastingMode.Off;
             innerMr.receiveShadows = false;
 
-            // 3) Véu externo dourado-real fluindo em espiral inversa ao redor do núcleo branco
-            float outerRadius = innerRadius * 1.46f;
-            float outerHeight = innerHeight * 1.18f;
+            // 3) Véu externo dourado-quente fluindo em espiral inversa ao redor do núcleo interno
+            float outerRadius = innerRadius * 1.28f;
+            float outerHeight = innerHeight * 1.10f;
             _outerAuraGo = new GameObject("SobAuraOuterGoldVeil");
             _outerAuraGo.transform.SetParent(transform, false);
             _outerAuraGo.transform.localPosition = new Vector3(0f, 0.004f, 0f);
@@ -538,8 +553,8 @@ namespace PlanetDiscover.Presentation
                 auraShader,
                 "PD_SobAuraOuter_" + DropUid,
                 layerKind: 1f,
-                intensity: Mathf.Lerp(0.72f, 1.14f, tierNorm),
-                whiteBias: 0.24f,
+                intensity: Mathf.Lerp(SobAuraOuterIntensityMin, SobAuraOuterIntensityMax, tierNorm),
+                whiteBias: 0.15f,
                 flowSpeed: 0.78f,
                 twist: -1.35f,
                 edgeSoftPower: 1.45f);
@@ -548,7 +563,7 @@ namespace PlanetDiscover.Presentation
             outerMr.shadowCastingMode = ShadowCastingMode.Off;
             outerMr.receiveShadows = false;
 
-            // 4) Partículas estelares brancas e douradas flutuando para cima a partir das moedas
+            // 4) Partículas estelares delicadas flutuando para cima a partir das moedas
             var sparkGo = new GameObject("SobAuraSparkleMotes");
             sparkGo.transform.SetParent(transform, false);
             sparkGo.transform.localPosition = new Vector3(0f, 0.025f, 0f);
@@ -557,18 +572,18 @@ namespace PlanetDiscover.Presentation
             main.loop = true;
             main.playOnAwake = true;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.95f, 1.75f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.32f, 0.78f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.055f, 0.135f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.15f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.18f, 0.42f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.030f, 0.070f);
             main.gravityModifier = -0.08f;
-            main.maxParticles = Mathf.RoundToInt(Mathf.Lerp(18f, 48f, tierNorm));
+            main.maxParticles = Mathf.RoundToInt(Mathf.Lerp(6f, 18f, tierNorm));
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(1.00f, 0.99f, 0.94f, 1f),
                 new Color(1.00f, 0.80f, 0.24f, 1f));
 
             var emission = _auraSparkles.emission;
             emission.enabled = true;
-            emission.rateOverTime = Mathf.Lerp(7f, 22f, tierNorm);
+            emission.rateOverTime = Mathf.Lerp(2.2f, 7.5f, tierNorm);
 
             var shape = _auraSparkles.shape;
             shape.enabled = true;
@@ -590,8 +605,8 @@ namespace PlanetDiscover.Presentation
                 new[]
                 {
                     new GradientAlphaKey(0.0f, 0.0f),
-                    new GradientAlphaKey(1.0f, 0.18f),
-                    new GradientAlphaKey(0.82f, 0.68f),
+                    new GradientAlphaKey(0.62f, 0.18f),
+                    new GradientAlphaKey(0.45f, 0.68f),
                     new GradientAlphaKey(0.0f, 1.0f)
                 });
             colorOverLife.color = new ParticleSystem.MinMaxGradient(colGrad);
@@ -616,8 +631,8 @@ namespace PlanetDiscover.Presentation
                 auraShader,
                 "PD_SobAuraSparks_" + DropUid,
                 layerKind: 2f,
-                intensity: Mathf.Lerp(1.05f, 1.45f, tierNorm),
-                whiteBias: 0.75f,
+                intensity: Mathf.Lerp(SobAuraSparkIntensityMin, SobAuraSparkIntensityMax, tierNorm),
+                whiteBias: 0.50f,
                 flowSpeed: 1.0f,
                 twist: 0f,
                 edgeSoftPower: 1.0f);
@@ -638,8 +653,8 @@ namespace PlanetDiscover.Presentation
             _glowLight = lightGo.AddComponent<Light>();
             _glowLight.type = LightType.Point;
             _glowLight.color = new Color(1.00f, 0.91f, 0.64f);
-            _glowLight.range = Mathf.Lerp(1.65f, 3.85f, tierNorm);
-            _sobLightBaseIntensity = Mathf.Lerp(0.68f, 1.95f, tierNorm);
+            _glowLight.range = Mathf.Lerp(SobAuraLightRangeMin, SobAuraLightRangeMax, tierNorm);
+            _sobLightBaseIntensity = Mathf.Lerp(SobAuraLightIntensityMin, SobAuraLightIntensityMax, tierNorm);
             _glowLight.intensity = _sobLightBaseIntensity * _sobAuraFade;
             _glowLight.shadows = LightShadows.None;
         }
