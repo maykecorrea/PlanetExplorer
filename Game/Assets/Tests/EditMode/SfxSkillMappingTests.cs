@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using PlanetDiscover.Core.Audio;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.Audio;
@@ -140,6 +141,33 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("quest_complete", SfxSkillResolver.ToastSfxName("Missão concluída: Cratera"));
             Assert.IsNull(SfxSkillResolver.ToastSfxName("Sobrecarga de Núcleo ativado."));
             Assert.AreEqual("notification", SfxSkillResolver.ToastSfxName("Batedor derrotado! +10 XP"));
+        }
+
+        [Test]
+        public void Toast_FalsePositiveSubstrings_DoNotReturnError_AndGenuineErrorsStillDo()
+        {
+            const string blueprintUnlocked =
+                "Blueprint decodificado! Projeto de Escudo Defletor Aether Mk.II desbloqueado permanentemente na Forja Espacial.";
+            Assert.AreNotEqual("error", SfxSkillResolver.ToastSfxName(blueprintUnlocked));
+            Assert.AreEqual("notification", SfxSkillResolver.ToastSfxName(blueprintUnlocked));
+
+            const string unlockPathHint = "Ative na ordem para desbloquear o caminho: 1, 2, 3.";
+            Assert.AreNotEqual("error", SfxSkillResolver.ToastSfxName(unlockPathHint));
+
+            const string warpTutorialStep =
+                "Etapa 2/5 concluída! Motor de Dobra / Núcleo Quântico: Combustível, Modos (Econômico/Equilibrado/Sobrecarga) e Upgrades.";
+            Assert.AreNotEqual("error", SfxSkillResolver.ToastSfxName(warpTutorialStep));
+
+            Assert.AreEqual("error", SfxSkillResolver.ToastSfxName("Caminho bloqueado."));
+            Assert.AreEqual("error", SfxSkillResolver.ToastSfxName("Habilidade em recarga."));
+            Assert.AreEqual("error", SfxSkillResolver.ToastSfxName("Falha na decodificação do Blueprint."));
+            Assert.AreEqual("error", SfxSkillResolver.ToastSfxName("MP insuficiente"));
+        }
+
+        [Test]
+        public void MysticAudioCatalog_AllGeneralKeys_ContainsUiDecodeSuccess()
+        {
+            CollectionAssert.Contains(MysticAudioCatalog.AllGeneralKeys, "ui_decode_success");
         }
     }
 }

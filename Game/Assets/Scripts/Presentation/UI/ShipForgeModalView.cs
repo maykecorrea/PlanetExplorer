@@ -2917,7 +2917,12 @@ namespace PlanetDiscover.Presentation.UI
 
             if (res.Ok)
             {
-                SfxBus.RaiseToast(res.Message);
+                if (Application.isPlaying)
+                {
+                    var played = MysticAudioRuntimeService.PlayGeneral("ui_decode_success", Vector3.zero, 0.92f, is2D: true, pitchJitter: 0f);
+                    if (played == null && MysticAudioRuntimeService.Instance == null)
+                        GameAudioManager.PlaySfxResourceGlobal("Audio/SFX/mystic_general/gen_ui_decode_success", 0.92f);
+                }
                 Notify3DForgeBurst(blueprintDecoded: true);
                 _onStateMutated?.Invoke();
             }

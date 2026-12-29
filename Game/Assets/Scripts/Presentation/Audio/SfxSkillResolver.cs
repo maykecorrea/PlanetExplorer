@@ -139,8 +139,12 @@ namespace PlanetDiscover.Presentation.Audio
             if (string.IsNullOrEmpty(message)) return null;
             string m = message.ToLowerInvariant();
             if (m.EndsWith(" ativado.") || m.EndsWith(" ativado")) return null; // buff ligado: o som já veio da skill (antes do erro: "sobrecarga" contém "recarga")
+            // Evita falso positivo em "desbloqueado/desbloquear" ("bloque") e "sobrecarga" fora de alerta crítico ("recarga").
+            string errScan = m.Replace("desbloque", " ");
+            if (!errScan.Contains("sobrecarga crít") && !errScan.Contains("sobrecarga crit"))
+                errScan = errScan.Replace("sobrecarga", " ");
             if (m.Contains("insuficiente") || m.Contains("sem alvo") || m.Contains("vazio") || m.Contains("libera no")
-                || m.Contains("bloque") || m.Contains("não pode") || m.Contains("nao pode") || m.Contains("recarga")
+                || errScan.Contains("bloque") || m.Contains("não pode") || m.Contains("nao pode") || errScan.Contains("recarga")
                 || m.Contains("silenc") || m.Contains("falh") || m.StartsWith("erro") || m.Contains(" erro")) // palavra "erro": "derrotado" contém "erro"
                 return "error";
             if ((m.Contains("missão") || m.Contains("missao") || m.Contains("quest")) && m.Contains("conclu"))

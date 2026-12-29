@@ -70,7 +70,7 @@ namespace PlanetDiscover.Core.Audio
     /// Catálogo puro C# (zero dependência de UnityEngine) da biblioteca mística e suave de áudio:
     /// - 18 perfis acústicos/ambientes estéreo sem costura cobrindo TODAS as 26 cenas do jogo.
     /// - 100 espécies de monstros (60 pm_*, 11 sm_*, 5 mb_*/Hidra, 14 kd_*/monster_*, 5 Vael-Mora, 5 Planetas Secretos).
-    /// - 37 SFX místicos gerais (UI, mundo, magia, espaço, RTS, passos por bioma).
+    /// - 38 SFX místicos gerais (UI, mundo, magia, espaço, RTS, passos por bioma).
     /// - 9 drop-ins de alta qualidade de Vael-Mora em Resources/Audio/VaelMora/.
     /// </summary>
     public static class MysticAudioCatalog
@@ -89,7 +89,7 @@ namespace PlanetDiscover.Core.Audio
         {
             "ui_hover_soft", "ui_click_crystal", "ui_tab_silk", "ui_modal_open", "ui_modal_close",
             "ui_confirm_chime", "ui_error_soft", "ui_coin_shimmer", "ui_equip_seal", "ui_skill_ready",
-            "ui_quest_complete", "ui_save_seal",
+            "ui_quest_complete", "ui_save_seal", "ui_decode_success",
             "world_loot_drop", "world_item_pickup", "world_chest_open", "world_chest_super",
             "world_checkpoint_bloom", "world_portal_enter", "world_rest_lullaby", "world_forge_chime",
             "level_up_celestial", "heal_dew_choir", "shield_aether_bloom", "buff_astral_shimmer",
