@@ -102,9 +102,23 @@ namespace PlanetDiscover.Presentation
             public Vector3 TargetScale;
             public GameObject BeamGo;
             public Material BeamMat;
+            public Vector3 BeamCenterPos;
+            public bool UsesCosmicHdr;
             public float Elapsed;
             public float Duration;
         }
+
+        private const string WarpBeamMeshResourcePath = "Models/VFX/vfx_beam_tube";
+        private const string WarpBeamShaderResourcePath = "Shaders/PD_CosmicLaserBeamHDR";
+        private const string WarpBeamShaderName = "PlanetDiscover/VFX/CosmicLaserBeamHDR";
+        private const string WarpBeamPlasmaTexResourcePath = "Textures/VFX/Laser/vfx_laser_beam_plasma_tile";
+        private const float WarpBeamInitialWidth = 2.4f;
+        private const float WarpBeamHeight = 45f;
+        private const float WarpBeamInitialChargePulse = 0.85f;
+        private static readonly Color WarpBeamHdrCore = new Color(1.65f, 3.20f, 3.60f, 1f);
+        private static readonly Color WarpBeamHdrGlow = new Color(0.58f, 2.26f, 2.40f, 1f);
+        private static readonly Color WarpBeamHdrOuter = new Color(0.18f, 0.48f, 1.65f, 1f);
+        private static readonly Color WarpBeamFallbackTint = new Color(0.32f, 0.96f, 1.00f, 0.65f);
 
         private const string Act1SettleInvulnerableOwnerId = "cosmic-act1-settle";
         private readonly List<int> _storyBossAgentIndices = new List<int>(4);
@@ -603,6 +617,33 @@ namespace PlanetDiscover.Presentation
             RequestReturnToMotherShip();
         }
 
+        private static bool IsValidWarpBeamShader(Shader sh)
+        {
+            return sh != null && sh.isSupported && sh.name != "Hidden/InternalErrorShader";
+        }
+
+        private static Shader FindValidWarpBeamFallbackShader()
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (IsValidWarpBeamShader(sh)) return sh;
+            sh = Shader.Find("Universal Render Pipeline/Unlit");
+            if (IsValidWarpBeamShader(sh)) return sh;
+            sh = Shader.Find("Sprites/Default");
+            if (IsValidWarpBeamShader(sh)) return sh;
+            return null;
+        }
+
+        private static Mesh LoadWarpBeamTubeMesh()
+        {
+            GameObject prefab = Resources.Load<GameObject>(WarpBeamMeshResourcePath);
+            if (prefab != null)
+            {
+                MeshFilter mf = prefab.GetComponentInChildren<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null) return mf.sharedMesh;
+            }
+            return Resources.Load<Mesh>(WarpBeamMeshResourcePath);
+        }
+
         private void SpawnTeleportMaterializationVfx(GameObject shipGo, Vector3 worldPos)
         {
             // Ondas de energia ciano + dourado de teletransporte/dobra
@@ -611,27 +652,81 @@ namespace PlanetDiscover.Presentation
 
             GameObject beamGo = null;
             Material beamMat = null;
+            bool usesCosmicHdr = false;
             if (_fleetRoot != null)
             {
-                beamGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                beamGo.name = "AlliedWarpMaterializeBeam";
-                beamGo.transform.position = worldPos;
-                beamGo.transform.localScale = new Vector3(5.5f, 45f, 5.5f);
-                var col = beamGo.GetComponent<Collider>();
-                if (col != null) SafeDestroy(col);
-                var mr = beamGo.GetComponent<MeshRenderer>();
-                if (mr != null)
+                Mesh beamMesh = LoadWarpBeamTubeMesh();
+                if (beamMesh != null)
                 {
-                    var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
+                    Shader cosmicSh = Resources.Load<Shader>(WarpBeamShaderResourcePath);
+                    if (!IsValidWarpBeamShader(cosmicSh))
+                        cosmicSh = Shader.Find(WarpBeamShaderName);
+
+                    Shader sh;
+                    if (IsValidWarpBeamShader(cosmicSh))
+                    {
+                        sh = cosmicSh;
+                        usesCosmicHdr = true;
+                    }
+                    else
+                    {
+                        sh = FindValidWarpBeamFallbackShader();
+                    }
+
                     if (sh != null)
                     {
-                        beamMat = new Material(sh);
-                        if (beamMat.HasProperty("_BaseColor")) beamMat.SetColor("_BaseColor", new Color(0.32f, 0.96f, 1.00f, 0.65f));
-                        if (beamMat.HasProperty("_Color")) beamMat.SetColor("_Color", new Color(0.32f, 0.96f, 1.00f, 0.65f));
+                        Texture2D plasmaTex = Resources.Load<Texture2D>(WarpBeamPlasmaTexResourcePath);
+                        beamMat = new Material(sh) { name = "Mat_AlliedWarpMaterializeBeam" };
+                        if (usesCosmicHdr)
+                        {
+                            if (plasmaTex != null && beamMat.HasProperty("_NoiseTex"))
+                                beamMat.SetTexture("_NoiseTex", plasmaTex);
+                            if (plasmaTex != null && beamMat.HasProperty("_MainTex"))
+                                beamMat.SetTexture("_MainTex", plasmaTex);
+                            if (beamMat.HasProperty("_BeamMode")) beamMat.SetFloat("_BeamMode", 1f);
+                            if (beamMat.HasProperty("_BeamLengthMeters")) beamMat.SetFloat("_BeamLengthMeters", WarpBeamHeight);
+                            if (beamMat.HasProperty("_UseMainTex")) beamMat.SetFloat("_UseMainTex", plasmaTex != null ? 0.90f : 0f);
+                            if (beamMat.HasProperty("_CoreColor")) beamMat.SetColor("_CoreColor", WarpBeamHdrCore);
+                            if (beamMat.HasProperty("_GlowColor")) beamMat.SetColor("_GlowColor", WarpBeamHdrGlow);
+                            if (beamMat.HasProperty("_OuterColor")) beamMat.SetColor("_OuterColor", WarpBeamHdrOuter);
+                            if (beamMat.HasProperty("_ScrollSpeed")) beamMat.SetFloat("_ScrollSpeed", 28f);
+                            if (beamMat.HasProperty("_ChargePulse")) beamMat.SetFloat("_ChargePulse", WarpBeamInitialChargePulse);
+                        }
+                        else
+                        {
+                            if (plasmaTex != null && beamMat.HasProperty("_BaseMap"))
+                                beamMat.SetTexture("_BaseMap", plasmaTex);
+                            if (plasmaTex != null && beamMat.HasProperty("_MainTex"))
+                                beamMat.SetTexture("_MainTex", plasmaTex);
+                            if (beamMat.HasProperty("_Surface")) beamMat.SetFloat("_Surface", 1f);
+                            if (beamMat.HasProperty("_Blend")) beamMat.SetFloat("_Blend", 2f);
+                            if (beamMat.HasProperty("_ZWrite")) beamMat.SetInt("_ZWrite", 0);
+                            if (beamMat.HasProperty("_Cull")) beamMat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+                            if (beamMat.HasProperty("_SrcBlend")) beamMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                            if (beamMat.HasProperty("_DstBlend")) beamMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                            if (beamMat.HasProperty("_SrcBlendAlpha")) beamMat.SetInt("_SrcBlendAlpha", (int)UnityEngine.Rendering.BlendMode.One);
+                            if (beamMat.HasProperty("_DstBlendAlpha")) beamMat.SetInt("_DstBlendAlpha", (int)UnityEngine.Rendering.BlendMode.One);
+                            beamMat.SetOverrideTag("RenderType", "Transparent");
+                            beamMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                            beamMat.DisableKeyword("_BLENDMODE_ADD");
+                            beamMat.DisableKeyword("_ALPHATEST_ON");
+                            beamMat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                            if (beamMat.HasProperty("_BaseColor")) beamMat.SetColor("_BaseColor", WarpBeamFallbackTint);
+                            if (beamMat.HasProperty("_Color")) beamMat.SetColor("_Color", WarpBeamFallbackTint);
+                            beamMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                        }
+
+                        beamGo = new GameObject("AlliedWarpMaterializeBeam");
+                        // vfx_beam_tube grows along Y=[0,1], X/Z=[-0.32,0.32]; shift down by half height to center on ship.
+                        beamGo.transform.position = worldPos - Vector3.up * (WarpBeamHeight * 0.5f);
+                        beamGo.transform.localScale = new Vector3(WarpBeamInitialWidth, WarpBeamHeight, WarpBeamInitialWidth);
+                        MeshFilter mf = beamGo.AddComponent<MeshFilter>();
+                        mf.sharedMesh = beamMesh;
+                        MeshRenderer mr = beamGo.AddComponent<MeshRenderer>();
                         mr.sharedMaterial = beamMat;
+                        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                        mr.receiveShadows = false;
                     }
-                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    mr.receiveShadows = false;
                 }
             }
 
@@ -645,6 +740,8 @@ namespace PlanetDiscover.Presentation
                     TargetScale = targetScale,
                     BeamGo = beamGo,
                     BeamMat = beamMat,
+                    BeamCenterPos = worldPos,
+                    UsesCosmicHdr = usesCosmicHdr,
                     Elapsed = 0f,
                     Duration = 0.95f
                 });
@@ -698,8 +795,35 @@ namespace PlanetDiscover.Presentation
                     m.ShipTransform.localScale = Vector3.Lerp(m.TargetScale * 0.05f, m.TargetScale, ease);
                 if (m.BeamGo != null)
                 {
-                    float w = Mathf.Lerp(6.0f, 0.08f, t);
-                    m.BeamGo.transform.localScale = new Vector3(w, 45f * (1f - t * 0.4f), w);
+                    float w = Mathf.Lerp(WarpBeamInitialWidth, 0.08f, t);
+                    float h = WarpBeamHeight * (1f - t * 0.4f);
+                    m.BeamGo.transform.position = m.BeamCenterPos - Vector3.up * (h * 0.5f);
+                    m.BeamGo.transform.localScale = new Vector3(w, h, w);
+                    if (m.BeamMat != null)
+                    {
+                        float fade = (1f - t) * (1f - t);
+                        if (m.UsesCosmicHdr)
+                        {
+                            if (m.BeamMat.HasProperty("_BeamLengthMeters"))
+                                m.BeamMat.SetFloat("_BeamLengthMeters", h);
+                            if (m.BeamMat.HasProperty("_CoreColor"))
+                                m.BeamMat.SetColor("_CoreColor", new Color(WarpBeamHdrCore.r * fade, WarpBeamHdrCore.g * fade, WarpBeamHdrCore.b * fade, 1f));
+                            if (m.BeamMat.HasProperty("_GlowColor"))
+                                m.BeamMat.SetColor("_GlowColor", new Color(WarpBeamHdrGlow.r * fade, WarpBeamHdrGlow.g * fade, WarpBeamHdrGlow.b * fade, 1f));
+                            if (m.BeamMat.HasProperty("_OuterColor"))
+                                m.BeamMat.SetColor("_OuterColor", new Color(WarpBeamHdrOuter.r * fade, WarpBeamHdrOuter.g * fade, WarpBeamHdrOuter.b * fade, 1f));
+                            if (m.BeamMat.HasProperty("_ChargePulse"))
+                                m.BeamMat.SetFloat("_ChargePulse", WarpBeamInitialChargePulse * (1f - t));
+                        }
+                        else
+                        {
+                            Color faded = new Color(WarpBeamFallbackTint.r, WarpBeamFallbackTint.g, WarpBeamFallbackTint.b, WarpBeamFallbackTint.a * fade);
+                            if (m.BeamMat.HasProperty("_BaseColor"))
+                                m.BeamMat.SetColor("_BaseColor", faded);
+                            if (m.BeamMat.HasProperty("_Color"))
+                                m.BeamMat.SetColor("_Color", faded);
+                        }
+                    }
                 }
                 if (t >= 1f)
                 {

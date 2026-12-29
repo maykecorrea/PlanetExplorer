@@ -125,7 +125,8 @@ namespace PlanetDiscover.Presentation
             MonsterCombatActionEvent ev,
             Vector3 casterPos,
             Vector3 targetPos,
-            MonoBehaviour coroutineHost = null)
+            MonoBehaviour coroutineHost = null,
+            Transform owner = null)
         {
             EnsureAssets();
             var prof = MonsterBattleCatalog.Get(ev.MonsterProfileId);
@@ -136,11 +137,14 @@ namespace PlanetDiscover.Presentation
             {
                 float teleSec = skill != null && skill.TelegraphSeconds > 0.1f ? skill.TelegraphSeconds : 1.0f;
                 float radius = ResolveTelegraphRadius(skill);
-                Vector3 ringCenter = (skill != null && (skill.TargetKind == MonsterSkillTargetKind.RadialAroundSelf || skill.TargetKind == MonsterSkillTargetKind.SelfBuff))
-                    ? casterPos
-                    : targetPos;
-
-                SpawnElementalGroundRing(ringCenter, radius, teleSec, pal, scorchMode: false);
+                bool isSelfSkill = skill != null && (skill.TargetKind == MonsterSkillTargetKind.RadialAroundSelf || skill.TargetKind == MonsterSkillTargetKind.SelfBuff);
+                bool skipTargetRing = !isSelfSkill
+                    && (Vector3.Distance(casterPos, targetPos) > 25f || Mathf.Abs(casterPos.y - targetPos.y) > 6f);
+                if (!skipTargetRing)
+                {
+                    Vector3 ringCenter = isSelfSkill ? casterPos : targetPos;
+                    SpawnElementalGroundRing(ringCenter, radius, teleSec, pal, scorchMode: false, owner: owner);
+                }
 
                 string callout = skill != null && !string.IsNullOrEmpty(skill.DisplayName)
                     ? $"{skill.DisplayName.ToUpperInvariant()}!"
@@ -184,7 +188,7 @@ namespace PlanetDiscover.Presentation
             }
             else if (skill != null && skill.TargetKind == MonsterSkillTargetKind.SelfBuff)
             {
-                SpawnElementalGroundRing(casterPos, 2.4f, 0.85f, pal, scorchMode: false);
+                SpawnElementalGroundRing(casterPos, 2.4f, 0.85f, pal, scorchMode: false, owner: owner);
             }
 
             if (!string.IsNullOrEmpty(ev.VfxCueId))
@@ -196,12 +200,13 @@ namespace PlanetDiscover.Presentation
             float radiusMeters,
             float durationSeconds,
             ElementSpellPalette palette,
-            bool scorchMode)
+            bool scorchMode,
+            Transform owner = null)
         {
             EnsureAssets();
             var go = new GameObject(scorchMode ? "MonsterSpellScorchDecal" : "MonsterSpellTelegraphRing");
             var runner = go.AddComponent<ElementalMonsterGroundEffectRunner>();
-            runner.Initialize(worldPos, radiusMeters, durationSeconds, palette, scorchMode, _quadMesh, _particleShader);
+            runner.Initialize(worldPos, radiusMeters, durationSeconds, palette, scorchMode, _quadMesh, _particleShader, owner);
             return go;
         }
 
@@ -308,6 +313,7 @@ namespace PlanetDiscover.Presentation
 
     public sealed class ElementalMonsterGroundEffectRunner : MonoBehaviour
     {
+        private const float CancelFadeDuration = 0.18f;
         private static readonly int PropFillProgress = Shader.PropertyToID("_FillProgress");
         private static readonly int PropAlpha = Shader.PropertyToID("_Alpha");
         private static readonly System.Collections.Generic.List<ElementalMonsterGroundEffectRunner> _activeTelegraphs
@@ -316,6 +322,33 @@ namespace PlanetDiscover.Presentation
         /// <summary>Telegraphs ativos de magia em área de monstros (usado pela IA de parceiros para sair da área).</summary>
         public static System.Collections.Generic.IReadOnlyList<ElementalMonsterGroundEffectRunner> ActiveTelegraphs => _activeTelegraphs;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _activeTelegraphs.Clear();
+        }
+
+        /// <summary>
+        /// Cancela e desvanece/destrói qualquer telegraph ativo pertencente a <paramref name="owner"/> (ou a qualquer filho dele).
+        /// </summary>
+        public static void CancelForOwner(Transform owner)
+        {
+            if (owner == null) return;
+            for (int i = _activeTelegraphs.Count - 1; i >= 0; i--)
+            {
+                var tg = _activeTelegraphs[i];
+                if (tg == null)
+                {
+                    _activeTelegraphs.RemoveAt(i);
+                    continue;
+                }
+                if (tg._owner == owner || (tg._owner != null && tg._owner.IsChildOf(owner)))
+                {
+                    tg.BeginCancelFadeOut();
+                }
+            }
+        }
+
         public Vector3 WorldCenter { get; private set; }
         public float RadiusMeters { get; private set; }
 
@@ -323,6 +356,11 @@ namespace PlanetDiscover.Presentation
         private float _duration;
         private float _elapsed;
         private bool _scorchMode;
+        private Transform _owner;
+        private bool _hasOwner;
+        private bool _cancelled;
+        private float _cancelElapsed;
+        private float _cancelStartAlpha;
 
         public void Initialize(
             Vector3 worldPos,
@@ -331,17 +369,23 @@ namespace PlanetDiscover.Presentation
             MonsterSpellVfxAndTelegraphController.ElementSpellPalette palette,
             bool scorchMode,
             Mesh quadMesh,
-            Shader shader)
+            Shader shader,
+            Transform owner = null)
         {
             _duration = Mathf.Max(0.20f, durationSeconds);
             _scorchMode = scorchMode;
+            _owner = owner;
+            _hasOwner = owner != null;
+            _cancelled = false;
+            _cancelElapsed = 0f;
+            _cancelStartAlpha = 0.92f;
             WorldCenter = worldPos;
             RadiusMeters = Mathf.Max(0.7f, radiusMeters);
             if (!scorchMode && !_activeTelegraphs.Contains(this))
                 _activeTelegraphs.Add(this);
 
             Vector3 grounded = worldPos;
-            if (Physics.Raycast(worldPos + Vector3.up * 2.0f, Vector3.down, out RaycastHit hit, 6.0f))
+            if (Physics.Raycast(worldPos + Vector3.up * 2.0f, Vector3.down, out RaycastHit hit, 6.0f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 grounded = hit.point;
 
             transform.position = grounded + Vector3.up * 0.06f;
@@ -358,8 +402,39 @@ namespace PlanetDiscover.Presentation
             mr.receiveShadows = false;
         }
 
+        private void BeginCancelFadeOut()
+        {
+            if (_cancelled) return;
+            _cancelled = true;
+            _cancelElapsed = 0f;
+            float u = _duration > 0f ? Mathf.Clamp01(_elapsed / _duration) : 1f;
+            _cancelStartAlpha = _scorchMode
+                ? Mathf.Clamp01((1f - u) * 1.4f)
+                : (u > 0.88f ? Mathf.Lerp(0.92f, 0f, (u - 0.88f) / 0.12f) : 0.92f);
+            _activeTelegraphs.Remove(this);
+            if (!Application.isPlaying)
+                DestroyImmediate(gameObject);
+        }
+
         private void Update()
         {
+            if (_hasOwner && !_cancelled && (_owner == null || !_owner.gameObject.activeInHierarchy))
+            {
+                BeginCancelFadeOut();
+                if (!Application.isPlaying) return;
+            }
+
+            if (_cancelled)
+            {
+                _cancelElapsed += Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+                float f = Mathf.Clamp01(_cancelElapsed / CancelFadeDuration);
+                if (_mat != null)
+                    _mat.SetFloat(PropAlpha, Mathf.Lerp(_cancelStartAlpha, 0f, f));
+                if (_cancelElapsed >= CancelFadeDuration)
+                    Destroy(gameObject);
+                return;
+            }
+
             _elapsed += Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
             float u = Mathf.Clamp01(_elapsed / _duration);
             if (_mat != null)

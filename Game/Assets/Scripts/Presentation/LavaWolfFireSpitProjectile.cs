@@ -23,6 +23,9 @@ namespace PlanetDiscover.Presentation
         public const string ParticleShaderResource = "Shaders/VFX/VFX_FireballParticleAndRibbon";
         public const string ParticleShaderName = "PlanetDiscover/VFX/FireballParticleAndRibbon";
 
+        private static readonly RaycastHit[] FloorHits = new RaycastHit[32];
+        private static readonly RaycastHit[] ObstacleHits = new RaycastHit[32];
+
         private static Mesh _sphereMesh;
         private static Mesh _quadMesh;
         private static Material _coreMat;
@@ -50,6 +53,7 @@ namespace PlanetDiscover.Presentation
         private float _arcHeight;
         private bool _isBarrage;
         private bool _impacted;
+        private bool _ignoreArenaActors;
         private float _postImpactElapsed;
         private float _postImpactLifetime = 1.25f;
         private float _coreBaseScale;
@@ -107,6 +111,22 @@ namespace PlanetDiscover.Presentation
             float telegraphRadius = 1.85f,
             LavaWolfGroundTelegraph existingTelegraph = null)
         {
+            float dx = initialTargetWorld.x - startWorld.x;
+            float dz = initialTargetWorld.z - startWorld.z;
+            float distXZ = Mathf.Sqrt(dx * dx + dz * dz);
+            float deltaY = Mathf.Abs(startWorld.y - initialTargetWorld.y);
+
+            bool ignoreArenaActors = existingTelegraph == null;
+            float maxDistXZ = ignoreArenaActors ? 28f : 16f;
+            float maxDeltaY = ignoreArenaActors ? 6.0f : 4.0f;
+            if (!(distXZ <= maxDistXZ) || !(deltaY <= maxDeltaY)
+                || SegmentHitsNonActorWorldObstacle(startWorld, initialTargetWorld, out _, endpointTrim: 0.08f, ignoreArenaActors))
+            {
+                if (existingTelegraph != null)
+                    existingTelegraph.CompleteAndFadeOut();
+                return null;
+            }
+
             EnsureSharedAssets();
             var go = new GameObject(isMagmaBarrage ? "WolfMagmaBarrageFireball" : "WolfFireSpitFireball");
             go.transform.position = startWorld;
@@ -173,6 +193,7 @@ namespace PlanetDiscover.Presentation
             _speed = Mathf.Max(6f, speed);
             _onImpactAtPos = onImpactAtPos;
             _isBarrage = isMagmaBarrage;
+            _ignoreArenaActors = existingTelegraph == null;
             _telegraphRadius = Mathf.Max(1.1f, telegraphRadius);
 
             float dist = Vector3.Distance(_start, _targetPos);
@@ -260,21 +281,23 @@ namespace PlanetDiscover.Presentation
             float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
             if (!_impacted)
             {
-                if (_liveTargetPos != null)
-                {
-                    // Acompanha suavemente o alvo na 1ª metade do voo (ainda justo para esquivar correndo/rolando!)
-                    float trackRatio = Mathf.Clamp01(1f - (_elapsed / Mathf.Max(0.01f, _travelTime)) * 1.25f);
-                    if (trackRatio > 0.12f)
-                        _targetPos = Vector3.Lerp(_targetPos, _liveTargetPos(), dt * 6.5f * trackRatio);
-                }
-
                 _elapsed += dt;
                 float t = Mathf.Clamp01(_elapsed / _travelTime);
+
+                if (_liveTargetPos != null && t < 0.35f)
+                {
+                    // Acompanha suavemente o alvo apenas no inicio do voo (t < 0.35), travando o alvo depois para permitir esquiva limpa
+                    float trackRatio = 1f - (t / 0.35f);
+                    Vector3 livePos = _liveTargetPos();
+                    if (!SegmentHitsNonActorWorldObstacle(_start, livePos, out _, endpointTrim: 0.08f, _ignoreArenaActors))
+                        _targetPos = Vector3.Lerp(_targetPos, livePos, dt * 6.5f * trackRatio);
+                }
+
                 Vector3 pos = Vector3.Lerp(_start, _targetPos, t);
                 pos.y += Mathf.Sin(t * Mathf.PI) * _arcHeight;
 
                 Vector3 prev = transform.position;
-                if (t > 0.06f && t < 0.96f && CombatLineOfSightAndDetour.SegmentHitsWorldObstacle(prev, pos, out Vector3 wallHit))
+                if (t > 0.02f && t < 0.99f && SegmentHitsNonActorWorldObstacle(prev, pos, out Vector3 wallHit, endpointTrim: 0.005f, _ignoreArenaActors))
                 {
                     transform.position = wallHit;
                     _onImpactAtPos = null; // bloqueado por obstáculo sólido: apenas efeito visual sem atravessar parede!
@@ -358,6 +381,15 @@ namespace PlanetDiscover.Presentation
 
                 if (_postImpactElapsed >= _postImpactLifetime)
                     Destroy(gameObject);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (!_impacted && _telegraph != null)
+            {
+                _telegraph.CompleteAndFadeOut();
+                _telegraph = null;
             }
         }
 
@@ -449,9 +481,170 @@ namespace PlanetDiscover.Presentation
 
         private static Vector3 SampleGroundImpactPoint(Vector3 impactPos)
         {
-            if (Physics.Raycast(impactPos + Vector3.up * 1.5f, Vector3.down, out RaycastHit hit, 5.0f))
-                return hit.point;
-            return new Vector3(impactPos.x, Mathf.Max(0f, impactPos.y - 0.85f), impactPos.z);
+            Vector3 fallback = new Vector3(impactPos.x, Mathf.Max(0f, impactPos.y - 0.85f), impactPos.z);
+            return RaycastFloorPoint(impactPos, upOffset: 1.5f, maxDistance: 5.0f, maxAbovePos: 0.35f, fallback: fallback);
+        }
+
+        internal static Vector3 RaycastFloorPoint(
+            Vector3 pos,
+            float upOffset,
+            float maxDistance,
+            float maxAbovePos,
+            Vector3 fallback)
+        {
+            Vector3 origin = pos + Vector3.up * upOffset;
+            int count = Physics.RaycastNonAlloc(
+                origin,
+                Vector3.down,
+                FloorHits,
+                maxDistance,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+
+            float maxY = pos.y + maxAbovePos;
+            float bestDist = float.MaxValue;
+            Vector3 bestPoint = fallback;
+            bool found = false;
+
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = FloorHits[i];
+                Collider col = hit.collider;
+                if (col == null || col.isTrigger) continue;
+                if (hit.distance <= 0.001f || hit.normal.y <= 0.5f) continue;
+                if (hit.point.y > maxY) continue;
+                if (col.GetComponentInParent<CharacterController>() != null) continue;
+                if (col.GetComponentInParent<HeroAnimationController>() != null) continue;
+
+                if (hit.distance < bestDist)
+                {
+                    bestDist = hit.distance;
+                    bestPoint = hit.point;
+                    found = true;
+                }
+            }
+
+            return found ? bestPoint : fallback;
+        }
+
+        private static bool SegmentHitsNonActorWorldObstacle(
+            Vector3 from,
+            Vector3 to,
+            out Vector3 hitPoint,
+            float endpointTrim,
+            bool ignoreArenaActors)
+        {
+            if (!ignoreArenaActors)
+                return CombatLineOfSightAndDetour.SegmentHitsWorldObstacle(from, to, out hitPoint, endpointTrim: endpointTrim);
+
+            hitPoint = to;
+            Vector3 delta = to - from;
+            float dist = delta.magnitude;
+            if (dist <= Mathf.Max(0.05f, endpointTrim * 2f + 0.05f))
+                return false;
+
+            Vector3 dir = delta / dist;
+            Vector3 rayStart = from + dir * endpointTrim;
+            float rayDist = dist - endpointTrim * 2f;
+            if (rayDist <= 0.05f)
+                return false;
+
+            int count = Physics.RaycastNonAlloc(
+                rayStart,
+                dir,
+                ObstacleHits,
+                rayDist,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+
+            float closest = float.MaxValue;
+            bool blocked = false;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = ObstacleHits[i];
+                if (!IsArenaBlockingWorldObstacle(hit))
+                    continue;
+                if (hit.distance < closest)
+                {
+                    closest = hit.distance;
+                    hitPoint = hit.point;
+                    blocked = true;
+                }
+            }
+            return blocked;
+        }
+
+        private static bool IsArenaBlockingWorldObstacle(RaycastHit hit)
+        {
+            Collider col = hit.collider;
+            if (col == null || col.isTrigger) return false;
+            if (col is TerrainCollider) return false;
+            if (hit.normal.y > 0.72f) return false;
+
+            Transform tr = col.transform;
+            if (tr == null) return false;
+            if (tr.GetComponentInParent<HeroAnimationController>() != null) return false;
+            if (tr.GetComponentInParent<CharacterController>() != null) return false;
+            if (tr.GetComponentInParent<ArenaCombatantClickTag>() != null) return false;
+
+            for (Transform cur = tr; cur != null; cur = cur.parent)
+            {
+                if (IsArenaOrKnownActorName(cur.name))
+                    return false;
+            }
+
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+            if (obstacleLayer > 0 && tr.gameObject.layer == obstacleLayer)
+                return true;
+
+            if (SolidWorldPropColliders.IsWalkableGroundCollider(col))
+                return false;
+
+            if (IsGroundOrWaterName(tr.name))
+                return false;
+
+            return true;
+        }
+
+        private static bool IsArenaOrKnownActorName(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return false;
+            if (n.StartsWith("Blender_Arena_", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (n.StartsWith("Arena_", StringComparison.OrdinalIgnoreCase))
+            {
+                return !n.StartsWith("Arena_Wall_", StringComparison.OrdinalIgnoreCase)
+                    && !n.StartsWith("Arena_Pillar_", StringComparison.OrdinalIgnoreCase)
+                    && !n.StartsWith("Arena_Barrier", StringComparison.OrdinalIgnoreCase)
+                    && !n.StartsWith("Arena_Portal", StringComparison.OrdinalIgnoreCase)
+                    && !n.StartsWith("Arena_Vestibule", StringComparison.OrdinalIgnoreCase)
+                    && !n.StartsWith("Arena_RootCover_", StringComparison.OrdinalIgnoreCase)
+                    && !n.StartsWith("Arena_Gate_Arch", StringComparison.OrdinalIgnoreCase)
+                    && !n.StartsWith("Arena_Niche", StringComparison.OrdinalIgnoreCase)
+                    && !n.StartsWith("Arena_GlassNiche", StringComparison.OrdinalIgnoreCase)
+                    && !n.StartsWith("Arena_DredgePerimeter", StringComparison.OrdinalIgnoreCase);
+            }
+            return n.StartsWith("Mob_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Enemy_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Monster_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Boss_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Pet_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("FX_", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("WorldLoot", StringComparison.OrdinalIgnoreCase)
+                || n.StartsWith("Hero", StringComparison.OrdinalIgnoreCase)
+                || (n.StartsWith("Valerius", StringComparison.OrdinalIgnoreCase)
+                    && !n.StartsWith("ValeriusPeak", StringComparison.OrdinalIgnoreCase))
+                || n.StartsWith("Aurelia", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsGroundOrWaterName(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return false;
+            return n.IndexOf("Ground", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("Terrain", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("FloorCollider", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("Acid_River", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("Water", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static void StopLoopEmission(ParticleSystem ps)
@@ -1076,6 +1269,7 @@ namespace PlanetDiscover.Presentation
         private float _elapsed;
         private float _baseAlpha;
         private bool _attachedToFlight;
+        private bool _positionLocked;
         private bool _completing;
         private float _fadeTimer;
 
@@ -1115,23 +1309,35 @@ namespace PlanetDiscover.Presentation
 
         public void AttachToFlight(float flightDuration)
         {
+            if (!_attachedToFlight)
+                _elapsed = 0f;
             _attachedToFlight = true;
+            _positionLocked = false;
             _totalDuration = Mathf.Max(0.15f, flightDuration);
         }
 
         public void SyncFlightProgress(Vector3 targetGroundPos, float flightT)
         {
             if (_completing) return;
-            Vector3 snapped = SnapToFloor(targetGroundPos);
-            transform.position = Vector3.Lerp(transform.position, snapped + Vector3.up * 0.06f, Mathf.Clamp01(Time.deltaTime * 14f));
-            float fill = Mathf.Lerp(0.32f, 1.0f, Mathf.Clamp01(flightT));
+            float clampedT = Mathf.Clamp01(flightT);
+            if (clampedT >= 0.35f)
+                _positionLocked = true;
+            if (!_positionLocked)
+            {
+                Vector3 snapped = SnapToFloor(targetGroundPos);
+                transform.position = Vector3.Lerp(transform.position, snapped + Vector3.up * 0.06f, Mathf.Clamp01(Time.deltaTime * 14f));
+            }
+            float fill = Mathf.Lerp(0.32f, 1.0f, clampedT);
             ApplyBlock(fill, _baseAlpha);
         }
 
         public void CompleteAndFadeOut()
         {
+            if (_completing) return;
             _completing = true;
             _fadeTimer = 0.14f;
+            if (!Application.isPlaying)
+                DestroyImmediate(gameObject);
         }
 
         private void Update()
@@ -1156,6 +1362,11 @@ namespace PlanetDiscover.Presentation
                 if (_elapsed > _totalDuration + 0.55f)
                     CompleteAndFadeOut();
             }
+            else if (_elapsed > _totalDuration + 1.2f)
+            {
+                // Timeout absoluto de seguranca mesmo anexado a voo (nenhum anel fica preso aceso para sempre)
+                CompleteAndFadeOut();
+            }
         }
 
         private void ApplyBlock(float fill, float alpha)
@@ -1168,9 +1379,7 @@ namespace PlanetDiscover.Presentation
 
         private static Vector3 SnapToFloor(Vector3 pos)
         {
-            if (Physics.Raycast(pos + Vector3.up * 1.8f, Vector3.down, out RaycastHit hit, 5.5f))
-                return hit.point;
-            return pos;
+            return LavaWolfFireSpitProjectile.RaycastFloorPoint(pos, upOffset: 1.8f, maxDistance: 5.5f, maxAbovePos: 1.0f, fallback: pos);
         }
     }
 }

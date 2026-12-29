@@ -29,6 +29,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private static readonly int PropAdditive = Shader.PropertyToID("_Additive");
 
         private static MonsterSkillVfxChoreographyController _instance;
+        private static readonly List<MonsterSkillVfxChoreographyController> _instances = new List<MonsterSkillVfxChoreographyController>();
 
         private readonly Dictionary<string, Texture2D[]> _frameCache = new Dictionary<string, Texture2D[]>();
         private readonly Dictionary<Texture2D, Material> _matCache = new Dictionary<Texture2D, Material>();
@@ -37,6 +38,13 @@ namespace PlanetDiscover.Presentation.Vfx
         private Shader _spriteShader;
         private bool _usingVaelSpriteShader;
         private Camera _cachedCamera;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            _instance = null;
+            _instances.Clear();
+        }
 
         private sealed class ActiveSkillFx
         {
@@ -79,6 +87,7 @@ namespace PlanetDiscover.Presentation.Vfx
         {
             if (_instance != null && _instance != this) { Destroy(gameObject); return; }
             _instance = this;
+            if (!_instances.Contains(this)) _instances.Add(this);
             ResolveSpriteShader();
             GetQuadMeshForRoll(0);
         }
@@ -110,6 +119,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private void OnDestroy()
         {
             if (_instance == this) _instance = null;
+            _instances.Remove(this);
             CancelAll();
             foreach (var kv in _matCache)
             {
@@ -136,6 +146,27 @@ namespace PlanetDiscover.Presentation.Vfx
         {
             if (spec == null || string.IsNullOrEmpty(spec.VfxSpriteKey)) return;
             EnsureInstance().SpawnSkillFx(spec, casterPos, targetPos, casterHeightMeters, owner);
+        }
+
+        /// <summary>
+        /// Cancela e destrói com segurança qualquer VFX de coreografia ativo pertencente a <paramref name="owner"/>.
+        /// No-op seguro quando não há instância ativa ou quando <paramref name="owner"/> é nulo.
+        /// </summary>
+        public static void CancelOwnerIfActive(Transform owner)
+        {
+            if (owner == null) return;
+            for (int i = _instances.Count - 1; i >= 0; i--)
+            {
+                var inst = _instances[i];
+                if (inst == null)
+                {
+                    _instances.RemoveAt(i);
+                    continue;
+                }
+                inst.CancelForOwner(owner);
+            }
+            if (_instance != null && !_instances.Contains(_instance))
+                _instance.CancelForOwner(owner);
         }
 
         /// <summary>

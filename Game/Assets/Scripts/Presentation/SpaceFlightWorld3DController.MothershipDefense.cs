@@ -11,7 +11,7 @@ namespace PlanetDiscover.Presentation
     /// Ativo tanto nos Atos da Historia Cosmica quanto em Voo Livre / Orbita Planetaria:
     /// - 4 pontos de tiro alternados no casco (bombordo, estibordo, dorsal e ventral).
     /// - Rastreamento de ameacas recentes (10s) com prioridade absoluta de retaliacao.
-    /// - Fallback por proximidade dentro de 1400m (frota Arconte -> guardas/piratas -> monstros espaciais).
+    /// - Fallback por proximidade dentro de 1400m (frota Arconte e guardas/piratas) e 1050m (monstros espaciais).
     /// - Modo showcaseOnly (intro/tutorial/video/invulnerabilidade) dispara feixes visiveis sem abater alvos.
     /// </summary>
     public sealed partial class SpaceFlightWorld3DController
@@ -21,9 +21,14 @@ namespace PlanetDiscover.Presentation
         private const int MothershipMaxTrackedThreatsPerKind = 16;
         private const float MothershipDefenseRangeMeters = 1400f;
         private const float MothershipDefenseRangeSq = MothershipDefenseRangeMeters * MothershipDefenseRangeMeters;
-        // Alcance de retaliacao cobre tambem guardas (1500m) e monstros (1450m) que ataquem a Nave-Mae no limite do perimetro.
+        // Alcance de retaliacao cobre guardas (1500m) e frota Arconte no limite do perimetro.
         private const float MothershipRetaliationRangeMeters = 1550f;
         private const float MothershipRetaliationRangeSq = MothershipRetaliationRangeMeters * MothershipRetaliationRangeMeters;
+        // Perimetro de monstros espaciais reduzido (1050m auto / 1150m retaliacao) para nao repuxar criaturas fora da zona de defesa.
+        private const float MothershipMonsterDefenseRangeMeters = 1050f;
+        private const float MothershipMonsterDefenseRangeSq = MothershipMonsterDefenseRangeMeters * MothershipMonsterDefenseRangeMeters;
+        private const float MothershipMonsterRetaliationRangeMeters = 1150f;
+        private const float MothershipMonsterRetaliationRangeSq = MothershipMonsterRetaliationRangeMeters * MothershipMonsterRetaliationRangeMeters;
         private const float MothershipThreatRetentionSeconds = 10f;
         private const float MothershipBaseSalvoIntervalSeconds = 1.05f;
         private const float MothershipRetaliationSalvoIntervalSeconds = 0.80f;
@@ -212,7 +217,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Registra monstro espacial que atacou a Nave-Mae para retaliacao imediata.</summary>
         internal void RecordMothershipMonsterThreat(SpaceMonsterEntity monster)
         {
-            if (monster == null || !monster.IsAlive)
+            if (monster == null || !monster.IsAlive || monster.Loco.IsReturningHome)
                 return;
 
             bool hadThreat = HasActiveMothershipThreat;
@@ -409,7 +414,7 @@ namespace PlanetDiscover.Presentation
             {
                 var entry = _msMonsterThreats[i];
                 entry.TimeRemaining -= dt;
-                if (entry.TimeRemaining <= 0f || entry.Monster == null || !entry.Monster.IsAlive)
+                if (entry.TimeRemaining <= 0f || entry.Monster == null || !entry.Monster.IsAlive || entry.Monster.Loco.IsReturningHome)
                 {
                     int last = _msMonsterThreats.Count - 1;
                     _msMonsterThreats[i] = _msMonsterThreats[last];
@@ -450,7 +455,7 @@ namespace PlanetDiscover.Presentation
                 _msSelectedTargets[selected++] = bestGuard;
             }
 
-            // Prioridade 4: monstros espaciais hostis mais proximos dentro de 1400m.
+            // Prioridade 4: monstros espaciais hostis mais proximos dentro de 1050m.
             while (selected < MothershipMaxTargetsPerSalvo)
             {
                 if (!TryFindClosestSpaceMonster(msLocal, selected, out var bestMonster))
@@ -535,12 +540,12 @@ namespace PlanetDiscover.Presentation
             {
                 var th = _msMonsterThreats[i];
                 var m = th.Monster;
-                if (m == null || !m.IsAlive) continue;
+                if (m == null || !m.IsAlive || m.Loco.IsReturningHome) continue;
                 if (IsMonsterAlreadySelected(m, selectedCount)) continue;
 
                 Vector3 localPos = GetMonsterLocalPositionForDefense(m);
                 float dSq = (localPos - msLocal).sqrMagnitude;
-                if (dSq > MothershipRetaliationRangeSq) continue;
+                if (dSq > MothershipMonsterRetaliationRangeSq) continue;
 
                 if (!found || th.HitOrder > bestOrder || (th.HitOrder == bestOrder && dSq < bestDistSq))
                 {
@@ -636,12 +641,12 @@ namespace PlanetDiscover.Presentation
         {
             best = default;
             bool found = false;
-            float bestDistSq = MothershipDefenseRangeSq;
+            float bestDistSq = MothershipMonsterDefenseRangeSq;
 
             for (int i = 0; i < _spaceMonsters.Count; i++)
             {
                 var m = _spaceMonsters[i];
-                if (m == null || !m.IsAlive) continue;
+                if (m == null || !m.IsAlive || m.Loco.IsReturningHome) continue;
                 if (IsMonsterAlreadySelected(m, selectedCount)) continue;
 
                 Vector3 localPos = GetMonsterLocalPositionForDefense(m);
@@ -717,7 +722,7 @@ namespace PlanetDiscover.Presentation
                 case MothershipTargetKind.EnemyGuard:
                     return target.Guard != null && target.Guard.IsAlive;
                 case MothershipTargetKind.SpaceMonster:
-                    return target.Monster != null && target.Monster.IsAlive;
+                    return target.Monster != null && target.Monster.IsAlive && !target.Monster.Loco.IsReturningHome;
                 default:
                     return false;
             }
@@ -755,7 +760,7 @@ namespace PlanetDiscover.Presentation
                 case MothershipTargetKind.SpaceMonster:
                 {
                     var m = target.Monster;
-                    if (m == null || !m.IsAlive) return;
+                    if (m == null || !m.IsAlive || m.Loco.IsReturningHome) return;
                     bool isApex = m.Species != null && m.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss;
                     float totalPool = Mathf.Max(1f, m.MaxHp + m.MaxShield);
                     float pct = isApex ? 0.04f : (target.IsRetaliation ? 0.11f : 0.08f);

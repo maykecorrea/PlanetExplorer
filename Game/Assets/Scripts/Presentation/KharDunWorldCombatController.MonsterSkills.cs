@@ -164,12 +164,19 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private static void CancelCustomMonsterSkill(WorldEnemy e)
+        private static void ClearPendingCustomSkill(WorldEnemy e)
         {
             if (e == null) return;
             e.PendingCustomSkill = null;
             e.CustomSkillTelegraphTimer = -1f;
             e.PendingSkillTargetPos = Vector3.zero;
+        }
+
+        private static void CancelCustomMonsterSkill(WorldEnemy e)
+        {
+            if (e == null) return;
+            ClearPendingCustomSkill(e);
+            MonsterSkillVfxChoreographyController.CancelOwnerIfActive(e.T);
         }
 
         /// <summary>
@@ -179,7 +186,8 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         private bool TickCustomMonsterSkill(WorldEnemy e, Vector3 targetPos, float distToTarget, bool targetPartner, float dt)
         {
-            var profile = e?.CustomProfile;
+            if (e == null || e.T == null) return false;
+            var profile = e.CustomProfile;
             if (profile == null || profile.PrimarySkill == null) return false;
 
             if (e.CustomSkillCd > 0f) e.CustomSkillCd = Mathf.Max(0f, e.CustomSkillCd - dt);
@@ -195,13 +203,21 @@ namespace PlanetDiscover.Presentation
             // Se já está telegrafando uma skill, aguarda o tempo de telegrafia e dispara o impacto
             if (e.PendingCustomSkill != null)
             {
+                bool isSelfCentered = KharDunCustomMonsterClipRules.ResolveVfxDelivery(e.PendingCustomSkill) == MonsterSkillVfxDelivery.SelfShieldWard;
+                if (!isSelfCentered && SafeAreaBlocksDamage(targetPartner))
+                {
+                    CancelCustomMonsterSkill(e);
+                    return false;
+                }
+
                 FaceTowards(e, e.PendingSkillTargetPos, dt);
                 e.CustomSkillTelegraphTimer -= dt;
                 if (e.CustomSkillTelegraphTimer <= 0f)
                 {
                     var skill = e.PendingCustomSkill;
                     Vector3 impactPos = e.PendingSkillTargetPos;
-                    CancelCustomMonsterSkill(e);
+                    // Limpa apenas o estado pendente para preservar a fase de impacto do VFX recém-concluído
+                    ClearPendingCustomSkill(e);
                     ResolveCustomMonsterSkillImpact(e, skill, impactPos, targetPartner);
                 }
                 return true;
@@ -224,6 +240,12 @@ namespace PlanetDiscover.Presentation
 
             if (chosen == null) return false;
 
+            // Trava contra skills através de paredes, desníveis altos ou contra alvo protegido em Área Segura
+            if (SafeAreaBlocksDamage(targetPartner)) return false;
+            if (Mathf.Abs(e.T.position.y - targetPos.y) > 3.5f) return false;
+            Transform targetTransform = _scene != null ? (targetPartner ? _scene.PartnerTransform : _scene.HeroTransform) : null;
+            if (!HasClearAttackLineOfSight(e.T.position, targetPos, e.T, targetTransform)) return false;
+
             e.PendingCustomSkill = chosen;
             e.PendingSkillTargetPos = targetPos;
             float telegraph = Mathf.Max(0.35f, chosen.TelegraphSeconds);
@@ -233,7 +255,7 @@ namespace PlanetDiscover.Presentation
             e.AttackCd = Mathf.Max(e.AttackCd, telegraph + 0.55f);
 
             // Dispara coreografia VFX direcional AAA + animação real de Skill/Skill2 + movimento corporal por espécie!
-            MonsterSkillVfxChoreographyController.Trigger(chosen, e.T.position, targetPos, e.Height);
+            MonsterSkillVfxChoreographyController.Trigger(chosen, e.T.position, targetPos, e.Height, e.T);
             if (e.CustomAnim != null)
             {
                 e.CustomAnim.CombatAlert = true;
@@ -256,8 +278,12 @@ namespace PlanetDiscover.Presentation
             Vector3 fromPos = e.T != null ? e.T.position : impactPos;
             if (_heroDeathTimer <= 0f && heroAtImpact != null && !heroAtImpact.IsDowned && heroAtImpact.CurrentHp > 0)
             {
-                float dHero = FlatDist(HeroPos, impactPos);
-                if (dHero <= aoe)
+                Vector3 heroPos = HeroPos;
+                float dHero = FlatDist(heroPos, impactPos);
+                Transform heroTransform = _scene != null ? _scene.HeroTransform : null;
+                if (dHero <= aoe
+                    && Mathf.Abs(heroPos.y - impactPos.y) <= 3.0f
+                    && HasClearAttackLineOfSight(impactPos, heroPos, e.T, heroTransform))
                 {
                     int finalDmg = Mathf.Max(4, rawDmg - Mathf.RoundToInt(heroAtImpact.EffectiveDef * 0.45f));
                     _incomingMonsterHit = null;
@@ -268,8 +294,12 @@ namespace PlanetDiscover.Presentation
             // Aplica dano ao Parceiro se estiver na área da skill (evita duplo hit caso o líder tenha morrido e trocado de corpo no mesmo impacto)
             if (partner != null && !ReferenceEquals(partner, Hero) && !partner.IsDowned && partner.CurrentHp > 0 && _scene != null && _scene.PartnerTransform != null)
             {
-                float dPart = FlatDist(_scene.PartnerTransform.position, impactPos);
-                if (dPart <= aoe)
+                Transform partnerTransform = _scene.PartnerTransform;
+                Vector3 partnerPos = partnerTransform.position;
+                float dPart = FlatDist(partnerPos, impactPos);
+                if (dPart <= aoe
+                    && Mathf.Abs(partnerPos.y - impactPos.y) <= 3.0f
+                    && HasClearAttackLineOfSight(impactPos, partnerPos, e.T, partnerTransform))
                 {
                     int finalDmg = Mathf.Max(4, rawDmg - Mathf.RoundToInt(partner.EffectiveDef * 0.45f));
                     _incomingMonsterHit = null;

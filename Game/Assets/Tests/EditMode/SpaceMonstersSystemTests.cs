@@ -836,5 +836,286 @@ namespace PlanetDiscover.Tests.EditMode
                 "Encontrados problemas de Painter2D.Arc em SpaceMonsterSkillUxOverlay.cs:\n"
                 + string.Join("\n", violations));
         }
+
+        [Test]
+        public void LeashConstantsAndDefaultState_MatchContractAndCatalogBounds()
+        {
+            Assert.AreEqual(1.85f, SpaceMonsterMovementRules.DefaultHomeLeashFactor, 0.0001f);
+            Assert.AreEqual(900f, SpaceMonsterMovementRules.MinHomeLeashRadiusMeters, 0.0001f);
+            Assert.AreEqual(1950f, SpaceMonsterMovementRules.MaxHomeLeashRadiusMeters, 0.0001f);
+            Assert.AreEqual(1.15f, SpaceMonsterMovementRules.ReturnToHomeSpeedMultiplier, 0.0001f);
+            Assert.AreEqual(140f, SpaceMonsterMovementRules.ReturnArriveRadiusMinMeters, 0.0001f);
+            Assert.AreEqual(0.25f, SpaceMonsterMovementRules.ReturnArriveRadiusFactor, 0.0001f);
+            Assert.AreEqual(1.65f, SpaceMonsterMovementRules.CombatDisengageRangeFactor, 0.0001f);
+            Assert.AreEqual(2.4f, SpaceMonsterMovementRules.MaxHomingAgeSec, 0.0001f);
+            Assert.AreEqual(1.10f, SpaceMonsterMovementRules.MaxHomingRangeFactor, 0.0001f);
+            Assert.AreEqual(1.15f, SpaceMonsterMovementRules.MaxTravelRangeFactor, 0.0001f);
+            Assert.AreEqual(-0.15f, SpaceMonsterMovementRules.HomingBreakDotThreshold, 0.0001f);
+            Assert.AreEqual(0.45f, SpaceMonsterMovementRules.HomingBreakMinAgeSec, 0.0001f);
+            Assert.AreEqual(4.0f, SpaceMonsterMovementRules.DisengageReaggroCooldownSec, 0.0001f);
+
+            Assert.Greater(SpaceMonsterMovementRules.MaxHomeLeashRadiusMeters, SpaceMonsterMovementRules.MinHomeLeashRadiusMeters);
+            Assert.Greater(SpaceMonsterMovementRules.ReturnToHomeSpeedMultiplier, 1f);
+            Assert.Greater(SpaceMonsterMovementRules.CombatDisengageRangeFactor, 1f);
+            Assert.GreaterOrEqual(SpaceMonsterMovementRules.MaxTravelRangeFactor, SpaceMonsterMovementRules.MaxHomingRangeFactor);
+            Assert.Greater(SpaceMonsterMovementRules.MaxHomingAgeSec, SpaceMonsterMovementRules.HomingBreakMinAgeSec);
+
+            var defaultState = new SpaceMonsterLocomotionState();
+            Assert.AreEqual(0f, defaultState.HomePosition.X);
+            Assert.AreEqual(0f, defaultState.HomePosition.Y);
+            Assert.AreEqual(0f, defaultState.HomePosition.Z);
+            Assert.AreEqual(0f, defaultState.MaxLeashRadius);
+            Assert.IsFalse(defaultState.IsReturningHome);
+        }
+
+        [Test]
+        public void ComputeHomeLeashRadius_ClampsToExpectedBounds_ForExtremesAndAllSpecies()
+        {
+            Assert.AreEqual(900f, SpaceMonsterMovementRules.ComputeHomeLeashRadius(-50f), 0.001f);
+            Assert.AreEqual(900f, SpaceMonsterMovementRules.ComputeHomeLeashRadius(0f), 0.001f);
+            Assert.AreEqual(900f, SpaceMonsterMovementRules.ComputeHomeLeashRadius(200f), 0.001f);
+            Assert.AreEqual(900f, SpaceMonsterMovementRules.ComputeHomeLeashRadius(480f), 0.001f);
+
+            Assert.AreEqual(962f, SpaceMonsterMovementRules.ComputeHomeLeashRadius(520f), 0.001f);
+            Assert.AreEqual(1332f, SpaceMonsterMovementRules.ComputeHomeLeashRadius(720f), 0.001f);
+            Assert.AreEqual(1480f, SpaceMonsterMovementRules.ComputeHomeLeashRadius(800f), 0.001f);
+            Assert.AreEqual(1850f, SpaceMonsterMovementRules.ComputeHomeLeashRadius(1000f), 0.001f);
+
+            Assert.AreEqual(1950f, SpaceMonsterMovementRules.ComputeHomeLeashRadius(1060f), 0.001f);
+            Assert.AreEqual(1950f, SpaceMonsterMovementRules.ComputeHomeLeashRadius(1120f), 0.001f);
+            Assert.AreEqual(1950f, SpaceMonsterMovementRules.ComputeHomeLeashRadius(5000f), 0.001f);
+
+            var species = SpaceMonsterCatalog.AllSpecies;
+            for (int i = 0; i < species.Count; i++)
+            {
+                var def = species[i];
+                float leash = SpaceMonsterMovementRules.ComputeHomeLeashRadius(def.AggroRangeMeters);
+                Assert.GreaterOrEqual(leash, SpaceMonsterMovementRules.MinHomeLeashRadiusMeters,
+                    $"{def.SpeciesId}: leash abaixo do minimo.");
+                Assert.LessOrEqual(leash, SpaceMonsterMovementRules.MaxHomeLeashRadiusMeters,
+                    $"{def.SpeciesId}: leash acima do maximo.");
+                Assert.Greater(leash, def.AggroRangeMeters,
+                    $"{def.SpeciesId}: leash deve exceder AggroRangeMeters.");
+            }
+        }
+
+        [Test]
+        public void ShouldDisengageByLeash_EnforcesHomeRadiusAndTargetRange_AndRespectsDisabledFlags()
+        {
+            var home = new CosmicVec3(4000f, 50f, -1000f);
+            const float maxLeash = 1200f;
+            const float aggroRange = 700f;
+            float disengageRange = aggroRange * SpaceMonsterMovementRules.CombatDisengageRangeFactor;
+
+            // Dentro dos dois limites (incluindo borda exata)
+            var nearHome = new CosmicVec3(4800f, 50f, -1000f);
+            var nearTarget = new CosmicVec3(5200f, 50f, -1000f);
+            Assert.IsFalse(SpaceMonsterMovementRules.ShouldDisengageByLeash(nearHome, home, maxLeash, nearTarget, aggroRange));
+
+            var atHomeEdge = new CosmicVec3(home.X + maxLeash, home.Y, home.Z);
+            var atTargetEdge = new CosmicVec3(atHomeEdge.X + disengageRange, atHomeEdge.Y, atHomeEdge.Z);
+            Assert.IsFalse(SpaceMonsterMovementRules.ShouldDisengageByLeash(atHomeEdge, home, maxLeash, atTargetEdge, aggroRange));
+
+            // Fora do raio de casa (horizontal e vertical), mesmo com alvo colado no monstro
+            var pastHomeX = new CosmicVec3(home.X + maxLeash + 1f, home.Y, home.Z);
+            Assert.IsTrue(SpaceMonsterMovementRules.ShouldDisengageByLeash(pastHomeX, home, maxLeash, pastHomeX, aggroRange),
+                "Deve desengajar ao ultrapassar MaxLeashRadius mesmo com o alvo ao lado do monstro.");
+
+            var pastHomeY = new CosmicVec3(home.X, home.Y + maxLeash + 2f, home.Z);
+            Assert.IsTrue(SpaceMonsterMovementRules.ShouldDisengageByLeash(pastHomeY, home, maxLeash, pastHomeY, aggroRange),
+                "Deve considerar distancia 3D (incluindo Y) no calculo do leash de casa.");
+
+            // Em cima de casa, mas alvo alem de aggroRange * CombatDisengageRangeFactor
+            var farTarget = new CosmicVec3(home.X + disengageRange + 1f, home.Y, home.Z);
+            Assert.IsTrue(SpaceMonsterMovementRules.ShouldDisengageByLeash(home, home, maxLeash, farTarget, aggroRange),
+                "Deve desengajar quando o alvo excede aggroRange * CombatDisengageRangeFactor.");
+
+            // maxLeashRadius <= 0f desativa apenas o limite de casa, preservando o limite de distancia ao alvo
+            var veryFarFromHome = new CosmicVec3(home.X + 5000f, home.Y, home.Z);
+            var closeToFarMonster = new CosmicVec3(veryFarFromHome.X + 100f, home.Y, home.Z);
+            var farFromFarMonster = new CosmicVec3(veryFarFromHome.X + disengageRange + 10f, home.Y, home.Z);
+
+            Assert.IsFalse(SpaceMonsterMovementRules.ShouldDisengageByLeash(veryFarFromHome, home, 0f, closeToFarMonster, aggroRange));
+            Assert.IsFalse(SpaceMonsterMovementRules.ShouldDisengageByLeash(veryFarFromHome, home, -250f, closeToFarMonster, aggroRange));
+            Assert.IsTrue(SpaceMonsterMovementRules.ShouldDisengageByLeash(veryFarFromHome, home, 0f, farFromFarMonster, aggroRange));
+            Assert.IsTrue(SpaceMonsterMovementRules.ShouldDisengageByLeash(veryFarFromHome, home, -250f, farFromFarMonster, aggroRange));
+
+            // aggroRange <= 0f desativa apenas o limite do alvo; ambos <= 0f nunca desengaja
+            var hugeTargetOffset = new CosmicVec3(home.X + 10000f, home.Y, home.Z);
+            Assert.IsFalse(SpaceMonsterMovementRules.ShouldDisengageByLeash(home, home, maxLeash, hugeTargetOffset, 0f));
+            Assert.IsTrue(SpaceMonsterMovementRules.ShouldDisengageByLeash(pastHomeX, home, maxLeash, hugeTargetOffset, 0f));
+            Assert.IsFalse(SpaceMonsterMovementRules.ShouldDisengageByLeash(veryFarFromHome, home, 0f, hugeTargetOffset, 0f));
+            Assert.IsFalse(SpaceMonsterMovementRules.ShouldDisengageByLeash(veryFarFromHome, home, -10f, hugeTargetOffset, -5f));
+        }
+
+        [Test]
+        public void HasArrivedHome_AndStepMonsterLocomotion_ReturnHomeSteersFastClearsFlagAndRespectsCombatRing()
+        {
+            var home = new CosmicVec3(4500f, 0f, 1000f);
+
+            // Piso minimo de chegada (140m) quando maxLeashRadius * 0.25f <= 140m
+            Assert.IsTrue(SpaceMonsterMovementRules.HasArrivedHome(home + new CosmicVec3(140f, 0f, 0f), home, 0f));
+            Assert.IsFalse(SpaceMonsterMovementRules.HasArrivedHome(home + new CosmicVec3(140.5f, 0f, 0f), home, 0f));
+            Assert.IsTrue(SpaceMonsterMovementRules.HasArrivedHome(home + new CosmicVec3(0f, 140f, 0f), home, 400f));
+            Assert.IsFalse(SpaceMonsterMovementRules.HasArrivedHome(home + new CosmicVec3(0f, 141f, 0f), home, 400f));
+
+            // Raio proporcional quando maxLeashRadius * 0.25f > 140m
+            Assert.IsTrue(SpaceMonsterMovementRules.HasArrivedHome(home + new CosmicVec3(300f, 0f, 0f), home, 1200f));
+            Assert.IsFalse(SpaceMonsterMovementRules.HasArrivedHome(home + new CosmicVec3(301f, 0f, 0f), home, 1200f));
+            Assert.IsTrue(SpaceMonsterMovementRules.HasArrivedHome(home + new CosmicVec3(487.5f, 0f, 0f), home, 1950f));
+            Assert.IsFalse(SpaceMonsterMovementRules.HasArrivedHome(home + new CosmicVec3(488.5f, 0f, 0f), home, 1950f));
+
+            // Retorno para casa deve ignorar alvo de combate oposto, usar velocidade acelerada e limpar IsReturningHome na chegada
+            var start = home + new CosmicVec3(1500f, 200f, 40f);
+            var state = new SpaceMonsterLocomotionState
+            {
+                Position = start,
+                Velocity = CosmicVec3.Zero,
+                Forward = new CosmicVec3(1f, 0f, 0f),
+                WanderTarget = start + new CosmicVec3(500f, 0f, 0f),
+                WanderTimer = 10f,
+                BobPhase = 0f,
+                SeparationRadius = 150f,
+                MaxSpeed = 60f,
+                TurnRateRad = 2.0f,
+                MinZoneRadius = 2900f,
+                MaxZoneRadius = 8200f,
+                InCombat = true,
+                CombatTargetPos = start + new CosmicVec3(2000f, 0f, 0f),
+                PreferredCombatRange = 250f,
+                HomePosition = home,
+                MaxLeashRadius = 1200f,
+                IsReturningHome = true
+            };
+
+            uint rng = 0x2468ACE1u;
+            const float dt = 0.05f;
+            float maxBoostedSpeed = state.MaxSpeed * SpaceMonsterMovementRules.ReturnToHomeSpeedMultiplier;
+            float initialDistToHome = CosmicVec3.Distance(state.Position, home);
+            float peakSpeedSeen = 0f;
+            bool clearedFlag = false;
+
+            for (int tick = 0; tick < 600; tick++)
+            {
+                SpaceMonsterMovementRules.StepMonsterLocomotion(ref state, dt, CosmicVec3.Zero, null, ref rng);
+                float spd = state.Velocity.Magnitude;
+                if (spd > peakSpeedSeen) peakSpeedSeen = spd;
+                Assert.LessOrEqual(spd, maxBoostedSpeed + 0.01f,
+                    $"Velocidade de retorno ({spd:F2}) excedeu MaxSpeed * ReturnToHomeSpeedMultiplier ({maxBoostedSpeed:F2}).");
+                Assert.LessOrEqual(Math.Abs(state.Position.Y), SpaceMonsterMovementRules.MaxVerticalOffsetMeters + 0.01f);
+
+                if (!state.IsReturningHome)
+                {
+                    clearedFlag = true;
+                    break;
+                }
+            }
+
+            Assert.IsTrue(clearedFlag, "StepMonsterLocomotion deve limpar IsReturningHome ao chegar em HomePosition.");
+            Assert.IsTrue(SpaceMonsterMovementRules.HasArrivedHome(state.Position, home, state.MaxLeashRadius));
+            Assert.Less(CosmicVec3.Distance(state.Position, home), initialDistToHome);
+            Assert.Greater(peakSpeedSeen, state.MaxSpeed + 1f,
+                $"Retorno para casa deve superar MaxSpeed ({state.MaxSpeed:F1}), obtido pico {peakSpeedSeen:F2}.");
+            Assert.AreEqual(home.X, state.WanderTarget.X, 0.001f);
+            Assert.AreEqual(home.Y, state.WanderTarget.Y, 0.001f);
+            Assert.AreEqual(home.Z, state.WanderTarget.Z, 0.001f);
+
+            // Se ja estiver dentro do raio de chegada, limpa IsReturningHome imediatamente no primeiro tick
+            var alreadyHomeState = new SpaceMonsterLocomotionState
+            {
+                Position = home + new CosmicVec3(50f, 0f, 0f),
+                Velocity = CosmicVec3.Zero,
+                Forward = CosmicVec3.Forward,
+                WanderTarget = home + new CosmicVec3(900f, 0f, 900f),
+                MaxSpeed = 50f,
+                TurnRateRad = 1.5f,
+                MinZoneRadius = 2900f,
+                MaxZoneRadius = 8200f,
+                HomePosition = home,
+                MaxLeashRadius = 1200f,
+                IsReturningHome = true
+            };
+            SpaceMonsterMovementRules.StepMonsterLocomotion(ref alreadyHomeState, dt, CosmicVec3.Zero, null, ref rng);
+            Assert.IsFalse(alreadyHomeState.IsReturningHome);
+            Assert.AreEqual(home.X, alreadyHomeState.WanderTarget.X, 0.001f);
+            Assert.AreEqual(home.Y, alreadyHomeState.WanderTarget.Y, 0.001f);
+            Assert.AreEqual(home.Z, alreadyHomeState.WanderTarget.Z, 0.001f);
+
+            // Fora dos aneis de habitat com MaxLeashRadius > 0 e InCombat = true, deve aplicar puxao de retorno ao anel
+            var innerLegacy = new SpaceMonsterLocomotionState
+            {
+                Position = new CosmicVec3(2300f, 0f, 0f),
+                Velocity = CosmicVec3.Zero,
+                Forward = new CosmicVec3(-1f, 0f, 0f),
+                MaxSpeed = 60f,
+                TurnRateRad = 1.8f,
+                MinZoneRadius = 2900f,
+                MaxZoneRadius = 5600f,
+                InCombat = true,
+                CombatTargetPos = new CosmicVec3(1800f, 0f, 0f),
+                PreferredCombatRange = 200f,
+                MaxLeashRadius = 0f
+            };
+            var innerLeashed = innerLegacy;
+            innerLeashed.MaxLeashRadius = 1000f;
+            uint rngA = 0x11112222u;
+            uint rngB = 0x11112222u;
+            SpaceMonsterMovementRules.StepMonsterLocomotion(ref innerLegacy, dt, CosmicVec3.Zero, null, ref rngA);
+            SpaceMonsterMovementRules.StepMonsterLocomotion(ref innerLeashed, dt, CosmicVec3.Zero, null, ref rngB);
+            Assert.Greater(innerLeashed.Velocity.X, innerLegacy.Velocity.X,
+                "Em combate com MaxLeashRadius > 0 abaixo de MinZoneRadius - 250m, deve empurrar radialmente para fora.");
+
+            var outerLegacy = innerLegacy;
+            outerLegacy.Position = new CosmicVec3(6200f, 0f, 0f);
+            outerLegacy.Velocity = CosmicVec3.Zero;
+            outerLegacy.CombatTargetPos = new CosmicVec3(6700f, 0f, 0f);
+            outerLegacy.MaxLeashRadius = 0f;
+            var outerLeashed = outerLegacy;
+            outerLeashed.MaxLeashRadius = 1000f;
+            SpaceMonsterMovementRules.StepMonsterLocomotion(ref outerLegacy, dt, CosmicVec3.Zero, null, ref rngA);
+            SpaceMonsterMovementRules.StepMonsterLocomotion(ref outerLeashed, dt, CosmicVec3.Zero, null, ref rngB);
+            Assert.Less(outerLeashed.Velocity.X, outerLegacy.Velocity.X,
+                "Em combate com MaxLeashRadius > 0 acima de MaxZoneRadius + 250m, deve puxar radialmente para dentro.");
+        }
+
+        [Test]
+        public void SelectNextReadySkill_HandlesNullAndShortCooldownArraysWithoutThrowing()
+        {
+            var bird = SpaceMonsterCatalog.GetSpecies("sm_celestial_bird");
+            Assert.IsNotNull(bird);
+            uint rng = 0x31415926u;
+
+            Assert.AreEqual(-1, SpaceMonsterMovementRules.SelectNextReadySkill(
+                null, 0.5f, 300f, null, false, ref rng));
+
+            Assert.AreEqual(2, SpaceMonsterMovementRules.SelectNextReadySkill(
+                bird, hpRatio01: 0.25f, distToPlayer: 300f, cooldownsRemaining: null, anotherMonsterIsTelegraphing: false, ref rng),
+                "cooldownsRemaining null deve tratar todos os slots como prontos.");
+
+            Assert.AreEqual(2, SpaceMonsterMovementRules.SelectNextReadySkill(
+                bird, hpRatio01: 0.25f, distToPlayer: 300f, cooldownsRemaining: new float[0], anotherMonsterIsTelegraphing: false, ref rng),
+                "cooldownsRemaining vazio deve tratar todos os slots como prontos.");
+
+            Assert.AreEqual(-1, SpaceMonsterMovementRules.SelectNextReadySkill(
+                bird, hpRatio01: 0.25f, distToPlayer: 300f, cooldownsRemaining: null, anotherMonsterIsTelegraphing: true, ref rng));
+
+            Assert.AreEqual(-1, SpaceMonsterMovementRules.SelectNextReadySkill(
+                bird, hpRatio01: 0.25f, distToPlayer: 5000f, cooldownsRemaining: null, anotherMonsterIsTelegraphing: false, ref rng));
+
+            float[] onlySlot0Cooldown = { 5f };
+            uint rngShort = 0x77778888u;
+            for (int i = 0; i < 30; i++)
+            {
+                int pick = SpaceMonsterMovementRules.SelectNextReadySkill(
+                    bird, hpRatio01: 0.90f, distToPlayer: 300f, cooldownsRemaining: onlySlot0Cooldown, anotherMonsterIsTelegraphing: false, ref rngShort);
+                Assert.IsTrue(pick == 1 || pick == 2,
+                    $"Com apenas cooldown[0]=5f, deve escolher slot 1 ou 2 sem lancar excecao (obtido {pick}).");
+            }
+
+            float[] slots0And1Cooldown = { 5f, 4f };
+            Assert.AreEqual(2, SpaceMonsterMovementRules.SelectNextReadySkill(
+                bird, hpRatio01: 0.90f, distToPlayer: 300f, cooldownsRemaining: slots0And1Cooldown, anotherMonsterIsTelegraphing: false, ref rng),
+                "Com cooldowns length 2 bloqueando slots 0 e 1, slot 2 deve permanecer pronto.");
+        }
     }
 }

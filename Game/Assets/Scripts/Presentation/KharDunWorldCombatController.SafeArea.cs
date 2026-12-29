@@ -111,6 +111,8 @@ namespace PlanetDiscover.Presentation
                 if (!hunting) continue;
                 if (!SafeAreaRules.ShouldLeashEnemy(_heroInSafeArea, IsInSafeArea(e.T.position), true)) continue;
                 e.AttackImpactTimer = -1f;
+                e.WolfPendingBarrage = false;
+                CancelCustomMonsterSkill(e);
                 e.Enmity.ResetEnmity(HeroUnitId);
                 e.Enmity.ResetEnmity(PartnerUnitId);
                 BeginReturn(e);

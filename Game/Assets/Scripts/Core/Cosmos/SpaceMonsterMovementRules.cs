@@ -44,6 +44,9 @@ namespace PlanetDiscover.Core.Cosmos
         public bool InCombat;
         public CosmicVec3 CombatTargetPos;
         public float PreferredCombatRange;
+        public CosmicVec3 HomePosition;
+        public float MaxLeashRadius;
+        public bool IsReturningHome;
     }
 
     /// <summary>
@@ -61,8 +64,62 @@ namespace PlanetDiscover.Core.Cosmos
         public const float MinPairwiseSpawnDistanceFloor = 520f;
         public const float PairwiseSpawnRadiusMultiplier = 2.1f;
 
+        public const float DefaultHomeLeashFactor = 1.85f;
+        public const float MinHomeLeashRadiusMeters = 900f;
+        public const float MaxHomeLeashRadiusMeters = 1950f;
+        public const float ReturnToHomeSpeedMultiplier = 1.15f;
+        public const float ReturnArriveRadiusMinMeters = 140f;
+        public const float ReturnArriveRadiusFactor = 0.25f;
+        public const float CombatDisengageRangeFactor = 1.65f;
+        public const float MaxHomingAgeSec = 2.4f;
+        public const float MaxHomingRangeFactor = 1.10f;
+        public const float MaxTravelRangeFactor = 1.15f;
+        public const float HomingBreakDotThreshold = -0.15f;
+        public const float HomingBreakMinAgeSec = 0.45f;
+        public const float DisengageReaggroCooldownSec = 4.0f;
+
         private const float GoldenAngleRad = 2.39996323f;
         private const float TwoPi = 6.2831853f;
+
+        public static float ComputeHomeLeashRadius(float aggroRangeMeters)
+        {
+            return ClampFloat(
+                aggroRangeMeters * DefaultHomeLeashFactor,
+                MinHomeLeashRadiusMeters,
+                MaxHomeLeashRadiusMeters);
+        }
+
+        public static bool ShouldDisengageByLeash(
+            CosmicVec3 currentPos,
+            CosmicVec3 homePos,
+            float maxLeashRadius,
+            CosmicVec3 targetPos,
+            float aggroRangeMeters)
+        {
+            if (maxLeashRadius > 0f)
+            {
+                float homeDistSq = (currentPos - homePos).SqrMagnitude;
+                if (homeDistSq > maxLeashRadius * maxLeashRadius)
+                    return true;
+            }
+
+            if (aggroRangeMeters > 0f)
+            {
+                float disengageRange = aggroRangeMeters * CombatDisengageRangeFactor;
+                float targetDistSq = (currentPos - targetPos).SqrMagnitude;
+                if (targetDistSq > disengageRange * disengageRange)
+                    return true;
+            }
+
+            return false;
+        }
+
+        public static bool HasArrivedHome(CosmicVec3 currentPos, CosmicVec3 homePos, float maxLeashRadius)
+        {
+            float arriveR = Math.Max(ReturnArriveRadiusMinMeters, maxLeashRadius * ReturnArriveRadiusFactor);
+            float distSq = (currentPos - homePos).SqrMagnitude;
+            return distSq <= arriveR * arriveR;
+        }
 
         public static List<SpaceMonsterSpawnResult> GenerateInitialUniverseSpawns(
             int seed,
@@ -401,8 +458,26 @@ namespace PlanetDiscover.Core.Cosmos
             state.BobPhase += dt * 1.15f;
             if (state.BobPhase > TwoPi) state.BobPhase -= TwoPi;
 
+            bool returningHome = state.IsReturningHome;
+            bool arrivedHomeThisTick = false;
+            if (returningHome && HasArrivedHome(state.Position, state.HomePosition, state.MaxLeashRadius))
+            {
+                state.IsReturningHome = false;
+                state.WanderTarget = state.HomePosition;
+                returningHome = false;
+                arrivedHomeThisTick = true;
+            }
+
+            float effectiveMaxSpeed = returningHome ? (maxSpeed * ReturnToHomeSpeedMultiplier) : maxSpeed;
             CosmicVec3 desiredVel;
-            if (state.InCombat)
+            if (returningHome)
+            {
+                CosmicVec3 toHome = state.HomePosition - state.Position;
+                CosmicVec3 homeDir = toHome.Magnitude > 0.001f ? toHome.Normalized : state.Forward.Normalized;
+                if (homeDir.SqrMagnitude < 0.0001f) homeDir = CosmicVec3.Forward;
+                desiredVel = homeDir * effectiveMaxSpeed;
+            }
+            else if (state.InCombat && !arrivedHomeThisTick)
             {
                 CosmicVec3 toTarget = state.CombatTargetPos - state.Position;
                 float dist = toTarget.Magnitude;
@@ -423,16 +498,19 @@ namespace PlanetDiscover.Core.Cosmos
             }
             else
             {
-                state.WanderTimer -= dt;
-                float distToWander = CosmicVec3.Distance(state.Position, state.WanderTarget);
-                if (state.WanderTimer <= 0f || distToWander < 95f || state.WanderTarget.SqrMagnitude < 1f)
+                if (!arrivedHomeThisTick)
                 {
-                    float curAngle = (float)Math.Atan2(state.Position.Z, state.Position.X);
-                    float nextAngle = curAngle + NextSigned01(ref rngState) * 1.45f;
-                    float nextR = minR + (maxR - minR) * (0.12f + Next01(ref rngState) * 0.76f);
-                    float nextY = NextSigned01(ref rngState) * (MaxVerticalOffsetMeters * 0.85f);
-                    state.WanderTarget = new CosmicVec3((float)Math.Cos(nextAngle) * nextR, nextY, (float)Math.Sin(nextAngle) * nextR);
-                    state.WanderTimer = 6.5f + Next01(ref rngState) * 7.5f;
+                    state.WanderTimer -= dt;
+                    float distToWander = CosmicVec3.Distance(state.Position, state.WanderTarget);
+                    if (state.WanderTimer <= 0f || distToWander < 95f || state.WanderTarget.SqrMagnitude < 1f)
+                    {
+                        float curAngle = (float)Math.Atan2(state.Position.Z, state.Position.X);
+                        float nextAngle = curAngle + NextSigned01(ref rngState) * 1.45f;
+                        float nextR = minR + (maxR - minR) * (0.12f + Next01(ref rngState) * 0.76f);
+                        float nextY = NextSigned01(ref rngState) * (MaxVerticalOffsetMeters * 0.85f);
+                        state.WanderTarget = new CosmicVec3((float)Math.Cos(nextAngle) * nextR, nextY, (float)Math.Sin(nextAngle) * nextR);
+                        state.WanderTimer = 6.5f + Next01(ref rngState) * 7.5f;
+                    }
                 }
 
                 CosmicVec3 toWander = state.WanderTarget - state.Position;
@@ -444,13 +522,24 @@ namespace PlanetDiscover.Core.Cosmos
             // Leash suave para manter monstros fora de zonas nao permitidas
             float horizR = (float)Math.Sqrt(state.Position.X * state.Position.X + state.Position.Z * state.Position.Z);
             CosmicVec3 zoneAvoidAccel = CosmicVec3.Zero;
-            if (!state.InCombat && horizR > 0.001f)
+            if (!returningHome && horizR > 0.001f)
             {
                 CosmicVec3 radialOut = new CosmicVec3(state.Position.X / horizR, 0f, state.Position.Z / horizR);
-                if (horizR < minR)
-                    zoneAvoidAccel = zoneAvoidAccel + radialOut * Math.Min(90f, (minR - horizR) * 0.25f);
-                else if (horizR > maxR)
-                    zoneAvoidAccel = zoneAvoidAccel - radialOut * Math.Min(90f, (horizR - maxR) * 0.25f);
+                if (!state.InCombat)
+                {
+                    if (horizR < minR)
+                        zoneAvoidAccel = zoneAvoidAccel + radialOut * Math.Min(90f, (minR - horizR) * 0.25f);
+                    else if (horizR > maxR)
+                        zoneAvoidAccel = zoneAvoidAccel - radialOut * Math.Min(90f, (horizR - maxR) * 0.25f);
+                }
+                else if (state.MaxLeashRadius > 0f)
+                {
+                    const float combatRingBuffer = 250f;
+                    if (horizR < minR - combatRingBuffer)
+                        zoneAvoidAccel = zoneAvoidAccel + radialOut * Math.Min(65f, (minR - combatRingBuffer - horizR) * 0.20f);
+                    else if (horizR > maxR + combatRingBuffer)
+                        zoneAvoidAccel = zoneAvoidAccel - radialOut * Math.Min(65f, (horizR - (maxR + combatRingBuffer)) * 0.20f);
+                }
             }
 
             // Desvio de obstaculos keep-out (planetas, sol, buracos negros)
@@ -484,8 +573,8 @@ namespace PlanetDiscover.Core.Cosmos
 
             // Clamp de velocidade maxima
             float speed = state.Velocity.Magnitude;
-            if (speed > maxSpeed)
-                state.Velocity = state.Velocity * (maxSpeed / speed);
+            if (speed > effectiveMaxSpeed)
+                state.Velocity = state.Velocity * (effectiveMaxSpeed / speed);
 
             state.Position = state.Position + state.Velocity * dt;
 
@@ -499,6 +588,12 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 state.Position.Y = -MaxVerticalOffsetMeters;
                 if (state.Velocity.Y < 0f) state.Velocity.Y *= -0.25f;
+            }
+
+            if (returningHome && HasArrivedHome(state.Position, state.HomePosition, state.MaxLeashRadius))
+            {
+                state.IsReturningHome = false;
+                state.WanderTarget = state.HomePosition;
             }
 
             // Rotacao suave de orientacao (Forward)

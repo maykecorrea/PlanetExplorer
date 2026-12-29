@@ -160,6 +160,7 @@ namespace PlanetDiscover.Presentation
             _partIndex = -1;
             _dodgeFromPad = false;
             CleanupAllPhysicsDefyingSpells(restoreGround: true);
+            ClearAllTrackedWolfProjectiles();
             ResetClonePathEffectsOnHeroDeath();
         }
 
@@ -1337,14 +1338,40 @@ namespace PlanetDiscover.Presentation
                 if (_boss != null) _boss.PhysicsTimeScale = 1f;
             }
 
+            ClearTrackedWolfProjectiles(onlyCaptured: !restoreGround);
+        }
+
+        private void ClearAllTrackedWolfProjectiles()
+        {
+            ClearTrackedWolfProjectiles(onlyCaptured: false);
+        }
+
+        private void ClearTrackedWolfProjectiles(bool onlyCaptured)
+        {
             for (int i = _trackedEnemyProjectiles.Count - 1; i >= 0; i--)
             {
                 var tr = _trackedEnemyProjectiles[i];
-                if (tr != null && tr.Captured)
+                if (tr == null)
                 {
-                    tr.Telegraph?.CompleteAndFadeOut();
-                    if (tr.Proj != null) DestroyProjectileObjectSafe(tr.Proj.gameObject);
                     _trackedEnemyProjectiles.RemoveAt(i);
+                    continue;
+                }
+                if (onlyCaptured && !tr.Captured) continue;
+
+                _trackedEnemyProjectiles.RemoveAt(i);
+
+                var tele = tr.Telegraph;
+                tr.Telegraph = null;
+                if (tele != null)
+                    tele.CompleteAndFadeOut();
+
+                var proj = tr.Proj;
+                tr.Proj = null;
+                if (proj != null)
+                {
+                    proj.enabled = false;
+                    if (proj.gameObject != null)
+                        DestroyProjectileObjectSafe(proj.gameObject);
                 }
             }
         }
@@ -1371,12 +1398,19 @@ namespace PlanetDiscover.Presentation
             {
                 var tr = sp.CapturedProjectiles[i];
                 if (tr == null) continue;
-                tr.Telegraph?.CompleteAndFadeOut();
-                if (tr.Proj != null)
+                var tele = tr.Telegraph;
+                tr.Telegraph = null;
+                if (tele != null)
+                    tele.CompleteAndFadeOut();
+                var proj = tr.Proj;
+                tr.Proj = null;
+                if (proj != null)
                 {
                     if (SkillWorldVfx.CanSpawn)
-                        VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(null, tr.Proj.transform.position, new Color(1f, 0.55f, 0.25f, 1f), 10, 4.2f, 0.14f);
-                    DestroyProjectileObjectSafe(tr.Proj.gameObject);
+                        VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(null, proj.transform.position, new Color(1f, 0.55f, 0.25f, 1f), 10, 4.2f, 0.14f);
+                    proj.enabled = false;
+                    if (proj.gameObject != null)
+                        DestroyProjectileObjectSafe(proj.gameObject);
                 }
                 _trackedEnemyProjectiles.Remove(tr);
             }

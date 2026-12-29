@@ -73,7 +73,7 @@ Shader "PlanetDiscover/VFX/SkillMicroParticle"
                 // Hard circular boundary guarantee: ZERO square quad corners ever possible!
                 if (r2 >= 0.98) discard;
                 float r = sqrt(r2);
-                float edgeClamp = smoothstep(0.98, 0.72, r);
+                float edgeClamp = (1.0 - smoothstep(0.72, 0.98, r));
 
                 float mask = 0.0;
                 float core = 0.0;
@@ -90,9 +90,9 @@ Shader "PlanetDiscover/VFX/SkillMicroParticle"
                     // Mode 1: Razor Spark / Comet Needle (Stretch-optimized along V/Y)
                     // Sharp luminous head near y = +0.25, sleek tapered plasma tail toward y = -0.95
                     float tailT = saturate((p.y + 0.95) / 1.85);
-                    float waistWidth = lerp(0.08, 0.34, pow(tailT, 0.65)) * smoothstep(1.0, 0.55, p.y);
+                    float waistWidth = lerp(0.08, 0.34, pow(tailT, 0.65)) * (1.0 - smoothstep(0.55, 1.0, p.y));
                     float xDist = abs(p.x) / max(0.04, waistWidth);
-                    float yEnv = smoothstep(-0.98, -0.35, p.y) * smoothstep(0.98, 0.35, p.y);
+                    float yEnv = smoothstep(-0.98, -0.35, p.y) * (1.0 - smoothstep(0.35, 0.98, p.y));
                     float needle = exp(-xDist * xDist * 2.2) * yEnv;
                     float headR2 = dot(p - float2(0.0, 0.22), p - float2(0.0, 0.22)) * 4.5;
                     core = exp(-headR2 * 2.6) * yEnv;
@@ -117,7 +117,7 @@ Shader "PlanetDiscover/VFX/SkillMicroParticle"
                 {
                     // Mode 3: Aerodynamic Rain / Wind / Gravity Streak
                     float xBand = exp(-p.x * p.x * 16.0);
-                    float yTaper = smoothstep(-0.96, -0.15, p.y) * smoothstep(0.96, 0.10, p.y);
+                    float yTaper = smoothstep(-0.96, -0.15, p.y) * (1.0 - smoothstep(0.10, 0.96, p.y));
                     float sheath = exp(-p.x * p.x * 4.2) * yTaper * 0.32;
                     core = exp(-p.x * p.x * 36.0) * yTaper * smoothstep(-0.5, 0.45, p.y);
                     mask = saturate(xBand * yTaper * 0.88 + sheath + core * 0.45) * edgeClamp;

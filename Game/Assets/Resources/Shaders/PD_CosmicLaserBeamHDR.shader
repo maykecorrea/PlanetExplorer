@@ -146,8 +146,8 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
                 float absY = abs(centeredY);
 
                 // Suavização precisa nas pontas (saída nítida no anel magnético + entrada quente no ápice)
-                float capFade = smoothstep(0.0, 0.012, IN.uv.x) * smoothstep(1.0, 0.975, IN.uv.x);
-                float edgeV = smoothstep(1.0, 0.72, absY);
+                float capFade = smoothstep(0.0, 0.012, IN.uv.x) * (1.0 - smoothstep(0.975, 1.0, IN.uv.x));
+                float edgeV = (1.0 - smoothstep(0.72, 1.0, absY));
 
                 // Pulso Mach / contas de compressão viajando do bocal até o foco em alta velocidade
                 float beadPhaseA = frac(worldX * 0.036 - t * 4.8);
@@ -172,7 +172,7 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
                     float pinCore = pow(saturate(1.0 - absY), 6.0);
                     float wisp = max(pinCore * 0.55, artLum * 1.85) * edgeV;
                     hdrRgb = (pow(saturate(wisp), 2.2) * coreCol * 1.25 + wisp * glowCol * 1.35 + pow(wisp, 0.75) * outerCol * 0.55) * flicker;
-                    capFade = smoothstep(0.0, 0.04, IN.uv.x) * smoothstep(1.0, 0.96, IN.uv.x);
+                    capFade = smoothstep(0.0, 0.04, IN.uv.x) * (1.0 - smoothstep(0.96, 1.0, IN.uv.x));
                 }
                 else if (_BeamMode > 1.5)
                 {
