@@ -185,6 +185,7 @@ namespace PlanetDiscover.Presentation.UI
         // Center Tactical Overlay (Crosshair, Hit-Marker, 3D Lock-On Reticle, Missile Lock Stage, Lead Pip & Floating Damage Popups)
         private VisualElement _tacticalLayer;
         private Image _crosshairImg;
+        private SpaceReticleWeaponGaugeView _reticleWeaponGauge;
         private VisualElement _hitMarkerRoot;
         private readonly List<VisualElement> _hitMarkerTicks = new List<VisualElement>(4);
         private VisualElement _lockBoxRoot;
@@ -1540,6 +1541,45 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
+            if (_reticleWeaponGauge != null)
+            {
+                var charges = _flightCtrl.CombatState?.WeaponCharges;
+                if (charges == null)
+                {
+                    _reticleWeaponGauge.Reset();
+                }
+                else
+                {
+                    var style = _flightCtrl.DualLaserVfx?.ActiveStyle;
+                    bool hasStyle = style != null;
+                    var mLock = _flightCtrl.CurrentMissileLockSnapshot;
+                    var gaugeInput = new SpaceReticleGaugeInput
+                    {
+                        LaserChargePercent = charges.Laser.ChargePercent,
+                        LaserOverloaded = charges.Laser.IsOverloaded,
+                        LaserFiring = _flightCtrl.IsDualLaserBeamActive,
+                        LaserFireCadenceRemaining = charges.Laser.FireCadenceRemaining,
+                        HasCustomLaserStyle = hasStyle,
+                        LaserStyleR = hasStyle ? style.PrimaryR : 0f,
+                        LaserStyleG = hasStyle ? style.PrimaryG : 0f,
+                        LaserStyleB = hasStyle ? style.PrimaryB : 0f,
+                        MissileChargePercent = charges.Missiles.ChargePercent,
+                        MissileReadyShots = charges.Missiles.ReadyShots,
+                        MissileMaxShots = charges.Missiles.MaxConsecutiveShots,
+                        MissileOverloaded = charges.Missiles.IsOverloaded,
+                        MissileFireCadenceRemaining = charges.Missiles.FireCadenceRemaining,
+                        MissileLockActive = mLock.IsAcquiring || mLock.IsLocked,
+                        MineChargePercent = charges.Mines.ChargePercent,
+                        MineReadyShots = charges.Mines.ReadyShots,
+                        MineMaxShots = charges.Mines.MaxConsecutiveShots,
+                        MineOverloaded = charges.Mines.IsOverloaded,
+                        MineFireCadenceRemaining = charges.Mines.FireCadenceRemaining,
+                        MineProximityAlert = _flightCtrl.AnyCosmicMineInProximityAlert
+                    };
+                    _reticleWeaponGauge.UpdateFrom(Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.1f), in gaugeInput);
+                }
+            }
+
             // 1. Hit-Marker reativo no centro da mira
             if (_hitMarkerRoot != null)
             {
@@ -1953,6 +1993,8 @@ namespace PlanetDiscover.Presentation.UI
             CloseBountiesDrawer();
             _hardcoreKillHud?.HideImmediate();
             _hardcoreKillHud = null;
+            _reticleWeaponGauge?.Reset();
+            _reticleWeaponGauge = null;
             _propulsionControl?.Dispose();
             _propulsionControl = null;
             _tutorialOverlay?.Dispose();
@@ -2141,6 +2183,8 @@ namespace PlanetDiscover.Presentation.UI
             _invulnLabel = null;
             _lastInvulnVisible = false;
             _lastInvulnLang = (GameLanguage)(-1);
+            _reticleWeaponGauge?.Reset();
+            _reticleWeaponGauge = null;
             _propulsionControl?.Dispose();
             _propulsionControl = null;
             _tutorialOverlay?.Dispose();
@@ -2227,6 +2271,9 @@ namespace PlanetDiscover.Presentation.UI
             _crosshairImg.style.width = 76;
             _crosshairImg.style.height = 76;
             centerReticleWrap.Add(_crosshairImg);
+
+            _reticleWeaponGauge = new SpaceReticleWeaponGaugeView();
+            centerReticleWrap.Add(_reticleWeaponGauge.Root);
 
             _hitMarkerRoot = new VisualElement { name = "SpaceHitMarkerRoot" };
             _hitMarkerRoot.pickingMode = PickingMode.Ignore;
