@@ -1509,7 +1509,7 @@ namespace PlanetDiscover.Presentation.UI
             bool hasLockProj = lockInfo.HasTarget && cam != null && TryProjectWorldToPanel(cam, lockInfo.WorldPos, out lockProjPx);
             float panelCenterX = (_container != null && !float.IsNaN(_container.resolvedStyle.width) && _container.resolvedStyle.width > 10f) ? _container.resolvedStyle.width * 0.5f : 960f;
             float panelCenterY = (_container != null && !float.IsNaN(_container.resolvedStyle.height) && _container.resolvedStyle.height > 10f) ? _container.resolvedStyle.height * 0.5f : 540f;
-            bool targetInReticle = hasLockProj && Vector2.Distance(lockProjPx, new Vector2(panelCenterX, panelCenterY)) <= 145f;
+            bool targetInReticle = hasLockProj && (lockInfo.TargetSource == SpaceTargetSource.CrosshairAim || Vector2.Distance(lockProjPx, new Vector2(panelCenterX, panelCenterY)) <= 145f);
 
             if (_crosshairImg != null)
             {
@@ -1609,7 +1609,9 @@ namespace PlanetDiscover.Presentation.UI
                 && TryProjectWorldToPanel(cam, mSnap.TargetWorldPos, out mPx);
             bool missileCoversSameTarget = hasMissileProj
                 && lockInfo.HasTarget
-                && Vector3.Distance(mSnap.TargetWorldPos, lockInfo.WorldPos) < 6f;
+                && ((mSnap.TargetKind != SpaceMissileTargetKind.None && lockInfo.TargetKind != SpaceMissileTargetKind.None)
+                    ? (mSnap.TargetKind == lockInfo.TargetKind && mSnap.TargetIndex == lockInfo.TargetIndex)
+                    : Vector3.Distance(mSnap.TargetWorldPos, lockInfo.WorldPos) < 6f);
 
             if (_lockBoxRoot != null && _leadPip != null)
             {
@@ -1627,17 +1629,14 @@ namespace PlanetDiscover.Presentation.UI
                         _lockReticleImg.style.display = missileCoversSameTarget ? DisplayStyle.None : DisplayStyle.Flex;
                         _lockReticleImg.tintColor = lockTint;
                     }
+                    if (_lockRolePillHost != null)
+                        _lockRolePillHost.style.top = missileCoversSameTarget ? -44 : -24;
                     if (_lockMetaStack != null)
                         _lockMetaStack.style.top = missileCoversSameTarget ? 150 : 114;
 
                     int lockDistInt = Mathf.RoundToInt(lockInfo.DistanceMeters);
-                    bool targetSwitched = !string.Equals(_lastLockTargetName, lockInfo.TargetName, StringComparison.Ordinal);
-                    if (targetSwitched)
-                    {
-                        _lastLockTargetName = lockInfo.TargetName;
-                        _lockRoleBadge.text = lockInfo.RoleTag;
-                        _lockRoleBadge.style.color = lockInfo.IsBoss ? new Color(1.00f, 0.84f, 0.32f) : new Color(1.00f, 0.62f, 0.52f);
-                    }
+                    bool targetSwitched = EvaluateTargetLockSwitched(lockInfo);
+                    RefreshEnhancedTargetLockBadgeAndHp(lockInfo, targetSwitched);
                     if (targetSwitched || lockDistInt != _lastLockDistInt)
                     {
                         _lastLockDistInt = lockDistInt;
@@ -1675,6 +1674,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
+                    ResetTargetLockDisplayState();
                     _lockBoxRoot.style.display = DisplayStyle.None;
                     _leadPip.style.display = DisplayStyle.None;
                 }
@@ -1751,6 +1751,8 @@ namespace PlanetDiscover.Presentation.UI
                     }
                 }
             }
+
+            RefreshMissionMarkersLayer(cam, lockInfo);
 
             // 4. Pool de Números de Dano / Cura / Recompensa Flutuantes (3D -> 2D)
             var popups = _flightCtrl.ActiveDamagePopups;
@@ -2254,6 +2256,8 @@ namespace PlanetDiscover.Presentation.UI
                 _hitMarkerTicks.Add(tick);
             }
 
+            BuildMissionMarkersLayer();
+
             // Retícula 3D de Lock-On sobre nave inimiga travada ([R])
             _lockBoxRoot = new VisualElement { name = "SpaceTargetLockReticleBox" };
             _lockBoxRoot.pickingMode = PickingMode.Ignore;
@@ -2319,7 +2323,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _lockShieldBg = new VisualElement();
             _lockShieldBg.pickingMode = PickingMode.Ignore;
-            _lockShieldBg.style.width = 132;
+            _lockShieldBg.style.width = 148;
             _lockShieldBg.style.height = 4;
             _lockShieldBg.style.marginBottom = 2;
             _lockShieldBg.style.backgroundColor = new Color(0.05f, 0.10f, 0.22f, 0.92f);
@@ -2337,7 +2341,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var lockHpBg = new VisualElement();
             lockHpBg.pickingMode = PickingMode.Ignore;
-            lockHpBg.style.width = 132;
+            lockHpBg.style.width = 148;
             lockHpBg.style.height = 5;
             lockHpBg.style.backgroundColor = new Color(0.18f, 0.04f, 0.06f, 0.92f);
             lockHpBg.style.borderTopLeftRadius = 2; lockHpBg.style.borderTopRightRadius = 2;
@@ -2351,6 +2355,8 @@ namespace PlanetDiscover.Presentation.UI
                 segments: 0,
                 slantPx: 2.5f);
             lockHpBg.Add(_lockHpPlasmaBar);
+
+            BuildEnhancedTargetLockElements();
 
             // Retícula projetada de Travamento de Míssil [2] (Acquiring contraindo + anel Painter2D / Locked pulsante sobre o alvo)
             _missileAcquiringTex = LoadSpaceArt(MissileLockAcquiringArtResource);

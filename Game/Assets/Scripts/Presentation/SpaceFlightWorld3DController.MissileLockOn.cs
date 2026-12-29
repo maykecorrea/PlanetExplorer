@@ -199,10 +199,22 @@ namespace PlanetDiscover.Presentation
             bool wasLockedBeforeTick = CombatState.MissileLock.IsLocked;
             bool wasAcquiringBeforeTick = CombatState.MissileLock.IsAcquiring;
 
-            MissileLockCandidate candidate = TrySelectMissileLockCandidate(allowMaintainExisting: true);
+            MissileLockCandidate candidate = TrySelectMissileLockCandidate(allowMaintainExisting: true, holdActive: effectiveHold);
             bool canMaintainOrAcquire = wasLockedBeforeTick || _hudMissileHeld || (readLiveInput && keysAllowed);
 
-            CombatState.MissileLock.Tick(
+            var lockState = CombatState.MissileLock;
+            if (effectiveHold && !firePressed && lockState.IsLocked && candidate.Valid)
+            {
+                bool targetChanged = candidate.Kind != lockState.TargetKind
+                    || candidate.Index != lockState.TargetIndex
+                    || (!string.IsNullOrEmpty(candidate.Id)
+                        && !string.IsNullOrEmpty(lockState.TargetId)
+                        && !string.Equals(candidate.Id, lockState.TargetId, StringComparison.Ordinal));
+                if (targetChanged)
+                    lockState.Reset();
+            }
+
+            lockState.Tick(
                 dt,
                 effectiveHold,
                 canMaintainOrAcquire,
@@ -554,7 +566,7 @@ namespace PlanetDiscover.Presentation
             };
         }
 
-        private MissileLockCandidate TrySelectMissileLockCandidate(bool allowMaintainExisting)
+        private MissileLockCandidate TrySelectMissileLockCandidate(bool allowMaintainExisting, bool holdActive = false)
         {
             if (_shipRoot == null) return default;
 
@@ -563,39 +575,81 @@ namespace PlanetDiscover.Presentation
                 ? _shipRoot.transform.forward.normalized
                 : Vector3.forward;
 
+            Vector3 aimOrigin;
+            Vector3 aimDir;
+            if (!TryGetCameraAimRay(out aimOrigin, out aimDir))
+            {
+                aimOrigin = shipPos;
+                aimDir = shipFwd;
+            }
+
             var lockState = CombatState.MissileLock;
+            MissileLockCandidate existing = default;
+            bool hasValidExisting = false;
             if (allowMaintainExisting && lockState.HasActiveTarget)
             {
-                MissileLockCandidate existing = ResolveCandidateByKey(lockState.TargetKind, lockState.TargetIndex, shipPos, shipFwd);
+                existing = ResolveCandidateByKey(lockState.TargetKind, lockState.TargetIndex, aimOrigin, aimDir);
                 if (!existing.Valid)
                 {
                     lockState.NotifyTargetInvalidated(lockState.TargetKind, lockState.TargetId, lockState.TargetIndex);
                 }
-                else if (IsInMissileMaintainEnvelope(existing))
+                else
                 {
-                    return existing;
+                    hasValidExisting = true;
                 }
             }
 
-            MissileLockCandidate preferred = ResolvePreferredSoftLockCandidate(shipPos, shipFwd);
+            bool existingMaintainable = hasValidExisting && IsInMissileMaintainEnvelope(existing);
+
+            MissileLockCandidate crosshairCandidate = default;
+            if (TryGetCrosshairAimTarget(out SpaceAimCandidate crossCand, out _, out _) && crossCand.IsAlive)
+            {
+                MissileLockCandidate resolved = ResolveCandidateByKey(crossCand.Kind, crossCand.Index, aimOrigin, aimDir);
+                if (IsInMissileAcquireEnvelope(resolved))
+                    crosshairCandidate = resolved;
+            }
+
+            if (crosshairCandidate.Valid)
+            {
+                bool shouldSwitch = SpaceAimTargetingRules.ShouldSwitchMissileLockOnCrosshair(
+                    hasCurrentLock: lockState.HasActiveTarget,
+                    currentKind: lockState.TargetKind,
+                    currentId: lockState.TargetId,
+                    currentIndex: lockState.TargetIndex,
+                    hasCrosshairTarget: true,
+                    crosshairKind: crosshairCandidate.Kind,
+                    crosshairId: crosshairCandidate.Id,
+                    crosshairIndex: crosshairCandidate.Index);
+
+                if (!existingMaintainable
+                    || !shouldSwitch
+                    || !allowMaintainExisting
+                    || lockState.IsAcquiring
+                    || (lockState.IsLocked && holdActive))
+                {
+                    return crosshairCandidate;
+                }
+            }
+
+            if (existingMaintainable)
+                return existing;
+
+            MissileLockCandidate preferred = ResolvePreferredSoftLockCandidate(aimOrigin, aimDir);
             if (preferred.Valid && IsInMissileAcquireEnvelope(preferred))
                 return preferred;
 
             MissileLockCandidate best = default;
             float bestScore = float.MaxValue;
 
-            if (!IsCosmicStoryBattleActive)
+            for (int i = 0; i < _enemyGuards.Count; i++)
             {
-                for (int i = 0; i < _enemyGuards.Count; i++)
-                {
-                    MissileLockCandidate cand = BuildGuardCandidate(i, shipPos, shipFwd);
-                    ConsiderMissileCandidate(cand, ref best, ref bestScore);
-                }
+                MissileLockCandidate cand = BuildGuardCandidate(i, aimOrigin, aimDir);
+                ConsiderMissileCandidate(cand, ref best, ref bestScore);
             }
 
             for (int i = 0; i < _spaceMonsters.Count; i++)
             {
-                MissileLockCandidate cand = BuildSpaceMonsterCandidate(i, shipPos, shipFwd);
+                MissileLockCandidate cand = BuildSpaceMonsterCandidate(i, aimOrigin, aimDir);
                 ConsiderMissileCandidate(cand, ref best, ref bestScore);
             }
 
@@ -604,7 +658,7 @@ namespace PlanetDiscover.Presentation
                 int count = _fleetEngine.AgentCount;
                 for (int i = 0; i < count; i++)
                 {
-                    MissileLockCandidate cand = BuildFleetHostileCandidate(i, shipPos, shipFwd);
+                    MissileLockCandidate cand = BuildFleetHostileCandidate(i, aimOrigin, aimDir);
                     ConsiderMissileCandidate(cand, ref best, ref bestScore);
                 }
             }
@@ -612,25 +666,25 @@ namespace PlanetDiscover.Presentation
             return best;
         }
 
-        private MissileLockCandidate ResolvePreferredSoftLockCandidate(Vector3 shipPos, Vector3 shipFwd)
+        private MissileLockCandidate ResolvePreferredSoftLockCandidate(Vector3 aimOrigin, Vector3 aimDir)
         {
-            if (_lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null && !IsCosmicStoryBattleActive)
+            if (_lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null)
             {
                 int guardIdx = _enemyGuards.IndexOf(_lockedEnemy);
                 if (guardIdx >= 0)
-                    return BuildGuardCandidate(guardIdx, shipPos, shipFwd);
+                    return BuildGuardCandidate(guardIdx, aimOrigin, aimDir);
             }
 
             if (_lockedSpaceMonsterIndex >= 0 && _lockedSpaceMonsterIndex < _spaceMonsters.Count)
             {
-                MissileLockCandidate monster = BuildSpaceMonsterCandidate(_lockedSpaceMonsterIndex, shipPos, shipFwd);
+                MissileLockCandidate monster = BuildSpaceMonsterCandidate(_lockedSpaceMonsterIndex, aimOrigin, aimDir);
                 if (monster.Valid)
                     return monster;
             }
 
             if (_lockedFleetHostileIndex >= 0 && _fleetEngine != null && _lockedFleetHostileIndex < _fleetEngine.AgentCount)
             {
-                MissileLockCandidate fleet = BuildFleetHostileCandidate(_lockedFleetHostileIndex, shipPos, shipFwd);
+                MissileLockCandidate fleet = BuildFleetHostileCandidate(_lockedFleetHostileIndex, aimOrigin, aimDir);
                 if (fleet.Valid)
                     return fleet;
             }
@@ -641,17 +695,17 @@ namespace PlanetDiscover.Presentation
         private MissileLockCandidate ResolveCandidateByKey(
             SpaceMissileTargetKind kind,
             int index,
-            Vector3 shipPos,
-            Vector3 shipFwd)
+            Vector3 aimOrigin,
+            Vector3 aimDir)
         {
             switch (kind)
             {
                 case SpaceMissileTargetKind.Guard:
-                    return IsCosmicStoryBattleActive ? default : BuildGuardCandidate(index, shipPos, shipFwd);
+                    return BuildGuardCandidate(index, aimOrigin, aimDir);
                 case SpaceMissileTargetKind.SpaceMonster:
-                    return BuildSpaceMonsterCandidate(index, shipPos, shipFwd);
+                    return BuildSpaceMonsterCandidate(index, aimOrigin, aimDir);
                 case SpaceMissileTargetKind.FleetHostile:
-                    return BuildFleetHostileCandidate(index, shipPos, shipFwd);
+                    return BuildFleetHostileCandidate(index, aimOrigin, aimDir);
                 default:
                     return default;
             }
@@ -767,7 +821,7 @@ namespace PlanetDiscover.Presentation
             if (!IsInMissileAcquireEnvelope(cand)) return;
             float coneSpan = Mathf.Max(0.001f, 1f - SpaceMissileLockState.DefaultAcquireMinCos);
             float anglePenalty = 1f - Mathf.Clamp01((cand.ForwardDot - SpaceMissileLockState.DefaultAcquireMinCos) / coneSpan);
-            float score = cand.Distance * (0.55f + 1.15f * anglePenalty) * (cand.IsBoss ? 0.85f : 1f);
+            float score = cand.Distance * (0.55f + 1.15f * anglePenalty);
             if (score < bestScore)
             {
                 bestScore = score;

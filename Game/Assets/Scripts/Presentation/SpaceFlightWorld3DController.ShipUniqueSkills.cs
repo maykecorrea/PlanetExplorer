@@ -571,12 +571,8 @@ namespace PlanetDiscover.Presentation
 
         private Vector3 ResolveUniqueSkillAimPoint(Vector3 shipPos, Vector3 shipFwd, float maxRange)
         {
-            if (_lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null)
-                return _lockedEnemy.Root.position;
-
-            Transform lockedMonster = TryGetSpaceMonsterLockTransform();
-            if (lockedMonster != null)
-                return lockedMonster.position;
+            if (ResolveUnifiedActiveTargetWorldPos(maxRange, out Vector3 activePos, out _, out _, out _, out _))
+                return activePos;
 
             // Tenta encontrar inimigo hostil mais próximo na frota (incluindo Bosses do Modo História!)
             if (TryFindNearestHostileFleetWorldPos(shipPos, maxRange, out Vector3 fleetTarget))
@@ -691,40 +687,103 @@ namespace PlanetDiscover.Presentation
             var hitSpaceMonsters = new HashSet<int>();
             Vector3 prev = shipPos;
 
+            const float firstTargetMatchRadius = 45f;
+            float firstTargetMatchSq = firstTargetMatchRadius * firstTargetMatchRadius;
+            float rangeSq = range * range;
+
             for (int j = 0; j < maxJumps; j++)
             {
-                float bestSq = range * range;
                 int bestFleetIdx = -1;
                 EnemyGuardShip bestGuard = null;
                 int bestSmIdx = -1;
                 Vector3 bestPos = Vector3.zero;
 
-                if (_fleetEngine != null)
+                if (j == 0)
                 {
-                    var agents = _fleetEngine.CurrentAgents;
-                    int cnt = _fleetEngine.AgentCount;
-                    for (int i = 0; i < cnt; i++)
+                    float bestAimSq = float.MaxValue;
+                    if (_fleetEngine != null)
                     {
-                        if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon || hitFleetIndices.Contains(i))
-                            continue;
-                        Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
-                        float dSq = (wp - prev).sqrMagnitude;
-                        if (dSq < bestSq) { bestSq = dSq; bestFleetIdx = i; bestGuard = null; bestSmIdx = -1; bestPos = wp; }
+                        var agents = _fleetEngine.CurrentAgents;
+                        int cnt = _fleetEngine.AgentCount;
+                        for (int i = 0; i < cnt; i++)
+                        {
+                            if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon || hitFleetIndices.Contains(i))
+                                continue;
+                            Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                            if ((wp - prev).sqrMagnitude > rangeSq) continue;
+                            float aimSq = (wp - firstTargetPos).sqrMagnitude;
+                            if (aimSq <= firstTargetMatchSq && aimSq < bestAimSq)
+                            {
+                                bestAimSq = aimSq;
+                                bestFleetIdx = i;
+                                bestGuard = null;
+                                bestSmIdx = -1;
+                                bestPos = wp;
+                            }
+                        }
+                    }
+                    for (int i = 0; i < _enemyGuards.Count; i++)
+                    {
+                        var g = _enemyGuards[i];
+                        if (!g.IsAlive || g.Root == null || hitGuards.Contains(g)) continue;
+                        if ((g.Root.position - prev).sqrMagnitude > rangeSq) continue;
+                        float aimSq = (g.Root.position - firstTargetPos).sqrMagnitude;
+                        if (aimSq <= firstTargetMatchSq && aimSq < bestAimSq)
+                        {
+                            bestAimSq = aimSq;
+                            bestGuard = g;
+                            bestFleetIdx = -1;
+                            bestSmIdx = -1;
+                            bestPos = g.Root.position;
+                        }
+                    }
+                    for (int i = 0; i < _spaceMonsters.Count; i++)
+                    {
+                        var sm = _spaceMonsters[i];
+                        if (sm == null || !sm.IsAlive || sm.Root == null || hitSpaceMonsters.Contains(i)) continue;
+                        if ((sm.Root.position - prev).sqrMagnitude > rangeSq) continue;
+                        float aimSq = (sm.Root.position - firstTargetPos).sqrMagnitude;
+                        if (aimSq <= firstTargetMatchSq && aimSq < bestAimSq)
+                        {
+                            bestAimSq = aimSq;
+                            bestSmIdx = i;
+                            bestGuard = null;
+                            bestFleetIdx = -1;
+                            bestPos = sm.Root.position;
+                        }
                     }
                 }
-                for (int i = 0; i < _enemyGuards.Count; i++)
+
+                if (bestFleetIdx < 0 && bestGuard == null && bestSmIdx < 0)
                 {
-                    var g = _enemyGuards[i];
-                    if (!g.IsAlive || g.Root == null || hitGuards.Contains(g)) continue;
-                    float dSq = (g.Root.position - prev).sqrMagnitude;
-                    if (dSq < bestSq) { bestSq = dSq; bestGuard = g; bestFleetIdx = -1; bestSmIdx = -1; bestPos = g.Root.position; }
-                }
-                for (int i = 0; i < _spaceMonsters.Count; i++)
-                {
-                    var sm = _spaceMonsters[i];
-                    if (sm == null || !sm.IsAlive || sm.Root == null || hitSpaceMonsters.Contains(i)) continue;
-                    float dSq = (sm.Root.position - prev).sqrMagnitude;
-                    if (dSq < bestSq) { bestSq = dSq; bestSmIdx = i; bestGuard = null; bestFleetIdx = -1; bestPos = sm.Root.position; }
+                    float bestSq = rangeSq;
+                    if (_fleetEngine != null)
+                    {
+                        var agents = _fleetEngine.CurrentAgents;
+                        int cnt = _fleetEngine.AgentCount;
+                        for (int i = 0; i < cnt; i++)
+                        {
+                            if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon || hitFleetIndices.Contains(i))
+                                continue;
+                            Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                            float dSq = (wp - prev).sqrMagnitude;
+                            if (dSq < bestSq) { bestSq = dSq; bestFleetIdx = i; bestGuard = null; bestSmIdx = -1; bestPos = wp; }
+                        }
+                    }
+                    for (int i = 0; i < _enemyGuards.Count; i++)
+                    {
+                        var g = _enemyGuards[i];
+                        if (!g.IsAlive || g.Root == null || hitGuards.Contains(g)) continue;
+                        float dSq = (g.Root.position - prev).sqrMagnitude;
+                        if (dSq < bestSq) { bestSq = dSq; bestGuard = g; bestFleetIdx = -1; bestSmIdx = -1; bestPos = g.Root.position; }
+                    }
+                    for (int i = 0; i < _spaceMonsters.Count; i++)
+                    {
+                        var sm = _spaceMonsters[i];
+                        if (sm == null || !sm.IsAlive || sm.Root == null || hitSpaceMonsters.Contains(i)) continue;
+                        float dSq = (sm.Root.position - prev).sqrMagnitude;
+                        if (dSq < bestSq) { bestSq = dSq; bestSmIdx = i; bestGuard = null; bestFleetIdx = -1; bestPos = sm.Root.position; }
+                    }
                 }
 
                 if (bestFleetIdx >= 0)
@@ -740,6 +799,7 @@ namespace PlanetDiscover.Presentation
                 {
                     hitGuards.Add(bestGuard);
                     if (ignoresShield) bestGuard.Shield = 0f;
+                    _reusableFleetFocusBolt.FromPlayer = true;
                     _reusableFleetFocusBolt.Damage = damage * Mathf.Pow(0.86f, j);
                     _reusableFleetFocusBolt.IsCrit = true;
                     _reusableFleetFocusBolt.LockedTarget = bestGuard;

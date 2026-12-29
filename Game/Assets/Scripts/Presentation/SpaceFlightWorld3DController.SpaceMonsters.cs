@@ -2730,6 +2730,7 @@ namespace PlanetDiscover.Presentation
             if (!killed)
             {
                 PushDamagePopup(hitWorldPos, isCrit ? $"{damage * defFactor:0}!" : $"{damage * defFactor:0}", hitCol, isCrit, isBig: isCrit);
+                NotifyPlayerHitHostile(SpaceMissileTargetKind.SpaceMonster, monsterIndex, BuildSpaceMonsterAimId(monsterIndex, m));
                 return;
             }
 
@@ -2745,6 +2746,7 @@ namespace PlanetDiscover.Presentation
                 : (m.Species.ThreatTier == SpaceMonsterThreatTier.Elite ? SpaceMonsterRespawnEliteSec : SpaceMonsterRespawnNormalSec);
 
             if (_lockedSpaceMonsterIndex == m.Index) _lockedSpaceMonsterIndex = -1;
+            NotifyHostileInvalidated(SpaceMissileTargetKind.SpaceMonster, monsterIndex, BuildSpaceMonsterAimId(monsterIndex, m));
             if (m.CastSigilGo != null) m.CastSigilGo.SetActive(false);
             if (m.AnimDriver != null) m.AnimDriver.TriggerDeath();
 
@@ -2827,6 +2829,7 @@ namespace PlanetDiscover.Presentation
                 : (m.Species.ThreatTier == SpaceMonsterThreatTier.Elite ? SpaceMonsterRespawnEliteSec : SpaceMonsterRespawnNormalSec);
 
             if (_lockedSpaceMonsterIndex == m.Index) _lockedSpaceMonsterIndex = -1;
+            NotifyHostileInvalidated(SpaceMissileTargetKind.SpaceMonster, m.Index, BuildSpaceMonsterAimId(m.Index, m));
             if (m.CastSigilGo != null) m.CastSigilGo.SetActive(false);
             if (m.AnimDriver != null) m.AnimDriver.TriggerDeath();
 
@@ -3196,7 +3199,7 @@ namespace PlanetDiscover.Presentation
                     float dist = to.magnitude;
                     if (dist > SpaceMonsterTargetLockRange || dist < 0.1f) continue;
                     float dot = Vector3.Dot(fwd, to / dist);
-                    float score = dist * (1.45f - Mathf.Clamp01((dot + 1f) * 0.5f)) * (m.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss ? 0.80f : 1f);
+                    float score = dist * (1.45f - Mathf.Clamp01((dot + 1f) * 0.5f));
                     if (score < bestScore) { bestScore = score; bestIdx = i; }
                 }
                 _lockedSpaceMonsterIndex = bestIdx;
@@ -3238,7 +3241,11 @@ namespace PlanetDiscover.Presentation
                 Skill0Cooldown01 = cd0,
                 Skill1Cooldown01 = cd1,
                 Skill2Cooldown01 = cd2,
-                AccentHex = target.Species.PrimaryHex
+                AccentHex = target.Species.PrimaryHex,
+                TargetKind = SpaceMissileTargetKind.SpaceMonster,
+                TargetId = BuildSpaceMonsterAimId(_lockedSpaceMonsterIndex, target),
+                TargetIndex = _lockedSpaceMonsterIndex,
+                IsMissionTarget = IsSpaceMonsterMissionTarget(target)
             };
             return true;
         }

@@ -420,6 +420,7 @@ namespace PlanetDiscover.Presentation
                 ForceEndKillCamAndRestoreTimeScale();
                 _dualLaserVfx?.ForceStopImmediate();
                 StopMissileLockAudioAndReset();
+                ClearAimTargetingState();
                 ApplyJetFlightCursorLock(wantLocked: false);
                 ClearCosmicMinesAndExplosions();
                 ClearUniqueShipSkillVfx();
@@ -496,6 +497,7 @@ namespace PlanetDiscover.Presentation
             ForceEndKillCamAndRestoreTimeScale();
             _dualLaserVfx?.ForceStopImmediate();
             StopMissileLockAudioAndReset();
+            ClearAimTargetingState();
             ApplyJetFlightCursorLock(false);
             RestoreSpaceEnvironmentAndCamera();
             ReleaseAct1SettleInvulnerability();
@@ -515,6 +517,7 @@ namespace PlanetDiscover.Presentation
             ForceEndKillCamAndRestoreTimeScale();
             _dualLaserVfx?.ForceStopImmediate();
             StopMissileLockAudioAndReset();
+            ClearAimTargetingState();
             ApplyJetFlightCursorLock(false);
             RestoreSpaceEnvironmentAndCamera();
             ReleaseAct1SettleInvulnerability();
@@ -1342,6 +1345,7 @@ namespace PlanetDiscover.Presentation
             CancelAutopilot(silent: true);
             _dualLaserVfx?.ForceStopImmediate();
             StopMissileLockAudioAndReset();
+            ClearAimTargetingState();
 
             var leaderBefore = _session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
             int levelBefore = leaderBefore != null ? Mathf.Max(1, leaderBefore.Level) : 1;
