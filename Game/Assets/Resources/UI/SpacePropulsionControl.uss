@@ -171,6 +171,8 @@
     color: rgba(186, 226, 250, 0.92);
     margin: 0;
     padding: 0;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .pd-sp-bar-caption--warp {
@@ -188,6 +190,8 @@
     color: rgb(236, 248, 255);
     margin: 0;
     padding: 0;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .pd-sp-bar-shell {
@@ -249,6 +253,7 @@
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
     margin: 0;
     padding: 0;
+    white-space: nowrap;
 }
 
 .pd-sp-orbit-box {
@@ -278,6 +283,9 @@
     color: rgb(156, 202, 236);
     margin: 2px 0 0 0;
     padding: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .pd-sp-kills-sub {
@@ -286,6 +294,7 @@
     color: rgb(255, 214, 102);
     margin: 2px 0 0 0;
     padding: 0;
+    white-space: nowrap;
 }
 
 .pd-sp-btn-row {

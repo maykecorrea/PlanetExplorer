@@ -484,6 +484,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _combatDockEl;
         private VisualElement _cosmicStripEl;
         private VisualElement _autopilotPillEl;
+        private VisualElement _bossBarEl;
         private VisualElement _warningPillWrapEl;
         private VisualElement _warningPillEl;
         private VisualElement _storyHudCardEl;
@@ -847,6 +848,7 @@ namespace PlanetDiscover.Presentation.UI
             _combatDockEl = parent.Q("SpaceShipSkillsAndVitalsDock");
             _cosmicStripEl = parent.Q("CosmicActTacticalStrip");
             _autopilotPillEl = parent.Q("SpaceAutopilotPill");
+            _bossBarEl = parent.Q("SpaceOrbitalBossBar");
             _warningPillWrapEl = parent.Q("SpaceWarningPillWrap");
             _warningPillEl = _warningPillWrapEl?.Q("SpaceWarningPill");
             var shipUxRoot = parent.Q("ArmadaUniqueSkillUxRoot");
@@ -894,24 +896,59 @@ namespace PlanetDiscover.Presentation.UI
                 topObstacleBottom = Mathf.Max(topObstacleBottom, 344f);
             topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_cosmicStripEl, rootTopY, 222f));
             topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_autopilotPillEl, rootTopY, 80f));
+            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_bossBarEl, rootTopY, killBannerActive ? 268f : 186f));
             if (_warningPillWrapEl != null && (_warningPillEl == null || IsElementVisible(_warningPillEl)))
             {
-                float warnFallback = IsElementVisible(_storyHudCardEl) ? 260f
-                    : (IsElementVisible(_cosmicStripEl) ? 134f
-                    : (IsElementVisible(_autopilotPillEl) ? 118f : 88f));
+                float warnFallback = killBannerActive ? 374f
+                    : (IsElementVisible(_storyHudCardEl) ? 288f
+                    : (IsElementVisible(_bossBarEl) ? 222f
+                    : (IsElementVisible(_cosmicStripEl) ? 164f
+                    : (IsElementVisible(_autopilotPillEl) ? 120f : 88f))));
                 topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_warningPillWrapEl, rootTopY, warnFallback));
             }
-            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_storyHudCardEl, rootTopY, 230f));
+            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_storyHudCardEl, rootTopY, 256f));
             topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_shipUxBannerEl, rootTopY, 182f));
 
-            targetTop = topObstacleBottom > 0f ? topObstacleBottom + 6f : 16f;
+            float defaultTargetTop = topObstacleBottom > 0f ? topObstacleBottom + 6f : 16f;
+            targetTop = defaultTargetTop;
+            bool targetAbove = true;
+            if (showTarget && targetTop + TargetCardHeight > crossGuardTop)
+            {
+                targetAbove = false;
+                float targetBelow = crossGuardBot + 4f;
+                if (targetBelow + TargetCardHeight <= bottomObstacleTop)
+                    targetTop = targetBelow;
+                else
+                    targetTop = Mathf.Min(targetBelow, Mathf.Max(8f, bottomObstacleTop - TargetCardHeight));
+            }
             float targetBot = targetTop + TargetCardHeight;
 
             // Keep telegraph banner clear of target card, top banners, center reticle (even at 2560x1080 w/ kill banner), and bottom dock
-            float teleAbove = showTarget ? (targetBot + 4f) : (topObstacleBottom > 0f ? topObstacleBottom + 6f : 24f);
-            if (teleAbove + TelegraphBannerHeight <= crossGuardTop)
+            float aboveTop = topObstacleBottom > 0f ? topObstacleBottom + 6f : 24f;
+            if (!showTarget)
             {
-                teleTop = teleAbove;
+                if (aboveTop + TelegraphBannerHeight <= crossGuardTop)
+                    teleTop = aboveTop;
+                else if (crossGuardBot + TelegraphBannerHeight <= bottomObstacleTop - 4f)
+                    teleTop = crossGuardBot;
+                else
+                    teleTop = Mathf.Max(16f, bottomObstacleTop - TelegraphBannerHeight - 4f);
+            }
+            else if (targetAbove && targetBot + 4f + TelegraphBannerHeight <= crossGuardTop)
+            {
+                teleTop = targetBot + 4f;
+            }
+            else if (!targetAbove && aboveTop + TelegraphBannerHeight <= crossGuardTop)
+            {
+                teleTop = aboveTop;
+            }
+            else if (!targetAbove && targetBot + 4f + TelegraphBannerHeight <= bottomObstacleTop)
+            {
+                teleTop = targetBot + 4f;
+            }
+            else if (targetAbove && crossGuardBot + 4f + TelegraphBannerHeight <= bottomObstacleTop)
+            {
+                teleTop = crossGuardBot + 4f;
             }
             else
             {
@@ -1349,6 +1386,7 @@ namespace PlanetDiscover.Presentation.UI
             _combatDockEl = null;
             _cosmicStripEl = null;
             _autopilotPillEl = null;
+            _bossBarEl = null;
             _warningPillWrapEl = null;
             _warningPillEl = null;
             _storyHudCardEl = null;

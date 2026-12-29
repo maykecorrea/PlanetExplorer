@@ -116,6 +116,9 @@
     padding-top: 9px;
     padding-bottom: 9px;
     align-items: center;
+    min-width: 340px;
+    max-width: 880px;
+    flex-shrink: 0;
 }
 
 .bh-escape-banner-kicker {
@@ -123,6 +126,8 @@
     -unity-font-style: bold;
     color: rgba(255, 198, 92, 0.98);
     letter-spacing: 2px;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .bh-escape-banner-title {
@@ -131,6 +136,8 @@
     color: rgb(255, 92, 118);
     margin-top: 2px;
     text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96);
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .bh-escape-banner-sub {
@@ -138,4 +145,9 @@
     -unity-font-style: bold;
     color: rgb(146, 242, 255);
     margin-top: 3px;
+    max-width: 832px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 0;
 }

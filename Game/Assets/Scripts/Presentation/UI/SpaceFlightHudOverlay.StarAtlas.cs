@@ -185,6 +185,7 @@ namespace PlanetDiscover.Presentation.UI
                     statusBadge.style.backgroundColor = new Color(0.28f, 0.18f, 0.03f, 0.92f);
                     statusBadge.style.paddingLeft = 5; statusBadge.style.paddingRight = 5;
                     statusBadge.style.marginLeft = 4; statusBadge.style.height = 14; statusBadge.style.flexShrink = 0;
+                    statusBadge.style.whiteSpace = WhiteSpace.NoWrap;
                     statusBadge.style.unityTextAlign = TextAnchor.MiddleCenter;
                     SetRadius(statusBadge, 7);
                     statusBadge.style.display = DisplayStyle.None;
@@ -491,6 +492,8 @@ namespace PlanetDiscover.Presentation.UI
             l.style.fontSize = 10;
             l.style.unityFontStyleAndWeight = FontStyle.Bold;
             l.style.color = c;
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.flexShrink = 0;
             l.style.paddingLeft = 2; l.style.paddingRight = 0; l.style.marginLeft = 0; l.style.marginRight = 0;
             row.Add(l);
             var line = new VisualElement();
@@ -505,6 +508,8 @@ namespace PlanetDiscover.Presentation.UI
             n.style.fontSize = 9;
             n.style.unityFontStyleAndWeight = FontStyle.Bold;
             n.style.color = new Color(c.r, c.g, c.b, 0.85f);
+            n.style.whiteSpace = WhiteSpace.NoWrap;
+            n.style.flexShrink = 0;
             n.style.paddingLeft = 0; n.style.paddingRight = 2;
             row.Add(n);
             return row;
@@ -574,6 +579,7 @@ namespace PlanetDiscover.Presentation.UI
             b.style.width = width;
             b.style.height = 14;
             b.style.flexShrink = 0;
+            b.style.whiteSpace = WhiteSpace.NoWrap;
             b.style.marginLeft = 0; b.style.marginRight = 7; b.style.marginTop = 0; b.style.marginBottom = 0;
             b.style.paddingLeft = 0; b.style.paddingRight = 0; b.style.paddingTop = 0; b.style.paddingBottom = 0;
             b.style.backgroundColor = new Color(c.r * 0.22f, c.g * 0.18f, c.b * 0.10f, 0.9f);
@@ -651,6 +657,7 @@ namespace PlanetDiscover.Presentation.UI
             enemy.style.backgroundColor = new Color(0.32f, 0.04f, 0.07f, 0.85f);
             enemy.style.paddingLeft = 4; enemy.style.paddingRight = 4; enemy.style.paddingTop = 0; enemy.style.paddingBottom = 0;
             enemy.style.marginLeft = 4; enemy.style.height = 14; enemy.style.flexShrink = 0;
+            enemy.style.whiteSpace = WhiteSpace.NoWrap;
             enemy.style.unityTextAlign = TextAnchor.MiddleCenter;
             SetRadius(enemy, 7);
             enemy.style.display = DisplayStyle.None;
@@ -956,6 +963,7 @@ namespace PlanetDiscover.Presentation.UI
                 k.style.fontSize = 10;
                 k.style.color = new Color(0.52f, 0.68f, 0.86f);
                 k.style.flexShrink = 0;
+                k.style.whiteSpace = WhiteSpace.NoWrap;
                 k.style.paddingLeft = 0; k.style.marginLeft = 0;
                 var v = new Label();
                 v.style.fontSize = 10;
@@ -964,6 +972,7 @@ namespace PlanetDiscover.Presentation.UI
                 v.style.whiteSpace = WhiteSpace.Normal;
                 v.style.unityTextAlign = TextAnchor.UpperRight;
                 v.style.flexShrink = 1;
+                v.style.minWidth = 0;
                 v.style.marginLeft = 8; v.style.paddingRight = 0; v.style.marginRight = 0;
                 v.enableRichText = true;
                 r.Add(k); r.Add(v);

@@ -164,6 +164,9 @@
     border-left-color: rgba(116, 178, 255, 0.72);
     border-right-color: rgba(116, 178, 255, 0.72);
     border-radius: 12px;
+    flex-shrink: 0;
+    max-width: 92%;
+    overflow: hidden;
 }
 
 .wormhole-banner-card--base-return {
@@ -183,6 +186,11 @@
     font-size: 10px;
     letter-spacing: 3px;
     -unity-font-style: bold;
+    white-space: nowrap;
+    flex-shrink: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: rgba(124, 236, 255, 0.95);
     text-shadow: 0 0 8px rgba(34, 214, 255, 0.85);
 }
@@ -192,6 +200,11 @@
     font-size: 15px;
     letter-spacing: 2px;
     -unity-font-style: bold;
+    white-space: nowrap;
+    flex-shrink: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: rgba(245, 252, 255, 1.0);
     text-shadow: 0 2px 10px rgba(72, 224, 255, 0.85);
 }
@@ -201,11 +214,18 @@
     align-items: center;
     justify-content: center;
     margin-top: 4px;
+    max-width: 100%;
+    flex-shrink: 0;
 }
 
 .wormhole-banner-metric {
     font-size: 11px;
     -unity-font-style: bold;
+    white-space: nowrap;
+    flex-shrink: 0;
+    max-width: 440px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: rgba(255, 216, 106, 0.96);
     margin-right: 12px;
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
@@ -214,6 +234,11 @@
 .wormhole-banner-hint {
     font-size: 10px;
     -unity-font-style: bold;
+    white-space: nowrap;
+    flex-shrink: 0;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: rgba(196, 226, 252, 0.88);
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
 }

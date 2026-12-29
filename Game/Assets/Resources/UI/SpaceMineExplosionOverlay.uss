@@ -90,6 +90,10 @@
     -unity-font-style: bold;
     color: rgba(246, 236, 255, 1.0);
     text-shadow: 0 1px 6px rgba(170, 42, 255, 0.85);
+    min-width: 240px;
+    max-width: 820px;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 /* Controle flutuante de Detonação Remota [H] acoplado acima do Combat Dock */
@@ -97,10 +101,12 @@
     position: absolute;
     left: 20px;
     bottom: 400px;
-    max-width: 452px;
+    min-width: 280px;
+    max-width: 640px;
     flex-direction: row;
     align-items: center;
     justify-content: flex-start;
+    flex-shrink: 0;
     padding-left: 10px;
     padding-right: 10px;
     padding-top: 5px;
@@ -127,6 +133,7 @@
     flex-direction: row;
     align-items: center;
     margin-right: 10px;
+    flex-shrink: 0;
 }
 
 .mine-pip {
@@ -134,6 +141,7 @@
     height: 10px;
     border-radius: 5px;
     margin-right: 5px;
+    flex-shrink: 0;
     background-color: rgba(24, 42, 68, 0.85);
     border-width: 1.2px;
     border-color: rgba(76, 142, 186, 0.65);
@@ -161,6 +169,8 @@
     font-size: 11px;
     -unity-font-style: bold;
     color: rgba(255, 248, 244, 1.0);
+    white-space: nowrap;
+    flex-shrink: 0;
     transition-property: scale, background-color, border-color;
     transition-duration: 0.14s;
 }
@@ -176,4 +186,6 @@
     -unity-font-style: bold;
     color: rgba(146, 232, 255, 0.94);
     margin-right: 10px;
+    white-space: nowrap;
+    flex-shrink: 0;
 }

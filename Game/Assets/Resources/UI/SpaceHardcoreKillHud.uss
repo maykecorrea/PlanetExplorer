@@ -68,6 +68,7 @@
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.98);
     margin-right: 5px;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .kill-hud__tag--boss {
@@ -111,6 +112,7 @@
     color: rgba(246, 224, 162, 1.0);
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.98);
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .kill-hud__reward-dot {
@@ -119,6 +121,8 @@
     color: rgba(66, 245, 255, 0.78);
     margin-left: 4px;
     margin-right: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .kill-hud__reward-crit {
@@ -129,6 +133,7 @@
     text-shadow: 0 0 5px rgba(255, 76, 20, 0.95);
     margin-left: 5px;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
 /* ============================================================================

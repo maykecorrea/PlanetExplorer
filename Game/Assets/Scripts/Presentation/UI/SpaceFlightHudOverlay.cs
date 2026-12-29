@@ -279,6 +279,9 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _warningPillWrap;
         private VisualElement _warningPill;
         private Label _warningPillLbl;
+        private Color _lastWarningBorderColor;
+        private bool _hasLastWarningBorder;
+        private float _lastWarningMaxWidth = -1f;
         private VisualElement _dockCard;
         private Label _dockTitle;
         private Label _dockSub;
@@ -1155,135 +1158,112 @@ namespace PlanetDiscover.Presentation.UI
             // --- Alerta prioritário: Buraco Negro / Cometa / Sobrecarga de Arma / Combustível / Térmico / Atmosférico ---
             if (_warningPillWrap != null)
                 _warningPillWrap.style.display = _starMapExpandedOpen ? DisplayStyle.None : DisplayStyle.Flex;
+            if (_warningPill != null && _container != null)
+            {
+                float cw = _container.resolvedStyle.width;
+                if (!float.IsNaN(cw) && cw > 120f)
+                {
+                    float maxWarnW = Mathf.Clamp(cw - 48f, 320f, 1040f);
+                    if (Mathf.Abs(maxWarnW - _lastWarningMaxWidth) > 0.5f)
+                    {
+                        _lastWarningMaxWidth = maxWarnW;
+                        _warningPill.style.maxWidth = maxWarnW;
+                    }
+                }
+            }
             if (_flightCtrl.BlackHoleHorizonFlashTimer > 0.05f)
             {
                 Color wc = new Color(1.00f, 0.24f, 0.48f);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.78f));
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     "HORIZONTE DE EVENTOS! FORÇA DE MARÉ EXTREMA — USE DOBRA ESPACIAL [TAB] AGORA!",
-                    "EVENT HORIZON! EXTREME TIDAL CRUSH — ENGAGE QUANTUM WARP [TAB] NOW!");
-                _warningPillLbl.style.color = wc;
+                    "EVENT HORIZON! EXTREME TIDAL CRUSH — ENGAGE QUANTUM WARP [TAB] NOW!"));
             }
             else if (tel.IsWarpEscapeRequired)
             {
                 Color wc = new Color(1.00f, 0.30f, 0.52f);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.78f));
                 string magTxt = SpacePropulsionControlView.FormatMagneticField(tel.MagneticFieldGauss);
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     $"ARMADILHA GRAVITACIONAL ({tel.NearestBlackHoleName.ToUpperInvariant()} · MAG {magTxt}) — FUGA APENAS COM DOBRA [TAB]!",
-                    $"GRAVITY WELL TRAP ({tel.NearestBlackHoleName.ToUpperInvariant()} · MAG {magTxt}) — ESCAPE ONLY VIA WARP [TAB]!");
-                _warningPillLbl.style.color = wc;
+                    $"GRAVITY WELL TRAP ({tel.NearestBlackHoleName.ToUpperInvariant()} · MAG {magTxt}) — ESCAPE ONLY VIA WARP [TAB]!"));
             }
             else if (tel.IsNearBlackHole && !tel.WarpActive)
             {
                 Color wc = new Color(0.88f, 0.44f, 1.00f);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.78f));
                 string magTxt = SpacePropulsionControlView.FormatMagneticField(tel.MagneticFieldGauss);
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     $"ALERTA SINGULARIDADE: {tel.NearestBlackHoleName.ToUpperInvariant()} ({FormatSpaceDistance(tel.NearestBlackHoleDistance)} · MAG {magTxt})!",
-                    $"SINGULARITY ALERT: {tel.NearestBlackHoleName.ToUpperInvariant()} ({FormatSpaceDistance(tel.NearestBlackHoleDistance)} · MAG {magTxt})!");
-                _warningPillLbl.style.color = wc;
+                    $"SINGULARITY ALERT: {tel.NearestBlackHoleName.ToUpperInvariant()} ({FormatSpaceDistance(tel.NearestBlackHoleDistance)} · MAG {magTxt})!"));
             }
             else if (_flightCtrl.CometImpactFlashTimer > 0.05f)
             {
                 Color wc = new Color(1.00f, 0.28f, 0.22f);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.78f));
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     "IMPACTO DE COMETA DETECTADO! (-25% ESCUDO / CASCO)",
-                    "COMET IMPACT DETECTED! (-25% SHIELD / HULL)");
-                _warningPillLbl.style.color = wc;
+                    "COMET IMPACT DETECTED! (-25% SHIELD / HULL)"));
             }
             else if (tel.IsCometProximityDanger)
             {
                 Color wc = new Color(1.00f, 0.56f, 0.18f);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.78f));
                 string cometLabel = string.IsNullOrEmpty(tel.NearestCometName)
                     ? LocalizationCatalog.T("COMETA", "COMET")
                     : tel.NearestCometName.ToUpperInvariant();
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     $"PERIGO: COMETA EM ROTA DE COLISÃO ({cometLabel} · {tel.NearestCometDistance:0} m)!",
-                    $"DANGER: COMET ON COLLISION COURSE ({cometLabel} · {tel.NearestCometDistance:0} m)!");
-                _warningPillLbl.style.color = wc;
+                    $"DANGER: COMET ON COLLISION COURSE ({cometLabel} · {tel.NearestCometDistance:0} m)!"));
             }
             else if (combat.WeaponCharges.TryGetMostUrgentOverload(out var overloadedCh))
             {
                 float ovPulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 11f);
                 Color wc = Color.Lerp(new Color(1.00f, 0.24f, 0.18f), new Color(1.00f, 0.72f, 0.26f), ovPulse);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.80f));
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.80f, LocalizationCatalog.T(
                     $"SOBRECARGA NA ARMA: {SpaceWeaponChargeBank.WeaponNamePt(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — RESFRIAMENTO LENTO ATÉ 100%!",
-                    $"WEAPON OVERLOAD: {SpaceWeaponChargeBank.WeaponNameEn(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — SLOW THERMAL COOLDOWN TO 100%!");
-                _warningPillLbl.style.color = wc;
+                    $"WEAPON OVERLOAD: {SpaceWeaponChargeBank.WeaponNameEn(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — SLOW THERMAL COOLDOWN TO 100%!"));
             }
             else if (tel.IsWarpFuelDepleted)
             {
                 Color wc = new Color(1.00f, 0.24f, 0.28f);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.78f));
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     "COMBUSTÍVEL DE DOBRA ZERADO (0%) — AGUARDE RECARGA OU USE RESGATE DE EMERGÊNCIA!",
-                    "WARP FUEL DEPLETED (0%) — WAIT FOR RECHARGE OR USE EMERGENCY RECOVERY!");
-                _warningPillLbl.style.color = wc;
+                    "WARP FUEL DEPLETED (0%) — WAIT FOR RECHARGE OR USE EMERGENCY RECOVERY!"));
             }
             else if (tel.WarpActive && tel.WarpFuel01 <= 0.22f)
             {
                 Color wc = new Color(1.00f, 0.34f, 0.28f);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.78f));
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     $"ALERTA: COMBUSTÍVEL DE DOBRA CRÍTICO ({tel.WarpFuel01 * 100f:0}%) — COLAPSO IMINENTE!",
-                    $"ALERT: CRITICAL WARP FUEL ({tel.WarpFuel01 * 100f:0}%) — COLLAPSE IMMINENT!");
-                _warningPillLbl.style.color = wc;
+                    $"ALERT: CRITICAL WARP FUEL ({tel.WarpFuel01 * 100f:0}%) — COLLAPSE IMMINENT!"));
             }
             else if (!tel.WarpActive && tel.WarpFuel01 <= 0.22f)
             {
                 Color wc = new Color(1.00f, 0.72f, 0.24f);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.78f));
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     $"AVISO PREVENTIVO: COMBUSTÍVEL DE DOBRA BAIXO ({tel.WarpFuel01 * 100f:0}%) — RECARREGUE ANTES DE VIAJAR!",
-                    $"PREVENTIVE ALERT: LOW WARP FUEL ({tel.WarpFuel01 * 100f:0}%) — REFUEL BEFORE JUMPING!");
-                _warningPillLbl.style.color = wc;
+                    $"PREVENTIVE ALERT: LOW WARP FUEL ({tel.WarpFuel01 * 100f:0}%) — REFUEL BEFORE JUMPING!"));
             }
             else if (tel.IsInSolarHeatZone)
             {
                 Color wc = new Color(1.00f, 0.46f, 0.24f);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.78f));
                 string magTxt = SpacePropulsionControlView.FormatMagneticField(tel.MagneticFieldGauss);
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     $"TEMPESTADE TÉRMICA & MAGNÉTICA SOLAR (MAG {magTxt} · GRAV {tel.GravityPullMetersPerSec2:0.0} m/s²) — CAMPO DE FORÇA ATIVO!",
-                    $"SOLAR THERMAL & MAGNETIC STORM (MAG {magTxt} · GRAV {tel.GravityPullMetersPerSec2:0.0} m/s²) — FORCE FIELD ACTIVE!");
-                _warningPillLbl.style.color = wc;
+                    $"SOLAR THERMAL & MAGNETIC STORM (MAG {magTxt} · GRAV {tel.GravityPullMetersPerSec2:0.0} m/s²) — FORCE FIELD ACTIVE!"));
             }
             else if (tel.IsInSolarMagneticStorm && !tel.WarpActive)
             {
                 Color wc = new Color(1.00f, 0.76f, 0.26f);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.78f));
                 string magTxt = SpacePropulsionControlView.FormatMagneticField(tel.MagneticFieldGauss);
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     $"TEMPESTADE MAGNÉTICA SOLAR ATIVA · CAMPO {magTxt} (SOL HÉLIOS-ANU)",
-                    $"SOLAR MAGNETIC STORM ACTIVE · FIELD {magTxt} (SUN HELIOS-ANU)");
-                _warningPillLbl.style.color = wc;
+                    $"SOLAR MAGNETIC STORM ACTIVE · FIELD {magTxt} (SUN HELIOS-ANU)"));
             }
             else if (tel.IsInAtmosphereWarning)
             {
                 Color wc = new Color(1.00f, 0.82f, 0.32f);
-                _warningPill.style.display = DisplayStyle.Flex;
-                SetBorder(_warningPill, 1.2f, new Color(wc.r, wc.g, wc.b, 0.78f));
-                _warningPillLbl.text = LocalizationCatalog.T(
+                ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     $"LIMITE ATMOSFÉRICO DE {tel.DominantBodyName.ToUpperInvariant()} — REPULSOR ATIVO",
-                    $"ATMOSPHERE LIMIT: {tel.DominantBodyName.ToUpperInvariant()} — REPULSOR ACTIVE");
-                _warningPillLbl.style.color = wc;
+                    $"ATMOSPHERE LIMIT: {tel.DominantBodyName.ToUpperInvariant()} — REPULSOR ACTIVE"));
             }
-            else
+            else if (_warningPill != null)
             {
                 _warningPill.style.display = DisplayStyle.None;
             }
@@ -1317,10 +1297,38 @@ namespace PlanetDiscover.Presentation.UI
             RefreshCosmicTacticalStrip();
             if (_warningPillWrap != null)
             {
+                bool killActive = _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible;
                 bool storyVis = _uniqueSkillUxOverlay != null && _uniqueSkillUxOverlay.IsStoryHudVisible;
                 bool stripVis = _cosmicTacticalStrip != null && _cosmicTacticalStrip.style.display == DisplayStyle.Flex;
                 bool autoVis = _autopilotPill != null && _autopilotPill.style.display == DisplayStyle.Flex;
-                _warningPillWrap.style.top = storyVis ? 232f : (stripVis ? 106f : (autoVis ? 90f : 60f));
+                bool bossVis = _bossBarCard != null && _bossBarCard.style.display == DisplayStyle.Flex;
+                float warnTop = 60f;
+                if (killActive)
+                    // SpaceHardcoreKillHudView sets _hudHost.style.top = 268 inline (+70px height => y:268..338).
+                    warnTop = Mathf.Max(warnTop, 346f);
+                if (autoVis)
+                    warnTop = Mathf.Max(warnTop, 92f);
+                if (stripVis)
+                {
+                    float stripH = _cosmicTacticalStrip.resolvedStyle.height;
+                    bool hasAlert = _cosmicTacticalAlertLbl != null && _cosmicTacticalAlertLbl.style.display == DisplayStyle.Flex;
+                    float stripClear = (!float.IsNaN(stripH) && stripH > 20f)
+                        ? (56f + stripH + 8f)
+                        : (hasAlert ? 136f : 116f);
+                    warnTop = Mathf.Max(warnTop, stripClear);
+                }
+                if (bossVis)
+                {
+                    float bossTop = killActive ? 202f : 118f;
+                    float bossH = _bossTopWrap != null ? _bossTopWrap.resolvedStyle.height : float.NaN;
+                    float bossClear = (!float.IsNaN(bossH) && bossH > 20f)
+                        ? (bossTop + bossH + 8f)
+                        : (bossTop + 68f + 8f);
+                    warnTop = Mathf.Max(warnTop, bossClear);
+                }
+                if (storyVis)
+                    warnTop = Mathf.Max(warnTop, 260f);
+                _warningPillWrap.style.top = warnTop;
             }
 
             // --- Prompt de Pouso / Entrada em Planeta ou Nave-Mãe Planetária ([F]) ---
@@ -2456,6 +2464,12 @@ namespace PlanetDiscover.Presentation.UI
             _bossNameLbl.pickingMode = PickingMode.Ignore;
             _bossNameLbl.style.fontSize = 12;
             _bossNameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _bossNameLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            _bossNameLbl.style.overflow = Overflow.Hidden;
+            _bossNameLbl.style.textOverflow = TextOverflow.Ellipsis;
+            _bossNameLbl.style.flexShrink = 1;
+            _bossNameLbl.style.minWidth = 0;
+            _bossNameLbl.style.marginRight = 8;
             _bossNameLbl.style.color = new Color(1.00f, 0.84f, 0.34f);
             bossHdrRow.Add(_bossNameLbl);
 
@@ -2463,6 +2477,8 @@ namespace PlanetDiscover.Presentation.UI
             _bossMetaLbl.pickingMode = PickingMode.Ignore;
             _bossMetaLbl.style.fontSize = 10;
             _bossMetaLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _bossMetaLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            _bossMetaLbl.style.flexShrink = 0;
             _bossMetaLbl.style.color = new Color(0.86f, 0.94f, 1.00f);
             bossHdrRow.Add(_bossMetaLbl);
 
@@ -2837,6 +2853,12 @@ namespace PlanetDiscover.Presentation.UI
             _autopilotPill.style.translate = new Translate(Length.Percent(-50f), Length.Percent(0f));
             _autopilotPill.style.fontSize = 12;
             _autopilotPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _autopilotPill.style.whiteSpace = WhiteSpace.NoWrap;
+            _autopilotPill.style.minWidth = 220;
+            _autopilotPill.style.maxWidth = 900;
+            _autopilotPill.style.overflow = Overflow.Hidden;
+            _autopilotPill.style.textOverflow = TextOverflow.Ellipsis;
+            _autopilotPill.style.unityTextAlign = TextAnchor.MiddleCenter;
             _autopilotPill.style.color = new Color(1.00f, 0.90f, 0.56f);
             _autopilotPill.style.backgroundColor = new Color(0.10f, 0.07f, 0.01f, 0.88f);
             _autopilotPill.style.paddingLeft = 16; _autopilotPill.style.paddingRight = 16;
@@ -2887,7 +2909,7 @@ namespace PlanetDiscover.Presentation.UI
             _warningPill.style.flexShrink = 0;
             _warningPill.style.width = StyleKeyword.Auto;
             _warningPill.style.minWidth = 280;
-            _warningPill.style.maxWidth = 720;
+            _warningPill.style.maxWidth = 1040;
             _warningPill.style.paddingLeft = 14;
             _warningPill.style.paddingRight = 14;
             _warningPill.style.paddingTop = 5;
@@ -2914,7 +2936,7 @@ namespace PlanetDiscover.Presentation.UI
             _warningPillLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _warningPillLbl.style.whiteSpace = WhiteSpace.NoWrap;
             _warningPillLbl.style.flexShrink = 1;
-            _warningPillLbl.style.minWidth = 0;
+            _warningPillLbl.style.minWidth = 120;
             _warningPillLbl.style.overflow = Overflow.Hidden;
             _warningPillLbl.style.textOverflow = TextOverflow.Ellipsis;
             _warningPillLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -2940,7 +2962,7 @@ namespace PlanetDiscover.Presentation.UI
             _dockCard.style.display = DisplayStyle.None;
             _container.Add(_dockCard);
 
-            var dockHdrRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, justifyContent = Justify.Center } };
+            var dockHdrRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, justifyContent = Justify.Center, width = Length.Percent(100f) } };
             dockHdrRow.pickingMode = PickingMode.Ignore;
             var dockIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/SpaceCombat/Icons/icon_space_docking", 18f, "dock_card_png_icon");
             if (dockIcon != null) { dockIcon.style.marginRight = 6; dockHdrRow.Add(dockIcon); }
@@ -2949,6 +2971,8 @@ namespace PlanetDiscover.Presentation.UI
             _dockTitle.style.fontSize = 13;
             _dockTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             _dockTitle.style.whiteSpace = WhiteSpace.Normal;
+            _dockTitle.style.flexShrink = 1;
+            _dockTitle.style.minWidth = 0;
             _dockTitle.style.unityTextAlign = TextAnchor.MiddleCenter;
             _dockTitle.style.color = new Color(1.00f, 0.88f, 0.42f);
             dockHdrRow.Add(_dockTitle);
@@ -2958,6 +2982,7 @@ namespace PlanetDiscover.Presentation.UI
             _dockSub.pickingMode = PickingMode.Ignore;
             _dockSub.style.fontSize = 11;
             _dockSub.style.marginTop = 3;
+            _dockSub.style.alignSelf = Align.Stretch;
             _dockSub.style.whiteSpace = WhiteSpace.Normal;
             _dockSub.style.unityTextAlign = TextAnchor.MiddleCenter;
             _dockSub.style.color = new Color(0.82f, 0.94f, 1.00f);
@@ -3002,12 +3027,16 @@ namespace PlanetDiscover.Presentation.UI
             tooltipBody.pickingMode = PickingMode.Ignore;
             tooltipBody.style.flexGrow = 1;
             tooltipBody.style.flexShrink = 1;
+            tooltipBody.style.minWidth = 0;
             _skillTooltipCard.Add(tooltipBody);
 
             _tooltipTitleLbl = new Label();
             _tooltipTitleLbl.pickingMode = PickingMode.Ignore;
             _tooltipTitleLbl.style.fontSize = 12;
             _tooltipTitleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _tooltipTitleLbl.style.whiteSpace = WhiteSpace.Normal;
+            _tooltipTitleLbl.style.flexShrink = 1;
+            _tooltipTitleLbl.style.minWidth = 0;
             _tooltipTitleLbl.style.color = new Color(1.00f, 0.88f, 0.40f);
             tooltipBody.Add(_tooltipTitleLbl);
 
@@ -3015,6 +3044,7 @@ namespace PlanetDiscover.Presentation.UI
             _tooltipMetaLbl.pickingMode = PickingMode.Ignore;
             _tooltipMetaLbl.style.fontSize = 10;
             _tooltipMetaLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _tooltipMetaLbl.style.whiteSpace = WhiteSpace.Normal;
             _tooltipMetaLbl.style.color = new Color(0.42f, 0.94f, 1.00f);
             _tooltipMetaLbl.style.marginTop = 1;
             tooltipBody.Add(_tooltipMetaLbl);
@@ -3597,6 +3627,8 @@ namespace PlanetDiscover.Presentation.UI
                 keyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 keyLbl.style.color = new Color(1.00f, 0.92f, 0.56f);
                 keyLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                keyLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                keyLbl.style.flexShrink = 0;
                 keyLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 3f, color = new Color(0f, 0f, 0f, 0.95f) };
                 btn.Add(keyLbl);
 
@@ -3778,6 +3810,11 @@ namespace PlanetDiscover.Presentation.UI
             _cosmicTacticalBadgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _cosmicTacticalBadgeLbl.style.color = new Color(1.00f, 0.88f, 0.40f);
             _cosmicTacticalBadgeLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _cosmicTacticalBadgeLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            _cosmicTacticalBadgeLbl.style.flexShrink = 0;
+            _cosmicTacticalBadgeLbl.style.maxWidth = 648;
+            _cosmicTacticalBadgeLbl.style.overflow = Overflow.Hidden;
+            _cosmicTacticalBadgeLbl.style.textOverflow = TextOverflow.Ellipsis;
             _cosmicTacticalStrip.Add(_cosmicTacticalBadgeLbl);
 
             _cosmicTacticalObjLbl = new Label("");
@@ -3794,6 +3831,10 @@ namespace PlanetDiscover.Presentation.UI
             _cosmicTacticalAlertLbl.style.fontSize = 11;
             _cosmicTacticalAlertLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _cosmicTacticalAlertLbl.style.color = new Color(1.00f, 0.46f, 0.36f);
+            _cosmicTacticalAlertLbl.style.whiteSpace = WhiteSpace.Normal;
+            _cosmicTacticalAlertLbl.style.width = Length.Percent(100f);
+            _cosmicTacticalAlertLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _cosmicTacticalAlertLbl.style.flexShrink = 0;
             _cosmicTacticalAlertLbl.style.marginTop = 2;
             _cosmicTacticalAlertLbl.style.display = DisplayStyle.None;
             _cosmicTacticalStrip.Add(_cosmicTacticalAlertLbl);
@@ -4098,7 +4139,7 @@ namespace PlanetDiscover.Presentation.UI
 
             string alert = _flightCtrl.ActiveCosmicMechanicHazardAlert;
             if (_flightCtrl.IsCosmicEmpWarningActive)
-                alert = en ? "ALERTA EMP IONICO! Escudos e energia sob drenagem!" : "ALERTA EMP IÔNICO! Escudos e energia sob drenagem!";
+                alert = en ? "IONIC EMP ALERT! Shields and energy draining!" : "ALERTA EMP IÔNICO! Escudos e energia sob drenagem!";
             else if (_flightCtrl.IsCosmicChronoPulseWarningActive)
                 alert = en ? "CHRONO PULSE ALERT! Engage TURBO now!" : "ALERTA PULSO CRONO! Acione o TURBO agora!";
 
@@ -4926,6 +4967,23 @@ namespace PlanetDiscover.Presentation.UI
         {
             e.style.borderTopWidth = w; e.style.borderBottomWidth = w; e.style.borderLeftWidth = w; e.style.borderRightWidth = w;
             e.style.borderTopColor = c; e.style.borderBottomColor = c; e.style.borderLeftColor = c; e.style.borderRightColor = c;
+        }
+
+        private void ApplyWarningPillStyle(Color wc, float borderAlpha, string text)
+        {
+            if (_warningPill == null || _warningPillLbl == null) return;
+            if (_warningPill.style.display != DisplayStyle.Flex)
+                _warningPill.style.display = DisplayStyle.Flex;
+            Color bc = new Color(wc.r, wc.g, wc.b, borderAlpha);
+            if (!_hasLastWarningBorder || bc != _lastWarningBorderColor)
+            {
+                _lastWarningBorderColor = bc;
+                _hasLastWarningBorder = true;
+                SetBorder(_warningPill, 1.2f, bc);
+            }
+            if (_warningPillLbl.text != text)
+                _warningPillLbl.text = text;
+            _warningPillLbl.style.color = wc;
         }
 
         private string BuildStarMapTargetInfo(SpaceFlightPhysicsWorld pw, bool en, out string pillText)

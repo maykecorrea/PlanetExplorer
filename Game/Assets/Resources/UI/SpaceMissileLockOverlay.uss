@@ -41,6 +41,9 @@
     top: 24%;
     left: 50%;
     translate: -50% 0;
+    min-width: 220px;
+    max-width: 720px;
+    flex-shrink: 0;
     flex-direction: row;
     align-items: center;
     justify-content: center;

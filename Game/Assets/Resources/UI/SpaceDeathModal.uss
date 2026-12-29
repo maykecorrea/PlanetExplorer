@@ -330,6 +330,8 @@
     letter-spacing: 3.6px;
     color: #5ce6ff;
     -unity-text-align: middle-center;
+    white-space: nowrap;
+    flex-shrink: 0;
     text-shadow: 0 0 14px rgba(92, 230, 255, 0.65);
     margin: 0;
     padding: 0;
@@ -729,6 +731,7 @@
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     -unity-text-align: middle-center;
+    white-space: nowrap;
     margin: 0;
     padding: 0;
     color: #e8f1ff;

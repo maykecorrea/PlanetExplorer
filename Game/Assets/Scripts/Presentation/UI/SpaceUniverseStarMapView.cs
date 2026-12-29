@@ -194,6 +194,8 @@ namespace PlanetDiscover.Presentation.UI
             _secretRingCaption.style.color = new Color(0.80f, 0.64f, 1.00f, 0.92f);
             _secretRingCaption.style.unityTextAlign = TextAnchor.MiddleCenter;
             _secretRingCaption.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-50f));
+            _secretRingCaption.style.whiteSpace = WhiteSpace.NoWrap;
+            _secretRingCaption.style.flexShrink = 0;
             ApplyTextShadow(_secretRingCaption);
             _secretRingCaption.style.display = DisplayStyle.None;
             _labelLayer.Add(_secretRingCaption);
@@ -220,6 +222,9 @@ namespace PlanetDiscover.Presentation.UI
             _tooltipTitle.style.fontSize = expanded ? 14 : 11;
             _tooltipTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             _tooltipTitle.style.color = new Color(1.00f, 0.90f, 0.52f);
+            _tooltipTitle.style.whiteSpace = WhiteSpace.NoWrap;
+            _tooltipTitle.style.overflow = Overflow.Hidden;
+            _tooltipTitle.style.textOverflow = TextOverflow.Ellipsis;
             _tooltip.Add(_tooltipTitle);
             _tooltipBody = new Label();
             _tooltipBody.pickingMode = PickingMode.Ignore;
@@ -836,6 +841,8 @@ namespace PlanetDiscover.Presentation.UI
                 slot.Badge.style.paddingLeft = 4; slot.Badge.style.paddingRight = 4; slot.Badge.style.paddingTop = 0; slot.Badge.style.paddingBottom = 0;
                 slot.Badge.style.marginTop = 1; slot.Badge.style.marginBottom = 0; slot.Badge.style.marginLeft = 0; slot.Badge.style.marginRight = 0;
                 slot.Badge.style.height = 11;
+                slot.Badge.style.whiteSpace = WhiteSpace.NoWrap;
+                slot.Badge.style.flexShrink = 0;
                 SetRadius(slot.Badge, 3);
                 slot.Box.Add(slot.Badge);
                 _labelLayer.Add(slot.Box);
@@ -856,6 +863,8 @@ namespace PlanetDiscover.Presentation.UI
                 l.style.color = new Color(1.00f, 0.52f, 0.56f);
                 l.style.paddingLeft = 0; l.style.paddingRight = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
                 l.style.translate = new Translate(Length.Percent(0f), Length.Percent(-50f));
+                l.style.whiteSpace = WhiteSpace.NoWrap;
+                l.style.flexShrink = 0;
                 ApplyTextShadow(l);
                 _labelLayer.Add(l);
                 _countLabels.Add(l);
@@ -1738,6 +1747,8 @@ namespace PlanetDiscover.Presentation.UI
             l.style.color = new Color(0.80f, 0.90f, 1.00f);
             l.style.marginLeft = 3; l.style.marginRight = 12;
             l.style.paddingLeft = 0; l.style.paddingRight = 0;
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.flexShrink = 0;
             row.Add(l);
         }
 

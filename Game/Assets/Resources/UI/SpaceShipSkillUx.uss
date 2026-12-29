@@ -42,11 +42,14 @@
     border-width: 1.5px;
     border-color: rgba(255, 214, 92, 0.80);
     margin-right: 12px;
+    flex-shrink: 0;
     background-color: rgba(12, 22, 42, 0.95);
 }
 
 .armada-ux-info {
     flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
     flex-direction: column;
 }
 
@@ -55,6 +58,9 @@
     letter-spacing: 2px;
     color: rgba(120, 232, 255, 0.92);
     -unity-font-style: bold;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .armada-ux-title {
@@ -62,12 +68,18 @@
     color: #FFFFFF;
     -unity-font-style: bold;
     margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .armada-ux-phase {
     font-size: 11px;
     color: #FFD966;
     margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .armada-ux-progress-bg {
@@ -97,6 +109,7 @@
 .armada-ship-strip {
     flex-direction: row;
     align-items: center;
+    max-width: 100%;
     padding: 4px 14px;
     margin-bottom: 6px;
     border-radius: 16px;
@@ -110,6 +123,8 @@
     color: #FFD966;
     -unity-font-style: bold;
     margin-right: 8px;
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .armada-ship-name {
@@ -117,6 +132,11 @@
     color: #EAF8FF;
     -unity-font-style: bold;
     margin-right: 10px;
+    flex-shrink: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .armada-fleet-pill {
@@ -129,6 +149,8 @@
     border-width: 1px;
     border-color: rgba(92, 242, 200, 0.48);
     margin-right: 8px;
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .armada-mini-btn {
@@ -142,6 +164,8 @@
     color: #FFE494;
     font-size: 10px;
     -unity-font-style: bold;
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .armada-mini-btn:hover {
@@ -295,6 +319,9 @@
     font-size: 13px;
     color: #FFE382;
     -unity-font-style: bold;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .armada-tt-tag {
@@ -302,6 +329,9 @@
     color: #6CE8FF;
     -unity-font-style: bold;
     margin-bottom: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .armada-tt-desc {
@@ -315,6 +345,7 @@
     font-size: 10px;
     color: #9EE8C8;
     -unity-font-style: bold;
+    white-space: normal;
 }
 
 /* ---- Cosmic Story Battle Live HUD (Top Center, below top-right shortcuts bar y=14..50) ---- */
@@ -392,6 +423,10 @@
     font-size: 10px;
     color: #A6EEFF;
     -unity-font-style: bold;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
     margin-right: 10px;
 }
@@ -592,6 +627,10 @@
     margin-top: 4px;
     margin-bottom: 10px;
     -unity-text-align: middle-center;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .story-result-summary {
@@ -619,6 +658,8 @@
     color: #FFF0B3;
     font-size: 12px;
     -unity-font-style: bold;
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .story-result-btn:hover {
@@ -717,6 +758,7 @@
 .story-result-reward-chip {
     flex-direction: row;
     align-items: center;
+    flex-shrink: 0;
     padding: 3px 9px;
     margin-left: 4px;
     margin-right: 4px;
@@ -739,5 +781,7 @@
     font-size: 10px;
     color: #FFF0B4;
     -unity-font-style: bold;
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
