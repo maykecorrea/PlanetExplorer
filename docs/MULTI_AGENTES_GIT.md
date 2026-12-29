@@ -418,3 +418,4 @@ Nao precisa mais: a fila de merge automatico faz esse papel. So intervenha quand
 | `.gitattributes` | Smart Merge do Unity + binarios (sem mexer em fim de linha) |
 | `docs/MULTI_AGENTES_GIT.md` | Este documento |
 | `AGENTS_MULTIAGENTE_REGRAS.md` | Bloco para colar no fim do `AGENTS.md` |
+> Teste ao vivo v3 (29/12/2026): agente escolheu o proprio nome, gerou o nome da tarefa e entregou com `land`.
