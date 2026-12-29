@@ -10,22 +10,35 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Modal Cyberpunk Futurístico Neon do Elevador Quântico da Nave-Mãe (UI Toolkit + MotherShipElevatorModal.uss).
+    /// Modal Obsidian AAA de Teletransporte Quântico da Nave-Mãe (UI Toolkit + MotherShipElevatorModal.uss).
     ///
     /// Arquitetura segura no Unity 6 UI Toolkit:
     /// - Monta diretamente na raiz compartilhada de <see cref="UIThemeAndPanelManager"/> (zero UIDocument aninhado,
     ///   eliminando o AssertionException <c>parentUI.panelSettings == value</c> que impedia a tecla [F] de abrir o modal).
     /// - Caso usado isoladamente sem UIThemeAndPanelManager, cria um UIDocument raiz fora da hierarquia pai.
-    /// - Esquemático vertical holográfico do poço do elevador (01 · 02 · 03 · 04 Hangar) + 4 cards neon responsivos + botão X clean.
-    /// - Suporte completo aos 7 idiomas via <see cref="LocalizationCatalog"/>.
+    /// - 5 destinos de peso igual: Decks 01..04 (Ponte, Engenharia, Habitação, Hangar 360°) + 05 Áurea-Nexo (Cidade Principal).
+    /// - Trilho lateral vertical (01 CMD · 02 ENG · 03 HAB · 04 HGR · 05 ANX), área rolável responsiva e botão fechar AAA centralizado.
+    /// - Suporte completo aos 7 idiomas via <see cref="LocalizationCatalog"/> e <see cref="AureaNexoLocalizationCatalog"/>.
     /// </summary>
     public sealed class MotherShipElevatorModalView : MonoBehaviour
     {
         public const string StyleSheetResourcePath = "UI/MotherShipElevatorModal";
         /// <summary>Índice do 4º item do teletransporte: Hangar das Naves (cena Scene_Hangar_360, não é um MotherShipDeckLevel).</summary>
         public const int HangarDeckIndex = 4;
-        /// <summary>Total de entradas (conveses 1..3 + Hangar).</summary>
+        /// <summary>Total de entradas internas da Nave-Mãe (conveses 1..3 + Hangar). Mantido em 4 por compatibilidade.</summary>
         public const int DeckEntryCount = 4;
+        /// <summary>Índice do 5º destino: Capital Confederada Áurea-Nexo (cena Scene_AureaNexo).</summary>
+        public const int AureaNexoEntryIndex = 5;
+        /// <summary>Total de destinos exibidos no modal (4 da Nave-Mãe + Áurea-Nexo).</summary>
+        public const int TotalDestinationCount = 5;
+
+        private const string CloseIconResourcePath = "Textures/UI/MotherShipReactor/anu_close_x";
+        private const string AureaNexoDeckArtPath = "Textures/UI/MotherShip/deck_05_aurea_nexo";
+        private const string AureaNexoIconFallbackPath = "Textures/UI/AureaNexo/icon_aurea_planet_hub";
+        private const string AureaNexoCtaIconPath = "Textures/UI/AureaNexo/icon_aurea_docks";
+        private const string CurrentDeckIconPath = "Textures/UI/AureaNexo/icon_aurea_check";
+        private const string TeleportIconPath = "Textures/UI/AureaNexo/icon_aurea_travel";
+        private const string MotherShipFallbackScene = "Scene_MotherShip_Base";
 
         private readonly struct DeckCardMeta
         {
@@ -41,7 +54,7 @@ namespace PlanetDiscover.Presentation.UI
             public readonly string[] TagsPt;
             public readonly string[] TagsEn;
             public readonly string ArtResourcePath;
-            public readonly string AccentVariant; // "", "violet", "emerald"
+            public readonly string AccentVariant; // "", "violet", "emerald", "amber"
 
             public DeckCardMeta(
                 int deckIndex,
@@ -61,6 +74,59 @@ namespace PlanetDiscover.Presentation.UI
                 TagsPt = tagsPt; TagsEn = tagsEn;
                 ArtResourcePath = artResourcePath;
                 AccentVariant = accentVariant;
+            }
+        }
+
+        private readonly struct DestinationViewData
+        {
+            public readonly int Index;
+            public readonly string ShortCode;
+            public readonly string Code;
+            public readonly string Title;
+            public readonly string Description;
+            public readonly string[] Tags;
+            public readonly string BadgeText;
+            public readonly string ArtResourcePath;
+            public readonly string FallbackArtResourcePath;
+            public readonly string FallbackIconResourcePath;
+            public readonly string AccentVariant;
+            public readonly bool IsAureaNexo;
+            public readonly string ActionLabel;
+            public readonly string ActionIconPath;
+            public readonly string ActionTooltip;
+
+            public DestinationViewData(
+                int index,
+                string shortCode,
+                string code,
+                string title,
+                string description,
+                string[] tags,
+                string badgeText,
+                string artResourcePath,
+                string fallbackArtResourcePath,
+                string fallbackIconResourcePath,
+                string accentVariant,
+                bool isAureaNexo,
+                string actionLabel,
+                string actionIconPath,
+                string actionTooltip)
+            {
+                Index = index;
+                ShortCode = shortCode;
+                Code = code;
+                Title = title;
+                Description = description;
+                Tags = tags;
+                BadgeText = badgeText;
+                ArtResourcePath = artResourcePath;
+                FallbackArtResourcePath = fallbackArtResourcePath;
+                FallbackIconResourcePath = fallbackIconResourcePath;
+                AccentVariant = accentVariant;
+                IsAureaNexo = isAureaNexo;
+                ActionLabel = actionLabel;
+                ActionIconPath = actionIconPath;
+                ActionTooltip = actionTooltip;
             }
         }
 
@@ -100,8 +166,7 @@ namespace PlanetDiscover.Presentation.UI
                 "Textures/UI/MotherShip/deck_03_habitation",
                 "emerald"),
             // Deck 04: Hangar das Naves = cena própria Scene_Hangar_360 (a Nave-Mãe não tem hangar interno); o controlador da
-            // Nave-Mãe trata o índice 4 entrando nessa cena e voltando para a Nave-Mãe. Arte: Textures/UI/MotherShip/deck_04_hangar
-            // (arte pronta; o placeholder holográfico abaixo é só rede de segurança caso algum card fique sem textura).
+            // Nave-Mãe trata o índice 4 entrando nessa cena e voltando para a Nave-Mãe.
             new DeckCardMeta(
                 HangarDeckIndex,
                 "HGR", "HGR",
@@ -115,6 +180,14 @@ namespace PlanetDiscover.Presentation.UI
                 "amber")
         };
 
+        private static readonly string[] ConduitVariants =
+        {
+            "",        // 01 CMD -> 02 ENG (cyan)
+            "violet",  // 02 ENG -> 03 HAB
+            "emerald", // 03 HAB -> 04 HGR
+            "amber"    // 04 HGR -> 05 ANX
+        };
+
         private UIThemeAndPanelManager _uiTheme;
         private GameObject _standaloneDocGo;
         private UIDocument _standaloneDocument;
@@ -125,6 +198,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _shell;
         private VisualElement _window;
         private VisualElement _railNodesHost;
+        private ScrollView _decksScroll;
         private VisualElement _decksStack;
         private Label _kickerLbl;
         private Label _titleLbl;
@@ -136,13 +210,10 @@ namespace PlanetDiscover.Presentation.UI
         private Label _footerCloseHintLbl;
         private Label _footerSigLbl;
         private Button _closeBtn;
-        private VisualElement _aureaWarpStrip;
-        private Label _aureaWarpTitleLbl;
-        private Label _aureaWarpHintLbl;
-        private Label _aureaWarpCtaLbl;
 
         private Action<int> _onSelectDeck;
         private Action _onClose;
+        private Action _onTravelToAureaNexo;
         private int _currentDeck = 1;
         private bool _built;
 
@@ -151,24 +222,41 @@ namespace PlanetDiscover.Presentation.UI
         public VisualElement RootBackdrop => _backdrop;
 
         /// <summary>
-        /// Inicialização recomendada: monta diretamente na raiz de <see cref="UIThemeAndPanelManager"/>,
-        /// evitando qualquer <see cref="UIDocument"/> aninhado no Unity 6.
+        /// Inicialização recomendada: monta diretamente na raiz de <see cref="UIThemeAndPanelManager"/>
+        /// e registra callback opcional de viagem direta para a Capital Áurea-Nexo.
         /// </summary>
-        public void Initialize(UIThemeAndPanelManager uiTheme, Action<int> onSelectDeck, Action onClose)
+        public void Initialize(
+            UIThemeAndPanelManager uiTheme,
+            Action<int> onSelectDeck,
+            Action onClose,
+            Action onTravelToAureaNexo)
         {
             _uiTheme = uiTheme != null
                 ? uiTheme
                 : (GetComponent<UIThemeAndPanelManager>() ?? FindFirstObjectByType<UIThemeAndPanelManager>());
             _onSelectDeck = onSelectDeck;
             _onClose = onClose;
+            _onTravelToAureaNexo = onTravelToAureaNexo;
             EnsureBuilt();
             Hide();
         }
 
-        /// <summary>Sobrecarga retrocompatível: detecta automaticamente o UIThemeAndPanelManager da cena.</summary>
+        /// <summary>Sobrecarga retrocompatível de 3 argumentos com <see cref="UIThemeAndPanelManager"/>.</summary>
+        public void Initialize(UIThemeAndPanelManager uiTheme, Action<int> onSelectDeck, Action onClose)
+        {
+            Initialize(uiTheme, onSelectDeck, onClose, null);
+        }
+
+        /// <summary>Sobrecarga de 3 argumentos com callback de Áurea-Nexo e detecção automática do UIThemeAndPanelManager.</summary>
+        public void Initialize(Action<int> onSelectDeck, Action onClose, Action onTravelToAureaNexo)
+        {
+            Initialize(null, onSelectDeck, onClose, onTravelToAureaNexo);
+        }
+
+        /// <summary>Sobrecarga retrocompatível de 2 argumentos: detecta automaticamente o UIThemeAndPanelManager da cena.</summary>
         public void Initialize(Action<int> onSelectDeck, Action onClose)
         {
-            Initialize(null, onSelectDeck, onClose);
+            Initialize(null, onSelectDeck, onClose, null);
         }
 
         public void Open(int activeDeckIndex)
@@ -178,6 +266,9 @@ namespace PlanetDiscover.Presentation.UI
             if (_backdrop == null) return;
 
             RefreshContent();
+            if (_decksScroll != null)
+                _decksScroll.scrollOffset = Vector2.zero;
+
             _backdrop.style.display = DisplayStyle.Flex;
             _backdrop.BringToFront();
             UIInputBlocker.RegisterPickArea(_backdrop);
@@ -244,7 +335,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Fallback isolado (sem UIThemeAndPanelManager na cena):
-            // CRÍTICO Unity 6 — o GameObject do UIDocument NUNCA pode ser filho de outro objeto com UIDocument!
+            // CRITICO Unity 6 — o GameObject do UIDocument NUNCA pode ser filho de outro objeto com UIDocument.
             if (_standaloneDocGo == null)
             {
                 _standaloneDocGo = new GameObject("MotherShipElevatorModal_UIDoc");
@@ -345,10 +436,10 @@ namespace PlanetDiscover.Presentation.UI
             _window.AddToClassList(CosmicThemeApplier.SkipClass);
             _window.AddToClassList(SolidTextBackdrop.SkipClass);
             _window.AddToClassList("elev-window");
-            if (DeckEntryCount > 3) _window.AddToClassList("elev-window--compact"); // 4 cards cabem em 1080p sem cortar o último
+            _window.AddToClassList("elev-window--compact");
             _shell.Add(_window);
 
-            // Feixe laser neon superior (ciano + violeta + ouro)
+            // Feixe superior luminoso (ciano + violeta + ouro)
             var topBeam = new VisualElement { pickingMode = PickingMode.Ignore };
             topBeam.AddToClassList("elev-top-beam");
             var beamCyan = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -362,10 +453,24 @@ namespace PlanetDiscover.Presentation.UI
             topBeam.Add(beamGold);
             _window.Add(topBeam);
 
-            // Cabeçalho futurístico
+            BuildHeader(_window);
+            BuildBody(_window);
+            BuildFooter(_window);
+
+            AddCornerBracket(_window, "elev-corner--tl");
+            AddCornerBracket(_window, "elev-corner--tr");
+            AddCornerBracket(_window, "elev-corner--bl");
+            AddCornerBracket(_window, "elev-corner--br");
+
+            root.Add(_backdrop);
+            _built = true;
+        }
+
+        private void BuildHeader(VisualElement parent)
+        {
             var header = new VisualElement();
             header.AddToClassList("elev-header");
-            _window.Add(header);
+            parent.Add(header);
 
             var headerLeft = new VisualElement();
             headerLeft.AddToClassList("elev-header-left");
@@ -373,7 +478,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var emblem = new VisualElement { pickingMode = PickingMode.Ignore };
             emblem.AddToClassList("elev-emblem");
-            emblem.Add(CosmicUi.CosmicOurosIcon(54f, "elev_ouros_emblem"));
+            emblem.Add(CosmicUi.CosmicOurosIcon(50f, "elev_ouros_emblem"));
             headerLeft.Add(emblem);
 
             var titleCol = new VisualElement();
@@ -424,15 +529,33 @@ namespace PlanetDiscover.Presentation.UI
             _closeBtn.AddToClassList(CosmicThemeApplier.SkipClass);
             _closeBtn.AddToClassList(SolidTextBackdrop.SkipClass);
             _closeBtn.AddToClassList("elev-close-btn");
-            var closeIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/AureaNexo/icon_aurea_close", 22f, "elev_close_png");
-            if (closeIcon != null) _closeBtn.Add(closeIcon);
-            else _closeBtn.text = "X";
-            headerRight.Add(_closeBtn);
 
-            // Corpo em 2 colunas: Poço Holográfico (Esq) + 4 Cards Neon (Dir)
+            var closeTex = CosmicTheme.LoadIcon(CloseIconResourcePath);
+            if (closeTex != null)
+            {
+                var closeIcon = new Image
+                {
+                    name = "elev_close_png",
+                    image = closeTex,
+                    scaleMode = ScaleMode.ScaleToFit,
+                    pickingMode = PickingMode.Ignore
+                };
+                closeIcon.AddToClassList("elev-close-icon");
+                _closeBtn.Add(closeIcon);
+            }
+            else
+            {
+                _closeBtn.text = "X";
+            }
+
+            headerRight.Add(_closeBtn);
+        }
+
+        private void BuildBody(VisualElement parent)
+        {
             var body = new VisualElement();
             body.AddToClassList("elev-body");
-            _window.Add(body);
+            parent.Add(body);
 
             var railCol = new VisualElement { name = "MotherShipElevatorRail" };
             railCol.AddToClassList("elev-rail-col");
@@ -458,26 +581,36 @@ namespace PlanetDiscover.Presentation.UI
             rightCol.style.flexGrow = 1;
             rightCol.style.flexShrink = 1;
             rightCol.style.minWidth = 0;
+            rightCol.style.minHeight = 0;
             body.Add(rightCol);
+
+            _decksScroll = new ScrollView(ScrollViewMode.Vertical)
+            {
+                name = "MotherShipElevatorDecksScroll",
+                horizontalScrollerVisibility = ScrollerVisibility.Hidden,
+                verticalScrollerVisibility = ScrollerVisibility.Auto
+            };
+            _decksScroll.AddToClassList(CosmicThemeApplier.SkipClass);
+            _decksScroll.AddToClassList(SolidTextBackdrop.SkipClass);
+            _decksScroll.AddToClassList("elev-decks-scroll");
+            rightCol.Add(_decksScroll);
 
             _decksStack = new VisualElement { name = "MotherShipElevatorDecksStack" };
             _decksStack.AddToClassList("elev-decks-stack");
-            rightCol.Add(_decksStack);
+            _decksScroll.Add(_decksStack);
+        }
 
-            // Faixa compacta de Dobra Orbital Direta para a Capital Aurea-Nexo (fora da contagem DeckEntryCount=4)
-            _aureaWarpStrip = BuildAureaNexoDirectWarpStrip();
-            rightCol.Add(_aureaWarpStrip);
-
-            // Rodapé com keycaps e assinatura cyberpunk
+        private void BuildFooter(VisualElement parent)
+        {
             var footer = new VisualElement();
             footer.AddToClassList("elev-footer");
-            _window.Add(footer);
+            parent.Add(footer);
 
             var footerKeys = new VisualElement { pickingMode = PickingMode.Ignore };
             footerKeys.AddToClassList("elev-footer-keys");
             footer.Add(footerKeys);
 
-            for (int k = 1; k <= DeckEntryCount; k++)
+            for (int k = 1; k <= TotalDestinationCount; k++)
             {
                 var kc = new Label(k.ToString()) { pickingMode = PickingMode.Ignore };
                 kc.AddToClassList("elev-keycap");
@@ -500,149 +633,6 @@ namespace PlanetDiscover.Presentation.UI
             _footerSigLbl = new Label { pickingMode = PickingMode.Ignore };
             _footerSigLbl.AddToClassList("elev-footer-sig");
             footer.Add(_footerSigLbl);
-
-            // 4 retículos neon nos cantos da janela
-            AddCornerBracket(_window, "elev-corner--tl");
-            AddCornerBracket(_window, "elev-corner--tr");
-            AddCornerBracket(_window, "elev-corner--bl");
-            AddCornerBracket(_window, "elev-corner--br");
-
-            root.Add(_backdrop);
-            _built = true;
-        }
-
-        private VisualElement BuildAureaNexoDirectWarpStrip()
-        {
-            var strip = new VisualElement { name = "MotherShipTravelAureaNexoBtn" };
-            strip.AddToClassList(CosmicThemeApplier.SkipClass);
-            strip.AddToClassList(SolidTextBackdrop.SkipClass);
-            strip.pickingMode = PickingMode.Position;
-            strip.style.flexDirection = FlexDirection.Row;
-            strip.style.alignItems = Align.Center;
-            strip.style.marginTop = 8;
-            strip.style.paddingLeft = 14;
-            strip.style.paddingRight = 14;
-            strip.style.paddingTop = 8;
-            strip.style.paddingBottom = 8;
-            strip.style.borderTopLeftRadius = strip.style.borderTopRightRadius = strip.style.borderBottomLeftRadius = strip.style.borderBottomRightRadius = 10;
-            strip.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.96f);
-            strip.style.borderTopWidth = strip.style.borderBottomWidth = strip.style.borderLeftWidth = strip.style.borderRightWidth = 1.5f;
-            strip.style.borderTopColor = strip.style.borderLeftColor = new Color(0.95f, 0.79f, 0.42f, 0.78f);
-            strip.style.borderBottomColor = strip.style.borderRightColor = new Color(0.21f, 0.88f, 1.00f, 0.65f);
-
-            var thumb = new VisualElement { pickingMode = PickingMode.Ignore };
-            thumb.style.width = 68;
-            thumb.style.height = 44;
-            thumb.style.flexShrink = 0;
-            thumb.style.marginRight = 12;
-            thumb.style.overflow = Overflow.Hidden;
-            thumb.style.borderTopLeftRadius = thumb.style.borderTopRightRadius = thumb.style.borderBottomLeftRadius = thumb.style.borderBottomRightRadius = 6;
-            thumb.style.borderTopWidth = thumb.style.borderBottomWidth = thumb.style.borderLeftWidth = thumb.style.borderRightWidth = 1f;
-            thumb.style.borderTopColor = thumb.style.borderBottomColor = thumb.style.borderLeftColor = thumb.style.borderRightColor = new Color(0.95f, 0.79f, 0.42f, 0.75f);
-            var bannerTex = Resources.Load<Texture2D>(AureaNexoWorldData.LoadingBannerPath);
-            if (bannerTex != null)
-            {
-                var bannerImg = new Image { image = bannerTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
-                bannerImg.style.width = Length.Percent(100);
-                bannerImg.style.height = Length.Percent(100);
-                thumb.Add(bannerImg);
-            }
-            else
-            {
-                var fallbackIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/AureaNexo/icon_aurea_planet_hub", 34f, "aurea_warp_icon_fb");
-                if (fallbackIcon != null) thumb.Add(fallbackIcon);
-            }
-            strip.Add(thumb);
-
-            var hubIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/AureaNexo/icon_aurea_planet_hub", 26f, "aurea_warp_hub_icon");
-            if (hubIcon != null)
-            {
-                hubIcon.style.marginRight = 10;
-                strip.Add(hubIcon);
-            }
-
-            var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
-            textCol.style.flexGrow = 1;
-            textCol.style.flexShrink = 1;
-            textCol.style.minWidth = 0;
-            textCol.style.marginRight = 12;
-
-            _aureaWarpTitleLbl = new Label { pickingMode = PickingMode.Ignore };
-            _aureaWarpTitleLbl.style.fontSize = 14;
-            _aureaWarpTitleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _aureaWarpTitleLbl.style.color = new Color(1.00f, 0.89f, 0.56f, 1f);
-            _aureaWarpTitleLbl.style.letterSpacing = 0.8f;
-            _aureaWarpTitleLbl.style.marginTop = _aureaWarpTitleLbl.style.marginBottom = 0;
-            textCol.Add(_aureaWarpTitleLbl);
-
-            _aureaWarpHintLbl = new Label { pickingMode = PickingMode.Ignore };
-            _aureaWarpHintLbl.style.fontSize = 11;
-            _aureaWarpHintLbl.style.color = new Color(0.68f, 0.86f, 0.98f, 1f);
-            _aureaWarpHintLbl.style.whiteSpace = WhiteSpace.Normal;
-            _aureaWarpHintLbl.style.marginTop = 2;
-            _aureaWarpHintLbl.style.marginBottom = 0;
-            textCol.Add(_aureaWarpHintLbl);
-            strip.Add(textCol);
-
-            var ctaPill = new VisualElement { pickingMode = PickingMode.Ignore };
-            ctaPill.style.flexDirection = FlexDirection.Row;
-            ctaPill.style.alignItems = Align.Center;
-            ctaPill.style.justifyContent = Justify.Center;
-            ctaPill.style.flexShrink = 0;
-            ctaPill.style.height = 34;
-            ctaPill.style.paddingLeft = 14;
-            ctaPill.style.paddingRight = 14;
-            ctaPill.style.borderTopLeftRadius = ctaPill.style.borderTopRightRadius = ctaPill.style.borderBottomLeftRadius = ctaPill.style.borderBottomRightRadius = 8;
-            ctaPill.style.backgroundColor = new Color(0.18f, 0.14f, 0.05f, 0.95f);
-            ctaPill.style.borderTopWidth = ctaPill.style.borderBottomWidth = ctaPill.style.borderLeftWidth = ctaPill.style.borderRightWidth = 1.25f;
-            ctaPill.style.borderTopColor = ctaPill.style.borderBottomColor = ctaPill.style.borderLeftColor = ctaPill.style.borderRightColor = new Color(0.95f, 0.79f, 0.42f, 0.92f);
-
-            var ctaIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/AureaNexo/icon_aurea_docks", 16f, "aurea_warp_cta_icon");
-            if (ctaIcon != null)
-            {
-                ctaIcon.style.marginRight = 6;
-                ctaPill.Add(ctaIcon);
-            }
-
-            _aureaWarpCtaLbl = new Label { pickingMode = PickingMode.Ignore };
-            _aureaWarpCtaLbl.style.fontSize = 11.5f;
-            _aureaWarpCtaLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _aureaWarpCtaLbl.style.color = new Color(1.00f, 0.91f, 0.62f, 1f);
-            _aureaWarpCtaLbl.style.letterSpacing = 1.0f;
-            ctaPill.Add(_aureaWarpCtaLbl);
-            strip.Add(ctaPill);
-
-            strip.RegisterCallback<PointerEnterEvent>(_ =>
-            {
-                strip.style.backgroundColor = new Color(0.068f, 0.068f, 0.068f, 0.98f);
-                strip.style.borderTopColor = strip.style.borderLeftColor = new Color(1.00f, 0.89f, 0.56f, 1f);
-            });
-            strip.RegisterCallback<PointerLeaveEvent>(_ =>
-            {
-                strip.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.96f);
-                strip.style.borderTopColor = strip.style.borderLeftColor = new Color(0.95f, 0.79f, 0.42f, 0.78f);
-            });
-            strip.RegisterCallback<ClickEvent>(evt =>
-            {
-                TriggerDirectWarpToAureaNexo();
-                evt.StopPropagation();
-            });
-            return strip;
-        }
-
-        private void TriggerDirectWarpToAureaNexo()
-        {
-            UIInputBlocker.SwallowPointer();
-            _onClose?.Invoke();
-            var session = KharDunSceneRuntimeController.SharedPhase1Session;
-            AureaNexoRuntimeController.ReturnSceneName = SceneManager.GetActiveScene().name;
-            if (!MapTransitionLoadingController.TransitionToScene(
-                    AureaNexoWorldData.SceneName,
-                    AureaNexoWorldData.MapLoadingId,
-                    session))
-            {
-                SceneManager.LoadScene(AureaNexoWorldData.SceneName);
-            }
         }
 
         private static void AddCornerBracket(VisualElement parent, string cornerClass)
@@ -664,6 +654,85 @@ namespace PlanetDiscover.Presentation.UI
             _onSelectDeck?.Invoke(targetDeckIndex);
         }
 
+        private void TriggerDirectWarpToAureaNexo()
+        {
+            UIInputBlocker.SwallowPointer();
+            if (_onTravelToAureaNexo != null)
+            {
+                _onTravelToAureaNexo.Invoke();
+                return;
+            }
+
+            _onClose?.Invoke();
+            var session = KharDunSceneRuntimeController.SharedPhase1Session;
+            string activeScene = SceneManager.GetActiveScene().name;
+            AureaNexoRuntimeController.ReturnSceneName = !string.IsNullOrEmpty(activeScene)
+                ? activeScene
+                : MotherShipFallbackScene;
+            if (!MapTransitionLoadingController.TransitionToScene(
+                    AureaNexoWorldData.SceneName,
+                    AureaNexoWorldData.MapLoadingId,
+                    session))
+            {
+                SceneManager.LoadScene(AureaNexoWorldData.SceneName);
+            }
+        }
+
+        private DestinationViewData[] BuildDestinations(GameLanguage lang)
+        {
+            var destinations = new DestinationViewData[TotalDestinationCount];
+            for (int i = 0; i < Decks.Length; i++)
+            {
+                var deck = Decks[i];
+                bool isCurrent = deck.DeckIndex == _currentDeck;
+                int tagCount = Mathf.Min(deck.TagsPt.Length, deck.TagsEn.Length);
+                var tags = new string[tagCount];
+                for (int t = 0; t < tagCount; t++)
+                    tags[t] = LocalizationCatalog.T(deck.TagsPt[t], deck.TagsEn[t], lang);
+
+                destinations[i] = new DestinationViewData(
+                    deck.DeckIndex,
+                    LocalizationCatalog.T(deck.ShortCodePt, deck.ShortCodeEn, lang),
+                    LocalizationCatalog.T(deck.CodePt, deck.CodeEn, lang),
+                    LocalizationCatalog.T(deck.TitlePt, deck.TitleEn, lang),
+                    LocalizationCatalog.T(deck.DescPt, deck.DescEn, lang),
+                    tags,
+                    $"LVL 0{deck.DeckIndex}",
+                    deck.ArtResourcePath,
+                    null,
+                    null,
+                    deck.AccentVariant,
+                    false,
+                    isCurrent
+                        ? LocalizationCatalog.T("CONVÉS ATUAL", "CURRENT DECK", lang)
+                        : LocalizationCatalog.T("TELEPORTAR", "TELEPORT", lang),
+                    isCurrent ? CurrentDeckIconPath : TeleportIconPath,
+                    null);
+            }
+
+            destinations[AureaNexoEntryIndex - 1] = new DestinationViewData(
+                AureaNexoEntryIndex,
+                AureaNexoLocalizationCatalog.GetMotherShipElevatorAureaShortCode(lang),
+                AureaNexoLocalizationCatalog.GetMotherShipElevatorAureaKicker(lang),
+                AureaNexoLocalizationCatalog.GetMotherShipElevatorAureaCardTitle(lang),
+                AureaNexoLocalizationCatalog.GetMotherShipTravelToAureaNexoHint(lang),
+                AureaNexoLocalizationCatalog.GetMotherShipElevatorAureaTags(lang) ?? Array.Empty<string>(),
+                AureaNexoLocalizationCatalog.GetMotherShipElevatorAureaBadge(lang),
+                AureaNexoDeckArtPath,
+                AureaNexoWorldData.LoadingBannerPath,
+                AureaNexoIconFallbackPath,
+                "gold",
+                true,
+                AureaNexoLocalizationCatalog.GetMotherShipElevatorAureaActionLabel(lang),
+                AureaNexoCtaIconPath,
+                LocalizationCatalog.T(
+                    "Átrio do Soberano · Praça da Estrela",
+                    "Sovereign Atrium · Star Plaza",
+                    lang));
+
+            return destinations;
+        }
+
         private void RefreshContent()
         {
             if (_decksStack == null || _railNodesHost == null) return;
@@ -681,8 +750,8 @@ namespace PlanetDiscover.Presentation.UI
             if (dispFont != null)
                 _titleLbl.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(dispFont));
             _subtitleLbl.text = LocalizationCatalog.T(
-                "Selecione o convés da Nave-Mãe para teletransporte instantâneo",
-                "Select a MotherShip deck for instant teleportation",
+                "Selecione um destino da Nave-Mãe ou a Capital Áurea-Nexo para teletransporte instantâneo",
+                "Select a MotherShip destination or the Capital Aurea-Nexo for instant teleport",
                 lang);
             _posPillLbl.text = LocalizationCatalog.T(
                 $"POSIÇÃO // DECK 0{_currentDeck}",
@@ -690,197 +759,252 @@ namespace PlanetDiscover.Presentation.UI
                 lang);
             _railHeaderLbl.text = LocalizationCatalog.T("CONVESES", "DECKS", lang);
             _railSyncLbl.text = LocalizationCatalog.T("SYNC 100%", "SYNC 100%", lang);
-            _footerSelectHintLbl.text = LocalizationCatalog.T("Selecionar Convés", "Select Deck", lang);
+            _footerSelectHintLbl.text = AureaNexoLocalizationCatalog.GetMotherShipElevatorFooterSelectHint(lang);
             _footerCloseHintLbl.text = LocalizationCatalog.T("Fechar", "Close", lang);
             _footerSigLbl.text = LocalizationCatalog.T(
-                "NAVE-MÃE // TELETRANSPORTE QUÂNTICO",
-                "MOTHERSHIP // QUANTUM TELEPORT",
+                "NAVE-MÃE & ÁUREA-NEXO // TELETRANSPORTE QUÂNTICO",
+                "MOTHERSHIP & AUREA-NEXO // QUANTUM TELEPORT",
                 lang);
 
             if (_closeBtn != null)
                 _closeBtn.tooltip = LocalizationCatalog.T("Fechar [ESC]", "Close [ESC]", lang);
 
-            // 1. Esquemático vertical dos conveses do Teletransporte Quântico
+            var destinations = BuildDestinations(lang);
+
+            // 1. Trilho lateral vertical com 5 nós de peso igual (01 CMD .. 05 ANX)
             _railNodesHost.Clear();
-            for (int i = 0; i < Decks.Length; i++)
+            for (int i = 0; i < destinations.Length; i++)
             {
-                var deck = Decks[i];
-                bool isCurrent = deck.DeckIndex == _currentDeck;
-                int targetDeck = deck.DeckIndex;
+                var dest = destinations[i];
+                bool isCurrent = !dest.IsAureaNexo && dest.Index == _currentDeck;
+                _railNodesHost.Add(BuildRailNode(dest, isCurrent));
 
-                var node = new VisualElement { name = $"ElevatorRailNode_{deck.DeckIndex}" };
-                node.AddToClassList(CosmicThemeApplier.SkipClass);
-                node.AddToClassList(SolidTextBackdrop.SkipClass);
-                node.AddToClassList("elev-rail-node");
-                if (isCurrent) node.AddToClassList("elev-rail-node--active");
-
-                var numLbl = new Label($"0{deck.DeckIndex}") { pickingMode = PickingMode.Ignore };
-                numLbl.AddToClassList("elev-rail-num");
-                node.Add(numLbl);
-
-                var shortLbl = new Label(LocalizationCatalog.T(deck.ShortCodePt, deck.ShortCodeEn, lang)) { pickingMode = PickingMode.Ignore };
-                shortLbl.AddToClassList("elev-rail-code");
-                node.Add(shortLbl);
-
-                node.RegisterCallback<ClickEvent>(evt =>
-                {
-                    TriggerDeckSelection(targetDeck);
-                    evt.StopPropagation();
-                });
-
-                _railNodesHost.Add(node);
-
-                if (i < Decks.Length - 1)
+                if (i < destinations.Length - 1)
                 {
                     var conduit = new VisualElement { pickingMode = PickingMode.Ignore };
                     conduit.AddToClassList("elev-rail-conduit");
-                    if (i == 1) conduit.AddToClassList("elev-rail-conduit--violet");
+                    string conduitVariant = i < ConduitVariants.Length ? ConduitVariants[i] : "";
+                    if (!string.IsNullOrEmpty(conduitVariant))
+                        conduit.AddToClassList($"elev-rail-conduit--{conduitVariant}");
                     _railNodesHost.Add(conduit);
                 }
             }
 
-            // 2. Cartões Cyberpunk dos 3 conveses com prévia real 3D
+            // 2. Cartões Obsidian AAA dos 5 destinos (Decks 01..04 + 05 Áurea-Nexo)
             _decksStack.Clear();
-            for (int i = 0; i < Decks.Length; i++)
+            for (int i = 0; i < destinations.Length; i++)
             {
-                var deck = Decks[i];
-                bool isCurrent = deck.DeckIndex == _currentDeck;
-                string variant = isCurrent ? "active" : deck.AccentVariant;
+                var dest = destinations[i];
+                bool isCurrent = !dest.IsAureaNexo && dest.Index == _currentDeck;
+                bool isLast = i == destinations.Length - 1;
+                _decksStack.Add(BuildDestinationCard(dest, isCurrent, isLast));
+            }
 
-                var card = new VisualElement { name = $"ElevatorDeckCard_{deck.DeckIndex}" };
-                card.AddToClassList(CosmicThemeApplier.SkipClass);
-                card.AddToClassList(SolidTextBackdrop.SkipClass);
-                card.AddToClassList("elev-deck-card");
-                if (i == Decks.Length - 1) card.AddToClassList("elev-deck-card--last");
+            // Aplica tradução de runtime apenas depois de preencher todos os 5 cards (incl. Áurea-Nexo).
+            RuntimeEnglishTextTranslator.ApplyToVisualTree(_backdrop, lang);
+        }
+
+        private VisualElement BuildRailNode(DestinationViewData dest, bool isCurrent)
+        {
+            var node = new VisualElement { name = $"ElevatorRailNode_{dest.Index}" };
+            node.AddToClassList(CosmicThemeApplier.SkipClass);
+            node.AddToClassList(SolidTextBackdrop.SkipClass);
+            node.AddToClassList("elev-rail-node");
+            if (isCurrent)
+                node.AddToClassList("elev-rail-node--active");
+            else if (!string.IsNullOrEmpty(dest.AccentVariant))
+                node.AddToClassList($"elev-rail-node--{dest.AccentVariant}");
+
+            var numLbl = new Label($"0{dest.Index}") { pickingMode = PickingMode.Ignore };
+            numLbl.AddToClassList("elev-rail-num");
+            node.Add(numLbl);
+
+            var shortLbl = new Label(dest.ShortCode) { pickingMode = PickingMode.Ignore };
+            shortLbl.AddToClassList("elev-rail-code");
+            node.Add(shortLbl);
+
+            if (!string.IsNullOrEmpty(dest.ActionTooltip))
+                node.tooltip = dest.ActionTooltip;
+
+            int targetIndex = dest.Index;
+            bool isAurea = dest.IsAureaNexo;
+            node.RegisterCallback<ClickEvent>(evt =>
+            {
+                if (isAurea) TriggerDirectWarpToAureaNexo();
+                else TriggerDeckSelection(targetIndex);
+                evt.StopPropagation();
+            });
+
+            return node;
+        }
+
+        private VisualElement BuildDestinationCard(DestinationViewData dest, bool isCurrent, bool isLast)
+        {
+            string variant = isCurrent ? "active" : dest.AccentVariant;
+
+            var card = new VisualElement { name = $"ElevatorDeckCard_{dest.Index}" };
+            card.AddToClassList(CosmicThemeApplier.SkipClass);
+            card.AddToClassList(SolidTextBackdrop.SkipClass);
+            card.AddToClassList("elev-deck-card");
+            if (isLast) card.AddToClassList("elev-deck-card--last");
+            if (!string.IsNullOrEmpty(variant))
+                card.AddToClassList($"elev-deck-card--{variant}");
+            if (!string.IsNullOrEmpty(dest.ActionTooltip))
+                card.tooltip = dest.ActionTooltip;
+
+            // Lâmina vertical de destaque na borda esquerda
+            var blade = new VisualElement { pickingMode = PickingMode.Ignore };
+            blade.AddToClassList("elev-card-blade");
+            if (!string.IsNullOrEmpty(variant))
+                blade.AddToClassList($"elev-card-blade--{variant}");
+            card.Add(blade);
+
+            // Miniatura 3:2 com moldura + badge [1]..[5] + selo LVL 01..04 / 9 DIST
+            card.Add(BuildThumbFrame(dest, variant));
+
+            // Coluna central de telemetria, descrição e 3 tags
+            var info = new VisualElement { pickingMode = PickingMode.Ignore };
+            info.AddToClassList("elev-deck-info");
+
+            var codeLbl = new Label(dest.Code) { pickingMode = PickingMode.Ignore };
+            codeLbl.AddToClassList("elev-deck-code");
+            if (!string.IsNullOrEmpty(variant))
+                codeLbl.AddToClassList($"elev-deck-code--{variant}");
+            info.Add(codeLbl);
+
+            var nameLbl = new Label(dest.Title) { pickingMode = PickingMode.Ignore };
+            nameLbl.AddToClassList("elev-deck-name");
+            if (isCurrent) nameLbl.AddToClassList("elev-deck-name--active");
+            info.Add(nameLbl);
+
+            var descLbl = new Label(dest.Description) { pickingMode = PickingMode.Ignore };
+            descLbl.AddToClassList("elev-deck-desc");
+            info.Add(descLbl);
+
+            var tagsRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            tagsRow.AddToClassList("elev-deck-tags-row");
+            for (int t = 0; t < dest.Tags.Length; t++)
+            {
+                var tagLbl = new Label(dest.Tags[t]) { pickingMode = PickingMode.Ignore };
+                tagLbl.AddToClassList("elev-feature-tag");
                 if (!string.IsNullOrEmpty(variant))
-                    card.AddToClassList($"elev-deck-card--{variant}");
+                    tagLbl.AddToClassList($"elev-feature-tag--{variant}");
+                tagsRow.Add(tagLbl);
+            }
+            info.Add(tagsRow);
+            card.Add(info);
 
-                // Lâmina vertical neon na borda esquerda
-                var blade = new VisualElement { pickingMode = PickingMode.Ignore };
-                blade.AddToClassList("elev-card-blade");
-                if (!string.IsNullOrEmpty(variant))
-                    blade.AddToClassList($"elev-card-blade--{variant}");
-                card.Add(blade);
+            // Coluna direita: CTA pill (Card 5 usa Button dedicado MotherShipTravelAureaNexoBtn)
+            var actionCol = new VisualElement { pickingMode = dest.IsAureaNexo ? PickingMode.Position : PickingMode.Ignore };
+            actionCol.AddToClassList("elev-deck-action-col");
 
-                // Miniatura com moldura neon + badge [1]/[2]/[3] + tag LVL
-                var thumbFrame = new VisualElement { pickingMode = PickingMode.Ignore };
-                thumbFrame.AddToClassList("elev-deck-thumb-frame");
-                if (!string.IsNullOrEmpty(variant))
-                    thumbFrame.AddToClassList($"elev-deck-thumb-frame--{variant}");
-
-                var artTex = Resources.Load<Texture2D>(deck.ArtResourcePath);
-                if (artTex != null)
+            Button dedicatedBtn = null;
+            VisualElement ctaPill;
+            if (dest.IsAureaNexo)
+            {
+                dedicatedBtn = new Button(TriggerDirectWarpToAureaNexo)
                 {
-                    var img = new Image { image = artTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
-                    img.AddToClassList("elev-deck-thumb-img");
-                    thumbFrame.Add(img);
+                    name = "MotherShipTravelAureaNexoBtn",
+                    text = ""
+                };
+                dedicatedBtn.AddToClassList(CosmicThemeApplier.SkipClass);
+                dedicatedBtn.AddToClassList(SolidTextBackdrop.SkipClass);
+                if (!string.IsNullOrEmpty(dest.ActionTooltip))
+                    dedicatedBtn.tooltip = dest.ActionTooltip;
+                dedicatedBtn.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+                ctaPill = dedicatedBtn;
+            }
+            else
+            {
+                ctaPill = new VisualElement { pickingMode = PickingMode.Ignore };
+            }
+
+            ctaPill.AddToClassList("elev-cta-pill");
+            if (!string.IsNullOrEmpty(variant))
+                ctaPill.AddToClassList($"elev-cta-pill--{variant}");
+            ctaPill.style.flexDirection = FlexDirection.Row;
+            ctaPill.style.alignItems = Align.Center;
+
+            var ctaIcon = CosmicUi.CreateInlineImageIcon(dest.ActionIconPath, 14f, "elev_cta_icon");
+            if (ctaIcon != null)
+            {
+                ctaIcon.style.marginRight = 5;
+                ctaPill.Add(ctaIcon);
+            }
+
+            var ctaLbl = new Label(dest.ActionLabel) { pickingMode = PickingMode.Ignore };
+            ctaLbl.AddToClassList("elev-cta-text");
+            if (!string.IsNullOrEmpty(variant))
+                ctaLbl.AddToClassList($"elev-cta-text--{variant}");
+            ctaPill.Add(ctaLbl);
+
+            actionCol.Add(ctaPill);
+            card.Add(actionCol);
+
+            int targetIndex = dest.Index;
+            bool isAurea = dest.IsAureaNexo;
+            card.RegisterCallback<ClickEvent>(evt =>
+            {
+                if (dedicatedBtn != null && evt.target is VisualElement ve && (ve == dedicatedBtn || dedicatedBtn.Contains(ve)))
+                    return;
+
+                if (isAurea) TriggerDirectWarpToAureaNexo();
+                else TriggerDeckSelection(targetIndex);
+                evt.StopPropagation();
+            });
+
+            return card;
+        }
+
+        private static VisualElement BuildThumbFrame(DestinationViewData dest, string variant)
+        {
+            var thumbFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+            thumbFrame.AddToClassList("elev-deck-thumb-frame");
+            if (!string.IsNullOrEmpty(variant))
+                thumbFrame.AddToClassList($"elev-deck-thumb-frame--{variant}");
+
+            Texture2D artTex = !string.IsNullOrEmpty(dest.ArtResourcePath)
+                ? Resources.Load<Texture2D>(dest.ArtResourcePath)
+                : null;
+            if (artTex == null && !string.IsNullOrEmpty(dest.FallbackArtResourcePath))
+                artTex = Resources.Load<Texture2D>(dest.FallbackArtResourcePath);
+
+            if (artTex != null)
+            {
+                var img = new Image { image = artTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+                img.AddToClassList("elev-deck-thumb-img");
+                thumbFrame.Add(img);
+            }
+            else
+            {
+                var fallbackIcon = !string.IsNullOrEmpty(dest.FallbackIconResourcePath)
+                    ? CosmicUi.CreateInlineImageIcon(dest.FallbackIconResourcePath, 42f, "aurea_warp_icon_fb")
+                    : null;
+                if (fallbackIcon != null)
+                {
+                    thumbFrame.Add(fallbackIcon);
                 }
                 else
                 {
-                    // Rede de segurança (todos os 4 decks têm arte): placeholder holográfico com o mesmo enquadramento, nunca um quadrado vazio.
-                    var ph = new Label($"{deck.ShortCodePt}\n0{deck.DeckIndex}") { pickingMode = PickingMode.Ignore };
+                    var ph = new Label($"{dest.ShortCode}\n0{dest.Index}") { pickingMode = PickingMode.Ignore };
                     ph.AddToClassList("elev-deck-thumb-fallback");
                     if (!string.IsNullOrEmpty(variant))
                         ph.AddToClassList($"elev-deck-thumb-fallback--{variant}");
                     thumbFrame.Add(ph);
                 }
-
-                var keyPill = new Label($"[{deck.DeckIndex}]") { pickingMode = PickingMode.Ignore };
-                keyPill.AddToClassList("elev-key-pill");
-                if (!string.IsNullOrEmpty(variant))
-                    keyPill.AddToClassList($"elev-key-pill--{variant}");
-                thumbFrame.Add(keyPill);
-
-                var lvlTag = new Label($"LVL 0{deck.DeckIndex}") { pickingMode = PickingMode.Ignore };
-                lvlTag.AddToClassList("elev-lvl-tag");
-                thumbFrame.Add(lvlTag);
-
-                card.Add(thumbFrame);
-
-                // Coluna de telemetria e descrição
-                var info = new VisualElement { pickingMode = PickingMode.Ignore };
-                info.AddToClassList("elev-deck-info");
-
-                var codeLbl = new Label(LocalizationCatalog.T(deck.CodePt, deck.CodeEn, lang)) { pickingMode = PickingMode.Ignore };
-                codeLbl.AddToClassList("elev-deck-code");
-                if (!string.IsNullOrEmpty(variant))
-                    codeLbl.AddToClassList($"elev-deck-code--{variant}");
-                info.Add(codeLbl);
-
-                var nameLbl = new Label(LocalizationCatalog.T(deck.TitlePt, deck.TitleEn, lang)) { pickingMode = PickingMode.Ignore };
-                nameLbl.AddToClassList("elev-deck-name");
-                if (isCurrent) nameLbl.AddToClassList("elev-deck-name--active");
-                info.Add(nameLbl);
-
-                var descLbl = new Label(LocalizationCatalog.T(deck.DescPt, deck.DescEn, lang)) { pickingMode = PickingMode.Ignore };
-                descLbl.AddToClassList("elev-deck-desc");
-                info.Add(descLbl);
-
-                var tagsRow = new VisualElement { pickingMode = PickingMode.Ignore };
-                tagsRow.AddToClassList("elev-deck-tags-row");
-                int tagCount = Mathf.Min(deck.TagsPt.Length, deck.TagsEn.Length);
-                for (int t = 0; t < tagCount; t++)
-                {
-                    var tagLbl = new Label(LocalizationCatalog.T(deck.TagsPt[t], deck.TagsEn[t], lang)) { pickingMode = PickingMode.Ignore };
-                    tagLbl.AddToClassList("elev-feature-tag");
-                    if (!string.IsNullOrEmpty(variant))
-                        tagLbl.AddToClassList($"elev-feature-tag--{variant}");
-                    tagsRow.Add(tagLbl);
-                }
-                info.Add(tagsRow);
-                card.Add(info);
-
-                // Coluna direita: CTA pill cyberpunk
-                var actionCol = new VisualElement { pickingMode = PickingMode.Ignore };
-                actionCol.AddToClassList("elev-deck-action-col");
-
-                var ctaPill = new VisualElement { pickingMode = PickingMode.Ignore };
-                ctaPill.AddToClassList("elev-cta-pill");
-                if (!string.IsNullOrEmpty(variant))
-                    ctaPill.AddToClassList($"elev-cta-pill--{variant}");
-
-                ctaPill.style.flexDirection = FlexDirection.Row;
-                ctaPill.style.alignItems = Align.Center;
-                var ctaIcon = CosmicUi.CreateInlineImageIcon(
-                    isCurrent ? "Textures/UI/AureaNexo/icon_aurea_check" : "Textures/UI/AureaNexo/icon_aurea_travel",
-                    14f,
-                    "elev_cta_icon");
-                if (ctaIcon != null)
-                {
-                    ctaIcon.style.marginRight = 5;
-                    ctaPill.Add(ctaIcon);
-                }
-
-                string ctaText = isCurrent
-                    ? LocalizationCatalog.T("CONVÉS ATUAL", "CURRENT DECK", lang)
-                    : LocalizationCatalog.T("TELEPORTAR", "TELEPORT", lang);
-                var ctaLbl = new Label(ctaText) { pickingMode = PickingMode.Ignore };
-                ctaLbl.AddToClassList("elev-cta-text");
-                if (!string.IsNullOrEmpty(variant))
-                    ctaLbl.AddToClassList($"elev-cta-text--{variant}");
-
-                ctaPill.Add(ctaLbl);
-                actionCol.Add(ctaPill);
-                card.Add(actionCol);
-
-                int targetDeckIndex = deck.DeckIndex;
-                card.RegisterCallback<ClickEvent>(evt =>
-                {
-                    TriggerDeckSelection(targetDeckIndex);
-                    evt.StopPropagation();
-                });
-
-                _decksStack.Add(card);
             }
 
-            RuntimeEnglishTextTranslator.ApplyToVisualTree(_backdrop, lang);
+            var keyPill = new Label($"[{dest.Index}]") { pickingMode = PickingMode.Ignore };
+            keyPill.AddToClassList("elev-key-pill");
+            if (!string.IsNullOrEmpty(variant))
+                keyPill.AddToClassList($"elev-key-pill--{variant}");
+            thumbFrame.Add(keyPill);
 
-            if (_aureaWarpTitleLbl != null)
-                _aureaWarpTitleLbl.text = AureaNexoLocalizationCatalog.GetMotherShipTravelToAureaNexoButton(lang);
-            if (_aureaWarpHintLbl != null)
-                _aureaWarpHintLbl.text = AureaNexoLocalizationCatalog.GetMotherShipTravelToAureaNexoHint(lang);
-            if (_aureaWarpCtaLbl != null)
-                _aureaWarpCtaLbl.text = AureaNexoLocalizationCatalog.GetShortStationTag(AureaNexoStationKind.AstrolabeFastTravel, lang);
+            var badgeTag = new Label(dest.BadgeText) { pickingMode = PickingMode.Ignore };
+            badgeTag.AddToClassList("elev-lvl-tag");
+            thumbFrame.Add(badgeTag);
+
+            return thumbFrame;
         }
     }
 }

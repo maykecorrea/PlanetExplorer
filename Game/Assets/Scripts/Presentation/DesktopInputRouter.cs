@@ -321,11 +321,13 @@ namespace PlanetDiscover.Presentation
             return gp != null && gp.rightShoulder.wasPressedThisFrame;
         }
 
-        public static bool WasDigitPressed(int digit1To3)
+        public static bool WasDigitPressed(int digit)
         {
-            if (digit1To3 == 1) return GameInputBindings.WasPressed(GameInputAction.Skill1);
-            if (digit1To3 == 2) return GameInputBindings.WasPressed(GameInputAction.Skill2);
-            if (digit1To3 == 3) return GameInputBindings.WasPressed(GameInputAction.Skill3);
+            if (digit == 1) return GameInputBindings.WasPressed(GameInputAction.Skill1);
+            if (digit == 2) return GameInputBindings.WasPressed(GameInputAction.Skill2);
+            if (digit == 3) return GameInputBindings.WasPressed(GameInputAction.Skill3);
+            if (digit == 4) return GameInputBindings.WasPressed(GameInputAction.Skill4);
+            if (digit == 5) return GameInputBindings.WasPressed(GameInputAction.Skill5);
             return false;
         }
 

@@ -9,6 +9,7 @@ using PlanetDiscover.Core.Loading;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.AureaNexo;
 using PlanetDiscover.Presentation.Dream;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Loading;
@@ -898,6 +899,7 @@ namespace PlanetDiscover.Presentation
                 else if (DesktopInputRouter.WasDigitPressed(2)) SelectDeckFromElevatorModal(MotherShipDeckLevel.Level2_EngineRoom);
                 else if (DesktopInputRouter.WasDigitPressed(3)) SelectDeckFromElevatorModal(MotherShipDeckLevel.Level3_CrewQuarters);
                 else if (DesktopInputRouter.WasDigitPressed(MotherShipElevatorModalView.HangarDeckIndex)) EnterShipHangarFromElevator();
+                else if (DesktopInputRouter.WasDigitPressed(MotherShipElevatorModalView.AureaNexoEntryIndex)) TravelToAureaNexoFromElevator();
                 return;
             }
 
@@ -1868,6 +1870,27 @@ namespace PlanetDiscover.Presentation
             ShowToast("Hangar das Naves indisponível agora — levando você à Sala de Máquinas (Deck 2).");
             if (ActiveDeck != MotherShipDeckLevel.Level2_EngineRoom)
                 SwitchToDeck(MotherShipDeckLevel.Level2_EngineRoom);
+        }
+
+        /// <summary>
+        /// Capital Confederada Áurea-Nexo (Cidade Principal): fecha o modal do elevador e transiciona
+        /// para <c>Scene_AureaNexo</c> preservando a cena atual como retorno e usando a tela de loading oficial.
+        /// </summary>
+        public void TravelToAureaNexoFromElevator()
+        {
+            CloseElevatorModal();
+            var session = _session ?? KharDunSceneRuntimeController.SharedPhase1Session;
+            string activeScene = SceneManager.GetActiveScene().name;
+            AureaNexoRuntimeController.ReturnSceneName = !string.IsNullOrEmpty(activeScene)
+                ? activeScene
+                : "Scene_MotherShip_Base";
+            if (!MapTransitionLoadingController.TransitionToScene(
+                    AureaNexoWorldData.SceneName,
+                    AureaNexoWorldData.MapLoadingId,
+                    session))
+            {
+                SceneManager.LoadScene(AureaNexoWorldData.SceneName);
+            }
         }
 
         private void SelectDeckFromElevatorModal(MotherShipDeckLevel targetDeck)
@@ -2849,7 +2872,8 @@ namespace PlanetDiscover.Presentation
                 _elevatorModal.Initialize(
                     _uiTheme,
                     OnElevatorEntryChosen,
-                    CloseElevatorModal);
+                    CloseElevatorModal,
+                    onTravelToAureaNexo: TravelToAureaNexoFromElevator);
             }
 
             if (_uiTheme != null && (_kitchenModal == null || !_kitchenModal.IsReady))
@@ -3769,7 +3793,8 @@ namespace PlanetDiscover.Presentation
                     _elevatorModal.Initialize(
                         _uiTheme,
                         OnElevatorEntryChosen,
-                        CloseElevatorModal);
+                        CloseElevatorModal,
+                        onTravelToAureaNexo: TravelToAureaNexoFromElevator);
                 }
                 if (_kitchenModal == null || !_kitchenModal.IsReady)
                 {

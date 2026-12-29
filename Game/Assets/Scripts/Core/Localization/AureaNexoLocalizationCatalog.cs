@@ -1582,13 +1582,100 @@ namespace PlanetDiscover.Core
         public static string GetMotherShipTravelToAureaNexoHint(GameLanguage language)
         {
             return Pick(language,
-                "Planeta Confederado Galáctico · 9 Distritos, Bolsa, Banco, Botica e Contratos",
-                "Planeta Confederado Galáctico · 9 Distritos, Bolsa, Banco, Botica e Contratos",
-                "Galactic Confederated Planet · 9 Districts, Exchange, Bank, Apothecary & Contracts",
-                "Planète Confédérée · 9 Quartiers, Bourse, Banque, Apothicairerie & Contrats",
-                "Galaktischer Bundesplanet · 9 Viertel, Börse, Bank, Apotheke & Verträge",
-                "银河邦联主星 · 九大区、交易所、银行、药房与契约议厅",
-                "الكوكب الكونفدرالي المجري · 9 مناطق والبورصة والبنك والصيدلية والعقود");
+                "9 Distritos, 13 Interiores 3D: Grande Empório, Botica, Bolsa, Banco, Forja Aether, Taverna, Termas e Contratos",
+                "9 Distritos, 13 Interiores 3D: Grande Empório, Botica, Bolsa, Banco, Forja Aether, Taverna, Termas e Contratos",
+                "9 Districts, 13 3D Interiors: Grand Emporium, Apothecary, Exchange, Bank, Aether Forge, Tavern, Baths & Contracts",
+                "9 Quartiers, 13 Intérieurs 3D : Grand Emporium, Apothicairerie, Bourse, Banque, Forge Aether, Taverne, Thermes & Contrats",
+                "9 Viertel, 13 3D-Innenräume: Großemporium, Apotheke, Börse, Bank, Aether-Schmiede, Taverne, Thermen & Verträge",
+                "九大区与13处3D室内：大商行、药房、交易所、银行、以太锻炉、酒馆、浴场与契约议厅",
+                "9 مناطق و13 داخلياً 3D: السوق الكبرى، الصيدلية، البورصة، البنك، مسبك الإيثر، الحانة، الحمامات والعقود");
+        }
+
+        public static string GetMotherShipElevatorAureaKicker(GameLanguage language)
+        {
+            return Pick(language,
+                "PLANETA 05 // CAPITAL CONFEDERADA",
+                "PLANETA 05 // CAPITAL CONFEDERADA",
+                "PLANET 05 // CONFEDERATED CAPITAL",
+                "PLANÈTE 05 // CAPITALE CONFÉDÉRÉE",
+                "PLANET 05 // BUNDESHAUPTSTADT",
+                "行星 05 // 邦联主城",
+                "الكوكب 05 // العاصمة الكونفدرالية");
+        }
+
+        public static string GetMotherShipElevatorAureaCardTitle(GameLanguage language)
+        {
+            return Pick(language,
+                "ÁUREA-NEXO · CIDADE PRINCIPAL",
+                "ÁUREA-NEXO · CIDADE PRINCIPAL",
+                "AUREA-NEXO · MAIN CITY",
+                "AUREA-NEXO · VILLE PRINCIPALE",
+                "AUREA-NEXO · HAUPTSTADT",
+                "奥雷亚枢纽 · 主城",
+                "أوريا نيكسو · المدينة الرئيسية");
+        }
+
+        public static string GetMotherShipElevatorAureaBadge(GameLanguage language)
+        {
+            return Pick(language,
+                "9 DIST",
+                "9 DIST",
+                "9 DIST",
+                "9 QUART",
+                "9 VIERT",
+                "九大区",
+                "9 مناطق");
+        }
+
+        public static string GetMotherShipElevatorAureaShortCode(GameLanguage language)
+        {
+            return "ANX";
+        }
+
+        public static string[] GetMotherShipElevatorAureaTags(GameLanguage language)
+        {
+            switch (language)
+            {
+                case GameLanguage.BR:
+                case GameLanguage.PT:
+                    return new[] { "9 Distritos · 13 Interiores", "Empório · Bolsa · Forja", "14 NPCs · Contratos" };
+                case GameLanguage.EN:
+                    return new[] { "9 Districts · 13 Interiors", "Emporium · Exchange · Forge", "14 NPCs · Contracts" };
+                case GameLanguage.FR:
+                    return new[] { "9 Quartiers · 13 Intérieurs", "Emporium · Bourse · Forge", "14 PNJ · Contrats" };
+                case GameLanguage.AL:
+                    return new[] { "9 Viertel · 13 Innenräume", "Markt · Börse · Schmiede", "14 NPCs · Verträge" };
+                case GameLanguage.CH:
+                    return new[] { "九大区 · 13处室内", "商行 · 交易所 · 锻炉", "14名NPC · 契约" };
+                case GameLanguage.AR:
+                    return new[] { "9 مناطق · 13 داخلياً", "سوق · بورصة · مسبك", "14 شخصية · عقود" };
+                default:
+                    return new[] { "9 Distritos · 13 Interiores", "Empório · Bolsa · Forja", "14 NPCs · Contratos" };
+            }
+        }
+
+        public static string GetMotherShipElevatorAureaActionLabel(GameLanguage language)
+        {
+            return Pick(language,
+                "VIAJAR · ÁTRIO",
+                "VIAJAR · ÁTRIO",
+                "TRAVEL · ATRIUM",
+                "ALLER · ATRIUM",
+                "REISEN · ATRIUM",
+                "前往 · 中庭",
+                "السفر · البهو");
+        }
+
+        public static string GetMotherShipElevatorFooterSelectHint(GameLanguage language)
+        {
+            return Pick(language,
+                "Selecionar Destino",
+                "Selecionar Destino",
+                "Select Destination",
+                "Choisir une Destination",
+                "Ziel Auswählen",
+                "选择目的地",
+                "اختر الوجهة");
         }
 
         // ==================== COMUNS / UTILITÁRIOS ====================

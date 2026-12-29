@@ -1,17 +1,19 @@
 /* ============================================================================
-   PLANET DISCOVER — ELEVADOR QUÂNTICO DA NAVE-MÃE
-   Tema: Cyberpunk Futurístico Neon (Alinhado ao CosmicNeon / PDDesignSystem)
+   PLANET DISCOVER - ELEVADOR QUANTICO DA NAVE-MAE & AUREA-NEXO (5 DESTINOS)
+   Tema: Obsidiana Puro-Preto AAA (#000000 / neutro R==G==B) com Bordas Neon
    Paleta:
-     - Obsidiana Espacial:  #03060F / #050916 / #081022
-     - Ciano Elétrico Neon: #36E0FF (rgb(54, 224, 255))
-     - Violeta Quântico:    #9D6BFF (rgb(157, 107, 255))
-     - Esmeralda Sinal:     #2CE6B5 (rgb(44, 230, 181))
-     - Ouro Solar (Ativo):  #F0C45A (rgb(240, 196, 90))
-     - Carmesim Neon (X):   #FF4D6D (rgb(255, 77, 109))
+     - Obsidiana Puro-Preto: #000000 / #050505 / #0A0A0A / #101010 / #161616
+     - Ciano Neon (01 CMD):  #36E0FF (rgb(54, 224, 255))
+     - Violeta (02 ENG):     #9D6BFF (rgb(157, 107, 255))
+     - Esmeralda (03 HAB):   #2CE6B5 (rgb(44, 230, 181))
+     - Ambar (04 HGR):       #FF9A3C (rgb(255, 154, 60))
+     - Ouro Solar (05 ANX):  #F0C45A (rgb(240, 196, 90))
+     - Ativo (Ouro Glow):    #FFDE80 (rgb(255, 222, 128))
    NOTA: Apenas propriedades USS nativas do Unity 6 UI Toolkit.
+         Todo seletor e escopado sob .elev-backdrop (zero vazamento global).
    ============================================================================ */
 
-/* ---- Backdrop Fullscreen Escurecido ---- */
+/* ---- Backdrop Fullscreen Obsidiana ---- */
 .elev-backdrop {
     position: absolute;
     left: 0;
@@ -20,24 +22,29 @@
     bottom: 0;
     align-items: center;
     justify-content: center;
-    background-color: rgba(0, 0, 0, 0.86);
-    padding: 24px;
+    background-color: rgba(0, 0, 0, 0.88);
+    padding: 14px 24px;
 }
 
-/* ---- Halo Externo Neon + Frame Arquitetural Cyberpunk ---- */
+/* ---- Shell Externo Obsidiana com Moldura Neon ---- */
 .elev-backdrop .elev-shell {
-    width: 1380px;
-    max-width: 96%;
-    max-height: 96%;
-    padding: 2px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    width: 1320px;
+    max-width: 95%;
+    max-height: 94%;
+    flex-shrink: 1;
+    min-height: 0;
+    padding: 1px;
     border-radius: 16px;
-    background-color: rgba(54, 224, 255, 0.14);
+    background-color: rgb(0, 0, 0);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
     border-top-color: rgba(54, 224, 255, 0.44);
-    border-bottom-color: rgba(157, 107, 255, 0.44);
+    border-bottom-color: rgba(240, 196, 90, 0.44);
     border-left-color: rgba(54, 224, 255, 0.22);
     border-right-color: rgba(157, 107, 255, 0.22);
     transition-property: opacity, translate, scale;
@@ -55,20 +62,28 @@
     position: relative;
     width: 100%;
     flex-direction: column;
-    background-color: rgba(0, 0, 0, 0.98);
+    flex-shrink: 1;
+    min-height: 0;
+    background-color: rgb(0, 0, 0);
     border-radius: 14px;
     border-top-width: 1.5px;
     border-bottom-width: 1.5px;
     border-left-width: 1px;
     border-right-width: 1px;
     border-top-color: rgba(54, 224, 255, 0.72);
-    border-bottom-color: rgba(157, 107, 255, 0.56);
-    border-left-color: rgba(54, 224, 255, 0.28);
-    border-right-color: rgba(157, 107, 255, 0.28);
+    border-bottom-color: rgba(240, 196, 90, 0.56);
+    border-left-color: rgba(255, 255, 255, 0.12);
+    border-right-color: rgba(255, 255, 255, 0.12);
     overflow: hidden;
 }
 
-/* ---- Retículos de Canto Cyberpunk (L-Brackets Neon) ---- */
+.elev-backdrop .elev-window--compact {
+    max-width: 1320px;
+    width: 100%;
+    max-height: 100%;
+}
+
+/* ---- Reticulos de Canto (L-Brackets Neon) ---- */
 .elev-backdrop .elev-corner {
     position: absolute;
     width: 16px;
@@ -100,8 +115,8 @@
     bottom: 8px;
     border-bottom-width: 2px;
     border-left-width: 2px;
-    border-bottom-color: rgb(157, 107, 255);
-    border-left-color: rgb(157, 107, 255);
+    border-bottom-color: rgb(255, 154, 60);
+    border-left-color: rgb(255, 154, 60);
     border-bottom-left-radius: 4px;
 }
 
@@ -110,12 +125,12 @@
     bottom: 8px;
     border-bottom-width: 2px;
     border-right-width: 2px;
-    border-bottom-color: rgb(54, 224, 255);
-    border-right-color: rgb(54, 224, 255);
+    border-bottom-color: rgb(240, 196, 90);
+    border-right-color: rgb(240, 196, 90);
     border-bottom-right-radius: 4px;
 }
 
-/* ---- Feixe Laser Superior Dual-Tone (Ciano + Violeta + Ouro) ---- */
+/* ---- Feixe Laser Superior (Ciano + Violeta + Ouro Solar) ---- */
 .elev-backdrop .elev-top-beam {
     flex-direction: row;
     height: 3px;
@@ -124,33 +139,37 @@
 }
 
 .elev-backdrop .elev-beam-cyan {
-    flex-grow: 62;
+    flex-grow: 46;
     height: 100%;
     background-color: rgb(54, 224, 255);
 }
 
 .elev-backdrop .elev-beam-violet {
-    flex-grow: 28;
+    flex-grow: 26;
     height: 100%;
     background-color: rgb(157, 107, 255);
 }
 
 .elev-backdrop .elev-beam-gold {
-    flex-grow: 10;
+    flex-grow: 28;
     height: 100%;
     background-color: rgb(240, 196, 90);
 }
 
-/* ---- Cabeçalho Cyberpunk ---- */
+/* ---- Cabecalho Obsidiana ---- */
 .elev-backdrop .elev-header {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 20px 28px 16px 28px;
-    background-color: rgba(6, 6, 6, 0.96);
+    padding: 16px 26px 14px 26px;
+    background-color: rgba(5, 5, 5, 0.98);
     border-bottom-width: 1px;
-    border-bottom-color: rgba(54, 224, 255, 0.22);
+    border-bottom-color: rgba(255, 255, 255, 0.10);
     flex-shrink: 0;
+}
+
+.elev-backdrop .elev-window--compact .elev-header {
+    padding: 12px 22px;
 }
 
 .elev-backdrop .elev-header-left {
@@ -162,24 +181,14 @@
 }
 
 .elev-backdrop .elev-emblem {
-    width: 56px;
-    height: 56px;
+    width: 52px;
+    height: 52px;
     margin-right: 14px;
     background-color: rgba(0, 0, 0, 0);
     border-width: 0;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-}
-
-.elev-backdrop .elev-emblem-glyph {
-    font-size: 25px;
-    -unity-font-style: bold;
-    color: rgb(88, 232, 255);
-    -unity-text-align: middle-center;
-    text-shadow: 0 0 8px rgba(54, 224, 255, 0.65);
-    margin: 0;
-    padding: 0;
 }
 
 .elev-backdrop .elev-title-col {
@@ -191,7 +200,7 @@
 .elev-backdrop .elev-kicker-row {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 3px;
+    margin-bottom: 2px;
 }
 
 .elev-backdrop .elev-live-dot {
@@ -204,7 +213,7 @@
 }
 
 .elev-backdrop .elev-kicker {
-    font-size: 11.5px;
+    font-size: 11px;
     letter-spacing: 2.2px;
     color: rgb(54, 224, 255);
     -unity-font-style: bold;
@@ -213,20 +222,20 @@
 }
 
 .elev-backdrop .elev-title {
-    font-size: 25px;
+    font-size: 24px;
     letter-spacing: 2px;
-    color: rgb(238, 248, 255);
+    color: rgb(245, 245, 245);
     -unity-font-style: bold;
-    text-shadow: 0 1px 8px rgba(54, 224, 255, 0.36);
+    text-shadow: 0 1px 8px rgba(54, 224, 255, 0.28);
     margin: 0;
     padding: 0;
 }
 
 .elev-backdrop .elev-subtitle {
-    font-size: 13.5px;
-    color: rgb(156, 188, 222);
+    font-size: 12.5px;
+    color: rgb(180, 180, 180);
     -unity-font-style: normal;
-    margin-top: 3px;
+    margin-top: 2px;
     margin-bottom: 0;
     padding: 0;
 }
@@ -241,14 +250,14 @@
 .elev-backdrop .elev-pos-pill {
     flex-direction: row;
     align-items: center;
-    height: 38px;
-    padding-left: 15px;
-    padding-right: 15px;
+    height: 36px;
+    padding-left: 14px;
+    padding-right: 14px;
     margin-right: 12px;
     border-radius: 9px;
-    background-color: rgba(24, 20, 10, 0.92);
+    background-color: rgb(10, 10, 10);
     border-width: 1px;
-    border-color: rgba(240, 196, 90, 0.54);
+    border-color: rgba(240, 196, 90, 0.62);
 }
 
 .elev-backdrop .elev-pos-dot {
@@ -257,81 +266,95 @@
     border-radius: 4px;
     background-color: rgb(240, 196, 90);
     margin-right: 8px;
+    flex-shrink: 0;
 }
 
 .elev-backdrop .elev-pos-label {
-    font-size: 12px;
+    font-size: 11.5px;
     letter-spacing: 1.4px;
-    color: rgb(252, 224, 138);
+    color: rgb(255, 226, 138);
     -unity-font-style: bold;
     margin: 0;
     padding: 0;
 }
 
-/* Botão Fechar (X) Neon Clean */
-.elev-backdrop .elev-window Button.elev-close-btn {
-    width: 42px;
-    height: 42px;
-    min-width: 42px;
+/* Botao Fechar (X) Esculpido Centralizado - Zero Moldura Dupla */
+.elev-backdrop Button.elev-close-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 0;
     margin: 0;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0);
+    background-image: none;
+    border-width: 0;
     border-radius: 10px;
-    background-color: rgba(28, 11, 24, 0.92);
-    border-width: 1.25px;
-    border-color: rgba(255, 77, 109, 0.56);
-    color: rgb(255, 196, 208);
+    color: rgb(240, 240, 240);
     font-size: 18px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
-    background-image: none;
-    transition-property: background-color, border-color, color, scale, translate, text-shadow;
-    transition-duration: 0.16s;
+    transition-property: background-color, color, scale;
+    transition-duration: 0.14s;
     transition-timing-function: ease-out;
 }
 
-.elev-backdrop .elev-window Button.elev-close-btn:hover {
-    background-color: rgba(188, 32, 64, 0.96);
-    border-color: rgb(255, 134, 158);
+.elev-backdrop Button.elev-close-btn:hover {
+    scale: 1.08 1.08;
+    background-color: rgba(255, 255, 255, 0.06);
     color: rgb(255, 255, 255);
-    translate: 0 -1px;
-    scale: 1.04 1.04;
-    text-shadow: 0 0 8px rgba(255, 120, 150, 0.65);
 }
 
-.elev-backdrop .elev-window Button.elev-close-btn:active {
-    translate: 0 1px;
-    scale: 0.95 0.95;
+.elev-backdrop Button.elev-close-btn:active {
+    scale: 0.94 0.94;
+    background-color: rgba(255, 255, 255, 0.10);
 }
 
-/* ---- Corpo Principal: Esquemático Vertical (Esq) + 3 Cards Neon (Dir) ---- */
+.elev-backdrop .elev-close-icon {
+    width: 42px;
+    height: 42px;
+    margin: 0;
+    flex-shrink: 0;
+}
+
+/* ---- Corpo Principal: Trilho Vertical (Esq) + 5 Destinos (Dir) ---- */
 .elev-backdrop .elev-body {
     flex-direction: row;
-    padding: 20px 28px 18px 28px;
+    padding: 16px 20px;
     flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
 }
 
-/* ---- Coluna Esquerda: Coluna Quântica de Conveses ---- */
+.elev-backdrop .elev-window--compact .elev-body {
+    padding: 12px 16px;
+}
+
+/* ---- Coluna Esquerda: Trilho Quantico de 5 Destinos ---- */
 .elev-backdrop .elev-rail-col {
-    width: 120px;
+    width: 112px;
     flex-shrink: 0;
-    margin-right: 22px;
-    padding: 16px 10px;
+    margin-right: 14px;
+    padding: 10px 8px;
     border-radius: 12px;
-    background-color: rgba(0, 0, 0, 0.94);
+    background-color: rgb(5, 5, 5);
     border-width: 1px;
-    border-color: rgba(54, 224, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.12);
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
 }
 
 .elev-backdrop .elev-rail-header {
-    font-size: 10.5px;
-    letter-spacing: 2px;
-    color: rgb(118, 198, 232);
+    font-size: 10px;
+    letter-spacing: 1.8px;
+    color: rgb(180, 180, 180);
     -unity-font-style: bold;
     -unity-text-align: middle-center;
-    margin-bottom: 10px;
+    margin-bottom: 6px;
 }
 
 .elev-backdrop .elev-rail-nodes {
@@ -339,98 +362,170 @@
     align-items: center;
     justify-content: center;
     flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
     width: 100%;
 }
 
 .elev-backdrop .elev-rail-node {
-    width: 86px;
-    padding-top: 11px;
-    padding-bottom: 11px;
-    padding-left: 6px;
-    padding-right: 6px;
-    border-radius: 10px;
-    background-color: rgba(8, 8, 8, 0.92);
+    width: 88px;
+    min-height: 50px;
+    padding: 5px 4px;
+    margin: 0;
+    border-radius: 9px;
+    background-color: rgb(10, 10, 10);
     border-width: 1.25px;
-    border-color: rgba(54, 224, 255, 0.30);
+    border-color: rgba(54, 224, 255, 0.42);
     flex-direction: column;
     align-items: center;
     justify-content: center;
     transition-property: background-color, border-color, scale;
-    transition-duration: 0.16s;
+    transition-duration: 0.14s;
     transition-timing-function: ease-out;
 }
 
 .elev-backdrop .elev-rail-node:hover {
-    background-color: rgba(17, 17, 17, 0.96);
+    background-color: rgb(22, 22, 22);
     border-color: rgb(54, 224, 255);
     scale: 1.04 1.04;
 }
 
+.elev-backdrop .elev-rail-node--violet {
+    border-color: rgba(157, 107, 255, 0.48);
+}
+
+.elev-backdrop .elev-rail-node--violet:hover {
+    border-color: rgb(184, 146, 255);
+}
+
+.elev-backdrop .elev-rail-node--emerald {
+    border-color: rgba(44, 230, 181, 0.46);
+}
+
+.elev-backdrop .elev-rail-node--emerald:hover {
+    border-color: rgb(96, 246, 204);
+}
+
+.elev-backdrop .elev-rail-node--amber {
+    border-color: rgba(255, 154, 60, 0.48);
+}
+
+.elev-backdrop .elev-rail-node--amber:hover {
+    border-color: rgb(255, 194, 124);
+}
+
+.elev-backdrop .elev-rail-node--gold {
+    border-color: rgba(240, 196, 90, 0.62);
+}
+
+.elev-backdrop .elev-rail-node--gold:hover {
+    border-color: rgb(255, 226, 138);
+}
+
 .elev-backdrop .elev-rail-node--active {
-    background-color: rgba(34, 26, 10, 0.96);
+    background-color: rgb(16, 16, 16);
     border-width: 1.5px;
     border-color: rgb(240, 196, 90);
 }
 
 .elev-backdrop .elev-rail-node--active:hover {
-    background-color: rgba(44, 34, 12, 0.98);
-    border-color: rgb(255, 222, 128);
+    background-color: rgb(22, 22, 22);
+    border-color: rgb(255, 226, 138);
 }
 
 .elev-backdrop .elev-rail-num {
-    font-size: 19px;
-    letter-spacing: 1.5px;
-    color: rgb(146, 228, 252);
+    font-size: 16px;
+    letter-spacing: 1.4px;
+    color: rgb(138, 236, 255);
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     margin: 0;
     padding: 0;
 }
 
+.elev-backdrop .elev-rail-node--violet .elev-rail-num {
+    color: rgb(206, 180, 255);
+}
+
+.elev-backdrop .elev-rail-node--emerald .elev-rail-num {
+    color: rgb(126, 248, 214);
+}
+
+.elev-backdrop .elev-rail-node--amber .elev-rail-num {
+    color: rgb(255, 204, 150);
+}
+
+.elev-backdrop .elev-rail-node--gold .elev-rail-num,
 .elev-backdrop .elev-rail-node--active .elev-rail-num {
-    color: rgb(255, 226, 134);
-    text-shadow: 0 0 8px rgba(240, 196, 90, 0.55);
+    color: rgb(255, 226, 138);
+    text-shadow: 0 0 8px rgba(240, 196, 90, 0.45);
 }
 
 .elev-backdrop .elev-rail-code {
-    font-size: 10px;
-    letter-spacing: 1.6px;
-    color: rgb(124, 158, 198);
+    font-size: 9.5px;
+    letter-spacing: 1.4px;
+    color: rgb(172, 172, 172);
     -unity-font-style: bold;
     -unity-text-align: middle-center;
-    margin-top: 2px;
+    margin-top: 1px;
     margin-bottom: 0;
     padding: 0;
 }
 
+.elev-backdrop .elev-rail-node--violet .elev-rail-code {
+    color: rgb(184, 146, 255);
+}
+
+.elev-backdrop .elev-rail-node--emerald .elev-rail-code {
+    color: rgb(62, 238, 192);
+}
+
+.elev-backdrop .elev-rail-node--amber .elev-rail-code {
+    color: rgb(255, 170, 80);
+}
+
+.elev-backdrop .elev-rail-node--gold .elev-rail-code,
 .elev-backdrop .elev-rail-node--active .elev-rail-code {
     color: rgb(240, 196, 90);
 }
 
 .elev-backdrop .elev-rail-conduit {
     width: 2px;
-    height: 36px;
-    background-color: rgba(54, 224, 255, 0.42);
-    margin-top: 4px;
-    margin-bottom: 4px;
+    height: 16px;
+    background-color: rgba(54, 224, 255, 0.46);
+    margin-top: 3px;
+    margin-bottom: 3px;
+    flex-shrink: 0;
 }
 
 .elev-backdrop .elev-rail-conduit--violet {
-    background-color: rgba(157, 107, 255, 0.48);
+    background-color: rgba(157, 107, 255, 0.52);
+}
+
+.elev-backdrop .elev-rail-conduit--emerald {
+    background-color: rgba(44, 230, 181, 0.50);
+}
+
+.elev-backdrop .elev-rail-conduit--amber {
+    background-color: rgba(255, 154, 60, 0.52);
+}
+
+.elev-backdrop .elev-rail-conduit--gold {
+    background-color: rgba(240, 196, 90, 0.58);
 }
 
 .elev-backdrop .elev-rail-footer {
     width: 100%;
-    padding-top: 8px;
-    margin-top: 10px;
+    padding-top: 6px;
+    margin-top: 6px;
     border-top-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.16);
+    border-top-color: rgba(255, 255, 255, 0.10);
     align-items: center;
 }
 
 .elev-backdrop .elev-rail-sync {
-    font-size: 10px;
-    letter-spacing: 1.4px;
+    font-size: 9.5px;
+    letter-spacing: 1.3px;
     color: rgb(44, 230, 181);
     -unity-font-style: bold;
     -unity-text-align: middle-center;
@@ -438,11 +533,30 @@
     padding: 0;
 }
 
-/* ---- Coluna Direita: Cartões Cyberpunk de Convés (Vitrines 216x144 3:2) ---- */
+/* ---- Coluna Direita: ScrollView + 5 Cartoes de Destino Iguais ---- */
+.elev-backdrop .elev-decks-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    min-width: 0;
+    padding-right: 4px;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.elev-backdrop .elev-decks-scroll .unity-scroll-view__content-viewport {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.elev-backdrop .elev-decks-scroll .unity-scroll-view__content-container {
+    flex-direction: column;
+    flex-grow: 1;
+}
+
 .elev-backdrop .elev-decks-stack {
     flex-direction: column;
     flex-grow: 1;
-    flex-shrink: 1;
+    flex-shrink: 0;
     min-width: 0;
 }
 
@@ -450,38 +564,42 @@
     position: relative;
     flex-direction: row;
     align-items: center;
-    min-height: 166px;
-    margin-bottom: 16px;
-    padding-top: 12px;
-    padding-bottom: 12px;
-    padding-left: 0;
-    padding-right: 20px;
-    border-radius: 13px;
-    background-color: rgba(7, 7, 7, 0.94);
+    min-height: 124px;
+    margin-bottom: 12px;
+    padding: 10px 18px 10px 10px;
+    border-radius: 12px;
+    background-color: rgb(10, 10, 10);
     border-top-width: 1px;
     border-bottom-width: 1px;
     border-left-width: 1px;
     border-right-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.24);
-    border-bottom-color: rgba(157, 107, 255, 0.20);
-    border-left-color: rgba(54, 224, 255, 0.24);
-    border-right-color: rgba(54, 224, 255, 0.18);
+    border-top-color: rgba(54, 224, 255, 0.34);
+    border-bottom-color: rgba(54, 224, 255, 0.22);
+    border-left-color: rgba(54, 224, 255, 0.34);
+    border-right-color: rgba(54, 224, 255, 0.24);
     overflow: hidden;
     transition-property: background-color, border-color, translate, scale;
-    transition-duration: 0.16s;
+    transition-duration: 0.14s;
     transition-timing-function: ease-out;
 }
 
-.elev-backdrop .elev-deck-card--last {
+.elev-backdrop .elev-window--compact .elev-deck-card {
+    min-height: 108px;
+    padding: 7px 14px 7px 10px;
+    margin-bottom: 8px;
+}
+
+.elev-backdrop .elev-deck-card--last,
+.elev-backdrop .elev-window--compact .elev-deck-card--last {
     margin-bottom: 0;
 }
 
 .elev-backdrop .elev-deck-card:hover {
-    background-color: rgba(10, 10, 10, 0.98);
-    border-top-color: rgba(54, 224, 255, 0.85);
-    border-bottom-color: rgba(157, 107, 255, 0.72);
-    border-left-color: rgba(54, 224, 255, 0.85);
-    border-right-color: rgba(54, 224, 255, 0.65);
+    background-color: rgb(16, 16, 16);
+    border-top-color: rgb(54, 224, 255);
+    border-bottom-color: rgba(54, 224, 255, 0.78);
+    border-left-color: rgb(54, 224, 255);
+    border-right-color: rgba(54, 224, 255, 0.78);
     translate: 4px 0;
 }
 
@@ -489,42 +607,92 @@
     scale: 0.992 0.992;
 }
 
+.elev-backdrop .elev-deck-card--violet {
+    border-top-color: rgba(157, 107, 255, 0.38);
+    border-bottom-color: rgba(157, 107, 255, 0.24);
+    border-left-color: rgba(157, 107, 255, 0.38);
+    border-right-color: rgba(157, 107, 255, 0.26);
+}
+
 .elev-backdrop .elev-deck-card--violet:hover {
-    border-top-color: rgba(157, 107, 255, 0.90);
-    border-bottom-color: rgba(54, 224, 255, 0.72);
-    border-left-color: rgba(157, 107, 255, 0.90);
-    border-right-color: rgba(157, 107, 255, 0.70);
+    background-color: rgb(16, 16, 16);
+    border-top-color: rgb(157, 107, 255);
+    border-bottom-color: rgba(157, 107, 255, 0.78);
+    border-left-color: rgb(157, 107, 255);
+    border-right-color: rgba(157, 107, 255, 0.78);
+}
+
+.elev-backdrop .elev-deck-card--emerald {
+    border-top-color: rgba(44, 230, 181, 0.36);
+    border-bottom-color: rgba(44, 230, 181, 0.24);
+    border-left-color: rgba(44, 230, 181, 0.36);
+    border-right-color: rgba(44, 230, 181, 0.26);
 }
 
 .elev-backdrop .elev-deck-card--emerald:hover {
-    border-top-color: rgba(44, 230, 181, 0.88);
-    border-bottom-color: rgba(54, 224, 255, 0.70);
-    border-left-color: rgba(44, 230, 181, 0.88);
-    border-right-color: rgba(44, 230, 181, 0.65);
+    background-color: rgb(16, 16, 16);
+    border-top-color: rgb(44, 230, 181);
+    border-bottom-color: rgba(44, 230, 181, 0.78);
+    border-left-color: rgb(44, 230, 181);
+    border-right-color: rgba(44, 230, 181, 0.78);
 }
 
-.elev-backdrop .elev-deck-card--active {
-    background-color: rgba(24, 20, 12, 0.96);
-    border-top-color: rgba(240, 196, 90, 0.78);
-    border-bottom-color: rgba(240, 196, 90, 0.56);
-    border-left-color: rgba(240, 196, 90, 0.78);
-    border-right-color: rgba(240, 196, 90, 0.50);
+.elev-backdrop .elev-deck-card--amber {
+    border-top-color: rgba(255, 154, 60, 0.38);
+    border-bottom-color: rgba(255, 154, 60, 0.24);
+    border-left-color: rgba(255, 154, 60, 0.38);
+    border-right-color: rgba(255, 154, 60, 0.26);
 }
 
-.elev-backdrop .elev-deck-card--active:hover {
-    background-color: rgba(32, 26, 14, 0.98);
+.elev-backdrop .elev-deck-card--amber:hover {
+    background-color: rgb(16, 16, 16);
+    border-top-color: rgb(255, 154, 60);
+    border-bottom-color: rgba(255, 154, 60, 0.78);
+    border-left-color: rgb(255, 154, 60);
+    border-right-color: rgba(255, 154, 60, 0.78);
+}
+
+.elev-backdrop .elev-deck-card--gold {
+    background-color: rgb(10, 10, 10);
+    border-top-color: rgba(240, 196, 90, 0.56);
+    border-bottom-color: rgba(240, 196, 90, 0.40);
+    border-left-color: rgba(240, 196, 90, 0.56);
+    border-right-color: rgba(240, 196, 90, 0.42);
+}
+
+.elev-backdrop .elev-deck-card--gold:hover {
+    background-color: rgb(22, 22, 22);
     border-top-color: rgb(255, 222, 128);
     border-bottom-color: rgb(240, 196, 90);
     border-left-color: rgb(255, 222, 128);
     border-right-color: rgb(240, 196, 90);
+}
+
+.elev-backdrop .elev-deck-card--active {
+    background-color: rgb(16, 16, 16);
+    border-top-color: rgba(240, 196, 90, 0.86);
+    border-bottom-color: rgba(240, 196, 90, 0.64);
+    border-left-color: rgba(240, 196, 90, 0.86);
+    border-right-color: rgba(240, 196, 90, 0.64);
+}
+
+.elev-backdrop .elev-deck-card--active:hover {
+    background-color: rgb(22, 22, 22);
+    border-top-color: rgb(255, 226, 138);
+    border-bottom-color: rgb(240, 196, 90);
+    border-left-color: rgb(255, 226, 138);
+    border-right-color: rgb(240, 196, 90);
     translate: 2px 0;
 }
 
-/* Lâmina Vertical de Energia Neon na Esquerda do Card */
+/* Lamina Vertical Neon na Esquerda do Card */
 .elev-backdrop .elev-card-blade {
     width: 4px;
     align-self: stretch;
-    margin-right: 16px;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    margin-right: 12px;
+    border-radius: 2px;
     flex-shrink: 0;
     background-color: rgb(54, 224, 255);
 }
@@ -537,24 +705,38 @@
     background-color: rgb(44, 230, 181);
 }
 
-.elev-backdrop .elev-card-blade--active {
+.elev-backdrop .elev-card-blade--amber {
+    background-color: rgb(255, 154, 60);
+}
+
+.elev-backdrop .elev-card-blade--gold {
     background-color: rgb(240, 196, 90);
 }
 
-/* Miniatura Grande do Setor (216x144 3:2) + Keycap Holográfico */
+.elev-backdrop .elev-card-blade--active {
+    background-color: rgb(255, 222, 128);
+}
+
+/* Miniatura 3:2 do Destino + Keycap + Badge */
 .elev-backdrop .elev-deck-thumb-frame {
     position: relative;
-    width: 216px;
-    height: 144px;
-    margin-right: 20px;
+    width: 168px;
+    height: 112px;
+    margin-right: 16px;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border-radius: 11px;
-    background-color: rgba(0, 0, 0, 0.98);
+    border-radius: 9px;
+    background-color: rgb(0, 0, 0);
     border-width: 1.5px;
-    border-color: rgba(54, 224, 255, 0.50);
+    border-color: rgba(54, 224, 255, 0.54);
+}
+
+.elev-backdrop .elev-window--compact .elev-deck-thumb-frame {
+    width: 144px;
+    height: 96px;
+    margin-right: 14px;
 }
 
 .elev-backdrop .elev-deck-thumb-frame--violet {
@@ -562,11 +744,19 @@
 }
 
 .elev-backdrop .elev-deck-thumb-frame--emerald {
-    border-color: rgba(44, 230, 181, 0.54);
+    border-color: rgba(44, 230, 181, 0.56);
+}
+
+.elev-backdrop .elev-deck-thumb-frame--amber {
+    border-color: rgba(255, 154, 60, 0.58);
+}
+
+.elev-backdrop .elev-deck-thumb-frame--gold {
+    border-color: rgba(240, 196, 90, 0.78);
 }
 
 .elev-backdrop .elev-deck-thumb-frame--active {
-    border-color: rgba(240, 196, 90, 0.90);
+    border-color: rgb(255, 222, 128);
 }
 
 .elev-backdrop .elev-deck-thumb-img {
@@ -574,20 +764,49 @@
     height: 100%;
 }
 
+.elev-backdrop .elev-deck-thumb-fallback {
+    width: 100%;
+    height: 100%;
+    -unity-text-align: middle-center;
+    font-size: 26px;
+    letter-spacing: 5px;
+    -unity-font-style: bold;
+    color: rgba(120, 236, 255, 0.62);
+    background-color: rgb(5, 5, 5);
+    white-space: normal;
+}
+
+.elev-backdrop .elev-deck-thumb-fallback--violet {
+    color: rgba(206, 180, 255, 0.62);
+}
+
+.elev-backdrop .elev-deck-thumb-fallback--emerald {
+    color: rgba(126, 248, 214, 0.62);
+}
+
+.elev-backdrop .elev-deck-thumb-fallback--amber {
+    color: rgba(255, 204, 150, 0.68);
+}
+
+.elev-backdrop .elev-deck-thumb-fallback--gold,
+.elev-backdrop .elev-deck-thumb-fallback--active {
+    color: rgba(255, 228, 140, 0.74);
+}
+
 .elev-backdrop .elev-key-pill {
     position: absolute;
-    left: 6px;
-    top: 6px;
-    padding-left: 7px;
-    padding-right: 7px;
-    padding-top: 2px;
-    padding-bottom: 2px;
+    left: 5px;
+    top: 5px;
+    padding-left: 6px;
+    padding-right: 6px;
+    padding-top: 1px;
+    padding-bottom: 1px;
     border-radius: 5px;
     background-color: rgba(0, 0, 0, 0.92);
     border-width: 1px;
-    border-color: rgba(54, 224, 255, 0.78);
-    font-size: 11px;
-    color: rgb(120, 236, 255);
+    border-color: rgba(54, 224, 255, 0.80);
+    font-size: 10.5px;
+    color: rgb(128, 238, 255);
     -unity-font-style: bold;
     margin: 0;
 }
@@ -602,10 +821,16 @@
     color: rgb(126, 248, 214);
 }
 
+.elev-backdrop .elev-key-pill--amber {
+    border-color: rgba(255, 154, 60, 0.84);
+    color: rgb(255, 204, 150);
+}
+
+.elev-backdrop .elev-key-pill--gold,
 .elev-backdrop .elev-key-pill--active {
     border-color: rgb(240, 196, 90);
     color: rgb(255, 228, 140);
-    background-color: rgba(28, 20, 6, 0.94);
+    background-color: rgba(5, 5, 5, 0.94);
 }
 
 .elev-backdrop .elev-lvl-tag {
@@ -617,29 +842,36 @@
     padding-top: 1px;
     padding-bottom: 1px;
     border-radius: 4px;
-    background-color: rgba(0, 0, 0, 0.88);
-    font-size: 9.5px;
+    background-color: rgba(0, 0, 0, 0.90);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.16);
+    font-size: 9px;
     letter-spacing: 1px;
-    color: rgb(180, 212, 238);
+    color: rgb(224, 224, 224);
     -unity-font-style: bold;
     margin: 0;
 }
 
-/* Textos e Chips do Setor */
+.elev-backdrop .elev-lvl-tag--gold {
+    border-color: rgba(240, 196, 90, 0.56);
+    color: rgb(255, 228, 140);
+}
+
+/* Textos e Tags do Destino */
 .elev-backdrop .elev-deck-info {
     flex-direction: column;
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 0;
-    margin-right: 16px;
+    margin-right: 14px;
 }
 
 .elev-backdrop .elev-deck-code {
-    font-size: 10.5px;
+    font-size: 10px;
     letter-spacing: 2px;
     color: rgb(54, 224, 255);
     -unity-font-style: bold;
-    margin-bottom: 3px;
+    margin-bottom: 2px;
     padding: 0;
 }
 
@@ -651,28 +883,34 @@
     color: rgb(62, 238, 192);
 }
 
+.elev-backdrop .elev-deck-code--amber {
+    color: rgb(255, 170, 80);
+}
+
+.elev-backdrop .elev-deck-code--gold,
 .elev-backdrop .elev-deck-code--active {
     color: rgb(246, 208, 108);
 }
 
 .elev-backdrop .elev-deck-name {
-    font-size: 17px;
-    letter-spacing: 0.7px;
-    color: rgb(238, 246, 255);
+    font-size: 16px;
+    letter-spacing: 0.6px;
+    color: rgb(245, 245, 245);
     -unity-font-style: bold;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
     padding: 0;
     white-space: normal;
 }
 
+.elev-backdrop .elev-deck-name--gold,
 .elev-backdrop .elev-deck-name--active {
     color: rgb(255, 234, 162);
-    text-shadow: 0 1px 5px rgba(240, 196, 90, 0.28);
+    text-shadow: 0 1px 6px rgba(240, 196, 90, 0.28);
 }
 
 .elev-backdrop .elev-deck-desc {
-    font-size: 12.5px;
-    color: rgb(164, 190, 220);
+    font-size: 12px;
+    color: rgb(176, 176, 176);
     -unity-font-style: normal;
     white-space: normal;
     margin: 0;
@@ -682,45 +920,57 @@
 .elev-backdrop .elev-deck-tags-row {
     flex-direction: row;
     flex-wrap: wrap;
-    margin-top: 8px;
+    margin-top: 5px;
 }
 
 .elev-backdrop .elev-feature-tag {
-    font-size: 10.5px;
+    font-size: 10px;
     letter-spacing: 0.4px;
-    color: rgb(184, 226, 248);
-    background-color: rgba(9, 9, 9, 0.88);
+    color: rgb(184, 232, 250);
+    background-color: rgb(10, 10, 10);
     border-width: 1px;
-    border-color: rgba(54, 224, 255, 0.28);
+    border-color: rgba(54, 224, 255, 0.36);
     border-radius: 5px;
-    padding-left: 8px;
-    padding-right: 8px;
+    padding-left: 7px;
+    padding-right: 7px;
     padding-top: 2px;
     padding-bottom: 2px;
     margin-right: 6px;
-    margin-bottom: 3px;
+    margin-bottom: 2px;
     -unity-font-style: bold;
 }
 
 .elev-backdrop .elev-feature-tag--violet {
     color: rgb(216, 194, 255);
-    background-color: rgba(24, 14, 48, 0.88);
-    border-color: rgba(157, 107, 255, 0.34);
+    background-color: rgb(10, 10, 10);
+    border-color: rgba(157, 107, 255, 0.40);
 }
 
 .elev-backdrop .elev-feature-tag--emerald {
     color: rgb(166, 246, 222);
-    background-color: rgba(8, 32, 30, 0.88);
-    border-color: rgba(44, 230, 181, 0.32);
+    background-color: rgb(10, 10, 10);
+    border-color: rgba(44, 230, 181, 0.38);
+}
+
+.elev-backdrop .elev-feature-tag--amber {
+    color: rgb(255, 222, 184);
+    background-color: rgb(10, 10, 10);
+    border-color: rgba(255, 154, 60, 0.40);
+}
+
+.elev-backdrop .elev-feature-tag--gold {
+    color: rgb(255, 228, 146);
+    background-color: rgb(10, 10, 10);
+    border-color: rgba(240, 196, 90, 0.48);
 }
 
 .elev-backdrop .elev-feature-tag--active {
-    color: rgb(250, 226, 154);
-    background-color: rgba(38, 28, 10, 0.86);
-    border-color: rgba(240, 196, 90, 0.42);
+    color: rgb(255, 232, 158);
+    background-color: rgb(10, 10, 10);
+    border-color: rgba(240, 196, 90, 0.54);
 }
 
-/* Coluna CTA Direita (Pílula Cyberpunk Neon) */
+/* Coluna CTA Direita (Pilula Obsidiana com Borda Neon) */
 .elev-backdrop .elev-deck-action-col {
     flex-shrink: 0;
     min-width: 158px;
@@ -728,62 +978,106 @@
     justify-content: center;
 }
 
-.elev-backdrop .elev-cta-pill {
-    min-width: 146px;
-    height: 38px;
-    padding-left: 16px;
-    padding-right: 16px;
+.elev-backdrop .elev-cta-pill,
+.elev-backdrop Button.elev-cta-pill {
+    flex-direction: row;
+    min-width: 150px;
+    height: 36px;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin: 0;
     border-radius: 9px;
     align-items: center;
     justify-content: center;
-    background-color: rgba(8, 34, 62, 0.94);
+    background-color: rgb(16, 16, 16);
+    background-image: none;
     border-width: 1.25px;
-    border-color: rgba(54, 224, 255, 0.68);
+    border-color: rgba(54, 224, 255, 0.72);
     transition-property: background-color, border-color, translate;
-    transition-duration: 0.16s;
+    transition-duration: 0.14s;
     transition-timing-function: ease-out;
 }
 
-.elev-backdrop .elev-deck-card:hover .elev-cta-pill {
-    background-color: rgba(16, 66, 106, 0.98);
+.elev-backdrop .elev-deck-card:hover .elev-cta-pill,
+.elev-backdrop .elev-cta-pill:hover,
+.elev-backdrop Button.elev-cta-pill:hover {
+    background-color: rgb(22, 22, 22);
     border-color: rgb(120, 240, 255);
     translate: 2px 0;
 }
 
-.elev-backdrop .elev-cta-pill--violet {
-    background-color: rgba(30, 16, 62, 0.94);
-    border-color: rgba(157, 107, 255, 0.72);
+.elev-backdrop .elev-cta-pill--violet,
+.elev-backdrop Button.elev-cta-pill--violet {
+    background-color: rgb(16, 16, 16);
+    border-color: rgba(157, 107, 255, 0.74);
 }
 
-.elev-backdrop .elev-deck-card:hover .elev-cta-pill--violet {
-    background-color: rgba(58, 30, 118, 0.98);
+.elev-backdrop .elev-deck-card:hover .elev-cta-pill--violet,
+.elev-backdrop .elev-cta-pill--violet:hover,
+.elev-backdrop Button.elev-cta-pill--violet:hover {
+    background-color: rgb(22, 22, 22);
     border-color: rgb(206, 178, 255);
 }
 
-.elev-backdrop .elev-cta-pill--emerald {
-    background-color: rgba(8, 42, 38, 0.94);
-    border-color: rgba(44, 230, 181, 0.70);
+.elev-backdrop .elev-cta-pill--emerald,
+.elev-backdrop Button.elev-cta-pill--emerald {
+    background-color: rgb(16, 16, 16);
+    border-color: rgba(44, 230, 181, 0.72);
 }
 
-.elev-backdrop .elev-deck-card:hover .elev-cta-pill--emerald {
-    background-color: rgba(14, 78, 66, 0.98);
+.elev-backdrop .elev-deck-card:hover .elev-cta-pill--emerald,
+.elev-backdrop .elev-cta-pill--emerald:hover,
+.elev-backdrop Button.elev-cta-pill--emerald:hover {
+    background-color: rgb(22, 22, 22);
     border-color: rgb(124, 250, 216);
 }
 
-.elev-backdrop .elev-cta-pill--active {
-    background-color: rgba(48, 36, 12, 0.94);
-    border-color: rgba(240, 196, 90, 0.84);
+.elev-backdrop .elev-cta-pill--amber,
+.elev-backdrop Button.elev-cta-pill--amber {
+    background-color: rgb(16, 16, 16);
+    border-color: rgba(255, 154, 60, 0.74);
 }
 
-.elev-backdrop .elev-deck-card--active:hover .elev-cta-pill--active {
-    background-color: rgba(62, 46, 16, 0.98);
+.elev-backdrop .elev-deck-card:hover .elev-cta-pill--amber,
+.elev-backdrop .elev-cta-pill--amber:hover,
+.elev-backdrop Button.elev-cta-pill--amber:hover {
+    background-color: rgb(22, 22, 22);
+    border-color: rgb(255, 206, 150);
+}
+
+.elev-backdrop .elev-cta-pill--gold,
+.elev-backdrop Button.elev-cta-pill--gold {
+    background-color: rgb(16, 16, 16);
+    border-color: rgba(240, 196, 90, 0.86);
+}
+
+.elev-backdrop .elev-deck-card:hover .elev-cta-pill--gold,
+.elev-backdrop .elev-cta-pill--gold:hover,
+.elev-backdrop Button.elev-cta-pill--gold:hover {
+    background-color: rgb(22, 22, 22);
+    border-color: rgb(255, 226, 138);
+    translate: 2px 0;
+}
+
+.elev-backdrop .elev-cta-pill--active,
+.elev-backdrop Button.elev-cta-pill--active {
+    background-color: rgb(16, 16, 16);
+    border-color: rgba(240, 196, 90, 0.88);
+}
+
+.elev-backdrop .elev-deck-card--active:hover .elev-cta-pill--active,
+.elev-backdrop .elev-cta-pill--active:hover,
+.elev-backdrop Button.elev-cta-pill--active:hover {
+    background-color: rgb(22, 22, 22);
     border-color: rgb(255, 226, 138);
     translate: 0 0;
 }
 
 .elev-backdrop .elev-cta-text {
-    font-size: 11.5px;
-    letter-spacing: 1.4px;
+    font-size: 11px;
+    letter-spacing: 1.3px;
     color: rgb(216, 246, 255);
     -unity-font-style: bold;
     -unity-text-align: middle-center;
@@ -799,19 +1093,24 @@
     color: rgb(202, 252, 238);
 }
 
+.elev-backdrop .elev-cta-text--amber {
+    color: rgb(255, 232, 206);
+}
+
+.elev-backdrop .elev-cta-text--gold,
 .elev-backdrop .elev-cta-text--active {
     color: rgb(255, 228, 140);
 }
 
-/* ---- Rodapé de Telemetria & Keycaps ---- */
+/* ---- Rodape de Telemetria & Keycaps (1 2 3 4 5 + ESC) ---- */
 .elev-backdrop .elev-footer {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 26px 14px 26px;
-    background-color: rgba(0, 0, 0, 0.96);
+    padding: 8px 20px;
+    background-color: rgba(5, 5, 5, 0.98);
     border-top-width: 1px;
-    border-top-color: rgba(54, 224, 255, 0.16);
+    border-top-color: rgba(255, 255, 255, 0.10);
     flex-shrink: 0;
 }
 
@@ -828,59 +1127,64 @@
     padding-bottom: 2px;
     margin-right: 5px;
     border-radius: 5px;
-    background-color: rgba(10, 10, 10, 0.96);
+    background-color: rgb(10, 10, 10);
     border-width: 1px;
     border-color: rgba(54, 224, 255, 0.44);
-    font-size: 11px;
-    color: rgb(134, 232, 255);
+    font-size: 10.5px;
+    color: rgb(146, 236, 255);
     -unity-font-style: bold;
 }
 
+.elev-backdrop .elev-keycap--gold {
+    border-color: rgba(240, 196, 90, 0.58);
+    color: rgb(255, 226, 138);
+}
+
 .elev-backdrop .elev-keycap--esc {
-    border-color: rgba(255, 77, 109, 0.48);
-    color: rgb(255, 184, 198);
-    margin-left: 14px;
+    border-color: rgba(255, 77, 109, 0.52);
+    color: rgb(255, 188, 202);
+    margin-left: 12px;
 }
 
 .elev-backdrop .elev-footer-hint {
-    font-size: 12px;
-    letter-spacing: 0.5px;
-    color: rgb(146, 174, 208);
+    font-size: 11.5px;
+    letter-spacing: 0.4px;
+    color: rgb(176, 176, 176);
     -unity-font-style: normal;
     margin-left: 4px;
     margin-right: 4px;
 }
 
 .elev-backdrop .elev-footer-sig {
-    font-size: 10.5px;
-    letter-spacing: 1.8px;
-    color: rgba(157, 107, 255, 0.82);
+    font-size: 10px;
+    letter-spacing: 1.6px;
+    color: rgba(240, 196, 90, 0.78);
     -unity-font-style: bold;
 }
 
 /* ============================================================================
- * Barra de Rolagem Cósmica Personalizada AAA (Obsidiana + Ouro Celestial + Éter Ciano)
+ * Barra de Rolagem Obsidiana Escopada (Zero Vazamento Global)
  * ============================================================================ */
-Scroller.unity-scroller--vertical {
-    width: 14px;
-    min-width: 14px;
-    max-width: 14px;
-    margin-left: 8px;
+.elev-backdrop Scroller.unity-scroller--vertical {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    margin-left: 6px;
     margin-right: 0;
-    margin-top: 4px;
-    margin-bottom: 4px;
+    margin-top: 2px;
+    margin-bottom: 2px;
     padding: 0;
     background-color: transparent;
     background-image: none;
     border-width: 0;
 }
 
-Scroller.unity-scroller--vertical > .unity-scroller__slider,
-Scroller.unity-scroller--vertical .unity-base-slider__input,
-Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
-    width: 14px;
-    min-width: 14px;
-    max-width: 14px;
+.elev-backdrop Scroller.unity-scroller--vertical > .unity-scroller__slider,
+.elev-backdrop Scroller.unity-scroller--vertical .unity-base-slider__input,
+.elev-backdrop Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
     top: 0;
     bottom: 0;
     margin: 0;
@@ -890,62 +1194,62 @@ Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
     border-width: 0;
 }
 
-Scroller.unity-scroller--vertical .unity-base-slider__tracker {
-    width: 8px;
-    min-width: 8px;
-    max-width: 8px;
+.elev-backdrop Scroller.unity-scroller--vertical .unity-base-slider__tracker {
+    width: 6px;
+    min-width: 6px;
+    max-width: 6px;
     left: 3px;
     right: auto;
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(0, 0, 0, 0.92);
+    background-color: rgb(5, 5, 5);
     background-image: none;
     border-width: 1px;
-    border-color: rgba(214, 176, 88, 0.36);
+    border-color: rgba(255, 255, 255, 0.14);
     border-radius: 999px;
 }
 
-Scroller.unity-scroller--vertical .unity-base-slider__dragger {
-    width: 10px;
-    min-width: 10px;
-    max-width: 10px;
+.elev-backdrop Scroller.unity-scroller--vertical .unity-base-slider__dragger {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
     min-height: 36px;
     left: 2px;
     right: auto;
     margin: 0;
-    background-color: rgba(42, 148, 204, 0.84);
+    background-color: rgb(22, 22, 22);
     background-image: none;
     border-width: 1.5px;
-    border-color: rgba(244, 206, 108, 0.90);
+    border-color: rgba(240, 196, 90, 0.72);
     border-radius: 999px;
     transition-property: background-color, border-color, width, left;
-    transition-duration: 0.16s, 0.16s, 0.14s, 0.14s;
+    transition-duration: 0.14s, 0.14s, 0.12s, 0.12s;
 }
 
-Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
-    width: 12px;
-    min-width: 12px;
-    max-width: 12px;
+.elev-backdrop Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
     left: 1px;
-    background-color: rgba(244, 204, 102, 0.96);
-    border-color: #96f2ff;
+    background-color: rgb(38, 38, 38);
+    border-color: rgb(255, 226, 138);
 }
 
-Scroller.unity-scroller--vertical .unity-base-slider__dragger:active {
-    width: 12px;
-    min-width: 12px;
-    max-width: 12px;
+.elev-backdrop Scroller.unity-scroller--vertical .unity-base-slider__dragger:active {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
     left: 1px;
-    background-color: #ffe490;
-    border-color: #d6fbff;
+    background-color: rgb(52, 52, 52);
+    border-color: rgb(255, 240, 186);
 }
 
-Scroller.unity-scroller--horizontal {
-    height: 14px;
-    min-height: 14px;
-    max-height: 14px;
-    margin-top: 6px;
+.elev-backdrop Scroller.unity-scroller--horizontal {
+    height: 12px;
+    min-height: 12px;
+    max-height: 12px;
+    margin-top: 4px;
     margin-bottom: 0;
     padding: 0;
     background-color: transparent;
@@ -953,12 +1257,12 @@ Scroller.unity-scroller--horizontal {
     border-width: 0;
 }
 
-Scroller.unity-scroller--horizontal > .unity-scroller__slider,
-Scroller.unity-scroller--horizontal .unity-base-slider__input,
-Scroller.unity-scroller--horizontal .unity-base-slider__drag-container {
-    height: 14px;
-    min-height: 14px;
-    max-height: 14px;
+.elev-backdrop Scroller.unity-scroller--horizontal > .unity-scroller__slider,
+.elev-backdrop Scroller.unity-scroller--horizontal .unity-base-slider__input,
+.elev-backdrop Scroller.unity-scroller--horizontal .unity-base-slider__drag-container {
+    height: 12px;
+    min-height: 12px;
+    max-height: 12px;
     left: 0;
     right: 0;
     margin: 0;
@@ -968,57 +1272,57 @@ Scroller.unity-scroller--horizontal .unity-base-slider__drag-container {
     border-width: 0;
 }
 
-Scroller.unity-scroller--horizontal .unity-base-slider__tracker {
-    height: 8px;
-    min-height: 8px;
-    max-height: 8px;
+.elev-backdrop Scroller.unity-scroller--horizontal .unity-base-slider__tracker {
+    height: 6px;
+    min-height: 6px;
+    max-height: 6px;
     top: 3px;
     bottom: auto;
     left: 0;
     right: 0;
     margin: 0;
-    background-color: rgba(0, 0, 0, 0.92);
+    background-color: rgb(5, 5, 5);
     background-image: none;
     border-width: 1px;
-    border-color: rgba(214, 176, 88, 0.36);
+    border-color: rgba(255, 255, 255, 0.14);
     border-radius: 999px;
 }
 
-Scroller.unity-scroller--horizontal .unity-base-slider__dragger {
-    height: 10px;
-    min-height: 10px;
-    max-height: 10px;
+.elev-backdrop Scroller.unity-scroller--horizontal .unity-base-slider__dragger {
+    height: 8px;
+    min-height: 8px;
+    max-height: 8px;
     min-width: 36px;
     top: 2px;
     bottom: auto;
     margin: 0;
-    background-color: rgba(42, 148, 204, 0.84);
+    background-color: rgb(22, 22, 22);
     background-image: none;
     border-width: 1.5px;
-    border-color: rgba(244, 206, 108, 0.90);
+    border-color: rgba(240, 196, 90, 0.72);
     border-radius: 999px;
     transition-property: background-color, border-color, height, top;
-    transition-duration: 0.16s, 0.16s, 0.14s, 0.14s;
+    transition-duration: 0.14s, 0.14s, 0.12s, 0.12s;
 }
 
-Scroller.unity-scroller--horizontal .unity-base-slider__dragger:hover {
-    height: 12px;
-    min-height: 12px;
-    max-height: 12px;
+.elev-backdrop Scroller.unity-scroller--horizontal .unity-base-slider__dragger:hover {
+    height: 10px;
+    min-height: 10px;
+    max-height: 10px;
     top: 1px;
-    background-color: rgba(244, 204, 102, 0.96);
-    border-color: #96f2ff;
+    background-color: rgb(38, 38, 38);
+    border-color: rgb(255, 226, 138);
 }
 
-Scroller .unity-base-slider__dragger-border {
+.elev-backdrop Scroller .unity-base-slider__dragger-border {
     display: none;
     border-width: 0;
     background-color: transparent;
 }
 
-Scroller .unity-scroller__low-button,
-Scroller .unity-scroller__high-button,
-Scroller .unity-repeat-button {
+.elev-backdrop Scroller .unity-scroller__low-button,
+.elev-backdrop Scroller .unity-scroller__high-button,
+.elev-backdrop Scroller .unity-repeat-button {
     display: none;
     width: 0;
     height: 0;
@@ -1029,92 +1333,4 @@ Scroller .unity-repeat-button {
     border-width: 0;
     background-color: transparent;
     background-image: none;
-}
-
-/* ---- Hangar das Naves (4º item): variante âmbar + modo compacto para 4 cards + placeholder sem arte ---- */
-.elev-backdrop .elev-deck-card--amber:hover {
-    border-top-color: rgba(255, 154, 60, 0.88);
-    border-bottom-color: rgba(54, 224, 255, 0.70);
-    border-left-color: rgba(255, 154, 60, 0.88);
-    border-right-color: rgba(255, 154, 60, 0.65);
-}
-
-.elev-backdrop .elev-card-blade--amber {
-    background-color: rgb(255, 154, 60);
-}
-
-.elev-backdrop .elev-deck-thumb-frame--amber {
-    border-color: rgba(255, 154, 60, 0.54);
-}
-
-.elev-backdrop .elev-key-pill--amber {
-    border-color: rgba(255, 154, 60, 0.82);
-    color: rgb(255, 204, 150);
-}
-
-.elev-backdrop .elev-deck-code--amber {
-    color: rgb(255, 170, 80);
-}
-
-.elev-backdrop .elev-feature-tag--amber {
-    color: rgb(255, 222, 184);
-    background-color: rgba(34, 20, 8, 0.88);
-    border-color: rgba(255, 154, 60, 0.32);
-}
-
-.elev-backdrop .elev-cta-pill--amber {
-    background-color: rgba(40, 22, 8, 0.94);
-    border-color: rgba(255, 154, 60, 0.70);
-}
-
-.elev-backdrop .elev-deck-card:hover .elev-cta-pill--amber {
-    background-color: rgba(86, 46, 12, 0.98);
-    border-color: rgb(255, 206, 150);
-}
-
-.elev-backdrop .elev-cta-text--amber {
-    color: rgb(255, 236, 214);
-}
-
-.elev-backdrop .elev-deck-thumb-frame--amber {
-    border-color: rgba(255, 154, 60, 0.58);
-}
-
-.elev-backdrop .elev-deck-thumb-fallback {
-    width: 100%;
-    height: 100%;
-    -unity-text-align: middle-center;
-    font-size: 30px;
-    letter-spacing: 6px;
-    -unity-font-style: bold;
-    color: rgba(120, 236, 255, 0.55);
-    background-color: rgba(0, 0, 0, 0.98);
-    white-space: normal;
-}
-
-.elev-backdrop .elev-deck-thumb-fallback--violet { color: rgba(206, 180, 255, 0.55); }
-.elev-backdrop .elev-deck-thumb-fallback--emerald { color: rgba(126, 248, 214, 0.55); }
-.elev-backdrop .elev-deck-thumb-fallback--amber { color: rgba(255, 204, 150, 0.62); background-color: rgba(26, 14, 6, 0.98); }
-.elev-backdrop .elev-deck-thumb-fallback--active { color: rgba(255, 228, 140, 0.62); }
-
-.elev-backdrop .elev-window--compact .elev-deck-card {
-    min-height: 128px;
-    margin-bottom: 10px;
-    padding-top: 8px;
-    padding-bottom: 8px;
-}
-
-.elev-backdrop .elev-window--compact .elev-deck-card--last {
-    margin-bottom: 0;
-}
-
-.elev-backdrop .elev-window--compact .elev-deck-thumb-frame {
-    width: 168px;
-    height: 112px;
-    margin-right: 16px;
-}
-
-.elev-backdrop .elev-window--compact .elev-rail-node {
-    padding-top: 8px;
-    padding-bottom: 8px;
 }
