@@ -84,11 +84,7 @@ namespace PlanetDiscover.Core.Items
 
             foreach (var def in ItemCatalog.All)
             {
-                if (def == null || def.Category != ItemCategory.Equipment) continue;
-                if (def.EquipSlot == EquipmentSlot.None || def.EquipSlot == EquipmentSlot.Backpack || def.EquipSlot == EquipmentSlot.Pet)
-                    continue;
-                if (BossUniqueItemRules.IsBossExclusive(def))
-                    continue;
+                if (!IsEligibleGear(def)) continue;
                 if ((int)def.RarityTier != clamped) continue;
                 if (!includeHeroBoundUniques && !string.IsNullOrEmpty(def.OwnerHeroOrClassId))
                     continue;
@@ -101,11 +97,26 @@ namespace PlanetDiscover.Core.Items
             foreach (string stem in RepresentativeSkillNecklaceStems)
             {
                 string neckId = $"neck_{stem}_t{clamped}";
-                if (ItemCatalog.Get(neckId) != null && seen.Add(neckId))
-                    result.Add(neckId);
+                var neckDef = ItemCatalog.Get(neckId);
+                if (IsEligibleGear(neckDef) && seen.Add(neckDef.Id))
+                    result.Add(neckDef.Id);
             }
 
             return result;
+        }
+
+        private static bool IsEligibleGear(ItemDefinition def)
+        {
+            if (def == null || def.Category != ItemCategory.Equipment) return false;
+            if (def.EquipSlot == EquipmentSlot.None || def.EquipSlot == EquipmentSlot.Backpack || def.EquipSlot == EquipmentSlot.Pet)
+                return false;
+            if (HistoricalItemRules.IsProtected(def) || !HistoricalItemRules.CanListInShop(def))
+                return false;
+            if (def.IsStoryBound || def.IsSellProtected || !def.CanBeSoldByShop)
+                return false;
+            if (BossUniqueItemRules.IsBossExclusive(def))
+                return false;
+            return true;
         }
 
         /// <summary>

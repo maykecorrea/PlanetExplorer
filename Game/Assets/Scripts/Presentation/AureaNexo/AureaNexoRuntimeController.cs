@@ -311,10 +311,74 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
 
             // Deduz itens e recursos obrigatorios de entrega antes de conceder recompensas (zero exploit!)
+            bool allCostsConsumed = true;
+            var removedItems = new List<(string itemId, ItemQuality quality, int count)>();
+            var adjustedResources = new List<(AureaNexoBankResourceKind kind, int delta)>();
             AureaNexoHubRules.ConsumeContractTurnInCosts(
                 offer,
-                (itemId, count) => _session?.Inventory?.RemoveItem(itemId, count),
-                TryAdjustBankResource);
+                (itemId, count) =>
+                {
+                    if (!allCostsConsumed) return;
+                    var inv = _session?.Inventory;
+                    if (inv == null || count <= 0)
+                    {
+                        allCostsConsumed = false;
+                        return;
+                    }
+                    inv.EnsureGridSynchronized();
+                    var snapshot = new List<(string itemId, ItemQuality quality, int count)>();
+                    int remaining = count;
+                    for (int i = inv.Stacks.Count - 1; i >= 0 && remaining > 0; i--)
+                    {
+                        var s = inv.Stacks[i];
+                        if (s == null || s.Quantity <= 0 || s.ItemId != itemId) continue;
+                        int take = Math.Min(remaining, s.Quantity);
+                        snapshot.Add((itemId, s.Quality, take));
+                        remaining -= take;
+                    }
+                    if (remaining == 0 && inv.RemoveItem(itemId, count))
+                        removedItems.AddRange(snapshot);
+                    else
+                        allCostsConsumed = false;
+                },
+                (kind, delta) =>
+                {
+                    if (!allCostsConsumed) return false;
+                    if (TryAdjustBankResource(kind, delta))
+                    {
+                        adjustedResources.Add((kind, delta));
+                        return true;
+                    }
+                    allCostsConsumed = false;
+                    return false;
+                });
+
+            if (!allCostsConsumed)
+            {
+                var inv = _session?.Inventory;
+                if (inv != null)
+                {
+                    for (int r = removedItems.Count - 1; r >= 0; r--)
+                    {
+                        var entry = removedItems[r];
+                        if (entry.count <= 0) continue;
+                        if (!inv.TryAddItemWithReason(entry.itemId, entry.count, out _, entry.quality))
+                        {
+                            if (inv.OverflowMailbox == null)
+                                inv.OverflowMailbox = new List<ItemStack>();
+                            inv.OverflowMailbox.Add(new ItemStack
+                            {
+                                ItemId = entry.itemId,
+                                Quality = entry.quality,
+                                Quantity = entry.count
+                            });
+                        }
+                    }
+                }
+                for (int r = 0; r < adjustedResources.Count; r++)
+                    TryAdjustBankResource(adjustedResources[r].kind, -adjustedResources[r].delta);
+                return false;
+            }
 
             offer.Accepted = true;
             offer.Completed = true;
@@ -333,6 +397,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     levelsGained += award.levelsGained;
                 }
             }
+            _session?.NotifyStateChanged();
             _unifiedCompactHud?.Refresh(_session);
             return true;
         }
@@ -2209,6 +2274,36 @@ namespace PlanetDiscover.Presentation.AureaNexo
             ShowPreparedServiceModal();
         }
 
+        private static string GetInventoryRejectToast(InventoryRejectReason reason, GameLanguage lang, bool chargedAny = false)
+        {
+            switch (reason)
+            {
+                case InventoryRejectReason.WeightExceeded:
+                    return chargedAny
+                        ? LocalizationCatalog.T(
+                            "Compra parcial: limite de peso atingido no inventário.",
+                            "Partial purchase: inventory weight limit reached.",
+                            lang)
+                        : LocalizationCatalog.T(
+                            "Limite de peso atingido no inventário. Nenhum SOB foi cobrado.",
+                            "Inventory weight limit reached. No SOB was charged.",
+                            lang);
+                case InventoryRejectReason.InvalidItem:
+                    return chargedAny
+                        ? LocalizationCatalog.T(
+                            "Compra parcial: item inválido ou indisponível no catálogo.",
+                            "Partial purchase: invalid or unavailable catalog item.",
+                            lang)
+                        : LocalizationCatalog.T(
+                            "Item inválido ou indisponível no catálogo. Nenhum SOB foi cobrado.",
+                            "Invalid or unavailable catalog item. No SOB was charged.",
+                            lang);
+                case InventoryRejectReason.GridFull:
+                default:
+                    return AureaNexoLocalizationCatalog.GetCommonInventoryFullToast(lang);
+            }
+        }
+
         private void ExecutePrismaticTrade(AureaNexoExchangeQuote quote, bool buy, int requestedQty)
         {
             if (quote == null || _session?.Inventory == null) return;
@@ -2233,20 +2328,27 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     return;
                 }
                 int bought = 0;
+                InventoryRejectReason lastRejectReason = InventoryRejectReason.None;
                 for (int k = 0; k < trade.Quantity; k++)
                 {
-                    if (!_session.Inventory.TryAddItemWithReason(quote.ItemId, 1, out _))
+                    if (!_session.Inventory.TryAddItemWithReason(quote.ItemId, 1, out InventoryRejectReason rejectReason))
+                    {
+                        lastRejectReason = rejectReason;
                         break;
+                    }
                     bought++;
                 }
                 if (bought <= 0)
                 {
-                    ShowToast(AureaNexoLocalizationCatalog.GetExchangeToastInventoryFull(lang));
+                    ShowToast(GetInventoryRejectToast(lastRejectReason, lang));
                     return;
                 }
                 int paid = bought * quote.BuyPriceSob;
                 _session.Inventory.Gold -= paid;
-                ShowToast(AureaNexoLocalizationCatalog.GetExchangeToastBought(lang, bought, itemName, paid));
+                string boughtToast = AureaNexoLocalizationCatalog.GetExchangeToastBought(lang, bought, itemName, paid);
+                if (bought < trade.Quantity && lastRejectReason != InventoryRejectReason.None)
+                    boughtToast += " " + GetInventoryRejectToast(lastRejectReason, lang, chargedAny: true);
+                ShowToast(boughtToast);
             }
             else
             {
@@ -2264,9 +2366,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     ShowToast(AureaNexoLocalizationCatalog.GetExchangeToastMissingItem(lang, itemName));
                     return;
                 }
-                _session.Inventory.Gold += trade.TotalSob;
+                _session.Inventory.Gold = (int)Math.Min((long)int.MaxValue, (long)_session.Inventory.Gold + Math.Max(0, trade.TotalSob));
                 ShowToast(AureaNexoLocalizationCatalog.GetExchangeToastSold(lang, trade.Quantity, itemName, trade.TotalSob));
             }
+            _session.NotifyStateChanged();
             _unifiedCompactHud?.Refresh(_session);
             OpenPrismaticExchangeModal();
         }
@@ -2321,6 +2424,19 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 rowLbl.style.fontSize = 11.5f; rowLbl.style.color = TextMuted; rowLbl.style.whiteSpace = UITK.WhiteSpace.Normal;
                 infoCol.Add(titleLbl);
                 infoCol.Add(rowLbl);
+                bool storageAvailable = r.Resource == AureaNexoBankResourceKind.CrystalDust || _session?.ResourceMine != null;
+                if (!storageAvailable)
+                {
+                    var warnLbl = new UITK.Label(LocalizationCatalog.T(
+                        "Armazém de recursos indisponível no momento.",
+                        "Resource storage is currently unavailable.",
+                        lang))
+                    { pickingMode = UITK.PickingMode.Ignore };
+                    warnLbl.style.fontSize = 10.5f;
+                    warnLbl.style.color = new Color(1.00f, 0.72f, 0.42f, 1f);
+                    warnLbl.style.whiteSpace = UITK.WhiteSpace.Normal;
+                    infoCol.Add(warnLbl);
+                }
                 card.Add(infoCol);
 
                 var captured = r;
@@ -2333,7 +2449,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     AureaNexoLocalizationCatalog.GetBankBuyButton(lang, r.BundleAmount, resName, r.BuyFromBankSob),
                     resIcon, CosmicOrnateStyle.Button, GoldBright,
                     () => ExecuteBankExchange(captured, sellToBank: false),
-                    height: 36f, enabled: gold >= r.BuyFromBankSob, fontSize: 11.5f));
+                    height: 36f, enabled: storageAvailable && gold >= r.BuyFromBankSob, fontSize: 11.5f));
                 _serviceModalContent.Add(card);
             }
 
@@ -2357,7 +2473,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     ShowToast(AureaNexoLocalizationCatalog.GetBankToastInsufficientResource(lang, qty, resName));
                     return;
                 }
-                _session.Inventory.Gold += rate.SellToBankSob;
+                _session.Inventory.Gold = (int)Math.Min((long)int.MaxValue, (long)_session.Inventory.Gold + Math.Max(0, rate.SellToBankSob));
                 ShowToast(AureaNexoLocalizationCatalog.GetBankToastSold(lang, qty, resName, rate.SellToBankSob));
             }
             else
@@ -2367,10 +2483,18 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     ShowToast(AureaNexoLocalizationCatalog.GetBankToastInsufficientSob(lang, rate.BuyFromBankSob));
                     return;
                 }
+                if (!TryAdjustBankResource(rate.Resource, qty))
+                {
+                    ShowToast(LocalizationCatalog.T(
+                        $"Armazém de recursos indisponível para receber +{qty} {resName}. Nenhum SOB foi cobrado.",
+                        $"Resource storage unavailable to receive +{qty} {resName}. No SOB was charged.",
+                        lang));
+                    return;
+                }
                 _session.Inventory.Gold -= rate.BuyFromBankSob;
-                TryAdjustBankResource(rate.Resource, qty);
                 ShowToast(AureaNexoLocalizationCatalog.GetBankToastBought(lang, qty, resName, rate.BuyFromBankSob));
             }
+            _session.NotifyStateChanged();
             _unifiedCompactHud?.Refresh(_session);
             OpenQuantumBankModal();
         }
@@ -2381,20 +2505,27 @@ namespace PlanetDiscover.Presentation.AureaNexo
             switch (kind)
             {
                 case AureaNexoBankResourceKind.Metals:
-                    if (_session.ResourceMine == null || _session.ResourceMine.Metals + delta < 0) return false;
-                    _session.ResourceMine.Metals += delta;
+                    if (_session.ResourceMine == null) return false;
+                    long nextMetals = (long)_session.ResourceMine.Metals + delta;
+                    if (nextMetals < 0L || nextMetals > int.MaxValue) return false;
+                    _session.ResourceMine.Metals = (int)nextMetals;
                     return true;
                 case AureaNexoBankResourceKind.Minerals:
-                    if (_session.ResourceMine == null || _session.ResourceMine.Minerals + delta < 0) return false;
-                    _session.ResourceMine.Minerals += delta;
+                    if (_session.ResourceMine == null) return false;
+                    long nextMinerals = (long)_session.ResourceMine.Minerals + delta;
+                    if (nextMinerals < 0L || nextMinerals > int.MaxValue) return false;
+                    _session.ResourceMine.Minerals = (int)nextMinerals;
                     return true;
                 case AureaNexoBankResourceKind.OrganicMatter:
-                    if (_session.ResourceMine == null || _session.ResourceMine.OrganicMatter + delta < 0) return false;
-                    _session.ResourceMine.OrganicMatter += delta;
+                    if (_session.ResourceMine == null) return false;
+                    long nextOrganic = (long)_session.ResourceMine.OrganicMatter + delta;
+                    if (nextOrganic < 0L || nextOrganic > int.MaxValue) return false;
+                    _session.ResourceMine.OrganicMatter = (int)nextOrganic;
                     return true;
                 case AureaNexoBankResourceKind.CrystalDust:
-                    if (_session.CrystalDust + delta < 0) return false;
-                    _session.CrystalDust += delta;
+                    long nextDust = (long)_session.CrystalDust + delta;
+                    if (nextDust < 0L || nextDust > int.MaxValue) return false;
+                    _session.CrystalDust = (int)nextDust;
                     return true;
                 default:
                     return false;
@@ -2423,12 +2554,33 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 string itemName = AureaNexoLocalizationCatalog.GetApothecaryItemName(off.ItemId, lang);
                 string benefit = AureaNexoLocalizationCatalog.GetApothecaryItemBenefit(off.ItemId, lang);
                 bool canAfford = gold >= off.PriceSob;
+                int owned = _session?.Inventory != null ? _session.Inventory.GetCount(off.ItemId) : 0;
+                var def = ItemCatalog.Get(off.ItemId);
+                string catalogName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : "";
+                string bagDisplayName = string.IsNullOrEmpty(catalogName)
+                    ? ""
+                    : (LocalizationCatalog.IsPortuguese(lang) ? catalogName : LocalizationCatalog.TranslateText(catalogName, lang));
+                bool isDrink = def != null && def.IsDrink;
 
                 var card = CreateOrnateCard(marginBottom: 7f);
                 card.style.flexDirection = UITK.FlexDirection.Row;
                 card.style.alignItems = UITK.Align.Center;
 
-                var ic = CosmicUi.CreateInlineImageIcon(IconAureaApothecary, 28f, "aurea_apoth_icon");
+                var itemTex = Resources.Load<Texture2D>($"Textures/UI/Items/{off.ItemId}");
+                UITK.VisualElement ic;
+                if (itemTex != null)
+                {
+                    ic = new UITK.VisualElement { name = "aurea_apoth_icon", pickingMode = UITK.PickingMode.Ignore };
+                    ic.style.width = 34f;
+                    ic.style.height = 34f;
+                    ic.style.flexShrink = 0;
+                    ic.style.backgroundImage = new UITK.StyleBackground(itemTex);
+                    ic.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                }
+                else
+                {
+                    ic = CosmicUi.CreateInlineImageIcon(IconAureaApothecary, 30f, "aurea_apoth_icon");
+                }
                 if (ic != null) { ic.style.marginRight = 12; card.Add(ic); }
 
                 var infoCol = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
@@ -2436,9 +2588,24 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 infoCol.style.minWidth = 0;
                 var nLbl = new UITK.Label(itemName) { pickingMode = UITK.PickingMode.Ignore };
                 nLbl.style.fontSize = 13.5f; nLbl.style.unityFontStyleAndWeight = FontStyle.Bold; nLbl.style.color = TextLight;
+                var metaParts = new List<string>(3)
+                {
+                    LocalizationCatalog.T($"Na mochila: x{owned}", $"In bag: x{owned}", lang)
+                };
+                if (isDrink)
+                    metaParts.Add(LocalizationCatalog.T("Categoria: Bebida", "Category: Drink", lang));
+                if (!string.IsNullOrEmpty(bagDisplayName) && !string.Equals(bagDisplayName, itemName, StringComparison.OrdinalIgnoreCase))
+                    metaParts.Add(LocalizationCatalog.T($"Nome na bolsa: {bagDisplayName}", $"Bag name: {bagDisplayName}", lang));
+                var metaLbl = new UITK.Label(string.Join("  |  ", metaParts)) { pickingMode = UITK.PickingMode.Ignore };
+                metaLbl.style.fontSize = 11f;
+                metaLbl.style.unityFontStyleAndWeight = (owned > 0 || isDrink) ? FontStyle.Bold : FontStyle.Normal;
+                metaLbl.style.color = isDrink ? GoldBright : (owned > 0 ? EmeraldAccent : TextMuted);
+                metaLbl.style.whiteSpace = UITK.WhiteSpace.Normal;
+                metaLbl.style.marginTop = 2;
                 var bLbl = new UITK.Label(benefit) { pickingMode = UITK.PickingMode.Ignore };
                 bLbl.style.fontSize = 11.5f; bLbl.style.color = CyanAccent; bLbl.style.whiteSpace = UITK.WhiteSpace.Normal;
                 infoCol.Add(nLbl);
+                infoCol.Add(metaLbl);
                 infoCol.Add(bLbl);
                 card.Add(infoCol);
 
@@ -2458,13 +2625,22 @@ namespace PlanetDiscover.Presentation.AureaNexo
                             ShowToast(AureaNexoLocalizationCatalog.GetApothecaryToastInsufficientSob(l, nm, captured.PriceSob));
                             return;
                         }
-                        if (!_session.Inventory.TryAddItemWithReason(captured.ItemId, 1, out _))
+                        if (!_session.Inventory.TryAddItemWithReason(captured.ItemId, 1, out InventoryRejectReason rejectReason))
                         {
-                            ShowToast(AureaNexoLocalizationCatalog.GetCommonInventoryFullToast(l));
+                            ShowToast(GetInventoryRejectToast(rejectReason, l));
                             return;
                         }
                         _session.Inventory.Gold -= captured.PriceSob;
-                        ShowToast(AureaNexoLocalizationCatalog.GetApothecaryToastBought(l, nm));
+                        int newCount = _session.Inventory.GetCount(captured.ItemId);
+                        var boughtDef = ItemCatalog.Get(captured.ItemId);
+                        string boughtName = boughtDef != null && !string.IsNullOrWhiteSpace(boughtDef.Name)
+                            ? (LocalizationCatalog.IsPortuguese(l) ? boughtDef.Name : LocalizationCatalog.TranslateText(boughtDef.Name, l))
+                            : nm;
+                        string drinkNote = boughtDef != null && boughtDef.IsDrink
+                            ? $" [{LocalizationCatalog.T("Bebida", "Drink", l)}]"
+                            : "";
+                        ShowToast($"{AureaNexoLocalizationCatalog.GetApothecaryToastBought(l, boughtName)} (x{newCount}){drinkNote}");
+                        _session.NotifyStateChanged();
                         _unifiedCompactHud?.Refresh(_session);
                         OpenCosmicApothecaryModal();
                     },
@@ -2512,6 +2688,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             {
                 RecoverSquadAtTavern(_session.PlayerSquad);
                 RecoverSquadAtTavern(_session.ReserveSquad);
+                _session.NotifyStateChanged();
             }
             _unifiedCompactHud?.Refresh(_session);
             CloseServiceModal();
@@ -2718,6 +2895,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
                             if (CompleteContract(captured.ContractId, out int totalLevelsGained))
                             {
                                 ShowToast(AureaNexoLocalizationCatalog.GetContractCompletedToast(CityLanguage, captured.RewardSob, captured.RewardXp, totalLevelsGained));
+                            }
+                            else
+                            {
+                                ShowToast(LocalizationCatalog.T(
+                                    "Não foi possível entregar os itens ou recursos do contrato. Nenhuma recompensa foi aplicada.",
+                                    "Could not consume contract turn-in items or resources. No reward was granted.",
+                                    CityLanguage));
                             }
                             OpenContractsModal();
                         },

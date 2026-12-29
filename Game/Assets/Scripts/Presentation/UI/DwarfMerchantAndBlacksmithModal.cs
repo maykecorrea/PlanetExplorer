@@ -149,9 +149,9 @@ namespace PlanetDiscover.Presentation.UI
             public string ItemName;
             public int Tier;
             public int DismantledQuantity;
-            public int SovereignFee;
-            public int MetalsYield;
-            public int MineralsYield;
+            public long SovereignFee;
+            public long MetalsYield;
+            public long MineralsYield;
             public int NewMetalsTotal;
             public int NewMineralsTotal;
             public int NewSovereignsTotal;
@@ -377,6 +377,7 @@ namespace PlanetDiscover.Presentation.UI
             _forgeStatusMessage = "";
             _forgeStatusWeaponId = "";
             ClearForgeNextGenVfxState();
+            ResetSanctuaryFusionState();
             ClearTradeCarts();
             _ui.OpenExclusive(ExclusivePanelId.DwarfMerchantAndBlacksmith);
             RebuildView();
@@ -402,6 +403,7 @@ namespace PlanetDiscover.Presentation.UI
             _dismantleFlashOverlay = null;
             _dismantleSparks.Clear();
             ClearForgeNextGenVfxState();
+            ResetSanctuaryFusionState();
             ClearTradeCarts();
             _ui.CloseAll();
         }
@@ -898,7 +900,6 @@ namespace PlanetDiscover.Presentation.UI
                     _activeDwarfSpeech = bitter
                         ? "\"Não espera desconto nenhum de mim. Se vira com o preço cheio mais o acréscimo!\""
                         : DwarfLiveTalkLines[_dwarfTalkIndex];
-                    OnTradeCompleted?.Invoke();
                     RebuildView();
                 })
                 {
@@ -1221,7 +1222,10 @@ namespace PlanetDiscover.Presentation.UI
                     _view = DwarfModalView.ChoiceHub;
                     RebuildView();
                 },
-                onTradeCompleted: () => OnTradeCompleted?.Invoke(),
+                onTradeCompleted: () =>
+                {
+                    OnTradeCompleted?.Invoke();
+                },
                 onStatusToast: (msg, ok) =>
                 {
                     if (!string.IsNullOrEmpty(msg))
@@ -5116,9 +5120,9 @@ namespace PlanetDiscover.Presentation.UI
             if (_session == null || string.IsNullOrEmpty(itemId) || preview == null || count <= 0) return;
 
             int done = 0;
-            int totalFee = 0;
-            int totalMetals = 0;
-            int totalMinerals = 0;
+            long totalFee = 0;
+            long totalMetals = 0;
+            long totalMinerals = 0;
             string lastError = "";
 
             for (int i = 0; i < count; i++)
@@ -5130,9 +5134,9 @@ namespace PlanetDiscover.Presentation.UI
                     break;
                 }
                 done++;
-                totalFee += preview.SovereignFee;
-                totalMetals += preview.MetalsYield;
-                totalMinerals += preview.MineralsYield;
+                totalFee += Math.Max(0L, preview.SovereignFee);
+                totalMetals += Math.Max(0L, preview.MetalsYield);
+                totalMinerals += Math.Max(0L, preview.MineralsYield);
             }
 
             if (done > 0)
@@ -5396,10 +5400,10 @@ namespace PlanetDiscover.Presentation.UI
                 long curGold = _session?.Inventory?.Gold ?? 0;
                 int curMetals = _session?.ResourceMine?.Metals ?? 0;
                 int curMinerals = _session?.ResourceMine?.Minerals ?? 0;
-                bool canAffordOne = curGold >= sel.Preview.SovereignFee;
+                bool canAffordOne = sel.Preview.SovereignFee >= 0 && curGold >= sel.Preview.SovereignFee;
                 int maxAffordable = sel.Preview.SovereignFee > 0
-                    ? Mathf.Min(sel.Qty, (int)(curGold / sel.Preview.SovereignFee))
-                    : sel.Qty;
+                    ? Mathf.Min(sel.Qty, (int)Math.Min(int.MaxValue, Math.Max(0L, curGold / sel.Preview.SovereignFee)))
+                    : (sel.Preview.SovereignFee == 0 ? sel.Qty : 0);
 
                 var topCol = new VisualElement();
                 topCol.style.flexDirection = FlexDirection.Column;
@@ -5497,7 +5501,7 @@ namespace PlanetDiscover.Presentation.UI
                     "Textures/UI/panels/icon_resource_metal",
                     $"+{sel.Preview.MetalsYield:N0}",
                     "Metais",
-                    $"{curMetals:N0} → {curMetals + sel.Preview.MetalsYield:N0}",
+                    $"{curMetals:N0} → {(long)curMetals + Math.Max(0L, sel.Preview.MetalsYield):N0}",
                     new Color(0.80f, 0.92f, 1.0f),
                     new Color(0.46f, 0.72f, 0.96f, 0.80f),
                     marginRight: 8));
@@ -5506,7 +5510,7 @@ namespace PlanetDiscover.Presentation.UI
                     "Textures/UI/panels/icon_resource_mineral",
                     $"+{sel.Preview.MineralsYield:N0}",
                     "Minerais",
-                    $"{curMinerals:N0} → {curMinerals + sel.Preview.MineralsYield:N0}",
+                    $"{curMinerals:N0} → {(long)curMinerals + Math.Max(0L, sel.Preview.MineralsYield):N0}",
                     new Color(0.36f, 0.96f, 1.0f),
                     new Color(0.26f, 0.88f, 0.96f, 0.80f),
                     marginRight: 0));
@@ -5539,9 +5543,9 @@ namespace PlanetDiscover.Presentation.UI
                 if (sel.Qty > 1)
                 {
                     int batchCount = Mathf.Max(1, maxAffordable);
-                    int batchFee = batchCount * sel.Preview.SovereignFee;
-                    int batchMetals = batchCount * sel.Preview.MetalsYield;
-                    int batchMinerals = batchCount * sel.Preview.MineralsYield;
+                    long batchFee = (long)batchCount * Math.Max(0L, sel.Preview.SovereignFee);
+                    long batchMetals = (long)batchCount * Math.Max(0L, sel.Preview.MetalsYield);
+                    long batchMinerals = (long)batchCount * Math.Max(0L, sel.Preview.MineralsYield);
                     var btnAll = new Button(() => ExecuteDismantle(capId, capName, capPrev, batchCount))
                     {
                         text = $"DESMONTAR TODAS (×{batchCount})  →  +{batchMetals}M · +{batchMinerals}Min (-{batchFee:N0} SOB)"
@@ -6205,6 +6209,7 @@ namespace PlanetDiscover.Presentation.UI
                             if (ok)
                             {
                                 GemWorkbenchAccess.RecordMutation(GemVenue);
+                                _session?.NotifyStateChanged();
                                 _selectedGemId = sockGemId;
                                 _gemAltarShowCodex = false;
                                 OnForgeActionPerformed?.Invoke(false);
@@ -6215,7 +6220,11 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             if (!PassGemWorkbenchGate(GemWorkbenchOperation.Socket)) { RebuildView(); return; }
                             bool ok = GemSocketManager.SocketGem(unit, capSlot, capSock, _selectedGemId, inv, out string msg);
-                            if (ok) GemWorkbenchAccess.RecordMutation(GemVenue);
+                            if (ok)
+                            {
+                                GemWorkbenchAccess.RecordMutation(GemVenue);
+                                _session?.NotifyStateChanged();
+                            }
                             _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
                             if (ok) OnForgeActionPerformed?.Invoke(true);
                         }
@@ -6468,7 +6477,11 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         if (!PassGemWorkbenchGate(GemWorkbenchOperation.Socket)) return;
                         bool ok = GemSocketManager.SocketGem(unit, capSlot, capIdx, capGem, inv, out string msg);
-                        if (ok) GemWorkbenchAccess.RecordMutation(GemVenue);
+                        if (ok)
+                        {
+                            GemWorkbenchAccess.RecordMutation(GemVenue);
+                            _session?.NotifyStateChanged();
+                        }
                         _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
                         if (ok) OnForgeActionPerformed?.Invoke(true);
                         RebuildView();
@@ -7005,7 +7018,11 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             bool ok = outcome == GemFusionOutcome.Succeeded;
-            if (outcome != GemFusionOutcome.Invalid) GemWorkbenchAccess.RecordMutation(GemVenue);
+            if (outcome != GemFusionOutcome.Invalid)
+            {
+                GemWorkbenchAccess.RecordMutation(GemVenue);
+                _session?.NotifyStateChanged();
+            }
             if (ok && !string.IsNullOrEmpty(upgradedId))
             {
                 _selectedGemId = upgradedId;

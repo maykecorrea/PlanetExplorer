@@ -205,13 +205,32 @@ namespace PlanetDiscover.Presentation.UI
         public void SetSession(GameSession session)
         {
             _session = session;
+            bool inventoryChanged = false;
+            if (session != null && session.Inventory != null)
+            {
+                inventoryChanged = !ReferenceEquals(_inventory, session.Inventory);
+                _inventory = session.Inventory;
+            }
+            _inventory?.EnsureGridSynchronized();
             if (IsOpen)
             {
                 RefreshPartyRosterSwitcherBar();
                 if (_activeTab == CharacterModalTab.Equipment)
-                    EnsureHeroStageSyncedToCurrentUnitIfNeeded();
-                else if (_activeTab == CharacterModalTab.Professions || _activeTab == CharacterModalTab.Party || _activeTab == CharacterModalTab.Missions || _activeTab == CharacterModalTab.Passives)
+                {
+                    if (inventoryChanged)
+                        RefreshActiveTabContent();
+                    else
+                        EnsureHeroStageSyncedToCurrentUnitIfNeeded();
+                }
+                else if (_activeTab == CharacterModalTab.Inventory
+                    || inventoryChanged
+                    || _activeTab == CharacterModalTab.Professions
+                    || _activeTab == CharacterModalTab.Party
+                    || _activeTab == CharacterModalTab.Missions
+                    || _activeTab == CharacterModalTab.Passives)
+                {
                     RefreshActiveTabContent();
+                }
             }
         }
 
@@ -5016,6 +5035,7 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         private void BuildInventoryView(VisualElement root)
         {
+            _inventory?.EnsureGridSynchronized();
             RefreshHeaderResourceIndicators();
 
             // Grade Tetris 10x8 preenchendo TODA a área útil do painel esquerdo (sem barras extras em cima/embaixo)
@@ -5029,7 +5049,37 @@ namespace PlanetDiscover.Presentation.UI
             HideHoverComparisonTooltip();
             CloseItemContextMenu();
 
+            var activeTypeFilter = GameSettingsManager.InventoryTypeFilter;
+            bool isFilteringByType = activeTypeFilter != InventoryItemTypeFilter.All;
+            int totalPlacements = (_inventory != null && _inventory.GridPlacements != null) ? _inventory.GridPlacements.Count : 0;
+            int filteredMatchCount = (isFilteringByType && _inventory != null)
+                ? _inventory.CountPlacementsMatchingType(activeTypeFilter)
+                : totalPlacements;
+
+            int overflowItemQty = 0;
+            int overflowEntryCount = 0;
+            if (_inventory != null && _inventory.OverflowMailbox != null && _inventory.OverflowMailbox.Count > 0)
+            {
+                overflowItemQty = _inventory.GetOverflowQuantity();
+                for (int oi = 0; oi < _inventory.OverflowMailbox.Count; oi++)
+                {
+                    var st = _inventory.OverflowMailbox[oi];
+                    if (st != null && st.Quantity > 0) overflowEntryCount++;
+                }
+            }
+            bool hasOverflowItems = overflowEntryCount > 0 && overflowItemQty > 0;
+            bool showStatusBannerRow = isFilteringByType || hasOverflowItems;
+            if (showStatusBannerRow)
+            {
+                float bannerReserveH = (isFilteringByType && hasOverflowItems) ? 44f : 38f;
+                cellStepY = Mathf.Clamp(
+                    Mathf.Floor((cellStepY * InventorySystem.GridRows - bannerReserveH) / InventorySystem.GridRows),
+                    InventorySidebarLayout.FullScreenMinCellStep,
+                    cellStepY);
+            }
+
             var fillHost = new VisualElement { name = "inventory_full_area_host" };
+            fillHost.style.flexDirection = FlexDirection.Column;
             fillHost.style.flexGrow = 1;
             fillHost.style.flexShrink = 1;
             fillHost.style.width = Length.Percent(100);
@@ -5037,6 +5087,20 @@ namespace PlanetDiscover.Presentation.UI
             fillHost.style.justifyContent = Justify.Center;
             fillHost.style.alignItems = Align.Center;
             fillHost.style.overflow = Overflow.Hidden;
+
+            if (showStatusBannerRow)
+            {
+                var statusRow = BuildInventoryStatusBannerRow(
+                    activeTypeFilter,
+                    isFilteringByType,
+                    filteredMatchCount,
+                    totalPlacements,
+                    hasOverflowItems,
+                    overflowItemQty,
+                    overflowEntryCount,
+                    InventorySystem.GridColumns * cellStepX + 24f);
+                fillHost.Add(statusRow);
+            }
 
             // Moldura Cósmica Neon AAA envolvendo toda a grade 10x8 (chanfrada, com nebulosa, estrelas e cometas)
             var gridFrame = CosmicUi.Panel(CosmicTheme.Cyan, "inventory_cosmic_frame");
@@ -5141,9 +5205,6 @@ namespace PlanetDiscover.Presentation.UI
                 itemsOverlay.style.top = 4;
                 itemsOverlay.pickingMode = PickingMode.Ignore;
 
-                var activeTypeFilter = GameSettingsManager.InventoryTypeFilter;
-                bool isFilteringByType = activeTypeFilter != InventoryItemTypeFilter.All;
-
                 for (int i = 0; i < _inventory.GridPlacements.Count; i++)
                 {
                     var p = _inventory.GridPlacements[i];
@@ -5161,7 +5222,7 @@ namespace PlanetDiscover.Presentation.UI
                     itemBox.style.height = ph * cellStepY - 2;
                     itemBox.style.backgroundColor = Color.black;
                     itemBox.style.overflow = Overflow.Hidden;
-                    itemBox.style.opacity = matchesTypeFilter ? 1f : 0.16f;
+                    itemBox.style.opacity = matchesTypeFilter ? 1f : 0.28f;
                     SetBorderWidth(itemBox.style, 1.5f);
                     SetBorderColor(itemBox.style, new Color(0.84f, 0.70f, 0.33f, 0.85f));
                     SetBorderRadius(itemBox.style, 4);
@@ -5227,7 +5288,7 @@ namespace PlanetDiscover.Presentation.UI
                     }
 
                     Color idleBorderColor = isFilteringByType
-                        ? (matchesTypeFilter ? new Color(0.24f, 0.96f, 1.00f, 0.96f) : new Color(0.35f, 0.42f, 0.52f, 0.28f))
+                        ? (matchesTypeFilter ? new Color(0.24f, 0.96f, 1.00f, 0.96f) : new Color(0.35f, 0.42f, 0.52f, 0.40f))
                         : GetNeonInventoryBorderColor(def);
                     float idleBorderWidth = isFilteringByType && matchesTypeFilter
                         ? 2.2f
@@ -5378,6 +5439,247 @@ namespace PlanetDiscover.Presentation.UI
             fillHost.Add(gridFrame);
             fillHost.tooltip = "Clique direito no item para opções (Utilizar / Uso Rápido / Descartar) · Arraste para mover/trocar";
             root.Add(fillHost);
+        }
+
+        private VisualElement BuildInventoryStatusBannerRow(
+            InventoryItemTypeFilter activeTypeFilter,
+            bool isFilteringByType,
+            int filteredMatchCount,
+            int totalPlacements,
+            bool hasOverflowItems,
+            int overflowItemQty,
+            int overflowEntryCount,
+            float maxRowWidth)
+        {
+            var lang = UiLang;
+            var row = new VisualElement { name = "inventory_status_banners_row" };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.flexWrap = Wrap.Wrap;
+            row.style.justifyContent = Justify.Center;
+            row.style.alignItems = Align.Center;
+            row.style.flexShrink = 0;
+            row.style.alignSelf = Align.Center;
+            row.style.maxWidth = maxRowWidth;
+            row.style.marginBottom = 6f;
+
+            if (isFilteringByType)
+            {
+                bool zeroMatchesWithItems = filteredMatchCount == 0 && totalPlacements > 0;
+                Color filterAccent = zeroMatchesWithItems ? CosmicTheme.Gold : CosmicTheme.Cyan;
+
+                var filterBanner = new VisualElement { name = "inventory_active_filter_banner" };
+                filterBanner.style.flexDirection = FlexDirection.Row;
+                filterBanner.style.alignItems = Align.Center;
+                filterBanner.style.flexShrink = 0;
+                filterBanner.style.marginLeft = 4f;
+                filterBanner.style.marginRight = 4f;
+                filterBanner.style.marginBottom = 2f;
+                filterBanner.style.paddingLeft = 10f;
+                filterBanner.style.paddingRight = 6f;
+                filterBanner.style.paddingTop = 3f;
+                filterBanner.style.paddingBottom = 3f;
+                filterBanner.style.backgroundColor = zeroMatchesWithItems
+                    ? new Color(0.18f, 0.12f, 0.03f, 0.94f)
+                    : new Color(0.03f, 0.11f, 0.20f, 0.94f);
+                SetBorderWidth(filterBanner.style, 1.2f);
+                SetBorderColor(filterBanner.style, CosmicTheme.WithAlpha(filterAccent, 0.86f));
+                SetBorderRadius(filterBanner.style, 6f);
+
+                var filterLbl = new Label(BuildActiveInventoryFilterBannerText(activeTypeFilter, filteredMatchCount, totalPlacements, lang))
+                {
+                    name = "inventory_active_filter_label",
+                    pickingMode = PickingMode.Ignore
+                };
+                filterLbl.style.fontSize = 11f;
+                filterLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                filterLbl.style.color = zeroMatchesWithItems ? CosmicTheme.Gold : CosmicTheme.TextTitle;
+                filterLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                filterLbl.style.marginTop = filterLbl.style.marginBottom = 0f;
+                filterLbl.style.paddingTop = filterLbl.style.paddingBottom = 0f;
+                filterBanner.Add(filterLbl);
+
+                var clearBtn = new Button(() => SelectInventoryTypeFilter(InventoryItemTypeFilter.All))
+                {
+                    name = "btn_inventory_clear_type_filter",
+                    text = GetInventoryClearFilterButtonLabel(lang)
+                };
+                clearBtn.style.fontSize = 10f;
+                clearBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                clearBtn.style.color = filterAccent;
+                clearBtn.style.backgroundColor = new Color(0.06f, 0.16f, 0.26f, 0.96f);
+                clearBtn.style.marginLeft = 8f;
+                clearBtn.style.marginTop = clearBtn.style.marginBottom = 0f;
+                clearBtn.style.paddingLeft = clearBtn.style.paddingRight = 8f;
+                clearBtn.style.paddingTop = clearBtn.style.paddingBottom = 2f;
+                clearBtn.style.whiteSpace = WhiteSpace.NoWrap;
+                SetBorderWidth(clearBtn.style, 1f);
+                SetBorderColor(clearBtn.style, CosmicTheme.WithAlpha(filterAccent, 0.78f));
+                SetBorderRadius(clearBtn.style, 4f);
+                filterBanner.Add(clearBtn);
+
+                row.Add(filterBanner);
+            }
+
+            if (hasOverflowItems)
+            {
+                var overflowBanner = new VisualElement { name = "inventory_overflow_warning_banner" };
+                overflowBanner.style.flexDirection = FlexDirection.Row;
+                overflowBanner.style.alignItems = Align.Center;
+                overflowBanner.style.flexShrink = 0;
+                overflowBanner.style.marginLeft = 4f;
+                overflowBanner.style.marginRight = 4f;
+                overflowBanner.style.marginBottom = 2f;
+                overflowBanner.style.paddingLeft = 10f;
+                overflowBanner.style.paddingRight = 10f;
+                overflowBanner.style.paddingTop = 3f;
+                overflowBanner.style.paddingBottom = 3f;
+                overflowBanner.style.backgroundColor = new Color(0.20f, 0.10f, 0.03f, 0.94f);
+                overflowBanner.tooltip = BuildInventoryOverflowTooltip(overflowItemQty, overflowEntryCount, lang);
+                SetBorderWidth(overflowBanner.style, 1.2f);
+                SetBorderColor(overflowBanner.style, new Color(1.00f, 0.68f, 0.24f, 0.88f));
+                SetBorderRadius(overflowBanner.style, 6f);
+
+                var warnIcon = CosmicUi.CreateInlineImageIcon(CosmicUi.IconUiWarningOverload, 15f, "inventory_overflow_warning_icon");
+                if (warnIcon != null)
+                {
+                    warnIcon.style.marginRight = 6f;
+                    overflowBanner.Add(warnIcon);
+                }
+
+                var overflowLbl = new Label(BuildInventoryOverflowBannerText(overflowItemQty, lang))
+                {
+                    name = "inventory_overflow_warning_label",
+                    pickingMode = PickingMode.Ignore
+                };
+                overflowLbl.style.fontSize = 11f;
+                overflowLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                overflowLbl.style.color = new Color(1.00f, 0.88f, 0.62f, 1f);
+                overflowLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                overflowLbl.style.marginTop = overflowLbl.style.marginBottom = 0f;
+                overflowLbl.style.paddingTop = overflowLbl.style.paddingBottom = 0f;
+                overflowBanner.Add(overflowLbl);
+
+                row.Add(overflowBanner);
+            }
+
+            return row;
+        }
+
+        private static string BuildActiveInventoryFilterBannerText(
+            InventoryItemTypeFilter filter,
+            int matchCount,
+            int totalCount,
+            GameLanguage lang)
+        {
+            string filterName = InventorySortFilterLocalization.GetTypeFilterLabel(filter, lang);
+            bool zeroWithItems = matchCount == 0 && totalCount > 0;
+            switch (lang)
+            {
+                case GameLanguage.BR:
+                case GameLanguage.PT:
+                    if (zeroWithItems)
+                        return totalCount == 1
+                            ? $"FILTRO ATIVO: {filterName} (0) · 1 item atenuado"
+                            : $"FILTRO ATIVO: {filterName} (0) · {totalCount} itens atenuados";
+                    return $"FILTRO ATIVO: {filterName} ({matchCount}) · Outros itens atenuados";
+                case GameLanguage.EN:
+                    if (zeroWithItems)
+                        return totalCount == 1
+                            ? $"ACTIVE FILTER: {filterName} (0) · 1 item dimmed"
+                            : $"ACTIVE FILTER: {filterName} (0) · {totalCount} items dimmed";
+                    return $"ACTIVE FILTER: {filterName} ({matchCount}) · Other items dimmed";
+                case GameLanguage.FR:
+                    if (zeroWithItems)
+                        return totalCount == 1
+                            ? $"FILTRE ACTIF : {filterName} (0) · 1 objet atténué"
+                            : $"FILTRE ACTIF : {filterName} (0) · {totalCount} objets atténués";
+                    return $"FILTRE ACTIF : {filterName} ({matchCount}) · Autres objets atténués";
+                case GameLanguage.AL:
+                    if (zeroWithItems)
+                        return totalCount == 1
+                            ? $"AKTIVER FILTER: {filterName} (0) · 1 Gegenstand gedimmt"
+                            : $"AKTIVER FILTER: {filterName} (0) · {totalCount} Gegenstände gedimmt";
+                    return $"AKTIVER FILTER: {filterName} ({matchCount}) · Andere gedimmt";
+                case GameLanguage.CH:
+                    return zeroWithItems
+                        ? $"当前筛选: {filterName} (0) · {totalCount} 件物品已变暗"
+                        : $"当前筛选: {filterName} ({matchCount}) · 其他物品已变暗";
+                case GameLanguage.AR:
+                    return zeroWithItems
+                        ? $"التصفية النشطة: {filterName} (0) · {totalCount} عناصر باهتة"
+                        : $"التصفية النشطة: {filterName} ({matchCount}) · العناصر الأخرى باهتة";
+                default:
+                    return BuildActiveInventoryFilterBannerText(filter, matchCount, totalCount, GameLanguage.BR);
+            }
+        }
+
+        private static string GetInventoryClearFilterButtonLabel(GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.BR:
+                case GameLanguage.PT: return "MOSTRAR TODOS";
+                case GameLanguage.EN: return "SHOW ALL";
+                case GameLanguage.FR: return "TOUT AFFICHER";
+                case GameLanguage.AL: return "ALLE ZEIGEN";
+                case GameLanguage.CH: return "显示全部";
+                case GameLanguage.AR: return "عرض الكل";
+                default:              return "MOSTRAR TODOS";
+            }
+        }
+
+        private static string BuildInventoryOverflowBannerText(int overflowQty, GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.BR:
+                case GameLanguage.PT:
+                    return overflowQty == 1
+                        ? "Transbordo: 1 item aguardando espaço na mochila."
+                        : $"Transbordo: {overflowQty} itens aguardando espaço na mochila.";
+                case GameLanguage.EN:
+                    return overflowQty == 1
+                        ? "Overflow: 1 item waiting for bag space."
+                        : $"Overflow: {overflowQty} items waiting for bag space.";
+                case GameLanguage.FR:
+                    return overflowQty == 1
+                        ? "Surplus : 1 objet en attente de place dans le sac."
+                        : $"Surplus : {overflowQty} objets en attente de place dans le sac.";
+                case GameLanguage.AL:
+                    return overflowQty == 1
+                        ? "Überlauf: 1 Gegenstand wartet auf Platz in der Tasche."
+                        : $"Überlauf: {overflowQty} Gegenstände warten auf Platz in der Tasche.";
+                case GameLanguage.CH:
+                    return $"暂存区: {overflowQty} 件物品等待背包空间。";
+                case GameLanguage.AR:
+                    return overflowQty == 1
+                        ? "الفائض: عنصر واحد ينتظر مساحة في الحقيبة."
+                        : $"الفائض: {overflowQty} عناصر تنتظر مساحة في الحقيبة.";
+                default:
+                    return BuildInventoryOverflowBannerText(overflowQty, GameLanguage.BR);
+            }
+        }
+
+        private static string BuildInventoryOverflowTooltip(int overflowQty, int entryCount, GameLanguage lang)
+        {
+            switch (lang)
+            {
+                case GameLanguage.BR:
+                case GameLanguage.PT:
+                    return $"Há {overflowQty} item(ns) ({entryCount} pilha(s)) protegido(s) no transbordo. Libere espaço na grade 10×8 para que retornem automaticamente.";
+                case GameLanguage.EN:
+                    return $"There are {overflowQty} item(s) ({entryCount} stack(s)) safely held in overflow. Free space on the 10×8 grid so they return automatically.";
+                case GameLanguage.FR:
+                    return $"{overflowQty} objet(s) ({entryCount} pile(s)) en sécurité dans le surplus. Libérez de la place dans la grille 10×8 pour un retour automatique.";
+                case GameLanguage.AL:
+                    return $"{overflowQty} Gegenstand/Gegenstände ({entryCount} Stapel) sicher im Überlauf. Schaffe Platz im 10×8-Raster für automatische Rückkehr.";
+                case GameLanguage.CH:
+                    return $"暂存区安全保留了 {overflowQty} 件物品（{entryCount} 组）。腾出 10×8 背包空格后将自动取回。";
+                case GameLanguage.AR:
+                    return $"يوجد {overflowQty} عنصر ({entryCount} رزمة) محفوظة في الفائض. أفرغ مساحة في الشبكة 10×8 للعودة التلقائية.";
+                default:
+                    return BuildInventoryOverflowTooltip(overflowQty, entryCount, GameLanguage.BR);
+            }
         }
 
         // =========================================================================

@@ -60,6 +60,13 @@ namespace PlanetDiscover.Core.Farming
 
         public bool BuyAnimal(AnimalSpecies species, string customName, InventorySystem inv, int barnLevel, out string reason)
         {
+            if (inv == null)
+            {
+                reason = "Inventário indisponível.";
+                return false;
+            }
+            if (Animals == null)
+                Animals = new List<AnimalInstance>();
             if (Animals.Count >= MaxCapacity(barnLevel))
             {
                 reason = $"Celeiro cheio ({Animals.Count}/{MaxCapacity(barnLevel)}). Evolua o Celeiro!";
@@ -67,14 +74,13 @@ namespace PlanetDiscover.Core.Farming
             }
 
             int cost = BuyCostFor(species);
-            if (inv.Gold < cost)
+            if (cost <= 0 || inv.Gold < cost)
             {
                 reason = $"SOB insuficientes ({cost:N0} SOB necessários).";
                 return false;
             }
 
-            inv.Gold -= cost;
-            Animals.Add(new AnimalInstance
+            var animal = new AnimalInstance
             {
                 InstanceId = Guid.NewGuid().ToString("N").Substring(0, 8),
                 Name = string.IsNullOrEmpty(customName) ? species.ToString() : customName,
@@ -82,7 +88,28 @@ namespace PlanetDiscover.Core.Farming
                 Affection = 45,
                 Hunger = 100,
                 FedToday = true
-            });
+            };
+            Animals.Add(animal);
+            if (!Animals.Contains(animal))
+            {
+                reason = "Falha ao adicionar animal ao Celeiro.";
+                return false;
+            }
+            if (inv.Gold < cost)
+            {
+                Animals.Remove(animal);
+                reason = $"SOB insuficientes ({cost:N0} SOB necessários).";
+                return false;
+            }
+            try
+            {
+                inv.Gold -= cost;
+            }
+            catch
+            {
+                Animals.Remove(animal);
+                throw;
+            }
 
             reason = $"{species} adicionado ao Celeiro!";
             return true;

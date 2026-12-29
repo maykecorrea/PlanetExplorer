@@ -47,9 +47,16 @@ namespace PlanetDiscover.Presentation.UI
         private bool _suppressShopEventAdvance;
         private VisualElement _pendingTutorialGeoTarget;
         private bool _tutorialResyncScheduled;
+        private const float StatusToastDurationSeconds = 2.8f;
+        private VisualElement _toastHost;
+        private VisualElement _toastPill;
+        private Label _toastLabel;
+        private float _toastRemainingSeconds;
         private bool _isOpen;
 
         public event Action<bool> OnShopTutorialCompleted;
+        public event Action OnTradeCompleted;
+        public event Action<string, bool> OnStatusToast;
 
         private enum ShopTutorialTarget
         {
@@ -176,6 +183,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Close()
         {
+            HideStatusToast();
             HideShopTutorialVisual();
             InvulnerabilityGuard.Release(InvulnerableOwnerId);
             bool wasOpen = _isOpen;
@@ -194,6 +202,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDisable()
         {
+            HideStatusToast();
             HideShopTutorialVisual();
         }
 
@@ -236,12 +245,22 @@ namespace PlanetDiscover.Presentation.UI
             _tutorialPrevBtn = null;
             _tutorialNextBtn = null;
             _tutorialSkipBtn = null;
+            _toastHost = null;
+            _toastPill = null;
+            _toastLabel = null;
+            _toastRemainingSeconds = 0f;
             _isTutorialOpen = false;
         }
 
         private void Update()
         {
             if (!_isOpen) return;
+            if (_toastRemainingSeconds > 0f)
+            {
+                _toastRemainingSeconds -= Time.unscaledDeltaTime;
+                if (_toastRemainingSeconds <= 0f)
+                    HideStatusToast();
+            }
             DesktopInputRouter.PollActiveDeviceAndRumble();
 
             if (DesktopInputRouter.WasCloseModalPressed())
@@ -388,6 +407,7 @@ namespace PlanetDiscover.Presentation.UI
             _windowHost.style.flexDirection = FlexDirection.Column;
             _overlay.Add(_windowHost);
             BuildShopTutorialOverlay();
+            BuildStatusToastOverlay();
             PanelTransitionAnimator.SetZoomTarget(_overlay, _windowHost);
 
             _root.Add(_overlay);
@@ -841,6 +861,107 @@ namespace PlanetDiscover.Presentation.UI
         }
         private void HandleShopSellJunk(bool _) => CompleteStepByPractice(2);
 
+        private void HandleShopTradeCompleted()
+        {
+            OnTradeCompleted?.Invoke();
+        }
+
+        private void BuildStatusToastOverlay()
+        {
+            if (_overlay == null || _toastHost != null) return;
+
+            _toastHost = new VisualElement
+            {
+                name = "KoorDwarfShopToastHost",
+                pickingMode = PickingMode.Ignore
+            };
+            _toastHost.style.position = Position.Absolute;
+            _toastHost.style.left = 0;
+            _toastHost.style.right = 0;
+            _toastHost.style.top = 22;
+            _toastHost.style.alignItems = Align.Center;
+            _toastHost.style.justifyContent = Justify.Center;
+            _toastHost.style.display = DisplayStyle.None;
+
+            _toastPill = new VisualElement
+            {
+                name = "KoorDwarfShopToastPill",
+                pickingMode = PickingMode.Ignore
+            };
+            _toastPill.style.maxWidth = Length.Percent(82);
+            _toastPill.style.paddingLeft = 18;
+            _toastPill.style.paddingRight = 18;
+            _toastPill.style.paddingTop = 9;
+            _toastPill.style.paddingBottom = 9;
+            _toastPill.style.borderTopLeftRadius = 6;
+            _toastPill.style.borderTopRightRadius = 6;
+            _toastPill.style.borderBottomLeftRadius = 6;
+            _toastPill.style.borderBottomRightRadius = 6;
+            _toastPill.style.borderTopWidth = 1.4f;
+            _toastPill.style.borderRightWidth = 1.4f;
+            _toastPill.style.borderBottomWidth = 1.4f;
+            _toastPill.style.borderLeftWidth = 4f;
+
+            _toastLabel = new Label
+            {
+                name = "KoorDwarfShopToastLabel",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
+            _toastLabel.style.fontSize = 13.5f;
+            _toastLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _toastLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _toastLabel.style.whiteSpace = WhiteSpace.Normal;
+            _toastPill.Add(_toastLabel);
+            _toastHost.Add(_toastPill);
+            _overlay.Add(_toastHost);
+        }
+
+        private void ShowStatusToast(string message, bool ok)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            string localized = LocalizationCatalog.TranslateText(message);
+            if (string.IsNullOrWhiteSpace(localized))
+                localized = message;
+
+            OnStatusToast?.Invoke(localized, ok);
+
+            if (_toastHost == null)
+                BuildStatusToastOverlay();
+            if (_toastHost == null || _toastPill == null || _toastLabel == null)
+                return;
+
+            Color bg = ok
+                ? new Color(0.03f, 0.12f, 0.10f, 0.96f)
+                : new Color(0.14f, 0.04f, 0.05f, 0.96f);
+            Color border = ok
+                ? new Color(0.32f, 0.90f, 0.62f, 0.92f)
+                : new Color(0.96f, 0.40f, 0.38f, 0.92f);
+            Color textColor = ok
+                ? new Color(0.86f, 0.99f, 0.92f, 1f)
+                : new Color(1f, 0.88f, 0.86f, 1f);
+
+            _toastPill.style.backgroundColor = bg;
+            _toastPill.style.borderTopColor = border;
+            _toastPill.style.borderRightColor = border;
+            _toastPill.style.borderBottomColor = border;
+            _toastPill.style.borderLeftColor = border;
+            _toastLabel.style.color = textColor;
+            _toastLabel.userData = PreLocalizedText.Marker;
+            _toastLabel.text = localized;
+
+            _toastRemainingSeconds = StatusToastDurationSeconds;
+            _toastHost.style.display = DisplayStyle.Flex;
+            _toastHost.BringToFront();
+        }
+
+        private void HideStatusToast()
+        {
+            _toastRemainingSeconds = 0f;
+            if (_toastHost != null)
+                _toastHost.style.display = DisplayStyle.None;
+        }
+
         private void RebuildShopView()
         {
             if (_windowHost == null) return;
@@ -851,8 +972,8 @@ namespace PlanetDiscover.Presentation.UI
                 shopProvider: () => _overrideShop ?? _session?.KoorDwarfMerchant,
                 theme: _theme ?? UniversalShopThemeSpec.CreateKoorCavernDwarf(),
                 onCloseOrBack: Close,
-                onTradeCompleted: null,
-                onStatusToast: null);
+                onTradeCompleted: HandleShopTradeCompleted,
+                onStatusToast: ShowStatusToast);
             BindShopTutorialEvents();
             if (_isTutorialOpen)
                 RefreshShopTutorialContent();

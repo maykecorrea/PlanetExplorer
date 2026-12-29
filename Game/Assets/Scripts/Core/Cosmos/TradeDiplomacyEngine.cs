@@ -348,7 +348,11 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = "Saldo de SOB atingiria o limite máximo seguro.";
                 return false;
             }
-            inv.RemoveItem(itemId, quantity, quality);
+            if (!inv.RemoveItem(itemId, quantity, quality))
+            {
+                reason = "Falha ao remover item do inventário.";
+                return false;
+            }
             inv.Gold += total;
             TotalTradeVolumeSovereigns = (int)Math.Min(int.MaxValue, (long)TotalTradeVolumeSovereigns + total);
             ModifyReputation(planet.ControllingFaction, planet.HighDemandItemIds.Contains(itemId) ? 3 : 2);
@@ -360,6 +364,11 @@ namespace PlanetDiscover.Core.Cosmos
 
         public bool OfferDiplomaticGift(FactionId faction, int sovereignsGift, InventorySystem inv, out string reason)
         {
+            if (inv == null)
+            {
+                reason = "Inventário indisponível.";
+                return false;
+            }
             if (sovereignsGift <= 0 || inv.Gold < sovereignsGift)
             {
                 reason = "SOB insuficientes para envio diplomático.";
@@ -377,6 +386,11 @@ namespace PlanetDiscover.Core.Cosmos
 
         public bool SignTradePact(FactionId faction, InventorySystem inv, out string reason)
         {
+            if (inv == null)
+            {
+                reason = "Inventário indisponível.";
+                return false;
+            }
             var standing = GetStanding(faction);
             if (standing.HasTradePact)
             {

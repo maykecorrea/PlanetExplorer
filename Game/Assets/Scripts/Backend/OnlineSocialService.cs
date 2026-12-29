@@ -666,13 +666,35 @@ namespace PlanetDiscover.Backend
                     if (res.Ok && res.Body != null && res.Body.ok)
                     {
                         IsOnlineConnected = true;
+                        bool goldDeducted = false;
+                        string goldWarning = null;
                         if (_session?.Inventory != null)
-                            _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - OnlineChatAndClanRules.ClanCreationCostSovereigns);
+                        {
+                            int cost = OnlineChatAndClanRules.ClanCreationCostSovereigns;
+                            if (_session.Inventory.Gold < cost)
+                            {
+                                goldWarning = $"Aviso: saldo local insuficiente ({_session.Inventory.Gold} < {cost} SOB) após resposta do servidor — saldo local não foi zerado.";
+                                Debug.LogWarning($"[OnlineSocialService] {goldWarning}");
+                            }
+                            else
+                            {
+                                _session.Inventory.Gold -= cost;
+                                goldDeducted = true;
+                            }
+                        }
                         _clanState = res.Body.ToModel();
                         _lastIds[OnlineChatChannel.Clan] = 0L;
                         _messages[OnlineChatChannel.Clan].Clear();
                         OnClanStateUpdated?.Invoke(_clanState);
+                        if (goldDeducted)
+                            _session.NotifyStateChanged();
                         PollChannel(OnlineChatChannel.Clan);
+                        if (goldWarning != null)
+                        {
+                            OnStatusToast?.Invoke(goldWarning, true);
+                            done?.Invoke(false, goldWarning);
+                            return;
+                        }
                         OnStatusToast?.Invoke($"Clã [{cleanTag}] {cleanName} fundado com sucesso!", false);
                         done?.Invoke(true, "");
                         return;
@@ -1022,11 +1044,32 @@ namespace PlanetDiscover.Backend
                 if (res.Ok && res.Body != null && res.Body.ok)
                 {
                     IsOnlineConnected = true;
+                    bool goldDeducted = false;
+                    string goldWarning = null;
                     if (_session?.Inventory != null)
-                        _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - amount);
+                    {
+                        if (_session.Inventory.Gold < amount)
+                        {
+                            goldWarning = $"Aviso: saldo local insuficiente ({_session.Inventory.Gold} < {amount} SOB) após resposta do servidor — saldo local não foi zerado.";
+                            Debug.LogWarning($"[OnlineSocialService] {goldWarning}");
+                        }
+                        else
+                        {
+                            _session.Inventory.Gold -= amount;
+                            goldDeducted = true;
+                        }
+                    }
                     _clanState = res.Body.ToModel();
                     OnClanStateUpdated?.Invoke(_clanState);
+                    if (goldDeducted)
+                        _session.NotifyStateChanged();
                     PollChannel(OnlineChatChannel.Clan);
+                    if (goldWarning != null)
+                    {
+                        OnStatusToast?.Invoke(goldWarning, true);
+                        done?.Invoke(false, goldWarning);
+                        return;
+                    }
                     string msg = res.Body.leveledUp
                         ? $"★ Clã subiu para Nível {res.Body.newLevel}! (+{amount} XP)"
                         : $"Doação de {amount} SOB concluída (+{amount} XP do Clã)!";
@@ -1206,10 +1249,31 @@ namespace PlanetDiscover.Backend
                 if (res.Ok && res.Body != null && res.Body.ok)
                 {
                     IsOnlineConnected = true;
+                    bool goldDeducted = false;
+                    string goldWarning = null;
                     if (actionType == FactionContributionActionType.SupplyDrop && _session?.Inventory != null)
-                        _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - sovereignsAmount);
+                    {
+                        if (_session.Inventory.Gold < sovereignsAmount)
+                        {
+                            goldWarning = $"Aviso: saldo local insuficiente ({_session.Inventory.Gold} < {sovereignsAmount} SOB) após resposta do servidor — saldo local não foi zerado.";
+                            Debug.LogWarning($"[OnlineSocialService] {goldWarning}");
+                        }
+                        else
+                        {
+                            _session.Inventory.Gold -= sovereignsAmount;
+                            goldDeducted = true;
+                        }
+                    }
                     _factionOverview = res.Body.ToModel();
                     OnFactionConflictUpdated?.Invoke(_factionOverview);
+                    if (goldDeducted)
+                        _session.NotifyStateChanged();
+                    if (goldWarning != null)
+                    {
+                        OnStatusToast?.Invoke(goldWarning, true);
+                        done?.Invoke(false, goldWarning);
+                        return;
+                    }
                     string msg = !string.IsNullOrEmpty(res.Body.message) ? res.Body.message : "Contribuição de guerra registrada!";
                     OnStatusToast?.Invoke(msg, false);
                     done?.Invoke(true, msg);
@@ -1834,8 +1898,20 @@ namespace PlanetDiscover.Backend
                     return;
                 }
             }
+            bool goldDeducted = false;
             if (_session?.Inventory != null)
-                _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - OnlineChatAndClanRules.ClanCreationCostSovereigns);
+            {
+                int cost = OnlineChatAndClanRules.ClanCreationCostSovereigns;
+                if (_session.Inventory.Gold < cost)
+                {
+                    string err = $"São necessários {cost} SOB para fundar um Clã.";
+                    OnStatusToast?.Invoke(err, true);
+                    done?.Invoke(false, err);
+                    return;
+                }
+                _session.Inventory.Gold -= cost;
+                goldDeducted = true;
+            }
 
             string normFaction = FactionConflictRules.NormalizeFactionId(factionId);
             var clan = new ClanSummary
@@ -1899,6 +1975,8 @@ namespace PlanetDiscover.Backend
             OnClanDirectoryUpdated?.Invoke(_browsedClans);
             OnFactionConflictUpdated?.Invoke(_factionOverview);
             OnChatMessagesUpdated?.Invoke(OnlineChatChannel.Clan);
+            if (goldDeducted)
+                _session.NotifyStateChanged();
             OnStatusToast?.Invoke($"Clã [{tag}] {name} fundado!", false);
             done?.Invoke(true, "");
         }
@@ -2047,8 +2125,19 @@ namespace PlanetDiscover.Backend
         {
             EnsureLocalFallbackInitialized();
             if (!_clanState.InClan || _clanState.Clan == null) { done?.Invoke(false, "Você não está em um Clã."); return; }
+            bool goldDeducted = false;
             if (_session?.Inventory != null)
-                _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - amount);
+            {
+                if (_session.Inventory.Gold < amount)
+                {
+                    string err = $"SOB insuficientes (você tem {_session.Inventory.Gold}).";
+                    OnStatusToast?.Invoke(err, true);
+                    done?.Invoke(false, err);
+                    return;
+                }
+                _session.Inventory.Gold -= amount;
+                goldDeducted = true;
+            }
 
             int prevLv = _clanState.Clan.Level;
             _clanState.Clan.TreasurySovereigns += amount;
@@ -2082,6 +2171,8 @@ namespace PlanetDiscover.Backend
             SaveLocalFallback();
             OnClanStateUpdated?.Invoke(_clanState);
             OnChatMessagesUpdated?.Invoke(OnlineChatChannel.Clan);
+            if (goldDeducted)
+                _session.NotifyStateChanged();
             OnStatusToast?.Invoke(leveledUp ? $"★ Clã subiu para Nível {_clanState.Clan.Level}!" : $"Doação de {amount} SOB registrada!", false);
             done?.Invoke(true, "");
         }
@@ -2154,8 +2245,19 @@ namespace PlanetDiscover.Backend
                 }
             }
 
+            bool goldDeducted = false;
             if (actionType == FactionContributionActionType.SupplyDrop && _session?.Inventory != null)
-                _session.Inventory.Gold = Math.Max(0, _session.Inventory.Gold - sovereignsAmount);
+            {
+                if (_session.Inventory.Gold < sovereignsAmount)
+                {
+                    string err = $"SOB insuficientes (você tem {_session.Inventory.Gold}).";
+                    OnStatusToast?.Invoke(err, true);
+                    done?.Invoke(false, err);
+                    return;
+                }
+                _session.Inventory.Gold -= sovereignsAmount;
+                goldDeducted = true;
+            }
 
             SyncLocalProfileClanSynergy();
             bool synergy = _factionOverview.PlayerProfile.HasClanSynergy;
@@ -2236,6 +2338,8 @@ namespace PlanetDiscover.Backend
             RebuildLocalLeaderboard("");
             SaveLocalFallback();
             OnFactionConflictUpdated?.Invoke(_factionOverview);
+            if (goldDeducted)
+                _session.NotifyStateChanged();
 
             string msg = captured
                 ? $"VITÓRIA! {sec.Name} foi conquistado para sua facção! (+{infDelta} Inf. · +{meritAwarded} Mérito)"

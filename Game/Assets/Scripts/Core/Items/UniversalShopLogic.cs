@@ -169,6 +169,8 @@ namespace PlanetDiscover.Core.Items
             {
                 if (inventory != null)
                 {
+                    inventory.EnsureGridSynchronized();
+                    // Alinha comparação de IDs em OrdinalIgnoreCase e canonicaliza por def.Id para evitar divergir de InventorySystem.GetCount/RemoveItem
                     var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                     if (inventory.GridPlacements != null && inventory.GridPlacements.Count > 0)
                     {
@@ -176,7 +178,10 @@ namespace PlanetDiscover.Core.Items
                         {
                             var p = inventory.GridPlacements[i];
                             if (p == null || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0) continue;
-                            counts[p.ItemId] = counts.TryGetValue(p.ItemId, out int cur) ? cur + p.Quantity : p.Quantity;
+                            var pDef = ItemCatalog.Get(p.ItemId);
+                            if (pDef == null) continue;
+                            long sum = (counts.TryGetValue(pDef.Id, out int cur) ? (long)cur : 0L) + p.Quantity;
+                            counts[pDef.Id] = sum > int.MaxValue ? int.MaxValue : (int)sum;
                         }
                     }
                     else if (inventory.Stacks != null)
@@ -185,7 +190,10 @@ namespace PlanetDiscover.Core.Items
                         {
                             var st = inventory.Stacks[i];
                             if (st == null || string.IsNullOrEmpty(st.ItemId) || st.Quantity <= 0) continue;
-                            counts[st.ItemId] = counts.TryGetValue(st.ItemId, out int cur) ? cur + st.Quantity : st.Quantity;
+                            var stDef = ItemCatalog.Get(st.ItemId);
+                            if (stDef == null) continue;
+                            long sum = (counts.TryGetValue(stDef.Id, out int cur) ? (long)cur : 0L) + st.Quantity;
+                            counts[stDef.Id] = sum > int.MaxValue ? int.MaxValue : (int)sum;
                         }
                     }
 
@@ -232,14 +240,14 @@ namespace PlanetDiscover.Core.Items
                         var bb = shop.BuybackItems[i];
                         if (bb == null || bb.Quantity <= 0) continue;
                         var def = ItemCatalog.Get(bb.ItemId);
-                        if (def != null && !HistoricalItemRules.CanListInShop(def)) continue;
+                        if (def == null || !HistoricalItemRules.CanListInShop(def)) continue;
                         var cat = ClassifyCategory(def);
-                        string rawName = !string.IsNullOrEmpty(bb.DisplayName) ? bb.DisplayName : (def?.Name ?? bb.ItemId);
+                        string rawName = !string.IsNullOrEmpty(bb.DisplayName) ? bb.DisplayName : def.Name;
                         string name = Tr(rawName);
-                        string desc = Tr(def?.Description ?? string.Empty);
+                        string desc = Tr(def.Description ?? string.Empty);
 
                         if (!MatchesFilterAndSearch(cat, name, desc, filter, searchQuery) &&
-                            !MatchesFilterAndSearch(cat, rawName, def?.Description, filter, searchQuery))
+                            !MatchesFilterAndSearch(cat, rawName, def.Description, filter, searchQuery))
                             continue;
 
                         rows.Add(new UniversalShopRowModel
@@ -250,7 +258,7 @@ namespace PlanetDiscover.Core.Items
                             Description = desc,
                             Definition = def,
                             Category = cat,
-                            Rarity = def != null ? def.RarityTier : EquipmentRarityTier.Normal,
+                            Rarity = def.RarityTier,
                             NormalBasePrice = bb.SoldUnitSovereigns,
                             EffectiveUnitPrice = bb.BuybackUnitSovereigns,
                             MaxStock = bb.Quantity,
@@ -295,27 +303,144 @@ namespace PlanetDiscover.Core.Items
 
         public static int ComputeMaxActionQuantity(UniversalShopRowModel row, InventorySystem inventory)
         {
-            if (row == null) return 1;
+            if (row == null) return 0;
             if (row.Mode == ShopModeTab.Sell)
-                return Math.Max(1, row.AvailableQuantity);
+                return Math.Max(0, row.AvailableQuantity);
 
-            bool unlimited = row.MaxStock <= 0;
-            int maxByStock = row.MaxStock > 0 ? Math.Max(0, row.AvailableQuantity) : UnlimitedBuyCap;
+            bool isBuyBack = row.Mode == ShopModeTab.BuyBack;
+            bool unlimited = !isBuyBack && row.MaxStock <= 0;
+            int maxByStock = isBuyBack
+                ? Math.Max(0, row.AvailableQuantity)
+                : (row.MaxStock > 0 ? Math.Max(0, row.AvailableQuantity) : UnlimitedBuyCap);
             if (maxByStock <= 0) return 0;
 
             int unitPrice = Math.Max(1, row.EffectiveUnitPrice);
             int maxByGold = inventory != null ? Math.Max(0, inventory.Gold / unitPrice) : maxByStock;
+            if (maxByGold <= 0) return 0;
 
             int maxByWeight = maxByStock;
             if (inventory != null && !inventory.InfiniteBackpack && row.Definition != null && row.Definition.Weight > 0.0001f)
             {
                 float freeWeight = Math.Max(0f, inventory.MaxWeight - inventory.CurrentWeight);
-                maxByWeight = Math.Max(0, (int)Math.Floor(freeWeight / row.Definition.Weight));
+                double rawWeightFit = ((double)freeWeight + 0.0001) / row.Definition.Weight;
+                maxByWeight = rawWeightFit >= maxByStock ? maxByStock : Math.Max(0, (int)Math.Floor(rawWeightFit));
+            }
+            if (maxByWeight <= 0) return 0;
+
+            int maxBySpace = maxByStock;
+            if (inventory != null && !inventory.InfiniteBackpack && row.Definition != null)
+            {
+                int maxStack = Math.Max(1, row.Definition.MaxStack);
+                int itemW = Math.Max(1, row.Definition.GridWidth);
+                int itemH = Math.Max(1, row.Definition.GridHeight);
+                int rows = Math.Max(1, inventory.EffectiveGridRows);
+                int cols = InventorySystem.GridColumns;
+
+                long mergeRoom = 0;
+                int usedSlots = 0;
+                if (inventory.Stacks != null)
+                {
+                    for (int i = 0; i < inventory.Stacks.Count; i++)
+                    {
+                        var s = inventory.Stacks[i];
+                        if (s == null || string.IsNullOrEmpty(s.ItemId) || s.Quantity <= 0) continue;
+                        usedSlots++;
+                        if (s.ItemId == row.ItemId && s.Quality == ItemQuality.Normal && s.Quantity < maxStack)
+                            mergeRoom += maxStack - s.Quantity;
+                    }
+                }
+
+                if (mergeRoom < maxByStock)
+                {
+                    int freeSlots = Math.Max(0, inventory.MaxSlots - usedSlots);
+                    long neededExtraStacks = ((long)maxByStock - mergeRoom + maxStack - 1) / maxStack;
+                    int maxNewStacksToTry = (int)Math.Min(freeSlots, neededExtraStacks);
+
+                    int fitNewStacks = 0;
+                    if (maxNewStacksToTry > 0)
+                    {
+                        bool[,] occupied = new bool[cols, rows];
+                        if (inventory.GridPlacements != null && inventory.GridPlacements.Count > 0)
+                        {
+                            for (int i = 0; i < inventory.GridPlacements.Count; i++)
+                            {
+                                var p = inventory.GridPlacements[i];
+                                if (p == null || p.Quantity <= 0) continue;
+                                int pw = Math.Max(1, p.Width);
+                                int ph = Math.Max(1, p.Height);
+                                for (int dy = 0; dy < ph; dy++)
+                                {
+                                    int py = p.GridY + dy;
+                                    if (py < 0 || py >= rows) continue;
+                                    for (int dx = 0; dx < pw; dx++)
+                                    {
+                                        int px = p.GridX + dx;
+                                        if (px >= 0 && px < cols)
+                                            occupied[px, py] = true;
+                                    }
+                                }
+                            }
+                        }
+                        else if (inventory.Stacks != null)
+                        {
+                            for (int i = 0; i < inventory.Stacks.Count; i++)
+                            {
+                                var s = inventory.Stacks[i];
+                                if (s == null || string.IsNullOrEmpty(s.ItemId) || s.Quantity <= 0) continue;
+                                var sd = ItemCatalog.Get(s.ItemId);
+                                int sw = sd != null ? Math.Max(1, sd.GridWidth) : 1;
+                                int sh = sd != null ? Math.Max(1, sd.GridHeight) : 1;
+                                TryOccupyFirstOpenSlot(occupied, cols, rows, sw, sh);
+                            }
+                        }
+
+                        for (int k = 0; k < maxNewStacksToTry; k++)
+                        {
+                            if (!TryOccupyFirstOpenSlot(occupied, cols, rows, itemW, itemH))
+                                break;
+                            fitNewStacks++;
+                        }
+                    }
+
+                    long totalFit = mergeRoom + (long)fitNewStacks * maxStack;
+                    maxBySpace = totalFit >= maxByStock ? maxByStock : (int)Math.Max(0L, totalFit);
+                }
             }
 
-            int limit = Math.Min(maxByStock, Math.Min(maxByGold, maxByWeight));
-            // Estoque ilimitado: só ouro e mochila limitam (teto técnico alto apenas por segurança).
-            return Math.Max(1, Math.Min(unlimited ? UnlimitedBuyCap : 99, limit));
+            int limit = Math.Min(maxByStock, Math.Min(maxByGold, Math.Min(maxByWeight, maxBySpace)));
+            if (limit <= 0) return 0;
+            // Estoque ilimitado já está limitado por UnlimitedBuyCap; BuyBack e estoque limitado usam a quantidade real (sem teto 99).
+            return unlimited ? Math.Min(UnlimitedBuyCap, limit) : limit;
+        }
+
+        private static bool TryOccupyFirstOpenSlot(bool[,] occupied, int cols, int rows, int w, int h)
+        {
+            for (int gy = 0; gy <= rows - h; gy++)
+            {
+                for (int gx = 0; gx <= cols - w; gx++)
+                {
+                    bool free = true;
+                    for (int dy = 0; dy < h && free; dy++)
+                    {
+                        for (int dx = 0; dx < w; dx++)
+                        {
+                            if (occupied[gx + dx, gy + dy])
+                            {
+                                free = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (!free) continue;
+                    for (int dy = 0; dy < h; dy++)
+                    {
+                        for (int dx = 0; dx < w; dx++)
+                            occupied[gx + dx, gy + dy] = true;
+                    }
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>
@@ -324,9 +449,10 @@ namespace PlanetDiscover.Core.Items
         /// </summary>
         public static bool IsQuickSellJunk(ItemDefinition def)
         {
-            if (def == null) return false;
+            if (def == null || !def.CanSell) return false;
             if (HistoricalItemRules.IsProtected(def)) return false; // históricos/Pets nunca são sucata
             if (BossUniqueItemRules.IsBossExclusive(def)) return false; // Únicos de Chefe nunca são sucata
+            if (def.RarityTier > EquipmentRarityTier.Normal) return false; // Raro/Épico/Lendário/Ultra/Único/Único de Chefe nunca são sucata
             if (GemSocketManager.IsGem(def.Id)) return false;
             if (def.Category == ItemCategory.Consumable || def.Category == ItemCategory.Food) return false;
             if (def.Category == ItemCategory.Seed || def.Category == ItemCategory.Crop) return false;
@@ -352,19 +478,22 @@ namespace PlanetDiscover.Core.Items
         {
             estimatedSovereigns = 0;
             if (inventory == null) return 0;
-            int totalQty = 0;
+            inventory.EnsureGridSynchronized();
+            long totalQty = 0;
+            long est = 0;
             var stacks = inventory.Stacks;
             if (stacks == null) return 0;
             for (int i = 0; i < stacks.Count; i++)
             {
                 var st = stacks[i];
-                if (st == null || st.Quantity <= 0) continue;
+                if (st == null || string.IsNullOrEmpty(st.ItemId) || st.Quantity <= 0) continue;
                 var def = ItemCatalog.Get(st.ItemId);
                 if (!IsQuickSellJunk(def)) continue;
                 totalQty += st.Quantity;
-                estimatedSovereigns += NpcMerchantShop.ComputeSellValue(def.BasePrice) * st.Quantity;
+                est += (long)NpcMerchantShop.ComputeSellValue(def.BasePrice) * st.Quantity;
             }
-            return totalQty;
+            estimatedSovereigns = est > int.MaxValue ? int.MaxValue : (int)Math.Max(0L, est);
+            return totalQty > int.MaxValue ? int.MaxValue : (int)totalQty;
         }
 
         public static bool TrySellAllJunk(
@@ -382,13 +511,14 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
+            inventory.EnsureGridSynchronized();
             var toSell = new List<(string Id, int Qty)>();
             if (inventory.Stacks != null)
             {
                 for (int i = 0; i < inventory.Stacks.Count; i++)
                 {
                     var st = inventory.Stacks[i];
-                    if (st == null || st.Quantity <= 0) continue;
+                    if (st == null || string.IsNullOrEmpty(st.ItemId) || st.Quantity <= 0) continue;
                     var def = ItemCatalog.Get(st.ItemId);
                     if (IsQuickSellJunk(def))
                         toSell.Add((st.ItemId, st.Quantity));

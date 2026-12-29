@@ -42,6 +42,8 @@ namespace PlanetDiscover.Core.Items
         public int UnlockedSockets;
         /// <summary>Cristal exigido pelo encaixe do destino (preenchido em WrongDestinyCrystal).</summary>
         public string RequiredGemItemId;
+        /// <summary>Verdadeiro quando o rollback falhou por bolsa cheia/pesada e a gema foi preservada na caixa de transbordo.</summary>
+        public bool SavedToOverflow;
 
         public bool Success => Code == GemSocketResultCode.Socketed
                                || Code == GemSocketResultCode.Replaced
@@ -307,10 +309,19 @@ namespace PlanetDiscover.Core.Items
             if (previous != null && HostMatches(unit, existing) && string.Equals(previous, gemItemId, StringComparison.OrdinalIgnoreCase))
                 return Fail(ref r, GemSocketResultCode.SameGemAlreadySocketed);
 
+            if (previousIsGem)
+            {
+                if (ItemCatalog.Get(previous) == null)
+                    return Fail(ref r, GemSocketResultCode.UnknownGem);
+                if (!CanFitItemsAfterRemoval(inv, gemItemId, 1, previous, 1))
+                    return Fail(ref r, GemSocketResultCode.BagFull);
+            }
+
+            var removedParts = SnapshotRemovedStacks(inv, gemItemId, 1);
             if (!inv.RemoveItem(gemItemId, 1)) return Fail(ref r, GemSocketResultCode.GemNotOwned);
             if (previousIsGem && !inv.AddItem(previous, 1))
             {
-                inv.AddItem(gemItemId, 1); // rollback: nada se perde
+                r.SavedToOverflow = RollbackRemovedStacks(inv, gemItemId, removedParts);
                 return Fail(ref r, GemSocketResultCode.BagFull);
             }
 
@@ -368,13 +379,26 @@ namespace PlanetDiscover.Core.Items
             if (targets.Count == 0) return true;
             if (inv == null) return false;
 
+            var toReturnIds = new List<string>();
+            foreach (var e in targets)
+            {
+                if (!string.IsNullOrEmpty(e.GemItemId) && IsSocketableId(e.GemItemId))
+                    toReturnIds.Add(e.GemItemId);
+            }
+            if (toReturnIds.Count > 0 && !CanFitMultipleItems(inv, toReturnIds))
+                return false;
+
             var added = new List<string>();
             foreach (var e in targets)
             {
                 if (string.IsNullOrEmpty(e.GemItemId) || !IsSocketableId(e.GemItemId)) continue;
                 if (!inv.AddItem(e.GemItemId, 1))
                 {
-                    foreach (var a in added) inv.RemoveItem(a, 1);
+                    foreach (var a in added)
+                    {
+                        if (!inv.RemoveItem(a, 1))
+                            TryRemoveOneFromOverflow(inv, a);
+                    }
                     return false;
                 }
                 added.Add(e.GemItemId);
@@ -391,12 +415,255 @@ namespace PlanetDiscover.Core.Items
         /// <summary>Desfaz <see cref="TryReturnAllGemsFromSlots"/> (usado quando a troca de item falha depois).</summary>
         public static void RestoreReturnedGems(CombatUnitState unit, InventorySystem inv, List<EquippedGemSocketEntry> returned)
         {
-            if (unit == null || returned == null || returned.Count == 0) return;
+            if (unit == null || inv == null || returned == null || returned.Count == 0) return;
             if (unit.SocketedGems == null) unit.SocketedGems = new List<EquippedGemSocketEntry>();
+            bool restoredAny = false;
             foreach (var e in returned)
             {
-                inv?.RemoveItem(e.GemItemId, 1);
+                if (e == null || string.IsNullOrEmpty(e.GemItemId)) continue;
+                bool removed = inv.RemoveItem(e.GemItemId, 1) || TryRemoveOneFromOverflow(inv, e.GemItemId);
+                if (!removed) continue; // evita duplicar gema caso não esteja mais na bolsa/transbordo
                 unit.SocketedGems.Add(e);
+                restoredAny = true;
+            }
+            if (restoredAny) ClampVitals(unit);
+        }
+
+        // -----------------------------------------------------------------------------------------
+        // PRÉ-CHECAGEM ATÔMICA DE CAPACIDADE E ROLLBACK SEGURO (sem perda nem duplicação)
+        // -----------------------------------------------------------------------------------------
+        internal static bool CanFitItemsAfterRemoval(InventorySystem inv, string removeItemId, int removeQty, string addItemId, int addQty)
+        {
+            if (string.IsNullOrEmpty(addItemId) || addQty <= 0) return false;
+            return CanFitBatchAfterRemoval(inv, removeItemId, removeQty, new[] { (addItemId, addQty) });
+        }
+
+        internal static bool CanFitMultipleItems(InventorySystem inv, IList<string> addItemIds)
+        {
+            if (addItemIds == null || addItemIds.Count == 0) return true;
+            var batch = new List<(string itemId, int qty)>(addItemIds.Count);
+            for (int i = 0; i < addItemIds.Count; i++)
+                batch.Add((addItemIds[i], 1));
+            return CanFitBatchAfterRemoval(inv, null, 0, batch);
+        }
+
+        private static bool CanFitBatchAfterRemoval(
+            InventorySystem inv,
+            string removeItemId,
+            int removeQty,
+            IList<(string itemId, int qty)> addItems)
+        {
+            if (inv == null || addItems == null || addItems.Count == 0) return false;
+            var stacks = inv.Stacks;
+            int stackCount = stacks != null ? stacks.Count : 0;
+            int[] origQty = new int[stackCount];
+            int[] simQty = new int[stackCount];
+            for (int i = 0; i < stackCount; i++)
+            {
+                int q = (stacks[i] != null && stacks[i].Quantity > 0) ? stacks[i].Quantity : 0;
+                origQty[i] = q;
+                simQty[i] = q;
+            }
+
+            int toRemove = Math.Max(0, removeQty);
+            if (toRemove > 0)
+            {
+                if (string.IsNullOrEmpty(removeItemId)) return false;
+                for (int i = stackCount - 1; i >= 0 && toRemove > 0; i--)
+                {
+                    var s = stacks[i];
+                    if (s == null || simQty[i] <= 0 || s.ItemId != removeItemId) continue;
+                    int take = Math.Min(toRemove, simQty[i]);
+                    simQty[i] -= take;
+                    toRemove -= take;
+                }
+                if (toRemove > 0) return false;
+            }
+
+            for (int i = 0; i < addItems.Count; i++)
+            {
+                if (addItems[i].qty <= 0 || string.IsNullOrEmpty(addItems[i].itemId) || ItemCatalog.Get(addItems[i].itemId) == null)
+                    return false;
+            }
+
+            if (inv.InfiniteBackpack) return true;
+
+            bool hasOverflowPending = inv.GetOverflowQuantity() > 0;
+            int[] gridQty = hasOverflowPending ? origQty : simQty;
+            int[] weightQty = hasOverflowPending ? origQty : simQty;
+
+            double baseWeight = 0d;
+            for (int i = 0; i < stackCount; i++)
+            {
+                if (weightQty[i] <= 0) continue;
+                var def = ItemCatalog.Get(stacks[i].ItemId);
+                float unitW = def != null ? Math.Max(0f, def.Weight) : 0.25f;
+                baseWeight += (double)unitW * weightQty[i];
+            }
+            double totalWeight = Math.Round(baseWeight, 2);
+            for (int i = 0; i < addItems.Count; i++)
+            {
+                var addDef = ItemCatalog.Get(addItems[i].itemId);
+                totalWeight += (double)Math.Max(0f, addDef.Weight) * (long)addItems[i].qty;
+            }
+            if (totalWeight > (double)inv.MaxWeight + 0.0001d)
+                return false;
+
+            int liveStacks = 0;
+            for (int i = 0; i < stackCount; i++)
+                if (gridQty[i] > 0) liveStacks++;
+
+            bool syncedPlacements = inv.GridPlacements != null && inv.GridPlacements.Count == stackCount;
+            int rows = Math.Max(InventorySystem.GridRows, inv.EffectiveGridRows);
+            bool[,] occupied = new bool[InventorySystem.GridColumns, rows];
+            if (inv.GridPlacements != null)
+            {
+                int pCount = inv.GridPlacements.Count;
+                for (int i = 0; i < pCount; i++)
+                {
+                    if (syncedPlacements && gridQty[i] <= 0) continue;
+                    var p = inv.GridPlacements[i];
+                    if (p == null || p.Quantity <= 0) continue;
+                    MarkOccupied(occupied, p.GridX, p.GridY, Math.Max(1, p.Width), Math.Max(1, p.Height));
+                }
+            }
+
+            var simAdded = new List<(string itemId, int qty, int maxStack)>();
+            for (int a = 0; a < addItems.Count; a++)
+            {
+                string addId = addItems[a].itemId;
+                var addDef = ItemCatalog.Get(addId);
+                int maxStack = Math.Max(1, addDef.MaxStack);
+                int itemW = Math.Max(1, addDef.GridWidth);
+                int itemH = Math.Max(1, addDef.GridHeight);
+                long remaining = addItems[a].qty;
+
+                for (int i = 0; i < stackCount && remaining > 0; i++)
+                {
+                    var s = stacks[i];
+                    if (s == null || simQty[i] <= 0) continue;
+                    if (s.ItemId == addId && s.Quality == ItemQuality.Normal && simQty[i] < maxStack)
+                    {
+                        int add = (int)Math.Min(remaining, (long)maxStack - simQty[i]);
+                        simQty[i] += add;
+                        remaining -= add;
+                    }
+                }
+
+                for (int i = 0; i < simAdded.Count && remaining > 0; i++)
+                {
+                    if (simAdded[i].itemId == addId && simAdded[i].qty < simAdded[i].maxStack)
+                    {
+                        int add = (int)Math.Min(remaining, (long)simAdded[i].maxStack - simAdded[i].qty);
+                        simAdded[i] = (simAdded[i].itemId, simAdded[i].qty + add, simAdded[i].maxStack);
+                        remaining -= add;
+                    }
+                }
+
+                while (remaining > 0)
+                {
+                    if (liveStacks + 1 > inv.MaxSlots) return false;
+                    if (!TryFindOpenCell(occupied, itemW, itemH, out int gx, out int gy)) return false;
+                    MarkOccupied(occupied, gx, gy, itemW, itemH);
+                    int chunk = (int)Math.Min(remaining, (long)maxStack);
+                    simAdded.Add((addId, chunk, maxStack));
+                    liveStacks++;
+                    remaining -= chunk;
+                }
+            }
+            return true;
+        }
+
+        internal static List<(ItemQuality quality, int qty)> SnapshotRemovedStacks(InventorySystem inv, string itemId, int quantity)
+        {
+            var snapshot = new List<(ItemQuality quality, int qty)>();
+            if (inv?.Stacks == null || string.IsNullOrEmpty(itemId) || quantity <= 0) return snapshot;
+            int remaining = quantity;
+            for (int i = inv.Stacks.Count - 1; i >= 0 && remaining > 0; i--)
+            {
+                var s = inv.Stacks[i];
+                if (s == null || s.Quantity <= 0 || s.ItemId != itemId) continue;
+                int take = Math.Min(remaining, s.Quantity);
+                snapshot.Add((s.Quality, take));
+                remaining -= take;
+            }
+            return snapshot;
+        }
+
+        /// <summary>
+        /// Tenta devolver ao inventário os itens removidos previamente. Se algum falhar (ex.: mochila cheia/pesada),
+        /// preserva em <see cref="InventorySystem.OverflowMailbox"/> e retorna true (indicando uso do transbordo).
+        /// </summary>
+        internal static bool RollbackRemovedStacks(InventorySystem inv, string itemId, List<(ItemQuality quality, int qty)> removedParts)
+        {
+            if (inv == null || string.IsNullOrEmpty(itemId) || removedParts == null || removedParts.Count == 0) return false;
+            bool overflowed = false;
+            for (int i = 0; i < removedParts.Count; i++)
+            {
+                var part = removedParts[i];
+                if (part.qty <= 0) continue;
+                if (!inv.AddItem(itemId, part.qty, part.quality))
+                {
+                    if (inv.OverflowMailbox == null) inv.OverflowMailbox = new List<ItemStack>();
+                    inv.OverflowMailbox.Add(new ItemStack { ItemId = itemId, Quality = part.quality, Quantity = part.qty });
+                    overflowed = true;
+                }
+            }
+            return overflowed;
+        }
+
+        private static bool TryRemoveOneFromOverflow(InventorySystem inv, string itemId)
+        {
+            if (inv?.OverflowMailbox == null || string.IsNullOrEmpty(itemId)) return false;
+            for (int i = inv.OverflowMailbox.Count - 1; i >= 0; i--)
+            {
+                var st = inv.OverflowMailbox[i];
+                if (st == null || st.Quantity <= 0 || st.ItemId != itemId) continue;
+                st.Quantity--;
+                if (st.Quantity <= 0) inv.OverflowMailbox.RemoveAt(i);
+                return true;
+            }
+            return false;
+        }
+
+        private static bool TryFindOpenCell(bool[,] matrix, int w, int h, out int x, out int y)
+        {
+            int cols = matrix.GetLength(0);
+            int rows = matrix.GetLength(1);
+            for (int gy = 0; gy <= rows - h; gy++)
+            {
+                for (int gx = 0; gx <= cols - w; gx++)
+                {
+                    bool free = true;
+                    for (int dy = 0; dy < h && free; dy++)
+                    {
+                        for (int dx = 0; dx < w; dx++)
+                        {
+                            if (matrix[gx + dx, gy + dy]) { free = false; break; }
+                        }
+                    }
+                    if (free) { x = gx; y = gy; return true; }
+                }
+            }
+            x = -1;
+            y = -1;
+            return false;
+        }
+
+        private static void MarkOccupied(bool[,] matrix, int gx, int gy, int w, int h)
+        {
+            int cols = matrix.GetLength(0);
+            int rows = matrix.GetLength(1);
+            for (int dy = 0; dy < h; dy++)
+            {
+                int py = gy + dy;
+                if (py < 0 || py >= rows) continue;
+                for (int dx = 0; dx < w; dx++)
+                {
+                    int px = gx + dx;
+                    if (px < 0 || px >= cols) continue;
+                    matrix[px, py] = true;
+                }
             }
         }
 
@@ -680,7 +947,12 @@ namespace PlanetDiscover.Core.Items
                 case GemSocketResultCode.GemNotOwned: return pt ? $"Você não possui {gem} na bolsa." : $"You don't have {gem} in your bag.";
                 case GemSocketResultCode.SameGemAlreadySocketed: return pt ? $"{gem} já está neste encaixe." : $"{gem} is already in this socket.";
                 case GemSocketResultCode.SocketAlreadyEmpty: return pt ? $"Encaixe {n} já está vazio." : $"Socket {n} is already empty.";
-                case GemSocketResultCode.BagFull: return pt ? "Bolsa cheia/pesada: libere espaço para devolver a gema." : "Bag full/too heavy: free some space to return the gem.";
+                case GemSocketResultCode.BagFull:
+                    if (r.SavedToOverflow)
+                        return pt
+                            ? "Bolsa cheia/pesada: a troca foi cancelada e a gema foi preservada na caixa de transbordo."
+                            : "Bag full/too heavy: swap canceled and your gem was preserved in the overflow mailbox.";
+                    return pt ? "Bolsa cheia/pesada: libere espaço para devolver a gema." : "Bag full/too heavy: free some space to return the gem.";
                 default: return r.Code.ToString();
             }
         }

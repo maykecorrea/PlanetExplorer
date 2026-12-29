@@ -698,7 +698,17 @@ namespace PlanetDiscover.Presentation.UI
                         string buyItemId = r.ItemId;
                         var buyBtn = new Button(() =>
                         {
-                            trade.BuyFromPlanet(buyItemId, 1, currentPlanet, _session.Inventory, _session.Events.IsNomadMerchantActive, out string msg);
+                            bool ok = trade.BuyFromPlanet(buyItemId, 1, currentPlanet, _session.Inventory, _session.Events.IsNomadMerchantActive, out string msg);
+                            if (ok)
+                            {
+                                PlanetDiscover.Presentation.Audio.GameAudioManager.PlaySfxGlobal(PlanetDiscover.Presentation.Audio.GameSfxKind.UiSovereignsCoin, 0.75f);
+                                _session.NotifyTradeCompleted(1);
+                            }
+                            else
+                            {
+                                Debug.LogWarning($"[GalacticAndOnlinePanels] BuyFromPlanet failed: {msg}");
+                            }
+                            _session.Log(msg);
                             _starMapStatusLabel.text = msg;
                             RefreshStarMapPlanetPreview();
                         }) { text = $"COMPRAR ({r.BuyPriceSovereigns:N0} SOB)" };

@@ -1083,8 +1083,8 @@ namespace PlanetDiscover.Core.Items
                 return Fail("Estado do Ferreiro ou inventário inválido.");
 
             var targetDef = ItemCatalog.Get(targetWeaponId);
-            if (targetDef == null || targetDef.Category != ItemCategory.Equipment)
-                return Fail("Equipamento inválido para encantamento.");
+            if (!IsWeaponOrShield(targetDef))
+                return Fail("Somente armas e escudos podem ser encantados na Forja.");
 
             var rec = state.GetOrCreate(targetWeaponId);
             if (rec.EnhanceLevel >= MaxEnhanceLevel)
@@ -1228,11 +1228,48 @@ namespace PlanetDiscover.Core.Items
             };
         }
 
+        private static bool IsDismantleBlocked(string itemId, ItemDefinition def, out string reason)
+        {
+            if (def == null || def.Category != ItemCategory.Equipment)
+            {
+                reason = "Este item não pode ser desmontado no Ferreiro.";
+                return true;
+            }
+            if (def.EquipSlot == EquipmentSlot.Backpack)
+            {
+                reason = "Mochilas não podem ser desmontadas no Ferreiro.";
+                return true;
+            }
+            string name = def.Name ?? itemId ?? def.Id;
+            if (HistoricalItemRules.IsPet(def))
+            {
+                reason = $"{name} é um Pet companheiro e não pode ser desmontado.";
+                return true;
+            }
+            if (def.IsStoryBound || HistoricalItemRules.IsHistorical(def))
+            {
+                reason = $"{name} é um item histórico e não pode ser desmontado.";
+                return true;
+            }
+            if (def.IsSellProtected || HistoricalItemRules.IsProtected(def) || HistoricalItemRules.IsProtected(itemId))
+            {
+                reason = $"{name} é um item protegido e não pode ser desmontado.";
+                return true;
+            }
+            if (def.IsBossUnique || BossUniqueItemRules.IsBossExclusive(def) || BossUniqueItemRules.IsBossExclusive(itemId))
+            {
+                reason = $"{name} é um item Único de Chefe e não pode ser desmontado.";
+                return true;
+            }
+            reason = null;
+            return false;
+        }
+
         /// <summary>Calcula taxa em Soberanos (3x/Tier) e retorno em Metais + Minerais para desmontar 1 equipamento.</summary>
         public static BlacksmithDismantlePreview GetDismantlePreview(string itemId)
         {
             var def = ItemCatalog.Get(itemId);
-            if (def == null || def.Category != ItemCategory.Equipment || def.EquipSlot == EquipmentSlot.Pet || def.EquipSlot == EquipmentSlot.Backpack)
+            if (IsDismantleBlocked(itemId, def, out _))
                 return null;
 
             int tier = Math.Max(1, Math.Min(6, (int)def.RarityTier));
@@ -1256,8 +1293,21 @@ namespace PlanetDiscover.Core.Items
             out BlacksmithDismantlePreview result,
             out string message)
         {
+            if (inventory == null)
+            {
+                result = null;
+                message = "Este item não pode ser desmontado no Ferreiro.";
+                return false;
+            }
+            var def = ItemCatalog.Get(itemId);
+            if (IsDismantleBlocked(itemId, def, out string blockReason))
+            {
+                result = null;
+                message = blockReason;
+                return false;
+            }
             result = GetDismantlePreview(itemId);
-            if (inventory == null || result == null)
+            if (result == null)
             {
                 message = "Este item não pode ser desmontado no Ferreiro.";
                 return false;
@@ -1281,8 +1331,7 @@ namespace PlanetDiscover.Core.Items
             inventory.Gold -= result.SovereignFee;
             playerMetals += result.MetalsYield;
             playerMinerals += result.MineralsYield;
-            var def = ItemCatalog.Get(itemId);
-            message = $"Desmontou {def?.Name ?? itemId} (T{result.Tier}) por {result.SovereignFee:N0} SOB → +{result.MetalsYield:N0} Metais e +{result.MineralsYield:N0} Minerais!";
+            message = $"Desmontou {def.Name ?? itemId} (T{result.Tier}) por {result.SovereignFee:N0} SOB → +{result.MetalsYield:N0} Metais e +{result.MineralsYield:N0} Minerais!";
             return true;
         }
 

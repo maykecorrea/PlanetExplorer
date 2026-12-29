@@ -217,13 +217,13 @@ namespace PlanetDiscover.Core.World
         {
             var baseCommodities = new (string id, string pt, string en, int baseSob, string origin)[]
             {
-                ("ore_crystal",       "Cristal de Aetherion",     "Aetherion Crystal",      180, "Aetherion"),
-                ("ore_meteor",        "Minério Meteórico",        "Meteoric Ore",           260, "Pyros IV"),
-                ("ore_iron",          "Liga de Ferro Orbital",    "Orbital Iron Alloy",      85, "Khar-Dûn"),
-                ("drop_slime",        "Gel Bioluminescente",      "Bioluminescent Gel",      95, "Vael-Mora"),
-                ("drop_void",         "Essência do Vazio",        "Void Essence",           420, "Kharak Duna"),
-                ("crop_crystalberry", "Fruta-Cristal Imperial",   "Imperial Crystalberry",  140, "Terra Nova"),
-                ("item_warp_fuel",    "Combustível de Dobra",     "Warp Drive Fuel",        210, "Fenda dos Destroços"),
+                ("ore_crystal",       "Cristal Aether",           "Aether Crystal",         180, "Aetherion"),
+                ("ore_meteor",        "Fragmento Meteórico",      "Meteoric Fragment",      260, "Pyros IV"),
+                ("ore_iron",          "Minério de Ferro",         "Iron Ore",                85, "Khar-Dûn"),
+                ("drop_slime",        "Gel Biológico",            "Biological Gel",          95, "Vael-Mora"),
+                ("drop_void",         "Essência do Vazio",        "Essence of the Void",    420, "Kharak Duna"),
+                ("crop_crystalberry", "Fruta-Cristal",            "Crystal Fruit",          140, "Terra Nova"),
+                ("item_warp_fuel",    "Célula de Dobra",          "Warp Cell",              210, "Fenda dos Destroços"),
             };
 
             int planetCount = galaxy?.Planets != null ? galaxy.Planets.Count : 11;
@@ -467,15 +467,15 @@ namespace PlanetDiscover.Core.World
         {
             return new List<AureaNexoApothecaryOffer>
             {
-                new AureaNexoApothecaryOffer { ItemId = "pot_heal_high",           DisplayNamePt = "Poção de Restauração Vital",        DisplayNameEn = "High Restoration Potion",       BenefitNotePt = "Recuperação intensa de HP em combate",                  PriceSob = 140 },
-                new AureaNexoApothecaryOffer { ItemId = "pot_mana_rare",           DisplayNamePt = "Elixir de Mana Astral",             DisplayNameEn = "Astral Mana Elixir",            BenefitNotePt = "Restaura alta reserva de MP para habilidades",          PriceSob = 155 },
-                new AureaNexoApothecaryOffer { ItemId = "pot_panacea",             DisplayNamePt = "Panacéia Estelar",                  DisplayNameEn = "Stellar Panacea",               BenefitNotePt = "Purifica efeitos negativos + imunidade",                PriceSob = 190 },
-                new AureaNexoApothecaryOffer { ItemId = "pot_phoenix_serum",       DisplayNamePt = "Soro Fênix de ANU",                 DisplayNameEn = "ANU Phoenix Serum",             BenefitNotePt = "Revive aliado caído (50% HP) ou Backup Vital",          PriceSob = 320 },
-                new AureaNexoApothecaryOffer { ItemId = "pot_crystal_luck",        DisplayNamePt = "Elixir Ressonância de Cristal",     DisplayNameEn = "Crystal Resonance Elixir",      BenefitNotePt = "+40% Pó de Estrela e +35% SOB por 10 min",              PriceSob = 310 },
-                new AureaNexoApothecaryOffer { ItemId = "pot_xp_boost",            DisplayNamePt = "Tônico Neural de Sabedoria",        DisplayNameEn = "Neural Wisdom Tonic",           BenefitNotePt = "+50% XP e +50% JP por 10 min",                          PriceSob = 290 },
-                new AureaNexoApothecaryOffer { ItemId = "drink_void_lotus_elixir", DisplayNamePt = "Elixir Lótus do Vazio",             DisplayNameEn = "Void Lotus Elixir",             BenefitNotePt = "Bebida rara de hidratação cósmica e foco arcano",       PriceSob = 210 },
-                new AureaNexoApothecaryOffer { ItemId = "drink_anu_royal_mead",    DisplayNamePt = "Hidromel Real de ANU",              DisplayNameEn = "Royal Mead of ANU",             BenefitNotePt = "Bebida lendária imperial de energia e vigor",           PriceSob = 260 },
-                new AureaNexoApothecaryOffer { ItemId = "pot_supreme_anu",         DisplayNamePt = "Elixir Supremo da Borboleta",       DisplayNameEn = "Supreme ANU Butterfly Elixir",  BenefitNotePt = "Bônus supremo multi-atributo + Aceleração + Regen",     PriceSob = 950 }
+                new AureaNexoApothecaryOffer { ItemId = "pot_heal_high",           DisplayNamePt = "Mega-Poção Bio-Celular",              DisplayNameEn = "Bio-Cellular Mega-Potion",             BenefitNotePt = "Recuperação intensa de HP em combate",                  PriceSob = 140 },
+                new AureaNexoApothecaryOffer { ItemId = "pot_mana_rare",           DisplayNamePt = "Poção de Mana Estelar [Rara]",        DisplayNameEn = "Stellar Mana Potion [Rare]",           BenefitNotePt = "Restaura alta reserva de MP para habilidades",          PriceSob = 1200 },
+                new AureaNexoApothecaryOffer { ItemId = "pot_panacea",             DisplayNamePt = "Panacéia Estelar",                    DisplayNameEn = "Stellar Panacea",                      BenefitNotePt = "Purifica efeitos negativos + imunidade",                PriceSob = 190 },
+                new AureaNexoApothecaryOffer { ItemId = "pot_phoenix_serum",       DisplayNamePt = "Soro Fênix de ANU",                   DisplayNameEn = "Phoenix Serum of ANU",                 BenefitNotePt = "Revive aliado caído (50% HP) ou Backup Vital",          PriceSob = 320 },
+                new AureaNexoApothecaryOffer { ItemId = "pot_crystal_luck",        DisplayNamePt = "Elixir Ressonância de Cristal",       DisplayNameEn = "Crystal Resonance Elixir",             BenefitNotePt = "+40% Pó de Estrela e +35% SOB por 15 min",              PriceSob = 310 },
+                new AureaNexoApothecaryOffer { ItemId = "pot_xp_boost",            DisplayNamePt = "Tônico Neural de Sabedoria",          DisplayNameEn = "Neural Wisdom Tonic",                  BenefitNotePt = "+50% XP e +50% JP por 15 min",                          PriceSob = 290 },
+                new AureaNexoApothecaryOffer { ItemId = "drink_void_lotus_elixir", DisplayNamePt = "Infusão de Lótus do Vazio [Especial]", DisplayNameEn = "Void Lotus Infusion [Special]",        BenefitNotePt = "Bebida rara de hidratação cósmica e foco arcano",       PriceSob = 210 },
+                new AureaNexoApothecaryOffer { ItemId = "drink_anu_royal_mead",    DisplayNamePt = "Hidromel Real de ANU [Especial]",     DisplayNameEn = "ANU Royal Mead [Special]",             BenefitNotePt = "Bebida lendária imperial de energia e vigor",           PriceSob = 260 },
+                new AureaNexoApothecaryOffer { ItemId = "pot_supreme_anu",         DisplayNamePt = "Elixir Supremo da Borboleta de ANU",  DisplayNameEn = "Supreme Elixir of the Butterfly of ANU", BenefitNotePt = "Bônus supremo multi-atributo + Aceleração + Regen",     PriceSob = 950 }
             };
         }
 
@@ -528,8 +528,8 @@ namespace PlanetDiscover.Core.World
                     IssuerFaction = FactionId.AquaGuild,
                     TitlePt = "Mapeamento Estelar de Vael-Mora",
                     TitleEn = "Vael-Mora Stellar Survey",
-                    DescriptionPt = "Visite Vael-Mora e entregue 2 Géis Bioluminescentes ao Arquivo Vivo do Liceu.",
-                    DescriptionEn = "Visit Vael-Mora and deliver 2 Bioluminescent Gels to the Lyceum Living Archive.",
+                    DescriptionPt = "Visite Vael-Mora e entregue 2 Géis Biológicos ao Arquivo Vivo do Liceu.",
+                    DescriptionEn = "Visit Vael-Mora and deliver 2 Biological Gels to the Lyceum Living Archive.",
                     RewardSob = 1450,
                     RewardXp = 780,
                     MinLevel = 12,

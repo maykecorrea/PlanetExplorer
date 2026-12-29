@@ -809,7 +809,15 @@ namespace PlanetDiscover.Core.Items
             }
 
             int qty = Math.Max(1, Math.Min(quantity, 50));
-            int totalCost = offer.UnitPriceSovereigns * qty;
+            long totalCostLong = (long)offer.UnitPriceSovereigns * qty;
+            if (totalCostLong <= 0 || totalCostLong > int.MaxValue)
+            {
+                message = LocalizationCatalog.T(
+                    "Quantidade inválida (valor total excede o limite seguro).",
+                    "Invalid quantity (total cost exceeds safe limit).");
+                return false;
+            }
+            int totalCost = (int)totalCostLong;
             if (inv.Gold < totalCost)
             {
                 message = LocalizationCatalog.T(

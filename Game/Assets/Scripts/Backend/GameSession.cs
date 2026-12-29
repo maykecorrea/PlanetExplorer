@@ -6939,6 +6939,11 @@ namespace PlanetDiscover.Backend
                 WeaponEnchants, Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals, ref dust,
                 targetWeaponId, Rng, forcedSuccessRoll, forcedRegressionRoll);
             CrystalDust = dust;
+            if (res.Outcome == BlacksmithUpgradeOutcomeKind.Invalid)
+            {
+                Log(res.Message);
+                return res;
+            }
             SyncSquadWeaponMasteryBonuses();
             if (res.Ok)
                 NotifyWorldCraftOrCook(1, fireStateChanged: false);
@@ -7172,8 +7177,7 @@ namespace PlanetDiscover.Backend
                     }
                     else
                     {
-                        Inventory.AddItem(eqId, 1);
-                        Log($"✦ Equipamento 6 Tiers obtido: {eqDef?.Name ?? eqId}");
+                        TryAddSixTierEquipmentOrOverflow(eqId, eqDef, "✦ Equipamento 6 Tiers obtido: ");
                     }
                 }
 
@@ -10177,8 +10181,7 @@ namespace PlanetDiscover.Backend
                     }
                     else
                     {
-                        Inventory.AddItem(eqId, 1);
-                        Log($"✦ Drop 6 Tiers na Arena 360°: {eqDef?.Name ?? eqId}");
+                        TryAddSixTierEquipmentOrOverflow(eqId, eqDef, "✦ Drop 6 Tiers na Arena 360°: ");
                     }
                 }
                 if (dropToWorldGround && (gold > 0 || worldGroundDrops.Count > 0))
@@ -11683,6 +11686,35 @@ namespace PlanetDiscover.Backend
             RecentLogs.Add(message);
             if (RecentLogs.Count > 40) RecentLogs.RemoveAt(0);
             OnLogAdded?.Invoke(message);
+        }
+
+        private void TryAddSixTierEquipmentOrOverflow(string eqId, ItemDefinition eqDef, string successLogPrefix)
+        {
+            string itemName = eqDef?.Name ?? eqId;
+            if (Inventory == null)
+            {
+                string nullMsg = $"Aviso: inventário indisponível ao conceder equipamento '{itemName}'.";
+                Log(nullMsg);
+                OnSurvivalWarning?.Invoke(nullMsg);
+                return;
+            }
+            if (Inventory.TryAddItemWithReason(eqId, 1, out var addReason))
+            {
+                Log($"{successLogPrefix}{itemName}");
+                return;
+            }
+            if (addReason == InventoryRejectReason.WeightExceeded || addReason == InventoryRejectReason.GridFull)
+            {
+                if (Inventory.OverflowMailbox == null) Inventory.OverflowMailbox = new List<ItemStack>();
+                Inventory.OverflowMailbox.Add(new ItemStack { ItemId = eqId, Quality = ItemQuality.Normal, Quantity = 1 });
+                string warnMsg = $"Aviso: inventário cheio/sobrecarregado — {itemName} enviado à Caixa de Transbordo.";
+                Log(warnMsg);
+                OnSurvivalWarning?.Invoke(warnMsg);
+                return;
+            }
+            string failMsg = $"Aviso: falha ao adicionar equipamento '{itemName}' ({addReason}).";
+            Log(failMsg);
+            OnSurvivalWarning?.Invoke(failMsg);
         }
 
         public void RestoreCoreState(

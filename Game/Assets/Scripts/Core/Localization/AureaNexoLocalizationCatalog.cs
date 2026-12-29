@@ -432,19 +432,19 @@ namespace PlanetDiscover.Core
             switch (itemId)
             {
                 case "ore_crystal":
-                    return Pick(language, "Cristal de Aetherion", "Cristal de Aetherion", "Aetherion Crystal", "Cristal d'Aetherion", "Aetherion-Kristall", "以太里昂水晶", "بلورة إيثيريون");
+                    return Pick(language, "Cristal Aether", "Cristal Aether", "Aether Crystal", "Cristal Aether", "Aether-Kristall", "以太水晶", "بلورة إيثر");
                 case "ore_meteor":
-                    return Pick(language, "Minério Meteórico", "Minério Meteórico", "Meteoric Ore", "Minerai Météorique", "Meteoriterz", "陨铁矿石", "خام نيزكي");
+                    return Pick(language, "Fragmento Meteórico", "Fragmento Meteórico", "Meteoric Fragment", "Fragment Météorique", "Meteoritenfragment", "陨石碎片", "شظية نيزكية");
                 case "ore_iron":
-                    return Pick(language, "Liga de Ferro Orbital", "Liga de Ferro Orbital", "Orbital Iron Alloy", "Alliage de Fer Orbital", "Orbitale Eisenlegierung", "轨道铁合金", "سبيكة حديد مدارية");
+                    return Pick(language, "Minério de Ferro", "Minério de Ferro", "Iron Ore", "Minerai de Fer", "Eisenerz", "铁矿石", "خام الحديد");
                 case "drop_slime":
-                    return Pick(language, "Gel Bioluminescente", "Gel Bioluminescente", "Bioluminescent Gel", "Gel Bioluminescent", "Biolumineszentes Gel", "生物荧光凝胶", "هلام مضيء حيوي");
+                    return Pick(language, "Gel Biológico", "Gel Biológico", "Biological Gel", "Gel Biologique", "Biologisches Gel", "生物凝胶", "هلام بيولوجي");
                 case "drop_void":
-                    return Pick(language, "Essência do Vazio", "Essência do Vazio", "Void Essence", "Essence du Vide", "Leere-Essenz", "虚空精华", "جوهر الفراغ");
+                    return Pick(language, "Essência do Vazio", "Essência do Vazio", "Essence of the Void", "Essence du Vide", "Leere-Essenz", "虚空精华", "جوهر الفراغ");
                 case "crop_crystalberry":
-                    return Pick(language, "Fruta-Cristal Imperial", "Fruta-Cristal Imperial", "Imperial Crystalberry", "Baie-Cristal Impériale", "Imperiale Kristallbeere", "帝国水晶果", "ثمرة البلور الإمبراطورية");
+                    return Pick(language, "Fruta-Cristal", "Fruta-Cristal", "Crystal Fruit", "Fruit-Cristal", "Kristallfrucht", "水晶果", "ثمرة البلور");
                 case "item_warp_fuel":
-                    return Pick(language, "Combustível de Dobra", "Combustível de Dobra", "Warp Drive Fuel", "Carburant de Distorsion", "Warp-Treibstoff", "跃迁燃料", "وقود الطي الفضائي");
+                    return Pick(language, "Célula de Dobra", "Célula de Dobra", "Warp Cell", "Cellule de Distorsion", "Warp-Zelle", "跃迁电池", "خلية طي");
                 default:
                     return itemId ?? "";
             }
@@ -770,23 +770,23 @@ namespace PlanetDiscover.Core
             switch (itemId)
             {
                 case "pot_heal_high":
-                    return Pick(language, "Poção de Restauração Vital", "Poção de Restauro Vital", "High Restoration Potion", "Potion de Haute Restauration", "Großer Heiltrank", "高级回复药水", "جرعة الاستشفاء العليا");
+                    return Pick(language, "Mega-Poção Bio-Celular", "Mega-Poção Bio-Celular", "Bio-Cellular Mega-Potion", "Méga-Potion Bio-Cellulaire", "Bio-Zellulärer Mega-Trank", "生物细胞超级药水", "جرعة خلوية حيوية كبرى");
                 case "pot_mana_rare":
-                    return Pick(language, "Elixir de Mana Astral", "Elixir de Mana Astral", "Astral Mana Elixir", "Élixir de Mana Astral", "Astrales Mana-Elixier", "星界法力灵液", "إكسير الطاقة النجمي");
+                    return Pick(language, "Poção de Mana Estelar [Rara]", "Poção de Mana Estelar [Rara]", "Stellar Mana Potion [Rare]", "Potion de Mana Stellaire [Rare]", "Sternen-Manatrank [Selten]", "星界法力药水 [稀有]", "جرعة طاقة نجمية [نادرة]");
                 case "pot_panacea":
                     return Pick(language, "Panacéia Estelar", "Panaceia Estelar", "Stellar Panacea", "Panacée Stellaire", "Sternen-Panazee", "星界万灵药", "الترياق النجمي");
                 case "pot_phoenix_serum":
-                    return Pick(language, "Soro Fênix de ANU", "Soro Fénix de ANU", "ANU Phoenix Serum", "Sérum Phénix d'ANU", "ANU-Phönixserum", "阿努凤凰血清", "مصل عنقاء أنو");
+                    return Pick(language, "Soro Fênix de ANU", "Soro Fénix de ANU", "Phoenix Serum of ANU", "Sérum Phénix d'ANU", "ANU-Phönixserum", "阿努凤凰血清", "مصل عنقاء أنو");
                 case "pot_crystal_luck":
                     return Pick(language, "Elixir Ressonância de Cristal", "Elixir Ressonância de Cristal", "Crystal Resonance Elixir", "Élixir Résonance de Cristal", "Kristallresonanz-Elixier", "水晶共鸣灵液", "إكسير رنين البلور");
                 case "pot_xp_boost":
                     return Pick(language, "Tônico Neural de Sabedoria", "Tónico Neural de Sabedoria", "Neural Wisdom Tonic", "Tonique Neural de Sagesse", "Neurales Weisheitstonikum", "神经智慧补剂", "منشط الحكمة العصبي");
                 case "drink_void_lotus_elixir":
-                    return Pick(language, "Elixir Lótus do Vazio", "Elixir Lótus do Vazio", "Void Lotus Elixir", "Élixir Lotus du Vide", "Leere-Lotus-Elixier", "虚空莲华琼浆", "إكسير لوتس الفراغ");
+                    return Pick(language, "Infusão de Lótus do Vazio [Especial]", "Infusão de Lótus do Vazio [Especial]", "Void Lotus Infusion [Special]", "Infusion de Lotus du Vide [Spécial]", "Leere-Lotus-Aufguss [Spezial]", "虚空莲华茶饮 [特别]", "منقوع لوتس الفراغ [خاص]");
                 case "drink_anu_royal_mead":
-                    return Pick(language, "Hidromel Real de ANU", "Hidromel Real de ANU", "Royal Mead of ANU", "Hydromel Royal d'ANU", "Königlicher Met von ANU", "阿努皇家蜜酒", "رحيق أنو الملكي");
+                    return Pick(language, "Hidromel Real de ANU [Especial]", "Hidromel Real de ANU [Especial]", "ANU Royal Mead [Special]", "Hydromel Royal d'ANU [Spécial]", "Königlicher Met von ANU [Spezial]", "阿努皇家蜜酒 [特别]", "رحيق أنو الملكي [خاص]");
                 case "pot_supreme_anu":
-                    return Pick(language, "Elixir Supremo da Borboleta", "Elixir Supremo da Borboleta", "Supreme ANU Butterfly Elixir", "Élixir Suprême du Papillon", "Oberstes Schmetterlings-Elixier", "至尊星蝶圣液", "إكسير الفراشة الأعظم");
+                    return Pick(language, "Elixir Supremo da Borboleta de ANU", "Elixir Supremo da Borboleta de ANU", "Supreme Elixir of the Butterfly of ANU", "Élixir Suprême du Papillon d'ANU", "Oberstes Schmetterlings-Elixier von ANU", "阿努至尊星蝶圣液", "إكسير فراشة أنو الأعظم");
                 default:
                     return itemId ?? "";
             }
@@ -805,9 +805,9 @@ namespace PlanetDiscover.Core
                 case "pot_phoenix_serum":
                     return Pick(language, "Revive aliado caído (50% HP) ou Backup Vital", "Revive aliado caído (50% HP) ou Reserva Vital", "Revives fallen ally (50% HP) or vital backup", "Ranime un allié (50% PV) ou secours vital", "Belebt Verbündeten (50% LP) wieder", "复活阵亡队友（50%生命）或应急备份", "يعيد إحياء الحليف (50% صحة) أو احتياط حيوي");
                 case "pot_crystal_luck":
-                    return Pick(language, "+40% Pó de Estrela e +35% SOB por 10 min", "+40% Pó de Estrela e +35% SOB por 10 min", "+40% Star Dust and +35% SOB for 10 min", "+40% Poussière d'Étoile et +35% SOB (10 min)", "+40% Sternenstaub und +35% SOB für 10 Min", "10分钟内星尘+40%、SOB+35%", "+40% غبار النجوم و+35% SOB لمدة 10 دقائق");
+                    return Pick(language, "+40% Pó de Estrela e +35% SOB por 15 min", "+40% Pó de Estrela e +35% SOB por 15 min", "+40% Star Dust and +35% SOB for 15 min", "+40% Poussière d'Étoile et +35% SOB (15 min)", "+40% Sternenstaub und +35% SOB für 15 Min", "15分钟内星尘+40%、SOB+35%", "+40% غبار النجوم و+35% SOB لمدة 15 دقيقة");
                 case "pot_xp_boost":
-                    return Pick(language, "+50% XP e +50% JP por 10 min", "+50% XP e +50% JP por 10 min", "+50% XP and +50% JP for 10 min", "+50% XP et +50% JP pendant 10 min", "+50% EP und +50% JP für 10 Min", "10分钟内经验+50%、职业点+50%", "+50% خبرة و+50% نقاط مهنة لمدة 10 دقائق");
+                    return Pick(language, "+50% XP e +50% JP por 15 min", "+50% XP e +50% JP por 15 min", "+50% XP and +50% JP for 15 min", "+50% XP et +50% JP pendant 15 min", "+50% EP und +50% JP für 15 Min", "15分钟内经验+50%、职业点+50%", "+50% خبرة و+50% نقاط مهنة لمدة 15 دقيقة");
                 case "drink_void_lotus_elixir":
                     return Pick(language, "Bebida rara de hidratação cósmica e foco arcano", "Bebida rara de hidratação cósmica e foco arcano", "Rare cosmic hydration and arcane focus drink", "Boisson rare de concentration arcanique", "Seltenes Getränk für arkanen Fokus", "稀有星界饮品，提升奥术专注", "مشروب كوني نادر للتركيز السحري");
                 case "drink_anu_royal_mead":
@@ -914,13 +914,13 @@ namespace PlanetDiscover.Core
                         "قم بزيارة خار دون واقضِ على عدوين لتأمين القوافل التجارية.");
                 case "ctr_aurea_lyceum_chart":
                     return Pick(language,
-                        "Visite Vael-Mora e entregue 2 Géis Bioluminescentes ao Arquivo Vivo do Liceu.",
-                        "Visite Vael-Mora e entregue 2 Géis Bioluminescentes ao Arquivo Vivo do Liceu.",
-                        "Visit Vael-Mora and deliver 2 Bioluminescent Gels to the Lyceum Living Archive.",
-                        "Visitez Vael-Mora et livrez 2 Gels Bioluminescents aux Archives du Lycée.",
-                        "Besuche Vael-Mora und liefere 2 Biolumineszente Gele an das Lyzeum.",
-                        "前往瓦尔莫拉并将2份生物荧光凝胶交付学宫档案馆。",
-                        "قم بزيارة فال مورا وسلّم 2 من الهلام المضيء إلى أرشيف الأكاديمية.");
+                        "Visite Vael-Mora e entregue 2 Géis Biológicos ao Arquivo Vivo do Liceu.",
+                        "Visite Vael-Mora e entregue 2 Géis Biológicos ao Arquivo Vivo do Liceu.",
+                        "Visit Vael-Mora and deliver 2 Biological Gels to the Lyceum Living Archive.",
+                        "Visitez Vael-Mora et livrez 2 Gels Biologiques aux Archives du Lycée.",
+                        "Besuche Vael-Mora und liefere 2 Biologische Gele an das Lyzeum.",
+                        "前往瓦尔莫拉并将2份生物凝胶交付学宫档案馆。",
+                        "قم بزيارة فال مورا وسلّم 2 من الهلام البيولوجي إلى أرشيف الأكاديمية.");
                 case "ctr_aurea_outer_ring_survey":
                     return Pick(language,
                         "Visite Terra Nova e entregue 1 Célula de Dobra para rastrear anomalias orbitais.",

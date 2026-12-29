@@ -46,6 +46,7 @@ namespace PlanetDiscover.Core.Story
         public int Quantity;
         public int SoldUnitSovereigns;
         public int BuybackUnitSovereigns; // Math.Ceiling(SoldUnitSovereigns * 1.05)
+        public ItemQuality Quality = ItemQuality.Normal;
     }
 
     /// <summary>
@@ -172,14 +173,23 @@ namespace PlanetDiscover.Core.Story
             AffinityLevelOffset = desired - BaseTradeAffinityLevel;
         }
 
+        private static int ClampCeilingToPositiveInt(double value)
+        {
+            if (double.IsNaN(value) || value <= 1.0) return 1;
+            if (double.IsPositiveInfinity(value) || value >= int.MaxValue) return int.MaxValue;
+            double ceiled = Math.Ceiling(value);
+            return ceiled >= int.MaxValue ? int.MaxValue : Math.Max(1, (int)ceiled);
+        }
+
         public int GetEffectiveBuyUnitPrice(MerchantStockEntry entry)
         {
             if (entry == null) return 0;
             int raw = entry.MerchantUnitPrice;
+            if (raw <= 0) return 0;
             int discPct = AffinityDiscountPercent;
             if (discPct == 0) return raw;
             // discPct > 0 => desconto; discPct < 0 => acréscimo (cobra mais caro!)
-            return Math.Max(1, (int)Math.Ceiling(raw * (1.0 - discPct / 100.0)));
+            return ClampCeilingToPositiveInt((double)raw * (1.0 - discPct / 100.0));
         }
 
         /// <summary>COMPRA: fonte principal de afinidade (0,05 XP por Soberano gasto).</summary>
@@ -221,13 +231,19 @@ namespace PlanetDiscover.Core.Story
         public static int ComputeBuybackUnitPrice(int soldUnitSovereigns)
         {
             if (soldUnitSovereigns <= 0) return 1;
-            return Math.Max(soldUnitSovereigns + 1, (int)Math.Ceiling(soldUnitSovereigns * BuybackMarkupMultiplier));
+            long minMarkup = (long)soldUnitSovereigns + 1L;
+            if (minMarkup >= int.MaxValue) return int.MaxValue;
+            int ceiled = ClampCeilingToPositiveInt((double)soldUnitSovereigns * BuybackMarkupMultiplier);
+            return ceiled < minMarkup ? (int)minMarkup : ceiled;
         }
 
         public static int ComputeBuyPrice(int normalBasePrice, float markupMultiplier)
         {
             if (normalBasePrice <= 0) return 1;
-            return Math.Max(1, (int)Math.Ceiling(normalBasePrice * Math.Max(0.1f, markupMultiplier)));
+            float safeMarkup = float.IsNaN(markupMultiplier) || float.IsInfinity(markupMultiplier)
+                ? 1.0f
+                : Math.Max(0.1f, markupMultiplier);
+            return ClampCeilingToPositiveInt((double)normalBasePrice * safeMarkup);
         }
 
         /// <summary>
@@ -236,7 +252,9 @@ namespace PlanetDiscover.Core.Story
         public static int ComputeSellValue(int normalBasePrice)
         {
             if (normalBasePrice <= 0) return 1;
-            return Math.Max(1, (int)Math.Floor(normalBasePrice * GlobalSellBackRatio));
+            double floored = Math.Floor((double)normalBasePrice * GlobalSellBackRatio);
+            if (floored >= int.MaxValue) return int.MaxValue;
+            return Math.Max(1, (int)floored);
         }
 
         public static int ComputeSellValue(string itemId)
@@ -247,15 +265,17 @@ namespace PlanetDiscover.Core.Story
 
         public void AddStockEntry(string itemId, int maxStock = -1)
         {
+            if (string.IsNullOrWhiteSpace(itemId)) return;
             if (!BossUniqueItemRules.CanAppearInShopForSale(itemId)) return; // Únicos de Chefe NUNCA entram no estoque de nenhuma loja
             var def = ItemCatalog.Get(itemId);
-            if (def != null && (!HistoricalItemRules.CanListInShop(def) || !BossUniqueItemRules.CanAppearInShopForSale(def))) return; // históricos/Pets/BossUnique nunca entram no estoque
-            int basePrice = def != null ? Math.Max(1, def.BasePrice) : 40;
-            string name = def != null ? def.Name : itemId;
+            if (def == null) return; // Nunca fabricar entrada stub para item ausente no catálogo
+            if (!HistoricalItemRules.CanListInShop(def) || !BossUniqueItemRules.CanAppearInShopForSale(def)) return; // históricos/Pets/BossUnique nunca entram no estoque
+            if (Stock == null) Stock = new List<MerchantStockEntry>();
+            int basePrice = Math.Max(1, def.BasePrice);
             Stock.Add(new MerchantStockEntry
             {
                 ItemId = itemId,
-                DisplayName = name,
+                DisplayName = def.Name,
                 MaxStock = maxStock,
                 RemainingStock = maxStock,
                 NormalBasePrice = basePrice,
@@ -268,7 +288,7 @@ namespace PlanetDiscover.Core.Story
             if (Stock == null || string.IsNullOrEmpty(itemId)) return null;
             for (int i = 0; i < Stock.Count; i++)
             {
-                if (Stock[i] != null && Stock[i].ItemId == itemId)
+                if (Stock[i] != null && string.Equals(Stock[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))
                     return Stock[i];
             }
             return null;
@@ -288,21 +308,31 @@ namespace PlanetDiscover.Core.Story
             if (def == null) return 0;
             int raw = ComputeBuyPrice(def.BasePrice, BuyMarkupMultiplier);
             int discPct = AffinityDiscountPercent;
-            return discPct == 0 ? raw : Math.Max(1, (int)Math.Ceiling(raw * (1.0 - discPct / 100.0)));
+            return discPct == 0 ? raw : ClampCeilingToPositiveInt((double)raw * (1.0 - discPct / 100.0));
         }
 
         public bool TryBuyItem(InventorySystem inventory, string itemId, int quantity, out int totalCostGold, out string message)
         {
             totalCostGold = 0;
-            var protDef = ItemCatalog.Get(itemId);
-            if (protDef != null && !HistoricalItemRules.CanListInShop(protDef))
+            if (string.IsNullOrWhiteSpace(itemId))
             {
-                message = HistoricalItemRules.IsPet(protDef) ? $"{protDef.Name} é um Pet companheiro e não está à venda." : $"{protDef.Name} é um item histórico e não está à venda.";
+                message = "Item inválido.";
                 return false;
             }
+            var protDef = ItemCatalog.Get(itemId);
             if (!BossUniqueItemRules.CanAppearInShopForSale(itemId) || (protDef != null && !BossUniqueItemRules.CanAppearInShopForSale(protDef)))
             {
                 message = BossUniqueItemRules.ShopBuyRefusal(protDef, true);
+                return false;
+            }
+            if (protDef == null)
+            {
+                message = "Item desconhecido ou não disponível para venda.";
+                return false;
+            }
+            if (!HistoricalItemRules.CanListInShop(protDef))
+            {
+                message = HistoricalItemRules.IsPet(protDef) ? $"{protDef.Name} é um Pet companheiro e não está à venda." : $"{protDef.Name} é um item histórico e não está à venda.";
                 return false;
             }
             if (inventory == null)
@@ -331,10 +361,21 @@ namespace PlanetDiscover.Core.Story
             }
 
             int unitPrice = GetEffectiveBuyUnitPrice(entry);
-            totalCostGold = unitPrice * quantity;
-            if (inventory.Gold < totalCostGold)
+            if (unitPrice <= 0)
             {
-                message = $"SOB insuficientes ({totalCostGold} SOB necessários).";
+                message = "Preço inválido para este item.";
+                return false;
+            }
+            long totalCostLong = (long)unitPrice * quantity;
+            if (totalCostLong <= 0L || totalCostLong > int.MaxValue)
+            {
+                message = "Valor total da compra inválido ou excede o limite permitido.";
+                return false;
+            }
+            int costGold = (int)totalCostLong;
+            if (inventory.Gold < costGold)
+            {
+                message = $"SOB insuficientes ({costGold} SOB necessários).";
                 return false;
             }
 
@@ -344,16 +385,17 @@ namespace PlanetDiscover.Core.Story
                 return false;
             }
 
-            inventory.Gold -= totalCostGold;
+            totalCostGold = costGold;
+            inventory.Gold -= costGold;
             if (isLimited)
                 entry.RemainingStock -= quantity;
-            if (protDef == null || protDef.EquipSlot != EquipmentSlot.Backpack)
-                RecordTradeAffinity(totalCostGold);
+            if (protDef.EquipSlot != EquipmentSlot.Backpack)
+                RecordTradeAffinity(costGold);
             else
-                RecordTradeAffinity(Math.Min(totalCostGold, 500));
+                RecordTradeAffinity(Math.Min(costGold, 500));
 
             string stockInfo = isLimited ? $" (restam {entry.RemainingStock}/{entry.MaxStock})" : " (estoque ilimitado)";
-            message = $"Comprou {quantity}× {entry.DisplayName} de {DisplayName} por {totalCostGold} SOB{stockInfo}.";
+            message = $"Comprou {quantity}× {entry.DisplayName} de {DisplayName} por {costGold} SOB{stockInfo}.";
             return true;
         }
 
@@ -394,7 +436,55 @@ namespace PlanetDiscover.Core.Story
                 return false;
             }
 
+            int unitSell = ComputeSellValue(def.BasePrice);
+            if (unitSell <= 0)
+            {
+                message = "Valor de venda inválido.";
+                return false;
+            }
+            long totalSellLong = (long)unitSell * quantity;
+            if (totalSellLong <= 0L || totalSellLong > int.MaxValue)
+            {
+                message = "Valor total da venda inválido ou excede o limite permitido.";
+                return false;
+            }
+            if ((long)inventory.Gold + totalSellLong > int.MaxValue)
+            {
+                message = "Limite máximo de SOB atingido na carteira.";
+                return false;
+            }
+
+            inventory.EnsureGridSynchronized();
             if (inventory.GetCount(itemId) < quantity)
+            {
+                message = $"Você não possui {quantity}× {def.Name} para vender.";
+                return false;
+            }
+
+            // Captura as qualidades exatamente na mesma ordem (fim -> início) que InventorySystem.RemoveItem remove.
+            var removedByQuality = new List<KeyValuePair<ItemQuality, int>>();
+            int simRemaining = quantity;
+            for (int i = inventory.Stacks.Count - 1; i >= 0 && simRemaining > 0; i--)
+            {
+                var s = inventory.Stacks[i];
+                if (s == null || s.ItemId != itemId || s.Quantity <= 0) continue;
+                int take = Math.Min(simRemaining, s.Quantity);
+                simRemaining -= take;
+                ItemQuality q = Enum.IsDefined(typeof(ItemQuality), s.Quality) ? s.Quality : ItemQuality.Normal;
+                bool merged = false;
+                for (int ri = 0; ri < removedByQuality.Count; ri++)
+                {
+                    if (removedByQuality[ri].Key == q)
+                    {
+                        removedByQuality[ri] = new KeyValuePair<ItemQuality, int>(q, removedByQuality[ri].Value + take);
+                        merged = true;
+                        break;
+                    }
+                }
+                if (!merged)
+                    removedByQuality.Add(new KeyValuePair<ItemQuality, int>(q, take));
+            }
+            if (simRemaining > 0)
             {
                 message = $"Você não possui {quantity}× {def.Name} para vender.";
                 return false;
@@ -406,8 +496,7 @@ namespace PlanetDiscover.Core.Story
                 return false;
             }
 
-            int unitSell = ComputeSellValue(def.BasePrice);
-            goldReceived = unitSell * quantity;
+            goldReceived = (int)totalSellLong;
             inventory.Gold += goldReceived;
             if (grantAffinity)
                 RecordSellAffinity(new List<KeyValuePair<EquipmentRarityTier, int>>
@@ -418,21 +507,33 @@ namespace PlanetDiscover.Core.Story
             // Registra na 3ª aba BUY BACK (+5% para recomprar enquanto estiver na Nave!)
             if (BuybackItems == null) BuybackItems = new List<MerchantBuybackEntry>();
             int buybackUnit = ComputeBuybackUnitPrice(unitSell);
-            var existingBb = BuybackItems.Find(b => b != null && string.Equals(b.ItemId, itemId, StringComparison.OrdinalIgnoreCase) && b.BuybackUnitSovereigns == buybackUnit);
-            if (existingBb != null)
+            for (int ri = 0; ri < removedByQuality.Count; ri++)
             {
-                existingBb.Quantity += quantity;
-            }
-            else
-            {
-                BuybackItems.Add(new MerchantBuybackEntry
+                var q = removedByQuality[ri].Key;
+                int qQty = removedByQuality[ri].Value;
+                var existingBb = BuybackItems.Find(b =>
+                    b != null
+                    && string.Equals(b.ItemId, itemId, StringComparison.OrdinalIgnoreCase)
+                    && b.BuybackUnitSovereigns == buybackUnit
+                    && b.Quality == q
+                    && b.Quantity >= 0
+                    && (long)b.Quantity + qQty <= int.MaxValue);
+                if (existingBb != null)
                 {
-                    ItemId = itemId,
-                    DisplayName = def.Name,
-                    Quantity = quantity,
-                    SoldUnitSovereigns = unitSell,
-                    BuybackUnitSovereigns = buybackUnit
-                });
+                    existingBb.Quantity += qQty;
+                }
+                else
+                {
+                    BuybackItems.Add(new MerchantBuybackEntry
+                    {
+                        ItemId = itemId,
+                        DisplayName = def.Name,
+                        Quantity = qQty,
+                        SoldUnitSovereigns = unitSell,
+                        BuybackUnitSovereigns = buybackUnit,
+                        Quality = q
+                    });
+                }
             }
 
             message = $"Vendeu {quantity}× {def.Name} para {DisplayName} por +{goldReceived} SOB (25% do valor de compra: {unitSell} SOB/un). Disponível em Buy Back (+5%: {buybackUnit} SOB/un).";
@@ -457,31 +558,57 @@ namespace PlanetDiscover.Core.Story
             }
 
             var entry = BuybackItems[buybackIndex];
-            if (entry == null || entry.Quantity < quantity)
+            if (entry == null || string.IsNullOrEmpty(entry.ItemId) || entry.Quantity < quantity)
             {
                 message = "Quantidade indisponível no Buy Back.";
                 return false;
             }
-
-            totalCostSovereigns = entry.BuybackUnitSovereigns * quantity;
-            if (inventory.Gold < totalCostSovereigns)
+            if (entry.BuybackUnitSovereigns <= 0)
             {
-                message = $"SOB insuficientes para recompra ({totalCostSovereigns} SOB necessários).";
+                message = "Preço de recompra inválido.";
+                return false;
+            }
+            var def = ItemCatalog.Get(entry.ItemId);
+            if (def == null)
+            {
+                message = "Item de Buy Back desconhecido.";
+                return false;
+            }
+            if (!HistoricalItemRules.CanListInShop(def))
+            {
+                message = HistoricalItemRules.IsPet(def)
+                    ? $"{def.Name} é um Pet companheiro e não está disponível para recompra."
+                    : $"{def.Name} é um item histórico e não está disponível para recompra.";
                 return false;
             }
 
-            if (!inventory.TryAddItemWithReason(entry.ItemId, quantity, out var rejectReason))
+            long totalCostLong = (long)entry.BuybackUnitSovereigns * quantity;
+            if (totalCostLong <= 0L || totalCostLong > int.MaxValue)
+            {
+                message = "Valor total de recompra inválido ou excede o limite permitido.";
+                return false;
+            }
+            int costSovereigns = (int)totalCostLong;
+            if (inventory.Gold < costSovereigns)
+            {
+                message = $"SOB insuficientes para recompra ({costSovereigns} SOB necessários).";
+                return false;
+            }
+
+            ItemQuality quality = Enum.IsDefined(typeof(ItemQuality), entry.Quality) ? entry.Quality : ItemQuality.Normal;
+            if (!inventory.TryAddItemWithReason(entry.ItemId, quantity, out var rejectReason, quality))
             {
                 message = $"Sem espaço/peso no inventário ({rejectReason}).";
                 return false;
             }
 
-            inventory.Gold -= totalCostSovereigns;
+            totalCostSovereigns = costSovereigns;
+            inventory.Gold -= costSovereigns;
             entry.Quantity -= quantity;
             if (entry.Quantity <= 0)
                 BuybackItems.RemoveAt(buybackIndex);
 
-            message = $"Recomprou {quantity}× {entry.DisplayName} via Buy Back por {totalCostSovereigns} SOB (+5% taxa).";
+            message = $"Recomprou {quantity}× {entry.DisplayName} via Buy Back por {costSovereigns} SOB (+5% taxa).";
             return true;
         }
 
@@ -890,14 +1017,19 @@ namespace PlanetDiscover.Core.Story
             }
 
             var def = ItemCatalog.Get(itemId);
+            if (def == null)
+            {
+                if (found != null) Stock.Remove(found);
+                return;
+            }
+
             if (found == null)
             {
-                int basePrice = def != null ? Math.Max(1, def.BasePrice) : 25000;
                 found = new MerchantStockEntry
                 {
                     ItemId = itemId,
-                    DisplayName = def != null ? def.Name : itemId,
-                    NormalBasePrice = basePrice,
+                    DisplayName = def.Name,
+                    NormalBasePrice = Math.Max(1, def.BasePrice),
                     MaxStock = CuratedBuyLimitPerItem,
                     RemainingStock = CuratedBuyLimitPerItem
                 };
@@ -907,13 +1039,10 @@ namespace PlanetDiscover.Core.Story
                 Stock.Remove(found);
                 found.MaxStock = CuratedBuyLimitPerItem;
                 found.RemainingStock = Math.Max(0, Math.Min(CuratedBuyLimitPerItem, found.RemainingStock));
-            }
-
-            if (def != null)
-            {
                 found.DisplayName = def.Name;
                 found.NormalBasePrice = Math.Max(1, def.BasePrice);
             }
+
             found.MerchantUnitPrice = ComputeBuyPrice(found.NormalBasePrice, BuyMarkupMultiplier);
             Stock.Add(found);
         }
@@ -943,28 +1072,30 @@ namespace PlanetDiscover.Core.Story
             }
 
             var def = ItemCatalog.Get(itemId);
+            if (def == null)
+            {
+                if (found != null) Stock.Remove(found);
+                return;
+            }
+
             if (found == null)
             {
-                int basePrice = def != null ? Math.Max(1, def.BasePrice) : 40;
                 found = new MerchantStockEntry
                 {
                     ItemId = itemId,
-                    DisplayName = def != null ? def.Name : itemId,
-                    NormalBasePrice = basePrice
+                    DisplayName = def.Name,
+                    NormalBasePrice = Math.Max(1, def.BasePrice)
                 };
             }
             else
             {
                 Stock.Remove(found);
+                found.DisplayName = def.Name;
+                found.NormalBasePrice = Math.Max(1, def.BasePrice);
             }
 
             found.MaxStock = UnlimitedStock;
             found.RemainingStock = UnlimitedStock;
-            if (def != null)
-            {
-                found.DisplayName = def.Name;
-                found.NormalBasePrice = Math.Max(1, def.BasePrice);
-            }
             found.MerchantUnitPrice = ComputeBuyPrice(found.NormalBasePrice, BuyMarkupMultiplier);
             Stock.Add(found);
         }

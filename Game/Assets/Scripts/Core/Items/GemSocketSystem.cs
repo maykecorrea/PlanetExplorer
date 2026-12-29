@@ -447,6 +447,18 @@ namespace PlanetDiscover.Core.Items
                 return GemFusionOutcome.Invalid;
             }
 
+            string targetId = GemSocketCatalog.BuildGemId(family, tier + 1);
+            if (ItemCatalog.Get(targetId) == null)
+            {
+                message = "Gema combinada indisponível no catálogo.";
+                return GemFusionOutcome.Invalid;
+            }
+            if (!GemSocketRules.CanFitItemsAfterRemoval(inv, sourceGemId, FusionRequiredCount, targetId, 1))
+            {
+                message = "Mochila sem espaço ou acima do peso máximo para a gema combinada.";
+                return GemFusionOutcome.Invalid;
+            }
+
             float chance = GetFusionSuccessChance(tier);
             int pct = GetFusionSuccessChancePercent(tier);
             double roll = forcedRoll ?? (rng ?? DefaultFusionRng).NextDouble();
@@ -465,7 +477,7 @@ namespace PlanetDiscover.Core.Items
                 return GemFusionOutcome.Failed;
             }
 
-            string targetId = GemSocketCatalog.BuildGemId(family, tier + 1);
+            var removedParts = GemSocketRules.SnapshotRemovedStacks(inv, sourceGemId, FusionRequiredCount);
             if (!inv.RemoveItem(sourceGemId, FusionRequiredCount))
             {
                 message = "Falha ao consumir as 2 gemas base.";
@@ -474,8 +486,10 @@ namespace PlanetDiscover.Core.Items
 
             if (!inv.AddItem(targetId, 1))
             {
-                inv.AddItem(sourceGemId, FusionRequiredCount); // rollback seguro
-                message = "Mochila sem espaço para a gema combinada.";
+                bool overflowed = GemSocketRules.RollbackRemovedStacks(inv, sourceGemId, removedParts);
+                message = overflowed
+                    ? $"Mochila sem espaço para a gema combinada. As {FusionRequiredCount}× {sourceName} foram preservadas na caixa de transbordo para evitar perda."
+                    : "Mochila sem espaço para a gema combinada.";
                 return GemFusionOutcome.Invalid;
             }
 
@@ -530,6 +544,18 @@ namespace PlanetDiscover.Core.Items
                 return GemFusionOutcome.Invalid;
             }
 
+            string targetId = GemSocketCatalog.BuildGemId(family, tier + 1);
+            if (ItemCatalog.Get(targetId) == null)
+            {
+                message = "Gema combinada indisponível no catálogo.";
+                return GemFusionOutcome.Invalid;
+            }
+            if (!GemSocketRules.CanFitItemsAfterRemoval(inv, sourceGemId, FusionRequiredCount, targetId, 1))
+            {
+                message = "Mochila sem espaço ou acima do peso máximo para a gema combinada.";
+                return GemFusionOutcome.Invalid;
+            }
+
             float chance = GetFusionSuccessChance(tier);
             int pct = GetFusionSuccessChancePercent(tier);
             double roll = forcedRoll ?? (rng ?? DefaultFusionRng).NextDouble();
@@ -547,7 +573,7 @@ namespace PlanetDiscover.Core.Items
                 return GemFusionOutcome.Failed;
             }
 
-            string targetId = GemSocketCatalog.BuildGemId(family, tier + 1);
+            var removedParts = GemSocketRules.SnapshotRemovedStacks(inv, sourceGemId, FusionRequiredCount);
             if (!inv.RemoveItem(sourceGemId, FusionRequiredCount))
             {
                 message = "Falha ao consumir as 2 gemas base.";
@@ -555,8 +581,10 @@ namespace PlanetDiscover.Core.Items
             }
             if (!inv.AddItem(targetId, 1))
             {
-                inv.AddItem(sourceGemId, FusionRequiredCount);
-                message = "Mochila sem espaço para a gema combinada.";
+                bool overflowed = GemSocketRules.RollbackRemovedStacks(inv, sourceGemId, removedParts);
+                message = overflowed
+                    ? $"Mochila sem espaço para a gema combinada. As {FusionRequiredCount}× {sourceName} foram preservadas na caixa de transbordo para evitar perda."
+                    : "Mochila sem espaço para a gema combinada.";
                 return GemFusionOutcome.Invalid;
             }
 

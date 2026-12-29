@@ -136,14 +136,14 @@ namespace PlanetDiscover.Core.Items
             get
             {
                 if (Stacks == null) return 0f;
-                float total = 0f;
+                double total = 0d;
                 for (int i = 0; i < Stacks.Count; i++)
                 {
                     var s = Stacks[i];
                     if (s == null || s.Quantity <= 0) continue;
                     var def = ItemCatalog.Get(s.ItemId);
-                    float unitW = def != null ? Math.Max(0f, def.Weight) : 0.25f;
-                    total += unitW * s.Quantity;
+                    double unitW = def != null ? Math.Max(0d, (double)def.Weight) : 0.25d;
+                    total += unitW * (long)s.Quantity;
                 }
                 return (float)Math.Round(total, 2);
             }
@@ -154,14 +154,14 @@ namespace PlanetDiscover.Core.Items
             get
             {
                 EnsureGridSynchronized();
-                int cells = 0;
+                long cells = 0;
                 for (int i = 0; i < GridPlacements.Count; i++)
                 {
                     var p = GridPlacements[i];
                     if (p == null || p.Quantity <= 0) continue;
-                    cells += Math.Max(1, p.Width) * Math.Max(1, p.Height);
+                    cells += (long)Math.Max(1, p.Width) * Math.Max(1, p.Height);
                 }
-                return cells;
+                return cells > int.MaxValue ? int.MaxValue : (int)cells;
             }
         }
 
@@ -177,15 +177,15 @@ namespace PlanetDiscover.Core.Items
         public int GetCount(string itemId, ItemQuality? qualityFilter = null)
         {
             if (Stacks == null || string.IsNullOrEmpty(itemId)) return 0;
-            int total = 0;
+            long total = 0;
             for (int i = 0; i < Stacks.Count; i++)
             {
                 var s = Stacks[i];
-                if (s.ItemId != itemId) continue;
+                if (s == null || s.Quantity <= 0 || s.ItemId != itemId) continue;
                 if (qualityFilter.HasValue && s.Quality != qualityFilter.Value) continue;
                 total += s.Quantity;
             }
-            return total;
+            return total > int.MaxValue ? int.MaxValue : (int)total;
         }
 
         public bool CanPlaceAt(string itemId, int x, int y, string ignorePlacementId = null)
@@ -635,8 +635,8 @@ namespace PlanetDiscover.Core.Items
 
             if (!InfiniteBackpack)
             {
-                float addedWeight = Math.Max(0f, def.Weight) * quantity;
-                if (CurrentWeight + addedWeight > MaxWeight + 0.0001f)
+                double addedWeight = (double)Math.Max(0f, def.Weight) * (long)quantity;
+                if ((double)CurrentWeight + addedWeight > (double)MaxWeight + 0.0001d)
                 {
                     reason = InventoryRejectReason.WeightExceeded;
                     EmitCapacityExceeded(reason);
@@ -644,28 +644,30 @@ namespace PlanetDiscover.Core.Items
                 }
             }
 
+            int itemW = Math.Max(1, def.GridWidth);
+            int itemH = Math.Max(1, def.GridHeight);
+            int maxStack = Math.Max(1, def.MaxStack);
+
             // Simulação atômica (peso + merges em stacks existentes + células livres) antes de mutar qualquer lista
-            int remaining = quantity;
+            long remaining = quantity;
             for (int i = 0; i < Stacks.Count && remaining > 0; i++)
             {
                 var s = Stacks[i];
-                if (s.ItemId == itemId && s.Quality == quality && s.Quantity < def.MaxStack)
+                if (s == null || s.Quantity <= 0) continue;
+                if (s.ItemId == itemId && s.Quality == quality && s.Quantity < maxStack)
                 {
-                    int room = def.MaxStack - s.Quantity;
-                    int add = Math.Min(remaining, room);
+                    long room = (long)maxStack - s.Quantity;
+                    long add = Math.Min(remaining, room);
                     remaining -= add;
                 }
             }
 
-            int itemW = Math.Max(1, def.GridWidth);
-            int itemH = Math.Max(1, def.GridHeight);
-            int maxStack = Math.Max(1, def.MaxStack);
             var plannedCoords = new List<(int x, int y, int qty)>();
 
             if (remaining > 0)
             {
-                int stacksNeeded = (remaining + maxStack - 1) / maxStack;
-                if (!InfiniteBackpack && Stacks.Count + stacksNeeded > MaxSlots)
+                long stacksNeeded = (remaining + (long)maxStack - 1L) / maxStack;
+                if (!InfiniteBackpack && (long)Stacks.Count + stacksNeeded > MaxSlots)
                 {
                     reason = InventoryRejectReason.GridFull;
                     EmitCapacityExceeded(reason);
@@ -673,10 +675,10 @@ namespace PlanetDiscover.Core.Items
                 }
 
                 bool[,] occupied = BuildOccupancyMatrix();
-                int simRem = remaining;
+                long simRem = remaining;
                 while (simRem > 0)
                 {
-                    int add = Math.Min(simRem, maxStack);
+                    int add = (int)Math.Min(simRem, (long)maxStack);
                     if (!TryFindOpenCellOnMatrix(occupied, itemW, itemH, out int gx, out int gy))
                     {
                         if (!InfiniteBackpack)
@@ -699,30 +701,23 @@ namespace PlanetDiscover.Core.Items
                 }
             }
 
-            // Commit: 1) Merge em Stacks e GridPlacements existentes
-            int commitRem = quantity;
+            // Commit: 1) Merge em Stacks e GridPlacements existentes em lockstep 1:1
+            long commitRem = quantity;
             for (int i = 0; i < Stacks.Count && commitRem > 0; i++)
             {
                 var s = Stacks[i];
+                if (s == null || s.Quantity <= 0) continue;
                 if (s.ItemId == itemId && s.Quality == quality && s.Quantity < maxStack)
                 {
-                    int add = Math.Min(commitRem, maxStack - s.Quantity);
+                    long room = (long)maxStack - s.Quantity;
+                    int add = (int)Math.Min(commitRem, room);
                     s.Quantity += add;
                     commitRem -= add;
 
-                    // Espelha incremento no GridPlacement correspondente
-                    int pAddRem = add;
-                    for (int pi = 0; pi < GridPlacements.Count && pAddRem > 0; pi++)
-                    {
-                        var gp = GridPlacements[pi];
-                        if (gp.ItemId == itemId && gp.Quality == quality && gp.Quantity < maxStack)
-                        {
-                            int gpRoom = maxStack - gp.Quantity;
-                            int gpAdd = Math.Min(pAddRem, gpRoom);
-                            gp.Quantity += gpAdd;
-                            pAddRem -= gpAdd;
-                        }
-                    }
+                    // Espelha incremento no GridPlacement do mesmo índice (1:1 garantido por EnsureGridSynchronized)
+                    var gp = GridPlacements[i];
+                    if (gp != null && gp.ItemId == itemId && gp.Quality == quality)
+                        gp.Quantity = s.Quantity;
                 }
             }
 
@@ -764,22 +759,13 @@ namespace PlanetDiscover.Core.Items
                 int take = Math.Min(remaining, s.Quantity);
                 s.Quantity -= take;
                 remaining -= take;
-                if (s.Quantity <= 0)
-                    Stacks.RemoveAt(i);
-            }
-
-            int pRemaining = quantity;
-            for (int i = GridPlacements.Count - 1; i >= 0 && pRemaining > 0; i--)
-            {
                 var p = GridPlacements[i];
-                if (p.ItemId != itemId) continue;
-                if (exactQuality.HasValue && p.Quality != exactQuality.Value) continue;
-
-                int take = Math.Min(pRemaining, p.Quantity);
-                p.Quantity -= take;
-                pRemaining -= take;
-                if (p.Quantity <= 0)
+                p.Quantity = s.Quantity;
+                if (s.Quantity <= 0)
+                {
+                    Stacks.RemoveAt(i);
                     GridPlacements.RemoveAt(i);
+                }
             }
 
             TryClaimOverflowMailbox();
@@ -815,7 +801,7 @@ namespace PlanetDiscover.Core.Items
                     }
                     int w = Math.Max(1, p.Width);
                     int h = Math.Max(1, p.Height);
-                    if (p.GridX < 0 || p.GridY < 0 || p.GridX + w > GridColumns || p.GridY + h > allowedRows)
+                    if (p.GridX < 0 || p.GridY < 0 || (long)p.GridX + w > GridColumns || (long)p.GridY + h > allowedRows)
                     {
                         needsRebuild = true;
                         break;
@@ -983,7 +969,7 @@ namespace PlanetDiscover.Core.Items
         public int GetOverflowQuantity(string itemId = null)
         {
             if (OverflowMailbox == null) return 0;
-            int n = 0;
+            long n = 0;
             for (int i = 0; i < OverflowMailbox.Count; i++)
             {
                 var st = OverflowMailbox[i];
@@ -991,7 +977,7 @@ namespace PlanetDiscover.Core.Items
                 if (itemId != null && st.ItemId != itemId) continue;
                 n += st.Quantity;
             }
-            return n;
+            return n > int.MaxValue ? int.MaxValue : (int)n;
         }
 
         private void EmitCapacityExceeded(InventoryRejectReason reason)

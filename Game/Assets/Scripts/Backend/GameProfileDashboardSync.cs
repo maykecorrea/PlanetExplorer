@@ -558,7 +558,10 @@ namespace PlanetDiscover.Backend
             int org = Math.Max(0, response.grants.organic);
 
             if (sob > 0 && session.Inventory != null)
-                session.Inventory.Gold += sob;
+            {
+                long nextGold = (long)session.Inventory.Gold + sob;
+                session.Inventory.Gold = nextGold > int.MaxValue ? int.MaxValue : (int)nextGold;
+            }
             if (min > 0 && session.ResourceMine != null)
                 session.ResourceMine.AddResource(PlanetResourceType.Minerals, min, session.Inventory);
             if (org > 0 && session.ResourceMine != null)

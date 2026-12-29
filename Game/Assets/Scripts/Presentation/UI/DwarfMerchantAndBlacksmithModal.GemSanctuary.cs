@@ -56,6 +56,17 @@ namespace PlanetDiscover.Presentation.UI
         private SanctuaryFusionResultData _sanctuaryResultModal;
         private float _sanctuaryResultElapsed;
 
+        internal void ResetSanctuaryFusionState()
+        {
+            _sanctuaryFusionState = SanctuaryFusionState.Idle;
+            _sanctuaryFusionTimer = 0f;
+            _sanctuaryPendingGemId = "";
+            _sanctuaryPendingTier = 0;
+            _sanctuaryPendingUseDust = false;
+            _sanctuaryResultModal = null;
+            _sanctuaryResultElapsed = 0f;
+        }
+
         private VisualElement BuildGemSanctuaryTopTrapezoidPlaque(Font titleFont)
         {
             var plaque = new VisualElement { name = "gem_sanctuary_top_plaque", pickingMode = PickingMode.Ignore };
@@ -691,6 +702,17 @@ namespace PlanetDiscover.Presentation.UI
                     _feedback?.ShowToast($"Você precisa de 2× {activeVaultEntry.Def?.Name ?? activeVaultEntry.GemId} no Cofre para tentar a fusão.", CombatFeedbackStyle.NormalDamage, 2.2f);
                     return;
                 }
+                bool canPayNow = _sanctuaryUseCrystalDust
+                    ? (_session != null && _session.CrystalDust >= dustCost)
+                    : (inv != null && inv.Gold >= sobCost);
+                if (!canPayNow)
+                {
+                    string needed = _sanctuaryUseCrystalDust
+                        ? $"{dustCost:N0} Pó de Estrela"
+                        : $"{sobCost:N0} SOB";
+                    _feedback?.ShowToast($"Recursos insuficientes! Você precisa de {needed} para tentar a fusão.", CombatFeedbackStyle.NormalDamage, 2.2f);
+                    return;
+                }
                 BeginSanctuaryFusionChoreography(capFuseGemId, activeVaultEntry.Tier, _sanctuaryUseCrystalDust);
             })
             { name = "btn_gem_fuse_cta" };
@@ -887,7 +909,11 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             bool ok = outcome == GemFusionOutcome.Succeeded;
-            if (outcome != GemFusionOutcome.Invalid) GemWorkbenchAccess.RecordMutation(GemVenue);
+            if (outcome != GemFusionOutcome.Invalid)
+            {
+                GemWorkbenchAccess.RecordMutation(GemVenue);
+                _session?.NotifyStateChanged();
+            }
 
             if (ok && !string.IsNullOrEmpty(upgradedId))
             {
@@ -1358,6 +1384,7 @@ namespace PlanetDiscover.Presentation.UI
                                     if (ok)
                                     {
                                         GemWorkbenchAccess.RecordMutation(GemVenue);
+                                        _session?.NotifyStateChanged();
                                         _selectedGemId = sockGemId;
                                         _gemAltarShowCodex = false;
                                         OnForgeActionPerformed?.Invoke(false);
@@ -1368,7 +1395,11 @@ namespace PlanetDiscover.Presentation.UI
                                 {
                                     if (!PassGemWorkbenchGate(GemWorkbenchOperation.Socket)) { RebuildView(); return; }
                                     bool ok = GemSocketManager.SocketGem(unit, capSlot, capSock, _selectedGemId, inv, out string msg);
-                                    if (ok) GemWorkbenchAccess.RecordMutation(GemVenue);
+                                    if (ok)
+                                    {
+                                        GemWorkbenchAccess.RecordMutation(GemVenue);
+                                        _session?.NotifyStateChanged();
+                                    }
                                     _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
                                     if (ok) OnForgeActionPerformed?.Invoke(true);
                                 }

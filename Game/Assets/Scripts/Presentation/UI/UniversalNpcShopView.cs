@@ -1889,6 +1889,16 @@ namespace PlanetDiscover.Presentation.UI
             var shop = ResolveShop();
             if (session == null || shop == null || row == null) return;
 
+            if (quantity <= 0)
+            {
+                string invalidMsg = ShopText.IsPt ? "Quantidade inválida." : "Invalid quantity.";
+                _currentQuote = $"\"{invalidMsg}\"";
+                _onStatusToast?.Invoke(invalidMsg, false);
+                RefreshAll();
+                OnTradeActionPerformed?.Invoke(row.Mode, row, false);
+                return;
+            }
+
             bool ok = false;
             string msg = string.Empty;
 
@@ -1931,6 +1941,7 @@ namespace PlanetDiscover.Presentation.UI
                 else
                 {
                     ok = shop.TryBuybackItem(session.Inventory, row.BuybackIndex, quantity, out _, out msg);
+                    if (ok) session.NotifyStateChanged();
                 }
             }
 
@@ -1960,14 +1971,19 @@ namespace PlanetDiscover.Presentation.UI
             if (session == null || shop == null) return;
 
             bool ok = UniversalShopLogic.TrySellAllJunk(shop, session.Inventory, out int count, out int earned, out string msg);
-            if (ok)
+            if (ok && count > 0)
             {
+                session.NotifyWorldTradeCompleted(1, fireStateChanged: false);
+                session.NotifyStateChanged();
                 _currentQuote = ShopText.JunkSoldQuote(count, earned);
                 _onTradeCompleted?.Invoke();
             }
             else
             {
-                _currentQuote = $"\"{msg}\"";
+                ok = false;
+                _currentQuote = !string.IsNullOrEmpty(msg)
+                    ? $"\"{msg}\""
+                    : PickQuote(_theme.ErrorQuotes, "\"Sem negócio por enquanto.\"");
             }
 
             _onStatusToast?.Invoke(msg, ok);

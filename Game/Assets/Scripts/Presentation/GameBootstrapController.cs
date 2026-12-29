@@ -2784,18 +2784,40 @@ namespace PlanetDiscover.Presentation
 
         public void SendDiplomaticGift()
         {
-            _surfaceRenderer.LiveHeroAnimator?.TriggerActionById("negociando");
-            Session.Trade.OfferDiplomaticGift(Session.ActivePlanet.ControllingFaction, 50, Session.Inventory, out string msg);
+            if (Session?.Trade == null || Session.ActivePlanet == null || Session.Inventory == null) return;
+            bool ok = Session.Trade.OfferDiplomaticGift(Session.ActivePlanet.ControllingFaction, 50, Session.Inventory, out string msg);
+            if (ok)
+            {
+                _surfaceRenderer?.LiveHeroAnimator?.TriggerActionById("negociando");
+                AudioManager?.PlaySfx(GameSfxKind.UiSovereignsCoin, 0.75f);
+                Session.NotifyStateChanged();
+            }
+            else
+            {
+                Debug.LogWarning($"[GameBootstrapController] SendDiplomaticGift failed: {msg}");
+                ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.6f);
+            }
             Session.Log(msg);
-            _hud.RefreshAll();
+            _hud?.RefreshAll();
         }
 
         public void BuyMarketItem(string itemId)
         {
-            _surfaceRenderer.LiveHeroAnimator?.TriggerActionById("negociando");
-            Session.Trade.BuyFromPlanet(itemId, 1, Session.ActivePlanet, Session.Inventory, Session.Events.IsNomadMerchantActive, out string msg);
+            if (Session?.Trade == null || Session.ActivePlanet == null || Session.Inventory == null) return;
+            bool ok = Session.Trade.BuyFromPlanet(itemId, 1, Session.ActivePlanet, Session.Inventory, Session.Events.IsNomadMerchantActive, out string msg);
+            if (ok)
+            {
+                _surfaceRenderer?.LiveHeroAnimator?.TriggerActionById("negociando");
+                AudioManager?.PlaySfx(GameSfxKind.UiSovereignsCoin, 0.75f);
+                Session.NotifyTradeCompleted(1);
+            }
+            else
+            {
+                Debug.LogWarning($"[GameBootstrapController] BuyMarketItem failed: {msg}");
+                ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.6f);
+            }
             Session.Log(msg);
-            _hud.RefreshAll();
+            _hud?.RefreshAll();
         }
 
         public void SellMarketItem(string itemId, ItemQuality quality)
@@ -2823,10 +2845,21 @@ namespace PlanetDiscover.Presentation
 
         public void BuyAnimal(AnimalSpecies species)
         {
-            Session.Livestock.BuyAnimal(species, null, Session.Inventory, Session.Upgrades.BarnLevel, out string msg);
+            if (Session?.Livestock == null || Session.Inventory == null || Session.Upgrades == null) return;
+            bool ok = Session.Livestock.BuyAnimal(species, null, Session.Inventory, Session.Upgrades.BarnLevel, out string msg);
+            if (ok)
+            {
+                AudioManager?.PlaySfx(GameSfxKind.UiSovereignsCoin, 0.75f);
+                _dirtyVisual = true;
+                Session.NotifyStateChanged();
+            }
+            else
+            {
+                Debug.LogWarning($"[GameBootstrapController] BuyAnimal failed: {msg}");
+                ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.6f);
+            }
             Session.Log(msg);
-            _dirtyVisual = true;
-            _hud.RefreshAll();
+            _hud?.RefreshAll();
         }
 
         public void CareAndCollectAnimal(string animalId)
