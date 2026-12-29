@@ -275,18 +275,18 @@ namespace PlanetDiscover.Core.Cosmos
 
         private static readonly (int gold, int metals, int organic, int minerals)[] TankUpgradeCosts =
         {
-            (350, 8, 4, 10),    // Nv. 1 -> 2
-            (700, 16, 8, 20),   // Nv. 2 -> 3
-            (1150, 26, 12, 32), // Nv. 3 -> 4
-            (1750, 38, 18, 48)  // Nv. 4 -> 5
+            (350, 8, 0, 10),    // Nv. 1 -> 2
+            (700, 16, 0, 20),   // Nv. 2 -> 3
+            (1150, 26, 0, 32),  // Nv. 3 -> 4
+            (1750, 38, 0, 48)   // Nv. 4 -> 5
         };
 
         private static readonly (int gold, int metals, int organic, int minerals)[] StabilizerUpgradeCosts =
         {
-            (420, 10, 6, 12),   // Nv. 1 -> 2
-            (840, 20, 12, 24),  // Nv. 2 -> 3
-            (1360, 30, 18, 36), // Nv. 3 -> 4
-            (2050, 44, 24, 52)  // Nv. 4 -> 5
+            (420, 10, 0, 12),   // Nv. 1 -> 2
+            (840, 20, 0, 24),   // Nv. 2 -> 3
+            (1360, 30, 0, 36),  // Nv. 3 -> 4
+            (2050, 44, 0, 52)   // Nv. 4 -> 5
         };
 
         public static int GetMaxFuelForTankLevel(int tankLevel)
@@ -1261,7 +1261,7 @@ namespace PlanetDiscover.Core.Cosmos
             if (inv.Gold < preview.GoldCost
                 || GetAvailableResource(inv, resourceMine, PlanetResourceType.Metals) < preview.MetalsCost
                 || GetAvailableResource(inv, resourceMine, PlanetResourceType.Minerals) < preview.MineralsCost
-                || GetAvailableResource(inv, resourceMine, PlanetResourceType.OrganicMatter) < preview.OrganicCost)
+                || (preview.OrganicCost > 0 && GetAvailableResource(inv, resourceMine, PlanetResourceType.OrganicMatter) < preview.OrganicCost))
             {
                 result = new ShipSubsystemUpgradeResult
                 {
@@ -1278,7 +1278,8 @@ namespace PlanetDiscover.Core.Cosmos
             inv.Gold -= preview.GoldCost;
             ConsumePlanetaryResource(inv, resourceMine, PlanetResourceType.Metals, preview.MetalsCost);
             ConsumePlanetaryResource(inv, resourceMine, PlanetResourceType.Minerals, preview.MineralsCost);
-            ConsumePlanetaryResource(inv, resourceMine, PlanetResourceType.OrganicMatter, preview.OrganicCost);
+            if (preview.OrganicCost > 0)
+                ConsumePlanetaryResource(inv, resourceMine, PlanetResourceType.OrganicMatter, preview.OrganicCost);
 
             int oldLevel = preview.CurrentLevel;
             int upgradedLevel = oldLevel + 1;
@@ -1595,7 +1596,7 @@ namespace PlanetDiscover.Core.Cosmos
                 && haveGold >= goldCost
                 && haveMetals >= metalsCost
                 && haveMinerals >= mineralsCost
-                && haveOrganic >= organicCost;
+                && (organicCost <= 0 || haveOrganic >= organicCost);
 
             string blockedPt = "";
             string blockedEn = "";
@@ -1613,8 +1614,8 @@ namespace PlanetDiscover.Core.Cosmos
                 }
                 else
                 {
-                    blockedPt = $"Faltam materiais ({metalsCost} Met. · {mineralsCost} Min. · {organicCost} Org.).";
-                    blockedEn = $"Missing materials ({metalsCost} Met. · {mineralsCost} Min. · {organicCost} Org.).";
+                    blockedPt = $"Faltam materiais ({metalsCost} Met. · {mineralsCost} Min.).";
+                    blockedEn = $"Missing materials ({metalsCost} Met. · {mineralsCost} Min.).";
                 }
             }
 

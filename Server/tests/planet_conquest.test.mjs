@@ -80,9 +80,9 @@ test('Planet Conquest unit: fórmulas de rendimento, custo de upgrade e recompen
   assert.equal(y1.minerals, 2);
 
   const c1 = computeColonyUpgradeCost(1);
-  assert.deepEqual(c1, { sovereigns: 380, metals: 14, minerals: 10, organic: 8 });
+  assert.deepEqual(c1, { sovereigns: 380, metals: 14, minerals: 10, organic: 0 });
   const c4 = computeColonyUpgradeCost(4);
-  assert.deepEqual(c4, { sovereigns: 1520, metals: 56, minerals: 40, organic: 32 });
+  assert.deepEqual(c4, { sovereigns: 1520, metals: 56, minerals: 40, organic: 0 });
 
   const loseRew = computeBattleRewards(terra, false, { creepsKilled: 5 });
   assert.ok(loseRew.sovereigns > 0);
@@ -242,15 +242,19 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha, fundação,
     assert.equal(poorUp.status, 422);
     assert.equal(poorUp.body.code, 'cannot_afford');
 
-    // Upgrade até Nv. 5 e bloqueio em Nv. 6
+    // Upgrade até Nv. 5 sem exigir Matéria Orgânica (organic: 0 / omitido) e bloqueio em Nv. 6
     for (let targetLv = 2; targetLv <= MAX_COLONY_LEVEL; targetLv++) {
+      const wallet = targetLv === MAX_COLONY_LEVEL
+        ? { sovereigns: 99999, metals: 9999, minerals: 9999 }
+        : { sovereigns: 99999, metals: 9999, minerals: 9999, organic: 0 };
       const up = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p1.token, {
         accountId: p1.accountId,
         planetId: 'planet_terra_verde',
-        wallet: { sovereigns: 99999, metals: 9999, minerals: 9999, organic: 9999 },
+        wallet,
       });
       assert.equal(up.status, 200);
       assert.equal(up.body.colonyLevel, targetLv);
+      assert.equal(up.body.cost.organic, 0);
     }
     const overMax = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p1.token, {
       accountId: p1.accountId,

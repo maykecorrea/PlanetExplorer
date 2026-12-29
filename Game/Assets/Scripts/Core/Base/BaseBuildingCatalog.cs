@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace PlanetDiscover.Core.Base
 {
-    /// <summary>Custo de um prédio da base, pago pela mesma economia da colônia (SOB + Metais/Minerais/Orgânicos).</summary>
+    /// <summary>Custo de um prédio da base, pago pela mesma economia da colônia (SOB + Metais/Minerais).</summary>
     [Serializable]
     public struct BaseBuildCost
     {
@@ -73,7 +73,7 @@ namespace PlanetDiscover.Core.Base
             {
                 Id = "barracks_factory", NamePt = "Quartel", NameEn = "Barracks",
                 RolePt = "Treina tropas e defende a colônia.", RoleEn = "Trains troops and defends the colony.",
-                Width = 2, Depth = 2, Cost = new BaseBuildCost(450, 12, 6, 4), MaxCount = 1,
+                Width = 2, Depth = 2, Cost = new BaseBuildCost(450, 12, 6, 0), MaxCount = 1,
                 ModelResourcePath = "Models/Stage01Props/prop_cyberpunk_platform", ModelScale = 1.25f,
                 ThumbnailResourcePath = ThumbnailFolder + "thumb_barracks_factory", RevealRadiusTiles = 6
             },
@@ -81,7 +81,7 @@ namespace PlanetDiscover.Core.Base
             {
                 Id = "planetary_mine", NamePt = "Mina Planetária", NameEn = "Planetary Mine",
                 RolePt = "Robôs e seres extraem Metais e Minerais.", RoleEn = "Robots and beings extract Metals and Minerals.",
-                Width = 2, Depth = 2, Cost = new BaseBuildCost(300, 6, 4, 2), MaxCount = 1,
+                Width = 2, Depth = 2, Cost = new BaseBuildCost(300, 6, 4, 0), MaxCount = 1,
                 ModelResourcePath = "Models/Stage01Props/base_singularity_mine", ModelScale = 1.05f,
                 ThumbnailResourcePath = ThumbnailFolder + "thumb_planetary_mine", RevealRadiusTiles = 6
             },
@@ -89,7 +89,7 @@ namespace PlanetDiscover.Core.Base
             {
                 Id = "hangar_building", NamePt = "Hangar Orbital", NameEn = "Orbital Hangar",
                 RolePt = "Guarda e lança as naves da frota.", RoleEn = "Stores and launches the fleet ships.",
-                Width = 2, Depth = 2, Cost = new BaseBuildCost(520, 14, 8, 2), MaxCount = 1,
+                Width = 2, Depth = 2, Cost = new BaseBuildCost(520, 14, 8, 0), MaxCount = 1,
                 ModelResourcePath = "Models/Stage01Props/base_hangar_crown", ModelScale = 1.08f,
                 ThumbnailResourcePath = ThumbnailFolder + "thumb_hangar_building", RevealRadiusTiles = 6
             },
@@ -105,7 +105,7 @@ namespace PlanetDiscover.Core.Base
             {
                 Id = "barn_building", NamePt = "Biodomo Celeiro", NameEn = "Biodome Barn",
                 RolePt = "Abriga os animais e a produção orgânica.", RoleEn = "Houses animals and organic production.",
-                Width = 2, Depth = 2, Cost = new BaseBuildCost(320, 6, 3, 8), MaxCount = 1,
+                Width = 2, Depth = 2, Cost = new BaseBuildCost(320, 6, 3, 0), MaxCount = 1,
                 ModelResourcePath = "Models/Stage01Props/base_cosmic_bonsai", ModelScale = 1.05f,
                 ThumbnailResourcePath = ThumbnailFolder + "thumb_barn_building", RevealRadiusTiles = 5
             },
@@ -113,7 +113,7 @@ namespace PlanetDiscover.Core.Base
             {
                 Id = "embassy_comms", NamePt = "Embaixada de Comunicações", NameEn = "Comms Embassy",
                 RolePt = "Contratos, comércio e diplomacia galáctica.", RoleEn = "Contracts, trade and galactic diplomacy.",
-                Width = 2, Depth = 2, Cost = new BaseBuildCost(420, 8, 10, 2), MaxCount = 1,
+                Width = 2, Depth = 2, Cost = new BaseBuildCost(420, 8, 10, 0), MaxCount = 1,
                 ModelResourcePath = "Models/Stage01Props/base_warp_crucible", ModelScale = 1.0f,
                 ThumbnailResourcePath = ThumbnailFolder + "thumb_embassy_comms", RevealRadiusTiles = 5
             }
@@ -158,7 +158,7 @@ namespace PlanetDiscover.Core.Base
             {
                 Id = "anu_relay_beacon", NamePt = "Sinalizador Relé ANU", NameEn = "ANU Relay Beacon",
                 RolePt = "Amplia a visão da base e acelera a logística colonial.", RoleEn = "Expands base sight radius and colony logistics.",
-                Width = 1, Depth = 1, Cost = new BaseBuildCost(280, 6, 10, 2), MaxCount = 4,
+                Width = 1, Depth = 1, Cost = new BaseBuildCost(280, 6, 10, 0), MaxCount = 4,
                 ModelResourcePath = RtsBaseModelFolder + "anu_relay_beacon", ModelScale = 1.0f,
                 ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_relay_beacon", RevealRadiusTiles = 12
             },
@@ -166,7 +166,7 @@ namespace PlanetDiscover.Core.Base
             {
                 Id = "anu_spire_tower", NamePt = "Torre Espiral Orbital", NameEn = "Orbital Spire Tower",
                 RolePt = "Torre de longo alcance preparada contra ameaças cósmicas.", RoleEn = "Long-range spire fortified against cosmic threats.",
-                Width = 2, Depth = 2, Cost = new BaseBuildCost(480, 14, 12, 2), MaxCount = 4,
+                Width = 2, Depth = 2, Cost = new BaseBuildCost(480, 14, 12, 0), MaxCount = 4,
                 ModelResourcePath = RtsBaseModelFolder + "anu_spire_tower", ModelScale = 1.0f,
                 ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_spire_tower", RevealRadiusTiles = 10
             },
@@ -174,7 +174,7 @@ namespace PlanetDiscover.Core.Base
             {
                 Id = "anu_astral_shrine", NamePt = "Santuário Astral", NameEn = "Astral Shrine",
                 RolePt = "Potencializa bio-ressonância orgânica e moral do esquadrão.", RoleEn = "Boosts organic bio-resonance and squad morale.",
-                Width = 2, Depth = 2, Cost = new BaseBuildCost(420, 8, 10, 10), MaxCount = 2,
+                Width = 2, Depth = 2, Cost = new BaseBuildCost(420, 8, 10, 0), MaxCount = 2,
                 ModelResourcePath = RtsBaseModelFolder + "anu_astral_shrine", ModelScale = 1.0f,
                 ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_astral_shrine", RevealRadiusTiles = 8
             }
@@ -237,7 +237,9 @@ namespace PlanetDiscover.Core.Base
 
         public static string FormatCost(BaseBuildCost c)
         {
-            return $"{c.Sovereigns:N0} SOB · {c.Metals}M · {c.Minerals}Min · {c.Organic}Org";
+            return c.Organic > 0
+                ? $"{c.Sovereigns:N0} SOB · {c.Metals}M · {c.Minerals}Min · {c.Organic}Org"
+                : $"{c.Sovereigns:N0} SOB · {c.Metals}M · {c.Minerals}Min";
         }
     }
 }

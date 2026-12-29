@@ -215,7 +215,7 @@ namespace PlanetDiscover.Core.Cosmos
             return inv.Gold >= def.UnlockSovereigns
                 && resources.Metals >= def.UnlockMetals
                 && resources.Minerals >= def.UnlockMinerals
-                && resources.OrganicMatter >= def.UnlockOrganic;
+                && (def.UnlockOrganic <= 0 || resources.OrganicMatter >= def.UnlockOrganic);
         }
 
         public static PlayableShipActionResult TrySelectShip(HangarFleetManager hangar, string shipId)
@@ -313,8 +313,8 @@ namespace PlanetDiscover.Core.Cosmos
                     Ok = false,
                     ShipId = def.ShipId,
                     Message = LocalizationCatalog.T(
-                        $"Recursos insuficientes para {def.Callsign}: requer {def.UnlockSovereigns:N0} SOB, {def.UnlockMetals} Metais, {def.UnlockMinerals} Minerais e {def.UnlockOrganic} Orgânica.",
-                        $"Insufficient resources for {def.Callsign}: requires {def.UnlockSovereigns:N0} SOB, {def.UnlockMetals} Metals, {def.UnlockMinerals} Minerals and {def.UnlockOrganic} Organic.")
+                        $"Recursos insuficientes para {def.Callsign}: requer {def.UnlockSovereigns:N0} SOB, {def.UnlockMetals} Metais e {def.UnlockMinerals} Minerais.",
+                        $"Insufficient resources for {def.Callsign}: requires {def.UnlockSovereigns:N0} SOB, {def.UnlockMetals} Metals and {def.UnlockMinerals} Minerals.")
                 };
             }
 
@@ -487,7 +487,7 @@ namespace PlanetDiscover.Core.Cosmos
                     FlightVisualRadius = 3.20f,
                     HangarPadScaleMeters = 4.60f,
                     AccentR = 1.00f, AccentG = 0.80f, AccentB = 0.28f,
-                    UnlockSovereigns = 680, UnlockMetals = 24, UnlockMinerals = 16, UnlockOrganic = 8,
+                    UnlockSovereigns = 680, UnlockMetals = 24, UnlockMinerals = 16, UnlockOrganic = 0,
                     LinkedFleetRole = CombatShipRole.InfantryFighter, LinkedFleetMinTier = 1,
                     AttackMult = 1.14f, DefenseMult = 1.00f, HullHpMult = 1.02f, ShieldMult = 1.12f,
                     EnergyMult = 1.16f, SpeedMult = 1.32f, AgilityMult = 1.40f, WarpMult = 1.16f, RegenMult = 1.08f,
@@ -517,7 +517,7 @@ namespace PlanetDiscover.Core.Cosmos
                     FlightVisualRadius = 3.85f,
                     HangarPadScaleMeters = 4.90f,
                     AccentR = 0.22f, AccentG = 0.94f, AccentB = 0.98f,
-                    UnlockSovereigns = 1150, UnlockMetals = 38, UnlockMinerals = 32, UnlockOrganic = 18,
+                    UnlockSovereigns = 1150, UnlockMetals = 38, UnlockMinerals = 32, UnlockOrganic = 0,
                     LinkedFleetRole = CombatShipRole.InfantryFighter, LinkedFleetMinTier = 2,
                     AttackMult = 1.08f, DefenseMult = 1.24f, HullHpMult = 1.26f, ShieldMult = 1.44f,
                     EnergyMult = 1.30f, SpeedMult = 1.04f, AgilityMult = 1.06f, WarpMult = 1.18f, RegenMult = 1.40f,
@@ -547,7 +547,7 @@ namespace PlanetDiscover.Core.Cosmos
                     FlightVisualRadius = 4.20f,
                     HangarPadScaleMeters = 5.10f,
                     AccentR = 0.36f, AccentG = 0.92f, AccentB = 1.00f,
-                    UnlockSovereigns = 1950, UnlockMetals = 58, UnlockMinerals = 48, UnlockOrganic = 20,
+                    UnlockSovereigns = 1950, UnlockMetals = 58, UnlockMinerals = 48, UnlockOrganic = 0,
                     LinkedFleetRole = CombatShipRole.LongRangeArtillery, LinkedFleetMinTier = 2,
                     AttackMult = 1.42f, DefenseMult = 1.08f, HullHpMult = 1.12f, ShieldMult = 1.22f,
                     EnergyMult = 1.38f, SpeedMult = 1.12f, AgilityMult = 1.06f, WarpMult = 1.24f, RegenMult = 1.16f,
@@ -577,7 +577,7 @@ namespace PlanetDiscover.Core.Cosmos
                     FlightVisualRadius = 4.35f,
                     HangarPadScaleMeters = 5.05f,
                     AccentR = 1.00f, AccentG = 0.66f, AccentB = 0.22f,
-                    UnlockSovereigns = 2350, UnlockMetals = 72, UnlockMinerals = 54, UnlockOrganic = 24,
+                    UnlockSovereigns = 2350, UnlockMetals = 72, UnlockMinerals = 54, UnlockOrganic = 0,
                     LinkedFleetRole = CombatShipRole.TankBomber, LinkedFleetMinTier = 2,
                     AttackMult = 1.38f, DefenseMult = 1.26f, HullHpMult = 1.32f, ShieldMult = 1.28f,
                     EnergyMult = 1.28f, SpeedMult = 1.02f, AgilityMult = 0.98f, WarpMult = 1.14f, RegenMult = 1.22f,
@@ -607,7 +607,7 @@ namespace PlanetDiscover.Core.Cosmos
                     FlightVisualRadius = 5.20f,
                     HangarPadScaleMeters = 5.30f,
                     AccentR = 1.00f, AccentG = 0.84f, AccentB = 0.30f,
-                    UnlockSovereigns = 3800, UnlockMetals = 115, UnlockMinerals = 92, UnlockOrganic = 46,
+                    UnlockSovereigns = 3800, UnlockMetals = 115, UnlockMinerals = 92, UnlockOrganic = 0,
                     AttackMult = 1.54f, DefenseMult = 1.48f, HullHpMult = 1.58f, ShieldMult = 1.52f,
                     EnergyMult = 1.45f, SpeedMult = 1.04f, AgilityMult = 0.96f, WarpMult = 1.28f, RegenMult = 1.38f,
                     BonusCritChance = 0.14f,
@@ -639,7 +639,7 @@ namespace PlanetDiscover.Core.Cosmos
                     RequiredCosmicStoryActLabelPt = "ATO V — Defesa da Arca Planetária",
                     RequiredCosmicStoryActLabelEn = "ACT V — Defense of the Planetary Ark",
                     AccentR = 1.00f, AccentG = 0.88f, AccentB = 0.36f,
-                    UnlockSovereigns = 7200, UnlockMetals = 210, UnlockMinerals = 175, UnlockOrganic = 95,
+                    UnlockSovereigns = 7200, UnlockMetals = 210, UnlockMinerals = 175, UnlockOrganic = 0,
                     AttackMult = 1.72f, DefenseMult = 1.78f, HullHpMult = 1.95f, ShieldMult = 1.88f,
                     EnergyMult = 1.70f, SpeedMult = 0.86f, AgilityMult = 0.72f, WarpMult = 1.42f, RegenMult = 1.65f,
                     BonusCritChance = 0.16f,
@@ -674,7 +674,7 @@ namespace PlanetDiscover.Core.Cosmos
                     RequiredCosmicStoryActLabelPt = "ATO I — Emboscada no Cinturão de Órion",
                     RequiredCosmicStoryActLabelEn = "ACT I — Ambush in the Orion Belt",
                     AccentR = 0.72f, AccentG = 0.28f, AccentB = 1.00f,
-                    UnlockSovereigns = 920, UnlockMetals = 32, UnlockMinerals = 24, UnlockOrganic = 12,
+                    UnlockSovereigns = 920, UnlockMetals = 32, UnlockMinerals = 24, UnlockOrganic = 0,
                     AttackMult = 1.24f, DefenseMult = 0.94f, HullHpMult = 0.96f, ShieldMult = 1.08f,
                     EnergyMult = 1.20f, SpeedMult = 1.38f, AgilityMult = 1.46f, WarpMult = 1.20f, RegenMult = 1.04f,
                     BonusCritChance = 0.13f,
@@ -706,7 +706,7 @@ namespace PlanetDiscover.Core.Cosmos
                     RequiredCosmicStoryActLabelPt = "ATO II — O Bloqueio da Catedral Relâmpago",
                     RequiredCosmicStoryActLabelEn = "ACT II — Blockade of the Lightning Cathedral",
                     AccentR = 0.42f, AccentG = 0.72f, AccentB = 1.00f,
-                    UnlockSovereigns = 2100, UnlockMetals = 64, UnlockMinerals = 54, UnlockOrganic = 24,
+                    UnlockSovereigns = 2100, UnlockMetals = 64, UnlockMinerals = 54, UnlockOrganic = 0,
                     AttackMult = 1.38f, DefenseMult = 1.14f, HullHpMult = 1.18f, ShieldMult = 1.30f,
                     EnergyMult = 1.42f, SpeedMult = 1.16f, AgilityMult = 1.12f, WarpMult = 1.24f, RegenMult = 1.18f,
                     BonusCritChance = 0.14f,
@@ -738,7 +738,7 @@ namespace PlanetDiscover.Core.Cosmos
                     RequiredCosmicStoryActLabelPt = "ATO III — Assalto a Aetherion",
                     RequiredCosmicStoryActLabelEn = "ACT III — Assault on Aetherion",
                     AccentR = 1.00f, AccentG = 0.22f, AccentB = 0.42f,
-                    UnlockSovereigns = 3650, UnlockMetals = 112, UnlockMinerals = 86, UnlockOrganic = 44,
+                    UnlockSovereigns = 3650, UnlockMetals = 112, UnlockMinerals = 86, UnlockOrganic = 0,
                     AttackMult = 1.56f, DefenseMult = 1.62f, HullHpMult = 1.68f, ShieldMult = 1.48f,
                     EnergyMult = 1.38f, SpeedMult = 0.94f, AgilityMult = 0.88f, WarpMult = 1.16f, RegenMult = 1.32f,
                     BonusCritChance = 0.11f,
@@ -770,7 +770,7 @@ namespace PlanetDiscover.Core.Cosmos
                     RequiredCosmicStoryActLabelPt = "ATO IV — O Horizonte do Leviatã",
                     RequiredCosmicStoryActLabelEn = "ACT IV — Horizon of the Leviathan",
                     AccentR = 0.84f, AccentG = 0.24f, AccentB = 1.00f,
-                    UnlockSovereigns = 4900, UnlockMetals = 148, UnlockMinerals = 128, UnlockOrganic = 68,
+                    UnlockSovereigns = 4900, UnlockMetals = 148, UnlockMinerals = 128, UnlockOrganic = 0,
                     AttackMult = 1.66f, DefenseMult = 1.54f, HullHpMult = 1.72f, ShieldMult = 1.66f,
                     EnergyMult = 1.62f, SpeedMult = 1.00f, AgilityMult = 0.92f, WarpMult = 1.36f, RegenMult = 1.46f,
                     BonusCritChance = 0.17f,
@@ -802,7 +802,7 @@ namespace PlanetDiscover.Core.Cosmos
                     RequiredCosmicStoryActLabelPt = "ATO VI — Crepúsculo do Devorador de Mundos",
                     RequiredCosmicStoryActLabelEn = "ACT VI — Twilight of the World-Eater",
                     AccentR = 1.00f, AccentG = 0.18f, AccentB = 0.52f,
-                    UnlockSovereigns = 8500, UnlockMetals = 250, UnlockMinerals = 210, UnlockOrganic = 115,
+                    UnlockSovereigns = 8500, UnlockMetals = 250, UnlockMinerals = 210, UnlockOrganic = 0,
                     AttackMult = 1.82f, DefenseMult = 1.76f, HullHpMult = 2.05f, ShieldMult = 1.85f,
                     EnergyMult = 1.78f, SpeedMult = 0.94f, AgilityMult = 0.86f, WarpMult = 1.45f, RegenMult = 1.60f,
                     BonusCritChance = 0.20f,

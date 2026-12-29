@@ -80,7 +80,8 @@ namespace PlanetDiscover.Tests.EditMode
                     $"Item {r.ItemId} deve ser equipamento exclusivo da Nave-Mãe.");
                 Assert.Greater(r.MetalsCost, 0);
                 Assert.Greater(r.MineralsCost, 0);
-                Assert.Greater(r.OrganicCost, 0);
+                Assert.AreEqual(0, r.OrganicCost, $"Receita {r.ItemId} não deve exigir Matéria Orgânica (uso exclusivo de tropas).");
+                Assert.AreEqual(0, r.RecycleOrganic, $"Receita {r.ItemId} não deve devolver Matéria Orgânica na reciclagem.");
                 Assert.Greater(r.SovereignsCost, 0);
 
                 if (r.RequiresBlueprint)
@@ -125,18 +126,24 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(shortfall.HasAll);
             Assert.AreEqual(recipe.MetalsCost, shortfall.MissingMetals);
             Assert.AreEqual(recipe.MineralsCost, shortfall.MissingMinerals);
-            Assert.AreEqual(recipe.OrganicCost, shortfall.MissingOrganic);
+            Assert.AreEqual(0, shortfall.MissingOrganic);
             Assert.AreEqual(recipe.SovereignsCost, shortfall.MissingSovereigns);
             Assert.AreEqual(0, ShipForgeBlueprintSystem.CountCraftableRecipes(session.Hangar, session.ResourceMine, session.Inventory));
 
             var failRes = session.ForgeShipModule(itemId, autoEquip: false);
-            Assert.IsFalse(failRes.Ok, "Forja deve falhar sem Metais/Minerais/Orgânica/SOB suficientes.");
+            Assert.IsFalse(failRes.Ok, "Forja deve falhar sem Metais/Minerais/SOB suficientes.");
+            Assert.IsFalse((failRes.Message ?? "").IndexOf("Orgân", StringComparison.OrdinalIgnoreCase) >= 0,
+                $"Mensagem de erro da Forja não deve mencionar Matéria Orgânica: '{failRes.Message}'");
+            Assert.IsFalse((failRes.Message ?? "").IndexOf("Organic", StringComparison.OrdinalIgnoreCase) >= 0,
+                $"Mensagem de erro da Forja não deve mencionar Organic: '{failRes.Message}'");
 
-            // Adiciona materiais exatos + folga
+            // Adiciona materiais exatos + folga (e saldo de Orgânica apenas para confirmar que não é tocado)
             session.ResourceMine.AddResource(PlanetResourceType.Metals, recipe.MetalsCost + 5, session.Inventory);
             session.ResourceMine.AddResource(PlanetResourceType.Minerals, recipe.MineralsCost + 4, session.Inventory);
-            session.ResourceMine.AddResource(PlanetResourceType.OrganicMatter, recipe.OrganicCost + 3, session.Inventory);
+            session.ResourceMine.AddResource(PlanetResourceType.OrganicMatter, 3, session.Inventory);
             session.Inventory.Gold = recipe.SovereignsCost + 50;
+            int orgBeforeCraft = session.ResourceMine.OrganicMatter;
+            int invOrgBeforeCraft = session.Inventory.GetCount("res_organic");
 
             Assert.IsTrue(ShipForgeBlueprintSystem.ComputeMaterialShortfall(recipe, session.ResourceMine, session.Inventory).HasAll);
             Assert.GreaterOrEqual(ShipForgeBlueprintSystem.CountCraftableRecipes(session.Hangar, session.ResourceMine, session.Inventory), 1);
@@ -147,7 +154,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(beforeQty + 1, session.Inventory.GetCount(itemId));
             Assert.AreEqual(5, session.ResourceMine.Metals);
             Assert.AreEqual(4, session.ResourceMine.Minerals);
-            Assert.AreEqual(3, session.ResourceMine.OrganicMatter);
+            Assert.AreEqual(orgBeforeCraft, session.ResourceMine.OrganicMatter, "Forja não deve consumir Matéria Orgânica.");
+            Assert.AreEqual(invOrgBeforeCraft, session.Inventory.GetCount("res_organic"), "Forja não deve remover res_organic do inventário.");
             Assert.AreEqual(50, session.Inventory.Gold);
             Assert.AreEqual(1, session.Hangar.ShipForgeTotalCrafted);
         }
@@ -161,11 +169,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(recipe);
             Assert.IsTrue(recipe.RequiresBlueprint);
 
-            // Dá recursos fartos, mas sem Blueprint
+            // Dá recursos fartos (sem precisar de Matéria Orgânica), mas sem Blueprint
+            Assert.AreEqual(0, recipe.OrganicCost);
             session.ResourceMine.AddResource(PlanetResourceType.Metals, recipe.MetalsCost + 20, session.Inventory);
             session.ResourceMine.AddResource(PlanetResourceType.Minerals, recipe.MineralsCost + 20, session.Inventory);
-            session.ResourceMine.AddResource(PlanetResourceType.OrganicMatter, recipe.OrganicCost + 20, session.Inventory);
             session.Inventory.Gold = recipe.SovereignsCost + 500;
+            int orgBeforeLeg = session.ResourceMine.OrganicMatter;
 
             Assert.IsFalse(ShipForgeBlueprintSystem.IsRecipeUnlocked(session.Hangar, recipe));
             var blocked = session.ForgeShipModule(itemId, autoEquip: true);
@@ -189,6 +198,7 @@ namespace PlanetDiscover.Tests.EditMode
             var crafted = session.ForgeShipModule(itemId, autoEquip: true);
             Assert.IsTrue(crafted.Ok, crafted.Message);
             Assert.IsTrue(crafted.AutoEquipped, "Módulo deveria ter sido equipado automaticamente na Nave-Mãe.");
+            Assert.AreEqual(orgBeforeLeg, session.ResourceMine.OrganicMatter, "Forja Lendária não deve consumir Matéria Orgânica.");
             Assert.AreEqual(itemId, session.GetOrCreateMothershipLoadout().GetEquippedId(MothershipSlotType.Weapon));
         }
 
@@ -226,13 +236,17 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(1, session.Inventory.GetCount(recipe.BlueprintItemId));
             Assert.AreEqual(metals0 + recipe.RecycleMetals, session.ResourceMine.Metals);
             Assert.AreEqual(minerals0 + recipe.RecycleMinerals, session.ResourceMine.Minerals);
-            Assert.AreEqual(organic0 + recipe.RecycleOrganic, session.ResourceMine.OrganicMatter);
+            Assert.AreEqual(0, recipe.RecycleOrganic);
+            Assert.AreEqual(0, rec.RecycledOrganic);
+            Assert.AreEqual(organic0, session.ResourceMine.OrganicMatter, "Reciclagem de Blueprint não deve alterar Matéria Orgânica.");
             Assert.AreEqual(gold0 + recipe.RecycleSovereigns, session.Inventory.Gold);
 
             // Recicla em lote a cópia extra restante — sem tocar no Blueprint ainda não decodificado!
             var batch = ShipForgeBlueprintSystem.TryRecycleAllDuplicateBlueprints(session.Hangar, session.ResourceMine, session.Inventory);
             Assert.IsTrue(batch.Ok, batch.Message);
             Assert.AreEqual(1, batch.RecycledCount);
+            Assert.AreEqual(0, batch.RecycledOrganic);
+            Assert.AreEqual(organic0, session.ResourceMine.OrganicMatter, "Reciclagem em lote não deve alterar Matéria Orgânica.");
             Assert.AreEqual(0, session.Inventory.GetCount(recipe.BlueprintItemId));
             Assert.AreEqual(1, session.Inventory.GetCount(lockedRecipe.BlueprintItemId),
                 "Reciclagem em lote nunca pode consumir Blueprint ainda não decodificado.");
@@ -261,10 +275,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(sameDelta.IsSameAsEquipped);
             Assert.AreEqual(0, sameDelta.CombatPowerDelta);
 
-            // Fundição de cópia sobressalente devolve 45% dos recursos sem desequipar o instalado
+            // Fundição de cópia sobressalente devolve 45% dos recursos (zero Matéria Orgânica) sem desequipar o instalado
             Assert.IsTrue(session.Inventory.AddItem("ship_wpn_twin_laser", 1));
             var yield = ShipForgeBlueprintSystem.GetModuleSmeltYield("ship_wpn_twin_laser");
             Assert.IsTrue(yield.Valid);
+            Assert.AreEqual(0, yield.Organic, "Fundição de módulo não deve devolver Matéria Orgânica.");
             int m0 = session.ResourceMine.Metals;
             int min0 = session.ResourceMine.Minerals;
             int org0 = session.ResourceMine.OrganicMatter;
@@ -277,7 +292,7 @@ namespace PlanetDiscover.Tests.EditMode
                 "Fundir cópia sobressalente não pode remover o módulo equipado.");
             Assert.AreEqual(m0 + yield.Metals, session.ResourceMine.Metals);
             Assert.AreEqual(min0 + yield.Minerals, session.ResourceMine.Minerals);
-            Assert.AreEqual(org0 + yield.Organic, session.ResourceMine.OrganicMatter);
+            Assert.AreEqual(org0, session.ResourceMine.OrganicMatter, "Fundição não deve alterar Matéria Orgânica.");
             Assert.AreEqual(g0 + yield.Sovereigns, session.Inventory.Gold);
         }
 

@@ -336,12 +336,12 @@ namespace PlanetDiscover.Core.Base
             switch (shipClass)
             {
                 case StarshipClass.Mothership:
-                    return (35, 18, 25, 900, 180f, "Nave Mãe (Estabelece Posto de Extração em Planeta)");
+                    return (35, 0, 25, 900, 180f, "Nave Mãe (Estabelece Posto de Extração em Planeta)");
                 case StarshipClass.TroopTransport:
-                    return (20, 8, 12, 450, 120f, "Nave de Transporte de Guerreiros (Deploy de Tropas)");
+                    return (20, 0, 12, 450, 120f, "Nave de Transporte de Guerreiros (Deploy de Tropas)");
                 case StarshipClass.ResourceFreighter:
                 default:
-                    return (15, 4, 10, 350, 90f, "Nave de Recursos (Coleta e Traz Recursos para a Base Principal)");
+                    return (15, 0, 10, 350, 90f, "Nave de Recursos (Coleta e Traz Recursos para a Base Principal)");
             }
         }
 
@@ -375,15 +375,16 @@ namespace PlanetDiscover.Core.Base
                 reason = $"SOB insuficientes ({gold:N0} SOB necessários para {label}).";
                 return false;
             }
-            if (resources.Metals < metals || resources.OrganicMatter < organic || resources.Minerals < minerals)
+            if (resources.Metals < metals || (organic > 0 && resources.OrganicMatter < organic) || resources.Minerals < minerals)
             {
-                reason = $"Faltam recursos na Doca Espacial: {metals} Metais, {organic} Mat. Orgânica, {minerals} Minerais.";
+                reason = $"Faltam recursos na Doca Espacial: {metals} Metais, {minerals} Minerais.";
                 return false;
             }
 
             inv.Gold -= gold;
             resources.ConsumeResource(PlanetResourceType.Metals, metals, inv);
-            resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
+            if (organic > 0)
+                resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
             resources.ConsumeResource(PlanetResourceType.Minerals, minerals, inv);
 
             float speedFactor = Math.Max(0.5f, 1.0f - (warpDockLevel - 1) * 0.10f);

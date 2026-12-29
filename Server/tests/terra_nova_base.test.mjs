@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import {
   BASE_BUILDING_CATALOG,
   DEMOLISH_REFUND_RATIO,
+  EXPANDED_BASE_BUILDING_CATALOG,
   HEADQUARTERS_ID,
+  canAffordCost,
   computeDemolishRefund,
   evaluateBaseAction,
   getBuildingDef,
@@ -34,6 +36,7 @@ test('Catálogo server-side espelha exatamente os 7 prédios de BaseBuildingCata
   assert.equal(summary.demolishRefundRatio, 0.5);
 
   for (const b of BASE_BUILDING_CATALOG) {
+    assert.equal(b.cost.organic, 0, `Custo de organic deve ser 0 em ${b.id}`);
     assert.ok(
       csText.includes(b.isHeadquarters ? 'Id = HeadquartersId' : `Id = "${b.id}"`),
       `ID ausente em BaseBuildingCatalog.cs: ${b.id}`
@@ -41,6 +44,13 @@ test('Catálogo server-side espelha exatamente os 7 prédios de BaseBuildingCata
     const thumbPath = path.join(REPO_ROOT, `Game/Assets/Resources/Textures/UI/BaseBuild/thumb_${b.id}.png`);
     assert.ok(fs.existsSync(thumbPath), `Miniatura 2D ausente: ${thumbPath}`);
   }
+  for (const b of EXPANDED_BASE_BUILDING_CATALOG) {
+    assert.equal(b.cost.organic, 0, `Custo de organic deve ser 0 em ${b.id}`);
+  }
+  assert.equal(
+    canAffordCost({ sovereigns: 500, metals: 20, minerals: 10, organic: 0 }, { sovereigns: 100, metals: 10, minerals: 5, organic: 99 }),
+    true
+  );
 });
 
 test('Assets críticos de Terra Nova (USS AAA, SFX, ambiente, mundo JSON e modelos) existem no projeto', () => {
@@ -131,6 +141,8 @@ test('Ciclo completo autoritativo: construir -> mover/girar grátis -> demolir c
   assert.equal(built.buildings.length, 2);
   assert.equal(built.wallet.sovereigns, 5000 - 450);
   assert.equal(built.wallet.metals, 100 - 12);
+  assert.equal(built.wallet.organic, 100);
+  assert.equal(built.spent.organic, 0);
   buildings = built.buildings;
   wallet = built.wallet;
 
@@ -158,6 +170,7 @@ test('Ciclo completo autoritativo: construir -> mover/girar grátis -> demolir c
   });
   assert.equal(moved.ok, true, moved.message);
   assert.equal(moved.wallet.sovereigns, wallet.sovereigns);
+  assert.equal(moved.wallet.organic, wallet.organic);
   const movedBarracks = moved.buildings.find((b) => b.buildingId === 'barracks_factory');
   assert.equal(movedBarracks.rotationQuarterTurns, 1);
   buildings = moved.buildings;
@@ -183,13 +196,13 @@ test('Ciclo completo autoritativo: construir -> mover/girar grátis -> demolir c
   assert.equal(hqMove.ok, false);
   assert.equal(hqMove.code, 'HeadquartersProtected');
 
-  // 5. Demolir Quartel devolve exatamente 50% dos recursos e libera reconstrução
+  // 5. Demolir Quartel devolve exatamente 50% dos recursos (organic sempre 0 e intocado) e libera reconstrução
   const expectedRefund = computeDemolishRefund(getBuildingDef('barracks_factory'));
   assert.deepEqual(expectedRefund, {
     sovereigns: Math.floor(450 * DEMOLISH_REFUND_RATIO),
     metals: Math.floor(12 * DEMOLISH_REFUND_RATIO),
     minerals: Math.floor(6 * DEMOLISH_REFUND_RATIO),
-    organic: Math.floor(4 * DEMOLISH_REFUND_RATIO),
+    organic: 0,
   });
 
   const demolished = simulateBaseAction({
@@ -203,9 +216,9 @@ test('Ciclo completo autoritativo: construir -> mover/girar grátis -> demolir c
   assert.equal(demolished.wallet.sovereigns, wallet.sovereigns + expectedRefund.sovereigns);
   assert.equal(demolished.wallet.metals, wallet.metals + expectedRefund.metals);
   assert.equal(demolished.wallet.minerals, wallet.minerals + expectedRefund.minerals);
-  assert.equal(demolished.wallet.organic, wallet.organic + expectedRefund.organic);
+  assert.equal(demolished.wallet.organic, wallet.organic);
 
-  // 6. Reconstruir depois da demolição funciona
+  // 6. Reconstruir depois da demolição funciona sem exigir organic
   const rebuilt = simulateBaseAction({
     action: 'place',
     buildingId: 'barracks_factory',
@@ -213,8 +226,10 @@ test('Ciclo completo autoritativo: construir -> mover/girar grátis -> demolir c
     originZ: -6,
     rotationQuarterTurns: 2,
     buildings: demolished.buildings,
-    wallet: demolished.wallet,
+    wallet: { ...demolished.wallet, organic: 0 },
   });
   assert.equal(rebuilt.ok, true, rebuilt.message);
   assert.equal(rebuilt.buildings.length, 2);
+  assert.equal(rebuilt.wallet.organic, 0);
+  assert.equal(rebuilt.spent.organic, 0);
 });

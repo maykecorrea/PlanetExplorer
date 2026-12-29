@@ -46,7 +46,7 @@ export const BASE_BUILDING_CATALOG = Object.freeze([
     nameEn: 'Barracks',
     width: 2,
     depth: 2,
-    cost: Object.freeze({ sovereigns: 450, metals: 12, minerals: 6, organic: 4 }),
+    cost: Object.freeze({ sovereigns: 450, metals: 12, minerals: 6, organic: 0 }),
     maxCount: 1,
     revealRadiusTiles: 6,
     isHeadquarters: false,
@@ -57,7 +57,7 @@ export const BASE_BUILDING_CATALOG = Object.freeze([
     nameEn: 'Planetary Mine',
     width: 2,
     depth: 2,
-    cost: Object.freeze({ sovereigns: 300, metals: 6, minerals: 4, organic: 2 }),
+    cost: Object.freeze({ sovereigns: 300, metals: 6, minerals: 4, organic: 0 }),
     maxCount: 1,
     revealRadiusTiles: 6,
     isHeadquarters: false,
@@ -68,7 +68,7 @@ export const BASE_BUILDING_CATALOG = Object.freeze([
     nameEn: 'Orbital Hangar',
     width: 2,
     depth: 2,
-    cost: Object.freeze({ sovereigns: 520, metals: 14, minerals: 8, organic: 2 }),
+    cost: Object.freeze({ sovereigns: 520, metals: 14, minerals: 8, organic: 0 }),
     maxCount: 1,
     revealRadiusTiles: 6,
     isHeadquarters: false,
@@ -90,7 +90,7 @@ export const BASE_BUILDING_CATALOG = Object.freeze([
     nameEn: 'Biodome Barn',
     width: 2,
     depth: 2,
-    cost: Object.freeze({ sovereigns: 320, metals: 6, minerals: 3, organic: 8 }),
+    cost: Object.freeze({ sovereigns: 320, metals: 6, minerals: 3, organic: 0 }),
     maxCount: 1,
     revealRadiusTiles: 5,
     isHeadquarters: false,
@@ -101,7 +101,7 @@ export const BASE_BUILDING_CATALOG = Object.freeze([
     nameEn: 'Comms Embassy',
     width: 2,
     depth: 2,
-    cost: Object.freeze({ sovereigns: 420, metals: 8, minerals: 10, organic: 2 }),
+    cost: Object.freeze({ sovereigns: 420, metals: 8, minerals: 10, organic: 0 }),
     maxCount: 1,
     revealRadiusTiles: 5,
     isHeadquarters: false,
@@ -115,9 +115,9 @@ export const EXPANDED_BASE_BUILDING_CATALOG = Object.freeze([
   Object.freeze({ id: 'anu_wall_straight', namePt: 'Muralha ANU', nameEn: 'ANU Wall Segment', width: 2, depth: 1, cost: Object.freeze({ sovereigns: 90, metals: 4, minerals: 2, organic: 0 }), maxCount: 24, revealRadiusTiles: 4, isHeadquarters: false }),
   Object.freeze({ id: 'anu_gatehouse', namePt: 'Portão Fortificado ANU', nameEn: 'ANU Gatehouse', width: 3, depth: 1, cost: Object.freeze({ sovereigns: 260, metals: 10, minerals: 6, organic: 0 }), maxCount: 4, revealRadiusTiles: 6, isHeadquarters: false }),
   Object.freeze({ id: 'anu_bridge', namePt: 'Ponte Modular ANU', nameEn: 'ANU Modular Bridge', width: 3, depth: 1, cost: Object.freeze({ sovereigns: 140, metals: 6, minerals: 4, organic: 0 }), maxCount: 8, revealRadiusTiles: 4, isHeadquarters: false }),
-  Object.freeze({ id: 'anu_relay_beacon', namePt: 'Sinalizador Relé ANU', nameEn: 'ANU Relay Beacon', width: 1, depth: 1, cost: Object.freeze({ sovereigns: 280, metals: 6, minerals: 10, organic: 2 }), maxCount: 4, revealRadiusTiles: 12, isHeadquarters: false }),
-  Object.freeze({ id: 'anu_spire_tower', namePt: 'Torre Espiral Orbital', nameEn: 'Orbital Spire Tower', width: 2, depth: 2, cost: Object.freeze({ sovereigns: 480, metals: 14, minerals: 12, organic: 2 }), maxCount: 4, revealRadiusTiles: 10, isHeadquarters: false }),
-  Object.freeze({ id: 'anu_astral_shrine', namePt: 'Santuário Astral', nameEn: 'Astral Shrine', width: 2, depth: 2, cost: Object.freeze({ sovereigns: 420, metals: 8, minerals: 10, organic: 10 }), maxCount: 2, revealRadiusTiles: 8, isHeadquarters: false }),
+  Object.freeze({ id: 'anu_relay_beacon', namePt: 'Sinalizador Relé ANU', nameEn: 'ANU Relay Beacon', width: 1, depth: 1, cost: Object.freeze({ sovereigns: 280, metals: 6, minerals: 10, organic: 0 }), maxCount: 4, revealRadiusTiles: 12, isHeadquarters: false }),
+  Object.freeze({ id: 'anu_spire_tower', namePt: 'Torre Espiral Orbital', nameEn: 'Orbital Spire Tower', width: 2, depth: 2, cost: Object.freeze({ sovereigns: 480, metals: 14, minerals: 12, organic: 0 }), maxCount: 4, revealRadiusTiles: 10, isHeadquarters: false }),
+  Object.freeze({ id: 'anu_astral_shrine', namePt: 'Santuário Astral', nameEn: 'Astral Shrine', width: 2, depth: 2, cost: Object.freeze({ sovereigns: 420, metals: 8, minerals: 10, organic: 0 }), maxCount: 2, revealRadiusTiles: 8, isHeadquarters: false }),
 ]);
 
 const CATALOG_BY_ID = new Map(EXPANDED_BASE_BUILDING_CATALOG.map((b) => [b.id, b]));
@@ -150,7 +150,7 @@ export function computeDemolishRefund(def) {
     sovereigns: Math.floor(def.cost.sovereigns * DEMOLISH_REFUND_RATIO),
     metals: Math.floor(def.cost.metals * DEMOLISH_REFUND_RATIO),
     minerals: Math.floor(def.cost.minerals * DEMOLISH_REFUND_RATIO),
-    organic: Math.floor(def.cost.organic * DEMOLISH_REFUND_RATIO),
+    organic: 0,
   };
 }
 
@@ -159,8 +159,7 @@ export function canAffordCost(wallet, cost) {
   return (
     (Number(w.sovereigns) || 0) >= (cost.sovereigns || 0) &&
     (Number(w.metals) || 0) >= (cost.metals || 0) &&
-    (Number(w.minerals) || 0) >= (cost.minerals || 0) &&
-    (Number(w.organic) || 0) >= (cost.organic || 0)
+    (Number(w.minerals) || 0) >= (cost.minerals || 0)
   );
 }
 
@@ -363,7 +362,6 @@ export function simulateBaseAction(input) {
     wallet.sovereigns -= def.cost.sovereigns;
     wallet.metals -= def.cost.metals;
     wallet.minerals -= def.cost.minerals;
-    wallet.organic -= def.cost.organic;
     buildings.push({
       buildingId: def.id,
       originX: evalRes.originX,
@@ -376,7 +374,7 @@ export function simulateBaseAction(input) {
       ...evalRes,
       buildings,
       wallet,
-      spent: { ...def.cost },
+      spent: { ...def.cost, organic: 0 },
       message: `${def.namePt} construído com sucesso.`,
     };
   }
@@ -404,7 +402,6 @@ export function simulateBaseAction(input) {
     wallet.sovereigns += refund.sovereigns;
     wallet.metals += refund.metals;
     wallet.minerals += refund.minerals;
-    wallet.organic += refund.organic;
     const nextBuildings = buildings.filter((b) => b.buildingId !== def.id);
     return {
       ...evalRes,

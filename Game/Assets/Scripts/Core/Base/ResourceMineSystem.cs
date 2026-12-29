@@ -265,7 +265,7 @@ namespace PlanetDiscover.Core.Base
 
         public (int gold, int metals, int organic, int minerals) GetUpgradeMineCost(int currentMineLevel)
         {
-            return (350 * currentMineLevel, 6 * currentMineLevel, 4 * currentMineLevel, 6 * currentMineLevel);
+            return (350 * currentMineLevel, 6 * currentMineLevel, 0, 6 * currentMineLevel);
         }
 
         public bool UpgradeMine(string planetId, InventorySystem inv, out string reason)
@@ -283,15 +283,18 @@ namespace PlanetDiscover.Core.Base
                 reason = $"SOB insuficientes ({goldCost:N0} SOB necessários para evoluir a Mina).";
                 return false;
             }
-            if (Metals < metalsCost || OrganicMatter < organicCost || Minerals < mineralsCost)
+            if (Metals < metalsCost || (organicCost > 0 && OrganicMatter < organicCost) || Minerals < mineralsCost)
             {
-                reason = $"Faltam recursos para evoluir a Mina: {metalsCost} Metais, {organicCost} Mat. Orgânica, {mineralsCost} Minerais.";
+                reason = $"Faltam recursos para evoluir a Mina: {metalsCost} Metais, {mineralsCost} Minerais.";
                 return false;
             }
 
             inv.Gold -= goldCost;
             ConsumeResource(PlanetResourceType.Metals, metalsCost, inv);
-            ConsumeResource(PlanetResourceType.OrganicMatter, organicCost, inv);
+            if (organicCost > 0)
+            {
+                ConsumeResource(PlanetResourceType.OrganicMatter, organicCost, inv);
+            }
             ConsumeResource(PlanetResourceType.Minerals, mineralsCost, inv);
 
             mine.MineLevel++;

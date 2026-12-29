@@ -96,7 +96,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "res_metals", Quantity = 1 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 1 }
                 }
             },
             new CraftingRecipe
@@ -108,7 +108,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "crop_turnip", Quantity = 2 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 1 }
                 }
             },
             new CraftingRecipe
@@ -120,7 +120,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
+                    new CraftingIngredient { ItemId = "res_metals", Quantity = 1 }
                 }
             },
             new CraftingRecipe
@@ -144,7 +144,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "prod_milk", Quantity = 1 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 2 }
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 }
                 }
             },
             new CraftingRecipe
@@ -221,17 +221,6 @@ namespace PlanetDiscover.Core.Items
                     new CraftingIngredient { ItemId = "res_minerals", Quantity = 1 }
                 }
             },
-            new CraftingRecipe
-            {
-                RecipeId = "craft_fertilizer_organic",
-                ResultItemId = "item_fertilizer",
-                ResultQuantity = 3,
-                RequiredArmoryLevel = 1,
-                Ingredients = new List<CraftingIngredient>
-                {
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 2 }
-                }
-            },
 
             // --- MOCHILAS MÉDICAS (t1 inicial; t2/t3 vendidas apenas no Shopping do Anão por preço altíssimo — sem craft barato anti-exploit) ---
 
@@ -281,7 +270,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "res_metals", Quantity = 3 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 1 }
                 }
             },
             new CraftingRecipe
@@ -304,7 +293,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredArmoryLevel = 1,
                 Ingredients = new List<CraftingIngredient>
                 {
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 2 },
+                    new CraftingIngredient { ItemId = "res_metals", Quantity = 2 },
                     new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 }
                 }
             },
@@ -340,7 +329,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredArmoryLevel = 2,
                 Ingredients = new List<CraftingIngredient>
                 {
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 3 },
+                    new CraftingIngredient { ItemId = "res_metals", Quantity = 2 },
                     new CraftingIngredient { ItemId = "res_minerals", Quantity = 3 }
                 }
             },
@@ -367,8 +356,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "res_metals", Quantity = 3 },
-                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 }
                 }
             },
             new CraftingRecipe
@@ -403,7 +391,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "res_metals", Quantity = 2 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 2 }
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 }
                 }
             },
             new CraftingRecipe
@@ -414,7 +402,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredArmoryLevel = 1,
                 Ingredients = new List<CraftingIngredient>
                 {
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 2 },
+                    new CraftingIngredient { ItemId = "res_metals", Quantity = 1 },
                     new CraftingIngredient { ItemId = "res_minerals", Quantity = 1 }
                 }
             },
@@ -428,7 +416,6 @@ namespace PlanetDiscover.Core.Items
                 RequiredArmoryLevel = 2,
                 Ingredients = new List<CraftingIngredient>
                 {
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 3 },
                     new CraftingIngredient { ItemId = "res_minerals", Quantity = 3 },
                     new CraftingIngredient { ItemId = "res_metals", Quantity = 2 }
                 }
@@ -479,8 +466,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredArmoryLevel = 1,
                 Ingredients = new List<CraftingIngredient>
                 {
-                    new CraftingIngredient { ItemId = "crop_turnip", Quantity = 2 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
+                    new CraftingIngredient { ItemId = "crop_turnip", Quantity = 2 }
                 }
             },
             new CraftingRecipe
@@ -566,8 +552,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "crop_turnip", Quantity = 2 },
-                    new CraftingIngredient { ItemId = "prod_milk", Quantity = 1 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 2 }
+                    new CraftingIngredient { ItemId = "prod_milk", Quantity = 2 }
                 }
             },
             new CraftingRecipe
@@ -594,8 +579,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "crop_moonwheat", Quantity = 1 },
-                    new CraftingIngredient { ItemId = "crop_solarpepper", Quantity = 1 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 2 }
+                    new CraftingIngredient { ItemId = "crop_solarpepper", Quantity = 1 }
                 }
             },
 
@@ -645,7 +629,6 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "drink_purified_water", Quantity = 1 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 },
                     new CraftingIngredient { ItemId = "res_minerals", Quantity = 1 }
                 }
             },
@@ -671,8 +654,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "drink_purified_water", Quantity = 1 },
-                    new CraftingIngredient { ItemId = "crop_moonwheat", Quantity = 1 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
+                    new CraftingIngredient { ItemId = "crop_moonwheat", Quantity = 1 }
                 }
             },
             new CraftingRecipe
@@ -781,7 +763,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "res_metals", Quantity = 8 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 2 }
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 }
                 }
             },
             new CraftingRecipe
@@ -820,8 +802,7 @@ namespace PlanetDiscover.Core.Items
                 Ingredients = new List<CraftingIngredient>
                 {
                     new CraftingIngredient { ItemId = "res_metals", Quantity = 7 },
-                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 9 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 3 }
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 9 }
                 }
             }
         };

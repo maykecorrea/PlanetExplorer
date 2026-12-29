@@ -310,7 +310,7 @@ namespace PlanetDiscover.Core.Base
                 (int)Math.Floor(def.Cost.Sovereigns * DemolishRefundRatio),
                 (int)Math.Floor(def.Cost.Metals * DemolishRefundRatio),
                 (int)Math.Floor(def.Cost.Minerals * DemolishRefundRatio),
-                (int)Math.Floor(def.Cost.Organic * DemolishRefundRatio));
+                0);
         }
 
         /// <summary>Verifica se um prédio existente pode ser demolido (o Quartel General é protegido).</summary>

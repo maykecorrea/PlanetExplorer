@@ -873,7 +873,7 @@ namespace PlanetDiscover.Core.Cosmos
                 sovereigns: 380 * lv,
                 metals: 14 * lv,
                 minerals: 10 * lv,
-                organic: 8 * lv
+                organic: 0
             );
         }
 
@@ -903,7 +903,7 @@ namespace PlanetDiscover.Core.Cosmos
             }
             if (!CanAfford(inv, resources, sov, met, min, org))
             {
-                reason = $"Para evoluir para Colônia Nv. {rec.ColonyLevel + 1} requer: {sov:N0} SOB, {met} Metais, {min} Minerais, {org} Orgânicos.";
+                reason = $"Para evoluir para Colônia Nv. {rec.ColonyLevel + 1} requer: {sov:N0} SOB, {met} Metais, {min} Minerais.";
                 return false;
             }
 
@@ -918,7 +918,7 @@ namespace PlanetDiscover.Core.Cosmos
         public static bool CanAfford(InventorySystem inv, ResourceMineSystem resources, int sovereigns, int metals, int minerals, int organic)
         {
             if (inv == null || resources == null) return false;
-            return inv.Gold >= sovereigns && resources.Metals >= metals && resources.Minerals >= minerals && resources.OrganicMatter >= organic;
+            return inv.Gold >= sovereigns && resources.Metals >= metals && resources.Minerals >= minerals && (organic <= 0 || resources.OrganicMatter >= organic);
         }
 
         /// <summary>Debita o custo já validado por <see cref="CanAfford"/>.</summary>
@@ -927,7 +927,7 @@ namespace PlanetDiscover.Core.Cosmos
             inv.Gold -= sovereigns;
             resources.ConsumeResource(PlanetResourceType.Metals, metals, inv);
             resources.ConsumeResource(PlanetResourceType.Minerals, minerals, inv);
-            resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
+            if (organic > 0) resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
         }
 
         public static string GetStageLabel(PlanetConquestStage stage)

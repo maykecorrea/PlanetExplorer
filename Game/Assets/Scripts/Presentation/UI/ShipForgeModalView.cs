@@ -17,7 +17,7 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Painel AAA completo da **Forja Espacial** do Hangar 360° (UI Toolkit + <c>UI/ShipForgeModal.uss</c> + <c>Painter2D</c>):
-    /// - Fabrica todos os 13 módulos exclusivos da Nave-Mãe consumindo Metais, Minerais, Matéria Orgânica e Soberanos
+    /// - Fabrica todos os 13 módulos exclusivos da Nave-Mãe consumindo Metais, Minerais e Soberanos
     ///   (com moeda oficial <see cref="CosmicTheme.IconSovereignCoin3D"/> e ZERO texto de "compra").
     /// - Exibe faixa ativa dos 4 slots instalados na Nave-Mãe + Poder de Combate total + comparação numérica (delta) ao vivo.
     /// - Bloqueia os 9 módulos Raros/Épicos/Lendários por Blueprints (<c>bp_ship_*</c>) dropados por monstros, chefes e naves orbitais.
@@ -28,7 +28,7 @@ namespace PlanetDiscover.Presentation.UI
     ///   2) Resultado Épico da Forja (com explosão radial + partículas Painter2D e botão rápido "Equipar na Nave");
     ///   3) Decodificação de Blueprint (com feixe scanner holográfico ciano e prévia de custos);
     ///   4) Guia Tático de Drops de Blueprints (3 cartões de taxas + tabela dos 9 projetos com atalho direto);
-    ///   5) Confirmação de Fundição de Módulo Sobressalente (retorno 45% de Metais/Minerais/Orgânica/SOB);
+    ///   5) Confirmação de Fundição de Módulo Sobressalente (retorno 45% de Metais/Minerais/SOB);
     ///   6) Resultado da Decodificação de Blueprint (Sucesso ou Falha com brasão PNG real, aura volumétrica, diagnóstico e atalho direto).
     /// </summary>
     public sealed class ShipForgeModalView : MonoBehaviour
@@ -134,7 +134,6 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _shell;
         private Label _metalsValLbl;
         private Label _mineralsValLbl;
-        private Label _organicValLbl;
         private Label _goldValLbl;
         private Label _bpProgressLbl;
         private Button _recycleAllBtn;
@@ -261,8 +260,8 @@ namespace PlanetDiscover.Presentation.UI
             _activeTab = ForgeTabFilter.All;
             CloseSubModal();
             _feedbackMsg = LocalizationCatalog.T(
-                "Forje todos os módulos exclusivos da Nave aqui usando Metais, Minerais, Matéria Orgânica e Soberanos.",
-                "Forge all exclusive Ship modules here using Metals, Minerals, Organic Matter & Sovereigns.");
+                "Forje todos os módulos exclusivos da Nave aqui usando Metais, Minerais e Soberanos.",
+                "Forge all exclusive Ship modules here using Metals, Minerals & Sovereigns.");
             _feedbackIsError = false;
 
             RefreshAll();
@@ -516,7 +515,6 @@ namespace PlanetDiscover.Presentation.UI
             resBar.AddToClassList("sf-resources-bar");
             resBar.Add(BuildResourcePill("sf-res-pill--metals", MetalsIconPath, LocalizationCatalog.T("METAIS", "METALS"), out _metalsValLbl));
             resBar.Add(BuildResourcePill("sf-res-pill--minerals", MineralsIconPath, LocalizationCatalog.T("MINERAIS", "MINERALS"), out _mineralsValLbl));
-            resBar.Add(BuildResourcePill("sf-res-pill--organic", OrganicIconPath, LocalizationCatalog.T("ORGÂNICA", "ORGANIC"), out _organicValLbl));
             resBar.Add(BuildResourcePill("sf-res-pill--gold", SovereignsIconPath, "SOB", out _goldValLbl));
             right.Add(resBar);
 
@@ -732,7 +730,7 @@ namespace PlanetDiscover.Presentation.UI
             _bpStatusBox.Add(_bpStatusActionBtn);
             right.Add(_bpStatusBox);
 
-            // Cabeçalho + Grade de 4 Materiais Necessários
+            // Cabeçalho + Grade de 3 Materiais Necessários
             var matHdrRow = new VisualElement();
             matHdrRow.AddToClassList("sf-mat-header-row");
             var matHdr = new Label(LocalizationCatalog.T("MATERIAIS NECESSÁRIOS PARA FORJA", "REQUIRED FORGE MATERIALS"));
@@ -852,6 +850,7 @@ namespace PlanetDiscover.Presentation.UI
             // Camada superior (click-through) para o martelo do anão, ondas de choque e explosão de partículas voando para todo lado
             _subModalBurstCanvas = new VisualElement { name = "ShipForgeSubModalBurstOverlay", pickingMode = PickingMode.Ignore };
             _subModalBurstCanvas.AddToClassList("sf-submodal-burst-overlay");
+            _subModalBurstCanvas.style.display = DisplayStyle.None;
             _subModalBurstCanvas.generateVisualContent += PaintSubModalBurstOverlay;
             _subModalCard.Add(_subModalBurstCanvas);
 
@@ -925,6 +924,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ResetHammerAndBurstState()
         {
+            if (_hammerTargetBtn != null) _hammerTargetBtn.style.scale = new Scale(Vector3.one);
             _hammerStrikeActive = false;
             _hammerStrikeTime = 0f;
             _hammerImpactFired = false;
@@ -935,6 +935,7 @@ namespace PlanetDiscover.Presentation.UI
             _cardShakeTime = 0f;
             _burstParticles.Clear();
             if (_hammerStrikeImg != null) _hammerStrikeImg.style.display = DisplayStyle.None;
+            if (_subModalBurstCanvas != null) _subModalBurstCanvas.style.display = DisplayStyle.None;
             if (_subModalCard != null) _subModalCard.style.translate = new Translate(0f, 0f, 0f);
             _subModalBurstCanvas?.MarkDirtyRepaint();
         }
@@ -969,64 +970,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void StepAnuGlyphs(List<AnuGlyph> list, VisualElement canvas, CtaFxMode mode, float hover, float burstBoost, ref float accum, float dt)
         {
-            if (canvas == null || mode != CtaFxMode.AnuCipher)
-            {
-                if (list.Count > 0) list.Clear();
-                return;
-            }
-
-            var r = canvas.contentRect;
-            float w = r.width > 40f ? r.width : 420f;
-            float h = r.height > 20f ? r.height : 140f;
-            float cx = w * 0.5f;
-            float cy = h * 0.5f;
-
-            float intensity = Mathf.Clamp01(0.18f + hover * 0.82f + burstBoost);
-            float spawnRate = Mathf.Lerp(2.8f, 26f, Mathf.Clamp01(hover + burstBoost));
-            accum += spawnRate * dt;
-            int maxCount = hover > 0.2f || burstBoost > 0.1f ? 38 : 10;
-
-            while (accum >= 1f && list.Count < maxCount)
-            {
-                accum -= 1f;
-                float u = UnityEngine.Random.Range(-1f, 1f);
-                float sx = cx + u * (w * 0.34f);
-                float sy = cy + UnityEngine.Random.Range(-14f, 14f);
-                // Leque suave saindo de trás do botão em todas as direções (forte para cima e laterais)
-                float fanAngle = Mathf.Lerp(-Mathf.PI * 0.90f, -Mathf.PI * 0.10f, (u + 1f) * 0.5f + UnityEngine.Random.Range(-0.18f, 0.18f));
-                if (UnityEngine.Random.value < 0.26f)
-                    fanAngle = Mathf.Lerp(Mathf.PI * 0.12f, Mathf.PI * 0.88f, UnityEngine.Random.value);
-                float speed = Mathf.Lerp(28f, 92f, intensity) * UnityEngine.Random.Range(0.75f, 1.32f);
-                list.Add(new AnuGlyph
-                {
-                    Pos = new Vector2(sx, sy),
-                    Vel = new Vector2(Mathf.Cos(fanAngle) * speed * 1.15f, Mathf.Sin(fanAngle) * speed),
-                    Age = 0f,
-                    Life = Mathf.Lerp(1.65f, 1.15f, hover) * UnityEngine.Random.Range(0.85f, 1.25f),
-                    Size = Mathf.Lerp(11f, 17f, intensity) * UnityEngine.Random.Range(0.78f, 1.28f),
-                    Rot = UnityEngine.Random.Range(-0.35f, 0.35f),
-                    RotSpeed = UnityEngine.Random.Range(-0.9f, 0.9f),
-                    Variant = UnityEngine.Random.Range(0, 12),
-                    IsGold = UnityEngine.Random.value < 0.28f,
-                    MaxAlpha = Mathf.Lerp(0.32f, 0.96f, intensity)
-                });
-            }
-
-            for (int i = list.Count - 1; i >= 0; i--)
-            {
-                var g = list[i];
-                g.Age += dt;
-                if (g.Age >= g.Life)
-                {
-                    list.RemoveAt(i);
-                    continue;
-                }
-                g.Pos += g.Vel * dt;
-                g.Vel *= 0.985f;
-                g.Pos.x += Mathf.Sin(_vfxAnimTime * 3.1f + i * 1.37f) * 10f * dt;
-                g.Rot += g.RotSpeed * dt;
-                list[i] = g;
-            }
+            if (list.Count > 0) list.Clear();
+            accum = 0f;
         }
 
         private void PaintMainCtaBackFx(MeshGenerationContext ctx)
@@ -1046,138 +991,51 @@ namespace PlanetDiscover.Presentation.UI
             float cx = rect.width * 0.5f;
             float cy = rect.height * 0.5f;
             float intensity = Mathf.Clamp01(hover + burstBoost);
+            // Canvas .sf-cta-back-fx se estende -18px nas laterais e -12px no topo/base: restringe partículas ao contorno do botão.
+            float btnW = Mathf.Max(80f, rect.width - 36f);
+            float btnH = Mathf.Max(24f, rect.height - 24f);
+            float maxY = Mathf.Max(4f, rect.height - 4f);
+            float endY = Mathf.Clamp(cy - btnH * 0.5f + Mathf.Lerp(4f, -6f, intensity), 4f, maxY);
 
             if (mode == CtaFxMode.MoltenForge)
             {
-                float breath = 0.5f + 0.5f * Mathf.Sin(t * Mathf.Lerp(3.2f, 6.8f, intensity));
-                // Aura de forja quente respirando atrás do botão (intensa no hover)
-                for (int ring = 0; ring < 3; ring++)
-                {
-                    float pad = 10f + ring * (14f + intensity * 12f);
-                    float a = (0.14f - ring * 0.036f) * (0.75f + 0.45f * breath) * (1f + intensity * 1.35f);
-                    p.fillColor = ring == 0
-                        ? new Color(1.00f, 0.56f, 0.14f, Mathf.Min(0.45f, a))
-                        : new Color(1.00f, 0.34f, 0.06f, Mathf.Min(0.32f, a));
-                    p.BeginPath();
-                    p.MoveTo(new Vector2(cx - rect.width * 0.34f - pad, cy));
-                    p.LineTo(new Vector2(cx - rect.width * 0.24f, cy - 28f - pad * 0.58f));
-                    p.LineTo(new Vector2(cx + rect.width * 0.24f, cy - 28f - pad * 0.58f));
-                    p.LineTo(new Vector2(cx + rect.width * 0.34f + pad, cy));
-                    p.LineTo(new Vector2(cx + rect.width * 0.24f, cy + 28f + pad * 0.58f));
-                    p.LineTo(new Vector2(cx - rect.width * 0.24f, cy + 28f + pad * 0.58f));
-                    p.ClosePath();
-                    p.Fill();
-                }
-
-                // Brasas e faíscas contínuas subindo vivas atrás e além das asas do botão
-                int count = Mathf.RoundToInt(Mathf.Lerp(18f, 36f, intensity));
+                float startY = Mathf.Clamp(cy + btnH * 0.28f, 4f, maxY);
+                int count = Mathf.RoundToInt(Mathf.Lerp(8f, 16f, intensity));
                 for (int i = 0; i < count; i++)
                 {
-                    float speed = 0.42f + (i % 5) * 0.11f + intensity * 0.48f;
-                    float phase = (t * speed + i * 0.173f) % 1f;
-                    float spreadX = (rect.width * 0.72f);
-                    float x0 = cx - spreadX * 0.5f + ((i * 61.8f) % spreadX);
-                    float drift = Mathf.Sin(t * (3.1f + (i % 3)) + i * 1.9f) * (10f + intensity * 14f);
-                    float y = cy + 22f - phase * (78f + intensity * 48f);
-                    float alpha = Mathf.Sin(phase * Mathf.PI) * Mathf.Lerp(0.55f, 0.96f, intensity);
-                    float sz = (1.5f + (i % 3) * 0.95f) * (1f - phase * 0.35f);
+                    float speed = 0.28f + (i % 4) * 0.08f + intensity * 0.26f;
+                    float phase = (t * speed + i * 0.193f) % 1f;
+                    float x0 = cx - btnW * 0.46f + ((i * 53.7f) % (btnW * 0.92f));
+                    float drift = Mathf.Sin(t * (2.2f + (i % 3) * 0.6f) + i * 1.7f) * (3.5f + intensity * 4.5f);
+                    float y = Mathf.Lerp(startY, endY, phase);
+                    float alpha = Mathf.Sin(phase * Mathf.PI) * Mathf.Lerp(0.24f, 0.56f, intensity);
+                    float sz = (1.0f + (i % 2) * 0.55f) * (1f - phase * 0.30f);
 
-                    Color col = (i % 4 == 0)
-                        ? new Color(1.00f, 0.92f, 0.56f, alpha)
-                        : ((i % 2 == 0) ? new Color(1.00f, 0.62f, 0.14f, alpha) : new Color(1.00f, 0.34f, 0.08f, alpha));
+                    Color col = (i % 3 == 0)
+                        ? new Color(1.00f, 0.90f, 0.54f, alpha)
+                        : new Color(1.00f, 0.60f, 0.18f, alpha);
                     p.fillColor = col;
                     p.BeginPath();
                     p.Arc(new Vector2(x0 + drift, y), sz, Angle.Degrees(0f), Angle.Degrees(360f));
                     p.Fill();
-
-                    if (i % 3 == 0)
-                    {
-                        p.lineWidth = 1.3f;
-                        p.strokeColor = new Color(1.00f, 0.80f, 0.36f, alpha * 0.75f);
-                        p.BeginPath();
-                        p.MoveTo(new Vector2(x0 + drift, y));
-                        p.LineTo(new Vector2(x0 + drift - Mathf.Cos(t * 2.4f + i) * 3.5f, y + 6f + intensity * 7f));
-                        p.Stroke();
-                    }
                 }
                 return;
             }
 
-            // Modo Cifra Cósmica ANU (letras/runas vetoriais ANU fluindo suaves e fortes atrás do botão!)
-            float holoBreath = 0.5f + 0.5f * Mathf.Sin(t * Mathf.Lerp(2.6f, 5.2f, intensity));
-            for (int halo = 0; halo < 3; halo++)
-            {
-                float pad = 10f + halo * (16f + intensity * 14f);
-                float a = (0.14f - halo * 0.036f) * (0.7f + 0.45f * holoBreath) * (1f + intensity * 1.6f);
-                p.fillColor = halo == 0
-                    ? new Color(0.18f, 0.92f, 1.00f, Mathf.Min(0.42f, a))
-                    : new Color(0.08f, 0.58f, 0.95f, Mathf.Min(0.28f, a));
-                p.BeginPath();
-                p.MoveTo(new Vector2(cx - rect.width * 0.35f - pad, cy));
-                p.LineTo(new Vector2(cx - rect.width * 0.25f, cy - 28f - pad * 0.62f));
-                p.LineTo(new Vector2(cx + rect.width * 0.25f, cy - 28f - pad * 0.62f));
-                p.LineTo(new Vector2(cx + rect.width * 0.35f + pad, cy));
-                p.LineTo(new Vector2(cx + rect.width * 0.25f, cy + 28f + pad * 0.62f));
-                p.LineTo(new Vector2(cx - rect.width * 0.25f, cy + 28f + pad * 0.62f));
-                p.ClosePath();
-                p.Fill();
-            }
-
-            // Filetes de corrente energética horizontal atras das asas quando hovered
-            if (intensity > 0.06f)
-            {
-                p.lineWidth = 1.4f;
-                p.strokeColor = new Color(0.42f, 0.96f, 1.00f, 0.42f * intensity);
-                for (int s = -1; s <= 1; s += 2)
-                {
-                    float wave = Mathf.Sin(t * 6.5f + s) * 6f;
-                    p.BeginPath();
-                    p.MoveTo(new Vector2(cx + s * rect.width * 0.28f, cy));
-                    p.LineTo(new Vector2(cx + s * (rect.width * 0.46f + intensity * 38f), cy + wave));
-                    p.Stroke();
-                }
-            }
-
-            // Letras/Sigilos ANU fluindo suavemente para fora atrás do botão e desaparecendo devagar
-            for (int i = 0; i < glyphs.Count; i++)
-            {
-                var g = glyphs[i];
-                float k = Mathf.Clamp01(g.Age / g.Life);
-                // Sobe rápido (0..0.16) e some suavemente (0.16..1.0)
-                float fade = k < 0.16f ? (k / 0.16f) : Mathf.Pow(1f - ((k - 0.16f) / 0.84f), 1.55f);
-                float alpha = fade * g.MaxAlpha;
-                if (alpha <= 0.015f) continue;
-
-                float scale = 0.86f + k * 0.42f;
-                float rSize = g.Size * scale;
-
-                // Halo suave atrás do glifo
-                p.fillColor = g.IsGold
-                    ? new Color(1.00f, 0.82f, 0.36f, alpha * 0.18f)
-                    : new Color(0.24f, 0.92f, 1.00f, alpha * 0.20f);
-                p.BeginPath();
-                p.Arc(g.Pos, rSize * 0.85f, Angle.Degrees(0f), Angle.Degrees(360f));
-                p.Fill();
-
-                Color strokeCol = g.IsGold
-                    ? new Color(1.00f, 0.88f, 0.50f, alpha)
-                    : new Color(0.56f, 0.97f, 1.00f, alpha);
-                DrawAnuVectorGlyph(p, g.Pos, rSize, g.Rot, g.Variant, strokeCol);
-            }
-
-            // Micropartículas fóton acompanhando a corrente ANU
-            int specks = Mathf.RoundToInt(Mathf.Lerp(6f, 22f, intensity));
+            // Modo Cifra Cósmica ANU: apenas micro-fótons sutis contornando o botão (sem losango/asas gigantes atrás!)
+            float anuStartY = Mathf.Clamp(cy + btnH * 0.24f, 4f, maxY);
+            int specks = Mathf.RoundToInt(Mathf.Lerp(8f, 16f, intensity));
             for (int i = 0; i < specks; i++)
             {
-                float phase = (t * (0.34f + (i % 4) * 0.09f) + i * 0.211f) % 1f;
-                float x = cx + Mathf.Sin(i * 3.1f + t * 0.9f) * (rect.width * 0.38f + phase * 32f);
-                float y = cy - phase * (62f + intensity * 44f) + ((i % 2 == 0) ? 10f : -6f);
-                float a = Mathf.Sin(phase * Mathf.PI) * Mathf.Lerp(0.32f, 0.88f, intensity);
+                float phase = (t * (0.26f + (i % 4) * 0.07f) + i * 0.211f) % 1f;
+                float x = cx - btnW * 0.46f + ((i * 59.3f) % (btnW * 0.92f)) + Mathf.Sin(t * 1.6f + i * 2.1f) * 4f;
+                float y = Mathf.Lerp(anuStartY, endY, phase);
+                float a = Mathf.Sin(phase * Mathf.PI) * Mathf.Lerp(0.22f, 0.54f, intensity);
                 p.fillColor = (i % 3 == 0)
-                    ? new Color(1.00f, 0.86f, 0.46f, a)
-                    : new Color(0.45f, 0.98f, 1.00f, a);
+                    ? new Color(1.00f, 0.86f, 0.48f, a)
+                    : new Color(0.45f, 0.96f, 1.00f, a);
                 p.BeginPath();
-                p.Arc(new Vector2(x, y), 1.4f + (i % 2) * 0.7f, Angle.Degrees(0f), Angle.Degrees(360f));
+                p.Arc(new Vector2(x, y), 1.05f + (i % 2) * 0.5f, Angle.Degrees(0f), Angle.Degrees(360f));
                 p.Fill();
             }
         }
@@ -1270,6 +1128,7 @@ namespace PlanetDiscover.Presentation.UI
             _hammerImpactPos = localCenter;
             _hammerTargetBtn = sourceBtn;
             _hammerPendingAction = onExecute;
+            _subModalBurstCanvas.style.display = DisplayStyle.Flex;
             _hammerStrikeImg.style.display = DisplayStyle.Flex;
 
             // Posiciona o pivô (cabo em 76%,78%) de modo que a face incandescente (rotação -45°) bata exatamente no centro do botão
@@ -1387,6 +1246,12 @@ namespace PlanetDiscover.Presentation.UI
                 pt.Pos += pt.Vel * dt;
                 pt.Rot += pt.RotSpeed * dt;
                 _burstParticles[i] = pt;
+            }
+
+            if (!_hammerStrikeActive && _burstParticles.Count == 0 && _shockwaveAge < 0f && _cardShakeTime <= 0f
+                && _subModalBurstCanvas != null && _subModalBurstCanvas.style.display != DisplayStyle.None)
+            {
+                _subModalBurstCanvas.style.display = DisplayStyle.None;
             }
         }
 
@@ -1576,63 +1441,33 @@ namespace PlanetDiscover.Presentation.UI
             var p = ctx.painter2D;
             float t = _vfxAnimTime;
 
-            Color primary = _showcaseSelectedIsHolo
-                ? new Color(0.22f, 0.88f, 1.00f, 0.30f)
-                : new Color(1.00f, 0.72f, 0.24f, 0.28f);
-            Color secondary = _showcaseSelectedIsHolo
-                ? new Color(0.55f, 0.96f, 1.00f, 0.22f)
-                : new Color(0.26f, 0.86f, 1.00f, 0.20f);
-
-            // Filetes diagonais ultrafinos estilo ANU nos 4 cantos + pulso sutil no trilho superior
-            float ck = 16f;
-            float ins = 8f;
-            p.lineWidth = 1.4f;
-            p.strokeColor = _showcaseSelectedIsHolo
-                ? new Color(0.32f, 0.92f, 1.00f, 0.56f)
-                : new Color(0.98f, 0.80f, 0.42f, 0.56f);
-            p.BeginPath(); p.MoveTo(new Vector2(ins, ins + ck)); p.LineTo(new Vector2(ins, ins)); p.LineTo(new Vector2(ins + ck, ins)); p.Stroke();
-            p.BeginPath(); p.MoveTo(new Vector2(rect.width - ins - ck, ins)); p.LineTo(new Vector2(rect.width - ins, ins)); p.LineTo(new Vector2(rect.width - ins, ins + ck)); p.Stroke();
-            p.BeginPath(); p.MoveTo(new Vector2(ins, rect.height - ins - ck)); p.LineTo(new Vector2(ins, rect.height - ins)); p.LineTo(new Vector2(ins + ck, rect.height - ins)); p.Stroke();
-            p.BeginPath(); p.MoveTo(new Vector2(rect.width - ins - ck, rect.height - ins)); p.LineTo(new Vector2(rect.width - ins, rect.height - ins)); p.LineTo(new Vector2(rect.width - ins, rect.height - ins - ck)); p.Stroke();
-
-            float pulseSpan = Mathf.Min(180f, rect.width * 0.26f);
-            float pulseX = ((t * 140f) % (rect.width + pulseSpan)) - pulseSpan;
-            float px0 = Mathf.Clamp(pulseX, 2f, rect.width - 2f);
-            float px1 = Mathf.Clamp(pulseX + pulseSpan, 2f, rect.width - 2f);
-            if (px1 > px0 + 2f)
+            // Brilho radial suave atrás do pedestal do ícone (padding-left 24 + metade de 136 = 92px)
+            Vector2 center = new Vector2(92f, rect.height * 0.5f);
+            float breath = 0.85f + 0.15f * Mathf.Sin(t * 2.1f);
+            Color glowRgb = _showcaseSelectedIsHolo
+                ? new Color(0.24f, 0.88f, 1.00f, 1f)
+                : new Color(1.00f, 0.76f, 0.28f, 1f);
+            for (int ring = 0; ring < 3; ring++)
             {
-                p.lineWidth = 1.8f;
-                p.strokeColor = _showcaseSelectedIsHolo
-                    ? new Color(0.35f, 0.95f, 1.00f, 0.52f)
-                    : new Color(1.00f, 0.84f, 0.42f, 0.45f);
-                p.BeginPath(); p.MoveTo(new Vector2(px0, 2f)); p.LineTo(new Vector2(px1, 2f)); p.Stroke();
+                float rad = 64f - ring * 16f;
+                float a = (0.028f + ring * 0.014f) * breath;
+                p.fillColor = new Color(glowRgb.r, glowRgb.g, glowRgb.b, a);
+                p.BeginPath();
+                p.Arc(center, rad, Angle.Degrees(0f), Angle.Degrees(360f));
+                p.Fill();
             }
 
-            // Anéis astrolábio sutis centrados no pedestal do ícone (padding-left 24 + metade de 136 = 92px)
-            Vector2 center = new Vector2(92f, rect.height * 0.5f);
-            float baseRad = 70f;
-            float deg = (t * (_showcaseSelectedIsHolo ? 34f : 18f)) % 360f;
-
-            p.lineWidth = 1.6f;
-            p.strokeColor = primary;
-            p.BeginPath(); p.Arc(center, baseRad, Angle.Degrees(deg), Angle.Degrees(deg + 115f)); p.Stroke();
-            p.BeginPath(); p.Arc(center, baseRad, Angle.Degrees(deg + 180f), Angle.Degrees(deg + 295f)); p.Stroke();
-
-            p.lineWidth = 1.1f;
-            p.strokeColor = secondary;
-            float invDeg = (360f - (t * 26f) % 360f);
-            p.BeginPath(); p.Arc(center, baseRad * 0.82f, Angle.Degrees(invDeg), Angle.Degrees(invDeg + 85f)); p.Stroke();
-
-            for (int i = 0; i < 12; i++)
+            // Partículas sutis flutuando no fundo atrás do ícone
+            for (int i = 0; i < 10; i++)
             {
-                float phase = (t * (0.24f + (i % 4) * 0.06f) + i * 0.137f) % 1f;
-                float px = 22f + ((i * 73.7f) % Mathf.Max(40f, rect.width - 44f)) + Mathf.Sin(t * 1.9f + i * 1.7f) * 8f;
+                float phase = (t * (0.18f + (i % 4) * 0.045f) + i * 0.157f) % 1f;
+                float px = 22f + ((i * 73.7f) % Mathf.Max(40f, rect.width - 44f)) + Mathf.Sin(t * 1.4f + i * 1.7f) * 6f;
                 float py = rect.height * (1.0f - phase);
-                float alpha = Mathf.Sin(phase * Mathf.PI) * 0.44f;
-                float r = 1.3f + (i % 3) * 0.7f;
+                float alpha = Mathf.Sin(phase * Mathf.PI) * 0.26f;
+                float r = 1.1f + (i % 2) * 0.55f;
                 p.fillColor = _showcaseSelectedIsHolo
                     ? new Color(0.45f, 0.96f, 1.00f, alpha)
-                    : new Color(1.00f, 0.74f + (i % 2) * 0.18f, 0.28f, alpha);
+                    : new Color(1.00f, 0.78f + (i % 2) * 0.14f, 0.34f, alpha);
                 p.BeginPath(); p.Arc(new Vector2(px, py), r, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
             }
         }
@@ -1652,70 +1487,31 @@ namespace PlanetDiscover.Presentation.UI
             bool isBlueprint = isBlueprintUnlock || _activeSubModal == SubModalKind.DropGuide;
             bool isResult = _activeSubModal == SubModalKind.ForgeResult;
 
-            // Nos sub-modais com layout dividido (ConfirmForge, BlueprintUnlock e BlueprintDecodeResult), alinha o astrolábio/scanner no palco esquerdo!
             bool isSplit = isConfirmForge || isBlueprintUnlock || isDecodeResult;
-            Vector2 c = isSplit
+            Vector2 iconCenter = isSplit
                 ? new Vector2(rect.width * 0.255f, rect.height * 0.56f)
                 : new Vector2(rect.width * 0.5f, rect.height * 0.43f);
+            float clearRadius = isSplit ? 148f : 120f;
 
-            if (isResult || isDecodeSuccess || isConfirmForge || isBlueprintUnlock)
-            {
-                float rInner = isSplit ? 108f : (isDecodeSuccess ? 64f : 74f);
-                float rOuter = isSplit ? 132f : (isDecodeSuccess ? 80f : 92f);
-                float rot = t * (isDecodeSuccess || isBlueprintUnlock ? 30f : 22f);
-                p.lineWidth = 1.8f;
-                p.strokeColor = (isDecodeSuccess || isBlueprintUnlock)
-                    ? new Color(0.24f, 0.96f, 0.98f, 0.34f)
-                    : new Color(1.00f, 0.78f, 0.28f, 0.36f);
-                p.BeginPath(); p.Arc(c, rInner, Angle.Degrees(rot), Angle.Degrees(rot + 128f)); p.Stroke();
-                p.BeginPath(); p.Arc(c, rInner, Angle.Degrees(rot + 180f), Angle.Degrees(rot + 308f)); p.Stroke();
-
-                p.lineWidth = 1.2f;
-                p.strokeColor = (isDecodeSuccess || isBlueprintUnlock)
-                    ? new Color(1.00f, 0.84f, 0.36f, 0.24f)
-                    : new Color(0.32f, 0.92f, 1.00f, 0.28f);
-                float r2 = 360f - (t * 36f) % 360f;
-                p.BeginPath(); p.Arc(c, rOuter, Angle.Degrees(r2), Angle.Degrees(r2 + 95f)); p.Stroke();
-                p.BeginPath(); p.Arc(c, rOuter, Angle.Degrees(r2 + 180f), Angle.Degrees(r2 + 275f)); p.Stroke();
-            }
-
-            if (isDecodeFail)
-            {
-                float pulse = 0.22f + 0.14f * Mathf.Sin(t * 4.2f);
-                float rot = t * 18f;
-                p.lineWidth = 1.8f;
-                p.strokeColor = new Color(1.00f, 0.30f, 0.34f, pulse);
-                p.BeginPath(); p.Arc(c, 108f, Angle.Degrees(rot), Angle.Degrees(rot + 72f)); p.Stroke();
-                p.BeginPath(); p.Arc(c, 108f, Angle.Degrees(rot + 120f), Angle.Degrees(rot + 192f)); p.Stroke();
-                p.BeginPath(); p.Arc(c, 108f, Angle.Degrees(rot + 240f), Angle.Degrees(rot + 312f)); p.Stroke();
-            }
-            else if (isBlueprint)
-            {
-                float scanY = 92f + ((t * 64f) % Mathf.Max(80f, rect.height - 170f));
-                p.lineWidth = 1.5f;
-                p.strokeColor = new Color(0.26f, 0.90f, 1.00f, 0.24f);
-                p.BeginPath();
-                p.MoveTo(new Vector2(42f, scanY));
-                p.LineTo(new Vector2(rect.width - 42f, scanY));
-                p.Stroke();
-            }
-
-            // Partículas vivas no fundo do sub-modal
-            int count = (isResult || isDecodeSuccess) ? 24 : (isConfirmForge || isBlueprintUnlock ? 22 : (isDecodeFail ? 14 : 12));
+            // Poeira cósmica discreta flutuando longe do ícone (zero arcos meia-lua, zero scanline)
+            int count = (isResult || isDecodeSuccess || isConfirmForge || isBlueprintUnlock) ? 14 : 10;
             for (int i = 0; i < count; i++)
             {
-                float phase = (t * (0.24f + (i % 5) * 0.055f) + i * 0.119f) % 1f;
-                float px = 48f + ((i * 97.3f) % Mathf.Max(60f, rect.width - 96f)) + Mathf.Sin(t * 2.2f + i) * 11f;
-                float py = rect.height - 28f - phase * (rect.height - 92f);
-                float a = Mathf.Sin(phase * Mathf.PI) * ((isResult || isDecodeSuccess || isConfirmForge || isBlueprintUnlock) ? 0.54f : (isDecodeFail ? 0.44f : 0.34f));
+                float phase = (t * (0.16f + (i % 5) * 0.035f) + i * 0.137f) % 1f;
+                float px = 44f + ((i * 113.7f) % Mathf.Max(60f, rect.width - 88f)) + Mathf.Sin(t * 1.4f + i) * 7f;
+                float py = rect.height - 32f - phase * (rect.height - 96f);
+                Vector2 pos = new Vector2(px, py);
+                if ((pos - iconCenter).sqrMagnitude < clearRadius * clearRadius) continue;
+
+                float a = Mathf.Sin(phase * Mathf.PI) * 0.24f;
                 if (isDecodeFail)
-                    p.fillColor = (i % 3 == 0) ? new Color(1.00f, 0.56f, 0.28f, a) : new Color(1.00f, 0.26f, 0.34f, a);
+                    p.fillColor = (i % 3 == 0) ? new Color(1.00f, 0.56f, 0.28f, a) : new Color(1.00f, 0.30f, 0.36f, a);
                 else if (isDecodeSuccess)
-                    p.fillColor = (i % 3 == 0) ? new Color(1.00f, 0.86f, 0.38f, a) : new Color(0.28f, 0.98f, 0.88f, a);
+                    p.fillColor = (i % 3 == 0) ? new Color(1.00f, 0.86f, 0.38f, a) : new Color(0.28f, 0.96f, 0.88f, a);
                 else
-                    p.fillColor = isBlueprint ? new Color(0.38f, 0.94f, 1.00f, a) : new Color(1.00f, 0.78f, 0.28f, a);
+                    p.fillColor = isBlueprint ? new Color(0.38f, 0.94f, 1.00f, a) : new Color(1.00f, 0.78f, 0.30f, a);
                 p.BeginPath();
-                p.Arc(new Vector2(px, py), (isResult || isDecodeSuccess || isConfirmForge) ? 2.2f : 1.7f, Angle.Degrees(0f), Angle.Degrees(360f));
+                p.Arc(pos, 1.25f + (i % 2) * 0.55f, Angle.Degrees(0f), Angle.Degrees(360f));
                 p.Fill();
             }
         }
@@ -1738,7 +1534,6 @@ namespace PlanetDiscover.Presentation.UI
             var mat = ShipForgeBlueprintSystem.ReadMaterials(_session?.ResourceMine, _session?.Inventory);
             if (_metalsValLbl != null) _metalsValLbl.text = $"{mat.HaveMetals:N0}";
             if (_mineralsValLbl != null) _mineralsValLbl.text = $"{mat.HaveMinerals:N0}";
-            if (_organicValLbl != null) _organicValLbl.text = $"{mat.HaveOrganic:N0}";
             if (_goldValLbl != null) _goldValLbl.text = $"{mat.HaveSovereigns:N0}";
 
             int unlocked = ShipForgeBlueprintSystem.GetUnlockedBlueprintCount(_session?.Hangar);
@@ -1982,7 +1777,7 @@ namespace PlanetDiscover.Presentation.UI
                 var costLine = new Label(
                     !unlocked
                         ? (isEn ? r.DropSourceEn : r.DropSourcePt)
-                        : $"{r.MetalsCost} Met · {r.MineralsCost} Min · {r.OrganicCost} Org · {r.SovereignsCost:N0} SOB")
+                        : $"{r.MetalsCost} Met · {r.MineralsCost} Min · {r.SovereignsCost:N0} SOB")
                 {
                     pickingMode = PickingMode.Ignore
                 };
@@ -2137,8 +1932,8 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _bpStatusTitleLbl.text = LocalizationCatalog.T($"✓ PROJETO DESBLOQUEADO · {bpCount} CÓPIA(S) EXTRA", $"✓ SCHEMATIC UNLOCKED · {bpCount} SPARE COPY(IES)");
                     _bpStatusSubLbl.text = LocalizationCatalog.T(
-                        $"Recicle a cópia extra por +{recipe.RecycleMetals} Met, +{recipe.RecycleMinerals} Min, +{recipe.RecycleOrganic} Org e +{recipe.RecycleSovereigns:N0} SOB.",
-                        $"Salvage spare copy for +{recipe.RecycleMetals} Met, +{recipe.RecycleMinerals} Min, +{recipe.RecycleOrganic} Org & +{recipe.RecycleSovereigns:N0} SOB.");
+                        $"Recicle a cópia extra por +{recipe.RecycleMetals} Met, +{recipe.RecycleMinerals} Min e +{recipe.RecycleSovereigns:N0} SOB.",
+                        $"Salvage spare copy for +{recipe.RecycleMetals} Met, +{recipe.RecycleMinerals} Min & +{recipe.RecycleSovereigns:N0} SOB.");
                     _bpStatusActionBtn.text = LocalizationCatalog.T("RECICLAR", "SALVAGE");
                     _bpStatusActionBtn.style.display = DisplayStyle.Flex;
                 }
@@ -2166,7 +1961,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // Resumo de faltas + Grade de 4 Materiais com barra de progresso
+            // Resumo de faltas + Grade de 3 Materiais com barra de progresso
             if (_matShortfallLbl != null)
             {
                 _matShortfallLbl.RemoveFromClassList("sf-mat-shortfall-hdr");
@@ -2191,8 +1986,7 @@ namespace PlanetDiscover.Presentation.UI
                 var have = ShipForgeBlueprintSystem.ReadMaterials(_session?.ResourceMine, _session?.Inventory);
                 AddMaterialTile(MetalsIconPath, LocalizationCatalog.T("Metais", "Metals"), have.HaveMetals, recipe.MetalsCost);
                 AddMaterialTile(MineralsIconPath, LocalizationCatalog.T("Minerais", "Minerals"), have.HaveMinerals, recipe.MineralsCost);
-                AddMaterialTile(OrganicIconPath, LocalizationCatalog.T("Matéria Orgânica", "Organic Matter"), have.HaveOrganic, recipe.OrganicCost);
-                AddMaterialTile(SovereignsIconPath, LocalizationCatalog.T("Soberanos (SOB)", "Sovereigns (SOB)"), have.HaveSovereigns, recipe.SovereignsCost);
+                AddMaterialTile(SovereignsIconPath, LocalizationCatalog.T("Soberanos (SOB)", "Sovereigns (SOB)"), have.HaveSovereigns, recipe.SovereignsCost, isLast: true);
             }
 
             // Botão CTA Principal (Molten Gold para Forjar / Holographic Cyan com runas ANU para Desbloquear Blueprint)
@@ -2255,12 +2049,18 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        private void AddMaterialTile(string iconPath, string name, int have, int need)
+        private void AddMaterialTile(string iconPath, string name, int have, int need, bool isLast = false)
         {
             bool missing = have < need;
             var tile = new VisualElement { pickingMode = PickingMode.Ignore };
             tile.AddToClassList("sf-mat-tile");
             if (missing) tile.AddToClassList("sf-mat-tile--missing");
+            tile.style.width = StyleKeyword.Auto;
+            tile.style.flexGrow = 1f;
+            tile.style.flexBasis = 0f;
+            tile.style.marginRight = isLast ? 0f : 10f;
+            tile.style.paddingLeft = 11f;
+            tile.style.paddingRight = 11f;
 
             var tex = LoadTex(iconPath);
             if (tex != null)
@@ -2426,23 +2226,27 @@ namespace PlanetDiscover.Presentation.UI
 
             var stage = new VisualElement { pickingMode = PickingMode.Ignore };
             stage.AddToClassList("sf-sub-stage");
+            ConfigureSplitStageLayout(stage);
             var burstTex = LoadTex(ResultBurstResourcePath);
             if (burstTex != null)
             {
                 var burst = new Image { image = burstTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 burst.AddToClassList("sf-sub-stage-burst");
+                burst.style.opacity = 0.20f;
                 stage.Add(burst);
             }
             string iconPath = !string.IsNullOrEmpty(def.ThumbnailResourcePath) ? def.ThumbnailResourcePath : MothershipLoadoutSystem.GetSlotDefaultIconPath(recipe.Slot);
             var icon = new Image { image = LoadTex(iconPath), scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
             icon.AddToClassList("sf-sub-stage-icon");
+            StyleSplitStageIcon(icon);
             stage.Add(icon);
 
             var stageBadge = new Label($"{GetRarityLabel(recipe.Rarity, isEn)} · T{recipe.Tier} · {GetShortSlotLabel(recipe.Slot, isEn)}");
             stageBadge.AddToClassList("sf-sub-stage-badge");
+            StyleSplitStageBadge(stageBadge);
             stage.Add(stageBadge);
 
-            // Coluna direita com infos, bônus, delta, grade 2x2 de custos e toggle
+            // Coluna direita com infos, bônus, delta, grade de 3 custos e toggle
             var infoCol = new VisualElement();
             infoCol.AddToClassList("sf-sub-info-col");
 
@@ -2476,10 +2280,10 @@ namespace PlanetDiscover.Presentation.UI
 
             var costs = new VisualElement();
             costs.AddToClassList("sf-sub-cost-grid");
-            costs.Add(MakeSubCostTile(MetalsIconPath, LocalizationCatalog.T($"-{recipe.MetalsCost} Metais", $"-{recipe.MetalsCost} Metals"), isHolo: false));
-            costs.Add(MakeSubCostTile(MineralsIconPath, LocalizationCatalog.T($"-{recipe.MineralsCost} Minerais", $"-{recipe.MineralsCost} Minerals"), isHolo: false));
-            costs.Add(MakeSubCostTile(OrganicIconPath, LocalizationCatalog.T($"-{recipe.OrganicCost} Orgânica", $"-{recipe.OrganicCost} Organic"), isHolo: false));
-            costs.Add(MakeSubCostTile(SovereignsIconPath, $"-{recipe.SovereignsCost:N0} SOB", isHolo: false));
+            costs.style.flexWrap = Wrap.NoWrap;
+            costs.Add(StyleSubCostTileThird(MakeSubCostTile(MetalsIconPath, LocalizationCatalog.T($"-{recipe.MetalsCost} Metais", $"-{recipe.MetalsCost} Metals"), isHolo: false), isLast: false));
+            costs.Add(StyleSubCostTileThird(MakeSubCostTile(MineralsIconPath, LocalizationCatalog.T($"-{recipe.MineralsCost} Minerais", $"-{recipe.MineralsCost} Minerals"), isHolo: false), isLast: false));
+            costs.Add(StyleSubCostTileThird(MakeSubCostTile(SovereignsIconPath, $"-{recipe.SovereignsCost:N0} SOB", isHolo: false), isLast: true));
             infoCol.Add(costs);
 
             var autoEqToggle = new Toggle(LocalizationCatalog.T("Equipar imediatamente na Nave-Mãe após forjar", "Immediately install on Mothership after forging"))
@@ -2669,43 +2473,55 @@ namespace PlanetDiscover.Presentation.UI
             var title = new Label((bpDef != null ? bpDef.Name : recipe.BlueprintItemId).Replace(" [Nave]", ""));
             title.AddToClassList("sf-sub-title");
 
-            // Palco holográfico esquerdo: canhão/módulo ENORME em destaque + selo do Blueprint no canto superior esquerdo
+            // Palco holográfico esquerdo: módulo em destaque limpo (sem inset/badge sobrepostos)
             var split = new VisualElement();
             split.AddToClassList("sf-sub-split");
 
             var stage = new VisualElement { pickingMode = PickingMode.Ignore };
             stage.AddToClassList("sf-sub-stage");
             stage.AddToClassList("sf-sub-stage--holo");
+            ConfigureSplitStageLayout(stage);
 
             var burstTex = LoadTex(ResultBurstResourcePath);
             if (burstTex != null)
             {
                 var burst = new Image { image = burstTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 burst.AddToClassList("sf-sub-stage-burst");
-                burst.style.opacity = 0.28f;
+                burst.style.opacity = 0.20f;
                 stage.Add(burst);
             }
 
             string modIconPath = !string.IsNullOrEmpty(def.ThumbnailResourcePath) ? def.ThumbnailResourcePath : MothershipLoadoutSystem.GetSlotDefaultIconPath(recipe.Slot);
             var modIcon = new Image { image = LoadTex(modIconPath), scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
             modIcon.AddToClassList("sf-sub-stage-icon");
+            StyleSplitStageIcon(modIcon);
             stage.Add(modIcon);
-
-            var bpInset = new VisualElement { pickingMode = PickingMode.Ignore };
-            bpInset.AddToClassList("sf-sub-bp-inset");
-            var bpIcon = new Image { image = LoadTex(ShipForgeBlueprintSystem.ResolveBlueprintIconPath(recipe.Rarity)), scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-            bpIcon.AddToClassList("sf-sub-bp-inset-img");
-            bpInset.Add(bpIcon);
-            stage.Add(bpInset);
 
             var stageBadge = new Label($"{GetRarityLabel(recipe.Rarity, isEn)} · T{recipe.Tier} · {GetShortSlotLabel(recipe.Slot, isEn)}");
             stageBadge.AddToClassList("sf-sub-stage-badge");
             stageBadge.AddToClassList("sf-sub-stage-badge--holo");
+            StyleSplitStageBadge(stageBadge);
             stage.Add(stageBadge);
 
-            // Coluna direita: explicação + bônus do módulo + prévia 2x2 de custos
+            // Coluna direita: selo compacto do Blueprint + explicação + bônus do módulo + prévia de 3 custos
             var infoCol = new VisualElement();
             infoCol.AddToClassList("sf-sub-info-col");
+
+            var bpHeaderRow = new VisualElement();
+            bpHeaderRow.style.flexDirection = FlexDirection.Row;
+            bpHeaderRow.style.alignItems = Align.Center;
+            bpHeaderRow.style.marginBottom = 8f;
+            bpHeaderRow.style.flexShrink = 0f;
+
+            var bpInset = new VisualElement { pickingMode = PickingMode.Ignore };
+            bpInset.AddToClassList("sf-sub-bp-inset");
+            StyleInlineInset(bpInset, size: 46f, pad: 3f);
+            var bpIcon = new Image { image = LoadTex(ShipForgeBlueprintSystem.ResolveBlueprintIconPath(recipe.Rarity)), scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+            bpIcon.AddToClassList("sf-sub-bp-inset-img");
+            bpIcon.style.width = 38f;
+            bpIcon.style.height = 38f;
+            bpInset.Add(bpIcon);
+            bpHeaderRow.Add(bpInset);
 
             string cleanBpName = (bpDef?.Name ?? "Blueprint").Replace(" [Nave]", "");
             string cleanModName = def.Name.Replace(" [Nave]", "");
@@ -2713,7 +2529,11 @@ namespace PlanetDiscover.Presentation.UI
                 $"Consumir 1× {cleanBpName} para liberar permanentemente a forja de {cleanModName}.",
                 $"Consume 1× {cleanBpName} to permanently unlock forging {cleanModName}."));
             desc.AddToClassList("sf-sub-info-desc");
-            infoCol.Add(desc);
+            desc.style.marginBottom = 0f;
+            desc.style.flexGrow = 1f;
+            desc.style.flexShrink = 1f;
+            bpHeaderRow.Add(desc);
+            infoCol.Add(bpHeaderRow);
 
             var statsBox = new VisualElement();
             statsBox.AddToClassList("sf-sub-stats-box");
@@ -2730,10 +2550,10 @@ namespace PlanetDiscover.Presentation.UI
 
             var costPreview = new VisualElement();
             costPreview.AddToClassList("sf-sub-cost-grid");
-            costPreview.Add(MakeSubCostTile(MetalsIconPath, LocalizationCatalog.T($"Forja: {recipe.MetalsCost} Metais", $"Forge: {recipe.MetalsCost} Metals"), isHolo: true));
-            costPreview.Add(MakeSubCostTile(MineralsIconPath, LocalizationCatalog.T($"{recipe.MineralsCost} Minerais", $"{recipe.MineralsCost} Minerals"), isHolo: true));
-            costPreview.Add(MakeSubCostTile(OrganicIconPath, LocalizationCatalog.T($"{recipe.OrganicCost} Orgânica", $"{recipe.OrganicCost} Organic"), isHolo: true));
-            costPreview.Add(MakeSubCostTile(SovereignsIconPath, $"{recipe.SovereignsCost:N0} SOB", isHolo: true));
+            costPreview.style.flexWrap = Wrap.NoWrap;
+            costPreview.Add(StyleSubCostTileThird(MakeSubCostTile(MetalsIconPath, LocalizationCatalog.T($"{recipe.MetalsCost} Metais", $"{recipe.MetalsCost} Metals"), isHolo: true), isLast: false));
+            costPreview.Add(StyleSubCostTileThird(MakeSubCostTile(MineralsIconPath, LocalizationCatalog.T($"{recipe.MineralsCost} Minerais", $"{recipe.MineralsCost} Minerals"), isHolo: true), isLast: false));
+            costPreview.Add(StyleSubCostTileThird(MakeSubCostTile(SovereignsIconPath, $"{recipe.SovereignsCost:N0} SOB", isHolo: true), isLast: true));
             infoCol.Add(costPreview);
 
             split.Add(stage);
@@ -2949,6 +2769,8 @@ namespace PlanetDiscover.Presentation.UI
 
             _activeSubModal = SubModalKind.BlueprintDecodeResult;
             _lastDecodeResultSuccess = success;
+            ResetHammerAndBurstState();
+            if (_subModalBurstCanvas != null) _subModalBurstCanvas.style.display = DisplayStyle.None;
             _subModalCard.RemoveFromClassList("sf-submodal-card--wide");
             _subModalContent.Clear();
 
@@ -2965,19 +2787,22 @@ namespace PlanetDiscover.Presentation.UI
             var title = new Label(success ? cleanModName : cleanBpName);
             title.AddToClassList("sf-sub-title");
 
-            // Layout dividido horizontalmente igual aos Prints 2 e 3: módulo gigante à esquerda + infos à direita!
+            // Layout dividido horizontalmente: ícone limpo à esquerda + status/brasão e infos à direita (zero sobreposição)
             var split = new VisualElement();
             split.AddToClassList("sf-sub-split");
 
             var stage = new VisualElement { pickingMode = PickingMode.Ignore };
             stage.AddToClassList("sf-sub-stage");
             stage.AddToClassList(success ? "sf-sub-stage--success" : "sf-sub-stage--error");
+            ConfigureSplitStageLayout(stage);
 
             var auraTex = LoadTex(success ? DecodeSuccessAuraResourcePath : DecodeErrorAuraResourcePath);
             if (auraTex != null)
             {
                 var aura = new Image { image = auraTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 aura.AddToClassList("sf-sub-aura-bg");
+                aura.style.opacity = 0.32f;
+                aura.style.backgroundColor = Color.clear;
                 stage.Add(aura);
             }
             if (success)
@@ -2987,7 +2812,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var burst = new Image { image = burstTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                     burst.AddToClassList("sf-sub-stage-burst");
-                    burst.style.opacity = 0.42f;
+                    burst.style.opacity = 0.20f;
                     stage.Add(burst);
                 }
             }
@@ -2999,13 +2824,25 @@ namespace PlanetDiscover.Presentation.UI
                     : ShipForgeBlueprintSystem.ResolveBlueprintIconPath(recipe.Rarity);
                 var mainIcon = new Image { image = LoadTex(mainIconPath), scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 mainIcon.AddToClassList("sf-sub-stage-icon");
+                StyleSplitStageIcon(mainIcon);
                 stage.Add(mainIcon);
 
                 var stageBadge = new Label($"{GetRarityLabel(recipe.Rarity, isEn)} · T{recipe.Tier} · {GetShortSlotLabel(recipe.Slot, isEn)}");
                 stageBadge.AddToClassList("sf-sub-stage-badge");
                 stageBadge.AddToClassList(success ? "sf-sub-stage-badge--success" : "sf-sub-stage-badge--error");
+                StyleSplitStageBadge(stageBadge);
                 stage.Add(stageBadge);
             }
+
+            var infoCol = new VisualElement();
+            infoCol.AddToClassList("sf-sub-info-col");
+
+            var statusRow = new VisualElement();
+            statusRow.AddToClassList("sf-sub-status-row");
+            statusRow.style.flexDirection = FlexDirection.Row;
+            statusRow.style.alignItems = Align.Center;
+            statusRow.style.marginBottom = 8f;
+            statusRow.style.flexShrink = 0f;
 
             var crestTex = LoadTex(success ? DecodeSuccessCrestResourcePath : DecodeErrorCrestResourcePath);
             if (crestTex != null)
@@ -3013,6 +2850,7 @@ namespace PlanetDiscover.Presentation.UI
                 var crestInset = new VisualElement { pickingMode = PickingMode.Ignore };
                 crestInset.AddToClassList("sf-sub-crest-inset");
                 if (!success) crestInset.AddToClassList("sf-sub-crest-inset--error");
+                StyleInlineInset(crestInset, size: 38f, pad: 3f);
                 var crestImg = new Image
                 {
                     name = success ? "ShipForgeDecodeSuccessCrest" : "ShipForgeDecodeErrorCrest",
@@ -3021,12 +2859,11 @@ namespace PlanetDiscover.Presentation.UI
                     pickingMode = PickingMode.Ignore
                 };
                 crestImg.AddToClassList("sf-sub-crest-inset-img");
+                crestImg.style.width = 30f;
+                crestImg.style.height = 30f;
                 crestInset.Add(crestImg);
-                stage.Add(crestInset);
+                statusRow.Add(crestInset);
             }
-
-            var infoCol = new VisualElement();
-            infoCol.AddToClassList("sf-sub-info-col");
 
             var statusPill = new Label(success
                 ? LocalizationCatalog.T(
@@ -3035,7 +2872,11 @@ namespace PlanetDiscover.Presentation.UI
                 : LocalizationCatalog.T("DECODIFICAÇÃO INTERROMPIDA", "DECRYPTION ABORTED"));
             statusPill.AddToClassList("sf-decode-pill");
             statusPill.AddToClassList(success ? "sf-decode-pill--success" : "sf-decode-pill--error");
-            infoCol.Add(statusPill);
+            statusPill.style.marginBottom = 0f;
+            statusPill.style.alignSelf = Align.Center;
+            statusPill.style.flexShrink = 1f;
+            statusRow.Add(statusPill);
+            infoCol.Add(statusRow);
 
             var btnRow = new VisualElement();
             btnRow.AddToClassList("sf-sub-btn-row");
@@ -3072,18 +2913,16 @@ namespace PlanetDiscover.Presentation.UI
                     var have = ShipForgeBlueprintSystem.ReadMaterials(_session?.ResourceMine, _session?.Inventory);
                     var costPreview = new VisualElement();
                     costPreview.AddToClassList("sf-sub-cost-grid");
-                    costPreview.Add(MakeSubCostTile(MetalsIconPath,
-                        LocalizationCatalog.T($"Forja: {recipe.MetalsCost} Metais", $"Forge: {recipe.MetalsCost} Metals"),
-                        isHolo: true, isMissing: have.HaveMetals < recipe.MetalsCost));
-                    costPreview.Add(MakeSubCostTile(MineralsIconPath,
+                    costPreview.style.flexWrap = Wrap.NoWrap;
+                    costPreview.Add(StyleSubCostTileThird(MakeSubCostTile(MetalsIconPath,
+                        LocalizationCatalog.T($"{recipe.MetalsCost} Metais", $"{recipe.MetalsCost} Metals"),
+                        isHolo: true, isMissing: have.HaveMetals < recipe.MetalsCost), isLast: false));
+                    costPreview.Add(StyleSubCostTileThird(MakeSubCostTile(MineralsIconPath,
                         LocalizationCatalog.T($"{recipe.MineralsCost} Minerais", $"{recipe.MineralsCost} Minerals"),
-                        isHolo: true, isMissing: have.HaveMinerals < recipe.MineralsCost));
-                    costPreview.Add(MakeSubCostTile(OrganicIconPath,
-                        LocalizationCatalog.T($"{recipe.OrganicCost} Orgânica", $"{recipe.OrganicCost} Organic"),
-                        isHolo: true, isMissing: have.HaveOrganic < recipe.OrganicCost));
-                    costPreview.Add(MakeSubCostTile(SovereignsIconPath,
+                        isHolo: true, isMissing: have.HaveMinerals < recipe.MineralsCost), isLast: false));
+                    costPreview.Add(StyleSubCostTileThird(MakeSubCostTile(SovereignsIconPath,
                         $"{recipe.SovereignsCost:N0} SOB",
-                        isHolo: true, isMissing: have.HaveSovereigns < recipe.SovereignsCost));
+                        isHolo: true, isMissing: have.HaveSovereigns < recipe.SovereignsCost), isLast: true));
                     infoCol.Add(costPreview);
                 }
 
@@ -3322,7 +3161,6 @@ namespace PlanetDiscover.Presentation.UI
             returns.AddToClassList("sf-sub-cost-strip");
             returns.Add(MakeSubCostChip(MetalsIconPath, LocalizationCatalog.T($"+{yield.Metals} Metais", $"+{yield.Metals} Metals")));
             returns.Add(MakeSubCostChip(MineralsIconPath, LocalizationCatalog.T($"+{yield.Minerals} Minerais", $"+{yield.Minerals} Minerals")));
-            returns.Add(MakeSubCostChip(OrganicIconPath, LocalizationCatalog.T($"+{yield.Organic} Orgânica", $"+{yield.Organic} Organic")));
             returns.Add(MakeSubCostChip(SovereignsIconPath, $"+{yield.Sovereigns:N0} SOB"));
 
             var btnRow = new VisualElement();
@@ -3386,6 +3224,11 @@ namespace PlanetDiscover.Presentation.UI
                 _subModalBg.EnableInClassList("sf-submodal-bg--success", isDecodeRes && _lastDecodeResultSuccess);
                 _subModalBg.EnableInClassList("sf-submodal-bg--error", isDecodeRes && !_lastDecodeResultSuccess);
             }
+            if (_subModalBurstCanvas != null && (_activeSubModal == SubModalKind.BlueprintDecodeResult
+                || (!_hammerStrikeActive && _burstParticles.Count == 0 && _shockwaveAge < 0f)))
+            {
+                _subModalBurstCanvas.style.display = DisplayStyle.None;
+            }
             _subModalBackdrop.style.display = DisplayStyle.Flex;
             _subModalBackdrop.BringToFront();
             _subModalVfxCanvas?.MarkDirtyRepaint();
@@ -3402,6 +3245,8 @@ namespace PlanetDiscover.Presentation.UI
             _subAnuBurstBoost = 0f;
             _subAnuGlyphs.Clear();
             if (!Application.isPlaying) ResetHammerAndBurstState();
+            if (_subModalBurstCanvas != null && !_hammerStrikeActive && _burstParticles.Count == 0 && _shockwaveAge < 0f)
+                _subModalBurstCanvas.style.display = DisplayStyle.None;
             if (_subModalBg != null)
             {
                 _subModalBg.RemoveFromClassList("sf-submodal-bg--success");
@@ -3414,6 +3259,60 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         // HELPERS
         // =========================================================================
+        private static void ConfigureSplitStageLayout(VisualElement stage)
+        {
+            stage.style.overflow = Overflow.Hidden;
+            stage.style.justifyContent = Justify.Center;
+            stage.style.paddingTop = 16f;
+            stage.style.paddingBottom = 12f;
+            stage.style.paddingLeft = 14f;
+            stage.style.paddingRight = 14f;
+        }
+
+        private static void StyleSplitStageIcon(Image icon)
+        {
+            icon.style.width = 164f;
+            icon.style.height = 164f;
+            icon.style.backgroundColor = Color.clear;
+            icon.style.flexShrink = 1f;
+        }
+
+        private static void StyleSplitStageBadge(Label badge)
+        {
+            badge.style.position = Position.Relative;
+            badge.style.bottom = StyleKeyword.Auto;
+            badge.style.marginTop = 10f;
+            badge.style.flexShrink = 0f;
+        }
+
+        private static void StyleInlineInset(VisualElement inset, float size, float pad)
+        {
+            inset.style.position = Position.Relative;
+            inset.style.left = StyleKeyword.Auto;
+            inset.style.top = StyleKeyword.Auto;
+            inset.style.width = size;
+            inset.style.height = size;
+            inset.style.paddingLeft = pad;
+            inset.style.paddingRight = pad;
+            inset.style.paddingTop = pad;
+            inset.style.paddingBottom = pad;
+            inset.style.marginRight = 10f;
+            inset.style.flexShrink = 0f;
+        }
+
+        private static VisualElement StyleSubCostTileThird(VisualElement tile, bool isLast)
+        {
+            tile.style.width = Length.Percent(32f);
+            tile.style.flexGrow = 0f;
+            tile.style.flexShrink = 0f;
+            tile.style.flexBasis = StyleKeyword.Auto;
+            tile.style.marginRight = 0f;
+            tile.style.marginBottom = 0f;
+            tile.style.paddingLeft = 8f;
+            tile.style.paddingRight = 8f;
+            return tile;
+        }
+
         private static void Notify3DForgeBurst(bool blueprintDecoded)
         {
             var vfx = FindFirstObjectByType<HangarForgeLavaVfxController>();

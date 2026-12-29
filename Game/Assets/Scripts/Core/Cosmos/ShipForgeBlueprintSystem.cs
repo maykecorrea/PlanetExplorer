@@ -8,7 +8,7 @@ namespace PlanetDiscover.Core.Cosmos
 {
     /// <summary>
     /// Receita oficial da Forja Espacial para fabricar um módulo exclusivo da Nave-Mãe
-    /// usando Metais (<c>res_metals</c>), Minerais (<c>res_minerals</c>), Matéria Orgânica (<c>res_organic</c>)
+    /// usando Metais (<c>res_metals</c>), Minerais (<c>res_minerals</c>)
     /// e Soberanos (<c>InventorySystem.Gold</c>).
     /// Módulos Raros, Épicos e Lendários exigem desbloqueio permanente via Blueprint (<c>bp_ship_*</c>).
     /// </summary>
@@ -62,15 +62,14 @@ namespace PlanetDiscover.Core.Cosmos
         public int MissingOrganic;
         public int MissingSovereigns;
 
-        public bool HasAll => MissingMetals <= 0 && MissingMinerals <= 0 && MissingOrganic <= 0 && MissingSovereigns <= 0;
+        public bool HasAll => MissingMetals <= 0 && MissingMinerals <= 0 && MissingSovereigns <= 0;
 
         public string FormatMissingSummary(bool english)
         {
             if (HasAll) return "";
-            var parts = new List<string>(4);
+            var parts = new List<string>(3);
             if (MissingMetals > 0) parts.Add(english ? $"{MissingMetals:N0} Metals" : $"{MissingMetals:N0} Metais");
             if (MissingMinerals > 0) parts.Add(english ? $"{MissingMinerals:N0} Minerals" : $"{MissingMinerals:N0} Minerais");
-            if (MissingOrganic > 0) parts.Add(english ? $"{MissingOrganic:N0} Organic" : $"{MissingOrganic:N0} Orgânica");
             if (MissingSovereigns > 0) parts.Add($"{MissingSovereigns:N0} SOB");
             return string.Join(" · ", parts);
         }
@@ -274,8 +273,8 @@ namespace PlanetDiscover.Core.Cosmos
     /// Motor puro (zero UnityEngine) da **Forja Espacial do Hangar 360°**:
     /// - Catálogo das 13 receitas de módulos da Nave-Mãe (4 básicos liberados + 9 avançados trancados por Blueprint).
     /// - Desbloqueio permanente de Blueprints (<c>bp_ship_*</c>) salvos em <see cref="HangarFleetManager.UnlockedShipBlueprintIds"/>.
-    /// - Reciclagem de Blueprints duplicados em Minerais, Metais, Matéria Orgânica e Soberanos.
-    /// - Fabricação real consumindo Metais, Minerais, Matéria Orgânica e Soberanos.
+    /// - Reciclagem de Blueprints duplicados em Metais, Minerais e Soberanos.
+    /// - Fabricação real consumindo Metais, Minerais e Soberanos.
     /// </summary>
     public static class ShipForgeBlueprintSystem
     {
@@ -292,7 +291,7 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.Weapon,
                 Rarity = EquipmentRarityTier.Normal,
                 Tier = 1,
-                MetalsCost = 6, MineralsCost = 4, OrganicCost = 2, SovereignsCost = 120,
+                MetalsCost = 6, MineralsCost = 4, OrganicCost = 0, SovereignsCost = 120,
                 RequiresBlueprint = false,
                 BlueprintItemId = "",
                 DropSourcePt = "Projeto padrão da frota (liberado).",
@@ -304,12 +303,12 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.Weapon,
                 Rarity = EquipmentRarityTier.Rare,
                 Tier = 2,
-                MetalsCost = 14, MineralsCost = 10, OrganicCost = 4, SovereignsCost = 280,
+                MetalsCost = 14, MineralsCost = 10, OrganicCost = 0, SovereignsCost = 280,
                 RequiresBlueprint = true,
                 BlueprintItemId = "bp_ship_wpn_heavy_torpedo",
                 DropSourcePt = "Dropa de monstros Nv.3+, Generais e caças orbitais.",
                 DropSourceEn = "Drops from Lv.3+ monsters, Generals, and orbital fighters.",
-                RecycleMetals = 6, RecycleMinerals = 5, RecycleOrganic = 2, RecycleSovereigns = 160
+                RecycleMetals = 6, RecycleMinerals = 5, RecycleOrganic = 0, RecycleSovereigns = 160
             },
             new ShipForgeRecipe
             {
@@ -317,12 +316,12 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.Weapon,
                 Rarity = EquipmentRarityTier.Epic,
                 Tier = 3,
-                MetalsCost = 24, MineralsCost = 20, OrganicCost = 8, SovereignsCost = 520,
+                MetalsCost = 24, MineralsCost = 20, OrganicCost = 0, SovereignsCost = 520,
                 RequiresBlueprint = true,
                 BlueprintItemId = "bp_ship_wpn_rail_missiles",
                 DropSourcePt = "Dropa de monstros Nv.10+, Generais, Chefes e cruzadores orbitais.",
                 DropSourceEn = "Drops from Lv.10+ monsters, Generals, Bosses, and orbital cruisers.",
-                RecycleMetals = 12, RecycleMinerals = 10, RecycleOrganic = 4, RecycleSovereigns = 320
+                RecycleMetals = 12, RecycleMinerals = 10, RecycleOrganic = 0, RecycleSovereigns = 320
             },
             new ShipForgeRecipe
             {
@@ -330,12 +329,12 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.Weapon,
                 Rarity = EquipmentRarityTier.Legendary,
                 Tier = 4,
-                MetalsCost = 42, MineralsCost = 36, OrganicCost = 16, SovereignsCost = 980,
+                MetalsCost = 42, MineralsCost = 36, OrganicCost = 0, SovereignsCost = 980,
                 RequiresBlueprint = true,
                 BlueprintItemId = "bp_ship_wpn_nova_plasma_cannon",
                 DropSourcePt = "Dropa de Chefes Únicos, monstros Nv.25+ e Dreadnoughts orbitais.",
                 DropSourceEn = "Drops from Unique Bosses, Lv.25+ monsters, and orbital Dreadnoughts.",
-                RecycleMetals = 20, RecycleMinerals = 18, RecycleOrganic = 8, RecycleSovereigns = 650
+                RecycleMetals = 20, RecycleMinerals = 18, RecycleOrganic = 0, RecycleSovereigns = 650
             },
 
             // ==================== CAMPO DE FORÇA / ESCUDOS (3) ====================
@@ -345,7 +344,7 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.ForceField,
                 Rarity = EquipmentRarityTier.Normal,
                 Tier = 1,
-                MetalsCost = 8, MineralsCost = 4, OrganicCost = 2, SovereignsCost = 140,
+                MetalsCost = 8, MineralsCost = 4, OrganicCost = 0, SovereignsCost = 140,
                 RequiresBlueprint = false,
                 BlueprintItemId = "",
                 DropSourcePt = "Projeto padrão da frota (liberado).",
@@ -357,12 +356,12 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.ForceField,
                 Rarity = EquipmentRarityTier.Rare,
                 Tier = 2,
-                MetalsCost = 16, MineralsCost = 12, OrganicCost = 6, SovereignsCost = 340,
+                MetalsCost = 16, MineralsCost = 12, OrganicCost = 0, SovereignsCost = 340,
                 RequiresBlueprint = true,
                 BlueprintItemId = "bp_ship_arm_deflector_hull",
                 DropSourcePt = "Dropa de monstros Nv.3+, Generais e caças orbitais.",
                 DropSourceEn = "Drops from Lv.3+ monsters, Generals, and orbital fighters.",
-                RecycleMetals = 7, RecycleMinerals = 6, RecycleOrganic = 3, RecycleSovereigns = 180
+                RecycleMetals = 7, RecycleMinerals = 6, RecycleOrganic = 0, RecycleSovereigns = 180
             },
             new ShipForgeRecipe
             {
@@ -370,12 +369,12 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.ForceField,
                 Rarity = EquipmentRarityTier.Legendary,
                 Tier = 4,
-                MetalsCost = 44, MineralsCost = 40, OrganicCost = 18, SovereignsCost = 1050,
+                MetalsCost = 44, MineralsCost = 40, OrganicCost = 0, SovereignsCost = 1050,
                 RequiresBlueprint = true,
                 BlueprintItemId = "bp_ship_shield_aegis_prism",
                 DropSourcePt = "Dropa de Chefes Únicos, monstros Nv.25+ e Dreadnoughts orbitais.",
                 DropSourceEn = "Drops from Unique Bosses, Lv.25+ monsters, and orbital Dreadnoughts.",
-                RecycleMetals = 22, RecycleMinerals = 20, RecycleOrganic = 8, RecycleSovereigns = 700
+                RecycleMetals = 22, RecycleMinerals = 20, RecycleOrganic = 0, RecycleSovereigns = 700
             },
 
             // ==================== MOTOR DE DOBRA (3) ====================
@@ -385,7 +384,7 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.WarpDrive,
                 Rarity = EquipmentRarityTier.Normal,
                 Tier = 1,
-                MetalsCost = 6, MineralsCost = 6, OrganicCost = 2, SovereignsCost = 130,
+                MetalsCost = 6, MineralsCost = 6, OrganicCost = 0, SovereignsCost = 130,
                 RequiresBlueprint = false,
                 BlueprintItemId = "",
                 DropSourcePt = "Projeto padrão da frota (liberado).",
@@ -397,12 +396,12 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.WarpDrive,
                 Rarity = EquipmentRarityTier.Epic,
                 Tier = 3,
-                MetalsCost = 22, MineralsCost = 22, OrganicCost = 10, SovereignsCost = 540,
+                MetalsCost = 22, MineralsCost = 22, OrganicCost = 0, SovereignsCost = 540,
                 RequiresBlueprint = true,
                 BlueprintItemId = "bp_ship_mod_marshal_radar",
                 DropSourcePt = "Dropa de monstros Nv.10+, Generais, Chefes e cruzadores orbitais.",
                 DropSourceEn = "Drops from Lv.10+ monsters, Generals, Bosses, and orbital cruisers.",
-                RecycleMetals = 11, RecycleMinerals = 12, RecycleOrganic = 5, RecycleSovereigns = 340
+                RecycleMetals = 11, RecycleMinerals = 12, RecycleOrganic = 0, RecycleSovereigns = 340
             },
             new ShipForgeRecipe
             {
@@ -410,12 +409,12 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.WarpDrive,
                 Rarity = EquipmentRarityTier.Legendary,
                 Tier = 4,
-                MetalsCost = 38, MineralsCost = 42, OrganicCost = 16, SovereignsCost = 1020,
+                MetalsCost = 38, MineralsCost = 42, OrganicCost = 0, SovereignsCost = 1020,
                 RequiresBlueprint = true,
                 BlueprintItemId = "bp_ship_warp_tachyon_core",
                 DropSourcePt = "Dropa de Chefes Únicos, monstros Nv.25+ e Dreadnoughts orbitais.",
                 DropSourceEn = "Drops from Unique Bosses, Lv.25+ monsters, and orbital Dreadnoughts.",
-                RecycleMetals = 18, RecycleMinerals = 22, RecycleOrganic = 8, RecycleSovereigns = 680
+                RecycleMetals = 18, RecycleMinerals = 22, RecycleOrganic = 0, RecycleSovereigns = 680
             },
 
             // ==================== IA REGENERATIVA (3) ====================
@@ -425,7 +424,7 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.RegenAi,
                 Rarity = EquipmentRarityTier.Normal,
                 Tier = 1,
-                MetalsCost = 6, MineralsCost = 4, OrganicCost = 6, SovereignsCost = 140,
+                MetalsCost = 6, MineralsCost = 4, OrganicCost = 0, SovereignsCost = 140,
                 RequiresBlueprint = false,
                 BlueprintItemId = "",
                 DropSourcePt = "Projeto padrão da frota (liberado).",
@@ -437,12 +436,12 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.RegenAi,
                 Rarity = EquipmentRarityTier.Epic,
                 Tier = 3,
-                MetalsCost = 18, MineralsCost = 18, OrganicCost = 24, SovereignsCost = 580,
+                MetalsCost = 18, MineralsCost = 18, OrganicCost = 0, SovereignsCost = 580,
                 RequiresBlueprint = true,
                 BlueprintItemId = "bp_ship_ai_aether_core_v2",
                 DropSourcePt = "Dropa de monstros Nv.10+, Generais, Chefes e cruzadores orbitais.",
                 DropSourceEn = "Drops from Lv.10+ monsters, Generals, Bosses, and orbital cruisers.",
-                RecycleMetals = 9, RecycleMinerals = 10, RecycleOrganic = 12, RecycleSovereigns = 360
+                RecycleMetals = 9, RecycleMinerals = 10, RecycleOrganic = 0, RecycleSovereigns = 360
             },
             new ShipForgeRecipe
             {
@@ -450,12 +449,12 @@ namespace PlanetDiscover.Core.Cosmos
                 Slot = MothershipSlotType.RegenAi,
                 Rarity = EquipmentRarityTier.Legendary,
                 Tier = 4,
-                MetalsCost = 36, MineralsCost = 38, OrganicCost = 40, SovereignsCost = 1200,
+                MetalsCost = 36, MineralsCost = 38, OrganicCost = 0, SovereignsCost = 1200,
                 RequiresBlueprint = true,
                 BlueprintItemId = "bp_ship_ai_sovereign_singularity",
                 DropSourcePt = "Dropa de Chefes Únicos, monstros Nv.25+ e Dreadnoughts orbitais.",
                 DropSourceEn = "Drops from Unique Bosses, Lv.25+ monsters, and orbital Dreadnoughts.",
-                RecycleMetals = 18, RecycleMinerals = 19, RecycleOrganic = 20, RecycleSovereigns = 760
+                RecycleMetals = 18, RecycleMinerals = 19, RecycleOrganic = 0, RecycleSovereigns = 760
             }
         };
 
@@ -584,7 +583,7 @@ namespace PlanetDiscover.Core.Cosmos
             var mat = ReadMaterials(resourceMine, inv);
             return mat.HaveMetals >= recipe.MetalsCost
                 && mat.HaveMinerals >= recipe.MineralsCost
-                && mat.HaveOrganic >= recipe.OrganicCost
+                && (recipe.OrganicCost <= 0 || mat.HaveOrganic >= recipe.OrganicCost)
                 && mat.HaveSovereigns >= recipe.SovereignsCost;
         }
 
@@ -633,7 +632,7 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
-        /// Recicla 1 cópia duplicada de um Blueprint já desbloqueado em Metais, Minerais, Matéria Orgânica e SOB.
+        /// Recicla 1 cópia duplicada de um Blueprint já desbloqueado em Metais, Minerais e SOB.
         /// </summary>
         public static ShipForgeActionResult TryRecycleDuplicateBlueprint(
             HangarFleetManager hangar,
@@ -659,7 +658,8 @@ namespace PlanetDiscover.Core.Cosmos
 
             GrantResource(PlanetResourceType.Metals, recipe.RecycleMetals, resourceMine, inv);
             GrantResource(PlanetResourceType.Minerals, recipe.RecycleMinerals, resourceMine, inv);
-            GrantResource(PlanetResourceType.OrganicMatter, recipe.RecycleOrganic, resourceMine, inv);
+            if (recipe.RecycleOrganic > 0)
+                GrantResource(PlanetResourceType.OrganicMatter, recipe.RecycleOrganic, resourceMine, inv);
             inv.Gold += recipe.RecycleSovereigns;
 
             return new ShipForgeActionResult
@@ -671,13 +671,13 @@ namespace PlanetDiscover.Core.Cosmos
                 RecycledOrganic = recipe.RecycleOrganic,
                 RecycledSovereigns = recipe.RecycleSovereigns,
                 Message = LocalizationCatalog.T(
-                    $"Blueprint reciclado: +{recipe.RecycleMetals} Metais, +{recipe.RecycleMinerals} Minerais, +{recipe.RecycleOrganic} Mat. Orgânica e +{recipe.RecycleSovereigns:N0} SOB!",
-                    $"Blueprint salvaged: +{recipe.RecycleMetals} Metals, +{recipe.RecycleMinerals} Minerals, +{recipe.RecycleOrganic} Organic Matter & +{recipe.RecycleSovereigns:N0} SOB!")
+                    $"Blueprint reciclado: +{recipe.RecycleMetals} Metais, +{recipe.RecycleMinerals} Minerais e +{recipe.RecycleSovereigns:N0} SOB!",
+                    $"Blueprint salvaged: +{recipe.RecycleMetals} Metals, +{recipe.RecycleMinerals} Minerals & +{recipe.RecycleSovereigns:N0} SOB!")
             };
         }
 
         /// <summary>
-        /// Forja o módulo da Nave-Mãe consumindo Metais, Minerais, Matéria Orgânica e SOB.
+        /// Forja o módulo da Nave-Mãe consumindo Metais, Minerais e SOB.
         /// Opcionalmente equipa imediatamente o módulo recém-forjado na Nave-Mãe.
         /// </summary>
         public static ShipForgeActionResult TryCraftShipModule(
@@ -707,12 +707,12 @@ namespace PlanetDiscover.Core.Cosmos
             var have = ReadMaterials(resourceMine, inv);
             if (have.HaveMetals < recipe.MetalsCost ||
                 have.HaveMinerals < recipe.MineralsCost ||
-                have.HaveOrganic < recipe.OrganicCost ||
+                (recipe.OrganicCost > 0 && have.HaveOrganic < recipe.OrganicCost) ||
                 have.HaveSovereigns < recipe.SovereignsCost)
             {
                 return Fail(LocalizationCatalog.T(
-                    $"Materiais insuficientes para {def.Name}: requer {recipe.MetalsCost} Metais, {recipe.MineralsCost} Minerais, {recipe.OrganicCost} Mat. Orgânica e {recipe.SovereignsCost:N0} SOB.",
-                    $"Insufficient materials for {def.Name}: requires {recipe.MetalsCost} Metals, {recipe.MineralsCost} Minerals, {recipe.OrganicCost} Organic Matter & {recipe.SovereignsCost:N0} SOB."));
+                    $"Materiais insuficientes para {def.Name}: requer {recipe.MetalsCost} Metais, {recipe.MineralsCost} Minerais e {recipe.SovereignsCost:N0} SOB.",
+                    $"Insufficient materials for {def.Name}: requires {recipe.MetalsCost} Metals, {recipe.MineralsCost} Minerals & {recipe.SovereignsCost:N0} SOB."));
             }
 
             if (!inv.AddItem(def.Id, 1))
@@ -720,7 +720,8 @@ namespace PlanetDiscover.Core.Cosmos
 
             ConsumeResource(PlanetResourceType.Metals, recipe.MetalsCost, resourceMine, inv);
             ConsumeResource(PlanetResourceType.Minerals, recipe.MineralsCost, resourceMine, inv);
-            ConsumeResource(PlanetResourceType.OrganicMatter, recipe.OrganicCost, resourceMine, inv);
+            if (recipe.OrganicCost > 0)
+                ConsumeResource(PlanetResourceType.OrganicMatter, recipe.OrganicCost, resourceMine, inv);
             inv.Gold -= recipe.SovereignsCost;
             hangar.ShipForgeTotalCrafted++;
 
@@ -759,7 +760,7 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 MissingMetals = Math.Max(0, recipe.MetalsCost - have.HaveMetals),
                 MissingMinerals = Math.Max(0, recipe.MineralsCost - have.HaveMinerals),
-                MissingOrganic = Math.Max(0, recipe.OrganicCost - have.HaveOrganic),
+                MissingOrganic = 0,
                 MissingSovereigns = Math.Max(0, recipe.SovereignsCost - have.HaveSovereigns)
             };
         }
@@ -823,7 +824,8 @@ namespace PlanetDiscover.Core.Cosmos
                 totalCount += qty;
                 totalMetals += r.RecycleMetals * qty;
                 totalMinerals += r.RecycleMinerals * qty;
-                totalOrganic += r.RecycleOrganic * qty;
+                if (r.RecycleOrganic > 0)
+                    totalOrganic += r.RecycleOrganic * qty;
                 totalSovereigns += r.RecycleSovereigns * qty;
             }
 
@@ -834,7 +836,8 @@ namespace PlanetDiscover.Core.Cosmos
 
             GrantResource(PlanetResourceType.Metals, totalMetals, resourceMine, inv);
             GrantResource(PlanetResourceType.Minerals, totalMinerals, resourceMine, inv);
-            GrantResource(PlanetResourceType.OrganicMatter, totalOrganic, resourceMine, inv);
+            if (totalOrganic > 0)
+                GrantResource(PlanetResourceType.OrganicMatter, totalOrganic, resourceMine, inv);
             inv.Gold += totalSovereigns;
 
             return new ShipForgeActionResult
@@ -846,8 +849,8 @@ namespace PlanetDiscover.Core.Cosmos
                 RecycledOrganic = totalOrganic,
                 RecycledSovereigns = totalSovereigns,
                 Message = LocalizationCatalog.T(
-                    $"{totalCount} Blueprint(s) extra(s) reciclado(s): +{totalMetals} Metais, +{totalMinerals} Minerais, +{totalOrganic} Orgânica e +{totalSovereigns:N0} SOB!",
-                    $"{totalCount} spare Blueprint(s) salvaged: +{totalMetals} Metals, +{totalMinerals} Minerals, +{totalOrganic} Organic & +{totalSovereigns:N0} SOB!")
+                    $"{totalCount} Blueprint(s) extra(s) reciclado(s): +{totalMetals} Metais, +{totalMinerals} Minerais e +{totalSovereigns:N0} SOB!",
+                    $"{totalCount} spare Blueprint(s) salvaged: +{totalMetals} Metals, +{totalMinerals} Minerals & +{totalSovereigns:N0} SOB!")
             };
         }
 
@@ -865,7 +868,7 @@ namespace PlanetDiscover.Core.Cosmos
                 Valid = true,
                 Metals = Math.Max(1, (int)Math.Ceiling(recipe.MetalsCost * 0.45f)),
                 Minerals = Math.Max(1, (int)Math.Ceiling(recipe.MineralsCost * 0.45f)),
-                Organic = Math.Max(1, (int)Math.Ceiling(recipe.OrganicCost * 0.45f)),
+                Organic = 0,
                 Sovereigns = Math.Max(20, (int)Math.Ceiling(recipe.SovereignsCost * 0.45f))
             };
         }
@@ -897,7 +900,8 @@ namespace PlanetDiscover.Core.Cosmos
             var yield = GetModuleSmeltYield(def.Id);
             GrantResource(PlanetResourceType.Metals, yield.Metals, resourceMine, inv);
             GrantResource(PlanetResourceType.Minerals, yield.Minerals, resourceMine, inv);
-            GrantResource(PlanetResourceType.OrganicMatter, yield.Organic, resourceMine, inv);
+            if (yield.Organic > 0)
+                GrantResource(PlanetResourceType.OrganicMatter, yield.Organic, resourceMine, inv);
             inv.Gold += yield.Sovereigns;
 
             return new ShipForgeActionResult
@@ -910,8 +914,8 @@ namespace PlanetDiscover.Core.Cosmos
                 RecycledOrganic = yield.Organic,
                 RecycledSovereigns = yield.Sovereigns,
                 Message = LocalizationCatalog.T(
-                    $"{def.Name.Replace(" [Nave]", "")} fundido no cadinho: +{yield.Metals} Metais, +{yield.Minerals} Minerais, +{yield.Organic} Orgânica e +{yield.Sovereigns:N0} SOB!",
-                    $"{def.Name.Replace(" [Nave]", "")} smelted in crucible: +{yield.Metals} Metals, +{yield.Minerals} Minerals, +{yield.Organic} Organic & +{yield.Sovereigns:N0} SOB!")
+                    $"{def.Name.Replace(" [Nave]", "")} fundido no cadinho: +{yield.Metals} Metais, +{yield.Minerals} Minerais e +{yield.Sovereigns:N0} SOB!",
+                    $"{def.Name.Replace(" [Nave]", "")} smelted in crucible: +{yield.Metals} Metals, +{yield.Minerals} Minerals & +{yield.Sovereigns:N0} SOB!")
             };
         }
 

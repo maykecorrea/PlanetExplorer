@@ -114,7 +114,6 @@ namespace PlanetDiscover.Presentation.UI
         private Label _resCellsVal;
         private Label _resMetalsVal;
         private Label _resMineralsVal;
-        private Label _resOrganicVal;
 
         private VisualElement _holoCard;
         private VisualElement _holoHalo;
@@ -915,7 +914,6 @@ namespace PlanetDiscover.Presentation.UI
             strip.Add(BuildResourcePlaque("ReactorRes_Cells", WarpCellIconResourcePath, T("Células de Dobra", "Warp Cells"), "pd-rc-res-plaque--warp", "pd-rc-res-val--warp", out _resCellsVal));
             strip.Add(BuildResourcePlaque("ReactorRes_Metals", CosmicTheme.IconMetals, T("Metais", "Metals"), null, null, out _resMetalsVal));
             strip.Add(BuildResourcePlaque("ReactorRes_Minerals", CosmicTheme.IconMinerals, T("Minerais", "Minerals"), null, null, out _resMineralsVal));
-            strip.Add(BuildResourcePlaque("ReactorRes_Organic", CosmicTheme.IconOrganic, T("Matéria Orgânica", "Organic Matter"), null, null, out _resOrganicVal));
             right.Add(strip);
 
             var helpBtn = new Button(StartReplayTutorial)
@@ -1948,13 +1946,11 @@ namespace PlanetDiscover.Presentation.UI
             int cells = _inventory != null ? _inventory.GetCount(MotherShipEngineControlSystem.WarpCellItemId) : 0;
             int metals = MotherShipEngineControlSystem.GetAvailableResource(_inventory, _resourceMine, PlanetResourceType.Metals);
             int minerals = MotherShipEngineControlSystem.GetAvailableResource(_inventory, _resourceMine, PlanetResourceType.Minerals);
-            int organic = MotherShipEngineControlSystem.GetAvailableResource(_inventory, _resourceMine, PlanetResourceType.OrganicMatter);
 
             if (_resGoldVal != null) _resGoldVal.text = $"{gold:N0}";
             if (_resCellsVal != null) _resCellsVal.text = $"{cells}";
             if (_resMetalsVal != null) _resMetalsVal.text = $"{metals}";
             if (_resMineralsVal != null) _resMineralsVal.text = $"{minerals}";
-            if (_resOrganicVal != null) _resOrganicVal.text = $"{organic}";
 
             _coreCanvas?.SetTelemetry(tel);
 
@@ -2266,7 +2262,6 @@ namespace PlanetDiscover.Presentation.UI
                 AddCostChip(card.CostRow, CosmicTheme.IconSovereignCoin3D, $"{p.GoldCost:N0}", "SOB", p.HaveGold >= p.GoldCost);
                 AddCostChip(card.CostRow, CosmicTheme.IconMetals, $"{p.MetalsCost}", T("Metais", "Metals"), p.HaveMetals >= p.MetalsCost);
                 AddCostChip(card.CostRow, CosmicTheme.IconMinerals, $"{p.MineralsCost}", T("Minerais", "Minerals"), p.HaveMinerals >= p.MineralsCost);
-                AddCostChip(card.CostRow, CosmicTheme.IconOrganic, $"{p.OrganicCost}", T("Matéria Orgânica", "Organic Matter"), p.HaveOrganic >= p.OrganicCost);
             }
             else
             {

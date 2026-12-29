@@ -124,7 +124,7 @@ namespace PlanetDiscover.Core.Cosmos
                     Sovereigns = Math.Max(220, (int)Math.Round(def.UnlockSovereigns * 0.72f)),
                     Metals = Math.Max(12, (int)Math.Round(def.UnlockMetals * 0.75f)),
                     Minerals = Math.Max(8, (int)Math.Round(def.UnlockMinerals * 0.75f)),
-                    Organic = Math.Max(4, (int)Math.Round(def.UnlockOrganic * 0.70f))
+                    Organic = 0
                 };
             }
             // Chassi base (ex.: Falcão / Soberana) ainda tem custo enxuto de fabricação de unidade extra para a frota
@@ -134,7 +134,7 @@ namespace PlanetDiscover.Core.Cosmos
                 Sovereigns = 280 * tier,
                 Metals = 16 * tier,
                 Minerals = 10 * tier,
-                Organic = 5 * tier
+                Organic = 0
             };
         }
 
@@ -147,7 +147,7 @@ namespace PlanetDiscover.Core.Cosmos
                 Sovereigns = Math.Max(160, (int)Math.Round(baseCost.Sovereigns * mult)),
                 Metals = Math.Max(8, (int)Math.Round(baseCost.Metals * mult)),
                 Minerals = Math.Max(6, (int)Math.Round(baseCost.Minerals * mult)),
-                Organic = Math.Max(3, (int)Math.Round(baseCost.Organic * mult))
+                Organic = 0
             };
         }
 
@@ -156,8 +156,8 @@ namespace PlanetDiscover.Core.Cosmos
             if (resources == null || inv == null) return false;
             int metals = Math.Max(resources.Metals, inv.GetCount("res_metals"));
             int minerals = Math.Max(resources.Minerals, inv.GetCount("res_minerals"));
-            int organic = Math.Max(resources.OrganicMatter, inv.GetCount("res_organic"));
-            return inv.Gold >= cost.Sovereigns && metals >= cost.Metals && minerals >= cost.Minerals && organic >= cost.Organic;
+            bool organicOk = cost.Organic <= 0 || Math.Max(resources.OrganicMatter, inv.GetCount("res_organic")) >= cost.Organic;
+            return inv.Gold >= cost.Sovereigns && metals >= cost.Metals && minerals >= cost.Minerals && organicOk;
         }
 
         private static void ConsumeCost(FleetShipBuildCost cost, ResourceMineSystem resources, InventorySystem inv)
@@ -165,10 +165,10 @@ namespace PlanetDiscover.Core.Cosmos
             inv.Gold = Math.Max(0, inv.Gold - cost.Sovereigns);
             resources.Metals = Math.Max(0, resources.Metals - cost.Metals);
             resources.Minerals = Math.Max(0, resources.Minerals - cost.Minerals);
-            resources.OrganicMatter = Math.Max(0, resources.OrganicMatter - cost.Organic);
+            if (cost.Organic > 0) resources.OrganicMatter = Math.Max(0, resources.OrganicMatter - cost.Organic);
             if (inv.GetCount("res_metals") >= cost.Metals) inv.RemoveItem("res_metals", cost.Metals);
             if (inv.GetCount("res_minerals") >= cost.Minerals) inv.RemoveItem("res_minerals", cost.Minerals);
-            if (inv.GetCount("res_organic") >= cost.Organic) inv.RemoveItem("res_organic", cost.Organic);
+            if (cost.Organic > 0 && inv.GetCount("res_organic") >= cost.Organic) inv.RemoveItem("res_organic", cost.Organic);
         }
 
         /// <summary>
@@ -312,7 +312,7 @@ namespace PlanetDiscover.Core.Cosmos
                 {
                     Ok = false,
                     ShipCatalogId = def.ShipId,
-                    Message = $"Recursos insuficientes para fabricar {def.NamePt} (Requer {cost.Sovereigns} SOB · {cost.Metals} Met · {cost.Minerals} Min · {cost.Organic} Org)."
+                    Message = $"Recursos insuficientes para fabricar {def.NamePt} (Requer {cost.Sovereigns} SOB · {cost.Metals} Met · {cost.Minerals} Min)."
                 };
             }
 

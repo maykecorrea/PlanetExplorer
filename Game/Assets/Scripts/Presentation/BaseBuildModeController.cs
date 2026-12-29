@@ -1348,8 +1348,8 @@ namespace PlanetDiscover.Presentation
             _pendingDemolishId = def.Id;
             _confirmTitle.text = en ? $"DEMOLISH {name.ToUpperInvariant()}?" : $"DEMOLIR {name.ToUpperInvariant()}?";
             _confirmBody.text = en
-                ? $"You will receive a 50% refund:\n+{refund.Sovereigns:N0} SOB | +{refund.Metals}M | +{refund.Minerals}Min | +{refund.Organic}Org"
-                : $"Você receberá reembolso de 50% dos recursos:\n+{refund.Sovereigns:N0} SOB | +{refund.Metals}M | +{refund.Minerals}Min | +{refund.Organic}Org";
+                ? $"You will receive a 50% refund:\n+{refund.Sovereigns:N0} SOB | +{refund.Metals}M | +{refund.Minerals}Min"
+                : $"Você receberá reembolso de 50% dos recursos:\n+{refund.Sovereigns:N0} SOB | +{refund.Metals}M | +{refund.Minerals}Min";
             _confirmOverlay.style.display = DisplayStyle.Flex;
         }
 
@@ -1436,7 +1436,7 @@ namespace PlanetDiscover.Presentation
             nameLbl.AddToClassList("tn-card-name");
             card.Add(nameLbl);
 
-            var costLbl = new Label($"{def.Cost.Sovereigns:N0} SOB\n{def.Cost.Metals}M | {def.Cost.Minerals}Min | {def.Cost.Organic}Org");
+            var costLbl = new Label($"{def.Cost.Sovereigns:N0} SOB\n{def.Cost.Metals}M | {def.Cost.Minerals}Min");
             costLbl.AddToClassList("tn-card-cost");
             card.Add(costLbl);
 
@@ -1549,7 +1549,7 @@ namespace PlanetDiscover.Presentation
 
                 if (_toolMode == BaseBuildToolMode.Build)
                 {
-                    costLbl.text = $"{def.Cost.Sovereigns:N0} SOB\n{def.Cost.Metals}M | {def.Cost.Minerals}Min | {def.Cost.Organic}Org";
+                    costLbl.text = $"{def.Cost.Sovereigns:N0} SOB\n{def.Cost.Metals}M | {def.Cost.Minerals}Min";
                     costLbl.EnableInClassList("tn-card-cost--lack", !built && !afford);
 
                     if (built)
@@ -1612,7 +1612,7 @@ namespace PlanetDiscover.Presentation
                 {
                     var refund = BasePlacementRules.ComputeDemolishRefund(def);
                     costLbl.text = built
-                        ? $"+{refund.Sovereigns:N0} SOB\n+{refund.Metals}M | +{refund.Minerals}Min | +{refund.Organic}Org"
+                        ? $"+{refund.Sovereigns:N0} SOB\n+{refund.Metals}M | +{refund.Minerals}Min"
                         : (en ? "Not built" : "Não construído");
                     costLbl.EnableInClassList("tn-card-cost--lack", false);
 

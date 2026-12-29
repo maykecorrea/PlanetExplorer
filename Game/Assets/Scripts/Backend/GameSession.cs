@@ -5607,7 +5607,7 @@ namespace PlanetDiscover.Backend
         {
             if (def == null) return false;
             var c = def.Cost;
-            return PlanetConquestManager.CanAfford(Inventory, ResourceMine, c.Sovereigns, c.Metals, c.Minerals, c.Organic);
+            return PlanetConquestManager.CanAfford(Inventory, ResourceMine, c.Sovereigns, c.Metals, c.Minerals, 0);
         }
 
         public BasePlacementEvaluation EvaluateBaseBuildingPlacement(string buildingId, int originX, int originZ, int rotationQuarterTurns, BaseFootprintGrid footprint = null)
@@ -5628,14 +5628,13 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Fail(ev.Message);
 
             var c = def.Cost;
-            PlanetConquestManager.Spend(Inventory, ResourceMine, c.Sovereigns, c.Metals, c.Minerals, c.Organic);
+            PlanetConquestManager.Spend(Inventory, ResourceMine, c.Sovereigns, c.Metals, c.Minerals, 0);
             if (!ActiveGrid.PlaceStructure(def.Id, ev.OriginX, ev.OriginZ, ev.Width, ev.Depth, true, false, ev.RotationQuarterTurns))
             {
                 // Nunca deveria acontecer (já validado); devolve o custo para não punir o jogador.
                 Inventory.Gold += c.Sovereigns;
                 ResourceMine.AddResource(PlanetResourceType.Metals, c.Metals, Inventory);
                 ResourceMine.AddResource(PlanetResourceType.Minerals, c.Minerals, Inventory);
-                ResourceMine.AddResource(PlanetResourceType.OrganicMatter, c.Organic, Inventory);
                 return ActionResult.Fail("Não foi possível erguer o prédio nesta posição.");
             }
 
@@ -5704,7 +5703,6 @@ namespace PlanetDiscover.Backend
             if (refund.Sovereigns > 0) Inventory.Gold += refund.Sovereigns;
             if (refund.Metals > 0) ResourceMine.AddResource(PlanetResourceType.Metals, refund.Metals, Inventory);
             if (refund.Minerals > 0) ResourceMine.AddResource(PlanetResourceType.Minerals, refund.Minerals, Inventory);
-            if (refund.Organic > 0) ResourceMine.AddResource(PlanetResourceType.OrganicMatter, refund.Organic, Inventory);
 
             string name = def != null ? def.NamePt : existing.BuildingId;
             string msg = $"{name} demolido! Reembolso (50%): +{BaseBuildingCatalog.FormatCost(refund)}";

@@ -256,7 +256,7 @@ export function computeColonyUpgradeCost(currentLevel) {
     sovereigns: 380 * lv,
     metals: 14 * lv,
     minerals: 10 * lv,
-    organic: 8 * lv,
+    organic: 0,
   };
 }
 
@@ -886,12 +886,10 @@ export function createPlanetConquestStore(db, options = {}) {
       const wSov = Number(w.sovereigns);
       const wMet = Number(w.metals);
       const wMin = Number(w.minerals);
-      const wOrg = Number(w.organic);
       const walletValid =
         Number.isFinite(wSov) && wSov >= 0 &&
         Number.isFinite(wMet) && wMet >= 0 &&
-        Number.isFinite(wMin) && wMin >= 0 &&
-        Number.isFinite(wOrg) && wOrg >= 0;
+        Number.isFinite(wMin) && wMin >= 0;
       if (!walletValid) {
         return {
           status: 422,
@@ -906,8 +904,7 @@ export function createPlanetConquestStore(db, options = {}) {
       const canAfford =
         wSov >= cost.sovereigns &&
         wMet >= cost.metals &&
-        wMin >= cost.minerals &&
-        wOrg >= cost.organic;
+        wMin >= cost.minerals;
       if (!canAfford) {
         return {
           status: 422,

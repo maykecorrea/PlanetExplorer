@@ -29,7 +29,6 @@ namespace PlanetDiscover.Presentation.UI
         public const string IconResSovereignsPath = "Textures/UI/SpaceCombat/icon_space_sovereign_coin";
         public const string IconResMetalsPath = "Textures/UI/Items/res_metals";
         public const string IconResMineralsPath = "Textures/UI/Items/res_minerals";
-        public const string IconResOrganicPath = "Textures/UI/Items/res_organic";
         public const string IconCommissionLockPath = "Textures/UI/Login/icon_login_lock";
         public const string IconCommissionForgePath = "Textures/UI/ShipForge/icon_ship_forge_emblem";
         public const string IconCommissionWarningPath = "Textures/UI/Icons/icon_ui_warning_overload";
@@ -219,7 +218,6 @@ namespace PlanetDiscover.Presentation.UI
         private Label _resGoldLbl;
         private Label _resMetalsLbl;
         private Label _resMineralsLbl;
-        private Label _resOrganicLbl;
         private Label _fleetCountLbl;
 
         // Left Roster
@@ -249,7 +247,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _unlockStatusPillLbl;
         private VisualElement _unlockColsHdr;
         private VisualElement _unlockRowsHost;
-        private readonly ResourceLedgerRowWidgets[] _inlineReqRows = new ResourceLedgerRowWidgets[4];
+        private readonly ResourceLedgerRowWidgets[] _inlineReqRows = new ResourceLedgerRowWidgets[3];
         private Label _unlockCostsLbl;
         private Label _unlockHintLbl;
         private Button _unlockOpenModalBtn;
@@ -273,7 +271,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _commBannerLbl;
         private VisualElement _commTableHdr;
         private VisualElement _commRowsHost;
-        private readonly ResourceLedgerRowWidgets[] _modalReqRows = new ResourceLedgerRowWidgets[4];
+        private readonly ResourceLedgerRowWidgets[] _modalReqRows = new ResourceLedgerRowWidgets[3];
         private Label _commTipLbl;
         private Button _commFleetOrStoryBtn;
         private Button _commCloseBtn;
@@ -307,14 +305,12 @@ namespace PlanetDiscover.Presentation.UI
             int gold = session?.Inventory?.Gold ?? 0;
             int metals = session?.ResourceMine?.Metals ?? 0;
             int minerals = session?.ResourceMine?.Minerals ?? 0;
-            int organic = session?.ResourceMine?.OrganicMatter ?? 0;
 
             return new[]
             {
                 new CommissionResourceEntry("sob", "Soberanos (SOB)", "Sovereigns (SOB)", IconResSovereignsPath, ship?.UnlockSovereigns ?? 0, gold),
                 new CommissionResourceEntry("metals", "Metais", "Metals", IconResMetalsPath, ship?.UnlockMetals ?? 0, metals),
-                new CommissionResourceEntry("minerals", "Minerais", "Minerals", IconResMineralsPath, ship?.UnlockMinerals ?? 0, minerals),
-                new CommissionResourceEntry("organic", "Orgânica", "Organic", IconResOrganicPath, ship?.UnlockOrganic ?? 0, organic)
+                new CommissionResourceEntry("minerals", "Minerais", "Minerals", IconResMineralsPath, ship?.UnlockMinerals ?? 0, minerals)
             };
         }
 
@@ -670,7 +666,6 @@ namespace PlanetDiscover.Presentation.UI
             _resGoldLbl = AddResourcePill(resStrip, "SOB", "ace-res-val--gold", false);
             _resMetalsLbl = AddResourcePill(resStrip, LocalizationCatalog.T("MET", "MET"), null, false);
             _resMineralsLbl = AddResourcePill(resStrip, LocalizationCatalog.T("MIN", "MIN"), null, false);
-            _resOrganicLbl = AddResourcePill(resStrip, LocalizationCatalog.T("ORG", "ORG"), null, false);
             _fleetCountLbl = AddResourcePill(resStrip, LocalizationCatalog.T("FROTA", "FLEET"), "ace-res-val--cyan", true);
             topBar.Add(resStrip);
 
@@ -1270,7 +1265,7 @@ namespace PlanetDiscover.Presentation.UI
             _commTableHdr.Add(thStatus);
             _commModal.Add(_commTableHdr);
 
-            // 4 Linhas da Tabela Organizada com Ícones PNG Reais + Barras de Progresso
+            // 3 Linhas da Tabela Organizada com Ícones PNG Reais + Barras de Progresso
             _commRowsHost = new VisualElement { name = "AceCommResourceRows" };
             _commRowsHost.AddToClassList("ace-comm-rows");
             for (int i = 0; i < _modalReqRows.Length; i++)
@@ -1448,8 +1443,6 @@ namespace PlanetDiscover.Presentation.UI
                 _resMetalsLbl.text = $"{(_session?.ResourceMine?.Metals ?? 0):N0}";
             if (_resMineralsLbl != null)
                 _resMineralsLbl.text = $"{(_session?.ResourceMine?.Minerals ?? 0):N0}";
-            if (_resOrganicLbl != null)
-                _resOrganicLbl.text = $"{(_session?.ResourceMine?.OrganicMatter ?? 0):N0}";
 
             int unlockedCount = PlayableShipCatalog.GetUnlockedCount(hangar);
             int totalCount = PlayableShipCatalog.GetAll().Count;
@@ -2155,8 +2148,8 @@ namespace PlanetDiscover.Presentation.UI
                         ? "Dica: avance na campanha espacial no Terminal de História Cósmica para liberar os chassis lendários."
                         : "Tip: advance the space campaign at the Cosmic Story Terminal to unlock legendary hulls.")
                     : (isPt
-                        ? "Dica: você pode coletar Metais, Minerais e Orgânica em missões, minas planetárias ou construir a nave equivalente na Frota Orbital."
-                        : "Tip: gather Metals, Minerals, and Organic Matter from missions and planetary mines, or build the matching vessel in the Orbital Fleet.");
+                        ? "Dica: você pode coletar Metais e Minerais em missões, minas planetárias ou construir a nave equivalente na Frota Orbital."
+                        : "Tip: gather Metals and Minerals from missions and planetary mines, or build the matching vessel in the Orbital Fleet.");
             }
 
             if (_commFleetOrStoryBtn != null)

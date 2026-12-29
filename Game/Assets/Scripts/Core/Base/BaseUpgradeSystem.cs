@@ -28,8 +28,8 @@ namespace PlanetDiscover.Core.Base
 
     /// <summary>
     /// Gerencia upgrades da Base Planetária e da Nave Espacial (Silo, Celeiro, Estufa,
-    /// Forja Tática, Doca Espacial e Embaixada) usando os 3 recursos principais:
-    /// Metais, Matéria Orgânica e Minerais (economia HARDCORE).
+    /// Forja Tática, Doca Espacial e Embaixada) usando Metais e Minerais
+    /// (economia HARDCORE).
     /// </summary>
     [Serializable]
     public class BaseUpgradeManager
@@ -51,7 +51,7 @@ namespace PlanetDiscover.Core.Base
                     Summary = "Aumenta em +12 os slots do inventário por nível.",
                     BaseGoldCost = 280,
                     BaseMetalsCost = 8,
-                    BaseOrganicCost = 2,
+                    BaseOrganicCost = 0,
                     BaseMineralsCost = 4
                 },
                 [BaseModuleType.Barn] = new BaseModuleDefinition
@@ -61,7 +61,7 @@ namespace PlanetDiscover.Core.Base
                     Summary = "Aumenta limite de animais (+2/nível) e ativa alimentador automático no Nv.2.",
                     BaseGoldCost = 320,
                     BaseMetalsCost = 6,
-                    BaseOrganicCost = 8,
+                    BaseOrganicCost = 0,
                     BaseMineralsCost = 3
                 },
                 [BaseModuleType.Greenhouse] = new BaseModuleDefinition
@@ -71,7 +71,7 @@ namespace PlanetDiscover.Core.Base
                     Summary = "Nv.1 ignora estação; Nv.2 ativa irrigadores automáticos na fazenda.",
                     BaseGoldCost = 380,
                     BaseMetalsCost = 5,
-                    BaseOrganicCost = 10,
+                    BaseOrganicCost = 0,
                     BaseMineralsCost = 6
                 },
                 [BaseModuleType.ArmoryLab] = new BaseModuleDefinition
@@ -81,7 +81,7 @@ namespace PlanetDiscover.Core.Base
                     Summary = "Desbloqueia receitas raras e concede +2 ATK/MAG por nível ao esquadrão.",
                     BaseGoldCost = 400,
                     BaseMetalsCost = 10,
-                    BaseOrganicCost = 6,
+                    BaseOrganicCost = 0,
                     BaseMineralsCost = 8
                 },
                 [BaseModuleType.WarpDock] = new BaseModuleDefinition
@@ -91,7 +91,7 @@ namespace PlanetDiscover.Core.Base
                     Summary = "Constrói Naves Mãe, Transporte de Guerreiros e Naves de Recursos; amplia alcance de dobra.",
                     BaseGoldCost = 500,
                     BaseMetalsCost = 14,
-                    BaseOrganicCost = 4,
+                    BaseOrganicCost = 0,
                     BaseMineralsCost = 12
                 },
                 [BaseModuleType.PlanetaryShield] = new BaseModuleDefinition
@@ -101,7 +101,7 @@ namespace PlanetDiscover.Core.Base
                     Summary = "Diplomacia contínua com facções (+Reputação diária) e alerta de invasões nos planetas.",
                     BaseGoldCost = 450,
                     BaseMetalsCost = 8,
-                    BaseOrganicCost = 8,
+                    BaseOrganicCost = 0,
                     BaseMineralsCost = 10
                 }
             };
@@ -168,12 +168,14 @@ namespace PlanetDiscover.Core.Base
             }
 
             int haveMetals = resourceMine != null ? resourceMine.Metals : inv.GetCount("res_metals");
-            int haveOrganic = resourceMine != null ? resourceMine.OrganicMatter : inv.GetCount("res_organic");
+            int haveOrganic = organicCost > 0
+                ? (resourceMine != null ? resourceMine.OrganicMatter : inv.GetCount("res_organic"))
+                : 0;
             int haveMinerals = resourceMine != null ? resourceMine.Minerals : inv.GetCount("res_minerals");
 
-            if (haveMetals < metalsCost || haveOrganic < organicCost || haveMinerals < mineralsCost)
+            if (haveMetals < metalsCost || (organicCost > 0 && haveOrganic < organicCost) || haveMinerals < mineralsCost)
             {
-                reason = $"Recursos insuficientes para {def.Name}: requer {metalsCost} Metais, {organicCost} Mat. Orgânica, {mineralsCost} Minerais.";
+                reason = $"Recursos insuficientes para {def.Name}: requer {metalsCost} Metais, {mineralsCost} Minerais.";
                 return false;
             }
 
@@ -181,13 +183,15 @@ namespace PlanetDiscover.Core.Base
             if (resourceMine != null)
             {
                 resourceMine.ConsumeResource(PlanetResourceType.Metals, metalsCost, inv);
-                resourceMine.ConsumeResource(PlanetResourceType.OrganicMatter, organicCost, inv);
+                if (organicCost > 0)
+                    resourceMine.ConsumeResource(PlanetResourceType.OrganicMatter, organicCost, inv);
                 resourceMine.ConsumeResource(PlanetResourceType.Minerals, mineralsCost, inv);
             }
             else
             {
                 inv.RemoveItem("res_metals", metalsCost);
-                inv.RemoveItem("res_organic", organicCost);
+                if (organicCost > 0)
+                    inv.RemoveItem("res_organic", organicCost);
                 inv.RemoveItem("res_minerals", mineralsCost);
             }
 

@@ -1105,7 +1105,7 @@ namespace PlanetDiscover.Presentation
 
                     var (robSob, robMet, robOrg, robMin) = s.ResourceMine.GetRecruitCost(MinerKind.Robot);
                     var (bioSob, bioMet, bioOrg, bioMin) = s.ResourceMine.GetRecruitCost(MinerKind.Being);
-                    var (upgSob, upgMet, upgOrg, upgMin) = s.ResourceMine.GetUpgradeMineCost(mine.MineLevel);
+                    var (upgSob, upgMet, _, upgMin) = s.ResourceMine.GetUpgradeMineCost(mine.MineLevel);
 
                     CreateButton(_drawerContent, $"Contratar Robô Coletor Warcraft ({robSob:N0} SOB · {robMet}M/{robMin}Min) — Rover/Drone",
                         new Color(0.20f, 0.42f, 0.54f), () => _ctrl.RecruitMiner(MinerKind.Robot));
@@ -1113,7 +1113,7 @@ namespace PlanetDiscover.Presentation
                         new Color(0.20f, 0.48f, 0.32f), () => _ctrl.RecruitMiner(MinerKind.Being));
                     CreateButton(_drawerContent, mine.MineLevel >= 5
                         ? $"Mina de {activePlanet.Name} no Nível Máximo [Nv.5/5]"
-                        : $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] → {upgSob:N0} SOB + {upgMet}M/{upgOrg}O/{upgMin}Min",
+                        : $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] → {upgSob:N0} SOB + {upgMet}M/{upgMin}Min",
                         new Color(0.44f, 0.34f, 0.18f), () => _ctrl.UpgradePlanetMine());
                     CreateButton(_drawerContent, "Minerar Manualmente na Mina Agora (-2 Energia)",
                         new Color(0.36f, 0.28f, 0.46f), () => _ctrl.MineDirectlyNow());
@@ -1135,8 +1135,8 @@ namespace PlanetDiscover.Presentation
                         var mod = kv.Key;
                         var def = kv.Value;
                         int lv = s.Upgrades.GetLevel(mod);
-                        var (gold, met, org, min) = s.Upgrades.GetNextUpgradeCost(mod);
-                        CreateButton(_drawerContent, $"{def.Name} [Nv.{lv}/{def.MaxLevel}] → {gold:N0} SOB + {met}M/{org}O/{min}Min",
+                        var (gold, met, _, min) = s.Upgrades.GetNextUpgradeCost(mod);
+                        CreateButton(_drawerContent, $"{def.Name} [Nv.{lv}/{def.MaxLevel}] → {gold:N0} SOB + {met}M/{min}Min",
                             new Color(0.24f, 0.34f, 0.44f), () => _ctrl.UpgradeBase(mod));
                     }
                     break;
@@ -1501,16 +1501,16 @@ namespace PlanetDiscover.Presentation
                     if (s.Hangar.HangarLevel < 3)
                     {
                         int hLv = s.Hangar.HangarLevel;
-                        CreateButton(_drawerContent, $"Subir p/ {hLv + 1}º Andar do Hangar ({450 * hLv:N0} SOB + {18 * hLv}M/{8 * hLv}O/{14 * hLv}Min)",
+                        CreateButton(_drawerContent, $"Subir p/ {hLv + 1}º Andar do Hangar ({450 * hLv:N0} SOB + {18 * hLv}M/{14 * hLv}Min)",
                             new Color(0.46f, 0.24f, 0.56f), () => _ctrl.UpgradeHangarFloor());
                     }
 
                     // Construção das 3 Naves de Combate
                     foreach (CombatShipRole role in Enum.GetValues(typeof(CombatShipRole)))
                     {
-                        var (met, org, min, g, secs, lbl) = HangarFleetManager.GetCombatShipBuildCost(role);
+                        var (met, _, min, g, secs, lbl) = HangarFleetManager.GetCombatShipBuildCost(role);
                         CombatShipRole capturedRole = role;
-                        CreateButton(_drawerContent, $"Construir {lbl} ({g:N0} SOB + {met}M/{org}O/{min}Min · {secs:0}s)",
+                        CreateButton(_drawerContent, $"Construir {lbl} ({g:N0} SOB + {met}M/{min}Min · {secs:0}s)",
                             new Color(0.18f, 0.42f, 0.56f), () => _ctrl.BuildCombatShipInHangar(capturedRole));
                     }
 
@@ -1547,8 +1547,8 @@ namespace PlanetDiscover.Presentation
 
                         if (ship.UpgradeTier < 3)
                         {
-                            var (um, uo, umin, ug) = HangarFleetManager.GetShipUpgradeCost(ship.UpgradeTier);
-                            CreateButton(_drawerContent, $"  Upgrade Tier {ship.UpgradeTier + 1} ({ug:N0} SOB + {um}M/{uo}O/{umin}Min)",
+                            var (um, _, umin, ug) = HangarFleetManager.GetShipUpgradeCost(ship.UpgradeTier);
+                            CreateButton(_drawerContent, $"  Upgrade Tier {ship.UpgradeTier + 1} ({ug:N0} SOB + {um}M/{umin}Min)",
                                 new Color(0.46f, 0.34f, 0.16f), () => _ctrl.UpgradeShipInHangar(sid));
                         }
 

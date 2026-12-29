@@ -315,9 +315,9 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (rec.ColonyLevel < PlanetConquestManager.MaxColonyLevel)
                 {
-                    var (uSov, uMet, uMin, uOrg) = PlanetConquestManager.GetColonyUpgradeCost(rec.ColonyLevel);
+                    var (uSov, uMet, uMin, _) = PlanetConquestManager.GetColonyUpgradeCost(rec.ColonyLevel);
                     ConfigureButton(_secondaryActionBtn, true, $"[UP] EVOLUIR NV.{rec.ColonyLevel + 1} ({uSov:N0})", "tn-btn--gold", _onUpgradeColony);
-                    _secondaryActionBtn.tooltip = $"Evoluir colônia para Nv.{rec.ColonyLevel + 1}: {uSov:N0} SOB · {uMet}M · {uMin}Min · {uOrg}Org";
+                    _secondaryActionBtn.tooltip = $"Evoluir colônia para Nv.{rec.ColonyLevel + 1}: {uSov:N0} SOB · {uMet}M · {uMin}Min";
                 }
                 else
                 {

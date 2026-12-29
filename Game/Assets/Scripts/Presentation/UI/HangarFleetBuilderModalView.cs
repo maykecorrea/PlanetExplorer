@@ -25,7 +25,6 @@ namespace PlanetDiscover.Presentation.UI
         private const string FrameStoryModalFallbackPath = "Textures/UI/CosmicStory/frame_cosmic_story_modal";
         private const string IconResMetalsPath = "Textures/UI/Items/res_metals";
         private const string IconResMineralsPath = "Textures/UI/Items/res_minerals";
-        private const string IconResOrganicPath = "Textures/UI/Items/res_organic";
         private const string IconFactionAnuPath = "Textures/UI/SpaceCombat/Icons/icon_faction_anu";
         private const string IconFactionArchonPath = "Textures/UI/SpaceCombat/Icons/icon_faction_archon";
         private const string IconFactionConfedPath = "Textures/UI/SpaceCombat/Icons/icon_faction_confederated";
@@ -57,7 +56,6 @@ namespace PlanetDiscover.Presentation.UI
         private Label _resSobLbl;
         private Label _resMetLbl;
         private Label _resMinLbl;
-        private Label _resOrgLbl;
         private Label _fleetCapLbl;
         private Label _fleetPowerLbl;
         private VisualElement _repairStrip;
@@ -265,7 +263,6 @@ namespace PlanetDiscover.Presentation.UI
             _resSobLbl = MakeResPill(res, CosmicTheme.IconSovereignCoin3D, "SOB: 0", true);
             _resMetLbl = MakeResPill(res, IconResMetalsPath, "MET: 0", false);
             _resMinLbl = MakeResPill(res, IconResMineralsPath, "MIN: 0", false);
-            _resOrgLbl = MakeResPill(res, IconResOrganicPath, "ORG: 0", false);
             bar.Add(res);
 
             var nav = new VisualElement();
@@ -499,12 +496,10 @@ namespace PlanetDiscover.Presentation.UI
 
             int metals = Math.Max(_session.ResourceMine?.Metals ?? 0, _session.Inventory?.GetCount("res_metals") ?? 0);
             int minerals = Math.Max(_session.ResourceMine?.Minerals ?? 0, _session.Inventory?.GetCount("res_minerals") ?? 0);
-            int organic = Math.Max(_session.ResourceMine?.OrganicMatter ?? 0, _session.Inventory?.GetCount("res_organic") ?? 0);
 
             _resSobLbl.text = $"SOB: {_session.Inventory?.Gold ?? 0:N0}";
             _resMetLbl.text = $"MET: {metals:N0}";
             _resMinLbl.text = $"MIN: {minerals:N0}";
-            _resOrgLbl.text = $"ORG: {organic:N0}";
 
             foreach (var kv in _filterBtns)
                 kv.Value.EnableInClassList("fleet-filter-btn--active", kv.Key == _activeTab);
@@ -675,7 +670,6 @@ namespace PlanetDiscover.Presentation.UI
                     AddMiniCostChip(costRow, CosmicTheme.IconSovereignCoin3D, $"{cost.Sovereigns:N0}");
                     AddMiniCostChip(costRow, IconResMetalsPath, $"{cost.Metals}");
                     AddMiniCostChip(costRow, IconResMineralsPath, $"{cost.Minerals}");
-                    AddMiniCostChip(costRow, IconResOrganicPath, $"{cost.Organic}");
                     info.Add(costRow);
                 }
 

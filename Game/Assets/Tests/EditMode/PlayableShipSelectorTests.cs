@@ -84,17 +84,19 @@ namespace PlanetDiscover.Tests.EditMode
             session.ResourceMine.OrganicMatter = 0;
             Assert.IsFalse(session.UnlockPilotShip("ship_anu_astrolabe_frigate").Ok);
 
-            // Com recursos suficientes, comissiona Astrolábio Aegis, consome e equipa automaticamente
+            // Com recursos suficientes (sem Matéria Orgânica), comissiona Astrolábio Aegis, consome e equipa automaticamente
             var astrolabe = PlayableShipCatalog.Get("ship_anu_astrolabe_frigate");
+            Assert.AreEqual(0, astrolabe.UnlockOrganic, "Desbloqueio de nave não deve exigir Matéria Orgânica.");
             session.Inventory.Gold = astrolabe.UnlockSovereigns + 100;
             session.ResourceMine.AddResource(PlanetResourceType.Metals, astrolabe.UnlockMetals + 5, session.Inventory);
             session.ResourceMine.AddResource(PlanetResourceType.Minerals, astrolabe.UnlockMinerals + 5, session.Inventory);
-            session.ResourceMine.AddResource(PlanetResourceType.OrganicMatter, astrolabe.UnlockOrganic + 5, session.Inventory);
+            int orgBeforeUnlock = session.ResourceMine.OrganicMatter;
 
             var unlockRes = session.UnlockPilotShip("ship_anu_astrolabe_frigate", autoSelect: true);
             Assert.IsTrue(unlockRes.Ok, unlockRes.Message);
             Assert.AreEqual("ship_anu_astrolabe_frigate", session.GetActivePilotShip().ShipId);
             Assert.AreEqual(100, session.Inventory.Gold);
+            Assert.AreEqual(orgBeforeUnlock, session.ResourceMine.OrganicMatter, "Matéria Orgânica deve permanecer intacta ao desbloquear nave.");
 
             // Auto-desbloqueio por frota orbital: evoluir Bombardeiro para Tier 2 libera Tempestade de Órion (ANU-M3)
             Assert.IsFalse(PlayableShipCatalog.IsUnlocked(session.Hangar, "ship_anu_missile_cruiser"));
@@ -175,32 +177,32 @@ namespace PlanetDiscover.Tests.EditMode
             var targetShip = PlayableShipCatalog.Get("ship_anu_astrolabe_frigate");
             Assert.IsFalse(PlayableShipCatalog.IsUnlocked(session.Hangar, targetShip.ShipId));
 
-            // Estado parcial: 1 recurso suficiente (Orgânica) e 3 insuficientes
+            // Estado parcial: 3 recursos insuficientes (SOB, Metais, Minerais — zero Orgânica no comissionamento)
+            Assert.AreEqual(0, targetShip.UnlockOrganic, "Nave alvo não deve exigir Matéria Orgânica.");
             session.Inventory.Gold = targetShip.UnlockSovereigns / 2;
             session.ResourceMine.Metals = 10;
             session.ResourceMine.Minerals = 5;
-            session.ResourceMine.OrganicMatter = targetShip.UnlockOrganic + 7;
+            session.ResourceMine.OrganicMatter = 7;
 
             var shortLedger = HangarShipSelectModalView.BuildResourceRequirements(targetShip, session);
-            Assert.AreEqual(4, shortLedger.Length);
+            Assert.AreEqual(3, shortLedger.Length);
+            Assert.AreEqual("sob", shortLedger[0].Key);
             Assert.AreEqual(targetShip.UnlockSovereigns, shortLedger[0].Cost);
             Assert.AreEqual(session.Inventory.Gold, shortLedger[0].Owned);
             Assert.IsFalse(shortLedger[0].IsSufficient);
             Assert.AreEqual(targetShip.UnlockSovereigns - session.Inventory.Gold, shortLedger[0].Missing);
 
+            Assert.AreEqual("metals", shortLedger[1].Key);
             Assert.AreEqual(targetShip.UnlockMetals, shortLedger[1].Cost);
             Assert.AreEqual(10, shortLedger[1].Owned);
             Assert.IsFalse(shortLedger[1].IsSufficient);
 
+            Assert.AreEqual("minerals", shortLedger[2].Key);
             Assert.AreEqual(targetShip.UnlockMinerals, shortLedger[2].Cost);
             Assert.AreEqual(5, shortLedger[2].Owned);
             Assert.IsFalse(shortLedger[2].IsSufficient);
-
-            Assert.AreEqual(targetShip.UnlockOrganic, shortLedger[3].Cost);
-            Assert.AreEqual(targetShip.UnlockOrganic + 7, shortLedger[3].Owned);
-            Assert.IsTrue(shortLedger[3].IsSufficient);
-            Assert.AreEqual(0, shortLedger[3].Missing);
-            Assert.AreEqual(1f, shortLedger[3].Coverage01, 0.001f);
+            for (int i = 0; i < shortLedger.Length; i++)
+                Assert.AreNotEqual("organic", shortLedger[i].Key, "Tabela de comissionamento não pode incluir linha de Matéria Orgânica.");
 
             var host = new GameObject("AceShipCommissionModalTestHost");
             try
@@ -227,13 +229,14 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsFalse(modal.IsCommissionModalOpen);
                 Assert.IsFalse(modal.TryCloseCommissionModal());
 
-                // Financiar todos os 4 recursos, reabrir o modal e confirmar comissionamento
+                // Financiar os 3 recursos (SOB, Metais, Minerais), reabrir o modal e confirmar comissionamento
                 session.Inventory.Gold = targetShip.UnlockSovereigns + 250;
                 session.ResourceMine.Metals = targetShip.UnlockMetals + 4;
                 session.ResourceMine.Minerals = targetShip.UnlockMinerals + 3;
-                session.ResourceMine.OrganicMatter = targetShip.UnlockOrganic + 2;
+                int orgBeforeModalUnlock = session.ResourceMine.OrganicMatter;
 
                 var readyLedger = HangarShipSelectModalView.BuildResourceRequirements(targetShip, session);
+                Assert.AreEqual(3, readyLedger.Length);
                 for (int i = 0; i < readyLedger.Length; i++)
                     Assert.IsTrue(readyLedger[i].IsSufficient, $"Recurso {readyLedger[i].Key} deveria estar suficiente.");
 
@@ -248,6 +251,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(changedTo);
                 Assert.AreEqual(targetShip.ShipId, changedTo.ShipId);
                 Assert.AreEqual(250, session.Inventory.Gold);
+                Assert.AreEqual(orgBeforeModalUnlock, session.ResourceMine.OrganicMatter, "Comissionamento via modal não pode tocar em Matéria Orgânica.");
 
                 modal.Hide();
             }

@@ -1991,16 +1991,16 @@ namespace PlanetDiscover.Core.Cosmos
             }
             int gold = 450 * HangarLevel;
             int met = 18 * HangarLevel;
-            int org = 8 * HangarLevel;
+            int org = 0;
             int min = 14 * HangarLevel;
-            if (inv.Gold < gold || resources.Metals < met || resources.OrganicMatter < org || resources.Minerals < min)
+            if (inv.Gold < gold || resources.Metals < met || (org > 0 && resources.OrganicMatter < org) || resources.Minerals < min)
             {
-                reason = $"Para subir ao {HangarLevel + 1}º Andar do Hangar requer: {gold:N0} SOB, {met} Metais, {org} Mat. Orgânica, {min} Minerais.";
+                reason = $"Para subir ao {HangarLevel + 1}º Andar do Hangar requer: {gold:N0} SOB, {met} Metais, {min} Minerais.";
                 return false;
             }
             inv.Gold -= gold;
             resources.ConsumeResource(PlanetResourceType.Metals, met, inv);
-            resources.ConsumeResource(PlanetResourceType.OrganicMatter, org, inv);
+            if (org > 0) resources.ConsumeResource(PlanetResourceType.OrganicMatter, org, inv);
             resources.ConsumeResource(PlanetResourceType.Minerals, min, inv);
             HangarLevel++;
             reason = $"HANGAR EVOLUÍDO PARA O {HangarLevel}º ANDAR! Novo layout radical e capacidade ampliada para {MaxPadSquares} quadrados no pátio!";
@@ -2012,19 +2012,19 @@ namespace PlanetDiscover.Core.Cosmos
             switch (role)
             {
                 case CombatShipRole.InfantryFighter:
-                    return (16, 4, 8, 280, 75f, "Caça (Infantaria) — Vence Tanque");
+                    return (16, 0, 8, 280, 75f, "Caça (Infantaria) — Vence Tanque");
                 case CombatShipRole.TankBomber:
-                    return (26, 4, 12, 400, 100f, "Bombardeiro (Tanque) — Vence Longo Alcance");
+                    return (26, 0, 12, 400, 100f, "Bombardeiro (Tanque) — Vence Longo Alcance");
                 case CombatShipRole.LongRangeArtillery:
                 default:
-                    return (18, 6, 16, 360, 90f, "Artilharia (Longo Alcance) — Vence Infantaria");
+                    return (18, 0, 16, 360, 90f, "Artilharia (Longo Alcance) — Vence Infantaria");
             }
         }
 
         public static (int metals, int organic, int minerals, int gold) GetShipUpgradeCost(int currentTier)
         {
             int mult = currentTier;
-            return (14 * mult, 4 * mult, 10 * mult, 320 * mult);
+            return (14 * mult, 0, 10 * mult, 320 * mult);
         }
 
         public bool QueueBuildCombatShip(
@@ -2059,15 +2059,15 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = $"SOB insuficientes ({gold:N0} SOB necessários para {label}).";
                 return false;
             }
-            if (resources.Metals < metals || resources.OrganicMatter < organic || resources.Minerals < minerals)
+            if (resources.Metals < metals || (organic > 0 && resources.OrganicMatter < organic) || resources.Minerals < minerals)
             {
-                reason = $"Recursos insuficientes no Hangar: {metals} Metais, {organic} Mat. Orgânica, {minerals} Minerais.";
+                reason = $"Recursos insuficientes no Hangar: {metals} Metais, {minerals} Minerais.";
                 return false;
             }
 
             inv.Gold -= gold;
             resources.ConsumeResource(PlanetResourceType.Metals, metals, inv);
-            resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
+            if (organic > 0) resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
             resources.ConsumeResource(PlanetResourceType.Minerals, minerals, inv);
 
             float speedFactor = Math.Max(0.5f, 1.0f - (HangarLevel - 1) * 0.10f);
@@ -2166,15 +2166,15 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = $"SOB insuficientes ({gold:N0} SOB necessários para upgrade).";
                 return false;
             }
-            if (resources.Metals < metals || resources.OrganicMatter < organic || resources.Minerals < minerals)
+            if (resources.Metals < metals || (organic > 0 && resources.OrganicMatter < organic) || resources.Minerals < minerals)
             {
-                reason = $"Faltam recursos para upgrade no Hangar: {metals} Metais, {organic} Mat. Orgânica, {minerals} Minerais.";
+                reason = $"Faltam recursos para upgrade no Hangar: {metals} Metais, {minerals} Minerais.";
                 return false;
             }
 
             inv.Gold -= gold;
             resources.ConsumeResource(PlanetResourceType.Metals, metals, inv);
-            resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
+            if (organic > 0) resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
             resources.ConsumeResource(PlanetResourceType.Minerals, minerals, inv);
 
             ship.UpgradeTier++;
