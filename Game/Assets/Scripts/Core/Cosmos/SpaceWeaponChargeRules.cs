@@ -189,10 +189,14 @@ namespace PlanetDiscover.Core.Cosmos
             return (1.0f + gearBonus) * pulseMult;
         }
 
-        public bool CanFire(MothershipSkillId id, out string failReason, out bool blockedByCadenceOnly)
+        /// <summary>
+        /// Versão somente leitura de <see cref="CanFire"/> para verificações por frame sem alterar
+        /// LastOverloadedWeapon, OverloadAlertTimer, LastOverloadMessage ou qualquer canal.
+        /// </summary>
+        public bool CanFirePeek(MothershipSkillId skillId, out string failReason, out bool blockedByCadenceOnly)
         {
             blockedByCadenceOnly = false;
-            var ch = GetChannel(id);
+            var ch = GetChannel(skillId);
             if (ch == null)
             {
                 failReason = "";
@@ -202,9 +206,6 @@ namespace PlanetDiscover.Core.Cosmos
             if (ch.IsOverloaded)
             {
                 failReason = FormatOverloadLockedMessage(ch);
-                LastOverloadedWeapon = id;
-                OverloadAlertTimer = Math.Max(OverloadAlertTimer, 2.2f);
-                LastOverloadMessage = failReason;
                 return false;
             }
 
@@ -228,8 +229,8 @@ namespace PlanetDiscover.Core.Cosmos
 
             if (ch.ChargePercent + 0.08f < ch.CostPerShotPercent)
             {
-                string namePt = WeaponNamePt(id);
-                string nameEn = WeaponNameEn(id);
+                string namePt = WeaponNamePt(skillId);
+                string nameEn = WeaponNameEn(skillId);
                 failReason = LocalizationCatalog.T(
                     $"{namePt} carregando: {ch.ChargePercent:0}% (mínimo {ch.CostPerShotPercent:0}% por disparo).",
                     $"{nameEn} recharging: {ch.ChargePercent:0}% ({ch.CostPerShotPercent:0}% needed per shot).");
@@ -238,6 +239,21 @@ namespace PlanetDiscover.Core.Cosmos
 
             failReason = "";
             return true;
+        }
+
+        public bool CanFire(MothershipSkillId id, out string failReason, out bool blockedByCadenceOnly)
+        {
+            if (CanFirePeek(id, out failReason, out blockedByCadenceOnly))
+                return true;
+
+            var ch = GetChannel(id);
+            if (ch != null && ch.IsOverloaded)
+            {
+                LastOverloadedWeapon = id;
+                OverloadAlertTimer = Math.Max(OverloadAlertTimer, 2.2f);
+                LastOverloadMessage = failReason;
+            }
+            return false;
         }
 
         /// <summary>

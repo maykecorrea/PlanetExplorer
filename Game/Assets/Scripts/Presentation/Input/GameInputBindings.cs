@@ -318,6 +318,15 @@ namespace PlanetDiscover.Presentation.Input
             return false;
         }
 
+        public static bool WasReleased(GameInputAction action)
+        {
+            if (IsListening) return false;
+            if (IsTextInputFocused()) return false;
+            var kb = Keyboard.current;
+            if (kb == null) return false;
+            return KeyWasReleased(kb, Map.GetKey(action));
+        }
+
         public static bool KeyWasPressed(Keyboard kb, Key key)
         {
             if (kb == null) return false;
@@ -346,6 +355,34 @@ namespace PlanetDiscover.Presentation.Input
             return false;
         }
 
+        public static bool KeyWasReleased(Keyboard kb, Key key)
+        {
+            if (kb == null) return false;
+            if (ControlReleasedThisFrame(kb, key)) return true;
+            switch (key)
+            {
+                case Key.Digit1: return ControlReleasedThisFrame(kb, Key.Numpad1);
+                case Key.Digit2: return ControlReleasedThisFrame(kb, Key.Numpad2);
+                case Key.Digit3: return ControlReleasedThisFrame(kb, Key.Numpad3);
+                case Key.Digit4: return ControlReleasedThisFrame(kb, Key.Numpad4);
+                case Key.Digit5: return ControlReleasedThisFrame(kb, Key.Numpad5);
+                case Key.Digit6: return ControlReleasedThisFrame(kb, Key.Numpad6);
+                case Key.Digit7: return ControlReleasedThisFrame(kb, Key.Numpad7);
+                case Key.Digit8: return ControlReleasedThisFrame(kb, Key.Numpad8);
+                case Key.Digit9: return ControlReleasedThisFrame(kb, Key.Numpad9);
+                case Key.Digit0: return ControlReleasedThisFrame(kb, Key.Numpad0);
+                case Key.LeftShift: return ControlReleasedThisFrame(kb, Key.RightShift);
+                case Key.RightShift: return ControlReleasedThisFrame(kb, Key.LeftShift);
+                case Key.LeftCtrl: return ControlReleasedThisFrame(kb, Key.RightCtrl);
+                case Key.RightCtrl: return ControlReleasedThisFrame(kb, Key.LeftCtrl);
+                case Key.LeftAlt: return ControlReleasedThisFrame(kb, Key.RightAlt);
+                case Key.RightAlt: return ControlReleasedThisFrame(kb, Key.LeftAlt);
+                case Key.Enter: return ControlReleasedThisFrame(kb, Key.NumpadEnter);
+                case Key.NumpadEnter: return ControlReleasedThisFrame(kb, Key.Enter);
+            }
+            return false;
+        }
+
         public static bool KeyIsHeld(Keyboard kb, Key key)
         {
             if (kb == null) return false;
@@ -370,6 +407,20 @@ namespace PlanetDiscover.Presentation.Input
             {
                 var c = kb[key];
                 return c != null && c.wasPressedThisFrame;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return false;
+            }
+        }
+
+        private static bool ControlReleasedThisFrame(Keyboard kb, Key key)
+        {
+            if (key == Key.None) return false;
+            try
+            {
+                var c = kb[key];
+                return c != null && c.wasReleasedThisFrame;
             }
             catch (ArgumentOutOfRangeException)
             {

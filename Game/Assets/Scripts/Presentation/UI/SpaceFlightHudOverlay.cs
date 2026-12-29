@@ -64,6 +64,12 @@ namespace PlanetDiscover.Presentation.UI
         public const string CosmicFxLightningCyanResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_lightning_cyan";
         public const string CosmicFxLightningEnergyResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_lightning_energy";
         public const string CosmicFxSparkTipResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_spark_tip";
+        public const string MissileLockOverlayUssResource = "UI/SpaceMissileLockOverlay";
+        public const string MissileLockAcquiringArtResource = "Textures/UI/SpaceCombat/hud_missile_lock_acquiring";
+        public const string MissileLockConfirmedArtResource = "Textures/UI/SpaceCombat/hud_missile_lock_confirmed";
+        public const string MissileLeadPipArtResource = "Textures/UI/SpaceCombat/hud_missile_lead_pip";
+        public const string RwrWarningVignetteArtResource = "Textures/UI/SpaceCombat/hud_rwr_warning_vignette";
+        public const string RwrWarningIconResource = "Textures/UI/SpaceCombat/Icons/icon_space_missile_lock_warning";
 
         public static string ResolveOctagonalSkillIconPath(MothershipSkillId id)
         {
@@ -151,6 +157,16 @@ namespace PlanetDiscover.Presentation.UI
         private Button _mineRemoteDetonateBtn;
         private bool _wasMineRemoteDockVisible;
 
+        // Full-Screen AAA CSS/USS Incoming Missile RWR Warning Overlay (pickingMode = Ignore)
+        private StyleSheet _missileLockStyleSheet;
+        private VisualElement _rwrFxRoot;
+        private Image _rwrVignetteImg;
+        private VisualElement _rwrBanner;
+        private Image _rwrBannerIcon;
+        private Label _rwrBannerLbl;
+        private Texture2D _rwrVignetteTex;
+        private Texture2D _rwrIconTex;
+
         // Top-Center Orbital Dreadnought Boss Bar + Hardcore Kill+XP Modal + Grouped Kill Popups
         private VisualElement _bossTopWrap;
         private VisualElement _bossBarCard;
@@ -160,13 +176,14 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _bossHpFill;
         private SpaceHardcoreKillHudView _hardcoreKillHud;
 
-        // Center Tactical Overlay (Crosshair, Hit-Marker, 3D Lock-On Reticle, Lead Pip & Floating Damage Popups)
+        // Center Tactical Overlay (Crosshair, Hit-Marker, 3D Lock-On Reticle, Missile Lock Stage, Lead Pip & Floating Damage Popups)
         private VisualElement _tacticalLayer;
         private Image _crosshairImg;
         private VisualElement _hitMarkerRoot;
         private readonly List<VisualElement> _hitMarkerTicks = new List<VisualElement>(4);
         private VisualElement _lockBoxRoot;
         private Image _lockReticleImg;
+        private VisualElement _lockMetaStack;
         private Label _lockRoleBadge;
         private Label _lockNameDistLbl;
         private VisualElement _lockShieldBg;
@@ -174,7 +191,18 @@ namespace PlanetDiscover.Presentation.UI
         private AnunnakiPlasmaBarElement _lockHpPlasmaBar;
         private string _lastLockTargetName;
         private int _lastLockDistInt = -1;
+        private VisualElement _missileLockStageRoot;
+        private Image _missileLockReticleImg;
+        private MissileLockRingElement _missileLockRingCanvas;
+        private Label _missileLockBadgeLbl;
+        private VisualElement _missileLockHoldTrack;
+        private VisualElement _missileLockHoldFill;
+        private Texture2D _missileAcquiringTex;
+        private Texture2D _missileConfirmedTex;
         private VisualElement _leadPip;
+        private Image _leadPipImg;
+        private Texture2D _leadPipTex;
+        private int _missileBtnPointerId = -1;
         private readonly List<Label> _damagePopupPool = new List<Label>(14);
 
         // Top-Right Open-World-Style Shortcuts + Radar
@@ -489,6 +517,13 @@ namespace PlanetDiscover.Presentation.UI
             _starMapSun3DStage?.SetStageVisible(visible);
             if (!visible)
             {
+                _missileBtnPointerId = -1;
+                _flightCtrl?.SetHudMissileHeld(false);
+                _rwrFxRoot?.EnableInClassList("rwr-lock-overlay-root--active", false);
+                _rwrBanner?.EnableInClassList("rwr-lock-banner--active", false);
+                _rwrBanner?.EnableInClassList("rwr-lock-banner--launched", false);
+                if (_rwrVignetteImg != null) _rwrVignetteImg.style.opacity = 0f;
+                if (_missileLockStageRoot != null) _missileLockStageRoot.style.display = DisplayStyle.None;
                 _hardcoreKillHud?.HideImmediate();
                 _propulsionControl?.SetModalOpen(false);
                 _tutorialOverlay?.Close(markSeen: false);
@@ -791,13 +826,13 @@ namespace PlanetDiscover.Presentation.UI
                         sw.CdBigLbl.style.display = isOverloaded ? DisplayStyle.Flex : DisplayStyle.None;
                         if (isOverloaded)
                         {
-                            sw.CdBigLbl.style.fontSize = 10;
+                            sw.CdBigLbl.style.fontSize = 8.5f;
                             sw.CdBigLbl.style.color = Color.Lerp(new Color(1.00f, 0.36f, 0.24f), new Color(1.00f, 0.92f, 0.74f), overloadPulse);
                             int pctInt = Mathf.RoundToInt(chargePct);
                             if (i < _lastSkillCdTenths.Length && pctInt != _lastSkillCdTenths[i])
                             {
                                 _lastSkillCdTenths[i] = pctInt;
-                                sw.CdBigLbl.text = LocalizationCatalog.T($"SOBRECARGA\n{pctInt}%", $"OVERLOAD\n{pctInt}%");
+                                sw.CdBigLbl.text = LocalizationCatalog.T($"RECARGA\n{pctInt}%", $"RELOAD\n{pctInt}%");
                             }
                         }
                         else if (i < _lastSkillCdTenths.Length)
@@ -930,11 +965,14 @@ namespace PlanetDiscover.Presentation.UI
                     }
                 }
 
+                if (sw.CostOrCdLbl != null)
+                    sw.CostOrCdLbl.style.display = (isChargeWeapon && isOverloaded) ? DisplayStyle.None : DisplayStyle.Flex;
+
                 if (isChargeWeapon)
                 {
                     if (isOverloaded)
                     {
-                        sw.CostOrCdLbl.text = LocalizationCatalog.T($"SOBRECARGA {chargePct:0}%", $"OVERLOAD {chargePct:0}%");
+                        sw.CostOrCdLbl.text = LocalizationCatalog.T($"RECARGA {chargePct:0}%", $"RELOAD {chargePct:0}%");
                         sw.CostOrCdLbl.style.color = new Color(1.00f, 0.34f, 0.24f);
                     }
                     else if (sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines)
@@ -1027,6 +1065,7 @@ namespace PlanetDiscover.Presentation.UI
             RefreshSolarCssOverlay(tel);
             RefreshBlackHoleAndMagneticOverlay(tel);
             RefreshCosmicMineAndExplosionUi();
+            RefreshRwrIncomingLockOverlay();
 
             // --- Botão Dobra no Radar ---
             _warpBtn.text = tel.IsDirectionalWarp
@@ -1442,7 +1481,17 @@ namespace PlanetDiscover.Presentation.UI
                 });
             }
 
-            // 3. Retícula 3D de Lock-On + Lead Pip preditivo sobre a nave inimiga travada
+            // 3. Retícula 3D de Lock-On ([R]) + Retícula Convergente de Míssil ([2]) + Lead Pip PNG preditivo
+            var mSnap = _flightCtrl.CurrentMissileLockSnapshot;
+            Vector2 mPx = default;
+            bool hasMissileProj = mSnap.HasTarget
+                && (mSnap.IsAcquiring || mSnap.IsLocked)
+                && cam != null
+                && TryProjectWorldToPanel(cam, mSnap.TargetWorldPos, out mPx);
+            bool missileCoversSameTarget = hasMissileProj
+                && lockInfo.HasTarget
+                && Vector3.Distance(mSnap.TargetWorldPos, lockInfo.WorldPos) < 6f;
+
             if (_lockBoxRoot != null && _leadPip != null)
             {
                 if (lockInfo.HasTarget && cam != null && TryProjectWorldToPanel(cam, lockInfo.WorldPos, out Vector2 lockPx))
@@ -1454,7 +1503,14 @@ namespace PlanetDiscover.Presentation.UI
                     Color lockTint = lockInfo.IsBoss
                         ? new Color(1.00f, 0.34f, 0.72f, 0.96f)
                         : new Color(1.00f, 0.36f, 0.28f, 0.94f);
-                    if (_lockReticleImg != null) _lockReticleImg.tintColor = lockTint;
+                    if (_lockReticleImg != null)
+                    {
+                        _lockReticleImg.style.display = missileCoversSameTarget ? DisplayStyle.None : DisplayStyle.Flex;
+                        _lockReticleImg.tintColor = lockTint;
+                    }
+                    if (_lockMetaStack != null)
+                        _lockMetaStack.style.top = missileCoversSameTarget ? 150 : 114;
+
                     int lockDistInt = Mathf.RoundToInt(lockInfo.DistanceMeters);
                     bool targetSwitched = !string.Equals(_lastLockTargetName, lockInfo.TargetName, StringComparison.Ordinal);
                     if (targetSwitched)
@@ -1483,9 +1539,15 @@ namespace PlanetDiscover.Presentation.UI
 
                     if (TryProjectWorldToPanel(cam, lockInfo.LeadWorldPos, out Vector2 leadPx))
                     {
+                        if (_leadPipTex == null)
+                        {
+                            _leadPipTex = LoadSpaceArt(MissileLeadPipArtResource);
+                            if (_leadPipImg != null && _leadPipTex != null)
+                                _leadPipImg.image = _leadPipTex;
+                        }
                         _leadPip.style.display = DisplayStyle.Flex;
-                        _leadPip.style.left = leadPx.x - 10f;
-                        _leadPip.style.top = leadPx.y - 10f;
+                        _leadPip.style.left = leadPx.x - 12f;
+                        _leadPip.style.top = leadPx.y - 12f;
                     }
                     else
                     {
@@ -1496,6 +1558,78 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _lockBoxRoot.style.display = DisplayStyle.None;
                     _leadPip.style.display = DisplayStyle.None;
+                }
+            }
+
+            if (_missileLockStageRoot != null)
+            {
+                if (!hasMissileProj)
+                {
+                    _missileLockStageRoot.style.display = DisplayStyle.None;
+                }
+                else
+                {
+                    _missileLockStageRoot.style.display = DisplayStyle.Flex;
+                    _missileLockStageRoot.style.left = mPx.x;
+                    _missileLockStageRoot.style.top = mPx.y;
+
+                    if (mSnap.IsAcquiring)
+                    {
+                        if (_missileAcquiringTex == null) _missileAcquiringTex = LoadSpaceArt(MissileLockAcquiringArtResource);
+                        if (_missileLockReticleImg != null)
+                        {
+                            if (_missileLockReticleImg.image != _missileAcquiringTex)
+                                _missileLockReticleImg.image = _missileAcquiringTex;
+                            float prog = Mathf.Clamp01(mSnap.Progress01);
+                            float acqScale = Mathf.Lerp(1.75f, 1.00f, prog);
+                            _missileLockReticleImg.style.scale = new Scale(new Vector3(acqScale, acqScale, 1f));
+                            _missileLockReticleImg.style.rotate = new Rotate(Angle.Degrees((Time.unscaledTime * 110f) % 360f));
+                            _missileLockReticleImg.tintColor = Color.Lerp(
+                                new Color(1.00f, 0.86f, 0.42f, 0.96f),
+                                new Color(1.00f, 0.96f, 0.72f, 1.00f),
+                                prog);
+                        }
+                        if (_missileLockRingCanvas != null)
+                        {
+                            _missileLockRingCanvas.style.display = DisplayStyle.Flex;
+                            _missileLockRingCanvas.Progress01 = Mathf.Clamp01(mSnap.Progress01);
+                            _missileLockRingCanvas.MarkDirtyRepaint();
+                        }
+                        if (_missileLockBadgeLbl != null)
+                        {
+                            _missileLockBadgeLbl.EnableInClassList("missile-lock-badge--acquiring", true);
+                            _missileLockBadgeLbl.EnableInClassList("missile-lock-badge--locked", false);
+                            int pct = Mathf.RoundToInt(Mathf.Clamp01(mSnap.Progress01) * 100f);
+                            _missileLockBadgeLbl.text = LocalizationCatalog.T($"TRAVANDO {pct}%", $"LOCKING {pct}%");
+                        }
+                        if (_missileLockHoldTrack != null)
+                            _missileLockHoldTrack.style.display = DisplayStyle.None;
+                    }
+                    else
+                    {
+                        if (_missileConfirmedTex == null) _missileConfirmedTex = LoadSpaceArt(MissileLockConfirmedArtResource);
+                        if (_missileLockReticleImg != null)
+                        {
+                            if (_missileLockReticleImg.image != _missileConfirmedTex)
+                                _missileLockReticleImg.image = _missileConfirmedTex;
+                            float lkScale = 1.035f + 0.035f * Mathf.Sin(Time.unscaledTime * 12f);
+                            _missileLockReticleImg.style.scale = new Scale(new Vector3(lkScale, lkScale, 1f));
+                            _missileLockReticleImg.style.rotate = new Rotate(Angle.Degrees(0f));
+                            _missileLockReticleImg.tintColor = Color.white;
+                        }
+                        if (_missileLockRingCanvas != null)
+                            _missileLockRingCanvas.style.display = DisplayStyle.None;
+                        if (_missileLockBadgeLbl != null)
+                        {
+                            _missileLockBadgeLbl.EnableInClassList("missile-lock-badge--acquiring", false);
+                            _missileLockBadgeLbl.EnableInClassList("missile-lock-badge--locked", true);
+                            _missileLockBadgeLbl.text = LocalizationCatalog.T("TRAVADO · [2] DISPARAR", "LOCKED · [2] FIRE");
+                        }
+                        if (_missileLockHoldTrack != null)
+                            _missileLockHoldTrack.style.display = DisplayStyle.Flex;
+                        if (_missileLockHoldFill != null)
+                            _missileLockHoldFill.style.width = Length.Percent(Mathf.Clamp01(mSnap.HoldRemaining01) * 100f);
+                    }
                 }
             }
 
@@ -1658,6 +1792,10 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            _missileBtnPointerId = -1;
+            _flightCtrl?.SetHudMissileHeld(false);
+            _rwrFxRoot = null;
+            _missileLockStageRoot = null;
             InvulnerabilityGuard.Changed -= HandleInvulnerabilityChanged;
             GameSettingsManager.OnSettingsChanged -= HandleInvulnSettingsChanged;
             _invulnBadge = null;
@@ -1913,13 +2051,17 @@ namespace PlanetDiscover.Presentation.UI
             _mineStyleSheet = Resources.Load<StyleSheet>(SpaceFlightWorld3DController.MineOverlayUssResource);
             if (_mineStyleSheet != null)
                 _container.styleSheets.Add(_mineStyleSheet);
+            _missileLockStyleSheet = Resources.Load<StyleSheet>(MissileLockOverlayUssResource);
+            if (_missileLockStyleSheet != null)
+                _container.styleSheets.Add(_missileLockStyleSheet);
             hostRoot.Add(_container);
 
-            // ==================== CAMADA CSS/USS DE BURACO DE MINHOCA, COROA SOLAR, BURACO NEGRO/MAGNETOSFERA & EXPLOSÃO DAS MINAS ====================
+            // ==================== CAMADA CSS/USS DE BURACO DE MINHOCA, COROA SOLAR, BURACO NEGRO/MAGNETOSFERA, EXPLOSÃO DAS MINAS & ALARME RWR ====================
             BuildWormholeCssOverlay();
             BuildSolarCssOverlay();
             BuildBlackHoleAndMagneticOverlay();
             BuildMineBlastCssOverlay();
+            BuildRwrIncomingLockOverlay();
 
             // ==================== CAMADA TÁTICA 3D->2D (MIRA, HIT-MARKER, LOCK-ON, LEAD PIP, POPUPS DE DANO) ====================
             _tacticalLayer = new VisualElement { name = "SpaceTacticalOverlayLayer" };
@@ -2004,7 +2146,7 @@ namespace PlanetDiscover.Presentation.UI
             _lockReticleImg.pickingMode = PickingMode.Ignore;
             _lockReticleImg.style.width = 112;
             _lockReticleImg.style.height = 112;
-            _lockReticleImg.style.display = DisplayStyle.None;
+            _lockReticleImg.style.display = DisplayStyle.Flex;
             _lockBoxRoot.Add(_lockReticleImg);
 
             _lockRoleBadge = new Label("[ALVO]");
@@ -2020,17 +2162,22 @@ namespace PlanetDiscover.Presentation.UI
             _lockRoleBadge.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 3f, color = new Color(0, 0, 0, 0.95f) };
             _lockBoxRoot.Add(_lockRoleBadge);
 
-            var lockMetaStack = new VisualElement();
-            lockMetaStack.pickingMode = PickingMode.Ignore;
-            lockMetaStack.style.position = Position.Absolute;
-            lockMetaStack.style.top = 114;
-            lockMetaStack.style.left = -48;
-            lockMetaStack.style.width = 208;
-            lockMetaStack.style.alignItems = Align.Center;
-            _lockBoxRoot.Add(lockMetaStack);
+            _lockMetaStack = new VisualElement();
+            _lockMetaStack.pickingMode = PickingMode.Ignore;
+            _lockMetaStack.style.position = Position.Absolute;
+            _lockMetaStack.style.top = 114;
+            _lockMetaStack.style.left = -86;
+            _lockMetaStack.style.width = 284;
+            _lockMetaStack.style.alignItems = Align.Center;
+            _lockBoxRoot.Add(_lockMetaStack);
 
             _lockNameDistLbl = new Label("INTERCEPTOR · 120 m");
             _lockNameDistLbl.pickingMode = PickingMode.Ignore;
+            _lockNameDistLbl.style.width = 268;
+            _lockNameDistLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            _lockNameDistLbl.style.overflow = Overflow.Hidden;
+            _lockNameDistLbl.style.textOverflow = TextOverflow.Ellipsis;
+            _lockNameDistLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             _lockNameDistLbl.style.fontSize = 10;
             _lockNameDistLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _lockNameDistLbl.style.color = Color.white;
@@ -2040,7 +2187,7 @@ namespace PlanetDiscover.Presentation.UI
             _lockNameDistLbl.style.borderTopLeftRadius = 4; _lockNameDistLbl.style.borderTopRightRadius = 4;
             _lockNameDistLbl.style.borderBottomLeftRadius = 4; _lockNameDistLbl.style.borderBottomRightRadius = 4;
             _lockNameDistLbl.style.marginBottom = 3;
-            lockMetaStack.Add(_lockNameDistLbl);
+            _lockMetaStack.Add(_lockNameDistLbl);
 
             _lockShieldBg = new VisualElement();
             _lockShieldBg.pickingMode = PickingMode.Ignore;
@@ -2051,7 +2198,7 @@ namespace PlanetDiscover.Presentation.UI
             _lockShieldBg.style.borderTopLeftRadius = 2; _lockShieldBg.style.borderTopRightRadius = 2;
             _lockShieldBg.style.borderBottomLeftRadius = 2; _lockShieldBg.style.borderBottomRightRadius = 2;
             _lockShieldBg.style.overflow = Overflow.Hidden;
-            lockMetaStack.Add(_lockShieldBg);
+            _lockMetaStack.Add(_lockShieldBg);
 
             _lockShieldFill = new VisualElement();
             _lockShieldFill.pickingMode = PickingMode.Ignore;
@@ -2068,7 +2215,7 @@ namespace PlanetDiscover.Presentation.UI
             lockHpBg.style.borderTopLeftRadius = 2; lockHpBg.style.borderTopRightRadius = 2;
             lockHpBg.style.borderBottomLeftRadius = 2; lockHpBg.style.borderBottomRightRadius = 2;
             lockHpBg.style.overflow = Overflow.Hidden;
-            lockMetaStack.Add(lockHpBg);
+            _lockMetaStack.Add(lockHpBg);
 
             _lockHpPlasmaBar = new AnunnakiPlasmaBarElement(
                 new Color(0.96f, 0.22f, 0.28f),
@@ -2077,33 +2224,74 @@ namespace PlanetDiscover.Presentation.UI
                 slantPx: 2.5f);
             lockHpBg.Add(_lockHpPlasmaBar);
 
-            // Lead Pip balístico preditivo (ponto futuro de interceptação do alvo)
+            // Retícula projetada de Travamento de Míssil [2] (Acquiring contraindo + anel Painter2D / Locked pulsante sobre o alvo)
+            _missileAcquiringTex = LoadSpaceArt(MissileLockAcquiringArtResource);
+            _missileConfirmedTex = LoadSpaceArt(MissileLockConfirmedArtResource);
+
+            _missileLockStageRoot = new VisualElement { name = "SpaceMissileLockStageRoot" };
+            _missileLockStageRoot.pickingMode = PickingMode.Ignore;
+            _missileLockStageRoot.AddToClassList("missile-lock-stage-root");
+            _missileLockStageRoot.style.display = DisplayStyle.None;
+            _tacticalLayer.Add(_missileLockStageRoot);
+
+            _missileLockReticleImg = new Image
+            {
+                name = "SpaceMissileLockReticleArt",
+                image = _missileAcquiringTex,
+                scaleMode = ScaleMode.ScaleToFit,
+                tintColor = Color.white
+            };
+            _missileLockReticleImg.pickingMode = PickingMode.Ignore;
+            _missileLockReticleImg.AddToClassList("missile-lock-reticle-img");
+            _missileLockStageRoot.Add(_missileLockReticleImg);
+
+            _missileLockRingCanvas = new MissileLockRingElement();
+            _missileLockRingCanvas.style.display = DisplayStyle.None;
+            _missileLockStageRoot.Add(_missileLockRingCanvas);
+
+            _missileLockBadgeLbl = new Label(LocalizationCatalog.T("TRAVANDO 0%", "LOCKING 0%"))
+            {
+                name = "SpaceMissileLockBadge",
+                pickingMode = PickingMode.Ignore
+            };
+            _missileLockBadgeLbl.AddToClassList("missile-lock-badge");
+            _missileLockBadgeLbl.AddToClassList("missile-lock-badge--acquiring");
+            _missileLockStageRoot.Add(_missileLockBadgeLbl);
+
+            _missileLockHoldTrack = new VisualElement { name = "SpaceMissileLockHoldBar" };
+            _missileLockHoldTrack.pickingMode = PickingMode.Ignore;
+            _missileLockHoldTrack.AddToClassList("missile-lock-hold-bar");
+            _missileLockHoldTrack.style.display = DisplayStyle.None;
+            _missileLockStageRoot.Add(_missileLockHoldTrack);
+
+            _missileLockHoldFill = new VisualElement { name = "SpaceMissileLockHoldFill" };
+            _missileLockHoldFill.pickingMode = PickingMode.Ignore;
+            _missileLockHoldFill.AddToClassList("missile-lock-hold-fill");
+            _missileLockHoldTrack.Add(_missileLockHoldFill);
+
+            // Lead Pip balístico preditivo em PNG transparente real (substitui o antigo círculo CSS)
+            _leadPipTex = LoadSpaceArt(MissileLeadPipArtResource);
             _leadPip = new VisualElement { name = "SpaceBallisticLeadPip" };
             _leadPip.pickingMode = PickingMode.Ignore;
             _leadPip.style.position = Position.Absolute;
-            _leadPip.style.width = 20;
-            _leadPip.style.height = 20;
+            _leadPip.style.width = 24;
+            _leadPip.style.height = 24;
             _leadPip.style.alignItems = Align.Center;
             _leadPip.style.justifyContent = Justify.Center;
-            _leadPip.style.backgroundColor = new Color(0.24f, 0.94f, 1.00f, 0.14f);
-            Color leadRim = new Color(1.00f, 0.86f, 0.28f, 0.95f);
-            _leadPip.style.borderTopWidth = 1.8f; _leadPip.style.borderBottomWidth = 1.8f;
-            _leadPip.style.borderLeftWidth = 1.8f; _leadPip.style.borderRightWidth = 1.8f;
-            _leadPip.style.borderTopColor = leadRim; _leadPip.style.borderBottomColor = leadRim;
-            _leadPip.style.borderLeftColor = leadRim; _leadPip.style.borderRightColor = leadRim;
-            _leadPip.style.borderTopLeftRadius = 10; _leadPip.style.borderTopRightRadius = 10;
-            _leadPip.style.borderBottomLeftRadius = 10; _leadPip.style.borderBottomRightRadius = 10;
             _leadPip.style.display = DisplayStyle.None;
             _tacticalLayer.Add(_leadPip);
 
-            var leadDot = new VisualElement();
-            leadDot.pickingMode = PickingMode.Ignore;
-            leadDot.style.width = 4;
-            leadDot.style.height = 4;
-            leadDot.style.borderTopLeftRadius = 2; leadDot.style.borderTopRightRadius = 2;
-            leadDot.style.borderBottomLeftRadius = 2; leadDot.style.borderBottomRightRadius = 2;
-            leadDot.style.backgroundColor = new Color(1.00f, 0.92f, 0.45f, 0.98f);
-            _leadPip.Add(leadDot);
+            _leadPipImg = new Image
+            {
+                name = "SpaceBallisticLeadPipArt",
+                image = _leadPipTex,
+                scaleMode = ScaleMode.ScaleToFit,
+                tintColor = Color.white
+            };
+            _leadPipImg.pickingMode = PickingMode.Ignore;
+            _leadPipImg.style.width = 24;
+            _leadPipImg.style.height = 24;
+            _leadPip.Add(_leadPipImg);
 
             // Pool de 14 Labels flutuantes para números de dano / crítico / cura / recompensa
             for (int p = 0; p < 14; p++)
@@ -2563,6 +2751,10 @@ namespace PlanetDiscover.Presentation.UI
             _warningPill.pickingMode = PickingMode.Ignore;
             _warningPill.style.fontSize = 12;
             _warningPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _warningPill.style.whiteSpace = WhiteSpace.NoWrap;
+            _warningPill.style.flexShrink = 0;
+            _warningPill.style.alignSelf = Align.Center;
+            _warningPill.style.minWidth = 220;
             _warningPill.style.backgroundColor = new Color(0.22f, 0.05f, 0.06f, 0.92f);
             var warnIcon = CosmicUi.CreateInlineImageIcon(CosmicUi.IconUiWarningOverload, 16f, "SpaceWarningPillIcon");
             if (warnIcon != null)
@@ -3027,6 +3219,11 @@ namespace PlanetDiscover.Presentation.UI
 
                 var btn = new Button(() =>
                 {
+                    if (capturedId == MothershipSkillId.MissileSalvo)
+                    {
+                        RefreshNow();
+                        return;
+                    }
                     UIInputBlocker.SwallowPointer();
                     if (capturedId == MothershipSkillId.LaserTwin && _flightCtrl != null && _flightCtrl.IsDualLaserBeamActive)
                     {
@@ -3065,6 +3262,48 @@ namespace PlanetDiscover.Presentation.UI
                     btn.RegisterCallback<PointerUpEvent>(_ => _flightCtrl?.SetHudContinuousLaserHold(false));
                     btn.RegisterCallback<PointerCancelEvent>(_ => _flightCtrl?.SetHudContinuousLaserHold(false));
                 }
+                else if (capturedId == MothershipSkillId.MissileSalvo)
+                {
+                    btn.RegisterCallback<PointerDownEvent>(evt =>
+                    {
+                        if (evt.button == 0)
+                        {
+                            _missileBtnPointerId = evt.pointerId;
+                            if (evt.target is VisualElement capVe) capVe.CapturePointer(evt.pointerId);
+                            else btn.CapturePointer(evt.pointerId);
+                            _flightCtrl?.SetHudMissileHeld(true);
+                        }
+                    }, TrickleDown.TrickleDown);
+                    btn.RegisterCallback<PointerUpEvent>(evt =>
+                    {
+                        if (_missileBtnPointerId == evt.pointerId && evt.button == 0)
+                        {
+                            if (evt.target is VisualElement relVe && relVe.HasPointerCapture(evt.pointerId))
+                                relVe.ReleasePointer(evt.pointerId);
+                            else if (btn.HasPointerCapture(evt.pointerId))
+                                btn.ReleasePointer(evt.pointerId);
+                            _missileBtnPointerId = -1;
+                            _flightCtrl?.SetHudMissileHeld(false);
+                        }
+                    }, TrickleDown.TrickleDown);
+                    btn.RegisterCallback<PointerCancelEvent>(evt =>
+                    {
+                        if (evt.target is VisualElement relVe && relVe.HasPointerCapture(evt.pointerId))
+                            relVe.ReleasePointer(evt.pointerId);
+                        else if (btn.HasPointerCapture(evt.pointerId))
+                            btn.ReleasePointer(evt.pointerId);
+                        _missileBtnPointerId = -1;
+                        _flightCtrl?.SetHudMissileHeld(false);
+                    }, TrickleDown.TrickleDown);
+                    btn.RegisterCallback<PointerCaptureOutEvent>(evt =>
+                    {
+                        if (_missileBtnPointerId == evt.pointerId)
+                        {
+                            _missileBtnPointerId = -1;
+                            _flightCtrl?.SetHudMissileHeld(false);
+                        }
+                    });
+                }
 
                 btn.RegisterCallback<PointerEnterEvent>(_ =>
                 {
@@ -3075,6 +3314,12 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     if (capturedId == MothershipSkillId.LaserTwin)
                         _flightCtrl?.SetHudContinuousLaserHold(false);
+                    else if (capturedId == MothershipSkillId.MissileSalvo
+                        && (_missileBtnPointerId < 0 || !btn.HasPointerCapture(_missileBtnPointerId)))
+                    {
+                        _missileBtnPointerId = -1;
+                        _flightCtrl?.SetHudMissileHeld(false);
+                    }
                     if (_hoveredSkill == capturedId)
                     {
                         _hoveredSkill = null;
@@ -3184,6 +3429,8 @@ namespace PlanetDiscover.Presentation.UI
                 cdBigLbl.style.fontSize = 14;
                 cdBigLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 cdBigLbl.style.color = Color.white;
+                cdBigLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                cdBigLbl.style.overflow = Overflow.Hidden;
                 cdBigLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1.5f), blurRadius = 4f, color = Color.black };
                 cdBigLbl.style.display = DisplayStyle.None;
                 btn.Add(cdBigLbl);
@@ -5331,6 +5578,146 @@ namespace PlanetDiscover.Presentation.UI
                 _mineBlastRingInner.style.borderLeftColor = innerRim;
                 _mineBlastRingInner.style.borderRightColor = innerRim;
                 _mineBlastRingInner.style.opacity = innerOpacity;
+            }
+        }
+
+        private sealed class MissileLockRingElement : VisualElement
+        {
+            public float Progress01;
+
+            public MissileLockRingElement()
+            {
+                name = "SpaceMissileLockProgressRing";
+                pickingMode = PickingMode.Ignore;
+                AddToClassList("missile-lock-ring-canvas");
+                generateVisualContent += OnGenerateVisualContent;
+            }
+
+            private void OnGenerateVisualContent(MeshGenerationContext ctx)
+            {
+                float w = contentRect.width;
+                float h = contentRect.height;
+                if (w < 24f || h < 24f) return;
+
+                float k = Mathf.Clamp01(Progress01);
+                var p = ctx.painter2D;
+                float cx = w * 0.5f;
+                float cy = h * 0.5f;
+                float r = Mathf.Min(w, h) * 0.41f;
+
+                p.lineCap = LineCap.Round;
+                p.lineWidth = 2.0f;
+                p.strokeColor = new Color(1.00f, 0.78f, 0.28f, 0.22f);
+                p.BeginPath();
+                p.Arc(new Vector2(cx, cy), r, 0f, 360f);
+                p.Stroke();
+
+                if (k <= 0.01f) return;
+                p.lineWidth = 3.2f;
+                p.strokeColor = Color.Lerp(
+                    new Color(1.00f, 0.76f, 0.24f, 0.94f),
+                    new Color(1.00f, 0.94f, 0.56f, 1.00f),
+                    k);
+                p.BeginPath();
+                p.Arc(new Vector2(cx, cy), r, -90f, -90f + 360f * k);
+                p.Stroke();
+            }
+        }
+
+        private void BuildRwrIncomingLockOverlay()
+        {
+            _rwrVignetteTex = LoadSpaceArt(RwrWarningVignetteArtResource);
+            _rwrIconTex = LoadSpaceArt(RwrWarningIconResource);
+
+            _rwrFxRoot = new VisualElement { name = "SpaceRwrLockWarningLayer" };
+            _rwrFxRoot.pickingMode = PickingMode.Ignore;
+            _rwrFxRoot.AddToClassList("rwr-lock-overlay-root");
+            _container.Add(_rwrFxRoot);
+
+            _rwrVignetteImg = new Image
+            {
+                name = "SpaceRwrWarningVignette",
+                image = _rwrVignetteTex,
+                scaleMode = ScaleMode.StretchToFill
+            };
+            _rwrVignetteImg.pickingMode = PickingMode.Ignore;
+            _rwrVignetteImg.AddToClassList("rwr-lock-vignette");
+            _rwrFxRoot.Add(_rwrVignetteImg);
+
+            _rwrBanner = new VisualElement { name = "SpaceRwrWarningBanner" };
+            _rwrBanner.pickingMode = PickingMode.Ignore;
+            _rwrBanner.AddToClassList("rwr-lock-banner");
+            _rwrFxRoot.Add(_rwrBanner);
+
+            _rwrBannerIcon = new Image
+            {
+                name = "SpaceRwrWarningIcon",
+                image = _rwrIconTex,
+                scaleMode = ScaleMode.ScaleToFit
+            };
+            _rwrBannerIcon.pickingMode = PickingMode.Ignore;
+            _rwrBannerIcon.AddToClassList("rwr-lock-banner-icon");
+            _rwrBanner.Add(_rwrBannerIcon);
+
+            _rwrBannerLbl = new Label(LocalizationCatalog.T("ALERTA: VOCÊ ESTÁ NA MIRA!", "LOCK-ON WARNING!"))
+            {
+                name = "SpaceRwrWarningLabel",
+                pickingMode = PickingMode.Ignore
+            };
+            _rwrBannerLbl.AddToClassList("rwr-lock-banner-text");
+            _rwrBanner.Add(_rwrBannerLbl);
+        }
+
+        private void RefreshRwrIncomingLockOverlay()
+        {
+            if (_rwrFxRoot == null) return;
+
+            bool rwrActive = _flightCtrl != null
+                && _isVisible
+                && !_starMapExpandedOpen
+                && !_flightCtrl.IsSpaceShipDead
+                && _flightCtrl.IsIncomingRemotePlayerLockActive;
+
+            _rwrFxRoot.EnableInClassList("rwr-lock-overlay-root--active", rwrActive);
+            if (!rwrActive)
+            {
+                if (_rwrVignetteImg != null) _rwrVignetteImg.style.opacity = 0f;
+                _rwrBanner?.EnableInClassList("rwr-lock-banner--active", false);
+                _rwrBanner?.EnableInClassList("rwr-lock-banner--launched", false);
+                return;
+            }
+
+            if (_rwrVignetteTex == null)
+            {
+                _rwrVignetteTex = LoadSpaceArt(RwrWarningVignetteArtResource);
+                if (_rwrVignetteImg != null && _rwrVignetteTex != null)
+                    _rwrVignetteImg.image = _rwrVignetteTex;
+            }
+            if (_rwrIconTex == null)
+            {
+                _rwrIconTex = LoadSpaceArt(RwrWarningIconResource);
+                if (_rwrBannerIcon != null && _rwrIconTex != null)
+                    _rwrBannerIcon.image = _rwrIconTex;
+            }
+
+            bool launched = _flightCtrl.IncomingRemotePlayerMissileLaunched;
+            float pulseSpeed = launched ? 10.0f : 5.2f;
+            float wave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * pulseSpeed);
+
+            if (_rwrVignetteImg != null)
+                _rwrVignetteImg.style.opacity = Mathf.Lerp(0.14f, 0.56f, wave);
+
+            if (_rwrBanner != null)
+            {
+                _rwrBanner.EnableInClassList("rwr-lock-banner--active", true);
+                _rwrBanner.EnableInClassList("rwr-lock-banner--launched", launched);
+                _rwrBanner.style.opacity = Mathf.Lerp(0.76f, 1.00f, wave);
+            }
+            if (_rwrBannerLbl != null)
+            {
+                _rwrBannerLbl.text = launched
+                    ? LocalizationCatalog.T("MÍSSIL INIMIGO A CAMINHO!", "MISSILE INCOMING!")
+                    : LocalizationCatalog.T("ALERTA: VOCÊ ESTÁ NA MIRA!", "LOCK-ON WARNING!");
             }
         }
 

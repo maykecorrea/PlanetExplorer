@@ -459,6 +459,7 @@ namespace PlanetDiscover.Presentation
 
             ForceEndKillCamAndRestoreTimeScale();
             _dualLaserVfx?.ForceStopImmediate();
+            StopMissileLockAudioAndReset();
             ApplyJetFlightCursorLock(false);
 
             IsInsideSecretPlanetSanctuary = true;

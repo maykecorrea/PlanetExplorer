@@ -169,6 +169,12 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>Banco de carga percentual (0%..100%) e Sobrecarga Térmica das 3 armas ([1] Laser, [2] Mísseis, [7] Mina).</summary>
         public readonly SpaceWeaponChargeBank WeaponCharges = new SpaceWeaponChargeBank();
 
+        /// <summary>Estado de travamento de mira dos Mísseis Guiados ([2]).</summary>
+        public readonly SpaceMissileLockState MissileLock = new SpaceMissileLockState();
+
+        /// <summary>Estado de alertas RWR de travamento/míssil recebido.</summary>
+        public readonly SpaceIncomingLockWarningState IncomingMissileWarning = new SpaceIncomingLockWarningState();
+
         private readonly Dictionary<MothershipSkillId, float> _cooldowns =
             new Dictionary<MothershipSkillId, float>();
 
@@ -204,6 +210,8 @@ namespace PlanetDiscover.Core.Cosmos
                 HullBreachTimer = 0f;
                 PostRebuildGraceTimer = 0f;
                 WeaponCharges.RefillAll();
+                MissileLock.Reset();
+                IncomingMissileWarning.Reset();
                 return;
             }
             CurrentHullHp = Math.Max(IsHullBreached ? 0f : 1f, Math.Min(CurrentHullHp, stats.MaxHullHp));
@@ -295,7 +303,13 @@ namespace PlanetDiscover.Core.Cosmos
             // IA Regenerativa: regeneração passiva contínua de Vida (Casco), Escudo, Energia e recarga % das armas!
             float regenMult = IsRegenPulseActive ? 2.20f : 1.0f;
             WeaponCharges.Tick(dt, stats, IsRegenPulseActive, IsHullBreached);
-            if (IsHullBreached) return; // nave em ruptura: sem regeneração até a reconstrução
+            if (IsHullBreached)
+            {
+                MissileLock.Reset();
+                IncomingMissileWarning.Reset();
+                return; // nave em ruptura: sem regeneração até a reconstrução
+            }
+            IncomingMissileWarning.Tick(dt);
             if (CurrentHullHp < stats.MaxHullHp)
                 CurrentHullHp = Math.Min(stats.MaxHullHp, CurrentHullHp + stats.HullRegenPerSec * regenMult * dt);
             if (CurrentShieldHp < stats.MaxShieldHp)

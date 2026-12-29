@@ -410,6 +410,7 @@ namespace PlanetDiscover.Presentation
                 _allowMouseWeaponFire = true;
                 ForceEndKillCamAndRestoreTimeScale();
                 _dualLaserVfx?.ForceStopImmediate();
+                StopMissileLockAudioAndReset();
                 ApplyJetFlightCursorLock(wantLocked: false);
                 ClearCosmicMinesAndExplosions();
                 ClearUniqueShipSkillVfx();
@@ -484,6 +485,7 @@ namespace PlanetDiscover.Presentation
             ResetMothershipDefenseState();
             ForceEndKillCamAndRestoreTimeScale();
             _dualLaserVfx?.ForceStopImmediate();
+            StopMissileLockAudioAndReset();
             ApplyJetFlightCursorLock(false);
             RestoreSpaceEnvironmentAndCamera();
             ReleaseAct1SettleInvulnerability();
@@ -502,6 +504,7 @@ namespace PlanetDiscover.Presentation
             ResetMothershipDefenseState();
             ForceEndKillCamAndRestoreTimeScale();
             _dualLaserVfx?.ForceStopImmediate();
+            StopMissileLockAudioAndReset();
             ApplyJetFlightCursorLock(false);
             RestoreSpaceEnvironmentAndCamera();
             ReleaseAct1SettleInvulnerability();
@@ -754,6 +757,8 @@ namespace PlanetDiscover.Presentation
                 _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser() ?? TryGetSpaceMonsterLockTransform());
                 _dualLaserVfx.StepSimulation(deltaTime);
             }
+            if (!_isSpaceShipDead)
+                TickMissileLockAudioAndWarning(deltaTime);
             TickSpaceDebrisPool(deltaTime, unscaledDt);
             UpdateChaseCamera(deltaTime, unscaledDt);
         }
@@ -1314,6 +1319,7 @@ namespace PlanetDiscover.Presentation
             CombatState.ForceInstantFatalHullBreach();
             CancelAutopilot(silent: true);
             _dualLaserVfx?.ForceStopImmediate();
+            StopMissileLockAudioAndReset();
 
             var leaderBefore = _session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
             int levelBefore = leaderBefore != null ? Mathf.Max(1, leaderBefore.Level) : 1;

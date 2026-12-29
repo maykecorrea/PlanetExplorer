@@ -1279,8 +1279,13 @@ namespace PlanetDiscover.Presentation
 
             // Disparo direto contínuo & segurar o dedo nas armas da Nave-Mãe:
             // - [Clique Esq / 1 / Numpad 1 / G]: Laser Contínuo Direto (100% = 10s sem parar; zera -> SOBRECARGA lenta!)
-            // - [2 / Numpad 2]: Mísseis Guiados (5 seguidos × 20% cada · recarga 10%/s; 5º até 0% -> SOBRECARGA!)
+            // - [2 / Numpad 2]: Mísseis Guiados (segurar trava a mira 0,95s; travado -> [2] dispara até 5 seguidos × 20% cada!)
             // - [7 / Numpad 7]: Minas Cósmicas (7 seguidas × 14,3% cada · recarga 8%/s; 7ª até 0% -> SOBRECARGA!)
+            bool missileKeysAllowed = false;
+            bool missileShiftHeld = false;
+            bool missileKeyPressed = false;
+            bool missileKeyHeld = false;
+            bool missileKeyReleased = false;
             if (readLiveInput)
             {
                 var kb = Keyboard.current;
@@ -1289,6 +1294,8 @@ namespace PlanetDiscover.Presentation
                 bool keysAllowed = !textFocused && !PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked;
 
                 bool shiftHeld = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+                missileKeysAllowed = keysAllowed;
+                missileShiftHeld = shiftHeld;
                 // Em modo cursor livre ([SHIFT]/[ALT] para clicar no HUD/Mapa/Mira IA), cliques do mouse não disparam o laser; [1]/[G]/[2]/[7] continuam disponíveis (SHIFT+1..6 reserva Skills Únicas!).
                 bool canMouseFire = IsJetMouseFlightLocked && _allowMouseWeaponFire && keysAllowed;
                 bool mouseHeld = canMouseFire && mouse != null && mouse.leftButton.isPressed;
@@ -1342,17 +1349,10 @@ namespace PlanetDiscover.Presentation
                     TriggerShipSkill(MothershipSkillId.LaserTwin);
                 }
 
-                // [2] Mísseis Guiados: toque ou segure para disparar até 5 seguidos (20% cada)
-                bool missilePressed = kb != null && keysAllowed && !shiftHeld && (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame);
-                bool missileHeld = kb != null && keysAllowed && !shiftHeld && (kb.digit2Key.isPressed || kb.numpad2Key.isPressed);
-                if (missilePressed)
-                {
-                    TriggerShipSkill(MothershipSkillId.MissileSalvo);
-                }
-                else if (missileHeld && CombatState.WeaponCharges.CanFire(MothershipSkillId.MissileSalvo, out _, out _))
-                {
-                    TriggerShipSkill(MothershipSkillId.MissileSalvo);
-                }
+                // [2] Mísseis Guiados: segurar trava a mira (0,95s); [2] novamente dispara até 5 seguidos (20% cada)
+                missileKeyPressed = kb != null && keysAllowed && !shiftHeld && (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame);
+                missileKeyHeld = kb != null && keysAllowed && !shiftHeld && (kb.digit2Key.isPressed || kb.numpad2Key.isPressed);
+                missileKeyReleased = kb != null && (kb.digit2Key.wasReleasedThisFrame || kb.numpad2Key.wasReleasedThisFrame);
 
                 // [7] Minas Cósmicas: toque ou segure para soltar até 7 seguidas (14,3% cada)
                 bool minePressed = kb != null && keysAllowed && (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame);
@@ -1376,6 +1376,9 @@ namespace PlanetDiscover.Presentation
                         TriggerWeaponOverloadFeedback(MothershipSkillId.LaserTwin, overloadMsg);
                 }
             }
+
+            // Mantem seeker/lock ativo para botao HUD mesmo sob SHIFT ou !readLiveInput e para audio imediatamente ao soltar/cancelar
+            ProcessMissileLockInput(dt, missileKeysAllowed, missileShiftHeld, readLiveInput, missileKeyPressed, missileKeyHeld, missileKeyReleased);
 
             Vector3 playerPos = _shipRoot.transform.position;
             const float fireRange = 165f;
@@ -2379,13 +2382,51 @@ namespace PlanetDiscover.Presentation
             // Distribuição inteligente de alvos: prioriza o alvo travado / assistido,
             // mas alterna entre guardas ou naves inimigas próximas durante a salva
             int swarmId = _missileSwarmSequence;
-            EnemyGuardShip missileTarget = _lockedEnemy;
-            if (AiAimAssistEnabled && TryFindAiAimAssistTarget(300f, 0.80f, out EnemyGuardShip assistEnemy, out _, out _))
-                missileTarget = assistEnemy;
-            if (swarmId % 2 == 1)
+            EnemyGuardShip missileTarget = null;
+            int explicitSmIdx = -1;
+            int explicitFleetIdx = -1;
+
+            if (CombatState.MissileLock.IsLocked)
             {
-                EnemyGuardShip altGuard = FindAlternateAliveGuard(st.position, 320f, missileTarget, swarmId);
-                if (altGuard != null) missileTarget = altGuard;
+                int lockIdx = CombatState.MissileLock.TargetIndex;
+                switch (CombatState.MissileLock.TargetKind)
+                {
+                    case SpaceMissileTargetKind.Guard:
+                        if (lockIdx >= 0 && lockIdx < _enemyGuards.Count)
+                        {
+                            var g = _enemyGuards[lockIdx];
+                            if (g != null && g.IsAlive && g.Root != null)
+                                missileTarget = g;
+                        }
+                        break;
+                    case SpaceMissileTargetKind.SpaceMonster:
+                        if (lockIdx >= 0 && lockIdx < _spaceMonsters.Count)
+                        {
+                            var m = _spaceMonsters[lockIdx];
+                            if (m != null && m.IsAlive && m.Root != null)
+                                explicitSmIdx = lockIdx;
+                        }
+                        break;
+                    case SpaceMissileTargetKind.FleetHostile:
+                        if (_fleetEngine != null && lockIdx >= 0 && lockIdx < _fleetEngine.AgentCount)
+                        {
+                            var a = _fleetEngine.CurrentAgents[lockIdx];
+                            if (a.Alive != 0 && a.Faction == SpaceFleetFaction.HostileArchon)
+                                explicitFleetIdx = lockIdx;
+                        }
+                        break;
+                }
+            }
+            else
+            {
+                missileTarget = _lockedEnemy;
+                if (AiAimAssistEnabled && TryFindAiAimAssistTarget(300f, 0.80f, out EnemyGuardShip assistEnemy, out _, out _))
+                    missileTarget = assistEnemy;
+                if (swarmId % 2 == 1)
+                {
+                    EnemyGuardShip altGuard = FindAlternateAliveGuard(st.position, 320f, missileTarget, swarmId);
+                    if (altGuard != null) missileTarget = altGuard;
+                }
             }
 
             // Ejeção a frio (Cold-Launch) estilo Ace Combat / Macross: 3 baias com leque lateral/superior dramático
@@ -2408,7 +2449,17 @@ namespace PlanetDiscover.Presentation
             // Pulso frio ciano + micro anel de ejeção antes da ignição principal (0.24s)
             SpawnStarFlash(launchPos, new Color(0.45f, 0.96f, 1.00f), 2.35f, 0.16f, lightIntensity: 3.4f);
             SpawnSpaceShockwaveRing(launchPos, st.rotation, new Color(0.32f, 0.90f, 1.00f), 0.28f, 2.2f, 0.18f);
-            SpawnLaserBolt(launchPos, spreadDirs[slot] * 42f, true, dmgPerMissile, isMissile: true, isCrit: isCrit, locked: missileTarget);
+            SpawnLaserBolt(
+                launchPos,
+                spreadDirs[slot] * 42f,
+                true,
+                dmgPerMissile,
+                isMissile: true,
+                isCrit: isCrit,
+                locked: missileTarget,
+                lockedSpaceMonsterIndex: explicitSmIdx,
+                lockedFleetHostileIndex: explicitFleetIdx);
+            PlayMissileLaunchSfx();
         }
 
         private EnemyGuardShip FindAlternateAliveGuard(Vector3 fromPos, float maxRange, EnemyGuardShip exclude, int seed)
@@ -2460,7 +2511,9 @@ namespace PlanetDiscover.Presentation
             EnemyGuardShip locked,
             EnemyGuardShip sourceGuard = null,
             float lifeSecondsOverride = -1f,
-            bool isAmberPlasma = false)
+            bool isAmberPlasma = false,
+            int lockedSpaceMonsterIndex = -1,
+            int lockedFleetHostileIndex = -1)
         {
             if (_worldRoot == null) return;
 
@@ -2480,10 +2533,17 @@ namespace PlanetDiscover.Presentation
             if (isMissile)
             {
                 swarmIdx = _missileSwarmSequence++;
-                if (locked == null && _lockedSpaceMonsterIndex >= 0)
-                    smIdx = _lockedSpaceMonsterIndex;
-                if (locked == null && smIdx < 0 && _lockedFleetHostileIndex >= 0)
-                    fleetIdx = _lockedFleetHostileIndex;
+                if (lockedSpaceMonsterIndex >= 0)
+                    smIdx = lockedSpaceMonsterIndex;
+                else if (lockedFleetHostileIndex >= 0)
+                    fleetIdx = lockedFleetHostileIndex;
+                else if (locked == null && !CombatState.MissileLock.IsLocked)
+                {
+                    if (_lockedSpaceMonsterIndex >= 0)
+                        smIdx = _lockedSpaceMonsterIndex;
+                    else if (_lockedFleetHostileIndex >= 0)
+                        fleetIdx = _lockedFleetHostileIndex;
+                }
                 if (!TryBuildReal3DMissileWith4LayerCometTail(boltRoot.transform, out spinVisualRoot, out cometTailRoot, out nozzleLight))
                 {
                     BuildSculptedMissileAndCometTail(boltRoot.transform, out spinVisualRoot, out cometTailRoot);
@@ -3294,9 +3354,7 @@ namespace PlanetDiscover.Presentation
             out Vector3 targetPos,
             out Vector3 targetVel)
         {
-            // 1. Guarda travado / retarget para guarda vivo mais próximo
-            if (bolt.LockedTarget == null || !bolt.LockedTarget.IsAlive || bolt.LockedTarget.Root == null)
-                bolt.LockedTarget = FindNearestAliveGuard(curPos, 340f);
+            // (a) Guarda explicitamente travado
             if (bolt.LockedTarget != null && bolt.LockedTarget.IsAlive && bolt.LockedTarget.Root != null)
             {
                 targetPos = bolt.LockedTarget.Root.position;
@@ -3304,29 +3362,52 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
-            // 2. Monstros Espaciais Cosmicos (alvo travado ou retarget proximo)
-            if (TryResolveSpaceMonsterKinematics(bolt.LockedSpaceMonsterIndex, out targetPos, out targetVel))
+            // (b) Monstro Espacial Cosmico explicitamente travado
+            if (bolt.LockedSpaceMonsterIndex >= 0)
+            {
+                if (TryResolveSpaceMonsterKinematics(bolt.LockedSpaceMonsterIndex, out targetPos, out targetVel))
+                    return true;
+                bolt.LockedSpaceMonsterIndex = -1;
+            }
+
+            // (c) Frota hostil Arconte explicitamente travada
+            if (bolt.LockedFleetHostileIndex >= 0)
+            {
+                if (_fleetEngine != null)
+                {
+                    var agents = _fleetEngine.CurrentAgents;
+                    int count = _fleetEngine.AgentCount;
+                    int idx = bolt.LockedFleetHostileIndex;
+                    if (idx < count && agents[idx].Alive != 0 && agents[idx].Faction == SpaceFleetFaction.HostileArchon)
+                    {
+                        var a = agents[idx];
+                        targetPos = SpaceOriginOffset + new Vector3(a.Position.X, a.Position.Y, a.Position.Z);
+                        targetVel = new Vector3(a.Velocity.X, a.Velocity.Y, a.Velocity.Z);
+                        return true;
+                    }
+                }
+                bolt.LockedFleetHostileIndex = -1;
+            }
+
+            // (d) Fallback / retarget somente quando nenhum alvo travado continua vivo
+            bolt.LockedTarget = FindNearestAliveGuard(curPos, 340f);
+            if (bolt.LockedTarget != null && bolt.LockedTarget.IsAlive && bolt.LockedTarget.Root != null)
+            {
+                targetPos = bolt.LockedTarget.Root.position;
+                targetVel = bolt.LockedTarget.Velocity;
                 return true;
+            }
+
             if (TryFindNearestSpaceMonsterPos(curPos, 680f, out int nearSmIdx, out targetPos, out targetVel))
             {
                 bolt.LockedSpaceMonsterIndex = nearSmIdx;
                 return true;
             }
 
-            // 3. Frota hostil Arconte (Ato 1 / Batalhas de Frota)
             if (_fleetEngine != null)
             {
                 var agents = _fleetEngine.CurrentAgents;
                 int count = _fleetEngine.AgentCount;
-                int idx = bolt.LockedFleetHostileIndex;
-                if (idx >= 0 && idx < count && agents[idx].Alive != 0 && agents[idx].Faction == SpaceFleetFaction.HostileArchon)
-                {
-                    var a = agents[idx];
-                    targetPos = SpaceOriginOffset + new Vector3(a.Position.X, a.Position.Y, a.Position.Z);
-                    targetVel = new Vector3(a.Velocity.X, a.Velocity.Y, a.Velocity.Z);
-                    return true;
-                }
-
                 float bestSqr = 460f * 460f;
                 int bestIdx = -1;
                 Vector3 bestPos = Vector3.zero;
@@ -4715,6 +4796,7 @@ namespace PlanetDiscover.Presentation
 
         private void OpenMockPlanetInterior(CelestialBodyPhysicsState body)
         {
+            StopMissileLockAudioAndReset();
             IsInsideMockPlanet = true;
             ActiveMockPlanetId = body.BodyId;
             ActiveMockPlanetName = body.Name;
