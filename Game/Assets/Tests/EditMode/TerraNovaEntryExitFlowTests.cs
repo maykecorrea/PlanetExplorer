@@ -45,7 +45,10 @@ namespace PlanetDiscover.Tests.EditMode
             var rec = session.PlanetConquest.GetRecord(TerraNovaOrbitalEntryRules.TerraNovaPlanetId);
             Assert.IsNotNull(rec);
             Assert.IsTrue(rec.OrbitCleared);
-            Assert.AreNotEqual(PlanetConquestStage.OrbitalContested, rec.Stage);
+            Assert.AreEqual(PlanetConquestStage.GroundConquestBattle, rec.Stage);
+            Assert.IsFalse(rec.GroundBattleWon);
+            Assert.IsTrue(session.ShouldLaunchTerraNovaConquestFirst());
+            Assert.IsFalse(session.CompleteMothershipLandingConquest(9, -2).Ok);
             Assert.IsNull(session.ActiveOrbitalBattle);
         }
 

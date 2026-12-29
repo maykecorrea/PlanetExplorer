@@ -103,7 +103,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public Action OnSelectArmyClicked;
         public Action OnQuickBuildClicked;
         public Action OnMenuClicked;
-        public Action<int> OnOpenConquestModal; // 0=Upgrades, 1=Classes, 2=Monsters/Ships, 3=Archon, 4=TechTree
+        public Action<int> OnOpenConquestModal; // 0=Upgrades, 1=Classes, 2=Monsters/Ships, 3=Archon, 4=TechTree, 5=Bestiary
         public Action OnOrbitalStrikeClicked;
         public Action OnAttackMoveClicked;
         public Action<int> OnControlGroupClicked; // 1..9
@@ -280,58 +280,59 @@ namespace PlanetDiscover.Presentation.SquadBattle
             AddCardSlotFrame(menuBtn.transform, 0.55f);
             Label((RectTransform)menuBtn.transform, "Txt", en ? "MENU [ESC]" : "MENU [ESC]", 13, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(174f, 38f), GoldText);
 
-            // Faixa tatica de Conquista Planetaria (contagem dinamica de classes, sem hardcode!)
+            // Faixa tatica de Conquista Planetaria (contagem dinamica de classes, sem hardcode! 6 abas incl. Bestiario)
             int totalGroundClasses = ComputeDynamicGroundClassCount();
-            _conquestBar = Panel("ConquestBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -54f), new Vector2(1196f, 38f), new Vector2(0.5f, 1f));
+            _conquestBar = Panel("ConquestBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-48f, -54f), new Vector2(1140f, 38f), new Vector2(0.5f, 1f));
             _conquestBar.GetComponent<Image>().color = new Color(0.05f, 0.08f, 0.14f, 0.90f);
-            AddConquestBarBtn(_conquestBar, "BtnUpgrades", 8f, 224f, PcIconsRoot + "icon_pc_upgrade", en ? "[U] UPGRADES" : "[U] UPGRADES", GoldText, () => OnOpenConquestModal?.Invoke(0));
-            AddConquestBarBtn(_conquestBar, "BtnClasses", 240f, 244f, PcIconsRoot + "icon_pc_army", en ? $"[T] CLASSES ({totalGroundClasses})" : $"[T] CLASSES ({totalGroundClasses})", new Color(0.55f, 0.95f, 1f), () => OnOpenConquestModal?.Invoke(1));
-            AddConquestBarBtn(_conquestBar, "BtnMonShips", 492f, 232f, PcIconsRoot + "icon_pc_air_unit", en ? "[Y] MONSTERS/SHIPS" : "[Y] MONSTROS/NAVES", new Color(0.52f, 1f, 0.72f), () => OnOpenConquestModal?.Invoke(2));
-            AddConquestBarBtn(_conquestBar, "BtnTechTree", 732f, 222f, PcIconsRoot + "icon_pc_tech_tree", en ? "[K] TECH TREE" : "[K] ÁRVORE TECH", new Color(0.60f, 0.96f, 0.86f), () => OnOpenConquestModal?.Invoke(4));
-            AddConquestBarBtn(_conquestBar, "BtnArchon", 962f, 226f, PcIconsRoot + "icon_pc_archon_gate", en ? "[G] ARCHON BASE" : "[G] BASE ARCONDE", new Color(1f, 0.56f, 0.74f), () => OnOpenConquestModal?.Invoke(3));
+            AddConquestBarBtn(_conquestBar, "BtnUpgrades", 8f, 178f, PcIconsRoot + "icon_pc_upgrade", en ? "[U] UPGRADES" : "[U] UPGRADES", GoldText, () => OnOpenConquestModal?.Invoke(0));
+            AddConquestBarBtn(_conquestBar, "BtnClasses", 192f, 194f, PcIconsRoot + "icon_pc_army", en ? $"[T] CLASSES ({totalGroundClasses})" : $"[T] CLASSES ({totalGroundClasses})", new Color(0.55f, 0.95f, 1f), () => OnOpenConquestModal?.Invoke(1));
+            AddConquestBarBtn(_conquestBar, "BtnMonShips", 392f, 210f, PcIconsRoot + "icon_pc_air_unit", en ? "[N] MONSTERS/SHIPS" : "[N] MONSTROS/NAVES", new Color(0.52f, 1f, 0.72f), () => OnOpenConquestModal?.Invoke(2));
+            AddConquestBarBtn(_conquestBar, "BtnTechTree", 608f, 178f, PcIconsRoot + "icon_pc_tech_tree", en ? "[K] TECH TREE" : "[K] ÁRVORE TECH", new Color(0.60f, 0.96f, 0.86f), () => OnOpenConquestModal?.Invoke(4));
+            AddConquestBarBtn(_conquestBar, "BtnArchon", 792f, 192f, PcIconsRoot + "icon_pc_archon_gate", en ? "[I] ARCHON BASE" : "[I] BASE ARCONDE", new Color(1f, 0.56f, 0.74f), () => OnOpenConquestModal?.Invoke(3));
+            AddConquestBarBtn(_conquestBar, "BtnBestiary", 990f, 142f, PcIconsRoot + "icon_pc_warning", en ? "[L] BESTIARY" : "[L] BESTIÁRIO", new Color(1f, 0.82f, 0.45f), () => OnOpenConquestModal?.Invoke(5));
 
             // Barra Tatica RTS: 2 Reles + Orbital [O] + Atq-Mover [A] + Construir [B] + 9 Grupos [1..9]
-            _tacticalBar = Panel("TacticalBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -96f), new Vector2(1240f, 36f), new Vector2(0.5f, 1f));
+            _tacticalBar = Panel("TacticalBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-60f, -96f), new Vector2(1198f, 36f), new Vector2(0.5f, 1f));
             _tacticalBar.GetComponent<Image>().color = new Color(0.04f, 0.07f, 0.12f, 0.88f);
             float tx = 8f;
             for (int ri = 0; ri < 2; ri++)
             {
-                var rPanel = Panel("RelayChip" + ri, _tacticalBar, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -4f), new Vector2(136f, 28f), new Vector2(0f, 1f));
+                var rPanel = Panel("RelayChip" + ri, _tacticalBar, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -4f), new Vector2(132f, 28f), new Vector2(0f, 1f));
                 _relayBg[ri] = rPanel.GetComponent<Image>();
                 _relayBg[ri].color = new Color(0.18f, 0.16f, 0.08f, 0.92f);
                 rPanel.gameObject.AddComponent<Outline>().effectColor = new Color(0.85f, 0.72f, 0.35f, 0.55f);
-                _relayTxt[ri] = Label(rPanel, "Txt", en ? $"RELAY {ri + 1}: NEUTRAL" : $"RELÉ {ri + 1}: NEUTRO", 11, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(136f, 28f), GoldText);
-                tx += 142f;
+                _relayTxt[ri] = Label(rPanel, "Txt", en ? $"RELAY {ri + 1}: NEUTRAL" : $"RELÉ {ri + 1}: NEUTRO", 11, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(132f, 28f), GoldText);
+                tx += 138f;
             }
-            _orbitalBtn = MakeButton(_tacticalBar, "BtnOrbitalStrike", new Vector2(tx, -4f), new Vector2(178f, 28f), () => OnOrbitalStrikeClicked?.Invoke());
+            _orbitalBtn = MakeButton(_tacticalBar, "BtnOrbitalStrike", new Vector2(tx, -4f), new Vector2(172f, 28f), () => OnOrbitalStrikeClicked?.Invoke());
             _orbitalBg = _orbitalBtn.GetComponent<Image>();
             AddHudIcon((RectTransform)_orbitalBtn.transform, "IconOrbital", PcIconsRoot + "icon_pc_orbital", new Vector2(5f, -5f), 18f);
-            _orbitalTxt = Label((RectTransform)_orbitalBtn.transform, "Txt", "[O] ORBITAL", 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(152f, 28f), new Color(0.45f, 0.96f, 1f));
-            tx += 184f;
+            _orbitalTxt = Label((RectTransform)_orbitalBtn.transform, "Txt", "[O] ORBITAL", 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(146f, 28f), new Color(0.45f, 0.96f, 1f));
+            tx += 178f;
 
-            _attackMoveBtn = MakeButton(_tacticalBar, "BtnAttackMove", new Vector2(tx, -4f), new Vector2(138f, 28f), () => OnAttackMoveClicked?.Invoke());
+            _attackMoveBtn = MakeButton(_tacticalBar, "BtnAttackMove", new Vector2(tx, -4f), new Vector2(134f, 28f), () => OnAttackMoveClicked?.Invoke());
             _attackMoveBg = _attackMoveBtn.GetComponent<Image>();
             AddHudIcon((RectTransform)_attackMoveBtn.transform, "IconAtkMove", PcIconsRoot + "icon_pc_attack_move", new Vector2(5f, -5f), 18f);
-            _attackMoveTxt = Label((RectTransform)_attackMoveBtn.transform, "Txt", en ? "[A] ATK-MOVE" : "[A] ATQ-MOVER", 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(114f, 28f), new Color(1f, 0.72f, 0.45f));
-            tx += 144f;
+            _attackMoveTxt = Label((RectTransform)_attackMoveBtn.transform, "Txt", en ? "[A] ATK-MOVE" : "[A] ATQ-MOVER", 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(110f, 28f), new Color(1f, 0.72f, 0.45f));
+            tx += 140f;
 
-            _quickBuildBtn = MakeButton(_tacticalBar, "BtnQuickBuild", new Vector2(tx, -4f), new Vector2(140f, 28f), () => OnQuickBuildClicked?.Invoke());
+            _quickBuildBtn = MakeButton(_tacticalBar, "BtnQuickBuild", new Vector2(tx, -4f), new Vector2(136f, 28f), () => OnQuickBuildClicked?.Invoke());
             _quickBuildBtn.GetComponent<Image>().color = new Color(0.14f, 0.24f, 0.16f, 0.95f);
             AddHudIcon((RectTransform)_quickBuildBtn.transform, "IconBuild", PcIconsRoot + "icon_pc_build", new Vector2(5f, -5f), 18f);
-            Label((RectTransform)_quickBuildBtn.transform, "Txt", en ? "[B] BUILD" : "[B] CONSTRUIR", 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(116f, 28f), new Color(0.66f, 1f, 0.76f));
-            tx += 148f;
+            Label((RectTransform)_quickBuildBtn.transform, "Txt", en ? "[B] BUILD" : "[B] CONSTRUIR", 11, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(112f, 28f), new Color(0.66f, 1f, 0.76f));
+            tx += 142f;
 
             for (int gi = 0; gi < 9; gi++)
             {
                 int groupNum = gi + 1;
-                var gb = MakeButton(_tacticalBar, "GroupChip" + groupNum, new Vector2(tx, -4f), new Vector2(48f, 28f), () => OnControlGroupClicked?.Invoke(groupNum));
+                var gb = MakeButton(_tacticalBar, "GroupChip" + groupNum, new Vector2(tx, -4f), new Vector2(46f, 28f), () => OnControlGroupClicked?.Invoke(groupNum));
                 _groupBg[gi] = gb.GetComponent<Image>();
-                _groupTxt[gi] = Label((RectTransform)gb.transform, "Txt", $"{groupNum}:0", 11, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(48f, 28f), new Color(0.76f, 0.86f, 0.96f));
-                tx += 52f;
+                _groupTxt[gi] = Label((RectTransform)gb.transform, "Txt", $"{groupNum}:0", 11, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(46f, 28f), new Color(0.76f, 0.86f, 0.96f));
+                tx += 50f;
             }
 
-            // Banner de alerta de Perigo de Bioma
-            _hazardBanner = Panel("BiomeHazardBanner", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -138f), new Vector2(640f, 34f), new Vector2(0.5f, 1f));
+            // Banner de alerta de Perigo de Bioma (abaixo de TerraNovaEnemyBaseBar em -138..-178)
+            _hazardBanner = Panel("BiomeHazardBanner", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-60f, -184f), new Vector2(640f, 34f), new Vector2(0.5f, 1f));
             _hazardBannerBorder = _hazardBanner.GetComponent<Image>();
             _hazardBannerBorder.color = new Color(0.32f, 0.08f, 0.04f, 0.94f);
             _hazardBanner.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.48f, 0.18f, 0.95f);
@@ -339,17 +340,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _hazardBannerTxt = Label(_hazardBanner, "Txt", "", 15, TextAnchor.MiddleCenter, new Vector2(28f, 0f), new Vector2(604f, 34f), new Color(1f, 0.86f, 0.56f));
             _hazardBanner.gameObject.SetActive(false);
 
-            // Alertas
+            // Alertas (abaixo do BiomeHazardBanner e fora do rail do tutorial)
             for (int i = 0; i < 5; i++)
             {
-                var t = Label(Root, "Alert" + i, "", 21, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(1100f, 30f), GoldText);
+                var t = Label(Root, "Alert" + i, "", 21, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(1040f, 30f), GoldText);
                 var rt = t.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f);
-                rt.anchoredPosition = new Vector2(0f, -178f - i * 29f);
+                rt.anchoredPosition = new Vector2(-60f, -224f - i * 29f);
                 t.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
                 _alerts.Add(t); _alertTimes.Add(-99f);
             }
-            _centerHint = Label(Root, "CenterHint", "", 20, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(1040f, 34f), new Color(0.7f, 1f, 0.8f));
-            { var rt = _centerHint.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f); rt.pivot = new Vector2(0.5f, 0f); rt.anchoredPosition = new Vector2(0f, 260f); }
+            _centerHint = Label(Root, "CenterHint", "", 20, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(960f, 34f), new Color(0.7f, 1f, 0.8f));
+            { var rt = _centerHint.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f); rt.pivot = new Vector2(0.5f, 0f); rt.anchoredPosition = new Vector2(-40f, 362f); }
             _centerHint.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
 
             // Painel inferior com arte AAA gerada (`bg_conquest_hud_bar`)
@@ -537,8 +538,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 autoDotGo.SetActive(false);
             }
 
-            // Tooltip estilo WC3/SC2 com altura dinamica limitada a tela (nunca vaza sobre a CommandPageBar/BottomBar)
-            _tooltip = Panel("Tooltip", Root, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-12f, 256f), new Vector2(460f, 120f), new Vector2(1f, 0f));
+            // Tooltip estilo WC3/SC2 com altura dinamica limitada a tela (nunca vaza sobre CommandPageBar/BottomBar/TutorialCard)
+            _tooltip = Panel("Tooltip", Root, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-12f, 272f), new Vector2(460f, 120f), new Vector2(1f, 0f));
             _tooltip.GetComponent<Image>().color = new Color(0.03f, 0.06f, 0.11f, 0.96f);
             _tooltip.gameObject.AddComponent<Outline>().effectColor = new Color(0.95f, 0.78f, 0.36f, 0.72f);
             _tooltipText = Label(_tooltip, "Txt", "", 14, TextAnchor.UpperLeft, new Vector2(12f, -10f), new Vector2(436f, 100f), Color.white);
@@ -651,7 +652,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _modalTitle = Label(_modal, "Title", "", 36, TextAnchor.UpperCenter, new Vector2(40f, -28f), new Vector2(800f, 52f), GoldText);
             _modalTitle.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.85f);
             _modalBody = Label(_modal, "Body", "", 17, TextAnchor.UpperLeft, new Vector2(56f, -98f), new Vector2(768f, 340f), Color.white);
-            _modalBody.verticalOverflow = VerticalWrapMode.Overflow;
+            _modalBody.verticalOverflow = VerticalWrapMode.Truncate;
+            _modalBody.resizeTextForBestFit = true;
+            _modalBody.resizeTextMinSize = 11;
+            _modalBody.resizeTextMaxSize = 17;
             _modalButtons = NewRect("Buttons", _modal, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 24f), new Vector2(0f, 94f));
             _modal.gameObject.SetActive(false);
         }
@@ -820,7 +824,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var btn = MakeButton(parent, name, new Vector2(x, -4f), new Vector2(width, 30f), onClick);
             AddCardSlotFrame(btn.transform, 0.45f);
             AddHudIcon((RectTransform)btn.transform, "Icon", iconPath, new Vector2(7f, -6f), 18f);
-            Label((RectTransform)btn.transform, "Txt", label, 12, TextAnchor.MiddleCenter, new Vector2(22f, 0f), new Vector2(width - 26f, 30f), textColor);
+            var txt = Label((RectTransform)btn.transform, "Txt", label, 12, TextAnchor.MiddleCenter, new Vector2(24f, 0f), new Vector2(width - 28f, 30f), textColor);
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = 9;
+            txt.resizeTextMaxSize = 12;
         }
 
         public void SetWaveStatus(bool active, int nextWaveNum, float secondsLeft, string laneLabel)
@@ -1548,8 +1555,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 en ? "Select units: drag a box or click." : "Selecione unidades: arraste uma caixa ou clique.",
                 -1f, -1f,
                 en
-                    ? "Right-click: move/attack/gather. [F4]/[Z] Army  [.] Idle  [B] Build  [U] Upgrades  [T] Classes  [Y] Monsters/Ships  [K] Tech Tree  [G] Archon  [O] Orbital"
-                    : "Botão direito: mover/atacar/coletar. [F4]/[Z] Exército  [.] Ocioso  [B] Construir  [U] Upgrades  [T] Classes  [Y] Monstros/Naves  [K] Tech Tree  [G] Arconde  [O] Orbital",
+                    ? "Right-click: move/attack/gather. [F4]/[Z] Army  [.] Idle  [B] Build  [U] Upgrades  [T] Classes  [N] Monsters/Ships  [K] Tech Tree  [I] Archon  [L] Bestiary  [O] Orbital"
+                    : "Botão direito: mover/atacar/coletar. [F4]/[Z] Exército  [.] Ocioso  [B] Construir  [U] Upgrades  [T] Classes  [N] Monstros/Naves  [K] Tech Tree  [I] Arconde  [L] Bestiário  [O] Orbital",
                 null);
             _selHpFill.transform.parent.gameObject.SetActive(false);
         }
@@ -1586,8 +1593,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void ShowModal(string title, string body, params (string label, Action onClick)[] buttons)
         {
             string up = (title ?? "").ToUpperInvariant();
-            bool isVictory = up.Contains("VITÓRIA") || up.Contains("VITORIA") || up.Contains("VICTORY");
-            bool isDefeat = up.Contains("DERROTA") || up.Contains("DEFEAT") || up.Contains("SAIR") || up.Contains("ARCONDE");
+            bool isDefeat = up.Contains("DERROTA") || up.Contains("DEFEAT");
+            ShowModal(title, body, isDefeat, buttons);
+        }
+
+        public void ShowModal(string title, string body, bool isDefeat, params (string label, Action onClick)[] buttons)
+        {
+            string up = (title ?? "").ToUpperInvariant();
+            bool isVictory = !isDefeat && (up.Contains("VITÓRIA") || up.Contains("VITORIA") || up.Contains("VICTORY"));
             string bgPath = isVictory ? BgVictoryPath : isDefeat ? BgDefeatPath : BgWarRoomPath;
             string framePath = isDefeat ? FrameArchonPath : FrameAnuPath;
             ShowModalThemed(title, body, bgPath, framePath, buttons);
@@ -1713,7 +1726,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             float rootW = Root != null && Root.rect.width > 0f ? Root.rect.width : 1920f;
             float rootH = Root != null && Root.rect.height > 0f ? Root.rect.height : 1080f;
-            float baseY = _cmdPageBar != null && _cmdPageBar.gameObject.activeSelf ? 274f : 256f;
+            float baseY = 272f;
             bool textChanged = !string.Equals(tip, _lastTooltipText, StringComparison.Ordinal);
             bool boundsChanged = Mathf.Abs(rootW - _lastTooltipRootW) > 0.5f
                 || Mathf.Abs(rootH - _lastTooltipRootH) > 0.5f
@@ -1734,7 +1747,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 genSettings.fontSize = 14;
                 float ppu = Mathf.Max(0.001f, _tooltipText.pixelsPerUnit);
                 float prefH = Mathf.Ceil(_tooltipText.cachedTextGeneratorForLayout.GetPreferredHeight(tip, genSettings) / ppu);
-                float maxPanelH = Mathf.Max(80f, rootH - baseY - 148f);
+                float maxPanelH = Mathf.Max(80f, rootH - baseY - 396f);
                 float panelH = Mathf.Clamp(prefH + 24f, 64f, maxPanelH);
                 _tooltip.anchoredPosition = new Vector2(-12f, baseY);
                 _tooltip.sizeDelta = new Vector2(panelW, panelH);

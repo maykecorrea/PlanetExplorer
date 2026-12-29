@@ -164,6 +164,15 @@ namespace PlanetDiscover.Core.Cosmos
         public int TerraNovaTotalPassiveOrganicCredited;
         public string TerraNovaLastAccrualTimestampIso = "";
 
+        /// <summary>
+        /// Indica se o tutorial da Batalha de Conquista RTS de Terra Nova já foi concluído/pulado nesta campanha.
+        /// Campo público (e não auto-property) para persistir via Unity JsonUtility no SaveRepository
+        /// (PlanetDiscover.Core tem noEngineReferences: true).
+        /// </summary>
+        public bool TerraNovaRtsTutorialCompleted;
+
+        public void MarkTerraNovaRtsTutorialCompleted() => TerraNovaRtsTutorialCompleted = true;
+
         public int TotalConqueredCount
         {
             get
@@ -224,6 +233,7 @@ namespace PlanetDiscover.Core.Cosmos
             ActiveConquestPlanetId = "";
             FirstBasePlanetId = "";
             TerraNovaConquered = false;
+            TerraNovaRtsTutorialCompleted = false;
             TerraNovaMineralsPerHour = DefaultTerraNovaMineralsPerHour;
             TerraNovaOrganicPerHour = DefaultTerraNovaOrganicPerHour;
             TerraNovaPassivePlaytimeSeconds = 0d;
@@ -388,7 +398,9 @@ namespace PlanetDiscover.Core.Cosmos
                 return true;
             }
 
-            reason = $"Órbita de {planet.Name} limpa! Inicie a Conquista Planetária [C] ou convoque a Nave-Mãe [L] para fundar sua base.";
+            reason = rec.GroundBattleWon
+                ? $"Batalha de Conquista vencida em {planet.Name}! Convoque a Nave-Mãe [L] para fundar sua base."
+                : $"Órbita de {planet.Name} limpa! Vença a Batalha de Conquista Planetária [C] para liberar o pouso da Nave-Mãe.";
             return true;
         }
 
@@ -452,13 +464,6 @@ namespace PlanetDiscover.Core.Cosmos
 
             if (!rec.IsConquered)
                 rec.Stage = PlanetConquestStage.ReadyForMothershipLanding;
-
-            if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planet.PlanetId))
-            {
-                TerraNovaConquered = true;
-                if (string.IsNullOrEmpty(TerraNovaLastAccrualTimestampIso))
-                    TerraNovaLastAccrualTimestampIso = DateTime.UtcNow.ToString("O");
-            }
 
             reason = $"Base Arconde destruída em {planet.Name}! Planeta liberado para fundação da Base ANU (Modo Base).";
             return true;
@@ -524,13 +529,14 @@ namespace PlanetDiscover.Core.Cosmos
                 return false;
             }
 
-            bool ready = rec.Stage == PlanetConquestStage.ReadyForMothershipLanding
-                || (rec.Stage == PlanetConquestStage.GroundConquestBattle && rec.GroundBattleWon);
+            bool ready = rec.GroundBattleWon
+                && (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding
+                    || rec.Stage == PlanetConquestStage.GroundConquestBattle);
             if (!ready)
             {
-                reason = rec.Stage == PlanetConquestStage.GroundConquestBattle
-                    ? $"Vença primeiro a Batalha de Conquista Planetária em {planet.Name}!"
-                    : $"Rompa primeiro o bloqueio orbital de {planet.Name} no Voo Espacial 3D!";
+                reason = !rec.OrbitCleared && rec.Stage == PlanetConquestStage.OrbitalContested
+                    ? $"Rompa primeiro o bloqueio orbital de {planet.Name} no Voo Espacial 3D!"
+                    : $"Vença primeiro a Batalha de Conquista Planetária [C] em {planet.Name}!";
                 return false;
             }
 
@@ -960,7 +966,9 @@ namespace PlanetDiscover.Core.Cosmos
                 case PlanetConquestStage.GroundConquestBattle:
                     return $"Vencer a Batalha de Conquista Planetária (Base ANU vs Base Arconde) em {name}";
                 case PlanetConquestStage.ReadyForMothershipLanding:
-                    return $"Órbita limpa em {name}! Inicie a Conquista Planetária [C] ou convoque a Nave-Mãe [L] para fundar sua base";
+                    return record.GroundBattleWon
+                        ? $"Base Arconde derrotada em {name}! Convoque a Nave-Mãe [L] para fundar sua base"
+                        : $"Órbita limpa em {name}! Vença a Batalha de Conquista Planetária [C] para liberar sua base";
                 case PlanetConquestStage.Conquered:
                     return $"Colônia ativa em {name} (Nv. {record.ColonyLevel}) — Modo Base e coletores Warcraft ativos";
                 default:

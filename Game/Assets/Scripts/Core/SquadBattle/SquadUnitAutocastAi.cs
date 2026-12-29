@@ -268,6 +268,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     foreach (var e in sim.Entities)
                     {
                         if (!IsEnemySpellCandidate(sim, caster, ab, e, castRange, checkMagicImmune: true)) continue;
+                        if (!CanHitDomain(caster, e)) continue;
                         // Cosmic e imune a Ensnare ate receber GravityPull (EffectiveAltitudeLayer vira Air).
                         if (e.EffectiveAltitudeLayer != SquadAltitudeLayer.Air || e.EnsnareTimer > 0.2f) continue;
                         float sc = ScoreTargetForRole(caster, e);
@@ -437,6 +438,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     {
                         if (!IsEnemySpellCandidate(sim, caster, ab, e, slowRange, checkMagicImmune: true)) continue;
                         if (e.SlowTimer > 0.5f || e.Unit == null || e.Unit.IsRanged) continue;
+                        if (!CanHitDomain(caster, e) || !CanHitDomain(e, caster)) continue;
                         float d = sim.DistanceEdge(caster, e);
                         if (d < 6.0f && d <= bestDist)
                         {
@@ -505,7 +507,7 @@ namespace PlanetDiscover.Core.SquadBattle
                         int hits = 0;
                         foreach (var other in sim.Entities)
                         {
-                            if (!other.Alive || other.IsResource || !SquadBattleSim.AreEnemies(caster.Faction, other.Faction))
+                            if (!other.Alive || other.IsResource || other.IsMagicImmune || !SquadBattleSim.AreEnemies(caster.Faction, other.Faction))
                                 continue;
                             if (!sim.IsVisibleTo(caster.Faction, other) || !CanHitDomain(caster, other)) continue;
                             if (ab.TargetTags != SquadUnitTags.None && (other.Tags & ab.TargetTags) == 0) continue;
@@ -788,6 +790,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (!fragile) return false;
 
             if (nearestThreat.Unit == null || nearestThreat.Unit.IsRanged) return false;
+            if (!CanHitDomain(nearestThreat, u)) return false;
             float distEdge = Math.Max(0f, Vec2.Distance(u.Pos, nearestThreat.Pos) - u.Radius - nearestThreat.Radius);
             if (distEdge >= 2.8f) return false;
 

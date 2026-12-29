@@ -165,7 +165,12 @@ namespace PlanetDiscover.Core.SquadBattle
                     {
                         var u = SquadCatalog.Unit(def.Trains[t]);
                         if (u == null) continue;
-                        if (u.RequiredStructureLevel <= Math.Max(1, level)) unlockedTroops++;
+                        bool hasReqBuilding = sim.HasCompleted(f, u.RequiresBuilding);
+                        var reqBranch = u.Role == SquadUnitRole.Worker ? SquadStructureBranch.MineRefinery : def.StructureBranch;
+                        int reqLv = SquadStructureUpgradeRules.RequiredBuildingLevelForUnit(u);
+                        bool meetsBranchLevel = reqLv <= 1 || reqBranch == SquadStructureBranch.None
+                            || SquadStructureUpgradeRules.CanTrainUnitAtLevel(u, player.GetStructureLevel(reqBranch));
+                        if (hasReqBuilding && meetsBranchLevel) unlockedTroops++;
                         if (u.ResolveAltitudeLayer() == SquadAltitudeLayer.Cosmic) cosmicCount++;
                         if (u.IsDetector || (u.Tags & SquadUnitTags.Detector) != 0) detectorCount++;
                         if (u.UnitAbilities != null)
@@ -431,10 +436,9 @@ namespace PlanetDiscover.Core.SquadBattle
             int relays = sim.CountRelaysOwnedBy(f);
             if (relays > 0)
             {
-                float relayMult = sim.GetPassiveIncomeBonusMultiplier(f) * upkeepMult;
+                float relayMult = sim.GetPassiveIncomeBonusMultiplier(f);
                 minPerMin += relays * 4.0f * relayMult * 60f;
                 metPerMin += relays * 1.5f * relayMult * 60f;
-                orgPerMin += relays * 0.8f * relayMult * 60f;
             }
 
             snap.MineralsPerMin = (int)Math.Round(minPerMin);
@@ -459,14 +463,14 @@ namespace PlanetDiscover.Core.SquadBattle
                     cfg.WaveIntervalSeconds = 18f;
                     if (isVoid)
                     {
-                        AddIfValid(cfg.GroundLineup, SquadCatalog.VoidMelee, SquadCatalog.VoidRanged, "arc_inf_stalker", "arc_det_eye");
+                        AddIfValid(cfg.GroundLineup, SquadCatalog.VoidMelee, SquadCatalog.VoidRanged, "arc_inf_stalker");
                         AddIfValid(cfg.MonsterLineup, "arc_mon_khardun_scout_weak", "arc_mon_ferrum_slag_hound");
                         AddIfValid(cfg.ShipLineup, "arc_ship_ship_archon_void_scythe", "archon_air_siphon_frigate");
                     }
                     else
                     {
                         AddIfValid(cfg.GroundLineup, "anu_cls_sucateiro", "anu_cls_saqueador", "anu_inf_stealth", "anu_cls_cibermonge");
-                        AddIfValid(cfg.MonsterLineup, "anu_mon_mecha_raccoon_scrapper", "anu_det_probe", "anu_sw_spark");
+                        AddIfValid(cfg.MonsterLineup, "anu_mon_mecha_raccoon_scrapper", "anu_sw_spark");
                         AddIfValid(cfg.ShipLineup, "anu_ship_ship_vyper_t1", "anu_air_kamikaze_dart", "anu_ship_ship_falcon_light");
                     }
                     break;
@@ -491,14 +495,14 @@ namespace PlanetDiscover.Core.SquadBattle
                     cfg.WaveIntervalSeconds = 24f;
                     if (isVoid)
                     {
-                        AddIfValid(cfg.GroundLineup, SquadCatalog.VoidRanged, "archon_aa_orbital_flak", "arc_det_eye");
+                        AddIfValid(cfg.GroundLineup, SquadCatalog.VoidRanged, "archon_aa_orbital_flak");
                         AddIfValid(cfg.MonsterLineup, "arc_mon_monster_abyssal_eye", "arc_mon_monster_abyssal_paladin");
                         AddIfValid(cfg.ShipLineup, "arc_ship_ship_archon_void_scythe", "archon_cosmic_wraith_fighter", "archon_cosmic_harpoon_corvette", "archon_air_siphon_frigate", "arc_ship_ship_archon_singularity_leviathan");
                     }
                     else
                     {
                         AddIfValid(cfg.GroundLineup, "anu_cls_atirador_fotons", "anu_aa_orbital_flak", "anu_cls_bio_alquimista");
-                        AddIfValid(cfg.MonsterLineup, "anu_aa_harpy", "anu_det_probe", "anu_mon_vyr_crystal_wyvern");
+                        AddIfValid(cfg.MonsterLineup, "anu_aa_harpy", "anu_mon_vyr_crystal_wyvern");
                         AddIfValid(cfg.ShipLineup, "anu_ship_ship_falcon_light", "anu_cosmic_seraph_fighter", "anu_cosmic_grav_corvette", "anu_air_kamikaze_dart", "anu_ship_ship_anu_railgun_destroyer");
                     }
                     break;
@@ -508,14 +512,14 @@ namespace PlanetDiscover.Core.SquadBattle
                     cfg.FocusLane = SquadLaneId.Mid;
                     if (isVoid)
                     {
-                        AddIfValid(cfg.GroundLineup, SquadCatalog.VoidCaster, "arc_inf_templar", "arc_det_eye", SquadCatalog.VoidElite, SquadCatalog.VoidMelee);
+                        AddIfValid(cfg.GroundLineup, SquadCatalog.VoidCaster, "arc_inf_templar", SquadCatalog.VoidElite, SquadCatalog.VoidMelee);
                         AddIfValid(cfg.MonsterLineup, "arc_mon_khardun_scout_strong", "arc_mon_pyros_obsidian_hound");
                         AddIfValid(cfg.ShipLineup, "arc_ship_ship_archon_lightning_lance", "archon_cosmic_harpoon_corvette");
                     }
                     else
                     {
                         AddIfValid(cfg.GroundLineup, "anu_cls_vanguarda", "anu_cls_luminar", "anu_cls_emissario", "anu_cls_sintetizador");
-                        AddIfValid(cfg.MonsterLineup, "anu_mon_shroom_warden_alpha", "anu_det_probe", "anu_mon_vyr_carnivore_bloom");
+                        AddIfValid(cfg.MonsterLineup, "anu_mon_shroom_warden_alpha", "anu_mon_vyr_carnivore_bloom");
                         AddIfValid(cfg.ShipLineup, "anu_ship_ship_anu_astrolabe_frigate", "anu_cosmic_grav_corvette");
                     }
                     break;

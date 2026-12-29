@@ -238,6 +238,8 @@ namespace PlanetDiscover.Core.SquadBattle
 
                 if (e.IsUnitLike && e.Faction != f)
                 {
+                    if (e.IsEffectivelyFlying || !sim.IsVisibleTo(f, e))
+                        continue;
                     if (Math.Abs(e.Pos.X - tileCenter.X) < halfTile + e.Radius &&
                         Math.Abs(e.Pos.Z - tileCenter.Z) < halfTile + e.Radius)
                     {
@@ -264,19 +266,15 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             int branchLv = sim.Player(f).GetStructureLevel(def.StructureBranch);
 
-            if (def.AttackRange > 0f)
+            bool hasTowerLikeAttack = def.AttackDamage > 0 && def.AttackRange > 0f;
+            if (hasTowerLikeAttack)
             {
-                eval.AttackRange = def.StructureBranch == SquadStructureBranch.Tower
-                    ? def.AttackRange + SquadStructureUpgradeRules.TowerRangeBonus(branchLv)
-                    : def.AttackRange;
-            }
-
-            if (def.StructureBranch == SquadStructureBranch.Tower)
-            {
+                eval.AttackRange = def.AttackRange + SquadStructureUpgradeRules.TowerRangeBonus(branchLv);
                 eval.SplashRadius = Math.Max(def.AttackSplashRadius, SquadStructureUpgradeRules.TowerSplashRadius(branchLv));
             }
             else
             {
+                eval.AttackRange = def.AttackRange > 0f ? def.AttackRange : 0f;
                 eval.SplashRadius = def.AttackSplashRadius;
             }
 
@@ -292,10 +290,6 @@ namespace PlanetDiscover.Core.SquadBattle
             else if (def.SupplyProvided > 0)
             {
                 eval.AuraOrGatherRadius = SupplyAuraRadius;
-            }
-            else if (def.Id == SquadCatalog.ExpSanctum || def.Id == SquadCatalog.VoidSanctum)
-            {
-                eval.AuraOrGatherRadius = MainBaseAuraRadius;
             }
 
             if (!isMainOrDropoff) return;

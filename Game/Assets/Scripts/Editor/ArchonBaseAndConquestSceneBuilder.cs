@@ -149,7 +149,7 @@ namespace PlanetDiscover.Editor
             boot.AutoInitializeOnStart = true;
             boot.DefaultIsPlanetaryConquest = true;
             boot.DefaultPlanetId = "planet_terra_verde";
-            boot.DefaultPlanetName = "Terra Verde";
+            boot.DefaultPlanetName = "Terra Nova";
             boot.DefaultPlanetTier = 1;
             boot.DefaultDifficulty = SquadAiDifficulty.Normal;
             boot.DefaultHeroName = "Comandante ANU";

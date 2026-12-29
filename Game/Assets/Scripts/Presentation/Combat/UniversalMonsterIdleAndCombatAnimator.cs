@@ -80,6 +80,7 @@ namespace PlanetDiscover.Presentation.Combat
                 : (_path == AnimPath.GenericPlayable && _graph.IsValid());
 
         public bool IsDead => _isDead;
+        public bool UseUnscaledTime { get; set; }
 
         public static void ClearClipCache() => ClipCache.Clear();
 
@@ -531,7 +532,7 @@ namespace PlanetDiscover.Presentation.Combat
 
         private void LateUpdate()
         {
-            float dt = Time.deltaTime;
+            float dt = UseUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
             if (dt <= 0f) return;
             _clock += dt;
 

@@ -153,6 +153,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private GameObject _armorShredRing;
         private GameObject _buildVisual;
         private HeroAnimationController _anim;
+        private CharacterWeaponAttachmentController _weaponCtrl;
         private UniversalMonsterIdleAndCombatAnimator _monsterAnim;
         private PlanetaryMonsterAnimationDriver _planetaryAnim;
         private SpaceMonsterAnimationDriver _spaceAnim;
@@ -172,11 +173,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private bool _cosmicShadowActive;
         private bool _anchorActive;
         private float _bobPhase;
+        private float _workAnimPhase;
         private float _statusClock;
         private float _dyingTimer;
         private Vector3 _lastPos;
         private float _lastYawDeg;
         private float _attackKick;
+        private float _hitFlashTimer;
+        private float _hitReactCooldown;
+        private int _attackComboStep;
+        private float _lastAttackEventTime = -999f;
+        private bool _guardStanceActive;
+        private string _equippedWeaponPath;
+        private string _humanoidProfileId;
         private float _rangedAttackRange;
         private bool _wasUnderConstruction;
         private float _memoryTint = 1f;
@@ -190,6 +199,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public float FlightAltitude;
         public HeroAnimationController Anim => _anim;
+        public CharacterWeaponAttachmentController WeaponController => _weaponCtrl;
         public Vector3 VisualBasePosition => _motionRoot != null ? _motionRoot.position : (transform.position + Vector3.up * FlightAltitude);
         public Vector3 CenterPosition => VisualBasePosition + Vector3.up * (VisualHeight * 0.45f);
         public Vector3 TopPosition => VisualBasePosition + Vector3.up * (VisualHeight + 0.35f);
@@ -455,13 +465,25 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         m.transform.localPosition = Vector3.zero;
                         m.transform.localRotation = Quaternion.identity;
                         var animator = m.GetComponentInChildren<Animator>(true);
-                        bool humanoid = !isAirOrCosmic && animator != null && animator.avatar != null && animator.avatar.isHuman;
+                        bool humanoid = animator != null && animator.avatar != null && animator.avatar.isHuman;
                         if (humanoid)
                         {
                             HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(m.transform, def.ModelHeight);
-                            string profile = e.IsHero && e.Hero != null ? e.Hero.ClassId : null;
-                            _anim = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(m, HeroMotionState.IdleOrStop, _bobPhase, false, profile);
-                            if (_anim != null) { _anim.UseUnscaledTime = true; _anim.SetFootPlantingEnabled(false); }
+                            _humanoidProfileId = ResolveHumanoidProfileId(e, usedModelPath);
+                            _anim = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(m, HeroMotionState.IdleOrStop, _bobPhase, true, _humanoidProfileId);
+                            if (_anim != null)
+                            {
+                                _anim.UseUnscaledTime = true;
+                                _anim.SetFootPlantingEnabled(false);
+                                _anim.SetCombatStance(true, playTransitionAnim: false);
+                                _anim.SetCombatReadyIdle(true);
+                                _weaponCtrl = TryAttachHumanoidWeapons(m, animator, _humanoidProfileId);
+                                if (_weaponCtrl != null)
+                                {
+                                    _anim.SetCombatStance(true, playTransitionAnim: false);
+                                    _anim.SetCombatReadyIdle(true);
+                                }
+                            }
                         }
                         else
                         {
@@ -539,6 +561,157 @@ namespace PlanetDiscover.Presentation.SquadBattle
             CaptureInitialRendererColors();
         }
 
+        private static string ResolveHumanoidProfileId(SquadEntity e, string usedModelPath)
+        {
+            var allProfiles = CharacterActionProfileCatalog.AllProfiles;
+            if (e != null && e.IsHero && e.Hero != null)
+            {
+                if (!string.IsNullOrWhiteSpace(e.Hero.HeroId) && allProfiles.ContainsKey(e.Hero.HeroId))
+                    return e.Hero.HeroId;
+                if (!string.IsNullOrWhiteSpace(e.Hero.ClassId) && allProfiles.ContainsKey(e.Hero.ClassId))
+                    return e.Hero.ClassId;
+            }
+
+            if (e != null && e.Unit != null && !string.IsNullOrWhiteSpace(e.Unit.SourceClassOrSpeciesId)
+                && allProfiles.ContainsKey(e.Unit.SourceClassOrSpeciesId))
+                return e.Unit.SourceClassOrSpeciesId;
+
+            string defId = e != null ? e.DefId : null;
+            if (!string.IsNullOrEmpty(defId))
+            {
+                switch (defId)
+                {
+                    case SquadCatalog.ExpMelee: return "vanguarda";
+                    case SquadCatalog.ExpRanged: return "atirador_fotons";
+                    case SquadCatalog.ExpElite: return "ronin_cristal";
+                    case SquadCatalog.ExpCaster: return "luminar";
+                    case SquadCatalog.ExpSiege: return "lancador_orbital";
+                    case SquadCatalog.VoidMelee: return "saqueador";
+                    case SquadCatalog.VoidRanged: return "espectro_fase";
+                    case SquadCatalog.VoidElite: return "holografico";
+                    case SquadCatalog.VoidCaster: return "tecela_neon";
+                    case SquadCatalog.VoidSiege: return "arcanista_plasma";
+                }
+            }
+
+            string modelId = ExtractModelId(usedModelPath).ToLowerInvariant();
+            if (!string.IsNullOrEmpty(modelId))
+            {
+                foreach (var kv in allProfiles)
+                {
+                    if (modelId.Contains(kv.Key.ToLowerInvariant().Replace("_", string.Empty))
+                        || modelId.Contains(kv.Key.ToLowerInvariant()))
+                        return kv.Key;
+                }
+                if (modelId.Contains("hero_female")) return "hero_princess_anu";
+                if (modelId.Contains("hero_male")) return "hero_prince_anu";
+                if (modelId.Contains("angelica")) return "paladina_solar";
+                if (modelId.Contains("valerius")) return "grao_arquiteto_lamina";
+                if (modelId.Contains("dante")) return "engenheiro_balistico";
+                if (modelId.Contains("lucien")) return "inquisidor_psionico";
+                if (modelId.Contains("nyra")) return "hibrida_draconica";
+                if (modelId.Contains("rhea")) return "quebradora_sistemas";
+                if (modelId.Contains("kieran")) return "mercenario_dimensional";
+                if (modelId.Contains("selene")) return "gemea_celeste";
+                if (modelId.Contains("noxian")) return "gemeo_abissal";
+                if (modelId.Contains("darian")) return "corsario_estelar";
+            }
+
+            bool isVoid = e != null && e.Faction == SquadFaction.Void;
+            SquadUnitRole role = e != null && e.Unit != null ? e.Unit.Role : SquadUnitRole.Melee;
+            switch (role)
+            {
+                case SquadUnitRole.Caster: return isVoid ? "tecela_neon" : "luminar";
+                case SquadUnitRole.Ranged: return isVoid ? "espectro_fase" : "atirador_fotons";
+                case SquadUnitRole.Siege: return isVoid ? "arcanista_plasma" : "lancador_orbital";
+                case SquadUnitRole.Elite: return isVoid ? "holografico" : "ronin_cristal";
+                default: return isVoid ? "saqueador" : "vanguarda";
+            }
+        }
+
+        private CharacterWeaponAttachmentController TryAttachHumanoidWeapons(GameObject modelGo, Animator animator, string profileId)
+        {
+            if (modelGo == null || animator == null || animator.avatar == null || !animator.avatar.isHuman)
+                return null;
+
+            bool hasHandBone = animator.GetBoneTransform(HumanBodyBones.RightHand) != null
+                || animator.GetBoneTransform(HumanBodyBones.LeftHand) != null;
+            if (!hasHandBone)
+                return null;
+
+            try
+            {
+                string mainPath;
+                string offPath;
+                bool dualWield;
+                if (CharacterWeaponAttachmentController.IsValeriusProfile(profileId))
+                {
+                    mainPath = CharacterWeaponAttachmentController.ValeriusLavaBladeResourcePath;
+                    offPath = null;
+                    dualWield = false;
+                }
+                else
+                {
+                    CharacterWeaponAttachmentController.ResolveDefaultLoadoutForProfile(profileId, out mainPath, out offPath, out dualWield);
+                }
+
+                bool hasMain = !string.IsNullOrEmpty(mainPath) && Resources.Load<GameObject>(mainPath) != null;
+                if (!hasMain) mainPath = null;
+
+                string effectiveOff = dualWield ? mainPath : offPath;
+                bool hasOff = !string.IsNullOrEmpty(effectiveOff) && Resources.Load<GameObject>(effectiveOff) != null;
+                if (!hasOff) effectiveOff = null;
+
+                if (mainPath == null && effectiveOff == null)
+                    return null;
+
+                var wpn = modelGo.GetComponent<CharacterWeaponAttachmentController>()
+                    ?? modelGo.AddComponent<CharacterWeaponAttachmentController>();
+                wpn.AllowAutoHolster = false;
+                if (CharacterWeaponAttachmentController.IsValeriusProfile(profileId) && mainPath != null)
+                {
+                    wpn.ApplyLoadoutForProfile(profileId);
+                }
+                else
+                {
+                    wpn.AttachWeapons(mainPath, effectiveOff, isOffhandShield: !dualWield && !string.IsNullOrEmpty(effectiveOff), enhanceLevel: 0);
+                }
+                wpn.SetWeaponsHolstered(false);
+                _equippedWeaponPath = !string.IsNullOrEmpty(wpn.ActiveRightModelPath) ? wpn.ActiveRightModelPath : mainPath;
+                return wpn;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[SquadEntityView] Falha segura ao acoplar arma para '" + profileId + "': " + ex.Message);
+                return null;
+            }
+        }
+
+        private bool HasWeaponKeyword(params string[] keywords)
+        {
+            string w = (_equippedWeaponPath ?? string.Empty).ToLowerInvariant();
+            string p = (_humanoidProfileId ?? string.Empty).ToLowerInvariant();
+            for (int i = 0; i < keywords.Length; i++)
+            {
+                string kw = keywords[i];
+                if (!string.IsNullOrEmpty(kw) && (w.Contains(kw) || p.Contains(kw)))
+                    return true;
+            }
+            return false;
+        }
+
+        private string ResolveBlockIdleClipName()
+        {
+            string presetBlock = _anim != null && _anim.ActiveWeaponPreset != null ? _anim.ActiveWeaponPreset.BlockIdleClip : null;
+            if (!string.IsNullOrEmpty(presetBlock) && HeroAnimationController.LoadClipByResourceName(presetBlock) != null)
+                return presetBlock;
+            if (HeroAnimationController.LoadClipByResourceName(CharacterIdlePersonalityCatalog.ReactionSwordShieldBlockIdle) != null)
+                return CharacterIdlePersonalityCatalog.ReactionSwordShieldBlockIdle;
+            if (HeroAnimationController.LoadClipByResourceName(CharacterIdlePersonalityCatalog.ReactionAxeBlockIdle) != null)
+                return CharacterIdlePersonalityCatalog.ReactionAxeBlockIdle;
+            return CharacterIdlePersonalityCatalog.ReactionSwordShieldBlockIdle;
+        }
+
         private void AttachMonsterAnimationDriver(GameObject modelGo, string usedModelPath, float modelHeight, bool isFlying)
         {
             if (modelGo == null) return;
@@ -557,6 +730,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     var hostGo = _motionRoot != null ? _motionRoot.gameObject : gameObject;
                     var driver = hostGo.AddComponent<PlanetaryMonsterAnimationDriver>();
                     driver.Initialize(ClonePlanetarySpeciesForRts(rawSpecies, modelHeight, isFlying), modelGo.transform);
+                    driver.TriggerSpawn();
                     _planetaryAnim = driver;
                     return;
                 }
@@ -568,12 +742,27 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 SpaceMonsterSpeciesDef rawSpace = SpaceMonsterCatalog.GetSpecies(speciesId);
                 if (rawSpace != null)
                 {
+                    Vector3 fittedScale = modelGo.transform.localScale;
                     _spaceAnim = SpaceMonsterAnimationDriver.Attach(modelGo, CloneSpaceSpeciesForRts(rawSpace, modelHeight));
+                    if (_spaceAnim != null)
+                    {
+                        // Restaura escala RTS ajustada caso Initialize altere ou fixe piso de 8m para espaco aberto
+                        modelGo.transform.localScale = fittedScale;
+                        float boundSize = Mathf.Max(6f, modelHeight * 3.5f);
+                        var smrs = modelGo.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                        for (int i = 0; i < smrs.Length; i++)
+                        {
+                            if (smrs[i] != null)
+                                smrs[i].localBounds = new Bounds(new Vector3(0f, modelHeight * 0.5f, 0f), new Vector3(boundSize, boundSize, boundSize));
+                        }
+                        _spaceAnim.TriggerSpawn();
+                    }
                     return;
                 }
             }
 
             _monsterAnim = UniversalMonsterIdleAndCombatAnimator.Attach(modelGo, usedModelPath, modelHeight);
+            if (_monsterAnim != null) _monsterAnim.UseUnscaledTime = true;
         }
 
         private void CaptureInitialRendererColors()
@@ -1188,24 +1377,131 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void TriggerAttack(SquadEntity e)
         {
+            _guardStanceActive = false;
             _attackKick = 1f;
+            float atkDur = Mathf.Clamp(e != null && e.Unit != null ? e.Unit.AttackCooldown * 0.78f : 0.85f, 0.38f, 1.2f);
             if (_planetaryAnim != null)
             {
-                float atkDur = Mathf.Clamp(e.Unit != null ? e.Unit.AttackCooldown * 0.75f : 0.9f, 0.35f, 1.35f);
-                _planetaryAnim.TriggerAttack(atkDur);
+                _planetaryAnim.TriggerAttack(Mathf.Clamp(e != null && e.Unit != null ? e.Unit.AttackCooldown * 0.75f : 0.9f, 0.35f, 1.35f));
             }
             if (_spaceAnim != null) _spaceAnim.TriggerAttack();
             if (_monsterAnim != null) _monsterAnim.PlayAttack();
             if (_anim == null) return;
-            HeroMotionState st;
-            if (e.Unit != null && e.Unit.Role == SquadUnitRole.Caster) st = HeroMotionState.MagicCast1;
-            else if (_rangedAttackRange > 3f) st = HeroMotionState.ArcherShootArrow;
-            else st = e.IsHero ? HeroMotionState.CriticalStepBackAttack : HeroMotionState.MeleeDownwardAttack;
-            _anim.TriggerActionAnimation(st, Mathf.Clamp(e.Unit != null ? e.Unit.AttackCooldown * 0.75f : 0.8f, 0.55f, 1.2f));
+
+            float now = Time.unscaledTime;
+            if (now - _lastAttackEventTime <= 2.8f)
+                _attackComboStep = (_attackComboStep + 1) % 3;
+            else
+                _attackComboStep = 0;
+            _lastAttackEventTime = now;
+
+            string tag = "basic_" + (_attackComboStep + 1);
+            float speedMult = Mathf.Clamp(0.85f / Mathf.Max(0.35f, atkDur), 0.78f, 1.55f);
+            GunFamily gun = _anim.EquippedGunFamily;
+            bool isBow = gun == GunFamily.Bow || HasWeaponKeyword("arco", "bow");
+            bool isGun = GunAnimationRules.IsGun(gun) || HasWeaponKeyword("rifle", "pistola", "pistol", "canhao", "engenheiro");
+            bool isCaster = (e != null && e.Unit != null && e.Unit.Role == SquadUnitRole.Caster)
+                || HasWeaponKeyword("cajado", "staff", "orbe", "orb", "grimorio", "varinha");
+            bool isRanged = e != null && e.Unit != null ? e.Unit.IsRanged : (_rangedAttackRange > 3f);
+
+            if (isBow)
+            {
+                string bowClip = _anim.ResolveRangedFireClipForBasic(GunFamily.Bow, _attackComboStep)
+                    ?? GunAnimationRules.BowShootClip;
+                var info = _anim.PlayTimedAction(bowClip, HeroMotionState.ArcherShootArrow, atkDur * 0.45f, tag, maxTotalSeconds: atkDur);
+                if (!info.Valid)
+                    _anim.TriggerActionAnimation(HeroMotionState.ArcherShootArrow, atkDur);
+                _weaponCtrl?.TriggerWeaponSwingTrail(Mathf.Clamp(atkDur * 0.6f, 0.22f, 0.5f), null, _attackComboStep == 2 ? 1.2f : 0.95f, 0.18f);
+                return;
+            }
+
+            if (isGun)
+            {
+                GunFamily gunFam = GunAnimationRules.IsGun(gun)
+                    ? gun
+                    : (HasWeaponKeyword("pistola", "pistol") ? GunFamily.Pistol : GunFamily.Rifle);
+                string fireClip = _anim.ResolveRangedFireClipForBasic(gunFam, _attackComboStep)
+                    ?? GunAnimationRules.FireClip(gunFam)
+                    ?? GunAnimationRules.RifleFireClip;
+                var info = _anim.PlayTimedAction(fireClip, HeroMotionState.MagicCast1, atkDur * 0.35f, tag, maxTotalSeconds: atkDur);
+                if (!info.Valid)
+                    _anim.TriggerActionAnimation(HeroMotionState.MagicCast1, atkDur);
+                return;
+            }
+
+            if (isCaster && isRanged)
+            {
+                HeroMotionState castState = _attackComboStep == 0
+                    ? HeroMotionState.MagicCast1
+                    : (_attackComboStep == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack);
+                string castClip = _attackComboStep == 0
+                    ? _anim.ActiveProfile?.CastDefaultClip
+                    : (_attackComboStep == 1 ? _anim.ActiveProfile?.Attack2Clip : _anim.ActiveProfile?.Attack3Clip);
+                if (!string.IsNullOrEmpty(castClip))
+                {
+                    var info = _anim.PlayTimedAction(castClip, castState, atkDur * 0.42f, tag, maxTotalSeconds: atkDur);
+                    if (info.Valid)
+                    {
+                        _weaponCtrl?.TriggerWeaponSwingTrail(Mathf.Clamp(atkDur * 0.65f, 0.22f, 0.55f), null, 0.9f, 0.2f);
+                        return;
+                    }
+                }
+                _anim.TriggerActionAnimation(castState, atkDur);
+                return;
+            }
+
+            if (isRanged && e != null && e.Unit != null && e.Unit.Role == SquadUnitRole.Siege)
+            {
+                string siegeClip = _anim.ResolveRangedFireClipForBasic(GunFamily.Rifle, _attackComboStep)
+                    ?? GunAnimationRules.RifleFireClip;
+                var info = _anim.PlayTimedAction(siegeClip, HeroMotionState.MagicCast1, atkDur * 0.38f, tag, maxTotalSeconds: atkDur);
+                if (!info.Valid)
+                    _anim.TriggerActionAnimation(HeroMotionState.MagicCast1, atkDur);
+                return;
+            }
+
+            if (_anim.PreferWeaponCombo || _anim.ActiveWeaponPreset != null)
+            {
+                _anim.TriggerWeaponComboAttack(targetWorldPos: null, speedMultiplier: speedMult);
+                return;
+            }
+
+            HeroMotionState meleeState = _attackComboStep == 0
+                ? HeroMotionState.StrikeObject
+                : (_attackComboStep == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack);
+            _anim.TriggerActionAnimation(meleeState, atkDur);
+        }
+
+        public void TriggerHitReaction(bool isBlocked)
+        {
+            if (IsDying) return;
+            _hitFlashTimer = isBlocked ? 0.14f : 0.22f;
+            if (_planetaryAnim != null) _planetaryAnim.TriggerHitFlash();
+            if (_monsterAnim != null) _monsterAnim.PlayHit();
+            if (_anim == null) return;
+
+            if (isBlocked)
+            {
+                _guardStanceActive = false;
+                _hitReactCooldown = 0.28f;
+                _anim.TriggerActionAnimation(HeroMotionState.BlockReactLarge, 0.45f);
+                return;
+            }
+
+            if (_hitReactCooldown <= 0f
+                && _anim.CurrentState != HeroMotionState.Dying
+                && _anim.CurrentState != HeroMotionState.MagicCast1
+                && _anim.CurrentState != HeroMotionState.MagicHeal)
+            {
+                _guardStanceActive = false;
+                _hitReactCooldown = 0.55f;
+                _anim.TriggerDirectionalHit(transform.position + transform.forward * 2f);
+            }
         }
 
         public void TriggerCast(string skillId, Vector3 at)
         {
+            _guardStanceActive = false;
             _attackKick = 1f;
             if (_planetaryAnim != null)
             {
@@ -1228,6 +1524,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             IsDying = true;
             _dyingTimer = 0f;
+            _hitFlashTimer = 0f;
+            _guardStanceActive = false;
             SetSelected(false);
             if (_teamGlow != null) _teamGlow.SetActive(false);
             ApplyHelperQuadVisibility();
@@ -1273,7 +1571,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var rot = Quaternion.Euler(0f, e.FacingDeg, 0f);
                 transform.rotation = Quaternion.Slerp(transform.rotation, rot, 1f - Mathf.Exp(-dt * 12f));
-                float speed = (pos - _lastPos).magnitude / Mathf.Max(0.0001f, dt);
+                float invDt = 1f / Mathf.Max(0.0001f, dt);
+                Vector3 deltaMove = pos - _lastPos;
+                Vector3 worldVel = deltaMove * invDt;
+                float speed = deltaMove.magnitude * invDt;
                 _lastPos = pos;
                 float currentYaw = transform.eulerAngles.y;
                 float yawRate = Mathf.DeltaAngle(_lastYawDeg, currentYaw) / Mathf.Max(0.001f, dt);
@@ -1295,6 +1596,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 float verticalDebuffPitch = isEnsnaredAir ? 6f : (isGravityPulled && _baseAltitudeLayer == SquadAltitudeLayer.Cosmic ? 8f : 0f);
 
                 _attackKick = Mathf.Max(0f, _attackKick - dt * 4f);
+                _hitFlashTimer = Mathf.Max(0f, _hitFlashTimer - dt);
+                _hitReactCooldown = Mathf.Max(0f, _hitReactCooldown - dt);
                 if (_motionRoot != null)
                 {
                     _motionRoot.localScale = Vector3.Lerp(Vector3.one, new Vector3(1.08f, 0.88f, 1.08f), _siegeBlend);
@@ -1307,8 +1610,25 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         _motionRoot.localPosition = new Vector3(0f, FlightAltitude, 0f);
                         _motionRoot.localRotation = Quaternion.Euler(4.5f * _siegeBlend + verticalDebuffPitch, 0f, 0f);
                     }
-                    if (e.AttackAnimTimer <= 0f || speed > 0.5f)
-                        _anim.SetExplorationLocomotion(speed01, false, 0f, dt, speed);
+                    bool wantsGuardIdle = (e.IsDefendingStance || e.Order.Type == SquadOrderType.Hold)
+                        && speed <= 0.25f && e.AttackAnimTimer <= 0f;
+                    if (wantsGuardIdle)
+                    {
+                        if (_anim.ActionOverrideRemaining <= 0f && !_guardStanceActive)
+                        {
+                            string blockClip = ResolveBlockIdleClipName();
+                            if (!_anim.PlayCombatIdleClip(blockClip, 0.16f))
+                                _anim.TriggerActionAnimation(HeroMotionState.BlockIdle, 1.8f);
+                            _guardStanceActive = true;
+                        }
+                    }
+                    else
+                    {
+                        _guardStanceActive = false;
+                        _anim.SetCombatStance(true, playTransitionAnim: false);
+                        _anim.SetCombatReadyIdle(true);
+                        _anim.UpdateArenaCombatLocomotion(worldVel, currentYaw, 0f, dt);
+                    }
                 }
                 else if (_planetaryAnim != null)
                 {
@@ -1320,7 +1640,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     float rollDeg = _baseFlightAltitude > 0.1f && !isEnsnaredAir && !isGravityPulled
                         ? Mathf.Clamp(-yawRate * 0.14f, -22f, 22f)
                         : 0f;
-                    _planetaryAnim.TickAnimation(dt, speed01, rollDeg, false, _bobPhase);
+                    bool defendingAura = e.IsDefendingStance || e.ShieldHp > 0f || e.TauntTimer > 0f;
+                    _planetaryAnim.TickAnimation(dt, speed01, rollDeg, defendingAura, _bobPhase);
                 }
                 else if (_spaceAnim != null)
                 {
@@ -1329,7 +1650,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         _motionRoot.localPosition = new Vector3(0f, FlightAltitude, 0f);
                         _motionRoot.localRotation = Quaternion.Euler(4.5f * _siegeBlend + verticalDebuffPitch, 0f, 0f);
                     }
-                    _spaceAnim.TickAnimation(dt, speed > 0.25f, speed01, e.AttackAnimTimer > 0f ? 0.35f : 0f, 0f);
+                    float hitFlash01 = _hitFlashTimer > 0f ? 1f : 0f;
+                    _spaceAnim.TickAnimation(dt, speed > 0.25f, speed01, 0f, hitFlash01);
                 }
                 else if (_monsterAnim != null)
                 {
@@ -1347,33 +1669,40 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         _motionRoot.localRotation = Quaternion.Euler(4.5f * _siegeBlend + verticalDebuffPitch, 0f, 0f);
                     }
                     _monsterAnim.SetMoving(speed > 0.25f, speed);
-                    _monsterAnim.SetCombatAlert(e.AttackAnimTimer > 0f);
+                    _monsterAnim.SetCombatAlert(e.AttackAnimTimer > 0f || e.IsDefendingStance);
                 }
                 else if (_motionRoot != null)
                 {
+                    bool isWorking = e.IsWorker && e.AttackAnimTimer > 0f
+                        && (e.Order.Type == SquadOrderType.Gather || e.Order.Type == SquadOrderType.Repair || e.Order.Type == SquadOrderType.Build);
+                    if (isWorking) _workAnimPhase += dt * 11f;
+                    float workBob = isWorking ? Mathf.Abs(Mathf.Sin(_workAnimPhase)) * 0.10f : 0f;
+                    float workPitch = isWorking ? Mathf.Sin(_workAnimPhase) * 9.5f + 5.0f : 0f;
+                    float workRoll = isWorking ? Mathf.Cos(_workAnimPhase * 0.5f) * 4.5f : 0f;
+
                     if (_baseFlightAltitude > 0.1f)
                     {
                         // Naves Aereas/Cosmicas/Hover: voo orbital elevado com bobbing suave e banking ao manobrar
                         float bobFreq = isEnsnaredAir ? 1.1f : (effLayer == SquadAltitudeLayer.Cosmic ? 1.5f : 2.4f);
                         float bobAmp = isEnsnaredAir ? 0.08f : (isGravityPulled ? 0.12f : (effLayer == SquadAltitudeLayer.Cosmic ? 0.28f : 0.42f));
                         _bobPhase += dt * bobFreq;
-                        float hoverY = FlightAltitude + Mathf.Sin(_bobPhase) * bobAmp;
+                        float hoverY = FlightAltitude + Mathf.Sin(_bobPhase) * bobAmp + workBob;
                         _motionRoot.localPosition = new Vector3(0f, hoverY, _attackKick * 0.45f);
                         _motionRoot.localRotation = Quaternion.Euler(
-                            (speed > 0.5f ? 8f : 0f) + 4.5f * _siegeBlend + verticalDebuffPitch,
+                            (speed > 0.5f ? 8f : 0f) + 4.5f * _siegeBlend + verticalDebuffPitch + workPitch,
                             0f,
-                            (isEnsnaredAir || isGravityPulled) ? 0f : Mathf.Sin(_bobPhase * 0.7f) * (speed > 0.5f ? 11f : 3.5f));
+                            ((isEnsnaredAir || isGravityPulled) ? 0f : Mathf.Sin(_bobPhase * 0.7f) * (speed > 0.5f ? 11f : 3.5f)) + workRoll);
                     }
                     else
                     {
                         _bobPhase += dt * (speed > 0.3f ? 10f : 2.2f);
-                        float bob = e.SiegeModeActive ? 0f : (speed > 0.3f ? Mathf.Abs(Mathf.Sin(_bobPhase)) * 0.08f : Mathf.Sin(_bobPhase) * 0.03f);
+                        float bob = (e.SiegeModeActive ? 0f : (speed > 0.3f ? Mathf.Abs(Mathf.Sin(_bobPhase)) * 0.08f : Mathf.Sin(_bobPhase) * 0.03f)) + workBob;
                         if (e.IsWorker) bob += 0.05f;
                         _motionRoot.localPosition = new Vector3(0f, bob, _attackKick * 0.35f);
                         _motionRoot.localRotation = Quaternion.Euler(
-                            (speed > 0.3f ? 6f : 0f) + 4.5f * _siegeBlend,
+                            (speed > 0.3f ? 6f : 0f) + 4.5f * _siegeBlend + workPitch,
                             0f,
-                            e.SiegeModeActive ? 0f : Mathf.Sin(_bobPhase * 0.5f) * (speed > 0.3f ? 3f : 0.6f));
+                            (e.SiegeModeActive ? 0f : Mathf.Sin(_bobPhase * 0.5f) * (speed > 0.3f ? 3f : 0.6f)) + workRoll);
                     }
                 }
 

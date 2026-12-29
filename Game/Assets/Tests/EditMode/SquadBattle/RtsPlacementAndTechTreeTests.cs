@@ -268,7 +268,7 @@ namespace PlanetDiscover.Tests
             // Case B: no LastGatherResourceId, resource within 14m -> auto-resumes it
             var sim2 = EmptySim();
             sim2.Player(SquadFaction.Expedition).Minerals = 1000;
-            var nearNode = sim2.SpawnResource(PlanetResourceType.Metals, new Vec2(30f, 20f), 500);
+            var nearNode = sim2.SpawnResource(PlanetResourceType.Metals, new Vec2(34f, 20f), 500);
             var workerB = sim2.SpawnUnit(SquadCatalog.ExpWorker, SquadFaction.Expedition, new Vec2(20f, 20f));
             Assert.AreEqual(SquadCommandResult.Ok, sim2.OrderBuild(workerB, SquadCatalog.ExpSupply, new Vec2(24f, 20f)));
             Run(sim2, 4f);

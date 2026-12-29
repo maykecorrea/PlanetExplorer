@@ -6,24 +6,33 @@ namespace PlanetDiscover.Core.SquadBattle
 {
     /// <summary>
     /// Extensão dedicada ao Modo RTS de Terra Nova:
-    /// ações rápidas de Base (Montar/Evoluir Base, Robô Minerador, Soldado, Torre),
-    /// comandos exclusivos para tropas produzidas pela Base (nunca sequestram o Esquadrão de Heróis),
-    /// e movimentação livre contínua do Esquadrão de Heróis.
+    /// ações rápidas de Base (Colocar/Evoluir Base, Robô Minerador, Soldado, Torre),
+    /// comandos exclusivos para tropas produzidas pela Base (nunca sequestram Heróis ou ondas automáticas),
+    /// movimentação livre contínua e postura de Defesa do Esquadrão de Heróis.
     /// </summary>
     public sealed partial class SquadBattleSim
     {
         public const int BaseCarryOrganic = 6;
+        private const float HeroFormationLateralSpacing = 1.8f;
+        private const float HeroManualMoveGraceSeconds = 0.28f;
 
         public bool IsTerraNovaMode;
         public TerraNovaRtsTutorialState TerraNovaTutorial;
 
         public SquadEntity GetMainBase(SquadFaction faction)
         {
+            SquadEntity fallback = null;
             foreach (var e in Entities)
-                if (e.Alive && e.Faction == faction && e.IsBuilding && e.Building != null && e.Building.IsMain)
-                    return e;
-            return null;
+            {
+                if (!e.Alive || e.Faction != faction || !e.IsBuilding || e.Building == null || !e.Building.IsMain)
+                    continue;
+                if (e.IsPrimaryCitadel) return e;
+                if (fallback == null) fallback = e;
+            }
+            return fallback;
         }
+
+        public bool HasMainBuilding(SquadFaction faction) => GetMainBase(faction) != null;
 
         public SquadEntity GetEnemyMainBase(SquadFaction humanFaction)
         {
@@ -34,30 +43,56 @@ namespace PlanetDiscover.Core.SquadBattle
         public SquadEntity GetBarracks(SquadFaction faction)
         {
             string barracksId = SquadCatalog.BarracksOf(faction);
+            SquadEntity unfinished = null;
             foreach (var e in Entities)
-                if (e.Alive && e.Faction == faction && e.IsBuilding && e.DefId == barracksId)
-                    return e;
-            return null;
+            {
+                if (!e.Alive || e.Faction != faction || !e.IsBuilding || e.DefId != barracksId) continue;
+                if (!e.UnderConstruction) return e;
+                if (unfinished == null) unfinished = e;
+            }
+            return unfinished;
+        }
+
+        public List<SquadEntity> GetAllBarracks(SquadFaction faction, bool completedOnly = false)
+        {
+            string barracksId = SquadCatalog.BarracksOf(faction);
+            var list = new List<SquadEntity>();
+            foreach (var e in Entities)
+            {
+                if (!e.Alive || e.Faction != faction || !e.IsBuilding || e.DefId != barracksId) continue;
+                if (completedOnly && e.UnderConstruction) continue;
+                list.Add(e);
+            }
+            return list;
         }
 
         /// <summary>
-        /// Passo 1 / Botão Rápido: estabelece/evolui o Centro de Comando ou Quartel da Base.
+        /// Passo 1 / Botão Rápido: quando não há Base Principal, posiciona e inicia a construção real da Cidadela
+        /// no ponto válido mais próximo do spawn (sem conceder recursos gratuitos); se já existir, evolui Cidadela/Quartel.
         /// </summary>
         public bool TryQuickEstablishOrUpgradeBase(SquadFaction faction, out string feedback)
         {
             var main = GetMainBase(faction);
             if (main == null)
+                return TryEstablishInitialMainBase(faction, out feedback);
+
+            if (main.UnderConstruction)
             {
-                feedback = "Centro de Comando não encontrado.";
+                int pct = (int)Math.Round(Math.Max(0f, Math.Min(1f, main.BuildProgress)) * 100f);
+                feedback = LocalizationCatalog.T(
+                    $"Base Principal em construção ({pct}%).",
+                    $"Main Base under construction ({pct}%).");
                 return false;
             }
 
-            // Se ainda estiver no Passo 1 do tutorial de Terra Nova, ativa/evolui o Quartel ou Cidadela imediatamente
             var r = TryUpgradeStructure(faction, SquadStructureBranch.Citadel);
             if (r == SquadCommandResult.Ok)
             {
                 TerraNovaTutorial?.NotifyBaseEstablished();
-                feedback = $"Centro de Comando evoluído para Nv.{Player(faction).GetStructureLevel(SquadStructureBranch.Citadel)}!";
+                int lv = Player(faction).GetStructureLevel(SquadStructureBranch.Citadel);
+                feedback = LocalizationCatalog.T(
+                    $"Centro de Comando evoluído para Nv.{lv}!",
+                    $"Command Center upgraded to Lv.{lv}!");
                 return true;
             }
 
@@ -65,63 +100,220 @@ namespace PlanetDiscover.Core.SquadBattle
             if (r2 == SquadCommandResult.Ok)
             {
                 TerraNovaTutorial?.NotifyBaseEstablished();
-                feedback = $"Quartel evoluído para Nv.{Player(faction).GetStructureLevel(SquadStructureBranch.GroundBarracks)}!";
+                int lv = Player(faction).GetStructureLevel(SquadStructureBranch.GroundBarracks);
+                feedback = LocalizationCatalog.T(
+                    $"Quartel evoluído para Nv.{lv}!",
+                    $"Barracks upgraded to Lv.{lv}!");
                 return true;
             }
 
-            // Fallback: se ambos já estão no máximo ou sem recurso suficiente no tutorial, garante ativação do Passo 1
-            if (TerraNovaTutorial != null && TerraNovaTutorial.Step == TerraNovaTutorialStep.Step1_BuildBase)
-            {
-                var p = Player(faction);
-                p.Minerals += 80;
-                p.Organic += 40;
-                TerraNovaTutorial.NotifyBaseEstablished();
-                Emit(new SquadEvent { Type = SquadEventType.StructureUpgraded, SourceId = main.Id, Point = main.Pos, Faction = faction, Text = "Base Ativada" });
-                feedback = "Centro de Comando operacional! Pronto para construir Robôs Mineradores.";
-                return true;
-            }
-
-            feedback = SquadCommandResultText.Pt(r);
+            feedback = LocalizeCommandResult(r);
             return false;
         }
 
+        private bool TryEstablishInitialMainBase(SquadFaction faction, out string feedback)
+        {
+            string mainId = SquadCatalog.MainOf(faction);
+            var def = SquadCatalog.Building(mainId);
+            if (def == null)
+            {
+                feedback = LocalizationCatalog.T(
+                    "Definição da Base Principal não encontrada.",
+                    "Main Base definition not found.");
+                return false;
+            }
+
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var w = Entities[i];
+                if (!w.Alive || w.Faction != faction || !w.IsWorker) continue;
+                if (w.Order.Type == SquadOrderType.Build && w.Order.BuildingId == mainId)
+                {
+                    feedback = LocalizationCatalog.T(
+                        "Um coletor já está indo erguer a Base Principal!",
+                        "A collector is already on the way to construct the Main Base!");
+                    return true;
+                }
+            }
+
+            var p = Player(faction);
+            if (!HasCompleted(faction, def.RequiresBuilding))
+            {
+                feedback = LocalizeCommandResult(SquadCommandResult.MissingRequirement);
+                return false;
+            }
+            if (p.Minerals < def.CostMinerals)
+            {
+                feedback = LocalizeCommandResult(SquadCommandResult.NotEnoughMinerals);
+                return false;
+            }
+            if (p.Metals < def.CostMetals)
+            {
+                feedback = LocalizeCommandResult(SquadCommandResult.NotEnoughMetals);
+                return false;
+            }
+
+            Vec2 desired = ResolveInitialBaseAnchor(faction);
+            if (!SquadPlacementRules.TryFindNearestValid(this, faction, mainId, desired, 18, out Vec2 buildPos))
+            {
+                var eval = SquadPlacementRules.Evaluate(this, faction, mainId, desired);
+                feedback = LocalizePlacementFail(eval.OverallReason);
+                return false;
+            }
+
+            var builder = FindBestBuilderWorker(faction, buildPos);
+            if (builder != null)
+            {
+                var res = OrderBuild(builder, mainId, buildPos, queue: false);
+                if (res == SquadCommandResult.Ok)
+                {
+                    feedback = LocalizationCatalog.T(
+                        "Coletor enviado para construir a Base Principal!",
+                        "Collector dispatched to construct the Main Base!");
+                    return true;
+                }
+                feedback = LocalizeCommandResult(res);
+                return false;
+            }
+
+            // Sem coletor vivo: cobra o custo real e posiciona a fundação em construção (progresso pela obra).
+            p.Minerals -= def.CostMinerals;
+            p.Metals -= def.CostMetals;
+            var placed = PlaceBuilding(mainId, faction, buildPos, complete: false);
+            if (placed == null)
+            {
+                p.Minerals += def.CostMinerals;
+                p.Metals += def.CostMetals;
+                feedback = LocalizeCommandResult(SquadCommandResult.InvalidPlacement);
+                return false;
+            }
+            placed.IsPrimaryCitadel = true;
+            feedback = LocalizationCatalog.T(
+                "Fundação da Base Principal posicionada!",
+                "Main Base foundation placed!");
+            return true;
+        }
+
+        private Vec2 ResolveInitialBaseAnchor(SquadFaction faction)
+        {
+            if (ActiveMap != null)
+                return faction == SquadFaction.Void ? ActiveMap.VoidStart : ActiveMap.ExpeditionStart;
+
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var e = Entities[i];
+                if (e.Alive && e.Faction == faction && (e.IsHero || e.IsWorker))
+                    return e.Pos;
+            }
+            return new Vec2(Grid.WorldWidth * 0.25f, Grid.WorldHeight * 0.25f);
+        }
+
+        private SquadEntity FindBestBuilderWorker(SquadFaction faction, Vec2 target)
+        {
+            SquadEntity bestIdle = null;
+            float bestIdleDist = float.MaxValue;
+            SquadEntity bestAny = null;
+            float bestAnyDist = float.MaxValue;
+
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var e = Entities[i];
+                if (!e.Alive || e.Faction != faction || !e.IsWorker) continue;
+                float d2 = Vec2.SqrDistance(e.Pos, target);
+                bool idle = e.Order.Type == SquadOrderType.None || e.Order.Type == SquadOrderType.Stop || e.Order.Type == SquadOrderType.Hold;
+                if (idle && d2 < bestIdleDist)
+                {
+                    bestIdleDist = d2;
+                    bestIdle = e;
+                }
+                if (e.Order.Type != SquadOrderType.Build && d2 < bestAnyDist)
+                {
+                    bestAnyDist = d2;
+                    bestAny = e;
+                }
+            }
+            return bestIdle ?? bestAny;
+        }
+
         /// <summary>
-        /// Passo 2 / Botão Rápido: treina um Robô Minerador na Base e despacha automaticamente para coletar.
+        /// Passo 2 / Botão Rápido: treina um Robô Minerador na Base Principal (iterando todas as cidadelas completas).
+        /// A notificação do tutorial ocorre uma única vez dentro de <see cref="TryTrain"/>.
         /// </summary>
         public bool TryQuickTrainMinerRobot(SquadFaction faction, out string feedback)
         {
-            var main = GetMainBase(faction);
-            if (main == null)
+            string workerId = SquadCatalog.WorkerOf(faction);
+            SquadEntity anyMain = null;
+            SquadEntity completedMain = null;
+            SquadCommandResult bestResult = SquadCommandResult.Invalid;
+
+            for (int i = 0; i < Entities.Count; i++)
             {
-                feedback = "Base principal não encontrada.";
+                var e = Entities[i];
+                if (!e.Alive || e.Faction != faction || !e.IsBuilding || e.Building == null || !e.Building.IsMain)
+                    continue;
+                if (anyMain == null) anyMain = e;
+                if (e.UnderConstruction) continue;
+                if (completedMain == null) completedMain = e;
+
+                var check = CanTrain(e, workerId);
+                if (check == SquadCommandResult.Ok)
+                {
+                    var res = TryTrain(e, workerId);
+                    if (res == SquadCommandResult.Ok)
+                    {
+                        feedback = LocalizationCatalog.T(
+                            "Robô Minerador em produção na Base!",
+                            "Miner Robot queued at the Base!");
+                        return true;
+                    }
+                    bestResult = PickActionableFailure(bestResult, res);
+                }
+                else
+                {
+                    bestResult = PickActionableFailure(bestResult, check);
+                }
+            }
+
+            if (anyMain == null)
+            {
+                feedback = LocalizationCatalog.T(
+                    "Base Principal não encontrada. Coloque a Cidadela primeiro.",
+                    "Main Base not found. Place the Citadel first.");
                 return false;
             }
-            string workerId = SquadCatalog.WorkerOf(faction);
-            var res = TryTrain(main, workerId);
-            if (res == SquadCommandResult.Ok)
+            if (completedMain == null)
             {
-                TerraNovaTutorial?.NotifyMinerBuilt();
-                feedback = "Robô Minerador em produção na Base!";
-                return true;
+                feedback = LocalizationCatalog.T(
+                    "Base Principal ainda está em construção.",
+                    "Main Base is still under construction.");
+                return false;
             }
-            feedback = SquadCommandResultText.Pt(res);
+
+            feedback = LocalizeCommandResult(bestResult);
             return false;
         }
 
         /// <summary>
-        /// Passo 3 / Botão Rápido: treina um Soldado de linha de frente no Quartel.
+        /// Passo 3 / Botão Rápido: treina um Soldado iterando TODOS os Quartéis completos
+        /// (uma fila cheia no Quartel #1 não bloqueia o Quartel #2).
+        /// A notificação do tutorial ocorre uma única vez dentro de <see cref="TryTrain"/>.
         /// </summary>
         public bool TryQuickTrainSoldier(SquadFaction faction, out string feedback)
         {
-            var barracks = GetBarracks(faction) ?? GetMainBase(faction);
-            if (barracks == null)
+            var allBarracks = GetAllBarracks(faction, completedOnly: true);
+            if (allBarracks.Count == 0)
             {
-                feedback = "Quartel não encontrado.";
+                bool hasUnfinished = GetBarracks(faction) != null;
+                feedback = hasUnfinished
+                    ? LocalizationCatalog.T(
+                        "Quartel ainda está em construção.",
+                        "Barracks is still under construction.")
+                    : LocalizationCatalog.T(
+                        "Construa um Quartel primeiro para treinar soldados.",
+                        "Build a Barracks first to train soldiers.");
                 return false;
             }
 
-            // Prioriza tropas desbloqueadas e treinaveis (incluindo taticas/frontline), respeitando nivel estrutural
-            string soldierId = SquadCatalog.Unit("anu_cls_sucateiro") != null ? "anu_cls_sucateiro" : SquadCatalog.ExpMelee;
             string[] preferredOrder =
             {
                 "anu_cls_vanguarda",
@@ -131,51 +323,60 @@ namespace PlanetDiscover.Core.SquadBattle
                 "anu_cls_atirador_fotons",
                 SquadCatalog.ExpMelee
             };
+
             SquadCommandResult bestResult = SquadCommandResult.Invalid;
-            string chosenId = null;
 
-            for (int p = 0; p < preferredOrder.Length; p++)
+            for (int b = 0; b < allBarracks.Count; b++)
             {
-                string cand = preferredOrder[p];
-                if (SquadCatalog.Unit(cand) == null) continue;
-                var check = CanTrain(barracks, cand);
-                if (check == SquadCommandResult.Ok)
-                {
-                    chosenId = cand;
-                    bestResult = check;
-                    break;
-                }
-            }
+                var barracks = allBarracks[b];
+                string chosenId = null;
 
-            if (chosenId == null && barracks.Building?.Trains != null && barracks.Building.Trains.Length > 0)
-            {
-                for (int i = 0; i < barracks.Building.Trains.Length; i++)
+                for (int p = 0; p < preferredOrder.Length; p++)
                 {
-                    string cand = barracks.Building.Trains[i];
-                    var u = SquadCatalog.Unit(cand);
-                    if (u == null || u.Role == SquadUnitRole.Worker) continue;
+                    string cand = preferredOrder[p];
+                    if (SquadCatalog.Unit(cand) == null) continue;
                     var check = CanTrain(barracks, cand);
                     if (check == SquadCommandResult.Ok)
                     {
                         chosenId = cand;
-                        bestResult = check;
                         break;
                     }
-                    if (bestResult == SquadCommandResult.Invalid) bestResult = check;
+                    bestResult = PickActionableFailure(bestResult, check);
                 }
-                if (chosenId == null) chosenId = barracks.Building.Trains[0];
+
+                if (chosenId == null && barracks.Building?.Trains != null)
+                {
+                    for (int i = 0; i < barracks.Building.Trains.Length; i++)
+                    {
+                        string cand = barracks.Building.Trains[i];
+                        var u = SquadCatalog.Unit(cand);
+                        if (u == null || u.Role == SquadUnitRole.Worker) continue;
+                        var check = CanTrain(barracks, cand);
+                        if (check == SquadCommandResult.Ok)
+                        {
+                            chosenId = cand;
+                            break;
+                        }
+                        bestResult = PickActionableFailure(bestResult, check);
+                    }
+                }
+
+                if (chosenId == null) continue;
+
+                var res = TryTrain(barracks, chosenId);
+                if (res == SquadCommandResult.Ok)
+                {
+                    var uDef = SquadCatalog.Unit(chosenId);
+                    string unitName = uDef?.NamePt ?? "Vanguarda";
+                    feedback = LocalizationCatalog.T(
+                        $"Soldado ({unitName}) em treinamento!",
+                        $"Soldier ({LocalizationCatalog.TranslateText(unitName, GameLanguage.EN)}) queued!");
+                    return true;
+                }
+                bestResult = PickActionableFailure(bestResult, res);
             }
 
-            soldierId = chosenId ?? soldierId;
-            var res = TryTrain(barracks, soldierId);
-            if (res == SquadCommandResult.Ok)
-            {
-                TerraNovaTutorial?.NotifySoldierTrained();
-                var uDef = SquadCatalog.Unit(soldierId);
-                feedback = $"Soldado ({uDef?.NamePt ?? "Vanguarda"}) em treinamento!";
-                return true;
-            }
-            feedback = SquadCommandResultText.Pt(res == SquadCommandResult.Invalid && bestResult != SquadCommandResult.Invalid ? bestResult : res);
+            feedback = LocalizeCommandResult(bestResult);
             return false;
         }
 
@@ -187,16 +388,19 @@ namespace PlanetDiscover.Core.SquadBattle
             var res = TryUpgradeStructure(faction, SquadStructureBranch.Tower);
             if (res == SquadCommandResult.Ok)
             {
-                feedback = $"Torres de Defesa evoluídas para Nv.{Player(faction).GetStructureLevel(SquadStructureBranch.Tower)}!";
+                int lv = Player(faction).GetStructureLevel(SquadStructureBranch.Tower);
+                feedback = LocalizationCatalog.T(
+                    $"Torres de Defesa evoluídas para Nv.{lv}!",
+                    $"Defense Towers upgraded to Lv.{lv}!");
                 return true;
             }
-            feedback = SquadCommandResultText.Pt(res);
+            feedback = LocalizeCommandResult(res);
             return false;
         }
 
         /// <summary>
-        /// Coleta apenas tropas de combate produzidas pela Base (EXCLUI Heróis e Robôs Mineradores!).
-        /// Assim o Esquadrão de Heróis mantém 100% de movimento livre independente das ordens da Base.
+        /// Coleta apenas tropas de combate produzidas pela Base (EXCLUI Heróis, Robôs Mineradores e unidades de onda!).
+        /// Assim o Esquadrão de Heróis e as ondas automáticas mantêm comportamento independente das ordens rápidas da Base.
         /// </summary>
         public List<int> GetBaseCombatTroopIds(SquadFaction faction)
         {
@@ -206,6 +410,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (!e.Alive || e.Faction != faction) continue;
                 if (e.Kind != SquadEntityKind.Unit) continue; // exclui Heróis (Hero), Construções e Recursos
                 if (e.IsWorker) continue;
+                if (e.IsWaveUnit) continue;
                 list.Add(e.Id);
             }
             return list;
@@ -225,9 +430,9 @@ namespace PlanetDiscover.Core.SquadBattle
             if (troops.Count > 0)
                 IssueGroupOrder(troops, SquadOrder.AttackMove(targetPos), queue: false);
 
-            // Atualiza ponto de encontro do Quartel/Base para o avanço
-            var barracks = GetBarracks(faction);
-            if (barracks != null) SetRally(barracks, targetPos, enemyBase != null ? enemyBase.Id : 0);
+            var allBarracks = GetAllBarracks(faction, completedOnly: false);
+            for (int i = 0; i < allBarracks.Count; i++)
+                SetRally(allBarracks[i], targetPos, enemyBase != null ? enemyBase.Id : 0);
 
             TerraNovaTutorial?.NotifyAttackCommandIssued();
             Alert(faction, troops.Count > 0
@@ -254,8 +459,9 @@ namespace PlanetDiscover.Core.SquadBattle
             if (troops.Count > 0)
                 IssueGroupOrder(troops, SquadOrder.AttackMove(defendPos), queue: false);
 
-            var barracks = GetBarracks(faction);
-            if (barracks != null) SetRally(barracks, defendPos, 0);
+            var allBarracks = GetAllBarracks(faction, completedOnly: false);
+            for (int i = 0; i < allBarracks.Count; i++)
+                SetRally(allBarracks[i], defendPos, 0);
 
             Alert(faction, troops.Count > 0
                 ? LocalizationCatalog.T(
@@ -273,8 +479,9 @@ namespace PlanetDiscover.Core.SquadBattle
         public int CommandBaseTroopsFollowHero(SquadFaction faction, int leadHeroId)
         {
             SquadEntity hero = leadHeroId != 0 ? GetAlive(leadHeroId) : null;
-            if (hero == null)
+            if (hero == null || hero.Faction != faction || !hero.IsHero)
             {
+                hero = null;
                 foreach (var e in Entities)
                     if (e.Alive && e.Faction == faction && e.IsHero) { hero = e; break; }
             }
@@ -284,8 +491,9 @@ namespace PlanetDiscover.Core.SquadBattle
             if (troops.Count > 0)
                 IssueGroupOrder(troops, SquadOrder.AttackMove(hero.Pos), queue: false);
 
-            var barracks = GetBarracks(faction);
-            if (barracks != null) SetRally(barracks, hero.Pos, hero.Id);
+            var allBarracks = GetAllBarracks(faction, completedOnly: false);
+            for (int i = 0; i < allBarracks.Count; i++)
+                SetRally(allBarracks[i], hero.Pos, hero.Id);
 
             Alert(faction, troops.Count > 0
                 ? LocalizationCatalog.T(
@@ -298,56 +506,280 @@ namespace PlanetDiscover.Core.SquadBattle
         }
 
         /// <summary>
-        /// Movimento livre em tempo real do Esquadrão de Heróis (WASD), 100% independente das ordens RTS das tropas da Base.
-        /// Os Heróis lutam automaticamente contra inimigos próximos assim que param ou ao entrar no alcance.
+        /// Alterna a postura ativa de Defesa/Bloqueio de um Herói (+45% redução de dano recebido).
+        /// Ao ativar, cancela perseguição/movimento para manter guarda firme. Retorna o novo estado da postura.
+        /// </summary>
+        public bool ToggleHeroGuardStance(SquadFaction f, int heroId)
+        {
+            var e = GetAlive(heroId);
+            if (e == null || e.Faction != f || !e.IsHero) return false;
+
+            e.IsDefendingStance = !e.IsDefendingStance;
+            if (e.IsDefendingStance)
+            {
+                e.TargetId = 0;
+                e.Velocity = Vec2.Zero;
+                e.Path.Clear();
+                e.PathIndex = 0;
+                e.Queue.Clear();
+                e.Order = SquadOrder.Hold();
+                Alert(f, LocalizationCatalog.T(
+                    $"[{e.NamePt}] Postura de Defesa ATIVA (+45% redução de dano).",
+                    $"[{e.NamePt}] Guard Stance ACTIVE (+45% damage reduction)."), e.Pos);
+            }
+            else
+            {
+                if (e.Order.Type == SquadOrderType.Hold)
+                    e.Order = new SquadOrder();
+                Alert(f, LocalizationCatalog.T(
+                    $"[{e.NamePt}] Postura de Defesa desativada.",
+                    $"[{e.NamePt}] Guard Stance disabled."), e.Pos);
+            }
+            return e.IsDefendingStance;
+        }
+
+        /// <summary>
+        /// Movimento livre em tempo real do Esquadrão de Heróis (WASD), independente das ordens RTS da Base.
         /// </summary>
         public bool MoveHeroSquadFreely(SquadFaction faction, IList<int> heroIds, Vec2 worldDir, float dt)
+            => MoveHeroSquadFreely(faction, heroIds, null, worldDir, dt);
+
+        /// <summary>
+        /// Movimento livre em tempo real dos Heróis selecionados (ou todos os vivos se nenhum herói estiver selecionado).
+        /// Mantém espaçamento lateral (~1.8m), respeita Slow/Ensnare/Rally via MoveSpeedOf, voo sobre obstáculos e folga de raio.
+        /// </summary>
+        public bool MoveHeroSquadFreely(SquadFaction faction, IList<int> heroIds, IList<int> selectedIds, Vec2 worldDir, float dt)
         {
             if (heroIds == null || heroIds.Count == 0 || dt <= 0f) return false;
             float len = worldDir.Length;
             if (len < 0.01f) return false;
             Vec2 dir = worldDir * (1f / len);
+            Vec2 side = new Vec2(dir.Z, -dir.X);
 
-            int moved = 0;
+            var allAlive = new List<SquadEntity>(heroIds.Count);
+            var selectedAlive = new List<SquadEntity>(heroIds.Count);
+            bool hasSelectionFilter = selectedIds != null && selectedIds.Count > 0;
+
             for (int i = 0; i < heroIds.Count; i++)
             {
                 var h = GetAlive(heroIds[i]);
                 if (h == null || h.Faction != faction || h.StunTimer > 0f) continue;
+                allAlive.Add(h);
+                if (hasSelectionFilter && ContainsId(selectedIds, h.Id))
+                    selectedAlive.Add(h);
+            }
 
-                // Pequeno deslocamento de formação para os heróis não empilharem
-                float speed = h.Unit != null ? h.Unit.MoveSpeed * 1.15f : 5.4f;
-                Vec2 step = dir * (speed * dt);
-                Vec2 next = h.Pos + step;
-                float margin = 2.5f;
-                float maxW = Grid.Width * SquadGrid.TileSize - margin;
-                float maxH = Grid.Height * SquadGrid.TileSize - margin;
+            var movers = selectedAlive.Count > 0 ? selectedAlive : allAlive;
+            if (movers.Count == 0) return false;
+
+            Vec2 centroid = Vec2.Zero;
+            if (movers.Count > 1)
+            {
+                for (int i = 0; i < movers.Count; i++) centroid += movers[i].Pos;
+                centroid = centroid * (1f / movers.Count);
+                movers.Sort((a, b) =>
+                {
+                    float pa = (a.Pos.X - centroid.X) * side.X + (a.Pos.Z - centroid.Z) * side.Z;
+                    float pb = (b.Pos.X - centroid.X) * side.X + (b.Pos.Z - centroid.Z) * side.Z;
+                    return pa.CompareTo(pb);
+                });
+            }
+
+            int moved = 0;
+            for (int i = 0; i < movers.Count; i++)
+            {
+                var h = movers[i];
+                CancelOrdersForManualMove(h);
+                h.ManualMoveGraceTimer = HeroManualMoveGraceSeconds;
+
+                float speed = MoveSpeedOf(h);
+                if (speed <= 0f)
+                {
+                    h.Velocity = Vec2.Zero;
+                    continue;
+                }
+
+                Vec2 moveDir = dir;
+                if (movers.Count > 1)
+                {
+                    float desiredOffset = (i - (movers.Count - 1) * 0.5f) * HeroFormationLateralSpacing;
+                    float curOffset = (h.Pos.X - centroid.X) * side.X + (h.Pos.Z - centroid.Z) * side.Z;
+                    float latBias = Math.Max(-1f, Math.Min(1f, (desiredOffset - curOffset) * 0.45f));
+                    Vec2 blended = dir + side * (latBias * 0.35f);
+                    float blen = blended.Length;
+                    if (blen > 0.01f) moveDir = blended * (1f / blen);
+                }
+
+                Vec2 prevPos = h.Pos;
+                Vec2 next = prevPos + moveDir * (speed * dt);
+                float margin = h.IsEffectivelyFlying ? Math.Max(h.Radius + 0.5f, 1.5f) : Math.Max(2.5f, h.Radius + 0.5f);
+                float maxW = Math.Max(margin, Grid.WorldWidth - margin);
+                float maxH = Math.Max(margin, Grid.WorldHeight - margin);
                 next.X = Math.Max(margin, Math.Min(maxW, next.X));
                 next.Z = Math.Max(margin, Math.Min(maxH, next.Z));
 
-                if (Grid.IsWalkableWorld(next))
+                bool movedPos = false;
+                if (h.IsEffectivelyFlying)
+                {
+                    if (Vec2.SqrDistance(next, prevPos) > 1e-6f)
+                    {
+                        h.Pos = next;
+                        movedPos = true;
+                    }
+                }
+                else if (CanStandWithClearance(next, h.Radius))
                 {
                     h.Pos = next;
+                    movedPos = true;
                 }
                 else
                 {
-                    // Tenta deslizar em X ou Z separadamente
-                    var tryX = new Vec2(next.X, h.Pos.Z);
-                    var tryZ = new Vec2(h.Pos.X, next.Z);
-                    if (Grid.IsWalkableWorld(tryX)) h.Pos = tryX;
-                    else if (Grid.IsWalkableWorld(tryZ)) h.Pos = tryZ;
+                    var tryX = new Vec2(next.X, prevPos.Z);
+                    var tryZ = new Vec2(prevPos.X, next.Z);
+                    if (Math.Abs(tryX.X - prevPos.X) > 1e-4f && CanStandWithClearance(tryX, h.Radius))
+                    {
+                        h.Pos = tryX;
+                        movedPos = true;
+                    }
+                    else if (Math.Abs(tryZ.Z - prevPos.Z) > 1e-4f && CanStandWithClearance(tryZ, h.Radius))
+                    {
+                        h.Pos = tryZ;
+                        movedPos = true;
+                    }
                 }
 
-                h.Velocity = dir * speed;
-                h.FacingDeg = (float)(Math.Atan2(dir.X, dir.Z) * (180.0 / Math.PI));
-                // Cancela ordem de movimento antiga para o herói obedecer imediatamente ao controle livre
-                if (h.Order.Type == SquadOrderType.Move || h.Order.Type == SquadOrderType.AttackMove || h.Order.Type == SquadOrderType.Patrol)
+                if (movedPos)
                 {
-                    h.Order = new SquadOrder();
-                    h.Path.Clear();
+                    Vec2 actualDelta = h.Pos - prevPos;
+                    h.Velocity = actualDelta * (1f / dt);
+                    h.FacingDeg = (float)(Math.Atan2(actualDelta.X, actualDelta.Z) * (180.0 / Math.PI));
+                    moved++;
                 }
-                moved++;
+                else
+                {
+                    h.Velocity = Vec2.Zero;
+                    h.FacingDeg = (float)(Math.Atan2(dir.X, dir.Z) * (180.0 / Math.PI));
+                }
             }
             return moved > 0;
+        }
+
+        private bool CanStandWithClearance(Vec2 center, float radius)
+        {
+            if (!Grid.IsWalkableWorld(center)) return false;
+            float r = Math.Max(0.15f, radius);
+            float d = r * 0.70710678f;
+            if (!Grid.IsWalkableWorld(new Vec2(center.X + r, center.Z))) return false;
+            if (!Grid.IsWalkableWorld(new Vec2(center.X - r, center.Z))) return false;
+            if (!Grid.IsWalkableWorld(new Vec2(center.X, center.Z + r))) return false;
+            if (!Grid.IsWalkableWorld(new Vec2(center.X, center.Z - r))) return false;
+            if (!Grid.IsWalkableWorld(new Vec2(center.X + d, center.Z + d))) return false;
+            if (!Grid.IsWalkableWorld(new Vec2(center.X - d, center.Z + d))) return false;
+            if (!Grid.IsWalkableWorld(new Vec2(center.X + d, center.Z - d))) return false;
+            if (!Grid.IsWalkableWorld(new Vec2(center.X - d, center.Z - d))) return false;
+            return true;
+        }
+
+        private static void CancelOrdersForManualMove(SquadEntity h)
+        {
+            switch (h.Order.Type)
+            {
+                case SquadOrderType.Move:
+                case SquadOrderType.AttackMove:
+                case SquadOrderType.Patrol:
+                case SquadOrderType.Attack:
+                case SquadOrderType.Cast:
+                case SquadOrderType.LanePush:
+                case SquadOrderType.Hold:
+                    h.Order = new SquadOrder();
+                    h.TargetId = 0;
+                    h.Path.Clear();
+                    h.PathIndex = 0;
+                    h.Queue.Clear();
+                    break;
+            }
+        }
+
+        private static bool ContainsId(IList<int> list, int id)
+        {
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] == id) return true;
+            return false;
+        }
+
+        private static SquadCommandResult PickActionableFailure(SquadCommandResult current, SquadCommandResult candidate)
+        {
+            return FailurePriority(candidate) > FailurePriority(current) ? candidate : current;
+        }
+
+        private static int FailurePriority(SquadCommandResult r)
+        {
+            switch (r)
+            {
+                case SquadCommandResult.SupplyBlocked: return 5;
+                case SquadCommandResult.NotEnoughMinerals: return 4;
+                case SquadCommandResult.NotEnoughMetals: return 4;
+                case SquadCommandResult.MissingRequirement: return 3;
+                case SquadCommandResult.QueueFull: return 2;
+                case SquadCommandResult.NotReady: return 1;
+                default: return 0;
+            }
+        }
+
+        private static string LocalizeCommandResult(SquadCommandResult r)
+        {
+            switch (r)
+            {
+                case SquadCommandResult.NotEnoughMinerals:
+                    return LocalizationCatalog.T("Cristais insuficientes.", "Not enough Crystals.");
+                case SquadCommandResult.NotEnoughMetals:
+                    return LocalizationCatalog.T("Metal insuficiente.", "Not enough Metal.");
+                case SquadCommandResult.SupplyBlocked:
+                    return LocalizationCatalog.T("Suprimento esgotado: construa mais silos.", "Supply blocked: build more Supply pylons.");
+                case SquadCommandResult.MissingRequirement:
+                    return LocalizationCatalog.T("Requisito de tecnologia ou nível de base não cumprido.", "Technology or structure level requirement not met.");
+                case SquadCommandResult.QueueFull:
+                    return LocalizationCatalog.T("Fila de produção cheia.", "Production queue is full.");
+                case SquadCommandResult.InvalidPlacement:
+                    return LocalizationCatalog.T("Não é possível construir aqui.", "Cannot build here.");
+                case SquadCommandResult.NotReady:
+                    return LocalizationCatalog.T("Ainda não está pronto.", "Not ready yet.");
+                case SquadCommandResult.Invalid:
+                    return LocalizationCatalog.T("Comando inválido.", "Invalid command.");
+                default:
+                    return "";
+            }
+        }
+
+        private static string LocalizePlacementFail(SquadPlacementFailReason r)
+        {
+            switch (r)
+            {
+                case SquadPlacementFailReason.InvalidDef:
+                    return LocalizationCatalog.T("Estrutura inválida para esta facção.", "Invalid structure for this faction.");
+                case SquadPlacementFailReason.MissingRequirement:
+                    return LocalizationCatalog.T("Requisito de tecnologia ou estrutura não cumprido.", "Technology or structure requirement not met.");
+                case SquadPlacementFailReason.NotEnoughMinerals:
+                    return LocalizationCatalog.T("Cristais insuficientes.", "Not enough Crystals.");
+                case SquadPlacementFailReason.NotEnoughMetals:
+                    return LocalizationCatalog.T("Metal insuficiente.", "Not enough Metal.");
+                case SquadPlacementFailReason.OutOfBounds:
+                    return LocalizationCatalog.T("Fora dos limites do mapa.", "Out of map bounds.");
+                case SquadPlacementFailReason.UnwalkableTerrain:
+                    return LocalizationCatalog.T("Terreno bloqueado ou intransponível.", "Blocked or unwalkable terrain.");
+                case SquadPlacementFailReason.FogUnexplored:
+                    return LocalizationCatalog.T("Área não explorada pela sua facção.", "Area not yet explored by your faction.");
+                case SquadPlacementFailReason.OccupiedByBuilding:
+                    return LocalizationCatalog.T("Espaço ocupado por outra estrutura.", "Space occupied by another structure.");
+                case SquadPlacementFailReason.OccupiedByResource:
+                    return LocalizationCatalog.T("Espaço ocupado por depósito de recurso.", "Space occupied by a resource node.");
+                case SquadPlacementFailReason.TooCloseToMineralLine:
+                    return LocalizationCatalog.T("Muito próximo da linha mineral (mínimo 2,5 células).", "Too close to the mineral line (minimum 2.5 tiles).");
+                case SquadPlacementFailReason.BlockedByEnemyUnit:
+                    return LocalizationCatalog.T("Bloqueado por unidade inimiga.", "Blocked by an enemy unit.");
+                default:
+                    return LocalizationCatalog.T("Não é possível construir aqui.", "Cannot build here.");
+            }
         }
     }
 }

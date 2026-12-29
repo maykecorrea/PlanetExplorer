@@ -208,8 +208,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             // ── Teclado (New Input System) ──
             if (Keyboard.current == null) return;
+            bool altHeld = Keyboard.current.altKey.isPressed;
+            if (altHeld && !Ctrl)
+            {
+                // Alt+1..4 conjura slots de habilidade do herói/unidade selecionada em qualquer modo.
+                for (int s = 0; s < 4; s++)
+                {
+                    if (!KeyDown(Key.Digit1 + s)) continue;
+                    var primAlt = ActiveSelection.Primary(Sim, _subgroup);
+                    if (primAlt != null && primAlt.Alive && primAlt.Faction == Human)
+                    {
+                        if (primAlt.IsHero && primAlt.Hero != null && s < primAlt.Hero.Abilities.Count)
+                            CastAbility(primAlt.Id, s);
+                        else if (primAlt.Unit != null && primAlt.Unit.UnitAbilities != null && s < primAlt.Unit.UnitAbilities.Length)
+                            CastUnitAbility(primAlt.Id, s);
+                    }
+                }
+            }
             for (int g = 1; g <= 9; g++)
             {
+                if (altHeld && g <= 4) continue;
                 if (!KeyDown(Key.Digit1 + (g - 1))) continue;
                 if (Ctrl)
                 {
@@ -239,29 +257,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _subgroup = n > 0 ? (_subgroup + 1) % n : 0;
                 _panelTimer = 0f;
             }
-            if (KeyDown(Key.V))
-            {
-                _heroFreeMoveEnabled = !_heroFreeMoveEnabled;
-                _hud.PushAlert(_heroFreeMoveEnabled ? "[WASD/Alt+WASD] Movimento Livre do Esquadrão de Heróis ATIVADO!" : "Modo Clássico RTS para Heróis ativado.", new Color(0.55f, 1f, 0.78f));
-            }
-            bool altHeld = Keyboard.current.altKey.isPressed;
             if (_heroFreeMoveEnabled && !Ctrl && _mode == Mode.None && ActiveHeroIds.Count > 0)
             {
                 var kb = Keyboard.current;
                 Vector3 heroIn = Vector3.zero;
-                bool blockW = !altHeld && HasActiveHeroSkillConflict(Key.W);
-                bool blockS = !altHeld && HasActiveHeroSkillConflict(Key.S);
-                bool blockA = !altHeld && HasActiveHeroSkillConflict(Key.A);
-                bool blockD = !altHeld && HasActiveHeroSkillConflict(Key.D);
-                if (kb.wKey.isPressed && !blockW) heroIn.z += 1f;
-                if (kb.sKey.isPressed && !blockS) heroIn.z -= 1f;
-                if (kb.dKey.isPressed && !blockD) heroIn.x += 1f;
-                if (kb.aKey.isPressed && !blockA) heroIn.x -= 1f;
+                if (kb.wKey.isPressed) heroIn.z += 1f;
+                if (kb.sKey.isPressed) heroIn.z -= 1f;
+                if (kb.dKey.isPressed) heroIn.x += 1f;
+                if (kb.aKey.isPressed) heroIn.x -= 1f;
                 if (heroIn.sqrMagnitude > 0.01f)
                 {
                     var rot = Quaternion.Euler(0f, _cam != null ? _cam.Yaw : 45f, 0f);
                     Vector3 worldDir = rot * heroIn.normalized;
-                    Sim.MoveHeroSquadFreely(Human, ActiveHeroIds, new Vec2(worldDir.x, worldDir.z), dt);
+                    Sim.MoveHeroSquadFreely(Human, ActiveHeroIds, ActiveSelection?.Selected, new Vec2(worldDir.x, worldDir.z), dt);
                 }
             }
             if (KeyDown(Key.Space)) CycleUnderAttackAlert();
@@ -269,7 +277,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (KeyDown(Key.F4)) SelectAllCombatArmy();
             if (Ctrl) return; // Ctrl+letra fica livre para o SO/editor
             bool handledCommand = false;
-            if (KeyDown(Key.O))
+            if (!altHeld && !_buildMenu)
+            {
+                if (KeyDown(Key.V)) { ToggleHeroFreeMove(); handledCommand = true; }
+                else if (KeyDown(Key.Y)) { ToggleCameraFollow(); handledCommand = true; }
+                else if (KeyDown(Key.G)) { ToggleHeroGuardStance(); handledCommand = true; }
+            }
+            if (!handledCommand && KeyDown(Key.O))
             {
                 BeginOrbitalStrikeMode();
                 handledCommand = true;
@@ -281,58 +295,25 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (c == null || string.IsNullOrEmpty(c.Hotkey) || c.Hotkey.Length != 1) continue;
                     if (!TryLetterKey(c.Hotkey[0], out Key k) || !KeyDown(k)) continue;
                     bool isMoveKey = k == Key.W || k == Key.A || k == Key.S || k == Key.D;
-                    if (_heroFreeMoveEnabled && isMoveKey && !HasActiveHeroSkillConflict(k)) continue;
+                    if (_heroFreeMoveEnabled && isMoveKey) continue;
                     if (c.Enabled) c.OnClick?.Invoke();
                     else if (!string.IsNullOrEmpty(c.Tooltip)) _hud.SetCenterHint(FirstLine(c.Tooltip));
                     handledCommand = true;
                     break;
                 }
             }
-            if (!handledCommand)
+            if (!handledCommand && !altHeld)
             {
                 if (KeyDown(Key.Z)) SelectAllCombatArmy();
                 else if (KeyDown(Key.B)) OpenQuickBuildMenu();
-                else if (KeyDown(Key.A) && (!_heroFreeMoveEnabled || HasActiveHeroSkillConflict(Key.A))) BeginAttackMoveMode();
+                else if (KeyDown(Key.A) && !_heroFreeMoveEnabled) BeginAttackMoveMode();
                 else if (KeyDown(Key.U)) OpenConquestCommandModal(0);
                 else if (KeyDown(Key.T)) OpenConquestCommandModal(1);
-                else if (KeyDown(Key.Y)) OpenConquestCommandModal(2);
+                else if (KeyDown(Key.N)) OpenConquestCommandModal(2);
+                else if (KeyDown(Key.I)) OpenConquestCommandModal(3);
                 else if (KeyDown(Key.K)) OpenConquestCommandModal(4);
-                else if (KeyDown(Key.G)) OpenConquestCommandModal(3);
+                else if (KeyDown(Key.L)) OpenConquestCommandModal(5);
             }
-        }
-
-        /// <summary>
-        /// Evita que WASD de movimento livre em Terra Nova engula habilidades ou ordens ativas da seleção atual.
-        /// Mantém Alt+WASD sempre disponível para mover os heróis livremente mesmo com skills em W/S/A/D.
-        /// </summary>
-        private bool HasActiveHeroSkillConflict(Key k)
-        {
-            if (Sim == null || ActiveSelection == null || _currentCommands == null) return false;
-            var prim = ActiveSelection.Primary(Sim, _subgroup);
-            if (prim == null || !prim.Alive || prim.Faction != Human || !prim.IsUnitLike) return false;
-            if (k != Key.W && k != Key.A && k != Key.S && k != Key.D) return false;
-
-            string targetChar = k == Key.W ? "W" : k == Key.A ? "A" : k == Key.S ? "S" : "D";
-            // Habilidades de herói ou unidade mapeadas em W (slot 1) têm prioridade imediata sobre o andar com W.
-            if (k == Key.W)
-            {
-                if (prim.IsHero && prim.Hero != null && prim.Hero.Abilities.Count > 1 && prim.Level >= prim.Hero.Abilities[1].RequiredHeroLevel)
-                    return true;
-                if (!prim.IsHero && prim.Unit != null && prim.Unit.UnitAbilities != null && prim.Unit.UnitAbilities.Length > 1)
-                    return true;
-            }
-            for (int i = 0; i < _currentCommands.Count; i++)
-            {
-                var cmd = _currentCommands[i];
-                if (cmd == null || !cmd.Enabled || string.IsNullOrEmpty(cmd.Hotkey)) continue;
-                if (string.Equals(cmd.Hotkey, targetChar, StringComparison.OrdinalIgnoreCase))
-                {
-                    // Para S/A/D em modo movimento livre, só bloqueia quando uma habilidade de slot específico ou buildMenu está usando a tecla;
-                    // comandos básicos (Parar [S] / Atacar [A]) continuam acessíveis ao segurar [V] ou clicar no card.
-                    if (_buildMenu || k == Key.W) return true;
-                }
-            }
-            return false;
         }
 
         private static string FirstLine(string s) { int i = s.IndexOf('\n'); return i < 0 ? s : s.Substring(0, i); }
@@ -484,7 +465,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var point = new Vec2(ground.x, ground.z);
             var type = SquadSmartCommand.Issue(Sim, owned, Human, point, clickedId, Shift);
             if (type == SquadOrderType.Attack || type == SquadOrderType.AttackMove)
-                Sim.TerraNovaTutorial?.NotifyAttackCommandIssued();
+            {
+                if (Sim.TerraNovaTutorial?.Step == TerraNovaTutorialStep.Step4_CommandAttack)
+                    Sim.TerraNovaTutorial.NotifyAttackCommandIssued();
+            }
             var clicked = clickedId != 0 ? Sim.GetAlive(clickedId) : null;
             Color c = type == SquadOrderType.Attack ? new Color(1f, 0.3f, 0.3f) : type == SquadOrderType.Gather ? SquadVisualKit.CrystalColor : new Color(0.4f, 1f, 0.5f);
             SpawnOrderMarker(clicked != null ? ToWorld(clicked.Pos) : ground, c);
@@ -563,7 +547,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case TargetKind.AttackMove:
                     if (clickedId != 0 && Sim.GetAlive(clickedId) != null && SquadBattleSim.AreEnemies(Human, Sim.Get(clickedId).Faction)) Sim.IssueGroupOrder(units, SquadOrder.Attack(clickedId), Shift);
                     else Sim.IssueGroupOrder(units, SquadOrder.AttackMove(point), Shift);
-                    Sim.TerraNovaTutorial?.NotifyAttackCommandIssued();
+                    if (Sim.TerraNovaTutorial?.Step == TerraNovaTutorialStep.Step4_CommandAttack)
+                        Sim.TerraNovaTutorial.NotifyAttackCommandIssued();
                     SpawnOrderMarker(ground, new Color(1f, 0.3f, 0.3f));
                     break;
                 case TargetKind.Gather:
@@ -730,7 +715,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                 }
                 if (prim.Building.Trains.Length > 0)
-                    cmds.Add(Btn("Encontro", "Y", PcIconPrefix + "icon_pc_rally", "Ponto de encontro\nDefine para onde as unidades treinadas vão (botão direito também define).", true, () => BeginTarget(TargetKind.Rally, "Escolha o ponto de encontro.")));
+                    cmds.Add(Btn("Encontro", "J", PcIconPrefix + "icon_pc_rally", "Ponto de encontro\nDefine para onde as unidades treinadas vão (botão direito também define).", true, () => BeginTarget(TargetKind.Rally, "Escolha o ponto de encontro.")));
                 if (prim.Production.Count > 0)
                     cmds.Add(Btn("Cancelar", "X", PcIconPrefix + "icon_pc_cancel", "Cancelar último item da fila (reembolso 100%).", true, () => { Sim.CancelProduction(prim, prim.Production.Count - 1); _panelTimer = 0f; }));
                 return cmds;
@@ -763,7 +748,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (prim.IsWorker)
             {
-                cmds.Add(Btn("Coletar", "G", PcIconPrefix + "icon_pc_worker", "Coletar\nExtrai cristais ou metal e leva ao Bastião.", true, () => BeginTarget(TargetKind.Gather, "Coletar: clique num recurso.")));
+                cmds.Add(Btn("Coletar", "E", PcIconPrefix + "icon_pc_worker", "Coletar\nExtrai cristais, metal ou orgânica e leva ao Bastião.", true, () => BeginTarget(TargetKind.Gather, "Coletar: clique num recurso.")));
                 cmds.Add(Btn("Devolver", "C", PcIconPrefix + "icon_pc_crystal", "Devolver carga ao depósito mais próximo.", true, () =>
                 {
                     var ws = new List<int>(); foreach (var id in units) if (Sim.Get(id).IsWorker) ws.Add(id);
@@ -775,7 +760,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             else if (prim.IsHero && prim.Hero != null)
             {
                 while (cmds.Count < 8) cmds.Add(null);
-                string[] keys = { "Q", "W", "E", "R" };
+                string[] keys = _heroFreeMoveEnabled ? new[] { "Q", "E", "R", "F" } : new[] { "Q", "W", "E", "R" };
                 for (int s = 0; s < prim.Hero.Abilities.Count && s < 4; s++)
                 {
                     var a = prim.Hero.Abilities[s];
@@ -804,7 +789,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             else if (prim.Unit != null && prim.Unit.UnitAbilities != null && prim.Unit.UnitAbilities.Length > 0)
             {
                 while (cmds.Count < 8) cmds.Add(null);
-                string[] keys = { "Q", "W", "E", "R" };
+                string[] keys = _heroFreeMoveEnabled ? new[] { "Q", "E", "R", "F" } : new[] { "Q", "W", "E", "R" };
                 for (int s = 0; s < prim.Unit.UnitAbilities.Length && s < 4; s++)
                 {
                     var a = prim.Unit.UnitAbilities[s];

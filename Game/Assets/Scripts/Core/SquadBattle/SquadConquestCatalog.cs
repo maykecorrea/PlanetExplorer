@@ -1072,6 +1072,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (expSanctum != null)
             {
                 expSanctum.NamePt = "Liceu Astral ANU";
+                expSanctum.StructureBranch = SquadStructureBranch.GroundBarracks;
                 expSanctum.ModelPath = "Models/SquadBattle/Base/anu_astral_lyceum";
                 expSanctum.FallbackModelPath = "Models/TerraNova/tn_rts_ascension_pillar";
                 expSanctum.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_astral_lyceum";
@@ -1191,6 +1192,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (voidObelisk != null)
             {
                 voidObelisk.NamePt = "Obelisco de Guerra Arconde";
+                voidObelisk.StructureBranch = SquadStructureBranch.GroundBarracks;
                 voidObelisk.ModelPath = "Models/ArchonBase/archon_war_obelisk";
                 voidObelisk.FallbackModelPath = "Models/TerraNova/tn_rts_ascension_pillar";
                 voidObelisk.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_obelisk";

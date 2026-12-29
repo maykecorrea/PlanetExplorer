@@ -35,10 +35,30 @@ namespace PlanetDiscover.Backend
         /// <summary>
         /// Terra Nova já tem o bloqueio orbital real no Voo 3D (naves inimigas na órbita). Se o jogador chegou ao
         /// pouso, a órbita está limpa: nunca reabrir o Marechal Orbital legado (OrbitalCombat 2D) para ela.
+        /// Nota: após limpar a órbita, o 1º pouso exige vencer a Batalha de Conquista RTS
+        /// (<see cref="MustLaunchConquestBattleFirst"/>) antes de fundar a colônia (<see cref="CanFoundColonyBase"/>).
         /// </summary>
         public static bool ShouldClearOrbitBeforeLanding(string planetId, bool flightGatePassed)
         {
             return flightGatePassed && TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planetId);
+        }
+
+        /// <summary>
+        /// Cronologia oficial de Terra Nova (144.txt):
+        /// 1º pouso após limpar a órbita -> Batalha de Conquista RTS (+ tutorial) -> Vitória -> Colonização / Modo Base.
+        /// </summary>
+        public static bool MustLaunchConquestBattleFirst(string planetId, bool groundBattleWon, bool isConquered)
+        {
+            return TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planetId) && !groundBattleWon && !isConquered;
+        }
+
+        /// <summary>
+        /// A fundação da colônia/QG (pouso da Nave-Mãe) só é permitida após vencer a Batalha de Conquista RTS
+        /// e enquanto o planeta ainda não estiver conquistado.
+        /// </summary>
+        public static bool CanFoundColonyBase(bool groundBattleWon, bool isConquered)
+        {
+            return groundBattleWon && !isConquered;
         }
 
         /// <summary>Loading correto de cada destino (Terra Nova usa a arte "Colônia Soberana").</summary>

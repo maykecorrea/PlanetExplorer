@@ -54,13 +54,14 @@ namespace PlanetDiscover.Core.SquadBattle
             string protagonistName = null,
             SquadAiDifficulty difficulty = SquadAiDifficulty.Normal,
             int seed = 1337,
-            Func<string, int, List<ClassSkillBarSlotData>> skillProvider = null)
+            Func<string, int, List<ClassSkillBarSlotData>> skillProvider = null,
+            bool startWithoutPlayerMain = false)
         {
             var map = SquadMapCatalog.PlanetaryConquestLayout(planetId, planetName, planetTier);
             var sim = new SquadBattleSim(map.WidthTiles, map.HeightTiles, seed);
             var heroes = BuildPartyHeroes(partyMemberIds, protagonistName, skillProvider);
             var generals = SquadConquestCatalog.GetDefendingGeneralsForPlanet(planetId, planetTier);
-            var heroIds = SquadMapCatalog.BuildPlanetaryConquest(sim, map, planetId, planetName, planetTier, heroes, generals);
+            var heroIds = SquadMapCatalog.BuildPlanetaryConquest(sim, map, planetId, planetName, planetTier, heroes, generals, startWithoutPlayerMain: startWithoutPlayerMain);
             return new SquadBattleSession(map, sim, heroIds, difficulty);
         }
 

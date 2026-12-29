@@ -728,7 +728,7 @@ namespace PlanetDiscover.Presentation
                                         var mineMotion = spawned.GetComponent<BaseBuildingMotionAndPileController>();
                                         if (mineMotion != null)
                                         {
-                                            mineMotion.PersistenceKey = $"{session.ActivePlanet.PlanetId}:planetary_mine";
+                                            mineMotion.SetPersistenceKey($"{session.ActivePlanet.PlanetId}:planetary_mine");
                                             mineMotion.BindSubMeshes();
                                         }
                                         _mothershipController.BindMinePosition(TileToWorldPos(cx, cz, originY), mineMotion);

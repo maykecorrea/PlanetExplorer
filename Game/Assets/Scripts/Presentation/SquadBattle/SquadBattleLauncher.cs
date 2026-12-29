@@ -67,6 +67,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public static bool IsActive => _active;
         public static bool IsSiegeDefense => _isSiegeDefense;
+        public static bool PendingStartWithoutPlayerMain { get; set; }
+        public static GameSession ActiveSession => ResolveActiveSession();
 
         /// <summary>
         /// Registra o contexto de sessão/callbacks para cenas sem <see cref="GameBootstrapController"/>
@@ -202,6 +204,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _pendingLoadOp = null;
             _isPlanetaryConquest = isPlanetaryConquest;
             _isSiegeDefense = false;
+            PendingStartWithoutPlayerMain = false;
             _conquestPlanetId = planetId;
             _onConquestComplete = onComplete;
             _boot = Object.FindFirstObjectByType<GameBootstrapController>();
@@ -263,6 +266,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _active = false;
                 _isPlanetaryConquest = false;
                 _isSiegeDefense = false;
+                PendingStartWithoutPlayerMain = false;
                 _conquestPlanetId = null;
                 _onConquestComplete = null;
                 _boot = null;
@@ -279,6 +283,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 return;
             }
+
+            PendingStartWithoutPlayerMain = isPlanetaryConquest
+                && !_isSiegeDefense
+                && TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planetId)
+                && (session?.PlanetConquest?.TerraNovaRtsTutorialCompleted != true);
 
             _previousActive = SceneManager.GetActiveScene();
             _prevCursorLock = UnityEngine.Cursor.lockState;
@@ -502,6 +511,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var onDone = _onConquestComplete;
             _isPlanetaryConquest = false;
             _isSiegeDefense = false;
+            PendingStartWithoutPlayerMain = false;
             _conquestPlanetId = null;
             _onConquestComplete = null;
 
@@ -630,10 +640,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
                             TrySyncBattleReportWithBackend(activeSession, conquestPlanet, victory, report);
                             if (victory && autoFoundBase && completeRes.Ok)
-                                TrySyncFoundColonyWithBackend(activeSession, conquestPlanet, 0, 0);
+                            {
+                                if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(conquestPlanet))
+                                    activeSession.MarkTerraNovaRtsTutorialCompleted();
+                                var foundedRec = activeSession.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet)
+                                    ? activeSession.PlanetConquest.GetRecord(conquestPlanet)
+                                    : null;
+                                if (foundedRec == null && activeSession.PlanetConquest != null && activeSession.ActivePlanet != null)
+                                    foundedRec = activeSession.PlanetConquest.GetRecord(activeSession.ActivePlanet.PlanetId);
+                                int landingX = foundedRec != null ? foundedRec.LandingTileX : 0;
+                                int landingZ = foundedRec != null ? foundedRec.LandingTileZ : 0;
+                                TrySyncFoundColonyWithBackend(activeSession, conquestPlanet, landingX, landingZ);
+                            }
                         }
 
-                        // B2: Em Desistência ou Derrota, reverte GroundConquestBattle -> ReadyForMothershipLanding se a órbita já estava livre!
+                        // B2: Em Desistência ou Derrota, reverte GroundConquestBattle -> ReadyForMothershipLanding se a órbita já estava livre,
+                        // garantindo que GroundBattleWon permaneça false (sem vitória real, [L] nunca ignora a Batalha de Conquista).
                         if (!victory && activeSession.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet))
                         {
                             var rec = activeSession.PlanetConquest.GetRecord(conquestPlanet);
@@ -642,6 +664,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                                 && rec.Stage == PlanetDiscover.Core.Cosmos.PlanetConquestStage.GroundConquestBattle
                                 && rec.OrbitCleared)
                             {
+                                rec.GroundBattleWon = false;
                                 rec.Stage = PlanetDiscover.Core.Cosmos.PlanetConquestStage.ReadyForMothershipLanding;
                             }
                         }

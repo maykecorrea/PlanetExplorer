@@ -5653,17 +5653,43 @@ namespace PlanetDiscover.Backend
             return BasePlacementRules.EvaluateMove(def, newOriginX, newOriginZ, newRotationQuarterTurns, fp, IsActivePlanetConquered);
         }
 
+        /// <summary>Avalia realocar/girar uma instância específica (BuildingId + origem X/Z) na base ativa sem ocultar instâncias irmãs.</summary>
+        public BasePlacementEvaluation EvaluateBaseBuildingMove(string buildingId, int newOriginX, int newOriginZ, int newRotationQuarterTurns, BaseFootprintGrid footprint, int sourceOriginX, int sourceOriginZ)
+        {
+            BaseBuildingCatalog.TryGet(buildingId, out var def);
+            var fp = footprint ?? GetActiveBaseFootprint();
+            return BasePlacementRules.EvaluateMove(def, newOriginX, newOriginZ, newRotationQuarterTurns, fp, IsActivePlanetConquered, sourceOriginX, sourceOriginZ);
+        }
+
         /// <summary>Realoca/gira gratuitamente um prédio já erguido na base ativa (com rollback seguro em caso de falha).</summary>
         public ActionResult MoveBaseBuilding(string buildingId, int newOriginX, int newOriginZ, int newRotationQuarterTurns)
+        {
+            return MoveBaseBuildingInternal(buildingId, newOriginX, newOriginZ, newRotationQuarterTurns, hasSourceOrigin: false, 0, 0);
+        }
+
+        /// <summary>Realoca/gira gratuitamente uma instância específica (BuildingId + origem X/Z) na base ativa (com rollback seguro em caso de falha).</summary>
+        public ActionResult MoveBaseBuilding(string buildingId, int newOriginX, int newOriginZ, int newRotationQuarterTurns, int sourceOriginX, int sourceOriginZ)
+        {
+            return MoveBaseBuildingInternal(buildingId, newOriginX, newOriginZ, newRotationQuarterTurns, hasSourceOrigin: true, sourceOriginX, sourceOriginZ);
+        }
+
+        private ActionResult MoveBaseBuildingInternal(string buildingId, int newOriginX, int newOriginZ, int newRotationQuarterTurns, bool hasSourceOrigin, int sourceOriginX, int sourceOriginZ)
         {
             if (!IsActivePlanetConquered)
                 return ActionResult.Fail("Pouse a Nave-Mãe e funde a colônia antes de reorganizar a base.");
 
             var fp = GetActiveBaseFootprint();
-            if (!BasePlacementRules.CanDemolish(fp, buildingId, out var existing, out string err))
+            PlacedBaseBuilding existing;
+            string err;
+            bool canMove = hasSourceOrigin
+                ? BasePlacementRules.CanDemolish(fp, buildingId, sourceOriginX, sourceOriginZ, out existing, out err)
+                : BasePlacementRules.CanDemolish(fp, buildingId, out existing, out err);
+            if (!canMove)
                 return ActionResult.Fail(err);
 
-            var ev = EvaluateBaseBuildingMove(buildingId, newOriginX, newOriginZ, newRotationQuarterTurns, fp);
+            var ev = hasSourceOrigin
+                ? EvaluateBaseBuildingMove(buildingId, newOriginX, newOriginZ, newRotationQuarterTurns, fp, sourceOriginX, sourceOriginZ)
+                : EvaluateBaseBuildingMove(buildingId, newOriginX, newOriginZ, newRotationQuarterTurns, fp);
             if (!ev.IsValid)
                 return ActionResult.Fail(ev.Message);
 
@@ -5688,11 +5714,27 @@ namespace PlanetDiscover.Backend
         /// <summary>Demole um prédio da base (exceto QG), libera os tiles na grade e devolve 50% do custo.</summary>
         public ActionResult DemolishBaseBuilding(string buildingId)
         {
+            return DemolishBaseBuildingInternal(buildingId, hasOrigin: false, 0, 0);
+        }
+
+        /// <summary>Demole uma instância específica (BuildingId + origem X/Z) da base (exceto QG), libera os tiles na grade e devolve 50% do custo.</summary>
+        public ActionResult DemolishBaseBuilding(string buildingId, int originX, int originZ)
+        {
+            return DemolishBaseBuildingInternal(buildingId, hasOrigin: true, originX, originZ);
+        }
+
+        private ActionResult DemolishBaseBuildingInternal(string buildingId, bool hasOrigin, int originX, int originZ)
+        {
             if (!IsActivePlanetConquered)
                 return ActionResult.Fail("Nenhuma colônia ativa neste planeta.");
 
             var fp = GetActiveBaseFootprint();
-            if (!BasePlacementRules.CanDemolish(fp, buildingId, out var existing, out string err))
+            PlacedBaseBuilding existing;
+            string err;
+            bool canDemolish = hasOrigin
+                ? BasePlacementRules.CanDemolish(fp, buildingId, originX, originZ, out existing, out err)
+                : BasePlacementRules.CanDemolish(fp, buildingId, out existing, out err);
+            if (!canDemolish)
                 return ActionResult.Fail(err);
 
             if (!ActiveGrid.RemoveStructure(existing.OriginX, existing.OriginZ))
@@ -5779,7 +5821,8 @@ namespace PlanetDiscover.Backend
 
         /// <summary>
         /// Pouso em Terra Nova pela órbita do Voo 3D (o bloqueio de naves já foi vencido no espaço):
-        /// trava a órbita como limpa e desce para a superfície jogável (FarmAndExplore), sem passar pelo
+        /// trava a órbita como limpa e preserva GroundBattleWon == false até a vitória real na Batalha de
+        /// Conquista RTS (etapa GroundConquestBattle antes da Colonização/Modo Base), sem passar pelo
         /// Marechal Orbital legado nem pelo Mapa Cósmico 2D.
         /// </summary>
         public ActionResult LandOnTerraNovaFromOrbit(bool devOverride = false)
@@ -5789,10 +5832,32 @@ namespace PlanetDiscover.Backend
             PlanetConquest?.EnsureInitializedForGalaxy(Galaxy);
             if (TerraNovaFlowRules.ShouldClearOrbitBeforeLanding(id, true))
                 PlanetConquest?.MarkOrbitalPhaseCleared(id, Galaxy, out _);
+            var rec = PlanetConquest?.GetRecord(id);
+            if (rec != null && TerraNovaFlowRules.MustLaunchConquestBattleFirst(id, rec.GroundBattleWon, rec.IsConquered))
+            {
+                rec.Stage = PlanetConquestStage.GroundConquestBattle;
+                PlanetConquest.ActiveConquestPlanetId = id;
+            }
             var res = StartPlanetConquestFromMotherShip(id, devOverride);
             if (res.Ok) CurrentMode = GameModeState.FarmAndExplore;
             return res;
         }
+
+        /// <summary>
+        /// Indica se o próximo pouso em Terra Nova ainda exige vencer a Batalha de Conquista RTS
+        /// antes de liberar a fundação da colônia / Modo Base.
+        /// </summary>
+        public bool ShouldLaunchTerraNovaConquestFirst()
+        {
+            string id = TerraNovaOrbitalEntryRules.TerraNovaPlanetId;
+            if (PlanetConquest == null) return false;
+            var rec = PlanetConquest.GetRecord(id);
+            bool won = rec != null && rec.GroundBattleWon;
+            bool conquered = rec != null && rec.IsConquered;
+            return TerraNovaFlowRules.MustLaunchConquestBattleFirst(id, won, conquered);
+        }
+
+        public void MarkTerraNovaRtsTutorialCompleted() => PlanetConquest?.MarkTerraNovaRtsTutorialCompleted();
 
         /// <summary>Volta da superfície (Terra Nova ou outra colônia) para a Nave-Mãe no Voo Espacial 3D.</summary>
         public ActionResult ReturnToShipFromPlanet()
@@ -8167,6 +8232,23 @@ namespace PlanetDiscover.Backend
 
         private ActionResult CompletePlanetaryLanding(string planetId)
         {
+            if (CurrentMode == GameModeState.OrbitalCombat && PlanetConquest != null)
+            {
+                if (Galaxy != null)
+                    PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
+                var conquestRec = PlanetConquest.GetRecord(planetId);
+                bool groundWon = conquestRec != null && conquestRec.GroundBattleWon;
+                bool isConquered = conquestRec != null && conquestRec.IsConquered;
+                if (TerraNovaFlowRules.MustLaunchConquestBattleFirst(planetId, groundWon, isConquered))
+                {
+                    CurrentMode = GameModeState.SpaceFlight3D;
+                    string blockedMsg = "Terra Nova exige vencer a Batalha de Conquista RTS antes de concluir o pouso pela órbita legada.";
+                    Log(blockedMsg);
+                    OnStateChanged?.Invoke();
+                    return ActionResult.Fail(blockedMsg);
+                }
+            }
+
             // Regra oficial: saiu da Nave para qualquer planeta -> ZERA completamente a 3ª aba BUY BACK do Anão!
             IsInsideMotherShip = false;
             KoorDwarfMerchant?.ClearBuybackOnLeaveShip();

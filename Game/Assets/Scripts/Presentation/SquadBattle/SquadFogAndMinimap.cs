@@ -74,6 +74,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void Dispose()
         {
+            if (_quad != null)
+            {
+                SquadVisualKit.SafeDestroy(_quad);
+                _quad = null;
+            }
             if (_fogMat != null)
             {
                 SquadVisualKit.SafeDestroy(_fogMat);

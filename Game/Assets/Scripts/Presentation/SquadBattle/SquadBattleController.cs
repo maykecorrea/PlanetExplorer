@@ -53,6 +53,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             public Material PillarMat;
             public Material RingMat;
             public Material ProgressMat;
+            public bool PreserveMaterials;
+            public MaterialPropertyBlock RelayMpb;
         }
 
         private SquadRtsCamera _cam;
@@ -143,9 +145,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (h != null) heroes.Add(h);
             }
 
+            bool startWithoutPlayerMain = SquadBattleLauncher.PendingStartWithoutPlayerMain;
             List<int> heroIds = planet != null
-                ? SquadMapCatalog.BuildForPlanet(sim, planet, heroes)
-                : SquadMapCatalog.BuildForPlanet(sim, theater, heroes);
+                ? SquadMapCatalog.BuildForPlanet(sim, planet, heroes, startWithoutPlayerMain: startWithoutPlayerMain)
+                : SquadMapCatalog.BuildForPlanet(sim, theater, heroes, startWithoutPlayerMain: startWithoutPlayerMain);
 
             sim.InitialBonusSupplyExpedition = Math.Max(0, initialBonusSupply);
             sim.RecomputeSupply();
@@ -209,8 +212,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     ("VOLTAR À BATALHA", () => _hud.HideModal()));
             };
             _heroFreeMoveEnabled = Sim.IsTerraNovaMode;
-            _terraNovaHud = TerraNovaRtsHudOverlay.Create(_hud.Root);
-            BindTerraNovaOverlay();
+            _cam.SetFollowHero(GetFollowHeroWorldPosition, enabled: _heroFreeMoveEnabled);
+            if (Sim.IsTerraNovaMode)
+            {
+                _terraNovaHud = TerraNovaRtsHudOverlay.Create(_hud.Root);
+                BindTerraNovaOverlay();
+            }
+            else
+            {
+                _terraNovaHud = null;
+            }
             _hud.MinimapImage.texture = _fog.MinimapTexture;
             _hud.OnHeroCardClicked = OnHeroCard;
             _hud.OnSelectionCardClicked = id => { ActiveSelection.SetSingle(id); };
@@ -234,18 +245,112 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _hud.OnAttackMoveClicked = BeginAttackMoveMode;
             _hud.OnControlGroupClicked = RecallControlGroup;
             _hud.PushAlert(introAlert);
-            _hud.PushAlert("Atalhos: [F4/Z] Exercito | [.] Ocioso | [B] Construir | [O] Orbital | [A] Atq-Mover | Ctrl+1..9 | [U][T][Y][K][G]", new Color(0.65f, 1f, 0.85f));
+            _hud.PushAlert(LocalizationCatalog.T(
+                "Atalhos: [V] WASD+Câmera | [G] Defesa | [Y] Seguir | [F4/Z] Exército | [.] Ocioso | [B] Construir | [O] Orbital | [U][T][N][I][K][L]",
+                "Shortcuts: [V] WASD+Follow | [G] Guard | [Y] Follow | [F4/Z] Army | [.] Idle | [B] Build | [O] Orbital | [U][T][N][I][K][L]"),
+                new Color(0.65f, 1f, 0.85f));
             if (ActiveHeroIds.Count > 0) ActiveSelection.SetSingle(ActiveHeroIds[0]);
             SetLayerRecursive(gameObject, WorldLayer, includeUi: false);
             if (Application.isPlaying)
                 InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "SquadBattleController.Conquest");
         }
 
+        private Vector3? GetFollowHeroWorldPosition()
+        {
+            if (Sim == null || ActiveHeroIds == null || ActiveHeroIds.Count == 0) return null;
+            SquadEntity targetHero = null;
+            if (ActiveSelection != null)
+            {
+                foreach (var id in ActiveSelection.Selected)
+                {
+                    var cand = Sim.GetAlive(id);
+                    if (cand != null && cand.IsHero && cand.Faction == Human) { targetHero = cand; break; }
+                }
+            }
+            if (targetHero == null)
+            {
+                for (int i = 0; i < ActiveHeroIds.Count; i++)
+                {
+                    var cand = Sim.GetAlive(ActiveHeroIds[i]);
+                    if (cand != null && cand.Faction == Human) { targetHero = cand; break; }
+                }
+            }
+            if (targetHero == null) return null;
+            if (_views.TryGetValue(targetHero.Id, out var hv) && hv != null)
+                return hv.transform.position;
+            return ToWorld(targetHero.Pos);
+        }
+
+        public void SetCameraFollowTarget(Transform target, bool enabled = true)
+        {
+            if (_cam == null) return;
+            if (target != null) _cam.SetFollowTarget(target, enabled);
+            else _cam.SetFollowHero(GetFollowHeroWorldPosition, enabled);
+        }
+
+        public void ToggleHeroFreeMove()
+        {
+            _heroFreeMoveEnabled = !_heroFreeMoveEnabled;
+            _cam?.SetFollowHero(GetFollowHeroWorldPosition, _heroFreeMoveEnabled);
+            _panelTimer = 0f;
+            _hud?.PushAlert(
+                _heroFreeMoveEnabled
+                    ? LocalizationCatalog.T("[V] WASD + Câmera no Herói ATIVADOS (Skills em Q/E/R/F e Alt+1..4).", "[V] WASD + Camera Follow ON (Skills on Q/E/R/F & Alt+1..4).")
+                    : LocalizationCatalog.T("[V] Modo Clássico RTS ativado (Skills em Q/W/E/R).", "[V] Classic RTS mode ON (Skills on Q/W/E/R)."),
+                new Color(0.55f, 1f, 0.78f));
+        }
+
+        public void ToggleCameraFollow()
+        {
+            if (_cam == null) return;
+            bool on = _cam.ToggleFollowHero();
+            _hud?.PushAlert(
+                on
+                    ? LocalizationCatalog.T("[Y] Câmera seguindo o herói ATIVADA.", "[Y] Camera Hero Follow ON.")
+                    : LocalizationCatalog.T("[Y] Câmera livre ativada.", "[Y] Free camera ON."),
+                new Color(0.55f, 0.90f, 1f));
+        }
+
+        public void ToggleHeroGuardStance()
+        {
+            if (Sim == null || ActiveHeroIds == null || ActiveHeroIds.Count == 0) return;
+            var targets = new List<int>();
+            if (ActiveSelection != null)
+            {
+                foreach (var id in ActiveSelection.Selected)
+                {
+                    var e = Sim.GetAlive(id);
+                    if (e != null && e.IsHero && e.Faction == Human) targets.Add(id);
+                }
+            }
+            if (targets.Count == 0)
+            {
+                for (int i = 0; i < ActiveHeroIds.Count; i++)
+                {
+                    var e = Sim.GetAlive(ActiveHeroIds[i]);
+                    if (e != null && e.Faction == Human) { targets.Add(e.Id); break; }
+                }
+            }
+            if (targets.Count == 0) return;
+
+            bool anyOn = false;
+            for (int i = 0; i < targets.Count; i++)
+                anyOn |= Sim.ToggleHeroGuardStance(Human, targets[i]);
+
+            if (_terraNovaHud != null) _terraNovaHud.HeroGuardActive = anyOn;
+            _panelTimer = 0f;
+            _hud?.PushAlert(
+                anyOn
+                    ? LocalizationCatalog.T("[G] Postura Defensiva ATIVA (+45% mitigação de dano).", "[G] Defensive Guard Stance ON (+45% DR).")
+                    : LocalizationCatalog.T("[G] Postura Defensiva desativada.", "[G] Defensive Guard Stance OFF."),
+                anyOn ? new Color(0.45f, 0.92f, 1f) : new Color(0.78f, 0.84f, 0.92f));
+        }
+
         public void OpenConquestCommandModal(int tabIndex)
         {
             if (_ended || _conquestModal == null) return;
             if (_hud != null && _hud.ModalOpen) _hud.HideModal();
-            var tab = (ConquestCommandModalTab)Mathf.Clamp(tabIndex, 0, 4);
+            var tab = (ConquestCommandModalTab)Mathf.Clamp(tabIndex, 0, 5);
             _conquestModal.Open(Sim, Human, tab);
             _conquestModalWasOpen = true;
         }
@@ -429,10 +534,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (dp != null)
                     {
                         float yaw = kind == "bridge" ? d.YawDeg + 90f : d.YawDeg;
-                        float y = (kind == "floor_tile" || kind == "bridge") ? 0.002f : 0f;
+                        bool isFloorTile = kind == "floor_tile";
+                        float y = isFloorTile ? -0.002f : 0f;
                         float h = DecorTargetHeight(kind) * Mathf.Clamp(d.Scale, 0.7f, 1.6f);
-                        float fp = (kind == "floor_tile" || kind == "bridge") ? Mathf.Max(4.2f, 5.2f * d.Scale) : 0f;
-                        go = SpawnDecorPrefab(dp, kind + "_" + (++k), d.Pos, yaw, y, h, fp);
+                        float fp = kind == "bridge" ? Mathf.Max(9.5f, 11.5f * d.Scale) : isFloorTile ? Mathf.Max(4.2f, 5.2f * d.Scale) : 0f;
+                        go = SpawnDecorPrefab(dp, kind + "_" + (++k), d.Pos, yaw, y, h, fp, clampTopZero: isFloorTile);
                     }
                 }
 
@@ -536,13 +642,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case "banner": return 3.2f;
                 case "brazier": return 2.1f;
                 case "barricade": return 1.8f;
-                case "bridge": return 0.35f;
+                case "bridge": return 2.2f;
                 case "floor_tile": return 0.14f;
                 default: return 2.6f;
             }
         }
 
-        private GameObject SpawnDecorPrefab(GameObject prefab, string name, Vec2 pos, float yawDeg, float y, float targetHeight, float footprintMax = 0f)
+        private GameObject SpawnDecorPrefab(GameObject prefab, string name, Vec2 pos, float yawDeg, float y, float targetHeight, float footprintMax = 0f, bool clampTopZero = false)
         {
             var go = Instantiate(prefab, _decorRoot);
             go.name = name;
@@ -551,7 +657,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             go.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
             if (footprintMax > 0.1f)
             {
-                if (targetHeight > 0.05f) SquadVisualKit.FitToFootprint(go.transform, footprintMax, targetHeight);
+                if (targetHeight > 0.05f) SquadVisualKit.FitToFootprint(go.transform, footprintMax, targetHeight, clampTopZero: clampTopZero);
                 else
                 {
                     var rs = go.GetComponentsInChildren<Renderer>();
@@ -563,8 +669,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         go.transform.localScale *= k;
                     }
                 }
-                var cur = go.transform.position;
-                go.transform.position = new Vector3(cur.x, y, cur.z);
+                var rs2 = go.GetComponentsInChildren<Renderer>();
+                if (rs2.Length > 0)
+                {
+                    var b2 = rs2[0].bounds;
+                    for (int i = 1; i < rs2.Length; i++) b2.Encapsulate(rs2[i].bounds);
+                    float dy = clampTopZero ? (y - b2.max.y) : (y - b2.min.y);
+                    go.transform.position += new Vector3(pos.X - b2.center.x, dy, pos.Z - b2.center.z);
+                }
+                else
+                {
+                    go.transform.position = new Vector3(pos.X, y, pos.Z);
+                }
             }
             else if (targetHeight > 0.05f)
             {
@@ -688,15 +804,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     pillarGo = SquadVisualKit.CreateFallbackMeshObject("RelayCore", root.transform, Vector3.zero, new Vector3(1.1f, 3.8f, 1.1f), pillarMat);
                 }
 
-                var renderers = pillarGo.GetComponentsInChildren<MeshRenderer>(true);
-                for (int ri = 0; ri < renderers.Length; ri++)
+                bool preserveMaterials = pillarPrefab != null || crystalPrefab != null;
+                if (!preserveMaterials)
                 {
-                    if (renderers[ri] == null) continue;
-                    int slots = Math.Max(1, renderers[ri].sharedMaterials != null ? renderers[ri].sharedMaterials.Length : 1);
-                    var mats = new Material[slots];
-                    for (int si = 0; si < slots; si++) mats[si] = pillarMat;
-                    renderers[ri].sharedMaterials = mats;
+                    var renderersFb = pillarGo.GetComponentsInChildren<MeshRenderer>(true);
+                    for (int ri = 0; ri < renderersFb.Length; ri++)
+                    {
+                        if (renderersFb[ri] == null) continue;
+                        int slots = Math.Max(1, renderersFb[ri].sharedMaterials != null ? renderersFb[ri].sharedMaterials.Length : 1);
+                        var mats = new Material[slots];
+                        for (int si = 0; si < slots; si++) mats[si] = pillarMat;
+                        renderersFb[ri].sharedMaterials = mats;
+                    }
                 }
+                var renderers = pillarGo.GetComponentsInChildren<MeshRenderer>(true);
 
                 float diameter = Mathf.Max(4f, r.CaptureRadius * 2f);
                 var ringMat = SquadVisualKit.CreateOwnedTransparent(new Color(neutralCol.r, neutralCol.g, neutralCol.b, 0.65f), SquadVisualKit.RingTexture, true, 12);
@@ -716,7 +837,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     ProgressTransform = progGo.transform,
                     PillarMat = pillarMat,
                     RingMat = ringMat,
-                    ProgressMat = progMat
+                    ProgressMat = progMat,
+                    PreserveMaterials = preserveMaterials,
+                    RelayMpb = new MaterialPropertyBlock()
                 });
             }
         }
@@ -751,9 +874,44 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 else if (relay.CapturingFaction != SquadFaction.Neutral) targetCol = Color.Lerp(new Color(1f, 0.82f, 0.28f, 1f), new Color(1f, 0.24f, 0.36f, 1f), relay.CaptureProgress01);
                 else targetCol = new Color(1f, 0.82f, 0.28f, 1f);
 
-                rv.PillarMat.SetColor("_BaseColor", targetCol);
-                if (rv.PillarMat.HasProperty("_EmissionColor"))
-                    rv.PillarMat.SetColor("_EmissionColor", targetCol * (relay.Contested ? 2.4f : 1.5f));
+                if (rv.PreserveMaterials && rv.PillarRenderers != null)
+                {
+                    if (rv.RelayMpb == null) rv.RelayMpb = new MaterialPropertyBlock();
+                    Color emis = targetCol * (relay.Contested ? 0.85f : 0.45f);
+                    for (int ri = 0; ri < rv.PillarRenderers.Length; ri++)
+                    {
+                        var mr = rv.PillarRenderers[ri];
+                        if (mr == null) continue;
+                        var sharedMats = mr.sharedMaterials;
+                        if (sharedMats == null) continue;
+                        bool foundGlowSlot = false;
+                        for (int si = 0; si < sharedMats.Length; si++)
+                        {
+                            var sm = sharedMats[si];
+                            if (sm == null || string.IsNullOrEmpty(sm.name)) continue;
+                            string nm = sm.name.ToLowerInvariant();
+                            if (nm.Contains("glow") || nm.Contains("emis") || nm.Contains("crystal") || nm.Contains("energy") || nm.Contains("core") || nm.Contains("light") || nm.Contains("neon"))
+                            {
+                                mr.GetPropertyBlock(rv.RelayMpb, si);
+                                rv.RelayMpb.SetColor("_EmissionColor", targetCol * (relay.Contested ? 2.2f : 1.35f));
+                                mr.SetPropertyBlock(rv.RelayMpb, si);
+                                foundGlowSlot = true;
+                            }
+                        }
+                        if (!foundGlowSlot)
+                        {
+                            mr.GetPropertyBlock(rv.RelayMpb);
+                            rv.RelayMpb.SetColor("_EmissionColor", emis);
+                            mr.SetPropertyBlock(rv.RelayMpb);
+                        }
+                    }
+                }
+                else if (rv.PillarMat != null)
+                {
+                    rv.PillarMat.SetColor("_BaseColor", targetCol);
+                    if (rv.PillarMat.HasProperty("_EmissionColor"))
+                        rv.PillarMat.SetColor("_EmissionColor", targetCol * (relay.Contested ? 2.4f : 1.5f));
+                }
                 rv.RingMat.SetColor("_BaseColor", new Color(targetCol.r, targetCol.g, targetCol.b, relay.Contested ? 0.90f : 0.62f));
                 rv.ProgressMat.SetColor("_BaseColor", new Color(targetCol.r, targetCol.g, targetCol.b, 0.92f));
 
@@ -825,35 +983,48 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var tile = Instantiate(chosen, laneRoot);
                 tile.name = "LaneFlagstone_" + i;
                 foreach (var col in tile.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
-                SquadVisualKit.FitToFootprint(tile.transform, 7.2f, 0.14f);
-                tile.transform.position = new Vector3(waypoints[i].x, 0.000f, waypoints[i].z);
                 tile.transform.rotation = Quaternion.Euler(0f, i < 5 ? 45f : 0f, 0f);
+                SquadVisualKit.FitToFootprint(tile.transform, 7.2f, 0.14f, clampTopZero: true);
+                var rs = tile.GetComponentsInChildren<Renderer>();
+                if (rs.Length > 0)
+                {
+                    var tb = rs[0].bounds;
+                    for (int ri = 1; ri < rs.Length; ri++) tb.Encapsulate(rs[ri].bounds);
+                    // Topo rigorosamente em Y = -0.002m (acima do Ground -0.008m e abaixo de Y=0.00m / anéis / GhostTile)
+                    tile.transform.position += new Vector3(waypoints[i].x - tb.center.x, -0.002f - tb.max.y, waypoints[i].z - tb.center.z);
+                }
+                else
+                {
+                    tile.transform.position = new Vector3(waypoints[i].x, -0.002f, waypoints[i].z);
+                }
                 SetLayerRecursive(tile, WorldLayer);
             }
 
-            // Pontes ANU e Arconde rotacionadas +90 graus (eixo do deck perpendicular a +Z) sobre cruzamentos diagonais
-            if (anuBridge != null)
+            // Pontes ANU e Arconde em escala RTS realista (11.5m x 2.2m) sobre cruzamentos diagonais
+            void SpawnLaneBridge(GameObject bridgePrefab, string brName, Vector3 wp)
             {
-                var p = new Vector3(Mathf.Lerp(a.X, b.X, 0.34f), 0.002f, Mathf.Lerp(a.Z, b.Z, 0.34f));
-                var br = Instantiate(anuBridge, laneRoot);
-                br.name = "AnuLaneBridge";
+                if (bridgePrefab == null) return;
+                var br = Instantiate(bridgePrefab, laneRoot);
+                br.name = brName;
                 foreach (var col in br.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
-                SquadVisualKit.FitToFootprint(br.transform, 8.0f, 0.35f);
-                br.transform.position = p;
                 br.transform.rotation = Quaternion.Euler(0f, 45f + 90f, 0f);
+                SquadVisualKit.FitToFootprint(br.transform, 11.5f, 2.2f, clampTopZero: false);
+                var rs = br.GetComponentsInChildren<Renderer>();
+                if (rs.Length > 0)
+                {
+                    var bb = rs[0].bounds;
+                    for (int ri = 1; ri < rs.Length; ri++) bb.Encapsulate(rs[ri].bounds);
+                    br.transform.position += new Vector3(wp.x - bb.center.x, -0.05f - bb.min.y, wp.z - bb.center.z);
+                }
+                else
+                {
+                    br.transform.position = new Vector3(wp.x, -0.05f, wp.z);
+                }
                 SetLayerRecursive(br, WorldLayer);
             }
-            if (archonBridge != null)
-            {
-                var p = new Vector3(Mathf.Lerp(a.X, b.X, 0.66f), 0.002f, Mathf.Lerp(a.Z, b.Z, 0.66f));
-                var br = Instantiate(archonBridge, laneRoot);
-                br.name = "ArchonLaneBridge";
-                foreach (var col in br.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
-                SquadVisualKit.FitToFootprint(br.transform, 8.0f, 0.35f);
-                br.transform.position = p;
-                br.transform.rotation = Quaternion.Euler(0f, 45f + 90f, 0f);
-                SetLayerRecursive(br, WorldLayer);
-            }
+
+            SpawnLaneBridge(anuBridge, "AnuLaneBridge", new Vector3(Mathf.Lerp(a.X, b.X, 0.34f), 0f, Mathf.Lerp(a.Z, b.Z, 0.34f)));
+            SpawnLaneBridge(archonBridge, "ArchonLaneBridge", new Vector3(Mathf.Lerp(a.X, b.X, 0.66f), 0f, Mathf.Lerp(a.Z, b.Z, 0.66f)));
         }
 
         private Texture2D BuildGroundTextureSafe(Texture2D custom, out bool ownsTexture)
@@ -1065,6 +1236,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     else if (dv != null && dv.FlightAltitude > 2f) SpawnBurst(deathPos, new Color(1f, 0.62f, 0.26f), 4.2f, 0.65f);
                     RemoveView(ev.SourceId, !wasResource);
                     if (e != null && e.IsHero && e.Faction == Human) _hud.PushAlert(e.NamePt + " caiu! Renasce no Bastião em " + Mathf.CeilToInt(e.ReviveTimer) + " s.", new Color(1f, 0.5f, 0.45f));
+                    break;
+                }
+                case SquadEventType.Hit:
+                {
+                    var victim = Sim.GetAlive(ev.TargetId) ?? Sim.Get(ev.TargetId);
+                    if (victim != null && _views.TryGetValue(victim.Id, out var hv) && hv != null)
+                        hv.TriggerHitReaction(victim.IsDefendingStance);
                     break;
                 }
                 case SquadEventType.Attack:
@@ -1516,7 +1694,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _hud.SetWaveStatus(p.WaveConfig.AutoWavesEnabled, p.WaveConfig.WavesDispatched + 1, p.WaveConfig.WaveTimer, laneStr);
             _hud.SetTacticalStatus(Sim, Human, ActiveSelection, IsAttackMoveModeActive, IsOrbitalStrikeModeActive);
             _hud.SetGlobalProductionQueue(SquadTechTreeAndCounterRules.BuildGlobalProductionQueue(Sim, Human));
-            if (_terraNovaHud != null) _terraNovaHud.Refresh(Sim, Human, _heroFreeMoveEnabled, dt);
+            if (_terraNovaHud != null)
+            {
+                bool anyGuard = false;
+                if (ActiveHeroIds != null)
+                {
+                    for (int hi = 0; hi < ActiveHeroIds.Count; hi++)
+                    {
+                        var hh = Sim.GetAlive(ActiveHeroIds[hi]);
+                        if (hh != null && hh.IsDefendingStance) { anyGuard = true; break; }
+                    }
+                }
+                _terraNovaHud.HeroGuardActive = anyGuard;
+                _terraNovaHud.Refresh(Sim, Human, _heroFreeMoveEnabled, dt);
+            }
 
             // Barras de vida flutuantes
             _hud.BeginBars();
@@ -1803,13 +1994,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (victory && Sim.IsPlanetaryConquestMode && !_isSiegeDefense)
             {
                 _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
-                    ("FUNDAR BASE", () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: true)),
-                    ("VOLTAR AO MAPA ESTELAR", () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: false)));
+                    (LocalizationCatalog.T("INICIAR COLONIZAÇÃO", "START COLONIZATION"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: true)),
+                    (LocalizationCatalog.T("VOLTAR AO MAPA ESTELAR", "RETURN TO STAR MAP"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: false)));
             }
             else
             {
                 _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
-                    ("VOLTAR AO MAPA ESTELAR", () => SquadBattleLauncher.Exit(true, metals, minerals, organic, victory, report)));
+                    (LocalizationCatalog.T("VOLTAR AO MAPA ESTELAR", "RETURN TO STAR MAP"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, victory, report)));
             }
         }
 
@@ -1818,12 +2009,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_terraNovaHud == null) return;
             if (Sim.TerraNovaTutorial != null)
             {
+                Sim.TerraNovaTutorial.OnCompletedCallback += () =>
+                {
+                    SquadBattleLauncher.ActiveSession?.MarkTerraNovaRtsTutorialCompleted();
+                };
                 Sim.TerraNovaTutorial.OnStepChanged += next =>
                 {
                     if (next == TerraNovaTutorialStep.Completed)
-                        _hud.PushAlert("[RTS] TUTORIAL CONCLUÍDO! Batalha RTS ao vivo - destrua a Base Inimiga!", new Color(0.45f, 1f, 0.65f));
+                    {
+                        SquadBattleLauncher.ActiveSession?.MarkTerraNovaRtsTutorialCompleted();
+                        _hud.PushAlert(LocalizationCatalog.T(
+                            "[RTS] TUTORIAL CONCLUÍDO! Batalha RTS ao vivo - destrua a Base Inimiga!",
+                            "[RTS] TUTORIAL COMPLETE! Live RTS battle - destroy the Enemy Base!"),
+                            new Color(0.45f, 1f, 0.65f));
+                    }
                     else
-                        _hud.PushAlert("[OBJETIVO] " + Sim.TerraNovaTutorial.StepTitle, new Color(1f, 0.88f, 0.45f));
+                    {
+                        _hud.PushAlert(LocalizationCatalog.T("[OBJETIVO] ", "[OBJECTIVE] ") + Sim.TerraNovaTutorial.StepTitle, new Color(1f, 0.88f, 0.45f));
+                    }
                 };
             }
             _terraNovaHud.OnEstablishOrUpgradeBase = () =>
@@ -1871,11 +2074,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var h = Sim.GetAlive(leadId);
                 if (h != null) SpawnOrderMarker(ToWorld(h.Pos), new Color(0.88f, 0.65f, 1f));
             };
-            _terraNovaHud.OnToggleHeroFreeMove = () =>
-            {
-                _heroFreeMoveEnabled = !_heroFreeMoveEnabled;
-                _hud.PushAlert(_heroFreeMoveEnabled ? "[WASD] Movimento Livre do Esquadrão de Heróis ATIVADO!" : "Modo Clássico RTS para Heróis ativado.", new Color(0.55f, 1f, 0.78f));
-            };
+            _terraNovaHud.OnToggleHeroFreeMove = ToggleHeroFreeMove;
+            _terraNovaHud.OnToggleHeroGuardStance = ToggleHeroGuardStance;
             _terraNovaHud.OnFreePlaceBuilding = buildingId =>
             {
                 BeginPlace(buildingId);
@@ -1884,7 +2084,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _terraNovaHud.OnSkipTutorial = () =>
             {
                 Sim.TerraNovaTutorial?.Skip();
-                _hud.PushAlert("Tutorial pulado - Batalha RTS completa iniciada!", new Color(1f, 0.86f, 0.45f));
+                _hud.PushAlert(LocalizationCatalog.T(
+                    "Tutorial pulado - Batalha RTS completa iniciada!",
+                    "Tutorial skipped - full RTS battle started!"),
+                    new Color(1f, 0.86f, 0.45f));
             };
         }
 
@@ -1902,16 +2105,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void ShowHelp()
         {
-            _hud.ShowModal("CONTROLES - CONQUISTA PLANETÁRIA",
-                "[U] Upgrades (Nv.1->5)  |  [T] 22 Classes & 13 Únicos  |  [Y] Monstros & Naves\n" +
-                "[K] Árvore Tech, Presets & Economia  |  [G] Base Arconde & Generais\n" +
-                "[F4]/[Z] Todo Exército  |  [.] Coletor Ocioso  |  [B] Construir (auto-coletor)\n" +
-                "[R] Reparar (no coletor)  |  [X] Cancelar Obra (75%)  |  [Space] Ciclar alertas\n" +
-                "[O] Ataque Orbital  |  [A] Atacar-Mover  |  Shift: enfileirar ordens/obras\n" +
-                "Campeões: F1 / F2 / F3 (2x centraliza)   Q W E R: habilidades\n" +
-                "Ctrl+1..9 salva grupo (1..9 seleciona)  |  Alt: todas barras de vida\n" +
-                "Esc: fechar modal / pausa  |  F11: ajuda",
-                ("Voltar", OpenPauseMenuFromHelp));
+            _hud.ShowModal(
+                LocalizationCatalog.T("CONTROLES - CONQUISTA PLANETÁRIA", "CONTROLS - PLANETARY CONQUEST"),
+                LocalizationCatalog.T(
+                    "[V] Movimento Livre + Câmera no Herói  |  WASD: mover herói selecionado\n" +
+                    "[G] Postura Defensiva do Herói (+45% DR)  |  [Y] Câmera seguir/livre\n" +
+                    "Skills do Herói: Q / E / R / F (com [V] ativo) ou Alt+1..4 (sempre)  |  Q/W/E/R clássico\n" +
+                    "Câmera: Setas / Bordas / Botão do meio  |  Alt+Roda gira  |  Alt+R / Home reseta\n" +
+                    "[U] Upgrades (Nv.1-5)  |  [T] Classes  |  [N] Monstros/Naves  |  [I] Arconde  |  [K] Tech  |  [L] Bestiário\n" +
+                    "[F4]/[Z] Exército  |  [.] Ocioso  |  [B] Construir  |  [E] Coletar (coletor)  |  [R] Reparar  |  [J] Encontro\n" +
+                    "[O] Ataque Orbital  |  [A] Atacar-Mover (clássico)  |  [Space] Alertas  |  Shift: enfileirar\n" +
+                    "Campeões: F1/F2/F3 (2x centraliza)  |  Ctrl+1..9 grupos  |  Alt: barras HP  |  Esc: pausa",
+                    "[V] Free-Move + Camera Follow  |  WASD: move selected hero\n" +
+                    "[G] Hero Guard Stance (+45% DR)  |  [Y] Toggle Camera Follow\n" +
+                    "Hero Skills: Q / E / R / F ([V] ON) or Alt+1..4 (always)  |  Q/W/E/R classic\n" +
+                    "Camera: Arrows / Edges / MMB drag  |  Alt+Scroll yaw  |  Alt+R / Home reset yaw\n" +
+                    "[U] Upgrades (Lv.1-5)  |  [T] Classes  |  [N] Monsters/Ships  |  [I] Archon  |  [K] Tech  |  [L] Bestiary\n" +
+                    "[F4]/[Z] Army  |  [.] Idle  |  [B] Build  |  [E] Gather (worker)  |  [R] Repair  |  [J] Rally\n" +
+                    "[O] Orbital Strike  |  [A] Attack-Move (classic)  |  [Space] Alerts  |  Shift: queue\n" +
+                    "Heroes: F1/F2/F3 (2x center)  |  Ctrl+1..9 groups  |  Alt: HP bars  |  Esc: pause"),
+                (LocalizationCatalog.T("Voltar", "Back"), OpenPauseMenuFromHelp));
         }
 
         private void OpenPauseMenuFromHelp() { _hud.HideModal(); OpenPauseMenu(); }

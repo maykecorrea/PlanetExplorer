@@ -43,7 +43,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public void Tick(float dt)
         {
-            if (_sim.IsOver || Me.Defeated) return;
+            if (_sim.IsOver || _sim.Winner != SquadFaction.Neutral || Me.Defeated) return;
             ScanEvents();
             _timer -= dt;
             if (_timer > 0f) return;
@@ -62,8 +62,10 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (ev.Type == SquadEventType.Hit && ev.Faction == Faction)
                 {
                     var victim = _sim.Get(ev.TargetId);
-                    var src = _sim.Get(ev.SourceId);
-                    if (victim != null && src != null && src.Faction != SquadFaction.Neutral && (victim.IsBuilding || victim.IsWorker))
+                    var src = ev.SourceId != 0 ? _sim.Get(ev.SourceId) : null;
+                    bool isOrbitalOrHostile = src == null || (src.Faction != SquadFaction.Neutral && src.Faction != Faction);
+                    bool isRelevantVictim = victim != null && (victim.IsBuilding || victim.IsWorker || victim.IsHero || (victim.IsUnitLike && !victim.IsWaveUnit));
+                    if (isOrbitalOrHostile && isRelevantVictim)
                     { _defendPoint = ev.Point; _defendUntil = _sim.Time + 12f; }
                 }
             }
@@ -75,6 +77,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public void Think()
         {
+            if (_sim.IsOver || _sim.Winner != SquadFaction.Neutral || Me.Defeated) return;
             var main = FindMain();
             ManageWorkers(main);
             if (main != null) MacroBuild(main);
@@ -110,7 +113,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (lv >= SquadStructureUpgradeRules.MaxLevel) continue;
                 if (_sim.CanUpgradeStructure(Faction, br) != SquadCommandResult.Ok) continue;
                 var upSpec = SquadStructureUpgradeRules.GetUpgradeSpec(Me, br);
-                if (Me.Minerals - upSpec.CostMinerals < 120) continue;
+                if (Me.Minerals - upSpec.CostMinerals < 120 || Me.Metals - upSpec.CostMetals < 40) continue;
 
                 int score = (SquadStructureUpgradeRules.MaxLevel - lv) * 10;
                 // Prioridade maxima: Torre Nv.4+ quando o inimigo ja opera unidades Cosmicas
@@ -142,6 +145,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 var e = _sim.Entities[i];
                 if (e.Alive && e.IsUnitLike && SquadBattleSim.AreEnemies(Faction, e.Faction) && e.Faction != SquadFaction.Neutral
+                    && _sim.IsVisibleTo(Faction, e)
                     && e.EffectiveAltitudeLayer == layer)
                     return true;
             }
@@ -154,6 +158,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 var e = _sim.Entities[i];
                 if (e.Alive && e.IsUnitLike && SquadBattleSim.AreEnemies(Faction, e.Faction) && e.Faction != SquadFaction.Neutral
+                    && _sim.IsVisibleTo(Faction, e)
                     && (e.Tags & tag) != 0)
                     return true;
             }
@@ -162,9 +167,28 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private SquadEntity FindMain()
         {
-            foreach (var e in _sim.Entities) if (e.Faction == Faction && e.IsBuilding && e.Alive && e.Building.IsMain) return e;
-            foreach (var e in _sim.Entities) if (e.Faction == Faction && e.IsBuilding && e.Alive) return e;
-            return null;
+            SquadEntity fallbackMain = null;
+            foreach (var e in _sim.Entities)
+            {
+                if (e.Faction != Faction || !e.IsBuilding || !e.Alive) continue;
+                if (e.IsPrimaryCitadel) return e;
+                if (e.Building.IsMain && fallbackMain == null) fallbackMain = e;
+            }
+            return fallbackMain;
+        }
+
+        private SquadEntity NearestAnyResource(Vec2 from, float maxDist)
+        {
+            SquadEntity best = null;
+            float bd = maxDist;
+            for (int i = 0; i < _sim.Entities.Count; i++)
+            {
+                var e = _sim.Entities[i];
+                if (!e.IsResource || !e.Alive) continue;
+                float d = Vec2.Distance(from, e.Pos);
+                if (d < bd) { bd = d; best = e; }
+            }
+            return best;
         }
 
         private List<SquadEntity> Mine(Func<SquadEntity, bool> pred)
@@ -182,17 +206,60 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             var workers = Mine(e => e.IsWorker);
             int onMetal = 0;
-            foreach (var w in workers) if (w.Order.Type == SquadOrderType.Gather && _sim.Get(w.GatherNodeId)?.ResourceType == PlanetResourceType.Metals) onMetal++;
-            bool hasMetalNeed = _sim.HasCompleted(Faction, SquadCatalog.BarracksOf(Faction));
+            int onOrganic = 0;
+            foreach (var w in workers)
+            {
+                if (w.Order.Type != SquadOrderType.Gather) continue;
+                var nodeType = _sim.GetAlive(w.GatherNodeId)?.ResourceType;
+                if (nodeType == PlanetResourceType.Metals) onMetal++;
+                else if (nodeType == PlanetResourceType.OrganicMatter) onOrganic++;
+            }
+            bool hasBarracks = _sim.HasCompleted(Faction, SquadCatalog.BarracksOf(Faction));
+            bool hasMetalNeed = hasBarracks;
+            bool hasOrganicNeed = hasBarracks || _sim.TroopsTrained[(int)Faction] > 0;
+            Vec2 searchBase = main != null ? main.Pos : (workers.Count > 0 ? workers[0].Pos : Vec2.Zero);
+            bool hasMetalNode = hasMetalNeed && _sim.NearestResource(searchBase, PlanetResourceType.Metals, 80f) != null;
+            bool hasOrganicNode = hasOrganicNeed && _sim.NearestResource(searchBase, PlanetResourceType.OrganicMatter, 80f) != null;
             foreach (var w in workers)
             {
                 if (w.Order.Type != SquadOrderType.None) continue;
-                var type = hasMetalNeed && onMetal < 4 ? PlanetResourceType.Metals : PlanetResourceType.Minerals;
-                var node = _sim.NearestResource(main != null ? main.Pos : w.Pos, type, 40f) ?? _sim.NearestResource(w.Pos, PlanetResourceType.Minerals, 80f);
-                if (node != null) { _sim.IssueOrder(w, SquadOrder.Gather(node.Id)); if (type == PlanetResourceType.Metals) onMetal++; }
+                PlanetResourceType type;
+                if (hasOrganicNode && onOrganic < 1) type = PlanetResourceType.OrganicMatter;
+                else if (hasMetalNode && onMetal < 4) type = PlanetResourceType.Metals;
+                else if (hasOrganicNode && onOrganic < 2) type = PlanetResourceType.OrganicMatter;
+                else type = PlanetResourceType.Minerals;
+                Vec2 origin = main != null ? main.Pos : w.Pos;
+                var node = _sim.NearestResource(origin, type, 40f)
+                    ?? NearestAnyResource(origin, 80f)
+                    ?? NearestAnyResource(w.Pos, 120f);
+                if (node != null)
+                {
+                    _sim.IssueOrder(w, SquadOrder.Gather(node.Id));
+                    if (node.ResourceType == PlanetResourceType.Metals) onMetal++;
+                    else if (node.ResourceType == PlanetResourceType.OrganicMatter) onOrganic++;
+                }
             }
-            if (main != null && main.IsCompleteBuilding && main.Production.Count == 0 && workers.Count < TargetWorkers)
-                if (_sim.TryTrainSilently(main, SquadCatalog.WorkerOf(Faction))) Log("treina trabalhador");
+            string workerId = SquadCatalog.WorkerOf(Faction);
+            int queuedWorkers = 0;
+            foreach (var e in _sim.Entities)
+            {
+                if (e.Faction != Faction || !e.IsBuilding || !e.Alive) continue;
+                for (int q = 0; q < e.Production.Count; q++)
+                    if (!e.Production[q].IsUpgrade && e.Production[q].Id == workerId)
+                        queuedWorkers++;
+            }
+            if (workers.Count + queuedWorkers < TargetWorkers)
+            {
+                foreach (var b in Mine(e => e.IsCompleteBuilding && e.Building.IsMain && e.Production.Count == 0))
+                {
+                    if (workers.Count + queuedWorkers >= TargetWorkers) break;
+                    if (_sim.TryTrainSilently(b, workerId))
+                    {
+                        queuedWorkers++;
+                        Log("treina trabalhador");
+                    }
+                }
+            }
         }
 
         private void MacroBuild(SquadEntity main)
@@ -204,29 +271,34 @@ namespace PlanetDiscover.Core.SquadBattle
             int pendingSupplyOrders = CountPendingBuildOrders(SquadCatalog.SupplyOf(Faction));
 
             if (p.SupplyCap < SquadCatalog.MaxSupply && p.SupplyUsed + 6 >= p.SupplyCap && supplyUnfinished + pendingSupplyOrders == 0)
-            { if (TryBuild(main, SquadCatalog.SupplyOf(Faction))) Log("constrói suprimento"); return; }
+            { if (TryBuild(main, SquadCatalog.SupplyOf(Faction))) { Log("constrói suprimento"); return; } }
             if (barracks == 0 && CountPendingBuildOrders(SquadCatalog.BarracksOf(Faction)) == 0)
-            { if (TryBuild(main, SquadCatalog.BarracksOf(Faction))) Log("constrói quartel"); return; }
+            { if (TryBuild(main, SquadCatalog.BarracksOf(Faction))) { Log("constrói quartel"); return; } }
             if (_sim.HasCompleted(Faction, SquadCatalog.BarracksOf(Faction)))
             {
                 if (_sim.IsPlanetaryConquestMode)
                 {
                     string denId = Faction == SquadFaction.Void ? SquadConquestCatalog.VoidMonsterPit : SquadConquestCatalog.ExpMonsterDen;
                     string shipId = Faction == SquadFaction.Void ? SquadConquestCatalog.VoidShipyard : SquadConquestCatalog.ExpShipHangar;
-                    if (_sim.CountOwned(Faction, denId) == 0 && CountPendingBuildOrders(denId) == 0 && p.Minerals >= 220)
-                    { if (TryBuild(main, denId)) Log("reconstrói covil de monstros"); return; }
+                    string extractorId = Faction == SquadFaction.Void ? SquadConquestCatalog.VoidMineExtractor : SquadConquestCatalog.ExpMineRefinery;
+                    var extractorDef = SquadCatalog.Building(extractorId);
+                    if (extractorDef != null && _sim.CountOwned(Faction, extractorId) == 0 && CountPendingBuildOrders(extractorId) == 0
+                        && p.Minerals >= Math.Max(200, extractorDef.CostMinerals) && p.Metals >= Math.Max(40, extractorDef.CostMetals))
+                    { if (TryBuild(main, extractorId)) { Log("reconstrói extrator de minérios"); return; } }
+                    if (_sim.CountOwned(Faction, denId) == 0 && CountPendingBuildOrders(denId) == 0 && p.Minerals >= 220 && p.Metals >= 60)
+                    { if (TryBuild(main, denId)) { Log("reconstrói covil de monstros"); return; } }
                     if (_sim.CountOwned(Faction, shipId) == 0 && CountPendingBuildOrders(shipId) == 0 && p.Minerals >= 280 && p.Metals >= 140)
-                    { if (TryBuild(main, shipId)) Log("reconstrói hangar/doca de naves"); return; }
+                    { if (TryBuild(main, shipId)) { Log("reconstrói hangar/doca de naves"); return; } }
                 }
-                if (_sim.CountOwned(Faction, SquadCatalog.ForgeOf(Faction)) == 0 && CountPendingBuildOrders(SquadCatalog.ForgeOf(Faction)) == 0 && p.Minerals >= 200)
-                { if (TryBuild(main, SquadCatalog.ForgeOf(Faction))) Log("constrói forja"); return; }
+                if (_sim.CountOwned(Faction, SquadCatalog.ForgeOf(Faction)) == 0 && CountPendingBuildOrders(SquadCatalog.ForgeOf(Faction)) == 0 && p.Minerals >= 200 && p.Metals >= 50)
+                { if (TryBuild(main, SquadCatalog.ForgeOf(Faction))) { Log("constrói forja"); return; } }
                 if (_sim.CountOwned(Faction, SquadCatalog.SanctumOf(Faction)) == 0 && CountPendingBuildOrders(SquadCatalog.SanctumOf(Faction)) == 0 && p.Minerals >= 250 && p.Metals >= 100)
-                { if (TryBuild(main, SquadCatalog.SanctumOf(Faction))) Log("constrói santuário"); return; }
+                { if (TryBuild(main, SquadCatalog.SanctumOf(Faction))) { Log("constrói santuário"); return; } }
                 if (barracks < 2 && Mine(e => e.IsWorker).Count >= 10 && p.Minerals >= 300 && CountPendingBuildOrders(SquadCatalog.BarracksOf(Faction)) == 0)
-                { if (TryBuild(main, SquadCatalog.BarracksOf(Faction))) Log("constrói 2º quartel"); return; }
+                { if (TryBuild(main, SquadCatalog.BarracksOf(Faction))) { Log("constrói 2º quartel"); return; } }
                 int desiredTowers = _sim.IsPlanetaryConquestMode ? (Difficulty == SquadAiDifficulty.Hard ? 5 : 4) : (Difficulty == SquadAiDifficulty.Hard ? 2 : 1);
-                if (_sim.CountOwned(Faction, SquadCatalog.TowerOf(Faction)) < desiredTowers && _sim.Time > (_sim.IsPlanetaryConquestMode ? 120f : 240f) && p.Minerals >= 250 && CountPendingBuildOrders(SquadCatalog.TowerOf(Faction)) == 0)
-                { if (TryBuild(main, SquadCatalog.TowerOf(Faction))) Log("constrói torre"); }
+                if (_sim.CountOwned(Faction, SquadCatalog.TowerOf(Faction)) < desiredTowers && _sim.Time > (_sim.IsPlanetaryConquestMode ? 120f : 240f) && p.Minerals >= 250 && p.Metals >= 40 && CountPendingBuildOrders(SquadCatalog.TowerOf(Faction)) == 0)
+                { if (TryBuild(main, SquadCatalog.TowerOf(Faction))) { Log("constrói torre"); return; } }
                 // Expansão natural estilo WC3/StarCraft quando a IA tem economia sobrando
                 if (_sim.Time > 140f && p.Minerals >= 480 && _sim.CountOwned(Faction, SquadCatalog.MainOf(Faction)) < 2 && CountPendingBuildOrders(SquadCatalog.MainOf(Faction)) == 0)
                 { if (TryExpandToNatural(main)) Log("expande para base natural"); }
@@ -385,6 +457,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 var e = _sim.Entities[i];
                 if (e.Alive && e.IsUnitLike && SquadBattleSim.AreEnemies(Faction, e.Faction) && e.Faction != SquadFaction.Neutral
+                    && _sim.IsVisibleTo(Faction, e)
                     && e.Unit != null && e.Unit.ArmorType == SquadArmorType.Divine)
                 { enemyHasDivine = true; break; }
             }
@@ -417,8 +490,10 @@ namespace PlanetDiscover.Core.SquadBattle
 
             string bestId = null;
             int bestScore = int.MinValue;
+            int candIdx = 0;
             foreach (var id in b.Building.Trains)
             {
+                int currentIdx = candIdx++;
                 var u = SquadCatalog.Unit(id);
                 if (u == null || u.Role == SquadUnitRole.Worker) continue;
                 if (_sim.CanTrain(b, id) != SquadCommandResult.Ok) continue;
@@ -453,7 +528,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     score += siege < Math.Max(1, army.Count / 6) ? 16 : -4;
 
                 if (b.Building.StructureBranch == SquadStructureBranch.MonsterDen || b.Building.StructureBranch == SquadStructureBranch.ShipHangar)
-                    score += ((branchCount + (int)(_sim.Time * 0.1f)) % 3 == 0) ? 3 : 0;
+                    score += ((currentIdx + branchCount + (int)(_sim.Time * 0.1f)) % 3 == 0) ? 3 : 0;
 
                 if (score > bestScore)
                 {
@@ -504,30 +579,96 @@ namespace PlanetDiscover.Core.SquadBattle
             // 1) Defesa
             if (_sim.Time < _defendUntil)
             {
-                foreach (var u in army) if (u.Order.Type != SquadOrderType.Attack) _sim.IssueOrder(u, SquadOrder.AttackMove(_defendPoint));
-                foreach (var h in heroes) if (h.Hp01 > 0.3f) _sim.IssueOrder(h, SquadOrder.AttackMove(_defendPoint));
-                UseHeroAbilities(heroes);
+                foreach (var u in army)
+                {
+                    if (u.Order.Type == SquadOrderType.Cast || u.Order.Type == SquadOrderType.Attack) continue;
+                    bool needsOrder = u.Order.Type == SquadOrderType.None
+                        || u.Order.Type == SquadOrderType.Stop
+                        || u.Order.Type == SquadOrderType.LanePush
+                        || Vec2.Distance(u.Order.Point, _defendPoint) > 12f;
+                    if (needsOrder) _sim.IssueOrder(u, SquadOrder.AttackMove(_defendPoint));
+                }
+                var defendHeroes = new List<SquadEntity>();
+                foreach (var h in heroes)
+                {
+                    if (h.Hp01 < 0.28f && main != null && Vec2.Distance(h.Pos, main.Pos) > 12f)
+                    {
+                        if (h.Order.Type != SquadOrderType.Move || Vec2.Distance(h.Order.Point, main.Pos) > 8f)
+                        {
+                            _sim.IssueOrder(h, SquadOrder.Move(main.Pos));
+                            Log("campeão recua");
+                        }
+                        continue;
+                    }
+                    if (h.Hp01 > 0.3f)
+                    {
+                        defendHeroes.Add(h);
+                        if (h.Order.Type != SquadOrderType.Cast && h.Order.Type != SquadOrderType.Attack)
+                        {
+                            bool needsOrder = h.Order.Type == SquadOrderType.None
+                                || h.Order.Type == SquadOrderType.Stop
+                                || h.Order.Type == SquadOrderType.LanePush
+                                || Vec2.Distance(h.Order.Point, _defendPoint) > 12f;
+                            if (needsOrder) _sim.IssueOrder(h, SquadOrder.AttackMove(_defendPoint));
+                        }
+                    }
+                }
+                if (defendHeroes.Count > 0) UseHeroAbilities(defendHeroes);
                 _attacking = false;
                 return;
             }
 
-            // 2) Campeão ferido recua
+            // 2) Campeão ferido recua (pula UseHeroAbilities no herói em retirada para não sobrescrever a fuga)
+            var castableHeroes = new List<SquadEntity>();
             foreach (var h in heroes)
-                if (h.Hp01 < 0.28f && main != null && Vec2.Distance(h.Pos, main.Pos) > 12f && h.Order.Type != SquadOrderType.Move)
-                { _sim.IssueOrder(h, SquadOrder.Move(main.Pos)); Log("campeão recua"); }
+            {
+                if (h.Hp01 < 0.28f && main != null && Vec2.Distance(h.Pos, main.Pos) > 12f)
+                {
+                    if (h.Order.Type != SquadOrderType.Move || Vec2.Distance(h.Order.Point, main.Pos) > 8f)
+                    {
+                        _sim.IssueOrder(h, SquadOrder.Move(main.Pos));
+                        Log("campeão recua");
+                    }
+                    continue;
+                }
+                castableHeroes.Add(h);
+            }
 
-            UseHeroAbilities(heroes);
+            if (castableHeroes.Count > 0) UseHeroAbilities(castableHeroes);
 
-            // Respeita o tutorial inicial de Terra Nova: segura ondas ofensivas até o jogador concluir passos iniciais
+            // Respeita o tutorial inicial de Terra Nova: segura ondas ofensivas e lançamentos até o jogador concluir passos iniciais
             bool holdWavesForTutorial = _sim.TerraNovaTutorial != null && _sim.TerraNovaTutorial.ShouldHoldEnemyWaves;
-            if (holdWavesForTutorial) _attacking = false;
+            if (holdWavesForTutorial)
+            {
+                _attacking = false;
+                if (main != null)
+                {
+                    var mapCenter = new Vec2(_sim.Grid.WorldWidth * 0.5f, _sim.Grid.WorldHeight * 0.5f);
+                    var rally = main.Pos + (mapCenter - main.Pos).Normalized * 14f;
+                    var guardIds = new List<int>();
+                    foreach (var u in army)
+                    {
+                        if (u.Order.Type == SquadOrderType.LanePush || (u.Order.Type == SquadOrderType.None && Vec2.Distance(u.Pos, rally) > 8f)
+                            || (u.Order.Type == SquadOrderType.AttackMove && Vec2.Distance(u.Order.Point, rally) > 12f))
+                            guardIds.Add(u.Id);
+                    }
+                    foreach (var h in castableHeroes)
+                    {
+                        if (h.Order.Type == SquadOrderType.LanePush || (h.Order.Type == SquadOrderType.None && Vec2.Distance(h.Pos, rally) > 8f)
+                            || (h.Order.Type == SquadOrderType.AttackMove && Vec2.Distance(h.Order.Point, rally) > 12f))
+                            guardIds.Add(h.Id);
+                    }
+                    if (guardIds.Count > 0) _sim.IssueGroupOrder(guardIds, SquadOrder.Move(rally));
+                }
+                return;
+            }
 
             // 3) Ataque em ondas (na Conquista Planetária, Generais Arconde acompanham a ofensiva mais cedo!)
             float effectiveFirstWave = _sim.IsPlanetaryConquestMode ? Math.Min(FirstWaveSeconds, 95f) : FirstWaveSeconds;
-            if (!holdWavesForTutorial && !_attacking && supply >= _attackThreshold && enemyBase != null && _sim.Time >= effectiveFirstWave)
+            if (!_attacking && supply >= _attackThreshold && enemyBase != null && _sim.Time >= effectiveFirstWave)
             {
                 _attacking = true; WavesLaunched++;
-                _attackThreshold += Difficulty == SquadAiDifficulty.Hard ? 8 : 6;
+                _attackThreshold = Math.Min(46, _attackThreshold + (Difficulty == SquadAiDifficulty.Hard ? 8 : 6));
                 Log("lança onda " + WavesLaunched + " (" + supply + " sup)");
             }
             if (_attacking)
@@ -536,8 +677,13 @@ namespace PlanetDiscover.Core.SquadBattle
                 else
                 {
                     var ids = new List<int>();
-                    foreach (var u in army) if (u.Order.Type == SquadOrderType.None || (u.Order.Type == SquadOrderType.AttackMove && Vec2.Distance(u.Order.Point, enemyBase.Pos) > 6f)) ids.Add(u.Id);
-                    foreach (var h in heroes) if (h.Hp01 >= 0.45f && h.Order.Type == SquadOrderType.None) ids.Add(h.Id);
+                    foreach (var u in army)
+                        if (u.Order.Type == SquadOrderType.None || u.Order.Type == SquadOrderType.LanePush
+                            || (u.Order.Type == SquadOrderType.AttackMove && Vec2.Distance(u.Order.Point, enemyBase.Pos) > 14f))
+                            ids.Add(u.Id);
+                    foreach (var h in castableHeroes)
+                        if (h.Hp01 >= 0.45f && h.Order.Type == SquadOrderType.None)
+                            ids.Add(h.Id);
                     if (ids.Count > 0) _sim.IssueGroupOrder(ids, SquadOrder.AttackMove(enemyBase.Pos));
                     return;
                 }
@@ -548,8 +694,8 @@ namespace PlanetDiscover.Core.SquadBattle
             if (camp != null)
             {
                 var ids = new List<int>();
-                foreach (var h in heroes) if (h.Hp01 >= 0.55f && (h.Order.Type == SquadOrderType.None)) ids.Add(h.Id);
-                foreach (var u in army) if (u.Order.Type == SquadOrderType.None) ids.Add(u.Id);
+                foreach (var h in castableHeroes) if (h.Hp01 >= 0.55f && (h.Order.Type == SquadOrderType.None)) ids.Add(h.Id);
+                foreach (var u in army) if (u.Order.Type == SquadOrderType.None || u.Order.Type == SquadOrderType.LanePush) ids.Add(u.Id);
                 if (ids.Count > 0) { _sim.IssueGroupOrder(ids, SquadOrder.AttackMove(camp.Center)); if (_creepCampTarget != camp.Id) Log("caça " + camp.NamePt); }
                 _creepCampTarget = camp.Id;
                 return;
@@ -561,18 +707,22 @@ namespace PlanetDiscover.Core.SquadBattle
                 var mapCenter = new Vec2(_sim.Grid.WorldWidth * 0.5f, _sim.Grid.WorldHeight * 0.5f);
                 var rally = main.Pos + (mapCenter - main.Pos).Normalized * 14f;
                 var idle = new List<int>();
-                foreach (var u in army) if (u.Order.Type == SquadOrderType.None && Vec2.Distance(u.Pos, rally) > 8f) idle.Add(u.Id);
-                foreach (var h in heroes) if (h.Order.Type == SquadOrderType.None && Vec2.Distance(h.Pos, rally) > 8f) idle.Add(h.Id);
+                foreach (var u in army) if ((u.Order.Type == SquadOrderType.None || u.Order.Type == SquadOrderType.LanePush) && Vec2.Distance(u.Pos, rally) > 8f) idle.Add(u.Id);
+                foreach (var h in castableHeroes) if (h.Order.Type == SquadOrderType.None && Vec2.Distance(h.Pos, rally) > 8f) idle.Add(h.Id);
                 if (idle.Count > 0) _sim.IssueGroupOrder(idle, SquadOrder.Move(rally));
             }
         }
 
         private SquadCreepCamp PickCreepCamp(List<SquadEntity> heroes, int armySupply)
         {
-            if (heroes.Count == 0) return null;
-            var h = heroes[0];
-            if (!h.Alive) return null;
-            int power = h.Level * 2 + armySupply;
+            SquadEntity lead = null;
+            for (int i = 0; i < heroes.Count; i++)
+            {
+                if (heroes[i].Alive && heroes[i].Hp01 >= 0.45f && (lead == null || heroes[i].Level > lead.Level))
+                    lead = heroes[i];
+            }
+            if (lead == null) return null;
+            int power = lead.Level * 2 + armySupply;
             var army = Mine(e => e.IsUnitLike && !e.IsWorker && !e.IsHero && !e.IsWaveUnit);
             SquadCreepCamp best = null; float bd = float.MaxValue;
             var home = FindMain();
@@ -580,8 +730,8 @@ namespace PlanetDiscover.Core.SquadBattle
             foreach (var c in _sim.Camps)
             {
                 if (c.Cleared || c.Members.Count == 0) continue;
-                // Só caça no próprio lado do mapa até o campeão chegar ao nível 4.
-                if (h.Level < 4 && home != null && enemyBase != null && Vec2.Distance(c.Center, home.Pos) > Vec2.Distance(c.Center, enemyBase.Pos)) continue;
+                // Só caça no próprio lado do mapa até o campeão líder chegar ao nível 4.
+                if (lead.Level < 4 && home != null && enemyBase != null && Vec2.Distance(c.Center, home.Pos) > Vec2.Distance(c.Center, enemyBase.Pos)) continue;
 
                 // Garante que pelo menos um membro do grupo consegue atingir as camadas de todos os creeps vivos do acampamento
                 bool canClearAll = true;
@@ -594,7 +744,9 @@ namespace PlanetDiscover.Core.SquadBattle
                     if (creep.Unit != null && (creep.Unit.Level >= 6 || creep.Unit.SpellResistanceFactor < 0.99f)) hasSpellResist = true;
                     if (creep.Unit != null && (creep.Unit.Level >= 7 || creep.Unit.AttackType == SquadAttackType.Chaos)) hasChaos = true;
 
-                    bool hitByAny = _sim.CanHitDomain(h, creep);
+                    bool hitByAny = false;
+                    for (int hi = 0; hi < heroes.Count; hi++)
+                        if (heroes[hi].Alive && heroes[hi].Hp01 >= 0.45f && _sim.CanHitDomain(heroes[hi], creep)) { hitByAny = true; break; }
                     if (!hitByAny)
                     {
                         for (int u = 0; u < army.Count; u++)
@@ -609,7 +761,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (hasChaos) need += 6;       // Lv.7+ dano Chaos (ignora armaduras)
                 if (power < need) continue;
 
-                float d = Vec2.Distance(h.Pos, c.Center);
+                float d = Vec2.Distance(lead.Pos, c.Center);
                 if (d < bd) { bd = d; best = c; }
             }
             return best;
@@ -621,6 +773,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 if (!h.Alive || h.Hero == null) continue;
                 SquadEntity enemy = null; float ed = 10f;
+                SquadEntity cloakedTarget = null; float cd = 12f;
                 SquadEntity cosmicEnemy = null;
                 SquadEntity airEnemy = null;
                 SquadEntity manaEnemy = null;
@@ -640,10 +793,16 @@ namespace PlanetDiscover.Core.SquadBattle
                             allyLow = e;
                         continue;
                     }
-                    if (!_sim.IsVisibleTo(Faction, e) && (e.Tags & SquadUnitTags.Cloaked) != 0)
-                    {
-                        if (d < 12f) cloakedNear++;
+                    // Ignora creeps neutros ociosos (só conjura em creeps efetivamente em combate)
+                    if (e.Faction == SquadFaction.Neutral && e.TargetId == 0 && h.TargetId != e.Id && !e.Leashing && e.LastDamagedAt < _sim.Time - 5f)
                         continue;
+                    // Honestidade de neblina e camuflagem: ignora inimigos ocultos ou furtivos não detectados
+                    if (!_sim.IsVisibleTo(Faction, e))
+                        continue;
+                    if (e.IsCurrentlyCloaked && d < 12f)
+                    {
+                        cloakedNear++;
+                        if (d < cd) { cd = d; cloakedTarget = e; }
                     }
                     if (d < 9f) enemiesNear++;
                     if (d < ed) { ed = d; enemy = e; }
@@ -692,8 +851,8 @@ namespace PlanetDiscover.Core.SquadBattle
                             { _sim.OrderCast(h, s, 0, enemy != null ? Vec2.Lerp(h.Pos, enemy.Pos, 0.4f) : h.Pos); s = -1; }
                             break;
                         case SquadAbilityKind.Reveal:
-                            if (cloakedNear > 0 || HasEnemyWithTag(SquadUnitTags.Cloaked))
-                            { _sim.OrderCast(h, s, 0, enemy?.Pos ?? h.Pos); s = -1; }
+                            if (cloakedNear > 0 && cloakedTarget != null)
+                            { _sim.OrderCast(h, s, 0, cloakedTarget.Pos); s = -1; }
                             break;
                         case SquadAbilityKind.Dispel:
                             if (heroHasDebuff)
@@ -768,6 +927,7 @@ namespace PlanetDiscover.Core.SquadBattle
             foreach (var e in _sim.Entities)
             {
                 if (e.Faction != enemy || !e.IsBuilding || !e.Alive) continue;
+                if (e.IsPrimaryCitadel) return e;
                 if (best == null || (e.Building.IsMain && !best.Building.IsMain)) best = e;
             }
             return best;
@@ -780,9 +940,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public bool TryTrainSilently(SquadEntity building, string unitId)
         {
             if (CanTrain(building, unitId) != SquadCommandResult.Ok) return false;
-            int before = Events.Count;
-            bool ok = TryTrain(building, unitId) == SquadCommandResult.Ok;
-            return ok;
+            return TryTrain(building, unitId) == SquadCommandResult.Ok;
         }
     }
 }

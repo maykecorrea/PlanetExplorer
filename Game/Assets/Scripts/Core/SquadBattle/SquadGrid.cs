@@ -122,14 +122,27 @@ namespace PlanetDiscover.Core.SquadBattle
             return p;
         }
 
-        public bool HasLineOfWalk(Vec2 a, Vec2 b)
+        public bool HasLineOfWalk(Vec2 a, Vec2 b) => HasLineOfWalk(a, b, false);
+
+        private bool HasTileClearance(int x, int z)
+        {
+            return IsWalkable(x, z)
+                && IsWalkable(x - 1, z)
+                && IsWalkable(x + 1, z)
+                && IsWalkable(x, z - 1)
+                && IsWalkable(x, z + 1);
+        }
+
+        private bool HasLineOfWalk(Vec2 a, Vec2 b, bool requireClearance)
         {
             float dist = Vec2.Distance(a, b);
             int steps = Math.Max(1, (int)(dist / (TileSize * 0.35f)));
             for (int i = 1; i <= steps; i++)
             {
                 var p = Vec2.Lerp(a, b, i / (float)steps);
-                if (!IsWalkableWorld(p)) return false;
+                int tx = TileX(p.X), tz = TileZ(p.Z);
+                if (!IsWalkable(tx, tz)) return false;
+                if (requireClearance && i < steps && !HasTileClearance(tx, tz)) return false;
             }
             return true;
         }
@@ -148,13 +161,33 @@ namespace PlanetDiscover.Core.SquadBattle
 
         /// <summary>Caminho de <paramref name="from"/> até <paramref name="to"/> (lista de pontos, sem o início). Vazio = já está lá ou sem rota.</summary>
         public List<Vec2> FindPath(Vec2 from, Vec2 to, int maxExpanded = 6000)
+            => FindPath(from, to, maxExpanded, 0f);
+
+        /// <summary>Caminho A* com dica opcional de folga para unidades grandes (faz fallback para A* padrão de 1 célula em passagens estreitas).</summary>
+        public List<Vec2> FindPath(Vec2 from, Vec2 to, int maxExpanded, float unitRadius)
         {
-            var result = new List<Vec2>();
             Vec2 clampedTo = ClampToGridWorld(to);
             Vec2 clampedFrom = ClampToGridWorld(from);
             Vec2 goal = IsWalkableWorld(clampedTo) ? clampedTo : NearestWalkable(clampedTo);
             Vec2 start = IsWalkableWorld(clampedFrom) ? clampedFrom : NearestWalkable(clampedFrom);
-            if (HasLineOfWalk(start, goal)) { result.Add(goal); return result; }
+
+            if (unitRadius > TileSize * 0.45f)
+            {
+                var wide = FindPathCore(start, goal, Math.Min(maxExpanded, 2500), preferClearance: true, out bool reachedWide);
+                if (reachedWide && wide.Count > 0) return wide;
+            }
+            return FindPathCore(start, goal, maxExpanded, preferClearance: false, out _);
+        }
+
+        private List<Vec2> FindPathCore(Vec2 start, Vec2 goal, int maxExpanded, bool preferClearance, out bool reached)
+        {
+            var result = new List<Vec2>();
+            if (HasLineOfWalk(start, goal, preferClearance))
+            {
+                result.Add(goal);
+                reached = true;
+                return result;
+            }
 
             int n = Width * Height;
             if (_gScore == null || _gScore.Length != n)
@@ -163,13 +196,13 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             _stamp++;
             int sx = TileX(start.X), sz = TileZ(start.Z), gx = TileX(goal.X), gz = TileZ(goal.Z);
-            if (!InBounds(sx, sz) || !InBounds(gx, gz)) return result;
+            if (!InBounds(sx, sz) || !InBounds(gx, gz)) { reached = false; return result; }
             int sIdx = sz * Width + sx, gIdx = gz * Width + gx;
             var open = new MinHeap(256);
             _gScore[sIdx] = 0; _came[sIdx] = -1; _openStamp[sIdx] = _stamp;
             open.Push(sIdx, Heuristic(sx, sz, gx, gz));
             int expanded = 0, bestIdx = sIdx, bestH = int.MaxValue;
-            bool reached = false;
+            reached = false;
             while (open.Count > 0 && expanded < maxExpanded)
             {
                 int cur = open.Pop();
@@ -187,6 +220,12 @@ namespace PlanetDiscover.Core.SquadBattle
                         int nx = cx + dx, nz = cz + dz;
                         if (!IsWalkable(nx, nz)) continue;
                         if (dx != 0 && dz != 0 && (!IsWalkable(cx + dx, cz) || !IsWalkable(cx, cz + dz))) continue; // sem cortar quina
+                        if (preferClearance)
+                        {
+                            bool nearEndpoint = (Math.Abs(nx - sx) <= 1 && Math.Abs(nz - sz) <= 1)
+                                || (Math.Abs(nx - gx) <= 1 && Math.Abs(nz - gz) <= 1);
+                            if (!nearEndpoint && !HasTileClearance(nx, nz)) continue;
+                        }
                         int ni = nz * Width + nx;
                         if (_closedStamp[ni] == _stamp) continue;
                         int g = _gScore[cur] + (dx != 0 && dz != 0 ? 14 : 10);
@@ -206,7 +245,7 @@ namespace PlanetDiscover.Core.SquadBattle
             while (k < tiles.Count)
             {
                 int far = k;
-                for (int j = tiles.Count - 1; j > k; j--) if (HasLineOfWalk(anchor, tiles[j])) { far = j; break; }
+                for (int j = tiles.Count - 1; j > k; j--) if (HasLineOfWalk(anchor, tiles[j], preferClearance)) { far = j; break; }
                 result.Add(tiles[far]);
                 anchor = tiles[far];
                 k = far + 1;

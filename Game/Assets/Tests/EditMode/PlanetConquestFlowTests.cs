@@ -33,12 +33,27 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(session.IsInsideMotherShip);
             Assert.AreEqual("planet_terra_verde", session.ActivePlanet.PlanetId);
             Assert.IsTrue(session.ActivePlanetConquestRecord.OrbitCleared);
-            Assert.AreEqual(PlanetConquestStage.ReadyForMothershipLanding, session.ActivePlanetConquestRecord.Stage,
-                "Sem o passo antigo dos Guardiões: órbita limpa libera o pouso da Nave-Mãe.");
+            Assert.AreEqual(PlanetConquestStage.GroundConquestBattle, session.ActivePlanetConquestRecord.Stage,
+                "Apos limpar a orbita de Terra Nova, o 1o pouso deve iniciar na etapa de Batalha de Conquista RTS.");
+            Assert.IsFalse(session.ActivePlanetConquestRecord.GroundBattleWon,
+                "GroundBattleWon deve permanecer false ate vencer a Batalha de Conquista RTS.");
+            Assert.IsTrue(session.ShouldLaunchTerraNovaConquestFirst(),
+                "Terra Nova deve exigir a Batalha de Conquista RTS antes da colonizacao.");
 
             // 3. Nenhum prédio pré-posicionado: a base nasce vazia até o pouso
             var emptyBase = session.GetActiveBaseFootprint();
             Assert.AreEqual(0, emptyBase.Buildings.Count, "A base não pode ter prédios antes do pouso da Nave-Mãe.");
+
+            // 3b. Bypass [L] selado: não permite pousar Nave-Mãe / fundar colônia antes de vencer a batalha RTS
+            var blockedLand = session.CompleteMothershipLandingConquest(9, -2);
+            Assert.IsFalse(blockedLand.Ok, "Pouso da Nave-Mãe [L] deve ficar bloqueado antes de vencer a Batalha de Conquista.");
+            Assert.IsFalse(session.PlanetConquest.TerraNovaConquered, "TerraNovaConquered deve permanecer false antes da vitoria e do pouso.");
+
+            // 3c. Vitória na Batalha de Conquista libera o pouso, mas ainda não marca TerraNovaConquered até o QG pousar
+            Assert.IsTrue(session.PlanetConquest.MarkGroundConquestBattleWon(session.ActivePlanet, out _));
+            Assert.IsTrue(session.ActivePlanetConquestRecord.GroundBattleWon);
+            Assert.IsFalse(session.ShouldLaunchTerraNovaConquestFirst());
+            Assert.IsFalse(session.PlanetConquest.TerraNovaConquered, "TerraNovaConquered deve continuar false ate o QG pousar.");
 
             // 4. Pouso & Metamorfose da Nave-Mãe (Gota d'Água -> QG) funda oficialmente a 1ª Base!
             int goldBefore = session.Inventory.Gold;
@@ -55,6 +70,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(session.CrystalDust, dustBefore);
 
             Assert.AreEqual(PlanetConquestStage.Conquered, session.ActivePlanetConquestRecord.Stage);
+            Assert.IsTrue(session.PlanetConquest.TerraNovaConquered);
             Assert.IsTrue(session.IsPlanetaryBaseUnlocked);
             Assert.AreEqual(PlayerJourneyStage.ConqueredPlanetBase, session.Journey.CurrentStage);
             Assert.AreEqual("planet_terra_verde", session.PlanetConquest.FirstBasePlanetId);
@@ -102,6 +118,7 @@ namespace PlanetDiscover.Tests.EditMode
             var session = new GameSession(7742);
             session.ConfigureNewGameHero("Kael", isFemale: false);
             Assert.IsTrue(session.LandOnTerraNovaFromOrbit().Ok);
+            Assert.IsTrue(session.PlanetConquest.MarkGroundConquestBattleWon(session.ActivePlanet, out _));
             Assert.IsTrue(session.CompleteMothershipLandingConquest(7, -3).Ok);
 
             // Simula 2 ciclos completos de produção passiva (120s)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.SquadBattle;
 using UnityEngine;
 
@@ -15,10 +16,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
     /// </summary>
     public sealed partial class SquadBattleController
     {
-        private static readonly Color GhostEmerald = new Color(0.18f, 0.96f, 0.52f, 0.56f);
-        private static readonly Color GhostCrimson = new Color(0.98f, 0.22f, 0.28f, 0.62f);
-        private static readonly Color GhostAmber = new Color(0.98f, 0.72f, 0.18f, 0.60f);
-        private static readonly Color GhostMagenta = new Color(0.92f, 0.26f, 0.96f, 0.64f);
+        private static readonly Color GhostEmerald = new Color(0.16f, 0.96f, 0.56f, 0.48f);
+        private static readonly Color GhostCrimson = new Color(0.98f, 0.22f, 0.28f, 0.54f);
+        private static readonly Color GhostAmber = new Color(0.98f, 0.74f, 0.18f, 0.52f);
+        private static readonly Color GhostMagenta = new Color(0.90f, 0.26f, 0.96f, 0.54f);
 
         private GameObject _ghost;
         private string _ghostId;
@@ -191,8 +192,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
             }
 
-            // 2. Material global do fantasma conforme OverallReason
+            // 2. Material global do fantasma conforme OverallReason + pulso holografico suave
             var activeGhostMat = GhostMatForReason(eval.OverallReason);
+            if (activeGhostMat != null)
+            {
+                Color baseCol = eval.OverallReason == SquadPlacementFailReason.Ok ? GhostEmerald
+                    : (eval.OverallReason == SquadPlacementFailReason.FogUnexplored || eval.OverallReason == SquadPlacementFailReason.TooCloseToMineralLine) ? GhostAmber
+                    : eval.OverallReason == SquadPlacementFailReason.BlockedByEnemyUnit ? GhostMagenta
+                    : GhostCrimson;
+                float pulseAlpha = Mathf.Clamp01(baseCol.a + 0.08f * Mathf.Sin(Time.unscaledTime * 4.5f));
+                var tint = new Color(baseCol.r, baseCol.g, baseCol.b, pulseAlpha);
+                if (activeGhostMat.HasProperty("_BaseColor")) activeGhostMat.SetColor("_BaseColor", tint);
+                activeGhostMat.color = tint;
+            }
             for (int ri = 0; ri < _ghostRenderers.Count; ri++)
             {
                 var r = _ghostRenderers[ri];
@@ -211,16 +223,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // 4. Linhas 3D de vinculo para ResourceLinks proximos
             SyncResourceLinkLines(centerWorld, eval.ResourceLinks);
 
-            // 5. Dica central detalhada com motivo exato e custo
-            string costStr = d.CostMetals > 0 ? $"{d.CostMinerals} Cristais, {d.CostMetals} Metal" : $"{d.CostMinerals} Cristais";
+            // 5. Dica central detalhada com motivo exato e custo (predios nunca exibem Organica)
+            string costStr = d.CostMetals > 0
+                ? LocalizationCatalog.T($"{d.CostMinerals} Cristais, {d.CostMetals} Metal", $"{d.CostMinerals} Crystals, {d.CostMetals} Metal")
+                : LocalizationCatalog.T($"{d.CostMinerals} Cristais", $"{d.CostMinerals} Crystals");
             if (eval.CanPlace)
             {
-                _hud.SetCenterHint($"{d.NamePt} ({costStr}) - Clique esquerdo confirma | Shift encadeia fila | Botão direito cancela");
+                _hud.SetCenterHint(LocalizationCatalog.T(
+                    $"{d.NamePt} ({costStr}) - Clique esquerdo confirma | Shift encadeia fila | Botão direito cancela",
+                    $"{d.NamePt} ({costStr}) - Left-click confirms | Shift queues | Right-click cancels"));
             }
             else
             {
                 string reasonPt = SquadPlacementRules.FailReasonTextPt(eval.OverallReason);
-                _hud.SetCenterHint($"{d.NamePt} ({costStr}) - BLOQUEADO: {reasonPt}");
+                _hud.SetCenterHint(LocalizationCatalog.T(
+                    $"{d.NamePt} ({costStr}) - BLOQUEADO: {reasonPt}",
+                    $"{d.NamePt} ({costStr}) - BLOCKED: {reasonPt}"));
             }
         }
 

@@ -92,7 +92,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 var fac = (SquadFaction)f;
                 var p = sim.Player(fac);
                 if (p.Defeated || !p.WaveConfig.AutoWavesEnabled) continue;
-                if (fac == SquadFaction.Void && sim.TerraNovaTutorial != null && sim.TerraNovaTutorial.ShouldHoldEnemyWaves) continue;
+                if (sim.TerraNovaTutorial != null && sim.TerraNovaTutorial.ShouldHoldEnemyWaves) continue;
 
                 p.WaveConfig.WaveTimer -= dt;
                 if (p.WaveConfig.WaveTimer > 0f) continue;
@@ -110,7 +110,6 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             var p = sim.Player(faction);
             var cfg = p.WaveConfig;
-            cfg.WavesDispatched++;
 
             // Evita superlotar o campo se já há muitas tropas de onda ativas dessa facção
             int activeWaveUnits = 0;
@@ -127,6 +126,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 : new[] { cfg.FocusLane };
 
             SquadEntity escortHero = cfg.Preset == SquadWavePreset.HeroEscort ? FindAliveHero(sim, faction) : null;
+            int waveSeed = cfg.WavesDispatched + 1;
             int spawned = 0;
             int groundLv = p.GetStructureLevel(SquadStructureBranch.GroundBarracks);
             int monsterLv = p.GetStructureLevel(SquadStructureBranch.MonsterDen);
@@ -147,7 +147,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
                     for (int i = 0; i < groundCount; i++)
                     {
-                        string uid = PickWaveUnit(faction, SquadTroopBranch.GroundClass, groundLv, cfg.GroundLineup, cfg.WavesDispatched + i + (int)lane, cfg.Preset);
+                        string uid = PickWaveUnit(faction, SquadTroopBranch.GroundClass, groundLv, cfg.GroundLineup, waveSeed + i + (int)lane, cfg.Preset);
                         if (SpawnLaneWaveUnit(sim, barracks, uid, faction, lane, waypoints, goal, groundLv, escortHero))
                             spawned++;
                     }
@@ -159,13 +159,13 @@ namespace PlanetDiscover.Core.SquadBattle
                     cfg.Preset == SquadWavePreset.HeroEscort ||
                     cfg.FocusLane != SquadLaneId.All ||
                     lane == SquadLaneId.Mid ||
-                    (cfg.WavesDispatched + (int)lane) % 2 == 0);
+                    (waveSeed + (int)lane) % 2 == 0);
                 if (spawnMonster)
                 {
                     int monsterCount = cfg.Preset == SquadWavePreset.Siege && (lane == SquadLaneId.Mid || cfg.FocusLane != SquadLaneId.All) ? 2 : 1;
                     for (int i = 0; i < monsterCount; i++)
                     {
-                        string mid = PickWaveUnit(faction, SquadTroopBranch.Monster, monsterLv, cfg.MonsterLineup, cfg.WavesDispatched + i + (int)lane, cfg.Preset);
+                        string mid = PickWaveUnit(faction, SquadTroopBranch.Monster, monsterLv, cfg.MonsterLineup, waveSeed + i + (int)lane, cfg.Preset);
                         if (SpawnLaneWaveUnit(sim, monsterDen, mid, faction, lane, waypoints, goal, monsterLv, escortHero))
                             spawned++;
                     }
@@ -182,7 +182,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     int shipCount = cfg.Preset == SquadWavePreset.AirSuperiority && (lane == SquadLaneId.Mid || shipLv >= 2 || cfg.FocusLane != SquadLaneId.All) ? 2 : 1;
                     for (int i = 0; i < shipCount; i++)
                     {
-                        string sid = PickWaveUnit(faction, SquadTroopBranch.AirShip, shipLv, cfg.ShipLineup, cfg.WavesDispatched + i + (int)lane, cfg.Preset);
+                        string sid = PickWaveUnit(faction, SquadTroopBranch.AirShip, shipLv, cfg.ShipLineup, waveSeed + i + (int)lane, cfg.Preset);
                         if (SpawnLaneWaveUnit(sim, shipHangar, sid, faction, lane, waypoints, goal, shipLv, escortHero))
                             spawned++;
                     }
@@ -191,6 +191,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
             if (spawned > 0)
             {
+                cfg.WavesDispatched++;
                 sim.Emit(new SquadEvent
                 {
                     Type = SquadEventType.WaveSpawned,

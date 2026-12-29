@@ -18,6 +18,7 @@ namespace PlanetDiscover.Core.SquadBattle
             var snapshot = Snapshot();
             foreach (var e in snapshot)
             {
+                if (IsOver) break;
                 if (e.IsResource) continue;
                 if (e.IsHero && e.HeroDead) { TickDeadHero(e, dt); continue; }
                 if (!e.Alive) continue;
@@ -26,6 +27,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (e.IsBuilding) TickBuilding(e, dt);
                 else TickUnit(e, dt);
             }
+            if (IsOver) return;
             ResolveSeparation(dt);
             TickRelays(dt);
             TickOrbitalStrikes(dt);
@@ -53,6 +55,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (e.GravityPulledTimer > 0f) e.GravityPulledTimer = Math.Max(0f, e.GravityPulledTimer - dt);
             if (e.RevealedTimer > 0f) e.RevealedTimer = Math.Max(0f, e.RevealedTimer - dt);
             if (e.CloakDelayTimer > 0f) e.CloakDelayTimer = Math.Max(0f, e.CloakDelayTimer - dt);
+            if (e.ManualMoveGraceTimer > 0f) e.ManualMoveGraceTimer = Math.Max(0f, e.ManualMoveGraceTimer - dt);
             if (e.StimpackTimer > 0f) e.StimpackTimer = Math.Max(0f, e.StimpackTimer - dt);
 
             if (e.SlowTimer > 0f)
@@ -197,6 +200,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (b.BuildProgress >= 1f)
                 {
                     b.UnderConstruction = false;
+                    if (b.IsPrimaryCitadel) _everCompletedPrimaryCitadel[(int)b.Faction] = true;
                     RecomputeSupply();
                     Emit(new SquadEvent { Type = SquadEventType.BuildingComplete, SourceId = b.Id, Point = b.Pos, Faction = b.Faction, Text = b.NamePt });
                 }
@@ -224,6 +228,35 @@ namespace PlanetDiscover.Core.SquadBattle
             if (CanAttack(b)) TickTowerAttack(b);
         }
 
+        private PlanetResourceType PickBalancedWorkerResourceType(SquadFaction faction, Vec2 fromPos, int excludeUnitId)
+        {
+            if (!IsTerraNovaMode)
+                return PlanetResourceType.Minerals;
+
+            int minW = 0, metW = 0, orgW = 0;
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var w = Entities[i];
+                if (w.Id == excludeUnitId || !w.Alive || w.Faction != faction || !w.IsWorker) continue;
+                var gn = GetAlive(w.GatherNodeId);
+                PlanetResourceType rt = gn != null && gn.IsResource ? gn.ResourceType : w.LastGatherType;
+                if (rt == PlanetResourceType.Metals) metW++;
+                else if (rt == PlanetResourceType.OrganicMatter) orgW++;
+                else minW++;
+            }
+
+            bool hasMin = NearestResource(fromPos, PlanetResourceType.Minerals, 40f) != null;
+            bool hasMet = NearestResource(fromPos, PlanetResourceType.Metals, 40f) != null;
+            bool hasOrg = NearestResource(fromPos, PlanetResourceType.OrganicMatter, 40f) != null;
+
+            int bestCount = int.MaxValue;
+            PlanetResourceType best = PlanetResourceType.Minerals;
+            if (hasMin && minW < bestCount) { bestCount = minW; best = PlanetResourceType.Minerals; }
+            if (hasOrg && orgW < bestCount) { bestCount = orgW; best = PlanetResourceType.OrganicMatter; }
+            if (hasMet && metW < bestCount) { bestCount = metW; best = PlanetResourceType.Metals; }
+            return best;
+        }
+
         private void SpawnTrained(SquadEntity b, string unitId)
         {
             var def = SquadCatalog.Unit(unitId);
@@ -244,8 +277,10 @@ namespace PlanetDiscover.Core.SquadBattle
                 }
                 else
                 {
-                    var prefType = IsTerraNovaMode && (u.Id % 2 == 0) ? PlanetResourceType.OrganicMatter : PlanetResourceType.Minerals;
-                    var node = NearestResource(u.Pos, prefType, 40f) ?? NearestResource(u.Pos, PlanetResourceType.Minerals, 40f);
+                    var prefType = PickBalancedWorkerResourceType(b.Faction, u.Pos, u.Id);
+                    var node = NearestResource(u.Pos, prefType, 40f)
+                        ?? NearestResource(u.Pos, PlanetResourceType.Minerals, 40f)
+                        ?? NearestAnyResource(u.Pos, 40f);
                     if (node != null) IssueOrder(u, SquadOrder.Gather(node.Id));
                     else if (b.HasRally) IssueOrder(u, SquadOrder.Move(b.RallyPoint));
                 }
@@ -253,10 +288,14 @@ namespace PlanetDiscover.Core.SquadBattle
             else if (b.HasRally)
             {
                 var rt = GetAlive(b.RallyTargetId);
-                if (rt != null && AreEnemies(u.Faction, rt.Faction) && !rt.IsResource) IssueOrder(u, SquadOrder.Attack(rt.Id));
-                else IssueOrder(u, SquadOrder.AttackMove(b.RallyPoint));
+                if (rt != null && AreEnemies(u.Faction, rt.Faction) && !rt.IsResource)
+                    IssueOrder(u, SquadOrder.Attack(rt.Id));
+                else if (rt != null && rt.Faction == u.Faction && rt.IsHero)
+                    IssueOrder(u, SquadOrder.AttackMove(rt.Pos));
+                else
+                    IssueOrder(u, SquadOrder.AttackMove(b.RallyPoint));
             }
-            else if (IsPlanetaryConquestMode && !u.IsWorker)
+            else if (IsPlanetaryConquestMode && !u.IsWorker && b.Faction != SquadFaction.Void)
             {
                 var lane = Player(b.Faction).WaveConfig.FocusLane == SquadLaneId.All ? SquadLaneId.Mid : Player(b.Faction).WaveConfig.FocusLane;
                 var wps = SquadLaneWaveSystem.GetWaypoints(ActiveMap, lane, b.Faction);
@@ -276,6 +315,9 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private void TickDeadHero(SquadEntity h, float dt)
         {
+            for (int i = 0; i < h.AbilityCooldowns.Length; i++)
+                if (h.AbilityCooldowns[i] > 0f)
+                    h.AbilityCooldowns[i] = Math.Max(0f, h.AbilityCooldowns[i] - dt);
             h.ReviveTimer -= dt;
             if (h.ReviveTimer > 0f) return;
             SquadEntity altar = null;
@@ -287,6 +329,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 }
             if (altar == null) { h.ReviveTimer = 2f; return; }
             h.HeroDead = false;
+            ClearStatusOnHeroDeath(h);
             float half = altar.Footprint * SquadGrid.TileSize * 0.5f + 1.5f;
             h.Pos = Grid.NearestWalkable(altar.Pos + new Vec2(h.Faction == SquadFaction.Void ? -half : half, 0f));
             RefreshHeroStats(h, true);
@@ -487,6 +530,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private void TickIdle(SquadEntity e, float dt, bool holdPosition)
         {
+            if (e.ManualMoveGraceTimer > 0f) return;
             e.Velocity = Vec2.Zero;
             if (!CanAttack(e) || e.IsWorker || e.Leashing) return;
             if (e.IsCreep && !e.Leashing && e.TargetId == 0) return; // criaturas só acordam via cérebro do acampamento
@@ -527,7 +571,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 var o = Entities[i];
                 if (!o.Alive || !o.IsUnitLike || !AreEnemies(u.Faction, o.Faction)) continue;
                 if (o.Unit == null || o.Unit.IsRanged) continue;
-                if (!IsVisibleTo(u.Faction, o)) continue;
+                if (!IsVisibleTo(u.Faction, o) || !CanHitDomain(o, u)) continue;
                 float d = DistanceEdge(u, o);
                 if (d < bestDist) { bestDist = d; best = o; }
             }
@@ -556,12 +600,12 @@ namespace PlanetDiscover.Core.SquadBattle
             if (!CanAttack(e)) { if (finishWhenDead) MoveTowards(e, t.Pos, e.Radius + t.Radius + 0.3f, dt); return; }
 
             if (!e.IsWorker && !e.IsBuilding && !e.IsCreep && !e.SiegeModeActive && e.EnsnareTimer <= 0f && e.TauntTimer <= 0f
-                && e.Order.Type != SquadOrderType.Hold && e.AttackTimer > 0.15f)
+                && e.Order.Type != SquadOrderType.Hold && e.Order.Type != SquadOrderType.Attack && e.AttackTimer > 0.15f)
             {
                 var threat = FindNearestMeleeThreat(e, 2.8f);
                 if (threat != null && SquadUnitAutocastAi.ShouldKite(e, threat, out Vec2 retreatDir))
                 {
-                    Vec2 kiteGoal = e.IsFlying ? ClampToWorld(e.Pos + retreatDir * 2.5f) : Grid.NearestWalkable(e.Pos + retreatDir * 2.5f);
+                    Vec2 kiteGoal = e.IsEffectivelyFlying ? ClampToWorld(e.Pos + retreatDir * 2.5f) : Grid.NearestWalkable(e.Pos + retreatDir * 2.5f);
                     MoveTowards(e, kiteGoal, 0.25f, dt);
                     return;
                 }
@@ -625,6 +669,8 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             if (t == null || !t.Alive || t.IsResource || dmg <= 0) return;
             if (t.Faction == HumanFaction && InvulnerabilityGuard.IsInvulnerable) return;
+            if (t.IsDefendingStance)
+                dmg = Math.Max(1, (int)Math.Round(dmg * 0.55f));
             if (t.ShieldHp > 0f)
             {
                 float absorbed = Math.Min(t.ShieldHp, dmg);
@@ -650,6 +696,40 @@ namespace PlanetDiscover.Core.SquadBattle
                 t.TargetId = src.Id;
             if (t.IsCreep && src != null && !t.Leashing) WakeCamp(t.CampId, src.Id);
             if (t.Hp <= 0f) Kill(src, t);
+        }
+
+        private void ClearStatusOnHeroDeath(SquadEntity t)
+        {
+            if (t == null) return;
+            t.StunTimer = 0f;
+            t.RallyBuffTimer = 0f;
+            t.HealTimer = 0f;
+            t.SlowTimer = 0f;
+            t.SlowFactor = 0f;
+            t.AttackSlowTimer = 0f;
+            t.AttackSlowFactor = 0f;
+            t.PoisonTimer = 0f;
+            t.PoisonDps = 0f;
+            t.PoisonSourceId = 0;
+            _poisonAccum.Remove(t.Id);
+            t.ArmorShredTimer = 0f;
+            t.ArmorShredAmount = 0f;
+            t.SilenceTimer = 0f;
+            t.ShieldHp = 0f;
+            t.ShieldTimer = 0f;
+            t.TauntTimer = 0f;
+            t.TauntTargetId = 0;
+            t.EnsnareTimer = 0f;
+            t.GravityPulledTimer = 0f;
+            t.RevealedTimer = 0f;
+            t.CloakDelayTimer = 0f;
+            t.SiegeModeActive = false;
+            _siegeDeployTimer.Remove(t.Id);
+            t.StimpackTimer = 0f;
+            t.IsDefendingStance = false;
+            t.ManualMoveGraceTimer = 0f;
+            t.AttackTimer = 0f;
+            t.AttackAnimTimer = 0f;
         }
 
         private void Kill(SquadEntity killer, SquadEntity t)
@@ -679,6 +759,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 t.HeroDead = true;
                 t.ReviveTimer = SquadCombatRules.HeroReviveSeconds(t.Level);
                 t.Queue.Clear(); t.Order = new SquadOrder(); t.TargetId = 0; t.Velocity = Vec2.Zero;
+                ClearStatusOnHeroDeath(t);
                 return;
             }
             if (t.IsBuilding)
@@ -689,7 +770,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 t.Production.Clear();
             }
             RemoveNonHeroEntity(t, killer);
-            if (IsPlanetaryConquestMode && t.IsBuilding && t.Building.IsMain)
+            if (IsPlanetaryConquestMode && t.IsBuilding && t.Building != null && (t.IsPrimaryCitadel || t.Building.IsMain))
                 CheckVictory();
         }
 
@@ -767,15 +848,41 @@ namespace PlanetDiscover.Core.SquadBattle
 
         // ── Movimento ───────────────────────────────────────────────────
 
+        private void UpdateBuildStuckTimer(SquadEntity e, float dt)
+        {
+            if (e.Order.Type != SquadOrderType.Build)
+            {
+                if (e.BuildStuckTimer != 0f || _buildProgressAnchor.ContainsKey(e.Id))
+                {
+                    e.BuildStuckTimer = 0f;
+                    _buildProgressAnchor.Remove(e.Id);
+                    _buildProgressTime.Remove(e.Id);
+                }
+                return;
+            }
+            if (!_buildProgressAnchor.TryGetValue(e.Id, out Vec2 anchor) || Vec2.Distance(e.Pos, anchor) > 0.25f)
+            {
+                _buildProgressAnchor[e.Id] = e.Pos;
+                _buildProgressTime[e.Id] = 0f;
+                e.BuildStuckTimer = 0f;
+            }
+            else
+            {
+                float stalled = (_buildProgressTime.TryGetValue(e.Id, out float prev) ? prev : 0f) + dt;
+                _buildProgressTime[e.Id] = stalled;
+                e.BuildStuckTimer = stalled;
+            }
+        }
+
         /// <summary>Segue o caminho A* (ou linha direta se for nave aérea) até <paramref name="goal"/>. Retorna true ao chegar.</summary>
         private bool MoveTowards(SquadEntity e, Vec2 goal, float arriveRadius, float dt, bool chasing = false)
         {
-            if (e.SiegeModeActive || e.EnsnareTimer > 0f) { e.Velocity = Vec2.Zero; return false; }
+            if (e.SiegeModeActive || e.EnsnareTimer > 0f) { e.Velocity = Vec2.Zero; UpdateBuildStuckTimer(e, dt); return false; }
             float distGoal = Vec2.Distance(e.Pos, goal);
-            if (distGoal <= arriveRadius) { e.Velocity = Vec2.Zero; return true; }
+            if (distGoal <= arriveRadius) { e.Velocity = Vec2.Zero; e.BuildStuckTimer = 0f; _buildProgressAnchor.Remove(e.Id); _buildProgressTime.Remove(e.Id); return true; }
 
             // Naves aéreas, drones e naves cósmicas (camada != Ground) sobrevoam cordilheiras e construções diretamente!
-            if (e.IsFlying || e.EffectiveAltitudeLayer != SquadAltitudeLayer.Ground)
+            if (e.IsEffectivelyFlying)
             {
                 float fSpeed = MoveSpeedOf(e);
                 var toF = goal - e.Pos;
@@ -786,6 +893,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 e.Pos = nextF;
                 Face(e, e.Pos + dirF);
                 e.StuckTimer = 0f;
+                UpdateBuildStuckTimer(e, dt);
                 return Vec2.Distance(e.Pos, goal) <= arriveRadius;
             }
 
@@ -793,9 +901,9 @@ namespace PlanetDiscover.Core.SquadBattle
             bool needPath = e.Path.Count == 0 || e.PathIndex >= e.Path.Count || Vec2.Distance(e.PathGoal, goal) > (chasing ? 1.5f : 0.6f) || e.RepathTimer <= 0f;
             if (needPath)
             {
-                e.Path = Grid.FindPath(e.Pos, goal);
+                e.Path = Grid.FindPath(e.Pos, goal, 6000, e.Radius);
                 e.PathIndex = 0; e.PathGoal = goal; e.RepathTimer = chasing ? 0.8f : 3f;
-                if (e.Path.Count == 0) { e.Velocity = Vec2.Zero; return true; }
+                if (e.Path.Count == 0) { e.Velocity = Vec2.Zero; UpdateBuildStuckTimer(e, dt); return false; }
             }
             var wp = e.Path[e.PathIndex];
             bool last = e.PathIndex == e.Path.Count - 1;
@@ -803,7 +911,7 @@ namespace PlanetDiscover.Core.SquadBattle
             float speed = MoveSpeedOf(e);
             var to = wp - e.Pos;
             float dist = to.Length;
-            if (dist < 0.35f && !last) { e.PathIndex++; return false; }
+            if (dist < 0.55f && !last) { e.PathIndex++; UpdateBuildStuckTimer(e, dt); return false; }
             var dir = to * (1f / Math.Max(0.0001f, dist));
             var step = dir * Math.Min(dist, speed * dt);
             var next = e.Pos + step;
@@ -817,10 +925,10 @@ namespace PlanetDiscover.Core.SquadBattle
             e.Velocity = moved * (1f / dt);
             e.Pos = next;
             Face(e, e.Pos + dir);
+            UpdateBuildStuckTimer(e, dt);
             if (moved.Length < speed * dt * 0.2f)
             {
                 e.StuckTimer += dt;
-                e.BuildStuckTimer += dt;
                 if (e.StuckTimer > 1.2f)
                 {
                     e.StuckTimer = 0f; e.RepathTimer = 0f;
@@ -830,7 +938,6 @@ namespace PlanetDiscover.Core.SquadBattle
             else
             {
                 e.StuckTimer = 0f;
-                e.BuildStuckTimer = 0f;
             }
             if (last && Vec2.Distance(e.Pos, goal) <= arriveRadius) { e.Velocity = Vec2.Zero; return true; }
             return false;
@@ -855,16 +962,23 @@ namespace PlanetDiscover.Core.SquadBattle
                     float dist = (float)Math.Sqrt(sq);
                     Vec2 dir = dist > 1e-4f ? d * (1f / dist) : new Vec2(((a.Id * 7 + b.Id) % 2 == 0) ? 1f : -1f, 0.3f).Normalized;
                     float push = (min - dist) * 0.5f;
-                    bool aStill = a.Velocity.SqrLength < 0.01f, bStill = b.Velocity.SqrLength < 0.01f;
-                    float wa = aStill && !bStill ? 0.3f : !aStill && bStill ? 0.7f : 0.5f;
-                    if (a.Order.Type == SquadOrderType.Hold || a.SiegeModeActive || a.EnsnareTimer > 0f) wa = 0f;
-                    float wb = (b.Order.Type == SquadOrderType.Hold || b.SiegeModeActive || b.EnsnareTimer > 0f) ? 0f : 1f - wa;
-                    if (wa == 0f && wb == 0f) continue;
+                    bool aImmobile = a.Order.Type == SquadOrderType.Hold || a.SiegeModeActive || a.EnsnareTimer > 0f;
+                    bool bImmobile = b.Order.Type == SquadOrderType.Hold || b.SiegeModeActive || b.EnsnareTimer > 0f;
+                    if (aImmobile && bImmobile) continue;
+                    float wa, wb;
+                    if (aImmobile) { wa = 0f; wb = 1f; }
+                    else if (bImmobile) { wa = 1f; wb = 0f; }
+                    else
+                    {
+                        bool aStill = a.Velocity.SqrLength < 0.01f, bStill = b.Velocity.SqrLength < 0.01f;
+                        wa = aStill && !bStill ? 0.3f : !aStill && bStill ? 0.7f : 0.5f;
+                        wb = 1f - wa;
+                    }
                     var na = a.Pos - dir * (push * 2f * wa);
                     var nb = b.Pos + dir * (push * 2f * wb);
-                    if (a.IsFlying) a.Pos = ClampToWorld(na);
+                    if (a.IsEffectivelyFlying) a.Pos = ClampToWorld(na);
                     else if (Grid.IsWalkableWorld(na)) a.Pos = na;
-                    if (b.IsFlying) b.Pos = ClampToWorld(nb);
+                    if (b.IsEffectivelyFlying) b.Pos = ClampToWorld(nb);
                     else if (Grid.IsWalkableWorld(nb)) b.Pos = nb;
                 }
             }
@@ -955,7 +1069,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 // Fix Bug #5: preserva a posição e o tipo exato do recurso mesmo após o nó anterior ter sido esgotado e removido de _byId!
                 Vec2 searchOrigin = w.HasLastGatherPos ? w.LastGatherPos : w.Pos;
                 PlanetResourceType searchType = w.HasLastGatherPos ? w.LastGatherType : w.CarryType;
-                var refill = NearestResource(searchOrigin, searchType, 28f);
+                var refill = NearestResource(searchOrigin, searchType, 28f)
+                    ?? NearestAnyResource(searchOrigin, 28f)
+                    ?? NearestAnyResource(w.Pos, 28f);
                 if (refill == null) { if (w.Carry > 0) BeginOrder(w, SquadOrder.Return()); else CompleteOrder(w); return; }
                 w.GatherNodeId = refill.Id; w.Order.TargetId = refill.Id; node = refill;
             }
@@ -1003,8 +1119,8 @@ namespace PlanetDiscover.Core.SquadBattle
             var d = SquadCatalog.Building(w.Order.BuildingId);
             if (d == null) { CompleteOrder(w); return; }
             float reach = d.FootprintTiles * SquadGrid.TileSize * 0.5f + w.Radius + 0.8f;
-            bool siteFree = Grid.CanPlace(w.Order.Point, d.FootprintTiles, null);
-            // Fix Bug #2: usa BuildStuckTimer contínuo (não zerado a cada 1.2s por MoveTowards!)
+            bool siteFree = Grid.CanPlace(w.Order.Point, d.FootprintTiles, null) && !TooCloseToMineralLine(d, w.Order.Point);
+            // Fix Bug #2: usa BuildStuckTimer contínuo (ancora rolante > 0.25m, não zerado por oscilação!)
             if (siteFree && Vec2.Distance(w.Pos, w.Order.Point) > reach && w.BuildStuckTimer > 6f)
             {
                 siteFree = false;
@@ -1016,7 +1132,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (!arrived && Vec2.Distance(w.Pos, w.Order.Point) > reach) return;
             }
             w.BuildStuckTimer = 0f;
-            bool ok = siteFree && Grid.CanPlace(w.Order.Point, d.FootprintTiles, null) && !BlockedByForeignUnits(w.Faction, w.Order.Point, d.FootprintTiles) && HasCompleted(w.Faction, d.RequiresBuilding);
+            _buildProgressAnchor.Remove(w.Id);
+            _buildProgressTime.Remove(w.Id);
+            bool ok = siteFree && Grid.CanPlace(w.Order.Point, d.FootprintTiles, null) && !TooCloseToMineralLine(d, w.Order.Point) && !BlockedByForeignUnits(w.Faction, w.Order.Point, d.FootprintTiles) && HasCompleted(w.Faction, d.RequiresBuilding);
             var order = w.Order;
             if (!ok)
             {
@@ -1083,6 +1201,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (b.BuildProgress >= 1f)
                 {
                     b.UnderConstruction = false;
+                    if (b.IsPrimaryCitadel) _everCompletedPrimaryCitadel[(int)b.Faction] = true;
                     b.Hp = b.MaxHp;
                     RecomputeSupply();
                     Emit(new SquadEvent { Type = SquadEventType.BuildingComplete, SourceId = b.Id, Point = b.Pos, Faction = b.Faction, Text = b.NamePt });
@@ -1269,15 +1388,41 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private void CheckVictory()
         {
+            if (IsOver) return;
             for (int f = 1; f <= 2; f++)
             {
                 var fac = (SquadFaction)f;
                 bool aliveKeyBuilding = false;
                 if (IsPlanetaryConquestMode)
                 {
-                    // Estilo LoL / StarCraft Conquista: destruir a Cidadela Principal inimiga vence imediatamente!
-                    foreach (var e in Entities)
-                        if (e.Faction == fac && e.IsBuilding && e.Alive && e.Building.IsMain) { aliveKeyBuilding = true; break; }
+                    // Estilo LoL / StarCraft Conquista: destruir a Cidadela Principal inimiga vence imediatamente (mesmo após expansões!).
+                    if (_everHadPrimaryCitadel[f])
+                    {
+                        bool allowUnfinished = !_everCompletedPrimaryCitadel[f];
+                        foreach (var e in Entities)
+                        {
+                            if (e.Faction == fac && e.IsBuilding && e.Alive && e.IsPrimaryCitadel && (!e.UnderConstruction || allowUnfinished))
+                            {
+                                aliveKeyBuilding = true;
+                                break;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // Fallback: nenhuma estrutura foi marcada IsPrimaryCitadel (mantém testes legados intactos).
+                        foreach (var e in Entities)
+                        {
+                            if (e.Faction == fac && e.IsBuilding && e.Alive && !e.UnderConstruction && e.Building != null && e.Building.IsMain)
+                            {
+                                aliveKeyBuilding = true;
+                                break;
+                            }
+                        }
+                        // Em Terra Nova sem base inicial do jogador, construir silo/quartel antes do CC não pode causar derrota.
+                        if (!aliveKeyBuilding && fac == HumanFaction && IsTerraNovaMode)
+                            continue;
+                    }
                 }
                 else
                 {

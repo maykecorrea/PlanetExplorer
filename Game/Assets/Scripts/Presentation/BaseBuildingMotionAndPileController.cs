@@ -59,6 +59,8 @@ namespace PlanetDiscover.Presentation
         private Transform _prototypeShip;
 
         private Transform _dynamicHeadOrCore;
+        private Vector3 _nativeCoreScale = Vector3.one;
+        private Transform _capturedScaleTarget;
         private Transform _orePileRoot;
         private GameObject _oreUnitPrefab;
         private readonly List<Transform> _spawnedOreUnits = new List<Transform>();
@@ -163,9 +165,19 @@ namespace PlanetDiscover.Presentation
         }
 
         private static readonly Dictionary<string, int> _persistedOrePileByKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        public string PersistenceKey = "default_mine";
+        public string PersistenceKey = string.Empty;
 
         public static void ClearPersistedPiles() => _persistedOrePileByKey.Clear();
+
+        public void SetPersistenceKey(string key)
+        {
+            PersistenceKey = string.IsNullOrWhiteSpace(key) ? string.Empty : key.Trim();
+            if (!string.IsNullOrWhiteSpace(PersistenceKey) && IsMineBuilding && _orePileRoot != null)
+            {
+                if (_persistedOrePileByKey.TryGetValue(PersistenceKey, out int savedCount) && savedCount > 0)
+                    SetOrePileCount(savedCount);
+            }
+        }
 
         private bool IsMineBuilding => _cartBody != null || string.Equals(BuildingId, "planetary_mine", StringComparison.OrdinalIgnoreCase);
 
@@ -190,6 +202,11 @@ namespace PlanetDiscover.Presentation
                               ?? FindChildContains(transform, "DynamicBioCore")
                               ?? FindChildContains(transform, "QuartzAndPlasmaCore")
                               ?? FindChildContains(transform, "HoloTrimAndCrystals");
+            if (_dynamicHeadOrCore != null && _capturedScaleTarget != _dynamicHeadOrCore)
+            {
+                _nativeCoreScale = _dynamicHeadOrCore.localScale;
+                _capturedScaleTarget = _dynamicHeadOrCore;
+            }
 
             // Cria OrePileStackRoot SOMENTE na Mina Planetária (evita poluir outros prédios/rochas!)
             if (IsMineBuilding)
@@ -202,11 +219,16 @@ namespace PlanetDiscover.Presentation
                     _orePileRoot.localPosition = new Vector3(0.78f, 0.02f, -1.05f);
                 }
 
-                _oreUnitPrefab = Resources.Load<GameObject>("Models/Props/ore_pile_unit")
-                              ?? Resources.Load<GameObject>("Models/ore_pile_unit");
+                if (_oreUnitPrefab == null)
+                {
+                    _oreUnitPrefab = Resources.Load<GameObject>("Models/Props/ore_pile_unit")
+                                  ?? Resources.Load<GameObject>("Models/ore_pile_unit");
+                }
 
-                // Restaura a pilha persistida após rebuild de chunk (evita apagar a pirâmide a cada 4 tiles!)
-                if (_persistedOrePileByKey.TryGetValue(PersistenceKey, out int savedCount) && savedCount > 0)
+                // Restaura a pilha persistida somente quando PersistenceKey foi explicitamente definida
+                if (!string.IsNullOrWhiteSpace(PersistenceKey)
+                    && _persistedOrePileByKey.TryGetValue(PersistenceKey, out int savedCount)
+                    && savedCount > 0)
                     SetOrePileCount(savedCount);
             }
         }
@@ -298,7 +320,7 @@ namespace PlanetDiscover.Presentation
             {
                 _dynamicHeadOrCore.Rotate(Vector3.up, 48f * dt, Space.Self);
                 float pulse = 1.0f + Mathf.Sin(_cycleTimer * 2.8f) * 0.04f;
-                _dynamicHeadOrCore.localScale = new Vector3(pulse, pulse, pulse);
+                _dynamicHeadOrCore.localScale = _nativeCoreScale * pulse;
             }
         }
 
@@ -308,25 +330,15 @@ namespace PlanetDiscover.Presentation
             int target = Mathf.Clamp(count, 0, MaxStackedOreUnits);
             while (_spawnedOreUnits.Count < target)
             {
+                if (_oreUnitPrefab == null)
+                    break;
+
                 int idx = _spawnedOreUnits.Count;
                 Vector3 localPos = GetStackSlotLocalOffset(idx);
                 Quaternion localRot = Quaternion.Euler(0f, (idx * 67f) % 360f, 0f);
 
-                GameObject unitGo;
-                if (_oreUnitPrefab != null)
-                {
-                    unitGo = Instantiate(_oreUnitPrefab, _orePileRoot);
-                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(unitGo, "ore_pile_unit");
-                }
-                else
-                {
-                    unitGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    if (Application.isPlaying) Destroy(unitGo.GetComponent<Collider>());
-                    else DestroyImmediate(unitGo.GetComponent<Collider>());
-                    unitGo.transform.SetParent(_orePileRoot, false);
-                    unitGo.transform.localScale = new Vector3(0.26f, 0.18f, 0.24f);
-                }
-
+                GameObject unitGo = Instantiate(_oreUnitPrefab, _orePileRoot);
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(unitGo, "ore_pile_unit");
                 unitGo.name = $"OrePileUnit_{idx + 1}";
                 unitGo.transform.localPosition = localPos;
                 unitGo.transform.localRotation = localRot;
@@ -340,7 +352,7 @@ namespace PlanetDiscover.Presentation
             }
 
             CurrentStackedOreCount = target;
-            if (!string.IsNullOrEmpty(PersistenceKey))
+            if (!string.IsNullOrWhiteSpace(PersistenceKey))
                 _persistedOrePileByKey[PersistenceKey] = target;
         }
     }

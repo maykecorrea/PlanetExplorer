@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -6,8 +7,9 @@ using UnityEngine.Rendering.Universal;
 namespace PlanetDiscover.Presentation.SquadBattle
 {
     /// <summary>
-    /// Câmera RTS: pan por WASD/setas/bordas da tela/arrastar com botão do meio, zoom suave na roda (com leve inclinação
-    /// estilo WC3), Alt+roda gira, limites do mapa e foco suave em pontos (F1-F3, grupos, alertas, minimapa).
+    /// Câmera RTS: pan por setas/bordas da tela/arrastar com botão do meio (WASD fica para movimento livre do herói
+    /// quando [V] está ativo), zoom suave na roda (com inclinação estilo WC3), Alt+roda gira, Alt+R/Home restaura Yaw,
+    /// limites do mapa, acompanhamento suave do herói ([Y]/[V]) e foco em pontos (F1-F3, grupos, alertas, minimapa).
     /// </summary>
     public sealed class SquadRtsCamera : MonoBehaviour
     {
@@ -15,14 +17,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public Vector3 Focus;
         public float MapSize = 168f;
         public float Zoom = 0.45f; // 0 = perto, 1 = longe
-        public float Yaw = 45f;
+        public float Yaw = DefaultYaw;
         public bool EdgePan = true;
+        public bool FollowHero { get; private set; }
 
         private float _targetZoom = 0.45f;
         private Vector3 _focusVelocity;
         private Vector3? _flyTo;
         private Vector2 _middleDragLast;
+        private bool _middleDragging;
+        private Func<Vector3?> _followPosProvider;
 
+        public const float DefaultYaw = 45f;
         public const float MinDist = 26f, MaxDist = 72f;
         public const float MinCameraHeight = 20.5f;
 
@@ -49,22 +55,51 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return rig;
         }
 
-        public void FlyTo(Vector3 p) { _flyTo = new Vector3(p.x, 0f, p.z); }
-        public void JumpTo(Vector3 p) { _flyTo = null; Focus = new Vector3(p.x, 0f, p.z); Apply(); }
+        public void SetFollowHero(Func<Vector3?> posProvider, bool enabled = true)
+        {
+            _followPosProvider = posProvider;
+            FollowHero = enabled && posProvider != null;
+            if (FollowHero) _flyTo = null;
+        }
+
+        public void SetFollowTarget(Transform target, bool enabled = true)
+        {
+            if (target == null)
+            {
+                SetFollowHero(null, false);
+                return;
+            }
+            SetFollowHero(() => target != null ? (Vector3?)target.position : null, enabled);
+        }
+
+        public bool ToggleFollowHero()
+        {
+            FollowHero = !FollowHero && _followPosProvider != null;
+            if (FollowHero) _flyTo = null;
+            return FollowHero;
+        }
+
+        public void ResetYaw() => Yaw = DefaultYaw;
+
+        public void FlyTo(Vector3 p) { FollowHero = false; _flyTo = new Vector3(p.x, 0f, p.z); }
+        public void JumpTo(Vector3 p) { FollowHero = false; _flyTo = null; Focus = new Vector3(p.x, 0f, p.z); Apply(); }
 
         public void Tick(float dt, bool pointerOverUi, bool allowKeys)
         {
             var kb = Keyboard.current; var mouse = Mouse.current;
+            bool allowPan = allowKeys && !pointerOverUi;
             Vector3 move = Vector3.zero;
             if (allowKeys && kb != null)
             {
-                // Letras ficam para comandos (A/S/H/P/Q/W/E/R): câmera nas setas, como no WC3.
+                // Letras ficam para herói (WASD quando [V] ativo) e comandos: câmera nas setas, como no WC3.
                 if (kb.upArrowKey.isPressed) move.z += 1f;
                 if (kb.downArrowKey.isPressed) move.z -= 1f;
                 if (kb.leftArrowKey.isPressed) move.x -= 1f;
                 if (kb.rightArrowKey.isPressed) move.x += 1f;
+                if (kb.homeKey.wasPressedThisFrame || (kb.altKey.isPressed && kb.rKey.wasPressedThisFrame))
+                    Yaw = DefaultYaw;
             }
-            if (EdgePan && mouse != null && Application.isFocused)
+            if (EdgePan && allowPan && mouse != null && Application.isFocused)
             {
                 var mp = mouse.position.ReadValue();
                 const float edge = 6f;
@@ -76,34 +111,57 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (move.sqrMagnitude > 0.01f)
             {
                 _flyTo = null;
+                FollowHero = false;
                 var rot = Quaternion.Euler(0f, Yaw, 0f);
                 Focus += rot * move.normalized * speed * dt;
             }
-            if (mouse != null)
+            if (mouse != null && allowPan)
             {
-                if (mouse.middleButton.wasPressedThisFrame) _middleDragLast = mouse.position.ReadValue();
-                if (mouse.middleButton.isPressed)
+                if (mouse.middleButton.wasPressedThisFrame)
+                {
+                    _middleDragging = true;
+                    _middleDragLast = mouse.position.ReadValue();
+                }
+                if (mouse.middleButton.isPressed && _middleDragging)
                 {
                     var mp = mouse.position.ReadValue();
                     var d = mp - _middleDragLast; _middleDragLast = mp;
-                    var rot = Quaternion.Euler(0f, Yaw, 0f);
-                    Focus -= rot * new Vector3(d.x, 0f, d.y) * dist * 0.0022f;
-                    _flyTo = null;
-                }
-                if (!pointerOverUi)
-                {
-                    float scroll = mouse.scroll.ReadValue().y;
-                    if (Mathf.Abs(scroll) > 0.01f)
+                    if (d.sqrMagnitude > 0.25f)
                     {
-                        if (kb != null && kb.altKey.isPressed) Yaw += Mathf.Sign(scroll) * 7.5f;
-                        else _targetZoom = Mathf.Clamp01(_targetZoom - Mathf.Sign(scroll) * 0.08f);
+                        var rot = Quaternion.Euler(0f, Yaw, 0f);
+                        Focus -= rot * new Vector3(d.x, 0f, d.y) * dist * 0.0022f;
+                        _flyTo = null;
+                        FollowHero = false;
                     }
                 }
+                else if (!mouse.middleButton.isPressed)
+                {
+                    _middleDragging = false;
+                }
+                float scroll = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(scroll) > 0.01f)
+                {
+                    if (kb != null && kb.altKey.isPressed) Yaw += Mathf.Sign(scroll) * 7.5f;
+                    else _targetZoom = Mathf.Clamp01(_targetZoom - Mathf.Sign(scroll) * 0.08f);
+                }
+            }
+            else
+            {
+                _middleDragging = false;
             }
             if (_flyTo.HasValue)
             {
                 Focus = Vector3.SmoothDamp(Focus, _flyTo.Value, ref _focusVelocity, 0.18f, Mathf.Infinity, dt);
                 if ((Focus - _flyTo.Value).sqrMagnitude < 0.04f) _flyTo = null;
+            }
+            else if (FollowHero && _followPosProvider != null)
+            {
+                var targetPos = _followPosProvider();
+                if (targetPos.HasValue)
+                {
+                    Vector3 desired = new Vector3(targetPos.Value.x, 0f, targetPos.Value.z);
+                    Focus = Vector3.SmoothDamp(Focus, desired, ref _focusVelocity, 0.14f, Mathf.Infinity, dt);
+                }
             }
             Zoom = Mathf.Lerp(Zoom, _targetZoom, 1f - Mathf.Exp(-dt * 10f));
             Focus.x = Mathf.Clamp(Focus.x, 8f, MapSize - 8f);
@@ -138,6 +196,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public Vector3[] GroundFrustum()
         {
             var pts = new Vector3[4];
+            if (Cam == null)
+            {
+                for (int i = 0; i < 4; i++) pts[i] = Focus;
+                return pts;
+            }
             var corners = new[] { new Vector2(0, 0), new Vector2(Screen.width, 0), new Vector2(Screen.width, Screen.height), new Vector2(0, Screen.height) };
             for (int i = 0; i < 4; i++)
             {

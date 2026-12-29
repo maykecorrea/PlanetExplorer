@@ -468,6 +468,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             // Conquistar Terra Nova (Nv. 1)
             Assert.IsTrue(mgr.MarkOrbitalPhaseCleared(terra.PlanetId, galaxy, out _));
+            Assert.IsTrue(mgr.MarkGroundConquestBattleWon(terra, out _));
             Assert.IsTrue(mgr.CompleteMothershipLanding(terra, 10, 10, out _, out _));
             Assert.IsTrue(mgr.IsPlanetConquered(terra.PlanetId));
 
@@ -524,6 +525,7 @@ namespace PlanetDiscover.Tests.EditMode
             foreach (var p in more)
             {
                 Assert.IsTrue(mgr.MarkOrbitalPhaseCleared(p.PlanetId, galaxy, out _));
+                Assert.IsTrue(mgr.MarkGroundConquestBattleWon(p, out _));
                 Assert.IsTrue(mgr.CompleteMothershipLanding(p, 8, 8, out _, out _));
             }
             var b8 = mgr.GetGalacticConquestBonuses();

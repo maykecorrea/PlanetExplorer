@@ -2733,7 +2733,10 @@ namespace PlanetDiscover.Presentation
                     if (!PlanetDiscover.Core.SquadBattle.SquadPlanetTheaterCatalog.IsConquerablePlanetId(p.PlanetId)) continue;
                     var rec = conquestMgr.GetOrCreateRecord(p);
                     if (rec == null || rec.IsConquered) continue;
-                    bool orbitCleared = rec.OrbitCleared || p.OrbitalDefenseCleared || DevModeController.IsDevModeEnabled;
+                    bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(p.PlanetId);
+                    bool orbitCleared = isTerraNova
+                        ? (rec.OrbitCleared || rec.IsConquered || DevModeController.IsDevModeEnabled)
+                        : (rec.OrbitCleared || p.OrbitalDefenseCleared || DevModeController.IsDevModeEnabled);
                     if (orbitCleared)
                         eligibleConquestPlanets.Add(p);
                 }

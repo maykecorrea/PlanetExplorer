@@ -18,22 +18,36 @@ namespace PlanetDiscover.Core.SquadBattle
     /// </summary>
     public sealed class TerraNovaRtsTutorialState
     {
+        private bool _justCompleted;
+
         public TerraNovaTutorialStep Step { get; private set; } = TerraNovaTutorialStep.Step1_BuildBase;
         public bool Skipped { get; private set; }
         public bool BaseEstablished { get; private set; }
         public int MinersBuilt { get; private set; }
+        public int MinersQueuedInStep { get; private set; }
         public int MineralsDelivered { get; private set; }
+        public int MetalsDelivered { get; private set; }
         public int OrganicDelivered { get; private set; }
+        public int BaselineMineralsDelivered { get; private set; }
+        public int BaselineMetalsDelivered { get; private set; }
+        public int BaselineOrganicDelivered { get; private set; }
         public int SoldiersTrained { get; private set; }
         public bool AttackCommandIssued { get; private set; }
+
+        public int MineralsDeliveredInStep => Math.Max(0, MineralsDelivered - BaselineMineralsDelivered);
+        public int MetalsDeliveredInStep => Math.Max(0, MetalsDelivered - BaselineMetalsDelivered);
+        public int OrganicDeliveredInStep => Math.Max(0, OrganicDelivered - BaselineOrganicDelivered);
 
         public bool IsActive => !Skipped && Step != TerraNovaTutorialStep.Completed;
         public bool IsCompleted => Step == TerraNovaTutorialStep.Completed;
 
-        /// <summary>Segura as ondas automáticas inimigas durante os Passos 1–3 para o jogador aprender sem pressão.</summary>
+        /// <summary>Segura as ondas automáticas durante os Passos 1-3 para o jogador aprender sem pressão.</summary>
         public bool ShouldHoldEnemyWaves => IsActive && Step < TerraNovaTutorialStep.Step4_CommandAttack;
 
         public event Action<TerraNovaTutorialStep> OnStepChanged;
+
+        /// <summary>Disparado uma única vez quando o tutorial é concluído ou pulado (persistência).</summary>
+        public Action OnCompletedCallback;
 
         public int StepNumber => Step == TerraNovaTutorialStep.Completed ? 4 : (int)Step;
 
@@ -60,20 +74,20 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     case TerraNovaTutorialStep.Step1_BuildBase:
                         return LocalizationCatalog.T(
-                            "PASSO 1/4 - MONTAR A BASE",
-                            "STEP 1/4 - ESTABLISH BASE");
+                            "PASSO 1/4 - COLOCAR BASE PRINCIPAL",
+                            "STEP 1/4 - PLACE MAIN BASE");
                     case TerraNovaTutorialStep.Step2_BuildMinersAndGather:
                         return LocalizationCatalog.T(
-                            "PASSO 2/4 - ROBOS MINERADORES E RECURSOS",
-                            "STEP 2/4 - MINER ROBOTS AND RESOURCES");
+                            "PASSO 2/4 - COLHER RECURSOS",
+                            "STEP 2/4 - GATHER RESOURCES");
                     case TerraNovaTutorialStep.Step3_TrainSoldiers:
                         return LocalizationCatalog.T(
                             "PASSO 3/4 - CRIAR SOLDADOS",
                             "STEP 3/4 - TRAIN SOLDIERS");
                     case TerraNovaTutorialStep.Step4_CommandAttack:
                         return LocalizationCatalog.T(
-                            "PASSO 4/4 - ATACAR A BASE INIMIGA",
-                            "STEP 4/4 - ATTACK ENEMY BASE");
+                            "PASSO 4/4 - COMANDAR E LUTAR COM O HERÓI",
+                            "STEP 4/4 - COMMAND AND FIGHT WITH HERO");
                     default:
                         return LocalizationCatalog.T(
                             "BATALHA RTS ATIVA - CONQUISTE TERRA NOVA",
@@ -90,24 +104,24 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     case TerraNovaTutorialStep.Step1_BuildBase:
                         return LocalizationCatalog.T(
-                            "Clique em [UP] Base+ para ativar seu Centro de Comando. " + StepTacticalTip,
-                            "Click [UP] Base+ to activate your Command Center. " + StepTacticalTip);
+                            "Clique em [B] -> Cidadela (ou no botão Colocar Base) para posicionar sua Base Principal com o fantasma de encaixe; seu coletor construirá a estrutura. " + StepTacticalTip,
+                            "Click [B] -> Citadel (or the Place Base button) to position your Main Base using the ghost preview; your collector will build it. " + StepTacticalTip);
                     case TerraNovaTutorialStep.Step2_BuildMinersAndGather:
                         return LocalizationCatalog.T(
-                            "Clique em [MINA] Minerador para construir 1 Robo e aguarde Minerais e Organica. " + StepTacticalTip,
-                            "Click [MINA] Miner to build 1 Robot and wait for Minerals and Organic Matter. " + StepTacticalTip);
+                            "Colete Cristal, Metal e Matéria Orgânica com os 3 coletores (Minerador, Drone e Golem). Clique direito nos veios, use [.] para coletor ocioso e clique em Minerador. " + StepTacticalTip,
+                            "Gather Crystal, Metal, and Organic Matter with the 3 collectors (Miner, Drone, and Golem). Right-click veins, press [.] for an idle collector, and click Miner. " + StepTacticalTip);
                     case TerraNovaTutorialStep.Step3_TrainSoldiers:
                         return LocalizationCatalog.T(
-                            "Clique em [ATQ] Soldado para recrutar tropas no Quartel. " + StepTacticalTip,
-                            "Click [ATQ] Soldier to recruit troops at the Barracks. " + StepTacticalTip);
+                            "Use Quartel, Santuário e Hangar respeitando o limite de Suprimento. Clique em Soldado (ou use a fila do Quartel) para recrutar tropas. " + StepTacticalTip,
+                            "Use Barracks, Sanctum, and Hangar within your Supply cap. Click Soldier (or use the Barracks queue) to recruit troops. " + StepTacticalTip);
                     case TerraNovaTutorialStep.Step4_CommandAttack:
                         return LocalizationCatalog.T(
-                            "Clique em [ATQ] Atacar Base! Herois mantem movimento livre (WASD). " + StepTacticalTip,
-                            "Click [ATQ] Attack Base! Heroes keep free movement (WASD). " + StepTacticalTip);
+                            "Use Atacar Base, Defender ou Seguir Herói para suas tropas. No Herói: F1-F3 seleciona, Q/E/R/F ativa skills, [V] alterna movimento livre + câmera e [G] ativa Defesa (+45% DR). " + StepTacticalTip,
+                            "Use Attack Base, Defend, or Follow Hero for your troops. On Heroes: F1-F3 selects, Q/E/R/F casts skills, [V] toggles free-move + camera follow, and [G] toggles Guard (+45% DR). " + StepTacticalTip);
                     default:
                         return LocalizationCatalog.T(
-                            "Destrua a Cidadela Arconde para conquistar Terra Nova! " + StepTacticalTip,
-                            "Destroy the Archon Citadel to conquer Terra Nova! " + StepTacticalTip);
+                            "Destrua a Cidadela Arconde para conquistar Terra Nova e liberar o Modo Colonização! " + StepTacticalTip,
+                            "Destroy the Archon Citadel to conquer Terra Nova and unlock Colonization Mode! " + StepTacticalTip);
                 }
             }
         }
@@ -120,24 +134,24 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     case TerraNovaTutorialStep.Step1_BuildBase:
                         return LocalizationCatalog.T(
-                            "Dica: acima de 50 e 80 de suprimento o Upkeep reduz a renda de coleta.",
-                            "Tip: above 50 and 80 supply, Upkeep reduces gathering income.");
+                            "Dica: estruturas que não são depósito exigem pelo menos 2,5 células de distância dos veios.",
+                            "Tip: non-dropoff structures require at least 2.5 tiles of clearance from resource veins.");
                     case TerraNovaTutorialStep.Step2_BuildMinersAndGather:
                         return LocalizationCatalog.T(
-                            "Dica: use Detector/Reveal para revelar unidades em Cloak (furtivas).",
-                            "Tip: use Detector/Reveal to expose Cloaked (stealth) units.");
+                            "Dica: acima de 50 e 80 de suprimento o Upkeep reduz a renda de coleta.",
+                            "Tip: above 50 and 80 supply, Upkeep reduces gathering income.");
                     case TerraNovaTutorialStep.Step3_TrainSoldiers:
                         return LocalizationCatalog.T(
-                            "Dica: combine camadas Ground, Air e Cosmic (Hangar Nv.3+ e Torre Nv.4+).",
-                            "Tip: combine Ground, Air, and Cosmic layers (Hangar Lv.3+ and Tower Lv.4+).");
+                            "Dica: combine camadas Ground, Air e Cosmic (Hangar Nv.3+ e Torre Nv.4+) e use [T]/[Y].",
+                            "Tip: combine Ground, Air, and Cosmic layers (Hangar Lv.3+ and Tower Lv.4+) and check [T]/[Y].");
                     case TerraNovaTutorialStep.Step4_CommandAttack:
                         return LocalizationCatalog.T(
-                            "Dica: clique direito nas skills para alternar Autocast (ex.: cura, rede, pulso).",
-                            "Tip: right-click unit skills to toggle Autocast (e.g. heal, ensnare, reveal).");
+                            "Dica: clique direito nas skills para Autocast e use [O] para Ataque Orbital.",
+                            "Tip: right-click unit skills for Autocast and use [O] for Orbital Strike.");
                     default:
                         return LocalizationCatalog.T(
-                            "Resumo: gerencie Upkeep (50/80), camadas Air/Cosmic, Detector vs Cloak e Autocast.",
-                            "Summary: manage Upkeep (50/80), Air/Cosmic layers, Detector vs Cloak, and Autocast.");
+                            "Resumo: [B] Construir, [.] Coletor ocioso, F1-F3 e Q/E/R/F Heróis, [V] WASD e [G] Defesa (+45% DR).",
+                            "Summary: [B] Build, [.] Idle collector, F1-F3 and Q/E/R/F Heroes, [V] WASD, and [G] Guard (+45% DR).");
                 }
             }
         }
@@ -150,19 +164,22 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     case TerraNovaTutorialStep.Step1_BuildBase:
                         return BaseEstablished
-                            ? LocalizationCatalog.T("Base pronta [OK]", "Base ready [OK]")
-                            : LocalizationCatalog.T("Base: 0/1", "Base: 0/1");
+                            ? LocalizationCatalog.T("Base Principal [OK]", "Main Base [OK]")
+                            : LocalizationCatalog.T("Base Principal: 0/1", "Main Base: 0/1");
                     case TerraNovaTutorialStep.Step2_BuildMinersAndGather:
-                        string mOk = MinersBuilt >= 1
-                            ? LocalizationCatalog.T("Robo [OK]", "Robot [OK]")
-                            : LocalizationCatalog.T($"Robo {MinersBuilt}/1", $"Robot {MinersBuilt}/1");
-                        string minOk = MineralsDelivered > 0
-                            ? LocalizationCatalog.T("Minerais [OK]", "Minerals [OK]")
-                            : LocalizationCatalog.T("Minerais ...", "Minerals ...");
-                        string orgOk = OrganicDelivered > 0
-                            ? LocalizationCatalog.T("Organica [OK]", "Organic [OK]")
-                            : LocalizationCatalog.T("Organica ...", "Organic ...");
-                        return $"{mOk} | {minOk} | {orgOk}";
+                        string mOk = MinersQueuedInStep >= 1
+                            ? LocalizationCatalog.T("Minerador [OK]", "Miner [OK]")
+                            : LocalizationCatalog.T($"Minerador {MinersQueuedInStep}/1", $"Miner {MinersQueuedInStep}/1");
+                        string minOk = MineralsDeliveredInStep > 0
+                            ? LocalizationCatalog.T("Cristal [OK]", "Crystal [OK]")
+                            : LocalizationCatalog.T("Cristal ...", "Crystal ...");
+                        string metOk = MetalsDeliveredInStep > 0
+                            ? LocalizationCatalog.T("Metal [OK]", "Metal [OK]")
+                            : LocalizationCatalog.T("Metal ...", "Metal ...");
+                        string orgOk = OrganicDeliveredInStep > 0
+                            ? LocalizationCatalog.T("Orgânica [OK]", "Organic [OK]")
+                            : LocalizationCatalog.T("Orgânica ...", "Organic ...");
+                        return $"{mOk} | {minOk} | {metOk} | {orgOk}";
                     case TerraNovaTutorialStep.Step3_TrainSoldiers:
                         return SoldiersTrained >= 1
                             ? LocalizationCatalog.T("Soldado pronto [OK]", "Soldier ready [OK]")
@@ -170,11 +187,18 @@ namespace PlanetDiscover.Core.SquadBattle
                     case TerraNovaTutorialStep.Step4_CommandAttack:
                         return AttackCommandIssued
                             ? LocalizationCatalog.T("Ataque enviado [OK]", "Attack sent [OK]")
-                            : LocalizationCatalog.T("Aguardando ordem de ataque", "Waiting for attack order");
+                            : LocalizationCatalog.T("Aguardando ordem Atacar Base", "Waiting for Attack Base order");
                     default:
                         return LocalizationCatalog.T("Batalha RTS ao vivo!", "Live RTS battle!");
                 }
             }
+        }
+
+        public bool ConsumeJustCompleted()
+        {
+            if (!_justCompleted) return false;
+            _justCompleted = false;
+            return true;
         }
 
         public void NotifyBaseEstablished()
@@ -187,13 +211,18 @@ namespace PlanetDiscover.Core.SquadBattle
         public void NotifyMinerBuilt()
         {
             MinersBuilt++;
-            CheckStep2Completion();
+            if (Step == TerraNovaTutorialStep.Step2_BuildMinersAndGather)
+            {
+                MinersQueuedInStep++;
+                CheckStep2Completion();
+            }
         }
 
         public void NotifyResourceDelivered(PlanetResourceType type, int amount)
         {
             if (amount <= 0) return;
             if (type == PlanetResourceType.Minerals) MineralsDelivered += amount;
+            else if (type == PlanetResourceType.Metals) MetalsDelivered += amount;
             else if (type == PlanetResourceType.OrganicMatter) OrganicDelivered += amount;
             CheckStep2Completion();
         }
@@ -207,12 +236,14 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public void NotifyAttackCommandIssued()
         {
+            if (Step != TerraNovaTutorialStep.Step4_CommandAttack) return;
             AttackCommandIssued = true;
-            if (Step == TerraNovaTutorialStep.Step4_CommandAttack)
-                AdvanceTo(TerraNovaTutorialStep.Completed);
+            AdvanceTo(TerraNovaTutorialStep.Completed);
         }
 
-        public void Skip()
+        public void Skip() => SkipAll();
+
+        public void SkipAll()
         {
             if (Step == TerraNovaTutorialStep.Completed) return;
             Skipped = true;
@@ -222,7 +253,7 @@ namespace PlanetDiscover.Core.SquadBattle
         private void CheckStep2Completion()
         {
             if (Step != TerraNovaTutorialStep.Step2_BuildMinersAndGather) return;
-            if (MinersBuilt >= 1 && MineralsDelivered > 0 && OrganicDelivered > 0)
+            if (MinersQueuedInStep >= 1 && MineralsDeliveredInStep > 0 && OrganicDeliveredInStep > 0)
                 AdvanceTo(TerraNovaTutorialStep.Step3_TrainSoldiers);
         }
 
@@ -230,7 +261,21 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             if (Step == next) return;
             Step = next;
+            if (next == TerraNovaTutorialStep.Step2_BuildMinersAndGather)
+            {
+                BaselineMineralsDelivered = MineralsDelivered;
+                BaselineMetalsDelivered = MetalsDelivered;
+                BaselineOrganicDelivered = OrganicDelivered;
+                MinersQueuedInStep = 0;
+            }
+            else if (next == TerraNovaTutorialStep.Completed)
+            {
+                _justCompleted = true;
+            }
+
             OnStepChanged?.Invoke(next);
+            if (next == TerraNovaTutorialStep.Completed)
+                OnCompletedCallback?.Invoke();
         }
     }
 }

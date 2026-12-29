@@ -192,6 +192,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var session = new GameSession(9401);
                 Assert.IsTrue(session.ConfigureNewGameHero("Kael", false).Ok, "ConfigureNewGameHero deve suceder.");
                 Assert.IsTrue(session.LandOnTerraNovaFromOrbit().Ok, "LandOnTerraNovaFromOrbit deve suceder.");
+                Assert.IsTrue(session.PlanetConquest.MarkGroundConquestBattleWon(session.ActivePlanet, out _), "Vitoria na Batalha de Conquista deve liberar o pouso.");
                 Assert.IsTrue(session.CompleteMothershipLandingConquest(9, -2).Ok, "Conquista/fundacao da base Terra Nova deve suceder.");
                 var grid = session.ActiveGrid;
                 Assert.IsNotNull(grid, "ActiveGrid deve existir apos conquista de Terra Nova.");
@@ -302,6 +303,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var session = new GameSession(9403);
                 Assert.IsTrue(session.ConfigureNewGameHero("Kael", false).Ok, "ConfigureNewGameHero deve suceder.");
                 Assert.IsTrue(session.LandOnTerraNovaFromOrbit().Ok, "LandOnTerraNovaFromOrbit deve suceder.");
+                Assert.IsTrue(session.PlanetConquest.MarkGroundConquestBattleWon(session.ActivePlanet, out _), "Vitoria na Batalha de Conquista deve liberar o pouso.");
                 Assert.IsTrue(session.CompleteMothershipLandingConquest(2, -4).Ok, "Pouso da Nave-Mae deve suceder.");
 
                 var grid = session.ActiveGrid;

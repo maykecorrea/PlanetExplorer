@@ -444,7 +444,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private static string ResolveDefaultTerraNovaBuildingPath(SquadBuildingDef def)
         {
-            if (def == null) return TnRtsArchonBastionPath;
+            if (def == null) return AnuCitadelPath;
             switch (def.Id)
             {
                 case SquadCatalog.ExpMain: return AnuCitadelPath;
@@ -456,22 +456,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadCatalog.ExpSupply: return AnuSupplyPylonPath;
                 case SquadCatalog.VoidSupply: return ArchonVoidPylonPath;
                 case SquadCatalog.ExpForge: return AnuForgePath;
-                case SquadCatalog.VoidForge: return ArchonWarObeliskPath;
+                case SquadCatalog.VoidForge: return ArchonGeneralsAltarPath;
                 case SquadCatalog.ExpSanctum: return AnuAstralLyceumPath;
-                case SquadCatalog.VoidSanctum: return ArchonGeneralsAltarPath;
+                case SquadCatalog.VoidSanctum: return ArchonWarObeliskPath;
                 case SquadConquestCatalog.ExpMineRefinery: return AnuMineRefineryPath;
                 case SquadConquestCatalog.VoidMineExtractor: return ArchonDarkExtractorPath;
                 case SquadConquestCatalog.ExpShipHangar: return AnuShipHangarPath;
                 case SquadConquestCatalog.VoidShipyard: return ArchonStarshipDockPath;
                 case SquadConquestCatalog.ExpMonsterDen: return AnuMonsterSanctuaryPath;
                 case SquadConquestCatalog.VoidMonsterPit: return ArchonMonsterAbyssPitPath;
-                default: return def.Faction == SquadFaction.Void ? ArchonLegionCryptPath : TnRtsArchonBastionPath;
+                default: return def.Faction == SquadFaction.Void ? ArchonLegionCryptPath : AnuCitadelPath;
             }
         }
 
         private static string ResolveLegacyTerraNovaBuildingPath(SquadBuildingDef def)
         {
-            if (def == null) return TnRtsArchonBastionPath;
+            if (def == null) return TnRtsNexusCorePath;
             switch (def.Id)
             {
                 case SquadCatalog.ExpMain:
@@ -535,7 +535,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var go = Object.Instantiate(prefab, root.transform);
                 foreach (var col in go.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
-                FitToFootprint(go.transform, size * 0.95f, def.ModelHeight);
+                bool isImposing = def.IsMain
+                    || def.StructureBranch == SquadStructureBranch.Citadel
+                    || def.StructureBranch == SquadStructureBranch.GroundBarracks
+                    || def.StructureBranch == SquadStructureBranch.MonsterDen
+                    || def.StructureBranch == SquadStructureBranch.ShipHangar
+                    || def.Id == SquadCatalog.ExpBarracks || def.Id == SquadCatalog.VoidBarracks
+                    || def.Id == SquadConquestCatalog.ExpMonsterDen || def.Id == SquadConquestCatalog.VoidMonsterPit
+                    || def.Id == SquadConquestCatalog.ExpShipHangar || def.Id == SquadConquestCatalog.VoidShipyard;
+                float footprintScale = isImposing ? 1.22f : 0.95f;
+                float heightScale = isImposing ? 1.22f : 1.0f;
+                FitToFootprint(go.transform, size * footprintScale, def.ModelHeight * heightScale, clampTopZero: false);
             }
             else
             {
@@ -570,16 +580,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return root;
         }
 
-        public static void FitToFootprint(Transform t, float maxSize, float targetHeight)
+        public static void FitToFootprint(Transform t, float maxSize, float targetHeight, bool clampTopZero = false, float maxHeightMultiplier = 1.0f)
         {
             var rs = t.GetComponentsInChildren<Renderer>();
             if (rs.Length == 0) return;
             var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
-            float k = Mathf.Min(maxSize / Mathf.Max(0.01f, Mathf.Max(b.size.x, b.size.z)), targetHeight / Mathf.Max(0.01f, b.size.y) * 1.3f);
+            float heightFactor = Mathf.Max(0.1f, maxHeightMultiplier);
+            float k = Mathf.Min(
+                maxSize / Mathf.Max(0.01f, Mathf.Max(b.size.x, b.size.z)),
+                (targetHeight / Mathf.Max(0.01f, b.size.y)) * heightFactor);
             t.localScale *= k;
             rs = t.GetComponentsInChildren<Renderer>();
             b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
-            t.position += new Vector3(t.parent.position.x - b.center.x, t.parent.position.y - b.min.y, t.parent.position.z - b.center.z);
+            float targetY = t.parent != null ? t.parent.position.y : 0f;
+            float targetX = t.parent != null ? t.parent.position.x : t.position.x;
+            float targetZ = t.parent != null ? t.parent.position.z : t.position.z;
+            float dy = clampTopZero ? (targetY - b.max.y) : (targetY - b.min.y);
+            t.position += new Vector3(targetX - b.center.x, dy, targetZ - b.center.z);
         }
 
         public static void FitToHeight(Transform t, float targetHeight)

@@ -4417,12 +4417,29 @@ namespace PlanetDiscover.Presentation
             if (ms == null) return;
 
             var rec = Session.ActivePlanetConquestRecord;
-            if (rec != null && !rec.IsConquered && rec.Stage != PlanetConquestStage.ReadyForMothershipLanding && !DevModeController.IsDevModeEnabled)
+            if (rec != null && !rec.IsConquered && !DevModeController.IsDevModeEnabled)
             {
-                string blockMsg = "Rompa primeiro o bloqueio orbital no Voo Espacial 3D antes de convocar a Nave-Mãe!";
-                ExclusiveUI?.Feedback?.ShowToast(blockMsg, CombatFeedbackStyle.NormalDamage);
-                Session.Log("[Conquista] " + blockMsg);
-                return;
+                var lang = Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+                if (rec.Stage != PlanetConquestStage.ReadyForMothershipLanding)
+                {
+                    string blockMsg = LocalizationCatalog.T(
+                        "Rompa primeiro o bloqueio orbital no Voo Espacial 3D antes de convocar a Nave-Mãe!",
+                        "Break the orbital blockade in 3D Space Flight first before summoning the Mothership!",
+                        lang);
+                    ExclusiveUI?.Feedback?.ShowToast(blockMsg, CombatFeedbackStyle.NormalDamage);
+                    Session.Log("[Conquista] " + blockMsg);
+                    return;
+                }
+                if (!rec.GroundBattleWon)
+                {
+                    string battleMsg = LocalizationCatalog.T(
+                        "Vença a Batalha de Conquista [C] primeiro!",
+                        "Win the Conquest Battle [C] first!",
+                        lang);
+                    ExclusiveUI?.Feedback?.ShowToast(battleMsg, CombatFeedbackStyle.NormalDamage);
+                    Session.Log("[Conquista] " + battleMsg);
+                    return;
+                }
             }
 
             float hoverY = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, HoverTile.X, HoverTile.Z);
@@ -4440,13 +4457,18 @@ namespace PlanetDiscover.Presentation
             var rec = Session.ActivePlanetConquestRecord;
             if (rec != null && !rec.IsConquered)
             {
-                // Pouso em modo DEV com a órbita ainda contestada: libera a órbita para CompleteMothershipLandingConquest aceitar
+                // Pouso em modo DEV: libera a órbita e marca a batalha terrestre como vencida para CompleteMothershipLandingConquest aceitar
                 if (DevModeController.IsDevModeEnabled && rec.Stage == PlanetConquestStage.OrbitalContested)
                     Session.ClearOrbitalConquestHook(rec.PlanetId);
+                if (DevModeController.IsDevModeEnabled && !rec.GroundBattleWon && Session.ActivePlanet != null)
+                    Session.PlanetConquest?.MarkGroundConquestBattleWon(Session.ActivePlanet, out _);
 
                 var res = Session.CompleteMothershipLandingConquest(tx, tz);
                 if (!res.Ok)
+                {
+                    ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
                     Session.Log("[Conquista] " + res.Message);
+                }
             }
             EnsureHeroOnWalkableSurfaceTile();
             _dirtyVisual = true;
@@ -4894,6 +4916,134 @@ namespace PlanetDiscover.Presentation
 
             _spaceFlightHud?.SetStarMapExpanded(false);
             bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planetId);
+            if (isTerraNova)
+            {
+                string terraNovaId = TerraNovaOrbitalEntryRules.TerraNovaPlanetId;
+                Session.PlanetConquest?.EnsureInitializedForGalaxy(Session.Galaxy);
+                var terraNovaNode = Session.Galaxy?.GetPlanet(terraNovaId);
+                var terraNovaRec = Session.PlanetConquest != null && terraNovaNode != null
+                    ? Session.PlanetConquest.GetOrCreateRecord(terraNovaNode)
+                    : Session.PlanetConquest?.GetRecord(terraNovaId);
+
+                bool mustLaunchConquestFirst = terraNovaRec != null
+                    ? (!terraNovaRec.GroundBattleWon && !terraNovaRec.IsConquered)
+                    : Session.ShouldLaunchTerraNovaConquestFirst();
+
+                if (mustLaunchConquestFirst)
+                {
+                    string prevSaveLocationLabel = Session.CurrentSaveLocationLabel;
+                    var orbitRes = Session.LandOnTerraNovaFromOrbit(DevModeController.IsDevModeEnabled);
+                    if (!orbitRes.Ok)
+                    {
+                        ExclusiveUI?.Feedback?.ShowToast(orbitRes.Message, CombatFeedbackStyle.NormalDamage);
+                        return;
+                    }
+
+                    string tnName = !string.IsNullOrWhiteSpace(terraNovaNode?.Name) ? terraNovaNode.Name : "Terra Nova";
+                    int tnTier = terraNovaNode != null ? Mathf.Max(1, terraNovaNode.DangerLevel) : 1;
+
+                    void ApplyTerraNovaSurfaceVisuals(bool allowFirstEntryAutoSave)
+                    {
+                        if (Session == null) return;
+                        if (Session.CurrentMode == GameModeState.SpaceFlight3D)
+                        {
+                            _dirtyVisual = true;
+                            RefreshVisualsNow();
+                            return;
+                        }
+                        EnsureHeroOnWalkableSurfaceTile();
+                        ClearSurfaceClickMove();
+                        _hud?.ToggleTab(HudTab.None);
+                        _hud?.SetGameplayHudVisible(true);
+                        _surfaceRenderer?.SetWorldVisible(true);
+                        _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);
+                        _dirtyVisual = true;
+                        RefreshVisualsNow();
+                        float hy = _surfaceRenderer != null && Session.ActiveGrid != null
+                            ? _surfaceRenderer.SampleLiveSurfaceY(Session.ActiveGrid, Session.HeroWorldX, Session.HeroWorldZ)
+                            : TerraNovaLocomotionRules.HeightStepMeters;
+                        _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hy));
+                        _hud?.RefreshAll();
+                        _conquestHud?.RefreshNow(force: true);
+                        if (allowFirstEntryAutoSave && Application.isPlaying && Session.IsActivePlanetConquered)
+                        {
+                            var landedPlanet = Session.ActivePlanet ?? Session.Galaxy?.GetPlanet(terraNovaId);
+                            string keyId = !string.IsNullOrWhiteSpace(landedPlanet?.PlanetId) ? landedPlanet.PlanetId : terraNovaId;
+                            string planetName = !string.IsNullOrWhiteSpace(landedPlanet?.Name) ? landedPlanet.Name : "Terra Nova";
+                            var autoSaveRes = Session.TryAutoSaveOnFirstPlanetEntry(
+                                $"planet_{keyId}",
+                                $"{planetName} · Superfície",
+                                "PlanetDiscover",
+                                out _);
+                            if (autoSaveRes.Ok)
+                                ExclusiveUI?.Feedback?.ShowToast(autoSaveRes.Message, CombatFeedbackStyle.AchievementToast);
+                        }
+                    }
+
+                    void RestoreSpaceFlightAfterFailedLaunch()
+                    {
+                        if (Session != null)
+                        {
+                            Session.CurrentMode = GameModeState.SpaceFlight3D;
+                            Session.CurrentSaveLocationLabel = !string.IsNullOrWhiteSpace(prevSaveLocationLabel)
+                                ? prevSaveLocationLabel
+                                : "Mapa Espacial 3D — Sistema Hélios-ANU";
+                            var failedRec = Session.PlanetConquest?.GetRecord(terraNovaId);
+                            if (failedRec != null && !failedRec.IsConquered)
+                            {
+                                if (failedRec.Stage == PlanetConquestStage.GroundConquestBattle && failedRec.OrbitCleared)
+                                {
+                                    failedRec.GroundBattleWon = false;
+                                    failedRec.Stage = PlanetConquestStage.ReadyForMothershipLanding;
+                                }
+                                if (string.Equals(Session.PlanetConquest?.ActiveConquestPlanetId, terraNovaId, StringComparison.OrdinalIgnoreCase))
+                                    Session.PlanetConquest.ActiveConquestPlanetId = null;
+                            }
+                        }
+                        _surfaceRenderer?.SetWorldVisible(false);
+                        _hud?.SetGameplayHudVisible(false);
+                        _conquestHud?.SetVisible(false);
+                        _dirtyVisual = true;
+                        if (_surfaceRenderer != null && _orbitalRenderer != null)
+                        {
+                            RefreshVisualsNow();
+                            _dirtyVisual = false;
+                        }
+                        _hud?.RefreshAll();
+                        var lang = Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+                        string errMsg = LocalizationCatalog.T(
+                            "Falha ao iniciar a Batalha de Conquista de Terra Nova. Retornando ao Voo Espacial 3D.",
+                            "Failed to start the Terra Nova Conquest Battle. Returning to 3D Space Flight.",
+                            lang);
+                        ExclusiveUI?.Feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage);
+                        Session?.Log("[Conquista] " + errMsg);
+                    }
+
+                    // Timeline oficial (144.txt): 1º pouso em Terra Nova -> Conquista RTS + Tutorial -> Vitória -> Colonização (FarmAndExplore).
+                    bool launchCallReturned = false;
+                    bool completedSynchronouslyWithVictory = false;
+                    PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.LaunchPlanetaryConquest(
+                        Session,
+                        terraNovaId,
+                        tnName,
+                        tnTier,
+                        PlanetDiscover.Core.SquadBattle.SquadAiDifficulty.Normal,
+                        onComplete: won =>
+                        {
+                            if (!launchCallReturned)
+                            {
+                                if (!won) return;
+                                completedSynchronouslyWithVictory = true;
+                            }
+                            ApplyTerraNovaSurfaceVisuals(allowFirstEntryAutoSave: won);
+                        });
+                    launchCallReturned = true;
+
+                    if (!PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.IsActive && !completedSynchronouslyWithVictory)
+                        RestoreSpaceFlightAfterFailedLaunch();
+                    return;
+                }
+            }
             var rec = isTerraNova ? null : Session.PlanetConquest?.GetOrCreateRecord(Session.Galaxy?.GetPlanet(planetId));
             if (rec != null && rec.Stage == PlanetConquestStage.OrbitalContested && !DevModeController.IsDevModeEnabled)
             {

@@ -261,7 +261,10 @@ namespace PlanetDiscover.Core.Base
                 case BasePlacementFailure.None: return $"{name}: posição livre. Clique para construir.";
                 case BasePlacementFailure.ColonyNotFounded: return "Pouse a Nave-Mãe e funde a colônia antes de construir.";
                 case BasePlacementFailure.HeadquartersMissing: return "A base precisa do Quartel General para construir.";
-                case BasePlacementFailure.LimitReached: return $"{name} já foi construído nesta base.";
+                case BasePlacementFailure.LimitReached:
+                    return def != null && def.MaxCount > 1
+                        ? $"Limite atingido para {name} ({def.MaxCount}/{def.MaxCount})."
+                        : $"{name} já foi construído nesta base.";
                 case BasePlacementFailure.OutOfZone: return "Fora da área construível da base.";
                 case BasePlacementFailure.NotRevealed: return "Terreno não revelado: construa perto do QG ou de outro prédio.";
                 case BasePlacementFailure.BlockedGround: return "Chão impróprio (água, fazenda, plantação ou recurso).";
@@ -316,6 +319,17 @@ namespace PlanetDiscover.Core.Base
         /// <summary>Verifica se um prédio existente pode ser demolido (o Quartel General é protegido).</summary>
         public static bool CanDemolish(BaseFootprintGrid grid, string buildingId, out PlacedBaseBuilding found, out string reason)
         {
+            return CanDemolishInternal(grid, buildingId, hasOrigin: false, 0, 0, out found, out reason);
+        }
+
+        /// <summary>Verifica se uma instância específica (BuildingId + origem X/Z) pode ser demolida (o Quartel General é protegido).</summary>
+        public static bool CanDemolish(BaseFootprintGrid grid, string buildingId, int originX, int originZ, out PlacedBaseBuilding found, out string reason)
+        {
+            return CanDemolishInternal(grid, buildingId, hasOrigin: true, originX, originZ, out found, out reason);
+        }
+
+        private static bool CanDemolishInternal(BaseFootprintGrid grid, string buildingId, bool hasOrigin, int originX, int originZ, out PlacedBaseBuilding found, out string reason)
+        {
             found = default;
             reason = string.Empty;
             if (grid == null || !BaseBuildingCatalog.TryGet(buildingId, out var def))
@@ -330,20 +344,35 @@ namespace PlanetDiscover.Core.Base
             }
             for (int i = 0; i < grid.Buildings.Count; i++)
             {
-                if (string.Equals(grid.Buildings[i].BuildingId, def.Id, StringComparison.OrdinalIgnoreCase))
-                {
-                    found = grid.Buildings[i];
-                    return true;
-                }
+                var b = grid.Buildings[i];
+                if (!string.Equals(b.BuildingId, def.Id, StringComparison.OrdinalIgnoreCase)) continue;
+                if (hasOrigin && (b.OriginX != originX || b.OriginZ != originZ)) continue;
+                found = b;
+                return true;
             }
-            reason = $"{def.NamePt} não está construído nesta base.";
+            reason = hasOrigin
+                ? $"{def.NamePt} não encontrado em ({originX}, {originZ})."
+                : $"{def.NamePt} não está construído nesta base.";
             return false;
         }
 
         /// <summary>
-        /// Cria uma cópia da grade de ocupação removendo apenas o prédio especificado (usado ao avaliar realocação/rotação).
+        /// Cria uma cópia da grade de ocupação removendo apenas a primeira instância do prédio especificado (usado ao avaliar realocação/rotação).
         /// </summary>
         public static BaseFootprintGrid CloneWithoutBuilding(BaseFootprintGrid source, string excludedBuildingId)
+        {
+            return CloneWithoutBuildingInternal(source, excludedBuildingId, hasOrigin: false, 0, 0);
+        }
+
+        /// <summary>
+        /// Cria uma cópia da grade de ocupação removendo apenas a instância exata (BuildingId + origem X/Z).
+        /// </summary>
+        public static BaseFootprintGrid CloneWithoutBuilding(BaseFootprintGrid source, string excludedBuildingId, int originX, int originZ)
+        {
+            return CloneWithoutBuildingInternal(source, excludedBuildingId, hasOrigin: true, originX, originZ);
+        }
+
+        private static BaseFootprintGrid CloneWithoutBuildingInternal(BaseFootprintGrid source, string excludedBuildingId, bool hasOrigin, int originX, int originZ)
         {
             var copy = new BaseFootprintGrid(source?.Zone ?? BaseBuildZone.Default);
             if (source == null) return copy;
@@ -358,13 +387,18 @@ namespace PlanetDiscover.Core.Base
                 }
             }
 
-            // Marca ocupações que NÃO pertencem ao prédio excluído
+            // Marca ocupações que NÃO pertencem à instância específica excluída (preserva irmãs com mesmo BuildingId)
             var excludedTiles = new HashSet<long>();
+            bool removedOne = false;
             for (int i = 0; i < source.Buildings.Count; i++)
             {
                 var b = source.Buildings[i];
-                if (string.Equals(b.BuildingId, excludedBuildingId, StringComparison.OrdinalIgnoreCase))
+                bool isMatch = !removedOne
+                               && string.Equals(b.BuildingId, excludedBuildingId, StringComparison.OrdinalIgnoreCase)
+                               && (!hasOrigin || (b.OriginX == originX && b.OriginZ == originZ));
+                if (isMatch)
                 {
+                    removedOne = true;
                     for (int dz = 0; dz < b.Depth; dz++)
                         for (int dx = 0; dx < b.Width; dx++)
                             excludedTiles.Add(((long)(b.OriginX + dx) << 32) ^ (uint)(b.OriginZ + dz));
@@ -400,6 +434,36 @@ namespace PlanetDiscover.Core.Base
             BaseFootprintGrid grid,
             bool colonyFounded)
         {
+            return EvaluateMoveInternal(def, newOriginX, newOriginZ, newRotationQuarterTurns, grid, colonyFounded, hasSourceOrigin: false, 0, 0);
+        }
+
+        /// <summary>
+        /// Avalia mover/girar uma instância específica (BuildingId + origem X/Z) sem ocultar instâncias irmãs.
+        /// </summary>
+        public static BasePlacementEvaluation EvaluateMove(
+            BaseBuildingDefinition def,
+            int newOriginX,
+            int newOriginZ,
+            int newRotationQuarterTurns,
+            BaseFootprintGrid grid,
+            bool colonyFounded,
+            int sourceOriginX,
+            int sourceOriginZ)
+        {
+            return EvaluateMoveInternal(def, newOriginX, newOriginZ, newRotationQuarterTurns, grid, colonyFounded, hasSourceOrigin: true, sourceOriginX, sourceOriginZ);
+        }
+
+        private static BasePlacementEvaluation EvaluateMoveInternal(
+            BaseBuildingDefinition def,
+            int newOriginX,
+            int newOriginZ,
+            int newRotationQuarterTurns,
+            BaseFootprintGrid grid,
+            bool colonyFounded,
+            bool hasSourceOrigin,
+            int sourceOriginX,
+            int sourceOriginZ)
+        {
             if (def == null || grid == null)
             {
                 return Evaluate(def, newOriginX, newOriginZ, newRotationQuarterTurns, grid, colonyFounded, canAfford: true);
@@ -416,7 +480,18 @@ namespace PlanetDiscover.Core.Base
                     Message = "O Quartel General é fixo no ponto de pouso da Nave-Mãe."
                 };
             }
-            if (grid.CountOf(def.Id) <= 0)
+            bool foundTarget = false;
+            PlacedBaseBuilding target = default;
+            for (int i = 0; i < grid.Buildings.Count; i++)
+            {
+                var b = grid.Buildings[i];
+                if (!string.Equals(b.BuildingId, def.Id, StringComparison.OrdinalIgnoreCase)) continue;
+                if (hasSourceOrigin && (b.OriginX != sourceOriginX || b.OriginZ != sourceOriginZ)) continue;
+                target = b;
+                foundTarget = true;
+                break;
+            }
+            if (!foundTarget)
             {
                 return new BasePlacementEvaluation
                 {
@@ -425,11 +500,13 @@ namespace PlanetDiscover.Core.Base
                     OriginX = newOriginX,
                     OriginZ = newOriginZ,
                     RotationQuarterTurns = NormalizeRotation(newRotationQuarterTurns),
-                    Message = $"{def.NamePt} ainda não foi construído nesta base."
+                    Message = hasSourceOrigin
+                        ? $"{def.NamePt} não encontrado em ({sourceOriginX}, {sourceOriginZ})."
+                        : $"{def.NamePt} ainda não foi construído nesta base."
                 };
             }
 
-            var withoutSelf = CloneWithoutBuilding(grid, def.Id);
+            var withoutSelf = CloneWithoutBuilding(grid, def.Id, target.OriginX, target.OriginZ);
             var ev = Evaluate(def, newOriginX, newOriginZ, newRotationQuarterTurns, withoutSelf, colonyFounded, canAfford: true);
             // Se falhou apenas por NotRevealed porque o próprio prédio estava revelando a borda ao girar/mover no local,
             // verifica se todos os tiles já estavam revelados na grade original (com o prédio antes da remoção).

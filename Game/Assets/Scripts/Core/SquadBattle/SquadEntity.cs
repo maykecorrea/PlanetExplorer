@@ -119,6 +119,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         // Construção
         public bool UnderConstruction;
+        public bool IsPrimaryCitadel;
         public float BuildProgress = 1f;
         public int StructureLevel = 1;
         public readonly List<SquadProductionItem> Production = new List<SquadProductionItem>();
@@ -158,6 +159,8 @@ namespace PlanetDiscover.Core.SquadBattle
         public float RevealedTimer;
         public float CloakDelayTimer;
         public bool SiegeModeActive;
+        public bool IsDefendingStance;
+        public float ManualMoveGraceTimer;
         public float StimpackTimer;
         public bool IsSummoned;
         public float SummonLifeTimer;

@@ -835,7 +835,7 @@ namespace PlanetDiscover.Backend
                 foreach (var pDto in snap.PlanetGrids)
                 {
                     if (pDto == null || snap.Galaxy == null) continue;
-                    var planet = snap.Galaxy.GetPlanet(pDto.PlanetId);
+                    var planet = snap.Galaxy.GetPlanetOrSecret(pDto.PlanetId);
                     if (planet == null) continue;
                     var grid = new WorldGrid3D(planet.SurfaceSeed, planet.Biome);
                     var map = new Dictionary<string, TerrainCell3D[]>();

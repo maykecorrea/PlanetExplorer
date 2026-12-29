@@ -150,6 +150,7 @@ namespace PlanetDiscover.Tests.EditMode
             var early = session.PlaceBaseBuilding("barracks_factory", 12, 2, 0);
             Assert.IsFalse(early.Ok, "Sem colônia fundada não se constrói.");
 
+            Assert.IsTrue(session.PlanetConquest.MarkGroundConquestBattleWon(session.ActivePlanet, out _));
             Assert.IsTrue(session.CompleteMothershipLandingConquest(9, -2).Ok);
             var fp = session.GetActiveBaseFootprint();
             Assert.IsTrue(fp.HasHeadquarters);
@@ -253,6 +254,7 @@ namespace PlanetDiscover.Tests.EditMode
             var session = new GameSession(8821);
             session.ConfigureNewGameHero("Kael", isFemale: false);
             Assert.IsTrue(session.LandOnTerraNovaFromOrbit().Ok);
+            Assert.IsTrue(session.PlanetConquest.MarkGroundConquestBattleWon(session.ActivePlanet, out _));
             Assert.IsTrue(session.CompleteMothershipLandingConquest(9, -2).Ok);
 
             session.Inventory.Gold += 10000;

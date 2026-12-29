@@ -28,6 +28,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private static bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
 
         private UIDocument _document;
+        private PanelSettings _fallbackPanelSettings;
         private VisualElement _root;
         private GameSession _session;
         private PlanetNode _planet;
@@ -85,6 +86,11 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 UIInputBlocker.CloseModal(InputOwner);
             if (_root != null)
                 UIInputBlocker.UnregisterPanelRoot(_root);
+            if (_fallbackPanelSettings != null)
+            {
+                Destroy(_fallbackPanelSettings);
+                _fallbackPanelSettings = null;
+            }
         }
 
         private void Update()
@@ -106,6 +112,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 ps.referenceResolution = new Vector2Int(1920, 1080);
                 ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
                 ps.match = 0.5f;
+                _fallbackPanelSettings = ps;
             }
             _document.panelSettings = ps;
             _document.sortingOrder = 540;

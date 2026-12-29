@@ -76,7 +76,19 @@ namespace PlanetDiscover.Core.SquadBattle
         public static string ThumbnailFor(SquadStructureBranch branch, SquadFaction faction = SquadFaction.Expedition)
         {
             if (faction == SquadFaction.Void)
-                return "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel";
+            {
+                switch (branch)
+                {
+                    case SquadStructureBranch.Citadel: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel";
+                    case SquadStructureBranch.Tower: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_tower";
+                    case SquadStructureBranch.GroundBarracks: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_barracks";
+                    case SquadStructureBranch.MonsterDen: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_monster_pit";
+                    case SquadStructureBranch.ShipHangar: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_shipyard";
+                    case SquadStructureBranch.MineRefinery: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_extractor";
+                    case SquadStructureBranch.GeneralAltar: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_altar";
+                    default: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel";
+                }
+            }
             switch (branch)
             {
                 case SquadStructureBranch.Citadel: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel";
@@ -218,7 +230,7 @@ namespace PlanetDiscover.Core.SquadBattle
             switch (b)
             {
                 case SquadStructureBranch.Citadel:
-                    return $"+35% HP, +2 Armadura, +10 Suprimento e libera Upgrades Nv.{Math.Min(5, next + 1)}";
+                    return $"+35% HP, +2 Armadura, +10 Suprimento, ataque escala como Torre (+42% Dano, +1,4m Alcance" + (next >= 3 ? $", Splash {TowerSplashRadius(next):0.0}m" : "") + $") e libera Upgrades Nv.{Math.Min(5, next + 1)}";
                 case SquadStructureBranch.Tower:
                     return $"+42% Dano, +1,4m Alcance, cadência maior" + (next >= 3 ? $" e Splash {TowerSplashRadius(next):0.0}m" : "");
                 case SquadStructureBranch.GroundBarracks:
@@ -243,7 +255,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     {
                         2 => "Libera 9 Classes T2 (Vanguarda, Luminar, Cibermonge, Atirador, Psiônico...)",
                         3 => "Libera 6 Classes T3 (Ronin, Cronomante, Lançador, Arcanista, Espectro, Tecelã)",
-                        4 => "Libera Classes T4 + 6 Heróis Únicos (Kael, Aelira, Aurelia, Dante, Lucien, Rhea, Darian)",
+                        4 => "Libera Classes T4 + 7 Heróis Únicos (Kael, Aelira, Aurelia, Dante, Lucien, Rhea, Darian)",
                         5 => "Libera Classes T5 (Cavaleiro do Vazio, Núcleo Primordial) + Valerius, Nyra, Kieran, Gêmeos e Arconte do Éter",
                         _ => "Classes T1 (Sucateiro, Bio-Alquimista)"
                     };
