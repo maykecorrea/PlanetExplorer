@@ -52,6 +52,13 @@ namespace PlanetDiscover.Tests.EditMode
 
         private static PngAlphaStats InspectPngAlpha(string path)
         {
+            byte[] unusedRgba;
+            return InspectPngAlpha(path, false, out unusedRgba);
+        }
+
+        private static PngAlphaStats InspectPngAlpha(string path, bool decodeRgbaBytes, out byte[] rgbaBytes)
+        {
+            rgbaBytes = null;
             byte[] data = File.ReadAllBytes(path);
             Assert.GreaterOrEqual(data.Length, 33, $"PNG truncado: {path}");
             Assert.AreEqual(0x89, data[0], $"Assinatura PNG inválida: {path}");
@@ -111,6 +118,7 @@ namespace PlanetDiscover.Tests.EditMode
             int bpp = colorType == 6 ? 4 : 2;
             int stride = width * bpp;
             byte[] compressed = idat.ToArray();
+            Assert.GreaterOrEqual(compressed.Length, 3, $"Stream IDAT inválido em {path}");
             byte[] raw;
             using (var ms = new MemoryStream(compressed, 2, compressed.Length - 2))
             using (var ds = new DeflateStream(ms, CompressionMode.Decompress))
@@ -118,6 +126,11 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 ds.CopyTo(outMs);
                 raw = outMs.ToArray();
+            }
+
+            if (decodeRgbaBytes && colorType == 6 && width > 0 && height > 0)
+            {
+                rgbaBytes = new byte[width * height * 4];
             }
 
             byte[] prev = new byte[stride];
@@ -149,6 +162,11 @@ namespace PlanetDiscover.Tests.EditMode
                     curr[i] = val;
                 }
 
+                if (rgbaBytes != null)
+                {
+                    Buffer.BlockCopy(curr, 0, rgbaBytes, y * stride, stride);
+                }
+
                 bool isTopOrBot = y < 4 || y >= height - 4;
                 for (int px = 0; px < width; px++)
                 {
@@ -177,6 +195,147 @@ namespace PlanetDiscover.Tests.EditMode
                 ? Math.Max(x1 - x0 + 1, y1 - y0 + 1) / (float)Math.Max(width, height)
                 : 0f;
             return stats;
+        }
+
+        private static bool IsTieredArmorIconFileName(string fileName)
+        {
+            if (string.IsNullOrEmpty(fileName)) return false;
+            if (string.Equals(fileName, "eq_t4_escudo_lendario.png", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!fileName.StartsWith("eq_t", StringComparison.OrdinalIgnoreCase) || fileName.Length < 6)
+                return false;
+            char tierDigit = fileName[4];
+            if (tierDigit < '1' || tierDigit > '6' || fileName[5] != '_')
+                return false;
+            return fileName.IndexOf("_hv_", StringComparison.OrdinalIgnoreCase) >= 0
+                || fileName.IndexOf("_md_", StringComparison.OrdinalIgnoreCase) >= 0
+                || fileName.IndexOf("_lt_", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static int CountInteriorAlphaHoles(byte[] rgba, int width, int height)
+        {
+            int total = width * height;
+            if (total <= 0) return 0;
+
+            bool[] exterior = new bool[total];
+            int[] queue = new int[total];
+            int head = 0;
+            int tail = 0;
+
+            for (int x = 0; x < width; x++)
+            {
+                int topIdx = x;
+                if (!exterior[topIdx] && rgba[topIdx * 4 + 3] < 64)
+                {
+                    exterior[topIdx] = true;
+                    queue[tail++] = topIdx;
+                }
+
+                int botIdx = (height - 1) * width + x;
+                if (!exterior[botIdx] && rgba[botIdx * 4 + 3] < 64)
+                {
+                    exterior[botIdx] = true;
+                    queue[tail++] = botIdx;
+                }
+            }
+
+            for (int y = 0; y < height; y++)
+            {
+                int leftIdx = y * width;
+                if (!exterior[leftIdx] && rgba[leftIdx * 4 + 3] < 64)
+                {
+                    exterior[leftIdx] = true;
+                    queue[tail++] = leftIdx;
+                }
+
+                int rightIdx = y * width + (width - 1);
+                if (!exterior[rightIdx] && rgba[rightIdx * 4 + 3] < 64)
+                {
+                    exterior[rightIdx] = true;
+                    queue[tail++] = rightIdx;
+                }
+            }
+
+            while (head < tail)
+            {
+                int cur = queue[head++];
+                int cx = cur % width;
+                int cy = cur / width;
+
+                if (cx > 0)
+                {
+                    int next = cur - 1;
+                    if (!exterior[next] && rgba[next * 4 + 3] < 64)
+                    {
+                        exterior[next] = true;
+                        queue[tail++] = next;
+                    }
+                }
+                if (cx + 1 < width)
+                {
+                    int next = cur + 1;
+                    if (!exterior[next] && rgba[next * 4 + 3] < 64)
+                    {
+                        exterior[next] = true;
+                        queue[tail++] = next;
+                    }
+                }
+                if (cy > 0)
+                {
+                    int next = cur - width;
+                    if (!exterior[next] && rgba[next * 4 + 3] < 64)
+                    {
+                        exterior[next] = true;
+                        queue[tail++] = next;
+                    }
+                }
+                if (cy + 1 < height)
+                {
+                    int next = cur + width;
+                    if (!exterior[next] && rgba[next * 4 + 3] < 64)
+                    {
+                        exterior[next] = true;
+                        queue[tail++] = next;
+                    }
+                }
+            }
+
+            int holes = 0;
+            for (int i = 0; i < total; i++)
+            {
+                if (!exterior[i] && rgba[i * 4 + 3] < 64)
+                    holes++;
+            }
+            return holes;
+        }
+
+        private static int CountBrightCutoutFringePixels(byte[] rgba, int width, int height)
+        {
+            int count = 0;
+            for (int y = 0; y < height; y++)
+            {
+                int rowBase = y * width;
+                for (int x = 0; x < width; x++)
+                {
+                    int idx = rowBase + x;
+                    int off = idx * 4;
+                    byte a = rgba[off + 3];
+                    if (a < 11 || a > 219) continue;
+
+                    int rgbSum = rgba[off] + rgba[off + 1] + rgba[off + 2];
+                    if (rgbSum <= 195 * 3) continue;
+
+                    bool touchesTransparent =
+                        (x > 0 && rgba[(idx - 1) * 4 + 3] < 15) ||
+                        (x + 1 < width && rgba[(idx + 1) * 4 + 3] < 15) ||
+                        (y > 0 && rgba[(idx - width) * 4 + 3] < 15) ||
+                        (y + 1 < height && rgba[(idx + width) * 4 + 3] < 15);
+
+                    if (touchesTransparent)
+                        count++;
+                }
+            }
+            return count;
         }
 
         [Test]
@@ -216,6 +375,75 @@ namespace PlanetDiscover.Tests.EditMode
 
             Assert.IsEmpty(errors,
                 $"Erros de 2D/transparência encontrados ({errors.Count}/{files.Count}):\n" + string.Join("\n", errors));
+        }
+
+        [Test]
+        public void TieredArmors_HaveNoInteriorAlphaHoles_OrBrightCutoutFringe()
+        {
+            string uiRoot = ResolveUiTexturesRoot();
+            string itemsRoot = Path.Combine(uiRoot, "Items");
+            Assert.IsTrue(Directory.Exists(itemsRoot), $"Diretório ausente: {itemsRoot}");
+
+            string fortalezaPath = Path.Combine(itemsRoot, "eq_t3_hv_fortaleza.png");
+            Assert.IsTrue(File.Exists(fortalezaPath), $"Ícone obrigatório ausente: {fortalezaPath}");
+
+            var armorFiles = new List<string>();
+            foreach (string f in Directory.GetFiles(itemsRoot, "eq_t*.png", SearchOption.AllDirectories))
+            {
+                if (IsTieredArmorIconFileName(Path.GetFileName(f)))
+                    armorFiles.Add(f);
+            }
+            armorFiles.Sort(StringComparer.OrdinalIgnoreCase);
+
+            Assert.AreEqual(36, armorFiles.Count,
+                $"Esperado 36 ícones de armadura tiered (eq_t1..eq_t6 _hv_/_md_/_lt_), encontrado {armorFiles.Count}.");
+
+            var errors = new List<string>();
+            bool fortalezaChecked = false;
+            PngAlphaStats fortalezaStats = default(PngAlphaStats);
+
+            foreach (string path in armorFiles)
+            {
+                string fileName = Path.GetFileName(path);
+                string rel = Path.GetRelativePath(uiRoot, path).Replace('\\', '/');
+                byte[] rgba;
+                PngAlphaStats st = InspectPngAlpha(path, true, out rgba);
+
+                if (st.ColorType != 6 || rgba == null || st.Width <= 0 || st.Height <= 0)
+                {
+                    errors.Add($"{rel}: esperado PNG RGBA colorType=6 (atual colorType={st.ColorType}, {st.Width}x{st.Height})");
+                    continue;
+                }
+
+                var fileIssues = new List<string>();
+                int holes = CountInteriorAlphaHoles(rgba, st.Width, st.Height);
+                if (holes != 0)
+                    fileIssues.Add($"{holes} buraco(s) interno(s) transparente(s) (alpha < 64) isolado(s) da borda");
+
+                int brightFringe = CountBrightCutoutFringePixels(rgba, st.Width, st.Height);
+                if (brightFringe > 2)
+                    fileIssues.Add($"{brightFringe} pixel(is) de franja brilhante de recorte (alpha 11..219, avgRGB > 195 junto a alpha < 15; limite <= 2)");
+
+                if (fileIssues.Count > 0)
+                    errors.Add($"{rel}: " + string.Join("; ", fileIssues));
+
+                if (string.Equals(fileName, "eq_t3_hv_fortaleza.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    fortalezaChecked = true;
+                    fortalezaStats = st;
+                }
+            }
+
+            Assert.IsTrue(fortalezaChecked, "eq_t3_hv_fortaleza.png não foi incluído na varredura das 36 armaduras.");
+            Assert.AreEqual(6, (int)fortalezaStats.ColorType,
+                $"eq_t3_hv_fortaleza.png deve ser RGBA (colorType=6), atual={fortalezaStats.ColorType}.");
+            Assert.LessOrEqual(fortalezaStats.OpaqueBorderFraction, 0.05f,
+                $"eq_t3_hv_fortaleza.png: OpaqueBorderFraction ({fortalezaStats.OpaqueBorderFraction:P2}) deve ser <= 5%.");
+            Assert.GreaterOrEqual(fortalezaStats.LongestAxisFill, 0.90f,
+                $"eq_t3_hv_fortaleza.png: LongestAxisFill ({fortalezaStats.LongestAxisFill:P2}) deve ser >= 90%.");
+
+            Assert.IsEmpty(errors,
+                $"Falhas de recorte/alfa em armaduras tiered ({errors.Count}/36):\n" + string.Join("\n", errors));
         }
     }
 }
