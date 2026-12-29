@@ -47,11 +47,27 @@ namespace PlanetDiscover.Core.Story
         public static EncounterSpeakerRole RoleOf(Chapter01DialogueLine line)
         {
             if (line == null) return EncounterSpeakerRole.Narrator;
+            string key = (line.PortraitKey ?? "").Trim();
+            if (key.Length > 0)
+            {
+                if (key.IndexOf("dwarf", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    key.IndexOf("anao", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    key.IndexOf("koor", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    key.IndexOf("gurim", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return EncounterSpeakerRole.Mentor;
+                if (string.Equals(key, "hero", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(key, "protagonist", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(key, "player", StringComparison.OrdinalIgnoreCase))
+                    return EncounterSpeakerRole.Hero;
+                if (string.Equals(key, "narrator", StringComparison.OrdinalIgnoreCase))
+                    return EncounterSpeakerRole.Narrator;
+            }
             if (string.Equals(line.Speaker, MentorSpeaker, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(line.Speaker, "O Anão", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(line.Speaker, "The Dwarf", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(line.Speaker, "Mestre Anão", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(line.Speaker, "Master Dwarf", StringComparison.OrdinalIgnoreCase))
+                string.Equals(line.Speaker, "Master Dwarf", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(line.Speaker, "Gurim Korr", StringComparison.OrdinalIgnoreCase))
                 return EncounterSpeakerRole.Mentor;
             if (string.Equals(line.Speaker, NarratorSpeaker, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(line.Speaker, "Chronicles of ANU", StringComparison.OrdinalIgnoreCase))

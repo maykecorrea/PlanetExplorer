@@ -90,6 +90,9 @@ namespace PlanetDiscover.Backend
             string key = (portraitKey ?? string.Empty).Trim().ToLowerInvariant();
             string name = (speaker ?? string.Empty).Trim().ToLowerInvariant();
 
+            if (key == "hero" || key == "protagonist" || key == "player")
+                return heroIsFemale ? "hero_aria" : "hero_captain";
+
             if (key == "narrator" || key == "cronicas_de_anu" ||
                 name.Contains("crônicas") || name.Contains("cronicas") || name.Contains("narrador"))
                 return "narrator";
@@ -98,8 +101,13 @@ namespace PlanetDiscover.Backend
                 name.Contains("valerius") || name.Contains("marechal"))
                 return "marshal";
 
-            if (key == "merchant" || key.Contains("dwarf") || key.Contains("anao") ||
-                name.Contains("anão") || name.Contains("anao") || name.Contains("ferreiro") || name.Contains("mercador"))
+            if (key.Contains("koor") || key.Contains("gurim") || key.Contains("dwarf") ||
+                key.Contains("blacksmith") || key.Contains("merchant") ||
+                key.Contains("anao") || key.Contains("anão") ||
+                name.Contains("koor") || name.Contains("gurim") || name.Contains("dwarf") ||
+                name.Contains("blacksmith") || name.Contains("merchant") ||
+                name.Contains("anao") || name.Contains("anão") ||
+                name.Contains("ferreiro") || name.Contains("mercador"))
                 return "merchant";
 
             if (key == "enemy_boss" || key.Contains("boss") || key.Contains("malakor") || key.Contains("colosso") ||

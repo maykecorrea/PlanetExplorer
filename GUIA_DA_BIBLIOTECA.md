@@ -758,3 +758,20 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | `Backend/GameSession.cs` + `Backend/SaveRepository.cs` + `Presentation/GameSettingsManager.cs` | Persistência aditiva de `BossBuffWarningShownIds` (save/restore e limpeza em nova campanha) e preferência `ShowBossBuffWarning` via `PlayerPrefs`. |
 | `Presentation/KharDunSceneRuntimeController.cs` + `Presentation/KharDunWorldCombatController{,.StrategicMiniBosses}.cs` + `Presentation/VaelMora/VaelMoraSceneRuntimeController{,.TreeBoss,.Abyss,.Vael}.cs` + `Presentation/{FerrumIX/FerrumIX,NoZero/NoZero,MiragemDeVidro/Miragem,SelvaVyr/SelvaVyr,FendaDestrocos/FendaDestrocos,EclipsePerpetuo/EclipsePerpetuo,MarDeNevoa/MarDeNevoa,CoracaoAnu/CoracaoAnu}RuntimeController.Combat.cs` | Hooks de acionamento do aviso pré-chefe nos encontros nomeados das Fases 1–10 e guarda de pausa de IA (`BossBuffWarningModalOverlay.IsAnyOpen`) em `TickAllEnemiesAi` nas Fases 3–10. |
 | `Tests/EditMode/BossBuffWarningSystemTests.cs` (+ `.meta`) | Suíte EditMode (`18` testes) cobrindo localização nos 7 idiomas, trava Zero-Emoji, regras de prioridade/snapshot/auto-gatilho, catálogo (IDs/retratos), PNGs/GUIDs, USS e tokens de segurança do overlay. |
+
+---
+
+## Khar-Dûn Cenário C: Diálogo de Gratidão & Pausa na Evacuação de O Anão
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Core/Localization/KoorDwarfEvacuationDialogueCatalog.cs` (+ `.meta`) | Catálogo puro-Core nos 7 idiomas (`BR`, `PT`, `EN`, `FR`, `AL`, `CH`, `AR`) com `BuildDialogueLines` (6 turnos alternados de gratidão entre Gurim Korr e o herói), `GetDwarfSpeakerName`, `GetPausedBadgeLabel`, `GetPausedBannerSubtitle`, `GetEvacuationAlertKicker`, `GetEvacuationBannerTitle`, `GetEvacuationRunSubtitle`, `GetAfterTalkToast` e `GetDwarfInteractPromptLabel`. |
+| `Core/Story/ValeriusEncounterDialogue.cs` | `RoleOf` reconhece `PortraitKey` (`dwarf`/`anao`/`koor`/`gurim`, `hero`/`protagonist`/`player`, `narrator`) e o locutor `Gurim Korr` como `EncounterSpeakerRole.Mentor`. |
+| `Core/EnglishTextCatalog.cs` | Limpeza das 3 chaves obsoletas de evacuação que mencionavam `25s` / `25 SECONDS`. |
+| `Backend/VoiceLineService.cs` | Roteamento do timbre de voz `"merchant"` ampliado para `koor`, `gurim`, `dwarf`, `blacksmith`, `merchant`, `anao`/`anão`, `ferreiro` e `mercador`. |
+| `Presentation/SpeechBalloonDialogueOverlay.cs` | Suporte ao modo `preLocalized` (evita retradução de falas já localizadas e preserva `_nameText` esperado) e fallback dinâmico de fonte OS para `CH`/`AR` (`ResolveFontForLanguage`, fallback seguro para `LegacyRuntime.ttf`). |
+| `Presentation/World/CavernCollapseFallingRocksController.cs` | Propriedade `IsPaused` e método `SetPaused(bool)` para congelar queda de rochas e tremor de câmera durante o diálogo (resetado ao desativar o desabamento). |
+| `Presentation/CenarioCSlowMoDilemmaOverlay.cs` | Estado estático `IsAnyEvacuationHudVisible`, parâmetro `paused` em `UpdateEvacuationCountdownHud`, estado visual pausado (ciano `#5CE4FF` / dourado `#F2CE74`), limpeza em `OnDisable` e fallback de fonte `CH`/`AR`. |
+| `Presentation/UI/JackpotCollectorBannerHud.cs` | Oculta o banner durante `SpeechBalloonDialogueOverlay.AnyActive` e aplica offset vertical `BelowEvacuationTopPx` (`148f`) quando `CenarioCSlowMoDilemmaOverlay.IsAnyEvacuationHudVisible` está ativo. |
+| `Presentation/KharDunSceneRuntimeController.cs` | Orquestração de `StartDwarfEvacuationGratitudeDialogue` (com `preLocalized: true`) e `FinishDwarfEvacuationGratitudeDialogue`, além do offset do toast (`EvacuationToastTopOffsetY = -152f` vs `DefaultToastTopOffsetY = -138f`) sob o banner de evacuação. |
+| `Tests/EditMode/KoorDwarfEvacuationDialogueTests.cs` (+ `.meta`) | Suíte EditMode (`6` testes) cobrindo localização e limpeza Unicode nos 7 idiomas, tratamento de nome do herói, auxiliares de UI, classificação em `ValeriusEncounterDialogue.RoleOf`, pausa/retomada do cronômetro no Cenário C e guardas estáticas de wiring. |

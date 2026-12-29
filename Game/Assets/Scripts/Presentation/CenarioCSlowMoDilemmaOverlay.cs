@@ -52,8 +52,16 @@ namespace PlanetDiscover.Presentation
         private Text _evacSubtitleText;
         private Image _evacBarFill;
         private RectTransform _evacShimmerRt;
+        private static readonly Color PausedCyanColor = new Color32(0x5C, 0xE4, 0xFF, 0xFF);
+        private static readonly Color PausedGoldColor = new Color32(0xF2, 0xCE, 0x74, 0xFF);
+        private static Font _cachedEvacCjkFont;
+        private static Font _cachedEvacArabicFont;
+
+        private bool _evacHudShown;
+        private Font _activeEvacFont;
         private float _evacFade;
 
+        public static bool IsAnyEvacuationHudVisible { get; private set; }
         public bool IsActive => _active;
         public bool IsEvacuationHudVisible => _evacBannerGo != null && _evacBannerGo.activeSelf;
 
@@ -98,13 +106,14 @@ namespace PlanetDiscover.Presentation
         /// <summary>
         /// Exibe/atualiza a faixa cósmica de emergência no topo da tela durante a fuga de 2 minutos da caverna.
         /// </summary>
-        public void UpdateEvacuationCountdownHud(bool active, float remainingSeconds, bool awaitingDwarfTalk = false)
+        public void UpdateEvacuationCountdownHud(bool active, float remainingSeconds, bool awaitingDwarfTalk = false, bool paused = false)
         {
             if (!active)
             {
                 _evacFade = 0f;
                 if (_evacBannerGo != null && _evacBannerGo.activeSelf)
                     _evacBannerGo.SetActive(false);
+                ClearEvacuationHudVisibility();
                 return;
             }
 
@@ -114,23 +123,75 @@ namespace PlanetDiscover.Presentation
                 _evacBannerGo.SetActive(true);
                 _evacFade = 0f;
             }
+            _evacHudShown = true;
+            IsAnyEvacuationHudVisible = true;
 
             _evacFade = Mathf.MoveTowards(_evacFade, 1f, Time.unscaledDeltaTime * 4.5f);
             if (_evacGroup != null) _evacGroup.alpha = _evacFade;
 
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            ApplyEvacuationFont(lang);
+
             float clamped = Mathf.Clamp(remainingSeconds, 0f, KharDunCenarioCBossDilemmaState.EvacuationEscapeTimeLimitSeconds);
             float ratio = Mathf.Clamp01(clamped / KharDunCenarioCBossDilemmaState.EvacuationEscapeTimeLimitSeconds);
+            string formatted = FormatCountdownTimer(clamped);
+
+            if (paused)
+            {
+                string pausedKicker = KoorDwarfEvacuationDialogueCatalog.GetPausedBadgeLabel(lang);
+                if (_evacBadgeText != null)
+                {
+                    _evacBadgeText.text = FormatEvacBadge(pausedKicker, lang);
+                    _evacBadgeText.color = PausedCyanColor;
+                }
+
+                if (_evacTimerText != null)
+                {
+                    _evacTimerText.text = KoorDwarfEvacuationDialogueCatalog.GetEvacuationBannerTitle(lang, formatted, paused: true);
+                    _evacTimerText.color = PausedGoldColor;
+                }
+
+                if (_evacTimerRt != null)
+                    _evacTimerRt.localScale = Vector3.one;
+
+                if (_evacSubtitleText != null)
+                {
+                    _evacSubtitleText.text = KoorDwarfEvacuationDialogueCatalog.GetPausedBannerSubtitle(lang);
+                    _evacSubtitleText.color = Color.Lerp(CosmicTheme.TextBody, PausedCyanColor, 0.25f);
+                }
+
+                if (_evacBarFill != null)
+                {
+                    _evacBarFill.fillAmount = ratio;
+                    _evacBarFill.color = Color.Lerp(PausedCyanColor, PausedGoldColor, 0.35f);
+                }
+
+                if (_evacGlowRim != null)
+                {
+                    Color pausedRim = Color.Lerp(PausedCyanColor, PausedGoldColor, 0.28f);
+                    _evacGlowRim.color = new Color(pausedRim.r, pausedRim.g, pausedRim.b, 0.50f);
+                }
+
+                if (_evacShimmerRt != null && _evacShimmerRt.gameObject.activeSelf)
+                    _evacShimmerRt.gameObject.SetActive(false);
+
+                return;
+            }
+
             bool critical = clamped <= 15f;
             float t = Time.unscaledTime;
             float pulse = 0.5f + 0.5f * Mathf.Sin(t * (critical ? 10f : 4.2f));
 
+            string alertKicker = KoorDwarfEvacuationDialogueCatalog.GetEvacuationAlertKicker(lang);
             if (_evacBadgeText != null)
-                _evacBadgeText.text = L("✦  ALERTA DE DESABAMENTO  ✦");
+            {
+                _evacBadgeText.text = FormatEvacBadge(alertKicker, lang);
+                _evacBadgeText.color = CosmicTheme.Gold;
+            }
 
             if (_evacTimerText != null)
             {
-                string prefix = L("DESABAMENTO! SAIA DA CAVERNA:");
-                _evacTimerText.text = $"{prefix} {FormatCountdownTimer(clamped)}";
+                _evacTimerText.text = KoorDwarfEvacuationDialogueCatalog.GetEvacuationBannerTitle(lang, formatted, paused: false);
                 _evacTimerText.color = critical
                     ? Color.Lerp(CosmicTheme.Gold, Color.white, pulse * 0.65f)
                     : Color.Lerp(CosmicTheme.TextTitle, CosmicTheme.Gold, 0.55f + pulse * 0.35f);
@@ -143,9 +204,10 @@ namespace PlanetDiscover.Presentation
             }
 
             if (_evacSubtitleText != null)
-                _evacSubtitleText.text = awaitingDwarfTalk
-                    ? L("CORRA ATÉ A VILA DE KOOR E FALE COM O ANÃO — DEPOIS SAIA PELA ENTRADA!")
-                    : L("VOLTE PELO CAMINHO ORIGINAL (ENTRADA DA CAVERNA) — SIGA O MINIMAPA!");
+            {
+                _evacSubtitleText.text = KoorDwarfEvacuationDialogueCatalog.GetEvacuationRunSubtitle(lang, awaitingDwarfTalk);
+                _evacSubtitleText.color = CosmicTheme.TextBody;
+            }
 
             if (_evacBarFill != null)
             {
@@ -162,6 +224,8 @@ namespace PlanetDiscover.Presentation
 
             if (_evacShimmerRt != null)
             {
+                if (!_evacShimmerRt.gameObject.activeSelf)
+                    _evacShimmerRt.gameObject.SetActive(true);
                 float sweep = Mathf.Repeat(t * 0.85f, 1.35f) - 0.18f;
                 float barWidth = 656f * Mathf.Max(0.05f, ratio);
                 _evacShimmerRt.anchoredPosition = new Vector2(-328f + sweep * barWidth, 0f);
@@ -231,12 +295,27 @@ namespace PlanetDiscover.Presentation
             if (_canvas != null) _canvas.gameObject.SetActive(false);
         }
 
+        private void OnDisable()
+        {
+            ClearEvacuationHudVisibility();
+        }
+
         private void OnDestroy()
         {
+            ClearEvacuationHudVisibility();
             if (_active)
             {
                 HD2DCameraRig.CancelGlobalHitStop();
                 Time.timeScale = _savedTimeScale;
+            }
+        }
+
+        private void ClearEvacuationHudVisibility()
+        {
+            if (_evacHudShown)
+            {
+                _evacHudShown = false;
+                IsAnyEvacuationHudVisible = false;
             }
         }
 
@@ -394,7 +473,9 @@ namespace PlanetDiscover.Presentation
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            Font font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
+            GameLanguage lang = GameSettingsManager.CurrentLanguage;
+            Font font = ResolveEvacuationFont(lang);
+            _activeEvacFont = font;
 
             _evacBannerGo = new GameObject("EvacuationCountdownBanner");
             _evacBannerGo.transform.SetParent(canvasGo.transform, false);
@@ -416,17 +497,32 @@ namespace PlanetDiscover.Presentation
             var pillRt = pill.rectTransform;
             pillRt.anchorMin = pillRt.anchorMax = pillRt.pivot = new Vector2(0.5f, 1f);
             pillRt.anchoredPosition = new Vector2(0f, -8f);
-            pillRt.sizeDelta = new Vector2(280f, 20f);
-            _evacBadgeText = CreateStyledText(pillRt, "EvacBadge", L("✦  ALERTA DE DESABAMENTO  ✦"), font, 10, CosmicTheme.Gold, Vector2.zero, new Vector2(268f, 18f));
+            pillRt.sizeDelta = new Vector2(320f, 22f);
+            string initKicker = FormatEvacBadge(KoorDwarfEvacuationDialogueCatalog.GetEvacuationAlertKicker(lang), lang);
+            _evacBadgeText = CreateStyledText(pillRt, "EvacBadge", initKicker, font, 10, CosmicTheme.Gold, Vector2.zero, new Vector2(304f, 20f));
+            _evacBadgeText.resizeTextForBestFit = true;
+            _evacBadgeText.resizeTextMinSize = 8;
+            _evacBadgeText.resizeTextMaxSize = 10;
             _evacBadgeText.raycastTarget = false;
 
-            _evacTimerText = CreateStyledText(rt, "EvacTimer", L("DESABAMENTO! SAIA DA CAVERNA:") + " 02:00",
+            string initTimer = KoorDwarfEvacuationDialogueCatalog.GetEvacuationBannerTitle(
+                lang,
+                FormatCountdownTimer(KharDunCenarioCBossDilemmaState.EvacuationEscapeTimeLimitSeconds),
+                paused: false);
+            _evacTimerText = CreateStyledText(rt, "EvacTimer", initTimer,
                 font, 26, CosmicTheme.Gold, new Vector2(0f, 12f), new Vector2(690f, 34f));
+            _evacTimerText.resizeTextForBestFit = true;
+            _evacTimerText.resizeTextMinSize = 16;
+            _evacTimerText.resizeTextMaxSize = 26;
             _evacTimerText.raycastTarget = false;
             _evacTimerRt = _evacTimerText.rectTransform;
 
-            _evacSubtitleText = CreateStyledText(rt, "EvacSubtitle", L("VOLTE PELO CAMINHO ORIGINAL (ENTRADA DA CAVERNA) — SIGA O MINIMAPA!"),
+            string initSub = KoorDwarfEvacuationDialogueCatalog.GetEvacuationRunSubtitle(lang, awaitingDwarfTalk: false);
+            _evacSubtitleText = CreateStyledText(rt, "EvacSubtitle", initSub,
                 font, 14, CosmicTheme.TextBody, new Vector2(0f, -16f), new Vector2(690f, 22f));
+            _evacSubtitleText.resizeTextForBestFit = true;
+            _evacSubtitleText.resizeTextMinSize = 10;
+            _evacSubtitleText.resizeTextMaxSize = 14;
             _evacSubtitleText.raycastTarget = false;
 
             // Barra de tempo cósmica com moldura de vidro e brilho deslizante
@@ -457,6 +553,53 @@ namespace PlanetDiscover.Presentation
             var shimmerImg = shimmerGo.AddComponent<Image>();
             shimmerImg.color = new Color(1f, 1f, 1f, 0.30f);
             shimmerImg.raycastTarget = false;
+        }
+
+        private static string FormatEvacBadge(string kicker, GameLanguage lang)
+        {
+            if (lang == GameLanguage.CH || lang == GameLanguage.AR)
+                return kicker;
+            return $"✦  {kicker}  ✦";
+        }
+
+        private void ApplyEvacuationFont(GameLanguage lang)
+        {
+            Font target = ResolveEvacuationFont(lang);
+            if (target == null || ReferenceEquals(target, _activeEvacFont)) return;
+            _activeEvacFont = target;
+            if (_evacBadgeText != null) _evacBadgeText.font = target;
+            if (_evacTimerText != null) _evacTimerText.font = target;
+            if (_evacSubtitleText != null) _evacSubtitleText.font = target;
+        }
+
+        private static Font ResolveEvacuationFont(GameLanguage lang)
+        {
+            if (lang == GameLanguage.CH)
+            {
+                if (_cachedEvacCjkFont == null)
+                    _cachedEvacCjkFont = TryCreateDynamicOsFont(new[] { "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "WenQuanYi Zen Hei", "Segoe UI", "Arial" }, 28);
+                return _cachedEvacCjkFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
+            if (lang == GameLanguage.AR)
+            {
+                if (_cachedEvacArabicFont == null)
+                    _cachedEvacArabicFont = TryCreateDynamicOsFont(new[] { "Segoe UI", "Tahoma", "Noto Sans Arabic", "DejaVu Sans", "Arial" }, 28);
+                return _cachedEvacArabicFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
+            return PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont
+                   ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        private static Font TryCreateDynamicOsFont(string[] candidates, int size)
+        {
+            try
+            {
+                return Font.CreateDynamicFontFromOSFont(candidates, size);
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static Text CreateStyledText(Transform parent, string name, string content, Font font, int size, Color color, Vector2 pos, Vector2 dims)

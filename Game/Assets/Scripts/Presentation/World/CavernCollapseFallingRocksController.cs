@@ -59,6 +59,12 @@ namespace PlanetDiscover.Presentation.World
         private System.Random _rng = new System.Random(1337);
 
         public bool IsCollapsing => _active;
+        public bool IsPaused { get; private set; }
+
+        public void SetPaused(bool paused)
+        {
+            IsPaused = paused;
+        }
 
         public int ActiveRockCount
         {
@@ -95,13 +101,14 @@ namespace PlanetDiscover.Presentation.World
             else
             {
                 _active = false;
+                IsPaused = false;
                 DeactivateAllRocks();
             }
         }
 
         private void Update()
         {
-            if (!_poolInitialized) return;
+            if (!_poolInitialized || IsPaused) return;
             float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
             if (dt <= 0f) return;
 
@@ -124,6 +131,7 @@ namespace PlanetDiscover.Presentation.World
         /// <summary>Permite simular o ciclo de queda/sumiço em testes EditMode sem esperar frames reais.</summary>
         public void SimulateStepForTests(float dt)
         {
+            if (IsPaused) return;
             if (!_poolInitialized || dt <= 0f) return;
             if (_active)
             {
@@ -221,6 +229,7 @@ namespace PlanetDiscover.Presentation.World
                 r.DustRing.gameObject.SetActive(true);
             }
 
+            if (IsPaused) return;
             if (_shakeCooldown <= 0f && _anchor != null && Application.isPlaying)
             {
                 float dist = Vector2.Distance(

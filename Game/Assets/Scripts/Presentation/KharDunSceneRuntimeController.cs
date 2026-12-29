@@ -891,12 +891,19 @@ namespace PlanetDiscover.Presentation
         private Text _promptText;
         private Transform _hudCanvasRoot;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private const float ToastWidth = 450f;
+        private const float ToastHeight = 52f;
+        private const float DefaultToastTopOffsetY = -138f;
+        private const float EvacuationToastTopOffsetY = -160f;
+        public static bool IsAnyToastVisible { get; private set; }
         private Text _toastText;
         private GameObject _toastRootGo;
         private CanvasGroup _toastCanvasGroup;
         private GlobalCosmicChatTheme.UguiChatChrome _toastChrome;
         private float _toastFade;
         private float _toastTimer;
+        private bool _dwarfEvacuationDialogueRunning;
+        private Transform _cenarioCDwarfActor;
         private bool _bossEntryTriggered;
         private readonly CenarioCBossArenaLockdown _arenaLockdown = new CenarioCBossArenaLockdown();
         private CenarioCBossArenaBarrierView _arenaBarrier;
@@ -2888,6 +2895,8 @@ namespace PlanetDiscover.Presentation
                     ValeriusKnightIntroDirector.EquipValeriusLavaBlade(go.transform);
                 if (n.Contains("dwarf"))
                 {
+                    if (_cenarioCDwarfActor == null || n.Contains("npc_koor_dwarf_merchant"))
+                        _cenarioCDwarfActor = go.transform;
                     var livingDwarf = go.GetComponent<DwarfBlacksmithLivingController>() ?? go.AddComponent<DwarfBlacksmithLivingController>();
                     livingDwarf.Configure(heroTarget: _heroActor, isInMotherShip: false);
                 }
@@ -3164,6 +3173,24 @@ namespace PlanetDiscover.Presentation
             UIInputBlocker.SetSoftMenuOpen(SoftMenuGateOwner, false);
             _smartOccluderFader.RestoreAll();
             UnregisterPreloadSource();
+            _dwarfEvacuationDialogueRunning = false;
+            CavernCollapseRocks?.SetPaused(false);
+            IsAnyToastVisible = false;
+            var evacDilemma = Session?.CenarioCBossDilemma;
+            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
+                && evacDilemma != null && evacDilemma.EvacuationCountdownActive && !evacDilemma.BacktrackEscapeCompleted
+                && SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.isActiveAndEnabled)
+            {
+                SlowMoDilemmaOverlay.UpdateEvacuationCountdownHud(
+                    true, evacDilemma.RemainingEvacuationSeconds, awaitingDwarfTalk: evacDilemma.AwaitingDwarfEvacuationTalk, paused: false);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            _dwarfEvacuationDialogueRunning = false;
+            CavernCollapseRocks?.SetPaused(false);
+            IsAnyToastVisible = false;
         }
 
         private bool ResolveLevelUpTarget(CombatUnitState unit, out Transform target, out float footOffsetY)
@@ -3289,6 +3316,7 @@ namespace PlanetDiscover.Presentation
                 _toastTimer -= toastDt;
                 if (_toastTimer <= 0f)
                 {
+                    IsAnyToastVisible = false;
                     if (_toastText != null) _toastText.text = "";
                     if (_toastCanvasGroup != null) _toastCanvasGroup.alpha = 0f;
                     var rootGo = _toastRootGo != null
@@ -3300,6 +3328,7 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
+                    UpdateToastTopOffset();
                     _toastFade = Mathf.Min(1f, _toastFade + toastDt / 0.18f);
                     float outFade = _toastTimer < 0.45f ? Mathf.Clamp01(_toastTimer / 0.45f) : 1f;
                     float alpha = _toastFade * outFade;
@@ -3342,8 +3371,38 @@ namespace PlanetDiscover.Presentation
             var menuWorld = UpdateMenuWorldGate(tutorialOwnsInput);
             if (menuWorld.AnyMenuOpen || !MenuWorldRules.ShouldTickWorld(menuWorld)) _worldCombat?.ExitEngagedCombat(); // menu/diálogo/cutscene encerra o combate engajado
 
+            bool balloonActive = _balloonDialogue != null && _balloonDialogue.IsActive;
+            if (_dwarfEvacuationDialogueRunning && !balloonActive)
+            {
+                _dwarfEvacuationDialogueRunning = false;
+                EnsureCavernCollapseRocksController()?.SetPaused(false);
+                var evacDilemma = Session?.CenarioCBossDilemma;
+                if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
+                    && evacDilemma != null && evacDilemma.EvacuationCountdownActive && !evacDilemma.BacktrackEscapeCompleted)
+                {
+                    SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(
+                        true, evacDilemma.RemainingEvacuationSeconds, awaitingDwarfTalk: evacDilemma.AwaitingDwarfEvacuationTalk, paused: false);
+                }
+            }
+            else if (!_dwarfEvacuationDialogueRunning && !balloonActive && CavernCollapseRocks != null && CavernCollapseRocks.IsPaused)
+            {
+                CavernCollapseRocks.SetPaused(false);
+            }
+
             if (!MenuWorldRules.ShouldTickWorld(menuWorld))
             {
+                if (_dwarfEvacuationDialogueRunning || balloonActive)
+                {
+                    if (CavernCollapseRocks != null && !CavernCollapseRocks.IsPaused)
+                        CavernCollapseRocks.SetPaused(true);
+                    var evacDilemma = Session?.CenarioCBossDilemma;
+                    if (_dwarfEvacuationDialogueRunning && SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
+                        && evacDilemma != null && evacDilemma.EvacuationCountdownActive && !evacDilemma.BacktrackEscapeCompleted)
+                    {
+                        SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(
+                            true, evacDilemma.RemainingEvacuationSeconds, awaitingDwarfTalk: evacDilemma.AwaitingDwarfEvacuationTalk, paused: true);
+                    }
+                }
                 if (_heroAnim != null)
                     HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_heroAnim, Vector3.zero, _currentHeroGroundY, Time.unscaledDeltaTime, false, HeroMoveSpeed);
                 return;
@@ -4836,13 +4895,8 @@ namespace PlanetDiscover.Presentation
             {
                 if (Session?.CenarioCBossDilemma != null && Session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk)
                 {
-                    var evacRes = Session.TalkToDwarfForCenarioCEvacuation();
-                    if (evacRes.Ok)
-                    {
-                        SyncSceneVisualsWithProgress();
-                        ShowToast("O ANÃO: 'Vamos evacuar a Vila de Koor agora! O caminho da frente fechou — CORRA PELA ENTRADA ANTES DO TEMPO ACABAR!'");
-                        return;
-                    }
+                    StartDwarfEvacuationGratitudeDialogue();
+                    return;
                 }
                 OpenDwarfShopPanel();
                 return;
@@ -7944,6 +7998,73 @@ namespace PlanetDiscover.Presentation
             return actor.position + Vector3.up * (role == EncounterSpeakerRole.Mentor ? 1.75f : 2.1f);
         }
 
+        private void StartDwarfEvacuationGratitudeDialogue()
+        {
+            if (_dwarfEvacuationDialogueRunning) return;
+            var dilemma = Session?.CenarioCBossDilemma;
+            if (dilemma == null || !dilemma.AwaitingDwarfEvacuationTalk) return;
+
+            _dwarfEvacuationDialogueRunning = true;
+            ClearClickMove();
+            _nearestInteractable = null;
+            _nearestInteractableName = "";
+            HD2DCameraRig.CancelGlobalShake();
+            _worldCombat?.ExitEngagedCombat();
+            EnsureCavernCollapseRocksController()?.SetPaused(true);
+            SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(
+                true, dilemma.RemainingEvacuationSeconds, awaitingDwarfTalk: true, paused: true);
+
+            var lang = GameSettingsManager.CurrentLanguage;
+            var lines = KoorDwarfEvacuationDialogueCatalog.BuildDialogueLines(lang, ResolveHeroDisplayName());
+            if (_balloonDialogue == null) _balloonDialogue = SpeechBalloonDialogueOverlay.Ensure(transform);
+            if (_balloonDialogue == null)
+            {
+                FinishDwarfEvacuationGratitudeDialogue(lang);
+                return;
+            }
+            Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
+            _balloonDialogue.Begin(
+                lines,
+                ResolveDwarfEvacuationHeadAnchor,
+                cam,
+                onFinished: _ => FinishDwarfEvacuationGratitudeDialogue(lang),
+                captureCamera: false,
+                preLocalized: true);
+        }
+
+        private void FinishDwarfEvacuationGratitudeDialogue(GameLanguage lang)
+        {
+            if (!_dwarfEvacuationDialogueRunning) return;
+            _dwarfEvacuationDialogueRunning = false;
+            EnsureCavernCollapseRocksController()?.SetPaused(false);
+
+            var dilemma = Session?.CenarioCBossDilemma;
+            if (dilemma != null && dilemma.AwaitingDwarfEvacuationTalk)
+                Session.TalkToDwarfForCenarioCEvacuation();
+
+            dilemma = Session?.CenarioCBossDilemma;
+            bool countdownActive = dilemma != null && dilemma.EvacuationCountdownActive && !dilemma.BacktrackEscapeCompleted;
+            SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(
+                countdownActive,
+                dilemma != null ? dilemma.RemainingEvacuationSeconds : 0f,
+                awaitingDwarfTalk: dilemma != null && dilemma.AwaitingDwarfEvacuationTalk,
+                paused: false);
+            SyncSceneVisualsWithProgress();
+            ShowToast(KoorDwarfEvacuationDialogueCatalog.GetAfterTalkToast(lang));
+        }
+
+        private Vector3? ResolveDwarfEvacuationHeadAnchor(EncounterSpeakerRole role)
+        {
+            Transform actor = role == EncounterSpeakerRole.Mentor
+                ? (_cenarioCDwarfActor != null ? _cenarioCDwarfActor : FindSocket("Socket_NPC_DwarfMerchant"))
+                : _heroActor;
+            if (actor == null) return null;
+            var anim = actor.GetComponentInChildren<Animator>();
+            var head = anim != null && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+            if (head != null) return head.position + Vector3.up * (role == EncounterSpeakerRole.Mentor ? 0.42f : 0.38f);
+            return actor.position + Vector3.up * (role == EncounterSpeakerRole.Mentor ? 1.75f : 2.1f);
+        }
+
         private void TriggerCrashedShipReturnSequence()
         {
             if (_crashedShipReturnSequenceActive || MapTransitionLoadingController.IsAnyTransitioning) return;
@@ -8181,15 +8302,13 @@ namespace PlanetDiscover.Presentation
 
             // Toast central-superior no novo padrão global AAA Cósmico-Obsidiana (substitui banner_checkpoint_saved antigo)
             // Versão compacta e discreta (~40% mais estreita, ~46% mais baixa): moldura e crista proporcionais.
-            const float ToastWidth = 450f;
-            const float ToastHeight = 52f;
             var toastGo = new GameObject("ToastText", typeof(RectTransform));
             toastGo.transform.SetParent(cGo.transform, false);
             var toastRt = (RectTransform)toastGo.transform;
             toastRt.anchorMin = new Vector2(0.5f, 1f);
             toastRt.anchorMax = new Vector2(0.5f, 1f);
             toastRt.pivot = new Vector2(0.5f, 1f);
-            toastRt.anchoredPosition = new Vector2(0f, -138f);
+            toastRt.anchoredPosition = new Vector2(0f, DefaultToastTopOffsetY);
             toastRt.sizeDelta = new Vector2(ToastWidth, ToastHeight);
             _toastRootGo = toastGo;
             _toastCanvasGroup = toastGo.AddComponent<CanvasGroup>();
@@ -8243,7 +8362,7 @@ namespace PlanetDiscover.Presentation
             _toastText.resizeTextMaxSize = 14;
             _toastText.alignment = TextAnchor.MiddleCenter;
             GlobalCosmicChatTheme.StyleUguiText(_toastText, isSpeaker: false, isHint: false, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
-            HudUiKit.ApplyTopCenterSafeArea(toastRt, ToastWidth, ToastHeight, -138f);
+            HudUiKit.ApplyTopCenterSafeArea(toastRt, ToastWidth, ToastHeight, DefaultToastTopOffsetY);
             toastGo.SetActive(false);
             { InitStep("hud.canvas"); if (sliced) { yield return null; _initSw.Restart(); } }
 
@@ -8289,7 +8408,9 @@ namespace PlanetDiscover.Presentation
             }
             if (s.IndexOf("Valerius", StringComparison.OrdinalIgnoreCase) >= 0
                 || s.IndexOf("O ANÃO", StringComparison.OrdinalIgnoreCase) >= 0
-                || s.IndexOf("Pilar aceso", StringComparison.OrdinalIgnoreCase) >= 0)
+                || s.IndexOf("Gurim", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("Pilar aceso", StringComparison.OrdinalIgnoreCase) >= 0
+                || IsDwarfAfterTalkToast(s))
             {
                 accent = GlobalCosmicChatTheme.MentorAccentGold;
                 textColor = new Color(1f, 0.95f, 0.82f, 1f);
@@ -8297,6 +8418,18 @@ namespace PlanetDiscover.Presentation
             }
             accent = GlobalCosmicChatTheme.HeroAccentCyan;
             textColor = GlobalCosmicChatTheme.BodyWhiteText;
+        }
+
+        private static bool IsDwarfAfterTalkToast(string msg)
+        {
+            if (string.IsNullOrEmpty(msg)) return false;
+            return string.Equals(msg, KoorDwarfEvacuationDialogueCatalog.GetAfterTalkToast(GameLanguage.BR), StringComparison.Ordinal)
+                || string.Equals(msg, KoorDwarfEvacuationDialogueCatalog.GetAfterTalkToast(GameLanguage.PT), StringComparison.Ordinal)
+                || string.Equals(msg, KoorDwarfEvacuationDialogueCatalog.GetAfterTalkToast(GameLanguage.EN), StringComparison.Ordinal)
+                || string.Equals(msg, KoorDwarfEvacuationDialogueCatalog.GetAfterTalkToast(GameLanguage.FR), StringComparison.Ordinal)
+                || string.Equals(msg, KoorDwarfEvacuationDialogueCatalog.GetAfterTalkToast(GameLanguage.AL), StringComparison.Ordinal)
+                || string.Equals(msg, KoorDwarfEvacuationDialogueCatalog.GetAfterTalkToast(GameLanguage.CH), StringComparison.Ordinal)
+                || string.Equals(msg, KoorDwarfEvacuationDialogueCatalog.GetAfterTalkToast(GameLanguage.AR), StringComparison.Ordinal);
         }
 
         private void ShowToast(string msg)
@@ -8318,10 +8451,31 @@ namespace PlanetDiscover.Presentation
                         ? _toastText.transform.parent.parent.gameObject
                         : null);
                 if (rootGo != null)
+                {
+                    UpdateToastTopOffset();
                     rootGo.SetActive(true); // ToastText root (host -> inner -> text)
+                    IsAnyToastVisible = true;
+                }
             }
             _toastTimer = 4.5f;
             PlanetDiscover.Presentation.Audio.SfxBus.RaiseToast(msg); // ui/error · notification · quest_complete (SfxEventRouter)
+        }
+
+        private void UpdateToastTopOffset()
+        {
+            var rootGo = _toastRootGo != null
+                ? _toastRootGo
+                : (_toastText != null && _toastText.transform.parent != null && _toastText.transform.parent.parent != null
+                    ? _toastText.transform.parent.parent.gameObject
+                    : null);
+            if (rootGo == null) return;
+            var rt = rootGo.transform as RectTransform;
+            if (rt == null) return;
+            float targetY = CenarioCSlowMoDilemmaOverlay.IsAnyEvacuationHudVisible
+                ? EvacuationToastTopOffsetY
+                : DefaultToastTopOffsetY;
+            if (Mathf.Abs(rt.anchoredPosition.y - targetY) > 0.5f)
+                HudUiKit.ApplyTopCenterSafeArea(rt, ToastWidth, ToastHeight, targetY);
         }
 
         private static Text CreateHudText(Transform parent, string name, string content, Font font, int size, Color col, Vector2 dims)
@@ -8396,7 +8550,7 @@ namespace PlanetDiscover.Presentation
             if (socketName == "Socket_NPC_DwarfMerchant")
             {
                 if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk)
-                    return "O Anão — EVACUAR A VILA DE KOOR AGORA!";
+                    return KoorDwarfEvacuationDialogueCatalog.GetDwarfInteractPromptLabel(GameSettingsManager.CurrentLanguage);
                 return "O Anão Comerciante (Cidade do Koor)";
             }
             if (socketName == "Socket_Personagem_Leste") return "Valerius Korr (Recrutar 1º Parceiro)";

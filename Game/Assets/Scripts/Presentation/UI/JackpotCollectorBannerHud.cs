@@ -1,5 +1,6 @@
 using System;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -25,6 +26,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private const float DefaultTopPx = 66f;
         private const float BelowTargetHudTopPx = 114f;
+        private const float BelowEvacuationTopPx = 148f;
+        private const float BelowEvacuationWithToastTopPx = 228f;
 
         private UIDocument _document;
         private PanelSettings _panelSettings;
@@ -268,6 +271,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             bool hiddenByModal = UIInputBlocker.AreGameplayKeysBlocked
+                || SpeechBalloonDialogueOverlay.AnyActive
                 || (_uiTheme != null && _uiTheme.ActivePanel != ExclusivePanelId.None);
 
             float targetReveal = (_activeVisible && !hiddenByModal && !_dismissing) ? 1f : 0f;
@@ -282,11 +286,21 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            if (_anchor.style.display != DisplayStyle.Flex)
+            bool justShown = _anchor.style.display != DisplayStyle.Flex;
+            if (justShown)
                 _anchor.style.display = DisplayStyle.Flex;
 
             float targetTop = (_targetHud != null && _targetHud.IsVisible) ? BelowTargetHudTopPx : DefaultTopPx;
-            _currentTopPx = Mathf.Lerp(_currentTopPx, targetTop, Mathf.Clamp01(dt * 8f));
+            bool snapTop = justShown;
+            if (CenarioCSlowMoDilemmaOverlay.IsAnyEvacuationHudVisible)
+            {
+                bool toastVisible = KharDunSceneRuntimeController.IsAnyToastVisible;
+                float evacTop = toastVisible ? BelowEvacuationWithToastTopPx : BelowEvacuationTopPx;
+                targetTop = Mathf.Max(targetTop, evacTop);
+                if (toastVisible && evacTop > _currentTopPx)
+                    snapTop = true;
+            }
+            _currentTopPx = snapTop ? targetTop : Mathf.Lerp(_currentTopPx, targetTop, Mathf.Clamp01(dt * 8f));
 
             float eased = _reveal01 * _reveal01 * (3f - 2f * _reveal01);
             float shakeX = _hitFlash > 0.01f ? Mathf.Sin(_animTime * 68f) * 3.5f * _hitFlash : 0f;
