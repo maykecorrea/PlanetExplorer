@@ -286,7 +286,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Regex.IsMatch(cancelBody, @"if\s*\(\s*IsItemContextMenuOpen\s*\)\s*\{[\s\S]*?CloseItemContextMenu\s*\(\s*\)\s*;[\s\S]*?SwallowPointer\s*\(\s*\)"),
                 "TryConsumeCancelForSubModal must call SwallowPointer() when closing IsItemContextMenuOpen.");
 
-            // Disabled-button guard (e.g., max-level Evoluir) inside hotkey dispatch.
+            // Disabled-button guard inside hotkey dispatch.
             string triggerBody = ExtractSlice(src, "public bool TryTriggerItemContextMenuHotkey(", "private void HandleItemContextMenuHotkeyInput(");
             StringAssert.Contains("enabledSelf", triggerBody, "TryTriggerItemContextMenuHotkey must check enabledSelf before invoking action.");
             StringAssert.Contains("UIInputBlocker.SwallowPointer()", triggerBody, "TryTriggerItemContextMenuHotkey must swallow keys/pointer on trigger.");
@@ -319,7 +319,6 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 "ctx_btn_equip",
                 "ctx_btn_equip_offhand",
-                "ctx_btn_levelup_weapon_dust",
                 "ctx_btn_inspect_equip",
                 "ctx_btn_use",
                 "ctx_btn_quick_use",
@@ -330,6 +329,8 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 StringAssert.Contains($"\"{btnName}\"", popupBody, $"Missing button name '{btnName}'.");
             }
+            StringAssert.DoesNotContain("ctx_btn_levelup_weapon_dust", popupBody, "Weapon upgrade button must not exist in item context menu (Dwarf-only upgrade rule).");
+            StringAssert.DoesNotContain("TryLevelUpWeaponWithCrystalDust(", popupBody, "Item context menu must not call TryLevelUpWeaponWithCrystalDust (Dwarf-only upgrade rule).");
 
             // No CreatePrimitive calls and zero forbidden Unicode icon glyphs.
             StringAssert.DoesNotContain("CreatePrimitive", StripLineComments(src), "SplitCharacterModalPanel.cs must not use CreatePrimitive.");

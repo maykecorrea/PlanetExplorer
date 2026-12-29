@@ -895,3 +895,17 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | `Game/Assets/Scripts/Backend/GameSession.cs` + `SaveRepository.cs` + `GameProfileDashboardSync.cs` | Migração automática de saves legados para `OwnedPetIds`, proteção contra re-concessão após desequipe voluntário em `HasAnyPetOwnedInSession` e exposição de pets não equipados no dashboard. |
 | `Game/Assets/Resources/Textures/UI/Tabs/tab_pets_icon.png` | Ícone medalhão transparente 256×256 da aba `PETS`. |
 | `Game/Assets/Tests/EditMode/ExclusivePetsTabAndZeroWeightTests.cs` + `Game/Assets/Tests/EditMode/ExclusivePetsPersistenceTests.cs` (+ `.meta`) | Suítes EditMode cobrindo peso/espaço zero nos 64 pets, migração de itens legados, localização nos 7 idiomas, guardas estáticas de UI/asset e persistência/reload de `OwnedPetIds`. |
+
+---
+
+### Upgrade Exclusivo no Anão e Tutorial na Nave-Mãe
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Scripts/Core/Story/ShipDwarfWorkshopTutorialCatalog.cs` | Catálogo localizado (4 etapas × 7 idiomas, trava Zero-Emoji) do tutorial da oficina do Anão na Nave-Mãe e dica de evolução exclusiva no Anão. |
+| `Game/Assets/Scripts/Core/Story/PlayerJourneyState.cs` | Flag persistida `ShipDwarfWorkshopTutorialCompleted` e método `CompleteShipDwarfWorkshopTutorial()`. |
+| `Game/Assets/Scripts/Presentation/UI/DwarfMerchantAndBlacksmithModal.ShipTutorial.cs` | Tutorial automático ao abrir o Anão dentro da Nave-Mãe, replay `?` e proteção `InvulnerabilityGuard`. |
+| `Game/Assets/Scripts/Presentation/UI/DwarfMerchantAndBlacksmithModal.cs` | Parâmetro `openedFromShip` em `Open(...)` e botão de replay `btn_ship_dwarf_tutorial_replay`. |
+| `Game/Assets/Scripts/Presentation/MotherShipInteriorRuntimeController.cs` | Passa `openedFromShip: true` ao abrir o modal do Anão pela Nave-Mãe. |
+| `Game/Assets/Scripts/Presentation/UI/SplitCharacterModalPanel.Equipment.cs` + `SplitCharacterModalPanel.cs` + `RpgPreBattlePanels.cs` | Removidos botões de upgrade fora do Anão, substituídos por indicação não clicável da evolução exclusiva na oficina do Anão. |
+| `Game/Assets/Tests/EditMode/DwarfOnlyUpgradeAndShipTutorialTests.cs` | Travas EditMode puro-Core de upgrade exclusivo no Anão, tutorial nos 7 idiomas (Zero-Emoji) e zero custo orgânico. |

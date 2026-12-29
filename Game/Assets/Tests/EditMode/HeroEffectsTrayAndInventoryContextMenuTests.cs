@@ -349,8 +349,9 @@ namespace PlanetDiscover.Tests.EditMode
                 var menu = modal.ItemContextMenuElement;
                 Assert.IsNotNull(menu);
                 var dustBtn = menu.Q<Button>("ctx_btn_levelup_weapon_dust");
-                Assert.IsNotNull(dustBtn, "Menu de contexto de arma deve oferecer evolução com Pó de Estrela.");
-                StringAssert.Contains("Pó de Estrela", CosmicUi.ButtonText(dustBtn));
+                Assert.IsNull(dustBtn, "Menu de contexto de arma não deve oferecer evolução direta fora da oficina do Anão.");
+                var dwarfHint = menu.Q<Label>("ctx_hint_upgrade_dwarf_only");
+                Assert.IsNotNull(dwarfHint, "Menu de contexto de arma deve exibir aviso de evolução exclusiva na oficina do Anão.");
             }
             finally
             {

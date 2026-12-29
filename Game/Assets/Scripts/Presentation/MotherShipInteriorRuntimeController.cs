@@ -1944,7 +1944,7 @@ namespace PlanetDiscover.Presentation
                 ShowToast("Oficina sem o Anão — Terminal de Forja Automatizado ativado (Loja · Forja +0→+17 · Gemas · Reparo).");
                 EnsureUiHostAndModals();
                 _dwarfModal.BindSession(_session);
-                _dwarfModal.Open(DwarfModalView.ChoiceHub);
+                _dwarfModal.Open(DwarfModalView.ChoiceHub, openedFromShip: true);
                 _questTrackerCard?.Refresh(_session);
                 _worldPrompt.Hide(1f);
                 UIInputBlocker.SetModalOpen(ModalGateOwner, true);
@@ -1972,7 +1972,7 @@ namespace PlanetDiscover.Presentation
 
             EnsureUiHostAndModals();
             _dwarfModal.BindSession(_session);
-            _dwarfModal.Open(DwarfModalView.ChoiceHub);
+            _dwarfModal.Open(DwarfModalView.ChoiceHub, openedFromShip: true);
             _questTrackerCard?.Refresh(_session);
             _worldPrompt.Hide(1f);
             UIInputBlocker.SetModalOpen(ModalGateOwner, true);

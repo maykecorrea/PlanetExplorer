@@ -80,6 +80,8 @@ namespace PlanetDiscover.Core.Story
         public bool GameplayTutorialSkipped;
         /// <summary>Missão pós-2ª fase (Vael-Mora): falar com o Anão na Nave -> abrir Shopping de Itens -> ir à Forja e aprender como funciona.</summary>
         public DwarfForgeMissionStage DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
+        /// <summary>Tutorial da Oficina do Anão (Loja e Forja) a bordo da Nave-Mãe concluído ou pulado. Padrão false em saves legados.</summary>
+        public bool ShipDwarfWorkshopTutorialCompleted;
 
         // ==================== PASSO 2 & ATOS INTERCALADOS: ATOS CÓSMICOS I..X ====================
         /// <summary>True após concluir o Ato 1 do Cosmos (Proteger a Nave-Mãe).</summary>
@@ -336,6 +338,12 @@ namespace PlanetDiscover.Core.Story
             }
             if (DwarfForgeMission == DwarfForgeMissionStage.NotStarted)
                 DwarfForgeMission = DwarfForgeMissionStage.TalkToDwarfOnShip;
+        }
+
+        /// <summary>Marca o tutorial da Oficina do Anão (Loja e Forja) a bordo da Nave-Mãe como concluído.</summary>
+        public void CompleteShipDwarfWorkshopTutorial()
+        {
+            ShipDwarfWorkshopTutorialCompleted = true;
         }
 
         /// <summary>Marca a conclusão do Ato 1 do Cosmos e revela a Nave-Mãe no radar.</summary>
