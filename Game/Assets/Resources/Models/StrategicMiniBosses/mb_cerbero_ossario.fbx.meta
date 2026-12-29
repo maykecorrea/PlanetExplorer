@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: mb_cerbero_ossario_Armature|Spawn
+      takeName: Spawn
       internalID: -8883778221731262443
       firstFrame: 0
       lastFrame: 48
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: mb_cerbero_ossario_Armature|Idle
+      takeName: Idle
       internalID: 3717039594758513696
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: mb_cerbero_ossario_Armature|Walk
+      takeName: Walk
       internalID: 1548605949255239182
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: mb_cerbero_ossario_Armature|Attack
+      takeName: Attack
       internalID: -2096308989090454084
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: mb_cerbero_ossario_Armature|Defend
+      takeName: Defend
       internalID: 1895852592166524604
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: mb_cerbero_ossario_Armature|CastMagic
+      takeName: CastMagic
       internalID: 2569736784436570580
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: mb_cerbero_ossario_Armature|Skill
+      takeName: Skill
       internalID: -8894479268753530185
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: mb_cerbero_ossario_Armature|Death
+      takeName: Death
       internalID: -4731917062103043858
       firstFrame: 0
       lastFrame: 52

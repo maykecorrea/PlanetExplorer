@@ -145,7 +145,8 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < KharDunCrabClipRules.ClipCount; i++)
             {
                 var c = (CrabClip)i;
-                _mixer.SetInputWeight(i, mix.Get(c));
+                float weight = mix.Get(c);
+                _mixer.SetInputWeight(i, weight);
                 var p = _playables[i];
                 if (KharDunCrabClipRules.IsLooping(c))
                 {
@@ -153,7 +154,13 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
                 float t = c == CrabClip.Attack ? attackT : (c == CrabClip.Hit ? hitT : deathT);
-                if (t < 0f) { SetTimeNoEvents(p, 0d); p.SetSpeed(0d); continue; }
+                if (t < 0f)
+                {
+                    // Só zera o one-shot depois que o peso realmente zerou (evita corte seco de 1 quadro no fade-out).
+                    if (weight <= 0.01f) SetTimeNoEvents(p, 0d);
+                    p.SetSpeed(0d);
+                    continue;
+                }
                 float now = KharDunCrabClipRules.OneShotTime(c, t);
                 // O quadro é amostrado exatamente em "now" (sem atraso de 1 quadro). O AnimationEvent Impact só pode
                 // disparar no quadro em que o relógio cruza 0,45 s (a mesma regra do AttackImpact do código), uma vez:

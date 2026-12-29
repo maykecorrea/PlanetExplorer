@@ -61,6 +61,7 @@ namespace PlanetDiscover.Presentation.Combat
         private float _moveSpeed;
         private bool _combatAlert;
         private bool _isDead;
+        private bool _hasSquadEntityParent;
 
         private float _attackT = -1f;
         private float _attackDur = KharDunCustomMonsterClipRules.DefaultAttackDuration;
@@ -81,6 +82,8 @@ namespace PlanetDiscover.Presentation.Combat
 
         public bool IsDead => _isDead;
         public bool UseUnscaledTime { get; set; }
+        /// <summary>Quando true, suprime a inclinacao procedural de morte (78 deg) para evitar somar com um driver pai (ex.: SquadEntityView).</summary>
+        public bool SuppressProceduralDeathTip { get; set; }
 
         public static void ClearClipCache() => ClipCache.Clear();
 
@@ -102,6 +105,7 @@ namespace PlanetDiscover.Presentation.Combat
             _modelResourcePath = modelResourcePath ?? string.Empty;
             _modelId = ExtractModelId(_modelResourcePath, visualInst.name);
             _visualHeight = Mathf.Max(0.4f, visualHeightMeters);
+            _hasSquadEntityParent = visualInst.GetComponentInParent<SquadBattle.SquadEntityView>(true) != null;
 
             _baseLocalPos = transform.localPosition;
             _baseLocalRot = transform.localRotation;
@@ -353,15 +357,19 @@ namespace PlanetDiscover.Presentation.Combat
             if (_path == AnimPath.Legacy && _legacy != null)
             {
                 string chosen = ResolveLegacySkillActionName(isSecondSkill, out string matchedStateName);
+                bool hasSpeedOverride = false;
                 if (!string.IsNullOrEmpty(matchedStateName) && _legacyAnim != null)
                 {
                     AnimationState st = _legacyAnim[matchedStateName];
                     if (st != null)
-                        st.speed = explicitTelegraph && st.length > 0.05f
+                    {
+                        hasSpeedOverride = explicitTelegraph && st.length > 0.05f;
+                        st.speed = hasSpeedOverride
                             ? Mathf.Clamp(st.length / effectiveDur, 0.35f, 3.0f)
                             : 1f;
+                    }
                 }
-                _legacy.TriggerAction(chosen, effectiveDur);
+                _legacy.TriggerAction(chosen, effectiveDur, preserveSpeed: hasSpeedOverride);
                 return;
             }
             if (_path == AnimPath.GenericPlayable)
@@ -746,10 +754,14 @@ namespace PlanetDiscover.Presentation.Combat
 
             if (applyDeath && _deathT >= 0f)
             {
-                float t01 = Mathf.Clamp01(_deathT / 0.55f);
-                float ease = t01 * t01 * (3f - 2f * t01);
-                pitchDeg = Mathf.Lerp(0f, 78f, ease);
-                posOff.y = -Mathf.Lerp(0f, _visualHeight * 0.16f, ease);
+                bool skipDeathTip = SuppressProceduralDeathTip || (!HasActiveAnimator && _hasSquadEntityParent);
+                if (!skipDeathTip)
+                {
+                    float t01 = Mathf.Clamp01(_deathT / 0.55f);
+                    float ease = t01 * t01 * (3f - 2f * t01);
+                    pitchDeg = Mathf.Lerp(0f, 78f, ease);
+                    posOff.y = -Mathf.Lerp(0f, _visualHeight * 0.16f, ease);
+                }
             }
             else
             {

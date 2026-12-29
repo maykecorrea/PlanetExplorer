@@ -33,6 +33,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             public Transform T;
             public Quaternion RestLocal, RelRest;
             public Vector3 RestLocalPos;
+            public Vector3 RestLocalScale;
             public Quaternion Acc;
         }
 
@@ -76,6 +77,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     T = t,
                     RestLocal = t.localRotation,
                     RestLocalPos = t.localPosition,
+                    RestLocalScale = t.localScale,
                     RelRest = inv * t.rotation,
                     Acc = Quaternion.identity
                 };
@@ -228,6 +230,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (State == MobAnimState.Death) return;
             State = MobAnimState.Death;
             _stateT = 0f;
+            _hitT = -1f;
+            _recoilT = -1f;
             _speed = 0f;
             _smoothSpeed = 0f;
             _castGlowColor = Color.clear;
@@ -330,10 +334,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 b.Acc = Quaternion.identity;
                 b.T.localPosition = b.RestLocalPos;
+                b.T.localScale = b.RestLocalScale;
             }
 
             Vector3 hipsOffset = Vector3.zero, rootOffset = Vector3.zero;
-            float rootPitch = 0f, rootRoll = 0f;
+            float rootPitch = 0f, rootRoll = 0f, rootFlatten = 1f, rootSpread = 1f;
             bool quad = Archetype == MobRigArchetype.Quadruped;
             float castGlow01 = 0f;
 
@@ -513,7 +518,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             // 8. Morte animada
             if (State == MobAnimState.Death)
             {
-                EvaluateDeathPose(quad, ref hipsOffset, ref rootOffset, ref rootPitch, ref rootRoll);
+                EvaluateDeathPose(quad, ref hipsOffset, ref rootOffset, ref rootPitch, ref rootRoll, ref rootFlatten, ref rootSpread);
             }
 
             // 9. Aplica rotações no espaço do personagem com máxima precisão
@@ -529,6 +534,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 var q = Quaternion.AngleAxis(rootPitch, Vector3.right) * Quaternion.AngleAxis(rootRoll, Vector3.forward);
                 root.T.localRotation = root.RestLocal * Quaternion.Inverse(root.RelRest) * q * root.RelRest;
+                if (!Mathf.Approximately(rootFlatten, 1f) || !Mathf.Approximately(rootSpread, 1f))
+                {
+                    Vector3 localUp = Quaternion.Inverse(root.RelRest) * Vector3.up;
+                    Vector3 squashVec = new Vector3(
+                        Mathf.Lerp(rootSpread, rootFlatten, localUp.x * localUp.x),
+                        Mathf.Lerp(rootSpread, rootFlatten, localUp.y * localUp.y),
+                        Mathf.Lerp(rootSpread, rootFlatten, localUp.z * localUp.z));
+                    root.T.localScale = Vector3.Scale(root.RestLocalScale, squashVec);
+                }
                 Vector3 pivot = quad ? new Vector3(0.28f * Height, 0f, 0f) : new Vector3(0f, 0f, 0.25f * Height);
                 Vector3 swing = pivot - q * pivot;
                 Vector3 restInSpace = _space.InverseTransformPoint(root.T.parent.TransformPoint(root.RestLocalPos));
@@ -926,7 +940,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             return prep * 0.7f;
         }
 
-        private void EvaluateDeathPose(bool quad, ref Vector3 hipsOffset, ref Vector3 rootOffset, ref float rootPitch, ref float rootRoll)
+        private void EvaluateDeathPose(bool quad, ref Vector3 hipsOffset, ref Vector3 rootOffset, ref float rootPitch, ref float rootRoll, ref float rootFlatten, ref float rootSpread)
         {
             float t = _stateT;
             float k1 = Smooth(Mathf.Clamp01(t / 0.45f));
@@ -962,6 +976,36 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Rot("tail2", Vector3.up, 28f * k2 - 10f * settle);
                 rootRoll = 74f * k2 - 3.0f * settle;
                 hipsOffset.y -= 0.22f * Height * k1;
+            }
+            else if (GaitProfile == VaelMoraMobGaitProfile.PredatorGallop)
+            {
+                // Colapso gelatinoso do predador: patas abrem/dobram, tronco relaxa e o corpo achata no chão (sem ossos aracnídeos).
+                float squashT = Mathf.Clamp01(k1 * 0.45f + k2 * 0.55f);
+                rootFlatten = Mathf.Clamp(Mathf.Lerp(1f, 0.30f, squashT) - 0.06f * settle, 0.22f, 1f);
+                rootSpread = Mathf.Lerp(1f, 1.32f, squashT) + 0.08f * settle;
+                Rot("frontleg_up.L", Vector3.right, -38f * k1);
+                Rot("frontleg_up.R", Vector3.right, -38f * k1);
+                Rot("frontleg_up.L", Vector3.forward, 26f * k2 + 5f * settle);
+                Rot("frontleg_up.R", Vector3.forward, -26f * k2 - 5f * settle);
+                Rot("frontleg_lo.L", Vector3.right, 58f * k1 + 5f * settle);
+                Rot("frontleg_lo.R", Vector3.right, 58f * k1 + 5f * settle);
+                Rot("backleg_up.L", Vector3.right, 34f * k1);
+                Rot("backleg_up.R", Vector3.right, 34f * k1);
+                Rot("backleg_up.L", Vector3.forward, 24f * k2 + 4f * settle);
+                Rot("backleg_up.R", Vector3.forward, -24f * k2 - 4f * settle);
+                Rot("backleg_lo.L", Vector3.right, -58f * k1 - 5f * settle);
+                Rot("backleg_lo.R", Vector3.right, -58f * k1 - 5f * settle);
+                Rot("hips", Vector3.right, 6f * k1);
+                Rot("spine", Vector3.right, 10f * k2 + 3f * settle);
+                Rot("chest", Vector3.right, 14f * k2 + 4f * settle);
+                Rot("neck", Vector3.right, 16f * k2 - 3f * settle);
+                Rot("head", Vector3.right, 22f * k2 - 4f * settle);
+                Rot("tail1", Vector3.right, 14f * k2);
+                Rot("tail1", Vector3.up, 18f * k2 + 6f * settle);
+                Rot("tail2", Vector3.right, 18f * k2);
+                Rot("tail2", Vector3.up, 26f * k2 - 8f * settle);
+                rootPitch = 8f * k2;
+                hipsOffset.y -= 0.08f * Height * k1;
             }
             else
             {

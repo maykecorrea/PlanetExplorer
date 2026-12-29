@@ -1,4 +1,5 @@
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation.Combat;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -25,6 +26,10 @@ namespace PlanetDiscover.Presentation
         private float _t;
         private float _height = 1.5f;
         private float _hoverLift; private Quaternion _hoverTilt = Quaternion.identity;
+        private MonsterAnimationController _monsterAnim;
+        private UniversalMonsterIdleAndCombatAnimator _universalAnim;
+        private bool _checkedAnimComponents;
+        private bool _wasOwnerDead;
 
         // rig do Blender (planta/serpe, round 3): o "visual" é o nó do esqueleto (não dá para reparentar sem quebrar os
         // caminhos dos clips Legacy); deslocamento/inclinação/achatamento vão nele, relativos à pose de base.
@@ -123,9 +128,55 @@ namespace PlanetDiscover.Presentation
             Tick(Time.deltaTime);
         }
 
+        private bool IsOwnerDead()
+        {
+            if (!_checkedAnimComponents)
+            {
+                RefreshAnimComponentCache();
+                _checkedAnimComponents = true;
+            }
+            else if ((!ReferenceEquals(_monsterAnim, null) && _monsterAnim == null)
+                || (!ReferenceEquals(_universalAnim, null) && _universalAnim == null))
+            {
+                RefreshAnimComponentCache();
+            }
+
+            if (_monsterAnim != null && _monsterAnim.IsDead)
+                return true;
+            if (_universalAnim != null && (_universalAnim.IsDead || !_universalAnim.enabled))
+                return true;
+            return false;
+        }
+
+        private void RefreshAnimComponentCache()
+        {
+            _monsterAnim = GetComponent<MonsterAnimationController>();
+            if (_monsterAnim == null)
+                _monsterAnim = GetComponentInChildren<MonsterAnimationController>(true);
+            if (_monsterAnim == null)
+                _monsterAnim = GetComponentInParent<MonsterAnimationController>();
+
+            _universalAnim = GetComponent<UniversalMonsterIdleAndCombatAnimator>();
+            if (_universalAnim == null)
+                _universalAnim = GetComponentInChildren<UniversalMonsterIdleAndCombatAnimator>(true);
+            if (_universalAnim == null)
+                _universalAnim = GetComponentInParent<UniversalMonsterIdleAndCombatAnimator>();
+        }
+
         public void Tick(float dt)
         {
             if (_visual == null || dt <= 0f) return;
+            if (IsOwnerDead())
+            {
+                _wasOwnerDead = true;
+                return;
+            }
+            if (_wasOwnerDead)
+            {
+                _wasOwnerDead = false;
+                _hasLast = false;
+                _vel = Vector3.zero;
+            }
             Vector3 p = transform.position;
             if (_hasLast) _vel = Vector3.Lerp(_vel, (p - _lastPos) / dt, Mathf.Clamp01(dt * 12f));
             _lastPos = p; _hasLast = true;
