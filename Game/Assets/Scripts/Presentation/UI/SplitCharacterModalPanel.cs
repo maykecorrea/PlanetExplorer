@@ -167,6 +167,12 @@ namespace PlanetDiscover.Presentation.UI
         private Vector2 _inventoryCellSize = new Vector2(64f, 64f);
         private float _lastBagItemClickTime;
         private string _lastBagClickedPlacementId = "";
+        private bool _inventoryMultiSelectMode;
+        private readonly HashSet<string> _selectedBatchPlacementIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private bool _batchDeleteConfirmArmed;
+        private float _batchDeleteConfirmArmedAt;
+        private static Texture2D _cachedBatchCheckIconTex;
+        private const float BatchDeleteConfirmTimeoutSeconds = 4.0f;
         private float _lastSkillNodeClickTime;
         private string _lastSkillNodeClickedId = "";
 
@@ -194,6 +200,8 @@ namespace PlanetDiscover.Presentation.UI
         public bool HoverTooltipPinned => _hoverTooltipPinned;
         public bool IsItemContextMenuOpen => _itemContextMenu != null && _itemContextMenu.style.display == DisplayStyle.Flex;
         public int ItemContextMenuHotkeyCount => _itemContextHotkeyActions.Count;
+        public bool IsInventoryMultiSelectMode => _inventoryMultiSelectMode;
+        public int BatchSelectedCount => _selectedBatchPlacementIds.Count;
         public Vector2 CurrentInventoryCellSize => _inventoryCellSize;
 
         public void Initialize(
@@ -476,6 +484,10 @@ namespace PlanetDiscover.Presentation.UI
             HideHoverComparisonTooltip(force: true);
             CloseItemContextMenu();
             CloseInventoryTypeFilterMenu();
+            _inventoryMultiSelectMode = false;
+            _selectedBatchPlacementIds.Clear();
+            _batchDeleteConfirmArmed = false;
+            RefreshInventoryMultiSelectToggleVisual();
             Item3DInspectionStage.ReleaseOwnerIfExists(HoverTooltip3DOwnerKey);
             Item3DInspectionStage.ReleaseOwnerIfExists(ContextMenu3DOwnerKey);
             CloseQuickUseSlotPicker();
@@ -610,6 +622,12 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 return;
             }
+            if (_batchDeleteConfirmArmed && Time.unscaledTime - _batchDeleteConfirmArmedAt > BatchDeleteConfirmTimeoutSeconds)
+            {
+                DisarmBatchDeleteConfirm();
+                if (_activeTab == CharacterModalTab.Inventory)
+                    RebuildLeftContent();
+            }
             if (DesktopInputRouter.WasCloseModalPressed())
             {
                 if (TryConsumeCancelForSubModal())
@@ -662,6 +680,9 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDisable()
         {
             CloseItemContextMenu();
+            _inventoryMultiSelectMode = false;
+            _selectedBatchPlacementIds.Clear();
+            _batchDeleteConfirmArmed = false;
             UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _heroStage?.SetStageVisible(false);
@@ -670,6 +691,9 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDestroy()
         {
             CloseItemContextMenu();
+            _inventoryMultiSelectMode = false;
+            _selectedBatchPlacementIds.Clear();
+            _batchDeleteConfirmArmed = false;
             UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _partyFormationStage?.ReleaseBackdropVideoResources();
@@ -749,6 +773,7 @@ namespace PlanetDiscover.Presentation.UI
             if (IsQuickUseSlotPickerOpen) { CloseQuickUseSlotPicker(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsInventoryTypeFilterMenuOpen) { CloseInventoryTypeFilterMenu(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsItemContextMenuOpen) { CloseItemContextMenu(); _subModalClosedFrame = Time.frameCount; PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer(); return true; }
+            if (_inventoryMultiSelectMode) { ExitInventoryMultiSelectMode(); _subModalClosedFrame = Time.frameCount; PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer(); return true; }
             if (_activeTab == CharacterModalTab.Equipment && _equipSlotDrawerOpen) { CloseRightSideEquipPicker(); _subModalClosedFrame = Time.frameCount; return true; }
             if (_activeTab == CharacterModalTab.SkillTree && !string.IsNullOrEmpty(_selectedSkillId))
             {
@@ -1832,6 +1857,7 @@ namespace PlanetDiscover.Presentation.UI
             HideHoverComparisonTooltip();
             CloseItemContextMenu();
             CloseInventoryTypeFilterMenu();
+            DisarmBatchDeleteConfirm();
             CloseQuickUseSlotPicker();
             CloseSkillLevelUpModal();
             CloseSkillHotbarPicker();
@@ -5296,9 +5322,13 @@ namespace PlanetDiscover.Presentation.UI
             }
             bool hasOverflowItems = overflowEntryCount > 0 && overflowItemQty > 0;
             bool showStatusBannerRow = isFilteringByType || hasOverflowItems;
-            if (showStatusBannerRow)
+            if (showStatusBannerRow || _inventoryMultiSelectMode)
             {
-                float bannerReserveH = (isFilteringByType && hasOverflowItems) ? 44f : 38f;
+                float bannerReserveH = 0f;
+                if (showStatusBannerRow)
+                    bannerReserveH += (isFilteringByType && hasOverflowItems) ? 44f : 38f;
+                if (_inventoryMultiSelectMode)
+                    bannerReserveH += 46f;
                 cellStepY = Mathf.Clamp(
                     Mathf.Floor((cellStepY * InventorySystem.GridRows - bannerReserveH) / InventorySystem.GridRows),
                     InventorySidebarLayout.FullScreenMinCellStep,
@@ -5327,6 +5357,15 @@ namespace PlanetDiscover.Presentation.UI
                     overflowEntryCount,
                     InventorySystem.GridColumns * cellStepX + 24f);
                 fillHost.Add(statusRow);
+            }
+
+            if (_inventoryMultiSelectMode)
+            {
+                InventoryMultiSelectRules.PruneMissingPlacements(_selectedBatchPlacementIds, _inventory);
+                var batchSummary = InventoryMultiSelectRules.SummarizeSelection(_selectedBatchPlacementIds, _inventory);
+                if (batchSummary.DeletableSlots == 0)
+                    DisarmBatchDeleteConfirm();
+                fillHost.Add(BuildInventoryBatchActionBar(batchSummary, InventorySystem.GridColumns * cellStepX + 24f));
             }
 
             // Moldura Cósmica Neon AAA envolvendo toda a grade 10x8 (chanfrada, com nebulosa, estrelas e cometas)
@@ -5381,6 +5420,7 @@ namespace PlanetDiscover.Presentation.UI
                         if (_isActivelyDragging) return;
                         CloseItemContextMenu();
                         CloseInventoryTypeFilterMenu();
+                        if (_inventoryMultiSelectMode) return;
                         if (_inventory != null && !string.IsNullOrEmpty(_selectedBagPlacementId))
                         {
                             if (_inventory.TryMoveOrSwapPlacement(_selectedBagPlacementId, cellX, cellY, out string swappedId))
@@ -5457,9 +5497,17 @@ namespace PlanetDiscover.Presentation.UI
                     itemBox.style.justifyContent = Justify.Center;
                     itemBox.style.alignItems = Align.Center;
                     ApplyTierHighlightStyling(itemBox, def, showTierPill: true);
+                    bool isBatchSelected = _inventoryMultiSelectMode
+                                        && !string.IsNullOrEmpty(p.PlacementId)
+                                        && _selectedBatchPlacementIds.Contains(p.PlacementId);
                     bool isSelected = !string.IsNullOrEmpty(_selectedBagPlacementId)
                                    && string.Equals(_selectedBagPlacementId, p.PlacementId, StringComparison.OrdinalIgnoreCase);
-                    if (isSelected)
+                    if (isBatchSelected)
+                    {
+                        SetBorderWidth(itemBox.style, 2f);
+                        SetBorderColor(itemBox.style, CosmicTheme.Gold);
+                    }
+                    else if (isSelected)
                     {
                         SetBorderWidth(itemBox.style, 2.5f);
                         SetBorderColor(itemBox.style, new Color(0.25f, 0.96f, 1.00f, 1.00f));
@@ -5514,13 +5562,66 @@ namespace PlanetDiscover.Presentation.UI
                         itemBox.Add(qtyChip);
                     }
 
+                    if (_inventoryMultiSelectMode && !string.IsNullOrEmpty(p.PlacementId))
+                    {
+                        var checkbox = new VisualElement
+                        {
+                            name = $"inv_checkbox_{p.PlacementId}",
+                            pickingMode = PickingMode.Ignore
+                        };
+                        checkbox.style.position = Position.Absolute;
+                        checkbox.style.left = 3f;
+                        checkbox.style.top = 3f;
+                        checkbox.style.width = 20f;
+                        checkbox.style.height = 20f;
+                        checkbox.style.justifyContent = Justify.Center;
+                        checkbox.style.alignItems = Align.Center;
+                        checkbox.style.backgroundColor = isBatchSelected
+                            ? new Color(0.031f, 0.031f, 0.031f, 0.96f)
+                            : new Color(0f, 0f, 0f, 0.88f);
+                        SetBorderWidth(checkbox.style, 1.6f);
+                        SetBorderColor(checkbox.style, isBatchSelected
+                            ? CosmicTheme.Gold
+                            : new Color(0.16f, 0.92f, 1.00f, 0.78f));
+                        SetBorderRadius(checkbox.style, 4f);
+
+                        if (isBatchSelected)
+                        {
+                            var checkTex = GetBatchCheckIconTexture();
+                            if (checkTex != null)
+                            {
+                                var checkImg = new Image
+                                {
+                                    image = checkTex,
+                                    scaleMode = ScaleMode.ScaleToFit,
+                                    pickingMode = PickingMode.Ignore
+                                };
+                                checkImg.style.width = 16f;
+                                checkImg.style.height = 16f;
+                                checkImg.tintColor = Color.white;
+                                checkbox.Add(checkImg);
+                            }
+                            else
+                            {
+                                var innerGold = new VisualElement { pickingMode = PickingMode.Ignore };
+                                innerGold.style.width = 10f;
+                                innerGold.style.height = 10f;
+                                innerGold.style.backgroundColor = CosmicTheme.Gold;
+                                SetBorderRadius(innerGold.style, 2f);
+                                checkbox.Add(innerGold);
+                            }
+                        }
+
+                        itemBox.Add(checkbox);
+                    }
+
                     Color idleBorderColor = isFilteringByType
                         ? (matchesTypeFilter ? new Color(0.24f, 0.96f, 1.00f, 0.96f) : new Color(0.35f, 0.42f, 0.52f, 0.40f))
                         : GetNeonInventoryBorderColor(def);
                     float idleBorderWidth = isFilteringByType && matchesTypeFilter
                         ? 2.2f
                         : (def != null && def.RarityTier >= EquipmentRarityTier.Epic ? 2.2f : 1.8f);
-                    if (!isSelected)
+                    if (!isSelected && !isBatchSelected)
                     {
                         SetBorderWidth(itemBox.style, idleBorderWidth);
                         SetBorderColor(itemBox.style, idleBorderColor);
@@ -5530,13 +5631,14 @@ namespace PlanetDiscover.Presentation.UI
                     var capturedDef = def;
                     var capturedBox = itemBox;
                     bool capturedSelected = isSelected;
+                    bool capturedBatchSelected = isBatchSelected;
                     Color capturedIdleBorder = idleBorderColor;
                     float capturedIdleWidth = idleBorderWidth;
 
                     // HOVER: borda neon elétrica destacada + comparação ao vivo com item equipado!
                     itemBox.RegisterCallback<PointerEnterEvent>(evt =>
                     {
-                        if (!capturedSelected)
+                        if (!capturedSelected && !capturedBatchSelected)
                         {
                             SetBorderWidth(capturedBox.style, 2.5f);
                             SetBorderColor(capturedBox.style, new Color(0.26f, 1.00f, 1.00f, 1.00f));
@@ -5546,25 +5648,28 @@ namespace PlanetDiscover.Presentation.UI
                     });
                     itemBox.RegisterCallback<PointerMoveEvent>(evt =>
                     {
-                        if (_isActivelyDragging)
+                        if (!_inventoryMultiSelectMode)
                         {
-                            UpdateActiveBagDrag(evt.position, cellStepX, cellStepY);
-                            return;
-                        }
-                        if (_draggingPlacement != null && capturedPlacement == _draggingPlacement)
-                        {
-                            if (Vector2.Distance(evt.position, _dragStartPointerPos) >= 6f)
+                            if (_isActivelyDragging)
                             {
-                                BeginActiveBagDrag(capturedPlacement, capturedDef, capturedBox, evt.position, cellStepX, cellStepY);
+                                UpdateActiveBagDrag(evt.position, cellStepX, cellStepY);
+                                return;
                             }
-                            return;
+                            if (_draggingPlacement != null && capturedPlacement == _draggingPlacement)
+                            {
+                                if (Vector2.Distance(evt.position, _dragStartPointerPos) >= 6f)
+                                {
+                                    BeginActiveBagDrag(capturedPlacement, capturedDef, capturedBox, evt.position, cellStepX, cellStepY);
+                                }
+                                return;
+                            }
                         }
                         if (!IsItemContextMenuOpen && _hoverCompareTooltip != null && _hoverCompareTooltip.style.display == DisplayStyle.Flex)
                             PositionHoverTooltip(evt.position);
                     });
                     itemBox.RegisterCallback<PointerLeaveEvent>(evt =>
                     {
-                        if (!capturedSelected)
+                        if (!capturedSelected && !capturedBatchSelected)
                         {
                             SetBorderWidth(capturedBox.style, capturedIdleWidth);
                             SetBorderColor(capturedBox.style, capturedIdleBorder);
@@ -5574,7 +5679,7 @@ namespace PlanetDiscover.Presentation.UI
                     });
 
                     // CLIQUE DIREITO: abre modal de contexto logo acima do mouse (Utilizar / Uso Rápido / Descartar)
-                    // CLIQUE ESQUERDO: Drag-and-Drop (arrastar/trocar) + Duplo-Clique (equipar/usar)
+                    // CLIQUE ESQUERDO: Seleção em lote (modo Checkbox / Ctrl+Clique) OU Drag-and-Drop + Duplo-Clique
                     itemBox.RegisterCallback<PointerDownEvent>(evt =>
                     {
                         if (evt.button == 1)
@@ -5586,6 +5691,14 @@ namespace PlanetDiscover.Presentation.UI
                             return;
                         }
                         if (evt.button != 0) return;
+                        if (_inventoryMultiSelectMode || evt.ctrlKey || evt.commandKey)
+                        {
+                            evt.StopPropagation();
+                            CloseItemContextMenu();
+                            CloseInventoryTypeFilterMenu();
+                            ToggleBatchPlacementSelection(capturedPlacement.PlacementId);
+                            return;
+                        }
                         CloseItemContextMenu();
                         CloseInventoryTypeFilterMenu();
                         evt.StopPropagation();
@@ -5603,6 +5716,12 @@ namespace PlanetDiscover.Presentation.UI
                         evt.StopPropagation();
                         if (capturedBox.HasPointerCapture(evt.pointerId))
                             capturedBox.ReleasePointer(evt.pointerId);
+
+                        if (_inventoryMultiSelectMode)
+                        {
+                            _draggingPlacement = null;
+                            return;
+                        }
 
                         if (_isActivelyDragging && _draggingPlacement != null)
                         {
@@ -5666,6 +5785,279 @@ namespace PlanetDiscover.Presentation.UI
             fillHost.Add(gridFrame);
             fillHost.tooltip = "Clique direito no item para opções (Utilizar / Uso Rápido / Descartar) · Arraste para mover/trocar";
             root.Add(fillHost);
+        }
+
+        private static Texture2D GetBatchCheckIconTexture()
+        {
+            if (_cachedBatchCheckIconTex == null)
+                _cachedBatchCheckIconTex = Resources.Load<Texture2D>("Textures/UI/AureaNexo/icon_aurea_check");
+            return _cachedBatchCheckIconTex;
+        }
+
+        public void ToggleInventoryMultiSelectMode()
+        {
+            _inventoryMultiSelectMode = !_inventoryMultiSelectMode;
+            CloseItemContextMenu();
+            CloseInventoryTypeFilterMenu();
+            HideHoverComparisonTooltip();
+            CancelActiveBagDrag();
+            if (!_inventoryMultiSelectMode)
+            {
+                _selectedBatchPlacementIds.Clear();
+                DisarmBatchDeleteConfirm();
+            }
+            else
+            {
+                _selectedBagPlacementId = string.Empty;
+            }
+            RefreshInventoryMultiSelectToggleVisual();
+            RefreshActiveTabContent();
+        }
+
+        private void ExitInventoryMultiSelectMode()
+        {
+            _inventoryMultiSelectMode = false;
+            _selectedBatchPlacementIds.Clear();
+            DisarmBatchDeleteConfirm();
+            RefreshInventoryMultiSelectToggleVisual();
+            RefreshActiveTabContent();
+        }
+
+        private void DisarmBatchDeleteConfirm()
+        {
+            _batchDeleteConfirmArmed = false;
+        }
+
+        public void SelectAllVisibleBatchItems()
+        {
+            if (_inventory != null && _inventory.GridPlacements != null)
+            {
+                var filter = GameSettingsManager.InventoryTypeFilter;
+                for (int i = 0; i < _inventory.GridPlacements.Count; i++)
+                {
+                    var p = _inventory.GridPlacements[i];
+                    if (p == null || string.IsNullOrEmpty(p.PlacementId) || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0)
+                        continue;
+                    if (InventorySystem.MatchesTypeFilter(p.ItemId, filter))
+                        _selectedBatchPlacementIds.Add(p.PlacementId);
+                }
+            }
+            DisarmBatchDeleteConfirm();
+            RebuildLeftContent();
+        }
+
+        public void ClearBatchSelection()
+        {
+            _selectedBatchPlacementIds.Clear();
+            DisarmBatchDeleteConfirm();
+            RebuildLeftContent();
+        }
+
+        public void ToggleBatchPlacementSelection(string placementId)
+        {
+            if (string.IsNullOrEmpty(placementId)) return;
+            if (!_inventoryMultiSelectMode)
+            {
+                _inventoryMultiSelectMode = true;
+                _selectedBagPlacementId = string.Empty;
+                CancelActiveBagDrag();
+            }
+            if (!_selectedBatchPlacementIds.Add(placementId))
+                _selectedBatchPlacementIds.Remove(placementId);
+            DisarmBatchDeleteConfirm();
+            RefreshInventoryMultiSelectToggleVisual();
+            RebuildLeftContent();
+        }
+
+        private void ExecuteBatchUseSelected()
+        {
+            if (_inventory == null || _selectedBatchPlacementIds.Count == 0) return;
+            DisarmBatchDeleteConfirm();
+            var lang = UiLang;
+            var result = InventoryMultiSelectRules.ExecuteBatchUse(
+                _selectedBatchPlacementIds,
+                _inventory,
+                itemId =>
+                {
+                    bool ok = TryConsumeItem(itemId, out string msg);
+                    return (ok, msg);
+                });
+
+            var session = ResolveSession();
+            if (result.PotionsUsed > 0 && session != null && ReferenceEquals(session.Inventory, _inventory))
+                session.NotifyWorldPotionUsed(result.PotionsUsed);
+            if (result.TotalUsed > 0)
+                NotifyUnitEquipmentChanged();
+            session?.NotifyStateChanged();
+
+            string toast = InventorySortFilterLocalization.GetBatchUseResultToast(result.TotalUsed, result.TotalSkipped, lang);
+            if (result.TotalUsed == 0 && !string.IsNullOrEmpty(result.LastBlockReason))
+                toast = $"{toast} — {result.LastBlockReason}";
+            _feedback?.ShowToast(
+                toast,
+                result.TotalUsed > 0 ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage,
+                result.TotalUsed > 0 ? 2.4f : 2.6f);
+            RefreshHeaderResourceIndicators();
+            RefreshActiveTabContent();
+        }
+
+        private void ExecuteBatchDeleteSelected()
+        {
+            if (_inventory == null || _selectedBatchPlacementIds.Count == 0) return;
+            if (!_batchDeleteConfirmArmed)
+            {
+                _batchDeleteConfirmArmed = true;
+                _batchDeleteConfirmArmedAt = Time.unscaledTime;
+                RebuildLeftContent();
+                return;
+            }
+
+            DisarmBatchDeleteConfirm();
+            var lang = UiLang;
+            var result = InventoryMultiSelectRules.ExecuteBatchDelete(_selectedBatchPlacementIds, _inventory);
+            var session = ResolveSession();
+
+            if (result.RemovedItems != null)
+            {
+                for (int i = 0; i < result.RemovedItems.Count; i++)
+                {
+                    var entry = result.RemovedItems[i];
+                    if (string.IsNullOrEmpty(entry.ItemId) || entry.Quantity <= 0) continue;
+                    WorldGroundDroppedItemsController.DropDiscardedItemForActiveScene(
+                        entry.ItemId,
+                        entry.Quantity,
+                        entry.Quality,
+                        session);
+                }
+            }
+
+            if (result.RemovedStacks > 0)
+                _selectedBagPlacementId = string.Empty;
+
+            session?.NotifyStateChanged();
+            RefreshHeaderResourceIndicators();
+            _feedback?.ShowToast(
+                InventorySortFilterLocalization.GetBatchDeleteResultToast(result.RemovedStacks, result.RemovedUnits, result.SkippedProtected, lang),
+                result.RemovedStacks > 0 ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage,
+                2.5f);
+            RefreshInventoryMultiSelectToggleVisual();
+            RebuildLeftContent();
+        }
+
+        private VisualElement BuildInventoryBatchActionBar(InventoryBatchSummary summary, float maxRowWidth)
+        {
+            var lang = UiLang;
+            var bar = new VisualElement { name = "inventory_batch_action_bar" };
+            bar.style.flexDirection = FlexDirection.Row;
+            bar.style.flexWrap = Wrap.Wrap;
+            bar.style.justifyContent = Justify.Center;
+            bar.style.alignItems = Align.Center;
+            bar.style.flexShrink = 0;
+            bar.style.alignSelf = Align.Center;
+            bar.style.maxWidth = maxRowWidth;
+            bar.style.backgroundColor = new Color(0.031f, 0.031f, 0.031f, 0.96f);
+            bar.style.paddingLeft = 10f;
+            bar.style.paddingRight = 10f;
+            bar.style.paddingTop = 6f;
+            bar.style.paddingBottom = 6f;
+            bar.style.marginBottom = 6f;
+            SetBorderWidth(bar.style, 1.3f);
+            SetBorderColor(bar.style, new Color(1.00f, 0.827f, 0.420f, 0.48f));
+            SetBorderRadius(bar.style, 6f);
+
+            var countLbl = new Label(InventorySortFilterLocalization.GetBatchSelectedCountText(summary.SelectedSlots, summary.ProtectedSlots, lang))
+            {
+                name = "inventory_batch_count_label",
+                pickingMode = PickingMode.Ignore
+            };
+            countLbl.style.fontSize = 11.5f;
+            countLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            countLbl.style.color = summary.SelectedSlots > 0 ? CosmicTheme.Gold : CosmicTheme.TextBody;
+            countLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            countLbl.style.marginRight = 10f;
+            countLbl.style.marginTop = countLbl.style.marginBottom = 0f;
+            countLbl.style.paddingTop = countLbl.style.paddingBottom = 0f;
+            bar.Add(countLbl);
+
+            var selectAllBtn = new Button(SelectAllVisibleBatchItems)
+            {
+                name = "btn_inventory_batch_select_all",
+                text = InventorySortFilterLocalization.GetSelectAllVisibleLabel(lang)
+            };
+            PDDesignSystem.ApplyButtonStyle(selectAllBtn, PDButtonStyle.Sapphire, height: 26f);
+            selectAllBtn.style.fontSize = 11f;
+            selectAllBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            selectAllBtn.style.paddingLeft = 10f;
+            selectAllBtn.style.paddingRight = 10f;
+            selectAllBtn.style.marginRight = 6f;
+            selectAllBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            bar.Add(selectAllBtn);
+
+            bool hasAnySelected = summary.SelectedSlots > 0;
+            var clearBtn = new Button(ClearBatchSelection)
+            {
+                name = "btn_inventory_batch_clear",
+                text = InventorySortFilterLocalization.GetClearSelectionLabel(lang)
+            };
+            PDDesignSystem.ApplyButtonStyle(clearBtn, PDButtonStyle.Neutral, height: 26f);
+            clearBtn.style.fontSize = 11f;
+            clearBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            clearBtn.style.paddingLeft = 10f;
+            clearBtn.style.paddingRight = 10f;
+            clearBtn.style.marginRight = 8f;
+            clearBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            clearBtn.SetEnabled(hasAnySelected);
+            clearBtn.style.opacity = hasAnySelected ? 1f : 0.42f;
+            bar.Add(clearBtn);
+
+            bool canUse = summary.UsableSlots > 0;
+            var useBtn = new Button(ExecuteBatchUseSelected)
+            {
+                name = "btn_inventory_batch_use",
+                text = InventorySortFilterLocalization.GetBatchUseLabel(summary.UsableUnits, lang)
+            };
+            PDDesignSystem.ApplyButtonStyle(useBtn, PDButtonStyle.Gold, height: 26f);
+            useBtn.style.fontSize = 11f;
+            useBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            useBtn.style.paddingLeft = 10f;
+            useBtn.style.paddingRight = 10f;
+            useBtn.style.marginRight = 6f;
+            useBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            if (canUse)
+            {
+                SetBorderWidth(useBtn.style, 1.3f);
+                SetBorderColor(useBtn.style, new Color(0.24f, 0.96f, 1.00f, 0.85f));
+            }
+            useBtn.SetEnabled(canUse);
+            useBtn.style.opacity = canUse ? 1f : 0.42f;
+            bar.Add(useBtn);
+
+            bool canDelete = summary.DeletableSlots > 0;
+            bool armed = _batchDeleteConfirmArmed && canDelete;
+            var deleteBtn = new Button(ExecuteBatchDeleteSelected)
+            {
+                name = "btn_inventory_batch_delete",
+                text = armed
+                    ? InventorySortFilterLocalization.GetBatchDeleteConfirmLabel(summary.DeletableUnits, lang)
+                    : InventorySortFilterLocalization.GetBatchDeleteLabel(summary.DeletableUnits, lang)
+            };
+            PDDesignSystem.ApplyButtonStyle(deleteBtn, PDButtonStyle.Danger, height: 26f);
+            deleteBtn.style.fontSize = 11f;
+            deleteBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            deleteBtn.style.paddingLeft = 10f;
+            deleteBtn.style.paddingRight = 10f;
+            deleteBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            if (armed)
+            {
+                deleteBtn.style.backgroundColor = new Color(0.84f, 0.22f, 0.32f, 0.98f);
+                SetBorderWidth(deleteBtn.style, 1.6f);
+                SetBorderColor(deleteBtn.style, CosmicTheme.Gold);
+            }
+            deleteBtn.SetEnabled(canDelete);
+            deleteBtn.style.opacity = canDelete ? 1f : 0.42f;
+            bar.Add(deleteBtn);
+
+            return bar;
         }
 
         private VisualElement BuildInventoryStatusBannerRow(

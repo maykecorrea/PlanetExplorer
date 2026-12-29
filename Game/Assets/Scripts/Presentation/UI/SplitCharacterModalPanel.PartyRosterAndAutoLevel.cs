@@ -117,6 +117,13 @@ namespace PlanetDiscover.Presentation.UI
             UpdateInventoryTypeFilterButtonLabel();
             rightGroup.Add(_inventoryTypeFilterBtn);
 
+            // Alternar modo de seleção múltipla por checkbox (exclusão em lote e uso de múltiplas poções na aba Inventário)
+            _inventoryMultiSelectBtn = new Button(ToggleInventoryMultiSelectMode) { name = "btn_inventory_multi_select" };
+            _inventoryMultiSelectBtn.style.display = DisplayStyle.None;
+            _inventoryMultiSelectBtnStyledActive = null;
+            UpdateInventoryMultiSelectButtonVisual();
+            rightGroup.Add(_inventoryMultiSelectBtn);
+
             _autoLevelUpOpenBtn = new Button(() => OpenAutoLevelUpDestinyModal())
             {
                 name = "btn_open_auto_levelup_modal",
@@ -136,11 +143,14 @@ namespace PlanetDiscover.Presentation.UI
 
         private Button _inventorySortBtn;
         private Button _inventoryTypeFilterBtn;
+        private Button _inventoryMultiSelectBtn;
+        private bool? _inventoryMultiSelectBtnStyledActive;
         private VisualElement _inventoryTypeFilterMenu;
         private bool _inventorySortAppliedThisOpen;
 
         public Button InventorySortButton => _inventorySortBtn;
         public Button InventoryTypeFilterButton => _inventoryTypeFilterBtn;
+        public Button InventoryMultiSelectButton => _inventoryMultiSelectBtn;
         public VisualElement InventoryTypeFilterMenu => _inventoryTypeFilterMenu;
         public bool IsInventoryTypeFilterMenuOpen =>
             _inventoryTypeFilterMenu != null && _inventoryTypeFilterMenu.style.display == DisplayStyle.Flex;
@@ -349,7 +359,36 @@ namespace PlanetDiscover.Presentation.UI
             _inventory.SortByMode(mode);
         }
 
-        /// <summary>Mostra os botões de ordenação e filtro por tipo só na aba Inventário e reaplica a ordenação salva uma vez por abertura.</summary>
+        internal void RefreshInventoryMultiSelectToggleVisual() => UpdateInventoryMultiSelectButtonVisual();
+
+        private void UpdateInventoryMultiSelectButtonVisual()
+        {
+            if (_inventoryMultiSelectBtn == null) return;
+            var lang = GameSettingsManager.CurrentLanguage;
+            bool active = _inventoryMultiSelectMode;
+            _inventoryMultiSelectBtn.text = InventorySortFilterLocalization.GetMultiSelectToggleLabel(active, lang);
+            _inventoryMultiSelectBtn.tooltip = InventorySortFilterLocalization.GetMultiSelectTooltip(lang);
+
+            if (_inventoryMultiSelectBtnStyledActive != active)
+            {
+                _inventoryMultiSelectBtnStyledActive = active;
+                _inventoryMultiSelectBtn.RemoveFromClassList(active ? "pd-btn-neutral" : "pd-btn-sapphire");
+                PDDesignSystem.ApplyButtonStyle(_inventoryMultiSelectBtn, active ? PDButtonStyle.Sapphire : PDButtonStyle.Neutral, height: 28f);
+                _inventoryMultiSelectBtn.style.fontSize = 11f;
+                _inventoryMultiSelectBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                _inventoryMultiSelectBtn.style.paddingLeft = 10;
+                _inventoryMultiSelectBtn.style.paddingRight = 10;
+                _inventoryMultiSelectBtn.style.marginRight = 8;
+                _inventoryMultiSelectBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            }
+            if (active)
+            {
+                SetBorderWidth(_inventoryMultiSelectBtn.style, 1.6f);
+                SetBorderColor(_inventoryMultiSelectBtn.style, CosmicTheme.Gold);
+            }
+        }
+
+        /// <summary>Mostra os botões de ordenação, filtro por tipo e seleção múltipla só na aba Inventário e reaplica a ordenação salva uma vez por abertura.</summary>
         private void SyncInventorySortForActiveTab()
         {
             bool showInvControls = _activeTab == CharacterModalTab.Inventory;
@@ -357,6 +396,8 @@ namespace PlanetDiscover.Presentation.UI
                 _inventorySortBtn.style.display = showInvControls ? DisplayStyle.Flex : DisplayStyle.None;
             if (_inventoryTypeFilterBtn != null)
                 _inventoryTypeFilterBtn.style.display = showInvControls ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_inventoryMultiSelectBtn != null)
+                _inventoryMultiSelectBtn.style.display = showInvControls ? DisplayStyle.Flex : DisplayStyle.None;
             if (!showInvControls)
             {
                 CloseInventoryTypeFilterMenu();
@@ -364,6 +405,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             UpdateInventorySortButtonLabel();
             UpdateInventoryTypeFilterButtonLabel();
+            UpdateInventoryMultiSelectButtonVisual();
             if (!_inventorySortAppliedThisOpen)
             {
                 _inventorySortAppliedThisOpen = true;
@@ -530,6 +572,8 @@ namespace PlanetDiscover.Presentation.UI
                 _autoLevelUpOpenBtn.style.paddingLeft = 10;
                 _autoLevelUpOpenBtn.style.paddingRight = 10;
             }
+
+            UpdateInventoryMultiSelectButtonVisual();
         }
 
         /// <summary>Alterna o personagem sendo editado na ficha (qualquer dos 5 ativos ou qualquer personagem em reserva).</summary>
