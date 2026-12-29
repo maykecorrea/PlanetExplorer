@@ -157,7 +157,7 @@ namespace PlanetDiscover.Presentation.UI
                 p.Fill();
 
                 // 2. Cantoneiras táticas enquadrando o palco central 3D
-                float boxW = Mathf.Clamp(r.width - 860f, 260f, 760f);
+                float boxW = Mathf.Clamp(r.width - 930f, 260f, 760f);
                 float boxH = Mathf.Clamp(r.height - 230f, 220f, 640f);
                 float x0 = cx - boxW * 0.5f;
                 float x1 = cx + boxW * 0.5f;
@@ -794,9 +794,6 @@ namespace PlanetDiscover.Presentation.UI
             _activeInstance = this;
             var left = new VisualElement { name = "AceLeftRosterWing" };
             left.AddToClassList("ace-left-wing");
-            // Alarga o painel esquerdo para evitar truncamento "Devorador de Mu..." e garante respiro acima da barra inferior
-            left.style.width = 412;
-            left.style.bottom = 100;
 
             int totalCatalog = PlayableShipCatalog.GetAll().Count;
             var hdr = new VisualElement();
@@ -1521,8 +1518,6 @@ namespace PlanetDiscover.Presentation.UI
 
                 var csBox = new VisualElement();
                 csBox.AddToClassList("ace-card-callsign-box");
-                csBox.style.width = 54;
-                csBox.style.marginRight = 8;
                 var csLbl = new Label(def.Callsign);
                 csLbl.AddToClassList("ace-card-callsign");
                 csLbl.style.color = new Color(def.AccentR, def.AccentG, def.AccentB, 1f);
@@ -1535,8 +1530,6 @@ namespace PlanetDiscover.Presentation.UI
                 body.AddToClassList("ace-card-body");
                 var nLbl = new Label(isPt ? def.NamePt : def.NameEn);
                 nLbl.AddToClassList("ace-card-name");
-                nLbl.style.fontSize = 11.5f;
-                nLbl.style.whiteSpace = WhiteSpace.Normal;
                 var rLbl = new Label(isPt ? def.RoleTagPt : def.RoleTagEn);
                 rLbl.AddToClassList("ace-card-role");
                 body.Add(nLbl);

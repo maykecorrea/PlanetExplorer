@@ -248,8 +248,8 @@
     position: absolute;
     left: 18px;
     top: 80px;
-    bottom: 94px;
-    width: 348px;
+    bottom: 96px;
+    width: 468px;
     flex-direction: column;
     background-color: rgba(4, 11, 24, 0.90);
     border-width: 1.2px;
@@ -277,6 +277,11 @@
     letter-spacing: 1.4px;
     margin: 0;
     padding: 0;
+    white-space: nowrap;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #AceShipSelectBackdrop Label.ace-section-meta {
@@ -292,6 +297,8 @@
     padding-top: 2px;
     padding-bottom: 2px;
     margin: 0;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 #AceShipSelectBackdrop .ace-filter-row {
@@ -315,6 +322,9 @@
     color: #96C6E6;
     font-size: 10px;
     -unity-font-style: bold;
+    white-space: nowrap;
+    flex-shrink: 0;
+    -unity-text-align: middle-center;
     transition-property: background-color, border-color, color;
     transition-duration: 0.12s;
 }
@@ -379,7 +389,7 @@
 }
 
 #AceShipSelectBackdrop .ace-card-callsign-box {
-    width: 62px;
+    width: 68px;
     height: 40px;
     margin-right: 10px;
     border-radius: 6px;
@@ -397,6 +407,7 @@
     color: #54EBFF;
     margin: 0;
     padding: 0;
+    white-space: nowrap;
 }
 
 #AceShipSelectBackdrop Label.ace-card-tier {
@@ -405,11 +416,13 @@
     color: #FFCB4E;
     margin: 0;
     padding: 0;
+    white-space: nowrap;
 }
 
 #AceShipSelectBackdrop .ace-card-body {
     flex-grow: 1;
     flex-shrink: 1;
+    min-width: 0;
     flex-direction: column;
     overflow: hidden;
 }
@@ -420,6 +433,7 @@
     color: #F4FBFF;
     margin: 0;
     padding: 0;
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
@@ -431,6 +445,7 @@
     margin: 0;
     margin-top: 2px;
     padding: 0;
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
@@ -445,6 +460,7 @@
     -unity-font-style: bold;
     margin: 0;
     margin-left: 6px;
+    white-space: nowrap;
     flex-shrink: 0;
 }
 
@@ -474,7 +490,7 @@
     position: absolute;
     right: 18px;
     top: 80px;
-    bottom: 94px;
+    bottom: 96px;
     width: 404px;
     flex-direction: column;
     background-color: rgba(4, 11, 24, 0.90);
