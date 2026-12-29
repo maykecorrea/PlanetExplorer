@@ -7,7 +7,8 @@ namespace PlanetDiscover.Core.Items
     public enum KitchenLocation
     {
         MotherShipGalley = 0,
-        PlanetaryBase = 1
+        PlanetaryBase = 1,
+        AureaNexoTavern = 2
     }
 
     public enum KitchenRecipeCategory
@@ -139,7 +140,7 @@ namespace PlanetDiscover.Core.Items
 
     /// <summary>
     /// Sistema unificado de Cozinha &amp; Culinária Cósmica (C# puro · Core · zero UnityEngine).
-    /// Compartilhado de forma 100% idêntica entre a Cozinha da Nave-Mãe (Deck 3) e a Cozinha da Base Planetária (Terra Nova).
+    /// Compartilhado de forma 100% idêntica entre a Cozinha da Nave-Mãe (Deck 3), a Cozinha da Base Planetária (Terra Nova) e a Taverna Imperial (Áurea-Nexo).
     ///
     /// Regras oficiais:
     /// - Reutiliza o catálogo oficial de receitas culinárias de <see cref="CraftingEngine.Recipes"/> (7 pratos de buff + 3 banquetes especiais + 10 bebidas artesanais/especiais).
@@ -154,6 +155,9 @@ namespace PlanetDiscover.Core.Items
     {
         /// <summary>Acréscimo logístico sobre o preço base na Despensa (mantém a fazenda na Base mais lucrativa e evita exploit de ouro).</summary>
         public const float PantrySupplyMarkup = 1.35f;
+
+        /// <summary>Quantidade máxima permitida por compra única na Despensa da Cozinha.</summary>
+        public const int MaxPantryPurchaseQuantity = 50;
 
         private static readonly string[] PantryIngredientOrder =
         {
@@ -358,6 +362,8 @@ namespace PlanetDiscover.Core.Items
         {
             if (location == KitchenLocation.PlanetaryBase)
                 return english ? "BASE CULINARY LAB · TERRA NOVA" : "ESTAÇÃO CULINÁRIA DA BASE · TERRA NOVA";
+            if (location == KitchenLocation.AureaNexoTavern)
+                return english ? "IMPERIAL COSMIC KITCHEN · TAVERN & GALLEY" : "COZINHA CÓSMICA IMPERIAL · TAVERNA & GALÉ";
             return english ? "MOTHERSHIP GALLEY · DECK 3" : "COZINHA DA NAVE-MÃE · DECK 3";
         }
 
@@ -368,6 +374,12 @@ namespace PlanetDiscover.Core.Items
                 return english
                     ? "Planetary Base Kitchen · Craft combat buff dishes, special banquets, and Superior ★ masterpieces."
                     : "Cozinha da Base · Prepare pratos de buff, banquetes especiais e obras-primas ★ Superior.";
+            }
+            if (location == KitchenLocation.AureaNexoTavern)
+            {
+                return english
+                    ? "Imperial Tavern Galley · Craft combat buff dishes, special banquets, and Superior ★ masterpieces."
+                    : "Taverna Imperial · Prepare pratos de buff, banquetes especiais e obras-primas ★ Superior.";
             }
             return english
                 ? "Deck 3 Orbital Galley · Craft combat buff dishes, special banquets, and Superior ★ masterpieces."
@@ -522,6 +534,15 @@ namespace PlanetDiscover.Core.Items
                     break;
                 }
 
+                // Verifica espaço/peso/grade (incluindo banquetes 2x1 e possível resultado Superior ★)
+                // ANTES de consumir ingredientes ou rolar RNG — nunca queima ingredientes se a bolsa não comporta o prato.
+                bool checkSuperior = superiorDef != null && greatChance > 0f;
+                if (!CanReceiveCookOutput(inv, info.Recipe, info.ResultDef, superiorDef, qtyPerCraft, checkSuperior))
+                {
+                    stopReason = LocalizationCatalog.T("Inventário cheio — libere espaço na bolsa.", "Inventory full — free up bag space.");
+                    break;
+                }
+
                 // Consome os ingredientes da porção antes da rolagem
                 ConsumeIngredients(info.Recipe, inv);
 
@@ -541,9 +562,18 @@ namespace PlanetDiscover.Core.Items
 
                 if (!inv.AddItem(grantId, qtyPerCraft))
                 {
-                    // Inventário cheio: devolve ingredientes desta porção para nunca perder item por bolsa cheia
+                    // Guarda defensiva contra corrida (ex.: auto-claim de OverflowMailbox durante RemoveItem):
+                    // devolve ingredientes à bolsa ou à caixa de transbordo sem jamais perder itens.
+                    int overflowBefore = inv.GetOverflowQuantity();
                     RefundIngredients(info.Recipe, inv);
-                    stopReason = LocalizationCatalog.T("Inventário cheio — libere espaço na bolsa.", "Inventory full — free up bag space.");
+                    bool sentToOverflow = inv.GetOverflowQuantity() > overflowBefore;
+                    stopReason = sentToOverflow
+                        ? LocalizationCatalog.T(
+                            "Inventário cheio — ingredientes devolvidos à caixa de transbordo.",
+                            "Inventory full — ingredients returned to overflow mailbox.")
+                        : LocalizationCatalog.T(
+                            "Inventário cheio — libere espaço na bolsa.",
+                            "Inventory full — free up bag space.");
                     break;
                 }
 
@@ -562,16 +592,36 @@ namespace PlanetDiscover.Core.Items
             int totalProduced = normalProduced + superiorProduced;
             string supId = superiorDef != null ? superiorDef.Id : "";
             string supName = superiorDef != null ? superiorDef.Name : "";
+            bool stoppedEarly = attempted < targetQty && !string.IsNullOrEmpty(stopReason);
+            string stopSuffix = stoppedEarly
+                ? LocalizationCatalog.T(
+                    $" (parou em {attempted}/{targetQty}: {stopReason})",
+                    $" (stopped at {attempted}/{targetQty}: {stopReason})")
+                : "";
 
             if (superiorProduced > 0)
             {
-                string msg = normalProduced > 0
-                    ? LocalizationCatalog.T(
-                        $"GRANDE SUCESSO! Criado {superiorProduced}x {supName} + {normalProduced}x {info.ResultDef.Name}!",
-                        $"GREAT SUCCESS! Crafted {superiorProduced}x {supName} + {normalProduced}x {info.ResultDef.Name}!")
-                    : LocalizationCatalog.T(
-                        $"GRANDE SUCESSO! Obra-prima culinária: {superiorProduced}x {supName}!",
-                        $"GREAT SUCCESS! Culinary masterpiece: {superiorProduced}x {supName}!");
+                string msg;
+                if (normalProduced > 0)
+                {
+                    msg = failed > 0
+                        ? LocalizationCatalog.T(
+                            $"GRANDE SUCESSO! Criado {superiorProduced}x {supName} + {normalProduced}x {info.ResultDef.Name} ({failed} porção(ões) queimada(s)).{stopSuffix}",
+                            $"GREAT SUCCESS! Crafted {superiorProduced}x {supName} + {normalProduced}x {info.ResultDef.Name} ({failed} portion(s) burned).{stopSuffix}")
+                        : LocalizationCatalog.T(
+                            $"GRANDE SUCESSO! Criado {superiorProduced}x {supName} + {normalProduced}x {info.ResultDef.Name}!{stopSuffix}",
+                            $"GREAT SUCCESS! Crafted {superiorProduced}x {supName} + {normalProduced}x {info.ResultDef.Name}!{stopSuffix}");
+                }
+                else
+                {
+                    msg = failed > 0
+                        ? LocalizationCatalog.T(
+                            $"GRANDE SUCESSO! Obra-prima culinária: {superiorProduced}x {supName} ({failed} porção(ões) queimada(s)).{stopSuffix}",
+                            $"GREAT SUCCESS! Culinary masterpiece: {superiorProduced}x {supName} ({failed} portion(s) burned).{stopSuffix}")
+                        : LocalizationCatalog.T(
+                            $"GRANDE SUCESSO! Obra-prima culinária: {superiorProduced}x {supName}!{stopSuffix}",
+                            $"GREAT SUCCESS! Culinary masterpiece: {superiorProduced}x {supName}!{stopSuffix}");
+                }
 
                 return new KitchenCookResult(
                     ok: true,
@@ -592,11 +642,11 @@ namespace PlanetDiscover.Core.Items
             {
                 string msg = failed > 0
                     ? LocalizationCatalog.T(
-                        $"Preparo concluído: {normalProduced}x {info.ResultDef.Name} ({failed} porção(ões) queimada(s)).",
-                        $"Cooking complete: {normalProduced}x {info.ResultDef.Name} ({failed} portion(s) burned).")
+                        $"Preparo concluído: {normalProduced}x {info.ResultDef.Name} ({failed} porção(ões) queimada(s)).{stopSuffix}",
+                        $"Cooking complete: {normalProduced}x {info.ResultDef.Name} ({failed} portion(s) burned).{stopSuffix}")
                     : LocalizationCatalog.T(
-                        $"Sucesso culinário! Preparado {normalProduced}x {info.ResultDef.Name}.",
-                        $"Culinary success! Crafted {normalProduced}x {info.ResultDef.Name}.");
+                        $"Sucesso culinário! Preparado {normalProduced}x {info.ResultDef.Name}.{stopSuffix}",
+                        $"Culinary success! Crafted {normalProduced}x {info.ResultDef.Name}.{stopSuffix}");
 
                 return new KitchenCookResult(
                     ok: true,
@@ -614,8 +664,8 @@ namespace PlanetDiscover.Core.Items
             }
 
             string failMsg = LocalizationCatalog.T(
-                $"Falha no preparo! Instabilidade térmica queimou {failed}x {info.ResultDef.Name} — os ingredientes foram perdidos.",
-                $"Cooking failed! Thermal instability burned {failed}x {info.ResultDef.Name} — ingredients were lost.");
+                $"Falha no preparo! Instabilidade térmica queimou {failed}x {info.ResultDef.Name} — os ingredientes foram perdidos.{stopSuffix}",
+                $"Cooking failed! Thermal instability burned {failed}x {info.ResultDef.Name} — ingredients were lost.{stopSuffix}");
 
             return new KitchenCookResult(
                 ok: false,
@@ -631,6 +681,215 @@ namespace PlanetDiscover.Core.Items
                 superiorItemId: supId,
                 superiorItemName: supName,
                 isQualityFailure: true);
+        }
+
+        private static bool CanReceiveCookOutput(
+            InventorySystem inv,
+            CraftingRecipe recipe,
+            ItemDefinition normalDef,
+            ItemDefinition superiorDef,
+            int qtyPerCraft,
+            bool checkSuperior)
+        {
+            if (inv == null || normalDef == null || qtyPerCraft <= 0)
+                return false;
+            if (inv.InfiniteBackpack)
+                return true;
+
+            inv.EnsureGridSynchronized();
+            bool hasOverflow = inv.OverflowMailbox != null && inv.OverflowMailbox.Count > 0;
+
+            int count = inv.Stacks != null ? inv.Stacks.Count : 0;
+            var simQty = new int[count];
+            var simId = new string[count];
+            var simQuality = new ItemQuality[count];
+            var simW = new int[count];
+            var simH = new int[count];
+            var simX = new int[count];
+            var simY = new int[count];
+
+            double totalWeight = 0d;
+            for (int i = 0; i < count; i++)
+            {
+                var s = inv.Stacks[i];
+                if (s == null || s.Quantity <= 0) continue;
+                simQty[i] = s.Quantity;
+                simId[i] = s.ItemId;
+                simQuality[i] = s.Quality;
+
+                var def = ItemCatalog.Get(s.ItemId);
+                if (def == null || !HistoricalItemRules.IsPet(def))
+                {
+                    double unitW = def != null ? Math.Max(0d, (double)def.Weight) : 0.25d;
+                    totalWeight += unitW * (long)s.Quantity;
+                }
+
+                if (inv.GridPlacements != null && i < inv.GridPlacements.Count && inv.GridPlacements[i] != null)
+                {
+                    var p = inv.GridPlacements[i];
+                    simX[i] = p.GridX;
+                    simY[i] = p.GridY;
+                    simW[i] = Math.Max(1, p.Width);
+                    simH[i] = Math.Max(1, p.Height);
+                }
+                else
+                {
+                    simX[i] = -1;
+                    simY[i] = -1;
+                    simW[i] = def != null ? Math.Max(1, def.GridWidth) : 1;
+                    simH[i] = def != null ? Math.Max(1, def.GridHeight) : 1;
+                }
+            }
+
+            // Se não há itens pendentes em OverflowMailbox, simula o espaço/peso liberado pelo consumo dos ingredientes
+            // (de trás para frente, espelhando InventorySystem.RemoveItem). Caso contrário, permanece conservador.
+            if (!hasOverflow && recipe?.Ingredients != null)
+            {
+                for (int r = 0; r < recipe.Ingredients.Count; r++)
+                {
+                    var ing = recipe.Ingredients[r];
+                    if (ing == null || ing.Quantity <= 0 || string.IsNullOrEmpty(ing.ItemId)) continue;
+                    var ingDef = ItemCatalog.Get(ing.ItemId);
+                    bool isPet = ingDef != null && HistoricalItemRules.IsPet(ingDef);
+                    double unitW = ingDef != null ? Math.Max(0d, (double)ingDef.Weight) : 0.25d;
+
+                    int remaining = ing.Quantity;
+                    for (int i = count - 1; i >= 0 && remaining > 0; i--)
+                    {
+                        if (simQty[i] <= 0 || simId[i] != ing.ItemId) continue;
+                        int take = Math.Min(remaining, simQty[i]);
+                        simQty[i] -= take;
+                        remaining -= take;
+                        if (!isPet)
+                            totalWeight -= unitW * (long)take;
+                    }
+                }
+            }
+
+            if (totalWeight < 0d) totalWeight = 0d;
+            double roundedWeight = Math.Round(totalWeight, 2);
+
+            int liveStackCount = 0;
+            int rows = inv.EffectiveGridRows;
+            var occupied = new bool[InventorySystem.GridColumns, rows];
+            for (int i = 0; i < count; i++)
+            {
+                if (simQty[i] <= 0) continue;
+                liveStackCount++;
+                if (simX[i] < 0 || simY[i] < 0) continue;
+                MarkOccupiedMatrix(occupied, simX[i], simY[i], simW[i], simH[i]);
+            }
+
+            if (!CanFitItemIntoSimulatedBag(inv, normalDef, qtyPerCraft, roundedWeight, liveStackCount, simId, simQuality, simQty, count, occupied))
+                return false;
+
+            if (checkSuperior && superiorDef != null &&
+                !CanFitItemIntoSimulatedBag(inv, superiorDef, qtyPerCraft, roundedWeight, liveStackCount, simId, simQuality, simQty, count, occupied))
+                return false;
+
+            return true;
+        }
+
+        private static bool CanFitItemIntoSimulatedBag(
+            InventorySystem inv,
+            ItemDefinition def,
+            int qty,
+            double currentWeight,
+            int liveStackCount,
+            string[] simId,
+            ItemQuality[] simQuality,
+            int[] simQty,
+            int count,
+            bool[,] occupied)
+        {
+            if (def == null || qty <= 0) return false;
+            if (HistoricalItemRules.IsPet(def)) return true;
+
+            double addedWeight = (double)Math.Max(0f, def.Weight) * (long)qty;
+            if (currentWeight + addedWeight > (double)inv.MaxWeight + 0.0001d)
+                return false;
+
+            int maxStack = Math.Max(1, def.MaxStack);
+            long remaining = qty;
+            for (int i = 0; i < count && remaining > 0; i++)
+            {
+                if (simQty[i] <= 0) continue;
+                if (simId[i] == def.Id && simQuality[i] == ItemQuality.Normal && simQty[i] < maxStack)
+                {
+                    long room = (long)maxStack - simQty[i];
+                    remaining -= Math.Min(remaining, room);
+                }
+            }
+
+            if (remaining <= 0)
+                return true;
+
+            long stacksNeeded = (remaining + (long)maxStack - 1L) / maxStack;
+            if ((long)liveStackCount + stacksNeeded > inv.MaxSlots)
+                return false;
+
+            int itemW = Math.Max(1, def.GridWidth);
+            int itemH = Math.Max(1, def.GridHeight);
+            bool[,] work = stacksNeeded > 1 ? (bool[,])occupied.Clone() : occupied;
+            for (long s = 0; s < stacksNeeded; s++)
+            {
+                if (!TryFindOpenRect(work, itemW, itemH, out int gx, out int gy))
+                    return false;
+                if (stacksNeeded > 1)
+                    MarkOccupiedMatrix(work, gx, gy, itemW, itemH);
+            }
+
+            return true;
+        }
+
+        private static bool TryFindOpenRect(bool[,] matrix, int w, int h, out int x, out int y)
+        {
+            int cols = matrix.GetLength(0);
+            int rows = matrix.GetLength(1);
+            for (int gy = 0; gy <= rows - h; gy++)
+            {
+                for (int gx = 0; gx <= cols - w; gx++)
+                {
+                    bool free = true;
+                    for (int dy = 0; dy < h && free; dy++)
+                    {
+                        for (int dx = 0; dx < w; dx++)
+                        {
+                            if (matrix[gx + dx, gy + dy])
+                            {
+                                free = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (free)
+                    {
+                        x = gx;
+                        y = gy;
+                        return true;
+                    }
+                }
+            }
+            x = -1;
+            y = -1;
+            return false;
+        }
+
+        private static void MarkOccupiedMatrix(bool[,] matrix, int gx, int gy, int w, int h)
+        {
+            int cols = matrix.GetLength(0);
+            int rows = matrix.GetLength(1);
+            for (int dy = 0; dy < h; dy++)
+            {
+                int py = gy + dy;
+                if (py < 0 || py >= rows) continue;
+                for (int dx = 0; dx < w; dx++)
+                {
+                    int px = gx + dx;
+                    if (px < 0 || px >= cols) continue;
+                    matrix[px, py] = true;
+                }
+            }
         }
 
         private static bool HasAllIngredients(CraftingRecipe recipe, InventorySystem inv)
@@ -662,9 +921,46 @@ namespace PlanetDiscover.Core.Items
             for (int i = 0; i < recipe.Ingredients.Count; i++)
             {
                 var ing = recipe.Ingredients[i];
-                if (ing != null && ing.Quantity > 0)
-                    inv.AddItem(ing.ItemId, ing.Quantity);
+                if (ing == null || ing.Quantity <= 0 || string.IsNullOrEmpty(ing.ItemId)) continue;
+                if (inv.AddItem(ing.ItemId, ing.Quantity)) continue;
+
+                // Se a bolsa encheu entre o consumo e o reembolso (ex.: auto-claim de OverflowMailbox),
+                // devolve o máximo que couber e envia o excedente para OverflowMailbox sem jamais perder itens.
+                int remaining = ing.Quantity;
+                if (remaining > 1)
+                {
+                    while (remaining > 0 && inv.AddItem(ing.ItemId, 1))
+                        remaining--;
+                }
+
+                if (remaining > 0)
+                    EnqueueOverflow(inv, ing.ItemId, ItemQuality.Normal, remaining);
             }
+        }
+
+        private static void EnqueueOverflow(InventorySystem inv, string itemId, ItemQuality quality, int quantity)
+        {
+            if (inv == null || string.IsNullOrEmpty(itemId) || quantity <= 0) return;
+            if (inv.OverflowMailbox == null)
+                inv.OverflowMailbox = new List<ItemStack>();
+
+            for (int i = 0; i < inv.OverflowMailbox.Count; i++)
+            {
+                var entry = inv.OverflowMailbox[i];
+                if (entry != null && entry.ItemId == itemId && entry.Quality == quality &&
+                    (long)entry.Quantity + quantity <= int.MaxValue)
+                {
+                    entry.Quantity += quantity;
+                    return;
+                }
+            }
+
+            inv.OverflowMailbox.Add(new ItemStack
+            {
+                ItemId = itemId,
+                Quality = quality,
+                Quantity = quantity
+            });
         }
 
         /// <summary>
@@ -808,7 +1104,15 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            int qty = Math.Max(1, Math.Min(quantity, 50));
+            if (quantity <= 0)
+            {
+                message = LocalizationCatalog.T(
+                    "Quantidade inválida — informe ao menos 1 unidade.",
+                    "Invalid quantity — specify at least 1 unit.");
+                return false;
+            }
+
+            int qty = Math.Min(quantity, MaxPantryPurchaseQuantity);
             long totalCostLong = (long)offer.UnitPriceSovereigns * qty;
             if (totalCostLong <= 0 || totalCostLong > int.MaxValue)
             {
@@ -842,7 +1146,13 @@ namespace PlanetDiscover.Core.Items
         public static bool HasConflictingActiveFoodBuff(CombatUnitState unit, ItemDefinition foodDef, out ActiveFoodBuff existing)
         {
             existing = null;
-            if (unit?.ActiveFoodBuffs == null || foodDef == null)
+            if (unit?.ActiveFoodBuffs == null || foodDef == null || foodDef.Category != ItemCategory.Food)
+                return false;
+
+            bool grantsCombatBuff = foodDef.BuffAtk != 0 || foodDef.BuffMag != 0 || foodDef.BuffDef != 0 || foodDef.BuffSpeed != 0
+                                    || foodDef.BuffMaxHp != 0 || foodDef.BuffMaxMp != 0
+                                    || foodDef.BuffCritChance > 0f || foodDef.BuffHitChance > 0f;
+            if (!grantsCombatBuff)
                 return false;
 
             string targetFamily = ItemCatalog.GetBaseFoodFamilyId(foodDef.Id);
@@ -850,11 +1160,13 @@ namespace PlanetDiscover.Core.Items
             {
                 var b = unit.ActiveFoodBuffs[i];
                 if (b == null || b.RemainingSeconds <= 0f) continue;
-                bool sameFamily = string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), targetFamily, StringComparison.OrdinalIgnoreCase);
+                bool sameFamily = !string.IsNullOrEmpty(targetFamily) &&
+                    string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), targetFamily, StringComparison.OrdinalIgnoreCase);
                 bool specialConflict = foodDef.IsSpecialFood && b.IsSpecialFood && b.IsDrink == foodDef.IsDrink;
                 if (sameFamily || specialConflict)
                 {
                     // Permite sobrepor buff normal da mesma comida/bebida se estivermos servindo explicitamente a versão Superior ★
+                    // (nunca permite substituir um Especial A diferente por um Especial Superior B).
                     if (foodDef.IsSuperiorQuality && sameFamily && !ItemCatalog.IsSuperiorFoodId(b.FoodId))
                         continue;
 

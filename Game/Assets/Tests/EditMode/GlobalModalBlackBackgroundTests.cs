@@ -92,7 +92,9 @@ namespace PlanetDiscover.Tests.EditMode
             "DreamHud.uss",
             "JackpotCollectorBanner.uss",
             "SpaceMineExplosionOverlay.uss",
-            "SpaceWormholeOverlay.uss"
+            "SpaceWormholeOverlay.uss",
+            // Aurea-Nexo City Modals (1)
+            "AureaNexoDistrictModals.uss"
         };
 
         private static string ResolveAssetsRoot()
@@ -595,8 +597,8 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void All49Wave2ModalUssFiles_HaveBalancedBraces_ZeroForbiddenUnicode_AndSaveLoadContrast()
         {
-            Assert.AreEqual(49, Wave2ModalPanelUssFiles.Length,
-                "A lista de regressao da Wave 2 deve conter exatamente os 49 arquivos USS de modais/paineis.");
+            Assert.AreEqual(50, Wave2ModalPanelUssFiles.Length,
+                "A lista de regressao da Wave 2 deve conter exatamente os 50 arquivos USS de modais/paineis.");
 
             var unique = new HashSet<string>(Wave2ModalPanelUssFiles, StringComparer.OrdinalIgnoreCase);
             Assert.AreEqual(Wave2ModalPanelUssFiles.Length, unique.Count,

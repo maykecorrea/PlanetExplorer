@@ -838,7 +838,8 @@ namespace PlanetDiscover.Presentation
 
             if (!IsShipInfoModalOpen
                 && (_starMapOverlay == null || !_starMapOverlay.activeSelf)
-                && !IsElevatorModalOpen)
+                && !IsElevatorModalOpen
+                && !IsKitchenModalOpen)
             {
                 GameplayShortcutRouter.Poll(BuildShortcutHost());
             }
@@ -906,8 +907,11 @@ namespace PlanetDiscover.Presentation
             if (IsKitchenModalOpen)
             {
                 _worldPrompt.Hide(Time.unscaledDeltaTime);
-                if (DesktopInputRouter.WasCloseModalPressed())
-                    CloseKitchenCookingModal();
+                if (DesktopInputRouter.WasCloseModalPressed()
+                    && (!Item3DFullInspectorModal.IsOpenOrClosedThisFrame || Item3DFullInspectorModal.IsAnyOpen))
+                {
+                    _kitchenModal.RequestClose();
+                }
                 return;
             }
 
@@ -983,7 +987,8 @@ namespace PlanetDiscover.Presentation
                 {
                     if (IsKitchenModalOpen)
                     {
-                        CloseKitchenCookingModal();
+                        if (!Item3DFullInspectorModal.IsOpenOrClosedThisFrame || Item3DFullInspectorModal.IsAnyOpen)
+                            _kitchenModal.RequestClose();
                         return true;
                     }
                     if (IsElevatorModalOpen)

@@ -1208,6 +1208,131 @@ namespace PlanetDiscover.Core.Items
             return existing != null;
         }
 
+        private static bool IsFoodBuffSuperior(ActiveFoodBuff buff, ItemDefinition catalogDef)
+        {
+            if (buff == null) return false;
+            if (catalogDef != null && catalogDef.IsSuperiorQuality) return true;
+            return ItemCatalog.IsSuperiorFoodId(buff.FoodId);
+        }
+
+        private static float ComputeFoodBuffMagnitude(
+            int atk, int mag, int def, int spd, int maxHp, int maxMp, float critChance, float hitChance)
+        {
+            return atk * 12f
+                   + mag * 12f
+                   + def * 10f
+                   + spd * 16f
+                   + maxHp * 1.2f
+                   + maxMp * 1.5f
+                   + critChance * 400f
+                   + hitChance * 200f;
+        }
+
+        private static int CompareFoodBuffStrength(
+            bool aSuperior, int aRarity, float aMag,
+            bool bSuperior, int bRarity, float bMag)
+        {
+            if (aSuperior != bSuperior) return aSuperior ? 1 : -1;
+            if (aRarity != bRarity) return aRarity > bRarity ? 1 : -1;
+            if (aMag > bMag + 0.01f) return 1;
+            if (bMag > aMag + 0.01f) return -1;
+            return 0;
+        }
+
+        private static bool TryGetConflictingActiveFoodBuff(
+            CombatUnitState unit,
+            ItemDefinition foodDef,
+            string targetFamily,
+            out ActiveFoodBuff existing)
+        {
+            existing = null;
+            if (unit?.ActiveFoodBuffs == null || foodDef == null)
+                return false;
+
+            for (int i = 0; i < unit.ActiveFoodBuffs.Count; i++)
+            {
+                var b = unit.ActiveFoodBuffs[i];
+                if (b == null || b.RemainingSeconds <= 0f) continue;
+
+                bool sameFamily = string.Equals(
+                    ItemCatalog.GetBaseFoodFamilyId(b.FoodId),
+                    targetFamily,
+                    StringComparison.OrdinalIgnoreCase);
+                bool specialConflict = foodDef.IsSpecialFood && b.IsSpecialFood && b.IsDrink == foodDef.IsDrink;
+                if (!sameFamily && !specialConflict)
+                    continue;
+
+                // Alinhado com KitchenCookingSystem.HasConflictingActiveFoodBuff:
+                // só permite sobrepor buff normal quando é a versão Superior ★ da MESMA família.
+                bool isExistingSuperior = IsFoodBuffSuperior(b, ItemCatalog.Get(b.FoodId));
+                if (foodDef.IsSuperiorQuality && sameFamily && !isExistingSuperior)
+                    continue;
+
+                existing = b;
+                return true;
+            }
+            return false;
+        }
+
+        private static ActiveFoodBuff FindStrongerConflictingFoodBuff(
+            CombatUnitState unit,
+            ItemDefinition incomingDef,
+            string targetFamily)
+        {
+            if (unit?.ActiveFoodBuffs == null || incomingDef == null)
+                return null;
+
+            bool incomingSuperior = incomingDef.IsSuperiorQuality || ItemCatalog.IsSuperiorFoodId(incomingDef.Id);
+            int incomingRarity = (int)incomingDef.RarityTier;
+            float incomingMag = ComputeFoodBuffMagnitude(
+                incomingDef.BuffAtk, incomingDef.BuffMag, incomingDef.BuffDef, incomingDef.BuffSpeed,
+                incomingDef.BuffMaxHp, incomingDef.BuffMaxMp, incomingDef.BuffCritChance, incomingDef.BuffHitChance);
+
+            ActiveFoodBuff strongest = null;
+            bool strongestSuperior = false;
+            int strongestRarity = -1;
+            float strongestMag = -1f;
+
+            for (int i = 0; i < unit.ActiveFoodBuffs.Count; i++)
+            {
+                var b = unit.ActiveFoodBuffs[i];
+                if (b == null || b.RemainingSeconds <= 0f) continue;
+
+                bool sameFamily = string.Equals(
+                    ItemCatalog.GetBaseFoodFamilyId(b.FoodId),
+                    targetFamily,
+                    StringComparison.OrdinalIgnoreCase);
+                bool specialConflict = incomingDef.IsSpecialFood && b.IsSpecialFood && b.IsDrink == incomingDef.IsDrink;
+                if (!sameFamily && !specialConflict)
+                    continue;
+
+                var existingDef = ItemCatalog.Get(b.FoodId);
+                bool existingSuperior = IsFoodBuffSuperior(b, existingDef);
+                int existingRarity = existingDef != null
+                    ? (int)existingDef.RarityTier
+                    : (existingSuperior
+                        ? (b.IsSpecialFood ? (int)EquipmentRarityTier.Legendary : (int)EquipmentRarityTier.Rare)
+                        : (b.IsSpecialFood ? (int)EquipmentRarityTier.Epic : (int)EquipmentRarityTier.Normal));
+                float existingMag = ComputeFoodBuffMagnitude(
+                    b.BuffAtk, b.BuffMag, b.BuffDef, b.BuffSpeed,
+                    b.BuffMaxHp, b.BuffMaxMp, b.BuffCritChance, b.BuffHitChance);
+
+                if (CompareFoodBuffStrength(existingSuperior, existingRarity, existingMag, incomingSuperior, incomingRarity, incomingMag) > 0)
+                {
+                    if (strongest == null
+                        || CompareFoodBuffStrength(existingSuperior, existingRarity, existingMag, strongestSuperior, strongestRarity, strongestMag) > 0)
+                    {
+                        strongest = b;
+                        strongestSuperior = existingSuperior;
+                        strongestRarity = existingRarity;
+                        strongestMag = existingMag;
+                    }
+                }
+            }
+
+            return strongest;
+        }
+
         public static bool EatBuffFood(CombatUnitState unit, string foodItemId, InventorySystem inv, out string reason)
         {
             if (unit == null || !unit.IsAlive)
@@ -1256,21 +1381,16 @@ namespace PlanetDiscover.Core.Items
 
             string familyId = ItemCatalog.GetBaseFoodFamilyId(foodItemId);
             if (grantsCombatBuff && !needsSurvivalRefill && !canCleanse && !needsCt
-                && TryGetActiveSameFamilyFoodBuff(unit, foodItemId, out var existingFood))
+                && TryGetConflictingActiveFoodBuff(unit, def, familyId, out var existingFood))
             {
-                bool isUpgradingToSuperior = def.IsSuperiorQuality
-                    && !ItemCatalog.IsSuperiorFoodId(existingFood.FoodId);
-                if (!isUpgradingToSuperior)
-                {
-                    reason = def.IsDrink
-                        ? LocalizationCatalog.T(
-                            $"{unit.DisplayNameWithStars} já está sob efeito desta bebida ({existingFood.Name}) e já está hidratado.",
-                            $"{unit.DisplayNameWithStars} is already under this beverage buff ({existingFood.Name}) and is already hydrated.")
-                        : LocalizationCatalog.T(
-                            $"{unit.DisplayNameWithStars} já está sob efeito deste tipo de alimento ({existingFood.Name}) e já está satisfeito.",
-                            $"{unit.DisplayNameWithStars} is already under this food buff ({existingFood.Name}) and is already full.");
-                    return false;
-                }
+                reason = def.IsDrink
+                    ? LocalizationCatalog.T(
+                        $"{unit.DisplayNameWithStars} já está sob efeito desta bebida ({existingFood.Name}) e já está hidratado.",
+                        $"{unit.DisplayNameWithStars} is already under this beverage buff ({existingFood.Name}) and is already hydrated.")
+                    : LocalizationCatalog.T(
+                        $"{unit.DisplayNameWithStars} já está sob efeito deste tipo de alimento ({existingFood.Name}) e já está satisfeito.",
+                        $"{unit.DisplayNameWithStars} is already under this food buff ({existingFood.Name}) and is already full.");
+                return false;
             }
 
             if (inv == null || !inv.RemoveItem(foodItemId, 1))
@@ -1279,37 +1399,44 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
+            ActiveFoodBuff preservedStrongerBuff = null;
             if (grantsCombatBuff)
             {
                 if (unit.ActiveFoodBuffs == null)
                     unit.ActiveFoodBuffs = new List<ActiveFoodBuff>();
 
-                // Substitui buff anterior da mesma família (incluindo Normal → Superior) ou de outro especial do MESMO canal (Comida vs Bebida)
-                unit.ActiveFoodBuffs.RemoveAll(b =>
-                    b != null && (string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), familyId, StringComparison.OrdinalIgnoreCase)
-                                  || (def.IsSpecialFood && b.IsSpecialFood && b.IsDrink == def.IsDrink)));
-
-                float durationSeconds = def.BuffDurationSeconds > 0f
-                    ? def.BuffDurationSeconds
-                    : (def.IsSpecialFood ? 1200f : 600f);
-
-                unit.ActiveFoodBuffs.Add(new ActiveFoodBuff
+                // Evita downgrade silencioso quando Fome/Sede/CT/Purificação permitem consumir comida/bebida inferior:
+                // preserva o buff mais forte ativo na mesma família/canal enquanto aplica os demais efeitos.
+                preservedStrongerBuff = FindStrongerConflictingFoodBuff(unit, def, familyId);
+                if (preservedStrongerBuff == null)
                 {
-                    FoodId = def.Id,
-                    Name = def.Name,
-                    IsSpecialFood = def.IsSpecialFood,
-                    IsDrink = def.IsDrink,
-                    RemainingSeconds = durationSeconds,
-                    TotalSeconds = durationSeconds,
-                    BuffAtk = def.BuffAtk,
-                    BuffMag = def.BuffMag,
-                    BuffDef = def.BuffDef,
-                    BuffSpeed = def.BuffSpeed,
-                    BuffMaxHp = def.BuffMaxHp,
-                    BuffMaxMp = def.BuffMaxMp,
-                    BuffCritChance = def.BuffCritChance,
-                    BuffHitChance = def.BuffHitChance
-                });
+                    // Substitui buff anterior da mesma família (incluindo Normal → Superior) ou de outro especial do MESMO canal (Comida vs Bebida)
+                    unit.ActiveFoodBuffs.RemoveAll(b =>
+                        b != null && (string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), familyId, StringComparison.OrdinalIgnoreCase)
+                                      || (def.IsSpecialFood && b.IsSpecialFood && b.IsDrink == def.IsDrink)));
+
+                    float durationSeconds = def.BuffDurationSeconds > 0f
+                        ? def.BuffDurationSeconds
+                        : (def.IsSpecialFood ? 1200f : 600f);
+
+                    unit.ActiveFoodBuffs.Add(new ActiveFoodBuff
+                    {
+                        FoodId = def.Id,
+                        Name = def.Name,
+                        IsSpecialFood = def.IsSpecialFood,
+                        IsDrink = def.IsDrink,
+                        RemainingSeconds = durationSeconds,
+                        TotalSeconds = durationSeconds,
+                        BuffAtk = def.BuffAtk,
+                        BuffMag = def.BuffMag,
+                        BuffDef = def.BuffDef,
+                        BuffSpeed = def.BuffSpeed,
+                        BuffMaxHp = def.BuffMaxHp,
+                        BuffMaxMp = def.BuffMaxMp,
+                        BuffCritChance = def.BuffCritChance,
+                        BuffHitChance = def.BuffHitChance
+                    });
+                }
             }
 
             if (def.HealHp > 0)
@@ -1336,11 +1463,17 @@ namespace PlanetDiscover.Core.Items
             string deltaTxt = SurvivalNeedsSystem.FormatNeedsDeltaSuffix(hAdded, tAdded);
             string verb = def.IsDrink ? "bebeu" : "comeu";
 
-            var extras = new List<string>(3);
+            var extras = new List<string>(4);
             if (ctGained >= 0.5f) extras.Add($"+{ctGained:0}% CT");
             if (cleansedCount > 0) extras.Add($"purificou {cleansedCount} debuff(s)");
             if (def.IsDrink && shieldRed > 0.001f && shieldHrs > 0.1f)
                 extras.Add($"Escudo Hidratação -{(int)Math.Round(shieldRed * 100f)}%/{shieldHrs:0}h");
+            if (preservedStrongerBuff != null)
+            {
+                extras.Add(LocalizationCatalog.T(
+                    $"buff mais forte mantido: {preservedStrongerBuff.Name}",
+                    $"stronger buff kept: {preservedStrongerBuff.Name}"));
+            }
             string extrasTxt = extras.Count > 0 ? $" [{string.Join(" · ", extras)}]" : "";
 
             // Não altera CurrentMp (Mana só recupera ao dormir no acampamento/nave ou com Poção de Mana).
@@ -1534,9 +1667,32 @@ namespace PlanetDiscover.Core.Items
             }
         }
 
+        private static bool IsPositiveStatusBackedByActivePotion(CombatUnitState unit, ActiveStatusEffect status)
+        {
+            if (unit == null || status == null || status.RemainingSeconds <= 0f)
+                return false;
+            if (!ClassSkillBarAndCooldownSystem.IsPositiveStatus(status.Type)
+                || EnemyCombatBarRules.IsDebuffStatus(status.Type))
+                return false;
+            if (unit.ActivePotionBuffs == null || unit.ActivePotionBuffs.Count == 0)
+                return false;
+
+            for (int i = 0; i < unit.ActivePotionBuffs.Count; i++)
+            {
+                var active = unit.ActivePotionBuffs[i];
+                if (active == null || active.RemainingSeconds <= 0f || string.IsNullOrEmpty(active.PotionId))
+                    continue;
+                var def = PotionBuffSystem.Get(active.PotionId);
+                if (def?.InflictedBuffStatuses != null && def.InflictedBuffStatuses.Contains(status.Type))
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Recupera HP e MP ao dormir no acampamento ou na nave (ou na Base Principal).
         /// O grupo nunca regenera HP/MP sozinho: esta rotina só deve ser chamada quando o jogador dorme.
+        /// Remove debuffs e status temporários, preservando buffs positivos vinculados a ActivePotionBuffs ainda ativos.
         /// </summary>
         public static void ApplySleepRecovery(
             IEnumerable<CombatUnitState> squad,
@@ -1553,7 +1709,8 @@ namespace PlanetDiscover.Core.Items
                     if (u == null || u.IsPermanentlyDead) continue;
                     u.IsDowned = false;
                     u.DownedRoundsRemaining = 0;
-                    u.Statuses.Clear();
+                    if (u.Statuses != null && u.Statuses.Count > 0)
+                        u.Statuses.RemoveAll(s => !IsPositiveStatusBackedByActivePotion(u, s));
                     u.ChargeTime = 0f;
                     u.CurrentHp = u.MaxHp;
                     u.CurrentMp = u.MaxMp;

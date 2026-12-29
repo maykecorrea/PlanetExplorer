@@ -268,7 +268,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
             // -> _shipEquipModal (266 standalone / 200 no _uiTheme.Root) -> _dwarfModal (200) -> _serviceModalOpen (200).
             if (_kitchenModal != null && _kitchenModal.IsOpen)
             {
-                _kitchenModal.Hide();
+                if (!Item3DFullInspectorModal.IsOpenOrClosedThisFrame || Item3DFullInspectorModal.IsAnyOpen)
+                    _kitchenModal.RequestClose();
                 return true;
             }
             if (_aureaShopPanel != null && _aureaShopPanel.IsOpen)

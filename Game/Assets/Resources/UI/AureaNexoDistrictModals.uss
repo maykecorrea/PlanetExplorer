@@ -1,0 +1,1468 @@
+/* ============================================================================
+   PLANET DISCOVER - AUREA-NEXO CITY SERVICE MODALS (OBSIDIAN AAA)
+   Scope: strictly isolated under .anx-svc-backdrop (zero global leak)
+   Covers all 8 city service modals:
+     1. Taverna & Termas      2. Liceu Astral          3. Docas Imperiais
+     4. Viagem Rapida (3x3)   5. Bolsa Prismatica      6. Banco Quantico (2x2)
+     7. Camara dos Contratos  8. Cidadela do Conclave
+   Palette:
+     - Pure Obsidian / Neutral Grayscale backgrounds ONLY (R == G == B)
+       #000000 / #050505 / #0A0A0A / #101010 / #161616 / #242424 / #383838
+     - Antique Gold (borders/text): #D9B25A (bright #F0D58A)
+     - Emerald (borders/text):      #48D69C (bright #7BF0BF)
+     - Amber (borders/text):        #E8A84B (bright #FFC978)
+     - Crimson (borders/text):      #E05A66 (bright #FF8590)
+     - Silver Ink:                  #EDEDED / #CFCFCF / #A8A8A8 / #7E7E7E
+   Notes:
+     - Native Unity 6 UI Toolkit properties only.
+     - Zero gap, grid, calc, box-shadow, backdrop-filter, linear-gradient,
+       outline, or transform properties.
+     - Pure ASCII text (zero forbidden Unicode glyphs).
+   ============================================================================ */
+
+/* ---- Theme Bleed Resets (Scoped) ---- */
+.anx-svc-backdrop Label {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0;
+    background-image: none;
+    background-color: transparent;
+    color: #EDEDED;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.anx-svc-backdrop Button {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0;
+    background-image: none;
+    background-color: transparent;
+    color: #EDEDED;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+/* ---- Fullscreen Obsidian Backdrop ---- */
+.anx-svc-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 24px;
+    background-color: rgba(0, 0, 0, 0.88);
+    overflow: hidden;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+}
+
+/* ---- Modal Shell (1240x790 Responsive) ---- */
+.anx-svc-backdrop .anx-svc-shell {
+    position: relative;
+    width: 1240px;
+    max-width: 96%;
+    height: 790px;
+    max-height: 93%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    background-color: #000000;
+    border-radius: 10px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(217, 178, 90, 0.48);
+    border-bottom-color: rgba(217, 178, 90, 0.34);
+    border-left-color: rgba(217, 178, 90, 0.24);
+    border-right-color: rgba(217, 178, 90, 0.24);
+    overflow: hidden;
+    opacity: 1;
+    scale: 1 1;
+    translate: 0 0;
+    transition-property: opacity, scale, translate;
+    transition-duration: 0.20s, 0.20s, 0.20s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.anx-svc-backdrop .anx-svc-shell--entering {
+    opacity: 0;
+    scale: 0.97 0.97;
+    translate: 0 12px;
+}
+
+/* ---- Full-Bleed Architectural Backdrop Art & Scrim ---- */
+.anx-svc-backdrop .anx-svc-bg-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    -unity-background-scale-mode: scale-and-crop;
+    opacity: 0.92;
+}
+
+.anx-svc-backdrop .anx-svc-bg-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.62);
+}
+
+/* ---- 9-Slice Ornate Gold & Obsidian Perimeter Frame ---- */
+.anx-svc-backdrop .anx-svc-frame-perimeter {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_modal_perimeter");
+    -unity-slice-left: 192;
+    -unity-slice-right: 192;
+    -unity-slice-top: 112;
+    -unity-slice-bottom: 112;
+    -unity-slice-scale: 0.42;
+}
+
+/* ---- Safe-Area Content Stack (Clears Perimeter Frame) ---- */
+.anx-svc-backdrop .anx-svc-content {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 36px 42px 30px 42px;
+}
+
+/* ---- Header Chrome ---- */
+.anx-svc-backdrop .anx-svc-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    min-height: 76px;
+    padding: 10px 14px 12px 14px;
+    margin-bottom: 12px;
+    background-color: rgba(5, 5, 5, 0.92);
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    border-bottom-left-radius: 4px;
+    border-bottom-right-radius: 4px;
+    border-top-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1.5px;
+    border-top-color: rgba(255, 255, 255, 0.12);
+    border-left-color: rgba(217, 178, 90, 0.20);
+    border-right-color: rgba(217, 178, 90, 0.20);
+    border-bottom-color: rgba(217, 178, 90, 0.56);
+}
+
+.anx-svc-backdrop .anx-svc-header-left {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+/* ---- Circular NPC Portrait + Ornate Ring (inner_d=0.625) ---- */
+.anx-svc-backdrop .anx-svc-portrait-wrap {
+    position: relative;
+    width: 68px;
+    height: 68px;
+    flex-shrink: 0;
+    margin-right: 14px;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.anx-svc-backdrop .anx-svc-portrait-img {
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    background-color: #050505;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.anx-svc-backdrop .anx-svc-portrait-ring {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_portrait_ring");
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+/* ---- Header Medallion Emblem (54x54, inner_d=0.734) ---- */
+.anx-svc-backdrop .anx-svc-medallion {
+    position: relative;
+    width: 54px;
+    height: 54px;
+    flex-shrink: 0;
+    margin-right: 14px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 27px;
+    background-color: rgba(10, 10, 10, 0.94);
+    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_medallion_ring");
+    -unity-background-scale-mode: scale-to-fit;
+    overflow: hidden;
+}
+
+.anx-svc-backdrop .anx-svc-medallion-icon {
+    width: 30px;
+    height: 30px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+/* ---- Header Title Stack ---- */
+.anx-svc-backdrop .anx-svc-title-col {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.anx-svc-backdrop .anx-svc-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 21px;
+    -unity-font-style: bold;
+    letter-spacing: 1.6px;
+    color: #F0D58A;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92);
+    white-space: normal;
+    -unity-text-align: middle-left;
+}
+
+.anx-svc-backdrop .anx-svc-subtitle {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12.5px;
+    letter-spacing: 0.35px;
+    color: #CFCFCF;
+    margin-top: 3px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.90);
+    white-space: normal;
+    -unity-text-align: middle-left;
+}
+
+/* ---- Header Right (Balance Pills + Close Button) ---- */
+.anx-svc-backdrop .anx-svc-header-right {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    margin-left: 14px;
+}
+
+/* ---- Sculpted Close Button (42x42 Centered, Borderless Transparent) ---- */
+.anx-svc-backdrop .anx-svc-close-btn,
+.anx-svc-backdrop Button.anx-svc-close-btn {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    min-height: 42px;
+    max-width: 42px;
+    max-height: 42px;
+    padding: 0;
+    margin: 0 0 0 10px;
+    border-width: 0;
+    border-color: transparent;
+    border-radius: 21px;
+    background-color: transparent;
+    background-image: none;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    scale: 1 1;
+    opacity: 0.92;
+    transition-property: scale, opacity;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.anx-svc-backdrop .anx-svc-close-btn:hover,
+.anx-svc-backdrop Button.anx-svc-close-btn:hover {
+    background-color: transparent;
+    border-width: 0;
+    border-color: transparent;
+    scale: 1.08 1.08;
+    opacity: 1;
+}
+
+.anx-svc-backdrop .anx-svc-close-btn:active,
+.anx-svc-backdrop Button.anx-svc-close-btn:active {
+    background-color: transparent;
+    border-width: 0;
+    border-color: transparent;
+    scale: 0.94 0.94;
+    opacity: 0.96;
+}
+
+.anx-svc-backdrop .anx-svc-close-btn:focus,
+.anx-svc-backdrop Button.anx-svc-close-btn:focus {
+    background-color: transparent;
+    border-width: 1px;
+    border-color: rgba(217, 178, 90, 0.65);
+}
+
+.anx-svc-backdrop .anx-svc-close-icon {
+    width: 38px;
+    height: 38px;
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+/* ---- Stat & Balance Pills ---- */
+.anx-svc-backdrop .anx-svc-pills-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 1;
+}
+
+.anx-svc-backdrop .anx-svc-stat-pill {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
+    padding: 4px 11px;
+    margin: 2px 4px;
+    border-radius: 999px;
+    background-color: rgba(16, 16, 16, 0.94);
+    border-width: 1px;
+    border-color: rgba(207, 207, 207, 0.28);
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: #EDEDED;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.anx-svc-backdrop .anx-svc-stat-pill--gold {
+    background-color: rgba(16, 16, 16, 0.95);
+    border-color: rgba(217, 178, 90, 0.62);
+    border-top-color: rgba(240, 213, 138, 0.72);
+    color: #F0D58A;
+}
+
+.anx-svc-backdrop .anx-svc-stat-pill--emerald {
+    background-color: rgba(16, 16, 16, 0.95);
+    border-color: rgba(72, 214, 156, 0.56);
+    border-top-color: rgba(123, 240, 191, 0.66);
+    color: #7BF0BF;
+}
+
+.anx-svc-backdrop .anx-svc-stat-pill--amber {
+    background-color: rgba(16, 16, 16, 0.95);
+    border-color: rgba(232, 168, 75, 0.56);
+    border-top-color: rgba(255, 201, 120, 0.66);
+    color: #FFC978;
+}
+
+.anx-svc-backdrop .anx-svc-stat-pill--crimson {
+    background-color: rgba(16, 16, 16, 0.95);
+    border-color: rgba(224, 90, 102, 0.56);
+    border-top-color: rgba(255, 133, 144, 0.66);
+    color: #FF8590;
+}
+
+.anx-svc-backdrop .anx-svc-stat-pill--muted {
+    background-color: rgba(10, 10, 10, 0.90);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #CFCFCF;
+}
+
+/* ---- Main Scroll Region ---- */
+.anx-svc-backdrop .anx-svc-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 14px;
+    background-color: rgba(5, 5, 5, 0.68);
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(217, 178, 90, 0.22);
+    border-top-color: rgba(217, 178, 90, 0.32);
+}
+
+.anx-svc-backdrop .anx-svc-scroll > .unity-scroll-view__content-and-vertical-scroll-container {
+    flex-grow: 1;
+    min-width: 0;
+    min-height: 0;
+}
+
+.anx-svc-backdrop .anx-svc-scroll .unity-scroll-view__content-viewport {
+    flex-grow: 1;
+    min-width: 0;
+    min-height: 0;
+    padding-right: 4px;
+}
+
+.anx-svc-backdrop .anx-svc-scroll .unity-scroll-view__content-container {
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+    padding-bottom: 6px;
+}
+
+/* ---- Compact Hero Intro Banner ---- */
+.anx-svc-backdrop .anx-svc-hero-card {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 16px;
+    margin-bottom: 10px;
+    border-radius: 7px;
+    background-color: rgba(10, 10, 10, 0.90);
+    border-width: 1px;
+    border-color: rgba(217, 178, 90, 0.28);
+    border-left-width: 3px;
+    border-left-color: #D9B25A;
+    border-top-color: rgba(240, 213, 138, 0.34);
+    flex-shrink: 0;
+}
+
+.anx-svc-backdrop .anx-svc-hero-text {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 13px;
+    color: #EDEDED;
+    white-space: normal;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    -unity-text-align: middle-left;
+}
+
+/* ---- Base Obsidian Card & Accent Variants ---- */
+.anx-svc-backdrop .anx-svc-card {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    border-radius: 8px;
+    background-color: rgba(10, 10, 10, 0.90);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-top-color: rgba(217, 178, 90, 0.30);
+    min-width: 0;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.anx-svc-backdrop .anx-svc-card--active {
+    background-color: rgba(22, 22, 22, 0.94);
+    border-width: 1.5px;
+    border-color: #D9B25A;
+    border-top-color: #F0D58A;
+}
+
+.anx-svc-backdrop .anx-svc-card--gold {
+    background-color: rgba(16, 16, 16, 0.92);
+    border-color: rgba(217, 178, 90, 0.54);
+    border-top-color: rgba(240, 213, 138, 0.68);
+    border-left-width: 3px;
+    border-left-color: #D9B25A;
+}
+
+.anx-svc-backdrop .anx-svc-card--emerald {
+    background-color: rgba(16, 16, 16, 0.92);
+    border-color: rgba(72, 214, 156, 0.48);
+    border-top-color: rgba(123, 240, 191, 0.60);
+    border-left-width: 3px;
+    border-left-color: #48D69C;
+}
+
+.anx-svc-backdrop .anx-svc-card--crimson {
+    background-color: rgba(16, 16, 16, 0.92);
+    border-color: rgba(224, 90, 102, 0.50);
+    border-top-color: rgba(255, 133, 144, 0.62);
+    border-left-width: 3px;
+    border-left-color: #E05A66;
+}
+
+/* ---- Section Headings & Ornamental Rule ---- */
+.anx-svc-backdrop .anx-svc-section-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    color: #D9B25A;
+    margin-top: 6px;
+    margin-bottom: 6px;
+    margin-left: 4px;
+    -unity-text-align: middle-left;
+}
+
+.anx-svc-backdrop .anx-svc-divider {
+    height: 1px;
+    width: 100%;
+    margin-top: 6px;
+    margin-bottom: 8px;
+    background-color: rgba(255, 255, 255, 0.10);
+    flex-shrink: 0;
+}
+
+/* ---- Action Card Grid (3-Col Taverna/Docas, 2x2 Liceu) ---- */
+.anx-svc-backdrop .anx-svc-action-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+    justify-content: flex-start;
+    min-width: 0;
+    margin-bottom: 6px;
+}
+
+.anx-svc-backdrop .anx-svc-action-card {
+    position: relative;
+    width: 32%;
+    min-width: 240px;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 4px;
+    min-height: 170px;
+    padding: 14px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    background-color: rgba(10, 10, 10, 0.90);
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: rgba(217, 178, 90, 0.30);
+    border-top-width: 1.5px;
+    border-top-color: rgba(240, 213, 138, 0.48);
+    border-bottom-color: rgba(255, 255, 255, 0.10);
+    overflow: hidden;
+    scale: 1 1;
+    translate: 0 0;
+    transition-property: background-color, border-color, scale, translate;
+    transition-duration: 0.16s, 0.16s, 0.16s, 0.16s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.anx-svc-backdrop .anx-svc-action-card:hover {
+    background-color: rgba(22, 22, 22, 0.95);
+    border-color: rgba(217, 178, 90, 0.72);
+    border-top-color: #F0D58A;
+    translate: 0 -2px;
+}
+
+.anx-svc-backdrop .anx-svc-action-card--half {
+    width: 48.5%;
+    min-width: 280px;
+    flex-grow: 1;
+}
+
+.anx-svc-backdrop .anx-svc-action-card--gold {
+    border-color: rgba(217, 178, 90, 0.56);
+    border-top-color: #F0D58A;
+}
+
+.anx-svc-backdrop .anx-svc-action-card--emerald {
+    border-color: rgba(72, 214, 156, 0.48);
+    border-top-color: #7BF0BF;
+}
+
+.anx-svc-backdrop .anx-svc-action-card--emerald:hover {
+    border-color: #48D69C;
+    border-top-color: #7BF0BF;
+}
+
+.anx-svc-backdrop .anx-svc-action-card--crimson {
+    border-color: rgba(224, 90, 102, 0.48);
+    border-top-color: #FF8590;
+}
+
+.anx-svc-backdrop .anx-svc-action-card--crimson:hover {
+    border-color: #E05A66;
+    border-top-color: #FF8590;
+}
+
+/* ---- Action Card Medallion Ring (64x64, inner_d=0.734 -> 47px aperture) ---- */
+.anx-svc-backdrop .anx-svc-action-icon-ring {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    flex-shrink: 0;
+    margin-bottom: 10px;
+    border-radius: 32px;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(5, 5, 5, 0.94);
+    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_medallion_ring");
+    -unity-background-scale-mode: scale-to-fit;
+    overflow: hidden;
+}
+
+.anx-svc-backdrop .anx-svc-action-icon {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.anx-svc-backdrop .anx-svc-action-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 14.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: #F0D58A;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin-bottom: 6px;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.90);
+}
+
+.anx-svc-backdrop .anx-svc-action-desc {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12px;
+    color: #CFCFCF;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    flex-grow: 1;
+    margin-bottom: 12px;
+    padding-left: 4px;
+    padding-right: 4px;
+}
+
+/* ---- Action Banner CTA (9-Slice Idle -> Active Tab Banner) ---- */
+.anx-svc-backdrop .anx-svc-action-cta,
+.anx-svc-backdrop Button.anx-svc-action-cta {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 26px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background-color: transparent;
+    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_idle");
+    -unity-slice-left: 128;
+    -unity-slice-right: 128;
+    -unity-slice-top: 38;
+    -unity-slice-bottom: 38;
+    -unity-slice-scale: 0.24;
+    border-width: 0;
+    border-color: transparent;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1.0px;
+    color: #EDEDED;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.92);
+    scale: 1 1;
+    transition-property: scale, opacity, color;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.anx-svc-backdrop .anx-svc-action-cta:hover,
+.anx-svc-backdrop Button.anx-svc-action-cta:hover {
+    background-color: transparent;
+    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_active");
+    -unity-slice-left: 128;
+    -unity-slice-right: 128;
+    -unity-slice-top: 38;
+    -unity-slice-bottom: 38;
+    -unity-slice-scale: 0.24;
+    color: #F0D58A;
+    scale: 1.02 1.02;
+}
+
+.anx-svc-backdrop .anx-svc-action-cta:active,
+.anx-svc-backdrop Button.anx-svc-action-cta:active {
+    background-color: transparent;
+    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_active");
+    color: #FFFFFF;
+    scale: 0.98 0.98;
+}
+
+.anx-svc-backdrop .anx-svc-action-cta:focus,
+.anx-svc-backdrop Button.anx-svc-action-cta:focus {
+    background-color: transparent;
+    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_active");
+    color: #F0D58A;
+}
+
+.anx-svc-backdrop .anx-svc-action-cta:disabled,
+.anx-svc-backdrop Button.anx-svc-action-cta:disabled {
+    background-color: transparent;
+    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_idle");
+    color: #7E7E7E;
+    opacity: 0.50;
+    scale: 1 1;
+}
+
+/* ---- Fast Travel Balanced 3x3 District Grid ---- */
+.anx-svc-backdrop .anx-svc-ft-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+    justify-content: flex-start;
+    min-width: 0;
+    margin-bottom: 6px;
+}
+
+.anx-svc-backdrop .anx-svc-ft-card {
+    position: relative;
+    width: 32%;
+    min-width: 230px;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 4px;
+    padding: 10px 12px;
+    min-height: 112px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    background-color: rgba(10, 10, 10, 0.90);
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-top-color: rgba(217, 178, 90, 0.36);
+    overflow: hidden;
+    scale: 1 1;
+    translate: 0 0;
+    transition-property: background-color, border-color, translate;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.anx-svc-backdrop .anx-svc-ft-card:hover {
+    background-color: rgba(22, 22, 22, 0.96);
+    border-color: rgba(217, 178, 90, 0.68);
+    border-top-color: #F0D58A;
+    translate: 0 -2px;
+}
+
+.anx-svc-backdrop .anx-svc-ft-card--current {
+    background-color: rgba(16, 16, 16, 0.95);
+    border-width: 1.5px;
+    border-color: rgba(72, 214, 156, 0.68);
+    border-top-color: #7BF0BF;
+}
+
+.anx-svc-backdrop .anx-svc-ft-card--locked {
+    background-color: rgba(5, 5, 5, 0.78);
+    border-color: rgba(255, 255, 255, 0.10);
+    opacity: 0.62;
+}
+
+.anx-svc-backdrop .anx-svc-ft-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    margin-bottom: 6px;
+    min-width: 0;
+}
+
+.anx-svc-backdrop .anx-svc-ft-icon-ring {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    margin-right: 10px;
+    border-radius: 20px;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(5, 5, 5, 0.94);
+    background-image: resource("Textures/UI/AureaNexo/Shops/frame_aurea_medallion_ring");
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.anx-svc-backdrop .anx-svc-ft-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: #F0D58A;
+    white-space: normal;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    -unity-text-align: middle-left;
+}
+
+.anx-svc-backdrop .anx-svc-ft-desc {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 11px;
+    color: #CFCFCF;
+    white-space: normal;
+    flex-grow: 1;
+    margin-bottom: 8px;
+    -unity-text-align: middle-left;
+}
+
+/* ---- Quantum Bank 2x2 Grid ---- */
+.anx-svc-backdrop .anx-svc-bank-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+    justify-content: flex-start;
+    min-width: 0;
+    margin-bottom: 6px;
+}
+
+.anx-svc-backdrop .anx-svc-bank-card {
+    position: relative;
+    width: 48.5%;
+    min-width: 280px;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 4px;
+    padding: 14px 16px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    background-color: rgba(10, 10, 10, 0.90);
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(217, 178, 90, 0.28);
+    border-top-width: 1.5px;
+    border-top-color: rgba(240, 213, 138, 0.44);
+    overflow: hidden;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.anx-svc-backdrop .anx-svc-bank-card:hover {
+    background-color: rgba(22, 22, 22, 0.95);
+    border-color: rgba(217, 178, 90, 0.62);
+}
+
+.anx-svc-backdrop .anx-svc-bank-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    min-width: 0;
+}
+
+.anx-svc-backdrop .anx-svc-bank-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    color: #F0D58A;
+    white-space: normal;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    -unity-text-align: middle-left;
+}
+
+.anx-svc-backdrop .anx-svc-bank-rate {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12px;
+    color: #CFCFCF;
+    white-space: normal;
+    margin-bottom: 10px;
+}
+
+.anx-svc-backdrop .anx-svc-bank-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+}
+
+/* ---- Prismatic Exchange Wrap-Safe Commodity Rows ---- */
+.anx-svc-backdrop .anx-svc-ex-toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    margin-bottom: 8px;
+    border-radius: 7px;
+    background-color: rgba(10, 10, 10, 0.90);
+    border-width: 1px;
+    border-color: rgba(217, 178, 90, 0.24);
+}
+
+.anx-svc-backdrop .anx-svc-ex-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    margin-bottom: 6px;
+    border-radius: 8px;
+    background-color: rgba(10, 10, 10, 0.90);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-top-color: rgba(217, 178, 90, 0.26);
+    min-width: 0;
+    transition-property: background-color, border-color;
+    transition-duration: 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.anx-svc-backdrop .anx-svc-ex-row:hover {
+    background-color: rgba(22, 22, 22, 0.95);
+    border-color: rgba(217, 178, 90, 0.52);
+}
+
+.anx-svc-backdrop .anx-svc-ex-left {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 220px;
+    margin-right: 12px;
+    margin-top: 2px;
+    margin-bottom: 2px;
+}
+
+.anx-svc-backdrop .anx-svc-ex-icon-well {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    margin-right: 12px;
+    border-radius: 8px;
+    align-items: center;
+    justify-content: center;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: rgba(217, 178, 90, 0.36);
+    overflow: hidden;
+}
+
+.anx-svc-backdrop .anx-svc-ex-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.anx-svc-backdrop .anx-svc-ex-name {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    color: #EDEDED;
+    white-space: normal;
+}
+
+.anx-svc-backdrop .anx-svc-ex-price {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12px;
+    color: #CFCFCF;
+    white-space: normal;
+    margin-top: 2px;
+}
+
+.anx-svc-backdrop .anx-svc-ex-spark {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 112px;
+    height: 36px;
+    padding: 4px 8px;
+    margin: 2px 10px 2px 0;
+    border-radius: 5px;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.anx-svc-backdrop .anx-svc-ex-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    margin-top: 2px;
+    margin-bottom: 2px;
+}
+
+/* ---- Contracts Board (Wrap-Safe Cards) ---- */
+.anx-svc-backdrop .anx-svc-ctr-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 13px 16px;
+    margin-bottom: 8px;
+    border-radius: 8px;
+    background-color: rgba(10, 10, 10, 0.90);
+    border-width: 1px;
+    border-color: rgba(217, 178, 90, 0.28);
+    border-left-width: 3px;
+    border-left-color: #D9B25A;
+    min-width: 0;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.anx-svc-backdrop .anx-svc-ctr-card:hover {
+    background-color: rgba(22, 22, 22, 0.95);
+    border-color: rgba(217, 178, 90, 0.56);
+    border-left-color: #F0D58A;
+}
+
+.anx-svc-backdrop .anx-svc-ctr-head {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    min-width: 0;
+}
+
+.anx-svc-backdrop .anx-svc-ctr-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 14px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: #F0D58A;
+    white-space: normal;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 10px;
+}
+
+.anx-svc-backdrop .anx-svc-ctr-desc {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12px;
+    color: #CFCFCF;
+    white-space: normal;
+    min-width: 0;
+    margin-bottom: 8px;
+}
+
+.anx-svc-backdrop .anx-svc-ctr-req-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 8px;
+    margin-top: 2px;
+    border-top-width: 1px;
+    border-top-color: rgba(255, 255, 255, 0.10);
+    min-width: 0;
+}
+
+.anx-svc-backdrop .anx-svc-ctr-rewards {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 11.5px;
+    color: #E8A84B;
+    white-space: normal;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 10px;
+}
+
+/* ---- Standard Obsidian Action Buttons & Variants ---- */
+.anx-svc-backdrop .anx-svc-btn,
+.anx-svc-backdrop Button.anx-svc-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 6px 14px;
+    margin: 2px 3px;
+    border-radius: 6px;
+    background-color: rgba(16, 16, 16, 0.94);
+    border-width: 1px;
+    border-color: rgba(207, 207, 207, 0.34);
+    border-top-color: rgba(237, 237, 237, 0.42);
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: #EDEDED;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    flex-shrink: 0;
+    scale: 1 1;
+    transition-property: background-color, border-color, color, scale;
+    transition-duration: 0.13s, 0.13s, 0.13s, 0.13s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.anx-svc-backdrop .anx-svc-btn:hover,
+.anx-svc-backdrop Button.anx-svc-btn:hover {
+    background-color: rgba(36, 36, 36, 0.96);
+    border-color: #EDEDED;
+    color: #FFFFFF;
+    scale: 1.02 1.02;
+}
+
+.anx-svc-backdrop .anx-svc-btn:active,
+.anx-svc-backdrop Button.anx-svc-btn:active {
+    background-color: rgba(56, 56, 56, 0.96);
+    scale: 0.98 0.98;
+}
+
+.anx-svc-backdrop .anx-svc-btn:focus,
+.anx-svc-backdrop Button.anx-svc-btn:focus {
+    border-color: #F0D58A;
+}
+
+.anx-svc-backdrop .anx-svc-btn:disabled,
+.anx-svc-backdrop Button.anx-svc-btn:disabled {
+    background-color: rgba(10, 10, 10, 0.80);
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #7E7E7E;
+    opacity: 0.56;
+    scale: 1 1;
+}
+
+.anx-svc-backdrop .anx-svc-btn--gold,
+.anx-svc-backdrop Button.anx-svc-btn--gold {
+    background-color: rgba(22, 22, 22, 0.95);
+    border-color: rgba(217, 178, 90, 0.72);
+    border-top-color: #F0D58A;
+    color: #F0D58A;
+}
+
+.anx-svc-backdrop .anx-svc-btn--gold:hover,
+.anx-svc-backdrop Button.anx-svc-btn--gold:hover {
+    background-color: rgba(36, 36, 36, 0.98);
+    border-color: #F0D58A;
+    color: #FFFFFF;
+}
+
+.anx-svc-backdrop .anx-svc-btn--gold:active,
+.anx-svc-backdrop Button.anx-svc-btn--gold:active {
+    background-color: rgba(56, 56, 56, 0.98);
+    border-color: #F0D58A;
+}
+
+.anx-svc-backdrop .anx-svc-btn--emerald,
+.anx-svc-backdrop Button.anx-svc-btn--emerald {
+    background-color: rgba(16, 16, 16, 0.95);
+    border-color: rgba(72, 214, 156, 0.68);
+    border-top-color: #7BF0BF;
+    color: #7BF0BF;
+}
+
+.anx-svc-backdrop .anx-svc-btn--emerald:hover,
+.anx-svc-backdrop Button.anx-svc-btn--emerald:hover {
+    background-color: rgba(36, 36, 36, 0.98);
+    border-color: #7BF0BF;
+    color: #FFFFFF;
+}
+
+.anx-svc-backdrop .anx-svc-btn--emerald:active,
+.anx-svc-backdrop Button.anx-svc-btn--emerald:active {
+    background-color: rgba(56, 56, 56, 0.98);
+    border-color: #7BF0BF;
+}
+
+.anx-svc-backdrop .anx-svc-btn--crimson,
+.anx-svc-backdrop Button.anx-svc-btn--crimson {
+    background-color: rgba(16, 16, 16, 0.95);
+    border-color: rgba(224, 90, 102, 0.68);
+    border-top-color: #FF8590;
+    color: #FF8590;
+}
+
+.anx-svc-backdrop .anx-svc-btn--crimson:hover,
+.anx-svc-backdrop Button.anx-svc-btn--crimson:hover {
+    background-color: rgba(36, 36, 36, 0.98);
+    border-color: #FF8590;
+    color: #FFFFFF;
+}
+
+.anx-svc-backdrop .anx-svc-btn--crimson:active,
+.anx-svc-backdrop Button.anx-svc-btn--crimson:active {
+    background-color: rgba(56, 56, 56, 0.98);
+    border-color: #FF8590;
+}
+
+.anx-svc-backdrop .anx-svc-btn--amber,
+.anx-svc-backdrop Button.anx-svc-btn--amber {
+    background-color: rgba(16, 16, 16, 0.95);
+    border-color: rgba(232, 168, 75, 0.68);
+    border-top-color: #FFC978;
+    color: #FFC978;
+}
+
+.anx-svc-backdrop .anx-svc-btn--amber:hover,
+.anx-svc-backdrop Button.anx-svc-btn--amber:hover {
+    background-color: rgba(36, 36, 36, 0.98);
+    border-color: #FFC978;
+    color: #FFFFFF;
+}
+
+.anx-svc-backdrop .anx-svc-btn--muted,
+.anx-svc-backdrop Button.anx-svc-btn--muted {
+    background-color: rgba(10, 10, 10, 0.90);
+    border-color: rgba(255, 255, 255, 0.18);
+    border-top-color: rgba(255, 255, 255, 0.24);
+    color: #CFCFCF;
+}
+
+.anx-svc-backdrop .anx-svc-btn--muted:hover,
+.anx-svc-backdrop Button.anx-svc-btn--muted:hover {
+    background-color: rgba(28, 28, 28, 0.95);
+    border-color: rgba(217, 178, 90, 0.50);
+    color: #EDEDED;
+}
+
+.anx-svc-backdrop .anx-svc-btn-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 6px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+/* ---- Footer Chrome ---- */
+.anx-svc-backdrop .anx-svc-footer {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    margin-top: 10px;
+    padding: 10px 14px 4px 14px;
+    background-color: rgba(5, 5, 5, 0.88);
+    border-top-width: 1px;
+    border-top-color: rgba(217, 178, 90, 0.28);
+    border-bottom-left-radius: 6px;
+    border-bottom-right-radius: 6px;
+}
+
+/* ============================================================================
+   Scoped Obsidian Scroller Styles (Neutral Charcoal Dragger, Zero Sky-Blue)
+   ============================================================================ */
+.anx-svc-backdrop Scroller.unity-scroller--vertical {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    margin-left: 6px;
+    margin-right: 0;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    padding: 0;
+    background-color: transparent;
+    background-image: none;
+    border-width: 0;
+}
+
+.anx-svc-backdrop Scroller.unity-scroller--vertical > .unity-scroller__slider,
+.anx-svc-backdrop Scroller.unity-scroller--vertical .unity-base-slider__input,
+.anx-svc-backdrop Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    background-image: none;
+    border-width: 0;
+}
+
+.anx-svc-backdrop Scroller.unity-scroller--vertical .unity-base-slider__tracker {
+    width: 6px;
+    min-width: 6px;
+    max-width: 6px;
+    left: 3px;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    background-color: #050505;
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+}
+
+.anx-svc-backdrop Scroller.unity-scroller--vertical .unity-base-slider__dragger {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    min-height: 36px;
+    left: 2px;
+    right: auto;
+    margin: 0;
+    background-color: #242424;
+    background-image: none;
+    border-width: 1.5px;
+    border-color: rgba(217, 178, 90, 0.68);
+    border-radius: 999px;
+    transition-property: background-color, border-color, width, left;
+    transition-duration: 0.14s, 0.14s, 0.12s, 0.12s;
+}
+
+.anx-svc-backdrop Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
+    left: 1px;
+    background-color: #383838;
+    border-color: #F0D58A;
+}
+
+.anx-svc-backdrop Scroller.unity-scroller--vertical .unity-base-slider__dragger:active {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
+    left: 1px;
+    background-color: #484848;
+    border-color: #EDEDED;
+}
+
+.anx-svc-backdrop Scroller.unity-scroller--horizontal {
+    height: 12px;
+    min-height: 12px;
+    max-height: 12px;
+    margin-top: 4px;
+    margin-bottom: 0;
+    padding: 0;
+    background-color: transparent;
+    background-image: none;
+    border-width: 0;
+}
+
+.anx-svc-backdrop Scroller.unity-scroller--horizontal > .unity-scroller__slider,
+.anx-svc-backdrop Scroller.unity-scroller--horizontal .unity-base-slider__input,
+.anx-svc-backdrop Scroller.unity-scroller--horizontal .unity-base-slider__drag-container {
+    height: 12px;
+    min-height: 12px;
+    max-height: 12px;
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    background-image: none;
+    border-width: 0;
+}
+
+.anx-svc-backdrop Scroller.unity-scroller--horizontal .unity-base-slider__tracker {
+    height: 6px;
+    min-height: 6px;
+    max-height: 6px;
+    top: 3px;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    margin: 0;
+    background-color: #050505;
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+}
+
+.anx-svc-backdrop Scroller.unity-scroller--horizontal .unity-base-slider__dragger {
+    height: 8px;
+    min-height: 8px;
+    max-height: 8px;
+    min-width: 36px;
+    top: 2px;
+    bottom: auto;
+    margin: 0;
+    background-color: #242424;
+    background-image: none;
+    border-width: 1.5px;
+    border-color: rgba(217, 178, 90, 0.68);
+    border-radius: 999px;
+    transition-property: background-color, border-color, height, top;
+    transition-duration: 0.14s, 0.14s, 0.12s, 0.12s;
+}
+
+.anx-svc-backdrop Scroller.unity-scroller--horizontal .unity-base-slider__dragger:hover {
+    height: 10px;
+    min-height: 10px;
+    max-height: 10px;
+    top: 1px;
+    background-color: #383838;
+    border-color: #F0D58A;
+}
+
+.anx-svc-backdrop Scroller.unity-scroller--horizontal .unity-base-slider__dragger:active {
+    height: 10px;
+    min-height: 10px;
+    max-height: 10px;
+    top: 1px;
+    background-color: #484848;
+    border-color: #EDEDED;
+}
+
+.anx-svc-backdrop Scroller .unity-base-slider__dragger-border {
+    display: none;
+    border-width: 0;
+    background-color: transparent;
+}
+
+.anx-svc-backdrop Scroller .unity-scroller__low-button,
+.anx-svc-backdrop Scroller .unity-scroller__high-button,
+.anx-svc-backdrop Scroller .unity-repeat-button {
+    display: none;
+    width: 0;
+    height: 0;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    background-color: transparent;
+    background-image: none;
+}
