@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Backend/GameProfileDashboardSync.cs
+agent=pulsar
+task=separar-inventario-da-fazenda-em-aba
+branch=agent/pulsar/separar-inventario-da-fazenda-em-aba
+since=2026-12-29T21:05:54Z
+expires=1798607154
