@@ -19,6 +19,7 @@ namespace PlanetDiscover.Tests.EditMode
         private const string SetPanelFolderRelative = "Resources/Textures/UI/Equipment/SetPanel";
         private const string SetPanelUssRelative = "Resources/UI/ArmorSetBonusesPanel.uss";
         private const string SetPanelViewRelative = "Scripts/Presentation/UI/ArmorSetBonusesPanelView.cs";
+        private const string EquipmentPanelRelative = "Scripts/Presentation/UI/SplitCharacterModalPanel.Equipment.cs";
 
         private static readonly string[] RequiredIconKeys =
         {
@@ -861,6 +862,75 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsEmpty(violations,
                 "Vazamento de palavras proibidas em ingles encontrado em ArmorSetBonusesPanelView.cs:\n"
                 + string.Join("\n", violations));
+        }
+
+        [Test]
+        public void SplitCharacterModalPanelEquipment_DelegatesToArmorSetBonusesPanelView_ObsidianFooter_NoLegacyHelpers()
+        {
+            string rawCode = ReadAssetFile(EquipmentPanelRelative);
+            string codeNoComments = StripCSharpCommentsPreserveStrings(rawCode);
+
+            StringAssert.Contains("ArmorSetBonusesPanelView.Rebuild(", codeNoComments,
+                "SplitCharacterModalPanel.Equipment.cs deve delegar a construcao do painel de conjuntos para ArmorSetBonusesPanelView.Rebuild(...).");
+            StringAssert.DoesNotContain("AddSetMilestonePill", codeNoComments,
+                "Helper legado AddSetMilestonePill deve ter sido removido de SplitCharacterModalPanel.Equipment.cs.");
+            StringAssert.DoesNotContain("AddExpandedThresholdLine", codeNoComments,
+                "Helper legado AddExpandedThresholdLine deve ter sido removido de SplitCharacterModalPanel.Equipment.cs.");
+
+            int footerStart = codeNoComments.IndexOf(
+                "private VisualElement BuildCompactSetAndResistancesFooter()",
+                StringComparison.Ordinal);
+            Assert.GreaterOrEqual(footerStart, 0,
+                "Declaracao BuildCompactSetAndResistancesFooter() nao encontrada em SplitCharacterModalPanel.Equipment.cs.");
+
+            int footerEnd = codeNoComments.IndexOf(
+                "CountEquippableBagMatchesForSlot(",
+                footerStart,
+                StringComparison.Ordinal);
+            Assert.Greater(footerEnd, footerStart,
+                "Delimitador CountEquippableBagMatchesForSlot( nao encontrado apos BuildCompactSetAndResistancesFooter().");
+
+            string footerSlice = codeNoComments.Substring(footerStart, footerEnd - footerStart);
+
+            StringAssert.Contains("new Color(0f, 0f, 0f, 0.96f)", footerSlice,
+                "Rodape de equipamentos deve usar preto obsidian puro new Color(0f, 0f, 0f, 0.96f).");
+            Assert.IsTrue(
+                Regex.IsMatch(footerSlice, @"backgroundColor\s*=\s*new\s+Color\s*\(\s*0f\s*,\s*0f\s*,\s*0f\s*,\s*0\.96f\s*\)"),
+                "Barra do rodape de equipamentos deve atribuir backgroundColor = new Color(0f, 0f, 0f, 0.96f).");
+
+            StringAssert.DoesNotContain("0.28f, 0.56f, 0.86f", footerSlice,
+                "Borda azul legada (0.28f, 0.56f, 0.86f) nao pode permanecer no rodape.");
+            StringAssert.DoesNotContain("0.26f, 0.52f, 0.80f", footerSlice,
+                "Divisor azul legado (0.26f, 0.52f, 0.80f) nao pode permanecer no rodape.");
+            StringAssert.DoesNotContain("0.56f, 0.76f, 0.94f", footerSlice,
+                "Titulo azul legado (0.56f, 0.76f, 0.94f) nao pode permanecer no rodape.");
+
+            char[] legacyGlyphs =
+            {
+                '\u25C6',
+                '\u25CB',
+                '\u2713',
+                '\u25BE',
+                '\u25B8',
+                '\u25B2',
+                '\u25BC',
+                '\u2605'
+            };
+            var glyphViolations = new List<string>();
+            for (int i = 0; i < legacyGlyphs.Length; i++)
+            {
+                char glyph = legacyGlyphs[i];
+                string escapeHex = $"\\u{(int)glyph:X4}";
+                if (footerSlice.IndexOf(glyph) >= 0
+                    || footerSlice.IndexOf(escapeHex, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    glyphViolations.Add($"U+{(int)glyph:X4}");
+                }
+            }
+
+            Assert.IsEmpty(glyphViolations,
+                "Glifos inline legados encontrados no rodape de SplitCharacterModalPanel.Equipment.cs: "
+                + string.Join(", ", glyphViolations));
         }
     }
 }

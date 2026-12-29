@@ -1317,9 +1317,9 @@ namespace PlanetDiscover.Presentation.UI
             bar.style.paddingBottom = 5;
             bar.style.paddingLeft = 9;
             bar.style.paddingRight = 9;
-            bar.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.90f);
+            bar.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
             SetBorderWidth(bar.style, 1f);
-            SetBorderColor(bar.style, new Color(0.28f, 0.56f, 0.86f, 0.38f));
+            SetBorderColor(bar.style, new Color(1f, 1f, 1f, 0.14f));
             SetBorderRadius(bar.style, 7f);
 
             // 1. PAINEL AAA DE CONJUNTOS DE ARMADURA (5 gemas + pílulas 2p/3p/5p + expansor de detalhes + multi-set)
@@ -1335,13 +1335,13 @@ namespace PlanetDiscover.Presentation.UI
             resRow.style.alignItems = Align.Center;
             resRow.style.justifyContent = Justify.SpaceBetween;
             resRow.style.borderTopWidth = 1f;
-            resRow.style.borderTopColor = new Color(0.26f, 0.52f, 0.80f, 0.22f);
+            resRow.style.borderTopColor = new Color(1f, 1f, 1f, 0.10f);
             resRow.style.paddingTop = 4;
 
             var resTitle = new Label("RESISTÊNCIAS") { pickingMode = PickingMode.Ignore };
             resTitle.style.fontSize = 9.5f;
             resTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            resTitle.style.color = new Color(0.56f, 0.76f, 0.94f, 0.88f);
+            resTitle.style.color = new Color(0.84f, 0.84f, 0.84f, 0.92f);
             resTitle.style.marginRight = 8;
             resRow.Add(resTitle);
 
@@ -1359,299 +1359,18 @@ namespace PlanetDiscover.Presentation.UI
         private void RebuildEquipmentSetPanel(VisualElement host, ItemDefinition hoveredCandidate)
         {
             if (host == null) return;
-            host.Clear();
-
             var setInfo = EvaluateEquippedSetProgress(_unit);
-            var candidatePreview = hoveredCandidate != null ? ArmorSetEvaluator.BuildCandidatePreview(_unit, hoveredCandidate) : null;
-
-            bool anyBonusActive = setInfo.TwoPieceActive || (setInfo.AllSets != null && setInfo.AllSets.Exists(s => s.TwoPieceActive));
-            bool previewImproves = candidatePreview != null && candidatePreview.ProjectedPieces > candidatePreview.CurrentPieces;
-
-            // --- Cabeçalho clicável do Conjunto ---
-            var headerBtn = new VisualElement { name = "equip_set_header_row" };
-            headerBtn.style.flexDirection = FlexDirection.Row;
-            headerBtn.style.flexWrap = Wrap.Wrap;
-            headerBtn.style.alignItems = Align.Center;
-            headerBtn.style.justifyContent = Justify.SpaceBetween;
-            headerBtn.style.paddingTop = 2;
-            headerBtn.style.paddingBottom = 2;
-            headerBtn.RegisterCallback<PointerDownEvent>(evt =>
-            {
-                if (evt.button != 0) return;
-                _equipSetPanelExpanded = !_equipSetPanelExpanded;
-                RebuildEquipmentSetPanel(host, hoveredCandidate);
-                evt.StopPropagation();
-            });
-
-            var titleWrap = new VisualElement { pickingMode = PickingMode.Ignore };
-            titleWrap.style.flexDirection = FlexDirection.Row;
-            titleWrap.style.alignItems = Align.Center;
-            titleWrap.style.flexShrink = 1;
-
-            string displayName = candidatePreview != null ? candidatePreview.SetName : setInfo.SetName;
-            string archetype = candidatePreview != null ? candidatePreview.ArchetypeLabelPt : setInfo.ArchetypeLabel;
-            int curP = candidatePreview != null ? candidatePreview.CurrentPieces : setInfo.EquippedPieces;
-            int projP = candidatePreview != null ? candidatePreview.ProjectedPieces : curP;
-            int totP = setInfo.TotalPieces;
-            string countText = (candidatePreview != null && projP != curP)
-                ? $"({curP}/{totP} → {projP}/{totP})"
-                : $"({curP}/{totP})";
-
-            var titleLbl = new Label($"◆ {displayName} · {archetype} {countText}") { name = "equip_set_title_label", pickingMode = PickingMode.Ignore };
-            titleLbl.style.fontSize = 10.5f;
-            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            titleLbl.style.color = previewImproves
-                ? DeltaGainColor
-                : (anyBonusActive ? CosmicTheme.Gold : new Color(0.70f, 0.82f, 0.94f, 0.92f));
-            titleLbl.style.marginRight = 8;
-            titleWrap.Add(titleLbl);
-
-            // 5 gemas luminosas dos espaços (Cabeça / Peitoral / Luvas / Pernas / Botas)
-            var pipsRow = new VisualElement { name = "equip_set_slot_pips", pickingMode = PickingMode.Ignore };
-            pipsRow.style.flexDirection = FlexDirection.Row;
-            pipsRow.style.alignItems = Align.Center;
-            pipsRow.style.marginRight = 8;
-
-            var slotsToShow = candidatePreview != null ? candidatePreview.Slots : setInfo.Slots;
-            if (slotsToShow != null)
-            {
-                for (int i = 0; i < slotsToShow.Length; i++)
+            ArmorSetBonusesPanelView.Rebuild(
+                host,
+                _unit,
+                setInfo,
+                hoveredCandidate,
+                _equipSetPanelExpanded,
+                () =>
                 {
-                    var sl = slotsToShow[i];
-                    var pip = new VisualElement { name = $"equip_set_pip_{sl.Slot}", pickingMode = PickingMode.Ignore };
-                    pip.style.width = 9;
-                    pip.style.height = 9;
-                    pip.style.marginRight = 3;
-                    SetBorderRadius(pip.style, 2f);
-                    SetBorderWidth(pip.style, 1f);
-                    if (sl.IsCandidateSlot && !sl.IsEquippedInSet)
-                    {
-                        pip.style.backgroundColor = DeltaGainColor;
-                        SetBorderColor(pip.style, new Color(0.75f, 1.00f, 0.88f, 1f));
-                    }
-                    else if (sl.IsEquippedInSet)
-                    {
-                        pip.style.backgroundColor = anyBonusActive ? CosmicTheme.Gold : new Color(0.36f, 0.86f, 1.00f, 0.95f);
-                        SetBorderColor(pip.style, new Color(1.00f, 0.94f, 0.70f, 0.95f));
-                    }
-                    else
-                    {
-                        pip.style.backgroundColor = new Color(0.055f, 0.055f, 0.055f, 0.85f);
-                        SetBorderColor(pip.style, new Color(0.30f, 0.46f, 0.66f, 0.45f));
-                    }
-                    pipsRow.Add(pip);
-                }
-            }
-            titleWrap.Add(pipsRow);
-            headerBtn.Add(titleWrap);
-
-            // Pílulas de patamar (2p) (3p) (5p) + seta de expansão
-            var milestonesRow = new VisualElement { name = "equip_set_milestone_pills", pickingMode = PickingMode.Ignore };
-            milestonesRow.style.flexDirection = FlexDirection.Row;
-            milestonesRow.style.alignItems = Align.Center;
-
-            AddSetMilestonePill(milestonesRow, "2p",
-                candidatePreview != null ? candidatePreview.TwoPieceState : (setInfo.TwoPieceActive ? ArmorSetThresholdPreviewState.Active : ArmorSetThresholdPreviewState.Inactive));
-            AddSetMilestonePill(milestonesRow, "3p",
-                candidatePreview != null ? candidatePreview.ThreePieceState : (setInfo.ThreePieceActive ? ArmorSetThresholdPreviewState.Active : ArmorSetThresholdPreviewState.Inactive));
-            AddSetMilestonePill(milestonesRow, "5p",
-                candidatePreview != null ? candidatePreview.FivePieceState : (setInfo.FivePieceActive ? ArmorSetThresholdPreviewState.Active : ArmorSetThresholdPreviewState.Inactive));
-
-            var toggleLbl = new Label(_equipSetPanelExpanded ? "▾" : "▸") { name = "equip_set_expand_arrow", pickingMode = PickingMode.Ignore };
-            toggleLbl.style.fontSize = 11f;
-            toggleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            toggleLbl.style.color = new Color(0.62f, 0.84f, 1.00f, 0.92f);
-            toggleLbl.style.marginLeft = 5;
-            milestonesRow.Add(toggleLbl);
-
-            headerBtn.Add(milestonesRow);
-            headerBtn.tooltip = $"(2 peças): {setInfo.TwoPieceBonus}\n(3 peças): {setInfo.ThreePieceBonus}\n(5 peças): {setInfo.FivePieceBonus}";
-            host.Add(headerBtn);
-
-            // --- Resumo compacto do próximo / ativo patamar (sempre visível em 1 linha) ---
-            string activeLine;
-            Color activeCol;
-            if (candidatePreview != null)
-            {
-                if (candidatePreview.FivePieceState == ArmorSetThresholdPreviewState.WillActivate)
-                {
-                    activeLine = $"▲ ATIVA (5 peças): {candidatePreview.FivePiece.SummaryPt}";
-                    activeCol = DeltaGainColor;
-                }
-                else if (candidatePreview.ThreePieceState == ArmorSetThresholdPreviewState.WillActivate)
-                {
-                    activeLine = $"▲ ATIVA (3 peças): {candidatePreview.ThreePiece.SummaryPt}";
-                    activeCol = DeltaGainColor;
-                }
-                else if (candidatePreview.TwoPieceState == ArmorSetThresholdPreviewState.WillActivate)
-                {
-                    activeLine = $"▲ ATIVA (2 peças): {candidatePreview.TwoPiece.SummaryPt}";
-                    activeCol = DeltaGainColor;
-                }
-                else if (candidatePreview.LostOtherSetNotes.Count > 0)
-                {
-                    activeLine = candidatePreview.LostOtherSetNotes[0];
-                    activeCol = DeltaLossColor;
-                }
-                else
-                {
-                    activeLine = $"(2 peças): {candidatePreview.TwoPiece.SummaryPt}";
-                    activeCol = candidatePreview.CurrentPieces >= 2 ? CosmicTheme.Gold : new Color(0.62f, 0.74f, 0.86f, 0.88f);
-                }
-            }
-            else if (setInfo.FivePieceActive)
-            {
-                activeLine = $"★ COMPLETO (5 peças): {setInfo.FivePieceBonus}";
-                activeCol = CosmicTheme.Gold;
-            }
-            else if (setInfo.ThreePieceActive)
-            {
-                activeLine = $"✓ (3 peças): {setInfo.ThreePieceBonus}";
-                activeCol = CosmicTheme.Gold;
-            }
-            else if (setInfo.TwoPieceActive)
-            {
-                activeLine = $"✓ (2 peças): {setInfo.TwoPieceBonus}";
-                activeCol = CosmicTheme.Gold;
-            }
-            else
-            {
-                activeLine = $"○ (2 peças): {setInfo.TwoPieceBonus}";
-                activeCol = new Color(0.58f, 0.70f, 0.84f, 0.84f);
-            }
-
-            var summaryLbl = new Label(activeLine) { name = "equip_set_active_summary", pickingMode = PickingMode.Ignore };
-            summaryLbl.style.fontSize = 9.5f;
-            summaryLbl.style.color = activeCol;
-            summaryLbl.style.whiteSpace = WhiteSpace.Normal;
-            summaryLbl.style.marginTop = 2;
-            host.Add(summaryLbl);
-
-            // --- Inspetor expandido de Conjuntos (todas as 5 peças + 2p/3p/5p + multi-set) ---
-            if (_equipSetPanelExpanded)
-            {
-                var inspector = new VisualElement { name = "equip_set_inspector_body" };
-                inspector.style.flexDirection = FlexDirection.Column;
-                inspector.style.marginTop = 5;
-                inspector.style.paddingTop = 6;
-                inspector.style.paddingBottom = 5;
-                inspector.style.paddingLeft = 8;
-                inspector.style.paddingRight = 8;
-                inspector.style.backgroundColor = new Color(0f, 0f, 0f, 0.94f);
-                SetBorderWidth(inspector.style, 1f);
-                SetBorderColor(inspector.style, new Color(0.95f, 0.78f, 0.34f, 0.36f));
-                SetBorderRadius(inspector.style, 6f);
-
-                if (setInfo.AllSets != null && setInfo.AllSets.Count > 0)
-                {
-                    for (int s = 0; s < setInfo.AllSets.Count; s++)
-                    {
-                        var st = setInfo.AllSets[s];
-                        if (s > 0)
-                        {
-                            var sep = new VisualElement { pickingMode = PickingMode.Ignore };
-                            sep.style.height = 1;
-                            sep.style.marginTop = 5;
-                            sep.style.marginBottom = 5;
-                            sep.style.backgroundColor = new Color(0.32f, 0.60f, 0.88f, 0.25f);
-                            inspector.Add(sep);
-                        }
-
-                        var stHead = new Label($"◆ {st.SetName} · {st.ArchetypeLabelPt} ({st.EquippedPieces}/{st.TotalPieces})") { pickingMode = PickingMode.Ignore };
-                        stHead.style.fontSize = 10f;
-                        stHead.style.unityFontStyleAndWeight = FontStyle.Bold;
-                        stHead.style.color = st.TwoPieceActive ? CosmicTheme.Gold : new Color(0.74f, 0.86f, 0.98f, 0.95f);
-                        stHead.style.marginBottom = 3;
-                        inspector.Add(stHead);
-
-                        // Chips dos 5 espaços (Cabeça / Peitoral / Luvas / Pernas / Botas)
-                        var slotChips = new VisualElement { pickingMode = PickingMode.Ignore };
-                        slotChips.style.flexDirection = FlexDirection.Row;
-                        slotChips.style.flexWrap = Wrap.Wrap;
-                        slotChips.style.marginBottom = 4;
-                        for (int k = 0; k < st.Slots.Length; k++)
-                        {
-                            var sl = st.Slots[k];
-                            var chip = new Label(sl.IsEquippedInSet ? $"✓ {sl.SlotShortNamePt}" : $"○ {sl.SlotShortNamePt}") { pickingMode = PickingMode.Ignore };
-                            chip.style.fontSize = 9f;
-                            chip.style.unityFontStyleAndWeight = sl.IsEquippedInSet ? FontStyle.Bold : FontStyle.Normal;
-                            chip.style.color = sl.IsEquippedInSet ? new Color(0.46f, 0.96f, 0.76f, 0.98f) : new Color(0.50f, 0.60f, 0.74f, 0.78f);
-                            chip.style.marginRight = 6;
-                            chip.style.marginBottom = 2;
-                            slotChips.Add(chip);
-                        }
-                        inspector.Add(slotChips);
-
-                        AddExpandedThresholdLine(inspector, 2, st.TwoPiece.SummaryPt, st.TwoPieceActive);
-                        AddExpandedThresholdLine(inspector, 3, st.ThreePiece.SummaryPt, st.ThreePieceActive);
-                        AddExpandedThresholdLine(inspector, 5, st.FivePiece.SummaryPt, st.FivePieceActive);
-                    }
-                }
-                else
-                {
-                    AddExpandedThresholdLine(inspector, 2, setInfo.TwoPieceBonus, false);
-                    AddExpandedThresholdLine(inspector, 3, setInfo.ThreePieceBonus, false);
-                    AddExpandedThresholdLine(inspector, 5, setInfo.FivePieceBonus, false);
-                }
-
-                host.Add(inspector);
-            }
-        }
-
-        private static void AddSetMilestonePill(VisualElement parent, string tag, ArmorSetThresholdPreviewState state)
-        {
-            var pill = new VisualElement { pickingMode = PickingMode.Ignore };
-            pill.style.paddingLeft = 5;
-            pill.style.paddingRight = 5;
-            pill.style.paddingTop = 1;
-            pill.style.paddingBottom = 1;
-            pill.style.marginLeft = 3;
-            SetBorderRadius(pill.style, 4f);
-            SetBorderWidth(pill.style, 1f);
-
-            Color textCol;
-            if (state == ArmorSetThresholdPreviewState.WillActivate)
-            {
-                pill.style.backgroundColor = new Color(0.06f, 0.26f, 0.16f, 0.94f);
-                SetBorderColor(pill.style, DeltaGainColor);
-                textCol = DeltaGainColor;
-            }
-            else if (state == ArmorSetThresholdPreviewState.Active)
-            {
-                pill.style.backgroundColor = new Color(0.22f, 0.16f, 0.04f, 0.94f);
-                SetBorderColor(pill.style, CosmicTheme.Gold);
-                textCol = CosmicTheme.Gold;
-            }
-            else if (state == ArmorSetThresholdPreviewState.WillDeactivate)
-            {
-                pill.style.backgroundColor = new Color(0.26f, 0.06f, 0.08f, 0.94f);
-                SetBorderColor(pill.style, DeltaLossColor);
-                textCol = DeltaLossColor;
-            }
-            else
-            {
-                pill.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.85f);
-                SetBorderColor(pill.style, new Color(0.28f, 0.42f, 0.62f, 0.38f));
-                textCol = new Color(0.50f, 0.62f, 0.76f, 0.78f);
-            }
-
-            var lbl = new Label(tag) { pickingMode = PickingMode.Ignore };
-            lbl.style.fontSize = 9f;
-            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lbl.style.color = textCol;
-            pill.Add(lbl);
-            parent.Add(pill);
-        }
-
-        private static void AddExpandedThresholdLine(VisualElement parent, int requiredPieces, string summaryPt, bool active)
-        {
-            var lbl = new Label($"{(active ? "✓" : "○")} ({requiredPieces} peças): {summaryPt}") { pickingMode = PickingMode.Ignore };
-            lbl.style.fontSize = 9.5f;
-            lbl.style.unityFontStyleAndWeight = active ? FontStyle.Bold : FontStyle.Normal;
-            lbl.style.color = active ? new Color(0.98f, 0.86f, 0.42f, 1f) : new Color(0.56f, 0.66f, 0.78f, 0.82f);
-            lbl.style.whiteSpace = WhiteSpace.Normal;
-            lbl.style.marginBottom = 2;
-            parent.Add(lbl);
+                    _equipSetPanelExpanded = !_equipSetPanelExpanded;
+                    RebuildEquipmentSetPanel(host, hoveredCandidate);
+                });
         }
 
         private int CountEquippableBagMatchesForSlot(EquipmentSlot slot)
