@@ -332,8 +332,12 @@ namespace PlanetDiscover.Presentation
                 var locked = _fleetEngine.CurrentAgents[_lockedFleetHostileIndex];
                 if (locked.Alive == 1 && locked.Faction == SpaceFleetFaction.HostileArchon)
                 {
-                    bestPos = SpaceOriginOffset + new Vector3(locked.Position.X, locked.Position.Y, locked.Position.Z);
-                    return true;
+                    Vector3 wp = SpaceOriginOffset + new Vector3(locked.Position.X, locked.Position.Y, locked.Position.Z);
+                    if (maxRange <= 0f || (wp - originW).sqrMagnitude <= maxRange * maxRange)
+                    {
+                        bestPos = wp;
+                        return true;
+                    }
                 }
             }
 
@@ -397,8 +401,7 @@ namespace PlanetDiscover.Presentation
                 Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
                 float d = Vector3.Distance(wp, playerPos);
                 if (d > maxDist) continue;
-                bool isBoss = i < _fleetShipMetas.Count && _fleetShipMetas[i].IsBoss;
-                candidates.Add((i, isBoss ? d * 0.35f : d));
+                candidates.Add((i, d));
             }
             if (candidates.Count == 0)
             {
@@ -409,6 +412,10 @@ namespace PlanetDiscover.Presentation
             int curPos = candidates.FindIndex(c => c.idx == _lockedFleetHostileIndex);
             _lockedFleetHostileIndex = candidates[(curPos + 1) % candidates.Count].idx;
             _lockedEnemy = null;
+            FleetShipRuntimeMeta selectedMeta = _lockedFleetHostileIndex >= 0 && _lockedFleetHostileIndex < _fleetShipMetas.Count
+                ? _fleetShipMetas[_lockedFleetHostileIndex]
+                : null;
+            SetManualPinnedTarget(SpaceMissileTargetKind.FleetHostile, _lockedFleetHostileIndex, BuildFleetAimId(_lockedFleetHostileIndex, selectedMeta));
 
             string label = ResolveFleetAgentDisplayName(_lockedFleetHostileIndex);
             Vector3 lockedPos = SpaceOriginOffset + new Vector3(agents[_lockedFleetHostileIndex].Position.X, agents[_lockedFleetHostileIndex].Position.Y, agents[_lockedFleetHostileIndex].Position.Z);
@@ -426,7 +433,7 @@ namespace PlanetDiscover.Presentation
             int count = _fleetEngine.AgentCount;
             float maxDist = IsCosmicStoryBattleActive ? 1450f : 680f;
 
-            // Valida índice travado atual ou seleciona automaticamente (priorizando Boss no Modo História!)
+            // Valida índice travado atual ou seleciona automaticamente
             if (_lockedFleetHostileIndex < 0
                 || _lockedFleetHostileIndex >= count
                 || agents[_lockedFleetHostileIndex].Alive == 0
@@ -442,9 +449,8 @@ namespace PlanetDiscover.Presentation
                     Vector3 to = wp - playerPos;
                     float d = to.magnitude;
                     if (d > maxDist || d < 0.1f) continue;
-                    bool isBoss = i < _fleetShipMetas.Count && _fleetShipMetas[i].IsBoss;
                     float dot = Vector3.Dot(shipFwd, to / d);
-                    float score = d * (1.45f - Mathf.Clamp01((dot + 1f) * 0.5f)) * (isBoss ? 0.45f : 1f);
+                    float score = d * (1.45f - Mathf.Clamp01((dot + 1f) * 0.5f));
                     if (score < bestScore) { bestScore = score; bestIdx = i; }
                 }
                 _lockedFleetHostileIndex = bestIdx;
@@ -458,7 +464,8 @@ namespace PlanetDiscover.Presentation
             Vector3 vel = new Vector3(a.Velocity.X, a.Velocity.Y, a.Velocity.Z);
             float dist = Vector3.Distance(playerPos, tgtPos);
             float flightTime = Mathf.Clamp(dist / 235f, 0f, 1.25f);
-            bool boss = _lockedFleetHostileIndex < _fleetShipMetas.Count && _fleetShipMetas[_lockedFleetHostileIndex].IsBoss;
+            FleetShipRuntimeMeta meta = _lockedFleetHostileIndex < _fleetShipMetas.Count ? _fleetShipMetas[_lockedFleetHostileIndex] : null;
+            bool boss = meta != null && meta.IsBoss;
 
             snapshot = new SpaceTargetLockSnapshot
             {
@@ -473,7 +480,11 @@ namespace PlanetDiscover.Presentation
                 Shield = 0f,
                 MaxShield = 0f,
                 DistanceMeters = dist,
-                PlanetId = ""
+                PlanetId = "",
+                TargetKind = SpaceMissileTargetKind.FleetHostile,
+                TargetId = BuildFleetAimId(_lockedFleetHostileIndex, meta),
+                TargetIndex = _lockedFleetHostileIndex,
+                IsMissionTarget = IsFleetAgentMissionTarget(_lockedFleetHostileIndex)
             };
             return true;
         }
@@ -593,7 +604,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private bool TryHitHostileFleetWithPlayerBolt(Vector3 boltWorldPos, float damage)
+        private bool TryHitHostileFleetWithPlayerBolt(Vector3 boltWorldPos, float damage, bool isCrit = false)
         {
             if (_fleetEngine == null || damage <= 0f) return false;
             var agents = _fleetEngine.CurrentAgents;
@@ -605,14 +616,14 @@ namespace PlanetDiscover.Presentation
                 float hitRad = (i < _fleetShipMetas.Count ? _fleetShipMetas[i].VisualRadius * 2.2f : 9f) + 5.5f;
                 if ((wp - boltWorldPos).sqrMagnitude <= hitRad * hitRad)
                 {
-                    DamageSingleHostileFleetAgent(i, damage);
+                    DamageSingleHostileFleetAgent(i, damage, isCrit: isCrit);
                     return true;
                 }
             }
             return false;
         }
 
-        private void DamageSingleHostileFleetAgent(int index, float damage, bool isCrit = false, bool fromPlayer = true)
+        private void DamageSingleHostileFleetAgent(int index, float damage, bool isCrit = false, bool fromPlayer = true, bool triggerRecentHit = true)
         {
             if (_fleetEngine == null || index < 0 || index >= _fleetEngine.AgentCount) return;
             var agents = _fleetEngine.CurrentAgents;
@@ -636,6 +647,7 @@ namespace PlanetDiscover.Presentation
                 if (killed)
                 {
                     if (_lockedFleetHostileIndex == index) _lockedFleetHostileIndex = -1;
+                    NotifyHostileInvalidated(SpaceMissileTargetKind.FleetHostile, index, BuildFleetAimId(index, meta));
                     if (index < _fleetShipObjects.Count && _fleetShipObjects[index] != null)
                         _fleetShipObjects[index].SetActive(false);
                     SpawnSpaceExplosion(wp, scale: isBoss ? 3.2f : 1.35f, isBossExplosion: isBoss);
@@ -650,7 +662,11 @@ namespace PlanetDiscover.Presentation
                 else
                 {
                     if (fromPlayer)
+                    {
                         _fleetEngine.TagAgentByPlayer(index, 12f);
+                        if (triggerRecentHit)
+                            NotifyPlayerHitHostile(SpaceMissileTargetKind.FleetHostile, index, BuildFleetAimId(index, meta));
+                    }
                     SpawnSpaceExplosion(wp, scale: 0.45f, isBossExplosion: false);
                 }
             }
@@ -965,7 +981,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if (!showcaseBattle)
                     {
-                        DamageSingleHostileFleetAgent(_lockedFleetHostileIndex, Mathf.Max(4f, shot.Damage * 0.55f), isCrit: false, fromPlayer: true);
+                        DamageSingleHostileFleetAgent(_lockedFleetHostileIndex, Mathf.Max(4f, shot.Damage * 0.55f), isCrit: false, fromPlayer: true, triggerRecentHit: false);
                         hasLockedFleetFoe = _lockedFleetHostileIndex >= 0
                             && _lockedFleetHostileIndex < _fleetEngine.AgentCount
                             && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1;

@@ -45,6 +45,11 @@ namespace PlanetDiscover.Presentation
         public float Skill1Cooldown01;
         public float Skill2Cooldown01;
         public string AccentHex;
+        public SpaceMissileTargetKind TargetKind;
+        public string TargetId;
+        public int TargetIndex;
+        public bool IsMissionTarget;
+        public SpaceTargetSource TargetSource;
     }
 
     public sealed class SpaceDamagePopup
@@ -402,7 +407,7 @@ namespace PlanetDiscover.Presentation
                 if (g == null || !g.IsAlive || g.Root == null) continue;
                 float d = Vector3.Distance(g.Root.position, playerPos);
                 if (d > 460f) continue;
-                unified.Add((0, g, -1, d, g.DisplayNamePt, g.DisplayNameEn, d));
+                unified.Add((0, g, i, d, g.DisplayNamePt, g.DisplayNameEn, d));
             }
 
             // 2. Monstros espaciais vivos
@@ -427,10 +432,8 @@ namespace PlanetDiscover.Presentation
                     Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
                     float d = Vector3.Distance(wp, playerPos);
                     if (d > maxFleetDist) continue;
-                    bool isBoss = i < _fleetShipMetas.Count && _fleetShipMetas[i].IsBoss;
                     string label = ResolveFleetAgentDisplayName(i);
-                    float score = IsCosmicStoryBattleActive && isBoss ? d * 0.35f : d;
-                    unified.Add((2, null, i, score, label, label, d));
+                    unified.Add((2, null, i, d, label, label, d));
                 }
             }
 
@@ -439,6 +442,7 @@ namespace PlanetDiscover.Presentation
                 _lockedEnemy = null;
                 _lockedSpaceMonsterIndex = -1;
                 _lockedFleetHostileIndex = -1;
+                ClearManualPinnedTarget();
                 return;
             }
 
@@ -461,6 +465,8 @@ namespace PlanetDiscover.Presentation
             if (next.kind == 0)
             {
                 _lockedEnemy = next.guard;
+                SetManualPinnedTarget(SpaceMissileTargetKind.Guard, next.index, BuildGuardAimId(next.index, next.guard));
+                UpdateUnifiedTargetLockAndMissionMarkers(playerPos, 0f);
                 OnToastMessage?.Invoke(TLocal(
                     $"Alvo travado: {next.labelPt} ({next.dist:0} m)",
                     $"Target locked: {next.labelEn} ({next.dist:0} m)"));
@@ -468,6 +474,9 @@ namespace PlanetDiscover.Presentation
             else if (next.kind == 1)
             {
                 _lockedSpaceMonsterIndex = next.index;
+                SpaceMonsterEntity sm = (next.index >= 0 && next.index < _spaceMonsters.Count) ? _spaceMonsters[next.index] : null;
+                SetManualPinnedTarget(SpaceMissileTargetKind.SpaceMonster, next.index, BuildSpaceMonsterAimId(next.index, sm));
+                UpdateUnifiedTargetLockAndMissionMarkers(playerPos, 0f);
                 OnToastMessage?.Invoke(TLocal(
                     $"Alvo travado: {next.labelPt} ({next.dist:0} m)",
                     $"Target locked: {next.labelEn} ({next.dist:0} m)"));
@@ -475,6 +484,9 @@ namespace PlanetDiscover.Presentation
             else
             {
                 _lockedFleetHostileIndex = next.index;
+                FleetShipRuntimeMeta meta = (next.index >= 0 && next.index < _fleetShipMetas.Count) ? _fleetShipMetas[next.index] : null;
+                SetManualPinnedTarget(SpaceMissileTargetKind.FleetHostile, next.index, BuildFleetAimId(next.index, meta));
+                UpdateUnifiedTargetLockAndMissionMarkers(playerPos, 0f);
                 OnToastMessage?.Invoke(TLocal(
                     $"Alvo da Armada travado [R]: {next.labelPt} ({next.dist:0} m)",
                     $"Armada target locked [R]: {next.labelEn} ({next.dist:0} m)"));
@@ -1820,7 +1832,7 @@ namespace PlanetDiscover.Presentation
                 guard.LastPos = guard.Root.position;
             }
 
-            UpdateTargetLockSnapshot(playerPos);
+            UpdateUnifiedTargetLockAndMissionMarkers(playerPos, dt);
             TickActiveLasers(dt);
             TickCosmicMinesAndExplosions(dt);
         }
@@ -1860,100 +1872,7 @@ namespace PlanetDiscover.Presentation
 
         private void UpdateTargetLockSnapshot(Vector3 playerPos)
         {
-            Transform st = _shipRoot.transform;
-            Vector3 fwd = st.forward;
-
-            // Durante batalhas do Modo História Cósmico, prioriza automaticamente Bosses e Armada Arconte
-            if (IsCosmicStoryBattleActive)
-            {
-                _lockedEnemy = null;
-                if (TryBuildHostileFleetTargetLockSnapshot(playerPos, fwd, out var storyLock))
-                {
-                    CurrentTargetLock = storyLock;
-                    return;
-                }
-                CurrentTargetLock = default;
-                return;
-            }
-
-            // Se o jogador travou manualmente um monstro espacial com [R] e ele segue vivo, preserva esse alvo
-            if (_lockedEnemy == null && _lockedSpaceMonsterIndex >= 0 &&
-                TryResolveSpaceMonsterTargetLock(playerPos, fwd, out var manualSmLock))
-            {
-                CurrentTargetLock = manualSmLock;
-                return;
-            }
-
-            // Se o jogador travou manualmente um alvo da Armada com [R] e ele segue vivo, preserva esse alvo
-            if (_lockedEnemy == null && _lockedFleetHostileIndex >= 0 &&
-                TryBuildHostileFleetTargetLockSnapshot(playerPos, fwd, out var manualFleetLock))
-            {
-                CurrentTargetLock = manualFleetLock;
-                return;
-            }
-
-            // Valida alvo atual; se morreu ou saiu de alcance, escolhe automaticamente o mais alinhado à mira
-            if (_lockedEnemy == null || !_lockedEnemy.IsAlive || _lockedEnemy.Root == null ||
-                Vector3.Distance(_lockedEnemy.Root.position, playerPos) > 460f)
-            {
-                EnemyGuardShip best = null;
-                float bestScore = float.MaxValue;
-                for (int i = 0; i < _enemyGuards.Count; i++)
-                {
-                    var g = _enemyGuards[i];
-                    if (!g.IsAlive || g.Root == null) continue;
-                    Vector3 to = g.Root.position - playerPos;
-                    float dist = to.magnitude;
-                    if (dist > 420f || dist < 0.1f) continue;
-                    float dot = Vector3.Dot(fwd, to / dist);
-                    // Prefere inimigos à frente da mira e mais próximos (dreadnoughts ganham leve prioridade)
-                    float score = dist * (1.45f - Mathf.Clamp01((dot + 1f) * 0.5f)) * (g.IsBoss ? 0.85f : 1f);
-                    if (score < bestScore)
-                    {
-                        bestScore = score;
-                        best = g;
-                    }
-                }
-                _lockedEnemy = best;
-            }
-
-            if (_lockedEnemy == null || !_lockedEnemy.IsAlive || _lockedEnemy.Root == null)
-            {
-                if (TryResolveSpaceMonsterTargetLock(playerPos, fwd, out var fallbackSmLock))
-                {
-                    CurrentTargetLock = fallbackSmLock;
-                    return;
-                }
-                if (TryBuildHostileFleetTargetLockSnapshot(playerPos, fwd, out var fallbackFleetLock))
-                {
-                    CurrentTargetLock = fallbackFleetLock;
-                    return;
-                }
-                CurrentTargetLock = default;
-                return;
-            }
-
-            Vector3 tgtPos = _lockedEnemy.Root.position;
-            float tgtDist = Vector3.Distance(playerPos, tgtPos);
-            float flightTime = Mathf.Clamp(tgtDist / 235f, 0f, 1.25f);
-            Vector3 leadPos = tgtPos + _lockedEnemy.Velocity * flightTime;
-
-            CurrentTargetLock = new SpaceTargetLockSnapshot
-            {
-                HasTarget = true,
-                TargetName = TLocal(_lockedEnemy.DisplayNamePt, _lockedEnemy.DisplayNameEn),
-                RoleTag = TLocal(_lockedEnemy.RoleTagPt, _lockedEnemy.RoleTagEn),
-                IsBoss = _lockedEnemy.IsBoss,
-                WorldPos = tgtPos,
-                LeadWorldPos = leadPos,
-                Hp = _lockedEnemy.Hp,
-                MaxHp = _lockedEnemy.MaxHp,
-                Shield = _lockedEnemy.Shield,
-                MaxShield = _lockedEnemy.MaxShield,
-                DistanceMeters = tgtDist,
-                PlanetId = _lockedEnemy.PlanetId,
-                ActiveSkillIndex = -1
-            };
+            UpdateUnifiedTargetLockAndMissionMarkers(playerPos, 0f);
         }
 
         public bool AiAimAssistEnabled { get; private set; }
@@ -2089,8 +2008,11 @@ namespace PlanetDiscover.Presentation
             Transform st = _shipRoot.transform;
             const float beamRange = 420f;
 
-            // 1. Com Mira IA ligada: converge suavemente para o inimigo dentro do cone frontal (~26°)
-            if (AiAimAssistEnabled && TryFindAiAimAssistTarget(280f, 0.898f, out EnemyGuardShip aiEnemy, out _, out _))
+            // 1. Com Mira IA ligada: converge suavemente para o inimigo dentro do cone frontal (~26°),
+            // sem sobrescrever um alvo ativo de outro tipo diretamente sob a mira (CrosshairAim)
+            if (AiAimAssistEnabled
+                && (CurrentTargetLock.TargetSource != SpaceTargetSource.CrosshairAim || CurrentTargetLock.TargetKind == SpaceMissileTargetKind.Guard)
+                && TryFindAiAimAssistTarget(280f, 0.898f, out EnemyGuardShip aiEnemy, out _, out _))
             {
                 if (aiEnemy != null && aiEnemy.IsAlive && aiEnemy.Root != null)
                 {
@@ -2101,13 +2023,13 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // 2. Com alvo travado [R] dentro do cone frontal de gimbal (~16°), converge direto no casco inimigo!
-            if (_lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null)
+            // 2. Com alvo ativo unificado dentro do cone frontal de gimbal (~16°), converge direto no casco inimigo!
+            if (ResolveUnifiedActiveTargetWorldPos(beamRange, out Vector3 activePos, out _, out _, out _, out _))
             {
-                Vector3 toLocked = _lockedEnemy.Root.position - st.position;
+                Vector3 toLocked = activePos - st.position;
                 float dist = toLocked.magnitude;
                 if (dist > 1f && dist <= beamRange && Vector3.Dot(st.forward, toLocked / dist) >= 0.96f)
-                    return _lockedEnemy.Root.position;
+                    return activePos;
             }
 
             // 3. Caso contrário, projeta o feixe exatamente ao longo do eixo frontal da Nave-Mãe (convergindo no alvo sob a mira)
@@ -2373,8 +2295,8 @@ namespace PlanetDiscover.Presentation
             if (isCrit) dmg *= 1.55f;
 
             // Dois canhões laser simétricos na proa da Nave-Mãe
-            SpawnLaserBolt(st.position + st.forward * 3.35f + st.right * 1.35f, aimDir * 235f, true, dmg, isMissile: false, isCrit: isCrit, locked: _lockedEnemy);
-            SpawnLaserBolt(st.position + st.forward * 3.35f - st.right * 1.35f, aimDir * 235f, true, dmg, isMissile: false, isCrit: isCrit, locked: _lockedEnemy);
+            SpawnLaserBolt(st.position + st.forward * 3.35f + st.right * 1.35f, aimDir * 235f, true, dmg, isMissile: false, isCrit: isCrit, locked: _lockedEnemy, lockedSpaceMonsterIndex: _lockedSpaceMonsterIndex, lockedFleetHostileIndex: _lockedFleetHostileIndex);
+            SpawnLaserBolt(st.position + st.forward * 3.35f - st.right * 1.35f, aimDir * 235f, true, dmg, isMissile: false, isCrit: isCrit, locked: _lockedEnemy, lockedSpaceMonsterIndex: _lockedSpaceMonsterIndex, lockedFleetHostileIndex: _lockedFleetHostileIndex);
         }
 
         private void FireSinglePlayerMissile(int idx)
@@ -2386,54 +2308,19 @@ namespace PlanetDiscover.Presentation
                        || UnityEngine.Random.value < (CurrentStats.CritChance + 0.10f + ActiveUniqueSkills.BonusCritChance);
             if (isCrit) dmgPerMissile *= 1.48f;
 
-            // Distribuição inteligente de alvos: prioriza o alvo travado / assistido,
-            // mas alterna entre guardas ou naves inimigas próximas durante a salva
+            // Destino único: todos os mísseis da salva vão ao alvo unificado resolvido (mira/trava/ativo)
             int swarmId = _missileSwarmSequence;
             EnemyGuardShip missileTarget = null;
             int explicitSmIdx = -1;
             int explicitFleetIdx = -1;
 
-            if (CombatState.MissileLock.IsLocked)
+            bool hasUnifiedTarget = ResolveUnifiedMissileDestination(out missileTarget, out explicitSmIdx, out explicitFleetIdx);
+            if (!hasUnifiedTarget)
             {
-                int lockIdx = CombatState.MissileLock.TargetIndex;
-                switch (CombatState.MissileLock.TargetKind)
-                {
-                    case SpaceMissileTargetKind.Guard:
-                        if (lockIdx >= 0 && lockIdx < _enemyGuards.Count)
-                        {
-                            var g = _enemyGuards[lockIdx];
-                            if (g != null && g.IsAlive && g.Root != null)
-                                missileTarget = g;
-                        }
-                        break;
-                    case SpaceMissileTargetKind.SpaceMonster:
-                        if (lockIdx >= 0 && lockIdx < _spaceMonsters.Count)
-                        {
-                            var m = _spaceMonsters[lockIdx];
-                            if (m != null && m.IsAlive && m.Root != null)
-                                explicitSmIdx = lockIdx;
-                        }
-                        break;
-                    case SpaceMissileTargetKind.FleetHostile:
-                        if (_fleetEngine != null && lockIdx >= 0 && lockIdx < _fleetEngine.AgentCount)
-                        {
-                            var a = _fleetEngine.CurrentAgents[lockIdx];
-                            if (a.Alive != 0 && a.Faction == SpaceFleetFaction.HostileArchon)
-                                explicitFleetIdx = lockIdx;
-                        }
-                        break;
-                }
-            }
-            else
-            {
-                missileTarget = _lockedEnemy;
                 if (AiAimAssistEnabled && TryFindAiAimAssistTarget(300f, 0.80f, out EnemyGuardShip assistEnemy, out _, out _))
                     missileTarget = assistEnemy;
-                if (swarmId % 2 == 1)
-                {
-                    EnemyGuardShip altGuard = FindAlternateAliveGuard(st.position, 320f, missileTarget, swarmId);
-                    if (altGuard != null) missileTarget = altGuard;
-                }
+                if (missileTarget == null)
+                    missileTarget = FindAlternateAliveGuard(st.position, 320f, null, swarmId);
             }
 
             // Ejeção a frio (Cold-Launch) estilo Ace Combat / Macross: 3 baias com leque lateral/superior dramático
@@ -2544,13 +2431,6 @@ namespace PlanetDiscover.Presentation
                     smIdx = lockedSpaceMonsterIndex;
                 else if (lockedFleetHostileIndex >= 0)
                     fleetIdx = lockedFleetHostileIndex;
-                else if (locked == null && !CombatState.MissileLock.IsLocked)
-                {
-                    if (_lockedSpaceMonsterIndex >= 0)
-                        smIdx = _lockedSpaceMonsterIndex;
-                    else if (_lockedFleetHostileIndex >= 0)
-                        fleetIdx = _lockedFleetHostileIndex;
-                }
                 if (!TryBuildReal3DMissileWith4LayerCometTail(boltRoot.transform, out spinVisualRoot, out cometTailRoot, out nozzleLight))
                 {
                     BuildSculptedMissileAndCometTail(boltRoot.transform, out spinVisualRoot, out cometTailRoot);
@@ -3362,11 +3242,15 @@ namespace PlanetDiscover.Presentation
             out Vector3 targetVel)
         {
             // (a) Guarda explicitamente travado
-            if (bolt.LockedTarget != null && bolt.LockedTarget.IsAlive && bolt.LockedTarget.Root != null)
+            if (bolt.LockedTarget != null)
             {
-                targetPos = bolt.LockedTarget.Root.position;
-                targetVel = bolt.LockedTarget.Velocity;
-                return true;
+                if (bolt.LockedTarget.IsAlive && bolt.LockedTarget.Root != null)
+                {
+                    targetPos = bolt.LockedTarget.Root.position;
+                    targetVel = bolt.LockedTarget.Velocity;
+                    return true;
+                }
+                bolt.LockedTarget = null;
             }
 
             // (b) Monstro Espacial Cosmico explicitamente travado
@@ -3385,7 +3269,7 @@ namespace PlanetDiscover.Presentation
                     var agents = _fleetEngine.CurrentAgents;
                     int count = _fleetEngine.AgentCount;
                     int idx = bolt.LockedFleetHostileIndex;
-                    if (idx < count && agents[idx].Alive != 0 && agents[idx].Faction == SpaceFleetFaction.HostileArchon)
+                    if (agents != null && idx < count && idx < agents.Length && agents[idx].Alive != 0 && agents[idx].Faction == SpaceFleetFaction.HostileArchon)
                     {
                         var a = agents[idx];
                         targetPos = SpaceOriginOffset + new Vector3(a.Position.X, a.Position.Y, a.Position.Z);
@@ -3397,6 +3281,37 @@ namespace PlanetDiscover.Presentation
             }
 
             // (d) Fallback / retarget somente quando nenhum alvo travado continua vivo
+            // Primeiro prioriza o alvo ativo atual (_lockedEnemy / _lockedSpaceMonsterIndex / _lockedFleetHostileIndex)
+            if (_lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null)
+            {
+                bolt.LockedTarget = _lockedEnemy;
+                targetPos = _lockedEnemy.Root.position;
+                targetVel = _lockedEnemy.Velocity;
+                return true;
+            }
+
+            if (_lockedSpaceMonsterIndex >= 0 &&
+                TryResolveSpaceMonsterKinematics(_lockedSpaceMonsterIndex, out targetPos, out targetVel))
+            {
+                bolt.LockedSpaceMonsterIndex = _lockedSpaceMonsterIndex;
+                return true;
+            }
+
+            if (_lockedFleetHostileIndex >= 0 && _fleetEngine != null)
+            {
+                var agents = _fleetEngine.CurrentAgents;
+                int count = _fleetEngine.AgentCount;
+                int idx = _lockedFleetHostileIndex;
+                if (agents != null && idx < count && idx < agents.Length && agents[idx].Alive != 0 && agents[idx].Faction == SpaceFleetFaction.HostileArchon)
+                {
+                    var a = agents[idx];
+                    bolt.LockedFleetHostileIndex = idx;
+                    targetPos = SpaceOriginOffset + new Vector3(a.Position.X, a.Position.Y, a.Position.Z);
+                    targetVel = new Vector3(a.Velocity.X, a.Velocity.Y, a.Velocity.Z);
+                    return true;
+                }
+            }
+
             bolt.LockedTarget = FindNearestAliveGuard(curPos, 340f);
             if (bolt.LockedTarget != null && bolt.LockedTarget.IsAlive && bolt.LockedTarget.Root != null)
             {
@@ -3460,26 +3375,34 @@ namespace PlanetDiscover.Presentation
             const float splashRadius = 14f;
             float splashDmg = baseDamage * 0.55f;
             float splashSqr = splashRadius * splashRadius;
-            for (int e = _enemyGuards.Count - 1; e >= 0; e--)
+            SetSuppressRecentHit(true);
+            try
             {
-                var other = _enemyGuards[e];
-                if (other == null || other == directGuard || !other.IsAlive || other.Root == null) continue;
-                float distSqr = (other.Root.position - hitPos).sqrMagnitude;
-                if (distSqr <= splashSqr)
+                for (int e = _enemyGuards.Count - 1; e >= 0; e--)
                 {
-                    float falloff = Mathf.Lerp(1.0f, 0.55f, Mathf.Sqrt(distSqr) / splashRadius);
-                    var splashBolt = new SpaceLaserBolt
+                    var other = _enemyGuards[e];
+                    if (other == null || other == directGuard || !other.IsAlive || other.Root == null) continue;
+                    float distSqr = (other.Root.position - hitPos).sqrMagnitude;
+                    if (distSqr <= splashSqr)
                     {
-                        Damage = splashDmg * falloff,
-                        IsCrit = false,
-                        IsHomingMissile = false,
-                        FromPlayer = true
-                    };
-                    ApplyDamageToEnemyGuard(other, splashBolt, other.Root.position);
+                        float falloff = Mathf.Lerp(1.0f, 0.55f, Mathf.Sqrt(distSqr) / splashRadius);
+                        var splashBolt = new SpaceLaserBolt
+                        {
+                            Damage = splashDmg * falloff,
+                            IsCrit = false,
+                            IsHomingMissile = false,
+                            FromPlayer = true
+                        };
+                        ApplyDamageToEnemyGuard(other, splashBolt, other.Root.position);
+                    }
                 }
+                ApplyAreaDamageToHostileFleetAgents(hitPos, 18f, splashDmg);
+                ApplyAreaDamageToSpaceMonsters(hitPos, 18f, splashDmg);
             }
-            ApplyAreaDamageToHostileFleetAgents(hitPos, 18f, splashDmg);
-            ApplyAreaDamageToSpaceMonsters(hitPos, 18f, splashDmg);
+            finally
+            {
+                SetSuppressRecentHit(false);
+            }
         }
 
         private void TickActiveLasers(float dt)
@@ -3647,7 +3570,7 @@ namespace PlanetDiscover.Presentation
 
                     if (!hit)
                     {
-                        hit = TryHitHostileFleetWithPlayerBolt(pos, bolt.Damage);
+                        hit = TryHitHostileFleetWithPlayerBolt(pos, bolt.Damage, bolt.IsCrit);
                         if (hit && bolt.IsHomingMissile)
                             SpawnMissileImpactVfxAndSplash(pos, bolt.Damage, bolt.IsCrit, directGuard: null);
                     }
@@ -3831,6 +3754,9 @@ namespace PlanetDiscover.Presentation
                     ? new Color(0.45f, 0.92f, 1.00f)
                     : (isCrit ? new Color(1.00f, 0.86f, 0.26f) : Color.white);
                 PushDamagePopup(hitPos + Vector3.up * 1.4f, dmgText, dmgCol, isCrit, isBig: isCrit);
+                int gIdx = _enemyGuards.IndexOf(g);
+                if (gIdx >= 0)
+                    NotifyPlayerHitHostile(SpaceMissileTargetKind.Guard, gIdx, BuildGuardAimId(gIdx, g));
             }
 
             if (isDead)
@@ -3886,6 +3812,12 @@ namespace PlanetDiscover.Presentation
                     ? new Color(0.45f, 0.92f, 1.00f)
                     : (bolt.IsCrit ? new Color(1.00f, 0.86f, 0.26f) : Color.white);
                 PushDamagePopup(hitPos + Vector3.up * 1.4f, dmgText, dmgCol, bolt.IsCrit, isBig: bolt.IsCrit);
+                if (bolt.FromPlayer && bolt.Damage > 0f)
+                {
+                    int gIdx = _enemyGuards.IndexOf(guard);
+                    if (gIdx >= 0)
+                        NotifyPlayerHitHostile(SpaceMissileTargetKind.Guard, gIdx, BuildGuardAimId(gIdx, guard));
+                }
             }
 
             if (killed)
@@ -3945,7 +3877,10 @@ namespace PlanetDiscover.Presentation
             guard.LastAttackerAllyTimer = 0f;
             guard.AttackingMothership = false;
             guard.RespawnTimer = guard.IsSectorRoamer ? 15f : 28f;
+            int gIdx = _enemyGuards.IndexOf(guard);
             if (_lockedEnemy == guard) _lockedEnemy = null;
+            if (gIdx >= 0)
+                NotifyHostileInvalidated(SpaceMissileTargetKind.Guard, gIdx, BuildGuardAimId(gIdx, guard));
             if (guard.Root != null)
             {
                 guard.Root.gameObject.SetActive(false);
