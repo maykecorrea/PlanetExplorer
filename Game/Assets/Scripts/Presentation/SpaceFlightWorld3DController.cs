@@ -2218,33 +2218,40 @@ namespace PlanetDiscover.Presentation
             return tr;
         }
 
+        private static bool IsUsableVfxShader(Shader sh)
+        {
+            return sh != null && sh.isSupported && !string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal);
+        }
+
         private static Material CreateCosmicParticleMaterial(float mode, float spikeStrength, float coreBoost, float flowSpeed, string name)
         {
-            var sh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle")
-                  ?? Shader.Find("PlanetDiscover/VFX/SpaceCosmicParticle");
-            if (sh == null) return null;
+            var sh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle");
+            if (!IsUsableVfxShader(sh))
+                sh = Shader.Find("PlanetDiscover/VFX/SpaceCosmicParticle");
+            if (!IsUsableVfxShader(sh)) return null;
             var mat = new Material(sh) { name = name };
-            mat.SetFloat("_Mode", mode);
-            mat.SetFloat("_UseTex", 0f);
-            mat.SetFloat("_SpikeStrength", spikeStrength);
-            mat.SetFloat("_CoreBoost", coreBoost);
-            mat.SetFloat("_FlowSpeed", flowSpeed);
-            mat.SetColor("_TintColor", Color.white);
+            if (mat.HasProperty("_Mode")) mat.SetFloat("_Mode", mode);
+            if (mat.HasProperty("_UseTex")) mat.SetFloat("_UseTex", 0f);
+            if (mat.HasProperty("_SpikeStrength")) mat.SetFloat("_SpikeStrength", spikeStrength);
+            if (mat.HasProperty("_CoreBoost")) mat.SetFloat("_CoreBoost", coreBoost);
+            if (mat.HasProperty("_FlowSpeed")) mat.SetFloat("_FlowSpeed", flowSpeed);
+            if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", Color.white);
             mat.renderQueue = (int)RenderQueue.Transparent + 20;
             return mat;
         }
 
         private Material CreateOrbitRibbonMaterial()
         {
-            var sh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceOrbitRibbon")
-                  ?? Shader.Find("PlanetDiscover/VFX/SpaceOrbitRibbon");
-            if (sh != null)
+            var sh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceOrbitRibbon");
+            if (!IsUsableVfxShader(sh))
+                sh = Shader.Find("PlanetDiscover/VFX/SpaceOrbitRibbon");
+            if (IsUsableVfxShader(sh))
             {
                 var mat = new Material(sh) { name = "AAA_SpaceOrbitRibbonMat" };
-                mat.SetColor("_BaseColor", Color.white);
-                mat.SetFloat("_PulseSpeed", 0.42f);
-                mat.SetFloat("_PulseFreq", 6.0f);
-                mat.SetFloat("_CoreSharpness", 28.0f);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+                if (mat.HasProperty("_PulseSpeed")) mat.SetFloat("_PulseSpeed", 0.42f);
+                if (mat.HasProperty("_PulseFreq")) mat.SetFloat("_PulseFreq", 6.0f);
+                if (mat.HasProperty("_CoreSharpness")) mat.SetFloat("_CoreSharpness", 28.0f);
                 mat.renderQueue = (int)RenderQueue.Transparent - 10;
                 return mat;
             }
@@ -2253,7 +2260,10 @@ namespace PlanetDiscover.Presentation
 
         private Material CreateAdditiveTrailMaterial()
         {
-            var cosmicRibbon = CreateCosmicParticleMaterial(mode: 2f, spikeStrength: 0f, coreBoost: 1.75f, flowSpeed: 3.8f, name: "AAA_IonPlasmaRibbonMat");
+            // Keep _UseTex=0 on this shared Mode 2 ribbon: Textures/VFX/vfx_01b_pierce_streak only covers ~4-8% of height
+            // and has alpha=0 at uv.x [0..0.04] and [0.94..1.0], which would shrink ship thruster trails to hairlines with a
+            // nozzle gap and break SacredFields closed LineRenderer loops at their seam. Mode 2 provides soft FBM feathering.
+            var cosmicRibbon = CreateCosmicParticleMaterial(mode: 2f, spikeStrength: 0f, coreBoost: 1.45f, flowSpeed: 3.8f, name: "AAA_IonPlasmaRibbonMat");
             if (cosmicRibbon != null)
             {
                 cosmicRibbon.renderQueue = (int)RenderQueue.Transparent + 18;
@@ -2261,11 +2271,11 @@ namespace PlanetDiscover.Presentation
             }
 
             var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (sh == null || !sh.isSupported || string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal))
+            if (!IsUsableVfxShader(sh))
                 sh = Shader.Find("Universal Render Pipeline/Unlit");
-            if (sh == null || !sh.isSupported || string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal))
+            if (!IsUsableVfxShader(sh))
                 return _lineMat;
-            var mat = new Material(sh) { hideFlags = HideFlags.DontSave };
+            var mat = new Material(sh) { name = "AAA_IonPlasmaRibbonFallbackMat", hideFlags = HideFlags.DontSave };
             var tex = CreateSoftSpaceDustTexture();
             mat.mainTexture = tex;
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
@@ -2279,9 +2289,9 @@ namespace PlanetDiscover.Presentation
             if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Off);
             mat.SetOverrideTag("RenderType", "Transparent");
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_BLENDMODE_ADD");
             mat.DisableKeyword("_ALPHATEST_ON");
             mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            mat.DisableKeyword("_BLENDMODE_ADD");
             mat.SetShaderPassEnabled("DepthOnly", false);
             mat.SetShaderPassEnabled("SHADOWCASTER", false);
             mat.renderQueue = (int)RenderQueue.Transparent + 18;

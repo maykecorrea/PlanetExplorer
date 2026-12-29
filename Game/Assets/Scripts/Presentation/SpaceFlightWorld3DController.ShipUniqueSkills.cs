@@ -15,6 +15,16 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public sealed partial class SpaceFlightWorld3DController
     {
+        private struct UniqueVfxMaterialEntry
+        {
+            public Material Material;
+            public float BaseAlpha;
+            public bool IsLaserBeamShader;
+            public Color BaseCoreColor;
+            public Color BaseGlowColor;
+            public Color BaseOuterColor;
+        }
+
         private sealed class ActiveUniqueSkillVfxNode
         {
             public GameObject Root;
@@ -25,13 +35,39 @@ namespace PlanetDiscover.Presentation
             public Vector3 SpinEulerPerSec;
             public float Elapsed;
             public float Duration;
+            public bool IsBeam;
+            public Transform BeamBodyTr;
+            public Transform BeamSheathPivotTr;
+            public Transform MuzzleFlareTr;
+            public Transform ImpactFlareTr;
+            public float MuzzleFlareBaseSize;
+            public float ImpactFlareBaseSize;
             public bool PullsHostiles;
             public float PullRadius;
             public float DotDamagePerSec;
             public float DotTickAccum;
-            public readonly List<Material> OwnedMaterials = new List<Material>(4);
-            public readonly List<float> OwnedMaterialBaseAlphas = new List<float>(4);
+            public readonly List<UniqueVfxMaterialEntry> OwnedMaterialEntries = new List<UniqueVfxMaterialEntry>(6);
         }
+
+        private const string UniqueBeamTubeResourcePath = "Models/VFX/vfx_beam_tube";
+        private const string UniqueBeamShaderName = "PlanetDiscover/VFX/CosmicLaserBeamHDR";
+        private const string UniqueBeamShaderResourcePath = "Shaders/PD_CosmicLaserBeamHDR";
+        private const string UniqueLaserCoreTexPath = "Textures/VFX/Laser/vfx_laser_beam_core_tile";
+        private const string UniqueLaserPlasmaTexPath = "Textures/VFX/Laser/vfx_laser_beam_plasma_tile";
+        private const string UniqueLaserArcTexPath = "Textures/VFX/Laser/vfx_laser_beam_arc_tile";
+        private const string UniqueLaserMuzzleFlareTexPath = "Textures/VFX/Laser/vfx_laser_muzzle_flare";
+        private const string UniqueLaserImpactBurstTexPath = "Textures/VFX/Laser/vfx_laser_impact_electric_burst";
+        private const float MaxUniqueBeamLengthMeters = 1800f;
+        private const float UniqueBeamFadeInSeconds = 0.08f;
+        private const float UniqueBeamSheathSpinDegPerSec = 72f;
+
+        private static Shader _cachedUniqueBeamShader;
+        private static GameObject _cachedUniqueBeamTubePrefab;
+        private static Texture2D _cachedUniqueLaserCoreTex;
+        private static Texture2D _cachedUniqueLaserPlasmaTex;
+        private static Texture2D _cachedUniqueLaserArcTex;
+        private static Texture2D _cachedUniqueLaserMuzzleFlareTex;
+        private static Texture2D _cachedUniqueLaserImpactBurstTex;
 
         public ShipUniqueSkillCombatState ActiveUniqueSkills { get; } = new ShipUniqueSkillCombatState();
 
@@ -39,6 +75,8 @@ namespace PlanetDiscover.Presentation
 
         private readonly List<ActiveUniqueSkillVfxNode> _activeUniqueSkillVfx = new List<ActiveUniqueSkillVfxNode>(24);
         private string _boundUniqueSkillsShipId = "";
+        private Mesh _cachedBeamCrossQuadMesh;
+        private Mesh _cachedBeamFlareQuadMesh;
 
         private void EnsureUniqueSkillsSyncedToActiveShip()
         {
@@ -84,6 +122,9 @@ namespace PlanetDiscover.Presentation
             if (_fleetEngine != null)
                 _fleetEngine.SetAlliedSkillDamageBuff(ActiveUniqueSkills.FleetDamageBuffMult);
 
+            Camera activeCam = null;
+            bool camResolved = false;
+
             for (int i = _activeUniqueSkillVfx.Count - 1; i >= 0; i--)
             {
                 var node = _activeUniqueSkillVfx[i];
@@ -98,22 +139,44 @@ namespace PlanetDiscover.Presentation
                 if (node.FollowTarget != null)
                     node.Root.transform.position = node.FollowTarget.position + node.FollowTarget.TransformDirection(node.LocalOffset);
 
-                node.Root.transform.localScale = Vector3.Lerp(node.StartScale, node.EndScale, 1f - (1f - u) * (1f - u));
-                if (node.SpinEulerPerSec.sqrMagnitude > 0.001f)
-                    node.Root.transform.Rotate(node.SpinEulerPerSec * dt, Space.Self);
-
-                // Fade suave nos últimos 30% da vida preservando o alpha inicial de cada camada (ex.: domo Aegis 0.28)
-                float fade = u > 0.70f ? Mathf.Clamp01(1f - (u - 0.70f) / 0.30f) : 1f;
-                for (int m = 0; m < node.OwnedMaterials.Count; m++)
+                if (node.IsBeam)
                 {
-                    var mat = node.OwnedMaterials[m];
-                    if (mat == null) continue;
-                    float baseAlpha = m < node.OwnedMaterialBaseAlphas.Count ? node.OwnedMaterialBaseAlphas[m] : 0.75f;
-                    if (mat.HasProperty("_BaseColor"))
+                    if (!camResolved)
                     {
-                        Color c = mat.GetColor("_BaseColor");
-                        c.a = Mathf.Clamp01(fade * baseAlpha);
-                        mat.SetColor("_BaseColor", c);
+                        activeCam = Camera.main;
+                        camResolved = true;
+                    }
+                    if (node.BeamSheathPivotTr != null)
+                        node.BeamSheathPivotTr.Rotate(0f, 0f, UniqueBeamSheathSpinDegPerSec * dt, Space.Self);
+                    ApplyBeamEnvelopeToNode(node, node.Elapsed, activeCam);
+                }
+                else
+                {
+                    node.Root.transform.localScale = Vector3.Lerp(node.StartScale, node.EndScale, 1f - (1f - u) * (1f - u));
+                    if (node.SpinEulerPerSec.sqrMagnitude > 0.001f)
+                        node.Root.transform.Rotate(node.SpinEulerPerSec * dt, Space.Self);
+
+                    // Fade suave quadrático nos últimos 30% da vida preservando o alpha inicial de cada camada (ex.: domo Aegis 0.28)
+                    float tailU = u > 0.70f ? Mathf.Clamp01((u - 0.70f) / 0.30f) : 0f;
+                    float fade = (1f - tailU) * (1f - tailU);
+                    for (int m = 0; m < node.OwnedMaterialEntries.Count; m++)
+                    {
+                        var entry = node.OwnedMaterialEntries[m];
+                        var mat = entry.Material;
+                        if (mat == null) continue;
+                        float targetAlpha = Mathf.Clamp01(fade * entry.BaseAlpha);
+                        if (mat.HasProperty("_BaseColor"))
+                        {
+                            Color c = mat.GetColor("_BaseColor");
+                            c.a = targetAlpha;
+                            mat.SetColor("_BaseColor", c);
+                        }
+                        if (mat.HasProperty("_Color"))
+                        {
+                            Color c = mat.GetColor("_Color");
+                            c.a = targetAlpha;
+                            mat.SetColor("_Color", c);
+                        }
                     }
                 }
 
@@ -156,15 +219,28 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _activeUniqueSkillVfx.Count; i++)
                 DestroyUniqueVfxNode(_activeUniqueSkillVfx[i]);
             _activeUniqueSkillVfx.Clear();
+
+            if (_cachedBeamCrossQuadMesh != null)
+            {
+                SafeDestroy(_cachedBeamCrossQuadMesh);
+                _cachedBeamCrossQuadMesh = null;
+            }
+            if (_cachedBeamFlareQuadMesh != null)
+            {
+                SafeDestroy(_cachedBeamFlareQuadMesh);
+                _cachedBeamFlareQuadMesh = null;
+            }
         }
 
         private void DestroyUniqueVfxNode(ActiveUniqueSkillVfxNode node)
         {
             if (node == null) return;
-            for (int i = 0; i < node.OwnedMaterials.Count; i++)
-                SafeDestroy(node.OwnedMaterials[i]);
-            node.OwnedMaterials.Clear();
-            node.OwnedMaterialBaseAlphas.Clear();
+            for (int i = 0; i < node.OwnedMaterialEntries.Count; i++)
+            {
+                if (node.OwnedMaterialEntries[i].Material != null)
+                    SafeDestroy(node.OwnedMaterialEntries[i].Material);
+            }
+            node.OwnedMaterialEntries.Clear();
             if (node.Root != null)
                 SafeDestroy(node.Root);
         }
@@ -695,30 +771,203 @@ namespace PlanetDiscover.Presentation
         {
             if (_worldRoot == null) return;
             Vector3 delta = endW - startW;
-            float len = delta.magnitude;
-            if (len < 1f) return;
+            float rawLen = delta.magnitude;
+            if (rawLen < 1f || float.IsNaN(rawLen) || float.IsInfinity(rawLen)) return;
+
+            float len = Mathf.Min(rawLen, MaxUniqueBeamLengthMeters);
+            Vector3 dir = delta / rawLen;
+            Vector3 upRef = Mathf.Abs(dir.y) > 0.99f ? Vector3.forward : Vector3.up;
+
+            float safeWidth = (float.IsNaN(width) || float.IsInfinity(width)) ? 1.5f : Mathf.Max(0.25f, width);
+            float coreRadius = Mathf.Clamp(safeWidth * 0.42f, 0.25f, 1.85f);
+            float sheathRadius = coreRadius * 1.9f;
+            float safeDuration = Mathf.Max(0.25f, duration);
 
             var node = new ActiveUniqueSkillVfxNode
             {
                 Root = new GameObject("UniqueSkillBeamVfx"),
-                StartScale = new Vector3(width, width, len),
-                EndScale = new Vector3(width * 0.12f, width * 0.12f, len),
-                Duration = Mathf.Max(0.25f, duration)
+                StartScale = Vector3.one,
+                EndScale = Vector3.one,
+                Duration = safeDuration,
+                IsBeam = true
             };
             node.Root.transform.SetParent(_worldRoot, false);
-            node.Root.transform.position = startW + delta * 0.5f;
-            node.Root.transform.rotation = Quaternion.LookRotation(delta / len, Vector3.up);
+            node.Root.transform.position = startW;
+            node.Root.transform.rotation = Quaternion.LookRotation(dir, upRef);
+            node.Root.transform.localScale = Vector3.one;
 
-            var core = InstantiateUniqueSkillProp("Models/SpaceProps/space_skill_torpedo", "BeamCore", node.Root.transform);
-            core.transform.localRotation = Quaternion.identity;
-            core.transform.localScale = new Vector3(0.45f, 0.45f, 1.0f);
-            ApplyUniqueVfxMat(core, Color.Lerp(Color.white, secondary, 0.4f), 4.0f, node, alpha: 0.78f, additive: true);
+            var beamBody = new GameObject("BeamBody");
+            beamBody.transform.SetParent(node.Root.transform, false);
+            node.BeamBodyTr = beamBody.transform;
 
-            var outer = InstantiateUniqueSkillProp("Models/SpaceProps/space_skill_field_emitter", "BeamOuterSheath", node.Root.transform);
-            outer.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            outer.transform.localScale = Vector3.one;
-            ApplyUniqueVfxMat(outer, primary, 2.5f, node, alpha: 0.68f, additive: true);
+            var sheathPivot = new GameObject("BeamOuterSheathPivot");
+            sheathPivot.transform.SetParent(beamBody.transform, false);
+            node.BeamSheathPivotTr = sheathPivot.transform;
 
+            Shader laserShader = ResolveUniqueBeamShader();
+            bool hasCosmicLaserShader = laserShader != null;
+
+            Texture2D coreTex = LoadLaserTextureCached(UniqueLaserCoreTexPath, ref _cachedUniqueLaserCoreTex);
+            Texture2D plasmaTex = LoadLaserTextureCached(UniqueLaserPlasmaTexPath, ref _cachedUniqueLaserPlasmaTex);
+            Texture2D arcTex = LoadLaserTextureCached(UniqueLaserArcTexPath, ref _cachedUniqueLaserArcTex);
+
+            Mesh crossQuadMesh = GetOrCreateBeamCrossQuadMesh();
+
+            // 1. Núcleo sabre hiper-nítido (3 planos cruzados em +Z=[0,1] para centro simétrico em 360° sem costura UV)
+            var coreGo = CreateBeamMeshObject("BeamCore", beamBody.transform, crossQuadMesh);
+            coreGo.transform.localRotation = Quaternion.identity;
+            coreGo.transform.localScale = new Vector3(coreRadius * 2f, coreRadius * 2f, len);
+
+            if (hasCosmicLaserShader)
+            {
+                Color coreHdr = Color.Lerp(secondary, Color.white, 0.72f) * 2.15f;
+                coreHdr.a = 1f;
+                Color glowHdr = primary * 1.15f;
+                glowHdr.a = 1f;
+                Color outerHdr = Color.Lerp(primary, secondary, 0.25f) * 0.48f;
+                outerHdr.a = 1f;
+                Material coreMat = CreateCosmicLaserBeamMaterial(
+                    laserShader,
+                    "Mat_UniqueBeamCoreHDR",
+                    beamMode: 0f,
+                    beamLengthMeters: len,
+                    mainTex: coreTex,
+                    noiseTex: plasmaTex,
+                    useMainTex: coreTex != null ? 0.82f : 0f,
+                    scrollSpeed: 48f,
+                    coreSharpness: 18f,
+                    auraFalloff: 3.0f,
+                    turbulence: 0.16f,
+                    internalArcIntensity: 1.65f,
+                    coreColor: coreHdr,
+                    glowColor: glowHdr,
+                    outerColor: outerHdr);
+                AssignSharedMaterialToObject(coreGo, coreMat);
+                RegisterLaserBeamMaterial(node, coreMat, coreHdr, glowHdr, outerHdr);
+            }
+            else
+            {
+                ApplyFallbackAdditiveBeamMaterial(coreGo, coreTex, Color.Lerp(secondary, Color.white, 0.65f), 1.65f, 0.68f, node);
+            }
+
+            // 2. Bainha volumétrica de plasma: vfx_beam_tube (Y=[0,1], rot X=+90°) com contragiro de 180° para cobertura 360°
+            GameObject tubePrefab = hasCosmicLaserShader ? LoadUniqueBeamTubePrefabCached() : null;
+            GameObject sheathGoA;
+            GameObject sheathGoB = null;
+            if (tubePrefab != null)
+            {
+                sheathGoA = InstantiateBeamTubeInstance(tubePrefab, "BeamOuterSheath", sheathPivot.transform);
+                sheathGoA.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                sheathGoA.transform.localScale = new Vector3(sheathRadius * 2f, len, sheathRadius * 2f);
+
+                sheathGoB = InstantiateBeamTubeInstance(tubePrefab, "BeamOuterSheathCounter", sheathPivot.transform);
+                sheathGoB.transform.localRotation = Quaternion.AngleAxis(180f, Vector3.forward) * Quaternion.Euler(90f, 0f, 0f);
+                sheathGoB.transform.localScale = new Vector3(sheathRadius * 2f, len, sheathRadius * 2f);
+            }
+            else
+            {
+                sheathGoA = CreateBeamMeshObject("BeamOuterSheath", sheathPivot.transform, crossQuadMesh);
+                sheathGoA.transform.localRotation = Quaternion.identity;
+                sheathGoA.transform.localScale = new Vector3(sheathRadius * 1.4f, sheathRadius * 1.4f, len);
+            }
+
+            if (hasCosmicLaserShader)
+            {
+                float tubeScaleBias = sheathGoB != null ? 0.85f : 1.15f;
+                Color sheathCoreHdr = Color.Lerp(secondary, Color.white, 0.55f) * tubeScaleBias;
+                sheathCoreHdr.a = 1f;
+                Color sheathGlowHdr = primary * (sheathGoB != null ? 0.90f : 1.25f);
+                sheathGlowHdr.a = 1f;
+                Color sheathOuterHdr = Color.Lerp(primary, secondary, 0.40f) * (sheathGoB != null ? 0.55f : 0.78f);
+                sheathOuterHdr.a = 1f;
+                Material sheathMat = CreateCosmicLaserBeamMaterial(
+                    laserShader,
+                    "Mat_UniqueBeamSheathHDR",
+                    beamMode: 1f,
+                    beamLengthMeters: len,
+                    mainTex: arcTex,
+                    noiseTex: plasmaTex,
+                    useMainTex: plasmaTex != null ? 0.88f : 0f,
+                    scrollSpeed: 34f,
+                    coreSharpness: 14f,
+                    auraFalloff: 2.2f,
+                    turbulence: 0.24f,
+                    internalArcIntensity: 0f,
+                    coreColor: sheathCoreHdr,
+                    glowColor: sheathGlowHdr,
+                    outerColor: sheathOuterHdr);
+                AssignSharedMaterialToObject(sheathGoA, sheathMat);
+                if (sheathGoB != null)
+                    AssignSharedMaterialToObject(sheathGoB, sheathMat);
+                RegisterLaserBeamMaterial(node, sheathMat, sheathCoreHdr, sheathGlowHdr, sheathOuterHdr);
+            }
+            else
+            {
+                ApplyFallbackAdditiveBeamMaterial(sheathGoA, plasmaTex ?? coreTex, primary, 1.05f, 0.45f, node);
+            }
+
+            // 3. Filamentos elétricos fractais girando com a bainha (Modo 2)
+            var arcGo = CreateBeamMeshObject("BeamArcFilament", sheathPivot.transform, crossQuadMesh);
+            arcGo.transform.localRotation = Quaternion.identity;
+            arcGo.transform.localScale = new Vector3(coreRadius * 2.35f, coreRadius * 2.35f, len);
+            if (hasCosmicLaserShader && arcTex != null)
+            {
+                Color arcCoreHdr = Color.Lerp(secondary, Color.white, 0.65f) * 1.45f;
+                arcCoreHdr.a = 1f;
+                Color arcGlowHdr = primary * 0.90f;
+                arcGlowHdr.a = 1f;
+                Color arcOuterHdr = Color.Lerp(primary, secondary, 0.30f) * 0.40f;
+                arcOuterHdr.a = 1f;
+                Material arcMat = CreateCosmicLaserBeamMaterial(
+                    laserShader,
+                    "Mat_UniqueBeamArcHDR",
+                    beamMode: 2f,
+                    beamLengthMeters: len,
+                    mainTex: arcTex,
+                    noiseTex: plasmaTex,
+                    useMainTex: 0.90f,
+                    scrollSpeed: 42f,
+                    coreSharpness: 16f,
+                    auraFalloff: 2.6f,
+                    turbulence: 0.22f,
+                    internalArcIntensity: 0f,
+                    coreColor: arcCoreHdr,
+                    glowColor: arcGlowHdr,
+                    outerColor: arcOuterHdr);
+                AssignSharedMaterialToObject(arcGo, arcMat);
+                RegisterLaserBeamMaterial(node, arcMat, arcCoreHdr, arcGlowHdr, arcOuterHdr);
+            }
+            else
+            {
+                ApplyFallbackAdditiveBeamMaterial(arcGo, arcTex ?? plasmaTex, Color.Lerp(primary, secondary, 0.5f), 1.15f, 0.36f, node);
+            }
+
+            // 4. Flares sutis de bocal e impacto (fora do BeamBody para não achatar durante o afinamento radial)
+            Texture2D muzzleTex = LoadLaserTextureCached(UniqueLaserMuzzleFlareTexPath, ref _cachedUniqueLaserMuzzleFlareTex);
+            if (muzzleTex != null)
+            {
+                float muzzleSize = Mathf.Clamp(coreRadius * 4.2f, 1.8f, 8.5f);
+                var muzzleGo = CreateBeamFlareObject("BeamMuzzleFlare", node.Root.transform, Vector3.zero, muzzleSize, muzzleTex, Color.Lerp(primary, Color.white, 0.45f), 1.55f, 0.78f, node);
+                if (muzzleGo != null)
+                {
+                    node.MuzzleFlareTr = muzzleGo.transform;
+                    node.MuzzleFlareBaseSize = muzzleSize;
+                }
+            }
+
+            Texture2D impactTex = LoadLaserTextureCached(UniqueLaserImpactBurstTexPath, ref _cachedUniqueLaserImpactBurstTex);
+            if (impactTex != null)
+            {
+                float impactSize = Mathf.Clamp(coreRadius * 5.2f, 2.2f, 10.5f);
+                var impactGo = CreateBeamFlareObject("BeamImpactFlare", node.Root.transform, new Vector3(0f, 0f, len), impactSize, impactTex, Color.Lerp(secondary, Color.white, 0.35f), 1.65f, 0.82f, node);
+                if (impactGo != null)
+                {
+                    node.ImpactFlareTr = impactGo.transform;
+                    node.ImpactFlareBaseSize = impactSize;
+                }
+            }
+
+            ApplyBeamEnvelopeToNode(node, 0f, Camera.main);
             _activeUniqueSkillVfx.Add(node);
         }
 
@@ -895,21 +1144,20 @@ namespace PlanetDiscover.Presentation
             if (go == null || node == null) return;
             var renderers = go.GetComponentsInChildren<Renderer>(true);
             if (renderers == null || renderers.Length == 0) return;
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
+
+            Shader sh = ResolveUniqueTransparentShader(preferParticles: false);
             if (sh == null) return;
 
+            float safeAlpha = Mathf.Clamp01(alpha);
+            float safeIntensity = (float.IsNaN(hdrIntensity) || float.IsInfinity(hdrIntensity))
+                ? 1f
+                : Mathf.Max(0f, hdrIntensity);
+
             var mat = new Material(sh) { name = "Mat_UniqueSkillVfx" };
-            Color c = new Color(col.r * hdrIntensity, col.g * hdrIntensity, col.b * hdrIntensity, alpha);
+            Color c = new Color(col.r * safeIntensity, col.g * safeIntensity, col.b * safeIntensity, safeAlpha);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
-            mat.color = c;
-            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f);
-            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
-            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
-            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.SetOverrideTag("RenderType", "Transparent");
-            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + (additive ? 10 : 6);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
+            ConfigureTransparentMaterial(mat, additive, queueOffset: additive ? 10 : 6);
 
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -922,8 +1170,479 @@ namespace PlanetDiscover.Presentation
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }
-            node.OwnedMaterials.Add(mat);
-            node.OwnedMaterialBaseAlphas.Add(alpha);
+            node.OwnedMaterialEntries.Add(new UniqueVfxMaterialEntry
+            {
+                Material = mat,
+                BaseAlpha = safeAlpha,
+                IsLaserBeamShader = false
+            });
+        }
+
+        private static bool IsValidShader(Shader sh)
+        {
+            return sh != null
+                && sh.isSupported
+                && !string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal);
+        }
+
+        private static Shader ResolveUniqueBeamShader()
+        {
+            if (IsValidShader(_cachedUniqueBeamShader))
+                return _cachedUniqueBeamShader;
+
+            Shader found = Shader.Find(UniqueBeamShaderName);
+            if (!IsValidShader(found))
+                found = Resources.Load<Shader>(UniqueBeamShaderResourcePath);
+
+            if (IsValidShader(found))
+            {
+                _cachedUniqueBeamShader = found;
+                return found;
+            }
+            return null;
+        }
+
+        private static Shader ResolveUniqueTransparentShader(bool preferParticles)
+        {
+            string[] candidates = preferParticles
+                ? new[]
+                {
+                    "Universal Render Pipeline/Particles/Unlit",
+                    "Sprites/Default",
+                    "Universal Render Pipeline/Unlit"
+                }
+                : new[]
+                {
+                    "Universal Render Pipeline/Unlit",
+                    "Universal Render Pipeline/Particles/Unlit",
+                    "Sprites/Default"
+                };
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                Shader sh = Shader.Find(candidates[i]);
+                if (IsValidShader(sh))
+                    return sh;
+            }
+            return null;
+        }
+
+        private static Texture2D LoadLaserTextureCached(string resourcePath, ref Texture2D cache)
+        {
+            if (cache != null) return cache;
+            cache = Resources.Load<Texture2D>(resourcePath);
+            return cache;
+        }
+
+        private static GameObject LoadUniqueBeamTubePrefabCached()
+        {
+            if (_cachedUniqueBeamTubePrefab != null) return _cachedUniqueBeamTubePrefab;
+            _cachedUniqueBeamTubePrefab = Resources.Load<GameObject>(UniqueBeamTubeResourcePath);
+            return _cachedUniqueBeamTubePrefab;
+        }
+
+        private static void ConfigureTransparentMaterial(Material mat, bool additive, int queueOffset)
+        {
+            if (mat == null) return;
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f);
+            if (mat.HasProperty("_AlphaClip")) mat.SetFloat("_AlphaClip", 0f);
+            if (mat.HasProperty("_Mode")) mat.SetFloat("_Mode", 2f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
+            if (mat.HasProperty("_SrcBlendAlpha")) mat.SetInt("_SrcBlendAlpha", (int)UnityEngine.Rendering.BlendMode.One);
+            if (mat.HasProperty("_DstBlendAlpha")) mat.SetInt("_DstBlendAlpha", (int)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
+            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+            if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.DisableKeyword("_ALPHAMODULATE_ON");
+            mat.DisableKeyword("_BLENDMODE_PREMULTIPLY");
+            mat.DisableKeyword("_BLENDMODE_ADD");
+            if (additive)
+                mat.DisableKeyword("_BLENDMODE_ALPHA");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + queueOffset;
+        }
+
+        private static Material CreateCosmicLaserBeamMaterial(
+            Shader shader,
+            string matName,
+            float beamMode,
+            float beamLengthMeters,
+            Texture2D mainTex,
+            Texture2D noiseTex,
+            float useMainTex,
+            float scrollSpeed,
+            float coreSharpness,
+            float auraFalloff,
+            float turbulence,
+            float internalArcIntensity,
+            Color coreColor,
+            Color glowColor,
+            Color outerColor)
+        {
+            var mat = new Material(shader) { name = matName };
+            if (mainTex != null && mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", mainTex);
+            if (noiseTex != null && mat.HasProperty("_NoiseTex")) mat.SetTexture("_NoiseTex", noiseTex);
+            if (mat.HasProperty("_BeamMode")) mat.SetFloat("_BeamMode", beamMode);
+            if (mat.HasProperty("_BeamLengthMeters")) mat.SetFloat("_BeamLengthMeters", Mathf.Max(6f, beamLengthMeters));
+            if (mat.HasProperty("_UseMainTex")) mat.SetFloat("_UseMainTex", useMainTex);
+            if (mat.HasProperty("_ScrollSpeed")) mat.SetFloat("_ScrollSpeed", scrollSpeed);
+            if (mat.HasProperty("_CoreSharpness")) mat.SetFloat("_CoreSharpness", coreSharpness);
+            if (mat.HasProperty("_AuraFalloff")) mat.SetFloat("_AuraFalloff", auraFalloff);
+            if (mat.HasProperty("_Turbulence")) mat.SetFloat("_Turbulence", turbulence);
+            if (mat.HasProperty("_InternalArcIntensity")) mat.SetFloat("_InternalArcIntensity", internalArcIntensity);
+            if (mat.HasProperty("_InternalArcFreq")) mat.SetFloat("_InternalArcFreq", 0.42f);
+            if (mat.HasProperty("_CritBlend")) mat.SetFloat("_CritBlend", 0f);
+            if (mat.HasProperty("_ChargePulse")) mat.SetFloat("_ChargePulse", 0.85f);
+            if (mat.HasProperty("_CoreColor")) mat.SetColor("_CoreColor", coreColor);
+            if (mat.HasProperty("_GlowColor")) mat.SetColor("_GlowColor", glowColor);
+            if (mat.HasProperty("_OuterColor")) mat.SetColor("_OuterColor", outerColor);
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 22;
+            return mat;
+        }
+
+        private static void RegisterLaserBeamMaterial(
+            ActiveUniqueSkillVfxNode node,
+            Material mat,
+            Color baseCoreColor,
+            Color baseGlowColor,
+            Color baseOuterColor)
+        {
+            node.OwnedMaterialEntries.Add(new UniqueVfxMaterialEntry
+            {
+                Material = mat,
+                BaseAlpha = 1f,
+                IsLaserBeamShader = true,
+                BaseCoreColor = baseCoreColor,
+                BaseGlowColor = baseGlowColor,
+                BaseOuterColor = baseOuterColor
+            });
+        }
+
+        private static void ApplyFallbackAdditiveBeamMaterial(
+            GameObject go,
+            Texture2D tex,
+            Color col,
+            float hdrIntensity,
+            float alpha,
+            ActiveUniqueSkillVfxNode node)
+        {
+            if (go == null || node == null) return;
+            Shader sh = ResolveUniqueTransparentShader(preferParticles: true);
+            if (sh == null)
+            {
+                var fallbackRenderers = go.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < fallbackRenderers.Length; i++)
+                {
+                    if (fallbackRenderers[i] != null) fallbackRenderers[i].enabled = false;
+                }
+                return;
+            }
+
+            float safeAlpha = Mathf.Clamp01(alpha);
+            var mat = new Material(sh) { name = "Mat_UniqueBeamFallback" };
+            if (tex != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            }
+            Color c = new Color(col.r * hdrIntensity, col.g * hdrIntensity, col.b * hdrIntensity, safeAlpha);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
+            ConfigureTransparentMaterial(mat, additive: true, queueOffset: 22);
+            AssignSharedMaterialToObject(go, mat);
+            node.OwnedMaterialEntries.Add(new UniqueVfxMaterialEntry
+            {
+                Material = mat,
+                BaseAlpha = safeAlpha,
+                IsLaserBeamShader = false
+            });
+        }
+
+        private static void AssignSharedMaterialToObject(GameObject go, Material mat)
+        {
+            if (go == null || mat == null) return;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                int slotCount = r.sharedMaterials != null && r.sharedMaterials.Length > 0 ? r.sharedMaterials.Length : 1;
+                var mats = new Material[slotCount];
+                for (int s = 0; s < slotCount; s++) mats[s] = mat;
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+        }
+
+        private static GameObject InstantiateBeamTubeInstance(GameObject prefab, string objName, Transform parent)
+        {
+            GameObject go = Instantiate(prefab, parent);
+            go.name = objName;
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one;
+            var cols = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] != null) SafeDestroy(cols[i]);
+            }
+            return go;
+        }
+
+        private static GameObject CreateBeamMeshObject(string objName, Transform parent, Mesh mesh)
+        {
+            var go = new GameObject(objName);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return go;
+        }
+
+        private GameObject CreateBeamFlareObject(
+            string objName,
+            Transform parent,
+            Vector3 localPos,
+            float size,
+            Texture2D tex,
+            Color col,
+            float hdrIntensity,
+            float alpha,
+            ActiveUniqueSkillVfxNode node)
+        {
+            Shader sh = ResolveUniqueTransparentShader(preferParticles: true);
+            if (sh == null) return null;
+
+            var go = CreateBeamMeshObject(objName, parent, GetOrCreateBeamFlareQuadMesh());
+            go.transform.localPosition = localPos;
+            go.transform.localScale = Vector3.one * size;
+
+            float safeAlpha = Mathf.Clamp01(alpha);
+            var mat = new Material(sh) { name = "Mat_UniqueBeamFlare" };
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            Color c = new Color(col.r * hdrIntensity, col.g * hdrIntensity, col.b * hdrIntensity, safeAlpha);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
+            ConfigureTransparentMaterial(mat, additive: true, queueOffset: 24);
+            AssignSharedMaterialToObject(go, mat);
+            node.OwnedMaterialEntries.Add(new UniqueVfxMaterialEntry
+            {
+                Material = mat,
+                BaseAlpha = safeAlpha,
+                IsLaserBeamShader = false
+            });
+            return go;
+        }
+
+        private static void EvaluateBeamEnvelope(
+            float elapsed,
+            float duration,
+            out float alphaEnv,
+            out float widthEnv,
+            out float pulseEnv)
+        {
+            float safeDur = Mathf.Max(0.20f, duration);
+            float fadeInDur = Mathf.Min(UniqueBeamFadeInSeconds, safeDur * 0.25f);
+            if (elapsed < fadeInDur)
+            {
+                float inU = fadeInDur > 0.0001f ? Mathf.Clamp01(elapsed / fadeInDur) : 1f;
+                alphaEnv = Mathf.SmoothStep(0.35f, 1f, inU);
+                widthEnv = Mathf.Lerp(0.55f, 1.05f, inU);
+                pulseEnv = Mathf.Lerp(0.85f, 0.55f, inU);
+            }
+            else
+            {
+                float tailU = Mathf.Clamp01((elapsed - fadeInDur) / Mathf.Max(0.01f, safeDur - fadeInDur));
+                float inv = 1f - tailU;
+                alphaEnv = inv * inv;
+                widthEnv = Mathf.Lerp(1.05f, 0.14f, tailU);
+                pulseEnv = 0.55f * inv * inv * inv;
+            }
+        }
+
+        private static void ApplyBeamEnvelopeToNode(ActiveUniqueSkillVfxNode node, float elapsed, Camera activeCam)
+        {
+            if (node == null) return;
+            EvaluateBeamEnvelope(elapsed, node.Duration, out float alphaEnv, out float widthEnv, out float pulseEnv);
+
+            if (node.BeamBodyTr != null)
+                node.BeamBodyTr.localScale = new Vector3(widthEnv, widthEnv, 1f);
+
+            float flareScaleEnv = Mathf.Lerp(0.18f, 1.0f, Mathf.Sqrt(Mathf.Max(0f, alphaEnv)));
+            if (node.MuzzleFlareTr != null)
+            {
+                node.MuzzleFlareTr.localScale = Vector3.one * (node.MuzzleFlareBaseSize * flareScaleEnv);
+                if (activeCam != null)
+                    node.MuzzleFlareTr.rotation = activeCam.transform.rotation;
+            }
+            if (node.ImpactFlareTr != null)
+            {
+                node.ImpactFlareTr.localScale = Vector3.one * (node.ImpactFlareBaseSize * flareScaleEnv);
+                if (activeCam != null)
+                    node.ImpactFlareTr.rotation = activeCam.transform.rotation;
+            }
+
+            for (int m = 0; m < node.OwnedMaterialEntries.Count; m++)
+            {
+                var entry = node.OwnedMaterialEntries[m];
+                var mat = entry.Material;
+                if (mat == null) continue;
+
+                if (entry.IsLaserBeamShader)
+                {
+                    if (mat.HasProperty("_CoreColor"))
+                    {
+                        Color cc = entry.BaseCoreColor * alphaEnv;
+                        cc.a = 1f;
+                        mat.SetColor("_CoreColor", cc);
+                    }
+                    if (mat.HasProperty("_GlowColor"))
+                    {
+                        Color gc = entry.BaseGlowColor * alphaEnv;
+                        gc.a = 1f;
+                        mat.SetColor("_GlowColor", gc);
+                    }
+                    if (mat.HasProperty("_OuterColor"))
+                    {
+                        Color oc = entry.BaseOuterColor * alphaEnv;
+                        oc.a = 1f;
+                        mat.SetColor("_OuterColor", oc);
+                    }
+                    if (mat.HasProperty("_ChargePulse"))
+                        mat.SetFloat("_ChargePulse", pulseEnv);
+                }
+                else
+                {
+                    float targetAlpha = Mathf.Clamp01(alphaEnv * entry.BaseAlpha);
+                    if (mat.HasProperty("_BaseColor"))
+                    {
+                        Color c = mat.GetColor("_BaseColor");
+                        c.a = targetAlpha;
+                        mat.SetColor("_BaseColor", c);
+                    }
+                    if (mat.HasProperty("_Color"))
+                    {
+                        Color c = mat.GetColor("_Color");
+                        c.a = targetAlpha;
+                        mat.SetColor("_Color", c);
+                    }
+                }
+            }
+        }
+
+        private Mesh GetOrCreateBeamCrossQuadMesh()
+        {
+            if (_cachedBeamCrossQuadMesh != null)
+                return _cachedBeamCrossQuadMesh;
+
+            const int planeCount = 3;
+            var verts = new Vector3[planeCount * 4];
+            var normals = new Vector3[planeCount * 4];
+            var uvs = new Vector2[planeCount * 4];
+            var colors = new Color[planeCount * 4];
+            var tris = new int[planeCount * 6];
+
+            for (int p = 0; p < planeCount; p++)
+            {
+                float rad = p * (Mathf.PI / planeCount);
+                Vector3 side = new Vector3(Mathf.Cos(rad) * 0.5f, Mathf.Sin(rad) * 0.5f, 0f);
+                Vector3 normal = new Vector3(-Mathf.Sin(rad), Mathf.Cos(rad), 0f);
+
+                int v = p * 4;
+                verts[v + 0] = -side;
+                verts[v + 1] = side;
+                verts[v + 2] = side + Vector3.forward;
+                verts[v + 3] = -side + Vector3.forward;
+
+                normals[v + 0] = normal;
+                normals[v + 1] = normal;
+                normals[v + 2] = normal;
+                normals[v + 3] = normal;
+
+                // U ao longo de +Z (0..1) e V transversal (-0.5..+0.5) para alinhar com PD_CosmicLaserBeamHDR
+                uvs[v + 0] = new Vector2(0f, 0f);
+                uvs[v + 1] = new Vector2(0f, 1f);
+                uvs[v + 2] = new Vector2(1f, 1f);
+                uvs[v + 3] = new Vector2(1f, 0f);
+
+                colors[v + 0] = Color.white;
+                colors[v + 1] = Color.white;
+                colors[v + 2] = Color.white;
+                colors[v + 3] = Color.white;
+
+                int t = p * 6;
+                tris[t + 0] = v + 0;
+                tris[t + 1] = v + 2;
+                tris[t + 2] = v + 1;
+                tris[t + 3] = v + 0;
+                tris[t + 4] = v + 3;
+                tris[t + 5] = v + 2;
+            }
+
+            var mesh = new Mesh
+            {
+                name = "UniqueBeamCrossQuadUnitMesh",
+                vertices = verts,
+                normals = normals,
+                uv = uvs,
+                colors = colors,
+                triangles = tris
+            };
+            mesh.RecalculateBounds();
+            _cachedBeamCrossQuadMesh = mesh;
+            return mesh;
+        }
+
+        private Mesh GetOrCreateBeamFlareQuadMesh()
+        {
+            if (_cachedBeamFlareQuadMesh != null)
+                return _cachedBeamFlareQuadMesh;
+
+            var mesh = new Mesh
+            {
+                name = "UniqueBeamFlareUnitQuadMesh",
+                vertices = new[]
+                {
+                    new Vector3(-0.5f, -0.5f, 0f),
+                    new Vector3( 0.5f, -0.5f, 0f),
+                    new Vector3( 0.5f,  0.5f, 0f),
+                    new Vector3(-0.5f,  0.5f, 0f)
+                },
+                normals = new[]
+                {
+                    Vector3.back,
+                    Vector3.back,
+                    Vector3.back,
+                    Vector3.back
+                },
+                uv = new[]
+                {
+                    new Vector2(0f, 0f),
+                    new Vector2(1f, 0f),
+                    new Vector2(1f, 1f),
+                    new Vector2(0f, 1f)
+                },
+                colors = new[]
+                {
+                    Color.white,
+                    Color.white,
+                    Color.white,
+                    Color.white
+                },
+                triangles = new[] { 0, 2, 1, 0, 3, 2 }
+            };
+            mesh.RecalculateBounds();
+            _cachedBeamFlareQuadMesh = mesh;
+            return mesh;
         }
 
         private static Color ParseHexColor(string hex, Color fallback)

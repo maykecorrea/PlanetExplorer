@@ -30,6 +30,8 @@ namespace PlanetDiscover.Presentation
         private const float FleetLaserMaxThickness = 4.6f;
         private const float AlliedExternalVolleyInterval = 0.75f;
         private const float AlliedExternalTargetRange = 950f;
+        private const float AlliedExternalMonsterTargetRange = 750f;
+        private const float AlliedExternalPeacefulMonsterPlayerRange = 450f;
         private const int MaxAlliedExternalShotsPerTick = 6;
 
         private struct ActiveFleetLaserBolt
@@ -759,7 +761,7 @@ namespace PlanetDiscover.Presentation
                 && _lockedSpaceMonsterIndex < _spaceMonsters.Count)
             {
                 var smCand = _spaceMonsters[_lockedSpaceMonsterIndex];
-                if (smCand != null && smCand.IsAlive)
+                if (smCand != null && smCand.IsAlive && !smCand.Loco.IsReturningHome)
                 {
                     lockedMonsterTransform = TryGetSpaceMonsterLockTransform();
                     if (lockedMonsterTransform != null)
@@ -945,13 +947,14 @@ namespace PlanetDiscover.Presentation
                 else if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimLockedEnemyCode
                          && hasLockedMonster
                          && lockedMonster != null
-                         && lockedMonster.IsAlive)
+                         && lockedMonster.IsAlive
+                         && !lockedMonster.Loco.IsReturningHome)
                 {
                     if (!showcaseBattle)
                     {
                         float dmg = Mathf.Max(3f, shot.Damage * 0.35f);
                         DamageSingleSpaceMonsterFromAlly(lockedMonster, shot.AttackerAgentIndex, dmg, endW - SpaceOriginOffset, false);
-                        hasLockedMonster = lockedMonster.IsAlive;
+                        hasLockedMonster = lockedMonster.IsAlive && !lockedMonster.Loco.IsReturningHome;
                     }
                 }
                 else if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimLockedEnemyCode
@@ -1049,11 +1052,13 @@ namespace PlanetDiscover.Presentation
             Vector3 shipPosLocal = new Vector3(shipLocal.X, shipLocal.Y, shipLocal.Z);
             Vector3 anchorPosLocal = new Vector3(simAnchor.X, simAnchor.Y, simAnchor.Z);
 
-            // Early-out zero-GC: se nenhum guarda ou monstro estiver ao alcance de qualquer aliado próximo (1400 + 950 = 2350m), evita varreduras extras
-            bool anyExternalTargetNear = FindNearestAliveEnemyGuard(shipPosLocal, 2350f) != null
-                || FindNearestAliveSpaceMonster(shipPosLocal, 2350f) != null
-                || (isMsDefense && (FindNearestAliveEnemyGuard(anchorPosLocal, 2350f) != null
-                    || FindNearestAliveSpaceMonster(anchorPosLocal, 2350f) != null));
+            // Early-out zero-GC: se nenhum guarda (1400 + 950 = 2350m) ou monstro elegível (1400 + 750 = 2150m) estiver ao alcance de qualquer aliado próximo, evita varreduras extras
+            const float guardEarlyOutRange = 1400f + AlliedExternalTargetRange;
+            const float monsterEarlyOutRange = 1400f + AlliedExternalMonsterTargetRange;
+            bool anyExternalTargetNear = FindNearestAliveEnemyGuard(shipPosLocal, guardEarlyOutRange) != null
+                || FindNearestEligibleAlliedTargetSpaceMonster(shipPosLocal, shipPosLocal, monsterEarlyOutRange) != null
+                || (isMsDefense && (FindNearestAliveEnemyGuard(anchorPosLocal, guardEarlyOutRange) != null
+                    || FindNearestEligibleAlliedTargetSpaceMonster(anchorPosLocal, shipPosLocal, monsterEarlyOutRange) != null));
             if (!anyExternalTargetNear) return;
 
             int shotsFired = 0;
@@ -1076,9 +1081,12 @@ namespace PlanetDiscover.Presentation
                 if (!nearPlayer && !nearAnchor) continue;
 
                 EnemyGuardShip bestGuard = FindNearestAliveEnemyGuard(allyLocal, AlliedExternalTargetRange);
-                SpaceMonsterEntity bestMonster = FindNearestAliveSpaceMonster(allyLocal, AlliedExternalTargetRange);
+                SpaceMonsterEntity bestMonster = FindNearestEligibleAlliedTargetSpaceMonster(
+                    allyLocal,
+                    shipPosLocal,
+                    AlliedExternalMonsterTargetRange);
                 bool guardValid = bestGuard != null && bestGuard.IsAlive && bestGuard.Root != null;
-                bool monsterValid = bestMonster != null && bestMonster.IsAlive && bestMonster.Root != null;
+                bool monsterValid = bestMonster != null && bestMonster.IsAlive && bestMonster.Root != null && !bestMonster.Loco.IsReturningHome;
                 if (!guardValid && !monsterValid) continue;
 
                 bool pickGuard = guardValid;
@@ -1124,6 +1132,39 @@ namespace PlanetDiscover.Presentation
                 shotsFired++;
                 _alliedExternalRoundRobinCursor = (idx + 1) % metaCount;
             }
+        }
+
+        private SpaceMonsterEntity FindNearestEligibleAlliedTargetSpaceMonster(
+            Vector3 allyLocal,
+            Vector3 shipPosLocal,
+            float maxDistFromAlly)
+        {
+            if (maxDistFromAlly <= 0f || _spaceMonsters == null || _spaceMonsters.Count == 0)
+                return null;
+
+            float bestSq = maxDistFromAlly * maxDistFromAlly;
+            const float peacefulPlayerRangeSq = AlliedExternalPeacefulMonsterPlayerRange * AlliedExternalPeacefulMonsterPlayerRange;
+            SpaceMonsterEntity best = null;
+
+            for (int i = 0; i < _spaceMonsters.Count; i++)
+            {
+                SpaceMonsterEntity m = _spaceMonsters[i];
+                if (m == null || !m.IsAlive || m.Root == null || m.Loco.IsReturningHome)
+                    continue;
+
+                Vector3 mLocal = new Vector3(m.Loco.Position.X, m.Loco.Position.Y, m.Loco.Position.Z);
+                if (!m.InCombat && (mLocal - shipPosLocal).sqrMagnitude > peacefulPlayerRangeSq)
+                    continue;
+
+                float dSq = (mLocal - allyLocal).sqrMagnitude;
+                if (dSq <= bestSq)
+                {
+                    bestSq = dSq;
+                    best = m;
+                }
+            }
+
+            return best;
         }
 
         private float ComputeFleetBoltThickness(int attackerAgentIndex, float damage, out bool isTwinBolt)

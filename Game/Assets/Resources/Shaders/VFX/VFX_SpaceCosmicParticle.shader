@@ -112,6 +112,10 @@ Shader "PlanetDiscover/VFX/SpaceCosmicParticle"
                 half3 rgb = IN.color.rgb * _TintColor.rgb;
                 half alpha = 0.0h;
                 half coreMask = 0.0h;
+                half bodyScale = _CoreBoost * 0.78h;
+                half coreScale = _CoreBoost;
+                half coreMixFactor = 0.72h;
+                half coreWhiteMix = 1.0h;
 
                 if (_Mode < 0.5h)
                 {
@@ -146,8 +150,8 @@ Shader "PlanetDiscover/VFX/SpaceCosmicParticle"
                 else if (_Mode < 2.5h)
                 {
                     // Mode 2: Flowing Dual-Core Cosmic Plasma Ribbon (for ship engine TrailRenderers)
-                    float edgeY = saturate(1.0 - smoothstep(0.55, 0.98, abs(p.y)));
-                    float edgeX = smoothstep(0.0, 0.03, uv.x) * smoothstep(1.0, 0.96, uv.x);
+                    float edgeY = saturate(1.0 - smoothstep(0.28, 0.94, abs(p.y)));
+                    float edgeX = smoothstep(0.0, 0.03, uv.x) * (1.0 - smoothstep(0.96, 1.0, uv.x));
 
                     // Counter-scrolling FBM energy filaments along ribbon
                     float f1 = Fbm(float2(uv.x * 3.8 - t * _FlowSpeed, p.y * 1.9 + 2.1));
@@ -158,12 +162,16 @@ Shader "PlanetDiscover/VFX/SpaceCosmicParticle"
                     float wave = (f1 - 0.5) * 0.16 * (1.0 - abs(p.y));
                     float dy = abs(p.y + wave);
 
-                    float coreLine = exp(-dy * dy * 18.0);
-                    float midSheath = pow(max(saturate(1.0 - dy), 0.0001), 2.3) * (0.48 + 0.72 * turb);
-                    float edgeFilament = exp(-pow((dy - 0.36) * 7.5, 2.0)) * f2 * 0.32;
+                    float coreLine = exp(-dy * dy * 28.0);
+                    float midSheath = pow(max(saturate(1.0 - dy), 0.0001), 2.55) * (0.38 + 0.66 * turb);
+                    float edgeFilament = exp(-pow((dy - 0.36) * 7.5, 2.0)) * f2 * 0.26;
 
-                    coreMask = (half)(coreLine * 0.92);
-                    alpha = (half)saturate((coreLine * 0.95 + midSheath * 0.75 + edgeFilament) * edgeY * edgeX);
+                    coreMask = (half)(coreLine * 0.88);
+                    alpha = (half)saturate((coreLine * 0.90 + midSheath * 0.68 + edgeFilament) * edgeY * edgeX);
+                    bodyScale = clamp(_CoreBoost * 0.52h, 0.45h, 1.05h);
+                    coreScale = clamp(_CoreBoost * 0.65h, 0.65h, 1.28h);
+                    coreMixFactor = 0.52h;
+                    coreWhiteMix = 0.34h;
                 }
                 else
                 {
@@ -188,8 +196,8 @@ Shader "PlanetDiscover/VFX/SpaceCosmicParticle"
 
                 half finalAlpha = saturate(alpha * IN.color.a * _TintColor.a);
                 // White-hot center shifts smoothly toward HDR white while outer aura preserves cosmic hue
-                half3 hotWhite = half3(1.0h, 0.98h, 1.0h) * _CoreBoost;
-                half3 outRgb = lerp(rgb * (_CoreBoost * 0.78h), hotWhite, saturate(coreMask * 0.72h));
+                half3 hotCore = lerp(rgb, half3(1.0h, 0.98h, 1.0h), coreWhiteMix) * coreScale;
+                half3 outRgb = lerp(rgb * bodyScale, hotCore, saturate(coreMask * coreMixFactor));
 
                 return half4(outRgb, finalAlpha);
             }

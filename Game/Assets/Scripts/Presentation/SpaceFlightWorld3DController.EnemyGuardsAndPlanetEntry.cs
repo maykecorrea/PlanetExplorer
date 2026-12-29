@@ -1474,7 +1474,14 @@ namespace PlanetDiscover.Presentation
                     guard.IsChasing, playerAltOwn, guardAltOwn,
                     PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown, _spawnGraceTimer);
 
-                bool canEngageNonPlayer = !IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying;
+                bool withinGuardLeash = guardAltOwn <= SpaceGuardAggroRules.GuardLeashAltitude;
+                bool canEngageNonPlayer = !IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying && withinGuardLeash;
+                if (!withinGuardLeash && (guard.LastAttackerAllyTimer > 0f || guard.AttackingMothership || guard.LastAttackerAllyIndex != -1))
+                {
+                    guard.LastAttackerAllyIndex = -1;
+                    guard.LastAttackerAllyTimer = 0f;
+                    guard.AttackingMothership = false;
+                }
                 bool hasMothershipTarget = GetPlanetaryMothershipHub() != null || _planetaryMothershipVisual != null;
                 Vector3 msWorldPos = hasMothershipTarget ? (SpaceOriginOffset + GetMothershipLocalPosition()) : Vector3.zero;
 
@@ -4240,11 +4247,17 @@ namespace PlanetDiscover.Presentation
             });
         }
 
+        private static bool IsUsableBillboardShader(Shader sh)
+        {
+            return sh != null && sh.isSupported && !string.Equals(sh.name, "Hidden/InternalErrorShader", StringComparison.Ordinal);
+        }
+
         private Material CreateBillboardAdditiveMat(Texture2D tex, Color hdrCol)
         {
-            var cosmicSh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle")
-                        ?? Shader.Find("PlanetDiscover/VFX/SpaceCosmicParticle");
-            if (cosmicSh != null)
+            var cosmicSh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle");
+            if (!IsUsableBillboardShader(cosmicSh))
+                cosmicSh = Shader.Find("PlanetDiscover/VFX/SpaceCosmicParticle");
+            if (IsUsableBillboardShader(cosmicSh))
             {
                 var cmat = new Material(cosmicSh);
                 bool hasCustomArt = tex != null && tex != _softSpaceDustTex;
@@ -4258,9 +4271,13 @@ namespace PlanetDiscover.Presentation
                 return cmat;
             }
 
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                  ?? Shader.Find("Universal Render Pipeline/Unlit")
-                  ?? Shader.Find("Sprites/Default");
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (!IsUsableBillboardShader(sh))
+                sh = Shader.Find("Universal Render Pipeline/Unlit");
+            if (!IsUsableBillboardShader(sh))
+                sh = Shader.Find("Sprites/Default");
+            if (!IsUsableBillboardShader(sh))
+                return null;
             var mat = new Material(sh);
             if (tex != null)
             {
@@ -4329,6 +4346,7 @@ namespace PlanetDiscover.Presentation
                     Color c = Color.Lerp(fx.StartColor, fx.EndColor, t);
                     if (fx.Mat.HasProperty("_BaseColor")) fx.Mat.SetColor("_BaseColor", c);
                     if (fx.Mat.HasProperty("_Color")) fx.Mat.SetColor("_Color", c);
+                    if (fx.Mat.HasProperty("_TintColor")) fx.Mat.SetColor("_TintColor", c);
                 }
                 if (fx.FlashLight != null)
                     fx.FlashLight.intensity = Mathf.Lerp(fx.LightStartIntensity, 0f, t);

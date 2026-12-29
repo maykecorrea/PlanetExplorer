@@ -201,10 +201,13 @@ namespace PlanetDiscover.Presentation
             lr.loop = true;
             const int segs = 128;
             lr.positionCount = segs;
-            lr.startWidth = 6.5f;
-            lr.endWidth = 6.5f;
-            lr.material = _lineMat;
-            Color orbitCol = new Color(0.84f, 0.48f, 1.00f, 0.42f);
+            lr.textureMode = LineTextureMode.Stretch;
+            lr.startWidth = 2.8f;
+            lr.endWidth = 2.8f;
+            lr.sharedMaterial = _orbitLineMat ?? _lineMat;
+            lr.shadowCastingMode = ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            Color orbitCol = new Color(0.84f, 0.48f, 1.00f, 0.30f);
             lr.startColor = orbitCol;
             lr.endColor = orbitCol;
             var probe = new CelestialBodyPhysicsState
