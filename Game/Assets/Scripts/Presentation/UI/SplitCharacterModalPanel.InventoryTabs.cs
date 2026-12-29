@@ -82,17 +82,15 @@ namespace PlanetDiscover.Presentation.UI
                 HideHoverComparisonTooltip(force: true);
                 CloseItemContextMenu();
                 CloseInventoryTypeFilterMenu();
-                if (_inventoryMultiSelectMode)
-                {
-                    _inventoryMultiSelectMode = false;
-                    _selectedBatchPlacementIds.Clear();
-                    DisarmBatchDeleteConfirm();
-                    RefreshInventoryMultiSelectToggleVisual();
-                }
+                _inventoryMultiSelectMode = false;
+                _selectedBatchPlacementIds?.Clear();
+                DisarmBatchDeleteConfirm();
+                RefreshInventoryMultiSelectToggleVisual();
                 _selectedBagPlacementId = string.Empty;
             }
             else
             {
+                HideHoverComparisonTooltip(force: true);
                 _farmDiscardConfirmArmed = false;
                 _farmDiscardConfirmMode = string.Empty;
             }
@@ -108,6 +106,12 @@ namespace PlanetDiscover.Presentation.UI
         {
             _instance = this;
             EnsureInitialized();
+            _inventoryMultiSelectMode = false;
+            _selectedBatchPlacementIds?.Clear();
+            _selectedBagPlacementId = string.Empty;
+            DisarmBatchDeleteConfirm();
+            RefreshInventoryMultiSelectToggleVisual();
+            HideHoverComparisonTooltip(force: true);
             _activeInventoryCompartment = InventoryCompartment.Farm;
             Open(CharacterModalTab.Inventory);
         }
@@ -220,7 +224,12 @@ namespace PlanetDiscover.Presentation.UI
         {
             var lang = UiLang;
             bool isFarmMode = _activeInventoryCompartment == InventoryCompartment.Farm;
-            ribbonReserveHeight = 90f;
+            float w = maxWidth > 100f ? maxWidth : 1860f;
+            float compH = w >= 860f ? 42f : (w >= 560f ? 74f : 104f);
+            float subH = isFarmMode
+                ? (w >= 640f ? 40f : 70f)
+                : (w >= 1120f ? 40f : (w >= 640f ? 70f : 100f));
+            ribbonReserveHeight = compH + subH + 12f;
 
             var host = new VisualElement { name = "inventory_compartment_and_subtabs_host" };
             EnsureFarmInventoryStylesheet(host);
@@ -381,16 +390,22 @@ namespace PlanetDiscover.Presentation.UI
                         tooltip = $"{InventorySortFilterLocalization.GetTypeFilterLabel(f, lang)} ({matchCount})"
                     };
                     pillBtn.AddToClassList("pd-inv-pill-tab");
+                    pillBtn.style.paddingTop = 3f;
+                    pillBtn.style.paddingBottom = 3f;
+                    pillBtn.style.paddingLeft = 8f;
+                    pillBtn.style.paddingRight = 8f;
+                    pillBtn.style.marginRight = 4f;
+                    pillBtn.style.fontSize = 11f;
                     if (active)
                         pillBtn.AddToClassList("pd-inv-pill-tab--active");
                     if (!active && matchCount == 0 && f != InventoryItemTypeFilter.All)
                         pillBtn.style.opacity = 0.62f;
 
                     string iconPath = ResolveBagTypePillIconPath(f, out string fallbackIcon);
-                    var pillIcon = CreateRibbonIcon(iconPath, 15f, $"inv_subtab_bag_icon_{f}", fallbackIcon);
+                    var pillIcon = CreateRibbonIcon(iconPath, 16f, $"inv_subtab_bag_icon_{f}", fallbackIcon);
                     if (pillIcon != null)
                     {
-                        pillIcon.style.marginRight = 5f;
+                        pillIcon.style.marginRight = 4f;
                         pillBtn.Add(pillIcon);
                     }
 
@@ -398,6 +413,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         pickingMode = PickingMode.Ignore
                     };
+                    pillLbl.style.fontSize = 11f;
                     pillBtn.Add(pillLbl);
 
                     var countLbl = new Label(matchCount.ToString())
@@ -428,6 +444,12 @@ namespace PlanetDiscover.Presentation.UI
                         tooltip = $"{FarmInventoryLocalization.GetFarmCategoryLabel(f, lang)} ({stackCount})"
                     };
                     pillBtn.AddToClassList("pd-inv-pill-tab");
+                    pillBtn.style.paddingTop = 3f;
+                    pillBtn.style.paddingBottom = 3f;
+                    pillBtn.style.paddingLeft = 8f;
+                    pillBtn.style.paddingRight = 8f;
+                    pillBtn.style.marginRight = 4f;
+                    pillBtn.style.fontSize = 11f;
                     if (active)
                     {
                         pillBtn.AddToClassList("pd-inv-pill-tab--active");
@@ -440,10 +462,10 @@ namespace PlanetDiscover.Presentation.UI
                         pillBtn.style.opacity = 0.62f;
                     }
 
-                    var pillIcon = CreateRibbonIcon(ResolveFarmCategoryIconPath(f), 15f, $"inv_subtab_farm_icon_{f}");
+                    var pillIcon = CreateRibbonIcon(ResolveFarmCategoryIconPath(f), 16f, $"inv_subtab_farm_icon_{f}");
                     if (pillIcon != null)
                     {
-                        pillIcon.style.marginRight = 5f;
+                        pillIcon.style.marginRight = 4f;
                         pillBtn.Add(pillIcon);
                     }
 
@@ -451,6 +473,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         pickingMode = PickingMode.Ignore
                     };
+                    pillLbl.style.fontSize = 11f;
                     if (active)
                         pillLbl.style.color = new Color(0.863f, 1.000f, 0.941f, 1f);
                     pillBtn.Add(pillLbl);

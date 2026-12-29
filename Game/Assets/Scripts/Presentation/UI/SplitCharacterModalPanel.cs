@@ -286,6 +286,7 @@ namespace PlanetDiscover.Presentation.UI
                 inventoryChanged = !ReferenceEquals(_inventory, _session.Inventory);
                 _inventory = _session.Inventory;
                 _inventory?.MigratePetsFromBag();
+                _inventory?.MigrateFarmItemsFromBag();
             }
             if (ensureSync)
                 _inventory?.EnsureGridSynchronized();
@@ -454,6 +455,23 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     MixHash(ref h, -2);
                 }
+
+                if (inv.FarmStacks != null)
+                {
+                    MixHash(ref h, inv.FarmStacks.Count);
+                    for (int i = 0; i < inv.FarmStacks.Count; i++)
+                    {
+                        var fs = inv.FarmStacks[i];
+                        if (fs == null) { MixHash(ref h, -1); continue; }
+                        MixHash(ref h, fs.ItemId);
+                        MixHash(ref h, (int)fs.Quality);
+                        MixHash(ref h, fs.Quantity);
+                    }
+                }
+                else
+                {
+                    MixHash(ref h, -2);
+                }
             }
             else
             {
@@ -523,6 +541,8 @@ namespace PlanetDiscover.Presentation.UI
             SyncTabActiveVisuals();
             ResolveSession();
             SyncInventoryFromSession(ensureSync: true);
+            _inventory?.MigratePetsFromBag();
+            _inventory?.MigrateFarmItemsFromBag();
             SubscribeToSessionState();
             RefreshActiveTabContent();
             _combatPowerPlaque?.PlayOpen(Time.realtimeSinceStartup); // número do Poder de Combate conta de 0 ao valor ao abrir
@@ -541,6 +561,13 @@ namespace PlanetDiscover.Presentation.UI
             _inventoryMultiSelectMode = false;
             _selectedBatchPlacementIds.Clear();
             _batchDeleteConfirmArmed = false;
+            _activeInventoryCompartment = InventoryCompartment.Bag;
+            _farmDiscardConfirmArmed = false;
+            _farmDiscardConfirmMode = string.Empty;
+            _farmCardRefs.Clear();
+            _farmVisibleStacks.Clear();
+            _farmTabRoot = null;
+            _farmInspectorHost = null;
             RefreshInventoryMultiSelectToggleVisual();
             Item3DInspectionStage.ReleaseOwnerIfExists(HoverTooltip3DOwnerKey);
             Item3DInspectionStage.ReleaseOwnerIfExists(ContextMenu3DOwnerKey);
@@ -737,6 +764,12 @@ namespace PlanetDiscover.Presentation.UI
             _inventoryMultiSelectMode = false;
             _selectedBatchPlacementIds.Clear();
             _batchDeleteConfirmArmed = false;
+            _farmDiscardConfirmArmed = false;
+            _farmDiscardConfirmMode = string.Empty;
+            _farmCardRefs.Clear();
+            _farmVisibleStacks.Clear();
+            _farmTabRoot = null;
+            _farmInspectorHost = null;
             UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _heroStage?.SetStageVisible(false);
@@ -748,6 +781,12 @@ namespace PlanetDiscover.Presentation.UI
             _inventoryMultiSelectMode = false;
             _selectedBatchPlacementIds.Clear();
             _batchDeleteConfirmArmed = false;
+            _farmDiscardConfirmArmed = false;
+            _farmDiscardConfirmMode = string.Empty;
+            _farmCardRefs.Clear();
+            _farmVisibleStacks.Clear();
+            _farmTabRoot = null;
+            _farmInspectorHost = null;
             UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _partyFormationStage?.ReleaseBackdropVideoResources();
@@ -1059,7 +1098,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _inventoryCellSize = fitted;
                     _inventoryCellStep = Mathf.Min(fitted.x, fitted.y);
-                    if (IsOpen && _activeTab == CharacterModalTab.Inventory)
+                    if (IsOpen && _activeTab == CharacterModalTab.Inventory && _activeInventoryCompartment == InventoryCompartment.Bag)
                         RebuildLeftContent();
                 }
             });
@@ -1455,7 +1494,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (IsOpen)
                 HudSafeArea.SetRightInset(0f);
-            if (allowRebuild && cellChanged && IsOpen && _activeTab == CharacterModalTab.Inventory)
+            if (allowRebuild && cellChanged && IsOpen && _activeTab == CharacterModalTab.Inventory && _activeInventoryCompartment == InventoryCompartment.Bag)
                 RebuildLeftContent();
         }
 
@@ -1918,16 +1957,30 @@ namespace PlanetDiscover.Presentation.UI
         public void SelectTab(CharacterModalTab tab)
         {
             CancelActiveBagDrag();
-            HideHoverComparisonTooltip();
+            HideHoverComparisonTooltip(force: true);
             CloseItemContextMenu();
             CloseInventoryTypeFilterMenu();
             DisarmBatchDeleteConfirm();
+            _farmDiscardConfirmArmed = false;
+            _farmDiscardConfirmMode = string.Empty;
             CloseQuickUseSlotPicker();
             CloseSkillLevelUpModal();
             CloseSkillHotbarPicker();
             CloseProfessionActivatedModal();
             if (tab != CharacterModalTab.Professions)
                 _inspectingProfessionClassId = "";
+            if (tab != CharacterModalTab.Inventory)
+            {
+                _inventoryMultiSelectMode = false;
+                _selectedBatchPlacementIds.Clear();
+                _selectedBagPlacementId = string.Empty;
+                DisarmBatchDeleteConfirm();
+                RefreshInventoryMultiSelectToggleVisual();
+                _farmTabRoot = null;
+                _farmInspectorHost = null;
+                _farmCardRefs.Clear();
+                _farmVisibleStacks.Clear();
+            }
             if (tab != CharacterModalTab.Equipment)
             {
                 _equipSlotDrawerOpen = false;
@@ -2018,9 +2071,15 @@ namespace PlanetDiscover.Presentation.UI
             _professionDetail3DImage = null;
             _partyFormation3DImage = null;
             _partyBackdropVideoImage = null;
+            _farmTabRoot = null;
+            _farmInspectorHost = null;
+            _farmCardRefs.Clear();
+            _farmVisibleStacks.Clear();
             ClearProfessionSilhouetteAuraTarget();
             ClearSkillTreeVfxLayers();
             ClearAstralPassivesViewRefs();
+            _inventory?.MigratePetsFromBag();
+            _inventory?.MigrateFarmItemsFromBag();
             RefreshHeroInfo();
             RefreshHeaderResourceIndicators();
             RefreshPartyRosterSwitcherBar();
@@ -5356,27 +5415,37 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         private void BuildInventoryView(VisualElement root)
         {
+            _inventory?.MigratePetsFromBag();
+            _inventory?.MigrateFarmItemsFromBag();
             _inventory?.EnsureGridSynchronized();
             _lastRenderedInventoryRef = _inventory;
             _lastRenderedInventoryGridHash = ComputeInventoryGridSignature(_inventory, _session);
             RefreshHeaderResourceIndicators();
 
-            // Grade Tetris 10x8 preenchendo TODA a área útil do painel esquerdo (sem barras extras em cima/embaixo)
+            CancelActiveBagDrag();
+            HideHoverComparisonTooltip(force: true);
+            CloseItemContextMenu();
+
+            if (_activeInventoryCompartment == InventoryCompartment.Farm)
+            {
+                BuildFarmInventoryView(root);
+                return;
+            }
+
+            // Grade Tetris 10x8 preenchendo TODA a área útil do painel esquerdo com faixa unificada de compartimentos + filtros
             Vector2 cellSize = _inventoryCellSize.x > 10f && _inventoryCellSize.y > 10f
                 ? _inventoryCellSize
                 : InventorySidebarLayout.FullScreenCellSizeFor(1920f, 1080f);
             float cellStepX = cellSize.x;
             float cellStepY = cellSize.y;
 
-            CancelActiveBagDrag();
-            HideHoverComparisonTooltip();
-            CloseItemContextMenu();
-
             var activeTypeFilter = GameSettingsManager.InventoryTypeFilter;
+            if (activeTypeFilter == InventoryItemTypeFilter.Farming)
+                activeTypeFilter = InventoryItemTypeFilter.All;
             bool isFilteringByType = activeTypeFilter != InventoryItemTypeFilter.All;
-            int totalPlacements = (_inventory != null && _inventory.GridPlacements != null) ? _inventory.GridPlacements.Count : 0;
-            int filteredMatchCount = (isFilteringByType && _inventory != null)
-                ? _inventory.CountPlacementsMatchingType(activeTypeFilter)
+            int totalPlacements = CountNonFarmBagPlacements(_inventory, InventoryItemTypeFilter.All);
+            int filteredMatchCount = isFilteringByType
+                ? CountNonFarmBagPlacements(_inventory, activeTypeFilter)
                 : totalPlacements;
 
             int overflowItemQty = 0;
@@ -5387,22 +5456,37 @@ namespace PlanetDiscover.Presentation.UI
                 for (int oi = 0; oi < _inventory.OverflowMailbox.Count; oi++)
                 {
                     var st = _inventory.OverflowMailbox[oi];
-                    if (st != null && st.Quantity > 0) overflowEntryCount++;
+                    if (st != null && st.Quantity > 0 && !InventorySystem.IsFarmItem(st.ItemId))
+                        overflowEntryCount++;
                 }
             }
             bool hasOverflowItems = overflowEntryCount > 0 && overflowItemQty > 0;
             bool showStatusBannerRow = isFilteringByType || hasOverflowItems;
-            if (showStatusBannerRow || _inventoryMultiSelectMode)
+
+            float bannerReserveH = 0f;
+            if (showStatusBannerRow)
+                bannerReserveH += (isFilteringByType && hasOverflowItems) ? 44f : 38f;
+            if (_inventoryMultiSelectMode)
+                bannerReserveH += 48f;
+
+            float w = _overlay != null && _overlay.layout.width > 2f ? _overlay.layout.width : Screen.width;
+            float containerAvailableW = (_leftContentContainer != null && _leftContentContainer.contentRect.width > 120f)
+                ? _leftContentContainer.contentRect.width - 8f
+                : (w > 2f ? w - 48f : 1860f);
+
+            var ribbon = BuildInventoryCompartmentAndFilterRibbon(containerAvailableW, out float ribbonReserveH);
+            float totalReserveH = ribbonReserveH + bannerReserveH + 4f;
+            cellStepY = Mathf.Clamp(
+                Mathf.Floor((cellStepY * InventorySystem.GridRows - totalReserveH) / InventorySystem.GridRows),
+                InventorySidebarLayout.FullScreenMinCellStep,
+                cellSize.y);
+            cellStepX = Mathf.Clamp(cellSize.x, InventorySidebarLayout.FullScreenMinCellStep, cellStepY + 14f);
+            float updatedGridRowWidth = InventorySystem.GridColumns * cellStepX + 24f;
+            float barMaxWidth = Mathf.Max(updatedGridRowWidth, containerAvailableW);
+            if (ribbon != null)
             {
-                float bannerReserveH = 0f;
-                if (showStatusBannerRow)
-                    bannerReserveH += (isFilteringByType && hasOverflowItems) ? 44f : 38f;
-                if (_inventoryMultiSelectMode)
-                    bannerReserveH += 46f;
-                cellStepY = Mathf.Clamp(
-                    Mathf.Floor((cellStepY * InventorySystem.GridRows - bannerReserveH) / InventorySystem.GridRows),
-                    InventorySidebarLayout.FullScreenMinCellStep,
-                    cellStepY);
+                ribbon.style.width = Length.Percent(100);
+                ribbon.style.maxWidth = containerAvailableW;
             }
 
             var fillHost = new VisualElement { name = "inventory_full_area_host" };
@@ -5415,6 +5499,9 @@ namespace PlanetDiscover.Presentation.UI
             fillHost.style.alignItems = Align.Center;
             fillHost.style.overflow = Overflow.Hidden;
 
+            if (ribbon != null)
+                fillHost.Add(ribbon);
+
             if (showStatusBannerRow)
             {
                 var statusRow = BuildInventoryStatusBannerRow(
@@ -5425,7 +5512,7 @@ namespace PlanetDiscover.Presentation.UI
                     hasOverflowItems,
                     overflowItemQty,
                     overflowEntryCount,
-                    InventorySystem.GridColumns * cellStepX + 24f);
+                    barMaxWidth);
                 fillHost.Add(statusRow);
             }
 
@@ -5435,7 +5522,7 @@ namespace PlanetDiscover.Presentation.UI
                 var batchSummary = InventoryMultiSelectRules.SummarizeSelection(_selectedBatchPlacementIds, _inventory);
                 if (batchSummary.DeletableSlots == 0)
                     DisarmBatchDeleteConfirm();
-                fillHost.Add(BuildInventoryBatchActionBar(batchSummary, InventorySystem.GridColumns * cellStepX + 24f));
+                fillHost.Add(BuildInventoryBatchActionBar(batchSummary, barMaxWidth));
             }
 
             // Moldura Cósmica Neon AAA envolvendo toda a grade 10x8 (chanfrada, com nebulosa, estrelas e cometas)
@@ -5546,6 +5633,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var p = _inventory.GridPlacements[i];
                     if (p == null || string.IsNullOrEmpty(p.ItemId)) continue;
+                    if (InventorySystem.IsFarmItem(p.ItemId)) continue;
                     var def = ItemCatalog.Get(p.ItemId);
                     int pw = Mathf.Max(1, p.Width);
                     int ph = Mathf.Max(1, p.Height);
@@ -5559,7 +5647,7 @@ namespace PlanetDiscover.Presentation.UI
                     itemBox.style.height = ph * cellStepY - 2;
                     itemBox.style.backgroundColor = Color.black;
                     itemBox.style.overflow = Overflow.Hidden;
-                    itemBox.style.opacity = matchesTypeFilter ? 1f : 0.28f;
+                    itemBox.style.opacity = matchesTypeFilter ? 1f : 0.16f;
                     SetBorderWidth(itemBox.style, 1.5f);
                     SetBorderColor(itemBox.style, new Color(0.84f, 0.70f, 0.33f, 0.85f));
                     SetBorderRadius(itemBox.style, 4);
@@ -5903,10 +5991,14 @@ namespace PlanetDiscover.Presentation.UI
             if (_inventory != null && _inventory.GridPlacements != null)
             {
                 var filter = GameSettingsManager.InventoryTypeFilter;
+                if (filter == InventoryItemTypeFilter.Farming)
+                    filter = InventoryItemTypeFilter.All;
                 for (int i = 0; i < _inventory.GridPlacements.Count; i++)
                 {
                     var p = _inventory.GridPlacements[i];
                     if (p == null || string.IsNullOrEmpty(p.PlacementId) || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0)
+                        continue;
+                    if (InventorySystem.IsFarmItem(p.ItemId))
                         continue;
                     if (InventorySystem.MatchesTypeFilter(p.ItemId, filter))
                         _selectedBatchPlacementIds.Add(p.PlacementId);
@@ -6059,6 +6151,7 @@ namespace PlanetDiscover.Presentation.UI
             selectAllBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             selectAllBtn.style.paddingLeft = 10f;
             selectAllBtn.style.paddingRight = 10f;
+            selectAllBtn.style.marginTop = selectAllBtn.style.marginBottom = 0f;
             selectAllBtn.style.marginRight = 6f;
             selectAllBtn.style.whiteSpace = WhiteSpace.NoWrap;
             bar.Add(selectAllBtn);
@@ -6074,6 +6167,7 @@ namespace PlanetDiscover.Presentation.UI
             clearBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             clearBtn.style.paddingLeft = 10f;
             clearBtn.style.paddingRight = 10f;
+            clearBtn.style.marginTop = clearBtn.style.marginBottom = 0f;
             clearBtn.style.marginRight = 8f;
             clearBtn.style.whiteSpace = WhiteSpace.NoWrap;
             clearBtn.SetEnabled(hasAnySelected);
@@ -6091,6 +6185,7 @@ namespace PlanetDiscover.Presentation.UI
             useBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             useBtn.style.paddingLeft = 10f;
             useBtn.style.paddingRight = 10f;
+            useBtn.style.marginTop = useBtn.style.marginBottom = 0f;
             useBtn.style.marginRight = 6f;
             useBtn.style.whiteSpace = WhiteSpace.NoWrap;
             if (canUse)
@@ -6116,6 +6211,7 @@ namespace PlanetDiscover.Presentation.UI
             deleteBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             deleteBtn.style.paddingLeft = 10f;
             deleteBtn.style.paddingRight = 10f;
+            deleteBtn.style.marginTop = deleteBtn.style.marginBottom = 0f;
             deleteBtn.style.whiteSpace = WhiteSpace.NoWrap;
             if (armed)
             {
@@ -7453,6 +7549,8 @@ namespace PlanetDiscover.Presentation.UI
             if (EquipmentManager.IsOneHandWeapon(def)) return "Arma 1 Mão (Dir. / Esq.)";
             if (def.EquipSlot != EquipmentSlot.None)
                 return EquipmentManager.GetSlotDisplayName(def.EquipSlot);
+            if (TryFormatSpecializedItemCategoryPtBr(def, out string specCat))
+                return specCat;
             switch (def.Category)
             {
                 case ItemCategory.Consumable:    return PotionBuffSystem.IsBuffPotion(def.Id) ? "Elixir / Poção de Buff" : "Poção / Consumível";
@@ -7534,6 +7632,8 @@ namespace PlanetDiscover.Presentation.UI
         private static string BuildNonUsableActionHint(ItemDefinition def)
         {
             if (def == null) return "Este item não pode ser usado diretamente da mochila.";
+            if (TryBuildSpecializedNonUsableHint(def, out string specHint))
+                return specHint;
             if (!string.IsNullOrEmpty(def.PlantsCropId))
                 return $"{def.Name} é uma semente — plante nos canteiros da Base Principal.";
             if (def.EquipSlot == EquipmentSlot.Backpack)
@@ -7681,7 +7781,7 @@ namespace PlanetDiscover.Presentation.UI
             // 6. Sementes
             if (!string.IsNullOrEmpty(def.PlantsCropId))
             {
-                var cropDef = ItemCatalog.Get(def.PlantsCropId);
+                var cropDef = ItemCatalog.Get(ResolveCropItemId(def.PlantsCropId));
                 string cropName = cropDef != null ? cropDef.Name : def.PlantsCropId;
                 lines.Add(($"✦ Cultivo: produz '{cropName}' nos canteiros da Base Principal.", healCol, true));
             }

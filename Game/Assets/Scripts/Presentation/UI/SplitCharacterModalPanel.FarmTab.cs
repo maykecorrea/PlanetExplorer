@@ -53,7 +53,7 @@ namespace PlanetDiscover.Presentation.UI
             RefreshHeaderResourceIndicators();
 
             CancelActiveBagDrag();
-            HideHoverComparisonTooltip();
+            HideHoverComparisonTooltip(force: true);
             CloseItemContextMenu();
             CloseInventoryTypeFilterMenu();
 
