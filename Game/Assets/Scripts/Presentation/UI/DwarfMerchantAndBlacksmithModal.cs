@@ -130,6 +130,9 @@ namespace PlanetDiscover.Presentation.UI
         private bool _gemAltarShowCodex;
         /// <summary>Onde este modal de gemas está aberto: no Anão (padrão, livre) ou pelo menu (só Premium).</summary>
         public GemWorkbenchVenue GemVenue { get; set; } = GemWorkbenchVenue.DwarfWorkshop;
+        /// <summary>Indica se a oficina do Anão foi aberta a partir da Nave-Mãe (habilita tutorial e replay "?").</summary>
+        public bool OpenedFromShip { get; private set; }
+        private const string ShipDwarfTutorialIconPath = "Textures/UI/Tutorial/icon_tut_manual_grid";
         private float _gwArtTime;
         private IVisualElementScheduledItem _gwArtTicker;
         private int _dwarfTalkIndex;
@@ -347,8 +350,9 @@ namespace PlanetDiscover.Presentation.UI
             if (IsOpen) RebuildView();
         }
 
-        public void Open(DwarfModalView startView = DwarfModalView.ChoiceHub)
+        public void Open(DwarfModalView startView = DwarfModalView.ChoiceHub, bool openedFromShip = false)
         {
+            OpenedFromShip = openedFromShip;
             if (_session?.KoorDwarfMerchant != null && _session.KoorDwarfMerchant.IsPresentInShipEngineRoom)
                 _session.SyncDwarfShipEquipmentStock();
 
@@ -383,12 +387,14 @@ namespace PlanetDiscover.Presentation.UI
             RebuildView();
             if (missionChanged)
                 OnMissionProgressChanged?.Invoke();
+            OpenShipDwarfTutorialIfEligible(force: false);
         }
 
         private const string ForgeFocal3DOwnerKey = "BlacksmithForgeFocal";
 
         public void Close()
         {
+            CloseShipDwarfTutorialOverlay(markCompleted: false);
             StopForgeEnchantVideo();
             Item3DInspectionStage.ReleaseOwnerIfExists(ForgeFocal3DOwnerKey);
             Item3DInspectionStage.ReleaseOwnerIfExists("UniversalShopInspector");
@@ -453,8 +459,14 @@ namespace PlanetDiscover.Presentation.UI
             _gemHoloPlaque = null;
         }
 
+        private void OnDisable()
+        {
+            CloseShipDwarfTutorialOverlay(markCompleted: false);
+        }
+
         private void OnDestroy()
         {
+            CloseShipDwarfTutorialOverlay(markCompleted: false);
             Item3DInspectionStage.ReleaseOwnerIfExists(ForgeFocal3DOwnerKey);
             Item3DInspectionStage.ReleaseOwnerIfExists(ForgeResult3DOwnerKey);
             Item3DInspectionStage.ReleaseOwnerIfExists("UniversalShopInspector");
@@ -911,6 +923,9 @@ namespace PlanetDiscover.Presentation.UI
                 npcActions.Add(talkBtn);
             }
 
+            if (OpenedFromShip)
+                npcActions.Add(CreateShipDwarfTutorialReplayButton(height: 36f, marginRight: 10f, font: bodyFont));
+
             var closeBtn = new Button(Close) { name = "btn_dwarf_hub_close", text = "FECHAR [ESC]" };
             closeBtn.AddToClassList("pd-dh-close-btn");
             ApplyHubFont(closeBtn, bodyFont);
@@ -1182,6 +1197,9 @@ namespace PlanetDiscover.Presentation.UI
                 infoCol.Add(stepDesc);
                 missionStrip.Add(infoCol);
 
+                if (OpenedFromShip)
+                    missionStrip.Add(CreateShipDwarfTutorialReplayButton(height: 36f, marginRight: 8f));
+
                 var goForgeBtn = new Button(EnterForgeWithTutorialGuide)
                 {
                     text = "IR PARA A FORJA (+0 → +17) ▸"
@@ -1195,6 +1213,23 @@ namespace PlanetDiscover.Presentation.UI
                 missionStrip.Add(goForgeBtn);
 
                 root.Add(missionStrip);
+
+                shopHost = new VisualElement();
+                shopHost.style.flexGrow = 1;
+                shopHost.style.minHeight = 0;
+                shopHost.style.flexDirection = FlexDirection.Column;
+                root.Add(shopHost);
+            }
+            else if (OpenedFromShip)
+            {
+                var shipTutorialBar = new VisualElement { name = "merchant_shop_ship_tutorial_bar" };
+                shipTutorialBar.style.flexDirection = FlexDirection.Row;
+                shipTutorialBar.style.justifyContent = Justify.FlexEnd;
+                shipTutorialBar.style.alignItems = Align.Center;
+                shipTutorialBar.style.flexShrink = 0;
+                shipTutorialBar.style.marginBottom = 6;
+                shipTutorialBar.Add(CreateShipDwarfTutorialReplayButton(height: 30f, marginRight: 0f));
+                root.Add(shipTutorialBar);
 
                 shopHost = new VisualElement();
                 shopHost.style.flexGrow = 1;
@@ -1240,6 +1275,52 @@ namespace PlanetDiscover.Presentation.UI
             _forgeTab = BlacksmithSubTab.EnhanceWeapon;
             _showEnchantGlowGuidePopup = true;
             RebuildView();
+        }
+
+        private Button CreateShipDwarfTutorialReplayButton(float height = 36f, float marginRight = 8f, Font font = null)
+        {
+            var btn = new Button(() => OpenShipDwarfTutorialIfEligible(force: true))
+            {
+                name = "btn_ship_dwarf_tutorial_replay",
+                tooltip = "Rever o Tutorial da Oficina na Nave-Mãe"
+            };
+            CosmicUi.SetButtonIconAndText(btn, ShipDwarfTutorialIconPath, "? Tutorial", 14f, 6f);
+            btn.style.height = height;
+            btn.style.flexShrink = 0;
+            btn.style.paddingLeft = 12;
+            btn.style.paddingRight = 12;
+            btn.style.marginRight = marginRight;
+            btn.style.marginTop = 0;
+            btn.style.marginBottom = 0;
+            btn.style.marginLeft = 0;
+            btn.style.backgroundColor = new Color(0.05f, 0.05f, 0.05f, 0.94f);
+            btn.style.borderTopWidth = 1.4f;
+            btn.style.borderBottomWidth = 1.4f;
+            btn.style.borderLeftWidth = 1.4f;
+            btn.style.borderRightWidth = 1.4f;
+            var goldBorder = new Color(0.84f, 0.69f, 0.36f, 0.72f);
+            btn.style.borderTopColor = goldBorder;
+            btn.style.borderBottomColor = goldBorder;
+            btn.style.borderLeftColor = goldBorder;
+            btn.style.borderRightColor = goldBorder;
+            btn.style.borderTopLeftRadius = 8;
+            btn.style.borderTopRightRadius = 8;
+            btn.style.borderBottomLeftRadius = 8;
+            btn.style.borderBottomRightRadius = 8;
+            btn.style.fontSize = 11.5f;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.color = new Color(0.96f, 0.89f, 0.68f);
+            var lbl = btn.Q<Label>("pd_btn_png_label");
+            if (lbl != null)
+            {
+                lbl.style.fontSize = 11.5f;
+                lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                lbl.style.color = new Color(0.96f, 0.89f, 0.68f);
+                lbl.style.whiteSpace = WhiteSpace.NoWrap;
+                if (font != null) ApplyHubFont(lbl, font);
+            }
+            if (font != null) ApplyHubFont(btn, font);
+            return btn;
         }
 
         // =========================================================================

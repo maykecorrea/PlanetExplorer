@@ -7040,52 +7040,34 @@ namespace PlanetDiscover.Presentation.UI
                     RegisterItemContextMenuHotkey(offhandEquipKey, equipOffhandBtn, offhandEquipAction);
                 }
 
-                // 2. Evoluir Arma com Pó de Estrela (somente armas/escudos quando há sessão ativa)
-                var dustSession = ResolveSession();
-                if (dustSession != null && BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(def))
+                // 2. Evolução de armas/escudos é exclusiva na oficina do Anão Ferreiro (aviso não clicável)
+                if (BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(def))
                 {
-                    int curLv = dustSession.WeaponEnchants?.GetEnhanceLevel(capturedItemId) ?? 0;
-                    bool isMaxLv = curLv >= BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel;
-                    int dustCost = isMaxLv ? 0 : BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(dustSession.WeaponEnchants, capturedItemId);
-                    int haveDust = dustSession.CrystalDust;
-                    bool canAfford = !isMaxLv && dustCost > 0 && haveDust >= dustCost;
-
-                    int dustLevelKey = eqActionNo;
-                    string dustBtnText = isMaxLv
-                        ? $"{eqActionNo++}. Nível Máximo (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})"
-                        : (canAfford
-                            ? $"{eqActionNo++}. Evoluir +{curLv + 1} ({dustCost:N0} Pó de Estrela)"
-                            : $"{eqActionNo++}. Evoluir +{curLv + 1} ({haveDust:N0}/{dustCost:N0} Pó de Estrela)");
-
-                    Action dustLevelAction = () =>
+                    var hintLang = _inventory?.PreferredLanguage ?? GameLanguage.BR;
+                    var dwarfOnlyHint = new Label(PlanetDiscover.Core.Story.ShipDwarfWorkshopTutorialCatalog.GetDwarfOnlyUpgradeHint(hintLang))
                     {
-                        var res = dustSession.TryLevelUpWeaponWithCrystalDust(capturedItemId);
-                        if (res.Ok)
-                        {
-                            CloseItemContextMenu();
-                            _feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast, 2.4f, ResolveItemIconForHolder(capturedItemId, _unit));
-                            TriggerPedestalEnergyPulse(def.EquipSlot);
-                            _heroStage?.RefreshEquippedLoadout(_unit);
-                            NotifyUnitEquipmentChanged();
-                            RefreshHeaderResourceIndicators();
-                            RebuildLeftContent();
-                        }
-                        else
-                        {
-                            _feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage, 2.2f);
-                        }
+                        name = "ctx_hint_upgrade_dwarf_only",
+                        pickingMode = PickingMode.Ignore,
+                        userData = PreLocalizedText.Marker
                     };
-                    var dustLevelBtn = CreateCleanContextButton(dustBtnText, "pd-ctx-btn-cyan", dustLevelAction, height: 50f);
-                    dustLevelBtn.name = "ctx_btn_levelup_weapon_dust";
-                    StyleItemContextButton(dustLevelBtn);
-                    dustLevelBtn.style.backgroundColor = canAfford
-                        ? new Color(0.28f, 0.12f, 0.48f, 0.94f)
-                        : new Color(0.11f, 0.08f, 0.18f, 0.88f);
-                    SetBorderColor(dustLevelBtn.style, canAfford ? CosmicTheme.Hex(0xC27BFF) : new Color(0.45f, 0.34f, 0.58f, 0.72f));
-                    dustLevelBtn.SetEnabled(!isMaxLv);
-                    dustLevelBtn.style.marginBottom = 8;
-                    actionsList.Add(dustLevelBtn);
-                    RegisterItemContextMenuHotkey(dustLevelKey, dustLevelBtn, dustLevelAction);
+                    dwarfOnlyHint.style.fontSize = 13.5f;
+                    dwarfOnlyHint.style.unityFontStyleAndWeight = FontStyle.Normal;
+                    dwarfOnlyHint.style.color = new Color(0.84f, 0.72f, 0.44f, 0.92f);
+                    dwarfOnlyHint.style.backgroundColor = new Color(0.06f, 0.06f, 0.06f, 0.94f);
+                    SetBorderWidth(dwarfOnlyHint.style, 1f);
+                    SetBorderColor(dwarfOnlyHint.style, new Color(0.68f, 0.54f, 0.28f, 0.48f));
+                    SetBorderRadius(dwarfOnlyHint.style, 6f);
+                    dwarfOnlyHint.style.unityTextAlign = TextAnchor.MiddleCenter;
+                    dwarfOnlyHint.style.whiteSpace = WhiteSpace.Normal;
+                    dwarfOnlyHint.style.paddingTop = 8;
+                    dwarfOnlyHint.style.paddingBottom = 8;
+                    dwarfOnlyHint.style.paddingLeft = 12;
+                    dwarfOnlyHint.style.paddingRight = 12;
+                    dwarfOnlyHint.style.marginBottom = 8;
+                    dwarfOnlyHint.style.flexShrink = 0;
+                    if (hintLang == GameLanguage.CH || hintLang == GameLanguage.AR)
+                        dwarfOnlyHint.style.letterSpacing = 0f;
+                    actionsList.Add(dwarfOnlyHint);
                 }
 
                 // Ver na Aba Equipamentos
