@@ -723,7 +723,7 @@ namespace PlanetDiscover.Presentation.UI
             row.Add(rightZone);
 
             row.tooltip = isEquipped
-                ? $"{def.Name} — Clique para trocar | Clique direito para desequipar"
+                ? $"{BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(def.Name, equippedWpnLv)} — Clique para trocar | Clique direito para desequipar"
                 : (slot == EquipmentSlot.Pet
                     ? $"{displayTitle} — Clique para equipar da coleção"
                     : $"{displayTitle} — Clique para equipar da mochila");

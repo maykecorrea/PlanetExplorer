@@ -782,13 +782,13 @@ namespace PlanetDiscover.Presentation.UI
             return EnsureInstance().OpenInternal(null, itemId, accentOverride);
         }
 
-        public static bool OpenItem(ItemDefinition def, Color? accentOverride = null)
+        public static bool OpenItem(ItemDefinition def, Color? accentOverride = null, int enhanceLevel = 0)
         {
             if (def == null || !Item3DModelResolver.HasUi3DPreview(def)) return false;
-            return EnsureInstance().OpenInternal(def, def.Id, accentOverride);
+            return EnsureInstance().OpenInternal(def, def.Id, accentOverride, enhanceLevel);
         }
 
-        private bool OpenInternal(ItemDefinition def, string fallbackId, Color? accentOverride)
+        private bool OpenInternal(ItemDefinition def, string fallbackId, Color? accentOverride, int enhanceLevel = 0)
         {
             var stage = Item3DInspectionStage.Instance;
             bool shown = def != null
@@ -802,7 +802,7 @@ namespace PlanetDiscover.Presentation.UI
             _isOpen = true;
             _openedFrame = Time.frameCount;
 
-            _titleLbl.text = def != null ? def.Name : fallbackId;
+            _titleLbl.text = def != null ? BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(def.Name, enhanceLevel) : fallbackId;
             _titleLbl.style.color = _currentAccent;
             _metaLbl.text = BuildMetaLine(def);
             _descLbl.text = BuildFooterSummary(def);
