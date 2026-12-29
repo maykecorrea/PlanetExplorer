@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Text;
 using PlanetDiscover.Core.World;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation.AureaNexo
@@ -52,12 +54,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public float PhaseOffset;
 
         private float _angle;
-        private Vector3 _baseScale;
 
         private void Awake()
         {
             _angle = PhaseOffset;
-            _baseScale = transform.localScale;
         }
 
         private void Update()
@@ -85,9 +85,6 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     bobY = Mathf.Sin(t * 0.85f + PhaseOffset) * 2.6f;
                     rollDeg = -dir * (12f + Mathf.Sin(t * 1.1f + PhaseOffset) * 6f);
                     pitchDeg = Mathf.Cos(t * 0.85f + PhaseOffset) * 7f;
-                    // Sutil ondulação orgânica nas asas cristalinas
-                    float wingFlex = 1f + Mathf.Sin(t * 2.4f + PhaseOffset) * 0.06f;
-                    transform.localScale = new Vector3(_baseScale.x * wingFlex, _baseScale.y, _baseScale.z);
                     break;
                 case AureaNexoAmbientMotionKind.SwimCanalKoi:
                     bobY = Mathf.Sin(t * 2.2f + PhaseOffset) * 0.14f;
@@ -113,6 +110,213 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 Quaternion look = Quaternion.LookRotation(tangent.normalized, Vector3.up);
                 transform.localRotation = look * Quaternion.Euler(pitchDeg, 0f, rollDeg);
             }
+        }
+    }
+
+    /// <summary>
+    /// Reprodutor reutilizavel de clipe esqueletico em loop (Fly/Swim) via PlayableGraph + AnimationClipPlayable,
+    /// com defasagem de fase e variacao sutil de velocidade para fauna aerea/aquatica nunca sincronizar em unissono.
+    /// </summary>
+    public sealed class AureaNexoFaunaClipPlayer : MonoBehaviour
+    {
+        private static readonly Dictionary<string, AnimationClip[]> ClipCache =
+            new Dictionary<string, AnimationClip[]>(StringComparer.OrdinalIgnoreCase);
+
+        private PlayableGraph _graph;
+        private AnimationClipPlayable _playable;
+        private Animator _animator;
+        private float _clipLength;
+        private float _elapsed;
+        private float _speedMultiplier = 1f;
+        private bool _graphReady;
+        private string _activeClipName;
+
+        public bool IsPlaying => _graphReady && _graph.IsValid();
+        public string ActiveClipName => _activeClipName;
+
+        public static void ClearClipCache()
+        {
+            ClipCache.Clear();
+        }
+
+        public static AureaNexoFaunaClipPlayer AttachLoop(
+            GameObject target,
+            string resourcePath,
+            string preferredClipName,
+            float phaseOffsetSeconds,
+            float speedMultiplier = 1f)
+        {
+            return AttachLoop(target, resourcePath, preferredClipName, phaseOffsetSeconds, speedMultiplier, true);
+        }
+
+        public static AureaNexoFaunaClipPlayer AttachLoop(
+            GameObject target,
+            string resourcePath,
+            string preferredClipName,
+            float phaseOffsetSeconds,
+            float speedMultiplier,
+            bool alwaysAnimate)
+        {
+            if (target == null || string.IsNullOrEmpty(resourcePath))
+                return null;
+
+            var clip = LoadLoopClip(resourcePath, preferredClipName);
+            if (clip == null)
+                return null;
+
+            var animator = target.GetComponentInChildren<Animator>(true);
+            if (animator == null)
+            {
+                if (target.GetComponentInChildren<SkinnedMeshRenderer>(true) == null)
+                    return null;
+                animator = target.AddComponent<Animator>();
+            }
+
+            var player = animator.gameObject.GetComponent<AureaNexoFaunaClipPlayer>();
+            if (player == null)
+                player = animator.gameObject.AddComponent<AureaNexoFaunaClipPlayer>();
+
+            player.Initialize(animator, clip, phaseOffsetSeconds, speedMultiplier, alwaysAnimate);
+            return player.IsPlaying ? player : null;
+        }
+
+        private void Initialize(
+            Animator animator,
+            AnimationClip clip,
+            float phaseOffsetSeconds,
+            float speedMultiplier,
+            bool alwaysAnimate)
+        {
+            DisposeGraph();
+
+            if (animator == null || clip == null || clip.length <= 0.05f)
+                return;
+
+            _animator = animator;
+            _animator.enabled = true;
+            _animator.applyRootMotion = false;
+            _animator.runtimeAnimatorController = null;
+            _animator.cullingMode = alwaysAnimate
+                ? AnimatorCullingMode.AlwaysAnimate
+                : AnimatorCullingMode.CullUpdateTransforms;
+
+            _clipLength = Mathf.Max(0.05f, clip.length);
+            float safePhase = (float.IsNaN(phaseOffsetSeconds) || float.IsInfinity(phaseOffsetSeconds))
+                ? 0f
+                : phaseOffsetSeconds;
+            _elapsed = Mathf.Repeat(safePhase, _clipLength);
+            _speedMultiplier = (float.IsNaN(speedMultiplier) || float.IsInfinity(speedMultiplier) || speedMultiplier <= 0.01f)
+                ? 1f
+                : speedMultiplier;
+            _activeClipName = clip.name;
+
+            try
+            {
+                _graph = PlayableGraph.Create("AureaNexoFauna_" + gameObject.name);
+                _graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                var output = AnimationPlayableOutput.Create(_graph, "FaunaLoopAnim", _animator);
+                _playable = AnimationClipPlayable.Create(_graph, clip);
+                _playable.SetApplyFootIK(false);
+                _playable.SetTime(_elapsed);
+                output.SetSourcePlayable(_playable);
+                _graphReady = true;
+                _graph.Play();
+                _graph.Evaluate(0f);
+            }
+            catch
+            {
+                DisposeGraph();
+            }
+        }
+
+        private static AnimationClip LoadLoopClip(string resourcePath, string preferredClipName)
+        {
+            if (string.IsNullOrEmpty(resourcePath))
+                return null;
+
+            string key = resourcePath.Trim().Replace('\\', '/');
+            if (!ClipCache.TryGetValue(key, out var clips))
+            {
+                try
+                {
+                    clips = Resources.LoadAll<AnimationClip>(key);
+                }
+                catch
+                {
+                    clips = null;
+                }
+                ClipCache[key] = clips;
+            }
+
+            if (clips == null || clips.Length == 0)
+                return null;
+
+            AnimationClip exactMatch = null;
+            AnimationClip containsMatch = null;
+            AnimationClip fallback = null;
+            string pref = string.IsNullOrEmpty(preferredClipName) ? string.Empty : preferredClipName.Trim();
+
+            for (int i = 0; i < clips.Length; i++)
+            {
+                var c = clips[i];
+                if (c == null || c.legacy || c.length <= 0.05f)
+                    continue;
+                string rawName = c.name ?? string.Empty;
+                if (rawName.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (fallback == null)
+                    fallback = c;
+
+                if (pref.Length == 0)
+                    continue;
+
+                string token = rawName.Trim();
+                int pipe = token.LastIndexOf('|');
+                if (pipe >= 0 && pipe + 1 < token.Length)
+                    token = token.Substring(pipe + 1).Trim();
+
+                if (string.Equals(token, pref, StringComparison.OrdinalIgnoreCase))
+                {
+                    exactMatch = c;
+                    break;
+                }
+                if (containsMatch == null && token.IndexOf(pref, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    containsMatch = c;
+                }
+            }
+
+            return exactMatch ?? containsMatch ?? fallback;
+        }
+
+        private void Update()
+        {
+            if (!Application.isPlaying || !_graphReady || !_graph.IsValid() || _animator == null)
+                return;
+            float dt = Time.deltaTime;
+            if (float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0f)
+                return;
+            _elapsed = Mathf.Repeat(_elapsed + dt * _speedMultiplier, _clipLength);
+            _playable.SetTime(_elapsed);
+            _graph.Evaluate(0f);
+        }
+
+        private void DisposeGraph()
+        {
+            if (_graph.IsValid())
+                _graph.Destroy();
+            _graphReady = false;
+            _playable = default;
+        }
+
+        private void OnDestroy()
+        {
+            if (_graph.IsValid())
+                _graph.Destroy();
+            _graphReady = false;
+            _playable = default;
+            _animator = null;
         }
     }
 
@@ -723,8 +927,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 slotRoot.transform.localRotation = Quaternion.Euler(0f, spec.YawDegrees, 0f);
                 slotRoot.transform.localScale = Vector3.one * Mathf.Max(0.05f, spec.Scale);
 
-                var customPrefab = Resources.Load<GameObject>(spec.ResourcePath)
-                                ?? Resources.Load<GameObject>(spec.FlatFallbackResourcePath);
+                string loadedResourcePath = spec.ResourcePath;
+                var customPrefab = Resources.Load<GameObject>(spec.ResourcePath);
+                if (customPrefab == null && !string.IsNullOrEmpty(spec.FlatFallbackResourcePath))
+                {
+                    customPrefab = Resources.Load<GameObject>(spec.FlatFallbackResourcePath);
+                    loadedResourcePath = spec.FlatFallbackResourcePath;
+                }
                 bool loadedCustom = false;
                 GameObject visualRoot;
 
@@ -775,6 +984,19 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     mover.OrbitRadius = Mathf.Max(2f, spec.MotionOrbitRadius);
                     mover.AngularSpeedRad = spec.MotionSpeed;
                     mover.PhaseOffset = spec.MotionPhaseOffset;
+
+                    if (loadedCustom && visualRoot != null &&
+                        (spec.MotionKind == AureaNexoAmbientMotionKind.GlideSkyManta ||
+                         spec.MotionKind == AureaNexoAmbientMotionKind.CirclePrismOwl ||
+                         spec.MotionKind == AureaNexoAmbientMotionKind.SwimCanalKoi))
+                    {
+                        string preferredClip = spec.MotionKind == AureaNexoAmbientMotionKind.SwimCanalKoi ? "Swim" : "Fly";
+                        float phaseSeed = Mathf.Repeat(spec.MotionPhaseOffset * 1.37f + i * 0.6180339f, 1f);
+                        float phaseOffset = phaseSeed * 7.5f;
+                        float speedVar = Mathf.Lerp(0.90f, 1.14f, Mathf.Repeat(phaseSeed * 2.71828f + i * 0.381966f, 1f));
+                        bool alwaysAnimate = spec.MotionKind != AureaNexoAmbientMotionKind.SwimCanalKoi;
+                        AureaNexoFaunaClipPlayer.AttachLoop(visualRoot, loadedResourcePath, preferredClip, phaseOffset, speedVar, alwaysAnimate);
+                    }
                 }
 
                 // 3) Aura de portal luminosa nas Entradas 3D [F] dos prédios funcionais

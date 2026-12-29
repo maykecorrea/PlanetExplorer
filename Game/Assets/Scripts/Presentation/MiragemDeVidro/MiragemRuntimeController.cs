@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.AureaNexo;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
@@ -146,6 +147,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             // 1. Constrói o mundo 3D completo de Miragem de Vidro (400m×400m, 4 zonas, tabuleiro 8x8, correntes, armilares e 89 slots)
             var builder = new MiragemWorldBuilder();
             _world = builder.Build(transform);
+            WireSkyFaunaAnimations();
 
             // 2. Spawna o Heroi no ponto inicial (ou pose restaurada do save)
             SpawnHeroAtStartOrSavedPose();
@@ -390,6 +392,38 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             _lucienFollowActor = go.transform;
         }
 
+        private void WireSkyFaunaAnimations()
+        {
+            if (_world == null || _world.SkyFauna.Count == 0) return;
+
+            const string mantaPath = "Models/AureaNexo/Fauna/fauna_ether_manta_ray";
+            const string owlPath = "Models/AureaNexo/Fauna/fauna_prism_imperial_owl";
+            bool mantaPrefabExists = Resources.Load<GameObject>(mantaPath) != null;
+
+            for (int i = 0; i < _world.SkyFauna.Count; i++)
+            {
+                var f = _world.SkyFauna[i];
+                if (f.Creature == null) continue;
+
+                var faunaGo = f.Creature.gameObject;
+                string resourcePath = mantaPrefabExists ? mantaPath : owlPath;
+                if (faunaGo.name.IndexOf("owl", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    resourcePath = owlPath;
+                }
+                else if (mantaPrefabExists)
+                {
+                    var anim = faunaGo.GetComponentInChildren<Animator>(true);
+                    if (anim != null && anim.name.IndexOf("owl", StringComparison.OrdinalIgnoreCase) >= 0)
+                        resourcePath = owlPath;
+                }
+
+                float phaseSeed = Mathf.Repeat(i * 0.618034f + Mathf.Abs(f.Angle) * 0.17f, 1f) * 7.5f;
+                float speedMultiplier = 0.90f + Mathf.Repeat(i * 0.381966f, 1f) * 0.24f;
+                AureaNexoFaunaClipPlayer.AttachLoop(faunaGo, resourcePath, "Fly", phaseSeed, speedMultiplier);
+            }
+        }
+
         private void TickAmbientWorldVfx(float dt)
         {
             if (_world == null) return;
@@ -409,6 +443,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 _world.GiantGlassPrism.Rotate(Vector3.up, 2.2f * dt, Space.World);
             }
 
+            // Skeletal Fly clip looping is attached once in WireSkyFaunaAnimations() via AureaNexoFaunaClipPlayer.
             for (int i = 0; i < _world.SkyFauna.Count; i++)
             {
                 var f = _world.SkyFauna[i];
