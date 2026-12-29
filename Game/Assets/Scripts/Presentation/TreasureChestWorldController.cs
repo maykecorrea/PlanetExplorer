@@ -41,10 +41,26 @@ namespace PlanetDiscover.Presentation
             "Models/Props/" + TreasureChestModelFit.CommonHingedChestModelName
         };
 
+        public const float RetiringChestCleanupDelaySeconds = 1.8f;
+
+        private readonly struct RetiringChestEntry
+        {
+            public readonly GameObject GameObject;
+            public readonly float DestroyAtUnscaledTime;
+
+            public RetiringChestEntry(GameObject gameObject, float destroyAtUnscaledTime)
+            {
+                GameObject = gameObject;
+                DestroyAtUnscaledTime = destroyAtUnscaledTime;
+            }
+        }
+
         private Transform _root;
         private string _activePlanetId = "";
         private readonly Dictionary<string, GameObject> _chestObjects = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, TreasureChestInteractable3D> _interactables = new Dictionary<string, TreasureChestInteractable3D>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, RetiringChestEntry> _retiringChests = new Dictionary<string, RetiringChestEntry>(StringComparer.OrdinalIgnoreCase);
+        private List<string> _expiredRetiringIds;
 
         public void EnsureRoot(Transform parent)
         {
@@ -142,6 +158,11 @@ namespace PlanetDiscover.Presentation
                     activeDynamicIds.Add(node.ChestId);
                     if (!_chestObjects.ContainsKey(node.ChestId))
                     {
+                        if (_retiringChests.TryGetValue(node.ChestId, out var oldRetiring))
+                        {
+                            DestroyChestObject(oldRetiring.GameObject);
+                            _retiringChests.Remove(node.ChestId);
+                        }
                         var spawned = SpawnChestInstance(node, node.Kind == TreasureChestKind.Super ? superPrefab : commonPrefab, i, groundYSampler);
                         if (playSkyDropOnNewDynamic && spawned != null && node.IsDynamicDrop && node.Kind == TreasureChestKind.Super)
                             spawned.TriggerSkyDropArrival();
@@ -172,28 +193,94 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < toRemove.Count; i++)
             {
                 string id = toRemove[i];
-                if (_chestObjects.TryGetValue(id, out var go) && go != null)
-                {
-                    if (Application.isPlaying) Destroy(go);
-                    else DestroyImmediate(go);
-                }
-                _chestObjects.Remove(id);
+                _interactables.TryGetValue(id, out var inter);
+                _chestObjects.TryGetValue(id, out var go);
                 _interactables.Remove(id);
+                _chestObjects.Remove(id);
+
+                if (go == null) continue;
+
+                // Se acabou de abrir (clímax concluído), adia a destruição para que tampa articulada e névoa dourada renderizem;
+                // remove do dicionário e desabilita colisores imediatamente para bloquear nova interação e prompt [F].
+                if (!_retiringChests.ContainsKey(id) && inter != null && inter.IsOpened)
+                {
+                    float now = Time.unscaledTime;
+                    float destroyAt = inter.OpenedTimestamp >= 0f
+                        ? inter.OpenedTimestamp + RetiringChestCleanupDelaySeconds
+                        : now + RetiringChestCleanupDelaySeconds;
+                    if (destroyAt > now)
+                    {
+                        DisableChestColliders(go);
+                        _retiringChests[id] = new RetiringChestEntry(go, destroyAt);
+                        continue;
+                    }
+                }
+
+                DestroyChestObject(go);
             }
         }
 
-        private void ClearAllChests()
+        private void Update()
+        {
+            if (_retiringChests.Count == 0) return;
+            float now = Time.unscaledTime;
+            if (_expiredRetiringIds == null) _expiredRetiringIds = new List<string>();
+            else _expiredRetiringIds.Clear();
+
+            foreach (var kv in _retiringChests)
+            {
+                if (kv.Value.GameObject == null || now >= kv.Value.DestroyAtUnscaledTime)
+                    _expiredRetiringIds.Add(kv.Key);
+            }
+
+            for (int i = 0; i < _expiredRetiringIds.Count; i++)
+            {
+                string id = _expiredRetiringIds[i];
+                if (_retiringChests.TryGetValue(id, out var entry))
+                {
+                    DestroyChestObject(entry.GameObject);
+                    _retiringChests.Remove(id);
+                }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            ClearAllChests(fromOnDestroy: true);
+        }
+
+        private void ClearAllChests(bool fromOnDestroy = false)
         {
             foreach (var kv in _chestObjects)
             {
-                if (kv.Value != null)
-                {
-                    if (Application.isPlaying) Destroy(kv.Value);
-                    else DestroyImmediate(kv.Value);
-                }
+                DestroyChestObject(kv.Value, fromOnDestroy);
             }
             _chestObjects.Clear();
             _interactables.Clear();
+
+            foreach (var kv in _retiringChests)
+            {
+                DestroyChestObject(kv.Value.GameObject, fromOnDestroy);
+            }
+            _retiringChests.Clear();
+        }
+
+        private void DestroyChestObject(GameObject go, bool fromOnDestroy = false)
+        {
+            if (go == null) return;
+            if (Application.isPlaying)
+                Destroy(go);
+            else if (!fromOnDestroy || !go.transform.IsChildOf(transform))
+                DestroyImmediate(go);
+        }
+
+        private static void DisableChestColliders(GameObject go)
+        {
+            var cols = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] != null) cols[i].enabled = false;
+            }
         }
 
         private void RebuildStaticChestsForPlanet(string planetId, Func<Vector3, float, float> groundYSampler = null)
@@ -574,7 +661,11 @@ namespace PlanetDiscover.Presentation
         {
             var r = go.GetComponent<Renderer>();
             if (r == null) return;
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var shader = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Standard")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Sprites/Default");
+            if (shader == null) return;
             var mat = new Material(shader);
             mat.color = baseCol;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseCol);

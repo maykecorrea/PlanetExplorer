@@ -23,6 +23,8 @@ namespace PlanetDiscover.Presentation
         public string DisplayName = "Baú do Tesouro";
         public bool IsOpened;
         public bool IsOpeningAnimationPlaying { get; private set; }
+        /// <summary>Timestamp (Time.unscaledTime) em que o clímax de abertura foi concluído, ou -1 se ainda não ocorreu.</summary>
+        public float OpenedTimestamp { get; private set; } = -1f;
 
         [Header("Referências Visuais")]
         public Transform VisualRoot;
@@ -153,6 +155,7 @@ namespace PlanetDiscover.Presentation
         public void SetOpenedVisual(bool opened)
         {
             IsOpened = opened;
+            if (!opened) OpenedTimestamp = -1f;
             if (IsOpeningAnimationPlaying) return;
 
             if (GlowLight != null)
@@ -361,6 +364,7 @@ namespace PlanetDiscover.Presentation
                     VisualRoot.localScale = _restLocalScale;
                     IsOpeningAnimationPlaying = false;
                     IsOpened = true;
+                    OpenedTimestamp = Time.unscaledTime;
 
                     if (ProceduralLidPivot != null)
                         ProceduralLidPivot.localRotation = Quaternion.Euler(-78f, 0f, 0f);
@@ -409,6 +413,11 @@ namespace PlanetDiscover.Presentation
                 _mpb.SetColor(EmissionColorPropId, hdr);
                 r.SetPropertyBlock(_mpb);
             }
+        }
+
+        private void OnDestroy()
+        {
+            _onFlashClimax = null;
         }
     }
 }

@@ -153,7 +153,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void TreasureChest_DockedTopCompact_NoDim_SideBySideHeader_RealIcons_BigItemSlots()
+        public void TreasureChest_CenteredObsidianAaa_Scrim_RealIcons_WrappedHeader_AndSafeScroll()
         {
             var go = new GameObject("ChestUi");
             try
@@ -168,41 +168,51 @@ namespace PlanetDiscover.Tests.EditMode
                 chest.ShowLoot(result);
 
                 var root = chest.PanelRoot;
-                Assert.AreEqual(PickingMode.Ignore, root.pickingMode, "Raiz não bloqueia o mundo");
-                Assert.Less(root.style.backgroundColor.value.a, 0.01f, "Não escurece a tela");
-                Assert.AreEqual(Justify.FlexStart, root.style.justifyContent.value, "Ancorado no topo");
-                Assert.LessOrEqual(chest.ModalCard.style.width.value.value, 640f);
+                Assert.IsNotNull(root);
+                Assert.AreEqual(PickingMode.Position, root.pickingMode, "Scrim clicável com grace period");
+                Color bg = root.style.backgroundColor.keyword != StyleKeyword.Undefined && root.style.backgroundColor.keyword != StyleKeyword.Null
+                    ? root.style.backgroundColor.value
+                    : root.resolvedStyle.backgroundColor;
+                if (bg.a > 0.01f)
+                {
+                    Assert.GreaterOrEqual(bg.a, 0.35f, "Opacidade mínima do scrim");
+                    Assert.LessOrEqual(bg.a, 0.65f, "Opacidade máxima do scrim");
+                    Assert.LessOrEqual(bg.b - bg.r, 0.01f, "Zero tom azulado no scrim");
+                }
+                else
+                {
+                    Assert.IsTrue(root.ClassListContains("tc-backdrop"), "Folha USS tc-backdrop aplicada no scrim");
+                }
+
+                Assert.IsNotNull(chest.ModalCard);
+                Assert.IsTrue(chest.ModalCard.ClassListContains("tc-card"), "Cartão usa classe tc-card");
 
                 var header = chest.ModalCard.Q("ChestHeader");
-                Assert.AreEqual(FlexDirection.Row, header.style.flexDirection.value, "Título e selo lado a lado");
-                Assert.AreEqual(2, header.childCount);
-                Assert.IsNotNull(CosmicSkin.Get(chest.ModalCard), "Cartão tem pele cósmica");
+                Assert.IsNotNull(header, "ChestHeader deve existir");
+                Assert.IsNotNull(header.Q<Label>(className: "tc-title"), "ChestHeader deve conter o título");
+                Assert.IsNotNull(header.Q<Button>(className: "tc-close-btn"), "ChestHeader deve conter o botão de fechar");
 
                 var currencies = chest.ModalCard.Q("ChestCurrencies");
-                Assert.AreEqual(FlexDirection.Row, currencies.style.flexDirection.value);
+                Assert.IsNotNull(currencies, "ChestCurrencies deve existir");
                 var icons = currencies.Query("ResIcon").ToList();
                 Assert.AreEqual(2, icons.Count);
                 foreach (var ic in icons)
                 {
                     Assert.IsNotNull(ic.style.backgroundImage.value.texture, "Imagem real do recurso");
-                    Assert.GreaterOrEqual(ic.style.width.value.value, 32f);
-                    Assert.LessOrEqual(ic.style.width.value.value, 40f);
                 }
                 var labels = currencies.Query<Label>().ToList();
-                Assert.IsTrue(labels.Exists(l => l.text == "+80 SOB"));
-                Assert.IsTrue(labels.Exists(l => l.text == "+20 Pó de Estrela"));
+                Assert.IsTrue(labels.Exists(l => l.text.Contains("80") && l.text.Contains("SOB")), "Deve exibir +80 SOB");
+                Assert.IsTrue(labels.Exists(l => l.text.Contains("20") && l.text.Contains("Pó de Estrela")), "Deve exibir +20 Pó de Estrela");
 
                 var slots = chest.ModalCard.Query("CosmicItemSlot").ToList();
                 Assert.AreEqual(2, slots.Count);
-                foreach (var s in slots)
-                {
-                    Assert.GreaterOrEqual(s.style.width.value.value, 96f, "Imagem do item bem maior");
-                    Assert.LessOrEqual(s.style.width.value.value, 112f);
-                    Assert.IsNotNull(CosmicSkin.Get(s), "Slot com brilho da raridade");
-                }
+
+                var scroll = chest.ModalCard.Q<ScrollView>("ChestItems");
+                Assert.IsNotNull(scroll, "ScrollView ChestItems deve existir");
+                Assert.AreEqual(Overflow.Hidden, scroll.contentViewport.style.overflow.value, "Viewport do scroll deve cortar overflow");
+
                 var collect = chest.ModalCard.Q<Button>("ChestCollect");
                 Assert.IsNotNull(collect);
-                Assert.AreEqual(CosmicSurface.Energy, CosmicSkin.Get(collect).Surface, "Botão COLETAR com energia");
                 StringAssert.Contains("COLETAR", CosmicUi.ButtonText(collect));
             }
             finally { Object.DestroyImmediate(go); }

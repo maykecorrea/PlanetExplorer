@@ -1804,6 +1804,11 @@ namespace PlanetDiscover.Presentation
                     _chestLootModal.Initialize(existingTheme);
                 }
             }
+            if (_chestLootModal != null)
+            {
+                _chestLootModal.SetActiveHeroUnitProvider(() =>
+                    Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null);
+            }
 
             { InitStep("chests.modal"); if (sliced) { yield return null; _initSw.Restart(); } }
             // Conecta todos os Socket_Chest_* existentes da cena com Collider clicável + animação de balanço e brilho!
@@ -1836,7 +1841,8 @@ namespace PlanetDiscover.Presentation
                             light.intensity = 3.2f;
                             light.range = 6.5f;
                         }
-                        inter.Configure(child.name, TreasureChestKind.Common, $"Baú do Tesouro ({child.name})", child, null, light, null);
+                        var chestLang = Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+                        inter.Configure(child.name, TreasureChestKind.Common, TreasureChestDisplayCatalog.FormatStaticChestTitle(child.name, chestLang), child, null, light, null);
                     }
 
                     if (TryComputeChestApproachYaw(child.position, out float chestYaw))
@@ -1846,7 +1852,7 @@ namespace PlanetDiscover.Presentation
                     }
                     TreasureChestWorldController.TryAttachOpenModel(inter);
                     bool alreadyOpened =
-                        (Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.IsChestOpened(child.name))
+                        IsChapter01ChestOpened(child.name)
                         || (Session?.TreasureChests != null && Session.TreasureChests.IsOpened(inter.ChestId));
                     inter.SetOpenedVisual(alreadyOpened);
                 }
@@ -3556,7 +3562,8 @@ namespace PlanetDiscover.Presentation
                     }
                     if (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing)
                     {
-                        // O painel do baú já trata Esc; só avisamos o roteador para não abrir as configurações.
+                        // Fecha/avança o modal do baú via Esc e sempre consome a tecla (inclusive durante o fade de saída) para não abrir configurações.
+                        _chestLootModal.TryHandleEscape();
                         return true;
                     }
                     if (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing)
@@ -5967,17 +5974,140 @@ namespace PlanetDiscover.Presentation
         {
             var chest = socket != null ? socket.GetComponent<TreasureChestInteractable3D>() : null;
             if (chest != null && !chest.CanShowInteractPrompt) return true;
-            if (Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.IsChestOpened(socketName))
+            if (IsChapter01ChestOpened(socketName))
                 return true;
             if (chest != null && Session?.TreasureChests != null && Session.TreasureChests.IsOpened(chest.ChestId))
                 return true;
             return false;
         }
 
+        private bool IsChapter01ChestOpened(string chestSocketId)
+        {
+            var opened = Session?.Chapter01Trilogy?.OpenedChestSocketIds;
+            if (opened == null || string.IsNullOrEmpty(chestSocketId)) return false;
+            for (int i = 0; i < opened.Count; i++)
+            {
+                if (string.Equals(opened[i], chestSocketId, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        private static Dictionary<string, long> SnapshotInventoryItemCounts(InventorySystem inventory)
+        {
+            if (inventory == null) return null;
+            var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+            if (inventory.Stacks != null)
+            {
+                for (int i = 0; i < inventory.Stacks.Count; i++)
+                {
+                    var s = inventory.Stacks[i];
+                    if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                    counts.TryGetValue(s.ItemId, out long prev);
+                    counts[s.ItemId] = prev + s.Quantity;
+                }
+            }
+            if (inventory.OverflowMailbox != null)
+            {
+                for (int i = 0; i < inventory.OverflowMailbox.Count; i++)
+                {
+                    var s = inventory.OverflowMailbox[i];
+                    if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                    counts.TryGetValue(s.ItemId, out long prev);
+                    counts[s.ItemId] = prev + s.Quantity;
+                }
+            }
+            return counts;
+        }
+
+        private static Dictionary<string, int> SnapshotOwnedPetCounts(InventorySystem inventory)
+        {
+            if (inventory?.OwnedPetIds == null) return null;
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < inventory.OwnedPetIds.Count; i++)
+            {
+                string id = inventory.OwnedPetIds[i];
+                if (string.IsNullOrEmpty(id)) continue;
+                counts.TryGetValue(id, out int prev);
+                counts[id] = prev + 1;
+            }
+            return counts;
+        }
+
+        private static void PopulateChestOverflowItems(
+            InventorySystem inventory,
+            Dictionary<string, long> beforeItemCounts,
+            Dictionary<string, int> beforePetCounts,
+            TreasureChestOpenResult lootResult)
+        {
+            if (inventory == null || lootResult == null || lootResult.DroppedItems == null || lootResult.DroppedItems.Count == 0)
+                return;
+            if (lootResult.OverflowItems != null && lootResult.OverflowItems.Count > 0)
+                return;
+
+            var afterItemCounts = SnapshotInventoryItemCounts(inventory);
+            var afterPetCounts = SnapshotOwnedPetCounts(inventory);
+            var remainingAdded = new Dictionary<string, long>(StringComparer.Ordinal);
+            var remainingPetsAdded = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < lootResult.DroppedItems.Count; i++)
+            {
+                var d = lootResult.DroppedItems[i];
+                if (d == null || string.IsNullOrEmpty(d.ItemId) || d.Quantity <= 0) continue;
+
+                long addedForDrop;
+                if (InventorySystem.IsPetItem(d.ItemId))
+                {
+                    if (!remainingPetsAdded.TryGetValue(d.ItemId, out int remPets))
+                    {
+                        int beforePets = 0;
+                        if (beforePetCounts != null)
+                            beforePetCounts.TryGetValue(d.ItemId, out beforePets);
+                        int afterPets = 0;
+                        if (afterPetCounts != null)
+                            afterPetCounts.TryGetValue(d.ItemId, out afterPets);
+                        remPets = Math.Max(0, afterPets - beforePets);
+                    }
+                    int consumedPets = Math.Min(d.Quantity, remPets);
+                    remainingPetsAdded[d.ItemId] = remPets - consumedPets;
+                    addedForDrop = consumedPets;
+                }
+                else
+                {
+                    if (!remainingAdded.TryGetValue(d.ItemId, out long remItems))
+                    {
+                        long beforeQty = 0;
+                        if (beforeItemCounts != null)
+                            beforeItemCounts.TryGetValue(d.ItemId, out beforeQty);
+                        long afterQty = 0;
+                        if (afterItemCounts != null)
+                            afterItemCounts.TryGetValue(d.ItemId, out afterQty);
+                        remItems = Math.Max(0L, afterQty - beforeQty);
+                    }
+                    long consumed = Math.Min(d.Quantity, remItems);
+                    remainingAdded[d.ItemId] = remItems - consumed;
+                    addedForDrop = consumed;
+                }
+
+                long overflowQty = d.Quantity - addedForDrop;
+                if (overflowQty <= 0) continue;
+
+                if (lootResult.OverflowItems == null)
+                    lootResult.OverflowItems = new List<RolledDropResult>();
+                lootResult.OverflowItems.Add(new RolledDropResult
+                {
+                    ItemId = d.ItemId,
+                    Quantity = overflowQty > int.MaxValue ? int.MaxValue : (int)overflowQty,
+                    RarityTier = d.RarityTier
+                });
+            }
+        }
+
         private void TriggerKharDunChestInteractiveOpen(string chestId, TreasureChestInteractable3D interactable)
         {
             if (Session == null || string.IsNullOrWhiteSpace(chestId)) return;
-            if (Session.TreasureChests != null && Session.TreasureChests.IsOpened(chestId))
+            if ((Session.TreasureChests != null && Session.TreasureChests.IsOpened(chestId))
+                || IsChapter01ChestOpened(chestId))
             {
                 ShowToast("Este baú já foi aberto anteriormente.");
                 return;
@@ -5985,15 +6115,45 @@ namespace PlanetDiscover.Presentation
 
             Action onClimax = () =>
             {
-                TryOpenChestOnce(chestId);
-                var res = Session.TryOpenTreasureChest(chestId, out var lootResult);
-                if (res.Ok && lootResult != null)
+                if (Session == null) return;
+                if ((Session.TreasureChests != null && Session.TreasureChests.IsOpened(chestId))
+                    || IsChapter01ChestOpened(chestId))
                 {
-                    _chestLootModal?.ShowLoot(lootResult);
-                    LootFeedOverlay.PresentChest(lootResult);
-                    PlanetDiscover.Presentation.Audio.SfxBus.RaisePickup(); // SFX
                     SyncSceneVisualsWithProgress();
+                    return;
                 }
+
+                var pendingNode = Session.TreasureChests?.FindPendingDynamicChest(chestId);
+                var inventory = Session.Inventory;
+                var beforeItemCounts = SnapshotInventoryItemCounts(inventory);
+                var beforePetCounts = SnapshotOwnedPetCounts(inventory);
+
+                var res = Session.TryOpenTreasureChest(chestId, out var lootResult);
+                if (!res.Ok || lootResult == null)
+                {
+                    if (!res.Ok && !string.IsNullOrWhiteSpace(res.Message))
+                        ShowToast(res.Message);
+                    SyncSceneVisualsWithProgress();
+                    return;
+                }
+
+                if (string.IsNullOrWhiteSpace(lootResult.SourceEnemyName)
+                    && pendingNode != null
+                    && !string.IsNullOrWhiteSpace(pendingNode.SourceEnemyName))
+                {
+                    lootResult.SourceEnemyName = pendingNode.SourceEnemyName;
+                }
+
+                PopulateChestOverflowItems(inventory, beforeItemCounts, beforePetCounts, lootResult);
+
+                if (chestId.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
+                    && !IsChapter01ChestOpened(chestId))
+                    TryOpenChestOnce(chestId);
+
+                _chestLootModal?.ShowLoot(lootResult);
+                LootFeedOverlay.PresentChest(lootResult);
+                PlanetDiscover.Presentation.Audio.SfxBus.RaisePickup(); // SFX
+                SyncSceneVisualsWithProgress();
             };
 
             if (interactable != null)

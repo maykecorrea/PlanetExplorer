@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
@@ -9,288 +13,1505 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Tela Exclusiva de Loot do Baú do Tesouro (Comum 1x e Super Baú do Tesouro 3x):
-    /// - Abre automaticamente no clímax do balanço + brilho do baú 3D clicado!
-    /// - Exibe a faixa sorteada (Jackpot Lendário / Épico / Raro / Normal / Comum),
-    ///   os cards dos itens com miniatura 2D real, quantidade, raridade e descrição,
-    ///   além de Soberanos e Pó de Estrela obtidos.
+    /// Modal AAA centralizado de saque do Baú do Tesouro (Comum 1x e Super Baú 3x):
+    /// - Estilizado via USS dedicado (<c>Resources/UI/TreasureChestLootModal.uss</c>) em obsidiana/ouro neutro.
+    /// - Gerenciado por <see cref="TreasureChestModalState"/> (fila FIFO com deduplicação, Esc/Enter/Espaço e
+    ///   clique no scrim com período de carência de 0,40s para evitar fechamento acidental).
+    /// - Localizado nos 7 idiomas oficiais via <see cref="TreasureChestModalTextCatalog"/> e
+    ///   <see cref="TreasureChestDisplayCatalog"/>, com marcação <see cref="PreLocalizedText.Marker"/>.
+    /// - Exibe emblema PNG real, moedas (Soberanos e Pó de Estrela transparente), linhas de itens limpas com
+    ///   miniaturas reais e tooltip flutuante de comparação via <see cref="ItemHoverComparisonEngine"/>.
     /// </summary>
     public sealed class TreasureChestLootModalPanel : MonoBehaviour
     {
-        private UIThemeAndPanelManager _theme;
-        private VisualElement _panelRoot;
-        private VisualElement _superBadge;
-        private Label _superBadgeLabel;
-        private Label _titleLabel;
-        private VisualElement _bracketBadge;
-        private Label _bracketBadgeLabel;
-        private Label _subtitleLabel;
-        private ScrollView _itemsContainer;
-        private Label _sovereignsLabel;
-        private Label _dustLabel;
-        private VisualElement _modalCard;
-        private Button _collectButton;
+        public const string UssResourcePath = "UI/TreasureChestLootModal";
+        public const string IconCommonChest = "Textures/UI/Missions/icon_missions_vault_chest";
+        public const string IconSuperChest = "Textures/UI/Hud/icon_jackpot_collector_emblem";
+        public const string IconCloseX = "Textures/UI/Tutorial/btn_tut_close_x_aaa";
+        public const string IconCheckOk = "Textures/UI/Tutorial/icon_tut_check_ok";
+        public const string IconOverflowWarning = "Textures/UI/Icons/icon_ui_warning_overload";
+        public const string IconSovereignCoin = "Textures/UI/panels/icon_sovereign_coin_3d";
+        public const string IconStarDust = "Textures/UI/GemSanctuary/icon_stardust";
+        public const string IconOurosFallback = CosmicTheme.IconCosmicOurosEmblem;
 
-        /// <summary>Painel compacto no TOPO: o jogador vê o baú 3D abrindo no mundo (sem escurecer o centro).</summary>
-        public const float TopOffset = 16f;
-        public const float CardWidth = 600f;
-        public const float ItemIconSize = 100f;
-        public const float ResourceIconSize = 36f;
-        public const int MaxVisibleRows = 3;
+        public const float CardWidth = 680f;
+        public const float ItemIconSize = 72f;
+        public const float ResourceIconSize = 30f;
+        public const int MaxVisibleRows = 4;
+        public const float NarrowViewportWidth = 1000f;
+        public const float ShortViewportHeight = 680f;
+
+        private static readonly Color ColorBackdropScrim = new Color(0f, 0f, 0f, 0.52f);
+        private static readonly Color ColorTitleDefault = HexColor(0xF5E6BC);
+        private static readonly Color ColorTitleSuper = HexColor(0xFFE494);
+        private static readonly Color ColorTitleJackpot = HexColor(0xFFF0BC);
+        private static readonly Color ColorGoldText = HexColor(0xF8DC88);
+        private static readonly Color ColorDustText = HexColor(0x8CEBFF);
+        private static readonly Color ColorMutedText = HexColor(0xC2BCB0);
+        private static readonly Color ColorSubtleText = HexColor(0x8A8680);
+        private static readonly Color ColorEffectText = HexColor(0x9DE6B8);
+        private static readonly Color ColorDescText = HexColor(0xC2BEB6);
+        private static readonly Color ColorCategoryText = HexColor(0xB4B0A8);
+        private static readonly Color ColorOverflowText = HexColor(0xFFCF9C);
+        private static readonly Color ColorInkOnGold = HexColor(0x160E02);
+        private static readonly Color ColorDeltaUp = HexColor(0x7AE8A8);
+        private static readonly Color ColorDeltaDown = HexColor(0xF28B82);
+        private static readonly Color ColorDeltaEq = HexColor(0xA6A096);
+        private static readonly Color ColorTooltipMeta = HexColor(0xA6A096);
+
+        private readonly TreasureChestModalState _state = new TreasureChestModalState();
+        private readonly Dictionary<string, Texture2D> _itemIconCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<KeyCode> _heldAckKeys = new HashSet<KeyCode>();
+
+        private UIThemeAndPanelManager _theme;
+        private StyleSheet _styleSheet;
+        private Func<CombatUnitState> _heroUnitProvider;
+        private CombatUnitState _currentHeroUnit;
+        private bool _settingsSubscribed;
+        private bool _initialized;
+        private bool _scrimPointerDown;
+        private Vector2 _lastPointerScreenPos;
+        private bool _hasLastPointerPos;
+        private GameLanguage _lastRenderedLanguage = GameLanguage.BR;
+        private bool _hasRenderedResult;
+
+        private VisualElement _panelRoot;
+        private VisualElement _modalCard;
+        private VisualElement _headerEmblem;
+        private Label _kickerPillLabel;
+        private Label _bracketPillLabel;
+        private Label _sourcePillLabel;
+        private Label _titleLabel;
+        private Button _closeButton;
+        private Label _subtitleLabel;
+        private VisualElement _goldChip;
+        private Label _sovereignsLabel;
+        private VisualElement _dustChip;
+        private Label _dustLabel;
+        private Label _itemsMetaLabel;
+        private Label _queuePillLabel;
+        private ScrollView _itemsContainer;
+        private VisualElement _overflowBanner;
+        private Label _overflowTextLabel;
+        private Button _collectButton;
+        private Label _collectLabel;
+        private Label _footerHintLabel;
+        private VisualElement _tooltip;
+        private IVisualElementScheduledItem _enterAnimSchedule;
+
         public VisualElement ModalCard => _modalCard;
         public VisualElement PanelRoot => _panelRoot;
-
         public TreasureChestOpenResult LastShownResult { get; private set; }
         public bool IsOpen => _theme != null && _theme.ActivePanel == ExclusivePanelId.TreasureChestLootModal;
         /// <summary>Aberto ou ainda fazendo a animação de saída: use para liberar input de jogo.</summary>
         public bool IsVisibleOrClosing => _theme != null && _theme.IsPanelVisibleOrClosing(ExclusivePanelId.TreasureChestLootModal);
+
+        public event Action<TreasureChestOpenResult> OnChestAcknowledged;
 
         public void Initialize(UIThemeAndPanelManager theme)
         {
             _theme = theme;
             if (_theme == null) return;
             _theme.EnsureInitialized();
-            BuildModal();
+            EnsureSettingsSubscription();
+            if (_panelRoot == null)
+                BuildModal();
+            else
+                _theme.RegisterPanel(ExclusivePanelId.TreasureChestLootModal, _panelRoot);
+            _initialized = true;
+        }
+
+        public void SetActiveHeroUnitProvider(Func<CombatUnitState> provider)
+        {
+            _heroUnitProvider = provider;
         }
 
         public void ShowLoot(TreasureChestOpenResult result)
         {
+            ShowLoot(result, _heroUnitProvider?.Invoke());
+        }
+
+        public void ShowLoot(TreasureChestOpenResult result, CombatUnitState activeHeroUnit)
+        {
             if (result == null) return;
-            LastShownResult = result;
-            if (_panelRoot == null && _theme != null) BuildModal();
+            if (_panelRoot == null && _theme != null)
+                BuildModal();
             if (_panelRoot == null) return;
 
-            bool isSuper = result.IsSuperChest;
-            Color bracketCol = GetBracketColor(result.RolledBracket);
+            SyncExternalCloseState();
 
-            // Super Baú: aura ouro solar; comum: ciano cósmico com destaque da faixa sorteada.
-            var cardSkin = CosmicSkin.Get(_modalCard);
-            if (cardSkin != null)
+            if (!result.Ok) return;
+
+            bool openImmediately = _state.OpenOrEnqueue(result);
+            if (openImmediately)
             {
-                cardSkin.Accent = isSuper ? CosmicTheme.Gold : CosmicTheme.Cyan;
-                cardSkin.Accent2 = isSuper ? CosmicTheme.Ember : Color.Lerp(CosmicTheme.Violet, bracketCol, 0.35f);
+                _scrimPointerDown = false;
+                _heldAckKeys.Clear();
+                _currentHeroUnit = activeHeroUnit ?? _heroUnitProvider?.Invoke();
+                LastShownResult = result;
+                BindResult(result, playEnterAnim: true);
+                _theme?.OpenExclusive(ExclusivePanelId.TreasureChestLootModal);
+                UpdateResponsiveClasses();
+                FocusPanelSafely();
+                PlayRevealAudio(result);
             }
-
-            if (_superBadge != null)
+            else if (_state.IsOpen && _state.Current != null)
             {
-                _superBadge.style.display = isSuper ? DisplayStyle.Flex : DisplayStyle.None;
-                if (_superBadgeLabel != null) _superBadgeLabel.text = "★ SUPER BAÚ DO TESOURO · DROP 3×";
+                // Novo baú enfileirado (ou deduplicado): atualiza apenas contador de fila e texto do botão CTA.
+                RefreshQueueChrome(GetActiveLanguage());
             }
+        }
 
-            if (_titleLabel != null)
-            {
-                _titleLabel.text = string.IsNullOrWhiteSpace(result.ChestDisplayName)
-                    ? (isSuper ? "SUPER BAÚ DO TESOURO" : "BAÚ DO TESOURO")
-                    : result.ChestDisplayName.ToUpperInvariant();
-                Color tc = isSuper ? CosmicTheme.Gold : CosmicTheme.TextTitle;
-                _titleLabel.style.color = tc;
-                _titleLabel.style.textShadow = CosmicUi.Glow(isSuper ? CosmicTheme.Gold : CosmicTheme.Cyan, 10f, 0.7f);
-            }
+        public bool TryHandleEscape()
+        {
+            SyncExternalCloseState();
+            if (!_state.IsOpen)
+                return false;
 
-            if (_bracketBadgeLabel != null)
-            {
-                _bracketBadgeLabel.text = BadgeDisplayText(FormatBracketBadge(result.RolledBracket, isSuper));
-                CosmicUi.RecolorBadge(_bracketBadge, bracketCol);
-            }
+            var acknowledged = _state.Current;
+            if (!_state.TryHandleEscape(out var next))
+                return false;
 
-            if (_subtitleLabel != null)
-            {
-                _subtitleLabel.text = isSuper
-                    ? "Relíquia de Chefe/General · 3× chance de Lendário, Épico, Raro e Normal + 2,5× SOB e Pó."
-                    : "Tudo foi enviado direto para a sua Mochila.";
-            }
-
-            if (_sovereignsLabel != null)
-                _sovereignsLabel.text = $"+{result.GoldEarned:N0} SOB";
-            if (_dustLabel != null)
-                _dustLabel.text = $"+{result.CrystalDustEarned:N0} Pó de Estrela";
-
-            RebuildItemCards(result.DroppedItems);
-
-            _theme?.OpenExclusive(ExclusivePanelId.TreasureChestLootModal);
-            CosmicUi.EnterAnimation(_modalCard, 0f, -28f);
-            GameAudioManager.Instance?.PlaySfx(isSuper ? GameSfxKind.LevelUp : GameSfxKind.UiOpenModal, 0.8f);
+            HandleAcknowledgeOutcome(acknowledged, next);
+            return true;
         }
 
         public void Close()
         {
+            _scrimPointerDown = false;
+            _heldAckKeys.Clear();
+            CancelEnterAnimation();
+            HideTooltip();
+            _state.ForceCloseAll();
+            ClearTransitionClasses();
             if (_theme != null && _theme.ActivePanel == ExclusivePanelId.TreasureChestLootModal)
                 _theme.CloseAll();
         }
 
+        private void OnEnable()
+        {
+            if (_initialized)
+            {
+                EnsureSettingsSubscription();
+                if (IsOpen && _state.Current != null && (!_hasRenderedResult || _lastRenderedLanguage != GetActiveLanguage()))
+                    BindResult(_state.Current, playEnterAnim: false);
+            }
+        }
+
+        private void OnDisable()
+        {
+            RemoveSettingsSubscription();
+            _scrimPointerDown = false;
+            _heldAckKeys.Clear();
+            CancelEnterAnimation();
+            HideTooltip();
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus)
+            {
+                _heldAckKeys.Clear();
+                _scrimPointerDown = false;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            RemoveSettingsSubscription();
+            _scrimPointerDown = false;
+            _heldAckKeys.Clear();
+            _hasRenderedResult = false;
+            CancelEnterAnimation();
+            UnregisterRootCallbacks();
+            HideTooltip();
+            _state.Reset();
+            _itemIconCache.Clear();
+        }
+
+        private void Update()
+        {
+            SyncExternalCloseState();
+            if (!IsOpen && !_state.IsOpen)
+                return;
+
+            _state.Tick(Time.unscaledDeltaTime);
+            UpdateResponsiveClasses();
+        }
+
+        private void EnsureSettingsSubscription()
+        {
+            if (_settingsSubscribed) return;
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            GameSettingsManager.OnSettingsChanged += HandleSettingsChanged;
+            _settingsSubscribed = true;
+        }
+
+        private void RemoveSettingsSubscription()
+        {
+            if (!_settingsSubscribed) return;
+            GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
+            _settingsSubscribed = false;
+        }
+
+        private void HandleSettingsChanged()
+        {
+            if (!IsOpen || _state.Current == null) return;
+            HideTooltip();
+            BindResult(_state.Current, playEnterAnim: false);
+        }
+
+        private void SyncExternalCloseState()
+        {
+            if (_theme != null && _state.IsOpen && _theme.ActivePanel != ExclusivePanelId.TreasureChestLootModal)
+            {
+                _scrimPointerDown = false;
+                _heldAckKeys.Clear();
+                CancelEnterAnimation();
+                HideTooltip();
+                _state.Reset();
+            }
+        }
+
         private void BuildModal()
         {
-            // Raiz em tela cheia SÓ para posicionar: transparente e sem pegar clique (não escurece nem cobre o centro;
-            // o baú 3D abrindo no mundo continua visível). O cartão fica ancorado no topo, compacto.
+            _styleSheet = Resources.Load<StyleSheet>(UssResourcePath);
+
             _panelRoot = new VisualElement { name = "TreasureChestLootModal" };
-            _theme.RegisterPanel(ExclusivePanelId.TreasureChestLootModal, _panelRoot);
-            _panelRoot.pickingMode = PickingMode.Ignore;
+            _panelRoot.AddToClassList("tc-backdrop");
+            _panelRoot.pickingMode = PickingMode.Position;
+            _panelRoot.focusable = true;
+
+            if (_styleSheet != null)
+                _panelRoot.styleSheets.Add(_styleSheet);
+
+            // Valores inline de fallback neutro para garantir contraste/scrim mesmo antes da resolução de USS (ou em EditMode).
             _panelRoot.style.position = Position.Absolute;
             _panelRoot.style.left = 0;
             _panelRoot.style.right = 0;
             _panelRoot.style.top = 0;
             _panelRoot.style.bottom = 0;
-            _panelRoot.style.justifyContent = Justify.FlexStart;
+            _panelRoot.style.justifyContent = Justify.Center;
             _panelRoot.style.alignItems = Align.Center;
-            _panelRoot.style.paddingTop = TopOffset;
-            _panelRoot.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            _panelRoot.style.backgroundColor = ColorBackdropScrim;
+            _panelRoot.style.paddingTop = 20;
+            _panelRoot.style.paddingBottom = 20;
+            _panelRoot.style.paddingLeft = 20;
+            _panelRoot.style.paddingRight = 20;
 
             _modalCard = new VisualElement { name = "TreasureChestCard" };
-            _modalCard.style.width = CardWidth;
-            _modalCard.style.maxWidth = Length.Percent(92);
-            _modalCard.style.paddingTop = CosmicTheme.Space16;
-            _modalCard.style.paddingBottom = CosmicTheme.Space16;
-            _modalCard.style.paddingLeft = CosmicTheme.Space16;
-            _modalCard.style.paddingRight = CosmicTheme.Space16;
-            _modalCard.style.alignItems = Align.Stretch;
-            CosmicSkin.Attach(_modalCard, CosmicSurface.Panel, CosmicTheme.Cyan);
+            _modalCard.AddToClassList("tc-card");
+            _modalCard.AddToClassList(CosmicThemeApplier.SkipClass);
+            _modalCard.AddToClassList(SolidTextBackdrop.SkipClass);
+            _modalCard.pickingMode = PickingMode.Position;
+            if (_styleSheet == null)
+            {
+                _modalCard.style.width = CardWidth;
+                _modalCard.style.maxWidth = Length.Percent(92);
+                _modalCard.style.maxHeight = Length.Percent(86);
+                _modalCard.style.backgroundColor = HexColor(0x060606);
+                _modalCard.style.paddingTop = 18;
+                _modalCard.style.paddingBottom = 16;
+                _modalCard.style.paddingLeft = 22;
+                _modalCard.style.paddingRight = 22;
+                _modalCard.style.overflow = Overflow.Hidden;
+                _modalCard.style.flexDirection = FlexDirection.Column;
+                _modalCard.style.alignItems = Align.Stretch;
+            }
 
-            // Selo do Super Baú (só aparece no Super).
-            _superBadge = CosmicUi.Badge("SUPER BAÚ DO TESOURO · DROP 3×", CosmicTheme.Gold, out _superBadgeLabel, 11);
-            _superBadge.style.alignSelf = Align.Center;
-            _superBadge.style.marginBottom = CosmicTheme.Space8;
-            _superBadge.style.display = DisplayStyle.None;
-            _modalCard.Add(_superBadge);
-
-            // Título + selo da faixa sorteada LADO A LADO.
+            // 1. Cabeçalho: Emblema + Kicker/Faixa/Fonte/Título + Botão Fechar (X)
             var header = new VisualElement { name = "ChestHeader" };
+            header.AddToClassList("tc-header");
             header.style.flexDirection = FlexDirection.Row;
             header.style.alignItems = Align.Center;
-            header.style.justifyContent = Justify.Center;
-            header.style.flexWrap = Wrap.Wrap;
-            _titleLabel = CosmicUi.Title("BAÚ DO TESOURO", CosmicTheme.TextTitle, CosmicTheme.FontTitle);
-            _titleLabel.style.marginRight = CosmicTheme.Space12;
-            header.Add(_titleLabel);
-            _bracketBadge = CosmicUi.Badge("LOOT COMUM", GetBracketColor(TreasureChestRewardTier.Normal), out _bracketBadgeLabel, 12);
-            header.Add(_bracketBadge);
+            header.style.justifyContent = Justify.SpaceBetween;
+
+            var emblemWrap = new VisualElement { name = "ChestEmblemWrap", pickingMode = PickingMode.Ignore };
+            emblemWrap.AddToClassList("tc-header-emblem-wrap");
+            _headerEmblem = new VisualElement { name = "ChestEmblem", pickingMode = PickingMode.Ignore };
+            _headerEmblem.AddToClassList("tc-header-emblem");
+            _headerEmblem.style.width = 40;
+            _headerEmblem.style.height = 40;
+            _headerEmblem.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            emblemWrap.Add(_headerEmblem);
+            header.Add(emblemWrap);
+
+            var textCol = new VisualElement { name = "ChestHeaderTextCol", pickingMode = PickingMode.Ignore };
+            textCol.AddToClassList("tc-header-text-col");
+            textCol.style.flexGrow = 1;
+            textCol.style.flexShrink = 1;
+            textCol.style.minWidth = 0;
+
+            var kickerRow = new VisualElement { name = "ChestKickerRow", pickingMode = PickingMode.Ignore };
+            kickerRow.AddToClassList("tc-kicker-row");
+            kickerRow.style.flexDirection = FlexDirection.Row;
+            kickerRow.style.flexWrap = Wrap.Wrap;
+            kickerRow.style.alignItems = Align.Center;
+
+            _kickerPillLabel = CreateStyledLabel("ChestKickerPill", "tc-kicker-pill", HexColor(0x8AE8FF), fixedTypo: true);
+            _bracketPillLabel = CreateStyledLabel("ChestBracketPill", "tc-bracket-pill", ColorTitleDefault, fixedTypo: true);
+            _sourcePillLabel = CreateStyledLabel("ChestSourcePill", "tc-source-pill", ColorMutedText, fixedTypo: true);
+            kickerRow.Add(_kickerPillLabel);
+            kickerRow.Add(_bracketPillLabel);
+            kickerRow.Add(_sourcePillLabel);
+            textCol.Add(kickerRow);
+
+            _titleLabel = CreateStyledLabel("ChestTitle", "tc-title", ColorTitleDefault, fixedTypo: true);
+            _titleLabel.style.whiteSpace = WhiteSpace.Normal;
+            textCol.Add(_titleLabel);
+            header.Add(textCol);
+
+            _closeButton = new Button(OnCloseButtonClicked) { name = "ChestCloseBtn", text = "", userData = PreLocalizedText.Marker };
+            _closeButton.AddToClassList("tc-close-btn");
+            _closeButton.AddToClassList(CosmicThemeApplier.SkipClass);
+            _closeButton.AddToClassList(SolidTextBackdrop.SkipClass);
+            _closeButton.style.color = HexColor(0xE8E2D6);
+            var closeIcon = new VisualElement { name = "ChestCloseIcon", pickingMode = PickingMode.Ignore };
+            closeIcon.AddToClassList("tc-close-icon");
+            if (_styleSheet == null)
+            {
+                closeIcon.style.width = 24;
+                closeIcon.style.height = 24;
+            }
+            ApplyIconTexture(closeIcon, IconCloseX);
+            _closeButton.Add(closeIcon);
+            header.Add(_closeButton);
             _modalCard.Add(header);
 
-            _subtitleLabel = new Label { name = "ChestSubtitle" };
-            _subtitleLabel.style.fontSize = 12;
-            _subtitleLabel.style.color = CosmicTheme.TextMuted;
-            _subtitleLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            // 2. Divisor Ornamental
+            var divider = new VisualElement { name = "ChestDivider", pickingMode = PickingMode.Ignore };
+            divider.AddToClassList("tc-divider");
+            var divLineLeft = new VisualElement { pickingMode = PickingMode.Ignore };
+            divLineLeft.AddToClassList("tc-divider-line");
+            var divGem = new VisualElement { pickingMode = PickingMode.Ignore };
+            divGem.AddToClassList("tc-divider-gem");
+            var divLineRight = new VisualElement { pickingMode = PickingMode.Ignore };
+            divLineRight.AddToClassList("tc-divider-line");
+            divider.Add(divLineLeft);
+            divider.Add(divGem);
+            divider.Add(divLineRight);
+            _modalCard.Add(divider);
+
+            // 3. Subtítulo
+            _subtitleLabel = CreateStyledLabel("ChestSubtitle", "tc-subtitle", ColorMutedText, fixedTypo: true);
             _subtitleLabel.style.whiteSpace = WhiteSpace.Normal;
-            _subtitleLabel.style.marginTop = CosmicTheme.Space8;
-            _subtitleLabel.style.marginBottom = 0;
             _modalCard.Add(_subtitleLabel);
 
-            // Recursos em linha, com as imagens reais (moedas de Soberano / frasco de Pó de Estrela).
+            // 4. Linha de Moedas (Soberanos + Pó de Estrela transparente)
             var currencyRow = new VisualElement { name = "ChestCurrencies" };
+            currencyRow.AddToClassList("tc-currencies");
             currencyRow.style.flexDirection = FlexDirection.Row;
+            currencyRow.style.flexWrap = Wrap.Wrap;
             currencyRow.style.justifyContent = Justify.Center;
             currencyRow.style.alignItems = Align.Center;
-            currencyRow.style.marginTop = CosmicTheme.Space12;
-            var sov = CosmicUi.ResourceChip(CosmicTheme.IconSovereigns, "+0 SOB", "SOB", CosmicTheme.Gold, out _sovereignsLabel, ResourceIconSize);
-            sov.style.marginRight = CosmicTheme.Space12;
-            currencyRow.Add(sov);
-            currencyRow.Add(CosmicUi.ResourceChip(CosmicTheme.IconCrystalDust, "+0 Pó de Estrela", "Pó de Estrela", CosmicTheme.Cyan, out _dustLabel, ResourceIconSize));
+
+            _goldChip = BuildCurrencyChip(IconSovereignCoin, "tc-currency-chip--gold", ColorGoldText, out _sovereignsLabel);
+            _dustChip = BuildCurrencyChip(IconStarDust, "tc-currency-chip--dust", ColorDustText, out _dustLabel);
+            currencyRow.Add(_goldChip);
+            currencyRow.Add(_dustChip);
             _modalCard.Add(currencyRow);
 
-            // Itens: até 3 linhas visíveis; acima disso rola (o painel não cresce para o centro da tela).
+            // 5. Meta-linha (contagem de itens + indicador de fila)
+            var metaRow = new VisualElement { name = "ChestItemsMetaRow", pickingMode = PickingMode.Ignore };
+            metaRow.AddToClassList("tc-items-meta-row");
+            _itemsMetaLabel = CreateStyledLabel("ChestItemsMetaLabel", "tc-items-meta-label", ColorMutedText, fixedTypo: true);
+            _queuePillLabel = CreateStyledLabel("ChestQueuePill", "tc-queue-pill", HexColor(0xF5D982), fixedTypo: true);
+            _queuePillLabel.style.display = DisplayStyle.None;
+            metaRow.Add(_itemsMetaLabel);
+            metaRow.Add(_queuePillLabel);
+            _modalCard.Add(metaRow);
+
+            // 6. Lista de Itens com recorte estrito no viewport
             _itemsContainer = new ScrollView(ScrollViewMode.Vertical) { name = "ChestItems" };
+            _itemsContainer.AddToClassList("tc-items-scroll");
+            _itemsContainer.verticalScrollerVisibility = ScrollerVisibility.Auto;
             _itemsContainer.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            _itemsContainer.style.marginTop = CosmicTheme.Space12;
-            _itemsContainer.style.maxHeight = MaxVisibleRows * (ItemIconSize + 2f * CosmicTheme.Space8 + CosmicTheme.Space8);
-            _itemsContainer.contentContainer.style.paddingLeft = 10;
-            _itemsContainer.contentContainer.style.paddingRight = 10;
-            _itemsContainer.contentContainer.style.paddingTop = 8;
-            _itemsContainer.contentContainer.style.paddingBottom = 2;
-            _itemsContainer.contentViewport.style.overflow = Overflow.Visible;
+            _itemsContainer.style.overflow = Overflow.Hidden;
+            _itemsContainer.contentViewport.style.overflow = Overflow.Hidden;
+            _itemsContainer.contentContainer.AddToClassList("tc-items-list");
             _modalCard.Add(_itemsContainer);
 
-            _collectButton = CosmicUi.EnergyButton("✓ COLETAR LOOT E CONTINUAR", CosmicTheme.Gold, () =>
+            // 7. Banner de Excedente (visível somente quando result.HasOverflow)
+            _overflowBanner = new VisualElement { name = "ChestOverflowBanner" };
+            _overflowBanner.AddToClassList("tc-overflow-banner");
+            _overflowBanner.style.display = DisplayStyle.None;
+            var overflowIcon = new VisualElement { name = "ChestOverflowIcon", pickingMode = PickingMode.Ignore };
+            overflowIcon.AddToClassList("tc-overflow-icon");
+            overflowIcon.style.width = 20;
+            overflowIcon.style.height = 20;
+            ApplyIconTexture(overflowIcon, IconOverflowWarning);
+            _overflowTextLabel = CreateStyledLabel("ChestOverflowText", "tc-overflow-text", ColorOverflowText, fixedTypo: true);
+            _overflowTextLabel.style.whiteSpace = WhiteSpace.Normal;
+            _overflowBanner.Add(overflowIcon);
+            _overflowBanner.Add(_overflowTextLabel);
+            _modalCard.Add(_overflowBanner);
+
+            // 8. Rodapé com CTA dourado e dica de atalhos
+            var footer = new VisualElement { name = "ChestFooter" };
+            footer.AddToClassList("tc-footer");
+
+            _collectButton = new Button(OnCollectButtonClicked) { name = "ChestCollect", text = "" };
+            _collectButton.AddToClassList("tc-collect-btn");
+            _collectButton.AddToClassList(CosmicThemeApplier.SkipClass);
+            _collectButton.AddToClassList(SolidTextBackdrop.SkipClass);
+            _collectButton.style.color = ColorInkOnGold;
+
+            var collectIcon = new VisualElement { name = "ChestCollectIcon", pickingMode = PickingMode.Ignore };
+            collectIcon.AddToClassList("tc-collect-icon");
+            collectIcon.style.width = 18;
+            collectIcon.style.height = 18;
+            ApplyIconTexture(collectIcon, IconCheckOk);
+            _collectButton.Add(collectIcon);
+
+            _collectLabel = new Label("COLETAR E CONTINUAR")
             {
-                GameAudioManager.Instance?.PlaySfx(GameSfxKind.UiCloseModal, 0.7f);
-                Close();
-            }, 42f);
-            _collectButton.name = "ChestCollect";
-            _collectButton.style.alignSelf = Align.Center;
-            _collectButton.style.minWidth = 280;
-            _collectButton.style.marginTop = CosmicTheme.Space12;
-            _modalCard.Add(_collectButton);
+                name = "BtnLabel",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
+            _collectLabel.AddToClassList("tc-collect-label");
+            _collectLabel.AddToClassList(PDDesignSystem.TypoFixedClass);
+            _collectLabel.style.color = ColorInkOnGold;
+            _collectButton.Add(_collectLabel);
+            footer.Add(_collectButton);
+
+            _footerHintLabel = CreateStyledLabel("ChestFooterHint", "tc-footer-hint", ColorSubtleText, fixedTypo: true);
+            footer.Add(_footerHintLabel);
+            _modalCard.Add(footer);
 
             _panelRoot.Add(_modalCard);
+
+            // 9. Tooltip flutuante fora do ScrollView (sem recorte e sem bloquear cliques)
+            _tooltip = new VisualElement { name = "ChestItemTooltip", pickingMode = PickingMode.Ignore };
+            _tooltip.AddToClassList("tc-tooltip");
+            _tooltip.AddToClassList(CosmicThemeApplier.SkipClass);
+            _tooltip.AddToClassList(SolidTextBackdrop.SkipClass);
+            _tooltip.style.display = DisplayStyle.None;
+            _panelRoot.Add(_tooltip);
+
+            RegisterRootCallbacks();
+            _theme.RegisterPanel(ExclusivePanelId.TreasureChestLootModal, _panelRoot);
         }
 
-        private void RebuildItemCards(List<RolledDropResult> drops)
+        private VisualElement BuildCurrencyChip(string iconPath, string variantClass, Color valueColor, out Label valueLabel)
+        {
+            var chip = new VisualElement { name = "ResChip", userData = PreLocalizedText.Marker };
+            chip.AddToClassList("tc-currency-chip");
+            chip.AddToClassList(variantClass);
+            chip.style.flexDirection = FlexDirection.Row;
+            chip.style.alignItems = Align.Center;
+
+            var icon = new VisualElement { name = "ResIcon", pickingMode = PickingMode.Ignore };
+            icon.AddToClassList("tc-res-icon");
+            icon.style.width = ResourceIconSize;
+            icon.style.height = ResourceIconSize;
+            icon.style.flexShrink = 0;
+            icon.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            ApplyIconTexture(icon, iconPath);
+            chip.Add(icon);
+
+            valueLabel = CreateStyledLabel(null, "tc-currency-value", valueColor, fixedTypo: true);
+            chip.Add(valueLabel);
+            return chip;
+        }
+
+        private void BindResult(TreasureChestOpenResult result, bool playEnterAnim)
+        {
+            if (result == null || _panelRoot == null) return;
+
+            HideTooltip();
+
+            GameLanguage lang = GetActiveLanguage();
+            _lastRenderedLanguage = lang;
+            _hasRenderedResult = true;
+            bool isSuper = result.IsSuperChest;
+            bool isJackpot = result.IsJackpot;
+            Color bracketCol = GetBracketColor(result.RolledBracket);
+            ChestSourcePresentation headerPres = TreasureChestDisplayCatalog.FormatChestHeader(result, lang);
+            List<RolledDropResult> validOverflowItems = CollectNonNullOverflowItems(result.OverflowItems);
+            bool hasOverflow = validOverflowItems.Count > 0;
+
+            _modalCard.EnableInClassList("tc-card--super", isSuper);
+            _modalCard.EnableInClassList("tc-card--jackpot", isJackpot);
+
+            // Emblema PNG real (baú comum ou emblema dourado do Super Baú)
+            ApplyIconTexture(_headerEmblem, isSuper ? IconSuperChest : IconCommonChest);
+
+            // Kicker, faixa + chance e origem
+            SetPreLocalizedText(_kickerPillLabel, isSuper
+                ? TreasureChestModalTextCatalog.SuperChestTag(lang)
+                : TreasureChestModalTextCatalog.CommonChestTag(lang));
+            _kickerPillLabel.EnableInClassList("tc-kicker-pill--super", isSuper);
+            _kickerPillLabel.EnableInClassList("tc-kicker-pill--jackpot", isJackpot);
+            _kickerPillLabel.style.color = isJackpot ? HexColor(0xFFF0B8) : (isSuper ? HexColor(0xFFE38A) : HexColor(0x8AE8FF));
+
+            double chancePct = result.BracketChancePercent > 0.0
+                ? result.BracketChancePercent
+                : TreasureChestCatalog.GetBracketChancePercent(result.RolledBracket, result.ChestKind);
+            string bracketText = TreasureChestModalTextCatalog.BracketLabel(result.RolledBracket, isSuper, lang);
+            string chanceText = TreasureChestModalTextCatalog.ChanceChip(lang, chancePct, isSuper);
+            SetPreLocalizedText(_bracketPillLabel, string.IsNullOrEmpty(chanceText)
+                ? bracketText
+                : $"{bracketText} · {chanceText}");
+            _bracketPillLabel.style.color = Color.Lerp(bracketCol, Color.white, 0.24f);
+            SetUniformBorderColor(_bracketPillLabel, CosmicTheme.WithAlpha(bracketCol, 0.62f));
+
+            if (!string.IsNullOrWhiteSpace(headerPres.SourceTag))
+            {
+                SetPreLocalizedText(_sourcePillLabel, headerPres.SourceTag);
+                _sourcePillLabel.style.display = DisplayStyle.Flex;
+            }
+            else
+            {
+                _sourcePillLabel.style.display = DisplayStyle.None;
+            }
+
+            SetPreLocalizedText(_titleLabel, headerPres.Title);
+            _titleLabel.style.color = isJackpot ? ColorTitleJackpot : (isSuper ? ColorTitleSuper : ColorTitleDefault);
+
+            _closeButton.tooltip = TreasureChestModalTextCatalog.CloseTooltip(lang);
+
+            // Subtítulo contextual
+            string subtitle = hasOverflow
+                ? TreasureChestModalTextCatalog.SubtitleOverflow(lang, validOverflowItems.Count)
+                : (isSuper
+                    ? TreasureChestModalTextCatalog.SubtitleSuper(lang)
+                    : TreasureChestModalTextCatalog.SubtitleCommon(lang));
+            SetPreLocalizedText(_subtitleLabel, subtitle);
+            _subtitleLabel.style.color = hasOverflow ? ColorOverflowText : ColorMutedText;
+
+            // Moedas
+            string sobName = TreasureChestModalTextCatalog.CurrencySobName(lang);
+            string dustName = TreasureChestModalTextCatalog.CurrencyDustName(lang);
+            string goldFmt = TreasureChestDisplayCatalog.FormatInteger(Math.Max(0, result.GoldEarned), lang);
+            string dustFmt = TreasureChestDisplayCatalog.FormatInteger(Math.Max(0, result.CrystalDustEarned), lang);
+            SetPreLocalizedText(_sovereignsLabel, $"+{goldFmt} {sobName}");
+            SetPreLocalizedText(_dustLabel, $"+{dustFmt} {dustName}");
+            _goldChip.tooltip = sobName;
+            _dustChip.tooltip = dustName;
+
+            // Meta-linha + lista de itens
+            int itemCount = result.DroppedItems != null ? result.DroppedItems.Count : 0;
+            SetPreLocalizedText(_itemsMetaLabel, TreasureChestModalTextCatalog.ItemsCountLabel(lang, itemCount));
+            RebuildItemCards(result.DroppedItems, lang);
+
+            // Banner de excedente (mochila cheia)
+            if (hasOverflow)
+            {
+                _overflowBanner.style.display = DisplayStyle.Flex;
+                string title = TreasureChestModalTextCatalog.OverflowWarningTitle(lang, validOverflowItems.Count);
+                string body = TreasureChestModalTextCatalog.OverflowWarningBody(lang);
+                string names = BuildOverflowNamesList(validOverflowItems, lang);
+                string full = string.IsNullOrEmpty(names) ? $"{title}\n{body}" : $"{title}\n{body} ({names})";
+                SetPreLocalizedText(_overflowTextLabel, full);
+            }
+            else
+            {
+                _overflowBanner.style.display = DisplayStyle.None;
+            }
+
+            RefreshQueueChrome(lang);
+
+            string hint = hasOverflow
+                ? TreasureChestModalTextCatalog.FooterHintKeys(lang)
+                : $"{TreasureChestModalTextCatalog.FooterHintSentToBag(lang)} · {TreasureChestModalTextCatalog.FooterHintKeys(lang)}";
+            SetPreLocalizedText(_footerHintLabel, hint);
+
+            if (playEnterAnim)
+                PlayEnterAnimation();
+        }
+
+        private void RefreshQueueChrome(GameLanguage lang)
+        {
+            if (_queuePillLabel != null)
+            {
+                if (_state.HasQueuedNext)
+                {
+                    SetPreLocalizedText(_queuePillLabel, TreasureChestModalTextCatalog.QueuedCountLabel(lang, _state.QueuedCount));
+                    _queuePillLabel.style.display = DisplayStyle.Flex;
+                }
+                else
+                {
+                    _queuePillLabel.style.display = DisplayStyle.None;
+                }
+            }
+
+            if (_collectLabel != null)
+            {
+                string cta = _state.HasQueuedNext
+                    ? TreasureChestModalTextCatalog.CollectAndNextCta(lang, _state.QueuedCount)
+                    : TreasureChestModalTextCatalog.CollectCta(lang);
+                SetPreLocalizedText(_collectLabel, cta);
+                _collectLabel.style.color = ColorInkOnGold;
+            }
+        }
+
+        private void RebuildItemCards(List<RolledDropResult> drops, GameLanguage lang)
         {
             if (_itemsContainer == null) return;
             _itemsContainer.Clear();
-            if (drops == null || drops.Count == 0) { _itemsContainer.style.display = DisplayStyle.None; return; }
+            _itemsContainer.scrollOffset = Vector2.zero;
             _itemsContainer.style.display = DisplayStyle.Flex;
+            _itemsContainer.style.overflow = Overflow.Hidden;
+            _itemsContainer.contentViewport.style.overflow = Overflow.Hidden;
+            _itemsContainer.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            _itemsContainer.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
 
-            int row = 0;
+            if (drops == null || drops.Count == 0)
+            {
+                var emptyLbl = CreateStyledLabel("ChestEmptyLabel", "tc-empty-label", ColorSubtleText, fixedTypo: true);
+                SetPreLocalizedText(emptyLbl, TreasureChestModalTextCatalog.EmptyChestMessage(lang));
+                _itemsContainer.Add(emptyLbl);
+                return;
+            }
+
             for (int i = 0; i < drops.Count; i++)
             {
-                var d = drops[i];
-                if (d == null) continue;
-                var def = ItemCatalog.Get(d.ItemId);
-                string itemName = def != null ? def.Name : d.ItemId;
-                string itemDesc = def != null && !string.IsNullOrWhiteSpace(def.SpecialEffect)
-                    ? def.SpecialEffect
-                    : (def?.Description ?? "Item obtido do Baú do Tesouro.");
-                Color rarityCol = CosmicTheme.RarityColor(d.RarityTier);
+                var drop = drops[i];
+                if (drop == null) continue;
+
+                var def = ItemCatalog.Get(drop.ItemId);
+                string rawName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (drop.ItemId ?? string.Empty);
+                string cleanName = TreasureChestDisplayCatalog.CleanItemDisplayName(rawName, def);
+                string cleanDesc = TreasureChestDisplayCatalog.ResolveItemDescription(drop.ItemId, def, lang);
+                string cleanEffect = TreasureChestDisplayCatalog.CleanEffectLine(def?.SpecialEffect, def, lang);
+                if (!string.IsNullOrEmpty(cleanEffect) && string.Equals(cleanEffect.Trim(), cleanDesc.Trim(), StringComparison.OrdinalIgnoreCase))
+                    cleanEffect = string.Empty;
+
+                Color rarityCol = CosmicTheme.RarityColor(drop.RarityTier);
+                int tierNum = ResolveDisplayTierNumber(def, drop.RarityTier);
+                string rarityName = TreasureChestModalTextCatalog.RarityName(drop.RarityTier, lang);
+                string tierPillText = TreasureChestModalTextCatalog.TierLabel(tierNum, rarityName, lang);
+                string catKey = TreasureChestDisplayCatalog.FormatCategoryKey(def);
+                string catText = TreasureChestModalTextCatalog.CategoryLabel(catKey, lang);
 
                 var card = new VisualElement { name = "ChestItemRow" };
+                card.AddToClassList("tc-item-card");
                 card.style.flexDirection = FlexDirection.Row;
                 card.style.alignItems = Align.Center;
-                card.style.paddingTop = CosmicTheme.Space8;
-                card.style.paddingBottom = CosmicTheme.Space8;
-                card.style.paddingLeft = CosmicTheme.Space8;
-                card.style.paddingRight = CosmicTheme.Space12;
-                card.style.marginBottom = CosmicTheme.Space8;
-                var rowSkin = CosmicSkin.Attach(card, CosmicSurface.Badge, rarityCol);
-                rowSkin.Chamfer = 12f;
-                rowSkin.GlowPad = 8f;
+                card.style.borderLeftColor = rarityCol;
 
-                // Miniatura 2D real do item, grande, num slot mágico com o brilho da raridade.
-                var slot = CosmicUi.ItemSlot(LoadItemThumbnail(def, d.ItemId), d.RarityTier, ItemIconSize);
-                slot.style.marginRight = CosmicTheme.Space12;
+                // Slot de 72x72 com arte real e badge de quantidade no canto
+                var slot = new VisualElement { name = "CosmicItemSlot", pickingMode = PickingMode.Ignore };
+                slot.AddToClassList("tc-item-slot");
+                slot.style.width = ItemIconSize;
+                slot.style.height = ItemIconSize;
+                slot.style.flexShrink = 0;
+                slot.style.justifyContent = Justify.Center;
+                slot.style.alignItems = Align.Center;
+                SetUniformBorderColor(slot, CosmicTheme.WithAlpha(rarityCol, 0.78f));
+
+                var art = new VisualElement { name = "SlotIcon", pickingMode = PickingMode.Ignore };
+                art.AddToClassList("tc-item-art");
+                art.style.width = 62;
+                art.style.height = 62;
+                art.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                var tex = LoadItemThumbnail(def, drop.ItemId);
+                if (tex != null)
+                    art.style.backgroundImage = new StyleBackground(tex);
+                slot.Add(art);
+
+                if (drop.Quantity > 1)
+                {
+                    var qtyLbl = CreateStyledLabel("ChestItemQty", "tc-qty-badge", ColorTitleDefault, fixedTypo: true);
+                    qtyLbl.pickingMode = PickingMode.Ignore;
+                    SetPreLocalizedText(qtyLbl, "x" + TreasureChestDisplayCatalog.FormatInteger(drop.Quantity, lang));
+                    slot.Add(qtyLbl);
+                }
                 card.Add(slot);
 
-                var infoCol = new VisualElement();
+                // Coluna textual limpa (sem overflow, sem colchetes, sem badge duplicada)
+                var infoCol = new VisualElement { pickingMode = PickingMode.Ignore };
+                infoCol.AddToClassList("tc-item-info");
                 infoCol.style.flexGrow = 1;
                 infoCol.style.flexShrink = 1;
-                infoCol.style.flexDirection = FlexDirection.Column;
+                infoCol.style.minWidth = 0;
 
-                var topLine = new VisualElement();
+                var topLine = new VisualElement { pickingMode = PickingMode.Ignore };
+                topLine.AddToClassList("tc-item-top");
                 topLine.style.flexDirection = FlexDirection.Row;
-                topLine.style.alignItems = Align.Center;
                 topLine.style.flexWrap = Wrap.Wrap;
+                topLine.style.alignItems = Align.Center;
 
-                var nameLbl = new Label(d.Quantity > 1 ? $"{d.Quantity}× {itemName}" : itemName);
-                nameLbl.style.fontSize = 16;
-                nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                nameLbl.style.color = Color.Lerp(rarityCol, Color.white, 0.25f);
-                nameLbl.style.textShadow = CosmicUi.Glow(rarityCol, 7f, 0.6f);
-                nameLbl.style.marginRight = CosmicTheme.Space8;
-                nameLbl.style.marginTop = nameLbl.style.marginBottom = 0;
+                var nameLbl = CreateStyledLabel("ChestItemName", "tc-item-name", Color.Lerp(rarityCol, Color.white, 0.28f), fixedTypo: true);
+                nameLbl.style.whiteSpace = WhiteSpace.Normal;
+                SetPreLocalizedText(nameLbl, cleanName);
                 topLine.Add(nameLbl);
 
-                var tier = CosmicUi.Badge(MonsterBestiaryCodex.GetRarityTierLabel(d.RarityTier), rarityCol, out _, 10);
-                tier.style.paddingTop = tier.style.paddingBottom = 2;
-                tier.style.paddingLeft = tier.style.paddingRight = 8;
-                topLine.Add(tier);
+                var tierPill = CreateStyledLabel("ChestItemTier", "tc-tier-pill", Color.Lerp(rarityCol, Color.white, 0.20f), fixedTypo: true);
+                SetUniformBorderColor(tierPill, CosmicTheme.WithAlpha(rarityCol, 0.60f));
+                SetPreLocalizedText(tierPill, tierPillText);
+                topLine.Add(tierPill);
+
+                if (!string.IsNullOrWhiteSpace(catText))
+                {
+                    var catPill = CreateStyledLabel("ChestItemCat", "tc-cat-pill", ColorCategoryText, fixedTypo: true);
+                    SetPreLocalizedText(catPill, catText);
+                    topLine.Add(catPill);
+                }
                 infoCol.Add(topLine);
 
-                var descLbl = new Label(itemDesc);
-                descLbl.style.fontSize = 12;
-                descLbl.style.color = CosmicTheme.TextBody;
+                if (!string.IsNullOrEmpty(cleanEffect))
+                {
+                    var effectLbl = CreateStyledLabel("ChestItemEffect", "tc-item-effect", ColorEffectText, fixedTypo: true);
+                    effectLbl.style.whiteSpace = WhiteSpace.Normal;
+                    SetPreLocalizedText(effectLbl, cleanEffect);
+                    infoCol.Add(effectLbl);
+                }
+
+                var descLbl = CreateStyledLabel("ChestItemDesc", "tc-item-desc", ColorDescText, fixedTypo: true);
                 descLbl.style.whiteSpace = WhiteSpace.Normal;
-                descLbl.style.marginTop = CosmicTheme.Space4;
+                SetPreLocalizedText(descLbl, cleanDesc);
                 infoCol.Add(descLbl);
 
                 card.Add(infoCol);
+
+                // Hover tooltip flutuante com comparação contra o equipamento atual do herói
+                var capturedDrop = drop;
+                var capturedDef = def;
+                card.RegisterCallback<PointerEnterEvent>(evt => ShowItemTooltip(capturedDrop, capturedDef, evt.position));
+                card.RegisterCallback<PointerMoveEvent>(evt =>
+                {
+                    _lastPointerScreenPos = evt.position;
+                    _hasLastPointerPos = true;
+                    PositionTooltip(evt.position);
+                });
+                card.RegisterCallback<PointerLeaveEvent>(_ => HideTooltip());
+
                 _itemsContainer.Add(card);
-                CosmicUi.EnterAnimation(card, 120f + row * CosmicTheme.StaggerMs, -10f);
-                row++;
             }
-            // Até 3 linhas a aura das linhas pode vazar; acima disso o viewport recorta para rolar.
-            var ov = row <= MaxVisibleRows ? Overflow.Visible : Overflow.Hidden;
-            _itemsContainer.style.overflow = ov;
-            _itemsContainer.contentViewport.style.overflow = ov;
-            // Sem barra de rolagem quando tudo cabe (nada de trilho neon solto ao lado de 2–3 itens).
-            _itemsContainer.verticalScrollerVisibility = row <= MaxVisibleRows ? ScrollerVisibility.Hidden : ScrollerVisibility.Auto;
+        }
+
+        private void ShowItemTooltip(RolledDropResult drop, ItemDefinition def, Vector2 pointerPanelPos)
+        {
+            if (_tooltip == null || _panelRoot == null || drop == null) return;
+
+            _lastPointerScreenPos = pointerPanelPos;
+            _hasLastPointerPos = true;
+
+            GameLanguage lang = GetActiveLanguage();
+            _tooltip.Clear();
+
+            Color rarityCol = CosmicTheme.RarityColor(drop.RarityTier);
+            SetUniformBorderColor(_tooltip, CosmicTheme.WithAlpha(rarityCol, 0.72f));
+
+            string rawName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (drop.ItemId ?? string.Empty);
+            string cleanName = TreasureChestDisplayCatalog.CleanItemDisplayName(rawName, def);
+            var titleLbl = CreateStyledLabel(null, "tc-tooltip-title", Color.Lerp(rarityCol, Color.white, 0.28f), fixedTypo: true);
+            SetPreLocalizedText(titleLbl, drop.Quantity > 1
+                ? $"{cleanName} (x{TreasureChestDisplayCatalog.FormatInteger(drop.Quantity, lang)})"
+                : cleanName);
+            _tooltip.Add(titleLbl);
+
+            int tierNum = ResolveDisplayTierNumber(def, drop.RarityTier);
+            string tierText = TreasureChestModalTextCatalog.TierLabel(tierNum, TreasureChestModalTextCatalog.RarityName(drop.RarityTier, lang), lang);
+            string catText = TreasureChestModalTextCatalog.CategoryLabel(TreasureChestDisplayCatalog.FormatCategoryKey(def), lang);
+            var metaParts = new List<string>(4) { tierText };
+            if (!string.IsNullOrWhiteSpace(catText)) metaParts.Add(catText);
+
+            ItemHoverComparisonReport report = def != null
+                ? ItemHoverComparisonEngine.BuildComparison(def, _currentHeroUnit, drop.Quantity)
+                : null;
+
+            if (report != null)
+            {
+                if (report.SellPriceSovereigns > 0)
+                    metaParts.Add(TreasureChestModalTextCatalog.SellValueLabel(lang, TreasureChestDisplayCatalog.FormatInteger(report.SellPriceSovereigns, lang)));
+                if (report.TotalWeightKg > 0.001f)
+                    metaParts.Add(TreasureChestModalTextCatalog.WeightLabel(lang, TreasureChestDisplayCatalog.FormatDecimal(report.TotalWeightKg, 2, lang)));
+            }
+
+            var metaLbl = CreateStyledLabel(null, "tc-tooltip-meta", ColorTooltipMeta, fixedTypo: true);
+            SetPreLocalizedText(metaLbl, string.Join(" · ", metaParts));
+            _tooltip.Add(metaLbl);
+
+            if (report != null && report.IsEquippable)
+            {
+                _tooltip.Add(CreateTooltipDivider());
+
+                string eqHeader = report.HasEquippedItem
+                    ? $"{TreasureChestModalTextCatalog.EquippedComparisonHeader(lang)}: {TreasureChestDisplayCatalog.CleanItemDisplayName(report.EquippedName)}"
+                    : TreasureChestModalTextCatalog.EquippedComparisonHeader(lang);
+                var eqLbl = CreateStyledLabel(null, "tc-tooltip-meta", ColorMutedText, fixedTypo: true);
+                SetPreLocalizedText(eqLbl, eqHeader);
+                _tooltip.Add(eqLbl);
+
+                if (report.StatLines != null && report.StatLines.Count > 0)
+                {
+                    for (int i = 0; i < report.StatLines.Count; i++)
+                    {
+                        var line = report.StatLines[i];
+                        if (line == null) continue;
+                        var row = new VisualElement { pickingMode = PickingMode.Ignore };
+                        row.AddToClassList("tc-tooltip-stat-row");
+
+                        var lbl = CreateStyledLabel(null, "tc-tooltip-stat-label", ColorMutedText, fixedTypo: true);
+                        SetPreLocalizedText(lbl, LocalizeStatLabel(line.StatLabel, lang));
+
+                        string valText = FormatStatLineText(line, lang);
+                        Color valColor = line.Direction == ItemStatComparisonDirection.Upgrade
+                            ? ColorDeltaUp
+                            : (line.Direction == ItemStatComparisonDirection.Downgrade ? ColorDeltaDown : ColorDeltaEq);
+                        string deltaClass = line.Direction == ItemStatComparisonDirection.Upgrade
+                            ? "tc-tooltip-stat-delta--up"
+                            : (line.Direction == ItemStatComparisonDirection.Downgrade ? "tc-tooltip-stat-delta--down" : "tc-tooltip-stat-delta--eq");
+                        var val = CreateStyledLabel(null, "tc-tooltip-stat-value", valColor, fixedTypo: true);
+                        val.AddToClassList(deltaClass);
+                        SetPreLocalizedText(val, valText);
+
+                        row.Add(lbl);
+                        row.Add(val);
+                        _tooltip.Add(row);
+                    }
+                }
+            }
+
+            string cleanDesc = TreasureChestDisplayCatalog.ResolveItemDescription(drop.ItemId, def, lang);
+            string cleanEffect = TreasureChestDisplayCatalog.CleanEffectLine(def?.SpecialEffect, def, lang);
+            if (!string.IsNullOrEmpty(cleanEffect) && !string.Equals(cleanEffect.Trim(), cleanDesc.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                _tooltip.Add(CreateTooltipDivider());
+                var effLbl = CreateStyledLabel(null, "tc-tooltip-effect", ColorEffectText, fixedTypo: true);
+                SetPreLocalizedText(effLbl, cleanEffect);
+                _tooltip.Add(effLbl);
+            }
+            else if (report == null || !report.IsEquippable)
+            {
+                _tooltip.Add(CreateTooltipDivider());
+            }
+
+            if (!string.IsNullOrEmpty(cleanDesc))
+            {
+                var descLbl = CreateStyledLabel(null, "tc-tooltip-desc", ColorDescText, fixedTypo: true);
+                SetPreLocalizedText(descLbl, cleanDesc);
+                _tooltip.Add(descLbl);
+            }
+
+            _tooltip.style.display = DisplayStyle.Flex;
+            PositionTooltip(pointerPanelPos);
+        }
+
+        private void PositionTooltip(Vector2 pointerPanelPos)
+        {
+            if (_tooltip == null || _panelRoot == null || _tooltip.style.display.value == DisplayStyle.None)
+                return;
+
+            Vector2 local = _panelRoot.WorldToLocal(pointerPanelPos);
+            float panelW = _panelRoot.layout.width;
+            float panelH = _panelRoot.layout.height;
+            if (float.IsNaN(panelW) || panelW < 10f) panelW = Screen.width;
+            if (float.IsNaN(panelH) || panelH < 10f) panelH = Screen.height;
+
+            float tipW = _tooltip.layout.width;
+            float tipH = _tooltip.layout.height;
+            if (float.IsNaN(tipW) || tipW < 10f) tipW = Mathf.Min(290f, panelW * 0.44f);
+            if (float.IsNaN(tipH) || tipH < 10f) tipH = 180f;
+
+            const float offset = 18f;
+            const float margin = 12f;
+
+            float x = local.x + offset;
+            if (x + tipW + margin > panelW)
+                x = local.x - tipW - offset;
+            x = Mathf.Clamp(x, margin, Mathf.Max(margin, panelW - tipW - margin));
+
+            float y = local.y + offset;
+            if (y + tipH + margin > panelH)
+                y = local.y - tipH - offset;
+            y = Mathf.Clamp(y, margin, Mathf.Max(margin, panelH - tipH - margin));
+
+            _tooltip.style.left = x;
+            _tooltip.style.top = y;
+        }
+
+        private void HideTooltip()
+        {
+            _hasLastPointerPos = false;
+            if (_tooltip != null)
+                _tooltip.style.display = DisplayStyle.None;
+        }
+
+        private VisualElement CreateTooltipDivider()
+        {
+            var div = new VisualElement { pickingMode = PickingMode.Ignore };
+            div.AddToClassList("tc-tooltip-divider");
+            return div;
+        }
+
+        private static string FormatStatLineText(ItemStatDiffLine line, GameLanguage lang)
+        {
+            string suffix = line.IsPercent ? "%" : string.Empty;
+            float val = line.IsPercent ? line.CandidateValue * 100f : line.CandidateValue;
+            float delta = line.IsPercent ? line.Delta * 100f : line.Delta;
+            int decimals = line.IsPercent ? 0 : (Mathf.Abs(val - Mathf.Round(val)) > 0.01f ? 1 : 0);
+
+            string candStr = TreasureChestDisplayCatalog.FormatDecimal(val, decimals, lang) + suffix;
+            if (Mathf.Abs(delta) < 0.01f)
+                return candStr;
+
+            string sign = delta > 0f ? "+" : "-";
+            string absDeltaStr = TreasureChestDisplayCatalog.FormatDecimal(Mathf.Abs(delta), decimals, lang) + suffix;
+            return $"{candStr} ({sign}{absDeltaStr})";
+        }
+
+        private void OnCollectButtonClicked()
+        {
+            SyncExternalCloseState();
+            if (!_state.IsOpen)
+            {
+                Close();
+                return;
+            }
+
+            var acknowledged = _state.Current;
+            if (_state.TryHandleConfirm(out var next))
+                HandleAcknowledgeOutcome(acknowledged, next);
+        }
+
+        private void OnCloseButtonClicked()
+        {
+            TryHandleEscape();
+        }
+
+        private void HandleScrimPointerDown(PointerDownEvent evt)
+        {
+            _scrimPointerDown = evt != null && evt.button == 0 && evt.target == _panelRoot;
+        }
+
+        private void HandleScrimPointerUp(PointerUpEvent evt)
+        {
+            // Mantém _scrimPointerDown quando o release ocorre no próprio scrim porque ClickEvent dispara logo após PointerUpEvent.
+            if (evt == null || evt.button != 0 || evt.target != _panelRoot)
+                _scrimPointerDown = false;
+        }
+
+        private void HandleScrimPointerCancel(PointerCancelEvent evt)
+        {
+            _scrimPointerDown = false;
+        }
+
+        private void HandleScrimClick(ClickEvent evt)
+        {
+            bool startedOnScrim = _scrimPointerDown;
+            _scrimPointerDown = false;
+            if (!startedOnScrim || evt == null || evt.button != 0 || evt.target != _panelRoot)
+                return;
+
+            SyncExternalCloseState();
+            if (!_state.IsOpen)
+                return;
+
+            var acknowledged = _state.Current;
+            if (_state.TryHandleScrimClick(out var next))
+            {
+                evt.StopPropagation();
+                HandleAcknowledgeOutcome(acknowledged, next);
+            }
+        }
+
+        private void HandleKeyDownTrickle(KeyDownEvent evt)
+        {
+            if (evt == null)
+                return;
+
+            SyncExternalCloseState();
+            if (!IsOpen && !_state.IsOpen)
+                return;
+
+            if (TreasureChestModalState.ParseKey(evt.keyCode.ToString()) != TreasureChestModalKey.Escape)
+                return;
+
+            // Unity 6000.7 KeyDownEvent não expõe isRepeat; bloqueia repetição enquanto a tecla segue pressionada.
+            if (!_heldAckKeys.Add(evt.keyCode))
+            {
+                evt.StopPropagation();
+                return;
+            }
+
+            if (TryHandleEscape())
+                evt.StopPropagation();
+        }
+
+        private void HandleKeyDown(KeyDownEvent evt)
+        {
+            if (evt == null)
+                return;
+
+            SyncExternalCloseState();
+            if (!IsOpen && !_state.IsOpen)
+                return;
+
+            TreasureChestModalKey key = TreasureChestModalState.ParseKey(evt.keyCode.ToString());
+            if (key == TreasureChestModalKey.None || key == TreasureChestModalKey.Escape)
+                return;
+
+            var targetEl = evt.target as VisualElement;
+            if (IsInsideButton(targetEl))
+                return;
+
+            if (key == TreasureChestModalKey.Space && IsInsideElement(targetEl, _itemsContainer))
+                return;
+
+            if (!_heldAckKeys.Add(evt.keyCode))
+            {
+                evt.StopPropagation();
+                return;
+            }
+
+            var acknowledged = _state.Current;
+            if (TreasureChestModalState.TryAcknowledgeByKey(_state, key, out _, out var next))
+            {
+                evt.StopPropagation();
+                HandleAcknowledgeOutcome(acknowledged, next);
+            }
+        }
+
+        private void HandleKeyUp(KeyUpEvent evt)
+        {
+            if (evt == null)
+                return;
+            _heldAckKeys.Remove(evt.keyCode);
+        }
+
+        private void HandleGeometryChanged(GeometryChangedEvent evt)
+        {
+            UpdateResponsiveClasses();
+        }
+
+        private void HandleTooltipGeometryChanged(GeometryChangedEvent evt)
+        {
+            if (!_hasLastPointerPos || _tooltip == null || _tooltip.style.display.value == DisplayStyle.None)
+                return;
+
+            if (Mathf.Abs(evt.newRect.width - evt.oldRect.width) <= 0.5f &&
+                Mathf.Abs(evt.newRect.height - evt.oldRect.height) <= 0.5f)
+                return;
+
+            PositionTooltip(_lastPointerScreenPos);
+        }
+
+        private bool IsInsideButton(VisualElement el)
+        {
+            for (var cur = el; cur != null && cur != _panelRoot; cur = cur.parent)
+            {
+                if (cur is Button)
+                    return true;
+            }
+            return false;
+        }
+
+        private bool IsInsideElement(VisualElement el, VisualElement ancestor)
+        {
+            if (ancestor == null) return false;
+            for (var cur = el; cur != null && cur != _panelRoot; cur = cur.parent)
+            {
+                if (cur == ancestor)
+                    return true;
+            }
+            return false;
+        }
+
+        private void HandleAcknowledgeOutcome(TreasureChestOpenResult acknowledged, TreasureChestOpenResult next)
+        {
+            _scrimPointerDown = false;
+            HideTooltip();
+
+            if (acknowledged != null)
+                OnChestAcknowledged?.Invoke(acknowledged);
+
+            if (next != null)
+            {
+                _currentHeroUnit = _heroUnitProvider?.Invoke() ?? _currentHeroUnit;
+                LastShownResult = next;
+                BindResult(next, playEnterAnim: true);
+                FocusPanelSafely();
+                GameAudioManager.Instance?.PlaySfx(GameSfxKind.UiClick, 0.7f);
+                if (next.IsSuperChest || next.RolledBracket >= TreasureChestRewardTier.Rare)
+                    PlayOptionalMysticReveal(next);
+                return;
+            }
+
+            _heldAckKeys.Clear();
+            CancelEnterAnimation();
+            ClearTransitionClasses();
+            GameAudioManager.Instance?.PlaySfx(GameSfxKind.UiCloseModal, 0.7f);
+            if (_theme != null && _theme.ActivePanel == ExclusivePanelId.TreasureChestLootModal)
+                _theme.CloseAll();
+        }
+
+        private void RegisterRootCallbacks()
+        {
+            if (_panelRoot == null) return;
+            _panelRoot.RegisterCallback<PointerDownEvent>(HandleScrimPointerDown);
+            _panelRoot.RegisterCallback<PointerUpEvent>(HandleScrimPointerUp);
+            _panelRoot.RegisterCallback<PointerCancelEvent>(HandleScrimPointerCancel);
+            _panelRoot.RegisterCallback<ClickEvent>(HandleScrimClick);
+            _panelRoot.RegisterCallback<KeyDownEvent>(HandleKeyDownTrickle, TrickleDown.TrickleDown);
+            _panelRoot.RegisterCallback<KeyDownEvent>(HandleKeyDown);
+            _panelRoot.RegisterCallback<KeyUpEvent>(HandleKeyUp, TrickleDown.TrickleDown);
+            _panelRoot.RegisterCallback<GeometryChangedEvent>(HandleGeometryChanged);
+            if (_tooltip != null)
+                _tooltip.RegisterCallback<GeometryChangedEvent>(HandleTooltipGeometryChanged);
+        }
+
+        private void UnregisterRootCallbacks()
+        {
+            if (_panelRoot == null) return;
+            _panelRoot.UnregisterCallback<PointerDownEvent>(HandleScrimPointerDown);
+            _panelRoot.UnregisterCallback<PointerUpEvent>(HandleScrimPointerUp);
+            _panelRoot.UnregisterCallback<PointerCancelEvent>(HandleScrimPointerCancel);
+            _panelRoot.UnregisterCallback<ClickEvent>(HandleScrimClick);
+            _panelRoot.UnregisterCallback<KeyDownEvent>(HandleKeyDownTrickle, TrickleDown.TrickleDown);
+            _panelRoot.UnregisterCallback<KeyDownEvent>(HandleKeyDown);
+            _panelRoot.UnregisterCallback<KeyUpEvent>(HandleKeyUp, TrickleDown.TrickleDown);
+            _panelRoot.UnregisterCallback<GeometryChangedEvent>(HandleGeometryChanged);
+            if (_tooltip != null)
+                _tooltip.UnregisterCallback<GeometryChangedEvent>(HandleTooltipGeometryChanged);
+        }
+
+        private void UpdateResponsiveClasses()
+        {
+            if (_panelRoot == null) return;
+            float w = _panelRoot.layout.width;
+            float h = _panelRoot.layout.height;
+            if (float.IsNaN(w) || w < 10f) w = Screen.width;
+            if (float.IsNaN(h) || h < 10f) h = Screen.height;
+
+            _panelRoot.EnableInClassList("tc-narrow", w > 0f && w < NarrowViewportWidth);
+            _panelRoot.EnableInClassList("tc-short", h > 0f && h < ShortViewportHeight);
+        }
+
+        private void PlayEnterAnimation()
+        {
+            if (_panelRoot == null) return;
+            CancelEnterAnimation();
+            _panelRoot.RemoveFromClassList("tc-closing");
+            _panelRoot.AddToClassList("tc-entering");
+            _enterAnimSchedule = _panelRoot.schedule.Execute(() =>
+            {
+                _panelRoot?.RemoveFromClassList("tc-entering");
+                _enterAnimSchedule = null;
+            }).StartingIn(16);
+        }
+
+        private void CancelEnterAnimation()
+        {
+            _enterAnimSchedule?.Pause();
+            _enterAnimSchedule = null;
+        }
+
+        private void ClearTransitionClasses()
+        {
+            if (_panelRoot == null) return;
+            _panelRoot.RemoveFromClassList("tc-entering");
+            _panelRoot.RemoveFromClassList("tc-closing");
+        }
+
+        private void FocusPanelSafely()
+        {
+            if (_panelRoot == null) return;
+            if (_panelRoot.panel != null)
+                _panelRoot.Focus();
+        }
+
+        private void PlayRevealAudio(TreasureChestOpenResult result)
+        {
+            if (result == null) return;
+            bool isHigh = result.IsSuperChest || result.RolledBracket >= TreasureChestRewardTier.Epic;
+            GameAudioManager.Instance?.PlaySfx(isHigh ? GameSfxKind.LevelUp : GameSfxKind.UiOpenModal, 0.8f);
+            PlayOptionalMysticReveal(result);
+        }
+
+        private static void PlayOptionalMysticReveal(TreasureChestOpenResult result)
+        {
+            if (!Application.isPlaying || result == null) return;
+            if (!result.IsSuperChest && result.RolledBracket < TreasureChestRewardTier.Rare) return;
+            try
+            {
+                string key = result.IsSuperChest || result.IsJackpot ? "crit_harmonic_ring" : "ui_coin_shimmer";
+                float vol = result.IsSuperChest || result.IsJackpot ? 0.55f : 0.42f;
+                MysticAudioRuntimeService.PlayGeneral(key, Vector3.zero, vol, is2D: true);
+            }
+            catch
+            {
+                // Áudio místico é opcional: nunca interrompe exibição do modal.
+            }
+        }
+
+        private Texture2D LoadItemThumbnail(ItemDefinition def, string itemId)
+        {
+            string cacheKey = !string.IsNullOrWhiteSpace(itemId) ? itemId : (def?.Id ?? string.Empty);
+            if (!string.IsNullOrEmpty(cacheKey) && _itemIconCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                return cached;
+
+            Texture2D tex = null;
+            if (!string.IsNullOrWhiteSpace(itemId))
+            {
+                tex = Resources.Load<Texture2D>($"Textures/UI/Items/{itemId}")
+                    ?? Resources.Load<Texture2D>($"Textures/UI/Items/Amulets/{itemId}")
+                    ?? Resources.Load<Texture2D>($"Textures/HUD/icon_{itemId}");
+            }
+
+            if (tex == null && def != null && !string.IsNullOrWhiteSpace(def.ThumbnailResourcePath))
+                tex = Resources.Load<Texture2D>(def.ThumbnailResourcePath);
+
+            if (tex == null && def != null && !string.IsNullOrWhiteSpace(def.ResourceModelPath))
+            {
+                string modelPath = def.ResourceModelPath.Replace('\\', '/');
+                int slash = modelPath.LastIndexOf('/');
+                string baseName = slash >= 0 ? modelPath.Substring(slash + 1) : modelPath;
+                if (baseName.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
+                    baseName = baseName.Substring(0, baseName.Length - 4);
+                if (!string.IsNullOrEmpty(baseName))
+                    tex = Resources.Load<Texture2D>($"Textures/UI/Items/{baseName}");
+            }
+
+            if (tex == null && def != null)
+            {
+                string fallbackPath = TreasureChestDisplayCatalog.ResolveIconFallbackResourcePath(def);
+                if (!string.IsNullOrWhiteSpace(fallbackPath))
+                    tex = Resources.Load<Texture2D>(fallbackPath);
+            }
+
+            if (tex == null)
+                tex = CosmicTheme.LoadIcon(IconOurosFallback);
+
+            if (tex != null && !string.IsNullOrEmpty(cacheKey))
+                _itemIconCache[cacheKey] = tex;
+
+            return tex;
+        }
+
+        private static List<RolledDropResult> CollectNonNullOverflowItems(List<RolledDropResult> overflowItems)
+        {
+            var valid = new List<RolledDropResult>();
+            if (overflowItems == null || overflowItems.Count == 0)
+                return valid;
+
+            for (int i = 0; i < overflowItems.Count; i++)
+            {
+                var item = overflowItems[i];
+                if (item != null)
+                    valid.Add(item);
+            }
+            return valid;
+        }
+
+        private static string BuildOverflowNamesList(List<RolledDropResult> overflowItems, GameLanguage lang)
+        {
+            if (overflowItems == null || overflowItems.Count == 0) return string.Empty;
+            var sb = new StringBuilder();
+            for (int i = 0; i < overflowItems.Count; i++)
+            {
+                var item = overflowItems[i];
+                if (item == null) continue;
+                var def = ItemCatalog.Get(item.ItemId);
+                string raw = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : (item.ItemId ?? string.Empty);
+                string clean = TreasureChestDisplayCatalog.CleanItemDisplayName(raw, def);
+                if (string.IsNullOrWhiteSpace(clean)) continue;
+                if (sb.Length > 0) sb.Append(", ");
+                sb.Append(clean);
+                if (item.Quantity > 1)
+                    sb.Append(" x").Append(TreasureChestDisplayCatalog.FormatInteger(item.Quantity, lang));
+            }
+            return sb.ToString();
+        }
+
+        private static string LocalizeStatLabel(string rawLabel, GameLanguage lang)
+        {
+            if (string.IsNullOrEmpty(rawLabel))
+                return string.Empty;
+            if (lang == GameLanguage.BR || lang == GameLanguage.PT)
+                return rawLabel;
+
+            return rawLabel switch
+            {
+                "ATQ" => lang switch
+                {
+                    GameLanguage.FR => "ATQ",
+                    GameLanguage.AL => "ANG",
+                    GameLanguage.CH => "攻击",
+                    GameLanguage.AR => "هجوم",
+                    _ => "ATK"
+                },
+                "MAG" => lang switch
+                {
+                    GameLanguage.CH => "魔攻",
+                    GameLanguage.AR => "سحر",
+                    _ => "MAG"
+                },
+                "DEF" => lang switch
+                {
+                    GameLanguage.FR => "DÉF",
+                    GameLanguage.AL => "VER",
+                    GameLanguage.CH => "防御",
+                    GameLanguage.AR => "دفاع",
+                    _ => "DEF"
+                },
+                "DEF.M" => lang switch
+                {
+                    GameLanguage.FR => "DÉF.M",
+                    GameLanguage.AL => "M.VER",
+                    GameLanguage.CH => "魔防",
+                    GameLanguage.AR => "دفاع سحري",
+                    _ => "M.DEF"
+                },
+                "HP" => lang switch
+                {
+                    GameLanguage.FR => "PV",
+                    GameLanguage.AL => "LP",
+                    GameLanguage.CH => "生命",
+                    GameLanguage.AR => "صحة",
+                    _ => "HP"
+                },
+                "MP" => lang switch
+                {
+                    GameLanguage.FR => "PM",
+                    GameLanguage.AL => "MP",
+                    GameLanguage.CH => "法力",
+                    GameLanguage.AR => "طاقة",
+                    _ => "MP"
+                },
+                "VEL" => lang switch
+                {
+                    GameLanguage.FR => "VIT",
+                    GameLanguage.AL => "GES",
+                    GameLanguage.CH => "速度",
+                    GameLanguage.AR => "سرعة",
+                    _ => "SPD"
+                },
+                "FOR" => lang switch
+                {
+                    GameLanguage.FR => "FOR",
+                    GameLanguage.AL => "STR",
+                    GameLanguage.CH => "力量",
+                    GameLanguage.AR => "قوة",
+                    _ => "STR"
+                },
+                "INT" => lang switch
+                {
+                    GameLanguage.CH => "智力",
+                    GameLanguage.AR => "ذكاء",
+                    _ => "INT"
+                },
+                "DES" => lang switch
+                {
+                    GameLanguage.FR => "DEX",
+                    GameLanguage.AL => "GESCH",
+                    GameLanguage.CH => "敏捷",
+                    GameLanguage.AR => "براعة",
+                    _ => "DEX"
+                },
+                "VIT" => lang switch
+                {
+                    GameLanguage.FR => "END",
+                    GameLanguage.AL => "KON",
+                    GameLanguage.CH => "体力",
+                    GameLanguage.AR => "حيوية",
+                    _ => "VIT"
+                },
+                "CRÍT" => lang switch
+                {
+                    GameLanguage.FR => "CRIT",
+                    GameLanguage.AL => "KRIT",
+                    GameLanguage.CH => "暴击",
+                    GameLanguage.AR => "حرجة",
+                    _ => "CRIT"
+                },
+                "VEL.ATQ" => lang switch
+                {
+                    GameLanguage.FR => "VIT.ATQ",
+                    GameLanguage.AL => "ANG.TMP",
+                    GameLanguage.CH => "攻速",
+                    GameLanguage.AR => "سرعة الهجوم",
+                    _ => "ATK SPD"
+                },
+                "Res.Elem" => lang switch
+                {
+                    GameLanguage.FR => "Rés. Élém",
+                    GameLanguage.AL => "Elem.-Res.",
+                    GameLanguage.CH => "元素抗性",
+                    GameLanguage.AR => "مقاومة عنصرية",
+                    _ => "Elem. Res"
+                },
+                "Res.Efeitos" => lang switch
+                {
+                    GameLanguage.FR => "Rés. Effets",
+                    GameLanguage.AL => "Effekt-Res.",
+                    GameLanguage.CH => "异常抗性",
+                    GameLanguage.AR => "مقاومة التأثيرات",
+                    _ => "Effect Res"
+                },
+                "Habilidade+" => lang switch
+                {
+                    GameLanguage.FR => "Compétence+",
+                    GameLanguage.AL => "Fähigkeit+",
+                    GameLanguage.CH => "技能+",
+                    GameLanguage.AR => "مهارة+",
+                    _ => "Skill+"
+                },
+                _ => rawLabel
+            };
+        }
+
+        private static int ResolveDisplayTierNumber(ItemDefinition def, EquipmentRarityTier rarity)
+        {
+            if (rarity == EquipmentRarityTier.BossUnique)
+                return 0;
+            bool isEquipmentOrGem = def == null
+                || def.Category == ItemCategory.Equipment
+                || (!string.IsNullOrEmpty(def.Id) && def.Id.StartsWith("gem_", StringComparison.OrdinalIgnoreCase))
+                || rarity >= EquipmentRarityTier.Rare;
+            return isEquipmentOrGem ? Mathf.Clamp((int)rarity, 1, 6) : 0;
+        }
+
+        private static GameLanguage GetActiveLanguage()
+        {
+            return LocalizationCatalog.ActiveLanguage;
+        }
+
+        private static void ApplyIconTexture(VisualElement target, string resourcePath)
+        {
+            if (target == null || string.IsNullOrEmpty(resourcePath)) return;
+            var tex = CosmicTheme.LoadIcon(resourcePath);
+            if (tex == null) return;
+            target.style.backgroundImage = new StyleBackground(tex);
+            target.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+        }
+
+        private static Label CreateStyledLabel(string name, string className, Color color, bool fixedTypo)
+        {
+            var lbl = new Label { pickingMode = PickingMode.Ignore, userData = PreLocalizedText.Marker };
+            if (!string.IsNullOrEmpty(name)) lbl.name = name;
+            if (!string.IsNullOrEmpty(className)) lbl.AddToClassList(className);
+            if (fixedTypo) lbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            lbl.style.color = color;
+            return lbl;
+        }
+
+        private static void SetPreLocalizedText(Label lbl, string text)
+        {
+            if (lbl == null) return;
+            lbl.userData = PreLocalizedText.Marker;
+            lbl.text = text ?? string.Empty;
+        }
+
+        private static void SetUniformBorderColor(VisualElement el, Color color)
+        {
+            if (el == null) return;
+            el.style.borderTopColor = color;
+            el.style.borderBottomColor = color;
+            el.style.borderLeftColor = color;
+            el.style.borderRightColor = color;
+        }
+
+        private static Color HexColor(int rgb, float alpha = 1f)
+        {
+            return new Color(
+                ((rgb >> 16) & 0xFF) / 255f,
+                ((rgb >> 8) & 0xFF) / 255f,
+                (rgb & 0xFF) / 255f,
+                alpha);
         }
 
         /// <summary>Texto do selo sem o símbolo de texto inicial (★ ✦ ◆ ● ○): o selo já tem cor/brilho da faixa.</summary>
@@ -298,21 +1519,6 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (string.IsNullOrEmpty(s)) return s;
             return s.TrimStart('★', '✦', '◆', '●', '○', ' ');
-        }
-
-        private static Texture2D LoadItemThumbnail(ItemDefinition def, string itemId)
-        {
-            if (!string.IsNullOrWhiteSpace(itemId))
-            {
-                var direct = Resources.Load<Texture2D>($"Textures/UI/Items/{itemId}");
-                if (direct != null) return direct;
-            }
-            if (def != null && !string.IsNullOrWhiteSpace(def.ThumbnailResourcePath))
-            {
-                var thumb = Resources.Load<Texture2D>(def.ThumbnailResourcePath);
-                if (thumb != null) return thumb;
-            }
-            return null;
         }
 
         public static string FormatBracketBadge(TreasureChestRewardTier bracket, bool isSuper)
@@ -336,19 +1542,6 @@ namespace PlanetDiscover.Presentation.UI
                 TreasureChestRewardTier.Rare             => new Color(0.32f, 0.78f, 1.00f),
                 TreasureChestRewardTier.Normal           => new Color(0.38f, 0.94f, 0.62f),
                 _                                        => new Color(0.80f, 0.86f, 0.92f)
-            };
-        }
-
-        private static Color GetRarityColor(EquipmentRarityTier tier)
-        {
-            return tier switch
-            {
-                EquipmentRarityTier.Unique         => new Color(1.00f, 0.82f, 0.22f),
-                EquipmentRarityTier.UltraLegendary => new Color(1.00f, 0.56f, 0.24f),
-                EquipmentRarityTier.Legendary      => new Color(0.98f, 0.76f, 0.28f),
-                EquipmentRarityTier.Epic           => new Color(0.78f, 0.46f, 1.00f),
-                EquipmentRarityTier.Rare           => new Color(0.32f, 0.78f, 1.00f),
-                _                                  => new Color(0.84f, 0.90f, 0.96f)
             };
         }
     }

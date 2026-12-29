@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using PlanetDiscover.Core.Monsters;
 
 namespace PlanetDiscover.Core.Items
@@ -41,13 +42,19 @@ namespace PlanetDiscover.Core.Items
         public string PlanetId;
         public TreasureChestKind ChestKind = TreasureChestKind.Common;
         public string ChestDisplayName;
+        public string SourceEnemyName;
         public float DropProbabilityMultiplier = 1.0f;
+        public double RollValue01;
+        public double BracketChancePercent;
         public TreasureChestRewardTier RolledBracket;
         public bool IsJackpot => RolledBracket == TreasureChestRewardTier.LegendaryJackpot;
         public bool IsSuperChest => ChestKind == TreasureChestKind.Super;
+        public bool IsClaimed;
         public int GoldEarned;
         public int CrystalDustEarned;
         public List<RolledDropResult> DroppedItems = new List<RolledDropResult>();
+        public List<RolledDropResult> OverflowItems = new List<RolledDropResult>();
+        public bool HasOverflow => OverflowItems != null && OverflowItems.Count > 0;
         public string SummaryMessage;
     }
 
@@ -85,9 +92,11 @@ namespace PlanetDiscover.Core.Items
         public void AddPendingDynamicChest(TreasureChestWorldNode node)
         {
             if (node == null || string.IsNullOrWhiteSpace(node.ChestId)) return;
+            if (IsOpened(node.ChestId)) return;
             if (PendingDynamicChests == null) PendingDynamicChests = new List<TreasureChestWorldNode>();
             for (int i = 0; i < PendingDynamicChests.Count; i++)
-                if (string.Equals(PendingDynamicChests[i].ChestId, node.ChestId, StringComparison.OrdinalIgnoreCase))
+                if (PendingDynamicChests[i] != null &&
+                    string.Equals(PendingDynamicChests[i].ChestId, node.ChestId, StringComparison.OrdinalIgnoreCase))
                     return;
             PendingDynamicChests.Add(node);
             if (node.Kind == TreasureChestKind.Super)
@@ -439,8 +448,11 @@ namespace PlanetDiscover.Core.Items
             if (chance <= 0.0) return false;
 
             double roll = deterministicRoll01.HasValue
-                ? Math.Max(0.0, Math.Min(0.9999999, deterministicRoll01.Value))
+                ? deterministicRoll01.Value
                 : (rng ?? new Random()).NextDouble();
+            if (double.IsNaN(roll) || double.IsInfinity(roll))
+                roll = 0.9999999;
+            roll = Math.Max(0.0, Math.Min(0.9999999, roll));
 
             if (chance < 1.0 && roll >= chance)
                 return false;
@@ -450,12 +462,15 @@ namespace PlanetDiscover.Core.Items
             string safeEnemy = string.IsNullOrWhiteSpace(defeatedEnemyName)
                 ? (rank == MonsterCombatRank.UniqueBoss ? "Chefe" : "General")
                 : defeatedEnemyName;
+            string displayEnemy = StripTrailingParentheticalSuffix(safeEnemy);
+            if (string.IsNullOrWhiteSpace(displayEnemy))
+                displayEnemy = safeEnemy;
 
             spawnedChest = new TreasureChestWorldNode
             {
                 ChestId = $"super_chest_{safePlanet}_{DateTime.UtcNow.Ticks}_{_dynamicDropSequence}",
                 PlanetId = safePlanet,
-                DisplayName = $"Super Baú do Tesouro ({safeEnemy})",
+                DisplayName = $"Super Baú — {displayEnemy}",
                 Kind = TreasureChestKind.Super,
                 IsDynamicDrop = true,
                 SourceEnemyName = safeEnemy,
@@ -468,6 +483,24 @@ namespace PlanetDiscover.Core.Items
 
         public static double GetEffectiveProbabilityMultiplier(TreasureChestKind kind)
             => kind == TreasureChestKind.Super ? SuperChestProbabilityMultiplier : 1.0;
+
+        /// <summary>
+        /// Retorna o percentual exato da faixa de recompensa para o tipo de baú informado.
+        /// Comum: 0.1% / 1.0% / 5.0% / 25.0% / 68.9%.
+        /// Super (3x): 0.3% / 3.0% / 15.0% / 75.0% / 6.7%.
+        /// </summary>
+        public static double GetBracketChancePercent(TreasureChestRewardTier bracket, TreasureChestKind kind)
+        {
+            bool isSuper = kind == TreasureChestKind.Super;
+            switch (bracket)
+            {
+                case TreasureChestRewardTier.LegendaryJackpot: return isSuper ? 0.3 : 0.1;
+                case TreasureChestRewardTier.Epic:             return isSuper ? 3.0 : 1.0;
+                case TreasureChestRewardTier.Rare:             return isSuper ? 15.0 : 5.0;
+                case TreasureChestRewardTier.Normal:           return isSuper ? 75.0 : 25.0;
+                default:                                       return isSuper ? 6.7 : 68.9;
+            }
+        }
 
         /// <summary>
         /// Rola exatamente as faixas oficiais de Baú do Tesouro (Baú Comum 1x):
@@ -511,17 +544,55 @@ namespace PlanetDiscover.Core.Items
             int planetDangerLevel = 1,
             TreasureChestKind chestKind = TreasureChestKind.Common,
             string displayName = null)
+            => RollChestContents(chestId, planetId, rng, planetDangerLevel, chestKind, displayName, null);
+
+        public static TreasureChestOpenResult RollChestContents(
+            string chestId,
+            string planetId,
+            Random rng,
+            int planetDangerLevel,
+            TreasureChestKind chestKind,
+            string displayName,
+            string sourceEnemyName)
         {
             EnsureInitialized();
             var safeRng = rng ?? new Random();
             var table = GetTableForPlanet(planetId);
             double roll = safeRng.NextDouble();
             var bracket = RollRewardBracket(roll, chestKind);
+            double bracketChancePercent = GetBracketChancePercent(bracket, chestKind);
             bool isSuper = chestKind == TreasureChestKind.Super;
             float superCurrencyMult = isSuper ? 2.5f : 1.0f;
+            int safeDanger = Math.Max(1, Math.Min(1000, planetDangerLevel));
 
-            int baseGold = (45 + planetDangerLevel * 35) * (bracket == TreasureChestRewardTier.LegendaryJackpot ? 6 : (bracket == TreasureChestRewardTier.Epic ? 3 : 1));
-            int baseDust = (12 + planetDangerLevel * 8) * (bracket == TreasureChestRewardTier.LegendaryJackpot ? 5 : (bracket == TreasureChestRewardTier.Epic ? 2 : 1));
+            float goldBracketMult;
+            float dustBracketMult;
+            switch (bracket)
+            {
+                case TreasureChestRewardTier.LegendaryJackpot:
+                    goldBracketMult = 6.0f;
+                    dustBracketMult = 5.0f;
+                    break;
+                case TreasureChestRewardTier.Epic:
+                    goldBracketMult = 3.0f;
+                    dustBracketMult = 2.0f;
+                    break;
+                case TreasureChestRewardTier.Rare:
+                    goldBracketMult = 1.6f;
+                    dustBracketMult = 1.5f;
+                    break;
+                case TreasureChestRewardTier.Normal:
+                    goldBracketMult = 1.15f;
+                    dustBracketMult = 1.1f;
+                    break;
+                default:
+                    goldBracketMult = 1.0f;
+                    dustBracketMult = 1.0f;
+                    break;
+            }
+
+            float baseGold = (45 + safeDanger * 35) * goldBracketMult;
+            float baseDust = (12 + safeDanger * 8) * dustBracketMult;
 
             var result = new TreasureChestOpenResult
             {
@@ -532,7 +603,10 @@ namespace PlanetDiscover.Core.Items
                 ChestDisplayName = string.IsNullOrWhiteSpace(displayName)
                     ? (isSuper ? "Super Baú do Tesouro" : "Baú do Tesouro")
                     : displayName,
+                SourceEnemyName = string.IsNullOrWhiteSpace(sourceEnemyName) ? null : sourceEnemyName,
                 DropProbabilityMultiplier = (float)GetEffectiveProbabilityMultiplier(chestKind),
+                RollValue01 = roll,
+                BracketChancePercent = bracketChancePercent,
                 RolledBracket = bracket,
                 GoldEarned = Math.Max(1, (int)Math.Round(baseGold * superCurrencyMult)),
                 CrystalDustEarned = Math.Max(1, (int)Math.Round(baseDust * superCurrencyMult))
@@ -558,80 +632,154 @@ namespace PlanetDiscover.Core.Items
                     break;
             }
 
+            bool fellBackToCommonPool = false;
             if (sourcePool == null || sourcePool.Count == 0)
-                sourcePool = table.CommonLootItems;
-
-            string primaryItemId = sourcePool[safeRng.Next(sourcePool.Count)];
-            var primaryDef = ItemCatalog.Get(primaryItemId);
-            int primaryQty = (bracket == TreasureChestRewardTier.CommonLoot && (primaryDef == null || primaryDef.MaxStack > 1))
-                ? safeRng.Next(1, 4)
-                : 1;
-
-            result.DroppedItems.Add(new RolledDropResult
             {
-                ItemId = primaryItemId,
-                Quantity = primaryQty,
-                RarityTier = primaryDef != null && primaryDef.Category == ItemCategory.Equipment
-                    ? primaryDef.RarityTier
-                    : MapBracketToEquipmentRarity(bracket)
-            });
+                sourcePool = table.CommonLootItems;
+                fellBackToCommonPool = true;
+            }
 
-            // Super Baú concede 1 rolagem secundária extra de Equipamento/Gema (Raro ou Normal)!
+            var rolledIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string primaryItemId = PickItemIdPreferDistinct(sourcePool, rolledIds, safeRng);
+            ItemDefinition primaryDef = null;
+            int primaryQty = 1;
+            if (!string.IsNullOrWhiteSpace(primaryItemId))
+            {
+                primaryDef = ItemCatalog.Get(primaryItemId);
+                primaryQty = (bracket == TreasureChestRewardTier.CommonLoot && (primaryDef == null || primaryDef.MaxStack > 1))
+                    ? safeRng.Next(1, 4)
+                    : 1;
+
+                EquipmentRarityTier primaryRarity;
+                if (primaryDef != null && primaryDef.Category == ItemCategory.Equipment)
+                    primaryRarity = primaryDef.RarityTier;
+                else if (fellBackToCommonPool)
+                    primaryRarity = primaryDef != null ? primaryDef.RarityTier : EquipmentRarityTier.Normal;
+                else
+                    primaryRarity = MapBracketToEquipmentRarity(bracket);
+
+                rolledIds.Add(primaryItemId);
+                result.DroppedItems.Add(new RolledDropResult
+                {
+                    ItemId = primaryItemId,
+                    Quantity = primaryQty,
+                    RarityTier = primaryRarity
+                });
+            }
+
+            // Super Baú concede 1 rolagem secundária extra de Equipamento/Gema (Raro 35% ou Normal 65%)
             if (isSuper)
             {
-                var secondaryPool = (safeRng.NextDouble() < 0.35 && table.RareItems.Count > 0)
-                    ? table.RareItems
-                    : table.NormalItems;
-                if (secondaryPool != null && secondaryPool.Count > 0)
+                bool preferRare = safeRng.NextDouble() < 0.35;
+                List<string> secondaryPool;
+                EquipmentRarityTier secondaryFallbackTier;
+                if (preferRare && table.RareItems != null && table.RareItems.Count > 0)
                 {
-                    string secId = secondaryPool[safeRng.Next(secondaryPool.Count)];
-                    if (!string.Equals(secId, primaryItemId, StringComparison.OrdinalIgnoreCase))
+                    secondaryPool = table.RareItems;
+                    secondaryFallbackTier = EquipmentRarityTier.Rare;
+                }
+                else if (table.NormalItems != null && table.NormalItems.Count > 0)
+                {
+                    secondaryPool = table.NormalItems;
+                    secondaryFallbackTier = EquipmentRarityTier.Normal;
+                }
+                else
+                {
+                    secondaryPool = table.RareItems;
+                    secondaryFallbackTier = EquipmentRarityTier.Rare;
+                }
+
+                string secId = PickItemIdPreferDistinct(secondaryPool, rolledIds, safeRng);
+                AddOrMergeDrop(result.DroppedItems, rolledIds, secId, 1, secondaryFallbackTier);
+            }
+
+            // Sempre adiciona 1 material/consumível extra do mapa (sensação generosa de abrir baú!)
+            if (table.CommonLootItems != null && table.CommonLootItems.Count > 0)
+            {
+                string bonusId = PickItemIdPreferDistinct(table.CommonLootItems, rolledIds, safeRng);
+                var bonusDef = !string.IsNullOrWhiteSpace(bonusId) ? ItemCatalog.Get(bonusId) : null;
+                int bonusQty = (bonusDef == null || bonusDef.MaxStack > 1)
+                    ? (isSuper ? safeRng.Next(2, 5) : safeRng.Next(1, 3))
+                    : 1;
+                AddOrMergeDrop(result.DroppedItems, rolledIds, bonusId, bonusQty, EquipmentRarityTier.Normal);
+            }
+
+            string itemName = primaryDef != null ? primaryDef.Name : (primaryItemId ?? "Tesouro");
+            string prefix = isSuper ? "SUPER BAÚ (3x)" : "BAÚ";
+            string pctText = bracketChancePercent.ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',') + "%";
+
+            result.SummaryMessage = bracket switch
+            {
+                TreasureChestRewardTier.LegendaryJackpot => $"JACKPOT LENDÁRIO ({pctText})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} SOB + {result.CrystalDustEarned:N0} Pó de Estrela!",
+                TreasureChestRewardTier.Epic             => $"TESOURO ÉPICO ({pctText})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} SOB + {result.CrystalDustEarned:N0} Pó de Estrela!",
+                TreasureChestRewardTier.Rare             => $"TESOURO RARO ({pctText})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} SOB + {result.CrystalDustEarned:N0} Pó de Estrela!",
+                TreasureChestRewardTier.Normal           => $"{prefix} DO TESOURO ({pctText})! Você obteve [{itemName}] + {result.GoldEarned:N0} SOB + {result.CrystalDustEarned:N0} Pó de Estrela!",
+                _                                        => $"{prefix} ABERTO (Loot Comum, {pctText})! Você obteve {primaryQty}x {itemName} + {result.GoldEarned:N0} SOB + {result.CrystalDustEarned:N0} Pó de Estrela!"
+            };
+
+            return result;
+        }
+
+        private static string StripTrailingParentheticalSuffix(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+            string s = raw.Trim();
+            while (s.EndsWith(")", StringComparison.Ordinal))
+            {
+                int openIdx = s.LastIndexOf('(');
+                if (openIdx <= 0) break;
+                string head = s.Substring(0, openIdx).TrimEnd();
+                if (head.Length == 0) break;
+                s = head;
+            }
+            return s;
+        }
+
+        private static string PickItemIdPreferDistinct(List<string> pool, HashSet<string> rolledIds, Random rng)
+        {
+            if (pool == null || pool.Count == 0) return null;
+            int start = rng.Next(pool.Count);
+            string firstNonEmpty = null;
+            for (int offset = 0; offset < pool.Count; offset++)
+            {
+                string candidate = pool[(start + offset) % pool.Count];
+                if (string.IsNullOrWhiteSpace(candidate)) continue;
+                if (firstNonEmpty == null) firstNonEmpty = candidate;
+                if (!rolledIds.Contains(candidate))
+                    return candidate;
+            }
+            return firstNonEmpty;
+        }
+
+        private static void AddOrMergeDrop(
+            List<RolledDropResult> drops,
+            HashSet<string> rolledIds,
+            string itemId,
+            int quantity,
+            EquipmentRarityTier fallbackRarity)
+        {
+            if (string.IsNullOrWhiteSpace(itemId) || quantity <= 0) return;
+
+            if (!rolledIds.Add(itemId))
+            {
+                for (int i = 0; i < drops.Count; i++)
+                {
+                    if (drops[i] != null &&
+                        string.Equals(drops[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))
                     {
-                        var secDef = ItemCatalog.Get(secId);
-                        result.DroppedItems.Add(new RolledDropResult
-                        {
-                            ItemId = secId,
-                            Quantity = 1,
-                            RarityTier = secDef != null && secDef.Category == ItemCategory.Equipment
-                                ? secDef.RarityTier
-                                : EquipmentRarityTier.Rare
-                        });
+                        drops[i].Quantity += quantity;
+                        return;
                     }
                 }
             }
 
-            // Sempre adiciona 1 material/consumível extra do mapa (sensação generosa de abrir baú!)
-            if (table.CommonLootItems.Count > 0)
+            var def = ItemCatalog.Get(itemId);
+            drops.Add(new RolledDropResult
             {
-                string bonusId = table.CommonLootItems[safeRng.Next(table.CommonLootItems.Count)];
-                if (!string.Equals(bonusId, primaryItemId, StringComparison.OrdinalIgnoreCase))
-                {
-                    result.DroppedItems.Add(new RolledDropResult
-                    {
-                        ItemId = bonusId,
-                        Quantity = isSuper ? safeRng.Next(2, 5) : safeRng.Next(1, 3),
-                        RarityTier = EquipmentRarityTier.Normal
-                    });
-                }
-            }
-
-            string itemName = primaryDef != null ? primaryDef.Name : primaryItemId;
-            string prefix = isSuper ? "SUPER BAÚ (3×)" : "BAÚ";
-            string pctJackpot = isSuper ? "0,3%" : "0,1%";
-            string pctEpic = isSuper ? "3%" : "1%";
-            string pctRare = isSuper ? "15%" : "5%";
-            string pctNormal = isSuper ? "75%" : "25%";
-
-            result.SummaryMessage = bracket switch
-            {
-                TreasureChestRewardTier.LegendaryJackpot => $"★ JACKPOT LENDÁRIO ({pctJackpot})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} SOB + {result.CrystalDustEarned} Pó!",
-                TreasureChestRewardTier.Epic             => $"✦ TESOURO ÉPICO ({pctEpic})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} SOB + {result.CrystalDustEarned} Pó!",
-                TreasureChestRewardTier.Rare             => $"◆ TESOURO RARO ({pctRare})! {prefix} concedeu [{itemName}] + {result.GoldEarned:N0} SOB + {result.CrystalDustEarned} Pó!",
-                TreasureChestRewardTier.Normal           => $"{prefix} DO TESOURO ({pctNormal})! Você obteve [{itemName}] + {result.GoldEarned:N0} SOB!",
-                _                                        => $"{prefix} ABERTO (Loot Comum)! Você obteve {primaryQty}x {itemName} + {result.GoldEarned:N0} SOB!"
-            };
-
-            return result;
+                ItemId = itemId,
+                Quantity = quantity,
+                RarityTier = def != null ? def.RarityTier : fallbackRarity
+            });
         }
 
         private static EquipmentRarityTier MapBracketToEquipmentRarity(TreasureChestRewardTier bracket)
