@@ -4,12 +4,12 @@ Shader "PlanetDiscover/VFX/HangarJetFlameParticle"
     {
         _BaseMap ("Flipbook Sprite Sheet", 2D) = "white" {}
         _FlipbookGrid ("Sprite Sheet Columns/Rows (x, y)", Vector) = (4, 4, 0, 0)
-        [HDR] _CoreColor ("White-Hot Core HDR", Color) = (3.40, 3.10, 2.25, 1.0)
-        [HDR] _MidColor ("Primary Flame HDR", Color) = (3.00, 1.32, 0.18, 1.0)
-        [HDR] _TipColor ("Cooling Outer Tip HDR", Color) = (1.35, 0.18, 0.03, 1.0)
+        [HDR] _CoreColor ("Electric Ion Core HDR", Color) = (0.32, 1.58, 3.05, 1.0)
+        [HDR] _MidColor ("Primary Ion Plume HDR", Color) = (0.05, 0.78, 2.42, 1.0)
+        [HDR] _TipColor ("Cooling Outer Ion Tip HDR", Color) = (0.02, 0.22, 1.28, 1.0)
         _Mode ("0=Flame4x4, 1=Smoke4x4, 2=HotEmber, 3=LightShaft", Float) = 0.0
-        _Intensity ("Global HDR Intensity", Range(0.1, 6.0)) = 1.65
-        _Alpha ("Global Alpha", Range(0.0, 2.0)) = 0.90
+        _Intensity ("Global HDR Intensity", Range(0.1, 6.0)) = 1.05
+        _Alpha ("Global Alpha", Range(0.0, 2.0)) = 0.72
         _FlickerStrength ("Flicker Strength", Range(0.0, 0.7)) = 0.20
         _FlickerSpeed ("Flicker Speed", Float) = 24.0
         [HideInInspector] _SrcBlend ("Src Blend", Float) = 5.0
@@ -96,13 +96,13 @@ Shader "PlanetDiscover/VFX/HangarJetFlameParticle"
                 float2 g = max(float2(1.0, 1.0), grid);
                 float2 cellUV = frac(uv * g);
                 float2 boxDist = abs(cellUV * 2.0 - 1.0);
-                return (half)((1.0 - smoothstep(0.76, 0.99, boxDist.x)) * (1.0 - smoothstep(0.76, 0.99, boxDist.y)));
+                return (half)((1.0 - smoothstep(0.66, 0.98, boxDist.x)) * (1.0 - smoothstep(0.66, 0.98, boxDist.y)));
             }
 
             half4 frag(Varyings IN) : SV_Target
             {
-                float phase = dot(floor(IN.positionWS * 4.0), float3(12.9898, 78.233, 37.719));
-                half flicker = (half)(1.0 - _FlickerStrength * 0.5 + _FlickerStrength * 0.5 * sin(_Time.y * _FlickerSpeed + phase));
+                float flickerWave = sin(dot(IN.positionWS, float3(7.31, 11.17, 5.73)) + _Time.y * _FlickerSpeed);
+                half flicker = (half)(1.0 - _FlickerStrength * 0.5 + _FlickerStrength * 0.5 * flickerWave);
 
                 if (_Mode < 0.5)
                 {
@@ -131,7 +131,7 @@ Shader "PlanetDiscover/VFX/HangarJetFlameParticle"
                     half guard = CellEdgeGuard(IN.uv, _FlipbookGrid.xy);
                     float2 g = max(float2(1.0, 1.0), _FlipbookGrid.xy);
                     float2 cellUV = frac(IN.uv * g) * 2.0 - 1.0;
-                    half radialGuard = (half)(1.0 - smoothstep(0.68, 0.99, length(cellUV)));
+                    half radialGuard = (half)(1.0 - smoothstep(0.60, 0.96, length(cellUV)));
                     half puff = tex.a * guard * radialGuard;
                     if (puff <= 0.008h) discard;
 
@@ -149,11 +149,12 @@ Shader "PlanetDiscover/VFX/HangarJetFlameParticle"
                     // Mode 2: Faíscas incandescentes / brasas alongadas (zero quadrados, 100% radial/afilado)
                     float2 p = IN.uv * 2.0 - 1.0;
                     float d = length(p);
-                    if (d > 1.0) discard;
-                    half core = (half)exp(-d * d * 11.0);
-                    half halo = (half)pow(max(1.0 - d, 0.0), 2.35);
+                    if (d >= 1.0) discard;
+                    half core = (half)exp(-d * d * 13.0);
+                    half halo = (half)pow(max(saturate(1.0 - d), 0.0001), 2.6);
+                    half edgeFade = (half)(1.0 - smoothstep(0.72, 0.98, d));
                     half3 rgb = lerp(_MidColor.rgb, _CoreColor.rgb, saturate(core * 1.25h)) * (_Intensity * flicker);
-                    half alpha = saturate((halo * 0.85h + core * 0.75h) * IN.color.a * _Alpha);
+                    half alpha = saturate((halo * 0.72h + core * 0.90h) * edgeFade * IN.color.a * _Alpha);
                     if (alpha <= 0.004h) discard;
                     return half4(rgb * IN.color.rgb, alpha);
                 }
