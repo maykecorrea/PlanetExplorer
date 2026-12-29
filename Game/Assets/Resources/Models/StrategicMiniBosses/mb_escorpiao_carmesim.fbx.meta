@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: mb_escorpiao_carmesim_Armature|Spawn
+      takeName: Spawn
       internalID: 2230845887615926323
       firstFrame: 0
       lastFrame: 48
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: mb_escorpiao_carmesim_Armature|Idle
+      takeName: Idle
       internalID: 8334470397706515783
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: mb_escorpiao_carmesim_Armature|Walk
+      takeName: Walk
       internalID: -5868074398998615476
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: mb_escorpiao_carmesim_Armature|Attack
+      takeName: Attack
       internalID: 6388911462679473426
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: mb_escorpiao_carmesim_Armature|Defend
+      takeName: Defend
       internalID: 6548470035031716585
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: mb_escorpiao_carmesim_Armature|CastMagic
+      takeName: CastMagic
       internalID: 2900474620801538390
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: mb_escorpiao_carmesim_Armature|Skill
+      takeName: Skill
       internalID: 8135939483063962614
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: mb_escorpiao_carmesim_Armature|Death
+      takeName: Death
       internalID: -6640513902773260854
       firstFrame: 0
       lastFrame: 52

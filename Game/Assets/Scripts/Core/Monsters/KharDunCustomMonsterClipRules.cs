@@ -244,6 +244,7 @@ namespace PlanetDiscover.Core.Monsters
 
         public static float WalkPlaybackRate(float speedMetersPerSecond, float nominalSpeed)
         {
+            if (speedMetersPerSecond <= 0.05f) return 0f;
             float baseSpd = Math.Max(0.8f, nominalSpeed * 0.72f);
             float rate = speedMetersPerSecond / baseSpd;
             if (rate < 0.70f) rate = 0.70f;
@@ -286,8 +287,8 @@ namespace PlanetDiscover.Core.Monsters
             float wa = inAtk ? Envelope(attackT, ad, AttackFadeIn, AttackFadeOut) : 0f;
 
             float wh = hitT >= 0f && hitT < hd ? Envelope(hitT, hd, HitFadeIn, HitFadeOut) : 0f;
-            if (inSkill1 || inSkill2) wh *= 0.28f;
-            else if (inAtk) wh *= 0.45f;
+            if (inSkill1 || inSkill2) wh *= 0.12f;
+            else if (inAtk) wh *= 0.18f;
 
             m.Hit = Math.Min(rest, wh);
             rest -= m.Hit;

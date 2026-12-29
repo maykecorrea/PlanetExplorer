@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: mb_cao_basalto_magma_Armature|Spawn
+      takeName: Spawn
       internalID: 4911475627828244964
       firstFrame: 0
       lastFrame: 48
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: mb_cao_basalto_magma_Armature|Idle
+      takeName: Idle
       internalID: 4331303232455261970
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: mb_cao_basalto_magma_Armature|Walk
+      takeName: Walk
       internalID: 4751717984000732233
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: mb_cao_basalto_magma_Armature|Attack
+      takeName: Attack
       internalID: -1293658653735360542
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: mb_cao_basalto_magma_Armature|Defend
+      takeName: Defend
       internalID: 3148630463349525622
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: mb_cao_basalto_magma_Armature|CastMagic
+      takeName: CastMagic
       internalID: -6700693073091938728
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: mb_cao_basalto_magma_Armature|Skill
+      takeName: Skill
       internalID: -4978229598850915344
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: mb_cao_basalto_magma_Armature|Death
+      takeName: Death
       internalID: 8992921499621268498
       firstFrame: 0
       lastFrame: 52

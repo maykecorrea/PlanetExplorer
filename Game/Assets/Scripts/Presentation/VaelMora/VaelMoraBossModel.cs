@@ -185,7 +185,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Anim == null || IsDead || !HasClip(clip)) return;
             var s = Anim[clip];
             s.speed = speed;
-            s.time = 0f;
+            if (fade <= 0f || s.weight <= 0.02f) s.time = 0f;
             s.enabled = true;
             if (fade <= 0f) { s.weight = 1f; Anim.Play(clip); }
             else Anim.CrossFade(clip, fade);
@@ -202,7 +202,16 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
         public void PlayDeath() { if (IsDead) return; Play(VaelMoraBossModels.Death, 0.15f); IsDead = true; }
         /// <summary>Volta à vida (forma 2 do Glob / revanche) e toca o Idle.</summary>
-        public void Revive() { IsDead = false; Play(VaelMoraBossModels.Idle, 0.2f); }
+        public void Revive()
+        {
+            IsDead = false;
+            _sq = 0f;
+            _sqV = 0f;
+            _infl = 0f;
+            _inflGoal = 0f;
+            ApplySoftBodyWeights();
+            Play(VaelMoraBossModels.Idle, 0.2f);
+        }
 
         /// <summary>Revanche / titã: mesmos clipes, cor-base e emissão multiplicadas por MaterialPropertyBlock (null = original).</summary>
         public void SetTint(Color? baseMul, float emissionMul = 1f)
@@ -271,8 +280,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_soft.Count == 0 || dt <= 0f) return;
             _sqV += (-_sq * 60f - _sqV * 7f) * dt; _sq += _sqV * dt; _sq = Mathf.Clamp(_sq, -1f, 1f);
             _infl = Mathf.MoveTowards(_infl, _inflGoal, dt * 1.5f);
+            ApplySoftBodyWeights();
+        }
+
+        private void ApplySoftBodyWeights()
+        {
+            if (_soft.Count == 0) return;
             foreach (var smr in _soft)
             {
+                if (smr == null) continue;
                 var mesh = smr.sharedMesh; if (mesh == null) continue;
                 int iS = mesh.GetBlendShapeIndex("Squash"), iT = mesh.GetBlendShapeIndex("Stretch"), iI = mesh.GetBlendShapeIndex("Inflate");
                 if (iS >= 0) smr.SetBlendShapeWeight(iS, Mathf.Max(0f, _sq) * 100f);

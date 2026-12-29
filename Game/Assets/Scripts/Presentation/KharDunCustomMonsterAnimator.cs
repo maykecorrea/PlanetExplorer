@@ -36,6 +36,12 @@ namespace PlanetDiscover.Presentation
         private readonly AnimationClipPlayable[] _playables = new AnimationClipPlayable[KharDunCustomMonsterClipRules.ClipCount];
         private readonly bool[] _hasClip = new bool[KharDunCustomMonsterClipRules.ClipCount];
         private readonly float[] _clipDurations = new float[KharDunCustomMonsterClipRules.ClipCount];
+        private readonly float[] _weights = new float[KharDunCustomMonsterClipRules.ClipCount];
+
+        private static readonly string[] CanonicalClipNames =
+        {
+            "idle", "walk", "attack", "skill", "skill2", "hit", "death"
+        };
 
         private static readonly Dictionary<string, AnimationClip[]> ClipCache =
             new Dictionary<string, AnimationClip[]>(StringComparer.OrdinalIgnoreCase);
@@ -69,8 +75,8 @@ namespace PlanetDiscover.Presentation
         {
             public Transform T;
             public string Key;
+            public Quaternion PreAppliedRot;
             public Quaternion AppliedRot;
-            public Quaternion DeltaRot;
             public bool HasApplied;
         }
 
@@ -86,13 +92,12 @@ namespace PlanetDiscover.Presentation
             wrapper.transform.SetParent(visual.parent, false);
             wrapper.transform.SetPositionAndRotation(visual.position, Quaternion.Euler(0f, visual.eulerAngles.y, 0f));
             visual.SetParent(wrapper.transform, true);
-            visual.localRotation = Quaternion.identity;
 
             var anim = wrapper.AddComponent<KharDunCustomMonsterAnimator>();
             anim.Body = visual;
             anim.Profile = profile;
             anim._baseLocalPos = visual.localPosition;
-            anim._baseLocalRot = Quaternion.identity;
+            anim._baseLocalRot = visual.localRotation;
             anim._baseLocalScale = visual.localScale;
             anim._lastPos = wrapper.transform.position;
             anim._phase = Mathf.Abs(Unity67IdCompat.LegacyInstanceId(visual) % 101) * 0.217f;
@@ -124,12 +129,31 @@ namespace PlanetDiscover.Presentation
             return anim;
         }
 
+        private static int ScoreClipNameMatch(string rawName, CustomMonsterClip slot)
+        {
+            if (string.IsNullOrEmpty(rawName)) return 0;
+            string canonical = CanonicalClipNames[(int)slot];
+            string trimmed = rawName.Trim();
+            if (string.Equals(trimmed, canonical, StringComparison.OrdinalIgnoreCase))
+                return 3;
+
+            int bar = rawName.LastIndexOf('|');
+            string stripped = (bar >= 0 ? rawName.Substring(bar + 1) : rawName).Trim();
+            if (stripped.EndsWith(".001", StringComparison.Ordinal))
+                stripped = stripped.Substring(0, stripped.Length - 4).Trim();
+            if (string.Equals(stripped, canonical, StringComparison.OrdinalIgnoreCase))
+                return 2;
+
+            return 1;
+        }
+
         private static AnimationClip[] LoadIndexedClips(string modelResourcePath)
         {
             if (string.IsNullOrEmpty(modelResourcePath)) return null;
             if (ClipCache.TryGetValue(modelResourcePath, out var cached)) return cached;
 
             var bySlot = new AnimationClip[KharDunCustomMonsterClipRules.ClipCount];
+            var bestScore = new int[KharDunCustomMonsterClipRules.ClipCount];
             try
             {
                 var raw = Resources.LoadAll<AnimationClip>(modelResourcePath);
@@ -138,10 +162,16 @@ namespace PlanetDiscover.Presentation
                     for (int i = 0; i < raw.Length; i++)
                     {
                         var c = raw[i];
-                        if (c == null) continue;
+                        if (c == null || c.legacy) continue;
                         if (KharDunCustomMonsterClipRules.TryParseClipName(c.name, out var slot))
                         {
-                            if (bySlot[(int)slot] == null) bySlot[(int)slot] = c;
+                            int sIdx = (int)slot;
+                            int score = ScoreClipNameMatch(c.name, slot);
+                            if (bySlot[sIdx] == null || score > bestScore[sIdx])
+                            {
+                                bySlot[sIdx] = c;
+                                bestScore[sIdx] = score;
+                            }
                         }
                     }
                 }
@@ -156,6 +186,13 @@ namespace PlanetDiscover.Presentation
         }
 
         public static void ClearClipCache() => ClipCache.Clear();
+
+        private int FindFirstValidLoadedSlot()
+        {
+            for (int i = 0; i < _hasClip.Length; i++)
+                if (_hasClip[i]) return i;
+            return -1;
+        }
 
         private void TryBuildPlayableGraph(Transform visual, string modelResourcePath)
         {
@@ -182,14 +219,6 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Fallback inteligente se um modelo não tiver Skill2 (usa Skill) ou Skill (usa Attack)
-            if (clips[(int)CustomMonsterClip.Skill] == null)
-                clips[(int)CustomMonsterClip.Skill] = clips[(int)CustomMonsterClip.Attack];
-            if (clips[(int)CustomMonsterClip.Skill2] == null)
-                clips[(int)CustomMonsterClip.Skill2] = clips[(int)CustomMonsterClip.Skill];
-            if (clips[(int)CustomMonsterClip.Walk] == null)
-                clips[(int)CustomMonsterClip.Walk] = clips[(int)CustomMonsterClip.Idle];
-
             animator.enabled = true;
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -208,11 +237,16 @@ namespace PlanetDiscover.Presentation
                 var p = AnimationClipPlayable.Create(_graph, c);
                 p.SetApplyFootIK(false);
                 _graph.Connect(p, 0, _mixer, i);
-                _mixer.SetInputWeight(i, i == (int)CustomMonsterClip.Idle ? 1f : 0f);
+                _mixer.SetInputWeight(i, 0f);
                 _playables[i] = p;
                 _hasClip[i] = true;
                 _clipDurations[i] = Mathf.Max(0.25f, c.length);
             }
+
+            int initSlot = _hasClip[(int)CustomMonsterClip.Idle]
+                ? (int)CustomMonsterClip.Idle
+                : FindFirstValidLoadedSlot();
+            if (initSlot >= 0) _mixer.SetInputWeight(initSlot, 1f);
 
             _graph.Play();
             _graph.Evaluate(0f);
@@ -244,8 +278,8 @@ namespace PlanetDiscover.Presentation
                     {
                         T = tr,
                         Key = low,
+                        PreAppliedRot = Quaternion.identity,
                         AppliedRot = Quaternion.identity,
-                        DeltaRot = Quaternion.identity,
                         HasApplied = false
                     });
                 }
@@ -255,10 +289,17 @@ namespace PlanetDiscover.Presentation
         public void PlayAttack(float impactSeconds = 0.42f)
         {
             if (_deathT >= 0f || _skillActive) return;
-            _attackT = 0f;
+            // Evita corte abrupto no meio do golpe (ex.: ComboDuplo), deixando o ataque concluir.
+            if (_attackT >= 0.12f && _attackT < _attackDur * 0.70f) return;
+
             float baseClipLen = _clipDurations[(int)CustomMonsterClip.Attack];
-            _attackDur = Mathf.Clamp(Mathf.Max(impactSeconds * 1.95f, baseClipLen * 0.85f), 0.52f, 1.15f);
-            RestartClip(CustomMonsterClip.Attack);
+            float safeImpact = Mathf.Max(0.10f, impactSeconds);
+            _attackDur = Mathf.Clamp(Mathf.Max(baseClipLen * 0.78f, safeImpact * 1.90f), 0.48f, 1.35f);
+            if (_attackT < 0f || _attackT >= 0.12f)
+            {
+                _attackT = 0f;
+                RestartClip(CustomMonsterClip.Attack);
+            }
         }
 
         public void PlaySkill(bool isSecondSkill, float telegraphSeconds, float releaseSeconds = 0.62f)
@@ -313,7 +354,19 @@ namespace PlanetDiscover.Presentation
             _idleLoopClock = _phase;
             _walkLoopClock = _phase * 0.65f;
             _lastPos = transform.position;
-            RestartClip(CustomMonsterClip.Idle);
+            int initSlot = _hasClip[(int)CustomMonsterClip.Idle]
+                ? (int)CustomMonsterClip.Idle
+                : FindFirstValidLoadedSlot();
+            if (initSlot >= 0)
+                RestartClip((CustomMonsterClip)initSlot);
+            if (_graph.IsValid())
+            {
+                for (int i = 0; i < KharDunCustomMonsterClipRules.ClipCount; i++)
+                {
+                    if (!_hasClip[i]) continue;
+                    _mixer.SetInputWeight(i, i == initSlot ? 1f : 0f);
+                }
+            }
             if (Body != null)
             {
                 Body.localPosition = _baseLocalPos;
@@ -333,7 +386,8 @@ namespace PlanetDiscover.Presentation
 
         private void LateUpdate()
         {
-            Step(Time.deltaTime);
+            float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+            if (dt > 0f) Step(dt);
         }
 
         public void Step(float dt)
@@ -408,16 +462,103 @@ namespace PlanetDiscover.Presentation
             if (_deathT < 0f)
             {
                 _idleLoopClock += dt;
-                _walkLoopClock += dt * Mathf.Max(0.25f, mix.WalkRate);
+                if (_speed > 0.05f && mix.WalkRate > 0f)
+                    _walkLoopClock += dt * mix.WalkRate;
             }
 
             if (_graph.IsValid())
             {
+                int idleSlot = (int)CustomMonsterClip.Idle;
+                int walkSlot = (int)CustomMonsterClip.Walk;
+                int atkSlot = (int)CustomMonsterClip.Attack;
+                int skillSlot = (int)CustomMonsterClip.Skill;
+                int skill2Slot = (int)CustomMonsterClip.Skill2;
+                int hitSlot = (int)CustomMonsterClip.Hit;
+                int deathSlot = (int)CustomMonsterClip.Death;
+                int fallbackSlot = _hasClip[idleSlot] ? idleSlot : FindFirstValidLoadedSlot();
+
+                for (int i = 0; i < KharDunCustomMonsterClipRules.ClipCount; i++)
+                    _weights[i] = mix.Get((CustomMonsterClip)i);
+
+                // Redireciona pesos de slots ausentes sem alterar _hasClip nem deixar a soma cair abaixo de 1.0 (zero T-pose).
+                bool redirectSkill2ToSkill = false;
+                bool redirectSkill2ToAttack = false;
+                bool redirectSkillToAttack = false;
+
+                if (!_hasClip[skill2Slot])
+                {
+                    if (_hasClip[skillSlot])
+                    {
+                        _weights[skillSlot] += _weights[skill2Slot];
+                        redirectSkill2ToSkill = skillT2 >= 0f;
+                    }
+                    else if (_hasClip[atkSlot])
+                    {
+                        _weights[atkSlot] += _weights[skill2Slot];
+                        redirectSkill2ToAttack = skillT2 >= 0f;
+                    }
+                    else if (fallbackSlot >= 0)
+                    {
+                        _weights[fallbackSlot] += _weights[skill2Slot];
+                    }
+                    _weights[skill2Slot] = 0f;
+                }
+                if (!_hasClip[skillSlot])
+                {
+                    if (_hasClip[atkSlot])
+                    {
+                        _weights[atkSlot] += _weights[skillSlot];
+                        redirectSkillToAttack = skillT1 >= 0f;
+                    }
+                    else if (fallbackSlot >= 0)
+                    {
+                        _weights[fallbackSlot] += _weights[skillSlot];
+                    }
+                    _weights[skillSlot] = 0f;
+                }
+                if (!_hasClip[atkSlot])
+                {
+                    if (fallbackSlot >= 0) _weights[fallbackSlot] += _weights[atkSlot];
+                    _weights[atkSlot] = 0f;
+                }
+                if (!_hasClip[walkSlot])
+                {
+                    if (fallbackSlot >= 0) _weights[fallbackSlot] += _weights[walkSlot];
+                    _weights[walkSlot] = 0f;
+                }
+                if (!_hasClip[deathSlot])
+                {
+                    if (fallbackSlot >= 0) _weights[fallbackSlot] += _weights[deathSlot];
+                    _weights[deathSlot] = 0f;
+                }
+                if (!_hasClip[hitSlot])
+                {
+                    // Descarta Hit ausente para renormalizar diretamente sobre a acao ativa.
+                    _weights[hitSlot] = 0f;
+                }
+                if (!_hasClip[idleSlot])
+                {
+                    if (fallbackSlot >= 0 && fallbackSlot != idleSlot)
+                        _weights[fallbackSlot] += _weights[idleSlot];
+                    _weights[idleSlot] = 0f;
+                }
+
+                float total = 0f;
+                for (int i = 0; i < KharDunCustomMonsterClipRules.ClipCount; i++)
+                    if (_hasClip[i]) total += _weights[i];
+
+                if (total <= 1e-4f && fallbackSlot >= 0)
+                {
+                    _weights[fallbackSlot] = 1f;
+                    total = 1f;
+                }
+                float invTotal = total > 1e-4f ? 1f / total : 1f;
+
                 for (int i = 0; i < KharDunCustomMonsterClipRules.ClipCount; i++)
                 {
                     if (!_hasClip[i]) continue;
                     var c = (CustomMonsterClip)i;
-                    _mixer.SetInputWeight(i, mix.Get(c));
+                    _mixer.SetInputWeight(i, _weights[i] * invTotal);
                     var pl = _playables[i];
                     float clipLen = _clipDurations[i];
                     if (KharDunCustomMonsterClipRules.IsLooping(c))
@@ -431,11 +572,16 @@ namespace PlanetDiscover.Presentation
                     else
                     {
                         float targetTime = c == CustomMonsterClip.Attack
-                            ? (_attackT >= 0f ? (_attackT / _attackDur) * clipLen : 0f)
+                            ? (_attackT >= 0f ? Mathf.Clamp01(_attackT / _attackDur) * clipLen
+                                : redirectSkillToAttack ? Mathf.Clamp01(skillT1 / totalSkillDur) * clipLen
+                                : redirectSkill2ToAttack ? Mathf.Clamp01(skillT2 / totalSkillDur) * clipLen
+                                : 0f)
                             : c == CustomMonsterClip.Skill
-                                ? (skillT1 >= 0f ? (skillT1 / totalSkillDur) * clipLen : 0f)
+                                ? (skillT1 >= 0f ? Mathf.Clamp01(skillT1 / totalSkillDur) * clipLen
+                                    : redirectSkill2ToSkill ? Mathf.Clamp01(skillT2 / totalSkillDur) * clipLen
+                                    : 0f)
                                 : c == CustomMonsterClip.Skill2
-                                    ? (skillT2 >= 0f ? (skillT2 / totalSkillDur) * clipLen : 0f)
+                                    ? (skillT2 >= 0f ? Mathf.Clamp01(skillT2 / totalSkillDur) * clipLen : 0f)
                                     : c == CustomMonsterClip.Hit
                                         ? (_hitT >= 0f ? Mathf.Min(clipLen, _hitT) : 0f)
                                         : (_deathT >= 0f ? Mathf.Min(clipLen, _deathT) : 0f);
@@ -475,6 +621,15 @@ namespace PlanetDiscover.Presentation
                 Body.localPosition = _baseLocalPos + new Vector3(0f, safeOffY, 0f);
                 Body.localRotation = Quaternion.Euler(0f, 0f, rollHit) * _baseLocalRot;
                 Body.localScale = _baseLocalScale;
+
+                if (IsCosmicEyeMonster())
+                {
+                    float ringMul = CombatAlert ? 1.8f : 1.0f;
+                    if (_skillActive) ringMul = Mathf.Max(ringMul, 4.5f);
+                    else if (_attackT >= 0f) ringMul = Mathf.Max(ringMul, 2.4f);
+                    _ringAngleDeg = Mathf.Repeat(_ringAngleDeg + 78f * ringMul * dt, 360f);
+                    ApplyOuterRingChoreography(tNow, _skillActive);
+                }
                 return;
             }
 
@@ -503,6 +658,34 @@ namespace PlanetDiscover.Presentation
             ApplyBoneChoreography(tNow, wingSpread, _skillActive, tele01, rel01, _attackT >= 0f ? (_attackT / _attackDur) : -1f);
         }
 
+        private bool IsCosmicEyeMonster()
+        {
+            if (string.Equals(AnatomyArchetype, "eye", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return Profile != null
+                && !string.IsNullOrEmpty(Profile.AssetId)
+                && Profile.AssetId.IndexOf("olho_cosmico", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private Quaternion EvaluateOuterRingDelta(float tNow, bool inSkill)
+        {
+            float wobX = Mathf.Sin(tNow * 1.35f) * (inSkill ? 14f : 8f);
+            float wobY = Mathf.Cos(tNow * 1.05f) * (inSkill ? 16f : 10f);
+            return Quaternion.Euler(wobX, wobY, _ringAngleDeg);
+        }
+
+        private void ApplyOuterRingChoreography(float tNow, bool inSkill)
+        {
+            if (_bones.Count == 0) return;
+            Quaternion ringDelta = EvaluateOuterRingDelta(tNow, inSkill);
+            for (int i = 0; i < _bones.Count; i++)
+            {
+                var b = _bones[i];
+                if (b.T == null || !b.Key.Contains("outerring")) continue;
+                ApplyBoneDelta(i, ringDelta);
+            }
+        }
+
         private void ApplyProceduralDeathVisual()
         {
             if (UsingClips && _hasClip[(int)CustomMonsterClip.Death])
@@ -516,11 +699,11 @@ namespace PlanetDiscover.Presentation
             float dDur = DeathDurationSeconds;
             float k = Mathf.Clamp01(_deathT / Mathf.Max(0.35f, dDur));
             float ease = k * k * (3f - 2f * k);
-            // Mesmo sem clipe forte de morte, o corpo cai/tomba de forma convincente e afunda levemente no final
-            float sink = k > 0.65f ? (k - 0.65f) / 0.35f * 0.35f : 0f;
-            float extraTip = UsingClips ? 18f * ease : 78f * ease;
-            Body.localPosition = _baseLocalPos + new Vector3(0f, -sink, 0f);
-            Body.localRotation = Quaternion.Euler(extraTip, 0f, UsingClips ? 0f : 22f * ease) * _baseLocalRot;
+            // Mesmo sem clipe de morte, o corpo tomba fortemente para o chao e assenta no final.
+            float drop = 0.14f * ease;
+            float settle = k > 0.68f ? (k - 0.68f) / 0.32f * 0.26f : 0f;
+            Body.localPosition = _baseLocalPos + new Vector3(0f, -(drop + settle), 0f);
+            Body.localRotation = Quaternion.Euler(82f * ease, 0f, 22f * ease) * _baseLocalRot;
             Body.localScale = _baseLocalScale * Mathf.Lerp(1f, 0.92f, ease);
         }
 
@@ -550,9 +733,7 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (k.Contains("outerring"))
                 {
-                    float wobX = Mathf.Sin(tNow * 1.35f) * (inSkill ? 14f : 8f);
-                    float wobY = Mathf.Cos(tNow * 1.05f) * (inSkill ? 16f : 10f);
-                    delta = Quaternion.Euler(wobX, wobY, _ringAngleDeg);
+                    delta = EvaluateOuterRingDelta(tNow, inSkill);
                 }
                 else if (k.Contains("coreeye"))
                 {
@@ -616,13 +797,31 @@ namespace PlanetDiscover.Presentation
                     delta = Quaternion.Euler(breath - 10f * charge + 14f * burst, 0f, 0f);
                 }
 
-                if (Quaternion.Angle(delta, Quaternion.identity) < 0.05f) continue;
-                b.DeltaRot = delta;
-                b.T.localRotation = delta * b.T.localRotation;
-                b.AppliedRot = b.T.localRotation;
-                b.HasApplied = true;
-                _bones[i] = b;
+                ApplyBoneDelta(i, delta);
             }
+        }
+
+        private void ApplyBoneDelta(int index, Quaternion delta)
+        {
+            if (Quaternion.Angle(delta, Quaternion.identity) < 0.05f) return;
+            var b = _bones[index];
+            b.PreAppliedRot = b.T.localRotation;
+            b.T.localRotation = delta * b.PreAppliedRot;
+            b.AppliedRot = b.T.localRotation;
+            b.HasApplied = true;
+            _bones[index] = b;
+        }
+
+        private static bool QuaternionsCloseExact(Quaternion a, Quaternion b, float eps)
+        {
+            float dPos = Mathf.Max(
+                Mathf.Max(Mathf.Abs(a.x - b.x), Mathf.Abs(a.y - b.y)),
+                Mathf.Max(Mathf.Abs(a.z - b.z), Mathf.Abs(a.w - b.w)));
+            if (dPos <= eps) return true;
+            float dNeg = Mathf.Max(
+                Mathf.Max(Mathf.Abs(a.x + b.x), Mathf.Abs(a.y + b.y)),
+                Mathf.Max(Mathf.Abs(a.z + b.z), Mathf.Abs(a.w + b.w)));
+            return dNeg <= eps;
         }
 
         private void RestoreBoneDeltas()
@@ -631,8 +830,8 @@ namespace PlanetDiscover.Presentation
             {
                 var b = _bones[i];
                 if (!b.HasApplied || b.T == null) continue;
-                if (Quaternion.Angle(b.T.localRotation, b.AppliedRot) < 0.05f)
-                    b.T.localRotation = Quaternion.Inverse(b.DeltaRot) * b.T.localRotation;
+                if (QuaternionsCloseExact(b.T.localRotation, b.AppliedRot, 1e-4f))
+                    b.T.localRotation = b.PreAppliedRot;
                 b.HasApplied = false;
                 _bones[i] = b;
             }

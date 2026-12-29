@@ -129,10 +129,10 @@ namespace PlanetDiscover.Presentation
             if (_anim == null) return;
 
             string firstClip = null;
+            string firstClipShort = null;
             foreach (AnimationState st in _anim)
             {
                 if (st == null || string.IsNullOrEmpty(st.name)) continue;
-                if (firstClip == null) firstClip = st.name;
 
                 string raw = st.name;
                 _resolvedClipNames[raw] = raw;
@@ -143,12 +143,64 @@ namespace PlanetDiscover.Presentation
                     shortName = shortName.Substring(0, shortName.Length - 4);
                 shortName = shortName.Trim();
 
+                if (firstClip == null)
+                {
+                    firstClip = raw;
+                    firstClipShort = shortName;
+                }
+
                 if (!string.IsNullOrEmpty(shortName) && !_resolvedClipNames.ContainsKey(shortName))
                     _resolvedClipNames[shortName] = raw;
             }
 
-            if (!string.IsNullOrEmpty(firstClip) && !_resolvedClipNames.ContainsKey("Idle"))
+            if (!string.IsNullOrEmpty(firstClip)
+                && !_resolvedClipNames.ContainsKey("Idle")
+                && !IsActionOrTerminalClipName(firstClipShort))
+            {
                 _resolvedClipNames["Idle"] = firstClip;
+            }
+        }
+
+        private static bool IsActionOrTerminalClipName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return true;
+            if (name.IndexOf("attack", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("skill", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("hurt", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("death", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            // Tokeniza por nao-letras e transicoes camelCase para rejeitar HitReact/Die_01 sem bloquear White/Chitin/Soldier.
+            int start = -1;
+            for (int i = 0; i <= name.Length; i++)
+            {
+                bool isLetter = i < name.Length && char.IsLetter(name[i]);
+                bool splitCamel = isLetter && start >= 0
+                    && char.IsUpper(name[i])
+                    && (char.IsLower(name[i - 1])
+                        || (i + 1 < name.Length && char.IsLower(name[i + 1])));
+                if ((!isLetter || splitCamel) && start >= 0)
+                {
+                    string token = name.Substring(start, i - start);
+                    if (string.Equals(token, "hit", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(token, "die", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(token, "dying", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(token, "hitreact", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(token, "gethit", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(token, "takehit", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                    start = isLetter ? i : -1;
+                }
+                else if (isLetter && start < 0)
+                {
+                    start = i;
+                }
+            }
+            return false;
         }
 
         /// <summary>
@@ -263,6 +315,11 @@ namespace PlanetDiscover.Presentation
 
         public void TriggerAction(string clipName, float lockDuration = 0.68f)
         {
+            TriggerAction(clipName, lockDuration, preserveSpeed: false);
+        }
+
+        public void TriggerAction(string clipName, float lockDuration, bool preserveSpeed)
+        {
             if (_isDead)
                 return;
 
@@ -272,7 +329,7 @@ namespace PlanetDiscover.Presentation
                 _deathElapsed = 0f;
                 _deathFinished = false;
                 _oneShotLockTimer = 999f;
-                PlayClipInternal("Death", 0.14f, isDeath: true);
+                PlayClipInternal("Death", 0.14f, isDeath: true, preserveSpeed: false);
                 return;
             }
 
@@ -287,9 +344,13 @@ namespace PlanetDiscover.Presentation
             bool stretched = false;
             if (st != null)
             {
-                float absSpeed = (float.IsNaN(st.speed) || float.IsInfinity(st.speed)) ? 1f : Mathf.Abs(st.speed);
-                float effectiveLen = st.length / Mathf.Max(0.01f, absSpeed);
-                stretched = absSpeed > 0.01f && Mathf.Abs(absSpeed - 1f) > 0.01f;
+                bool validOverride = preserveSpeed
+                    && !float.IsNaN(st.speed)
+                    && !float.IsInfinity(st.speed)
+                    && st.speed > 0.01f;
+                float effectiveSpeed = validOverride ? st.speed : 1f;
+                float effectiveLen = st.length / effectiveSpeed;
+                stretched = validOverride && Mathf.Abs(effectiveSpeed - 1f) > 0.01f;
                 if (stretched)
                     maxClipCap = 3.5f;
                 clipLen = Mathf.Clamp(effectiveLen, 0.35f, maxClipCap);
@@ -297,7 +358,7 @@ namespace PlanetDiscover.Presentation
 
             float targetLock = stretched ? Mathf.Max(lockDuration, clipLen) : Mathf.Min(lockDuration, clipLen);
             _oneShotLockTimer = Mathf.Max(0.28f, Mathf.Min(targetLock, maxClipCap));
-            PlayClipInternal(clipName, 0.10f, isDeath: false);
+            PlayClipInternal(clipName, 0.10f, isDeath: false, preserveSpeed: preserveSpeed);
         }
 
         private void PlayLoop(string clipName, bool instant = false)
@@ -309,26 +370,37 @@ namespace PlanetDiscover.Presentation
             if (string.IsNullOrEmpty(resolved)) return;
 
             var st = _anim[resolved];
-            if (st != null) st.wrapMode = WrapMode.Loop;
+            if (st != null)
+            {
+                if (float.IsNaN(st.speed) || float.IsInfinity(st.speed) || st.speed <= 0.01f)
+                    st.speed = 1f;
+                st.wrapMode = WrapMode.Loop;
+            }
             if (instant)
                 _anim.Play(resolved, PlayMode.StopAll);
             else
                 _anim.CrossFade(resolved, 0.16f, PlayMode.StopAll);
         }
 
-        private void PlayClipInternal(string clipName, float fadeSec, bool isDeath)
+        private void PlayClipInternal(string clipName, float fadeSec, bool isDeath, bool preserveSpeed = false)
         {
             _currentState = clipName;
             if (_anim == null) return;
 
-            string resolved = ResolveClipName(clipName)
+            string directResolved = ResolveClipName(clipName);
+            string resolved = directResolved
                 ?? (isDeath ? ResolveClipName("Hit") : ResolveClipName("Attack"))
                 ?? ResolveClipName("Idle");
             if (string.IsNullOrEmpty(resolved)) return;
+            bool usedFallback = directResolved == null;
 
             var st = _anim[resolved];
             if (st != null)
             {
+                // Reseta speed para 1f em fallbacks ou quando o chamador nao sobrescreve a velocidade
+                // (evita tocar Death/Hit/Attack de tras para frente apos Walk reverso).
+                if (!preserveSpeed || usedFallback || float.IsNaN(st.speed) || float.IsInfinity(st.speed) || st.speed <= 0.01f)
+                    st.speed = 1f;
                 st.wrapMode = isDeath ? WrapMode.ClampForever : WrapMode.Once;
                 st.time = 0f;
             }

@@ -18,7 +18,7 @@ namespace PlanetDiscover.Presentation.Combat
         private const int SlotCount = PlanetaryMonsterAnimRules.ClipCount;
         private const float CrossfadeDurationSec = 0.12f;
         private const float CrossfadeTimeConstantSec = 0.04f;
-        private const float DefendAuraPulseSpeed = 2.1f;
+        private const float DefendAuraPulseSpeed = 1.2f;
         private const float DefaultSpawnDurationSec = 1.50f;
         private const float DefaultAttackDurationSec = 1.07f;
         private const float DefaultDefendDurationSec = 1.20f;
@@ -255,7 +255,7 @@ namespace PlanetDiscover.Presentation.Combat
                     allTransforms[i].gameObject.isStatic = false;
             }
 
-            _animator = _modelRoot.GetComponent<Animator>();
+            _animator = _modelRoot.GetComponentInChildren<Animator>(true);
             if (_animator == null)
                 _animator = _modelRoot.gameObject.AddComponent<Animator>();
             _animator.applyRootMotion = false;
@@ -1145,7 +1145,7 @@ namespace PlanetDiscover.Presentation.Combat
                         float safeDur = Mathf.Max(0.30f, dur);
                         if (_defendAuraFromActive)
                         {
-                            float loopWave = 0.71f + 0.29f * Mathf.Cos(_defendAuraClock * DefendAuraPulseSpeed);
+                            float loopWave = 0.92f + 0.08f * Mathf.Cos(_defendAuraClock * DefendAuraPulseSpeed);
                             sampleTime = loopWave * maxTime;
                         }
                         else if (_defendAuraClock < safeDur)
@@ -1154,7 +1154,7 @@ namespace PlanetDiscover.Presentation.Combat
                         }
                         else
                         {
-                            float loopWave = 0.71f + 0.29f * Mathf.Cos((_defendAuraClock - safeDur) * DefendAuraPulseSpeed);
+                            float loopWave = 0.92f + 0.08f * Mathf.Cos((_defendAuraClock - safeDur) * DefendAuraPulseSpeed);
                             sampleTime = loopWave * maxTime;
                         }
                         return true;
@@ -1191,14 +1191,15 @@ namespace PlanetDiscover.Presentation.Combat
 
             if (_isDead)
             {
-                float u = Mathf.Clamp01(_deathElapsed / Mathf.Max(0.25f, _deathDuration));
-                float ease = u * u;
-                if (fullProcedural)
+                bool hasRealDeathClip = _graphReady && _hasClip[(int)PlanetaryMonsterAnimState.Death];
+                if (!hasRealDeathClip)
                 {
+                    float u = Mathf.Clamp01(_deathElapsed / Mathf.Max(0.25f, _deathDuration));
+                    float ease = u * u;
                     rotOff.x = ease * 72f;
                     posOff.y = -ease * 0.14f * _scaleMeters;
+                    scaleMult = Mathf.Lerp(1f, 0.92f, ease);
                 }
-                scaleMult = Mathf.Lerp(1f, 0.92f, ease);
             }
             else if (_spawnActive)
             {

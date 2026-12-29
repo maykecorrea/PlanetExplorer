@@ -138,6 +138,7 @@ namespace PlanetDiscover.Presentation
         public void ResetAlive()
         {
             _spitT = _hitT = _deathT = -1f;
+            _clipNow = null;
             _speed = 0f;
             _velocity = Vector3.zero;
             _mouthGlowTimer = 0f;
@@ -239,29 +240,60 @@ namespace PlanetDiscover.Presentation
             if (!_authoredTried) TryAddAuthoredIdle();
             string want; float spd = 1f;
             float walkRef = 1.0f * Size, runRef = 2.6f * Size;
-            if (_deathT >= 0f) want = "Idle";
+            bool playingDeath = false;
+            AnimationState st = null;
+            if (_deathT >= 0f)
+            {
+                st = FindClipState("Death");
+                if (st != null)
+                {
+                    want = "Death";
+                    playingDeath = true;
+                }
+                else
+                {
+                    want = "Idle";
+                }
+            }
             else if (_speed < 0.15f) want = "Idle";
             else if (_speed < Mathf.Sqrt(walkRef * runRef)) { want = "Walk"; spd = Mathf.Clamp(_speed / walkRef, 0.5f, 1.9f); }
             else { want = "Run"; spd = Mathf.Clamp(_speed / runRef, 0.6f, 1.8f); }
-            AnimationState st = null;
-            foreach (AnimationState s in _clips)
-            {
-                string n = s.name; int bar = n.LastIndexOf('|'); if (bar >= 0) n = n.Substring(bar + 1);
-                if (string.Equals(n, want, System.StringComparison.OrdinalIgnoreCase)) { st = s; break; }
-            }
+
+            if (st == null) st = FindClipState(want);
             // Parado: o idle autorado no Blender (respiração, peso, cabeça, cauda; pés travados) substitui o "Idle" do rig.
-            if (want == "Idle" && _clips[AuthoredIdleClipName] != null) st = _clips[AuthoredIdleClipName];
+            if (!playingDeath && want == "Idle" && _clips[AuthoredIdleClipName] != null) st = _clips[AuthoredIdleClipName];
             if (st == null) return;
-            st.wrapMode = WrapMode.Loop;
-            st.speed = _deathT >= 0f ? 0f : spd;
-            if (_clipNow != st.name) { _clips.CrossFade(st.name, 0.25f); _clipNow = st.name; }
+            st.wrapMode = playingDeath ? WrapMode.ClampForever : WrapMode.Loop;
+            st.speed = playingDeath ? 1f : (_deathT >= 0f ? 0f : spd);
+            if (_clipNow != st.name)
+            {
+                if (playingDeath) st.time = 0f;
+                _clips.CrossFade(st.name, 0.25f);
+                _clipNow = st.name;
+            }
             if (!Application.isPlaying)
             {
                 // fora do Play (capturas/testes de editor) o Animation não avança sozinho: avança e amostra o clip aqui
                 foreach (AnimationState s in _clips) { bool on = s == st; s.enabled = on; s.weight = on ? 1f : 0f; }
                 st.time += dt * st.speed;
+                if (playingDeath && st.length > 0f && st.time > st.length) st.time = st.length;
                 _clips.Sample();
             }
+        }
+
+        private AnimationState FindClipState(string targetName)
+        {
+            if (_clips == null || string.IsNullOrEmpty(targetName)) return null;
+            foreach (AnimationState s in _clips)
+            {
+                if (s == null || string.IsNullOrEmpty(s.name)) continue;
+                if (s.name.StartsWith("__preview__", System.StringComparison.Ordinal)) continue;
+                string n = s.name;
+                int bar = n.LastIndexOf('|');
+                if (bar >= 0) n = n.Substring(bar + 1).Trim();
+                if (string.Equals(n, targetName, System.StringComparison.OrdinalIgnoreCase)) return s;
+            }
+            return null;
         }
 
         /// <summary>Clip Legacy autorado (Resources/Animations/Monsters/Idle_Authored_monster_besta_crosta), importado pelo

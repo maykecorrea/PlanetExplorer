@@ -445,6 +445,7 @@ namespace PlanetDiscover.Presentation.Cosmos
                 return cached;
 
             var bySlot = new AnimationClip[SlotCount];
+            var isExactMatch = new bool[SlotCount];
             try
             {
                 var raw = Resources.LoadAll<AnimationClip>(resourcePath);
@@ -454,11 +455,14 @@ namespace PlanetDiscover.Presentation.Cosmos
                     {
                         var c = raw[i];
                         if (c == null || c.legacy) continue;
-                        if (TryParseSlot(c.name, out var slot))
+                        if (TryParseSlot(c.name, out var slot, out bool isExact))
                         {
                             int idx = (int)slot;
-                            if (bySlot[idx] == null)
+                            if (bySlot[idx] == null || (isExact && !isExactMatch[idx]))
+                            {
                                 bySlot[idx] = c;
+                                isExactMatch[idx] = isExact;
+                            }
                         }
                     }
                 }
@@ -474,26 +478,43 @@ namespace PlanetDiscover.Presentation.Cosmos
 
         private static bool TryParseSlot(string clipName, out SpaceMonsterAnimState slot)
         {
+            return TryParseSlot(clipName, out slot, out _);
+        }
+
+        private static bool TryParseSlot(string clipName, out SpaceMonsterAnimState slot, out bool isExact)
+        {
             slot = SpaceMonsterAnimState.Idle;
+            isExact = false;
             if (string.IsNullOrEmpty(clipName)) return false;
 
             string token = clipName.Trim();
+            if (token.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)) return false;
             int pipe = token.LastIndexOf('|');
             if (pipe >= 0 && pipe + 1 < token.Length)
-                token = token.Substring(pipe + 1);
+                token = token.Substring(pipe + 1).Trim();
             string lower = token.ToLowerInvariant();
 
-            if (lower == "spawn" || lower.Contains("spawn") || lower.Contains("emerge"))
+            // Exact canonical names take precedence over any substring fallback.
+            if (lower == "spawn") { slot = SpaceMonsterAnimState.Spawn; isExact = true; return true; }
+            if (lower == "death") { slot = SpaceMonsterAnimState.Death; isExact = true; return true; }
+            if (lower == "die") { slot = SpaceMonsterAnimState.Death; return true; }
+            if (lower == "skill") { slot = SpaceMonsterAnimState.Skill; isExact = true; return true; }
+            if (lower == "attack") { slot = SpaceMonsterAnimState.Attack; isExact = true; return true; }
+            if (lower == "move") { slot = SpaceMonsterAnimState.Move; isExact = true; return true; }
+            if (lower == "idle") { slot = SpaceMonsterAnimState.Idle; isExact = true; return true; }
+
+            // Substring fallback only when no exact canonical match applies.
+            if (lower.Contains("spawn") || lower.Contains("emerge"))
             { slot = SpaceMonsterAnimState.Spawn; return true; }
-            if (lower == "death" || lower.Contains("death") || lower == "die" || lower.Contains("collapse"))
+            if (lower.Contains("death") || lower.Contains("collapse"))
             { slot = SpaceMonsterAnimState.Death; return true; }
-            if (lower == "skill" || lower.Contains("skill") || lower.Contains("cast") || lower.Contains("breath") || lower.Contains("roar"))
+            if (lower.Contains("skill") || lower.Contains("cast") || lower.Contains("breath") || lower.Contains("roar"))
             { slot = SpaceMonsterAnimState.Skill; return true; }
-            if (lower == "attack" || lower.Contains("attack") || lower.Contains("bite") || lower.Contains("claw"))
+            if (lower.Contains("attack") || lower.Contains("bite") || lower.Contains("claw"))
             { slot = SpaceMonsterAnimState.Attack; return true; }
-            if (lower == "move" || lower.Contains("move") || lower.Contains("swim") || lower.Contains("fly_forward") || lower.Contains("walk") || lower.Contains("run"))
+            if (lower.Contains("move") || lower.Contains("swim") || lower.Contains("fly_forward") || lower.Contains("walk") || lower.Contains("run"))
             { slot = SpaceMonsterAnimState.Move; return true; }
-            if (lower == "idle" || lower.Contains("idle") || lower.Contains("hover"))
+            if (lower.Contains("idle") || lower.Contains("hover"))
             { slot = SpaceMonsterAnimState.Idle; return true; }
 
             return false;
@@ -785,15 +806,16 @@ namespace PlanetDiscover.Presentation.Cosmos
             float t = _clock + _phase;
             if (_currentState == SpaceMonsterAnimState.Death)
             {
-                float u = Mathf.Clamp01(_oneShotElapsed / Mathf.Max(0.3f, _oneShotDuration));
-                float ease = u * u;
-                if (fullProc)
+                bool hasRealDeathClip = HasRealClips && _hasClip[(int)SpaceMonsterAnimState.Death];
+                if (!hasRealDeathClip)
                 {
+                    float u = Mathf.Clamp01(_oneShotElapsed / Mathf.Max(0.3f, _oneShotDuration));
+                    float ease = u * u;
                     rotOff.z = ease * 145f;
                     rotOff.x = ease * 58f;
                     posOff.y = -ease * 0.22f * _scaleMeters;
+                    scaleMult = Mathf.Lerp(1f, 0.28f, ease);
                 }
-                scaleMult = Mathf.Lerp(1f, 0.28f, ease);
             }
             else if (_currentState == SpaceMonsterAnimState.Spawn)
             {
@@ -828,7 +850,7 @@ namespace PlanetDiscover.Presentation.Cosmos
             else
             {
                 // Leve respiracao/flutuacao zero-G mesmo com clipes reais (reforca escala cosmica)
-                float amp = fullProc ? 1f : 0.35f;
+                float amp = fullProc ? 1f : 0.08f;
                 float bobFreq = isMoving ? 2.6f : 1.15f;
                 posOff.y = Mathf.Sin(t * bobFreq) * 0.035f * _scaleMeters * amp;
                 rotOff.z = Mathf.Sin(t * (isMoving ? 3.2f : 0.9f)) * (isMoving ? 8.5f : 3.2f) * amp;

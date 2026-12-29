@@ -507,33 +507,67 @@ namespace PlanetDiscover.Presentation
             st.speed = backing ? -pb : pb;
         }
 
+        private string ResolveBossClipName(string requestedName)
+        {
+            if (_legacyAnim == null || string.IsNullOrEmpty(requestedName)) return null;
+            if (_legacyAnim.GetClip(requestedName) != null) return requestedName;
+
+            string pipeExactMatch = null;
+            string containsMatch = null;
+            string reverseContainsMatch = null;
+
+            foreach (AnimationState st in _legacyAnim)
+            {
+                if (st == null || st.clip == null || string.IsNullOrEmpty(st.name)) continue;
+                string name = st.name;
+                if (name.StartsWith("__preview__", StringComparison.Ordinal)) continue;
+
+                // 1) Correspondência exata (case-insensitive)
+                if (string.Equals(name, requestedName, StringComparison.OrdinalIgnoreCase))
+                    return name;
+
+                // 2) Correspondência exata após '|' (ex.: "Armature|attack")
+                if (pipeExactMatch == null)
+                {
+                    int bar = name.LastIndexOf('|');
+                    if (bar >= 0)
+                    {
+                        string suffix = name.Substring(bar + 1).Trim();
+                        if (string.Equals(suffix, requestedName, StringComparison.OrdinalIgnoreCase))
+                            pipeExactMatch = name;
+                    }
+                }
+
+                // 3) Fallback por substring: prefere o nome do clipe conter o nome pedido antes do inverso
+                if (containsMatch == null && name.IndexOf(requestedName, StringComparison.OrdinalIgnoreCase) >= 0)
+                    containsMatch = name;
+                else if (reverseContainsMatch == null && name.Length >= 3 && requestedName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0)
+                    reverseContainsMatch = name;
+            }
+
+            return pipeExactMatch ?? containsMatch ?? reverseContainsMatch;
+        }
+
         private void PlayAnimationForMove(CrabBossMoveKind move, bool force)
         {
             if (!force && move == _lastPlayedMove) return;
             _lastPlayedMove = move;
             if (_legacyAnim == null) return;
 
-            string clipName = CrabBossCombatBrain.GetAnimationClipName(move);
-            if (_legacyAnim.GetClip(clipName) == null)
+            string requestedName = CrabBossCombatBrain.GetAnimationClipName(move);
+            string clipName = ResolveBossClipName(requestedName);
+            if (clipName != null)
             {
-                // Fallback por substring caso o Unity renomeie o take no importador
-                foreach (AnimationState st in _legacyAnim)
+                AnimationState st = _legacyAnim[clipName];
+                if (st != null)
                 {
-                    if (st != null && st.name != null &&
-                        (st.name.IndexOf(clipName, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         clipName.IndexOf(st.name, StringComparison.OrdinalIgnoreCase) >= 0))
-                    {
-                        clipName = st.name;
-                        break;
-                    }
+                    bool loop = move == CrabBossMoveKind.Idle || move == CrabBossMoveKind.Walk || move == CrabBossMoveKind.Run;
+                    bool isLocomotion = move == CrabBossMoveKind.Walk || move == CrabBossMoveKind.Run;
+                    st.wrapMode = loop ? WrapMode.Loop : WrapMode.ClampForever;
+                    if (!isLocomotion) st.speed = 1f;
+                    if (!loop) st.time = 0f;
+                    _legacyAnim.CrossFade(clipName, 0.14f);
                 }
-            }
-
-            if (_legacyAnim.GetClip(clipName) != null)
-            {
-                bool loop = move == CrabBossMoveKind.Idle || move == CrabBossMoveKind.Walk || move == CrabBossMoveKind.Run;
-                _legacyAnim[clipName].wrapMode = loop ? WrapMode.Loop : WrapMode.ClampForever;
-                _legacyAnim.CrossFade(clipName, 0.14f);
             }
         }
 

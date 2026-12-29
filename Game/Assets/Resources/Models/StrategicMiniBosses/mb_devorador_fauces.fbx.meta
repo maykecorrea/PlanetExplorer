@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: mb_devorador_fauces_Armature|Spawn
+      takeName: Spawn
       internalID: -4742977870556602963
       firstFrame: 0
       lastFrame: 48
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: mb_devorador_fauces_Armature|Idle
+      takeName: Idle
       internalID: -6613322418148447991
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: mb_devorador_fauces_Armature|Walk
+      takeName: Walk
       internalID: -5000517512466976442
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: mb_devorador_fauces_Armature|Attack
+      takeName: Attack
       internalID: -3286854762108090894
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: mb_devorador_fauces_Armature|Defend
+      takeName: Defend
       internalID: 141777885414541006
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: mb_devorador_fauces_Armature|CastMagic
+      takeName: CastMagic
       internalID: -754778170951435445
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: mb_devorador_fauces_Armature|Skill
+      takeName: Skill
       internalID: -8418163605365178061
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: mb_devorador_fauces_Armature|Death
+      takeName: Death
       internalID: 5186408055064502706
       firstFrame: 0
       lastFrame: 52
