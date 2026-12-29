@@ -275,6 +275,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string StyleSheetResource = "UI/SpacePropulsionControl";
         public const string TelemetryFrameArtResource = "Textures/UI/SpaceCombat/hud_frame_space_telemetry";
         public const string CosmicWingLeftArtResource = "Textures/UI/SpaceCombat/hud_cosmic_wing_left";
+        public const string CosmicWingLeftOverlayArtResource = "Textures/UI/SpaceCombat/hud_cosmic_wing_left_overlay";
         public const string CosmicBarLeftThrustCurvedResource = "Textures/UI/SpaceCombat/hud_cosmic_bar_left_thrust_curved";
         public const string CosmicBarLeftTurboCurvedResource = "Textures/UI/SpaceCombat/hud_cosmic_bar_left_turbo_curved";
         public const string CosmicBarLeftWarpCurvedResource = "Textures/UI/SpaceCombat/hud_cosmic_bar_left_warp_curved";
@@ -282,6 +283,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string CosmicFxLightningLeftTurboResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_lightning_left_turbo";
         public const string CosmicFxLightningLeftWarpResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_lightning_left_warp";
         public const string CosmicFxSparkTipResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_spark_tip";
+        private const float WingBaseWidthPx = 428f;
 
         private sealed class CurvedChannelFx
         {
@@ -303,6 +305,7 @@ namespace PlanetDiscover.Presentation.UI
         private readonly Action _onStateChanged;
 
         private Texture2D _hudFrameTex;
+        private Texture2D _hudOverlayTex;
         private Texture2D _modalFrameTex;
         private Texture2D _barBezelTex;
 
@@ -394,7 +397,9 @@ namespace PlanetDiscover.Presentation.UI
             if (sheet != null && rootForStyleSheet != null)
                 rootForStyleSheet.styleSheets.Add(sheet);
 
-            _hudFrameTex = Resources.Load<Texture2D>(CosmicWingLeftArtResource) ?? Resources.Load<Texture2D>(TelemetryFrameArtResource);
+            var wingLeftTex = Resources.Load<Texture2D>(CosmicWingLeftArtResource);
+            _hudFrameTex = wingLeftTex ?? Resources.Load<Texture2D>(TelemetryFrameArtResource);
+            _hudOverlayTex = wingLeftTex != null ? Resources.Load<Texture2D>(CosmicWingLeftOverlayArtResource) : null;
             _modalFrameTex = Resources.Load<Texture2D>(ModalFrameArtResource);
             _barBezelTex = Resources.Load<Texture2D>(BarBezelArtResource);
 
@@ -490,8 +495,8 @@ namespace PlanetDiscover.Presentation.UI
                 var spImg = new Image { image = sparkTex, scaleMode = ScaleMode.ScaleToFit };
                 spImg.pickingMode = PickingMode.Ignore;
                 spImg.style.position = Position.Absolute;
-                spImg.style.width = 28; spImg.style.height = 28;
-                spImg.style.marginLeft = -14; spImg.style.marginTop = -14;
+                spImg.style.width = 26; spImg.style.height = 26;
+                spImg.style.marginLeft = -13; spImg.style.marginTop = -13;
                 spImg.style.opacity = 0.85f;
                 box.Add(spImg);
 
@@ -506,12 +511,28 @@ namespace PlanetDiscover.Presentation.UI
                 };
             }
 
-            _curvedThrustFx = MountCurvedChannel("SpaceCurvedThrustChannel", 18.75f, 10.34f, 64.38f, 46.51f, 14f, 62f, 88f, CosmicBarLeftThrustCurvedResource, CosmicFxLightningLeftThrustResource, 456f * 0.6438f);
-            _curvedTurboFx  = MountCurvedChannel("SpaceCurvedTurboChannel",  24.38f, 33.24f, 58.75f, 36.17f, 16f, 64f, 88f, CosmicBarLeftTurboCurvedResource,  CosmicFxLightningLeftTurboResource,  456f * 0.5875f);
-            _curvedWarpFx   = MountCurvedChannel("SpaceCurvedWarpChannel",   20.31f, 44.69f, 62.81f, 37.29f, 14f, 64f, 88f, CosmicBarLeftWarpCurvedResource,   CosmicFxLightningLeftWarpResource,   456f * 0.6281f);
+            _curvedThrustFx = MountCurvedChannel("SpaceCurvedThrustChannel", 18.75f, 10.34f, 64.38f, 46.51f,  9.22f, 94.44f, 89.82f, CosmicBarLeftThrustCurvedResource, CosmicFxLightningLeftThrustResource, WingBaseWidthPx * 0.6438f);
+            _curvedTurboFx  = MountCurvedChannel("SpaceCurvedTurboChannel",  24.38f, 33.24f, 58.75f, 36.17f, 11.92f, 95.94f, 86.56f, CosmicBarLeftTurboCurvedResource,  CosmicFxLightningLeftTurboResource,  WingBaseWidthPx * 0.5875f);
+            _curvedWarpFx   = MountCurvedChannel("SpaceCurvedWarpChannel",   20.31f, 44.69f, 62.81f, 37.29f, 12.24f, 99.45f, 85.52f, CosmicBarLeftWarpCurvedResource,   CosmicFxLightningLeftWarpResource,   WingBaseWidthPx * 0.6281f);
+
+            // Máscara frontal com cavidades recortadas: mantém as 3 barras, raios e faíscas 100% dentro das molduras douradas curvas
+            if (_hudOverlayTex != null)
+            {
+                var overlay = new VisualElement { name = "SpaceTelemetryFrameOverlayArt", pickingMode = PickingMode.Ignore };
+                overlay.AddToClassList("pd-sp-hud-frame");
+                overlay.style.backgroundImage = new StyleBackground(_hudOverlayTex);
+                HudCard.Add(overlay);
+            }
+
+            // Camada de rótulos acima do overlay para que os textos permaneçam sempre nítidos sobre o metal escuro
+            var labelsLayer = new VisualElement { name = "SpaceCosmicLeftLabelsLayer", pickingMode = PickingMode.Ignore };
+            labelsLayer.style.position = Position.Absolute;
+            labelsLayer.style.left = 0; labelsLayer.style.right = 0;
+            labelsLayer.style.top = 0; labelsLayer.style.bottom = 0;
+            HudCard.Add(labelsLayer);
 
             // Textos da asa esquerda: rótulos inclinados seguindo a tangente das barras, 100% na placa escura.
-            // Coordenadas = centro do texto em % da asa (456x254), 1:1 com a prévia QA.
+            // Coordenadas = centro do texto em % da asa (428x239), 1:1 com a prévia QA.
             _wingHudFont = Resources.Load<Font>(WingHudFontResource);
             if (_wingHudFont != null)
                 HudCard.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(_wingHudFont));
@@ -532,29 +553,29 @@ namespace PlanetDiscover.Presentation.UI
                 lbl.style.whiteSpace = WhiteSpace.NoWrap;
                 lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
                 lbl.style.marginLeft = 0; lbl.style.marginRight = 0; lbl.style.marginTop = 0; lbl.style.marginBottom = 0;
-                lbl.style.paddingLeft = 0; lbl.style.paddingRight = 0; lbl.style.paddingTop = 0; lbl.style.paddingBottom = 0;
+                lbl.style.paddingTop = 0; lbl.style.paddingBottom = 0;
                 lbl.style.textShadow = new TextShadow { offset = new Vector2(0f, 1f), blurRadius = 3f, color = new Color(0f, 0.01f, 0.04f, 0.96f) };
                 if (_wingHudFont != null)
                     lbl.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(_wingHudFont));
-                curvedLayer.Add(lbl);
+                labelsLayer.Add(lbl);
                 return lbl;
             }
 
             var ivory = new Color(1.00f, 0.965f, 0.875f, 1f);
             var goldSoft = new Color(1.00f, 0.905f, 0.665f, 1f);
-            _wingThrustCaption = WingLabel("SpaceWingThrustCaption", LocalizationCatalog.T("EMPUXO", "THRUST") + " · 0.0 m/s", 35.0f, 39.0f, 20f, 10.5f, ivory, 0.7f);
-            WingLabel("SpaceWingTurboCaption", LocalizationCatalog.T("TURBO", "TURBO"), 54.0f, 52.5f, 14f, 10.5f, ivory, 1.1f);
-            WingLabel("SpaceWingWarpCaption", LocalizationCatalog.T("COMB. DOBRA", "WARP FUEL"), 45.0f, 61.5f, 13f, 10.5f, ivory, 1.0f);
-            _wingThrustVal = WingLabel("SpaceWingThrustValue", "100%", 68.0f, 56.5f, 6f, 11f, goldSoft, 0.5f);
-            _wingTurboVal = WingLabel("SpaceWingTurboValue", "100%", 77.5f, 58.5f, 5f, 10.5f, goldSoft, 0.5f);
-            _wingWarpVal = WingLabel("SpaceWingWarpValue", "100/100", 75.0f, 70.5f, 4f, 10.5f, goldSoft, 0.5f);
+            _wingThrustCaption = WingLabel("SpaceWingThrustCaption", LocalizationCatalog.T("EMPUXO", "THRUST") + " · 0.0 m/s", 43.5f, 46.5f, 18.5f, 9.5f, ivory, 0.5f);
+            WingLabel("SpaceWingTurboCaption", LocalizationCatalog.T("TURBO", "TURBO"), 44.0f, 61.5f, 17.5f, 9.5f, ivory, 0.85f);
+            WingLabel("SpaceWingWarpCaption", LocalizationCatalog.T("COMB. DOBRA", "WARP FUEL"), 48.0f, 77.6f, 14.5f, 9.0f, ivory, 0.65f);
+            _wingThrustVal = WingLabel("SpaceWingThrustValue", "100%", 75.5f, 58.7f, 3.0f, 9.5f, goldSoft, 0.5f);
+            _wingTurboVal = WingLabel("SpaceWingTurboValue", "100%", 75.5f, 71.5f, 2.5f, 9.5f, goldSoft, 0.5f);
+            _wingWarpVal = WingLabel("SpaceWingWarpValue", "100/100", 75.5f, 83.6f, 2.0f, 9.0f, goldSoft, 0.5f);
 
             var wingFooter = new Label(LocalizationCatalog.T("[Z] RCS  ·  [O] ÓRBITA  ·  [U] PROPULSÃO", "[Z] RCS  ·  [O] ORBIT  ·  [U] PROPULSION")) { name = "SpaceWingFooterHints", pickingMode = PickingMode.Ignore };
             wingFooter.AddToClassList("pd-sp-wing-footer");
             wingFooter.style.position = Position.Absolute;
             wingFooter.style.left = Length.Percent(50f);
             wingFooter.style.top = Length.Percent(100f);
-            wingFooter.style.marginTop = 7f;
+            wingFooter.style.marginTop = 2f;
             wingFooter.style.translate = new Translate(Length.Percent(-50f), 0f);
             wingFooter.style.whiteSpace = WhiteSpace.NoWrap;
             wingFooter.style.unityTextAlign = TextAnchor.MiddleCenter;

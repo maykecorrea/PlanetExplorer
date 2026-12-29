@@ -608,6 +608,7 @@ namespace PlanetDiscover.Presentation.UI
 
         // Dock Permanente de XP no Canto Inferior Esquerdo (abaixo do Chat, ao lado esquerdo do dock central de skills)
         private readonly VisualElement _xpBottomDock;
+        private readonly VisualElement _xpShell;
         private readonly Label _xpHeaderLbl;
         private readonly KillXpPlasmaBarElement _xpPlasmaBar;
         private readonly Label _xpMainLbl;
@@ -700,8 +701,8 @@ namespace PlanetDiscover.Presentation.UI
             _hudHost = new VisualElement { name = "SpaceHardcoreKillHudHost" };
             _hudHost.pickingMode = PickingMode.Ignore;
             _hudHost.AddToClassList("kill-hud-host");
-            // Posiciona abaixo do card de objetivo de missão (.story-hud-wrap top:12..106) para nunca cobrir o texto da missão
-            _hudHost.style.top = 124;
+            // Posiciona abaixo do card de objetivo de missão (.story-hud-wrap top:54..202) para nunca cobrir o texto da missão
+            _hudHost.style.top = 268;
             containerRoot.Add(_hudHost);
 
             _hudModal = new VisualElement { name = "SpaceHardcoreKillHudModal" };
@@ -784,21 +785,22 @@ namespace PlanetDiscover.Presentation.UI
             _xpBottomDock.style.top = XpDockTopMarginPx;
             _xpBottomDock.style.bottom = StyleKeyword.Auto;
             _xpBottomDock.style.width = initW;
-            _xpBottomDock.style.height = initH;
+            _xpBottomDock.style.height = StyleKeyword.Auto;
             containerRoot.Add(_xpBottomDock);
 
-            var xpShell = new VisualElement { name = "SpaceXpTopLeftShell" };
-            xpShell.pickingMode = PickingMode.Ignore;
-            xpShell.AddToClassList("space-xp-dock__shell");
-            xpShell.AddToClassList("space-xp-dock__shell--crystal");
-            _xpBottomDock.Add(xpShell);
+            _xpShell = new VisualElement { name = "SpaceXpTopLeftShell" };
+            _xpShell.pickingMode = PickingMode.Ignore;
+            _xpShell.AddToClassList("space-xp-dock__shell");
+            _xpShell.AddToClassList("space-xp-dock__shell--crystal");
+            _xpShell.style.height = initH;
+            _xpBottomDock.Add(_xpShell);
 
             // Câmara encaixada atrás do recorte vazado exato da moldura hud_space_xp_crystal_frame.png
             var xpChamber = new VisualElement { name = "KillHudXpTrack" };
             xpChamber.pickingMode = PickingMode.Ignore;
             xpChamber.AddToClassList("space-xp-dock__chamber");
             xpChamber.AddToClassList("space-xp-dock__chamber--crystal");
-            xpShell.Add(xpChamber);
+            _xpShell.Add(xpChamber);
 
             _xpPlasmaBar = new KillXpPlasmaBarElement();
             xpChamber.Add(_xpPlasmaBar);
@@ -836,16 +838,16 @@ namespace PlanetDiscover.Presentation.UI
                 xpBezel.style.unitySliceBottom = 38;
                 xpBezel.style.unitySliceScale = 0.28f;
             }
-            xpShell.Add(xpBezel);
+            _xpShell.Add(xpBezel);
 
-            // Cabeçalho compacto logo acima da barra reta dourada da moldura (sem tampar os cristais)
+            // Faixa compacta logo abaixo da moldura dourada (sem colidir com os ornamentos do PNG)
             var xpHeader = new VisualElement { name = "SpaceXpTopLeftHeader" };
             xpHeader.pickingMode = PickingMode.Ignore;
             xpHeader.AddToClassList("space-xp-dock__header");
             xpHeader.AddToClassList("space-xp-dock__header--crystal");
-            xpShell.Add(xpHeader);
+            _xpBottomDock.Add(xpHeader);
 
-            _xpHeaderLbl = new Label("✦ NV. 1 · EXP");
+            _xpHeaderLbl = new Label(LocalizationCatalog.T("✦ NV.1 · EXP", "✦ LV.1 · EXP"));
             _xpHeaderLbl.pickingMode = PickingMode.Ignore;
             _xpHeaderLbl.AddToClassList("space-xp-dock__title");
             xpHeader.Add(_xpHeaderLbl);
@@ -995,8 +997,8 @@ namespace PlanetDiscover.Presentation.UI
             string lvWord = LocalizationCatalog.T("NV.", "LV.");
             _xpHeaderLbl.text = unconsolidatedXp > 0L
                 ? LocalizationCatalog.T(
-                    $"✦ {lvWord}{safeLv} · EXP (+{unconsolidatedXp.ToString("N0", ptBr)} PENDENTE)",
-                    $"✦ {lvWord}{safeLv} · EXP (+{unconsolidatedXp:N0} UNSAVED)")
+                    $"✦ {lvWord}{safeLv} · +{unconsolidatedXp.ToString("N0", ptBr)} XP",
+                    $"✦ {lvWord}{safeLv} · +{unconsolidatedXp.ToString("N0", CultureInfo.InvariantCulture)} XP")
                 : $"✦ {lvWord}{safeLv} · EXP";
             _xpMainLbl.text = $"{lvWord}{safeLv} · EXP: {safeCurXp.ToString("N0", ptBr)} / {safeMaxXp.ToString("N0", ptBr)} [ {pct}% ]";
 
@@ -1005,18 +1007,22 @@ namespace PlanetDiscover.Presentation.UI
                 _xpDeltaLbl.text = xpGain > 0
                     ? LocalizationCatalog.T($"+{xpGain} XP ★ SUBIU NÍVEL!", $"+{xpGain} XP ★ LEVEL UP!")
                     : LocalizationCatalog.T("★ SUBIU DE NÍVEL!", "★ LEVEL UP!");
+                _xpDeltaLbl.EnableInClassList("kill-hud__xp-delta--risk", false);
                 _xpDeltaTimer = XpDeltaHoldSeconds;
             }
             else if (xpGain > 0)
             {
                 _xpDeltaLbl.text = $"+{xpGain} XP";
+                _xpDeltaLbl.EnableInClassList("kill-hud__xp-delta--risk", false);
                 _xpDeltaTimer = XpDeltaHoldSeconds;
             }
             else if (!preserveActiveDelta)
             {
-                _xpDeltaLbl.text = unconsolidatedXp > 0L
+                bool atRisk = unconsolidatedXp > 0L;
+                _xpDeltaLbl.text = atRisk
                     ? LocalizationCatalog.T("EM RISCO · BASE", "AT RISK · BASE")
                     : $"{pct}%";
+                _xpDeltaLbl.EnableInClassList("kill-hud__xp-delta--risk", atRisk);
             }
 
             _xpPlasmaBar.SetXpProgress(
@@ -1275,7 +1281,8 @@ namespace PlanetDiscover.Presentation.UI
                 _hudModal.style.height = targetH;
                 float xpW = ComputeTopLeftXpWidth(panelWidth);
                 _xpBottomDock.style.width = xpW;
-                _xpBottomDock.style.height = Mathf.Round(xpW / XpCrystalFrameAspectRatio);
+                _xpBottomDock.style.height = StyleKeyword.Auto;
+                _xpShell.style.height = Mathf.Round(xpW / XpCrystalFrameAspectRatio);
             }
 
             // 0. Barra de XP Permanente no Canto Inferior Esquerdo: plasma 60fps sempre vivo!
@@ -1286,8 +1293,18 @@ namespace PlanetDiscover.Presentation.UI
                 _xpDeltaTimer -= dt;
                 if (_xpDeltaTimer <= 0f && _lastSyncedMaxXp > 0)
                 {
-                    int pct = Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(_lastSyncedXp / (float)_lastSyncedMaxXp) * 100f), 0, 100);
-                    _xpDeltaLbl.text = $"{pct}%";
+                    _xpDeltaTimer = 0f;
+                    if (_lastSyncedUnconsolidatedXp > 0L)
+                    {
+                        _xpDeltaLbl.text = LocalizationCatalog.T("EM RISCO · BASE", "AT RISK · BASE");
+                        _xpDeltaLbl.EnableInClassList("kill-hud__xp-delta--risk", true);
+                    }
+                    else
+                    {
+                        int pct = Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(_lastSyncedXp / (float)_lastSyncedMaxXp) * 100f), 0, 100);
+                        _xpDeltaLbl.text = $"{pct}%";
+                        _xpDeltaLbl.EnableInClassList("kill-hud__xp-delta--risk", false);
+                    }
                 }
             }
 

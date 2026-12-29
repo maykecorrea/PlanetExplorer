@@ -484,6 +484,8 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _combatDockEl;
         private VisualElement _cosmicStripEl;
         private VisualElement _autopilotPillEl;
+        private VisualElement _warningPillWrapEl;
+        private VisualElement _warningPillEl;
         private VisualElement _storyHudCardEl;
         private VisualElement _shipUxBannerEl;
         private VisualElement _armadaDockEl;
@@ -845,6 +847,8 @@ namespace PlanetDiscover.Presentation.UI
             _combatDockEl = parent.Q("SpaceShipSkillsAndVitalsDock");
             _cosmicStripEl = parent.Q("CosmicActTacticalStrip");
             _autopilotPillEl = parent.Q("SpaceAutopilotPill");
+            _warningPillWrapEl = parent.Q("SpaceWarningPillWrap");
+            _warningPillEl = _warningPillWrapEl?.Q("SpaceWarningPill");
             var shipUxRoot = parent.Q("ArmadaUniqueSkillUxRoot");
             if (shipUxRoot != null)
             {
@@ -878,19 +882,26 @@ namespace PlanetDiscover.Presentation.UI
             float crossGuardBot = crossBot + ReticlePad;
 
             float bottomObstacleTop = panelH - 250f;
-            if (IsElementVisible(_combatDockEl) && _combatDockEl.worldBound.height > 10f)
+            if (IsElementVisible(_combatDockEl) && _combatDockEl.worldBound.height > 10f && !float.IsNaN(_combatDockEl.worldBound.yMin))
                 bottomObstacleTop = Mathf.Min(bottomObstacleTop, _combatDockEl.worldBound.yMin - rootTopY);
-            if (IsElementVisible(_armadaDockEl) && _armadaDockEl.worldBound.height > 10f)
+            if (IsElementVisible(_armadaDockEl) && _armadaDockEl.worldBound.height > 10f && !float.IsNaN(_armadaDockEl.worldBound.yMin))
                 bottomObstacleTop = Mathf.Min(bottomObstacleTop, _armadaDockEl.worldBound.yMin - rootTopY);
-            if (IsElementVisible(_armadaTooltipEl) && _armadaTooltipEl.worldBound.height > 10f)
+            if (IsElementVisible(_armadaTooltipEl) && _armadaTooltipEl.worldBound.height > 10f && !float.IsNaN(_armadaTooltipEl.worldBound.yMin))
                 bottomObstacleTop = Mathf.Min(bottomObstacleTop, _armadaTooltipEl.worldBound.yMin - rootTopY);
 
             float topObstacleBottom = 0f;
             if (killBannerActive)
-                topObstacleBottom = Mathf.Max(topObstacleBottom, 195f);
-            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_cosmicStripEl, rootTopY, 114f));
+                topObstacleBottom = Mathf.Max(topObstacleBottom, 344f);
+            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_cosmicStripEl, rootTopY, 222f));
             topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_autopilotPillEl, rootTopY, 80f));
-            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_storyHudCardEl, rootTopY, 106f));
+            if (_warningPillWrapEl != null && (_warningPillEl == null || IsElementVisible(_warningPillEl)))
+            {
+                float warnFallback = IsElementVisible(_storyHudCardEl) ? 260f
+                    : (IsElementVisible(_cosmicStripEl) ? 134f
+                    : (IsElementVisible(_autopilotPillEl) ? 118f : 88f));
+                topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_warningPillWrapEl, rootTopY, warnFallback));
+            }
+            topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_storyHudCardEl, rootTopY, 230f));
             topObstacleBottom = Mathf.Max(topObstacleBottom, GetSiblingBottom(_shipUxBannerEl, rootTopY, 182f));
 
             targetTop = topObstacleBottom > 0f ? topObstacleBottom + 6f : 16f;
@@ -1338,6 +1349,8 @@ namespace PlanetDiscover.Presentation.UI
             _combatDockEl = null;
             _cosmicStripEl = null;
             _autopilotPillEl = null;
+            _warningPillWrapEl = null;
+            _warningPillEl = null;
             _storyHudCardEl = null;
             _shipUxBannerEl = null;
             _armadaDockEl = null;

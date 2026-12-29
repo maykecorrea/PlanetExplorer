@@ -96,7 +96,7 @@
 .mine-remote-dock {
     position: absolute;
     left: 20px;
-    bottom: 288px;
+    bottom: 400px;
     max-width: 452px;
     flex-direction: row;
     align-items: center;
@@ -115,7 +115,7 @@
 }
 
 .mine-remote-dock--chat-open {
-    bottom: 748px;
+    bottom: 860px;
 }
 
 .mine-remote-dock--alert {

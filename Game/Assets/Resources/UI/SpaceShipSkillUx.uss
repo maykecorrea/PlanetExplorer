@@ -317,156 +317,209 @@
     -unity-font-style: bold;
 }
 
-/* ---- Cosmic Story Battle Live HUD (Top Center) ---- */
+/* ---- Cosmic Story Battle Live HUD (Top Center, below top-right shortcuts bar y=14..50) ---- */
 .story-hud-wrap {
     position: absolute;
-    top: 12px;
+    top: 54px;
     left: 0;
     right: 0;
     align-items: center;
 }
 
 .story-hud-card {
-    min-width: 490px;
-    max-width: 620px;
-    padding: 8px 16px;
-    border-radius: 12px;
-    background-color: rgba(6, 12, 26, 0.90);
+    position: relative;
+    min-width: 460px;
+    max-width: 556px;
+    padding: 34px 48px 19px 44px;
+    border-width: 0;
+    border-radius: 0;
+    background-color: transparent;
+}
+
+.story-hud-card--fallback {
+    padding: 12px 20px 12px 20px;
+    border-radius: 10px;
+    background-color: rgba(6, 12, 26, 0.92);
     border-width: 1.5px;
-    border-color: rgba(255, 206, 78, 0.76);
+    border-color: rgba(255, 206, 78, 0.72);
+    overflow: hidden;
+}
+
+.story-card-panel-bg {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    opacity: 1;
 }
 
 .story-hud-top-row {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 5px;
+    margin-bottom: 2px;
 }
 
 .story-hud-title {
     font-size: 13px;
-    color: #FFE48A;
+    color: #FFE896;
     -unity-font-style: bold;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .story-ms-def-box {
-    margin-top: 5px;
-    padding-top: 5px;
+    margin-top: 2px;
+    padding-top: 3px;
     border-top-width: 1px;
-    border-top-color: rgba(66, 206, 255, 0.28);
+    border-top-color: rgba(112, 212, 255, 0.28);
 }
 
 .story-ms-def-row {
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 2px;
+    margin-top: 1px;
+    margin-bottom: 1px;
 }
 
 .story-ms-def-lbl {
     font-size: 10px;
-    color: #9EEBFF;
+    color: #A6EEFF;
     -unity-font-style: bold;
+    white-space: nowrap;
+    margin-right: 10px;
 }
 
 .story-ms-kills-lbl {
-    font-size: 11px;
-    color: #FFE46E;
+    font-size: 10px;
+    color: #FFE678;
     -unity-font-style: bold;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .story-ms-bar-bg {
-    height: 7px;
-    border-radius: 4px;
-    background-color: rgba(8, 16, 30, 0.92);
+    height: 8px;
+    border-radius: 5px;
+    background-color: rgba(3, 8, 18, 0.88);
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.16);
+    border-color: rgba(120, 200, 240, 0.40);
     overflow: hidden;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 
 .story-ms-shield-fill {
     height: 100%;
     width: 100%;
+    border-radius: 4px;
     background-color: #34E4FF;
 }
 
 .story-ms-hp-fill {
     height: 100%;
     width: 100%;
+    border-radius: 4px;
     background-color: #46E8A2;
 }
 
 .story-hud-wave {
-    font-size: 11px;
-    color: #70EAFF;
+    font-size: 10px;
+    color: #8CF0FF;
     -unity-font-style: bold;
-    padding: 2px 9px;
-    border-radius: 8px;
-    background-color: rgba(16, 48, 76, 0.75);
+    letter-spacing: 0.5px;
+    padding: 1px 9px;
+    border-radius: 9px;
+    background-color: rgba(6, 28, 48, 0.90);
     border-width: 1px;
-    border-color: rgba(112, 234, 255, 0.55);
+    border-color: rgba(96, 224, 255, 0.65);
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .story-teams-row {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 
 .story-team-anu {
     font-size: 11px;
-    color: #5CF2FF;
+    color: #6AF4FF;
     -unity-font-style: bold;
+    white-space: nowrap;
 }
 
 .story-team-archon {
     font-size: 11px;
-    color: #FF5D8F;
+    color: #FF6488;
     -unity-font-style: bold;
+    white-space: nowrap;
 }
 
 .story-tug-bg {
-    height: 7px;
-    border-radius: 4px;
-    background-color: rgba(255, 58, 108, 0.58);
+    flex-direction: row;
+    height: 8px;
+    border-radius: 5px;
+    background-color: rgba(3, 8, 18, 0.88);
+    border-width: 1px;
+    border-color: rgba(120, 200, 240, 0.40);
     overflow: hidden;
-    margin-bottom: 5px;
+    margin-bottom: 2px;
 }
 
 .story-tug-fill {
     height: 100%;
     width: 50%;
+    border-radius: 4px;
     background-color: #36DCFF;
+}
+
+.story-tug-archon-fill {
+    height: 100%;
+    flex-grow: 1;
+    border-radius: 4px;
+    background-color: #E83B66;
 }
 
 .story-boss-box {
     margin-top: 4px;
     padding: 5px 10px;
     border-radius: 8px;
-    background-color: rgba(46, 10, 26, 0.85);
+    background-color: rgba(42, 10, 24, 0.88);
     border-width: 1px;
-    border-color: rgba(255, 62, 118, 0.75);
+    border-color: rgba(255, 76, 122, 0.72);
 }
 
 .story-boss-lbl {
     font-size: 11px;
-    color: #FF94B4;
+    color: #FF9CB8;
     -unity-font-style: bold;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     margin-bottom: 3px;
 }
 
 .story-boss-hp-bg {
-    height: 8px;
-    border-radius: 4px;
-    background-color: rgba(18, 4, 12, 0.90);
+    height: 9px;
+    border-radius: 5px;
+    background-color: rgba(3, 8, 18, 0.88);
+    border-width: 1px;
+    border-color: rgba(120, 200, 240, 0.40);
     overflow: hidden;
 }
 
 .story-boss-hp-fill {
     height: 100%;
     width: 100%;
+    border-radius: 4px;
     background-color: #FF2E6B;
 }
 
@@ -578,10 +631,6 @@
     color: #DCF8FF;
 }
 
-.story-hud-card {
-    overflow: hidden;
-}
-
 .story-card-frame-overlay {
     position: absolute;
     left: 0;
@@ -602,9 +651,9 @@
 }
 
 .story-team-icon {
-    width: 15px;
-    height: 15px;
-    margin-right: 5px;
+    width: 18px;
+    height: 18px;
+    margin-right: 6px;
     flex-shrink: 0;
     -unity-background-scale-mode: scale-to-fit;
 }

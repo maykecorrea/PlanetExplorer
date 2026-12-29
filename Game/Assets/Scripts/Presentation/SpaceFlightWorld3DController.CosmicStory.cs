@@ -322,6 +322,7 @@ namespace PlanetDiscover.Presentation
             _fleetEngine.PreventHostileKillsDuringIntro = true;
             // Aliados apoiam visualmente sem roubar todas as kills exigidas do jogador
             _fleetEngine.SetAlliedStoryDamageCapMult(0.32f);
+            SyncCosmicStoryTeamCountsFromLiveFleet();
 
             var rootGo = new GameObject("OrbitalFleetBattleRoot");
             _fleetRoot = rootGo.transform;
@@ -971,6 +972,7 @@ namespace PlanetDiscover.Presentation
             }
 
             _storyLastAliveHostiles = _fleetEngine != null ? _fleetEngine.AliveHostileCount : 0;
+            SyncCosmicStoryTeamCountsFromLiveFleet();
             PushCommanderRadio(
                 ActiveCosmicStoryAct.OpeningRadioSpeaker,
                 TLocal(wave.RadioWarningPt, wave.RadioWarningEn),
@@ -1580,6 +1582,27 @@ namespace PlanetDiscover.Presentation
             OnCosmicStoryBattleEnded?.Invoke(false, LastCosmicStoryCompletion);
         }
 
+        private void SyncCosmicStoryTeamCountsFromLiveFleet()
+        {
+            if (_fleetEngine == null)
+                return;
+
+            int aliveAllied = 0;
+            int aliveHostile = 0;
+            var agents = _fleetEngine.CurrentAgents;
+            if (agents == null || CombatState == null) return;
+            int count = Mathf.Min(_fleetEngine.AgentCount, agents.Length);
+            for (int i = 0; i < count; i++)
+            {
+                if (agents[i].Alive == 0) continue;
+                if (agents[i].Faction == SpaceFleetFaction.AlliedAnu) aliveAllied++;
+                else aliveHostile++;
+            }
+
+            CosmicStoryTeamAnuAlive = (CombatState.CurrentHullHp > 0.5f ? 1 : 0) + aliveAllied;
+            CosmicStoryTeamArchonAlive = aliveHostile;
+        }
+
         private void TickCosmicStoryBattle(float dt)
         {
             TickAct1IntroAndMaterializations(dt);
@@ -1596,24 +1619,25 @@ namespace PlanetDiscover.Presentation
             if (isMsDefense)
                 TickMothershipDefenseVisualsAndCounterAttack(dt);
 
-            // Durante a introdução / cutscenes do Ato 1, não avalia derrota/vitória ainda
+            // Durante a introdução / cutscenes do Ato 1, não avalia derrota/vitória ainda, mas mantém contadores ao vivo sincronizados
             if (IsCosmicAct1IntroPaused || IsAct1CutscenePlaying)
+            {
+                SyncCosmicStoryTeamCountsFromLiveFleet();
                 return;
+            }
 
             _cosmicStoryElapsedSeconds += dt;
             bool isInvulnerable = InvulnerabilityGuard.IsInvulnerable;
             if (!isInvulnerable)
                 TickCosmicActMechanics(dt);
 
-            int aliveAllied = _fleetEngine.AliveAlliedCount;
             int aliveHostile = _fleetEngine.AliveHostileCount;
 
             if (aliveHostile < _storyLastAliveHostiles)
                 CosmicStoryEnemiesDestroyed += (_storyLastAliveHostiles - aliveHostile);
             _storyLastAliveHostiles = aliveHostile;
 
-            CosmicStoryTeamAnuAlive = (CombatState.CurrentHullHp > 0.5f ? 1 : 0) + aliveAllied;
-            CosmicStoryTeamArchonAlive = aliveHostile;
+            SyncCosmicStoryTeamCountsFromLiveFleet();
 
             // Atualiza barra de vida do Chefe da Onda
             if (_storyBossAgentIndices.Count > 0)
@@ -1690,6 +1714,7 @@ namespace PlanetDiscover.Presentation
                         EnsureAct1HostileReinforcements(aliveHostile);
                     else
                         EnsureConvoyDefenseReinforcements(aliveHostile);
+                    SyncCosmicStoryTeamCountsFromLiveFleet();
                 }
                 _storyLastAliveHostiles = _fleetEngine != null ? _fleetEngine.AliveHostileCount : aliveHostile;
                 return;
@@ -1729,6 +1754,9 @@ namespace PlanetDiscover.Presentation
             _cosmicMechStartElapsed = 0f;
             _act1CameraSettleTimer = -1f;
             CosmicStoryVictory = false;
+            CosmicStoryCurrentWave = 0;
+            CosmicStoryTeamAnuAlive = 0;
+            CosmicStoryTeamArchonAlive = 0;
             CosmicStoryPlayerKills = 0;
             CosmicStoryEnemiesDestroyed = 0;
             MothershipDefenseHp = 0f;

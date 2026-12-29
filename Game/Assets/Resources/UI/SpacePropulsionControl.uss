@@ -13,30 +13,26 @@
    ============================================================================ */
 .pd-sp-hud-card {
     position: absolute;
-    left: 16px;
-    bottom: 24px;
-    width: 456px;
-    min-height: 254px;
+    left: 14px;
+    bottom: 28px;
+    width: 428px;
+    height: 239px;
+    min-height: 239px;
     flex-direction: column;
     overflow: visible;
-    padding: 34px 58px 26px 68px;
+    padding: 32px 54px 24px 64px;
     transition-property: bottom, scale, opacity;
     transition-duration: 0.22s, 0.18s, 0.18s;
     transition-timing-function: ease-out;
 }
 
 .pd-sp-hud-card--chat-open {
-    bottom: 484px;
+    bottom: 488px;
 }
 
 .pd-sp-hud-bg {
-    position: absolute;
-    left: 52px;
-    top: 28px;
-    right: 48px;
-    bottom: 24px;
-    border-radius: 10px;
-    background-color: rgba(4, 9, 18, 0.12);
+    display: none;
+    background-color: rgba(0, 0, 0, 0);
     border-width: 0;
 }
 
@@ -765,9 +761,11 @@
 .pd-sp-wing-label {
     position: absolute;
     margin: 0;
-    padding: 0;
-    font-size: 10.5px;
-    letter-spacing: 0.8px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background-color: rgba(3, 7, 16, 0.35);
+    font-size: 10px;
+    letter-spacing: 0.75px;
     color: rgb(255, 246, 223);
     -unity-text-align: middle-center;
     white-space: nowrap;
@@ -776,15 +774,15 @@
 
 .pd-sp-wing-footer {
     position: absolute;
-    margin: 7px 0 0 0;
+    margin: 2px 0 0 0;
     padding: 2px 12px;
-    font-size: 10.5px;
-    letter-spacing: 0.9px;
+    font-size: 10px;
+    letter-spacing: 0.85px;
     color: rgb(236, 246, 255);
-    background-color: rgba(4, 10, 24, 0.42);
+    background-color: rgba(4, 10, 24, 0.56);
     border-radius: 9px;
     border-width: 1px;
-    border-color: rgba(120, 200, 240, 0.16);
+    border-color: rgba(120, 200, 240, 0.24);
     -unity-text-align: middle-center;
     white-space: nowrap;
     text-shadow: 0 1px 4px rgba(0, 3, 10, 0.98);

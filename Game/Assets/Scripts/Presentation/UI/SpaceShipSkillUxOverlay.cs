@@ -336,6 +336,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _storyAnuLbl;
         private Label _storyArchonLbl;
         private VisualElement _storyTugFill;
+        private VisualElement _storyTugArchonFill;
         private VisualElement _storyBossBox;
         private Label _storyBossLbl;
         private VisualElement _storyBossHpFill;
@@ -359,6 +360,12 @@ namespace PlanetDiscover.Presentation.UI
         private Label _resultSummary;
         private Button _resultNextBtn;
         private bool _resultDismissed;
+
+        /// <summary>Indica se o rastreador topo-central do Modo História está visível (permite ocultar faixas duplicadas no HUD).</summary>
+        public bool IsStoryHudVisible =>
+            _storyHudWrap != null
+            && _storyHudWrap.style.display != DisplayStyle.None
+            && (_root == null || _root.style.display != DisplayStyle.None);
 
         public void Mount(VisualElement parent, SpaceFlightWorld3DController flightCtrl, GameSession session, Action onOpenCosmicStory)
         {
@@ -506,15 +513,30 @@ namespace PlanetDiscover.Presentation.UI
             var card = new VisualElement { pickingMode = PickingMode.Position };
             card.AddToClassList("story-hud-card");
 
-            var cardFrameTex = LoadSkillIcon("Textures/UI/CosmicStory/frame_cosmic_story_modal")
-                               ?? LoadSkillIcon("Textures/UI/SpaceCombat/frame_orbital_combat_modal");
-            if (cardFrameTex != null)
+            var trackerPanelTex = LoadSkillIcon("Textures/UI/SpaceCombat/hud_cosmic_story_tracker_panel");
+            if (trackerPanelTex != null)
             {
-                var cFrame = new VisualElement { pickingMode = PickingMode.Ignore };
-                cFrame.AddToClassList("story-card-frame-overlay");
-                cFrame.style.backgroundImage = new StyleBackground(cardFrameTex);
-                cFrame.style.unitySliceScale = 0.24f;
-                card.Add(cFrame);
+                var cPanel = new Image
+                {
+                    pickingMode = PickingMode.Ignore,
+                    image = trackerPanelTex,
+                    scaleMode = ScaleMode.StretchToFill
+                };
+                cPanel.AddToClassList("story-card-panel-bg");
+                card.Add(cPanel);
+            }
+            else
+            {
+                card.AddToClassList("story-hud-card--fallback");
+                var fallbackFrameTex = LoadSkillIcon("Textures/UI/SpaceCombat/frame_orbital_combat_modal");
+                if (fallbackFrameTex != null)
+                {
+                    var cFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+                    cFrame.AddToClassList("story-card-frame-overlay");
+                    cFrame.style.backgroundImage = new StyleBackground(fallbackFrameTex);
+                    cFrame.style.unitySliceScale = 0.24f;
+                    card.Add(cFrame);
+                }
             }
 
             var topRow = new VisualElement();
@@ -555,7 +577,7 @@ namespace PlanetDiscover.Presentation.UI
                 var ic = new VisualElement { pickingMode = PickingMode.Ignore };
                 ic.AddToClassList("story-team-icon");
                 ic.style.marginRight = 0;
-                ic.style.marginLeft = 5;
+                ic.style.marginLeft = 6;
                 ic.style.backgroundImage = new StyleBackground(arcIcon);
                 arcWrap.Add(ic);
             }
@@ -568,7 +590,10 @@ namespace PlanetDiscover.Presentation.UI
             tugBg.AddToClassList("story-tug-bg");
             _storyTugFill = new VisualElement();
             _storyTugFill.AddToClassList("story-tug-fill");
+            _storyTugArchonFill = new VisualElement();
+            _storyTugArchonFill.AddToClassList("story-tug-archon-fill");
             tugBg.Add(_storyTugFill);
+            tugBg.Add(_storyTugArchonFill);
             card.Add(tugBg);
 
             _storyBossBox = new VisualElement();
@@ -685,6 +710,8 @@ namespace PlanetDiscover.Presentation.UI
                 resCard.Add(rBg);
             }
 
+            var cardFrameTex = LoadSkillIcon("Textures/UI/CosmicStory/frame_cosmic_story_modal")
+                               ?? LoadSkillIcon("Textures/UI/SpaceCombat/frame_orbital_combat_modal");
             if (cardFrameTex != null)
             {
                 var rFrame = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -983,8 +1010,20 @@ namespace PlanetDiscover.Presentation.UI
                     $"ARMADA ARCONTE: {_flightCtrl.CosmicStoryTeamArchonAlive}",
                     $"ARCHON ARMADA: {_flightCtrl.CosmicStoryTeamArchonAlive}", lang);
 
-                int total = Mathf.Max(1, _flightCtrl.CosmicStoryTeamAnuAlive + _flightCtrl.CosmicStoryTeamArchonAlive);
-                _storyTugFill.style.width = Length.Percent(Mathf.Clamp01(_flightCtrl.CosmicStoryTeamAnuAlive / (float)total) * 100f);
+                int anuAlive = Mathf.Max(0, _flightCtrl.CosmicStoryTeamAnuAlive);
+                int archonAlive = Mathf.Max(0, _flightCtrl.CosmicStoryTeamArchonAlive);
+                int total = anuAlive + archonAlive;
+                if (total <= 0)
+                {
+                    _storyTugFill.style.width = Length.Percent(0f);
+                    if (_storyTugArchonFill != null) _storyTugArchonFill.style.display = DisplayStyle.None;
+                }
+                else
+                {
+                    _storyTugFill.style.width = Length.Percent(Mathf.Clamp01(anuAlive / (float)total) * 100f);
+                    if (_storyTugArchonFill != null)
+                        _storyTugArchonFill.style.display = archonAlive > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                }
 
                 _storyBossBox.style.display = _flightCtrl.CosmicStoryBossAlive ? DisplayStyle.Flex : DisplayStyle.None;
                 if (_flightCtrl.CosmicStoryBossAlive)

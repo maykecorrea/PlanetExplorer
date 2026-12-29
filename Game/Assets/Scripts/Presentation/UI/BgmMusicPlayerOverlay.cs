@@ -27,6 +27,29 @@ namespace PlanetDiscover.Presentation.UI
 
         public const string RadioArtResourcesFolder = "Textures/UI/Radio/";
         private const float AutoCollapseSeconds = 6.0f;
+        private const float DefaultRightOffsetX = -18f;
+        private const float DefaultBottomOffsetY = 18f;
+        private const float DefaultDrawerBottomOffsetY = 146f;
+        private const float DefaultPillWidth = 256f;
+        private const float DefaultPillHeight = 44f;
+        private const float DiscreetPillWidth = 204f;
+        private const float DiscreetPillHeight = 32f;
+        private const float DefaultCardWidth = 408f;
+        private const float DefaultCardHeight = 122f;
+        private const float DefaultDrawerWidth = 408f;
+        private const float DefaultDrawerHeight = 396f;
+        private const float SpaceRailRightOffsetX = -18f;
+        private const float SpaceRailPillMinWidth = 240f;
+        private const float SpaceRailPillMaxWidth = 326f;
+        private const float SpaceRailPillHeight = 42f;
+        private const float SpaceRailCardMinWidth = 240f;
+        private const float SpaceRailCardMaxWidth = 408f;
+        private const float SpaceRailDrawerTopFromTopPx = 58f;
+
+        private static bool _pendingSpaceFlightRightRailMode;
+        private static float _pendingSpaceFlightTopFromTopPx = 478f;
+        private static float _pendingSpaceFlightCardWidthPx = 326f;
+        private static bool _pendingSpaceStarMapSuppressed;
 
         private static readonly (BgmRadioCategory Cat, string Label)[] StationTabs =
         {
@@ -74,6 +97,14 @@ namespace PlanetDiscover.Presentation.UI
         private bool _isHovered;
         private bool _discreetModalMode;
         private bool _externalSuppressed;
+        private bool _spaceStarMapSuppressed;
+        private bool _spaceFlightRightRailMode;
+        private float _spaceFlightTopFromTopPx = 478f;
+        private float _spaceFlightCardWidthPx = 326f;
+        private bool _layoutAppliedOnce;
+        private int _lastDrawerScreenWidth = -1;
+        private int _lastDrawerScreenHeight = -1;
+        private float _lastDrawerCanvasWidth = -1f;
         private CanvasGroup _pillCanvasGroup;
         private CanvasGroup _menuFadeGroup;
         private float _menuFade = 1f;
@@ -81,7 +112,7 @@ namespace PlanetDiscover.Presentation.UI
         private const float MenuFadeSeconds = 0.16f;
         private float _collapseTimer;
         private float _eqPhase;
-        private float _appliedRightOffsetX = -18f;
+        private float _appliedRightOffsetX = DefaultRightOffsetX;
         private float _dockCheckTimer;
         private HudSideItemsDock _cachedSideDock;
 
@@ -89,6 +120,10 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsPlaylistOpen => _isPlaylistOpen;
         public bool IsDiscreetModalMode => _discreetModalMode;
         public bool IsExternallySuppressed => _externalSuppressed;
+        public bool IsSpaceStarMapSuppressed => _spaceStarMapSuppressed;
+        public bool IsSpaceFlightRightRailMode => _spaceFlightRightRailMode;
+        public float SpaceFlightTopFromTopPx => _spaceFlightTopFromTopPx;
+        public float SpaceFlightCardWidthPx => _spaceFlightCardWidthPx;
         public BgmRadioCategory SelectedCategory => _selectedCategory;
         /// <summary>Opacidade atual do widget por causa de menus abertos (1 = visível, 0 = escondido).</summary>
         public float MenuFadeAlpha => _menuFade;
@@ -127,6 +162,25 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
+        /// Oculta o player da rádio enquanto o Mapa Estelar expandido de voo espacial estiver aberto,
+        /// sem sobrescrever <see cref="_externalSuppressed"/> (frontend/cutscenes/loading).
+        /// Seguro mesmo se <see cref="Instance"/> ainda for nulo.
+        /// </summary>
+        public static void SetSpaceStarMapSuppressed(bool suppressed)
+        {
+            _pendingSpaceStarMapSuppressed = suppressed;
+            if (Instance != null)
+                Instance.ApplySpaceStarMapSuppressed(suppressed);
+        }
+
+        public void ApplySpaceStarMapSuppressed(bool suppressed)
+        {
+            if (_spaceStarMapSuppressed == suppressed) return;
+            _spaceStarMapSuppressed = suppressed;
+            ApplyVisibilityState();
+        }
+
+        /// <summary>
         /// Modo minimalista discreto quando modais em tela cheia (ex.: Ficha / Equipamentos) estão abertos:
         /// recolhe imediatamente para uma pílula compacta e só expande se o jogador clicar nela.
         /// </summary>
@@ -139,11 +193,230 @@ namespace PlanetDiscover.Presentation.UI
             ApplyPillDiscreetStyle();
         }
 
+        /// <summary>
+        /// Ativa ou desativa a ancoragem na coluna direita do HUD de voo espacial (logo abaixo do Atlas),
+        /// evitando colisão com o dock inferior direito de armas/skills. Seguro mesmo se <see cref="Instance"/>
+        /// ainda for nulo: o estado fica em cache e é aplicado automaticamente em <see cref="EnsureUi"/>.
+        /// </summary>
+        public static void SetSpaceFlightRightRailMode(bool active, float topFromTopPx = 478f, float cardWidthPx = 326f)
+        {
+            float clampedTop = Mathf.Max(0f, topFromTopPx);
+            float clampedWidth = Mathf.Clamp(cardWidthPx, SpaceRailCardMinWidth, SpaceRailCardMaxWidth);
+            _pendingSpaceFlightRightRailMode = active;
+            _pendingSpaceFlightTopFromTopPx = clampedTop;
+            _pendingSpaceFlightCardWidthPx = clampedWidth;
+            if (!active)
+                _pendingSpaceStarMapSuppressed = false;
+
+            if (Instance != null)
+                Instance.ApplySpaceFlightRightRailMode(active, clampedTop, clampedWidth);
+        }
+
+        /// <summary>
+        /// Atualiza a âncora vertical e largura da coluna direita durante o voo espacial (ex.: mudanças de resolução
+        /// ou altura do Atlas) sem ativar o modo caso esteja desligado. Seguro se <see cref="Instance"/> for nulo.
+        /// </summary>
+        public static void UpdateSpaceFlightRightRailAnchor(float topFromTopPx, float cardWidthPx = 326f)
+        {
+            float clampedTop = Mathf.Max(0f, topFromTopPx);
+            float clampedWidth = Mathf.Clamp(cardWidthPx, SpaceRailCardMinWidth, SpaceRailCardMaxWidth);
+            _pendingSpaceFlightTopFromTopPx = clampedTop;
+            _pendingSpaceFlightCardWidthPx = clampedWidth;
+
+            if (Instance != null)
+                Instance.ApplySpaceFlightRightRailAnchor(clampedTop, clampedWidth);
+        }
+
+        public void ApplySpaceFlightRightRailMode(bool active, float topFromTopPx = 478f, float cardWidthPx = 326f)
+        {
+            float clampedTop = Mathf.Max(0f, topFromTopPx);
+            float clampedWidth = Mathf.Clamp(cardWidthPx, SpaceRailCardMinWidth, SpaceRailCardMaxWidth);
+            bool clearedStarMapSuppression = false;
+            if (!active)
+            {
+                if (_pendingSpaceStarMapSuppressed || _spaceStarMapSuppressed)
+                    clearedStarMapSuppression = true;
+                _pendingSpaceStarMapSuppressed = false;
+                _spaceStarMapSuppressed = false;
+            }
+
+            if (_layoutAppliedOnce &&
+                _spaceFlightRightRailMode == active &&
+                Mathf.Abs(_spaceFlightTopFromTopPx - clampedTop) < 0.5f &&
+                Mathf.Abs(_spaceFlightCardWidthPx - clampedWidth) < 0.5f)
+            {
+                if (clearedStarMapSuppression)
+                    ApplyVisibilityState();
+                return;
+            }
+
+            _spaceFlightRightRailMode = active;
+            _spaceFlightTopFromTopPx = clampedTop;
+            _spaceFlightCardWidthPx = clampedWidth;
+
+            ApplyLayoutMode();
+            if (clearedStarMapSuppression)
+                ApplyVisibilityState();
+            if (!active)
+                UpdateRightDockClearance(forceImmediate: true);
+        }
+
+        public void ApplySpaceFlightRightRailAnchor(float topFromTopPx, float cardWidthPx = 326f)
+        {
+            float clampedTop = Mathf.Max(0f, topFromTopPx);
+            float clampedWidth = Mathf.Clamp(cardWidthPx, SpaceRailCardMinWidth, SpaceRailCardMaxWidth);
+            if (Mathf.Abs(_spaceFlightTopFromTopPx - clampedTop) < 0.5f &&
+                Mathf.Abs(_spaceFlightCardWidthPx - clampedWidth) < 0.5f)
+            {
+                return;
+            }
+
+            _spaceFlightTopFromTopPx = clampedTop;
+            _spaceFlightCardWidthPx = clampedWidth;
+
+            if (_spaceFlightRightRailMode)
+                ApplyLayoutMode();
+        }
+
+        private void ApplyLayoutMode()
+        {
+            if (_collapsedPillGo == null && _expandedCardGo == null && _playlistDrawerGo == null)
+                return;
+
+            _layoutAppliedOnce = true;
+
+            if (_spaceFlightRightRailMode)
+            {
+                var topRight = new Vector2(1f, 1f);
+                float cardScale = _spaceFlightCardWidthPx / DefaultCardWidth;
+
+                if (_collapsedPillGo != null)
+                {
+                    var rt = (RectTransform)_collapsedPillGo.transform;
+                    rt.anchorMin = topRight;
+                    rt.anchorMax = topRight;
+                    rt.pivot = topRight;
+                    rt.localScale = Vector3.one;
+                    rt.anchoredPosition = new Vector2(SpaceRailRightOffsetX, -_spaceFlightTopFromTopPx);
+                }
+
+                if (_expandedCardGo != null)
+                {
+                    // Mantém sizeDelta nativo (408×122) e escala proporcionalmente pelo pivot (1,1)
+                    // para enquadrar em cardWidthPx (~326×98) sem cortar textos, capa ou botões internos.
+                    var rt = (RectTransform)_expandedCardGo.transform;
+                    rt.anchorMin = topRight;
+                    rt.anchorMax = topRight;
+                    rt.pivot = topRight;
+                    rt.sizeDelta = new Vector2(DefaultCardWidth, DefaultCardHeight);
+                    rt.localScale = new Vector3(cardScale, cardScale, 1f);
+                    rt.anchoredPosition = new Vector2(SpaceRailRightOffsetX, -_spaceFlightTopFromTopPx);
+                }
+
+                ApplyPlaylistDrawerSpacePlacement(cardScale);
+            }
+            else
+            {
+                var bottomRight = new Vector2(1f, 0f);
+                _appliedRightOffsetX = DefaultRightOffsetX;
+                _lastDrawerScreenWidth = -1;
+                _lastDrawerScreenHeight = -1;
+                _lastDrawerCanvasWidth = -1f;
+
+                if (_collapsedPillGo != null)
+                {
+                    var rt = (RectTransform)_collapsedPillGo.transform;
+                    rt.anchorMin = bottomRight;
+                    rt.anchorMax = bottomRight;
+                    rt.pivot = bottomRight;
+                    rt.localScale = Vector3.one;
+                    rt.anchoredPosition = new Vector2(DefaultRightOffsetX, DefaultBottomOffsetY);
+                }
+
+                if (_expandedCardGo != null)
+                {
+                    var rt = (RectTransform)_expandedCardGo.transform;
+                    rt.anchorMin = bottomRight;
+                    rt.anchorMax = bottomRight;
+                    rt.pivot = bottomRight;
+                    rt.sizeDelta = new Vector2(DefaultCardWidth, DefaultCardHeight);
+                    rt.localScale = Vector3.one;
+                    rt.anchoredPosition = new Vector2(DefaultRightOffsetX, DefaultBottomOffsetY);
+                }
+
+                if (_playlistDrawerGo != null)
+                {
+                    var rt = (RectTransform)_playlistDrawerGo.transform;
+                    rt.anchorMin = bottomRight;
+                    rt.anchorMax = bottomRight;
+                    rt.pivot = bottomRight;
+                    rt.sizeDelta = new Vector2(DefaultDrawerWidth, DefaultDrawerHeight);
+                    rt.localScale = Vector3.one;
+                    rt.anchoredPosition = new Vector2(DefaultRightOffsetX, DefaultDrawerBottomOffsetY);
+                }
+            }
+
+            ApplyPillDiscreetStyle();
+        }
+
+        private void ApplyPlaylistDrawerSpacePlacement(float cardScale)
+        {
+            if (_playlistDrawerGo == null) return;
+            var topRight = new Vector2(1f, 1f);
+            float canvasWidth = GetCanvasLogicalWidth(out bool hasValidCanvasRect);
+            float drawerScale = cardScale;
+            if (hasValidCanvasRect)
+            {
+                float maxDrawerWidth = Mathf.Max(200f, canvasWidth - Mathf.Abs(SpaceRailRightOffsetX) - 18f);
+                if (DefaultDrawerWidth * drawerScale > maxDrawerWidth)
+                    drawerScale = Mathf.Min(drawerScale, maxDrawerWidth / DefaultDrawerWidth);
+            }
+
+            var rt = (RectTransform)_playlistDrawerGo.transform;
+            rt.anchorMin = topRight;
+            rt.anchorMax = topRight;
+            rt.pivot = topRight;
+            rt.sizeDelta = new Vector2(DefaultDrawerWidth, DefaultDrawerHeight);
+            rt.localScale = new Vector3(drawerScale, drawerScale, 1f);
+            rt.anchoredPosition = new Vector2(SpaceRailRightOffsetX, -SpaceRailDrawerTopFromTopPx);
+
+            _lastDrawerScreenWidth = Screen.width;
+            _lastDrawerScreenHeight = Screen.height;
+            _lastDrawerCanvasWidth = hasValidCanvasRect ? canvasWidth : -1f;
+        }
+
+        private float GetCanvasLogicalWidth(out bool hasValidRect)
+        {
+            if (_canvas != null)
+            {
+                var crt = _canvas.transform as RectTransform;
+                if (crt != null && crt.rect.width > 0f)
+                {
+                    hasValidRect = true;
+                    return crt.rect.width;
+                }
+            }
+            hasValidRect = false;
+            return 0f;
+        }
+
         private void ApplyPillDiscreetStyle()
         {
             if (_collapsedPillGo == null) return;
             var rt = (RectTransform)_collapsedPillGo.transform;
-            rt.sizeDelta = _discreetModalMode ? new Vector2(204f, 32f) : new Vector2(256f, 44f);
+            if (_spaceFlightRightRailMode)
+            {
+                float pillW = Mathf.Clamp(_spaceFlightCardWidthPx, SpaceRailPillMinWidth, SpaceRailPillMaxWidth);
+                rt.sizeDelta = _discreetModalMode
+                    ? new Vector2(Mathf.Min(DiscreetPillWidth, pillW), DiscreetPillHeight)
+                    : new Vector2(pillW, SpaceRailPillHeight);
+            }
+            else
+            {
+                rt.sizeDelta = _discreetModalMode
+                    ? new Vector2(DiscreetPillWidth, DiscreetPillHeight)
+                    : new Vector2(DefaultPillWidth, DefaultPillHeight);
+            }
             if (_pillCanvasGroup != null)
                 _pillCanvasGroup.alpha = _discreetModalMode ? 0.72f : 1.0f;
             if (_pillTitleText != null)
@@ -341,6 +614,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_canvas == null) return;
             bool blockedByCutscene = _externalSuppressed ||
+                                     _spaceStarMapSuppressed ||
                                      CutsceneVideoOverlayController.AnyPlaying ||
                                      _audio == null ||
                                      (_audio.CurrentBgm == GameBgmTrack.None && string.IsNullOrEmpty(_audio.CurrentEntryId));
@@ -355,6 +629,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void UpdateRightDockClearance(bool forceImmediate = false)
         {
+            if (_spaceFlightRightRailMode) return;
+
             _dockCheckTimer -= Time.unscaledDeltaTime;
             if (forceImmediate || _dockCheckTimer <= 0f)
             {
@@ -407,6 +683,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             bool blocked = _externalSuppressed ||
+                           _spaceStarMapSuppressed ||
                            CutsceneVideoOverlayController.AnyPlaying ||
                            (_audio.CurrentBgm == GameBgmTrack.None && string.IsNullOrEmpty(_audio.CurrentEntryId));
             if (_canvas.enabled == blocked)
@@ -415,6 +692,14 @@ namespace PlanetDiscover.Presentation.UI
 
             UpdateVideoPreviewBinding();
             UpdateRightDockClearance();
+            if (_spaceFlightRightRailMode)
+            {
+                float currentCanvasWidth = GetCanvasLogicalWidth(out bool hasCanvasRect);
+                bool screenChanged = Screen.width != _lastDrawerScreenWidth || Screen.height != _lastDrawerScreenHeight;
+                bool canvasReadyOrChanged = hasCanvasRect && Mathf.Abs(currentCanvasWidth - _lastDrawerCanvasWidth) > 0.5f;
+                if (screenChanged || canvasReadyOrChanged)
+                    ApplyPlaylistDrawerSpacePlacement(_spaceFlightCardWidthPx / DefaultCardWidth);
+            }
 
             if (_isExpanded && !_isHovered && !_isPlaylistOpen)
             {
@@ -462,6 +747,12 @@ namespace PlanetDiscover.Presentation.UI
             BuildCollapsedPill(canvasGo.transform);
             BuildExpandedCard(canvasGo.transform);
             BuildPlaylistDrawer(canvasGo.transform);
+
+            _spaceFlightRightRailMode = _pendingSpaceFlightRightRailMode;
+            _spaceFlightTopFromTopPx = _pendingSpaceFlightTopFromTopPx;
+            _spaceFlightCardWidthPx = _pendingSpaceFlightCardWidthPx;
+            _spaceStarMapSuppressed = _pendingSpaceFlightRightRailMode && _pendingSpaceStarMapSuppressed;
+            ApplyLayoutMode();
 
             ApplyVisibilityState();
         }

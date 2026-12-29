@@ -455,9 +455,12 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_radarTitle != null)
             {
+                int visiblePlanets = planetCount - (secretTotal - secretFound);
+                int anomalyCount = pw.BlackHoles != null ? pw.BlackHoles.Count : 0;
+                _radarTitle.style.paddingLeft = 16;
                 _radarTitle.text = LocalizationCatalog.T(
-                    $"ATLAS · {planetCount - (secretTotal - secretFound)}P · {pw.BlackHoles.Count} ANOMALIAS",
-                    $"ATLAS · {planetCount - (secretTotal - secretFound)}P · {pw.BlackHoles.Count} ANOMALIES");
+                    $"ATLAS · {visiblePlanets}P · {anomalyCount} ANOM.",
+                    $"ATLAS · {visiblePlanets}P · {anomalyCount} ANOM.");
             }
 
             ApplyAtlasListFilter();
