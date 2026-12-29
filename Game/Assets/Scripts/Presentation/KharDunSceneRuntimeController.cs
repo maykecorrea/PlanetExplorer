@@ -6017,6 +6017,17 @@ namespace PlanetDiscover.Presentation
                     counts[s.ItemId] = prev + s.Quantity;
                 }
             }
+            // Include FarmStacks so farm items routed outside Stacks (seeds, crops, animal products, fertilizer, feed, medkit) are counted.
+            if (inventory.FarmStacks != null)
+            {
+                for (int i = 0; i < inventory.FarmStacks.Count; i++)
+                {
+                    var s = inventory.FarmStacks[i];
+                    if (s == null || s.Quantity <= 0 || string.IsNullOrEmpty(s.ItemId)) continue;
+                    counts.TryGetValue(s.ItemId, out long prev);
+                    counts[s.ItemId] = prev + s.Quantity;
+                }
+            }
             return counts;
         }
 
