@@ -861,7 +861,7 @@ namespace PlanetDiscover.Core.Cosmos
                 ShortTagEn = "LASER",
                 DescriptionPt = "Feixe laser contínuo direto: segure [Clique Esq / 1 / G] para disparar sem parar (10s de carga base · 100%). Recarga normal 12,5%/s; forçar até 0% causa SOBRECARGA (recarga lenta 5,5%/s).",
                 DescriptionEn = "Direct continuous laser beam: hold [LMB / 1 / G] to fire nonstop (10s base charge · 100%). Recharges 12.5%/s normally; forcing to 0% triggers OVERLOAD (slow 5.5%/s cooldown).",
-                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_laser_twin",
+                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_laser_twin_oct",
                 EnergyCost = 0f,
                 CooldownSeconds = 0.14f
             },
@@ -875,7 +875,7 @@ namespace PlanetDiscover.Core.Cosmos
                 ShortTagEn = "MISSILES",
                 DescriptionPt = "5 mísseis teleguiados seguidos (20% de carga cada · recarga 10%/s). Forçar o 5º até 0% aciona SOBRECARGA (recarga lenta 5%/s).",
                 DescriptionEn = "5 consecutive thermobaric homing missiles (20% charge each · 10%/s recharge). Pushing the 5th to 0% triggers OVERLOAD (slow 5%/s cooldown).",
-                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_missile_salvo",
+                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_missile_salvo_oct",
                 EnergyCost = 0f,
                 CooldownSeconds = 0.22f
             },
@@ -889,7 +889,7 @@ namespace PlanetDiscover.Core.Cosmos
                 ShortTagEn = "SHIELD",
                 DescriptionPt = "Domo hexagonal prismático em 8 fases: +45% Escudo e -50% dano recebido por 5s.",
                 DescriptionEn = "8-phase hexagonal prismatic dome: +45% Shield and -50% damage taken for 5s.",
-                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_force_field",
+                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_force_field_oct",
                 EnergyCost = 24f,
                 CooldownSeconds = 9.0f
             },
@@ -903,7 +903,7 @@ namespace PlanetDiscover.Core.Cosmos
                 ShortTagEn = "SURGE",
                 DescriptionPt = "Pós-combustão supernova nas 3 turbinas em 8 fases com anéis sônicos e túnel estelar.",
                 DescriptionEn = "8-phase tri-thruster supernova afterburner with sonic shock rings and star tunnel.",
-                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_warp_surge",
+                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_warp_surge_oct",
                 EnergyCost = 18f,
                 CooldownSeconds = 6.0f
             },
@@ -917,7 +917,7 @@ namespace PlanetDiscover.Core.Cosmos
                 ShortTagEn = "AI REGEN",
                 DescriptionPt = "Enxame nanita bio-quântico em 8 fases: cura Casco + recarrega Energia (2,2×) e acelera resfriamento/recarga das armas em 1,65× por 6s.",
                 DescriptionEn = "8-phase bio-quantum nanite swarm: repairs Hull + surges Energy (2.2×) and accelerates weapon cooling/recharge by 1.65× for 6s.",
-                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_regen_ai",
+                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_regen_ai_oct",
                 EnergyCost = 0f,
                 CooldownSeconds = 14.0f
             },
@@ -931,7 +931,7 @@ namespace PlanetDiscover.Core.Cosmos
                 ShortTagEn = "WARP",
                 DescriptionPt = "Acelera em velocidade crescente ao infinito (sem teto!) enquanto houver Combustível de Dobra. WASD + TAB abre dobra direcional livre; TAB parado retorna ao Planeta Base.",
                 DescriptionEn = "Accelerates toward infinite speed (no speed cap!) while Warp Fuel lasts. Hold WASD + TAB for free directional wormhole; idle TAB returns to Base Planet.",
-                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_quantum_warp",
+                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_quantum_warp_oct",
                 EnergyCost = 0f,
                 CooldownSeconds = 0.5f
             },
@@ -945,7 +945,7 @@ namespace PlanetDiscover.Core.Cosmos
                 ShortTagEn = "MINE",
                 DescriptionPt = "Solta até 7 minas espaciais seguidas (14,3% cada · recarga 8%/s) com detonação por proximidade ou remota [H]. Forçar a 7ª até 0% aciona SOBRECARGA (recarga lenta 4%/s).",
                 DescriptionEn = "Drops up to 7 consecutive space mines (14.3% each · 8%/s recharge) with proximity or remote [H] detonation. Pushing the 7th to 0% triggers OVERLOAD (slow 4%/s cooldown).",
-                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_cosmic_mine",
+                IconResourcePath = "Textures/UI/SpaceCombat/skill_space_cosmic_mine_oct",
                 EnergyCost = 0f,
                 CooldownSeconds = 0.26f
             }

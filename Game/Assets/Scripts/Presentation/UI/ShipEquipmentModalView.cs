@@ -1584,7 +1584,7 @@ namespace PlanetDiscover.Presentation.UI
                 var skTex = LoadIcon(sk.IconResourcePath);
                 if (skTex != null)
                 {
-                    var skImg = new Image { image = skTex, scaleMode = ScaleMode.ScaleAndCrop };
+                    var skImg = new Image { image = skTex, scaleMode = ScaleMode.ScaleToFit };
                     skImg.AddToClassList("shipmenu-skill-icon");
                     iconBox.Add(skImg);
                 }
@@ -1643,7 +1643,7 @@ namespace PlanetDiscover.Presentation.UI
                 var selTex = LoadIcon(selectedDef.IconResourcePath);
                 if (selTex != null)
                 {
-                    var selImg = new Image { image = selTex, scaleMode = ScaleMode.ScaleAndCrop };
+                    var selImg = new Image { image = selTex, scaleMode = ScaleMode.ScaleToFit };
                     selImg.AddToClassList("shipmenu-skill-icon");
                     selIconBox.Add(selImg);
                 }

@@ -1287,7 +1287,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             bool isEn = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
             _skillTooltipCard.style.display = DisplayStyle.Flex;
-            if (_tooltipIconImg != null) _tooltipIconImg.image = LoadSpaceArt(def.IconResourcePath);
+            if (_tooltipIconImg != null) _tooltipIconImg.image = LoadSpaceArt(ResolveOctagonalSkillIconPath(def.Id)) ?? LoadSpaceArt(def.IconResourcePath);
             _tooltipTitleLbl.text = $"[{def.HotkeyLabel}] {(isEn ? def.NameEn : def.NamePt)}";
             var chargeCh = _flightCtrl != null && SpaceWeaponChargeBank.IsChargeManagedWeapon(def.Id)
                 ? _flightCtrl.CombatState.WeaponCharges.GetChannel(def.Id)
@@ -2646,19 +2646,19 @@ namespace PlanetDiscover.Presentation.UI
             _skillTooltipCard.style.display = DisplayStyle.None;
             centerWrap.Add(_skillTooltipCard);
 
-            _tooltipIconImg = new Image { scaleMode = ScaleMode.ScaleAndCrop };
+            _tooltipIconImg = new Image { scaleMode = ScaleMode.ScaleToFit };
             _tooltipIconImg.pickingMode = PickingMode.Ignore;
             _tooltipIconImg.style.width = 58;
-            _tooltipIconImg.style.height = 58;
+            _tooltipIconImg.style.height = 61;
             _tooltipIconImg.style.flexShrink = 0;
             _tooltipIconImg.style.marginRight = 11;
-            _tooltipIconImg.style.borderTopLeftRadius = 8; _tooltipIconImg.style.borderTopRightRadius = 8;
-            _tooltipIconImg.style.borderBottomLeftRadius = 8; _tooltipIconImg.style.borderBottomRightRadius = 8;
-            _tooltipIconImg.style.borderTopWidth = 1.5f; _tooltipIconImg.style.borderBottomWidth = 1.5f;
-            _tooltipIconImg.style.borderLeftWidth = 1.5f; _tooltipIconImg.style.borderRightWidth = 1.5f;
-            Color tipRim = new Color(0.32f, 0.92f, 1.00f, 0.85f);
-            _tooltipIconImg.style.borderTopColor = tipRim; _tooltipIconImg.style.borderBottomColor = tipRim;
-            _tooltipIconImg.style.borderLeftColor = tipRim; _tooltipIconImg.style.borderRightColor = tipRim;
+            _tooltipIconImg.style.backgroundColor = Color.clear;
+            _tooltipIconImg.style.borderTopLeftRadius = 0; _tooltipIconImg.style.borderTopRightRadius = 0;
+            _tooltipIconImg.style.borderBottomLeftRadius = 0; _tooltipIconImg.style.borderBottomRightRadius = 0;
+            _tooltipIconImg.style.borderTopWidth = 0; _tooltipIconImg.style.borderBottomWidth = 0;
+            _tooltipIconImg.style.borderLeftWidth = 0; _tooltipIconImg.style.borderRightWidth = 0;
+            _tooltipIconImg.style.borderTopColor = Color.clear; _tooltipIconImg.style.borderBottomColor = Color.clear;
+            _tooltipIconImg.style.borderLeftColor = Color.clear; _tooltipIconImg.style.borderRightColor = Color.clear;
             _skillTooltipCard.Add(_tooltipIconImg);
 
             var tooltipBody = new VisualElement();

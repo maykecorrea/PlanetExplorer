@@ -1210,21 +1210,20 @@
 .shipmenu-backdrop .shipmenu-keycap--ai     { border-color: rgba(44, 230, 181, 0.72); color: rgb(196, 255, 236); }
 
 .shipmenu-backdrop .shipmenu-skill-icon-box {
-    width: 42px;
-    height: 42px;
-    border-radius: 6px;
-    overflow: hidden;
+    width: 46px;
+    height: 48px;
+    border-radius: 0;
+    overflow: visible;
     flex-shrink: 0;
-    margin-right: 9px;
-    background-color: rgba(4, 8, 20, 0.98);
-    border-width: 1.5px;
-    border-color: rgba(54, 224, 255, 0.58);
+    margin-right: 10px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
 }
 
-.shipmenu-backdrop .shipmenu-skill-icon-box--weapon { border-color: rgba(255, 114, 92, 0.68); }
-.shipmenu-backdrop .shipmenu-skill-icon-box--shield { border-color: rgba(54, 224, 255, 0.68); }
-.shipmenu-backdrop .shipmenu-skill-icon-box--warp   { border-color: rgba(245, 185, 66, 0.68); }
-.shipmenu-backdrop .shipmenu-skill-icon-box--ai     { border-color: rgba(44, 230, 181, 0.68); }
+.shipmenu-backdrop .shipmenu-skill-icon-box--weapon { border-width: 0; border-color: rgba(0, 0, 0, 0); }
+.shipmenu-backdrop .shipmenu-skill-icon-box--shield { border-width: 0; border-color: rgba(0, 0, 0, 0); }
+.shipmenu-backdrop .shipmenu-skill-icon-box--warp   { border-width: 0; border-color: rgba(0, 0, 0, 0); }
+.shipmenu-backdrop .shipmenu-skill-icon-box--ai     { border-width: 0; border-color: rgba(0, 0, 0, 0); }
 
 .shipmenu-backdrop .shipmenu-skill-icon {
     width: 100%;
@@ -1318,15 +1317,14 @@
 }
 
 .shipmenu-backdrop .shipmenu-skill-inspector-icon-box {
-    width: 48px;
-    height: 48px;
-    border-radius: 7px;
-    overflow: hidden;
+    width: 52px;
+    height: 54px;
+    border-radius: 0;
+    overflow: visible;
     flex-shrink: 0;
-    margin-right: 11px;
-    background-color: rgba(4, 8, 20, 0.98);
-    border-width: 1.5px;
-    border-color: rgba(54, 224, 255, 0.72);
+    margin-right: 12px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
 }
 
 .shipmenu-backdrop .shipmenu-skill-inspector-titles {
