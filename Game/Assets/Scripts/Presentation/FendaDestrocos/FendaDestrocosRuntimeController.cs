@@ -6,6 +6,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.FendaDestrocos;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
@@ -924,6 +925,26 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             ShowToast("✦ Estacao de Reparo: 100% de HP/MP restaurados!", 3.0f);
         }
 
+        private void DropOverflowItemsOnGround(IList<RolledDropResult> drops, Vector3 worldPos)
+        {
+            if (drops == null || drops.Count == 0) return;
+            var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+            lootMgr?.SpawnMonsterLootDrops(
+                worldPos,
+                0,
+                drops,
+                groundYSampler: (pt, defY) =>
+                {
+                    float gy = FendaDestrocosWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool ok);
+                    return ok ? gy : defY;
+                },
+                walkableCheck: pt =>
+                {
+                    FendaDestrocosWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool ok);
+                    return ok;
+                });
+        }
+
         private void OpenFendaTreasureChest(string chestId, bool isSuper)
         {
             if (string.IsNullOrEmpty(chestId) || _progress.OpenedChests.Contains(chestId)) return;
@@ -935,11 +956,16 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 chestId, FendaDestrocosIds.SpacePlanetId, rng,
                 planetDangerLevel: 6,
                 chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
-                displayName: isSuper ? "Super Bau do Cofre do Cruzador" : "Bau dos Cascos Partidos");
+                displayName: isSuper ? "Super Baú do Cofre do Cruzador" : "Baú dos Cascos Partidos");
 
             int gold = res != null ? res.GoldEarned : (isSuper ? 1200 : 540);
             int dust = res != null ? res.CrystalDustEarned : 0;
-            string firstItem = "Reliquias da Fenda";
+            string firstItem = LocalizationCatalog.T("Relíquias da Fenda", "Rift Relics");
+            bool hasFirstItem = false;
+            List<RolledDropResult> overflowDrops = null;
+            Vector3 dropPos = _heroActor != null
+                ? _heroActor.position
+                : new Vector3(FendaDestrocosWorldData.DefaultSpawnX, _floorY, FendaDestrocosWorldData.DefaultSpawnZ);
             if (_session?.Inventory != null)
             {
                 _session.Inventory.Gold += gold;
@@ -950,14 +976,46 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                     {
                         var d = res.DroppedItems[i];
                         if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
-                        _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
-                        if (i == 0) firstItem = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                        int qty = Math.Max(1, d.Quantity);
+                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, qty, out var rejectReason))
+                        {
+                            if (rejectReason == InventoryRejectReason.InvalidItem) continue;
+                            if (overflowDrops == null) overflowDrops = new List<RolledDropResult>();
+                            overflowDrops.Add(new RolledDropResult
+                            {
+                                ItemId = d.ItemId,
+                                Quantity = qty,
+                                RarityTier = d.RarityTier
+                            });
+                        }
+                        if (!hasFirstItem)
+                        {
+                            firstItem = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                            hasFirstItem = true;
+                        }
                     }
                 }
             }
+            int droppedOverflowCount = overflowDrops != null ? overflowDrops.Count : 0;
+            if (droppedOverflowCount > 0)
+                DropOverflowItemsOnGround(overflowDrops, dropPos);
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
-            ShowToast($"✦ {(isSuper ? "SUPER BAU" : "BAU")} ABERTO: +{gold} SOB · {firstItem}!", 3.8f);
+
+            string chestLabelPt = isSuper ? "SUPER BAÚ" : "BAÚ";
+            string chestLabelEn = isSuper ? "SUPER CHEST" : "CHEST";
+            string msg = droppedOverflowCount > 1
+                ? LocalizationCatalog.T(
+                    $"{chestLabelPt} ABERTO: +{gold} SOB · {firstItem} (inventário cheio — {droppedOverflowCount} itens caíram no chão!)",
+                    $"{chestLabelEn} OPENED: +{gold} SOB · {firstItem} (inventory full — {droppedOverflowCount} items dropped on ground!)")
+                : droppedOverflowCount == 1
+                    ? LocalizationCatalog.T(
+                        $"{chestLabelPt} ABERTO: +{gold} SOB · {firstItem} (inventário cheio — item caiu no chão!)",
+                        $"{chestLabelEn} OPENED: +{gold} SOB · {firstItem} (inventory full — item dropped on ground!)")
+                    : LocalizationCatalog.T(
+                        $"{chestLabelPt} ABERTO: +{gold} SOB · {firstItem}!",
+                        $"{chestLabelEn} OPENED: +{gold} SOB · {firstItem}!");
+            ShowToast(msg, droppedOverflowCount > 0 ? 5.0f : 4.2f);
         }
 
         private void ClaimEclipseMapRelic()

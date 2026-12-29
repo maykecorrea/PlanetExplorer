@@ -6,6 +6,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.EclipsePerpetuo;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
@@ -941,6 +942,26 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             ShowToast("✦ Fonte da Aurora: 100% de HP/MP restaurados!", 3.0f);
         }
 
+        private void DropOverflowItemsOnGround(IList<RolledDropResult> drops, Vector3 worldPos)
+        {
+            if (drops == null || drops.Count == 0) return;
+            var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+            lootMgr?.SpawnMonsterLootDrops(
+                worldPos,
+                0,
+                drops,
+                groundYSampler: (pt, defY) =>
+                {
+                    float gy = EclipsePerpetuoWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool ok);
+                    return ok ? gy : defY;
+                },
+                walkableCheck: pt =>
+                {
+                    EclipsePerpetuoWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool ok);
+                    return ok;
+                });
+        }
+
         private void OpenPolarSuperChest(string chestId)
         {
             if (string.IsNullOrEmpty(chestId) || _progress.OpenedChests.Contains(chestId)) return;
@@ -952,11 +973,16 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 chestId, EclipsePerpetuoIds.SpacePlanetId, rng,
                 planetDangerLevel: 7,
                 chestKind: TreasureChestKind.Super,
-                displayName: "Super Bau do Cofre Polar");
+                displayName: "Super Baú do Cofre Polar");
 
             int gold = res != null ? res.GoldEarned : 1450;
             int dust = res != null ? res.CrystalDustEarned : 0;
-            string firstItem = "Reliquias da Polaridade";
+            string firstItem = LocalizationCatalog.T("Relíquias da Polaridade", "Polarity Relics");
+            bool hasFirstItem = false;
+            List<RolledDropResult> overflowDrops = null;
+            Vector3 dropPos = _heroActor != null
+                ? _heroActor.position
+                : new Vector3(EclipsePerpetuoWorldData.DefaultSpawnX, _floorY, EclipsePerpetuoWorldData.DefaultSpawnZ);
             if (_session?.Inventory != null)
             {
                 _session.Inventory.Gold += gold;
@@ -967,14 +993,44 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                     {
                         var d = res.DroppedItems[i];
                         if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
-                        _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
-                        if (i == 0) firstItem = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                        int qty = Math.Max(1, d.Quantity);
+                        if (!_session.Inventory.TryAddItemWithReason(d.ItemId, qty, out var rejectReason))
+                        {
+                            if (rejectReason == InventoryRejectReason.InvalidItem) continue;
+                            if (overflowDrops == null) overflowDrops = new List<RolledDropResult>();
+                            overflowDrops.Add(new RolledDropResult
+                            {
+                                ItemId = d.ItemId,
+                                Quantity = qty,
+                                RarityTier = d.RarityTier
+                            });
+                        }
+                        if (!hasFirstItem)
+                        {
+                            firstItem = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                            hasFirstItem = true;
+                        }
                     }
                 }
             }
+            int droppedOverflowCount = overflowDrops != null ? overflowDrops.Count : 0;
+            if (droppedOverflowCount > 0)
+                DropOverflowItemsOnGround(overflowDrops, dropPos);
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
-            ShowToast($"✦ SUPER BAU POLAR ABERTO: +{gold} SOB · {firstItem}!", 3.8f);
+
+            string msg = droppedOverflowCount > 1
+                ? LocalizationCatalog.T(
+                    $"SUPER BAÚ POLAR ABERTO: +{gold} SOB · {firstItem} (inventário cheio — {droppedOverflowCount} itens caíram no chão!)",
+                    $"POLAR SUPER CHEST OPENED: +{gold} SOB · {firstItem} (inventory full — {droppedOverflowCount} items dropped on ground!)")
+                : droppedOverflowCount == 1
+                    ? LocalizationCatalog.T(
+                        $"SUPER BAÚ POLAR ABERTO: +{gold} SOB · {firstItem} (inventário cheio — item caiu no chão!)",
+                        $"POLAR SUPER CHEST OPENED: +{gold} SOB · {firstItem} (inventory full — item dropped on ground!)")
+                    : LocalizationCatalog.T(
+                        $"SUPER BAÚ POLAR ABERTO: +{gold} SOB · {firstItem}!",
+                        $"POLAR SUPER CHEST OPENED: +{gold} SOB · {firstItem}!");
+            ShowToast(msg, droppedOverflowCount > 0 ? 5.0f : 4.2f);
         }
 
         private void ClaimPolarityCrystal07()

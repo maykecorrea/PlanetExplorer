@@ -1,0 +1,951 @@
+/* ============================================================================
+ * PLANET DISCOVER — RELIC VAULT AAA MODAL: BAÚ DO TESOURO (Comum 1x / Super 3x)
+ * ----------------------------------------------------------------------------
+ * - Totalmente blindado sob #TreasureChestLootModal contra .pd-root Button (0,1,1)
+ *   e .pd-root Label (0,1,1).
+ * - Superfícies estritamente obsidiana/preto neutro (b - r <= 3; ZERO tom azulado).
+ *   Cores de destaque restritas a bordas, pílulas pequenas, gema do divisor,
+ *   aro superior e placa dourada do botão CTA.
+ * - Tipografia oficial: PlanetDiscoverCosmicTitle (H1 dourada, sem contorno oco)
+ *   + PlanetDiscoverRunic (corpo nítido).
+ * - Breakpoints via classes no #TreasureChestLootModal: .tc-narrow, .tc-short.
+ * ============================================================================ */
+
+#TreasureChestLootModal,
+.tc-backdrop {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.52);
+    padding: 20px;
+    opacity: 1;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    transition-property: opacity;
+    transition-duration: 0.18s;
+    transition-timing-function: ease-out;
+}
+
+#TreasureChestLootModal.tc-entering {
+    opacity: 0;
+}
+
+#TreasureChestLootModal.tc-closing {
+    opacity: 0;
+    transition-duration: 0.16s;
+    transition-timing-function: ease-in;
+}
+
+/* ── Cartão Principal (Relic Vault) ─────────────────────────────────────── */
+#TreasureChestLootModal .tc-card {
+    position: relative;
+    width: 680px;
+    max-width: 92%;
+    max-height: 86%;
+    background-color: #060606;
+    border-radius: 14px;
+    border-width: 1.5px;
+    border-color: rgba(214, 174, 78, 0.54);
+    border-top-width: 2.5px;
+    border-top-color: #4AD8F8;
+    border-bottom-color: rgba(164, 122, 34, 0.85);
+    padding: 18px 22px 16px 22px;
+    overflow: hidden;
+    flex-direction: column;
+    align-items: stretch;
+    scale: 1 1;
+    translate: 0 0;
+    opacity: 1;
+    transition-property: scale, translate, opacity;
+    transition-duration: 0.22s, 0.22s, 0.18s;
+    transition-timing-function: ease-out-back, ease-out, ease-out;
+}
+
+#TreasureChestLootModal.tc-entering .tc-card {
+    scale: 0.94 0.94;
+    translate: 0 14px;
+    opacity: 0;
+}
+
+#TreasureChestLootModal.tc-closing .tc-card {
+    scale: 0.97 0.97;
+    translate: 0 8px;
+    opacity: 0;
+    transition-duration: 0.16s, 0.16s, 0.14s;
+    transition-timing-function: ease-in, ease-in, ease-in;
+}
+
+#TreasureChestLootModal .tc-card--super {
+    background-color: #080705;
+    border-color: rgba(242, 201, 90, 0.78);
+    border-top-width: 2.5px;
+    border-top-color: #F2C95A;
+    border-bottom-color: rgba(204, 152, 42, 0.92);
+}
+
+#TreasureChestLootModal .tc-card--jackpot {
+    background-color: #090704;
+    border-color: #FFD875;
+    border-top-width: 3px;
+    border-top-color: #FFE8A3;
+    border-bottom-color: #D49A2A;
+}
+
+/* ── Cabeçalho ──────────────────────────────────────────────────────────── */
+#TreasureChestLootModal .tc-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 56px;
+    flex-shrink: 0;
+}
+
+#TreasureChestLootModal .tc-header-emblem-wrap {
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+    margin-right: 14px;
+    border-radius: 10px;
+    background-color: #101010;
+    border-width: 1px;
+    border-color: rgba(214, 174, 78, 0.48);
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+#TreasureChestLootModal .tc-card--super .tc-header-emblem-wrap {
+    background-color: #12100B;
+    border-color: rgba(242, 201, 90, 0.76);
+}
+
+#TreasureChestLootModal .tc-card--jackpot .tc-header-emblem-wrap {
+    background-color: #151108;
+    border-color: #FFD875;
+}
+
+#TreasureChestLootModal .tc-header-emblem {
+    width: 40px;
+    height: 40px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+#TreasureChestLootModal .tc-header-text-col {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+}
+
+#TreasureChestLootModal .tc-kicker-row {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 3px;
+}
+
+#TreasureChestLootModal Label.tc-kicker-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    padding: 2px 8px;
+    margin: 0 6px 2px 0;
+    border-radius: 4px;
+    background-color: #121212;
+    border-width: 1px;
+    border-color: rgba(74, 216, 248, 0.58);
+    color: #8AE8FF;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+#TreasureChestLootModal Label.tc-kicker-pill--super {
+    background-color: #1A1407;
+    border-color: rgba(242, 201, 90, 0.80);
+    color: #FFE38A;
+}
+
+#TreasureChestLootModal Label.tc-kicker-pill--jackpot {
+    background-color: #211805;
+    border-color: #FFD875;
+    color: #FFF0B8;
+}
+
+#TreasureChestLootModal Label.tc-bracket-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    padding: 2px 8px;
+    margin: 0 6px 2px 0;
+    border-radius: 4px;
+    background-color: #141414;
+    border-width: 1px;
+    border-color: rgba(214, 174, 78, 0.55);
+    color: #F5E6BC;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+#TreasureChestLootModal Label.tc-source-pill {
+    font-size: 10px;
+    -unity-font-style: normal;
+    letter-spacing: 0.4px;
+    padding: 2px 8px;
+    margin: 0 6px 2px 0;
+    border-radius: 4px;
+    background-color: #151515;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #C2BCB0;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+#TreasureChestLootModal Label.tc-queue-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    padding: 2px 8px;
+    margin: 0 0 2px 0;
+    border-radius: 4px;
+    background-color: #19150A;
+    border-width: 1px;
+    border-color: rgba(242, 201, 90, 0.62);
+    color: #F5D982;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+#TreasureChestLootModal Label.tc-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: #F5E6BC;
+    letter-spacing: 0.6px;
+    white-space: normal;
+    -unity-text-align: middle-left;
+    margin: 0;
+    padding: 0;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.90);
+}
+
+#TreasureChestLootModal .tc-card--super Label.tc-title {
+    color: #FFE494;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.94);
+}
+
+#TreasureChestLootModal .tc-card--jackpot Label.tc-title {
+    color: #FFF0BC;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.96);
+}
+
+#TreasureChestLootModal Button.tc-close-btn {
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    flex-shrink: 0;
+    margin: 0 0 0 12px;
+    border-radius: 8px;
+    background-color: transparent;
+    border-width: 1px;
+    border-color: transparent;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    color: #E8E2D6;
+    translate: 0 0;
+    scale: 1 1;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+#TreasureChestLootModal Button.tc-close-btn:hover {
+    background-color: #1E1C18;
+    border-color: rgba(242, 201, 90, 0.65);
+    color: #FFF0BC;
+    translate: 0 0;
+    scale: 1.04 1.04;
+}
+
+#TreasureChestLootModal Button.tc-close-btn:active {
+    background-color: #0F0E0C;
+    border-color: #F2C95A;
+    color: #F2C95A;
+    translate: 0 1px;
+    scale: 0.96 0.96;
+}
+
+#TreasureChestLootModal Button.tc-close-btn Label,
+#TreasureChestLootModal Button.tc-close-btn .unity-text-element {
+    color: #E8E2D6;
+    font-size: 14px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+
+#TreasureChestLootModal .tc-close-icon {
+    width: 24px;
+    height: 24px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+/* ── Divisor Ornamental ─────────────────────────────────────────────────── */
+#TreasureChestLootModal .tc-divider {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 12px;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+}
+
+#TreasureChestLootModal .tc-divider-line {
+    height: 1px;
+    flex-grow: 1;
+    background-color: rgba(214, 174, 78, 0.35);
+}
+
+#TreasureChestLootModal .tc-card--super .tc-divider-line {
+    background-color: rgba(242, 201, 90, 0.50);
+}
+
+#TreasureChestLootModal .tc-card--jackpot .tc-divider-line {
+    background-color: rgba(255, 216, 117, 0.68);
+}
+
+#TreasureChestLootModal .tc-divider-gem {
+    width: 7px;
+    height: 7px;
+    margin: 0 10px;
+    rotate: 45deg;
+    background-color: #F2C95A;
+    border-width: 1px;
+    border-color: #FFF0B8;
+    flex-shrink: 0;
+}
+
+#TreasureChestLootModal .tc-card--jackpot .tc-divider-gem {
+    width: 8px;
+    height: 8px;
+    background-color: #FFE082;
+    border-color: #FFFFFF;
+}
+
+/* ── Subtítulo e Moedas ─────────────────────────────────────────────────── */
+#TreasureChestLootModal Label.tc-subtitle {
+    font-size: 12.5px;
+    -unity-font-style: normal;
+    color: #C2BCB0;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin: 0 0 10px 0;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+#TreasureChestLootModal .tc-currencies {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+}
+
+#TreasureChestLootModal .tc-currency-chip {
+    flex-direction: row;
+    align-items: center;
+    background-color: #111111;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.16);
+    border-radius: 8px;
+    padding: 6px 14px 6px 10px;
+    margin: 0 6px 4px 6px;
+}
+
+#TreasureChestLootModal .tc-currency-chip--gold {
+    border-color: rgba(242, 201, 90, 0.56);
+}
+
+#TreasureChestLootModal .tc-currency-chip--dust {
+    border-color: rgba(74, 216, 248, 0.52);
+}
+
+#TreasureChestLootModal .tc-res-icon {
+    width: 30px;
+    height: 30px;
+    margin-right: 8px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+#TreasureChestLootModal Label.tc-currency-value {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: #F5E6BC;
+    white-space: nowrap;
+    margin: 0;
+    padding: 0;
+}
+
+#TreasureChestLootModal .tc-currency-chip--gold Label.tc-currency-value {
+    color: #F8DC88;
+}
+
+#TreasureChestLootModal .tc-currency-chip--dust Label.tc-currency-value {
+    color: #8CEBFF;
+}
+
+/* ── Lista de Itens e Barra de Rolagem ──────────────────────────────────── */
+#TreasureChestLootModal .tc-items-meta-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    padding: 0 4px;
+    flex-shrink: 0;
+}
+
+#TreasureChestLootModal Label.tc-items-meta-label {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: #A8A094;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+#TreasureChestLootModal .tc-items-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 92px;
+    max-height: 360px;
+    overflow: hidden;
+}
+
+#TreasureChestLootModal .tc-items-scroll .unity-scroll-view__content-container,
+#TreasureChestLootModal .tc-items-list {
+    flex-direction: column;
+    padding: 2px 6px 2px 2px;
+}
+
+#TreasureChestLootModal .tc-items-scroll Scroller.unity-scroller--vertical {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    margin: 2px 0 2px 4px;
+    padding: 0;
+    background-color: transparent;
+}
+
+#TreasureChestLootModal .tc-items-scroll Scroller.unity-scroller--vertical .unity-scroller__low-button,
+#TreasureChestLootModal .tc-items-scroll Scroller.unity-scroller--vertical .unity-scroller__high-button {
+    display: none;
+    height: 0;
+    min-height: 0;
+    width: 0;
+}
+
+#TreasureChestLootModal .tc-items-scroll Scroller.unity-scroller--vertical > .unity-scroller__slider,
+#TreasureChestLootModal .tc-items-scroll Scroller.unity-scroller--vertical .unity-base-slider__input,
+#TreasureChestLootModal .tc-items-scroll Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+}
+
+#TreasureChestLootModal .tc-items-scroll Scroller.unity-scroller--vertical .unity-base-slider__tracker {
+    width: 4px;
+    min-width: 4px;
+    max-width: 4px;
+    left: 2px;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    border-radius: 2px;
+    border-width: 0;
+    background-color: #161616;
+}
+
+#TreasureChestLootModal .tc-items-scroll Scroller.unity-scroller--vertical .unity-base-slider__dragger {
+    width: 6px;
+    min-width: 6px;
+    max-width: 6px;
+    min-height: 28px;
+    left: 1px;
+    right: auto;
+    margin: 0;
+    border-radius: 3px;
+    border-width: 0;
+    background-color: rgba(214, 174, 78, 0.56);
+}
+
+#TreasureChestLootModal .tc-items-scroll Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
+    background-color: rgba(242, 201, 90, 0.88);
+}
+
+#TreasureChestLootModal .tc-items-scroll Scroller.unity-scroller--vertical .unity-base-slider__dragger:active {
+    background-color: #FFD875;
+}
+
+/* ── Cartão de Item ─────────────────────────────────────────────────────── */
+#TreasureChestLootModal .tc-item-card {
+    flex-direction: row;
+    align-items: center;
+    background-color: #0E0E0E;
+    border-width: 1px;
+    border-left-width: 3.5px;
+    border-color: rgba(255, 255, 255, 0.12);
+    border-radius: 9px;
+    padding: 9px 14px 9px 10px;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+#TreasureChestLootModal .tc-item-card:hover {
+    background-color: #161616;
+    border-color: rgba(242, 201, 90, 0.52);
+}
+
+#TreasureChestLootModal .tc-item-slot {
+    width: 72px;
+    height: 72px;
+    flex-shrink: 0;
+    margin-right: 14px;
+    border-radius: 8px;
+    background-color: #090909;
+    border-width: 1.5px;
+    border-color: rgba(214, 174, 78, 0.42);
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+}
+
+#TreasureChestLootModal .tc-item-art {
+    width: 62px;
+    height: 62px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+#TreasureChestLootModal Label.tc-qty-badge {
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    background-color: rgba(0, 0, 0, 0.88);
+    border-width: 1px;
+    border-color: rgba(214, 174, 78, 0.60);
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin: 0;
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #F5E6BC;
+    -unity-text-align: middle-center;
+}
+
+#TreasureChestLootModal .tc-item-info {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+}
+
+#TreasureChestLootModal .tc-item-top {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+#TreasureChestLootModal Label.tc-item-name {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: #F4EFE4;
+    white-space: normal;
+    margin: 0 8px 0 0;
+    padding: 0;
+    flex-shrink: 1;
+    min-width: 0;
+    -unity-text-align: middle-left;
+}
+
+#TreasureChestLootModal Label.tc-tier-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    padding: 2px 7px;
+    margin: 0 5px 0 0;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: rgba(214, 174, 78, 0.55);
+    background-color: #161616;
+    color: #F5E6BC;
+    flex-shrink: 0;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+#TreasureChestLootModal Label.tc-cat-pill {
+    font-size: 10px;
+    -unity-font-style: normal;
+    color: #B4B0A8;
+    background-color: #1A1A1A;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.10);
+    border-radius: 4px;
+    padding: 2px 6px;
+    margin: 0;
+    flex-shrink: 0;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+#TreasureChestLootModal Label.tc-item-effect {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: #9DE6B8;
+    white-space: normal;
+    margin: 0 0 2px 0;
+    padding: 0;
+    -unity-text-align: middle-left;
+}
+
+#TreasureChestLootModal Label.tc-item-desc {
+    font-size: 12px;
+    -unity-font-style: normal;
+    color: #C2BEB6;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+    -unity-text-align: middle-left;
+}
+
+#TreasureChestLootModal Label.tc-empty-label {
+    font-size: 12.5px;
+    -unity-font-style: normal;
+    color: #8A8680;
+    -unity-text-align: middle-center;
+    padding: 16px 8px;
+    margin: 0;
+    white-space: normal;
+}
+
+/* ── Banner de Excedente (Mochila Cheia) ────────────────────────────────── */
+#TreasureChestLootModal .tc-overflow-banner {
+    flex-direction: row;
+    align-items: center;
+    background-color: #1A1109;
+    border-width: 1px;
+    border-color: rgba(235, 134, 52, 0.72);
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-top: 8px;
+    flex-shrink: 0;
+}
+
+#TreasureChestLootModal .tc-overflow-icon {
+    width: 20px;
+    height: 20px;
+    margin-right: 10px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+#TreasureChestLootModal Label.tc-overflow-text {
+    font-size: 11.5px;
+    -unity-font-style: normal;
+    color: #FFCF9C;
+    white-space: normal;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    -unity-text-align: middle-left;
+}
+
+/* ── Rodapé & Botão CTA Dourado ─────────────────────────────────────────── */
+#TreasureChestLootModal .tc-footer {
+    flex-direction: column;
+    align-items: center;
+    margin-top: 12px;
+    flex-shrink: 0;
+}
+
+#TreasureChestLootModal Button.tc-collect-btn {
+    min-width: 290px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 24px;
+    border-radius: 8px;
+    background-color: #E2B649;
+    border-width: 1.5px;
+    border-color: #F8D97C;
+    border-bottom-width: 2.5px;
+    border-bottom-color: #A67B1C;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    color: #160E02;
+    text-shadow: 0 1px 0 rgba(255, 250, 224, 0.50);
+    translate: 0 0;
+    scale: 1 1;
+    transition-property: background-color, border-color, translate, scale;
+    transition-duration: 0.14s, 0.14s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+#TreasureChestLootModal Button.tc-collect-btn:hover {
+    background-color: #F2C95A;
+    border-color: #FFEAA8;
+    color: #0B0700;
+    translate: 0 -1px;
+    scale: 1.015 1.015;
+    text-shadow: 0 1px 0 rgba(255, 252, 232, 0.62);
+}
+
+#TreasureChestLootModal Button.tc-collect-btn:active {
+    background-color: #C69A32;
+    border-color: #E2B649;
+    color: #0B0700;
+    translate: 0 1px;
+    scale: 0.985 0.985;
+}
+
+#TreasureChestLootModal Button.tc-collect-btn:disabled {
+    opacity: 0.52;
+    translate: 0 0;
+    scale: 1 1;
+}
+
+#TreasureChestLootModal .tc-collect-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+/* Trava de contraste: texto SEMPRE escuro na placa dourada (vence .pd-root Label) */
+#TreasureChestLootModal Button.tc-collect-btn Label,
+#TreasureChestLootModal Button.tc-collect-btn .tc-collect-label,
+#TreasureChestLootModal Button.tc-collect-btn #pd_btn_png_label,
+#TreasureChestLootModal Button.tc-collect-btn .unity-text-element {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: #160E02;
+    letter-spacing: 0.8px;
+    white-space: nowrap;
+    margin: 0;
+    padding: 0;
+    text-shadow: 0 1px 0 rgba(255, 250, 224, 0.52);
+}
+
+#TreasureChestLootModal Button.tc-collect-btn:hover Label,
+#TreasureChestLootModal Button.tc-collect-btn:hover .tc-collect-label,
+#TreasureChestLootModal Button.tc-collect-btn:hover #pd_btn_png_label,
+#TreasureChestLootModal Button.tc-collect-btn:hover .unity-text-element {
+    color: #0A0600;
+}
+
+#TreasureChestLootModal Label.tc-footer-hint {
+    font-size: 11px;
+    -unity-font-style: normal;
+    color: #8A8680;
+    margin: 6px 0 0 0;
+    padding: 0;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+/* ── Tooltip Flutuante de Inspeção / Comparação ─────────────────────────── */
+#TreasureChestLootModal .tc-tooltip {
+    position: absolute;
+    display: none;
+    width: 290px;
+    max-width: 44%;
+    background-color: #080808;
+    border-width: 1.5px;
+    border-color: rgba(214, 174, 78, 0.65);
+    border-radius: 10px;
+    padding: 12px 14px;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+#TreasureChestLootModal Label.tc-tooltip-title {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: #F5E6BC;
+    white-space: normal;
+    margin: 0 0 3px 0;
+    padding: 0;
+    -unity-text-align: middle-left;
+}
+
+#TreasureChestLootModal Label.tc-tooltip-meta {
+    font-size: 10.5px;
+    -unity-font-style: normal;
+    color: #A6A096;
+    white-space: normal;
+    margin: 0 0 6px 0;
+    padding: 0;
+    -unity-text-align: middle-left;
+}
+
+#TreasureChestLootModal .tc-tooltip-divider {
+    height: 1px;
+    background-color: rgba(214, 174, 78, 0.28);
+    margin: 6px 0;
+    flex-shrink: 0;
+}
+
+#TreasureChestLootModal .tc-tooltip-stat-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 3px;
+}
+
+#TreasureChestLootModal Label.tc-tooltip-stat-label {
+    font-size: 11.5px;
+    -unity-font-style: normal;
+    color: #C2BCB0;
+    margin: 0;
+    padding: 0;
+}
+
+#TreasureChestLootModal Label.tc-tooltip-stat-value {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #F4EFE4;
+    margin: 0;
+    padding: 0;
+}
+
+#TreasureChestLootModal Label.tc-tooltip-stat-delta--up {
+    color: #7AE8A8;
+}
+
+#TreasureChestLootModal Label.tc-tooltip-stat-delta--down {
+    color: #F28B82;
+}
+
+#TreasureChestLootModal Label.tc-tooltip-stat-delta--eq {
+    color: #A6A096;
+}
+
+#TreasureChestLootModal Label.tc-tooltip-effect {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #9DE6B8;
+    white-space: normal;
+    margin: 4px 0 0 0;
+    padding: 0;
+    -unity-text-align: middle-left;
+}
+
+#TreasureChestLootModal Label.tc-tooltip-desc {
+    font-size: 11.5px;
+    -unity-font-style: normal;
+    color: #C2BEB6;
+    white-space: normal;
+    margin: 4px 0 0 0;
+    padding: 0;
+    -unity-text-align: middle-left;
+}
+
+/* ── Responsivo: Estreito (.tc-narrow) ──────────────────────────────────── */
+#TreasureChestLootModal.tc-narrow {
+    padding: 12px;
+}
+
+#TreasureChestLootModal.tc-narrow .tc-card {
+    width: 94%;
+    padding: 14px;
+}
+
+#TreasureChestLootModal.tc-narrow Label.tc-title {
+    font-size: 17px;
+}
+
+#TreasureChestLootModal.tc-narrow .tc-header-emblem-wrap {
+    width: 44px;
+    height: 44px;
+    margin-right: 10px;
+}
+
+#TreasureChestLootModal.tc-narrow .tc-header-emblem {
+    width: 34px;
+    height: 34px;
+}
+
+#TreasureChestLootModal.tc-narrow .tc-item-slot {
+    width: 58px;
+    height: 58px;
+    margin-right: 10px;
+}
+
+#TreasureChestLootModal.tc-narrow .tc-item-art {
+    width: 50px;
+    height: 50px;
+}
+
+#TreasureChestLootModal.tc-narrow Button.tc-collect-btn {
+    min-width: 240px;
+    height: 42px;
+    min-height: 42px;
+}
+
+#TreasureChestLootModal.tc-narrow .tc-tooltip {
+    width: 250px;
+    max-width: 60%;
+}
+
+/* ── Responsivo: Altura Curta (.tc-short) ───────────────────────────────── */
+#TreasureChestLootModal.tc-short .tc-card {
+    max-height: 92%;
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+
+#TreasureChestLootModal.tc-short .tc-divider {
+    margin-top: 8px;
+    margin-bottom: 7px;
+}
+
+#TreasureChestLootModal.tc-short Label.tc-subtitle {
+    margin-bottom: 7px;
+}
+
+#TreasureChestLootModal.tc-short .tc-currencies {
+    margin-bottom: 8px;
+}
+
+#TreasureChestLootModal.tc-short .tc-items-scroll {
+    max-height: 220px;
+}
+
+#TreasureChestLootModal.tc-short .tc-footer {
+    margin-top: 8px;
+}
