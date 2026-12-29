@@ -82,6 +82,42 @@ test('resolveVoiceProfile resolves known profiles and falls back safely for unkn
   assert.equal(resolveVoiceProfile(null), CHARACTER_VOICE_PROFILES.hero_captain);
 });
 
+test('merchant profile and dwarf/merchant aliases resolve to tuned male Callum voice for Gurim Korr', () => {
+  const merchant = CHARACTER_VOICE_PROFILES.merchant;
+  assert.ok(merchant);
+  assert.equal(merchant.characterId, 'merchant');
+  assert.equal(merchant.gender, 'male');
+  assert.equal(merchant.voiceId, 'N2lVS1w4EtoT3dr4eOWO');
+  assert.equal(merchant.stability, 0.48);
+  assert.equal(merchant.similarityBoost, 0.80);
+  assert.equal(merchant.style, 0.44);
+
+  const aliases = [
+    'koor',
+    'gurim',
+    'gurim_korr',
+    'koor_dwarf',
+    'dwarf',
+    'dwarf_merchant',
+    'blacksmith',
+    'anao',
+    'anão',
+    'ferreiro',
+    'mercador',
+    'merchant',
+    '  Gurim_Korr  ',
+    'ANÃO',
+  ];
+  for (const alias of aliases) {
+    const resolved = resolveVoiceProfile(alias);
+    assert.equal(resolved, merchant, `Expected ${alias} to resolve to merchant`);
+    assert.equal(resolved.gender, 'male');
+    assert.equal(resolved.voiceId, 'N2lVS1w4EtoT3dr4eOWO');
+  }
+
+  assert.equal(resolveVoiceProfile('valerius_korr'), CHARACTER_VOICE_PROFILES.valerius_korr);
+});
+
 test('sanitizeSpeechText strips SYRON and SYRAA prefixes, brackets, arrows, middle dots and preserves all words', () => {
   for (const prefix of ['SYRON', 'SYRAA']) {
     assert.equal(

@@ -424,7 +424,7 @@ namespace PlanetDiscover.Backend
                     yield break;
                 }
 
-                PlayClip(clip, VoiceVolume);
+                PlayClip(clip, volume);
                 onComplete?.Invoke(true, "ElevenLabsServer");
             }
         }

@@ -35,7 +35,15 @@ namespace PlanetDiscover.Presentation.UI
         private TutorialSpotlightCoach _tutorialCoach;
         private VisualElement _tutorialCard;
         private VisualElement _tutorialDotsRow;
+        private Label _tutorialKicker;
         private Label _tutorialStepBadge;
+        private VisualElement _tutorialSpeakerStrip;
+        private VisualElement _tutorialPortraitFrame;
+        private VisualElement _tutorialPortraitImg;
+        private Label _tutorialSpeakerLabel;
+        private Label _tutorialVoiceQuote;
+        private Button _tutorialReplayBtn;
+        private VisualElement[] _tutorialVoiceBars;
         private Label _tutorialTitle;
         private Label _tutorialBody;
         private Label _tutorialTip;
@@ -47,7 +55,14 @@ namespace PlanetDiscover.Presentation.UI
         private bool _suppressShopEventAdvance;
         private VisualElement _pendingTutorialGeoTarget;
         private bool _tutorialResyncScheduled;
+        private string _lastTutorialVoiceKey;
+        private bool _hasSpokenTutorialVoice;
+        private float _voiceAnimPhase;
         private const float StatusToastDurationSeconds = 2.8f;
+        private static readonly Dictionary<string, Texture2D> CachedTextures =
+            new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+        private static Font _cachedCjkFont;
+        private static Font _cachedArabicFont;
         private VisualElement _toastHost;
         private VisualElement _toastPill;
         private Label _toastLabel;
@@ -58,74 +73,6 @@ namespace PlanetDiscover.Presentation.UI
         public event Action OnTradeCompleted;
         public event Action<string, bool> OnStatusToast;
 
-        private enum ShopTutorialTarget
-        {
-            FirstItemOrBuy = 0,
-            SellMedallion = 1,
-            SellJunkButton = 2,
-            BalanceAndAffinity = 3
-        }
-
-        private readonly struct ShopTutorialStep
-        {
-            public readonly ShopTutorialTarget Target;
-            public readonly string TitlePt, TitleEn;
-            public readonly string BodyPt, BodyEn;
-            public readonly string ActionPt, ActionEn;
-            public ShopTutorialStep(
-                ShopTutorialTarget target,
-                string tPt, string tEn,
-                string bPt, string bEn,
-                string actPt, string actEn)
-            {
-                Target = target;
-                TitlePt = tPt; TitleEn = tEn;
-                BodyPt = bPt; BodyEn = bEn;
-                ActionPt = actPt; ActionEn = actEn;
-            }
-        }
-
-        // 4 passos curtos e PRÁTICOS (padrão AAA: pouco texto, foco com desfoque e ação real na UI)
-        private static readonly ShopTutorialStep[] ShopTutorialSteps =
-        {
-            new ShopTutorialStep(
-                ShopTutorialTarget.FirstItemOrBuy,
-                "Inspecionar & Comprar",
-                "Inspect & Buy",
-                "Clique no item destacado para ver os atributos à direita ou compre direto aqui.",
-                "Click the highlighted item to inspect its stats or buy it directly here.",
-                "> PRATIQUE: Clique no item ou em COMPRAR",
-                "> TRY IT: Click the item or BUY"
-            ),
-            new ShopTutorialStep(
-                ShopTutorialTarget.SellMedallion,
-                "Trocar para Vender",
-                "Switch to Sell",
-                "Converta equipamentos sobrando e espólios da mochila em SOB.",
-                "Turn spare gear and loot from your backpack into SOB.",
-                "> PRATIQUE: Clique em VENDER (ou aperte E)",
-                "> TRY IT: Click SELL (or press E)"
-            ),
-            new ShopTutorialStep(
-                ShopTutorialTarget.SellJunkButton,
-                "Vender Sucata em 1 Clique",
-                "Sell Junk in 1 Click",
-                "Limpe todos os itens descartáveis de uma vez para manter a mochila leve.",
-                "Clear all disposable junk at once to keep your backpack light.",
-                "> PRATIQUE: Clique em VENDER SUCATA",
-                "> TRY IT: Click SELL JUNK"
-            ),
-            new ShopTutorialStep(
-                ShopTutorialTarget.BalanceAndAffinity,
-                "Saldo & Afinidade",
-                "Balance & Affinity",
-                "Cada negócio sobe sua Afinidade com Gurim Korr e libera descontos permanentes.",
-                "Every trade raises your Affinity with Gurim Korr for permanent discounts.",
-                "> Tudo pronto! Equipe-se para o Colosso Subterrâneo.",
-                "> All set! Gear up for the Subterranean Colossus."
-            )
-        };
-
         /// <summary>Estado lógico: true apenas enquanto a loja está aberta.</summary>
         public bool IsOpen => _isOpen;
 
@@ -134,6 +81,9 @@ namespace PlanetDiscover.Presentation.UI
 
         /// <summary>Índice atual do passo do tutorial prático (0..3).</summary>
         public int CurrentTutorialStepIndex => _tutorialStepIndex;
+
+        /// <summary>ID do último clipe de voz solicitado pelo tutorial da loja nesta abertura.</summary>
+        public string LastPlayedTutorialAudioId { get; private set; }
 
         /// <summary>Coach visual de spotlight + setinha (para inspeção e testes).</summary>
         public TutorialSpotlightCoach TutorialCoach => _tutorialCoach;
@@ -208,6 +158,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            StopShopTutorialVoice();
+            LastPlayedTutorialAudioId = null;
             InvulnerabilityGuard.Release(InvulnerableOwnerId);
             DetachPendingTutorialGeoTarget();
             UnbindShopTutorialEvents();
@@ -238,7 +190,15 @@ namespace PlanetDiscover.Presentation.UI
             _tutorialCoach = null;
             _tutorialCard = null;
             _tutorialDotsRow = null;
+            _tutorialKicker = null;
             _tutorialStepBadge = null;
+            _tutorialSpeakerStrip = null;
+            _tutorialPortraitFrame = null;
+            _tutorialPortraitImg = null;
+            _tutorialSpeakerLabel = null;
+            _tutorialVoiceQuote = null;
+            _tutorialReplayBtn = null;
+            _tutorialVoiceBars = null;
             _tutorialTitle = null;
             _tutorialBody = null;
             _tutorialTip = null;
@@ -276,6 +236,8 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_isTutorialOpen)
             {
+                UpdateTutorialVoiceBars(Time.unscaledDeltaTime);
+
                 // Permite praticar Q/E diretamente no passo "Trocar para Vender"!
                 if (_shopView != null && !_shopView.IsSearchFocused &&
                     _tutorialStepIndex == 1 &&
@@ -419,19 +381,21 @@ namespace PlanetDiscover.Presentation.UI
             if (_tutorialOverlay == null) return;
             _tutorialStepIndex = 0;
             _isTutorialOpen = true;
+            _lastTutorialVoiceKey = null;
+            LastPlayedTutorialAudioId = null;
             _tutorialOverlay.style.display = DisplayStyle.Flex;
             _tutorialOverlay.BringToFront();
             InvulnerabilityGuard.SetActive(InvulnerableOwnerId, true, InvulnerabilityReason.Tutorial);
-            RefreshShopTutorialContent();
+            RefreshShopTutorialContent(playVoice: true);
         }
 
         public void AdvanceShopTutorial()
         {
             if (!_isTutorialOpen) return;
-            if (_tutorialStepIndex + 1 < ShopTutorialSteps.Length)
+            if (_tutorialStepIndex + 1 < KoorDwarfShopTutorialCatalog.StepCount)
             {
                 _tutorialStepIndex++;
-                RefreshShopTutorialContent();
+                RefreshShopTutorialContent(playVoice: true);
             }
             else
             {
@@ -443,7 +407,15 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_isTutorialOpen || _tutorialStepIndex <= 0) return;
             _tutorialStepIndex--;
-            RefreshShopTutorialContent();
+            RefreshShopTutorialContent(playVoice: true);
+        }
+
+        /// <summary>Reproduz novamente a fala atual de Gurim Korr no tutorial da loja.</summary>
+        public void ReplayCurrentTutorialVoice()
+        {
+            if (!_isTutorialOpen || _overrideShop != null) return;
+            _lastTutorialVoiceKey = null;
+            RefreshShopTutorialContent(playVoice: true);
         }
 
         public void CompleteShopTutorial()
@@ -470,11 +442,24 @@ namespace PlanetDiscover.Presentation.UI
         private void HideShopTutorialVisual()
         {
             _isTutorialOpen = false;
+            StopShopTutorialVoice();
+            UpdateTutorialVoiceBars(0f);
             InvulnerabilityGuard.Release(InvulnerableOwnerId);
             DetachPendingTutorialGeoTarget();
             _tutorialCoach?.ClearFocus();
             if (_tutorialOverlay != null)
                 _tutorialOverlay.style.display = DisplayStyle.None;
+        }
+
+        private void StopShopTutorialVoice()
+        {
+            _lastTutorialVoiceKey = null;
+            _voiceAnimPhase = 0f;
+            if (_hasSpokenTutorialVoice)
+            {
+                _hasSpokenTutorialVoice = false;
+                VoiceLineService.Instance?.Stop();
+            }
         }
 
         private void CompleteStepByPractice(int expectedStepIndex)
@@ -507,14 +492,15 @@ namespace PlanetDiscover.Presentation.UI
             _tutorialCoach = new TutorialSpotlightCoach(blockOutside: true, dimAlpha: 0.72f);
             _tutorialOverlay.Add(_tutorialCoach);
 
-            // Cartão compacto flutuante AAA (376px, obsidiana limpa com fluxo sutil — acoplado ao lado do foco!)
+            // Cartão compacto flutuante AAA (392px, obsidiana limpa com fluxo sutil — acoplado ao lado do foco!)
+            var initialLang = LocalizationCatalog.ActiveLanguage;
             _tutorialCard = new VisualElement
             {
                 name = "KoorShopTutorialCard",
                 pickingMode = PickingMode.Position
             };
             _tutorialCard.style.position = Position.Absolute;
-            _tutorialCard.style.width = 376;
+            _tutorialCard.style.width = 392;
             _tutorialCard.style.maxWidth = Length.Percent(90);
             _tutorialCard.style.maxHeight = Length.Percent(90);
             _tutorialCard.style.overflow = Overflow.Hidden;
@@ -535,12 +521,17 @@ namespace PlanetDiscover.Presentation.UI
             topRow.style.alignItems = Align.Center;
             topRow.style.marginBottom = 8;
 
-            var kicker = new Label("GUIA DA LOJA") { name = "KoorShopTutorialKicker", pickingMode = PickingMode.Ignore };
-            kicker.style.fontSize = 11;
-            kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
-            kicker.style.letterSpacing = 1.6f;
-            kicker.style.color = CosmicTheme.Cyan;
-            topRow.Add(kicker);
+            _tutorialKicker = new Label(KoorDwarfShopTutorialCatalog.GetKicker(initialLang))
+            {
+                name = "KoorShopTutorialKicker",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
+            _tutorialKicker.style.fontSize = 11;
+            _tutorialKicker.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _tutorialKicker.style.letterSpacing = 1.6f;
+            _tutorialKicker.style.color = CosmicTheme.Cyan;
+            topRow.Add(_tutorialKicker);
 
             var stepCluster = new VisualElement { pickingMode = PickingMode.Ignore };
             stepCluster.style.flexDirection = FlexDirection.Row;
@@ -552,7 +543,12 @@ namespace PlanetDiscover.Presentation.UI
             _tutorialDotsRow.style.marginRight = 8;
             stepCluster.Add(_tutorialDotsRow);
 
-            _tutorialStepBadge = new Label("1 / 4") { name = "KoorShopTutorialStepBadge", pickingMode = PickingMode.Ignore };
+            _tutorialStepBadge = new Label($"1/{KoorDwarfShopTutorialCatalog.StepCount}")
+            {
+                name = "KoorShopTutorialStepBadge",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
             _tutorialStepBadge.style.fontSize = 11;
             _tutorialStepBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
             _tutorialStepBadge.style.color = CosmicTheme.Gold;
@@ -560,7 +556,210 @@ namespace PlanetDiscover.Presentation.UI
             topRow.Add(stepCluster);
             _tutorialCard.Add(topRow);
 
-            _tutorialTitle = new Label { name = "KoorShopTutorialTitle", pickingMode = PickingMode.Ignore };
+            // Faixa compacta de voz e retrato de Gurim Korr (obsidiana preta com destaque dourado)
+            _tutorialSpeakerStrip = new VisualElement
+            {
+                name = "KoorShopTutorialSpeakerStrip",
+                pickingMode = PickingMode.Ignore
+            };
+            _tutorialSpeakerStrip.style.flexDirection = FlexDirection.Row;
+            _tutorialSpeakerStrip.style.alignItems = Align.Center;
+            _tutorialSpeakerStrip.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 0.94f);
+            _tutorialSpeakerStrip.style.borderTopWidth = _tutorialSpeakerStrip.style.borderBottomWidth =
+                _tutorialSpeakerStrip.style.borderRightWidth = 1f;
+            _tutorialSpeakerStrip.style.borderLeftWidth = 3f;
+            _tutorialSpeakerStrip.style.borderTopColor = _tutorialSpeakerStrip.style.borderBottomColor =
+                _tutorialSpeakerStrip.style.borderRightColor = new Color(0.94f, 0.78f, 0.34f, 0.30f);
+            _tutorialSpeakerStrip.style.borderLeftColor = new Color(0.94f, 0.78f, 0.34f, 0.88f);
+            _tutorialSpeakerStrip.style.borderTopLeftRadius = _tutorialSpeakerStrip.style.borderTopRightRadius =
+                _tutorialSpeakerStrip.style.borderBottomLeftRadius = _tutorialSpeakerStrip.style.borderBottomRightRadius = 7f;
+            _tutorialSpeakerStrip.style.paddingLeft = 7f;
+            _tutorialSpeakerStrip.style.paddingRight = 8f;
+            _tutorialSpeakerStrip.style.paddingTop = 6f;
+            _tutorialSpeakerStrip.style.paddingBottom = 6f;
+            _tutorialSpeakerStrip.style.marginBottom = 10f;
+            _tutorialSpeakerStrip.style.flexShrink = 0f;
+
+            string replayTooltip = KoorDwarfShopTutorialCatalog.GetReplayTooltip(initialLang);
+
+            _tutorialPortraitFrame = new VisualElement
+            {
+                name = "KoorShopTutorialPortraitFrame",
+                pickingMode = PickingMode.Position,
+                tooltip = replayTooltip,
+                userData = PreLocalizedText.Marker
+            };
+            _tutorialPortraitFrame.style.width = 42f;
+            _tutorialPortraitFrame.style.height = 46f;
+            _tutorialPortraitFrame.style.flexShrink = 0f;
+            _tutorialPortraitFrame.style.marginRight = 9f;
+            _tutorialPortraitFrame.style.overflow = Overflow.Hidden;
+            _tutorialPortraitFrame.style.backgroundColor = new Color(0.02f, 0.02f, 0.02f, 0.96f);
+            _tutorialPortraitFrame.style.borderTopWidth = _tutorialPortraitFrame.style.borderBottomWidth =
+                _tutorialPortraitFrame.style.borderLeftWidth = _tutorialPortraitFrame.style.borderRightWidth = 1.2f;
+            _tutorialPortraitFrame.style.borderTopColor = _tutorialPortraitFrame.style.borderBottomColor =
+                _tutorialPortraitFrame.style.borderLeftColor = _tutorialPortraitFrame.style.borderRightColor = new Color(0.94f, 0.78f, 0.34f, 0.72f);
+            _tutorialPortraitFrame.style.borderTopLeftRadius = _tutorialPortraitFrame.style.borderTopRightRadius =
+                _tutorialPortraitFrame.style.borderBottomLeftRadius = _tutorialPortraitFrame.style.borderBottomRightRadius = 6f;
+            _tutorialPortraitFrame.RegisterCallback<ClickEvent>(evt =>
+            {
+                evt.StopPropagation();
+                ReplayCurrentTutorialVoice();
+            });
+            _tutorialPortraitFrame.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                var hoverGold = new Color(0.98f, 0.84f, 0.42f, 0.98f);
+                _tutorialPortraitFrame.style.borderTopColor = _tutorialPortraitFrame.style.borderBottomColor =
+                    _tutorialPortraitFrame.style.borderLeftColor = _tutorialPortraitFrame.style.borderRightColor = hoverGold;
+            });
+            _tutorialPortraitFrame.RegisterCallback<MouseLeaveEvent>(_ =>
+            {
+                var restGold = new Color(0.94f, 0.78f, 0.34f, 0.72f);
+                _tutorialPortraitFrame.style.borderTopColor = _tutorialPortraitFrame.style.borderBottomColor =
+                    _tutorialPortraitFrame.style.borderLeftColor = _tutorialPortraitFrame.style.borderRightColor = restGold;
+            });
+
+            _tutorialPortraitImg = new VisualElement
+            {
+                name = "KoorShopTutorialPortraitImg",
+                pickingMode = PickingMode.Ignore
+            };
+            _tutorialPortraitImg.style.width = Length.Percent(100);
+            _tutorialPortraitImg.style.height = Length.Percent(100);
+            _tutorialPortraitImg.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
+            var portraitTex = LoadUiTexture(KoorDwarfShopTutorialCatalog.PortraitResourcePath);
+            if (portraitTex != null)
+                _tutorialPortraitImg.style.backgroundImage = new StyleBackground(portraitTex);
+            _tutorialPortraitFrame.Add(_tutorialPortraitImg);
+            _tutorialSpeakerStrip.Add(_tutorialPortraitFrame);
+
+            var speakerTextCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            speakerTextCol.style.flexDirection = FlexDirection.Column;
+            speakerTextCol.style.flexGrow = 1f;
+            speakerTextCol.style.minWidth = 0f;
+            speakerTextCol.style.marginRight = 8f;
+
+            _tutorialSpeakerLabel = new Label
+            {
+                name = "KoorShopTutorialSpeakerLabel",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
+            _tutorialSpeakerLabel.style.fontSize = 10f;
+            _tutorialSpeakerLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _tutorialSpeakerLabel.style.letterSpacing = 1.0f;
+            _tutorialSpeakerLabel.style.color = CosmicTheme.Gold;
+            _tutorialSpeakerLabel.style.whiteSpace = WhiteSpace.Normal;
+            _tutorialSpeakerLabel.style.marginBottom = 2f;
+            speakerTextCol.Add(_tutorialSpeakerLabel);
+
+            _tutorialVoiceQuote = new Label
+            {
+                name = "KoorShopTutorialVoiceQuote",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
+            _tutorialVoiceQuote.style.fontSize = 11.2f;
+            _tutorialVoiceQuote.style.color = new Color(0.94f, 0.91f, 0.84f, 0.96f);
+            _tutorialVoiceQuote.style.whiteSpace = WhiteSpace.Normal;
+            speakerTextCol.Add(_tutorialVoiceQuote);
+            _tutorialSpeakerStrip.Add(speakerTextCol);
+
+            var replayCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            replayCol.style.flexDirection = FlexDirection.Column;
+            replayCol.style.alignItems = Align.Center;
+            replayCol.style.justifyContent = Justify.Center;
+            replayCol.style.flexShrink = 0f;
+
+            _tutorialReplayBtn = new Button(ReplayCurrentTutorialVoice)
+            {
+                name = "KoorShopTutorialReplayBtn",
+                text = string.Empty,
+                tooltip = replayTooltip,
+                userData = PreLocalizedText.Marker
+            };
+            _tutorialReplayBtn.style.width = 30f;
+            _tutorialReplayBtn.style.height = 30f;
+            _tutorialReplayBtn.style.paddingLeft = _tutorialReplayBtn.style.paddingRight =
+                _tutorialReplayBtn.style.paddingTop = _tutorialReplayBtn.style.paddingBottom = 0f;
+            _tutorialReplayBtn.style.marginLeft = _tutorialReplayBtn.style.marginRight =
+                _tutorialReplayBtn.style.marginTop = _tutorialReplayBtn.style.marginBottom = 0f;
+            _tutorialReplayBtn.style.alignItems = Align.Center;
+            _tutorialReplayBtn.style.justifyContent = Justify.Center;
+            _tutorialReplayBtn.style.backgroundColor = new Color(0.04f, 0.04f, 0.04f, 0.96f);
+            _tutorialReplayBtn.style.borderTopWidth = _tutorialReplayBtn.style.borderBottomWidth =
+                _tutorialReplayBtn.style.borderLeftWidth = _tutorialReplayBtn.style.borderRightWidth = 1.1f;
+            _tutorialReplayBtn.style.borderTopColor = _tutorialReplayBtn.style.borderBottomColor =
+                _tutorialReplayBtn.style.borderLeftColor = _tutorialReplayBtn.style.borderRightColor = new Color(0.94f, 0.78f, 0.34f, 0.58f);
+            _tutorialReplayBtn.style.borderTopLeftRadius = _tutorialReplayBtn.style.borderTopRightRadius =
+                _tutorialReplayBtn.style.borderBottomLeftRadius = _tutorialReplayBtn.style.borderBottomRightRadius = 6f;
+            _tutorialReplayBtn.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+            _tutorialReplayBtn.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                _tutorialReplayBtn.style.backgroundColor = new Color(0.09f, 0.08f, 0.05f, 0.98f);
+                var hoverGold = new Color(0.98f, 0.84f, 0.42f, 0.95f);
+                _tutorialReplayBtn.style.borderTopColor = _tutorialReplayBtn.style.borderBottomColor =
+                    _tutorialReplayBtn.style.borderLeftColor = _tutorialReplayBtn.style.borderRightColor = hoverGold;
+            });
+            _tutorialReplayBtn.RegisterCallback<MouseLeaveEvent>(_ =>
+            {
+                _tutorialReplayBtn.style.backgroundColor = new Color(0.04f, 0.04f, 0.04f, 0.96f);
+                var restGold = new Color(0.94f, 0.78f, 0.34f, 0.58f);
+                _tutorialReplayBtn.style.borderTopColor = _tutorialReplayBtn.style.borderBottomColor =
+                    _tutorialReplayBtn.style.borderLeftColor = _tutorialReplayBtn.style.borderRightColor = restGold;
+            });
+
+            var replayTex = LoadUiTexture(KoorDwarfShopTutorialCatalog.ReplayIconResourcePath);
+            if (replayTex != null)
+            {
+                var replayIcon = new VisualElement
+                {
+                    name = "KoorShopTutorialReplayIcon",
+                    pickingMode = PickingMode.Ignore
+                };
+                replayIcon.style.width = 16f;
+                replayIcon.style.height = 16f;
+                replayIcon.style.backgroundImage = new StyleBackground(replayTex);
+                replayIcon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                _tutorialReplayBtn.Add(replayIcon);
+            }
+            replayCol.Add(_tutorialReplayBtn);
+
+            var barsRow = new VisualElement
+            {
+                name = "KoorShopTutorialVoiceBars",
+                pickingMode = PickingMode.Ignore
+            };
+            barsRow.style.flexDirection = FlexDirection.Row;
+            barsRow.style.alignItems = Align.FlexEnd;
+            barsRow.style.justifyContent = Justify.Center;
+            barsRow.style.height = 11f;
+            barsRow.style.marginTop = 4f;
+
+            _tutorialVoiceBars = new VisualElement[3];
+            for (int i = 0; i < _tutorialVoiceBars.Length; i++)
+            {
+                var bar = new VisualElement { pickingMode = PickingMode.Ignore };
+                bar.style.width = 3f;
+                bar.style.height = 3f;
+                bar.style.marginLeft = 1.5f;
+                bar.style.marginRight = 1.5f;
+                bar.style.borderTopLeftRadius = bar.style.borderTopRightRadius =
+                    bar.style.borderBottomLeftRadius = bar.style.borderBottomRightRadius = 1.5f;
+                bar.style.backgroundColor = new Color(0.94f, 0.78f, 0.34f, 0.38f);
+                _tutorialVoiceBars[i] = bar;
+                barsRow.Add(bar);
+            }
+            replayCol.Add(barsRow);
+            _tutorialSpeakerStrip.Add(replayCol);
+            _tutorialCard.Add(_tutorialSpeakerStrip);
+
+            _tutorialTitle = new Label
+            {
+                name = "KoorShopTutorialTitle",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
             _tutorialTitle.style.fontSize = 19;
             _tutorialTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             _tutorialTitle.style.color = new Color(0.96f, 0.92f, 0.80f, 1f);
@@ -568,16 +767,21 @@ namespace PlanetDiscover.Presentation.UI
             _tutorialTitle.style.marginBottom = 6;
             _tutorialCard.Add(_tutorialTitle);
 
-            _tutorialBody = new Label { name = "KoorShopTutorialBody", pickingMode = PickingMode.Ignore };
+            _tutorialBody = new Label
+            {
+                name = "KoorShopTutorialBody",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
             _tutorialBody.style.fontSize = 13.5f;
             _tutorialBody.style.color = new Color(0.82f, 0.88f, 0.96f, 1f);
             _tutorialBody.style.whiteSpace = WhiteSpace.Normal;
             _tutorialBody.style.marginBottom = 12;
             _tutorialCard.Add(_tutorialBody);
 
-            // Pílula de ação prática (objetivo imediato em 1 linha)
+            // Pílula de ação prática (objetivo imediato em 1 linha, fundo obsidiana preto)
             var tipBox = new VisualElement { pickingMode = PickingMode.Ignore };
-            tipBox.style.backgroundColor = new Color(0.035f, 0.085f, 0.135f, 0.92f);
+            tipBox.style.backgroundColor = new Color(0.04f, 0.04f, 0.04f, 0.94f);
             tipBox.style.borderLeftWidth = 2.5f;
             tipBox.style.borderLeftColor = CosmicTheme.Cyan;
             tipBox.style.paddingLeft = 10;
@@ -588,7 +792,12 @@ namespace PlanetDiscover.Presentation.UI
             tipBox.style.borderBottomRightRadius = 5;
             tipBox.style.marginBottom = 14;
 
-            _tutorialTip = new Label { name = "KoorShopTutorialTip", pickingMode = PickingMode.Ignore };
+            _tutorialTip = new Label
+            {
+                name = "KoorShopTutorialTip",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
             _tutorialTip.style.fontSize = 12;
             _tutorialTip.style.unityFontStyleAndWeight = FontStyle.Bold;
             _tutorialTip.style.color = new Color(0.54f, 0.92f, 1f, 1f);
@@ -604,7 +813,8 @@ namespace PlanetDiscover.Presentation.UI
             _tutorialSkipBtn = new Button(CompleteShopTutorial)
             {
                 name = "KoorShopTutorialSkipBtn",
-                text = "Pular"
+                text = KoorDwarfShopTutorialCatalog.GetSkipLabel(initialLang),
+                userData = PreLocalizedText.Marker
             };
             _tutorialSkipBtn.AddToClassList("pd-tw-btn");
             _tutorialSkipBtn.AddToClassList("pd-tw-btn-slate");
@@ -621,7 +831,8 @@ namespace PlanetDiscover.Presentation.UI
             _tutorialPrevBtn = new Button(PreviousShopTutorial)
             {
                 name = "KoorShopTutorialPrevBtn",
-                text = "Voltar"
+                text = KoorDwarfShopTutorialCatalog.GetBackLabel(initialLang),
+                userData = PreLocalizedText.Marker
             };
             _tutorialPrevBtn.AddToClassList("pd-tw-btn");
             _tutorialPrevBtn.AddToClassList("pd-tw-btn-cyan");
@@ -635,7 +846,8 @@ namespace PlanetDiscover.Presentation.UI
             _tutorialNextBtn = new Button(AdvanceShopTutorial)
             {
                 name = "KoorShopTutorialNextBtn",
-                text = "Próximo"
+                text = KoorDwarfShopTutorialCatalog.GetNextLabel(initialLang),
+                userData = PreLocalizedText.Marker
             };
             _tutorialNextBtn.AddToClassList("pd-tw-btn");
             _tutorialNextBtn.AddToClassList("pd-tw-btn-gold");
@@ -650,7 +862,7 @@ namespace PlanetDiscover.Presentation.UI
             _tutorialCard.Add(btnRow);
 
             _tutorialOverlay.Add(_tutorialCard);
-            _tutorialCoach.BindCalloutCard(_tutorialCard, 376f);
+            _tutorialCoach.BindCalloutCard(_tutorialCard, 392f);
             _overlay.Add(_tutorialOverlay);
         }
 
@@ -720,86 +932,131 @@ namespace PlanetDiscover.Presentation.UI
             });
         }
 
-        private VisualElement ResolveShopTutorialTargetElement(ShopTutorialTarget target)
+        private VisualElement ResolveShopTutorialTargetElement(KoorDwarfShopTutorialTarget target)
         {
             if (_shopView == null) return _windowHost;
             switch (target)
             {
-                case ShopTutorialTarget.FirstItemOrBuy:
+                case KoorDwarfShopTutorialTarget.FirstItemOrBuy:
                     return _shopView.FirstItemCardElement
                            ?? _shopView.ListScrollElement
                            ?? _shopView.BuyMedallionElement
                            ?? _shopView.CategoryTabsElement;
-                case ShopTutorialTarget.SellMedallion:
+                case KoorDwarfShopTutorialTarget.SellMedallion:
                     return _shopView.SellMedallionElement ?? _shopView.BuyMedallionElement;
-                case ShopTutorialTarget.SellJunkButton:
+                case KoorDwarfShopTutorialTarget.SellJunkButton:
                     return IsElementVisibleForSpotlight(_shopView.SellJunkButtonElement)
                         ? _shopView.SellJunkButtonElement
                         : (_shopView.SellMedallionElement ?? _shopView.ListScrollElement);
-                case ShopTutorialTarget.BalanceAndAffinity:
+                case KoorDwarfShopTutorialTarget.BalanceAndAffinity:
                     return _shopView.BalanceAndAffinityElement ?? _shopView.InspectorElement;
                 default:
                     return _windowHost;
             }
         }
 
-        private void RefreshShopTutorialContent()
+        private void RefreshShopTutorialContent(bool playVoice = false)
         {
             if (_tutorialOverlay == null) return;
-            int idx = Mathf.Clamp(_tutorialStepIndex, 0, ShopTutorialSteps.Length - 1);
+            GameLanguage lang = LocalizationCatalog.ActiveLanguage;
+            int idx = Mathf.Clamp(_tutorialStepIndex, 0, KoorDwarfShopTutorialCatalog.StepCount - 1);
             EnsureRequiredShopModeForStep(idx);
-            var step = ShopTutorialSteps[idx];
-            bool last = idx >= ShopTutorialSteps.Length - 1;
+            KoorDwarfShopTutorialStepInfo step = KoorDwarfShopTutorialCatalog.GetStep(idx, lang);
+            bool last = idx >= KoorDwarfShopTutorialCatalog.StepCount - 1;
+            bool nonLatin = lang == GameLanguage.CH || lang == GameLanguage.AR;
+            Font tutFont = ResolveTutorialFont(lang);
+            string replayTooltip = KoorDwarfShopTutorialCatalog.GetReplayTooltip(lang);
 
-            var kicker = _tutorialOverlay.Q<Label>("KoorShopTutorialKicker");
-            if (kicker != null)
+            if (_tutorialKicker == null)
+                _tutorialKicker = _tutorialOverlay.Q<Label>("KoorShopTutorialKicker");
+            if (_tutorialKicker != null)
             {
-                kicker.userData = PreLocalizedText.Marker;
-                kicker.text = LocalizationCatalog.T("GUIA DA LOJA", "SHOP GUIDE");
+                _tutorialKicker.userData = PreLocalizedText.Marker;
+                _tutorialKicker.text = KoorDwarfShopTutorialCatalog.GetKicker(lang);
+                _tutorialKicker.style.letterSpacing = nonLatin ? 0f : 1.6f;
+                ApplyTutorialFont(_tutorialKicker, tutFont);
             }
             if (_tutorialStepBadge != null)
             {
                 _tutorialStepBadge.userData = PreLocalizedText.Marker;
-                _tutorialStepBadge.text = $"{idx + 1}/{ShopTutorialSteps.Length}";
+                _tutorialStepBadge.text = $"{idx + 1}/{KoorDwarfShopTutorialCatalog.StepCount}";
+            }
+            if (_tutorialPortraitFrame != null)
+            {
+                _tutorialPortraitFrame.userData = PreLocalizedText.Marker;
+                _tutorialPortraitFrame.tooltip = replayTooltip;
+            }
+            if (_tutorialPortraitImg != null && _tutorialPortraitImg.style.backgroundImage.value.texture == null)
+            {
+                var portraitTex = LoadUiTexture(KoorDwarfShopTutorialCatalog.PortraitResourcePath);
+                if (portraitTex != null)
+                    _tutorialPortraitImg.style.backgroundImage = new StyleBackground(portraitTex);
+            }
+            if (_tutorialSpeakerLabel != null)
+            {
+                _tutorialSpeakerLabel.userData = PreLocalizedText.Marker;
+                _tutorialSpeakerLabel.text = $"{KoorDwarfShopTutorialCatalog.SpeakerName} · {KoorDwarfShopTutorialCatalog.GetSpeakerRole(lang)}";
+                _tutorialSpeakerLabel.style.letterSpacing = nonLatin ? 0f : 1.0f;
+                ApplyTutorialFont(_tutorialSpeakerLabel, tutFont);
+            }
+            if (_tutorialVoiceQuote != null)
+            {
+                _tutorialVoiceQuote.userData = PreLocalizedText.Marker;
+                _tutorialVoiceQuote.text = string.IsNullOrEmpty(step.SpokenLine)
+                    ? string.Empty
+                    : $"\"{step.SpokenLine}\"";
+                _tutorialVoiceQuote.style.unityFontStyleAndWeight = nonLatin ? FontStyle.Normal : FontStyle.Italic;
+                ApplyTutorialFont(_tutorialVoiceQuote, tutFont);
+            }
+            if (_tutorialReplayBtn != null)
+            {
+                _tutorialReplayBtn.userData = PreLocalizedText.Marker;
+                _tutorialReplayBtn.tooltip = replayTooltip;
             }
             if (_tutorialTitle != null)
             {
                 _tutorialTitle.userData = PreLocalizedText.Marker;
-                _tutorialTitle.text = LocalizationCatalog.T(step.TitlePt, step.TitleEn);
+                _tutorialTitle.text = step.Title;
+                ApplyTutorialFont(_tutorialTitle, tutFont);
             }
             if (_tutorialBody != null)
             {
                 _tutorialBody.userData = PreLocalizedText.Marker;
-                _tutorialBody.text = LocalizationCatalog.T(step.BodyPt, step.BodyEn);
+                _tutorialBody.text = step.Body;
+                ApplyTutorialFont(_tutorialBody, tutFont);
             }
             if (_tutorialTip != null)
             {
                 _tutorialTip.userData = PreLocalizedText.Marker;
-                _tutorialTip.text = LocalizationCatalog.T(step.ActionPt, step.ActionEn);
+                _tutorialTip.text = step.ActionTip;
+                ApplyTutorialFont(_tutorialTip, tutFont);
             }
             if (_tutorialSkipBtn != null)
             {
                 _tutorialSkipBtn.userData = PreLocalizedText.Marker;
-                _tutorialSkipBtn.text = LocalizationCatalog.T("Pular", "Skip");
+                _tutorialSkipBtn.text = KoorDwarfShopTutorialCatalog.GetSkipLabel(lang);
+                ApplyTutorialFont(_tutorialSkipBtn, tutFont);
             }
             if (_tutorialPrevBtn != null)
             {
                 _tutorialPrevBtn.userData = PreLocalizedText.Marker;
-                _tutorialPrevBtn.text = LocalizationCatalog.T("Voltar", "Back");
+                _tutorialPrevBtn.text = KoorDwarfShopTutorialCatalog.GetBackLabel(lang);
                 _tutorialPrevBtn.style.display = idx > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                ApplyTutorialFont(_tutorialPrevBtn, tutFont);
             }
             if (_tutorialNextBtn != null)
             {
                 _tutorialNextBtn.userData = PreLocalizedText.Marker;
                 _tutorialNextBtn.text = last
-                    ? LocalizationCatalog.T("COMEÇAR!", "LET'S SHOP!")
-                    : LocalizationCatalog.T("Próximo", "Next");
+                    ? KoorDwarfShopTutorialCatalog.GetStartLabel(lang)
+                    : KoorDwarfShopTutorialCatalog.GetNextLabel(lang);
+                ApplyTutorialFont(_tutorialNextBtn, tutFont);
             }
 
             if (_tutorialDotsRow != null)
             {
                 _tutorialDotsRow.Clear();
-                for (int i = 0; i < ShopTutorialSteps.Length; i++)
+                for (int i = 0; i < KoorDwarfShopTutorialCatalog.StepCount; i++)
                 {
                     bool active = i == _tutorialStepIndex;
                     bool done = i < _tutorialStepIndex;
@@ -819,12 +1076,109 @@ namespace PlanetDiscover.Presentation.UI
             if (_tutorialCoach != null)
             {
                 var targetEl = ResolveShopTutorialTargetElement(step.Target);
-                Color accent = step.Target == ShopTutorialTarget.SellMedallion || step.Target == ShopTutorialTarget.BalanceAndAffinity
+                Color accent = step.Target == KoorDwarfShopTutorialTarget.SellMedallion ||
+                               step.Target == KoorDwarfShopTutorialTarget.BalanceAndAffinity
                     ? CosmicTheme.Gold
                     : CosmicTheme.Cyan;
                 _tutorialCoach.FocusElement(targetEl, padding: 8f, accent: accent);
                 ScheduleTutorialSpotlightSync(targetEl);
             }
+
+            if (playVoice && _overrideShop == null)
+            {
+                string voiceKey = $"{lang}:{step.AudioId}";
+                if (!string.Equals(_lastTutorialVoiceKey, voiceKey, StringComparison.Ordinal))
+                {
+                    _lastTutorialVoiceKey = voiceKey;
+                    var voiceSvc = VoiceLineService.EnsureGlobal();
+                    if (voiceSvc != null)
+                    {
+                        _hasSpokenTutorialVoice = true;
+                        LastPlayedTutorialAudioId = step.AudioId;
+                        voiceSvc.PlayLine(KoorDwarfShopTutorialCatalog.VoiceCharacterId, step.SpokenLine, step.AudioId);
+                    }
+                }
+            }
+        }
+
+        private void UpdateTutorialVoiceBars(float deltaTime)
+        {
+            if (_tutorialVoiceBars == null) return;
+            bool playing = _isTutorialOpen && VoiceLineService.Instance != null && VoiceLineService.Instance.IsPlaying;
+            if (playing)
+                _voiceAnimPhase += Mathf.Max(0f, deltaTime) * 11.5f;
+            else
+                _voiceAnimPhase = 0f;
+
+            for (int i = 0; i < _tutorialVoiceBars.Length; i++)
+            {
+                var bar = _tutorialVoiceBars[i];
+                if (bar == null) continue;
+                if (playing)
+                {
+                    float wave = 0.5f + 0.5f * Mathf.Sin(_voiceAnimPhase + i * 1.45f);
+                    bar.style.height = Mathf.Lerp(3f, 10.5f, wave);
+                    bar.style.backgroundColor = new Color(0.96f, 0.82f, 0.36f, Mathf.Lerp(0.68f, 1f, wave));
+                }
+                else
+                {
+                    bar.style.height = 3f;
+                    bar.style.backgroundColor = new Color(0.94f, 0.78f, 0.34f, 0.38f);
+                }
+            }
+        }
+
+        private static Texture2D LoadUiTexture(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (CachedTextures.TryGetValue(resourcePath, out var cached) && cached != null)
+                return cached;
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex != null)
+                CachedTextures[resourcePath] = tex;
+            return tex;
+        }
+
+        private static Font ResolveTutorialFont(GameLanguage lang)
+        {
+            if (lang == GameLanguage.CH)
+            {
+                if (_cachedCjkFont == null)
+                    _cachedCjkFont = TryCreateDynamicOsFont(
+                        new[] { "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "WenQuanYi Zen Hei", "Segoe UI", "Arial" },
+                        24);
+                return _cachedCjkFont;
+            }
+            if (lang == GameLanguage.AR)
+            {
+                if (_cachedArabicFont == null)
+                    _cachedArabicFont = TryCreateDynamicOsFont(
+                        new[] { "Segoe UI", "Tahoma", "Noto Sans Arabic", "DejaVu Sans", "Arial" },
+                        24);
+                return _cachedArabicFont;
+            }
+            return null;
+        }
+
+        private static Font TryCreateDynamicOsFont(string[] candidates, int size)
+        {
+            try
+            {
+                return Font.CreateDynamicFontFromOSFont(candidates, size);
+            }
+            catch
+            {
+                // Ambiente headless/EditMode sem fontes OS registradas mantém o fallback padrão do UI Toolkit.
+                return null;
+            }
+        }
+
+        private static void ApplyTutorialFont(VisualElement el, Font font)
+        {
+            if (el == null) return;
+            el.style.unityFontDefinition = font != null
+                ? new StyleFontDefinition(FontDefinition.FromFont(font))
+                : new StyleFontDefinition(StyleKeyword.Null);
         }
 
         private void BindShopTutorialEvents()
@@ -976,7 +1330,7 @@ namespace PlanetDiscover.Presentation.UI
                 onStatusToast: ShowStatusToast);
             BindShopTutorialEvents();
             if (_isTutorialOpen)
-                RefreshShopTutorialContent();
+                RefreshShopTutorialContent(playVoice: false);
         }
 
         private void SyncRootToViewport(VisualElement visualTree)

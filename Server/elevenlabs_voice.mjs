@@ -90,10 +90,10 @@ export const CHARACTER_VOICE_PROFILES = {
     characterId: 'merchant',
     name: 'Mercador Galáctico',
     gender: 'male',
-    voiceId: 'N2lVS1w4EtoT3dr4eOWO', // Callum - Husky Trickster
-    stability: 0.42,
-    similarityBoost: 0.75,
-    style: 0.40,
+    voiceId: 'N2lVS1w4EtoT3dr4eOWO', // Callum - Husky Trickster (Gurim Korr / Anão Mercador de Koor)
+    stability: 0.48,
+    similarityBoost: 0.80,
+    style: 0.44,
   },
   enemy_boss: {
     characterId: 'enemy_boss',
@@ -156,6 +156,22 @@ export function resolveVoiceProfile(characterId) {
     key.includes('syron')
   ) {
     return CHARACTER_VOICE_PROFILES.syraa_anu_ai;
+  }
+  if (
+    key === 'merchant' ||
+    key === 'koor' ||
+    key === 'gurim' ||
+    key === 'dwarf' ||
+    key === 'koor_dwarf' ||
+    key === 'gurim_korr' ||
+    key === 'dwarf_merchant' ||
+    key === 'blacksmith' ||
+    key === 'anao' ||
+    key === 'anão' ||
+    key === 'ferreiro' ||
+    key === 'mercador'
+  ) {
+    return CHARACTER_VOICE_PROFILES.merchant;
   }
   if (Object.prototype.hasOwnProperty.call(CHARACTER_VOICE_PROFILES, key)) {
     return CHARACTER_VOICE_PROFILES[key];
