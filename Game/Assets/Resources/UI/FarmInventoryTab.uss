@@ -1,0 +1,793 @@
+/* ============================================================================
+ * Planet Discover — Inventario da Fazenda & Faixa de Compartimentos (UI Toolkit)
+ * Paleta: Obsidiana Neutra (#050505 / #080808 / #0A0A0A) + Esmeralda (#34D399)
+ *         + Verde-Agua Teal (#2DD4BF) + Ouro Solar (#F2CA66) + Ciano Aether (#38DEFC)
+ * Zero tons azul-escuros lavados; 100% USS nativo Unity 6 (sem box-shadow, gap,
+ * backdrop-filter, linear-gradient ou transform shorthand).
+ * Blindado contra .pd-root Button / .pd-root Label via seletores de ID + classe.
+ * ============================================================================ */
+
+/* ============================================================================
+ * 1. FAIXA DE COMPARTIMENTOS & SUB-FILTROS (MOCHILA / FAZENDA / PETS)
+ * ============================================================================ */
+#inventory_compartment_bar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    width: 100%;
+    min-height: 40px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-top: 0;
+    margin-bottom: 4px;
+    background-color: #080808;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(218, 180, 96, 0.30);
+    border-bottom-color: rgba(52, 211, 153, 0.24);
+    border-left-color: rgba(255, 255, 255, 0.08);
+    border-right-color: rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+}
+
+.pd-inv-comp-btn,
+#inventory_compartment_bar .pd-inv-comp-btn,
+#inventory_compartment_bar Button.pd-inv-comp-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 30px;
+    min-height: 30px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 11px;
+    padding-right: 11px;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 6px;
+    background-color: #0D0D0D;
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-radius: 6px;
+    color: #D4DCE6;
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.90);
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-inv-comp-btn:hover,
+#inventory_compartment_bar .pd-inv-comp-btn:hover,
+#inventory_compartment_bar Button.pd-inv-comp-btn:hover {
+    background-color: #161616;
+    border-color: rgba(218, 180, 96, 0.56);
+    color: #FFFFFF;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+}
+
+.pd-inv-comp-btn:active,
+#inventory_compartment_bar .pd-inv-comp-btn:active,
+#inventory_compartment_bar Button.pd-inv-comp-btn:active {
+    background-color: #0B0B0B;
+    translate: 0 1px;
+    scale: 0.99 0.99;
+}
+
+.pd-inv-comp-btn--active,
+.pd-inv-comp-btn--active:hover,
+#inventory_compartment_bar .pd-inv-comp-btn--active,
+#inventory_compartment_bar .pd-inv-comp-btn--active:hover,
+#inventory_compartment_bar Button.pd-inv-comp-btn--active,
+#inventory_compartment_bar Button.pd-inv-comp-btn--active:hover {
+    background-color: #141414;
+    border-width: 1.5px;
+    border-color: rgba(56, 222, 252, 0.86);
+    border-bottom-width: 2.5px;
+    border-bottom-color: #F2CA66;
+    color: #F9E9B0;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--active:hover,
+#inventory_compartment_bar Button.pd-inv-comp-btn--active:hover {
+    background-color: #1A1A1A;
+    border-color: #6CEEFF;
+    border-bottom-color: #FFD978;
+    color: #FFFFFF;
+}
+
+.pd-inv-comp-btn--farm-active,
+.pd-inv-comp-btn--farm-active:hover,
+#inventory_compartment_bar .pd-inv-comp-btn--farm-active,
+#inventory_compartment_bar .pd-inv-comp-btn--farm-active:hover,
+#inventory_compartment_bar Button.pd-inv-comp-btn--farm-active,
+#inventory_compartment_bar Button.pd-inv-comp-btn--farm-active:hover {
+    background-color: rgba(15, 29, 17, 0.98);
+    border-width: 1.5px;
+    border-color: rgba(52, 211, 153, 0.90);
+    border-bottom-width: 2.5px;
+    border-bottom-color: #F2CA66;
+    color: #DCFFF0;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--farm-active:hover,
+#inventory_compartment_bar Button.pd-inv-comp-btn--farm-active:hover {
+    background-color: rgba(20, 38, 22, 0.98);
+    border-color: #4BEAA8;
+    border-bottom-color: #FFD978;
+    color: #FFFFFF;
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn Label {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #D4DCE6;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--active Label {
+    color: #F9E9B0;
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--farm-active Label {
+    color: #DCFFF0;
+}
+
+.pd-inv-comp-badge,
+#inventory_compartment_bar .pd-inv-comp-badge,
+#inventory_compartment_bar Label.pd-inv-comp-badge {
+    flex-shrink: 0;
+    margin-left: 7px;
+    margin-right: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    padding-left: 7px;
+    padding-right: 7px;
+    border-radius: 5px;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: rgba(218, 180, 96, 0.34);
+    color: #EED488;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--active .pd-inv-comp-badge,
+#inventory_compartment_bar .pd-inv-comp-btn--active Label.pd-inv-comp-badge {
+    background-color: #070707;
+    border-color: rgba(56, 222, 252, 0.72);
+    color: #8AEFFF;
+}
+
+#inventory_compartment_bar .pd-inv-comp-btn--farm-active .pd-inv-comp-badge,
+#inventory_compartment_bar .pd-inv-comp-btn--farm-active Label.pd-inv-comp-badge {
+    background-color: #081209;
+    border-color: rgba(52, 211, 153, 0.76);
+    color: #7BF4C4;
+}
+
+/* Sub-faixa de filtros rapidos (Mochila 9 categorias | Fazenda 5 categorias) */
+#inventory_subtabs_ribbon {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    background-color: #060606;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+    border-bottom-color: rgba(218, 180, 96, 0.22);
+    border-radius: 7px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 8px;
+    padding-right: 8px;
+    margin-top: 0;
+    margin-bottom: 4px;
+}
+
+.pd-inv-pill-tab,
+#inventory_subtabs_ribbon .pd-inv-pill-tab,
+#inventory_subtabs_ribbon Button.pd-inv-pill-tab {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 26px;
+    min-height: 26px;
+    margin-top: 1px;
+    margin-bottom: 1px;
+    margin-left: 0;
+    margin-right: 5px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 8px;
+    padding-right: 8px;
+    background-color: #0C0C0C;
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+    border-radius: 6px;
+    color: #C2CBD6;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.90);
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-inv-pill-tab:hover,
+#inventory_subtabs_ribbon .pd-inv-pill-tab:hover,
+#inventory_subtabs_ribbon Button.pd-inv-pill-tab:hover {
+    background-color: #161616;
+    border-color: rgba(218, 180, 96, 0.56);
+    color: #FFFFFF;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+}
+
+.pd-inv-pill-tab:active,
+#inventory_subtabs_ribbon .pd-inv-pill-tab:active,
+#inventory_subtabs_ribbon Button.pd-inv-pill-tab:active {
+    background-color: #0A0A0A;
+    translate: 0 1px;
+    scale: 0.99 0.99;
+}
+
+.pd-inv-pill-tab--active,
+.pd-inv-pill-tab--active:hover,
+#inventory_subtabs_ribbon .pd-inv-pill-tab--active,
+#inventory_subtabs_ribbon .pd-inv-pill-tab--active:hover,
+#inventory_subtabs_ribbon Button.pd-inv-pill-tab--active,
+#inventory_subtabs_ribbon Button.pd-inv-pill-tab--active:hover {
+    background-color: #151515;
+    border-width: 1.5px;
+    border-color: #E8C05A;
+    border-bottom-width: 2px;
+    border-bottom-color: #34D399;
+    color: #FFF1C2;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+#farm_inventory_root #inventory_subtabs_ribbon .pd-inv-pill-tab--active,
+#farm_inventory_root #inventory_subtabs_ribbon Button.pd-inv-pill-tab--active {
+    background-color: rgba(16, 30, 18, 0.96);
+    border-color: #34D399;
+    border-bottom-color: #F2CA66;
+    color: #DCFFF0;
+}
+
+#inventory_subtabs_ribbon .pd-inv-pill-tab Label {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #C2CBD6;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+#inventory_subtabs_ribbon .pd-inv-pill-tab--active Label {
+    color: #FFF1C2;
+}
+
+#farm_inventory_root #inventory_subtabs_ribbon .pd-inv-pill-tab--active Label {
+    color: #DCFFF0;
+}
+
+.pd-inv-pill-count,
+#inventory_subtabs_ribbon .pd-inv-pill-count,
+#inventory_subtabs_ribbon Label.pd-inv-pill-count {
+    flex-shrink: 0;
+    margin-left: 5px;
+    margin-right: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 5px;
+    padding-right: 5px;
+    border-radius: 4px;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #B8C4D0;
+    font-size: 10px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+#inventory_subtabs_ribbon .pd-inv-pill-tab--active .pd-inv-pill-count,
+#inventory_subtabs_ribbon .pd-inv-pill-tab--active Label.pd-inv-pill-count {
+    background-color: #080808;
+    border-color: rgba(232, 192, 90, 0.56);
+    color: #F5D77F;
+}
+
+#farm_inventory_root #inventory_subtabs_ribbon .pd-inv-pill-tab--active .pd-inv-pill-count,
+#farm_inventory_root #inventory_subtabs_ribbon .pd-inv-pill-tab--active Label.pd-inv-pill-count {
+    background-color: #081209;
+    border-color: rgba(52, 211, 153, 0.65);
+    color: #7BF4C4;
+}
+
+/* ============================================================================
+ * 2. VISAO EXCLUSIVA DA FAZENDA (OBSIDIANA NEUTRA + ESMERALDA + OURO + TEAL)
+ * ============================================================================ */
+#farm_inventory_root {
+    position: relative;
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: rgba(52, 211, 153, 0.34);
+    border-top-color: rgba(232, 192, 90, 0.44);
+    border-radius: 10px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 14px;
+    padding-right: 14px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+}
+
+.pd-farm-struct-pill,
+#farm_inventory_root .pd-farm-struct-pill,
+#farm_inventory_root Label.pd-farm-struct-pill {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    background-color: #0A0A0A;
+    border-width: 1px;
+    border-color: rgba(52, 211, 153, 0.44);
+    border-radius: 7px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-top: 0;
+    margin-bottom: 4px;
+    margin-left: 0;
+    margin-right: 8px;
+    color: #D8FFF0;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+}
+
+#farm_inventory_root .pd-farm-struct-pill Label {
+    color: #D8FFF0;
+    font-size: 11px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+#farm_inventory_split {
+    flex-direction: row;
+    align-items: stretch;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    margin-top: 8px;
+}
+
+#farm_grid_scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    background-color: #070707;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 8px;
+    padding-right: 6px;
+}
+
+#farm_inventory_split > #farm_grid_scroll {
+    flex-grow: 6;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-right: 12px;
+}
+
+#farm_cards_grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: stretch;
+    padding-right: 4px;
+}
+
+#farm_inspector_panel {
+    flex-direction: column;
+    flex-shrink: 1;
+    min-width: 280px;
+    min-height: 0;
+    overflow: hidden;
+    background-color: #080808;
+    border-width: 1px;
+    border-color: rgba(218, 180, 96, 0.36);
+    border-top-color: rgba(52, 211, 153, 0.46);
+    border-radius: 9px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+#farm_inventory_split > #farm_inspector_panel {
+    flex-grow: 4;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 300px;
+}
+
+.pd-farm-card,
+#farm_inventory_root .pd-farm-card,
+#farm_inventory_root Button.pd-farm-card {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-grow: 1;
+    flex-shrink: 0;
+    flex-basis: 156px;
+    min-width: 144px;
+    max-width: 210px;
+    margin-top: 0;
+    margin-left: 0;
+    margin-right: 8px;
+    margin-bottom: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 9px;
+    padding-right: 9px;
+    background-color: #0A0A0A;
+    background-image: none;
+    border-width: 1.2px;
+    border-color: rgba(255, 255, 255, 0.13);
+    border-radius: 8px;
+    overflow: hidden;
+    translate: 0 0;
+    scale: 1 1;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-farm-card:hover,
+#farm_inventory_root .pd-farm-card:hover,
+#farm_inventory_root Button.pd-farm-card:hover {
+    background-color: #131313;
+    border-color: rgba(52, 211, 153, 0.80);
+    translate: 0 0;
+    scale: 1.012 1.012;
+}
+
+.pd-farm-card--selected,
+.pd-farm-card--selected:hover,
+#farm_inventory_root .pd-farm-card--selected,
+#farm_inventory_root .pd-farm-card--selected:hover,
+#farm_inventory_root Button.pd-farm-card--selected,
+#farm_inventory_root Button.pd-farm-card--selected:hover {
+    background-color: rgba(15, 28, 17, 0.98);
+    border-width: 2px;
+    border-color: #34D399;
+    border-bottom-color: #F2CA66;
+    translate: 0 0;
+    scale: 1.015 1.015;
+}
+
+.pd-farm-card-qty,
+#farm_inventory_root .pd-farm-card-qty,
+#farm_inventory_root Label.pd-farm-card-qty {
+    flex-shrink: 0;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    padding-left: 6px;
+    padding-right: 6px;
+    margin: 0;
+    border-radius: 5px;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: rgba(232, 192, 90, 0.65);
+    color: #F7DF94;
+    font-size: 11px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+.pd-farm-card-tag,
+#farm_inventory_root .pd-farm-card-tag,
+#farm_inventory_root Label.pd-farm-card-tag {
+    flex-shrink: 0;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 7px;
+    padding-right: 7px;
+    margin: 0;
+    border-radius: 5px;
+    background-color: #080808;
+    border-width: 1px;
+    border-color: rgba(45, 212, 191, 0.52);
+    color: #7DF5E2;
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+}
+
+.pd-farm-inspector-card,
+#farm_inventory_root .pd-farm-inspector-card {
+    flex-direction: column;
+    background-color: #050505;
+    border-width: 1px;
+    border-color: rgba(218, 180, 96, 0.28);
+    border-radius: 8px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-bottom: 9px;
+}
+
+.pd-farm-stat-row,
+#farm_inventory_root .pd-farm-stat-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    padding-left: 8px;
+    padding-right: 8px;
+    margin-bottom: 4px;
+    border-radius: 5px;
+    background-color: #0A0A0A;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.07);
+}
+
+#farm_inventory_root .pd-farm-stat-row Label {
+    font-size: 11.5px;
+    color: #DCE5EE;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-farm-empty-box,
+#farm_inventory_root .pd-farm-empty-box {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    flex-grow: 1;
+    min-height: 220px;
+    padding-top: 32px;
+    padding-bottom: 32px;
+    padding-left: 24px;
+    padding-right: 24px;
+    margin-top: 8px;
+    background-color: #080808;
+    border-width: 1px;
+    border-color: rgba(52, 211, 153, 0.34);
+    border-radius: 10px;
+}
+
+.pd-farm-danger-btn,
+#farm_inventory_root .pd-farm-danger-btn,
+#farm_inventory_root Button.pd-farm-danger-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 32px;
+    min-height: 32px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    margin-left: 0;
+    margin-right: 6px;
+    background-color: rgba(48, 13, 16, 0.94);
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(248, 113, 113, 0.64);
+    border-radius: 6px;
+    color: #FFD8DC;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-farm-danger-btn:hover,
+#farm_inventory_root .pd-farm-danger-btn:hover,
+#farm_inventory_root Button.pd-farm-danger-btn:hover {
+    background-color: rgba(78, 18, 23, 0.98);
+    border-color: #FF8A94;
+    color: #FFFFFF;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.pd-farm-danger-btn:active,
+#farm_inventory_root .pd-farm-danger-btn:active,
+#farm_inventory_root Button.pd-farm-danger-btn:active {
+    background-color: rgba(38, 10, 12, 0.98);
+    border-color: #FCA5A5;
+    translate: 0 1px;
+    scale: 0.99 0.99;
+}
+
+.pd-farm-danger-btn:disabled,
+#farm_inventory_root .pd-farm-danger-btn:disabled,
+#farm_inventory_root Button.pd-farm-danger-btn:disabled {
+    opacity: 0.45;
+    translate: 0 0;
+    scale: 1 1;
+}
+
+#farm_inventory_root .pd-farm-danger-btn Label {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #FFD8DC;
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+/* Barra de rolagem obsidiana + esmeralda + ouro dentro da aba Fazenda */
+#farm_inventory_root Scroller.unity-scroller--vertical {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    margin-left: 6px;
+    margin-right: 0;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    padding: 0;
+    background-color: transparent;
+    background-image: none;
+    border-width: 0;
+}
+
+#farm_inventory_root Scroller.unity-scroller--vertical > .unity-scroller__slider,
+#farm_inventory_root Scroller.unity-scroller--vertical .unity-base-slider__input,
+#farm_inventory_root Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    background-image: none;
+    border-width: 0;
+}
+
+#farm_inventory_root Scroller.unity-scroller--vertical .unity-base-slider__tracker {
+    width: 6px;
+    min-width: 6px;
+    max-width: 6px;
+    left: 3px;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    background-color: #050505;
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(218, 180, 96, 0.34);
+    border-radius: 3px;
+}
+
+#farm_inventory_root Scroller.unity-scroller--vertical .unity-base-slider__dragger {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    min-height: 36px;
+    left: 2px;
+    right: auto;
+    margin: 0;
+    background-color: rgba(44, 176, 128, 0.84);
+    background-image: none;
+    border-width: 1.5px;
+    border-color: rgba(242, 202, 102, 0.88);
+    border-radius: 4px;
+    transition-property: background-color, border-color, width, left;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+#farm_inventory_root Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
+    left: 1px;
+    background-color: rgba(242, 202, 102, 0.96);
+    border-color: #6EF2C0;
+}
+
+#farm_inventory_root Scroller .unity-base-slider__dragger-border {
+    display: none;
+    border-width: 0;
+    background-color: transparent;
+}
+
+#farm_inventory_root Scroller .unity-scroller__low-button,
+#farm_inventory_root Scroller .unity-scroller__high-button,
+#farm_inventory_root Scroller .unity-repeat-button {
+    display: none;
+    width: 0;
+    height: 0;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    background-color: transparent;
+    background-image: none;
+}

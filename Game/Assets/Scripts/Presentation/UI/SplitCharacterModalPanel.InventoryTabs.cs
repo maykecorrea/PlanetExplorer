@@ -1,0 +1,531 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Farming;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    public enum InventoryCompartment
+    {
+        Bag = 0,
+        Farm = 1
+    }
+
+    /// <summary>
+    /// Sistema de compartimentos e sub-abas rápidas do Inventário (Mochila / Fazenda / Pets)
+    /// e filtros rápidos em 1 clique por categoria dentro da aba INVENTÁRIO.
+    /// </summary>
+    public sealed partial class SplitCharacterModalPanel
+    {
+        public const string FarmInventoryStylesheetResource = "UI/FarmInventoryTab";
+
+        private static SplitCharacterModalPanel _instance;
+        private static StyleSheet _farmInventorySheet;
+        private static readonly Dictionary<string, Texture2D> InventoryTabsTexCache =
+            new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+
+        private InventoryCompartment _activeInventoryCompartment = InventoryCompartment.Bag;
+
+        public static SplitCharacterModalPanel Instance
+        {
+            get
+            {
+                if (_instance == null)
+                    _instance = FindFirstObjectByType<SplitCharacterModalPanel>(FindObjectsInactive.Include);
+                return _instance;
+            }
+        }
+
+        public InventoryCompartment ActiveInventoryCompartment => _activeInventoryCompartment;
+
+        public void EnsureInitialized()
+        {
+            _instance = this;
+            if (_ui != null && _overlay != null)
+                return;
+
+            var uiMgr = _ui
+                ?? GetComponent<UIThemeAndPanelManager>()
+                ?? FindFirstObjectByType<UIThemeAndPanelManager>(FindObjectsInactive.Include);
+            if (uiMgr == null)
+                uiMgr = gameObject.AddComponent<UIThemeAndPanelManager>();
+
+            var heroStage = _heroStage
+                ?? GetComponent<Hero3DInspectionStage>()
+                ?? FindFirstObjectByType<Hero3DInspectionStage>(FindObjectsInactive.Include);
+            var feedback = _feedback
+                ?? GetComponent<CombatFloatingFeedbackController>()
+                ?? FindFirstObjectByType<CombatFloatingFeedbackController>(FindObjectsInactive.Include);
+            var voice = _voiceService
+                ?? GetComponent<VoiceLineService>()
+                ?? FindFirstObjectByType<VoiceLineService>(FindObjectsInactive.Include);
+
+            var session = ResolveSession();
+            var unit = _unit ?? (session?.PlayerSquad != null && session.PlayerSquad.Count > 0 ? session.PlayerSquad[0] : null);
+            var inv = _inventory ?? session?.Inventory;
+            var backpack = _backpack ?? session?.MedicalBackpack;
+
+            Initialize(uiMgr, heroStage, feedback, voice, unit, inv, backpack);
+        }
+
+        public void SelectInventoryCompartment(InventoryCompartment compartment)
+        {
+            if (compartment == InventoryCompartment.Farm)
+            {
+                CancelActiveBagDrag();
+                HideHoverComparisonTooltip(force: true);
+                CloseItemContextMenu();
+                CloseInventoryTypeFilterMenu();
+                if (_inventoryMultiSelectMode)
+                {
+                    _inventoryMultiSelectMode = false;
+                    _selectedBatchPlacementIds.Clear();
+                    DisarmBatchDeleteConfirm();
+                    RefreshInventoryMultiSelectToggleVisual();
+                }
+                _selectedBagPlacementId = string.Empty;
+            }
+            else
+            {
+                _farmDiscardConfirmArmed = false;
+                _farmDiscardConfirmMode = string.Empty;
+            }
+
+            _activeInventoryCompartment = compartment;
+            if (_activeTab != CharacterModalTab.Inventory)
+                SelectTab(CharacterModalTab.Inventory);
+            else
+                RefreshActiveTabContent();
+        }
+
+        public void OpenFarmInventory()
+        {
+            _instance = this;
+            EnsureInitialized();
+            _activeInventoryCompartment = InventoryCompartment.Farm;
+            Open(CharacterModalTab.Inventory);
+        }
+
+        internal static void EnsureFarmInventoryStylesheet(VisualElement target)
+        {
+            if (target == null) return;
+            if (_farmInventorySheet == null)
+                _farmInventorySheet = Resources.Load<StyleSheet>(FarmInventoryStylesheetResource);
+            if (_farmInventorySheet != null && !target.styleSheets.Contains(_farmInventorySheet))
+                target.styleSheets.Add(_farmInventorySheet);
+        }
+
+        private static Texture2D LoadInventoryTabIcon(string resourcePath, string fallbackPath = null)
+        {
+            Texture2D LoadCached(string path)
+            {
+                if (string.IsNullOrEmpty(path)) return null;
+                if (InventoryTabsTexCache.TryGetValue(path, out var cached))
+                    return cached;
+                var loaded = Resources.Load<Texture2D>(path);
+                InventoryTabsTexCache[path] = loaded;
+                return loaded;
+            }
+
+            return LoadCached(resourcePath) ?? LoadCached(fallbackPath);
+        }
+
+        private static VisualElement CreateRibbonIcon(string resourcePath, float sizePx, string elementName, string fallbackPath = null)
+        {
+            var tex = LoadInventoryTabIcon(resourcePath, fallbackPath);
+            if (tex == null) return null;
+            var img = new Image
+            {
+                name = elementName,
+                image = tex,
+                scaleMode = ScaleMode.ScaleToFit,
+                pickingMode = PickingMode.Ignore
+            };
+            img.style.width = sizePx;
+            img.style.height = sizePx;
+            img.style.flexShrink = 0;
+            img.style.marginRight = 6f;
+            img.style.backgroundColor = Color.clear;
+            return img;
+        }
+
+        internal static int CountNonFarmBagPlacements(InventorySystem inv, InventoryItemTypeFilter filter)
+        {
+            if (inv == null || inv.GridPlacements == null) return 0;
+            int count = 0;
+            for (int i = 0; i < inv.GridPlacements.Count; i++)
+            {
+                var p = inv.GridPlacements[i];
+                if (p == null || p.Quantity <= 0 || string.IsNullOrEmpty(p.ItemId)) continue;
+                if (InventorySystem.IsFarmItem(p.ItemId)) continue;
+                if (filter == InventoryItemTypeFilter.All || InventorySystem.MatchesTypeFilter(p.ItemId, filter))
+                    count++;
+            }
+            return count;
+        }
+
+        private static string ResolveBagTypePillIconPath(InventoryItemTypeFilter filter, out string fallbackPath)
+        {
+            fallbackPath = null;
+            switch (filter)
+            {
+                case InventoryItemTypeFilter.Equipment:
+                    return "Textures/UI/Tabs/tab_equipment_icon";
+                case InventoryItemTypeFilter.Potions:
+                    return "Textures/UI/Items/pot_heal";
+                case InventoryItemTypeFilter.Food:
+                    return "Textures/UI/Items/food_reactor_biscuit";
+                case InventoryItemTypeFilter.Drinks:
+                    return "Textures/UI/Items/drink_purified_water";
+                case InventoryItemTypeFilter.Gems:
+                    fallbackPath = "Textures/UI/Items/crystal_01_materia";
+                    return "Textures/UI/Items/gem_rubi_t1";
+                case InventoryItemTypeFilter.Ores:
+                    return "Textures/UI/Items/res_metals";
+                case InventoryItemTypeFilter.Drops:
+                    return "Textures/UI/Items/drop_void";
+                case InventoryItemTypeFilter.ShipParts:
+                    return "Textures/UI/Items/item_warp_fuel";
+                case InventoryItemTypeFilter.All:
+                default:
+                    return "Textures/UI/Tutorial/icon_tut_manual_grid";
+            }
+        }
+
+        private static string ResolveFarmCategoryIconPath(FarmInventoryCategoryFilter filter)
+        {
+            switch (filter)
+            {
+                case FarmInventoryCategoryFilter.Seeds:
+                    return "Textures/UI/Items/seed_turnip";
+                case FarmInventoryCategoryFilter.Crops:
+                    return "Textures/UI/Items/crop_moonwheat";
+                case FarmInventoryCategoryFilter.Livestock:
+                    return "Textures/UI/Items/prod_milk";
+                case FarmInventoryCategoryFilter.Supplies:
+                    return "Textures/UI/Items/item_fertilizer";
+                case FarmInventoryCategoryFilter.All:
+                default:
+                    return "Textures/UI/Tabs/tab_farm_icon";
+            }
+        }
+
+        internal VisualElement BuildInventoryCompartmentAndFilterRibbon(float maxWidth, out float ribbonReserveHeight)
+        {
+            var lang = UiLang;
+            bool isFarmMode = _activeInventoryCompartment == InventoryCompartment.Farm;
+            ribbonReserveHeight = 90f;
+
+            var host = new VisualElement { name = "inventory_compartment_and_subtabs_host" };
+            EnsureFarmInventoryStylesheet(host);
+            host.style.flexDirection = FlexDirection.Column;
+            host.style.flexShrink = 0;
+            host.style.width = Length.Percent(100);
+            host.style.alignSelf = Align.Center;
+            host.style.marginBottom = 4f;
+            if (maxWidth > 120f)
+                host.style.maxWidth = maxWidth;
+
+            // ── 1. Faixa Superior de Compartimentos: [MOCHILA] | [FAZENDA] | [PETS] + chip de status ──
+            var compBar = new VisualElement { name = "inventory_compartment_bar" };
+            host.Add(compBar);
+
+            var leftCluster = new VisualElement { name = "inventory_compartment_left" };
+            leftCluster.style.flexDirection = FlexDirection.Row;
+            leftCluster.style.flexWrap = Wrap.Wrap;
+            leftCluster.style.alignItems = Align.Center;
+            leftCluster.style.flexGrow = 1;
+            leftCluster.style.flexShrink = 1;
+            leftCluster.style.minWidth = 0;
+            compBar.Add(leftCluster);
+
+            int bagItemCount = CountNonFarmBagPlacements(_inventory, InventoryItemTypeFilter.All);
+            float curWeight = _inventory != null ? _inventory.CurrentWeight : 0f;
+            float maxWeight = _inventory != null ? _inventory.MaxWeight : InventorySystem.BaseMaxWeight;
+            bool isInfinite = _inventory != null && _inventory.InfiniteBackpack;
+
+            var bagBtn = new Button(() => SelectInventoryCompartment(InventoryCompartment.Bag))
+            {
+                name = "btn_inv_compartment_bag",
+                text = string.Empty,
+                tooltip = $"{FarmInventoryLocalization.GetBagCompartmentTooltip(lang)} ({FarmInventoryLocalization.GetBagCompartmentWeightSubtitle(lang, curWeight, maxWeight, isInfinite)})"
+            };
+            bagBtn.AddToClassList("pd-inv-comp-btn");
+            if (!isFarmMode)
+                bagBtn.AddToClassList("pd-inv-comp-btn--active");
+
+            var bagIcon = CreateRibbonIcon("Textures/UI/Tabs/tab_inventory_icon", 18f, "inv_comp_bag_icon");
+            if (bagIcon != null) bagBtn.Add(bagIcon);
+            var bagLbl = new Label(FarmInventoryLocalization.GetBagCompartmentLabel(lang)) { pickingMode = PickingMode.Ignore };
+            bagBtn.Add(bagLbl);
+            var bagBadge = new Label(FarmInventoryLocalization.GetBagCompartmentSubtitle(lang, bagItemCount))
+            {
+                name = "inv_comp_bag_badge",
+                pickingMode = PickingMode.Ignore
+            };
+            bagBadge.AddToClassList("pd-inv-comp-badge");
+            bagBtn.Add(bagBadge);
+            leftCluster.Add(bagBtn);
+
+            int farmTotalUnits = _inventory != null ? _inventory.TotalFarmItemQuantity : 0;
+            var farmBtn = new Button(() => SelectInventoryCompartment(InventoryCompartment.Farm))
+            {
+                name = "btn_inv_compartment_farm",
+                text = string.Empty,
+                tooltip = FarmInventoryLocalization.GetFarmCompartmentTooltip(lang)
+            };
+            farmBtn.AddToClassList("pd-inv-comp-btn");
+            if (isFarmMode)
+                farmBtn.AddToClassList("pd-inv-comp-btn--farm-active");
+
+            var farmIcon = CreateRibbonIcon("Textures/UI/Tabs/tab_farm_icon", 18f, "inv_comp_farm_icon");
+            if (farmIcon != null) farmBtn.Add(farmIcon);
+            var farmLbl = new Label(FarmInventoryLocalization.GetFarmCompartmentLabel(lang)) { pickingMode = PickingMode.Ignore };
+            farmBtn.Add(farmLbl);
+            var farmBadge = new Label(FarmInventoryLocalization.GetFarmCompartmentSubtitle(lang, farmTotalUnits))
+            {
+                name = "inv_comp_farm_badge",
+                pickingMode = PickingMode.Ignore
+            };
+            farmBadge.AddToClassList("pd-inv-comp-badge");
+            farmBtn.Add(farmBadge);
+            leftCluster.Add(farmBtn);
+
+            int ownedPets = ComputeTotalOwnedPetsCountForUi();
+            var petsBtn = new Button(() => SelectTab(CharacterModalTab.Pets))
+            {
+                name = "btn_inv_compartment_pets",
+                text = string.Empty,
+                tooltip = FarmInventoryLocalization.GetPetsCompartmentTooltip(lang)
+            };
+            petsBtn.AddToClassList("pd-inv-comp-btn");
+            var petsIcon = CreateRibbonIcon("Textures/UI/Tabs/tab_pets_icon", 18f, "inv_comp_pets_icon");
+            if (petsIcon != null) petsBtn.Add(petsIcon);
+            var petsLbl = new Label(FarmInventoryLocalization.GetPetsCompartmentLabel(lang)) { pickingMode = PickingMode.Ignore };
+            petsBtn.Add(petsLbl);
+            var petsBadge = new Label(FarmInventoryLocalization.GetPetsCompartmentSubtitle(lang, ownedPets))
+            {
+                name = "inv_comp_pets_badge",
+                pickingMode = PickingMode.Ignore
+            };
+            petsBadge.AddToClassList("pd-inv-comp-badge");
+            petsBtn.Add(petsBadge);
+            leftCluster.Add(petsBtn);
+
+            // Chip de status à direita
+            var statusChip = new VisualElement { name = "inv_compartment_status_chip", pickingMode = PickingMode.Ignore };
+            statusChip.style.flexDirection = FlexDirection.Row;
+            statusChip.style.alignItems = Align.Center;
+            statusChip.style.flexShrink = 0;
+            statusChip.style.paddingTop = 3f;
+            statusChip.style.paddingBottom = 3f;
+            statusChip.style.paddingLeft = 9f;
+            statusChip.style.paddingRight = 9f;
+            statusChip.style.marginLeft = 8f;
+            statusChip.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 0.96f);
+            SetBorderWidth(statusChip.style, 1f);
+            SetBorderColor(statusChip.style, isFarmMode
+                ? new Color(0.204f, 0.827f, 0.600f, 0.62f)
+                : new Color(0.220f, 0.871f, 0.988f, 0.45f));
+            SetBorderRadius(statusChip.style, 6f);
+
+            string statusIconPath = isFarmMode ? "Textures/UI/Tabs/tab_farm_icon" : "Textures/UI/Tutorial/icon_tut_manual_grid";
+            var statusIcon = CreateRibbonIcon(statusIconPath, 14f, "inv_compartment_status_icon");
+            if (statusIcon != null)
+            {
+                statusIcon.style.marginRight = 6f;
+                statusChip.Add(statusIcon);
+            }
+
+            string statusText = isFarmMode
+                ? FarmInventoryLocalization.GetExclusiveStorageBadge(lang)
+                : $"{FarmInventoryLocalization.GetBagStatusChipLabel(lang)} · {FarmInventoryLocalization.GetBagCompartmentWeightSubtitle(lang, curWeight, maxWeight, isInfinite)}";
+            var statusLbl = new Label(statusText) { name = "inv_compartment_status_label", pickingMode = PickingMode.Ignore };
+            statusLbl.style.fontSize = 10.5f;
+            statusLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            statusLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            statusLbl.style.marginTop = statusLbl.style.marginBottom = 0f;
+            statusLbl.style.color = isFarmMode
+                ? new Color(0.482f, 0.957f, 0.769f, 1f)
+                : new Color(0.62f, 0.90f, 0.98f, 1f);
+            statusChip.Add(statusLbl);
+            compBar.Add(statusChip);
+
+            // ── 2. Faixa de Sub-Abas / Filtros Rápidos em 1 Clique ──
+            var subRibbon = new VisualElement { name = "inventory_subtabs_ribbon" };
+            host.Add(subRibbon);
+
+            if (!isFarmMode)
+            {
+                var curBagFilter = GameSettingsManager.InventoryTypeFilter;
+                if (curBagFilter == InventoryItemTypeFilter.Farming)
+                    curBagFilter = InventoryItemTypeFilter.All;
+
+                var bagFilters = InventorySortFilterLocalization.BagTypeFilters;
+                for (int i = 0; i < bagFilters.Count; i++)
+                {
+                    var f = bagFilters[i];
+                    bool active = f == curBagFilter;
+                    int matchCount = CountNonFarmBagPlacements(_inventory, f);
+
+                    var pillBtn = new Button(() => SelectInventoryTypeFilter(f))
+                    {
+                        name = $"btn_inv_subtab_bag_{f}",
+                        text = string.Empty,
+                        tooltip = $"{InventorySortFilterLocalization.GetTypeFilterLabel(f, lang)} ({matchCount})"
+                    };
+                    pillBtn.AddToClassList("pd-inv-pill-tab");
+                    if (active)
+                        pillBtn.AddToClassList("pd-inv-pill-tab--active");
+                    if (!active && matchCount == 0 && f != InventoryItemTypeFilter.All)
+                        pillBtn.style.opacity = 0.62f;
+
+                    string iconPath = ResolveBagTypePillIconPath(f, out string fallbackIcon);
+                    var pillIcon = CreateRibbonIcon(iconPath, 15f, $"inv_subtab_bag_icon_{f}", fallbackIcon);
+                    if (pillIcon != null)
+                    {
+                        pillIcon.style.marginRight = 5f;
+                        pillBtn.Add(pillIcon);
+                    }
+
+                    var pillLbl = new Label(FarmInventoryLocalization.GetBagCategoryShortLabel(f, lang))
+                    {
+                        pickingMode = PickingMode.Ignore
+                    };
+                    pillBtn.Add(pillLbl);
+
+                    var countLbl = new Label(matchCount.ToString())
+                    {
+                        name = $"inv_subtab_bag_count_{f}",
+                        pickingMode = PickingMode.Ignore
+                    };
+                    countLbl.AddToClassList("pd-inv-pill-count");
+                    pillBtn.Add(countLbl);
+
+                    subRibbon.Add(pillBtn);
+                }
+            }
+            else
+            {
+                var farmFilters = FarmInventoryLocalization.AllFarmCategories;
+                for (int i = 0; i < farmFilters.Count; i++)
+                {
+                    var f = farmFilters[i];
+                    bool active = f == _activeFarmCategoryFilter;
+                    var matchingStacks = _inventory != null ? _inventory.GetFilteredFarmStacks(f) : null;
+                    int stackCount = matchingStacks != null ? matchingStacks.Count : 0;
+
+                    var pillBtn = new Button(() => SelectFarmCategoryFilter(f))
+                    {
+                        name = $"btn_inv_subtab_farm_{f}",
+                        text = string.Empty,
+                        tooltip = $"{FarmInventoryLocalization.GetFarmCategoryLabel(f, lang)} ({stackCount})"
+                    };
+                    pillBtn.AddToClassList("pd-inv-pill-tab");
+                    if (active)
+                    {
+                        pillBtn.AddToClassList("pd-inv-pill-tab--active");
+                        pillBtn.style.backgroundColor = new Color(0.063f, 0.118f, 0.071f, 0.96f);
+                        SetBorderColor(pillBtn.style, new Color(0.204f, 0.827f, 0.600f, 0.92f));
+                        pillBtn.style.borderBottomColor = new Color(0.949f, 0.792f, 0.400f, 1f);
+                    }
+                    else if (stackCount == 0 && f != FarmInventoryCategoryFilter.All)
+                    {
+                        pillBtn.style.opacity = 0.62f;
+                    }
+
+                    var pillIcon = CreateRibbonIcon(ResolveFarmCategoryIconPath(f), 15f, $"inv_subtab_farm_icon_{f}");
+                    if (pillIcon != null)
+                    {
+                        pillIcon.style.marginRight = 5f;
+                        pillBtn.Add(pillIcon);
+                    }
+
+                    var pillLbl = new Label(FarmInventoryLocalization.GetFarmCategoryLabel(f, lang))
+                    {
+                        pickingMode = PickingMode.Ignore
+                    };
+                    if (active)
+                        pillLbl.style.color = new Color(0.863f, 1.000f, 0.941f, 1f);
+                    pillBtn.Add(pillLbl);
+
+                    var countLbl = new Label(stackCount.ToString())
+                    {
+                        name = $"inv_subtab_farm_count_{f}",
+                        pickingMode = PickingMode.Ignore
+                    };
+                    countLbl.AddToClassList("pd-inv-pill-count");
+                    if (active)
+                    {
+                        countLbl.style.backgroundColor = new Color(0.031f, 0.071f, 0.035f, 1f);
+                        SetBorderColor(countLbl.style, new Color(0.204f, 0.827f, 0.600f, 0.65f));
+                        countLbl.style.color = new Color(0.482f, 0.957f, 0.769f, 1f);
+                    }
+                    pillBtn.Add(countLbl);
+
+                    subRibbon.Add(pillBtn);
+                }
+            }
+
+            return host;
+        }
+
+        internal static bool TryFormatSpecializedItemCategoryPtBr(ItemDefinition def, out string categoryLabel)
+        {
+            categoryLabel = string.Empty;
+            if (def == null || string.IsNullOrEmpty(def.Id))
+                return false;
+
+            if (string.Equals(def.Id, "item_fertilizer", StringComparison.OrdinalIgnoreCase))
+            {
+                categoryLabel = "Insumo Agrícola";
+                return true;
+            }
+            if (string.Equals(def.Id, "item_medkit", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(def.Id, "item_animal_feed", StringComparison.OrdinalIgnoreCase))
+            {
+                categoryLabel = "Insumo Pecuário";
+                return true;
+            }
+            if (string.Equals(def.Id, "item_warp_fuel", StringComparison.OrdinalIgnoreCase))
+            {
+                categoryLabel = "Combustível de Nave";
+                return true;
+            }
+            return false;
+        }
+
+        internal static bool TryBuildSpecializedNonUsableHint(ItemDefinition def, out string hint)
+        {
+            if (def != null && (InventorySystem.IsFarmSupplyConsumable(def.Id) || InventorySystem.IsShipFuelItem(def.Id)))
+            {
+                hint = FarmInventoryLocalization.GetSpecializedNonUsableHint(def, GameSettingsManager.CurrentLanguage);
+                return true;
+            }
+            hint = string.Empty;
+            return false;
+        }
+
+        internal static string ResolveCropItemId(string plantsCropId)
+        {
+            if (string.IsNullOrWhiteSpace(plantsCropId))
+                return string.Empty;
+
+            string trimmed = plantsCropId.Trim();
+            var cropDef = CropCatalog.Get(trimmed);
+            if (cropDef != null && !string.IsNullOrEmpty(cropDef.HarvestItemId))
+                return cropDef.HarvestItemId;
+
+            if (trimmed.StartsWith("crop_", StringComparison.OrdinalIgnoreCase))
+                return trimmed;
+
+            return "crop_" + trimmed;
+        }
+    }
+}
