@@ -13,9 +13,9 @@ namespace PlanetDiscover.Presentation.UI
         public const string ShaderName = "UI/PD/CosmicNeon";
         public const string UssResource = "UI/CosmicNeon";
 
-        // Paleta (#060A18 vidro profundo · #36E0FF ciano · #8A5CFF violeta)
-        public static readonly Color Glass = new Color(0.020f, 0.030f, 0.076f, 0.95f);
-        public static readonly Color GlassDeep = new Color(0.009f, 0.014f, 0.038f, 0.98f);
+        // Paleta (#050505 obsidiana · #36E0FF ciano · #8A5CFF violeta)
+        public static readonly Color Glass = new Color(0.020f, 0.020f, 0.020f, 0.95f);
+        public static readonly Color GlassDeep = new Color(0f, 0f, 0f, 0.98f);
         public static readonly Color NeonCyan = new Color(0.212f, 0.878f, 1.000f, 1f);
         public static readonly Color NeonViolet = new Color(0.541f, 0.361f, 1.000f, 1f);
         public static readonly Color TextTitle = new Color(0.918f, 0.969f, 1.000f, 1f);   // #EAF7FF (= CosmicTheme.TextTitle)

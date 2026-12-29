@@ -78,8 +78,8 @@ namespace PlanetDiscover.Presentation.UI
         // ===== Paleta cósmica (UI_STYLE_PLAN §5: neon do trilho direito = tokens únicos do tema) =====
         public static readonly Color NeonCyan = CosmicTheme.Cyan;     // #36E0FF
         public static readonly Color NeonViolet = CosmicTheme.Violet; // #8A5CFF
-        public static readonly Color GlassTop = new Color(0.035f, 0.050f, 0.105f, 0.86f);
-        public static readonly Color GlassBottom = new Color(0.016f, 0.024f, 0.062f, 0.90f);
+        public static readonly Color GlassTop = new Color(0.024f, 0.024f, 0.024f, 0.86f);
+        public static readonly Color GlassBottom = new Color(0f, 0f, 0f, 0.90f);
         public static readonly Color TextBright = CosmicTheme.TextTitle; // #EAF7FF
         public static readonly Color TextMuted = new Color(0.62f, 0.72f, 0.84f, 0.95f);
 
@@ -172,9 +172,9 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Painel de vidro escuro com aro neon ciano fino, linha interna violeta e halo suave (9-slice).</summary>
         public static Sprite GlassPanel => Rounded("glass", 64, 10f, 6f, 1.3f, GlassTop, GlassBottom, NeonCyan, new Color(NeonCyan.r, NeonCyan.g, NeonCyan.b, 0.30f), new Color(NeonViolet.r, NeonViolet.g, NeonViolet.b, 0.38f));
         /// <summary>Poço do slot: vidro mais fechado, aro ciano discreto.</summary>
-        public static Sprite SlotWell => Rounded("slot", 48, 6f, 3f, 1f, new Color(0.03f, 0.05f, 0.10f, 0.92f), new Color(0.015f, 0.02f, 0.05f, 0.95f), new Color(0.44f, 0.82f, 1f, 0.70f), new Color(0.36f, 0.90f, 1f, 0.16f), new Color(0, 0, 0, 0));
+        public static Sprite SlotWell => Rounded("slot", 48, 6f, 3f, 1f, new Color(0.020f, 0.020f, 0.020f, 0.92f), new Color(0f, 0f, 0f, 0.95f), new Color(0.44f, 0.82f, 1f, 0.70f), new Color(0.36f, 0.90f, 1f, 0.16f), new Color(0, 0, 0, 0));
         /// <summary>Keycap/chip: pastilha escura com aro ciano.</summary>
-        public static Sprite Chip => Rounded("chip", 32, 4f, 0f, 1f, new Color(0.02f, 0.03f, 0.07f, 0.92f), new Color(0.01f, 0.015f, 0.04f, 0.95f), new Color(0.52f, 0.90f, 1f, 0.90f), new Color(0, 0, 0, 0), new Color(0, 0, 0, 0));
+        public static Sprite Chip => Rounded("chip", 32, 4f, 0f, 1f, new Color(0.020f, 0.020f, 0.020f, 0.92f), new Color(0f, 0f, 0f, 0.95f), new Color(0.52f, 0.90f, 1f, 0.90f), new Color(0, 0, 0, 0), new Color(0, 0, 0, 0));
         /// <summary>Contorno neon sem preenchimento (moldura interna do poço do mapa).</summary>
         public static Sprite RimOnly => Rounded("rim", 48, 6f, 0f, 1f, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0), new Color(0.40f, 0.86f, 1f, 0.55f), new Color(0, 0, 0, 0), new Color(0, 0, 0, 0));
         /// <summary>Halo branco (tingido pela Image) para o pulso do aro.</summary>

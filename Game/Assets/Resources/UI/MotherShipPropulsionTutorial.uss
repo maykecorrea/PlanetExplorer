@@ -25,7 +25,7 @@
     top: 0;
     width: 0;
     height: 0;
-    background-color: rgba(2, 6, 16, 0.68);
+    background-color: rgba(0, 0, 0, 0.68);
 }
 
 /* ---- Pulsing Cyan-Gold Spotlight Frame ---- */
@@ -109,7 +109,7 @@
     width: 520px;
     max-width: 92%;
     flex-direction: column;
-    background-color: rgba(6, 13, 28, 0.96);
+    background-color: rgba(6, 6, 6, 0.96);
     border-width: 1.5px;
     border-color: rgba(232, 194, 102, 0.72);
     border-top-width: 2px;
@@ -162,7 +162,7 @@
     font-size: 10.5px;
     -unity-font-style: bold;
     color: #F7DC88;
-    background-color: rgba(12, 26, 54, 0.94);
+    background-color: rgba(14, 14, 14, 0.94);
     border-width: 1px;
     border-color: rgba(232, 196, 108, 0.44);
     border-radius: 6px;
@@ -190,7 +190,7 @@
     margin-right: 14px;
     flex-direction: column;
     justify-content: flex-end;
-    background-color: rgba(7, 16, 36, 0.96);
+    background-color: rgba(7, 7, 7, 0.96);
     border-width: 1px;
     border-color: rgba(232, 196, 108, 0.42);
     border-radius: 12px;
@@ -240,7 +240,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    background-color: rgba(4, 10, 24, 0.96);
+    background-color: rgba(4, 4, 4, 0.96);
     border-top-width: 1px;
     border-top-color: rgba(232, 196, 108, 0.40);
     padding: 6px 9px 7px 9px;
@@ -318,7 +318,7 @@
     min-width: 30px;
     margin-right: 9px;
     border-radius: 8px;
-    background-color: rgba(12, 28, 56, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1px;
     border-color: rgba(92, 224, 255, 0.45);
     align-items: center;
@@ -349,7 +349,7 @@
 .pd-root .pd-rctut-overlay .pd-rctut-speech-box,
 .pd-rctut-overlay .pd-rctut-speech-box {
     flex-grow: 1;
-    background-color: rgba(10, 22, 46, 0.92);
+    background-color: rgba(10, 10, 10, 0.92);
     border-width: 1px;
     border-color: rgba(92, 200, 232, 0.26);
     border-left-width: 3px;

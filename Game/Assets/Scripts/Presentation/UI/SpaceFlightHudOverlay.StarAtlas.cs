@@ -667,7 +667,7 @@ namespace PlanetDiscover.Presentation.UI
             Color bg = isFirstBase || recommendedFirst ? new Color(0.22f, 0.16f, 0.05f, 0.92f)
                 : conquered ? new Color(0.06f, 0.20f, 0.24f, 0.92f)
                 : e.Section == StarMapSection.Secret ? new Color(0.12f, 0.06f, 0.20f, 0.92f)
-                : new Color(0.05f, 0.09f, 0.17f, 0.92f);
+                : new Color(0.024f, 0.024f, 0.024f, 0.92f);
             var rowBtn = AtlasRowButton(bg, new Color(0.24f, 0.56f, 0.80f, 0.35f));
             rowBtn.name = "SpaceRadarPlanet_" + bodyId;
 
@@ -764,7 +764,7 @@ namespace PlanetDiscover.Presentation.UI
             var sil = new VisualElement();
             sil.pickingMode = PickingMode.Ignore;
             sil.style.width = 24; sil.style.height = 24; sil.style.flexShrink = 0; sil.style.marginRight = 8;
-            sil.style.backgroundColor = new Color(0.03f, 0.01f, 0.07f, 1f);
+            sil.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
             SetRadius(sil, 12);
             SetBorder(sil, 1.5f, new Color(AtlasViolet.r, AtlasViolet.g, AtlasViolet.b, 0.75f));
             sil.style.alignItems = Align.Center; sil.style.justifyContent = Justify.Center;
@@ -935,7 +935,7 @@ namespace PlanetDiscover.Presentation.UI
             input.style.marginBottom = 0;
             input.style.marginLeft = 0;
             input.style.marginRight = 0;
-            input.style.backgroundColor = new Color(0.03f, 0.07f, 0.15f, 0.96f);
+            input.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
             SetBorder(input, 1f, new Color(0.28f, 0.74f, 0.94f, 0.44f));
             SetRadius(input, 6);
             input.style.color = new Color(0.91f, 0.96f, 1.00f);
@@ -1004,7 +1004,7 @@ namespace PlanetDiscover.Presentation.UI
             _atlasDetails.style.overflow = Overflow.Hidden;
             if (!hasUss)
             {
-                _atlasDetails.style.backgroundColor = new Color(0.02f, 0.043f, 0.102f, 0.95f);
+                _atlasDetails.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.95f);
                 _atlasDetails.style.paddingLeft = 13; _atlasDetails.style.paddingRight = 13;
                 _atlasDetails.style.paddingTop = 11; _atlasDetails.style.paddingBottom = 11;
                 SetRadius(_atlasDetails, 8);

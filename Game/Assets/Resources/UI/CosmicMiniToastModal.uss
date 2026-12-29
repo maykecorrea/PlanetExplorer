@@ -22,7 +22,7 @@
     padding: 10px 15px 12px 12px;
     flex-direction: row;
     align-items: center;
-    background-color: rgba(5, 13, 27, 0.94);
+    background-color: rgba(6, 6, 6, 0.94);
     border-width: 1px;
     border-color: rgba(114, 214, 255, 0.34);
     border-radius: 11px;
@@ -40,7 +40,7 @@
 
 /* Variantes temáticas refinadas */
 #CosmicMiniToastHost .cmt-card--achievement {
-    background-color: rgba(9, 14, 28, 0.95);
+    background-color: rgba(6, 6, 6, 0.95);
     border-color: rgba(255, 212, 96, 0.46);
 }
 
@@ -50,7 +50,7 @@
 }
 
 #CosmicMiniToastHost .cmt-card--cosmic {
-    background-color: rgba(5, 15, 30, 0.95);
+    background-color: rgba(6, 6, 6, 0.95);
     border-color: rgba(78, 232, 255, 0.46);
 }
 
@@ -60,7 +60,7 @@
 }
 
 #CosmicMiniToastHost .cmt-card--gems {
-    background-color: rgba(12, 13, 30, 0.95);
+    background-color: rgba(6, 6, 6, 0.95);
     border-color: rgba(154, 178, 255, 0.48);
 }
 
@@ -81,7 +81,7 @@
     border-radius: 9px;
     border-width: 1.2px;
     border-color: rgba(128, 224, 255, 0.42);
-    background-color: rgba(4, 10, 22, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     align-items: center;
     justify-content: center;
     padding: 4px;
@@ -101,7 +101,7 @@
 
 #CosmicMiniToastHost .cmt-icon-socket--cosmic {
     border-color: rgba(82, 232, 255, 0.58);
-    background-color: rgba(6, 22, 36, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
 }
 
 #CosmicMiniToastHost .cmt-icon-socket--forge {
@@ -111,7 +111,7 @@
 
 #CosmicMiniToastHost .cmt-icon-socket--gems {
     border-color: rgba(164, 184, 255, 0.60);
-    background-color: rgba(16, 16, 38, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
 }
 
 #CosmicMiniToastHost .cmt-icon-socket--combat {

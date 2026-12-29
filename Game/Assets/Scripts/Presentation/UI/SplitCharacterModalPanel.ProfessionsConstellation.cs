@@ -1717,7 +1717,7 @@ namespace PlanetDiscover.Presentation.UI
             p.ClosePath();
             p.Fill();
             // Fechadura central escura
-            p.fillColor = new Color(0.05f, 0.08f, 0.14f, 1f);
+            p.fillColor = new Color(0f, 0f, 0f, 1f);
             p.BeginPath();
             p.Arc(new Vector2(7f, 9.0f), 1.2f, 0f, 360f);
             p.ClosePath();

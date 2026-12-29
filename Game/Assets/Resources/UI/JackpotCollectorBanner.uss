@@ -111,7 +111,7 @@
     font-size: 9.5px;
     -unity-font-style: bold;
     color: rgb(174, 242, 255);
-    background-color: rgba(12, 34, 62, 0.90);
+    background-color: rgba(17, 17, 17, 0.90);
     border-width: 1px;
     border-color: rgba(94, 218, 255, 0.52);
     border-radius: 6px;

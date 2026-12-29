@@ -21,7 +21,7 @@
     bottom: 0;
     justify-content: center;
     align-items: center;
-    background-color: rgba(2, 5, 14, 0.80);
+    background-color: rgba(0, 0, 0, 0.80);
     opacity: 1;
     transition-property: opacity;
     transition-duration: 0.18s;
@@ -119,18 +119,18 @@
     right: 6.6%;
     bottom: 13.2%;
     border-radius: 12px;
-    background-color: rgba(6, 11, 24, 0.97);
+    background-color: rgba(0, 0, 0, 0.97);
     border-width: 1.5px;
     border-color: rgba(92, 232, 212, 0.36);
 }
 
 .pd-sl-window--save-ok .pd-sl-bg {
-    background-color: rgba(5, 14, 22, 0.97);
+    background-color: rgba(0, 0, 0, 0.97);
     border-color: rgba(74, 242, 192, 0.44);
 }
 
 .pd-sl-window--load-ok .pd-sl-bg {
-    background-color: rgba(5, 12, 26, 0.97);
+    background-color: rgba(0, 0, 0, 0.97);
     border-color: rgba(84, 218, 255, 0.46);
 }
 
@@ -308,7 +308,7 @@
     padding: 14px 22px;
     margin-bottom: 18px;
     border-radius: 10px;
-    background-color: rgba(8, 17, 34, 0.94);
+    background-color: rgba(7, 7, 7, 0.94);
     border-width: 1.2px;
     border-color: rgba(92, 234, 204, 0.36);
     flex-direction: column;
@@ -336,7 +336,7 @@
     padding: 4px 12px;
     margin-right: 12px;
     border-radius: 6px;
-    background-color: rgba(16, 38, 52, 0.96);
+    background-color: rgba(19, 19, 19, 0.96);
     border-width: 1.2px;
     border-color: rgba(244, 204, 102, 0.78);
     font-size: 11px;

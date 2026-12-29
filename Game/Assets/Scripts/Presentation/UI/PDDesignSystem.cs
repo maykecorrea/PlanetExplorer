@@ -22,10 +22,10 @@ namespace PlanetDiscover.Presentation.UI
     public static class PDDesignSystem
     {
         // Paleta oficial única (calibrada para elegância sem estourar brilho)
-        public static readonly Color BgBackdrop = new Color(0.016f, 0.028f, 0.062f, 0.80f);
-        public static readonly Color BgGlass = new Color(0.035f, 0.055f, 0.110f, 0.94f);
-        public static readonly Color BgSubtle = new Color(0.058f, 0.092f, 0.175f, 0.86f);
-        public static readonly Color BgInput = new Color(0.024f, 0.042f, 0.088f, 0.98f);
+        public static readonly Color BgBackdrop = new Color(0f, 0f, 0f, 0.80f);
+        public static readonly Color BgGlass = new Color(0.020f, 0.020f, 0.020f, 0.94f);
+        public static readonly Color BgSubtle = new Color(0.038f, 0.038f, 0.038f, 0.86f);
+        public static readonly Color BgInput = new Color(0f, 0f, 0f, 0.98f);
 
         public static readonly Color GoldPrimary = new Color(0.894f, 0.737f, 0.322f, 1.00f);
         public static readonly Color GoldHover = new Color(0.957f, 0.824f, 0.431f, 1.00f);
@@ -38,8 +38,8 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Color SapphireHover = new Color(0.106f, 0.247f, 0.439f, 1.00f);
         public static readonly Color SapphireBorder = new Color(0.329f, 0.761f, 0.933f, 0.75f);
 
-        public static readonly Color NeutralBg = new Color(0.067f, 0.102f, 0.180f, 0.92f);
-        public static readonly Color NeutralHover = new Color(0.102f, 0.161f, 0.275f, 0.98f);
+        public static readonly Color NeutralBg = new Color(0.045f, 0.045f, 0.045f, 0.92f);
+        public static readonly Color NeutralHover = new Color(0.075f, 0.075f, 0.075f, 0.98f);
         public static readonly Color NeutralBorder = new Color(0.380f, 0.506f, 0.680f, 0.46f);
 
         public static readonly Color DangerBg = new Color(0.494f, 0.102f, 0.141f, 0.92f);
@@ -388,7 +388,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                btn.style.backgroundColor = new Color(0.055f, 0.088f, 0.165f, 0.80f);
+                btn.style.backgroundColor = new Color(0.030f, 0.030f, 0.030f, 0.80f);
                 btn.style.color = TextMuted;
                 SetUniformBorder(btn, 1f, new Color(0.34f, 0.46f, 0.64f, 0.35f));
             }

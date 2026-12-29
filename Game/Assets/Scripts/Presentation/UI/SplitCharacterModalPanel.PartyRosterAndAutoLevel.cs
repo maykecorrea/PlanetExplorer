@@ -38,7 +38,7 @@ namespace PlanetDiscover.Presentation.UI
             _partyRosterBar.style.paddingRight = 10;
             _partyRosterBar.style.paddingTop = 4;
             _partyRosterBar.style.paddingBottom = 4;
-            _partyRosterBar.style.backgroundColor = new Color(0.030f, 0.048f, 0.098f, 0.88f);
+            _partyRosterBar.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.88f);
             SetBorderWidth(_partyRosterBar.style, 1f);
             SetBorderColor(_partyRosterBar.style, CosmicTheme.WithAlpha(CosmicTheme.Cyan, 0.34f));
             SetBorderRadius(_partyRosterBar.style, 8f);
@@ -257,7 +257,7 @@ namespace PlanetDiscover.Presentation.UI
             menu.style.paddingRight = 8;
             menu.style.paddingTop = 8;
             menu.style.paddingBottom = 8;
-            menu.style.backgroundColor = new Color(0.025f, 0.042f, 0.088f, 0.98f);
+            menu.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.98f);
             SetBorderWidth(menu.style, 1.5f);
             SetBorderColor(menu.style, CosmicTheme.WithAlpha(CosmicTheme.Cyan, 0.72f));
             SetBorderRadius(menu.style, 8f);
@@ -295,7 +295,7 @@ namespace PlanetDiscover.Presentation.UI
                 rowBtn.style.paddingRight = 10;
                 rowBtn.style.backgroundColor = selected
                     ? new Color(0.09f, 0.24f, 0.40f, 0.98f)
-                    : (count > 0 ? new Color(0.045f, 0.080f, 0.145f, 0.92f) : new Color(0.030f, 0.045f, 0.082f, 0.65f));
+                    : (count > 0 ? new Color(0.030f, 0.030f, 0.030f, 0.92f) : new Color(0.016f, 0.016f, 0.016f, 0.65f));
                 SetBorderWidth(rowBtn.style, selected ? 1.5f : 1f);
                 SetBorderColor(rowBtn.style, selected
                     ? CosmicTheme.Cyan
@@ -462,13 +462,13 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else if (isActive)
                 {
-                    chipBtn.style.backgroundColor = new Color(0.055f, 0.095f, 0.18f, 0.90f);
+                    chipBtn.style.backgroundColor = new Color(0.032f, 0.032f, 0.032f, 0.90f);
                     SetBorderColor(chipBtn.style, CosmicTheme.WithAlpha(CosmicTheme.Cyan, 0.55f));
                     chipBtn.style.color = CosmicTheme.TextTitle;
                 }
                 else
                 {
-                    chipBtn.style.backgroundColor = new Color(0.06f, 0.06f, 0.11f, 0.78f);
+                    chipBtn.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.78f);
                     SetBorderColor(chipBtn.style, new Color(0.45f, 0.42f, 0.62f, 0.48f));
                     chipBtn.style.color = CosmicTheme.TextMuted;
                 }
@@ -1009,7 +1009,7 @@ namespace PlanetDiscover.Presentation.UI
             float cy = h * 0.056f;
 
             var p = mgc.painter2D;
-            p.fillColor = new Color(0.016f, 0.032f, 0.072f, 0.90f);
+            p.fillColor = new Color(0f, 0f, 0f, 0.90f);
             p.BeginPath();
             p.MoveTo(new Vector2(l + cx, t));
             p.LineTo(new Vector2(r - cx, t));

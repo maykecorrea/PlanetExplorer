@@ -11,7 +11,7 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public static class LootFeedPalette
     {
-        public static readonly Color RowBackground = new Color(0.05f, 0.06f, 0.09f, 0.82f);
+        public static readonly Color RowBackground = new Color(0.028f, 0.028f, 0.028f, 0.82f);
         public static readonly Color AmountMuted = new Color(0.88f, 0.90f, 0.94f, 0.96f);
         public static readonly Color Experience = new Color(1.00f, 0.62f, 0.18f, 1f);
         public static readonly Color Sovereigns = new Color(0.38f, 0.92f, 0.46f, 1f);
@@ -745,7 +745,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             public Color Accent = new Color(0.36f, 0.90f, 1f, 1f);
             public float Sweep01 = -1f;
-            private static readonly Color Glass = new Color(0.016f, 0.026f, 0.064f, 1f);
+            private static readonly Color Glass = new Color(0.020f, 0.020f, 0.020f, 1f);
             private readonly List<Vector2> _poly = new List<Vector2>(8);
             private readonly List<Vector2> _tmp = new List<Vector2>(16);
             private readonly List<Vector2> _out = new List<Vector2>(16);

@@ -124,7 +124,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.9px;
     color: rgb(88, 242, 255);
-    background-color: rgba(10, 26, 48, 0.92);
+    background-color: rgba(13, 13, 13, 0.92);
     border-width: 1px;
     border-color: rgba(66, 232, 255, 0.48);
     border-radius: 5px;
@@ -213,7 +213,7 @@
     top: 4px;
     bottom: 4px;
     border-radius: 4px;
-    background-color: rgba(4, 8, 20, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     overflow: hidden;
 }
 
@@ -261,7 +261,7 @@
     margin-bottom: 7px;
     padding: 5px 8px;
     border-radius: 7px;
-    background-color: rgba(8, 16, 34, 0.84);
+    background-color: rgba(7, 7, 7, 0.84);
     border-width: 1px;
     border-color: rgba(98, 178, 232, 0.24);
     flex-direction: column;
@@ -381,7 +381,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(2, 6, 16, 0.80);
+    background-color: rgba(0, 0, 0, 0.80);
     align-items: center;
     justify-content: center;
     transition-property: opacity;
@@ -410,7 +410,7 @@
     right: 16px;
     bottom: 16px;
     border-radius: 18px;
-    background-color: rgba(5, 10, 24, 0.97);
+    background-color: rgba(0, 0, 0, 0.97);
     border-width: 1.5px;
     border-color: rgba(74, 214, 255, 0.34);
 }
@@ -512,7 +512,7 @@
     padding: 12px 14px;
     margin-bottom: 10px;
     border-radius: 10px;
-    background-color: rgba(9, 16, 36, 0.92);
+    background-color: rgba(7, 7, 7, 0.92);
     border-width: 1px;
     border-color: rgba(78, 178, 238, 0.30);
     flex-direction: column;
@@ -564,7 +564,7 @@
     padding: 6px 9px;
     margin-bottom: 6px;
     border-radius: 7px;
-    background-color: rgba(5, 11, 26, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
     border-width: 1px;
     border-color: rgba(84, 162, 224, 0.24);
     flex-direction: column;
@@ -606,7 +606,7 @@
     border-radius: 8px;
     border-width: 1.2px;
     border-color: rgba(96, 174, 232, 0.34);
-    background-color: rgba(14, 24, 48, 0.90);
+    background-color: rgba(10, 10, 10, 0.90);
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;
@@ -615,7 +615,7 @@
 }
 
 .pd-sp-preset-btn:hover {
-    background-color: rgba(24, 46, 86, 0.96);
+    background-color: rgba(22, 22, 22, 0.96);
     border-color: rgba(118, 236, 255, 0.78);
     scale: 1.02 1.02;
 }
@@ -689,7 +689,7 @@
     height: 8px;
     margin-top: -4px;
     border-radius: 4px;
-    background-color: rgba(14, 28, 56, 0.95);
+    background-color: rgba(0, 0, 0, 0.95);
     border-width: 1px;
     border-color: rgba(74, 214, 255, 0.50);
 }
@@ -772,7 +772,7 @@
     margin: 0;
     padding: 0 4px;
     border-radius: 4px;
-    background-color: rgba(3, 7, 16, 0.35);
+    background-color: rgba(0, 0, 0, 0.35);
     font-size: 10px;
     letter-spacing: 0.75px;
     color: rgb(255, 246, 223);
@@ -788,7 +788,7 @@
     font-size: 10px;
     letter-spacing: 0.85px;
     color: rgb(236, 246, 255);
-    background-color: rgba(4, 10, 24, 0.56);
+    background-color: rgba(0, 0, 0, 0.56);
     border-radius: 9px;
     border-width: 1px;
     border-color: rgba(120, 200, 240, 0.24);

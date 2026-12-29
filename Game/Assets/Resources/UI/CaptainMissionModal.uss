@@ -87,7 +87,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(3, 6, 16, 0.72);
+    background-color: rgba(0, 0, 0, 0.72);
     align-items: center;
     justify-content: center;
     overflow: hidden;
@@ -232,7 +232,7 @@
     justify-content: flex-end;
     position: relative;
     overflow: hidden;
-    background-color: rgba(7, 13, 28, 0.62);
+    background-color: rgba(6, 6, 6, 0.62);
     border-right-width: 1px;
     border-right-color: rgba(224, 197, 136, 0.24);
     border-top-left-radius: 6px;
@@ -293,7 +293,7 @@
     height: 26px;
     padding-bottom: 4px;
     margin-bottom: 0;
-    background-color: rgba(6, 11, 24, 0.72);
+    background-color: rgba(5, 5, 5, 0.72);
     border-top-width: 1px;
     border-top-color: rgba(73, 222, 248, 0.20);
 }
@@ -313,7 +313,7 @@
     align-items: center;
     justify-content: center;
     padding: 10px 12px 12px 12px;
-    background-color: rgba(8, 15, 32, 0.94);
+    background-color: rgba(7, 7, 7, 0.94);
     border-top-width: 1.5px;
     border-top-color: rgba(224, 197, 136, 0.62);
 }
@@ -467,7 +467,7 @@
     align-items: stretch;
     padding: 13px 16px 11px 18px;
     margin-bottom: 10px;
-    background-color: rgba(11, 20, 38, 0.80);
+    background-color: rgba(9, 9, 9, 0.80);
     border-left-width: 3px;
     border-left-color: #49def8;
     border-top-right-radius: 6px;
@@ -479,7 +479,7 @@
 }
 
 .pd-cm-dialogue-box:hover {
-    background-color: rgba(16, 28, 52, 0.88);
+    background-color: rgba(15, 15, 15, 0.88);
 }
 
 .pd-cm-dialogue-box--defeat {
@@ -589,7 +589,7 @@
 }
 
 .pd-cm-summary-scroll .unity-base-slider__tracker {
-    background-color: rgba(12, 20, 40, 0.45);
+    background-color: rgba(0, 0, 0, 0.45);
     border-width: 0;
     border-radius: 3px;
 }
@@ -614,7 +614,7 @@
     padding: 7px 13px;
     margin-right: 8px;
     margin-bottom: 6px;
-    background-color: rgba(10, 19, 36, 0.78);
+    background-color: rgba(8, 8, 8, 0.78);
     border-bottom-width: 2px;
     border-bottom-color: rgba(73, 222, 248, 0.52);
     border-top-left-radius: 4px;
@@ -684,7 +684,7 @@
     margin-right: 8px;
     margin-bottom: 6px;
     border-radius: 4px;
-    background-color: rgba(18, 28, 48, 0.80);
+    background-color: rgba(15, 15, 15, 0.80);
     border-left-width: 2px;
     border-left-color: rgba(224, 197, 136, 0.72);
     flex-shrink: 0;
@@ -726,7 +726,7 @@
     padding: 7px 12px;
     margin-bottom: 8px;
     border-radius: 4px;
-    background-color: rgba(26, 42, 62, 0.74);
+    background-color: rgba(22, 22, 22, 0.74);
     border-left-width: 2.5px;
     border-left-color: #4de6b5;
 }
@@ -768,7 +768,7 @@
     padding: 8px 12px;
     margin-bottom: 4px;
     border-radius: 4px;
-    background-color: rgba(14, 24, 44, 0.76);
+    background-color: rgba(10, 10, 10, 0.76);
     border-left-width: 2.5px;
     border-left-color: #e0c588;
 }

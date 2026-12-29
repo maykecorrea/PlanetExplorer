@@ -80,7 +80,7 @@ namespace PlanetDiscover.Presentation.UI
             _overlay.style.bottom = 0;
             _overlay.style.alignItems = Align.Center;
             _overlay.style.justifyContent = Justify.Center;
-            _overlay.style.backgroundColor = new Color(0.012f, 0.020f, 0.048f, 0.80f);
+            _overlay.style.backgroundColor = new Color(0f, 0f, 0f, 0.80f);
             _overlay.style.display = DisplayStyle.None;
 
             _overlay.RegisterCallback<ClickEvent>(evt =>
@@ -91,7 +91,7 @@ namespace PlanetDiscover.Presentation.UI
             var card = new VisualElement { name = "password_recovery_card" };
             card.style.width = Length.Percent(92);
             card.style.maxWidth = 490;
-            card.style.backgroundColor = new Color(0.040f, 0.068f, 0.145f, 0.98f);
+            card.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.98f);
             card.style.paddingLeft = 28;
             card.style.paddingRight = 28;
             card.style.paddingTop = 24;
@@ -164,7 +164,7 @@ namespace PlanetDiscover.Presentation.UI
             _statusLabel.style.fontSize = 11.5f;
             _statusLabel.style.whiteSpace = WhiteSpace.Normal;
             _statusLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            _statusLabel.style.backgroundColor = new Color(0.025f, 0.045f, 0.10f, 0.92f);
+            _statusLabel.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.92f);
             _statusLabel.style.paddingLeft = 12;
             _statusLabel.style.paddingRight = 12;
             _statusLabel.style.paddingTop = 8;
@@ -207,7 +207,7 @@ namespace PlanetDiscover.Presentation.UI
             var inputBox = field.Q(className: "unity-base-text-field__input") ?? field.Q("unity-text-input");
             if (inputBox != null)
             {
-                inputBox.style.backgroundColor = new Color(0.028f, 0.048f, 0.105f, 0.96f);
+                inputBox.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
                 inputBox.style.color = Color.white;
                 inputBox.style.fontSize = 14;
                 inputBox.style.paddingLeft = 10;

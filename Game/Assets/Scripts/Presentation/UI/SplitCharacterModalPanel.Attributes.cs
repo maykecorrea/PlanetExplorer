@@ -642,7 +642,7 @@ namespace PlanetDiscover.Presentation.UI
             minusBtn.style.alignItems = Align.Center;
             minusBtn.style.backgroundColor = canRefund
                 ? new Color(0.18f, 0.08f, 0.16f, 0.96f)
-                : new Color(0.05f, 0.07f, 0.13f, 0.50f);
+                : new Color(0.024f, 0.024f, 0.024f, 0.50f);
             SetBorderWidth(minusBtn.style, canRefund ? 1.8f : 1f);
             SetBorderColor(minusBtn.style, canRefund
                 ? CosmicTheme.Hex(0xFF7B9E)
@@ -793,7 +793,7 @@ namespace PlanetDiscover.Presentation.UI
             bar.style.paddingBottom = 8;
             bar.style.backgroundColor = hasDraft
                 ? new Color(0.065f, 0.125f, 0.115f, 0.92f)
-                : new Color(0.045f, 0.068f, 0.135f, 0.88f);
+                : new Color(0.024f, 0.024f, 0.024f, 0.88f);
             SetBorderWidth(bar.style, hasDraft ? 1.5f : 1f);
             SetBorderColor(bar.style, hasDraft
                 ? CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.85f)
@@ -1176,8 +1176,8 @@ namespace PlanetDiscover.Presentation.UI
             row.style.backgroundColor = highlighted
                 ? new Color(accent.r * 0.24f + 0.06f, accent.g * 0.22f + 0.07f, accent.b * 0.22f + 0.13f, 0.90f)
                 : (index % 2 == 0
-                    ? new Color(0.055f, 0.085f, 0.160f, 0.72f)
-                    : new Color(0.038f, 0.062f, 0.125f, 0.56f));
+                    ? new Color(0.032f, 0.032f, 0.032f, 0.72f)
+                    : new Color(0.020f, 0.020f, 0.020f, 0.56f));
 
             // Medalhão circular do ícone
             var iconBadge = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -1284,7 +1284,7 @@ namespace PlanetDiscover.Presentation.UI
             row.style.marginBottom = 6;
             row.style.backgroundColor = highlighted
                 ? new Color(accent.r * 0.24f + 0.06f, accent.g * 0.22f + 0.07f, accent.b * 0.22f + 0.13f, 0.90f)
-                : new Color(0.050f, 0.076f, 0.148f, 0.78f);
+                : new Color(0.028f, 0.028f, 0.028f, 0.78f);
             row.style.borderLeftWidth = highlighted ? 3.5f : 2.5f;
             row.style.borderLeftColor = highlighted ? CosmicTheme.Gold : CosmicTheme.WithAlpha(accent, 0.85f);
             row.style.borderTopWidth = 1f;
@@ -1336,7 +1336,7 @@ namespace PlanetDiscover.Presentation.UI
             var track = new VisualElement { pickingMode = PickingMode.Ignore };
             track.style.height = 6;
             track.style.width = Length.Percent(100);
-            track.style.backgroundColor = new Color(0.025f, 0.040f, 0.085f, 0.95f);
+            track.style.backgroundColor = new Color(0f, 0f, 0f, 0.95f);
             SetBorderWidth(track.style, 1f);
             SetBorderColor(track.style, CosmicTheme.WithAlpha(accent, 0.30f));
             SetBorderRadius(track.style, 3f);
@@ -1383,7 +1383,7 @@ namespace PlanetDiscover.Presentation.UI
             pill.style.paddingRight = 9;
             pill.style.marginRight = 6;
             pill.style.marginBottom = 4;
-            pill.style.backgroundColor = new Color(0.052f, 0.078f, 0.148f, 0.90f);
+            pill.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.90f);
             SetBorderWidth(pill.style, highlight ? 1.5f : 1f);
             SetBorderColor(pill.style, CosmicTheme.WithAlpha(accent, highlight ? 0.90f : 0.45f));
             SetBorderRadius(pill.style, 7f);
@@ -1451,7 +1451,7 @@ namespace PlanetDiscover.Presentation.UI
             track.style.width = 96;
             track.style.height = 10;
             track.style.marginRight = 6;
-            track.style.backgroundColor = new Color(0.04f, 0.06f, 0.13f, 0.94f);
+            track.style.backgroundColor = new Color(0f, 0f, 0f, 0.94f);
             SetBorderWidth(track.style, 1f);
             SetBorderColor(track.style, CosmicTheme.WithAlpha(barColor, 0.65f));
             SetBorderRadius(track.style, 4f);
@@ -1621,7 +1621,7 @@ namespace PlanetDiscover.Presentation.UI
                 new Vector2(c.x - r * 0.88f, c.y - r * 0.50f)
             };
 
-            p2.fillColor = active ? new Color(0.14f, 0.11f, 0.06f, 1f) : new Color(0.05f, 0.08f, 0.16f, 1f);
+            p2.fillColor = active ? new Color(0.14f, 0.11f, 0.06f, 1f) : new Color(0.024f, 0.024f, 0.024f, 1f);
             FillPolygon(p2, shield);
 
             // Brilho interno superior
@@ -1676,7 +1676,7 @@ namespace PlanetDiscover.Presentation.UI
                 // Fundo vidro espacial escuro
                 p2.fillColor = selected
                     ? new Color(0.11f, 0.09f, 0.07f, 0.92f)
-                    : new Color(0.045f, 0.068f, 0.135f, 0.90f);
+                    : new Color(0.024f, 0.024f, 0.024f, 0.90f);
                 FillPolygon(p2, poly);
 
                 // Nebulosa horizontal em nuvens suaves (centro-esquerda até a barra diagonal)
@@ -1711,7 +1711,7 @@ namespace PlanetDiscover.Presentation.UI
                     new Vector2(w - cham, h - 2f),
                     new Vector2(slashX - 10f, h - 2f)
                 };
-                p2.fillColor = new Color(0.03f, 0.05f, 0.11f, 1f);
+                p2.fillColor = new Color(0f, 0f, 0f, 1f);
                 FillPolygon(p2, rightGlass);
 
                 // Linha diagonal luminosa separando a nebulosa do bloco de valor
@@ -1889,7 +1889,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (size.x < 8f || size.y < 8f) return;
             Vector2[] poly = BuildChamferedRect(size.x, size.y, 7f);
-            p2.fillColor = selected ? new Color(0.16f, 0.12f, 0.05f, 1f) : new Color(0.06f, 0.09f, 0.18f, 1f);
+            p2.fillColor = selected ? new Color(0.16f, 0.12f, 0.05f, 1f) : new Color(0f, 0f, 0f, 1f);
             FillPolygon(p2, poly);
 
             p2.fillColor = CosmicTheme.WithAlpha(accent, selected ? 0.22f : 0.12f);
@@ -2077,7 +2077,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!enabled)
             {
-                p2.fillColor = new Color(0.07f, 0.10f, 0.18f, 1f);
+                p2.fillColor = new Color(0.032f, 0.032f, 0.032f, 1f);
                 p2.BeginPath(); p2.Arc(c, r, 0f, 360f); p2.Fill();
                 p2.strokeColor = new Color(0.32f, 0.42f, 0.58f, 0.45f);
                 p2.lineWidth = 1.4f;
@@ -2097,7 +2097,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Núcleo esférico de plasma
-            p2.fillColor = Color.Lerp(new Color(0.05f, 0.08f, 0.18f, 1f), accent, 0.36f);
+            p2.fillColor = Color.Lerp(new Color(0f, 0f, 0f, 1f), accent, 0.36f);
             p2.BeginPath(); p2.Arc(c, r, 0f, 360f); p2.Fill();
 
             p2.fillColor = CosmicTheme.WithAlpha(Color.Lerp(accent, Color.white, 0.45f), 0.32f * boost);

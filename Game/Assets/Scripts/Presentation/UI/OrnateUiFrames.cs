@@ -132,7 +132,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                el.style.backgroundColor = new Color(0.045f, 0.075f, 0.145f, 0.96f);
+                el.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.96f);
             }
             el.style.borderTopWidth = 0;
             el.style.borderBottomWidth = 0;
@@ -169,7 +169,7 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 slot.style.backgroundImage = StyleKeyword.None;
-                slot.style.backgroundColor = new Color(0.03f, 0.04f, 0.07f, 0.95f);
+                slot.style.backgroundColor = new Color(0f, 0f, 0f, 0.95f);
             }
             slot.style.borderTopWidth = 0;
             slot.style.borderBottomWidth = 0;

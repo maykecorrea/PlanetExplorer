@@ -37,7 +37,7 @@
     height: 30px;
     padding: 0 12px;
     margin: 0 6px 0 0;
-    background-color: rgba(7, 11, 26, 0.86);
+    background-color: rgba(5, 5, 5, 0.86);
     border-width: 1px;
     border-color: rgba(54, 224, 255, 0.16);
     border-radius: 4px;
@@ -52,7 +52,7 @@
 }
 
 .pd-neon-tab:hover {
-    background-color: rgba(13, 24, 54, 0.94);
+    background-color: rgba(10, 10, 10, 0.94);
     border-color: rgba(54, 224, 255, 0.48);
     color: rgb(232, 244, 255);
 }
@@ -69,7 +69,7 @@
     height: 30px;
     padding: 0;
     margin: 0;
-    background-color: rgba(6, 10, 24, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
     border-width: 1px;
     border-color: rgba(54, 224, 255, 0.30);
     border-radius: 4px;
@@ -85,7 +85,7 @@
 
 .pd-neon-arrow:hover {
     border-color: rgba(54, 224, 255, 0.72);
-    background-color: rgba(14, 28, 62, 0.96);
+    background-color: rgba(15, 15, 15, 0.96);
     color: rgb(242, 249, 255);
 }
 
@@ -94,7 +94,7 @@
     height: 30px;
     padding: 0 14px;
     margin: 0;
-    background-color: rgba(7, 12, 28, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
     border-width: 1px;
     border-color: rgba(138, 92, 255, 0.46);
     border-radius: 4px;
@@ -109,7 +109,7 @@
 
 .pd-neon-btn:hover {
     border-color: rgba(54, 224, 255, 0.72);
-    background-color: rgba(14, 28, 64, 0.96);
+    background-color: rgba(15, 15, 15, 0.96);
     color: rgb(246, 251, 255);
 }
 
@@ -121,7 +121,7 @@
 
 /* --- cartões da grade --- */
 .pd-neon-cell {
-    background-color: rgba(5, 9, 22, 0.90);
+    background-color: rgba(0, 0, 0, 0.90);
     border-width: 1px;
     border-color: rgba(54, 224, 255, 0.14);
     border-radius: 6px;
@@ -136,7 +136,7 @@
 }
 
 .pd-neon-cell:hover {
-    background-color: rgba(10, 19, 44, 0.95);
+    background-color: rgba(9, 9, 9, 0.95);
     border-color: rgba(54, 224, 255, 0.48);
     translate: 0 -2px;
 }
@@ -147,7 +147,7 @@
 }
 
 .pd-neon-chip {
-    background-color: rgba(5, 9, 22, 0.90);
+    background-color: rgba(0, 0, 0, 0.90);
     border-width: 1px;
     border-color: rgba(54, 224, 255, 0.20);
     border-radius: 4px;
@@ -188,7 +188,7 @@
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(10, 16, 36, 0.80);
+    background-color: rgba(0, 0, 0, 0.80);
     border-width: 0;
     border-radius: 999px;
 }
@@ -226,9 +226,9 @@
 
 /* ═════ Extensões do tema global (feat/ui-cosmic-theme) — mesma paleta profunda ═════ */
 :root {
-    --pd-void: #03050C;
-    --pd-glass-top: rgba(8, 12, 29, 0.94);
-    --pd-glass-bottom: rgba(3, 5, 13, 0.97);
+    --pd-void: #000000;
+    --pd-glass-top: rgba(6, 6, 6, 0.94);
+    --pd-glass-bottom: rgba(0, 0, 0, 0.97);
     --pd-cyan: #36E0FF;
     --pd-violet: #8A5CFF;
     --pd-magenta: #E255FF;
@@ -329,7 +329,7 @@
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(10, 16, 36, 0.80);
+    background-color: rgba(0, 0, 0, 0.80);
     border-width: 0;
     border-radius: 999px;
 }
@@ -370,7 +370,7 @@
 
 /* ── Slider: trilho profundo + gema contida ────────────────────────────── */
 .pd-root Slider .unity-base-slider__tracker {
-    background-color: rgba(6, 10, 24, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     border-color: rgba(54, 224, 255, 0.28);
     border-width: 1px;
     border-radius: 3px;
@@ -388,7 +388,7 @@
 
 /* ── Toggle: runa ──────────────────────────────────────────────────────── */
 .pd-root Toggle .unity-toggle__checkmark {
-    background-color: rgba(6, 10, 24, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     border-color: rgba(54, 224, 255, 0.45);
     border-width: 1px;
     border-radius: 3px;
@@ -403,7 +403,7 @@
 
 /* ── Campos de texto: vidro obsidiana com foco limpo ───────────────────── */
 .pd-root TextField .unity-base-text-field__input {
-    background-color: rgba(5, 8, 20, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-color: rgba(54, 224, 255, 0.24);
     border-width: 1px;
     border-top-left-radius: 2px;
@@ -417,12 +417,12 @@
 }
 .pd-root TextField:focus .unity-base-text-field__input {
     border-color: rgba(54, 224, 255, 0.72);
-    background-color: rgba(9, 15, 36, 0.98);
+    background-color: rgba(0, 0, 0, 0.98);
 }
 
 /* ── Tooltip nativo ────────────────────────────────────────────────────── */
 .unity-tooltip {
-    background-color: rgba(5, 8, 20, 0.97);
+    background-color: rgba(0, 0, 0, 0.97);
     border-color: rgba(54, 224, 255, 0.56);
     border-width: 1px;
     border-top-left-radius: 2px;

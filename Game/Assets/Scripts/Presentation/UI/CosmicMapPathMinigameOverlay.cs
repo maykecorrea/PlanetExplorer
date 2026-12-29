@@ -556,7 +556,7 @@ namespace PlanetDiscover.Presentation.UI
             _scrim.style.right = 0;
             _scrim.style.top = 0;
             _scrim.style.bottom = 0;
-            _scrim.style.backgroundColor = new Color(0.02f, 0.03f, 0.08f, 0.84f);
+            _scrim.style.backgroundColor = new Color(0f, 0f, 0f, 0.84f);
             _scrim.style.justifyContent = Justify.Center;
             _scrim.style.alignItems = Align.Center;
             _scrim.style.display = DisplayStyle.None;
@@ -586,7 +586,7 @@ namespace PlanetDiscover.Presentation.UI
             _minigameCard.style.paddingRight = 30;
             _minigameCard.style.paddingTop = 26;
             _minigameCard.style.paddingBottom = 26;
-            _minigameCard.style.backgroundColor = new Color(0.035f, 0.045f, 0.105f, 0.96f);
+            _minigameCard.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.96f);
             _minigameCard.style.overflow = Overflow.Hidden;
             SetBorder(_minigameCard, 2f, CosmicTheme.Gold, 12f);
             CosmicSkin.Attach(_minigameCard, CosmicSurface.Panel, CosmicTheme.Gold);
@@ -640,7 +640,7 @@ namespace PlanetDiscover.Presentation.UI
             var barTrack = new VisualElement();
             barTrack.style.height = 8;
             barTrack.style.width = Length.Percent(100);
-            barTrack.style.backgroundColor = new Color(0.08f, 0.10f, 0.18f, 0.95f);
+            barTrack.style.backgroundColor = new Color(0f, 0f, 0f, 0.95f);
             SetBorder(barTrack, 1f, new Color(0.76f, 0.56f, 0.22f, 0.65f), 4f);
             barTrack.style.marginBottom = 14;
             barTrack.style.overflow = Overflow.Hidden;
@@ -658,7 +658,7 @@ namespace PlanetDiscover.Presentation.UI
             gridBox.style.paddingRight = 10;
             gridBox.style.paddingTop = 10;
             gridBox.style.paddingBottom = 10;
-            gridBox.style.backgroundColor = new Color(0.02f, 0.028f, 0.068f, 0.92f);
+            gridBox.style.backgroundColor = new Color(0f, 0f, 0f, 0.92f);
             SetBorder(gridBox, 1.5f, new Color(0.55f, 0.36f, 0.92f, 0.58f), 10f);
             gridBox.style.marginBottom = 12;
             _minigameCard.Add(gridBox);
@@ -760,7 +760,7 @@ namespace PlanetDiscover.Presentation.UI
             _unlockModalCard.style.paddingRight = 32;
             _unlockModalCard.style.paddingTop = 28;
             _unlockModalCard.style.paddingBottom = 28;
-            _unlockModalCard.style.backgroundColor = new Color(0.04f, 0.03f, 0.11f, 0.97f);
+            _unlockModalCard.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.97f);
             _unlockModalCard.style.overflow = Overflow.Hidden;
             SetBorder(_unlockModalCard, 2.5f, CosmicTheme.Magenta, 14f);
             CosmicSkin.Attach(_unlockModalCard, CosmicSurface.Panel, CosmicTheme.Magenta);
@@ -897,7 +897,7 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     else
                     {
-                        rowEl.style.backgroundColor = new Color(0.04f, 0.05f, 0.10f, 0.35f);
+                        rowEl.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.35f);
                         SetBorderColor(rowEl, new Color(0.22f, 0.26f, 0.40f, 0.30f));
                     }
                 }

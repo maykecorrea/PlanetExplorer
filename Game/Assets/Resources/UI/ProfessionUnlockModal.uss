@@ -16,7 +16,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(2, 4, 12, 0.84);
+    background-color: rgba(0, 0, 0, 0.84);
     align-items: center;
     justify-content: center;
 }
@@ -43,7 +43,7 @@
     right: 3.5%;
     bottom: 6.5%;
     border-radius: 10px;
-    background-color: #050916;
+    background-color: #000000;
     background-size: cover;
     background-position: center;
     opacity: 0.96;
@@ -56,7 +56,7 @@
     right: 3.5%;
     bottom: 6.5%;
     border-radius: 10px;
-    background-color: rgba(4, 8, 20, 0.56);
+    background-color: rgba(0, 0, 0, 0.56);
 }
 
 .pd-profunlock-frame-art {
@@ -202,7 +202,7 @@
     bottom: 8%;
     border-radius: 6px;
     overflow: hidden;
-    background-color: #03050b;
+    background-color: #000000;
 }
 
 .pd-profunlock-sil-image {
@@ -236,7 +236,7 @@
     padding-left: 8px;
     padding-right: 8px;
     border-radius: 6px;
-    background-color: rgba(5, 9, 20, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1.2px;
     border-color: rgba(246, 202, 98, 0.72);
 }
@@ -271,7 +271,7 @@
     padding-right: 14px;
     margin-bottom: 12px;
     border-radius: 10px;
-    background-color: rgba(9, 17, 36, 0.88);
+    background-color: rgba(8, 8, 8, 0.88);
     border-width: 1px;
     border-color: rgba(114, 186, 236, 0.30);
     border-left-width: 3.5px;
@@ -301,7 +301,7 @@
     padding-left: 16px;
     padding-right: 16px;
     border-radius: 11px;
-    background-color: rgba(7, 13, 28, 0.92);
+    background-color: rgba(6, 6, 6, 0.92);
     border-width: 1.4px;
     border-color: rgba(242, 184, 92, 0.44);
 }
@@ -356,7 +356,7 @@
     height: 10px;
     flex-grow: 1;
     border-radius: 999px;
-    background-color: rgba(4, 9, 20, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     border-width: 1px;
     border-color: rgba(246, 192, 92, 0.42);
     overflow: hidden;
@@ -387,7 +387,7 @@
     padding-right: 11px;
     margin-bottom: 7px;
     border-radius: 8px;
-    background-color: rgba(11, 20, 40, 0.88);
+    background-color: rgba(9, 9, 9, 0.88);
     border-width: 1px;
     border-color: rgba(255, 134, 102, 0.30);
 }

@@ -53,7 +53,7 @@ namespace PlanetDiscover.Presentation.UI
         private const int AmbientParticleCount = 34;
 
         // Paleta oficial Navy / Ivory / Champagne-Gold / Tactical-Cyan
-        private static readonly Color CosmicNavy = new Color(0.0118f, 0.0235f, 0.0627f, 1f);        // #030610
+        private static readonly Color CosmicNavy = new Color(0f, 0f, 0f, 1f);        // #000000
         private static readonly Color Ivory = new Color(0.9490f, 0.9373f, 0.9020f, 1f);             // #f2efe6
         private static readonly Color ChampagneGold = new Color(0.8784f, 0.7725f, 0.5333f, 1f);     // #e0c588
         private static readonly Color TacticalCyan = new Color(0.2863f, 0.8706f, 0.9725f, 1f);      // #49def8

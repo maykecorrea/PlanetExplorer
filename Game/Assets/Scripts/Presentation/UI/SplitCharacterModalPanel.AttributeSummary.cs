@@ -207,7 +207,7 @@ namespace PlanetDiscover.Presentation.UI
             row.style.marginBottom = 4;
             row.style.paddingLeft = 10; row.style.paddingRight = 10;
             row.style.paddingTop = 3; row.style.paddingBottom = 3;
-            row.style.backgroundColor = changed ? new Color(0.06f, 0.20f, 0.14f, 0.86f) : new Color(0.05f, 0.08f, 0.15f, 0.70f);
+            row.style.backgroundColor = changed ? new Color(0.06f, 0.20f, 0.14f, 0.86f) : new Color(0.024f, 0.024f, 0.024f, 0.70f);
             row.style.borderLeftWidth = changed ? 3.5f : 2.5f;
             row.style.borderLeftColor = changed ? SummaryJade : CosmicTheme.WithAlpha(CosmicTheme.Cyan, 0.55f);
             SetBorderRadius(row.style, 6f);

@@ -313,7 +313,7 @@ namespace PlanetDiscover.Presentation.UI
                 neutralRow.style.paddingRight = 12;
                 neutralRow.style.paddingTop = 6;
                 neutralRow.style.paddingBottom = 6;
-                neutralRow.style.backgroundColor = new Color(0.04f, 0.11f, 0.19f, 1f);
+                neutralRow.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 1f);
                 neutralRow.style.borderLeftWidth = 3f;
                 neutralRow.style.borderLeftColor = NeutralColor;
                 neutralRow.style.borderTopLeftRadius = 4;
@@ -622,7 +622,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             public Color Accent = new Color(0.98f, 0.78f, 0.28f, 1f);
             public float Sweep01 = -1f;
-            private static readonly Color Glass = new Color(0.018f, 0.030f, 0.072f, 1f);   // 100% opaco
+            private static readonly Color Glass = new Color(0.020f, 0.020f, 0.020f, 1f);   // 100% opaco
             private readonly List<Vector2> _poly = new List<Vector2>(8);
             private readonly List<Vector2> _tmp = new List<Vector2>(16);
             private readonly List<Vector2> _out = new List<Vector2>(16);

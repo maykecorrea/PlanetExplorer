@@ -149,7 +149,7 @@ namespace PlanetDiscover.Presentation.UI
             overlay.pickingMode = PickingMode.Position;
             overlay.style.alignItems = Align.Center;
             overlay.style.justifyContent = Justify.Center;
-            overlay.style.backgroundColor = new Color(0.01f, 0.02f, 0.06f, 0.58f);
+            overlay.style.backgroundColor = new Color(0f, 0f, 0f, 0.58f);
             var neonUss = Resources.Load<StyleSheet>(CosmicNeonTheme.UssResource);
             if (neonUss != null) overlay.styleSheets.Add(neonUss);
 
@@ -463,7 +463,7 @@ namespace PlanetDiscover.Presentation.UI
                     cardBtn.style.borderLeftColor = cardBtn.style.borderRightColor = cy;
                     cardBtn.style.borderTopWidth = cardBtn.style.borderBottomWidth = 2f;
                     cardBtn.style.borderLeftWidth = cardBtn.style.borderRightWidth = 2f;
-                    cardBtn.style.backgroundColor = new Color(0.08f, 0.17f, 0.38f, 0.94f);
+                    cardBtn.style.backgroundColor = new Color(0.068f, 0.068f, 0.068f, 0.94f);
                 }
 
                 var portrait = BuildMonsterPortraitElement(m, discovered, portraitSize);
@@ -564,7 +564,7 @@ namespace PlanetDiscover.Presentation.UI
             art.style.alignItems = Align.Center;
             art.style.justifyContent = Justify.Center;
             art.style.overflow = Overflow.Hidden;
-            art.style.backgroundColor = new Color(0.02f, 0.035f, 0.09f, 0.85f);
+            art.style.backgroundColor = new Color(0f, 0f, 0f, 0.85f);
             PDDesignSystem.SetUniformBorder(art, 1f, new Color(0.21f, 0.88f, 1f, 0.30f));
             PDDesignSystem.SetUniformRadius(art, 6);
             if (showingConcept3D)
@@ -577,7 +577,7 @@ namespace PlanetDiscover.Presentation.UI
                 badge3d.style.position = Position.Absolute;
                 badge3d.style.top = 8;
                 badge3d.style.left = 8;
-                badge3d.style.backgroundColor = new Color(0.03f, 0.05f, 0.13f, 0.88f);
+                badge3d.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.88f);
                 PDDesignSystem.SetPadding(badge3d, 3, 8);
                 PDDesignSystem.SetUniformRadius(badge3d, 4);
                 PDDesignSystem.SetUniformBorder(badge3d, 1f, new Color(0.21f, 0.88f, 1f, 0.55f));
@@ -689,7 +689,7 @@ namespace PlanetDiscover.Presentation.UI
                     skRow.style.paddingLeft = 10; skRow.style.paddingRight = 10;
                     skRow.style.paddingTop = 6; skRow.style.paddingBottom = 6;
                     PDDesignSystem.SetUniformRadius(skRow, 4);
-                    skRow.style.backgroundColor = new Color(0.04f + skCol.r * 0.06f, 0.06f + skCol.g * 0.06f, 0.13f + skCol.b * 0.06f, 0.88f);
+                    skRow.style.backgroundColor = new Color(0.024f + skCol.r * 0.06f, 0.024f + skCol.g * 0.06f, 0.024f + skCol.b * 0.06f, 0.88f);
                     skRow.style.borderLeftWidth = sk.IsUltimate ? 3f : 2f;
                     skRow.style.borderLeftColor = skCol;
 
@@ -781,7 +781,7 @@ namespace PlanetDiscover.Presentation.UI
                 PDDesignSystem.SetUniformRadius(row, 4);
                 row.style.backgroundColor = isBossDrop
                     ? new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.92f)
-                    : new Color(0.04f + dCol.r * 0.06f, 0.06f + dCol.g * 0.06f, 0.13f + dCol.b * 0.06f, 0.85f);
+                    : new Color(0.024f + dCol.r * 0.06f, 0.024f + dCol.g * 0.06f, 0.024f + dCol.b * 0.06f, 0.85f);
                 row.style.borderLeftWidth = isBossDrop ? 3f : 2f; row.style.borderLeftColor = dCol;
 
                 var leftPart = new VisualElement();
@@ -837,7 +837,7 @@ namespace PlanetDiscover.Presentation.UI
             box.style.borderTopRightRadius = 8;
             box.style.borderBottomLeftRadius = 8;
             box.style.borderBottomRightRadius = 8;
-            box.style.backgroundColor = new Color(0.02f, 0.04f, 0.08f, 0.96f);
+            box.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
 
             if (monster == null) return box;
 
@@ -868,7 +868,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     bool isLavaWolf = string.Equals(monster.SpeciesId, "khardun_lava_wolf", StringComparison.OrdinalIgnoreCase);
                     Color accent = isLavaWolf ? new Color(1.00f, 0.50f, 0.18f, 0.95f) : tierCol;
-                    box.style.backgroundColor = new Color(0.05f + accent.r * 0.10f, 0.05f + accent.g * 0.08f, 0.10f + accent.b * 0.08f, 0.96f);
+                    box.style.backgroundColor = new Color(0.024f + accent.r * 0.10f, 0.024f + accent.g * 0.08f, 0.024f + accent.b * 0.08f, 0.96f);
                     PDDesignSystem.SetUniformBorder(box, 1.5f, new Color(accent.r, accent.g, accent.b, 0.65f));
 
                     Texture2D crestTex = LoadBestiaryTexture(MonsterBestiaryCodex.BestiaryBookIconPath);
@@ -917,7 +917,7 @@ namespace PlanetDiscover.Presentation.UI
                     Texture2D fallbackSil = LoadBestiaryTexture(MonsterBestiaryCodex.UnknownSilhouettePath)
                                             ?? LoadBestiaryTexture(MonsterBestiaryCodex.BestiaryBookIconPath);
                     PDDesignSystem.SetUniformBorder(box, 1f, new Color(0.21f, 0.88f, 1f, 0.35f));
-                    box.style.backgroundColor = new Color(0.03f, 0.06f, 0.13f, 0.96f);
+                    box.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
                     if (fallbackSil != null)
                     {
                         var fbImg = new Image { image = fallbackSil, scaleMode = ScaleMode.ScaleToFit };

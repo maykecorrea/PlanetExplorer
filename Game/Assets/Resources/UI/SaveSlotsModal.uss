@@ -12,7 +12,7 @@
     bottom: 0;
     justify-content: center;
     align-items: center;
-    background-color: rgba(2, 5, 13, 0.84);
+    background-color: rgba(0, 0, 0, 0.84);
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
     opacity: 1;
@@ -68,7 +68,7 @@
     bottom: 12.6%;
     border-radius: 12px;
     overflow: hidden;
-    background-color: rgba(4, 8, 18, 0.97);
+    background-color: rgba(0, 0, 0, 0.97);
     border-width: 1px;
     border-color: rgba(98, 214, 255, 0.22);
 }
@@ -90,7 +90,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 7, 17, 0.68);
+    background-color: rgba(0, 0, 0, 0.68);
 }
 
 .pd-save-window-vfx {
@@ -217,7 +217,7 @@
     align-items: center;
     padding: 3px 11px;
     border-radius: 6px;
-    background-color: rgba(10, 22, 44, 0.90);
+    background-color: rgba(9, 9, 9, 0.90);
     border-width: 1px;
     border-color: rgba(94, 212, 255, 0.36);
     max-width: 100%;
@@ -256,7 +256,7 @@
     padding: 0 12px;
     margin-right: 10px;
     border-radius: 7px;
-    background-color: rgba(12, 20, 40, 0.92);
+    background-color: rgba(9, 9, 9, 0.92);
     border-width: 1px;
     border-color: rgba(238, 198, 102, 0.44);
 }
@@ -384,7 +384,7 @@
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);
@@ -480,13 +480,13 @@
     right: 12px;
     bottom: 12px;
     border-radius: 8px;
-    background-color: rgba(8, 14, 30, 0.90);
+    background-color: rgba(6, 6, 6, 0.90);
     transition-property: background-color;
     transition-duration: 0.16s;
 }
 
 .pd-save-card--empty .pd-save-card-bg {
-    background-color: rgba(6, 10, 22, 0.76);
+    background-color: rgba(0, 0, 0, 0.76);
 }
 
 .pd-save-card:hover {
@@ -494,7 +494,7 @@
 }
 
 .pd-save-card:hover .pd-save-card-bg {
-    background-color: rgba(14, 24, 48, 0.95);
+    background-color: rgba(10, 10, 10, 0.95);
 }
 
 .pd-save-card--selected {
@@ -502,7 +502,7 @@
 }
 
 .pd-save-card--selected .pd-save-card-bg {
-    background-color: rgba(24, 28, 46, 0.96);
+    background-color: rgba(16, 16, 16, 0.96);
 }
 
 .pd-save-card-vfx {
@@ -720,7 +720,7 @@
 }
 
 .pd-save-crest-pill--empty {
-    background-color: rgba(12, 24, 46, 0.84);
+    background-color: rgba(10, 10, 10, 0.84);
     border-width: 1px;
     border-color: rgba(94, 206, 248, 0.36);
 }
@@ -799,7 +799,7 @@
     padding: 1px 7px;
     margin-right: 6px;
     border-radius: 4px;
-    background-color: rgba(10, 18, 36, 0.88);
+    background-color: rgba(8, 8, 8, 0.88);
     border-width: 1px;
     border-color: rgba(108, 168, 218, 0.26);
     flex-shrink: 0;
@@ -942,7 +942,7 @@
     padding: 4px 14px;
     margin-bottom: 4px;
     border-radius: 6px;
-    background-color: rgba(9, 17, 34, 0.92);
+    background-color: rgba(7, 7, 7, 0.92);
     border-width: 1px;
     border-color: rgba(242, 202, 106, 0.38);
     max-width: 96%;
@@ -994,7 +994,7 @@
     padding: 1px 7px;
     margin-right: 5px;
     border-radius: 4px;
-    background-color: rgba(16, 26, 48, 0.96);
+    background-color: rgba(14, 14, 14, 0.96);
     border-width: 1px;
     border-color: rgba(114, 212, 255, 0.45);
     border-bottom-width: 2px;
@@ -1021,7 +1021,7 @@
     bottom: 0;
     justify-content: center;
     align-items: center;
-    background-color: rgba(2, 4, 10, 0.82);
+    background-color: rgba(0, 0, 0, 0.82);
 }
 
 .pd-save-confirm-box {
@@ -1054,7 +1054,7 @@
     right: 6.4%;
     bottom: 13.0%;
     border-radius: 12px;
-    background-color: rgba(9, 10, 18, 0.98);
+    background-color: rgba(0, 0, 0, 0.98);
     border-width: 1px;
     border-color: rgba(255, 168, 72, 0.36);
 }

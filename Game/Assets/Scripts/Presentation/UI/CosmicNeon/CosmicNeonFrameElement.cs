@@ -140,7 +140,7 @@ namespace PlanetDiscover.Presentation.UI
             BuildPoly(new Rect(rect.x + 0.75f, rect.y + 0.75f, rect.width - 1.5f, rect.height - 1.5f), c);
             p.lineJoin = LineJoin.Miter;
             p.lineWidth = panelMode ? 12f : 7f;
-            p.strokeColor = new Color(0.004f, 0.008f, 0.022f, panelMode ? 0.34f : 0.24f);
+            p.strokeColor = new Color(0f, 0f, 0f, panelMode ? 0.34f : 0.24f);
             PathPoly(p);
             p.Stroke();
             for (int i = 0; i < widths.Length; i++)
@@ -158,7 +158,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // 3) sombra interna junto à borda + bisel interno fino
             p.lineWidth = 3f;
-            p.strokeColor = new Color(0.003f, 0.005f, 0.015f, 0.48f);
+            p.strokeColor = new Color(0f, 0f, 0f, 0.48f);
             PathPoly(p);
             p.Stroke();
             BuildPoly(new Rect(rect.x + 4.5f, rect.y + 4.5f, rect.width - 9f, rect.height - 9f), Mathf.Max(0f, c - 2f));
@@ -268,9 +268,9 @@ namespace PlanetDiscover.Presentation.UI
                 float k = alphas[i] * (panelMode ? 1f : 0.45f + 0.75f * hl);
                 _gBloom[i] = FillGradient.MakeLinearGradient(WithA(cyan, k), WithA(violet, k), a, b, AddressMode.Clamp);
             }
-            var top = panelMode ? new Color(0.028f, 0.042f, 0.102f, 0.96f) : new Color(0.025f, 0.038f, 0.092f, 0.90f);
-            var bot = panelMode ? new Color(0.010f, 0.015f, 0.042f, 0.98f) : new Color(0.010f, 0.015f, 0.040f, 0.94f);
-            if (!panelMode && hl > 0f) { top = Color.Lerp(top, new Color(0.045f, 0.075f, 0.165f, 0.94f), hl); }
+            var top = panelMode ? new Color(0.024f, 0.024f, 0.024f, 0.96f) : new Color(0.022f, 0.022f, 0.022f, 0.90f);
+            var bot = panelMode ? new Color(0f, 0f, 0f, 0.98f) : new Color(0f, 0f, 0f, 0.94f);
+            if (!panelMode && hl > 0f) { top = Color.Lerp(top, new Color(0.060f, 0.060f, 0.060f, 0.94f), hl); }
             _gGlass = FillGradient.MakeLinearGradient(top, bot, new Vector2(rect.center.x, rect.yMin), new Vector2(rect.center.x, rect.yMax), AddressMode.Clamp);
             _gBevel = FillGradient.MakeLinearGradient(WithA(cyan, panelMode ? 0.11f : 0.07f), WithA(violet, panelMode ? 0.08f : 0.05f), a, b, AddressMode.Clamp);
             float edgeA = panelMode ? 0.68f : 0.40f + 0.42f * hl;

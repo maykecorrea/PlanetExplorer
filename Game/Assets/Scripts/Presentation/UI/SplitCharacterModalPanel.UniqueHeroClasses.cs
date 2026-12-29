@@ -196,7 +196,7 @@ namespace PlanetDiscover.Presentation.UI
             card.style.marginLeft = 4; card.style.marginRight = 4; card.style.marginBottom = 8;
             card.style.position = Position.Relative;
             card.style.overflow = Overflow.Hidden;
-            card.style.backgroundColor = new Color(0.020f, 0.030f, 0.050f, 0.98f);
+            card.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.98f);
             SetBorderRadius(card.style, 7f);
             SetUniqueCardSelected(card, selected);
             card.tooltip = $"{e.DisplayName} — {e.ClassName} ({UniqueHeroStateLabel(state)}). Classe de party: clique para ver a ficha.";
@@ -225,7 +225,7 @@ namespace PlanetDiscover.Presentation.UI
             shade.style.position = Position.Absolute;
             shade.style.left = 2; shade.style.right = 2; shade.style.bottom = 2;
             shade.style.height = Length.Percent(46);
-            shade.style.backgroundColor = new Color(0.01f, 0.02f, 0.04f, 0.74f);
+            shade.style.backgroundColor = new Color(0f, 0f, 0f, 0.74f);
             card.Add(shade);
 
             // Topo: selo de tipo + cadeado / estrela
@@ -238,7 +238,7 @@ namespace PlanetDiscover.Presentation.UI
             var tag = new Label(e.IsProtagonistLine ? "ANU" : "ÚNICO");
             tag.style.fontSize = 9; tag.style.unityFontStyleAndWeight = FontStyle.Bold; tag.style.letterSpacing = 1.2f;
             tag.style.color = UniquePlatinum;
-            tag.style.backgroundColor = new Color(0.02f, 0.05f, 0.10f, 0.86f);
+            tag.style.backgroundColor = new Color(0f, 0f, 0f, 0.86f);
             tag.style.paddingLeft = 4; tag.style.paddingRight = 4; tag.style.paddingTop = 1; tag.style.paddingBottom = 1;
             SetBorderRadius(tag.style, 3f); SetBorderWidth(tag.style, 1f);
             SetBorderColor(tag.style, new Color(UniqueCyan.r, UniqueCyan.g, UniqueCyan.b, 0.6f));
@@ -309,7 +309,7 @@ namespace PlanetDiscover.Presentation.UI
             var pic = new VisualElement { pickingMode = PickingMode.Ignore };
             pic.style.width = 96; pic.style.height = 96; pic.style.flexShrink = 0; pic.style.marginRight = 16;
             SetBorderRadius(pic.style, 8f); SetBorderWidth(pic.style, 2f); SetBorderColor(pic.style, UniquePlatinum);
-            pic.style.backgroundColor = new Color(0.02f, 0.03f, 0.05f, 1f);
+            pic.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
             var tex = LoadUniqueHeroCardTexture(e, state != UniqueHeroState.NotRecruited);
             if (tex != null)
             {

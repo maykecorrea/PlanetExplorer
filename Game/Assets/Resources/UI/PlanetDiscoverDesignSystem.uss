@@ -29,7 +29,7 @@
 }
 
 .pd-root Button {
-    background-color: #091022;
+    background-color: #070707;
     color: #E6F0FC;
     font-size: 14px;
     border-width: 1px;
@@ -44,7 +44,7 @@
 
 /* Hover Tailwind sutil: elevação suave (-1px), micro-escala discreta (1,2%) e borda luminosa sem exagero */
 .pd-root Button:hover {
-    background-color: #1A2A48;
+    background-color: #161616;
     border-color: rgba(110, 212, 245, 0.72);
     color: #FFFFFF;
     translate: 0 -1px;
@@ -141,7 +141,7 @@
 
 /* Variante Forja CTA (FORJAR UPGRADE — fundo preto puro sólido para legibilidade máxima) */
 .pd-root .pd-tw-btn-forge {
-    background-color: #05060A;
+    background-color: #000000;
     color: #FFFFFF;
     border-width: 1.5px;
     border-color: rgba(255, 206, 98, 0.88);
@@ -154,7 +154,7 @@
 }
 
 .pd-root .pd-tw-btn-forge:hover {
-    background-color: #0D1018;
+    background-color: #070707;
     border-color: #FFE48A;
     translate: 0 -1px;
     scale: 1.01 1.01;
@@ -162,7 +162,7 @@
 }
 
 .pd-root .pd-tw-btn-forge:active {
-    background-color: #030407;
+    background-color: #000000;
     border-color: #FFD268;
     translate: 0 1px;
     scale: 0.99 0.99;
@@ -170,7 +170,7 @@
 
 /* Variante Forja Aguardando Requisito (fundo preto puro, borda discreta e texto super legível) */
 .pd-root .pd-tw-btn-forge-locked {
-    background-color: #05060A;
+    background-color: #000000;
     color: #F4F6FA;
     border-width: 1.5px;
     border-color: rgba(146, 168, 198, 0.52);
@@ -182,14 +182,14 @@
 }
 
 .pd-root .pd-tw-btn-forge-locked:hover {
-    background-color: #0C0F16;
+    background-color: #000000;
     border-color: rgba(212, 186, 118, 0.72);
     color: #FFFFFF;
     translate: 0 -1px;
 }
 
 .pd-root .pd-tw-btn-forge-locked:active {
-    background-color: #030407;
+    background-color: #000000;
     scale: 0.99 0.99;
 }
 
@@ -238,7 +238,7 @@
 
 /* Variante Slate Glass (Voltar, Fechar, Utilitários) */
 .pd-root .pd-tw-btn-slate {
-    background-color: rgba(22, 32, 52, 0.92);
+    background-color: rgba(17, 17, 17, 0.92);
     color: #E2ECF9;
     border-color: rgba(114, 142, 184, 0.45);
     border-top-color: rgba(164, 192, 232, 0.56);
@@ -246,7 +246,7 @@
 }
 
 .pd-root .pd-tw-btn-slate:hover {
-    background-color: rgba(32, 46, 74, 0.96);
+    background-color: rgba(22, 22, 22, 0.96);
     color: #FFFFFF;
     border-color: rgba(156, 194, 236, 0.78);
     border-top-color: rgba(204, 228, 255, 0.85);
@@ -254,12 +254,12 @@
 }
 
 .pd-root .pd-tw-btn-slate:active {
-    background-color: rgba(16, 24, 40, 0.98);
+    background-color: rgba(10, 10, 10, 0.98);
 }
 
 /* Abas Pill Tailwind da Oficina */
 .pd-root .pd-tw-tab {
-    background-color: rgba(18, 28, 48, 0.90);
+    background-color: rgba(15, 15, 15, 0.90);
     color: #CBD9EE;
     border-radius: 8px;
     border-width: 1px;
@@ -273,7 +273,7 @@
 }
 
 .pd-root .pd-tw-tab:hover {
-    background-color: rgba(28, 44, 74, 0.96);
+    background-color: rgba(22, 22, 22, 0.96);
     color: #FFFFFF;
     border-color: rgba(132, 208, 242, 0.72);
     translate: 0 -1px;
@@ -331,7 +331,7 @@
 
 .pd-root TextField .unity-base-text-field__input,
 .pd-root TextField .unity-text-field__input {
-    background-color: #050914;
+    background-color: #000000;
     color: #F2F7FF;
     font-size: 14px;
     -unity-font-style: bold;
@@ -353,7 +353,7 @@
 .pd-root TextField .unity-base-text-field__input:focus,
 .pd-root TextField .unity-text-field__input:focus {
     border-color: rgba(226, 184, 82, 0.80);
-    background-color: #081022;
+    background-color: #000000;
 }
 
 .pd-root TextField .unity-text-element,
@@ -372,7 +372,7 @@
 }
 
 .pd-root Slider .unity-base-slider__tracker {
-    background-color: #0C1528;
+    background-color: #000000;
     border-width: 1px;
     border-color: rgba(82, 120, 170, 0.36);
     border-radius: 999px;
@@ -442,7 +442,7 @@ Scroller.unity-scroller--vertical .unity-base-slider__tracker,
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);
@@ -528,7 +528,7 @@ Scroller.unity-scroller--horizontal .unity-base-slider__tracker,
     left: 0;
     right: 0;
     margin: 0;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);
@@ -597,7 +597,7 @@ Scroller .unity-repeat-button,
     bottom: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(2, 4, 11, 0.84);
+    background-color: rgba(0, 0, 0, 0.84);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -605,7 +605,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-glass {
-    background-color: rgba(5, 9, 20, 0.95);
+    background-color: rgba(0, 0, 0, 0.95);
     border-width: 1.5px;
     border-color: rgba(202, 164, 72, 0.46);
     border-top-width: 1.5px;
@@ -615,7 +615,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-glass-elevated {
-    background-color: rgba(8, 13, 28, 0.97);
+    background-color: rgba(6, 6, 6, 0.97);
     border-width: 1.5px;
     border-color: rgba(212, 172, 74, 0.58);
     border-radius: 12px;
@@ -623,7 +623,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-glass-subtle {
-    background-color: rgba(8, 14, 30, 0.88);
+    background-color: rgba(6, 6, 6, 0.88);
     border-width: 1px;
     border-color: rgba(84, 122, 172, 0.26);
     border-radius: 8px;
@@ -631,7 +631,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-card-interactive {
-    background-color: rgba(7, 12, 26, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
     border-width: 1px;
     border-color: rgba(82, 118, 168, 0.28);
     border-radius: 10px;
@@ -643,7 +643,7 @@ Scroller .unity-repeat-button,
 
 .pd-card-interactive:hover {
     translate: 0 -2px;
-    background-color: rgba(12, 21, 44, 0.96);
+    background-color: rgba(9, 9, 9, 0.96);
     border-color: rgba(218, 178, 78, 0.62);
 }
 
@@ -701,7 +701,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-btn-neutral {
-    background-color: #0A1122;
+    background-color: #080808;
     color: #C8D9EE;
     border-width: 1px;
     border-color: rgba(88, 120, 164, 0.36);
@@ -713,7 +713,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-btn-neutral:hover {
-    background-color: #12203B;
+    background-color: #111111;
     border-color: rgba(126, 172, 224, 0.62);
     color: #F2F7FF;
 }
@@ -760,7 +760,7 @@ Scroller .unity-repeat-button,
 
 /* Abas / Pills de Navegação */
 .pd-tab-pill {
-    background-color: rgba(8, 14, 28, 0.84);
+    background-color: rgba(6, 6, 6, 0.84);
     color: #A2B8D4;
     border-width: 1px;
     border-color: rgba(82, 118, 166, 0.26);
@@ -775,7 +775,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-tab-pill:hover {
-    background-color: rgba(14, 25, 48, 0.94);
+    background-color: rgba(13, 13, 13, 0.94);
     color: #F2DC96;
     border-color: rgba(212, 172, 74, 0.48);
 }
@@ -978,7 +978,7 @@ Scroller .unity-repeat-button,
     padding: 0 8px;
     margin-right: 6px;
     margin-bottom: 6px;
-    background-color: rgba(10, 20, 40, 0.96);
+    background-color: rgba(9, 9, 9, 0.96);
     border-width: 1.5px;
     border-color: #D6B254;
     border-radius: 6px;
@@ -1014,7 +1014,7 @@ Scroller .unity-repeat-button,
 
 .pd-tut-card,
 .pd-tut-confirm {
-    background-color: rgba(8, 13, 26, 0.96);
+    background-color: rgba(6, 6, 6, 0.96);
     border-width: 1.5px;
     border-color: rgba(214, 178, 84, 0.56);
     border-top-width: 2.5px;
@@ -1102,7 +1102,7 @@ Scroller .unity-repeat-button,
     flex-wrap: nowrap;
     align-items: flex-start;
     justify-content: flex-start;
-    background-color: rgba(13, 21, 40, 0.88);
+    background-color: rgba(9, 9, 9, 0.88);
     border-width: 1px;
     border-color: rgba(96, 136, 188, 0.30);
     border-radius: 10px;
@@ -1120,7 +1120,7 @@ Scroller .unity-repeat-button,
     padding: 0 13px;
     margin-right: 8px;
     margin-bottom: 4px;
-    background-color: rgba(10, 18, 34, 0.96);
+    background-color: rgba(8, 8, 8, 0.96);
     border-width: 1px;
     border-color: rgba(218, 182, 88, 0.62);
     border-top-color: rgba(255, 240, 188, 0.72);
@@ -1135,7 +1135,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-tut-keycap-modern.pd-keycap-pad {
-    background-color: rgba(10, 24, 44, 0.96);
+    background-color: rgba(10, 10, 10, 0.96);
     border-color: rgba(90, 216, 245, 0.62);
     border-top-color: rgba(172, 240, 255, 0.76);
     border-bottom-color: rgba(28, 108, 146, 0.92);
@@ -1176,7 +1176,7 @@ Scroller .unity-repeat-button,
 
 .pd-tut-footer {
     color: #CFE6FA;
-    background-color: rgba(15, 30, 54, 0.86);
+    background-color: rgba(16, 16, 16, 0.86);
     border-left-width: 3px;
     border-left-color: #5AD8F5;
     border-top-right-radius: 8px;
@@ -1237,7 +1237,7 @@ Scroller .unity-repeat-button,
     flex-basis: 33.333%;
     width: 33.333%;
     min-width: 0;
-    background-color: rgba(13, 21, 40, 0.80);
+    background-color: rgba(9, 9, 9, 0.80);
     border-width: 1px;
     border-color: rgba(96, 134, 184, 0.28);
     border-radius: 10px;
@@ -1333,7 +1333,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-tut-confirm {
-    background-color: rgba(10, 16, 32, 0.98);
+    background-color: rgba(7, 7, 7, 0.98);
     border-color: rgba(248, 113, 113, 0.58);
     border-top-color: #F87171;
 }
@@ -1392,7 +1392,7 @@ Scroller .unity-repeat-button,
 
 /* ===== Tela de Seleção de Idioma (Clean Minimal Dark Glass) ===== */
 .pd-lang-card {
-    background-color: rgba(13, 19, 34, 0.86);
+    background-color: rgba(8, 8, 8, 0.86);
     border-width: 1px;
     border-color: rgba(148, 163, 184, 0.20);
     border-radius: 12px;
@@ -1402,7 +1402,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-lang-card:hover {
-    background-color: rgba(20, 30, 52, 0.94);
+    background-color: rgba(16, 16, 16, 0.94);
     border-color: rgba(148, 197, 245, 0.46);
     translate: 0 -2px;
 }
@@ -1449,7 +1449,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-lang-status {
-    background-color: rgba(13, 19, 34, 0.72);
+    background-color: rgba(8, 8, 8, 0.72);
     border-width: 1px;
     border-color: rgba(148, 163, 184, 0.16);
     border-radius: 10px;
@@ -1614,7 +1614,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-root .pd-upgrade-holo-plaque {
-    background-color: rgba(7, 13, 28, 0.94);
+    background-color: rgba(6, 6, 6, 0.94);
     border-radius: 14px;
     border-width: 1.5px;
     border-top-width: 2.5px;
@@ -1634,7 +1634,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-root .pd-skill-upgrade-card--ignited {
-    background-color: rgba(12, 22, 46, 0.98);
+    background-color: rgba(10, 10, 10, 0.98);
     border-color: rgba(255, 228, 126, 0.96);
     border-top-color: #FFF9DF;
     scale: 1.022 1.022;
@@ -1663,7 +1663,7 @@ Scroller .unity-repeat-button,
  * MODAL CÓSMICO AAA — CLASSE ALTERADA COM SUCESSO (22 ARCANOS)
  * ============================================================================ */
 .pd-root .pd-cosmic-ascension-card {
-    background-color: rgba(8, 13, 30, 0.96);
+    background-color: rgba(6, 6, 6, 0.96);
     border-radius: 16px;
     border-width: 1.8px;
     border-top-width: 3px;
@@ -1678,7 +1678,7 @@ Scroller .unity-repeat-button,
 }
 
 .pd-root .pd-cosmic-stat-chip {
-    background-color: rgba(11, 20, 44, 0.92);
+    background-color: rgba(9, 9, 9, 0.92);
     border-width: 1px;
     border-top-width: 1.5px;
     border-color: rgba(96, 174, 232, 0.36);
@@ -1698,24 +1698,24 @@ Scroller .unity-repeat-button,
     border-radius: 10px;
     border-width: 0;
     overflow: hidden;
-    background-color: rgba(10, 12, 18, 0.98);
+    background-color: rgba(0, 0, 0, 0.98);
     transition-property: scale, translate, opacity;
     transition-duration: 0.22s, 0.22s, 0.20s;
     transition-timing-function: ease-out, ease-out, ease-out;
 }
 
 .pd-root .pd-enchant-result-card--success {
-    background-color: rgba(10, 13, 24, 0.98);
+    background-color: rgba(6, 6, 6, 0.98);
     border-width: 0;
 }
 
 .pd-root .pd-enchant-result-card--fail {
-    background-color: rgba(13, 15, 19, 0.98);
+    background-color: rgba(0, 0, 0, 0.98);
     border-width: 0;
 }
 
 .pd-root .pd-enchant-stat-chip {
-    background-color: rgba(8, 15, 30, 0.84);
+    background-color: rgba(7, 7, 7, 0.84);
     border-width: 1px;
     border-top-width: 1.5px;
     border-color: rgba(112, 206, 255, 0.28);
@@ -1845,7 +1845,7 @@ Scroller .unity-repeat-button,
     bottom: 0;
     width: 100%;
     height: 100%;
-    background-color: rgba(2, 5, 13, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
     justify-content: center;
     align-items: center;
     padding: 18px 20px;
@@ -1856,7 +1856,7 @@ Scroller .unity-repeat-button,
     max-width: 1580px;
     height: 91%;
     max-height: 93%;
-    background-color: #070D1D;
+    background-color: #060606;
     border-width: 1.5px;
     border-color: rgba(214, 174, 78, 0.56);
     border-top-width: 2.5px;
@@ -1938,7 +1938,7 @@ Scroller .unity-repeat-button,
     flex-wrap: nowrap;
     align-items: stretch;
     flex-shrink: 0;
-    background-color: #040814;
+    background-color: #000000;
     border-width: 1px;
     border-color: rgba(94, 134, 190, 0.30);
     border-radius: 11px;
@@ -1956,7 +1956,7 @@ Scroller .unity-repeat-button,
     height: 44px;
     margin: 0 6px 0 0;
     padding: 0 12px;
-    background-color: #0B1428;
+    background-color: #090909;
     background-image: none;
     border-width: 1px;
     border-color: rgba(90, 126, 178, 0.22);
@@ -1976,7 +1976,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot Button.pd-settings-tab:hover {
-    background-color: #132240;
+    background-color: #121212;
     border-color: rgba(92, 206, 246, 0.65);
     border-top-color: rgba(160, 234, 255, 0.80);
     border-bottom-color: rgba(42, 148, 198, 0.88);
@@ -2070,7 +2070,7 @@ Scroller .unity-repeat-button,
 #SettingsModalRoot .pd-settings-card {
     flex-direction: column;
     flex-shrink: 0;
-    background-color: #0B1326;
+    background-color: #080808;
     border-width: 1px;
     border-color: rgba(94, 134, 190, 0.28);
     border-top-width: 1.5px;
@@ -2152,7 +2152,7 @@ Scroller .unity-repeat-button,
     min-height: 46px;
     padding: 7px 10px;
     margin-bottom: 4px;
-    background-color: #0D172D;
+    background-color: #0A0A0A;
     border-width: 1px;
     border-color: rgba(84, 122, 174, 0.16);
     border-radius: 8px;
@@ -2162,7 +2162,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot .pd-settings-row:hover {
-    background-color: #122140;
+    background-color: #121212;
     border-color: rgba(94, 186, 232, 0.34);
 }
 
@@ -2234,7 +2234,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot Button.pd-settings-toggle--off {
-    background-color: #0B1222;
+    background-color: #080808;
     border-color: rgba(114, 142, 184, 0.44);
     border-top-color: rgba(148, 178, 220, 0.48);
     border-bottom-color: #050912;
@@ -2243,7 +2243,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot Button.pd-settings-toggle--off:hover {
-    background-color: #14223B;
+    background-color: #121212;
     border-color: rgba(102, 206, 244, 0.72);
     color: #E6F2FF;
     translate: 0 -1px;
@@ -2261,7 +2261,7 @@ Scroller .unity-repeat-button,
     flex-wrap: nowrap;
     align-items: stretch;
     flex-shrink: 0;
-    background-color: #050916;
+    background-color: #000000;
     border-width: 1px;
     border-color: rgba(88, 126, 178, 0.30);
     border-radius: 9px;
@@ -2283,7 +2283,7 @@ Scroller .unity-repeat-button,
     border-top-color: rgba(132, 168, 218, 0.24);
     border-bottom-width: 2px;
     border-bottom-color: #050914;
-    background-color: #0C162B;
+    background-color: #0A0A0A;
     background-image: none;
     color: #AEC4E0;
     font-size: 11px;
@@ -2303,7 +2303,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot Button.pd-settings-chip:hover {
-    background-color: #162848;
+    background-color: #151515;
     border-color: rgba(100, 212, 248, 0.72);
     color: #F4F9FF;
     translate: 0 -1px;
@@ -2335,7 +2335,7 @@ Scroller .unity-repeat-button,
 #SettingsModalRoot .pd-settings-slider-block {
     flex-direction: column;
     flex-shrink: 0;
-    background-color: #0D172D;
+    background-color: #0A0A0A;
     border-width: 1px;
     border-color: rgba(88, 126, 178, 0.22);
     border-radius: 9px;
@@ -2346,7 +2346,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot .pd-settings-slider-block:hover {
-    background-color: #111F3B;
+    background-color: #111111;
     border-color: rgba(84, 206, 246, 0.44);
 }
 
@@ -2371,7 +2371,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot .pd-settings-value-badge {
-    background-color: #071022;
+    background-color: #070707;
     border-width: 1px;
     border-color: rgba(232, 190, 82, 0.62);
     border-top-color: rgba(255, 232, 152, 0.78);
@@ -2531,7 +2531,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot Button.pd-settings-btn-slate {
-    background-color: #101A30;
+    background-color: #0E0E0E;
     border-color: rgba(114, 146, 192, 0.48);
     border-top-color: rgba(164, 194, 234, 0.56);
     border-bottom-color: #060B16;
@@ -2539,7 +2539,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot Button.pd-settings-btn-slate:hover {
-    background-color: #192948;
+    background-color: #161616;
     border-color: rgba(132, 206, 246, 0.78);
     border-top-color: #BCEBFF;
     color: #FFFFFF;
@@ -2564,7 +2564,7 @@ Scroller .unity-repeat-button,
     height: 34px;
     min-width: 112px;
     padding: 0 16px;
-    background-color: #101A30;
+    background-color: #0E0E0E;
     border-color: rgba(118, 148, 192, 0.44);
     border-top-color: rgba(168, 198, 238, 0.52);
     border-bottom-color: #060B16;
@@ -2617,7 +2617,7 @@ Scroller .unity-repeat-button,
 #SettingsModalRoot .pd-settings-info-block {
     flex-direction: column;
     flex-shrink: 0;
-    background-color: #0D172D;
+    background-color: #0A0A0A;
     border-width: 1px;
     border-color: rgba(88, 126, 178, 0.20);
     border-left-width: 3px;
@@ -2664,7 +2664,7 @@ Scroller .unity-repeat-button,
     min-height: 38px;
     margin: 0 7px 0 0;
     padding: 0 10px;
-    background-color: #0C162B;
+    background-color: #0A0A0A;
     background-image: none;
     border-width: 1px;
     border-color: rgba(94, 130, 180, 0.28);
@@ -2682,7 +2682,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot Button.pd-settings-lang-btn:hover {
-    background-color: #162848;
+    background-color: #151515;
     border-color: rgba(102, 212, 248, 0.72);
     translate: 0 -1px;
     scale: 1.015 1.015;
@@ -2729,7 +2729,7 @@ Scroller .unity-repeat-button,
 #SettingsModalRoot .pd-settings-keygroup {
     flex-direction: column;
     flex-shrink: 0;
-    background-color: #081020;
+    background-color: #070707;
     border-width: 1px;
     border-color: rgba(84, 122, 174, 0.22);
     border-radius: 10px;
@@ -2788,7 +2788,7 @@ Scroller .unity-repeat-button,
     min-height: 40px;
     margin-right: 8px;
     padding: 0 7px 0 12px;
-    background-color: #0D172E;
+    background-color: #0A0A0A;
     border-width: 1px;
     border-color: rgba(92, 132, 186, 0.26);
     border-radius: 8px;
@@ -2801,7 +2801,7 @@ Scroller .unity-repeat-button,
 }
 
 #SettingsModalRoot .pd-settings-keyrow:hover {
-    background-color: #142444;
+    background-color: #131313;
     border-color: rgba(88, 212, 248, 0.60);
 }
 
@@ -2880,7 +2880,7 @@ Scroller .unity-repeat-button,
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: #050A17;
+    background-color: #000000;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.34);
     border-radius: 999px;

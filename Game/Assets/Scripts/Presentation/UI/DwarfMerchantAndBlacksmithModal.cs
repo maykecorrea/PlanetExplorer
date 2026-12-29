@@ -703,7 +703,7 @@ namespace PlanetDiscover.Presentation.UI
                 // Modal AAA do Ferreiro quase full-screen, 100% sólido/opaco (sem transparência) e protegido contra re-skin no clique
                 _contentRoot.style.scale = StyleKeyword.Null;
                 _contentRoot.style.flexShrink = StyleKeyword.Null;
-                _overlay.style.backgroundColor = new Color(0.014f, 0.020f, 0.036f, 1.0f);
+                _overlay.style.backgroundColor = new Color(0f, 0f, 0f, 1.0f);
                 _contentRoot.RemoveFromClassList("pd-panel");
                 _contentRoot.RemoveFromClassList("pd-dh-shell");
                 _contentRoot.AddToClassList(CosmicThemeApplier.SkipClass);
@@ -714,7 +714,7 @@ namespace PlanetDiscover.Presentation.UI
                 _contentRoot.style.minWidth = StyleKeyword.Null;
                 _contentRoot.style.minHeight = StyleKeyword.Null;
                 _contentRoot.style.backgroundImage = StyleKeyword.None;
-                _contentRoot.style.backgroundColor = new Color(0.032f, 0.044f, 0.068f, 1.0f);
+                _contentRoot.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 1.0f);
                 _contentRoot.style.borderTopWidth = 2.2f; _contentRoot.style.borderBottomWidth = 2.2f;
                 _contentRoot.style.borderLeftWidth = 2.2f; _contentRoot.style.borderRightWidth = 2.2f;
                 var goldEdge = new Color(0.80f, 0.67f, 0.36f, 1.0f);
@@ -731,7 +731,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Modal Principal AAA (ChoiceHub): moldura esculpida com astrolábio no topo + santuário da forja + 2 portais
             EnsureHubStyleSheet();
-            _overlay.style.backgroundColor = new Color(0.010f, 0.018f, 0.042f, 0.78f);
+            _overlay.style.backgroundColor = new Color(0f, 0f, 0f, 0.78f);
             _contentRoot.RemoveFromClassList("pd-panel");
             _contentRoot.AddToClassList(CosmicThemeApplier.SkipClass);
             if (!_contentRoot.ClassListContains("pd-dh-shell"))
@@ -1154,7 +1154,7 @@ namespace PlanetDiscover.Presentation.UI
                 missionStrip.style.marginBottom = 8;
                 missionStrip.style.paddingLeft = 16; missionStrip.style.paddingRight = 14;
                 missionStrip.style.paddingTop = 9; missionStrip.style.paddingBottom = 9;
-                missionStrip.style.backgroundColor = new Color(0.05f, 0.08f, 0.15f, 0.97f);
+                missionStrip.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.97f);
                 missionStrip.style.borderTopWidth = 2; missionStrip.style.borderBottomWidth = 2;
                 missionStrip.style.borderLeftWidth = 4; missionStrip.style.borderRightWidth = 2;
                 var gold = new Color(1.00f, 0.84f, 0.30f);
@@ -1339,7 +1339,7 @@ namespace PlanetDiscover.Presentation.UI
             resBar.style.flexDirection = FlexDirection.Row;
             resBar.style.alignItems = Align.Center;
             resBar.style.flexShrink = 0;
-            resBar.style.backgroundColor = new Color(0.052f, 0.072f, 0.115f, 1.0f);
+            resBar.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 1.0f);
             resBar.style.paddingLeft = 10; resBar.style.paddingRight = 6;
             resBar.style.paddingTop = 4; resBar.style.paddingBottom = 4;
             SetForgeBorder(resBar, 1.2f, new Color(0.38f, 0.50f, 0.64f, 0.85f), 5f);
@@ -2382,7 +2382,7 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.style.position = Position.Absolute;
             backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
             backdrop.style.backgroundColor = ok
-                ? new Color(0.008f, 0.014f, 0.036f, 0.88f)
+                ? new Color(0f, 0f, 0f, 0.88f)
                 : new Color(0.022f, 0.010f, 0.016f, 0.90f);
             backdrop.style.alignItems = Align.Center;
             backdrop.style.justifyContent = Justify.Center;
@@ -2466,7 +2466,7 @@ namespace PlanetDiscover.Presentation.UI
             heroCol.style.justifyContent = Justify.Center;
             heroCol.style.overflow = Overflow.Hidden;
             heroCol.style.backgroundColor = ok
-                ? new Color(0.018f, 0.036f, 0.078f, 0.62f)
+                ? new Color(0f, 0f, 0f, 0.62f)
                 : new Color(0.056f, 0.020f, 0.028f, 0.62f);
             SetForgeBorder(heroCol, 1.25f, new Color(auraCol.r, auraCol.g, auraCol.b, 0.42f), 14f);
 
@@ -2559,7 +2559,7 @@ namespace PlanetDiscover.Presentation.UI
             heroBadge.style.alignItems = Align.Center;
             heroBadge.style.paddingLeft = 12; heroBadge.style.paddingRight = 12;
             heroBadge.style.paddingTop = 4; heroBadge.style.paddingBottom = 4;
-            heroBadge.style.backgroundColor = new Color(0.018f, 0.030f, 0.060f, 0.92f);
+            heroBadge.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.92f);
             SetForgeBorder(heroBadge, 1.2f, new Color(auraCol.r, auraCol.g, auraCol.b, 0.72f), 10f);
 
             var badgeGem = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -2748,7 +2748,7 @@ namespace PlanetDiscover.Presentation.UI
                 unlocksBox.style.width = Length.Percent(100);
                 unlocksBox.style.paddingLeft = 12; unlocksBox.style.paddingRight = 12;
                 unlocksBox.style.paddingTop = 9; unlocksBox.style.paddingBottom = 8;
-                unlocksBox.style.backgroundColor = new Color(0.032f, 0.064f, 0.132f, 0.88f);
+                unlocksBox.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.88f);
                 SetForgeBorder(unlocksBox, 1.0f, new Color(0.36f, 0.86f, 1.00f, 0.34f), 9f);
                 unlocksBox.style.borderLeftWidth = 2.5f;
                 unlocksBox.style.borderLeftColor = new Color(0.40f, 0.94f, 1.00f, 0.90f);
@@ -3007,7 +3007,7 @@ namespace PlanetDiscover.Presentation.UI
             var backdrop = new VisualElement { name = "dismantle_result_modal_backdrop" };
             backdrop.style.position = Position.Absolute;
             backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
-            backdrop.style.backgroundColor = new Color(0.01f, 0.02f, 0.05f, 0.84f);
+            backdrop.style.backgroundColor = new Color(0f, 0f, 0f, 0.84f);
             backdrop.style.alignItems = Align.Center;
             backdrop.style.justifyContent = Justify.Center;
             backdrop.RegisterCallback<MouseDownEvent>(evt =>
@@ -3030,7 +3030,7 @@ namespace PlanetDiscover.Presentation.UI
             card.style.maxHeight = Length.Percent(90);
             card.style.paddingLeft = 28; card.style.paddingRight = 28;
             card.style.paddingTop = 24; card.style.paddingBottom = 24;
-            card.style.backgroundColor = new Color(0.036f, 0.056f, 0.104f, 0.99f);
+            card.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.99f);
             SetForgeBorder(card, 1.8f, new Color(0.92f, 0.76f, 0.36f, 0.78f), 12f);
             card.style.flexDirection = FlexDirection.Column;
             card.style.overflow = Overflow.Hidden;
@@ -3081,7 +3081,7 @@ namespace PlanetDiscover.Presentation.UI
             var itemBox = new VisualElement();
             itemBox.style.flexDirection = FlexDirection.Row;
             itemBox.style.alignItems = Align.Center;
-            itemBox.style.backgroundColor = new Color(0.056f, 0.084f, 0.146f, 0.96f);
+            itemBox.style.backgroundColor = new Color(0.032f, 0.032f, 0.032f, 0.96f);
             SetForgeBorder(itemBox, 1.4f, GetDismantleTierColor(data.Tier), 10f);
             itemBox.style.paddingLeft = 16; itemBox.style.paddingRight = 16;
             itemBox.style.paddingTop = 12; itemBox.style.paddingBottom = 12;
@@ -3091,7 +3091,7 @@ namespace PlanetDiscover.Presentation.UI
             itemThumb.style.width = 96; itemThumb.style.height = 96;
             itemThumb.style.marginRight = 16;
             itemThumb.style.flexShrink = 0;
-            itemThumb.style.backgroundColor = new Color(0.03f, 0.045f, 0.085f, 1f);
+            itemThumb.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
             itemThumb.style.paddingLeft = 6; itemThumb.style.paddingRight = 6;
             itemThumb.style.paddingTop = 6; itemThumb.style.paddingBottom = 6;
             SetForgeBorder(itemThumb, 1.6f, GetDismantleTierColor(data.Tier), 10f);
@@ -3224,7 +3224,7 @@ namespace PlanetDiscover.Presentation.UI
             box.style.marginRight = marginRight;
             box.style.paddingLeft = 16; box.style.paddingRight = 16;
             box.style.paddingTop = 14; box.style.paddingBottom = 14;
-            box.style.backgroundColor = new Color(0.062f, 0.098f, 0.165f, 0.98f);
+            box.style.backgroundColor = new Color(0.032f, 0.032f, 0.032f, 0.98f);
             SetForgeBorder(box, 1.8f, borderColor, 10f);
             box.style.flexDirection = FlexDirection.Row;
             box.style.alignItems = Align.Center;
@@ -3271,7 +3271,7 @@ namespace PlanetDiscover.Presentation.UI
             var backdrop = new VisualElement();
             backdrop.style.position = Position.Absolute;
             backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
-            backdrop.style.backgroundColor = new Color(0.01f, 0.02f, 0.05f, 0.88f);
+            backdrop.style.backgroundColor = new Color(0f, 0f, 0f, 0.88f);
             backdrop.style.alignItems = Align.Center;
             backdrop.style.justifyContent = Justify.Center;
 
@@ -3289,7 +3289,7 @@ namespace PlanetDiscover.Presentation.UI
             card.style.overflow = Overflow.Hidden;
             card.style.paddingLeft = 24; card.style.paddingRight = 24;
             card.style.paddingTop = 18; card.style.paddingBottom = 18;
-            card.style.backgroundColor = new Color(0.036f, 0.056f, 0.104f, 0.99f);
+            card.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.99f);
             SetForgeBorder(card, 1.8f, new Color(0.92f, 0.76f, 0.36f, 0.78f), 12f);
 
             var title = new Label(isMissionActive
@@ -3343,7 +3343,7 @@ namespace PlanetDiscover.Presentation.UI
             var artFrame = new VisualElement();
             artFrame.style.height = 176;
             artFrame.style.flexShrink = 1;
-            artFrame.style.backgroundColor = new Color(0.03f, 0.04f, 0.08f, 0.95f);
+            artFrame.style.backgroundColor = new Color(0f, 0f, 0f, 0.95f);
             artFrame.style.borderTopWidth = 1; artFrame.style.borderBottomWidth = 1;
             artFrame.style.borderLeftWidth = 1; artFrame.style.borderRightWidth = 1;
             artFrame.style.borderTopColor = new Color(0.35f, 0.55f, 0.78f, 0.7f);
@@ -3409,7 +3409,7 @@ namespace PlanetDiscover.Presentation.UI
             box.style.paddingLeft = 12; box.style.paddingRight = 12;
             box.style.paddingTop = 8; box.style.paddingBottom = 8;
             box.style.marginBottom = 8;
-            box.style.backgroundColor = new Color(0.07f, 0.11f, 0.20f, 0.96f);
+            box.style.backgroundColor = new Color(0.032f, 0.032f, 0.032f, 0.96f);
             box.style.borderLeftWidth = 3;
             box.style.borderTopWidth = 1; box.style.borderBottomWidth = 1; box.style.borderRightWidth = 1;
             box.style.borderLeftColor = accent;
@@ -3505,7 +3505,7 @@ namespace PlanetDiscover.Presentation.UI
             columns.style.minHeight = 0;
 
             var cardBorderCol = new Color(0.34f, 0.52f, 0.68f, 0.88f);
-            var cardBgCol = new Color(0.048f, 0.064f, 0.102f, 1.0f);
+            var cardBgCol = new Color(0.024f, 0.024f, 0.024f, 1.0f);
             var cyanAccent = new Color(0.34f, 0.88f, 1.0f);
             var goldAccent = new Color(0.98f, 0.85f, 0.36f);
 
@@ -3569,7 +3569,7 @@ namespace PlanetDiscover.Presentation.UI
                 slot.style.height = 84;
                 slot.style.marginRight = 6;
                 slot.style.marginBottom = 6;
-                slot.style.backgroundColor = !string.IsNullOrEmpty(wId) ? new Color(0.025f, 0.036f, 0.064f, 1.0f) : new Color(0.032f, 0.044f, 0.074f, 1.0f);
+                slot.style.backgroundColor = !string.IsNullOrEmpty(wId) ? new Color(0f, 0f, 0f, 1.0f) : new Color(0f, 0f, 0f, 1.0f);
                 slot.style.alignItems = Align.Center;
                 slot.style.justifyContent = Justify.Center;
                 slot.style.position = Position.Relative;
@@ -3739,7 +3739,7 @@ namespace PlanetDiscover.Presentation.UI
                 var mBox = new VisualElement();
                 mBox.style.flexGrow = 1;
                 mBox.style.height = 60;
-                mBox.style.backgroundColor = open ? new Color(0.08f, 0.18f, 0.24f, 1.0f) : new Color(0.030f, 0.042f, 0.072f, 1.0f);
+                mBox.style.backgroundColor = open ? new Color(0.08f, 0.18f, 0.24f, 1.0f) : new Color(0f, 0f, 0f, 1.0f);
                 mBox.style.alignItems = Align.Center;
                 mBox.style.justifyContent = Justify.Center;
                 SetForgeBorder(mBox, open ? 1.5f : 1f, open ? GetEnhanceStageAuraColor(milestones[i]) : new Color(0.24f, 0.34f, 0.46f, 0.75f), 5f);
@@ -3817,7 +3817,7 @@ namespace PlanetDiscover.Presentation.UI
             stepPill.style.unityFontStyleAndWeight = FontStyle.Bold;
             stepPill.style.letterSpacing = 0.8f;
             stepPill.style.color = cost != null ? new Color(1.00f, 0.90f, 0.46f) : new Color(0.46f, 0.98f, 0.78f);
-            stepPill.style.backgroundColor = new Color(0.08f, 0.14f, 0.24f, 0.96f);
+            stepPill.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.96f);
             stepPill.style.paddingLeft = 9; stepPill.style.paddingRight = 9;
             stepPill.style.paddingTop = 2; stepPill.style.paddingBottom = 2;
             SetForgeBorder(stepPill, 1f, new Color(0.98f, 0.84f, 0.36f, 0.56f), 5f);
@@ -3923,7 +3923,7 @@ namespace PlanetDiscover.Presentation.UI
                 probTrack.style.height = 8;
                 probTrack.style.width = Length.Percent(100);
                 probTrack.style.flexDirection = FlexDirection.Row;
-                probTrack.style.backgroundColor = new Color(0.08f, 0.12f, 0.20f, 0.98f);
+                probTrack.style.backgroundColor = new Color(0f, 0f, 0f, 0.98f);
                 probTrack.style.borderTopLeftRadius = 4; probTrack.style.borderTopRightRadius = 4;
                 probTrack.style.borderBottomLeftRadius = 4; probTrack.style.borderBottomRightRadius = 4;
                 probTrack.style.overflow = Overflow.Hidden;
@@ -3953,7 +3953,7 @@ namespace PlanetDiscover.Presentation.UI
                 previewStrip.style.flexWrap = Wrap.Wrap;
                 previewStrip.style.alignItems = Align.Center;
                 previewStrip.style.justifyContent = Justify.Center;
-                previewStrip.style.backgroundColor = new Color(0.028f, 0.044f, 0.082f, 0.92f);
+                previewStrip.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.92f);
                 previewStrip.style.paddingLeft = 8; previewStrip.style.paddingRight = 8;
                 previewStrip.style.paddingTop = 5; previewStrip.style.paddingBottom = 5;
                 SetForgeBorder(previewStrip, 1f, new Color(0.26f, 0.44f, 0.62f, 0.42f), 6f);
@@ -4026,7 +4026,7 @@ namespace PlanetDiscover.Presentation.UI
             altarStage.style.flexGrow = 1;
             altarStage.style.flexShrink = 1;
             altarStage.style.minHeight = 220;
-            altarStage.style.backgroundColor = new Color(0.020f, 0.028f, 0.048f, 1.0f);
+            altarStage.style.backgroundColor = new Color(0f, 0f, 0f, 1.0f);
             altarStage.style.position = Position.Relative;
             altarStage.style.alignItems = Align.Center;
             altarStage.style.justifyContent = Justify.Center;
@@ -4063,7 +4063,7 @@ namespace PlanetDiscover.Presentation.UI
                 moodVeil.style.position = Position.Absolute;
                 moodVeil.style.left = 0; moodVeil.style.right = 0;
                 moodVeil.style.top = 0; moodVeil.style.bottom = 0;
-                moodVeil.style.backgroundColor = new Color(0.016f, 0.028f, 0.055f, 0.34f);
+                moodVeil.style.backgroundColor = new Color(0f, 0f, 0f, 0.34f);
                 altarStage.Add(moodVeil);
             }
             else if (altarAssetTex != null)
@@ -4270,7 +4270,7 @@ namespace PlanetDiscover.Presentation.UI
                 weaponFocalBox.style.marginTop = -focalDiameter * 0.5f;
                 weaponFocalBox.style.width = focalDiameter;
                 weaponFocalBox.style.height = focalDiameter;
-                weaponFocalBox.style.backgroundColor = new Color(0.012f, 0.018f, 0.034f, 0.62f);
+                weaponFocalBox.style.backgroundColor = new Color(0f, 0f, 0f, 0.62f);
                 weaponFocalBox.style.paddingLeft = 14; weaponFocalBox.style.paddingRight = 14;
                 weaponFocalBox.style.paddingTop = 14; weaponFocalBox.style.paddingBottom = 14;
                 SetForgeBorder(weaponFocalBox, 2.4f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.90f), focalDiameter * 0.5f);
@@ -4342,7 +4342,7 @@ namespace PlanetDiscover.Presentation.UI
             nameplate.style.alignItems = Align.Center;
             nameplate.style.paddingLeft = 14; nameplate.style.paddingRight = 14;
             nameplate.style.paddingTop = 6; nameplate.style.paddingBottom = 6;
-            nameplate.style.backgroundColor = new Color(0.020f, 0.032f, 0.062f, 0.92f);
+            nameplate.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.92f);
             nameplate.style.borderTopColor = new Color(0.96f, 0.80f, 0.38f, 0.85f);
             nameplate.style.borderBottomColor = new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.78f);
             nameplate.style.borderLeftColor = new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.72f);
@@ -4442,7 +4442,7 @@ namespace PlanetDiscover.Presentation.UI
             forgeCta.AddToClassList(canForgeNow ? "pd-tw-btn-forge" : "pd-tw-btn-forge-locked");
             forgeCta.style.width = Length.Percent(100);
             forgeCta.style.height = Length.Percent(100);
-            forgeCta.style.backgroundColor = new Color(0.015f, 0.018f, 0.025f, 1.0f);
+            forgeCta.style.backgroundColor = new Color(0f, 0f, 0f, 1.0f);
             forgeCta.style.marginTop = 0;
             forgeCta.style.marginBottom = 0;
             forgeCta.style.marginLeft = 0;
@@ -4680,7 +4680,7 @@ namespace PlanetDiscover.Presentation.UI
             guideCard.style.marginBottom = 6;
             guideCard.style.paddingLeft = 12; guideCard.style.paddingRight = 12;
             guideCard.style.paddingTop = 10; guideCard.style.paddingBottom = 10;
-            guideCard.style.backgroundColor = new Color(0.028f, 0.046f, 0.084f, 0.94f);
+            guideCard.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.94f);
             SetForgeBorder(guideCard, 1.0f, new Color(0.34f, 0.62f, 0.84f, 0.34f), 8f);
             guideCard.style.borderLeftWidth = 3f;
             guideCard.style.borderLeftColor = new Color(0.38f, 0.88f, 1.00f, 0.84f);
@@ -5001,7 +5001,7 @@ namespace PlanetDiscover.Presentation.UI
             var box = new VisualElement { name = "forge_resource_req_icon_box", pickingMode = PickingMode.Ignore };
             box.style.width = 68; box.style.height = 68;
             box.style.marginRight = 14; box.style.flexShrink = 0;
-            box.style.backgroundColor = new Color(0.020f, 0.030f, 0.052f, 1.0f);
+            box.style.backgroundColor = new Color(0f, 0f, 0f, 1.0f);
             box.style.paddingLeft = 4; box.style.paddingRight = 4;
             box.style.paddingTop = 4; box.style.paddingBottom = 4;
             box.style.overflow = Overflow.Hidden;
@@ -5069,7 +5069,7 @@ namespace PlanetDiscover.Presentation.UI
             var barTrack = new VisualElement { pickingMode = PickingMode.Ignore };
             barTrack.style.height = 5;
             barTrack.style.width = Length.Percent(100);
-            barTrack.style.backgroundColor = new Color(0.08f, 0.12f, 0.20f, 0.96f);
+            barTrack.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
             barTrack.style.borderTopLeftRadius = 3; barTrack.style.borderTopRightRadius = 3;
             barTrack.style.borderBottomLeftRadius = 3; barTrack.style.borderBottomRightRadius = 3;
             barTrack.style.overflow = Overflow.Hidden;
@@ -5216,7 +5216,7 @@ namespace PlanetDiscover.Presentation.UI
             leftPanel.style.minWidth = 0;
             leftPanel.style.minHeight = 0;
             leftPanel.style.marginRight = 14;
-            leftPanel.style.backgroundColor = new Color(0.044f, 0.064f, 0.112f, 0.96f);
+            leftPanel.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.96f);
             leftPanel.style.paddingLeft = 14; leftPanel.style.paddingRight = 14;
             leftPanel.style.paddingTop = 12; leftPanel.style.paddingBottom = 12;
             SetForgeBorder(leftPanel, 1.4f, new Color(0.32f, 0.54f, 0.72f, 0.78f), 8f);
@@ -5275,8 +5275,8 @@ namespace PlanetDiscover.Presentation.UI
                 card.style.flexDirection = FlexDirection.Column;
                 card.style.alignItems = Align.Center;
                 card.style.justifyContent = Justify.SpaceBetween;
-                Color baseBg = isSel ? new Color(0.11f, 0.14f, 0.22f, 1f) : new Color(0.062f, 0.088f, 0.148f, 0.98f);
-                Color hoverBg = isSel ? new Color(0.14f, 0.17f, 0.26f, 1f) : new Color(0.088f, 0.125f, 0.205f, 1f);
+                Color baseBg = isSel ? new Color(0.068f, 0.068f, 0.068f, 1f) : new Color(0.028f, 0.028f, 0.028f, 0.98f);
+                Color hoverBg = isSel ? new Color(0.080f, 0.080f, 0.080f, 1f) : new Color(0.058f, 0.058f, 0.058f, 1f);
                 card.style.backgroundColor = baseBg;
                 SetForgeBorder(card, isSel ? 2.4f : 1.3f, isSel ? new Color(1.0f, 0.84f, 0.34f, 1f) : new Color(tierCol.r, tierCol.g, tierCol.b, 0.58f), 10f);
                 card.RegisterCallback<MouseEnterEvent>(_ => card.style.backgroundColor = hoverBg);
@@ -5298,7 +5298,7 @@ namespace PlanetDiscover.Presentation.UI
                 tierBadge.style.fontSize = 11f;
                 tierBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
                 tierBadge.style.color = tierCol;
-                tierBadge.style.backgroundColor = new Color(0.03f, 0.05f, 0.09f, 0.95f);
+                tierBadge.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.95f);
                 tierBadge.style.paddingLeft = 7; tierBadge.style.paddingRight = 7;
                 tierBadge.style.paddingTop = 2; tierBadge.style.paddingBottom = 2;
                 SetForgeBorder(tierBadge, 1f, tierCol, 4f);
@@ -5319,7 +5319,7 @@ namespace PlanetDiscover.Presentation.UI
                 var artFrame = new VisualElement { pickingMode = PickingMode.Ignore };
                 artFrame.style.width = 108; artFrame.style.height = 108;
                 artFrame.style.marginBottom = 8;
-                artFrame.style.backgroundColor = new Color(0.028f, 0.042f, 0.078f, 1f);
+                artFrame.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
                 artFrame.style.paddingLeft = 6; artFrame.style.paddingRight = 6;
                 artFrame.style.paddingTop = 6; artFrame.style.paddingBottom = 6;
                 artFrame.style.alignItems = Align.Center;
@@ -5386,7 +5386,7 @@ namespace PlanetDiscover.Presentation.UI
             rightPanel.style.flexGrow = 0;
             rightPanel.style.flexShrink = 0;
             rightPanel.style.minHeight = 0;
-            rightPanel.style.backgroundColor = new Color(0.050f, 0.072f, 0.125f, 0.98f);
+            rightPanel.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.98f);
             rightPanel.style.paddingLeft = 18; rightPanel.style.paddingRight = 18;
             rightPanel.style.paddingTop = 16; rightPanel.style.paddingBottom = 16;
             rightPanel.style.flexDirection = FlexDirection.Column;
@@ -5419,7 +5419,7 @@ namespace PlanetDiscover.Presentation.UI
                 var heroArtFrame = new VisualElement();
                 heroArtFrame.style.width = 176; heroArtFrame.style.height = 176;
                 heroArtFrame.style.marginBottom = 12;
-                heroArtFrame.style.backgroundColor = new Color(0.024f, 0.036f, 0.068f, 1f);
+                heroArtFrame.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
                 heroArtFrame.style.paddingLeft = 10; heroArtFrame.style.paddingRight = 10;
                 heroArtFrame.style.paddingTop = 10; heroArtFrame.style.paddingBottom = 10;
                 heroArtFrame.style.alignItems = Align.Center;
@@ -5458,7 +5458,7 @@ namespace PlanetDiscover.Presentation.UI
                 feeBar.style.paddingLeft = 12; feeBar.style.paddingRight = 12;
                 feeBar.style.paddingTop = 9; feeBar.style.paddingBottom = 9;
                 feeBar.style.marginBottom = 12;
-                feeBar.style.backgroundColor = new Color(0.036f, 0.052f, 0.092f, 1f);
+                feeBar.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 1f);
                 SetForgeBorder(feeBar, 1.2f, canAffordOne ? new Color(0.86f, 0.70f, 0.28f, 0.72f) : new Color(0.96f, 0.36f, 0.36f, 0.85f), 7f);
 
                 var feeLeft = new VisualElement();
@@ -7409,7 +7409,7 @@ namespace PlanetDiscover.Presentation.UI
             pill.style.marginRight = 10;
             pill.style.paddingLeft = 8; pill.style.paddingRight = 10;
             pill.style.paddingTop = 4; pill.style.paddingBottom = 4;
-            pill.style.backgroundColor = new Color(0.075f, 0.105f, 0.170f, 1.0f);
+            pill.style.backgroundColor = new Color(0.032f, 0.032f, 0.032f, 1.0f);
 
             var tex = Resources.Load<Texture2D>(iconPath);
             if (tex != null)
@@ -7445,7 +7445,7 @@ namespace PlanetDiscover.Presentation.UI
             thumb.style.marginRight = 12; thumb.style.flexShrink = 0;
             thumb.style.paddingLeft = 4; thumb.style.paddingRight = 4;
             thumb.style.paddingTop = 4; thumb.style.paddingBottom = 4;
-            thumb.style.backgroundColor = new Color(0.022f, 0.032f, 0.056f, 1.0f);
+            thumb.style.backgroundColor = new Color(0f, 0f, 0f, 1.0f);
             thumb.style.overflow = Overflow.Hidden;
             SetForgeBorder(thumb, 1.2f, new Color(borderCol.r, borderCol.g, borderCol.b, 0.56f), 7f);
             if (tex != null)

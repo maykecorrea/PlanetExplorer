@@ -20,7 +20,7 @@
     flex-direction: column;
     overflow: hidden;
     border-radius: 10px;
-    background-color: #03060e;
+    background-color: #000000;
     border-width: 1.2px;
     border-color: rgba(84, 174, 232, 0.28);
 }
@@ -42,7 +42,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(2, 4, 11, 0.22);
+    background-color: rgba(0, 0, 0, 0.22);
 }
 
 #skill_tree_sanctum_root #skill_tree_scroll {
@@ -83,13 +83,13 @@
     padding-left: 10px;
     padding-right: 10px;
     border-radius: 12px;
-    background-color: rgba(3, 6, 15, 0.34);
+    background-color: rgba(0, 0, 0, 0.34);
     border-width: 1px;
     border-color: rgba(74, 168, 224, 0.16);
 }
 
 .pd-st-branch-pane--gold {
-    background-color: rgba(8, 6, 14, 0.34);
+    background-color: rgba(0, 0, 0, 0.34);
     border-color: rgba(232, 186, 86, 0.20);
 }
 
@@ -145,7 +145,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.9px;
     color: #82f0ff;
-    background-color: rgba(6, 18, 36, 0.92);
+    background-color: rgba(8, 8, 8, 0.92);
     border-width: 1px;
     border-color: rgba(74, 212, 248, 0.48);
     border-radius: 999px;
@@ -167,7 +167,7 @@
     height: 4px;
     margin-top: 1px;
     border-radius: 999px;
-    background-color: rgba(3, 6, 14, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1px;
     border-color: rgba(84, 178, 224, 0.30);
     overflow: hidden;
@@ -260,7 +260,7 @@
     border-width: 1px;
     margin-left: 6px;
     margin-bottom: 2px;
-    background-color: rgba(12, 20, 38, 0.94);
+    background-color: rgba(9, 9, 9, 0.94);
 }
 
 /* ============================================================================
@@ -319,7 +319,7 @@
     padding-bottom: 2px;
     border-radius: 999px;
     border-width: 1.2px;
-    background-color: rgba(4, 9, 22, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     font-size: 10.5px;
     -unity-font-style: bold;
     letter-spacing: 0.6px;
@@ -333,7 +333,7 @@
     padding-left: 8px;
     padding-right: 8px;
     border-radius: 5px;
-    background-color: rgba(3, 6, 16, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
     border-width: 1px;
     border-color: rgba(84, 152, 212, 0.22);
 }
@@ -431,7 +431,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.5px;
     -unity-text-align: middle-center;
-    background-color: rgba(4, 8, 20, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
 }
 
 #skill_tree_sanctum_root Label.pd-st-ready-orb {
@@ -480,7 +480,7 @@
     right: 2%;
     bottom: 8%;
     border-radius: 8px;
-    background-color: rgba(4, 8, 20, 0.95);
+    background-color: rgba(0, 0, 0, 0.95);
 }
 
 .pd-st-inspector-frame {
@@ -513,7 +513,7 @@
     bottom: 5px;
     border-radius: 10px;
     overflow: hidden;
-    background-color: #050a18;
+    background-color: #000000;
     background-size: 100% 100%;
 }
 
@@ -563,7 +563,7 @@
 }
 .pd-st-insp-req-scroll .unity-scroller--vertical .unity-base-slider__drag-container,
 .pd-st-insp-req-scroll .unity-scroller--vertical .unity-base-slider__tracker {
-    background-color: rgba(8, 16, 34, 0.5);
+    background-color: rgba(0, 0, 0, 0.5);
     border-width: 0;
 }
 .pd-st-insp-req-scroll .unity-scroller--vertical .unity-base-slider__dragger {
@@ -598,7 +598,7 @@
     padding-right: 10px;
     margin-bottom: 4px;
     border-radius: 6px;
-    background-color: rgba(8, 16, 34, 0.88);
+    background-color: rgba(7, 7, 7, 0.88);
     border-width: 1px;
     border-color: rgba(92, 168, 224, 0.24);
 }
@@ -635,7 +635,7 @@
 }
 
 #skill_tree_sanctum_root Button#skill_tree_upgrade_btn.pd-st-btn-locked {
-    background-color: rgba(14, 22, 40, 0.92);
+    background-color: rgba(10, 10, 10, 0.92);
     border-width: 1.4px;
     border-color: rgba(114, 140, 178, 0.45);
     border-radius: 8px;

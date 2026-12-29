@@ -16,7 +16,7 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background-color: #040710;
+    background-color: #000000;
     border-radius: 10px;
     border-width: 1px;
     border-color: rgba(40, 224, 255, 0.24);
@@ -40,7 +40,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 8, 18, 0.42);
+    background-color: rgba(0, 0, 0, 0.42);
 }
 
 .pd-astral-shell {
@@ -68,7 +68,7 @@
     padding-bottom: 6px;
     padding-left: 10px;
     padding-right: 10px;
-    background-color: rgba(6, 12, 26, 0.88);
+    background-color: rgba(5, 5, 5, 0.88);
     border-radius: 8px;
     border-width: 1px;
     border-color: rgba(232, 197, 110, 0.30);
@@ -125,7 +125,7 @@
     padding-right: 10px;
     padding-top: 3px;
     padding-bottom: 3px;
-    background-color: rgba(12, 20, 38, 0.72);
+    background-color: rgba(9, 9, 9, 0.72);
     background-image: none;
     border-radius: 7px;
     border-width: 1px;
@@ -139,7 +139,7 @@
 }
 
 .pd-astral-root Button.pd-astral-board-tab:hover {
-    background-color: rgba(24, 42, 74, 0.88);
+    background-color: rgba(22, 22, 22, 0.88);
     border-color: rgba(40, 224, 255, 0.68);
     color: #EAF7FF;
     scale: 1.02 1.02;
@@ -154,13 +154,13 @@
 }
 
 .pd-astral-root Button.pd-astral-board-tab.is-locked {
-    background-color: rgba(10, 14, 26, 0.78);
+    background-color: rgba(6, 6, 6, 0.78);
     border-color: rgba(100, 116, 139, 0.28);
     color: #8292A8;
 }
 
 .pd-astral-root Button.pd-astral-board-tab.is-locked:hover {
-    background-color: rgba(24, 20, 32, 0.88);
+    background-color: rgba(10, 10, 10, 0.88);
     border-color: rgba(245, 158, 11, 0.52);
 }
 
@@ -181,19 +181,19 @@
     align-items: center;
     justify-content: center;
     border-radius: 16px;
-    background-color: rgba(5, 10, 22, 0.76);
+    background-color: rgba(0, 0, 0, 0.76);
     border-width: 1px;
     border-color: rgba(148, 163, 184, 0.22);
 }
 
 .pd-astral-root Button.pd-astral-board-tab.is-active .pd-astral-board-icon-wrap {
     border-color: rgba(40, 224, 255, 0.72);
-    background-color: rgba(8, 26, 46, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
 }
 
 .pd-astral-root Button.pd-astral-board-tab.is-locked .pd-astral-board-icon-wrap {
     border-color: rgba(245, 158, 11, 0.28);
-    background-color: rgba(8, 10, 18, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
 }
 
 .pd-astral-board-icon {
@@ -331,7 +331,7 @@
     padding-left: 10px;
     padding-right: 10px;
     border-radius: 999px;
-    background-color: rgba(9, 18, 34, 0.92);
+    background-color: rgba(8, 8, 8, 0.92);
     border-width: 1px;
     border-color: rgba(40, 224, 255, 0.34);
 }
@@ -369,7 +369,7 @@
     min-width: 0;
     min-height: 0;
     margin-right: 12px;
-    background-color: rgba(5, 10, 22, 0.34);
+    background-color: rgba(0, 0, 0, 0.34);
     border-radius: 10px;
     border-width: 1px;
     border-color: rgba(40, 224, 255, 0.22);
@@ -531,7 +531,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    background-color: rgba(5, 11, 24, 0.84);
+    background-color: rgba(5, 5, 5, 0.84);
     border-radius: 7px;
     border-width: 1px;
     border-color: rgba(148, 178, 212, 0.24);
@@ -612,7 +612,7 @@
     padding-bottom: 10px;
     padding-left: 12px;
     padding-right: 12px;
-    background-color: rgba(7, 13, 27, 0.97);
+    background-color: rgba(6, 6, 6, 0.97);
     border-radius: 8px;
     border-width: 1px;
     border-color: rgba(232, 197, 110, 0.65);
@@ -726,7 +726,7 @@
     flex-shrink: 0;
     flex-direction: column;
     overflow: hidden;
-    background-color: rgba(6, 12, 26, 0.93);
+    background-color: rgba(5, 5, 5, 0.93);
     border-radius: 10px;
     border-width: 1px;
     border-color: rgba(232, 197, 110, 0.36);
@@ -852,7 +852,7 @@
 }
 
 .pd-astral-card {
-    background-color: rgba(10, 20, 40, 0.84);
+    background-color: rgba(9, 9, 9, 0.84);
     border-radius: 8px;
     border-width: 1px;
     border-color: rgba(40, 224, 255, 0.24);
@@ -906,7 +906,7 @@
 
 .pd-astral-cap-track {
     height: 4px;
-    background-color: rgba(15, 23, 42, 0.9);
+    background-color: rgba(0, 0, 0, 0.9);
     border-radius: 3px;
     margin-bottom: 6px;
     overflow: hidden;
@@ -926,7 +926,7 @@
 .pd-astral-actions {
     flex-direction: column;
     flex-shrink: 0;
-    background-color: rgba(5, 11, 24, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
     border-radius: 9px;
     border-width: 1px;
     border-color: rgba(232, 197, 110, 0.30);
@@ -980,14 +980,14 @@
 }
 
 .pd-root .pd-astral-root Button.pd-astral-reset-btn.is-empty {
-    background-color: rgba(24, 24, 38, 0.74);
+    background-color: rgba(14, 14, 14, 0.74);
     border-color: rgba(148, 163, 184, 0.28);
     color: #8294AC;
     opacity: 0.72;
 }
 
 .pd-root .pd-astral-root Button.pd-astral-reset-btn.is-empty:hover {
-    background-color: rgba(34, 30, 44, 0.84);
+    background-color: rgba(18, 18, 18, 0.84);
     border-color: rgba(248, 113, 113, 0.42);
     color: #CBD5E1;
 }
@@ -1092,7 +1092,7 @@
 }
 
 .pd-root .pd-astral-root Button.pd-astral-primary-btn.is-disabled {
-    background-color: rgba(24, 34, 52, 0.88);
+    background-color: rgba(18, 18, 18, 0.88);
     border-color: rgba(112, 134, 168, 0.38);
     color: #9EB2CA;
 }
@@ -1152,14 +1152,14 @@
 }
 
 .pd-root .pd-astral-root Button.pd-astral-secondary-btn.is-locked {
-    background-color: rgba(14, 22, 38, 0.72);
+    background-color: rgba(10, 10, 10, 0.72);
     border-color: rgba(100, 130, 168, 0.32);
     color: #7D95B2;
     opacity: 0.78;
 }
 
 .pd-root .pd-astral-root Button.pd-astral-secondary-btn.is-locked:hover {
-    background-color: rgba(18, 28, 48, 0.84);
+    background-color: rgba(15, 15, 15, 0.84);
     border-color: rgba(100, 148, 196, 0.44);
     color: #A8C0DC;
     scale: 1 1;
@@ -1206,7 +1206,7 @@
     margin-right: 2px;
     padding-left: 6px;
     padding-right: 6px;
-    background-color: rgba(12, 20, 38, 0.78);
+    background-color: rgba(9, 9, 9, 0.78);
     background-image: none;
     border-radius: 6px;
     border-width: 1px;

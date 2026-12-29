@@ -236,7 +236,7 @@
     padding: 54px 44px 28px 44px;
     flex-direction: column;
     align-items: stretch;
-    background-color: #070912;
+    background-color: #000000;
     background-image: resource("Textures/UI/BossWarning/frame_boss_warn_modal_9s");
     -unity-slice-left: 112;
     -unity-slice-right: 112;
@@ -481,7 +481,7 @@
     padding: 6px 14px;
     margin-bottom: 8px;
     border-radius: 6px;
-    background-color: rgba(13, 16, 29, 0.92);
+    background-color: rgba(7, 7, 7, 0.92);
     border-width: 1px;
     border-color: rgba(216, 174, 94, 0.34);
     border-left-width: 3px;
@@ -515,7 +515,7 @@
     flex-shrink: 1;
     height: 10px;
     border-radius: 5px;
-    background-color: rgba(5, 7, 15, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     border-width: 1px;
     border-color: rgba(216, 174, 94, 0.36);
     overflow: hidden;
@@ -610,7 +610,7 @@
     align-items: center;
     justify-content: flex-start;
     background-image: none;
-    background-color: rgba(14, 17, 30, 0.90);
+    background-color: rgba(8, 8, 8, 0.90);
     border-width: 1.5px;
     border-color: rgba(120, 128, 152, 0.36);
     border-top-color: rgba(216, 174, 94, 0.32);
@@ -627,7 +627,7 @@
 .pd-bbw-slot:hover,
 .pd-bbw-root Button.pd-bbw-slot:hover {
     background-image: none;
-    background-color: rgba(24, 28, 46, 0.96);
+    background-color: rgba(16, 16, 16, 0.96);
     border-color: rgba(255, 227, 154, 0.72);
     translate: 0 -2px;
     scale: 1.025 1.025;
@@ -703,7 +703,7 @@
 /* Slot State: MISSING (Desaturated Obsidian Dim) */
 .pd-bbw-slot--missing,
 .pd-bbw-root Button.pd-bbw-slot--missing {
-    background-color: rgba(11, 13, 20, 0.72);
+    background-color: rgba(0, 0, 0, 0.72);
     border-color: rgba(88, 92, 114, 0.34);
     border-top-color: rgba(108, 114, 138, 0.28);
     opacity: 0.62;
@@ -711,7 +711,7 @@
 
 .pd-bbw-slot--missing:hover,
 .pd-bbw-root Button.pd-bbw-slot--missing:hover {
-    background-color: rgba(16, 19, 28, 0.80);
+    background-color: rgba(9, 9, 9, 0.80);
     border-color: rgba(122, 128, 152, 0.44);
     translate: 0 0;
     scale: 1 1;
@@ -763,7 +763,7 @@
     min-width: 24px;
     padding: 1px 5px;
     border-radius: 4px;
-    background-color: rgba(8, 10, 18, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     border-width: 1px;
     border-color: rgba(216, 174, 94, 0.56);
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
@@ -845,7 +845,7 @@
     margin-top: auto;
     padding: 2px 8px;
     border-radius: 3px;
-    background-color: rgba(8, 10, 18, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
     border-width: 1px;
     border-color: rgba(120, 128, 152, 0.36);
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
@@ -877,7 +877,7 @@
 }
 
 .pd-bbw-slot--missing .pd-bbw-slot-status {
-    background-color: rgba(16, 18, 28, 0.82);
+    background-color: rgba(8, 8, 8, 0.82);
     border-color: rgba(88, 92, 114, 0.32);
     color: #7d859c;
 }
@@ -904,7 +904,7 @@
     align-items: center;
     justify-content: flex-start;
     background-image: none;
-    background-color: rgba(14, 17, 30, 0.90);
+    background-color: rgba(8, 8, 8, 0.90);
     border-width: 1.5px;
     border-color: rgba(216, 174, 94, 0.36);
     border-radius: 7px;
@@ -917,7 +917,7 @@
 .pd-bbw-bonus-card:hover,
 .pd-bbw-root Button.pd-bbw-bonus-card:hover {
     background-image: none;
-    background-color: rgba(28, 26, 38, 0.96);
+    background-color: rgba(15, 15, 15, 0.96);
     border-color: #ffe39a;
     translate: 0 -1px;
     scale: 1.012 1.012;
@@ -945,7 +945,7 @@
 
 .pd-bbw-bonus-card--missing,
 .pd-bbw-root Button.pd-bbw-bonus-card--missing {
-    background-color: rgba(11, 13, 20, 0.72);
+    background-color: rgba(0, 0, 0, 0.72);
     border-color: rgba(88, 92, 114, 0.34);
     opacity: 0.62;
 }
@@ -1076,7 +1076,7 @@
     padding: 4px 14px;
     margin-bottom: 6px;
     border-radius: 4px;
-    background-color: rgba(11, 14, 26, 0.76);
+    background-color: rgba(6, 6, 6, 0.76);
     border-width: 1px;
     border-color: rgba(216, 174, 94, 0.22);
     flex-shrink: 0;
@@ -1165,7 +1165,7 @@
     flex-shrink: 0;
     margin-right: 9px;
     border-radius: 4px;
-    background-color: rgba(8, 10, 18, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     border-width: 1.5px;
     border-color: rgba(216, 174, 94, 0.68);
     align-items: center;

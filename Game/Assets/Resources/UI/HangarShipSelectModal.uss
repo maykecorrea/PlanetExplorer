@@ -10,7 +10,7 @@
     right: 0;
     top: 0;
     bottom: 0;
-    background-color: #03070F;
+    background-color: #000000;
     overflow: hidden;
     opacity: 1;
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
@@ -68,7 +68,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    background-color: rgba(3, 9, 20, 0.93);
+    background-color: rgba(0, 0, 0, 0.93);
     border-bottom-width: 1.5px;
     border-bottom-color: rgba(56, 224, 255, 0.48);
 }
@@ -113,7 +113,7 @@
     flex-direction: row;
     align-items: center;
     flex-shrink: 1;
-    background-color: rgba(6, 15, 30, 0.94);
+    background-color: rgba(6, 6, 6, 0.94);
     border-width: 1px;
     border-color: rgba(62, 198, 255, 0.28);
     border-radius: 7px;
@@ -251,7 +251,7 @@
     bottom: 96px;
     width: 468px;
     flex-direction: column;
-    background-color: rgba(4, 11, 24, 0.90);
+    background-color: rgba(0, 0, 0, 0.90);
     border-width: 1.2px;
     border-top-width: 2px;
     border-color: rgba(56, 212, 255, 0.30);
@@ -318,7 +318,7 @@
     border-radius: 5px;
     border-width: 1px;
     border-color: rgba(72, 162, 220, 0.36);
-    background-color: rgba(9, 20, 38, 0.92);
+    background-color: rgba(9, 9, 9, 0.92);
     color: #96C6E6;
     font-size: 10px;
     -unity-font-style: bold;
@@ -362,13 +362,13 @@
     border-left-width: 4px;
     border-color: rgba(56, 124, 180, 0.30);
     border-left-color: rgba(56, 224, 255, 0.52);
-    background-color: rgba(8, 18, 36, 0.90);
+    background-color: rgba(8, 8, 8, 0.90);
     transition-property: background-color, border-color;
     transition-duration: 0.14s;
 }
 
 #AceShipSelectBackdrop .ace-ship-card:hover {
-    background-color: rgba(14, 34, 64, 0.95);
+    background-color: rgba(18, 18, 18, 0.95);
     border-color: rgba(90, 228, 255, 0.68);
 }
 
@@ -384,7 +384,7 @@
 
 #AceShipSelectBackdrop .ace-ship-card--locked {
     opacity: 0.80;
-    background-color: rgba(7, 13, 24, 0.84);
+    background-color: rgba(6, 6, 6, 0.84);
     border-left-color: rgba(124, 152, 184, 0.38);
 }
 
@@ -395,7 +395,7 @@
     border-radius: 6px;
     border-width: 1px;
     border-color: rgba(74, 206, 255, 0.36);
-    background-color: rgba(3, 9, 19, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
@@ -493,7 +493,7 @@
     bottom: 96px;
     width: 404px;
     flex-direction: column;
-    background-color: rgba(4, 11, 24, 0.90);
+    background-color: rgba(0, 0, 0, 0.90);
     border-width: 1.2px;
     border-top-width: 2px;
     border-color: rgba(56, 212, 255, 0.30);
@@ -548,7 +548,7 @@
 
 #AceShipSelectBackdrop .ace-cp-box {
     align-items: flex-end;
-    background-color: rgba(14, 28, 52, 0.94);
+    background-color: rgba(15, 15, 15, 0.94);
     border-width: 1.2px;
     border-color: rgba(255, 204, 78, 0.62);
     border-radius: 7px;
@@ -655,7 +655,7 @@
 #AceShipSelectBackdrop .ace-stat-track {
     height: 9px;
     border-radius: 4px;
-    background-color: rgba(10, 22, 42, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     border-width: 1px;
     border-color: rgba(62, 178, 234, 0.26);
     overflow: hidden;
@@ -691,7 +691,7 @@
 #AceShipSelectBackdrop .ace-spec-cell {
     width: 31.8%;
     flex-direction: column;
-    background-color: rgba(8, 19, 36, 0.94);
+    background-color: rgba(8, 8, 8, 0.94);
     border-width: 1px;
     border-color: rgba(62, 188, 240, 0.24);
     border-radius: 6px;
@@ -722,7 +722,7 @@
 
 /* Loadout Strip & Unlock Requirements Box */
 #AceShipSelectBackdrop .ace-loadout-box {
-    background-color: rgba(8, 19, 36, 0.92);
+    background-color: rgba(8, 8, 8, 0.92);
     border-width: 1px;
     border-color: rgba(62, 204, 255, 0.26);
     border-radius: 7px;
@@ -743,7 +743,7 @@
 
 /* ==================== INLINE COMMISSIONING REQUIREMENTS CARD ==================== */
 #AceShipSelectBackdrop .ace-unlock-box {
-    background-color: rgba(7, 15, 30, 0.96);
+    background-color: rgba(6, 6, 6, 0.96);
     border-width: 1.2px;
     border-top-width: 2.5px;
     border-color: rgba(255, 194, 72, 0.44);
@@ -870,7 +870,7 @@
 
 #AceShipSelectBackdrop .ace-req-row {
     flex-direction: column;
-    background-color: rgba(11, 22, 42, 0.92);
+    background-color: rgba(9, 9, 9, 0.92);
     border-width: 1px;
     border-color: rgba(66, 148, 206, 0.22);
     border-radius: 6px;
@@ -945,7 +945,7 @@
     height: 3px;
     margin-top: 4px;
     border-radius: 2px;
-    background-color: rgba(4, 10, 22, 0.90);
+    background-color: rgba(0, 0, 0, 0.90);
     overflow: hidden;
 }
 
@@ -977,7 +977,7 @@
 }
 
 #AceShipSelectBackdrop .ace-unlock-tip-box {
-    background-color: rgba(10, 26, 48, 0.78);
+    background-color: rgba(13, 13, 13, 0.78);
     border-left-width: 2.5px;
     border-left-color: rgba(66, 224, 255, 0.70);
     border-radius: 4px;
@@ -1034,7 +1034,7 @@
     border-radius: 7px;
     border-width: 1px;
     border-color: rgba(56, 212, 255, 0.24);
-    background-color: rgba(6, 18, 34, 0.92);
+    background-color: rgba(7, 7, 7, 0.92);
     flex-shrink: 0;
 }
 
@@ -1063,7 +1063,7 @@
     right: 0;
     top: 0;
     bottom: 0;
-    background-color: rgba(2, 6, 14, 0.78);
+    background-color: rgba(0, 0, 0, 0.78);
     align-items: center;
     justify-content: center;
     padding: 24px;
@@ -1074,7 +1074,7 @@
     max-width: 94%;
     max-height: 90%;
     flex-direction: column;
-    background-color: rgba(5, 13, 28, 0.98);
+    background-color: rgba(0, 0, 0, 0.98);
     border-width: 1.5px;
     border-top-width: 3.5px;
     border-color: rgba(74, 198, 255, 0.42);
@@ -1114,7 +1114,7 @@
     border-radius: 10px;
     border-width: 1.5px;
     border-color: rgba(78, 220, 255, 0.62);
-    background-color: rgba(3, 9, 20, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     align-items: center;
     justify-content: center;
     padding: 4px;
@@ -1208,7 +1208,7 @@
     border-radius: 8px;
     border-width: 1px;
     border-color: rgba(66, 204, 255, 0.30);
-    background-color: rgba(10, 24, 46, 0.90);
+    background-color: rgba(10, 10, 10, 0.90);
     margin-bottom: 14px;
 }
 
@@ -1278,7 +1278,7 @@
 
 #AceShipSelectBackdrop .ace-comm-row {
     flex-direction: column;
-    background-color: rgba(10, 22, 42, 0.94);
+    background-color: rgba(9, 9, 9, 0.94);
     border-width: 1.2px;
     border-color: rgba(68, 162, 222, 0.24);
     border-radius: 9px;
@@ -1380,7 +1380,7 @@
     height: 4px;
     margin-top: 6px;
     border-radius: 2px;
-    background-color: rgba(3, 9, 20, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     overflow: hidden;
 }
 
@@ -1398,7 +1398,7 @@
 }
 
 #AceShipSelectBackdrop .ace-comm-tip-strip {
-    background-color: rgba(9, 24, 46, 0.88);
+    background-color: rgba(10, 10, 10, 0.88);
     border-left-width: 3px;
     border-left-color: #4CE8FF;
     border-radius: 6px;
@@ -1498,7 +1498,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    background-color: rgba(3, 9, 20, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-top-width: 1.5px;
     border-top-color: rgba(56, 224, 255, 0.52);
 }
@@ -1512,7 +1512,7 @@
 #AceShipSelectBackdrop .ace-cam-dock {
     flex-direction: row;
     align-items: center;
-    background-color: rgba(6, 15, 30, 0.94);
+    background-color: rgba(6, 6, 6, 0.94);
     border-width: 1px;
     border-color: rgba(64, 190, 245, 0.28);
     border-radius: 9px;
@@ -1604,7 +1604,7 @@
     border-radius: 7px;
     border-width: 1px;
     border-color: rgba(66, 178, 232, 0.24);
-    background-color: rgba(6, 14, 28, 0.90);
+    background-color: rgba(6, 6, 6, 0.90);
 }
 
 #AceShipSelectBackdrop Label.ace-cam-telemetry {
@@ -1735,7 +1735,7 @@
     width: 340px;
     padding: 24px 26px;
     border-radius: 14px;
-    background-color: rgba(6, 12, 24, 0.90);
+    background-color: rgba(5, 5, 5, 0.90);
     border-width: 1.5px;
     border-top-width: 2.5px;
     border-color: rgba(244, 114, 128, 0.48);

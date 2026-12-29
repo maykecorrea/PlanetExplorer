@@ -23,8 +23,8 @@ namespace PlanetDiscover.Presentation.UI
         public const string PointerBeaconPath = "Textures/UI/Tutorial/pointer_tutorial_beacon_aaa";
         public const string SpotlightBlurShaderPath = "Shaders/UI/UI_TutorialSpotlightBlur";
 
-        public static readonly Color ObsidianDeep = new Color(0.032f, 0.052f, 0.105f, 0.94f);
-        public static readonly Color ObsidianGlass = new Color(0.045f, 0.075f, 0.145f, 0.88f);
+        public static readonly Color ObsidianDeep = new Color(0.020f, 0.020f, 0.020f, 0.94f);
+        public static readonly Color ObsidianGlass = new Color(0.028f, 0.028f, 0.028f, 0.88f);
         public static readonly Color GoldBright = new Color(0.98f, 0.86f, 0.48f, 1f);
         public static readonly Color GoldWarm = new Color(0.92f, 0.74f, 0.30f, 1f);
         public static readonly Color CyanGlow = new Color(0.28f, 0.90f, 1.00f, 1f);
@@ -215,7 +215,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                host.style.backgroundColor = new Color(0.08f, 0.16f, 0.28f, 0.95f);
+                host.style.backgroundColor = new Color(0f, 0f, 0f, 0.95f);
                 host.style.borderTopWidth = host.style.borderBottomWidth = host.style.borderLeftWidth = host.style.borderRightWidth = 1.5f;
                 host.style.borderTopColor = host.style.borderBottomColor = host.style.borderLeftColor = host.style.borderRightColor = GoldWarm;
                 host.style.borderTopLeftRadius = host.style.borderTopRightRadius =
@@ -1158,7 +1158,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             // Quando o shader GPU de Blur+Spotlight está ativo, ele desenha o blur + escurecimento;
             // as cortinas ficam 100% transparentes e servem apenas como bloqueadoras de clique quando BlockOutside=true.
-            Color c = _gpuBlurActive ? Color.clear : new Color(0.008f, 0.016f, 0.038f, _dimAlpha);
+            Color c = _gpuBlurActive ? Color.clear : new Color(0f, 0f, 0f, _dimAlpha);
             if (_scrimTop != null) _scrimTop.style.backgroundColor = c;
             if (_scrimBottom != null) _scrimBottom.style.backgroundColor = c;
             if (_scrimLeft != null) _scrimLeft.style.backgroundColor = c;
@@ -1369,7 +1369,7 @@ namespace PlanetDiscover.Presentation.UI
             _blurMat.SetFloat(PropMaxOutsideAlpha, MaxBackdropAlpha);
             _blurMat.SetFloat(PropFeather, 0.016f);
             _blurMat.SetFloat(PropCornerRadius, 0.013f);
-            _blurMat.SetColor(PropDimColor, new Color(0.010f, 0.020f, 0.048f, Mathf.Min(_dimAlpha, MaxBackdropAlpha)));
+            _blurMat.SetColor(PropDimColor, new Color(0f, 0f, 0f, Mathf.Min(_dimAlpha, MaxBackdropAlpha)));
             _blurMat.SetFloat(PropVignetteStrength, 0.44f);
             _blurMat.SetColor(PropRingColor, _accent);
             _blurMat.SetColor(PropRingSecondaryColor, _accentSecondary);

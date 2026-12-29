@@ -37,7 +37,7 @@ namespace PlanetDiscover.Presentation.UI
                 Color soft = new Color(main.r, main.g, main.b, 0.30f);
 
                 // disco de vidro
-                p.fillColor = new Color(0.02f, 0.06f, 0.14f, 0.92f);
+                p.fillColor = new Color(0f, 0f, 0f, 0.92f);
                 p.BeginPath(); p.Arc(c, R, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
                 // anel base
                 p.lineWidth = Mathf.Max(1.1f, 1.5f * s); p.strokeColor = soft;
@@ -89,7 +89,7 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.alignItems = Align.Center;
             btn.style.justifyContent = Justify.SpaceBetween;
             btn.style.overflow = Overflow.Visible;
-            btn.style.backgroundColor = new Color(0.03f, 0.07f, 0.16f, 1f);
+            btn.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 1f);
             btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius = 9;
             btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 9;
             btn.style.borderTopWidth = btn.style.borderBottomWidth = 1.5f;

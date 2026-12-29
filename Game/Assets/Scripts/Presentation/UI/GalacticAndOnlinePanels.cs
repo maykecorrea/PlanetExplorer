@@ -92,7 +92,7 @@ namespace PlanetDiscover.Presentation.UI
             _hangarFleetAndRepairContainer = new VisualElement();
             _hangarFleetAndRepairContainer.style.flexDirection = FlexDirection.Column;
             _hangarFleetAndRepairContainer.style.flexGrow = 1;
-            _hangarFleetAndRepairContainer.style.backgroundColor = new Color(0.04f, 0.06f, 0.11f, 0.88f);
+            _hangarFleetAndRepairContainer.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.88f);
             _hangarFleetAndRepairContainer.style.paddingLeft = 14;
             _hangarFleetAndRepairContainer.style.paddingRight = 14;
             _hangarFleetAndRepairContainer.style.paddingTop = 10;
@@ -188,7 +188,7 @@ namespace PlanetDiscover.Presentation.UI
                 row.style.paddingLeft = 10; row.style.paddingRight = 10;
                 row.style.paddingTop = 5; row.style.paddingBottom = 5;
                 row.style.marginBottom = 4;
-                row.style.backgroundColor = new Color(0.07f, 0.11f, 0.18f, 0.92f);
+                row.style.backgroundColor = new Color(0.032f, 0.032f, 0.032f, 0.92f);
 
                 bool damaged = ship.EffectiveCurrentHp < ship.MaxHp;
                 var nameLbl = new Label($"{ship.Name} ({OrbitalBattleSimulation.GetRoleDisplayName(ship.Role)} T{ship.UpgradeTier})  ·  HP {ship.EffectiveCurrentHp}/{ship.MaxHp}  ·  [{(ship.AssignedToMarshalFleet ? "NA FROTA" : "RESERVA")}]");
@@ -455,7 +455,7 @@ namespace PlanetDiscover.Presentation.UI
                 Color tierCol = discovered
                     ? SplitCharacterModalPanel.GetTierHighlightColor(m.AsEquipmentTier)
                     : new Color(0.32f, 0.38f, 0.48f, 0.75f);
-                mCard.style.backgroundColor = new Color(0.05f, 0.08f, 0.14f, 0.90f);
+                mCard.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.90f);
                 mCard.style.borderTopWidth = 1.5f; mCard.style.borderBottomWidth = 1.5f;
                 mCard.style.borderLeftWidth = 1.5f; mCard.style.borderRightWidth = 1.5f;
                 mCard.style.borderTopColor = tierCol; mCard.style.borderBottomColor = tierCol;
@@ -545,7 +545,7 @@ namespace PlanetDiscover.Presentation.UI
                     chip.style.borderTopRightRadius = 5;
                     chip.style.borderBottomLeftRadius = 5;
                     chip.style.borderBottomRightRadius = 5;
-                    chip.style.backgroundColor = new Color(0.05f, 0.08f, 0.15f, 0.92f);
+                    chip.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.92f);
                     chip.style.borderTopWidth = 1f; chip.style.borderBottomWidth = 1f;
                     chip.style.borderLeftWidth = 1f; chip.style.borderRightWidth = 1f;
                     chip.style.borderTopColor = accent; chip.style.borderBottomColor = accent;

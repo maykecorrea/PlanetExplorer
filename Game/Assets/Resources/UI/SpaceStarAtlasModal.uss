@@ -17,7 +17,7 @@
     right: 0;
     top: 0;
     bottom: 0;
-    background-color: rgba(1, 3, 9, 0.78);
+    background-color: rgba(0, 0, 0, 0.78);
     align-items: center;
     justify-content: center;
 }
@@ -48,7 +48,7 @@
     max-height: 1020px;
     min-width: 920px;
     min-height: 540px;
-    background-color: rgba(3, 6, 15, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     border-top-width: 1.5px;
     border-bottom-width: 1.5px;
     border-left-width: 1.5px;
@@ -311,7 +311,7 @@
     font-size: 12.5px;
     -unity-font-style: normal;
     color: rgb(232, 244, 255);
-    background-color: rgba(7, 16, 36, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     border-width: 1px;
     border-color: rgba(72, 188, 240, 0.44);
     border-radius: 6px;
@@ -328,7 +328,7 @@
 .sa-overlay TextField.sa-search > .unity-text-field__input:focus,
 .sa-overlay TextField.sa-search .unity-base-text-field__input:focus {
     border-color: rgba(132, 228, 255, 0.92);
-    background-color: rgba(10, 22, 48, 0.98);
+    background-color: rgba(0, 0, 0, 0.98);
 }
 
 .sa-overlay TextField.sa-search .unity-text-element,
@@ -366,7 +366,7 @@
     border-radius: 13px;
     border-width: 1px;
     border-color: rgba(94, 164, 214, 0.46);
-    background-color: rgba(11, 22, 46, 0.94);
+    background-color: rgba(10, 10, 10, 0.94);
     color: rgb(206, 230, 252);
     font-size: 10px;
     -unity-font-style: bold;
@@ -384,7 +384,7 @@
     border-width: 1px;
     border-radius: 13px;
     border-color: rgba(122, 220, 255, 0.88);
-    background-color: rgba(20, 42, 78, 0.98);
+    background-color: rgba(22, 22, 22, 0.98);
     color: rgb(255, 255, 255);
     translate: 0 0;
     scale: 1 1;
@@ -396,7 +396,7 @@
     border-width: 1px;
     border-radius: 13px;
     border-color: rgba(246, 208, 114, 0.90);
-    background-color: rgba(28, 48, 82, 0.98);
+    background-color: rgba(22, 22, 22, 0.98);
     translate: 0 0;
     scale: 1 1;
 }
@@ -407,7 +407,7 @@
     border-width: 1px;
     border-radius: 13px;
     border-color: rgba(122, 220, 255, 0.80);
-    background-color: rgba(14, 28, 56, 0.96);
+    background-color: rgba(15, 15, 15, 0.96);
 }
 
 /* ----------------------------------------------------------------------------
@@ -417,7 +417,7 @@
 .sa-details-card {
     position: relative;
     flex-shrink: 0;
-    background-color: rgba(5, 11, 26, 0.95);
+    background-color: rgba(5, 5, 5, 0.95);
     border-width: 1px;
     border-color: rgba(214, 174, 86, 0.58);
     border-radius: 8px;
@@ -691,7 +691,7 @@
     border-radius: 6px;
     border-width: 1px;
     border-color: rgba(74, 134, 188, 0.36);
-    background-color: rgba(8, 17, 36, 0.92);
+    background-color: rgba(7, 7, 7, 0.92);
     color: rgb(232, 244, 255);
     flex-shrink: 0;
     -unity-text-align: middle-left;
@@ -706,7 +706,7 @@
     border-width: 1px;
     border-radius: 6px;
     border-color: rgba(110, 212, 248, 0.84);
-    background-color: rgba(16, 36, 68, 0.96);
+    background-color: rgba(19, 19, 19, 0.96);
     translate: 0 0;
     scale: 1 1;
 }
@@ -717,7 +717,7 @@
     border-width: 1px;
     border-radius: 6px;
     border-color: rgba(246, 208, 114, 0.88);
-    background-color: rgba(22, 42, 74, 0.98);
+    background-color: rgba(22, 22, 22, 0.98);
     translate: 0 0;
     scale: 1 1;
 }
@@ -728,7 +728,7 @@
     border-width: 1px;
     border-radius: 6px;
     border-color: rgba(110, 212, 248, 0.72);
-    background-color: rgba(12, 26, 52, 0.95);
+    background-color: rgba(14, 14, 14, 0.95);
 }
 
 /* ----------------------------------------------------------------------------
@@ -799,7 +799,7 @@
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(6, 13, 28, 0.86);
+    background-color: rgba(0, 0, 0, 0.86);
     background-image: none;
     border-width: 1px;
     border-color: rgba(78, 174, 224, 0.24);

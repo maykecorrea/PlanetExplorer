@@ -154,7 +154,7 @@
     padding-right: 24px;
     padding-top: 9px;
     padding-bottom: 9px;
-    background-color: rgba(4, 10, 26, 0.86);
+    background-color: rgba(4, 4, 4, 0.86);
     border-top-width: 2px;
     border-bottom-width: 2px;
     border-left-width: 2px;
@@ -249,7 +249,7 @@
     height: 6px;
     margin-top: 6px;
     border-radius: 3px;
-    background-color: rgba(14, 28, 56, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     border-width: 1px;
     border-color: rgba(84, 188, 255, 0.45);
     overflow: hidden;

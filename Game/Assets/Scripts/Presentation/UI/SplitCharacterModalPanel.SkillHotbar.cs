@@ -142,7 +142,7 @@ namespace PlanetDiscover.Presentation.UI
             badge.style.unityFontStyleAndWeight = FontStyle.Bold;
             badge.style.unityTextAlign = TextAnchor.MiddleCenter;
             badge.style.color = new Color(1f, 0.93f, 0.62f, 1f);
-            badge.style.backgroundColor = new Color(0.03f, 0.05f, 0.12f, 0.94f);
+            badge.style.backgroundColor = new Color(0f, 0f, 0f, 0.94f);
             SetBorderWidth(badge.style, 1f);
             SetBorderColor(badge.style, CosmicTheme.Gold);
             SetBorderRadius(badge.style, 5f);
@@ -175,7 +175,7 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
             backdrop.style.justifyContent = Justify.Center;
             backdrop.style.alignItems = Align.Center;
-            backdrop.style.backgroundColor = new Color(0.012f, 0.022f, 0.055f, 0.76f);
+            backdrop.style.backgroundColor = new Color(0f, 0f, 0f, 0.76f);
             backdrop.style.opacity = 0f;
             backdrop.RegisterCallback<PointerDownEvent>(evt =>
             {
@@ -190,7 +190,7 @@ namespace PlanetDiscover.Presentation.UI
             card.style.maxWidth = Length.Percent(96);
             card.style.paddingTop = 22; card.style.paddingBottom = 20;
             card.style.paddingLeft = 26; card.style.paddingRight = 26;
-            card.style.backgroundColor = new Color(0.032f, 0.052f, 0.112f, 0.97f);
+            card.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.97f);
             SetBorderWidth(card.style, 1.5f);
             SetBorderColor(card.style, new Color(accent.r, accent.g, accent.b, 0.72f));
             card.style.borderTopWidth = 2.5f;
@@ -255,7 +255,7 @@ namespace PlanetDiscover.Presentation.UI
             cancel.style.fontSize = 12;
             cancel.style.unityFontStyleAndWeight = FontStyle.Bold;
             cancel.style.color = new Color(0.80f, 0.90f, 1f, 1f);
-            cancel.style.backgroundColor = new Color(0.07f, 0.12f, 0.24f, 0.95f);
+            cancel.style.backgroundColor = new Color(0.055f, 0.055f, 0.055f, 0.95f);
             SetBorderWidth(cancel.style, 1f);
             SetBorderColor(cancel.style, new Color(0.40f, 0.62f, 0.95f, 0.8f));
             SetBorderRadius(cancel.style, 8f);
@@ -290,7 +290,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var box = new VisualElement { pickingMode = PickingMode.Ignore };
             box.style.width = 72; box.style.height = 72;
-            box.style.backgroundColor = new Color(0.02f, 0.04f, 0.09f, 0.96f);
+            box.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
             Color idle = isThis ? CosmicTheme.Gold : new Color(0.30f, 0.46f, 0.72f, 0.85f);
             SetBorderWidth(box.style, isThis ? 2.5f : 1.5f);
             SetBorderColor(box.style, idle);

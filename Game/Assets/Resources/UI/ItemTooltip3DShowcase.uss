@@ -67,7 +67,7 @@
     padding: 2px 7px;
     border-radius: 4px;
     border-width: 1px;
-    background-color: rgba(8, 20, 38, 0.88);
+    background-color: rgba(8, 8, 8, 0.88);
     margin-left: 6px;
     flex-shrink: 0;
 }
@@ -93,7 +93,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.45px;
     color: rgba(140, 226, 255, 0.96);
-    background-color: rgba(10, 28, 52, 0.84);
+    background-color: rgba(14, 14, 14, 0.84);
     border-width: 1px;
     border-color: rgba(74, 196, 245, 0.34);
     border-radius: 4px;
@@ -169,7 +169,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    background-color: rgba(8, 19, 36, 0.78);
+    background-color: rgba(8, 8, 8, 0.78);
     border-width: 1px;
     border-color: rgba(66, 172, 224, 0.18);
     border-left-width: 2.5px;
@@ -251,7 +251,7 @@
 /* ── Cartão de Conjunto de Armadura ── */
 .pd-tip-set-card {
     flex-direction: column;
-    background-color: rgba(10, 18, 34, 0.74);
+    background-color: rgba(8, 8, 8, 0.74);
     border-width: 1px;
     border-color: rgba(240, 196, 86, 0.32);
     border-radius: 6px;
@@ -262,7 +262,7 @@
 /* ── Cartão de Efeitos para Itens Comuns / Consumíveis / Joias ── */
 .pd-tip-effect-card {
     flex-direction: column;
-    background-color: rgba(8, 18, 34, 0.72);
+    background-color: rgba(8, 8, 8, 0.72);
     border-width: 1px;
     border-color: rgba(68, 186, 238, 0.22);
     border-radius: 6px;
@@ -272,7 +272,7 @@
 }
 
 .pd-tip-hint-strip {
-    background-color: rgba(8, 22, 42, 0.78);
+    background-color: rgba(9, 9, 9, 0.78);
     border-width: 1px;
     border-color: rgba(66, 206, 250, 0.30);
     border-radius: 5px;
@@ -288,7 +288,7 @@
 
 .pd-tip-art-frame {
     flex-grow: 1;
-    background-color: rgb(4, 8, 18);
+    background-color: rgb(0, 0, 0);
     border-width: 1.5px;
     border-radius: 9px;
     overflow: hidden;
@@ -313,7 +313,7 @@
     flex-direction: row;
     align-items: center;
     padding: 2px 8px 2px 6px;
-    background-color: rgba(6, 14, 26, 0.86);
+    background-color: rgba(6, 6, 6, 0.86);
     border-width: 1px;
     border-radius: 5px;
 }
@@ -351,7 +351,7 @@
     right: 6px;
     bottom: 5px;
     padding: 3px 8px;
-    background-color: rgba(5, 11, 22, 0.86);
+    background-color: rgba(0, 0, 0, 0.86);
     border-width: 1px;
     border-radius: 5px;
 }
@@ -383,7 +383,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.4px;
     color: rgba(232, 245, 255, 0.96);
-    background-color: rgba(8, 16, 30, 0.88);
+    background-color: rgba(7, 7, 7, 0.88);
     border-width: 1px;
     border-color: rgba(94, 178, 226, 0.48);
     border-radius: 5px;

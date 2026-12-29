@@ -27,7 +27,7 @@
     right: 1.8%;
     bottom: 2.2%;
     border-radius: 8px;
-    background-color: #050914;
+    background-color: #000000;
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
@@ -42,7 +42,7 @@
     right: 1.8%;
     bottom: 2.2%;
     border-radius: 8px;
-    background-color: rgba(4, 9, 20, 0.72);
+    background-color: rgba(0, 0, 0, 0.72);
 }
 
 /* Moldura externa esculpida 1:1 com brasão astrolábio rompendo o topo (não bloqueia cliques) */
@@ -107,7 +107,7 @@
     padding: 10px 16px 10px 12px;
     margin-bottom: 12px;
     border-radius: 10px;
-    background-color: rgba(6, 13, 28, 0.91);
+    background-color: rgba(6, 6, 6, 0.91);
     border-width: 1.2px;
     border-left-width: 3.5px;
     border-color: rgba(238, 196, 94, 0.44);
@@ -129,7 +129,7 @@
     border-radius: 10px;
     border-width: 2px;
     border-color: #f6cb5a;
-    background-color: #081122;
+    background-color: #000000;
     overflow: hidden;
 }
 
@@ -311,7 +311,7 @@
     right: 18px;
     bottom: 18px;
     border-radius: 6px;
-    background-color: #050a16;
+    background-color: #000000;
     overflow: hidden;
 }
 
@@ -329,7 +329,7 @@
     top: 18px;
     right: 18px;
     height: 76px;
-    background-color: rgba(4, 9, 20, 0.56);
+    background-color: rgba(0, 0, 0, 0.56);
 }
 
 .pd-dh-portal-card--cyan .pd-dh-portal-vignette-top {
@@ -384,7 +384,7 @@
 .pd-dh-portal-tag {
     padding: 4px 11px;
     border-radius: 6px;
-    background-color: rgba(10, 18, 34, 0.90);
+    background-color: rgba(8, 8, 8, 0.90);
     border-width: 1px;
     border-color: rgba(244, 198, 92, 0.58);
     font-size: 9.5px;
@@ -429,7 +429,7 @@
     margin: 0 40px 38px 40px;
     padding: 13px 16px 13px 16px;
     border-radius: 9px;
-    background-color: rgba(5, 10, 22, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1.2px;
     border-color: rgba(244, 198, 92, 0.45);
 }
@@ -569,7 +569,7 @@ Scroller.unity-scroller--vertical .unity-base-slider__tracker {
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);
@@ -647,7 +647,7 @@ Scroller.unity-scroller--horizontal .unity-base-slider__tracker {
     left: 0;
     right: 0;
     margin: 0;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);

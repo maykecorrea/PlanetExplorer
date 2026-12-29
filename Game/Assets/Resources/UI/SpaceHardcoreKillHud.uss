@@ -179,7 +179,7 @@
     padding-left: 8px;
     padding-right: 8px;
     border-radius: 5px;
-    background-color: rgba(4, 10, 22, 0.90);
+    background-color: rgba(0, 0, 0, 0.90);
     border-width: 1px;
     border-color: rgba(214, 170, 76, 0.58);
     overflow: hidden;
@@ -222,7 +222,7 @@
     bottom: 6px;
     overflow: hidden;
     border-radius: 5px;
-    background-color: rgba(4, 10, 22, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     align-items: center;
     justify-content: center;
 }
@@ -234,7 +234,7 @@
     top: 32.0%;
     bottom: 36.6%;
     border-radius: 2px;
-    background-color: rgba(3, 8, 18, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     overflow: hidden;
 }
 
@@ -273,7 +273,7 @@
     padding-top: 1px;
     padding-bottom: 1px;
     border-radius: 5px;
-    background-color: rgba(3, 8, 18, 0.72);
+    background-color: rgba(0, 0, 0, 0.72);
     border-width: 1px;
     border-color: rgba(255, 224, 146, 0.22);
     max-width: 100%;

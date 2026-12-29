@@ -167,7 +167,7 @@ namespace PlanetDiscover.Presentation.UI
             Root.style.minHeight = 0;
             Root.style.overflow = Overflow.Hidden;
             SetRadius(Root, 8);
-            Root.style.backgroundColor = new Color(0.006f, 0.014f, 0.040f, 0.97f);
+            Root.style.backgroundColor = new Color(0f, 0f, 0f, 0.97f);
             SetBorder(Root, 1, new Color(0.24f, 0.76f, 0.96f, 0.50f));
 
             _canvas = Layer("StarMapCanvas");
@@ -216,7 +216,7 @@ namespace PlanetDiscover.Presentation.UI
             _tooltip.pickingMode = PickingMode.Ignore;
             _tooltip.style.position = Position.Absolute;
             _tooltip.style.display = DisplayStyle.None;
-            _tooltip.style.backgroundColor = new Color(0.014f, 0.032f, 0.084f, 0.96f);
+            _tooltip.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.96f);
             _tooltip.style.paddingLeft = 14; _tooltip.style.paddingRight = 14; _tooltip.style.paddingTop = 10; _tooltip.style.paddingBottom = 11;
             SetRadius(_tooltip, 7);
             SetBorder(_tooltip, 1, new Color(0.84f, 0.68f, 0.34f, 0.68f));
@@ -1725,7 +1725,7 @@ namespace PlanetDiscover.Presentation.UI
             box.style.bottom = 12;
             box.style.maxWidth = Length.Percent(96f);
             box.style.flexDirection = FlexDirection.Column;
-            box.style.backgroundColor = new Color(0.012f, 0.028f, 0.072f, 0.92f);
+            box.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.92f);
             box.style.paddingLeft = 12; box.style.paddingRight = 12; box.style.paddingTop = 6; box.style.paddingBottom = 6;
             SetRadius(box, 7);
             SetBorder(box, 1, new Color(0.84f, 0.68f, 0.34f, 0.56f));

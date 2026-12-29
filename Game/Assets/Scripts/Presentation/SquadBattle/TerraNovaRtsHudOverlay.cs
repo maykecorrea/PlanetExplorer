@@ -110,7 +110,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
-        private static readonly Color BgDark = new Color(0.05f, 0.08f, 0.13f, 0.93f);
+        private static readonly Color BgDark = new Color(0.024f, 0.024f, 0.024f, 0.93f);
         private static readonly Color Gold = new Color(0.96f, 0.80f, 0.36f, 1f);
         private static readonly Color Emerald = new Color(0.32f, 0.92f, 0.58f, 1f);
         private static readonly Color Crimson = new Color(0.95f, 0.28f, 0.32f, 1f);
@@ -173,7 +173,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // 2. Card do Tutorial Guiado Interativo (rail direito abaixo da TopBar: right 16px, top 64px, width 390px)
             _tutorialCard = MakePanel(root, "TerraNovaTutorialCard",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-16f, -64f), new Vector2(390f, 204f), new Color(0.06f, 0.09f, 0.16f, 0.95f));
+                new Vector2(-16f, -64f), new Vector2(390f, 204f), new Color(0.028f, 0.028f, 0.028f, 0.95f));
             AddBorder(_tutorialCard.gameObject, Gold);
 
             _tutTitle = MakeText(_tutorialCard, "TutTitle",
@@ -204,7 +204,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var dot = MakePanel(_tutorialCard, "Dot" + i,
                     new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                    new Vector2(16f + i * 91f, 12f), new Vector2(83f, 7f), new Color(0.18f, 0.22f, 0.30f, 1f));
+                    new Vector2(16f + i * 91f, 12f), new Vector2(83f, 7f), new Color(0.036f, 0.036f, 0.036f, 1f));
                 _tutDots[i] = dot.GetComponent<Image>();
             }
             _tutorialCard.gameObject.SetActive(false);
@@ -231,7 +231,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // Faixa retratil de Construcao Livre (x=[327,1337], y_top=[726,770])
             _buildStrip = MakePanel(root, "TerraNovaBuildStrip",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(-128f, 310f), new Vector2(1010f, 44f), new Color(0.06f, 0.10f, 0.18f, 0.96f));
+                new Vector2(-128f, 310f), new Vector2(1010f, 44f), new Color(0.024f, 0.024f, 0.024f, 0.96f));
             AddBorder(_buildStrip.gameObject, Gold);
             var buildItems = new (string id, string icon, string labelPt, string labelEn, Color txt)[]
             {
@@ -429,7 +429,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     {
                         if (i + 1 < stepNum) _tutDots[i].color = Emerald;
                         else if (i + 1 == stepNum) _tutDots[i].color = Gold;
-                        else _tutDots[i].color = new Color(0.18f, 0.22f, 0.30f, 1f);
+                        else _tutDots[i].color = new Color(0.036f, 0.036f, 0.036f, 1f);
                     }
 
                     int stepIdx = Mathf.Clamp(stepNum - 1, 0, 3);

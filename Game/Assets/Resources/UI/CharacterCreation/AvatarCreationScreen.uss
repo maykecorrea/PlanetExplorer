@@ -16,7 +16,7 @@
     bottom: 0;
     width: 100%;
     height: 100%;
-    background-color: #050912;
+    background-color: #000000;
     overflow: hidden;
 }
 
@@ -135,7 +135,7 @@
 #AvatarCreationScreenRoot .cc-top-subtitle-pill {
     margin-top: 7px;
     padding: 3px 18px;
-    background-color: rgba(5, 12, 24, 0.80);
+    background-color: rgba(5, 5, 5, 0.80);
     border-width: 1px;
     border-color: rgba(92, 224, 255, 0.36);
     border-radius: 10px;
@@ -165,7 +165,7 @@
     height: 36px;
     min-width: 126px;
     padding: 0 18px;
-    background-color: rgba(8, 16, 28, 0.90);
+    background-color: rgba(7, 7, 7, 0.90);
     border-width: 1.5px;
     border-color: rgba(214, 178, 86, 0.72);
     border-radius: 7px;
@@ -227,7 +227,7 @@
     min-width: 346px;
     flex-shrink: 0;
     flex-direction: column;
-    background-color: rgba(8, 16, 28, 0.92);
+    background-color: rgba(7, 7, 7, 0.92);
     border-width: 2px;
     border-color: rgba(212, 176, 88, 0.78);
     border-radius: 10px;
@@ -416,7 +416,7 @@
     bottom: 5px;
     right: 6px;
     padding: 1px 5px;
-    background-color: rgba(4, 9, 18, 0.90);
+    background-color: rgba(0, 0, 0, 0.90);
     border-width: 1px;
     border-color: rgba(112, 212, 245, 0.45);
     border-radius: 3px;
@@ -518,7 +518,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    background-color: rgba(7, 15, 28, 0.88);
+    background-color: rgba(6, 6, 6, 0.88);
     border-width: 1.4px;
     border-color: rgba(66, 245, 255, 0.62);
     border-radius: 18px;
@@ -575,7 +575,7 @@
     color: #9EEEFF;
     letter-spacing: 1px;
     padding: 1px 10px;
-    background-color: rgba(5, 12, 24, 0.86);
+    background-color: rgba(5, 5, 5, 0.86);
     border-width: 1px;
     border-color: rgba(212, 176, 88, 0.48);
     border-radius: 8px;
@@ -605,7 +605,7 @@
     flex-direction: row;
     align-items: center;
     padding: 4px 16px 4px 20px;
-    background-color: rgba(8, 16, 28, 0.94);
+    background-color: rgba(7, 7, 7, 0.94);
     border-width: 1.8px;
     border-color: rgba(214, 178, 86, 0.78);
     border-radius: 8px;
@@ -652,7 +652,7 @@
     height: 32px;
     margin-left: 8px;
     padding: 0;
-    background-color: rgba(12, 30, 50, 0.94);
+    background-color: rgba(15, 15, 15, 0.94);
     border-width: 1.4px;
     border-color: rgba(214, 178, 86, 0.78);
     border-radius: 6px;
@@ -663,7 +663,7 @@
 }
 
 #AvatarCreationScreenRoot Button.cc-random-name-btn:hover {
-    background-color: rgba(20, 52, 78, 0.98);
+    background-color: rgba(22, 22, 22, 0.98);
     border-color: #5CF8FF;
     color: #FFFFFF;
     scale: 1.07 1.07;
@@ -733,7 +733,7 @@
     position: relative;
     padding: 0;
     margin: 0;
-    background-color: rgba(6, 12, 22, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     border-width: 0;
     border-radius: 9px;
     overflow: hidden;
@@ -743,7 +743,7 @@
 }
 
 #AvatarCreationScreenRoot Button.cc-class-card:hover {
-    background-color: rgba(6, 12, 22, 0.98);
+    background-color: rgba(0, 0, 0, 0.98);
     scale: 1.018 1.018;
     opacity: 0.98;
 }
@@ -761,7 +761,7 @@
     bottom: 4.5%;
     border-radius: 6px;
     overflow: hidden;
-    background-color: #050B16;
+    background-color: #000000;
 }
 
 #AvatarCreationScreenRoot .cc-class-card-portrait {
@@ -780,7 +780,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 9, 18, 0.28);
+    background-color: rgba(0, 0, 0, 0.28);
     transition-property: opacity;
     transition-duration: 0.16s;
 }
@@ -803,7 +803,7 @@
     top: 8.6%;
     left: 11.5%;
     padding: 2px 7px;
-    background-color: rgba(5, 12, 24, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
     border-width: 1px;
     border-color: rgba(235, 198, 108, 0.80);
     border-radius: 4px;
@@ -820,7 +820,7 @@
     left: 15.2%;
     border-color: #42F5FF;
     color: #96FAFF;
-    background-color: rgba(6, 24, 42, 0.95);
+    background-color: rgba(10, 10, 10, 0.95);
 }
 
 /* Safe-area inferior calibrada para limpar 100% da moldura selecionada (bottom 13.3%, laterais 13.7%) */
@@ -899,7 +899,7 @@
 
 /* Console AAA de Atributos & Arsenal (frame_cc_subpanel_cosmic.png) */
 #AvatarCreationScreenRoot .cc-subpanel-framed {
-    background-color: rgba(6, 13, 24, 0.88);
+    background-color: rgba(6, 6, 6, 0.88);
     border-width: 1.2px;
     border-color: rgba(196, 166, 94, 0.48);
     border-radius: 8px;
@@ -1003,7 +1003,7 @@
     height: 24px;
     margin-right: 10px;
     border-radius: 5px;
-    background-color: rgba(14, 34, 54, 0.94);
+    background-color: rgba(17, 17, 17, 0.94);
     border-width: 1px;
     border-color: rgba(235, 194, 96, 0.72);
     color: #F8DF98;
@@ -1049,7 +1049,7 @@
 #AvatarCreationScreenRoot Label.cc-evo-strip {
     margin-top: 6px;
     padding: 7px 10px;
-    background-color: rgba(6, 20, 36, 0.88);
+    background-color: rgba(8, 8, 8, 0.88);
     border-width: 1px;
     border-color: rgba(66, 232, 255, 0.34);
     border-radius: 6px;
@@ -1064,7 +1064,7 @@
 #AvatarCreationScreenRoot Label.cc-stats-skills-pointer {
     margin-top: 6px;
     padding: 5px 8px;
-    background-color: rgba(16, 30, 48, 0.72);
+    background-color: rgba(16, 16, 16, 0.72);
     border-width: 1px;
     border-color: rgba(232, 192, 96, 0.36);
     border-radius: 5px;
@@ -1083,7 +1083,7 @@
     left: 50%;
     translate: -50% 0;
     padding: 3px 16px;
-    background-color: rgba(4, 10, 20, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
     border-width: 1px;
     border-color: rgba(212, 176, 88, 0.36);
     border-radius: 5px;
@@ -1105,7 +1105,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 8, 16, 0.82);
+    background-color: rgba(0, 0, 0, 0.82);
     align-items: center;
     justify-content: center;
 }
@@ -1113,7 +1113,7 @@
 #AvatarCreationScreenRoot .cc-confirm-popup {
     width: 620px;
     padding: 36px 40px 30px 40px;
-    background-color: rgba(8, 16, 28, 0.98);
+    background-color: rgba(7, 7, 7, 0.98);
     border-width: 2px;
     border-color: #F2C456;
     border-radius: 12px;
@@ -1136,7 +1136,7 @@
 }
 
 #AvatarCreationScreenRoot .cc-confirm-summary {
-    background-color: rgba(6, 13, 24, 0.90);
+    background-color: rgba(6, 6, 6, 0.90);
     border-width: 1px;
     border-color: rgba(66, 245, 255, 0.36);
     border-radius: 8px;
@@ -1169,7 +1169,7 @@
 }
 
 #AvatarCreationScreenRoot .cc-right-scroll .unity-base-slider__tracker {
-    background-color: rgba(6, 14, 28, 0.55);
+    background-color: rgba(0, 0, 0, 0.55);
     border-width: 0;
 }
 
@@ -1206,7 +1206,7 @@
     align-items: center;
     justify-content: flex-start;
     padding: 5px 4px 5px 4px;
-    background-color: rgba(7, 13, 25, 0.94);
+    background-color: rgba(6, 6, 6, 0.94);
     border-width: 1.5px;
     border-color: rgba(132, 166, 206, 0.36);
     border-radius: 8px;
@@ -1271,7 +1271,7 @@
 #AvatarCreationScreenRoot .cc-path-preview-box {
     flex-direction: column;
     padding: 8px 10px 8px 10px;
-    background-color: rgba(6, 12, 24, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
     border-width: 1.2px;
     border-color: rgba(196, 166, 94, 0.45);
     border-radius: 8px;
@@ -1299,7 +1299,7 @@
     border-radius: 5px;
     border-width: 1.2px;
     border-color: rgba(108, 212, 245, 0.52);
-    background-color: #040914;
+    background-color: #000000;
     overflow: hidden;
     flex-shrink: 0;
     transition-property: scale, border-color;
@@ -1348,7 +1348,7 @@
     flex-direction: column;
     align-items: stretch;
     padding: 18px 16px 20px 16px;
-    background-color: rgba(6, 14, 26, 0.94);
+    background-color: rgba(6, 6, 6, 0.94);
     border-width: 1.6px;
     border-color: rgba(212, 176, 88, 0.72);
     border-radius: 9px;
@@ -1433,7 +1433,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: flex-start;
-    background-color: rgba(8, 19, 34, 0.88);
+    background-color: rgba(8, 8, 8, 0.88);
     border-width: 1.2px;
     border-color: rgba(112, 192, 224, 0.30);
     border-radius: 7px;
@@ -1478,7 +1478,7 @@
     border-radius: 6px;
     border-width: 1.4px;
     border-color: rgba(212, 178, 92, 0.72);
-    background-color: #040A16;
+    background-color: #000000;
     overflow: hidden;
     position: relative;
     flex-shrink: 0;
@@ -1496,7 +1496,7 @@
     min-width: 13px;
     height: 13px;
     padding: 0 3px;
-    background-color: rgba(4, 10, 20, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1px;
     border-color: rgba(112, 224, 255, 0.62);
     border-radius: 3px;
@@ -1557,7 +1557,7 @@
     padding: 2px 5px;
     border-radius: 4px;
     border-width: 1px;
-    background-color: rgba(6, 16, 30, 0.92);
+    background-color: rgba(7, 7, 7, 0.92);
     font-size: 7.5px;
     -unity-font-style: bold;
     letter-spacing: 0.45px;
@@ -1616,7 +1616,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(6, 13, 26, 0.97);
+    background-color: rgba(6, 6, 6, 0.97);
     border-width: 2px;
     border-color: rgba(226, 188, 96, 0.86);
     border-radius: 12px;
@@ -1664,7 +1664,7 @@
     border-radius: 36px;
     border-width: 2px;
     border-color: rgba(74, 240, 255, 0.65);
-    background-color: rgba(5, 16, 30, 0.94);
+    background-color: rgba(7, 7, 7, 0.94);
 }
 
 #AvatarCreationScreenRoot .cc-skill-alert-icon-mask {
@@ -1672,7 +1672,7 @@
     height: 50px;
     border-radius: 25px;
     overflow: hidden;
-    background-color: #040914;
+    background-color: #000000;
     align-items: center;
     justify-content: center;
 }
@@ -1699,7 +1699,7 @@
     height: 19px;
     padding: 0 5px;
     border-radius: 9px;
-    background-color: rgba(5, 16, 30, 0.97);
+    background-color: rgba(7, 7, 7, 0.97);
     border-width: 1.4px;
     border-color: #4BF5FF;
     font-size: 9.5px;
@@ -1764,7 +1764,7 @@
     border-radius: 5px;
     border-width: 1px;
     border-color: rgba(112, 212, 245, 0.45);
-    background-color: rgba(8, 22, 38, 0.92);
+    background-color: rgba(9, 9, 9, 0.92);
     font-size: 9.2px;
     -unity-font-style: bold;
     letter-spacing: 0.35px;
@@ -1809,7 +1809,7 @@
     flex-direction: column;
     padding: 8px 11px;
     margin-bottom: 7px;
-    background-color: rgba(6, 15, 28, 0.88);
+    background-color: rgba(6, 6, 6, 0.88);
     border-width: 1px;
     border-color: rgba(96, 196, 234, 0.28);
     border-radius: 6px;
@@ -1851,7 +1851,7 @@
 #AvatarCreationScreenRoot .cc-skill-alert-metric-card {
     width: 48.8%;
     padding: 7px 9px;
-    background-color: rgba(7, 17, 32, 0.90);
+    background-color: rgba(7, 7, 7, 0.90);
     border-width: 1px;
     border-color: rgba(126, 204, 236, 0.28);
     border-radius: 6px;

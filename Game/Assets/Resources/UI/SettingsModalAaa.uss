@@ -298,7 +298,7 @@
     height: 38px;
     min-width: 38px;
     border-radius: 19px;
-    background-color: rgba(4, 12, 26, 0.56);
+    background-color: rgba(0, 0, 0, 0.56);
     border-width: 1px;
     border-color: rgba(114, 224, 255, 0.42);
     align-items: center;

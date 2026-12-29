@@ -87,7 +87,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private const string FrameAnuPath = PcRoot + "frame_conquest_modal_anu";
         private const string FrameArchonPath = PcRoot + "frame_conquest_modal_archon";
 
-        public static readonly Color PanelColor = new Color(0.04f, 0.06f, 0.10f, 0.88f);
+        public static readonly Color PanelColor = new Color(0.024f, 0.024f, 0.024f, 0.88f);
         public static readonly Color FrameColor = new Color(0.55f, 0.82f, 1f, 0.55f);
         public static readonly Color GoldText = new Color(1f, 0.86f, 0.5f);
 
@@ -283,7 +283,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // Faixa tatica de Conquista Planetaria (contagem dinamica de classes, sem hardcode! 6 abas incl. Bestiario)
             int totalGroundClasses = ComputeDynamicGroundClassCount();
             _conquestBar = Panel("ConquestBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-48f, -54f), new Vector2(1140f, 38f), new Vector2(0.5f, 1f));
-            _conquestBar.GetComponent<Image>().color = new Color(0.05f, 0.08f, 0.14f, 0.90f);
+            _conquestBar.GetComponent<Image>().color = new Color(0.024f, 0.024f, 0.024f, 0.90f);
             AddConquestBarBtn(_conquestBar, "BtnUpgrades", 8f, 178f, PcIconsRoot + "icon_pc_upgrade", en ? "[U] UPGRADES" : "[U] UPGRADES", GoldText, () => OnOpenConquestModal?.Invoke(0));
             AddConquestBarBtn(_conquestBar, "BtnClasses", 192f, 194f, PcIconsRoot + "icon_pc_army", en ? $"[T] CLASSES ({totalGroundClasses})" : $"[T] CLASSES ({totalGroundClasses})", new Color(0.55f, 0.95f, 1f), () => OnOpenConquestModal?.Invoke(1));
             AddConquestBarBtn(_conquestBar, "BtnMonShips", 392f, 210f, PcIconsRoot + "icon_pc_air_unit", en ? "[N] MONSTERS/SHIPS" : "[N] MONSTROS/NAVES", new Color(0.52f, 1f, 0.72f), () => OnOpenConquestModal?.Invoke(2));
@@ -293,7 +293,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             // Barra Tatica RTS: 2 Reles + Orbital [O] + Atq-Mover [A] + Construir [B] + 9 Grupos [1..9]
             _tacticalBar = Panel("TacticalBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-60f, -96f), new Vector2(1198f, 36f), new Vector2(0.5f, 1f));
-            _tacticalBar.GetComponent<Image>().color = new Color(0.04f, 0.07f, 0.12f, 0.88f);
+            _tacticalBar.GetComponent<Image>().color = new Color(0.020f, 0.020f, 0.020f, 0.88f);
             float tx = 8f;
             for (int ri = 0; ri < 2; ri++)
             {
@@ -380,7 +380,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             // Selecao (centro) com faixa de badges Camada / Tags / Spell / Divine
             var center = Panel("SelectionPanel", bottom, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-150f, 12f), new Vector2(760f, 224f), new Vector2(0.5f, 0f));
-            center.GetComponent<Image>().color = new Color(0.06f, 0.09f, 0.14f, 0.92f);
+            center.GetComponent<Image>().color = new Color(0.028f, 0.028f, 0.028f, 0.92f);
             AddCardSlotFrame(center, 0.35f);
             _singlePanel = NewRect("Single", center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             var portraitFrame = Panel("PortraitFrame", _singlePanel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -14f), new Vector2(150f, 150f), new Vector2(0f, 1f));
@@ -388,7 +388,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var p = new GameObject("Portrait", typeof(RectTransform), typeof(RawImage));
             p.transform.SetParent(portraitFrame, false);
             var prt = (RectTransform)p.transform; prt.anchorMin = Vector2.zero; prt.anchorMax = Vector2.one; prt.offsetMin = new Vector2(3, 3); prt.offsetMax = new Vector2(-3, -3);
-            _portrait = p.GetComponent<RawImage>(); _portrait.color = new Color(0.12f, 0.16f, 0.24f);
+            _portrait = p.GetComponent<RawImage>(); _portrait.color = new Color(0f, 0f, 0f);
             _portraitInitials = Label(portraitFrame, "Initials", "", 52, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(150f, 150f), new Color(1f, 1f, 1f, 0.85f));
             AddCardSlotFrame(portraitFrame, 0.65f);
 
@@ -444,11 +444,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             // Cartao de comando 4x3 (direita) com barra de paginacao (< 1/N >) e indicador de Autocast (clique direito)
             var card = Panel("CommandCard", bottom, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-12f, 12f), new Vector2(4 * 84f + 16f, 3 * 72f + 8f), new Vector2(1f, 0f));
-            card.GetComponent<Image>().color = new Color(0.06f, 0.09f, 0.14f, 0.92f);
+            card.GetComponent<Image>().color = new Color(0.028f, 0.028f, 0.028f, 0.92f);
             AddCardSlotFrame(card, 0.35f);
 
             _cmdPageBar = Panel("CommandPageBar", bottom, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-12f, 240f), new Vector2(4 * 84f + 16f, 24f), new Vector2(1f, 0f));
-            _cmdPageBar.GetComponent<Image>().color = new Color(0.05f, 0.09f, 0.16f, 0.95f);
+            _cmdPageBar.GetComponent<Image>().color = new Color(0.024f, 0.024f, 0.024f, 0.95f);
             _cmdPageBar.gameObject.AddComponent<Outline>().effectColor = new Color(0.55f, 0.82f, 1f, 0.55f);
             _cmdPrevBtn = MakeButton(_cmdPageBar, "CmdPrev", new Vector2(4f, -2f), new Vector2(56f, 20f), () => ChangeCommandPage(-1));
             Label((RectTransform)_cmdPrevBtn.transform, "Txt", "< PREV", 10, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(56f, 20f), GoldText);
@@ -490,7 +490,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 srt.offsetMin = new Vector2(2f, 2f); srt.offsetMax = new Vector2(-2f, 24f);
                 var scrimImg = scrimGo.GetComponent<Image>();
                 scrimImg.sprite = WhiteSprite;
-                scrimImg.color = new Color(0.02f, 0.04f, 0.09f, 0.80f);
+                scrimImg.color = new Color(0f, 0f, 0f, 0.80f);
                 scrimImg.raycastTarget = false;
 
                 _cmdCdText[i] = Label((RectTransform)b.transform, "CooldownTxt", "", 15, TextAnchor.MiddleCenter, new Vector2(4f, -12f), new Vector2(70f, 28f), new Color(1f, 0.94f, 0.72f));
@@ -540,7 +540,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             // Tooltip estilo WC3/SC2 com altura dinamica limitada a tela (nunca vaza sobre CommandPageBar/BottomBar/TutorialCard)
             _tooltip = Panel("Tooltip", Root, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-12f, 272f), new Vector2(460f, 120f), new Vector2(1f, 0f));
-            _tooltip.GetComponent<Image>().color = new Color(0.03f, 0.06f, 0.11f, 0.96f);
+            _tooltip.GetComponent<Image>().color = new Color(0.020f, 0.020f, 0.020f, 0.96f);
             _tooltip.gameObject.AddComponent<Outline>().effectColor = new Color(0.95f, 0.78f, 0.36f, 0.72f);
             _tooltipText = Label(_tooltip, "Txt", "", 14, TextAnchor.UpperLeft, new Vector2(12f, -10f), new Vector2(436f, 100f), Color.white);
             _tooltipText.supportRichText = true;
@@ -561,12 +561,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 AddCardSlotFrame(rt, 0.58f);
 
                 var pf = Panel("HeroPortraitFrame", rt, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(7f, -9f), new Vector2(54f, 56f), new Vector2(0f, 1f));
-                pf.GetComponent<Image>().color = new Color(0.08f, 0.12f, 0.20f, 1f);
+                pf.GetComponent<Image>().color = new Color(0f, 0f, 0f, 1f);
                 pf.gameObject.AddComponent<Outline>().effectColor = FrameColor;
                 var portGo = new GameObject("Portrait", typeof(RectTransform), typeof(RawImage));
                 portGo.transform.SetParent(pf, false);
                 var hprt = (RectTransform)portGo.transform; hprt.anchorMin = Vector2.zero; hprt.anchorMax = Vector2.one; hprt.offsetMin = new Vector2(1, 1); hprt.offsetMax = new Vector2(-1, -1);
-                var hPort = portGo.GetComponent<RawImage>(); hPort.raycastTarget = false; hPort.color = new Color(0.14f, 0.18f, 0.28f, 1f);
+                var hPort = portGo.GetComponent<RawImage>(); hPort.raycastTarget = false; hPort.color = new Color(0f, 0f, 0f, 1f);
                 var hInit = Label(pf, "Initials", "", 18, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(54f, 56f), GoldText);
 
                 var name = Label(rt, "Name", "", 13, TextAnchor.MiddleLeft, new Vector2(68f, -6f), new Vector2(118f, 26f), GoldText);
@@ -584,7 +584,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             // Barra Global de Producao (SC2-style no canto esquerdo abaixo dos herois)
             _globalQueueBar = Panel("GlobalQueueBar", Root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -312f), new Vector2(236f, 252f), new Vector2(0f, 1f));
-            _globalQueueBar.GetComponent<Image>().color = new Color(0.04f, 0.07f, 0.12f, 0.90f);
+            _globalQueueBar.GetComponent<Image>().color = new Color(0.020f, 0.020f, 0.020f, 0.90f);
             _globalQueueBar.gameObject.AddComponent<Outline>().effectColor = new Color(0.38f, 0.80f, 0.96f, 0.55f);
             AddHudIcon(_globalQueueBar, "IconGlobalQueue", PcIconsRoot + "icon_pc_wave", new Vector2(8f, -5f), 18f);
             Label(_globalQueueBar, "Title", en ? "GLOBAL QUEUE (RMB=CANCEL)" : "FILA GLOBAL (DIR=CANC.)", 10, TextAnchor.MiddleLeft, new Vector2(30f, -2f), new Vector2(200f, 24f), GoldText);
@@ -601,7 +601,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 rrt.sizeDelta = new Vector2(220f, 32f);
                 var rbg = rowGo.GetComponent<Image>();
                 rbg.sprite = WhiteSprite;
-                rbg.color = new Color(0.10f, 0.18f, 0.28f, 0.95f);
+                rbg.color = new Color(0.032f, 0.032f, 0.032f, 0.95f);
                 rowGo.AddComponent<Outline>().effectColor = new Color(0.40f, 0.84f, 0.98f, 0.45f);
                 var relay = rowGo.GetComponent<SquadGlobalQueueClickRelay>();
                 relay.OnLeftClick = () =>
@@ -629,7 +629,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             // Modal com arte de fundo real (bg_conquest_victory / defeat / war_room) e moldura 9-slice (frame_conquest_modal_anu/archon)
             _modal = Panel("Modal", Root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(880f, 560f), new Vector2(0.5f, 0.5f));
-            _modal.GetComponent<Image>().color = new Color(0.03f, 0.05f, 0.09f, 0.96f);
+            _modal.GetComponent<Image>().color = new Color(0.020f, 0.020f, 0.020f, 0.96f);
             _modal.gameObject.AddComponent<Outline>().effectColor = FrameColor;
 
             var bgArtGo = new GameObject("ModalBgArt", typeof(RectTransform), typeof(RawImage));
@@ -956,7 +956,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     int cnt = selection.Group(gi + 1).Count;
                     _groupBg[gi].color = cnt > 0
                         ? new Color(0.14f, 0.28f, 0.40f, 0.96f)
-                        : new Color(0.08f, 0.10f, 0.15f, 0.85f);
+                        : new Color(0f, 0f, 0f, 0.85f);
                     _groupTxt[gi].color = cnt > 0 ? GoldText : new Color(0.55f, 0.62f, 0.74f);
                     _groupTxt[gi].text = $"{gi + 1}:{cnt}";
                 }
@@ -1105,11 +1105,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _idleWorkers.color = idleWorkers > 0 ? new Color(1f, 0.90f, 0.45f) : new Color(0.68f, 0.74f, 0.82f);
             }
             if (_idleBg != null)
-                _idleBg.color = idleWorkers > 0 ? new Color(0.36f, 0.24f, 0.06f, 0.96f) : new Color(0.10f, 0.14f, 0.22f, 0.92f);
+                _idleBg.color = idleWorkers > 0 ? new Color(0.36f, 0.24f, 0.06f, 0.96f) : new Color(0.028f, 0.028f, 0.028f, 0.92f);
             if (_armyText != null)
                 _armyText.text = en ? $"[F4/Z] Army: {armyCount}" : $"[F4/Z] Exército: {armyCount}";
             if (_armyBg != null)
-                _armyBg.color = armyCount > 0 ? new Color(0.12f, 0.28f, 0.38f, 0.96f) : new Color(0.10f, 0.13f, 0.20f, 0.88f);
+                _armyBg.color = armyCount > 0 ? new Color(0.12f, 0.28f, 0.38f, 0.96f) : new Color(0.028f, 0.028f, 0.028f, 0.88f);
         }
 
         public void PushAlert(string text, Color? color = null)
@@ -1287,7 +1287,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (c == null) { _heroIds[i] = 0; continue; }
                 _heroIds[i] = c.EntityId;
                 hc.portrait.texture = c.Portrait;
-                hc.portrait.color = c.Portrait != null ? (c.Dead ? new Color(0.5f, 0.4f, 0.4f, 0.9f) : Color.white) : new Color(0.14f, 0.18f, 0.28f, 1f);
+                hc.portrait.color = c.Portrait != null ? (c.Dead ? new Color(0.5f, 0.4f, 0.4f, 0.9f) : Color.white) : new Color(0f, 0f, 0f, 1f);
                 hc.initials.text = c.Portrait != null ? "" : MakeInitials(c.Name);
                 hc.name.text = "F" + (i + 1) + " " + c.Name;
                 hc.level.text = c.Dead ? Mathf.CeilToInt(c.ReviveSeconds) + "s" : c.Level.ToString();
@@ -1296,7 +1296,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 hc.hp.color = Color.Lerp(new Color(1f, 0.25f, 0.2f), new Color(0.3f, 0.95f, 0.4f), c.Hp01);
                 hc.mp.fillAmount = c.Mp01;
                 hc.xp.fillAmount = c.Xp01;
-                hc.frame.color = c.Selected ? new Color(0.2f, 0.34f, 0.24f, 0.95f) : c.Dead ? new Color(0.2f, 0.08f, 0.08f, 0.95f) : new Color(0.12f, 0.17f, 0.26f, 0.95f);
+                hc.frame.color = c.Selected ? new Color(0.2f, 0.34f, 0.24f, 0.95f) : c.Dead ? new Color(0.2f, 0.08f, 0.08f, 0.95f) : new Color(0.032f, 0.032f, 0.032f, 0.95f);
             }
         }
 
@@ -1323,7 +1323,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _singlePanel.gameObject.SetActive(true); _multiPanel.gameObject.SetActive(false);
             _selName.text = name;
             _portrait.texture = portrait;
-            _portrait.color = portrait != null ? Color.white : new Color(0.12f, 0.16f, 0.24f);
+            _portrait.color = portrait != null ? Color.white : new Color(0f, 0f, 0f);
             _portraitInitials.text = portrait != null ? "" : initials;
             _selHpText.text = hpText;
             _selHpFill.transform.parent.gameObject.SetActive(true);
@@ -1446,7 +1446,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             void TryTag(SquadUnitTags flag, string iconName, string labelPt, string labelEn)
             {
                 if (added >= 5 || (tags & flag) == 0) return;
-                EmitChip(PcIconsRoot + iconName, en ? labelEn : labelPt, new Color(0.10f, 0.16f, 0.26f, 0.92f), new Color(0.80f, 0.90f, 1f));
+                EmitChip(PcIconsRoot + iconName, en ? labelEn : labelPt, new Color(0.032f, 0.032f, 0.032f, 0.92f), new Color(0.80f, 0.90f, 1f));
                 added++;
             }
 
@@ -1541,7 +1541,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _multiCards[i].label.text = items[i].label;
                 _multiCards[i].hp.fillAmount = items[i].hp01;
                 _multiCards[i].hp.color = Color.Lerp(new Color(1f, 0.25f, 0.2f), new Color(0.3f, 0.95f, 0.4f), items[i].hp01);
-                _multiCards[i].btn.GetComponent<Image>().color = items[i].active ? new Color(0.2f, 0.32f, 0.24f, 0.95f) : new Color(0.12f, 0.17f, 0.26f, 0.95f);
+                _multiCards[i].btn.GetComponent<Image>().color = items[i].active ? new Color(0.2f, 0.32f, 0.24f, 0.95f) : new Color(0.032f, 0.032f, 0.032f, 0.95f);
             }
         }
 

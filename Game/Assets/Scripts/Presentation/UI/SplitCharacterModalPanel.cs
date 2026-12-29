@@ -2669,7 +2669,7 @@ namespace PlanetDiscover.Presentation.UI
             iconClip.style.bottom = inset;
             iconClip.style.overflow = Overflow.Hidden;
             SetBorderRadius(iconClip.style, 8f);
-            iconClip.style.backgroundColor = new Color(0.02f, 0.04f, 0.10f, 0.98f);
+            iconClip.style.backgroundColor = new Color(0f, 0f, 0f, 0.98f);
 
             Texture2D skillTex = ResolveSkillIconTexture(node);
             if (skillTex != null)
@@ -3068,7 +3068,7 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
             backdrop.style.justifyContent = Justify.Center;
             backdrop.style.alignItems = Align.Center;
-            backdrop.style.backgroundColor = new Color(0.01f, 0.016f, 0.045f, 0.80f);
+            backdrop.style.backgroundColor = new Color(0f, 0f, 0f, 0.80f);
             backdrop.RegisterCallback<PointerDownEvent>(evt =>
             {
                 if (evt.target == backdrop)
@@ -3088,7 +3088,7 @@ namespace PlanetDiscover.Presentation.UI
             card.style.paddingBottom = 20;
             card.style.paddingLeft = 24;
             card.style.paddingRight = 24;
-            card.style.backgroundColor = new Color(0.04f, 0.055f, 0.12f, 0.98f);
+            card.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.98f);
             SetBorderWidth(card.style, 2f);
             SetBorderColor(card.style, new Color(1f, 0.84f, 0.34f, 0.92f));
             SetBorderRadius(card.style, 12f);
@@ -3167,7 +3167,7 @@ namespace PlanetDiscover.Presentation.UI
             cancelBtn.style.fontSize = 13f;
             cancelBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             cancelBtn.style.color = CosmicTheme.TextMuted;
-            cancelBtn.style.backgroundColor = new Color(0.09f, 0.12f, 0.20f, 0.95f);
+            cancelBtn.style.backgroundColor = new Color(0.060f, 0.060f, 0.060f, 0.95f);
             SetBorderWidth(cancelBtn.style, 1.2f);
             SetBorderColor(cancelBtn.style, new Color(0.45f, 0.56f, 0.72f, 0.58f));
             SetBorderRadius(cancelBtn.style, 8f);
@@ -3247,7 +3247,7 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
             backdrop.style.justifyContent = Justify.Center;
             backdrop.style.alignItems = Align.Center;
-            backdrop.style.backgroundColor = new Color(0.012f, 0.022f, 0.055f, 0.74f);
+            backdrop.style.backgroundColor = new Color(0f, 0f, 0f, 0.74f);
             backdrop.RegisterCallback<PointerDownEvent>(evt =>
             {
                 if (evt.target == backdrop)
@@ -3269,7 +3269,7 @@ namespace PlanetDiscover.Presentation.UI
             card.style.paddingBottom = 20;
             card.style.paddingLeft = 26;
             card.style.paddingRight = 26;
-            card.style.backgroundColor = new Color(0.032f, 0.052f, 0.112f, 0.97f);
+            card.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.97f);
             SetBorderWidth(card.style, 1.5f);
             SetBorderColor(card.style, new Color(primaryAccent.r, primaryAccent.g, primaryAccent.b, 0.72f));
             card.style.borderTopWidth = 2.5f;
@@ -3364,7 +3364,7 @@ namespace PlanetDiscover.Presentation.UI
             levelPill.style.paddingLeft = 14; levelPill.style.paddingRight = 14;
             levelPill.style.paddingTop = 4; levelPill.style.paddingBottom = 4;
             levelPill.style.marginBottom = 10;
-            levelPill.style.backgroundColor = new Color(0.055f, 0.095f, 0.195f, 0.92f);
+            levelPill.style.backgroundColor = new Color(0.032f, 0.032f, 0.032f, 0.92f);
             SetBorderWidth(levelPill.style, 1f);
             SetBorderColor(levelPill.style, new Color(primaryAccent.r, primaryAccent.g, primaryAccent.b, 0.55f));
             SetBorderRadius(levelPill.style, 12f);
@@ -3438,7 +3438,7 @@ namespace PlanetDiscover.Presentation.UI
             iconFrame.style.height = 168;
             iconFrame.style.paddingTop = iconFrame.style.paddingBottom = 0;
             iconFrame.style.paddingLeft = iconFrame.style.paddingRight = 0;
-            iconFrame.style.backgroundColor = new Color(0.024f, 0.042f, 0.092f, 0.96f);
+            iconFrame.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
             iconFrame.style.overflow = Overflow.Hidden;
             SetBorderWidth(iconFrame.style, 2f);
             SetBorderColor(iconFrame.style, primaryAccent);
@@ -3495,7 +3495,7 @@ namespace PlanetDiscover.Presentation.UI
             rankBadge.style.fontSize = 11;
             rankBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
             rankBadge.style.color = isMaxed ? CosmicTheme.Gold : new Color(0.38f, 0.98f, 0.78f, 1f);
-            rankBadge.style.backgroundColor = new Color(0.022f, 0.044f, 0.100f, 0.96f);
+            rankBadge.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
             SetBorderWidth(rankBadge.style, 1.2f);
             SetBorderColor(rankBadge.style, primaryAccent);
             SetBorderRadius(rankBadge.style, 6f);
@@ -3510,7 +3510,7 @@ namespace PlanetDiscover.Presentation.UI
             upgradesBox.style.paddingLeft = 14;
             upgradesBox.style.paddingRight = 14;
             upgradesBox.style.marginBottom = 16;
-            upgradesBox.style.backgroundColor = new Color(0.020f, 0.036f, 0.080f, 0.90f);
+            upgradesBox.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.90f);
             SetBorderWidth(upgradesBox.style, 1f);
             SetBorderColor(upgradesBox.style, new Color(0.28f, 0.56f, 0.84f, 0.36f));
             SetBorderRadius(upgradesBox.style, 8f);
@@ -3590,7 +3590,7 @@ namespace PlanetDiscover.Presentation.UI
             cancelBtn.style.letterSpacing = 1.2f;
             cancelBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             cancelBtn.style.color = CosmicTheme.TextTitle;
-            cancelBtn.style.backgroundColor = new Color(0.10f, 0.14f, 0.22f, 0.96f);
+            cancelBtn.style.backgroundColor = new Color(0.060f, 0.060f, 0.060f, 0.96f);
             SetBorderWidth(cancelBtn.style, 1.5f);
             SetBorderColor(cancelBtn.style, new Color(0.45f, 0.55f, 0.70f, 0.75f));
             SetBorderRadius(cancelBtn.style, 7f);
@@ -3875,7 +3875,7 @@ namespace PlanetDiscover.Presentation.UI
             kindPill.style.color = selectedNode.IsCapstone ? CosmicTheme.Gold : CosmicTheme.Cyan;
             kindPill.style.backgroundColor = selectedNode.IsCapstone
                 ? new Color(0.16f, 0.12f, 0.03f, 0.94f)
-                : new Color(0.04f, 0.12f, 0.24f, 0.94f);
+                : new Color(0.030f, 0.030f, 0.030f, 0.94f);
             kindPill.style.paddingLeft = kindPill.style.paddingRight = 8;
             kindPill.style.paddingTop = kindPill.style.paddingBottom = 2;
             SetBorderWidth(kindPill.style, 1.3f);
@@ -3890,7 +3890,7 @@ namespace PlanetDiscover.Presentation.UI
             rankBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
             Color rankCol = isMaxed ? CosmicTheme.Gold : new Color(0.45f, 0.98f, 0.78f, 1f);
             rankBadge.style.color = rankCol;
-            rankBadge.style.backgroundColor = new Color(0.03f, 0.10f, 0.16f, 0.92f);
+            rankBadge.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.92f);
             rankBadge.style.paddingLeft = rankBadge.style.paddingRight = 8;
             rankBadge.style.paddingTop = rankBadge.style.paddingBottom = 2;
             SetBorderWidth(rankBadge.style, 1.2f);
@@ -4084,7 +4084,7 @@ namespace PlanetDiscover.Presentation.UI
                 ascPanel.style.paddingTop = ascPanel.style.paddingBottom = 7;
                 ascPanel.style.backgroundColor = isAscendedNow
                     ? new Color(0.16f, 0.11f, 0.02f, 0.96f)
-                    : new Color(0.05f, 0.08f, 0.16f, 0.96f);
+                    : new Color(0.030f, 0.030f, 0.030f, 0.96f);
                 SetBorderWidth(ascPanel.style, 1.5f);
                 SetBorderColor(ascPanel.style, isAscendedNow
                     ? new Color(1f, 0.84f, 0.34f, 0.95f)
@@ -4190,7 +4190,7 @@ namespace PlanetDiscover.Presentation.UI
                 jpBalanceBox.style.paddingTop = jpBalanceBox.style.paddingBottom = 4;
                 jpBalanceBox.style.marginBottom = 5;
                 jpBalanceBox.style.backgroundColor = hasEnoughJp
-                    ? new Color(0.05f, 0.10f, 0.20f, 0.95f)
+                    ? new Color(0.030f, 0.030f, 0.030f, 0.95f)
                     : new Color(0.16f, 0.05f, 0.08f, 0.95f);
                 SetBorderColor(jpBalanceBox.style, hasEnoughJp
                     ? new Color(0.96f, 0.80f, 0.30f, 0.66f)
@@ -4402,7 +4402,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
-                    actionBtn.style.backgroundColor = new Color(0.11f, 0.10f, 0.14f, 0.95f);
+                    actionBtn.style.backgroundColor = new Color(0.055f, 0.055f, 0.055f, 0.95f);
                     actionBtn.style.color = new Color(0.88f, 0.76f, 0.44f);
                     SetBorderColor(actionBtn.style, new Color(0.76f, 0.58f, 0.24f, 0.65f));
                     actionBtn.tooltip = ascReason;
@@ -4640,7 +4640,7 @@ namespace PlanetDiscover.Presentation.UI
                     float pulse = 0.65f + 0.35f * Mathf.Sin(t * 2.1f + i * 1.4f);
                     float d = 6.5f;
 
-                    p.fillColor = new Color(0.05f, 0.09f, 0.18f, 0.96f);
+                    p.fillColor = new Color(0.020f, 0.020f, 0.020f, 0.96f);
                     p.BeginPath();
                     p.MoveTo(new Vector2(mx, ny - d));
                     p.LineTo(new Vector2(mx + d, ny));
@@ -4878,7 +4878,7 @@ namespace PlanetDiscover.Presentation.UI
             Vector2 c = rect.center;
 
             // Fundo circular escuro
-            p.fillColor = new Color(0.03f, 0.06f, 0.13f, 1f);
+            p.fillColor = new Color(0f, 0f, 0f, 1f);
             p.BeginPath();
             p.Arc(c, rect.width * 0.48f, 0f, 360f);
             p.Fill();
@@ -5452,7 +5452,7 @@ namespace PlanetDiscover.Presentation.UI
                         qtyChip.style.paddingRight = 5;
                         qtyChip.style.paddingTop = 1;
                         qtyChip.style.paddingBottom = 1;
-                        qtyChip.style.backgroundColor = new Color(0.02f, 0.04f, 0.09f, 0.88f);
+                        qtyChip.style.backgroundColor = new Color(0f, 0f, 0f, 0.88f);
                         SetBorderWidth(qtyChip.style, 1f);
                         SetBorderColor(qtyChip.style, new Color(1f, 0.83f, 0.42f, 0.55f));
                         SetBorderRadius(qtyChip.style, 4f);
@@ -5660,7 +5660,7 @@ namespace PlanetDiscover.Presentation.UI
                 filterBanner.style.paddingBottom = 3f;
                 filterBanner.style.backgroundColor = zeroMatchesWithItems
                     ? new Color(0.18f, 0.12f, 0.03f, 0.94f)
-                    : new Color(0.03f, 0.11f, 0.20f, 0.94f);
+                    : new Color(0.024f, 0.024f, 0.024f, 0.94f);
                 SetBorderWidth(filterBanner.style, 1.2f);
                 SetBorderColor(filterBanner.style, CosmicTheme.WithAlpha(filterAccent, 0.86f));
                 SetBorderRadius(filterBanner.style, 6f);
@@ -6308,7 +6308,7 @@ namespace PlanetDiscover.Presentation.UI
             // ── 2. BLOCO DETALHADO: TUDO QUE O ITEM FAZ ──
             var detailsBox = new VisualElement { name = "ctx_item_details" };
             detailsBox.style.flexDirection = FlexDirection.Column;
-            detailsBox.style.backgroundColor = new Color(0.018f, 0.042f, 0.082f, 0.84f);
+            detailsBox.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.84f);
             SetBorderWidth(detailsBox.style, 1f);
             SetBorderColor(detailsBox.style, new Color(0.24f, 0.74f, 0.92f, 0.34f));
             SetBorderRadius(detailsBox.style, 6f);
@@ -6738,7 +6738,7 @@ namespace PlanetDiscover.Presentation.UI
                 _itemContextBackdrop.style.top = 0;
                 _itemContextBackdrop.style.right = 0;
                 _itemContextBackdrop.style.bottom = 0;
-                _itemContextBackdrop.style.backgroundColor = new Color(0.01f, 0.02f, 0.05f, 0.42f);
+                _itemContextBackdrop.style.backgroundColor = new Color(0f, 0f, 0f, 0.42f);
                 _itemContextBackdrop.style.display = DisplayStyle.None;
                 _itemContextBackdrop.RegisterCallback<PointerDownEvent>(evt =>
                 {
@@ -7367,7 +7367,7 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.pickingMode = PickingMode.Position;
             backdrop.style.position = Position.Absolute;
             backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
-            backdrop.style.backgroundColor = new Color(0.01f, 0.02f, 0.05f, 0.78f);
+            backdrop.style.backgroundColor = new Color(0f, 0f, 0f, 0.78f);
             backdrop.style.alignItems = Align.Center;
             backdrop.style.justifyContent = Justify.Center;
             backdrop.RegisterCallback<MouseDownEvent>(evt =>
@@ -7383,7 +7383,7 @@ namespace PlanetDiscover.Presentation.UI
             card.AddToClassList(CosmicThemeApplier.SkipClass);
             card.style.width = 740;
             card.style.maxWidth = Length.Percent(94);
-            card.style.backgroundColor = new Color(0.040f, 0.062f, 0.115f, 0.99f);
+            card.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.99f);
             SetBorderWidth(card.style, 2f);
             SetBorderColor(card.style, new Color(0.32f, 0.84f, 0.98f, 0.92f));
             SetBorderRadius(card.style, 14f);
@@ -7413,7 +7413,7 @@ namespace PlanetDiscover.Presentation.UI
             var selectedRow = new VisualElement();
             selectedRow.style.flexDirection = FlexDirection.Row;
             selectedRow.style.alignItems = Align.Center;
-            selectedRow.style.backgroundColor = new Color(0.065f, 0.105f, 0.175f, 0.96f);
+            selectedRow.style.backgroundColor = new Color(0.055f, 0.055f, 0.055f, 0.96f);
             SetBorderWidth(selectedRow.style, 1.4f);
             SetBorderColor(selectedRow.style, new Color(0.28f, 0.78f, 0.96f, 0.78f));
             SetBorderRadius(selectedRow.style, 10f);
@@ -7425,7 +7425,7 @@ namespace PlanetDiscover.Presentation.UI
             selThumb.style.width = 76; selThumb.style.height = 76;
             selThumb.style.flexShrink = 0;
             selThumb.style.marginRight = 16;
-            selThumb.style.backgroundColor = new Color(0.025f, 0.042f, 0.082f, 1f);
+            selThumb.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
             selThumb.style.overflow = Overflow.Hidden;
             SetBorderWidth(selThumb.style, 1.5f);
             SetBorderColor(selThumb.style, new Color(0.36f, 0.86f, 1f, 0.75f));
@@ -7499,13 +7499,13 @@ namespace PlanetDiscover.Presentation.UI
 
                 Color baseBg = isSameItem
                     ? new Color(0.11f, 0.14f, 0.08f, 0.96f)
-                    : (willReplace ? new Color(0.14f, 0.085f, 0.055f, 0.96f) : new Color(0.055f, 0.105f, 0.155f, 0.96f));
+                    : (willReplace ? new Color(0.14f, 0.085f, 0.055f, 0.96f) : new Color(0.032f, 0.032f, 0.032f, 0.96f));
                 Color borderCol = isSameItem
                     ? new Color(0.95f, 0.80f, 0.32f, 0.90f)
                     : (willReplace ? new Color(0.96f, 0.56f, 0.22f, 0.90f) : new Color(0.28f, 0.86f, 0.96f, 0.85f));
                 Color hoverBg = isSameItem
                     ? new Color(0.16f, 0.20f, 0.10f, 1f)
-                    : (willReplace ? new Color(0.20f, 0.115f, 0.065f, 1f) : new Color(0.085f, 0.165f, 0.235f, 1f));
+                    : (willReplace ? new Color(0.20f, 0.115f, 0.065f, 1f) : new Color(0.065f, 0.065f, 0.065f, 1f));
 
                 rowBtn.style.backgroundColor = baseBg;
                 SetBorderWidth(rowBtn.style, 1.6f);
@@ -7530,7 +7530,7 @@ namespace PlanetDiscover.Presentation.UI
                 keyBadge.style.fontSize = 18;
                 keyBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
                 keyBadge.style.color = new Color(0.98f, 0.92f, 0.62f, 1f);
-                keyBadge.style.backgroundColor = new Color(0.03f, 0.05f, 0.10f, 1f);
+                keyBadge.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
                 SetBorderWidth(keyBadge.style, 1.5f);
                 SetBorderColor(keyBadge.style, borderCol);
                 SetBorderRadius(keyBadge.style, 8f);
@@ -7541,7 +7541,7 @@ namespace PlanetDiscover.Presentation.UI
                 curThumb.style.width = 76; curThumb.style.height = 76;
                 curThumb.style.flexShrink = 0;
                 curThumb.style.marginRight = 16;
-                curThumb.style.backgroundColor = new Color(0.025f, 0.042f, 0.082f, 1f);
+                curThumb.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
                 curThumb.style.overflow = Overflow.Hidden;
                 curThumb.style.alignItems = Align.Center;
                 curThumb.style.justifyContent = Justify.Center;
@@ -7658,7 +7658,7 @@ namespace PlanetDiscover.Presentation.UI
             cancelBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             cancelBtn.style.color = new Color(0.90f, 0.94f, 0.98f, 1f);
             cancelBtn.style.backgroundImage = StyleKeyword.None;
-            cancelBtn.style.backgroundColor = new Color(0.12f, 0.16f, 0.26f, 0.98f);
+            cancelBtn.style.backgroundColor = new Color(0.060f, 0.060f, 0.060f, 0.98f);
             SetBorderWidth(cancelBtn.style, 1.3f);
             SetBorderColor(cancelBtn.style, new Color(0.42f, 0.56f, 0.74f, 0.85f));
             SetBorderRadius(cancelBtn.style, 7f);
@@ -7746,7 +7746,7 @@ namespace PlanetDiscover.Presentation.UI
                 int ph = Mathf.Max(1, placement.Height);
                 _dragGhostEl.style.width = pw * cellStepX - 2;
                 _dragGhostEl.style.height = ph * cellStepY - 2;
-                _dragGhostEl.style.backgroundColor = new Color(0.08f, 0.18f, 0.30f, 0.88f);
+                _dragGhostEl.style.backgroundColor = new Color(0.055f, 0.055f, 0.055f, 0.88f);
                 Texture2D tex = ResolveItemIconTexture(placement.ItemId);
                 if (tex != null)
                 {
@@ -8219,7 +8219,7 @@ namespace PlanetDiscover.Presentation.UI
                 var effectCard = new VisualElement { name = "hover_tooltip_effect_card", pickingMode = PickingMode.Ignore };
                 effectCard.AddToClassList("pd-tip-effect-card");
                 effectCard.style.flexDirection = FlexDirection.Column;
-                effectCard.style.backgroundColor = new Color(0.030f, 0.068f, 0.130f, 0.74f);
+                effectCard.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.74f);
                 SetBorderWidth(effectCard.style, 1f);
                 SetBorderColor(effectCard.style, new Color(0.28f, 0.74f, 0.94f, 0.24f));
                 SetBorderRadius(effectCard.style, 6f);
@@ -8309,7 +8309,7 @@ namespace PlanetDiscover.Presentation.UI
                 else
                 {
                     hintText = "Clique direito ou 2× para ver detalhes e ações";
-                    hintBg = new Color(0.030f, 0.082f, 0.160f, 0.78f);
+                    hintBg = new Color(0.024f, 0.024f, 0.024f, 0.78f);
                     hintBorder = new Color(0.26f, 0.80f, 0.98f, 0.30f);
                     hintFg = new Color(0.48f, 0.89f, 1.00f, 0.96f);
                 }
@@ -8350,7 +8350,7 @@ namespace PlanetDiscover.Presentation.UI
             chip.style.fontSize = 9.5f;
             chip.style.unityFontStyleAndWeight = FontStyle.Bold;
             chip.style.color = isGold ? new Color(1.00f, 0.87f, 0.50f, 0.98f) : new Color(0.55f, 0.88f, 1.00f, 0.96f);
-            chip.style.backgroundColor = isGold ? new Color(0.15f, 0.11f, 0.04f, 0.86f) : new Color(0.04f, 0.11f, 0.20f, 0.84f);
+            chip.style.backgroundColor = isGold ? new Color(0.15f, 0.11f, 0.04f, 0.86f) : new Color(0.028f, 0.028f, 0.028f, 0.84f);
             SetBorderWidth(chip.style, 1f);
             SetBorderColor(chip.style, isGold ? new Color(0.95f, 0.77f, 0.34f, 0.48f) : new Color(0.29f, 0.77f, 0.96f, 0.36f));
             SetBorderRadius(chip.style, 4f);
@@ -8367,7 +8367,7 @@ namespace PlanetDiscover.Presentation.UI
             var box = new VisualElement { name = "hover_tooltip_set_box", pickingMode = PickingMode.Ignore };
             box.AddToClassList("pd-tip-set-card");
             box.style.flexDirection = FlexDirection.Column;
-            box.style.backgroundColor = new Color(0.04f, 0.07f, 0.13f, 0.76f);
+            box.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.76f);
             SetBorderWidth(box.style, 1f);
             SetBorderColor(box.style, new Color(0.95f, 0.78f, 0.34f, 0.34f));
             SetBorderRadius(box.style, 6f);
@@ -8430,7 +8430,7 @@ namespace PlanetDiscover.Presentation.UI
                 else
                 {
                     chip.style.color = new Color(0.56f, 0.66f, 0.78f, 0.80f);
-                    chip.style.backgroundColor = new Color(0.04f, 0.07f, 0.14f, 0.78f);
+                    chip.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.78f);
                     SetBorderColor(chip.style, new Color(0.28f, 0.44f, 0.66f, 0.32f));
                 }
                 slotRow.Add(chip);
@@ -8559,7 +8559,7 @@ namespace PlanetDiscover.Presentation.UI
             frame.AddToClassList("pd-tip-art-frame");
             frame.style.flexGrow = 1;
             frame.style.position = Position.Relative;
-            frame.style.backgroundColor = new Color(0.014f, 0.026f, 0.056f, 1f);   // 100% opaco
+            frame.style.backgroundColor = new Color(0f, 0f, 0f, 1f);   // 100% opaco
             SetBorderWidth(frame.style, 1.5f);
             SetBorderColor(frame.style, new Color(tierCol.r, tierCol.g, tierCol.b, 0.68f));
             SetBorderRadius(frame.style, 9f);
@@ -8653,9 +8653,9 @@ namespace PlanetDiscover.Presentation.UI
                 float dist = Mathf.Abs(t - 0.48f) * 2f;
                 float lift = Mathf.Clamp01(1f - dist * dist);
                 p.fillColor = new Color(
-                    0.018f + lift * 0.032f + accent.r * lift * 0.045f,
-                    0.032f + lift * 0.040f + accent.g * lift * 0.045f,
-                    0.062f + lift * 0.052f + accent.b * lift * 0.055f,
+                    lift * 0.032f + accent.r * lift * 0.045f,
+                    lift * 0.032f + accent.g * lift * 0.045f,
+                    lift * 0.032f + accent.b * lift * 0.045f,
                     1f);
                 p.BeginPath();
                 p.MoveTo(new Vector2(0f, i * bandH));
@@ -8711,7 +8711,7 @@ namespace PlanetDiscover.Presentation.UI
             row.style.justifyContent = Justify.SpaceBetween;
             row.style.backgroundColor = isUp
                 ? new Color(0.028f, 0.118f, 0.094f, 0.78f)
-                : (isDown ? new Color(0.132f, 0.038f, 0.068f, 0.76f) : new Color(0.032f, 0.074f, 0.142f, 0.78f));
+                : (isDown ? new Color(0.132f, 0.038f, 0.068f, 0.76f) : new Color(0.024f, 0.024f, 0.024f, 0.78f));
             SetBorderWidth(row.style, 1f);
             SetBorderColor(row.style, isUp
                 ? new Color(0.22f, 0.92f, 0.56f, 0.26f)
@@ -8755,7 +8755,7 @@ namespace PlanetDiscover.Presentation.UI
                 : (isDown ? new Color(1.00f, 0.40f, 0.46f, 1f) : new Color(0.54f, 0.78f, 0.90f, 0.92f));
             diffLbl.style.backgroundColor = isUp
                 ? new Color(0.055f, 0.240f, 0.148f, 0.72f)
-                : (isDown ? new Color(0.260f, 0.055f, 0.095f, 0.72f) : new Color(0.055f, 0.132f, 0.220f, 0.54f));
+                : (isDown ? new Color(0.260f, 0.055f, 0.095f, 0.72f) : new Color(0.032f, 0.032f, 0.032f, 0.54f));
             SetBorderRadius(diffLbl.style, 3f);
             diffLbl.style.paddingLeft = 4; diffLbl.style.paddingRight = 4;
             diffLbl.style.paddingTop = 1; diffLbl.style.paddingBottom = 1;
@@ -8803,7 +8803,7 @@ namespace PlanetDiscover.Presentation.UI
             float c = 14f; // chanfro externo
 
             // 1. Fundo obsidiana-espacial profundo com contorno chanfrado (100% opaco e limpo)
-            p.fillColor = new Color(0.018f, 0.042f, 0.082f, 1f);
+            p.fillColor = new Color(0f, 0f, 0f, 1f);
             p.BeginPath();
             p.MoveTo(new Vector2(c, 1f));
             p.LineTo(new Vector2(w - c, 1f));
@@ -8996,7 +8996,7 @@ namespace PlanetDiscover.Presentation.UI
             float h = r.height;
             float c = 9f;
 
-            p.fillColor = new Color(0.032f, 0.072f, 0.132f, 1f);
+            p.fillColor = new Color(0f, 0f, 0f, 1f);
             p.BeginPath();
             p.MoveTo(new Vector2(c, 1f));
             p.LineTo(new Vector2(w - c, 1f));
@@ -9036,7 +9036,7 @@ namespace PlanetDiscover.Presentation.UI
             float bottomY = h - 4.5f;
 
             // Base 100% opaca + tinta futurista na cor do veredito
-            p.fillColor = new Color(0.024f, 0.052f, 0.098f, 1f);
+            p.fillColor = new Color(0.020f, 0.020f, 0.020f, 1f);
             p.BeginPath();
             p.MoveTo(new Vector2(0f, 0f));
             p.LineTo(new Vector2(w, 0f));
@@ -9186,7 +9186,7 @@ namespace PlanetDiscover.Presentation.UI
                     var lockPill = new Label($"Nv.{reqLv}");
                     lockPill.style.fontSize = 9;
                     lockPill.style.color = new Color(0.62f, 0.56f, 0.42f);
-                    lockPill.style.backgroundColor = new Color(0.10f, 0.11f, 0.16f, 0.85f);
+                    lockPill.style.backgroundColor = new Color(0.036f, 0.036f, 0.036f, 0.85f);
                     SetBorderWidth(lockPill.style, 1);
                     SetBorderColor(lockPill.style, new Color(0.42f, 0.36f, 0.24f, 0.65f));
                     SetBorderRadius(lockPill.style, 4);
@@ -9694,7 +9694,7 @@ namespace PlanetDiscover.Presentation.UI
             stage.style.position = Position.Relative;
             stage.style.overflow = Overflow.Hidden;
             stage.tooltip = "Arraste para girar/orbitar o personagem 3D · Scroll para zoom";
-            stage.style.backgroundColor = new Color(0.012f, 0.026f, 0.068f, 1f);
+            stage.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
 
             var sanctuaryTex = Resources.Load<Texture2D>("Textures/UI/party/bg_party_formation_sanctuary");
             var pedestalTex = Resources.Load<Texture2D>("Textures/UI/panels/bg_hero_pedestal_sidebar");
@@ -9729,7 +9729,7 @@ namespace PlanetDiscover.Presentation.UI
             var atmoScrim = new VisualElement { name = "hero_stage_atmo_scrim", pickingMode = PickingMode.Ignore };
             atmoScrim.style.position = Position.Absolute;
             atmoScrim.style.left = 0; atmoScrim.style.right = 0; atmoScrim.style.top = 0; atmoScrim.style.bottom = 0;
-            atmoScrim.style.backgroundColor = new Color(0.01f, 0.025f, 0.065f, 0.24f);
+            atmoScrim.style.backgroundColor = new Color(0f, 0f, 0f, 0.24f);
             stage.Add(atmoScrim);
 
             // Cenário de primeiro plano (mandala + plataforma): escala 1:1 com a câmera 3D para manter os pés cravados no disco
@@ -9896,7 +9896,7 @@ namespace PlanetDiscover.Presentation.UI
             rotLeft.style.height = 30;
             rotLeft.style.paddingLeft = 14;
             rotLeft.style.paddingRight = 14;
-            rotLeft.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.80f);
+            rotLeft.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.80f);
             rotLeft.tooltip = "Girar esquerda";
 
             var rotReset = new Button(() =>
@@ -9909,7 +9909,7 @@ namespace PlanetDiscover.Presentation.UI
             rotReset.style.height = 30;
             rotReset.style.paddingLeft = 12;
             rotReset.style.paddingRight = 12;
-            rotReset.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.80f);
+            rotReset.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.80f);
             rotReset.tooltip = "Centralizar frente";
 
             var rotRight = new Button(() =>
@@ -9920,7 +9920,7 @@ namespace PlanetDiscover.Presentation.UI
             rotRight.style.height = 30;
             rotRight.style.paddingLeft = 14;
             rotRight.style.paddingRight = 14;
-            rotRight.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.80f);
+            rotRight.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.80f);
             rotRight.tooltip = "Girar direita";
 
             rotCol.Add(rotLeft);
@@ -10107,7 +10107,7 @@ namespace PlanetDiscover.Presentation.UI
             badge.style.height = pillSize;
             badge.style.justifyContent = Justify.Center;
             badge.style.alignItems = Align.Center;
-            badge.style.backgroundColor = new Color(0.016f, 0.032f, 0.063f, 0.72f);
+            badge.style.backgroundColor = new Color(0f, 0f, 0f, 0.72f);
             SetBorderWidth(badge.style, 1f);
             SetBorderColor(badge.style, isUpgrade
                 ? new Color(0.22f, 1.00f, 0.60f, 0.56f)

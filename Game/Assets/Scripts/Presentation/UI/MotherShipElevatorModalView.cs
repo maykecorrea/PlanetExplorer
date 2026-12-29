@@ -525,7 +525,7 @@ namespace PlanetDiscover.Presentation.UI
             strip.style.paddingTop = 8;
             strip.style.paddingBottom = 8;
             strip.style.borderTopLeftRadius = strip.style.borderTopRightRadius = strip.style.borderBottomLeftRadius = strip.style.borderBottomRightRadius = 10;
-            strip.style.backgroundColor = new Color(0.055f, 0.095f, 0.175f, 0.96f);
+            strip.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.96f);
             strip.style.borderTopWidth = strip.style.borderBottomWidth = strip.style.borderLeftWidth = strip.style.borderRightWidth = 1.5f;
             strip.style.borderTopColor = strip.style.borderLeftColor = new Color(0.95f, 0.79f, 0.42f, 0.78f);
             strip.style.borderBottomColor = strip.style.borderRightColor = new Color(0.21f, 0.88f, 1.00f, 0.65f);
@@ -614,12 +614,12 @@ namespace PlanetDiscover.Presentation.UI
 
             strip.RegisterCallback<PointerEnterEvent>(_ =>
             {
-                strip.style.backgroundColor = new Color(0.09f, 0.15f, 0.26f, 0.98f);
+                strip.style.backgroundColor = new Color(0.068f, 0.068f, 0.068f, 0.98f);
                 strip.style.borderTopColor = strip.style.borderLeftColor = new Color(1.00f, 0.89f, 0.56f, 1f);
             });
             strip.RegisterCallback<PointerLeaveEvent>(_ =>
             {
-                strip.style.backgroundColor = new Color(0.055f, 0.095f, 0.175f, 0.96f);
+                strip.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.96f);
                 strip.style.borderTopColor = strip.style.borderLeftColor = new Color(0.95f, 0.79f, 0.42f, 0.78f);
             });
             strip.RegisterCallback<ClickEvent>(evt =>

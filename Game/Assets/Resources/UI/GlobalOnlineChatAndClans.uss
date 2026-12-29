@@ -36,7 +36,7 @@
 }
 
 .pd-chat-dock--active {
-    background-color: rgba(4, 9, 18, 0.18);
+    background-color: rgba(0, 0, 0, 0.18);
 }
 
 .pd-chat-dock--wide {
@@ -54,7 +54,7 @@
 
 .pd-chat-dock--dragging {
     transition-duration: 0s;
-    background-color: rgba(6, 14, 28, 0.36);
+    background-color: rgba(6, 6, 6, 0.36);
 }
 
 .pd-chat-dock--collapsed.pd-chat-dock--dragging {
@@ -69,7 +69,7 @@
     margin: 0;
     padding: 0 4px 0 3px;
     border-radius: 12px;
-    background-color: rgba(6, 12, 24, 0.62);
+    background-color: rgba(5, 5, 5, 0.62);
     border-width: 1px;
     border-color: rgba(88, 228, 255, 0.44);
     flex-direction: row;
@@ -82,7 +82,7 @@
 
 .pd-chat-mini-launcher:hover,
 .pd-chat-dock--dragging .pd-chat-mini-launcher {
-    background-color: rgba(10, 26, 48, 0.88);
+    background-color: rgba(13, 13, 13, 0.88);
     border-color: rgba(118, 248, 255, 0.94);
     scale: 1.05 1.05;
 }
@@ -172,7 +172,7 @@
     border-radius: 5px;
     border-width: 1px;
     border-color: rgba(120, 195, 245, 0.20);
-    background-color: rgba(8, 16, 30, 0.36);
+    background-color: rgba(7, 7, 7, 0.36);
     flex-direction: row;
     align-items: center;
     justify-content: center;
@@ -182,7 +182,7 @@
 .pd-chat-drag-handle:hover,
 .pd-chat-dock--dragging .pd-chat-drag-handle {
     border-color: rgba(94, 244, 255, 0.85);
-    background-color: rgba(18, 52, 80, 0.72);
+    background-color: rgba(22, 22, 22, 0.72);
 }
 
 .pd-chat-drag-col {
@@ -229,7 +229,7 @@
     border-right-width: 0;
     border-bottom-width: 2px;
     border-bottom-color: rgba(0, 0, 0, 0);
-    background-color: rgba(6, 11, 22, 0.30);
+    background-color: rgba(0, 0, 0, 0.30);
     color: rgba(214, 232, 248, 0.84);
     font-size: 11px;
     -unity-font-style: bold;
@@ -244,7 +244,7 @@
 }
 
 .pd-chat-tab:hover {
-    background-color: rgba(20, 38, 66, 0.56);
+    background-color: rgba(20, 20, 20, 0.56);
     color: rgb(255, 255, 255);
 }
 
@@ -525,7 +525,7 @@
 }
 
 .pd-chat-feed .unity-scroller--vertical .unity-base-slider__tracker {
-    background-color: rgba(14, 24, 44, 0.24);
+    background-color: rgba(0, 0, 0, 0.24);
     border-width: 0;
     border-radius: 3px;
     width: 4px;
@@ -755,7 +755,7 @@
     min-height: 24px;
     margin: 0;
     padding: 2px 6px;
-    background-color: rgba(10, 16, 30, 0.68);
+    background-color: rgba(0, 0, 0, 0.68);
     border-width: 1px;
     border-color: rgba(255, 209, 102, 0.46);
     border-radius: 5px;
@@ -834,7 +834,7 @@
     height: 32px;
     min-height: 32px;
     margin: 0;
-    background-color: rgba(13, 21, 39, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     border-width: 1px;
     border-color: rgba(92, 178, 236, 0.48);
     border-radius: 6px;
@@ -855,7 +855,7 @@
 .pd-chat-dock .pd-chat-input > .unity-base-text-field__input {
     height: 30px;
     min-height: 30px;
-    background-color: rgba(5, 10, 20, 0.56);
+    background-color: rgba(0, 0, 0, 0.56);
     border-color: rgba(112, 200, 248, 0.34);
     border-radius: 7px;
     font-size: 12.5px;
@@ -863,7 +863,7 @@
 
 .pd-chat-input:focus > .unity-base-text-field__input {
     border-color: rgb(66, 245, 255);
-    background-color: rgba(12, 22, 42, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
 }
 
 .pd-chat-dock--trade .pd-chat-input:focus > .unity-base-text-field__input {
@@ -960,7 +960,7 @@
     bottom: 0;
     width: 100%;
     height: 100%;
-    background-color: rgb(3, 6, 14);
+    background-color: rgb(0, 0, 0);
     align-items: stretch;
     justify-content: flex-start;
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
@@ -971,7 +971,7 @@
     width: 100%;
     height: 100%;
     flex-grow: 1;
-    background-color: rgb(4, 7, 15);
+    background-color: rgb(0, 0, 0);
     flex-direction: column;
     overflow: hidden;
 }
@@ -993,7 +993,7 @@
     right: 0;
     top: 0;
     bottom: 0;
-    background-color: rgba(4, 8, 17, 0.62);
+    background-color: rgba(0, 0, 0, 0.62);
 }
 
 .pd-clan-shell-border {
@@ -1033,7 +1033,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    background-color: rgba(6, 11, 22, 0.84);
+    background-color: rgba(0, 0, 0, 0.84);
     border-radius: 6px;
     border-top-width: 1px;
     border-bottom-width: 1.5px;
@@ -1085,7 +1085,7 @@
     margin: 0 12px 0 0;
     padding: 4px 10px;
     border-radius: 5px;
-    background-color: rgba(10, 18, 34, 0.82);
+    background-color: rgba(8, 8, 8, 0.82);
     border-width: 1px;
     border-color: rgba(116, 214, 244, 0.26);
 }
@@ -1117,7 +1117,7 @@
     margin-bottom: 12px;
     flex-direction: row;
     align-items: center;
-    background-color: rgba(6, 10, 20, 0.72);
+    background-color: rgba(0, 0, 0, 0.72);
     border-radius: 6px;
     border-bottom-width: 1px;
     border-bottom-color: rgba(216, 178, 94, 0.34);
@@ -1240,7 +1240,7 @@
 }
 
 .pd-clan-body .unity-scroller--vertical .unity-base-slider__tracker {
-    background-color: rgba(8, 14, 26, 0.72);
+    background-color: rgba(0, 0, 0, 0.72);
     border-width: 0;
     border-radius: 4px;
     width: 5px;
@@ -1273,7 +1273,7 @@
     padding-right: 22px;
     margin-bottom: 12px;
     border-radius: 8px;
-    background-color: rgba(7, 12, 24, 0.86);
+    background-color: rgba(5, 5, 5, 0.86);
     -unity-slice-left: 150;
     -unity-slice-right: 150;
     -unity-slice-top: 130;
@@ -1340,7 +1340,7 @@
     font-size: 11px;
     -unity-font-style: bold;
     color: rgb(222, 236, 250);
-    background-color: rgba(8, 15, 29, 0.86);
+    background-color: rgba(7, 7, 7, 0.86);
     border-width: 1px;
     border-color: rgba(216, 178, 94, 0.34);
     border-radius: 4px;
@@ -1358,7 +1358,7 @@
 .pd-clan-kpi-chip--cyan {
     color: rgb(150, 242, 255);
     border-color: rgba(74, 224, 250, 0.50);
-    background-color: rgba(10, 36, 52, 0.84);
+    background-color: rgba(17, 17, 17, 0.84);
 }
 
 /* Layouts multi-coluna Full-Screen */
@@ -1405,7 +1405,7 @@
     padding-right: 18px;
     margin-bottom: 12px;
     border-radius: 8px;
-    background-color: rgba(7, 12, 24, 0.86);
+    background-color: rgba(5, 5, 5, 0.86);
     border-width: 1px;
     border-color: rgba(216, 178, 94, 0.34);
 }
@@ -1416,7 +1416,7 @@
     padding-bottom: 18px;
     padding-left: 20px;
     padding-right: 20px;
-    background-color: rgba(6, 11, 22, 0.82);
+    background-color: rgba(0, 0, 0, 0.82);
     -unity-slice-left: 110;
     -unity-slice-right: 110;
     -unity-slice-top: 100;
@@ -1430,7 +1430,7 @@
     padding-bottom: 18px;
     padding-left: 22px;
     padding-right: 22px;
-    background-color: rgba(8, 12, 22, 0.84);
+    background-color: rgba(0, 0, 0, 0.84);
     -unity-slice-left: 96;
     -unity-slice-right: 96;
     -unity-slice-top: 112;
@@ -1466,7 +1466,7 @@
     -unity-font-style: bold;
     letter-spacing: 1px;
     color: rgb(134, 236, 255);
-    background-color: rgba(12, 42, 62, 0.84);
+    background-color: rgba(20, 20, 20, 0.84);
     border-width: 1px;
     border-color: rgba(84, 224, 255, 0.44);
     border-radius: 4px;
@@ -1485,7 +1485,7 @@
     width: 320px;
     max-width: 100%;
     border-radius: 4px;
-    background-color: rgba(4, 8, 16, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1px;
     border-color: rgba(216, 178, 94, 0.48);
     overflow: hidden;
@@ -1513,7 +1513,7 @@
     margin-right: 6px;
     padding: 24px 16px 16px 16px;
     border-radius: 8px;
-    background-color: rgba(8, 13, 25, 0.88);
+    background-color: rgba(6, 6, 6, 0.88);
     border-width: 1.5px;
     border-color: rgba(168, 192, 224, 0.42);
     align-items: center;
@@ -1546,7 +1546,7 @@
     padding: 9px 12px;
     margin-bottom: 7px;
     border-radius: 6px;
-    background-color: rgba(8, 13, 24, 0.84);
+    background-color: rgba(6, 6, 6, 0.84);
     border-width: 1px;
     border-color: rgba(118, 148, 188, 0.22);
     border-left-width: 3px;
@@ -1562,7 +1562,7 @@
 .pd-clan-member-card {
     padding: 12px 14px;
     border-radius: 7px;
-    background-color: rgba(8, 14, 27, 0.88);
+    background-color: rgba(6, 6, 6, 0.88);
     border-width: 1px;
     border-color: rgba(168, 192, 224, 0.24);
     border-left-width: 3.5px;
@@ -1595,13 +1595,13 @@
 
 .pd-clan-role-badge--veteran {
     color: rgb(156, 244, 255);
-    background-color: rgba(12, 56, 78, 0.86);
+    background-color: rgba(22, 22, 22, 0.86);
     border-color: rgba(82, 224, 255, 0.75);
 }
 
 .pd-clan-role-badge--member {
     color: rgb(198, 216, 236);
-    background-color: rgba(20, 32, 54, 0.86);
+    background-color: rgba(17, 17, 17, 0.86);
     border-color: rgba(126, 160, 198, 0.45);
 }
 
@@ -1612,7 +1612,7 @@
     border-radius: 7px;
     border-width: 2px;
     border-color: rgba(160, 182, 212, 0.28);
-    background-color: rgba(8, 13, 24, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     padding: 5px;
     align-items: center;
     justify-content: center;
@@ -1753,7 +1753,7 @@
     padding-bottom: 2px;
     border-radius: 4px;
     border-width: 1px;
-    background-color: rgba(9, 17, 34, 0.92);
+    background-color: rgba(7, 7, 7, 0.92);
     font-size: 10.5px;
     -unity-font-style: bold;
     letter-spacing: 0.6px;
@@ -1797,7 +1797,7 @@
     height: 8px;
     width: 100%;
     border-radius: 4px;
-    background-color: rgba(5, 9, 18, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1px;
     border-color: rgba(164, 192, 226, 0.26);
     overflow: hidden;
@@ -1813,7 +1813,7 @@
 .pd-sector-card {
     padding: 11px 13px;
     border-radius: 7px;
-    background-color: rgba(8, 14, 27, 0.88);
+    background-color: rgba(6, 6, 6, 0.88);
     border-width: 1px;
     border-color: rgba(154, 186, 222, 0.24);
     border-left-width: 3.5px;
@@ -1823,7 +1823,7 @@
     padding: 12px 14px;
     margin-bottom: 8px;
     border-radius: 7px;
-    background-color: rgba(20, 13, 28, 0.88);
+    background-color: rgba(7, 7, 7, 0.88);
     border-width: 1px;
     border-color: rgba(248, 128, 86, 0.48);
     border-left-width: 3.5px;
@@ -1837,7 +1837,7 @@
     padding: 7px 10px;
     margin-bottom: 5px;
     border-radius: 5px;
-    background-color: rgba(9, 15, 28, 0.82);
+    background-color: rgba(7, 7, 7, 0.82);
     border-left-width: 2.5px;
     border-left-color: rgba(216, 178, 94, 0.62);
 }

@@ -12,7 +12,7 @@
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    background-color: #03060f;
+    background-color: #000000;
     overflow: hidden;
 }
 
@@ -22,7 +22,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(3, 6, 15, 0.42);
+    background-color: rgba(0, 0, 0, 0.42);
 }
 
 .pd-lang-vignette-top {
@@ -31,7 +31,7 @@
     top: 0;
     right: 0;
     height: 22%;
-    background-color: rgba(2, 4, 12, 0.50);
+    background-color: rgba(0, 0, 0, 0.50);
 }
 
 .pd-lang-vignette-bottom {
@@ -40,7 +40,7 @@
     bottom: 0;
     right: 0;
     height: 16%;
-    background-color: rgba(2, 4, 12, 0.52);
+    background-color: rgba(0, 0, 0, 0.52);
 }
 
 .pd-lang-star-layer {
@@ -103,7 +103,7 @@
     border-radius: 26px;
     border-width: 1px;
     border-color: rgba(114, 212, 248, 0.16);
-    background-color: rgba(6, 11, 24, 0.48);
+    background-color: rgba(5, 5, 5, 0.48);
 }
 
 /* ----- Ornamental Header & Crystal Divider ----- */
@@ -181,7 +181,7 @@
     margin-left: 8px;
     margin-right: 8px;
     padding: 13px 16px 12px 16px;
-    background-color: rgba(7, 13, 27, 0.86);
+    background-color: rgba(6, 6, 6, 0.86);
     border-width: 1px;
     border-color: rgba(114, 165, 212, 0.16);
     border-radius: 12px;
@@ -192,7 +192,7 @@
 }
 
 .pd-lang-card:hover {
-    background-color: rgba(13, 24, 46, 0.94);
+    background-color: rgba(10, 10, 10, 0.94);
     border-color: rgba(102, 218, 255, 0.56);
     translate: 0 -4px;
     scale: 1.022 1.022;
@@ -276,7 +276,7 @@
 
 /* ----- High-Contrast Cosmic Code Tag (NO muddy pale pill!) ----- */
 .pd-lang-badge {
-    background-color: rgba(5, 11, 24, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
     border-width: 1px;
     border-color: rgba(112, 194, 238, 0.38);
     border-radius: 6px;
@@ -325,7 +325,7 @@
     padding: 3px;
     margin-bottom: 10px;
     border-radius: 8px;
-    background-color: rgba(4, 8, 18, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1.5px;
     border-color: rgba(128, 174, 214, 0.34);
     overflow: hidden;
@@ -405,7 +405,7 @@
     margin-right: 36px;
     margin-bottom: 10px;
     padding: 8px 22px;
-    background-color: rgba(6, 13, 28, 0.84);
+    background-color: rgba(6, 6, 6, 0.84);
     border-width: 1px;
     border-color: rgba(96, 208, 246, 0.30);
     border-radius: 10px;

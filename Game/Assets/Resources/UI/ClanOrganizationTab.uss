@@ -14,7 +14,7 @@
     min-height: 0;
     overflow: hidden;
     border-radius: 10px;
-    background-color: rgb(4, 8, 18);
+    background-color: rgb(0, 0, 0);
     border-width: 1.5px;
     border-color: rgba(218, 180, 96, 0.52);
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
@@ -36,7 +36,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 9, 20, 0.58);
+    background-color: rgba(0, 0, 0, 0.58);
 }
 
 .pd-clantab-shell {
@@ -66,7 +66,7 @@
     padding-left: 18px;
     padding-right: 18px;
     margin-bottom: 10px;
-    background-color: rgba(7, 13, 28, 0.88);
+    background-color: rgba(6, 6, 6, 0.88);
     -unity-slice-left: 150;
     -unity-slice-right: 150;
     -unity-slice-top: 130;
@@ -200,13 +200,13 @@
 
 .pd-clantab-role-pill--veteran {
     color: rgb(164, 244, 255);
-    background-color: rgba(14, 64, 90, 0.82);
+    background-color: rgba(22, 22, 22, 0.82);
     border-color: rgb(82, 224, 255);
 }
 
 .pd-clantab-role-pill--member {
     color: rgb(198, 218, 238);
-    background-color: rgba(24, 38, 64, 0.82);
+    background-color: rgba(20, 20, 20, 0.82);
     border-color: rgba(132, 168, 208, 0.50);
 }
 
@@ -227,7 +227,7 @@
     height: 10px;
     width: 240px;
     border-radius: 4px;
-    background-color: rgba(6, 12, 24, 0.95);
+    background-color: rgba(0, 0, 0, 0.95);
     border-width: 1px;
     border-color: rgba(102, 214, 255, 0.42);
     overflow: hidden;
@@ -263,7 +263,7 @@
     margin-right: 7px;
     margin-bottom: 3px;
     border-radius: 5px;
-    background-color: rgba(10, 18, 36, 0.90);
+    background-color: rgba(8, 8, 8, 0.90);
     border-width: 1px;
     border-color: rgba(120, 182, 236, 0.28);
 }
@@ -342,7 +342,7 @@
     padding-left: 8px;
     padding-right: 8px;
     border-radius: 7px;
-    background-color: rgba(7, 13, 28, 0.88);
+    background-color: rgba(6, 6, 6, 0.88);
     border-width: 1px;
     border-color: rgba(212, 174, 92, 0.34);
 }
@@ -459,7 +459,7 @@
     padding-bottom: 16px;
     padding-left: 18px;
     padding-right: 18px;
-    background-color: rgba(7, 13, 28, 0.86);
+    background-color: rgba(6, 6, 6, 0.86);
     -unity-slice-left: 150;
     -unity-slice-right: 150;
     -unity-slice-top: 130;
@@ -470,7 +470,7 @@
 
 .pd-clantab-card--featured {
     padding-top: 24px;
-    background-color: rgba(14, 15, 24, 0.90);
+    background-color: rgba(7, 7, 7, 0.90);
     -unity-slice-left: 96;
     -unity-slice-right: 96;
     -unity-slice-top: 112;
@@ -506,7 +506,7 @@
     padding-left: 8px;
     padding-right: 8px;
     border-radius: 4px;
-    background-color: rgba(14, 48, 72, 0.78);
+    background-color: rgba(22, 22, 22, 0.78);
     border-width: 1px;
     border-color: rgba(92, 220, 255, 0.36);
 }
@@ -520,7 +520,7 @@
     border-radius: 6px;
     border-left-width: 3px;
     border-left-color: rgb(246, 206, 102);
-    background-color: rgba(14, 22, 42, 0.86);
+    background-color: rgba(10, 10, 10, 0.86);
 }
 
 .pd-clantab-motd-text {
@@ -623,7 +623,7 @@
 }
 
 .pd-clantab-input > .unity-base-text-field__input {
-    background-color: rgba(6, 12, 24, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     border-width: 1px;
     border-color: rgba(114, 188, 242, 0.42);
     border-radius: 6px;
@@ -658,13 +658,13 @@
     padding-right: 12px;
     margin-bottom: 7px;
     border-radius: 7px;
-    background-color: rgba(10, 18, 34, 0.88);
+    background-color: rgba(8, 8, 8, 0.88);
     border-width: 1px;
     border-color: rgba(116, 152, 192, 0.22);
 }
 
 .pd-clantab-perk-row--unlocked {
-    background-color: rgba(14, 34, 46, 0.92);
+    background-color: rgba(17, 17, 17, 0.92);
     border-color: rgba(242, 202, 102, 0.56);
     border-left-width: 3px;
     border-left-color: rgb(246, 208, 102);
@@ -682,7 +682,7 @@
     margin-left: 10px;
     flex-shrink: 0;
     color: rgb(160, 182, 204);
-    background-color: rgba(20, 30, 48, 0.86);
+    background-color: rgba(16, 16, 16, 0.86);
     border-width: 1px;
     border-color: rgba(124, 150, 182, 0.30);
 }
@@ -704,7 +704,7 @@
     padding-right: 12px;
     margin-bottom: 7px;
     border-radius: 8px;
-    background-color: rgba(9, 16, 32, 0.90);
+    background-color: rgba(7, 7, 7, 0.90);
     border-width: 1px;
     border-color: rgba(108, 174, 226, 0.26);
 }
@@ -744,7 +744,7 @@
     padding-bottom: 13px;
     padding-left: 14px;
     padding-right: 14px;
-    background-color: rgba(8, 14, 28, 0.92);
+    background-color: rgba(6, 6, 6, 0.92);
     -unity-slice-left: 150;
     -unity-slice-right: 150;
     -unity-slice-top: 130;
@@ -818,7 +818,7 @@
     height: 8px;
     flex-grow: 1;
     border-radius: 4px;
-    background-color: rgba(6, 12, 24, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1px;
     border-color: rgba(120, 176, 226, 0.28);
     overflow: hidden;
@@ -839,7 +839,7 @@
     flex-shrink: 0;
     border-width: 1.5px;
     border-color: rgba(140, 176, 214, 0.40);
-    background-color: rgba(14, 24, 46, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
 }
 
 .pd-clantab-rank-medal--1 {
@@ -849,7 +849,7 @@
 
 .pd-clantab-rank-medal--2 {
     border-color: rgb(210, 226, 244);
-    background-color: rgba(48, 60, 80, 0.94);
+    background-color: rgba(22, 22, 22, 0.94);
 }
 
 .pd-clantab-rank-medal--3 {
@@ -898,7 +898,7 @@ Scroller.unity-scroller--vertical .unity-base-slider__tracker {
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);
@@ -976,7 +976,7 @@ Scroller.unity-scroller--horizontal .unity-base-slider__tracker {
     left: 0;
     right: 0;
     margin: 0;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);

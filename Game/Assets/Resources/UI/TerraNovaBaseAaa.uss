@@ -29,7 +29,7 @@
     min-width: 600px;
     max-width: 820px;
     padding: 2px;
-    background-color: rgba(4, 9, 20, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1.5px;
     border-color: rgba(36, 229, 210, 0.72);
     border-top-color: rgba(132, 248, 238, 0.94);
@@ -49,7 +49,7 @@
 .tn-tracker-inner {
     flex-direction: column;
     padding: 6px 14px 8px 14px;
-    background-color: rgba(5, 11, 24, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     border-width: 1px;
     border-color: rgba(244, 200, 78, 0.30);
     border-top-color: rgba(244, 200, 78, 0.44);
@@ -115,7 +115,7 @@
     align-items: center;
     flex-shrink: 0;
     padding: 1px 8px 1px 6px;
-    background-color: rgba(8, 22, 38, 0.92);
+    background-color: rgba(9, 9, 9, 0.92);
     border-width: 1px;
     border-color: rgba(74, 182, 232, 0.52);
     border-radius: 4px;
@@ -351,7 +351,7 @@
     align-items: center;
     margin-top: 6px;
     padding: 5px 12px;
-    background-color: rgba(8, 18, 36, 0.82);
+    background-color: rgba(8, 8, 8, 0.82);
     border-width: 1px;
     border-color: rgba(60, 164, 210, 0.30);
     border-radius: 6px;
@@ -445,7 +445,7 @@
     min-width: 96px;
     max-width: 150px;
     height: 8px;
-    background-color: rgba(6, 18, 34, 0.95);
+    background-color: rgba(0, 0, 0, 0.95);
     border-width: 1px;
     border-color: rgba(36, 229, 210, 0.48);
     border-radius: 4px;
@@ -477,7 +477,7 @@
     -unity-font-style: bold;
     padding: 2px 7px;
     margin-left: 5px;
-    background-color: rgba(8, 22, 42, 0.90);
+    background-color: rgba(9, 9, 9, 0.90);
     border-width: 1px;
     border-color: rgba(60, 180, 216, 0.35);
     border-radius: 5px;
@@ -496,7 +496,7 @@
     flex-shrink: 0;
     padding: 2px 7px 2px 5px;
     margin-right: 6px;
-    background-color: rgba(8, 20, 40, 0.92);
+    background-color: rgba(9, 9, 9, 0.92);
     border-width: 1px;
     border-color: rgba(60, 180, 216, 0.38);
     border-radius: 5px;
@@ -572,7 +572,7 @@
     max-width: 820px;
     margin-top: 14px;
     padding: 16px 28px;
-    background-color: rgba(5, 12, 26, 0.96);
+    background-color: rgba(5, 5, 5, 0.96);
     border-width: 2px;
     border-color: rgba(252, 206, 76, 0.94);
     border-bottom-color: rgba(36, 229, 210, 0.85);
@@ -640,7 +640,7 @@
     align-items: center;
     padding: 4px 10px 4px 7px;
     margin: 4px 5px 0 5px;
-    background-color: rgba(10, 24, 46, 0.94);
+    background-color: rgba(10, 10, 10, 0.94);
     border-width: 1px;
     border-color: rgba(244, 200, 78, 0.50);
     border-radius: 7px;
@@ -674,7 +674,7 @@
     min-width: 900px;
     max-width: 1120px;
     padding: 13px 18px 12px 18px;
-    background-color: rgba(4, 10, 22, 0.95);
+    background-color: rgba(0, 0, 0, 0.95);
     border-width: 1.5px;
     border-color: rgba(36, 229, 210, 0.82);
     border-top-color: rgba(130, 252, 242, 0.95);
@@ -723,7 +723,7 @@
 .tn-build-mode-tabs {
     flex-direction: row;
     align-items: center;
-    background-color: rgba(7, 16, 32, 0.92);
+    background-color: rgba(7, 7, 7, 0.92);
     padding: 3px;
     border-width: 1px;
     border-color: rgba(36, 229, 210, 0.32);
@@ -781,7 +781,7 @@
     align-items: center;
     margin-top: 8px;
     padding: 6px 10px;
-    background-color: rgba(7, 17, 34, 0.86);
+    background-color: rgba(7, 7, 7, 0.86);
     border-width: 1px;
     border-color: rgba(36, 229, 210, 0.24);
     border-radius: 8px;
@@ -801,7 +801,7 @@
     padding: 7px 7px 8px 7px;
     flex-direction: column;
     align-items: center;
-    background-color: rgba(9, 20, 42, 0.96);
+    background-color: rgba(9, 9, 9, 0.96);
     border-width: 1.5px;
     border-color: rgba(46, 134, 186, 0.72);
     border-radius: 10px;
@@ -811,7 +811,7 @@
 }
 
 .tn-build-card:hover {
-    background-color: rgba(15, 36, 68, 0.98);
+    background-color: rgba(19, 19, 19, 0.98);
     border-color: rgba(36, 229, 210, 0.95);
     translate: 0 -2px;
 }
@@ -821,7 +821,7 @@
 }
 
 .tn-build-card--selected {
-    background-color: rgba(18, 44, 72, 0.99);
+    background-color: rgba(22, 22, 22, 0.99);
     border-width: 2px;
     border-color: rgb(255, 214, 84);
     translate: 0 -3px;
@@ -853,7 +853,7 @@
     justify-content: center;
     align-items: center;
     overflow: hidden;
-    background-color: rgba(12, 28, 52, 1.0);
+    background-color: rgba(0, 0, 0, 1.0);
     border-width: 1px;
     border-color: rgba(36, 229, 210, 0.55);
     border-radius: 7px;
@@ -866,7 +866,7 @@
     padding: 1px 5px;
     font-size: 9px;
     -unity-font-style: bold;
-    background-color: rgba(3, 10, 22, 0.86);
+    background-color: rgba(0, 0, 0, 0.86);
     color: rgb(255, 220, 110);
     border-width: 1px;
     border-color: rgba(244, 200, 78, 0.62);
@@ -880,7 +880,7 @@
     padding: 1px 5px;
     font-size: 9px;
     -unity-font-style: bold;
-    background-color: rgba(3, 10, 22, 0.86);
+    background-color: rgba(0, 0, 0, 0.86);
     color: rgb(144, 245, 240);
     border-width: 1px;
     border-color: rgba(36, 229, 210, 0.55);
@@ -916,7 +916,7 @@
     padding: 2px 7px;
     border-radius: 4px;
     -unity-text-align: middle-center;
-    background-color: rgba(5, 14, 28, 0.84);
+    background-color: rgba(6, 6, 6, 0.84);
 }
 
 .tn-card-state--avail { color: rgb(90, 240, 232); }
@@ -930,7 +930,7 @@
 .tn-build-detail-strip {
     margin-top: 8px;
     padding: 6px 12px;
-    background-color: rgba(6, 16, 32, 0.88);
+    background-color: rgba(7, 7, 7, 0.88);
     border-width: 1px;
     border-color: rgba(36, 229, 210, 0.28);
     border-radius: 7px;

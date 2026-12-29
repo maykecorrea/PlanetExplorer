@@ -33,9 +33,9 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // Paleta oficial harmonizada do Frontend AAA
-        private static readonly Color ColSpaceVoid = new Color(0.020f, 0.032f, 0.075f, 1.00f);
-        private static readonly Color ColCardBg = new Color(0.035f, 0.055f, 0.110f, 0.92f);
-        private static readonly Color ColCardSubBg = new Color(0.052f, 0.082f, 0.155f, 0.90f);
+        private static readonly Color ColSpaceVoid = new Color(0f, 0f, 0f, 1.00f);
+        private static readonly Color ColCardBg = new Color(0.020f, 0.020f, 0.020f, 0.92f);
+        private static readonly Color ColCardSubBg = new Color(0.030f, 0.030f, 0.030f, 0.90f);
         private static readonly Color ColGoldTitle = new Color(0.97f, 0.89f, 0.63f, 1.00f);
         private static readonly Color ColGoldBorder = new Color(0.84f, 0.70f, 0.33f, 0.80f);
         private static readonly Color ColGoldFill = new Color(0.89f, 0.74f, 0.32f, 1.00f);
@@ -45,15 +45,15 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Color ColSapphireFill = new Color(0.075f, 0.170f, 0.295f, 0.96f);
         private static readonly Color ColSapphireHover = new Color(0.115f, 0.255f, 0.430f, 1.00f);
         private static readonly Color ColSapphireBorder = new Color(0.36f, 0.77f, 0.94f, 0.78f);
-        private static readonly Color ColNeutralFill = new Color(0.068f, 0.098f, 0.170f, 0.92f);
-        private static readonly Color ColNeutralHover = new Color(0.110f, 0.160f, 0.268f, 0.98f);
+        private static readonly Color ColNeutralFill = new Color(0.045f, 0.045f, 0.045f, 0.92f);
+        private static readonly Color ColNeutralHover = new Color(0.075f, 0.075f, 0.075f, 0.98f);
         private static readonly Color ColNeutralBorder = new Color(0.26f, 0.34f, 0.48f, 0.72f);
         private static readonly Color ColTextPrimary = new Color(0.95f, 0.97f, 1.00f, 1.00f);
         private static readonly Color ColTextMuted = new Color(0.73f, 0.82f, 0.92f, 1.00f);
-        private static readonly Color ColInputBg = new Color(0.024f, 0.042f, 0.088f, 0.98f);
+        private static readonly Color ColInputBg = new Color(0f, 0f, 0f, 0.98f);
         private static readonly Color ColInputBorderIdle = new Color(0.31f, 0.47f, 0.65f, 0.75f);
         private static readonly Color ColInputBorderFocus = new Color(0.94f, 0.79f, 0.40f, 1.00f);
-        private static readonly Color ColStatusBg = new Color(0.055f, 0.095f, 0.175f, 0.92f);
+        private static readonly Color ColStatusBg = new Color(0.024f, 0.024f, 0.024f, 0.92f);
         private static readonly Color ColStatusBorder = new Color(0.32f, 0.62f, 0.86f, 0.55f);
 
         private UIThemeAndPanelManager _ui;
@@ -599,7 +599,7 @@ namespace PlanetDiscover.Presentation.UI
             overlay.style.left = 0; overlay.style.right = 0; overlay.style.top = 0; overlay.style.bottom = 0;
             overlay.style.alignItems = Align.Center;
             overlay.style.justifyContent = Justify.Center;
-            overlay.style.backgroundColor = new Color(0.012f, 0.020f, 0.048f, 0.72f); // véu cósmico sobre o menu
+            overlay.style.backgroundColor = new Color(0f, 0f, 0f, 0.72f); // véu cósmico sobre o menu
 
             var card = CreateFrontendCard(500f);
             card.name = "email_prompt_card";
@@ -913,8 +913,8 @@ namespace PlanetDiscover.Presentation.UI
             scrim.style.right = 0;
             scrim.style.bottom = 0;
             scrim.style.backgroundColor = dimFullBackdrop
-                ? new Color(0.015f, 0.025f, 0.055f, 0.62f)
-                : new Color(0.012f, 0.020f, 0.048f, 0.30f);
+                ? new Color(0f, 0f, 0f, 0.62f)
+                : new Color(0f, 0f, 0f, 0.30f);
             rootOverlay.Add(scrim);
 
             return rootOverlay;
@@ -1293,7 +1293,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                bar.style.backgroundColor = new Color(0.045f, 0.075f, 0.145f, 0.96f);
+                bar.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.96f);
             }
 
             var iconTex = _ui.LoadPanelArt(iconKey);
@@ -1377,7 +1377,7 @@ namespace PlanetDiscover.Presentation.UI
                 eyeBtn.style.alignItems = Align.Center;
                 eyeBtn.style.justifyContent = Justify.Center;
                 eyeBtn.style.backgroundImage = StyleKeyword.None;
-                eyeBtn.style.backgroundColor = new Color(0.06f, 0.11f, 0.22f, 0.72f);
+                eyeBtn.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.72f);
                 eyeBtn.style.borderTopLeftRadius = 15;
                 eyeBtn.style.borderTopRightRadius = 15;
                 eyeBtn.style.borderBottomLeftRadius = 15;
@@ -1418,7 +1418,7 @@ namespace PlanetDiscover.Presentation.UI
                     eyeBtn.style.borderRightColor = borderCol;
                     eyeBtn.style.backgroundColor = revealed
                         ? new Color(0.10f, 0.24f, 0.38f, 0.90f)
-                        : (hover ? new Color(0.11f, 0.18f, 0.32f, 0.88f) : new Color(0.06f, 0.11f, 0.22f, 0.72f));
+                        : (hover ? new Color(0.060f, 0.060f, 0.060f, 0.88f) : new Color(0.024f, 0.024f, 0.024f, 0.72f));
                     if (eyeImg != null)
                         eyeImg.image = revealed ? eyeOpenTex : eyeClosedTex;
                 }
@@ -1507,7 +1507,7 @@ namespace PlanetDiscover.Presentation.UI
             row.style.paddingBottom = 8;
             row.style.paddingLeft = 10;
             row.style.paddingRight = 12;
-            row.style.backgroundColor = new Color(0.024f, 0.042f, 0.088f, 0.96f);
+            row.style.backgroundColor = new Color(0.016f, 0.016f, 0.016f, 0.96f);
             row.style.borderTopWidth = 1;
             row.style.borderBottomWidth = 1;
             row.style.borderLeftWidth = 1;

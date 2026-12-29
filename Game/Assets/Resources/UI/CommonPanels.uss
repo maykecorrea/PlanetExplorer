@@ -16,7 +16,7 @@
     position: absolute;
     left: 0;
     top: 0;
-    background-color: rgba(4, 7, 14, 0.78);
+    background-color: rgba(0, 0, 0, 0.78);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -31,7 +31,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 7, 14, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     display: flex;
     justify-content: center;
     align-items: stretch;
@@ -108,7 +108,7 @@
 }
 
 .pd-panel {
-    background-color: rgba(6, 10, 22, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     border-width: 1.5px;
     border-color: rgba(202, 164, 72, 0.52);
     border-radius: 8px;
@@ -146,7 +146,7 @@
 }
 
 .pd-status-pill {
-    background-color: rgba(12, 22, 44, 0.90);
+    background-color: rgba(10, 10, 10, 0.90);
     border-width: 1px;
     border-color: rgba(68, 178, 228, 0.36);
     border-radius: 4px;
@@ -176,7 +176,7 @@
 }
 
 .pd-btn-secondary {
-    background-color: rgba(14, 24, 46, 0.92);
+    background-color: rgba(10, 10, 10, 0.92);
     color: #D8E6F8;
     font-size: 13.5px;
     -unity-font-style: bold;
@@ -190,7 +190,7 @@
 }
 
 .pd-btn-secondary:hover {
-    background-color: rgba(24, 40, 74, 0.96);
+    background-color: rgba(21, 21, 21, 0.96);
     border-color: rgba(74, 198, 240, 0.68);
 }
 
@@ -230,7 +230,7 @@
     align-items: center;
     margin-bottom: 12px;
     padding: 6px;
-    background-color: rgba(4, 7, 16, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     border-width: 1px;
     border-color: rgba(202, 164, 72, 0.28);
     border-radius: 6px;
@@ -266,7 +266,7 @@
 .pd-tetris-grid {
     display: flex;
     flex-direction: column;
-    background-color: #02040A;
+    background-color: #000000;
     border-width: 1.5px;
     border-color: rgba(54, 212, 242, 0.44);
     border-radius: 6px;
@@ -283,7 +283,7 @@
     width: 38px;
     height: 38px;
     margin: 1px;
-    background-color: #03060E;
+    background-color: #000000;
     border-width: 1px;
     border-color: rgba(54, 198, 232, 0.24);
     border-radius: 4px;
@@ -309,7 +309,7 @@
     align-items: center;
     padding: 8px 12px;
     margin-bottom: 6px;
-    background-color: rgba(15, 23, 40, 0.7);
+    background-color: rgba(10, 10, 10, 0.7);
     border-width: 1px;
     border-color: rgba(76, 110, 168, 0.3);
     border-radius: 4px;
@@ -330,7 +330,7 @@
 }
 
 .pd-boss-target-frame {
-    background-color: rgba(10, 12, 18, 0.72);
+    background-color: rgba(0, 0, 0, 0.72);
     border-width: 1px;
     border-color: rgba(196, 158, 84, 0.88);
     border-radius: 4px;
@@ -374,7 +374,7 @@
 
 /* Tooltip Suspenso Escuro Norrath */
 .pd-dark-tooltip {
-    background-color: rgba(5, 8, 19, 0.97);
+    background-color: rgba(0, 0, 0, 0.97);
     border-width: 1px;
     border-color: rgba(202, 164, 72, 0.48);
     border-radius: 6px;
@@ -387,7 +387,7 @@
     position: absolute;
     top: 64px;
     align-self: center;
-    background-color: rgba(5, 8, 19, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1px;
     border-color: rgba(212, 175, 55, 0.68);
     border-radius: 6px;
@@ -409,14 +409,14 @@
     width: 100%;
     height: 100%;
     flex-grow: 1;
-    background-color: #03050C;
+    background-color: #000000;
     background-size: cover;
     background-position: center;
     display: flex;
 }
 
 .pd-frontend-card {
-    background-color: rgba(5, 9, 20, 0.95);
+    background-color: rgba(0, 0, 0, 0.95);
     border-width: 1.5px;
     border-color: rgba(202, 164, 72, 0.48);
     border-top-width: 1.5px;
@@ -449,7 +449,7 @@
 
 .pd-input .unity-base-text-field__input,
 .pd-input .unity-text-field__input {
-    background-color: rgba(5, 9, 20, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     color: #F2F7FF;
     font-size: 14px;
     border-width: 1px;
@@ -516,11 +516,11 @@
 .pd-input .unity-base-text-field__input:focus,
 .pd-input .unity-text-field__input:focus {
     border-color: rgba(232, 192, 90, 0.80);
-    background-color: rgba(9, 16, 36, 0.98);
+    background-color: rgba(0, 0, 0, 0.98);
 }
 
 .pd-card {
-    background-color: rgba(6, 10, 22, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1px;
     border-color: rgba(88, 134, 192, 0.28);
     border-radius: 6px;
@@ -579,7 +579,7 @@ Scroller.unity-scroller--vertical .unity-base-slider__tracker {
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);
@@ -657,7 +657,7 @@ Scroller.unity-scroller--horizontal .unity-base-slider__tracker {
     left: 0;
     right: 0;
     margin: 0;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);

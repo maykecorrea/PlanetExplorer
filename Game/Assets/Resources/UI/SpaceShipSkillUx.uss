@@ -28,7 +28,7 @@
     align-items: center;
     padding: 8px 18px 8px 10px;
     border-radius: 12px;
-    background-color: rgba(6, 12, 26, 0.88);
+    background-color: rgba(5, 5, 5, 0.88);
     border-width: 1.5px;
     border-color: rgba(64, 224, 255, 0.72);
     min-width: 340px;
@@ -43,7 +43,7 @@
     border-color: rgba(255, 214, 92, 0.80);
     margin-right: 12px;
     flex-shrink: 0;
-    background-color: rgba(12, 22, 42, 0.95);
+    background-color: rgba(0, 0, 0, 0.95);
 }
 
 .armada-ux-info {
@@ -113,7 +113,7 @@
     padding: 4px 14px;
     margin-bottom: 6px;
     border-radius: 16px;
-    background-color: rgba(5, 11, 24, 0.86);
+    background-color: rgba(5, 5, 5, 0.86);
     border-width: 1px;
     border-color: rgba(74, 218, 255, 0.45);
 }
@@ -179,7 +179,7 @@
     justify-content: center;
     padding: 6px 10px;
     border-radius: 14px;
-    background-color: rgba(4, 9, 20, 0.84);
+    background-color: rgba(0, 0, 0, 0.84);
     border-width: 1.5px;
     border-color: rgba(66, 206, 255, 0.42);
 }
@@ -193,7 +193,7 @@
     border-radius: 10px;
     border-width: 1.5px;
     border-color: rgba(88, 212, 255, 0.62);
-    background-color: rgba(10, 20, 40, 0.92);
+    background-color: rgba(9, 9, 9, 0.92);
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
@@ -202,7 +202,7 @@
 
 .armada-skill-slot:hover {
     border-color: #FFE278;
-    background-color: rgba(20, 38, 68, 0.98);
+    background-color: rgba(20, 20, 20, 0.98);
     scale: 1.05 1.05;
 }
 
@@ -222,7 +222,7 @@
     height: 46px;
     border-radius: 7px;
     overflow: hidden;
-    background-color: rgba(4, 10, 22, 0.9);
+    background-color: rgba(0, 0, 0, 0.9);
     border-width: 1px;
     border-color: rgba(255, 255, 255, 0.18);
 }
@@ -237,7 +237,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 8, 18, 0.76);
+    background-color: rgba(0, 0, 0, 0.76);
 }
 
 .armada-skill-cd-text {
@@ -258,7 +258,7 @@
     left: 3px;
     padding: 0 4px;
     border-radius: 4px;
-    background-color: rgba(4, 10, 22, 0.90);
+    background-color: rgba(0, 0, 0, 0.90);
     border-width: 1px;
     border-color: rgba(255, 214, 92, 0.75);
     font-size: 9px;
@@ -273,7 +273,7 @@
     font-size: 8px;
     color: #7EE8FF;
     -unity-font-style: bold;
-    background-color: rgba(4, 10, 22, 0.85);
+    background-color: rgba(0, 0, 0, 0.85);
     padding: 0 3px;
     border-radius: 3px;
 }
@@ -310,7 +310,7 @@
     width: 340px;
     padding: 10px 14px;
     border-radius: 10px;
-    background-color: rgba(5, 10, 24, 0.96);
+    background-color: rgba(4, 4, 4, 0.96);
     border-width: 1.5px;
     border-color: rgba(255, 210, 88, 0.72);
 }
@@ -370,7 +370,7 @@
 .story-hud-card--fallback {
     padding: 12px 20px 12px 20px;
     border-radius: 10px;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
     border-width: 1.5px;
     border-color: rgba(255, 206, 78, 0.72);
     overflow: hidden;
@@ -442,7 +442,7 @@
 .story-ms-bar-bg {
     height: 8px;
     border-radius: 5px;
-    background-color: rgba(3, 8, 18, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
     border-width: 1px;
     border-color: rgba(120, 200, 240, 0.40);
     overflow: hidden;
@@ -470,7 +470,7 @@
     letter-spacing: 0.5px;
     padding: 1px 9px;
     border-radius: 9px;
-    background-color: rgba(6, 28, 48, 0.90);
+    background-color: rgba(14, 14, 14, 0.90);
     border-width: 1px;
     border-color: rgba(96, 224, 255, 0.65);
     flex-shrink: 0;
@@ -502,7 +502,7 @@
     flex-direction: row;
     height: 8px;
     border-radius: 5px;
-    background-color: rgba(3, 8, 18, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
     border-width: 1px;
     border-color: rgba(120, 200, 240, 0.40);
     overflow: hidden;
@@ -545,7 +545,7 @@
 .story-boss-hp-bg {
     height: 9px;
     border-radius: 5px;
-    background-color: rgba(3, 8, 18, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
     border-width: 1px;
     border-color: rgba(120, 200, 240, 0.40);
     overflow: hidden;
@@ -566,7 +566,7 @@
     width: 340px;
     padding: 9px 13px;
     border-radius: 10px;
-    background-color: rgba(6, 14, 30, 0.90);
+    background-color: rgba(6, 6, 6, 0.90);
     border-left-width: 4px;
     border-left-color: #38E0FF;
     border-top-width: 1px;
@@ -598,7 +598,7 @@
     right: 0;
     top: 0;
     bottom: 0;
-    background-color: rgba(2, 6, 16, 0.68);
+    background-color: rgba(0, 0, 0, 0.68);
     align-items: center;
     justify-content: center;
 }
@@ -607,7 +607,7 @@
     width: 560px;
     padding: 22px 26px;
     border-radius: 16px;
-    background-color: rgba(8, 16, 34, 0.97);
+    background-color: rgba(7, 7, 7, 0.97);
     border-width: 2px;
     border-color: #FFD859;
     align-items: center;
@@ -729,7 +729,7 @@
     border-radius: 9px;
     margin-left: 8px;
     margin-right: 8px;
-    background-color: rgba(4, 10, 22, 0.90);
+    background-color: rgba(0, 0, 0, 0.90);
     border-width: 1.5px;
     border-color: rgba(84, 224, 255, 0.72);
     -unity-background-scale-mode: scale-to-fit;
@@ -764,7 +764,7 @@
     margin-right: 4px;
     margin-bottom: 4px;
     border-radius: 7px;
-    background-color: rgba(16, 26, 46, 0.92);
+    background-color: rgba(14, 14, 14, 0.92);
     border-width: 1px;
     border-color: rgba(255, 212, 92, 0.56);
 }

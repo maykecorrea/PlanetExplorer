@@ -24,7 +24,7 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    background-color: rgba(5, 7, 20, 0.90);
+    background-color: rgba(0, 0, 0, 0.90);
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
     opacity: 1;
@@ -86,7 +86,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(5, 7, 20, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     align-items: center;
     justify-content: center;
     overflow: hidden;
@@ -112,7 +112,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: #050714;
+    background-color: #000000;
     -unity-background-scale-mode: scale-and-crop;
     opacity: 0.86;
     scale: 1 1;
@@ -284,7 +284,7 @@
     right: 18px;
     bottom: 18px;
     border-radius: 10px;
-    background-color: #121536;
+    background-color: #0a0a0a;
     -unity-background-scale-mode: scale-and-crop;
     opacity: 0.13;
     overflow: hidden;
@@ -378,7 +378,7 @@
     border-width: 1px;
     border-color: rgba(155, 125, 255, 0.55);
     border-top-color: rgba(232, 241, 255, 0.34);
-    background-color: rgba(24, 20, 58, 0.82);
+    background-color: rgba(10, 10, 10, 0.82);
     border-radius: 999px;
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
@@ -430,7 +430,7 @@
 }
 
 .pd-sd-scroll .unity-base-slider__tracker {
-    background-color: rgba(18, 22, 54, 0.55);
+    background-color: rgba(0, 0, 0, 0.55);
     border-width: 0;
     border-radius: 4px;
 }
@@ -477,7 +477,7 @@
 }
 
 .pd-sd-xp-box--safe {
-    background-color: rgba(10, 24, 48, 0.86);
+    background-color: rgba(10, 10, 10, 0.86);
     border-left-color: #5ce6ff;
     border-top-color: rgba(92, 230, 255, 0.46);
     border-right-color: rgba(232, 241, 255, 0.28);
@@ -522,7 +522,7 @@
     padding: 11px 18px;
     margin-bottom: 4px;
     border-radius: 6px;
-    background-color: rgba(14, 16, 40, 0.86);
+    background-color: rgba(8, 8, 8, 0.86);
     border-left-width: 3px;
     border-left-color: #e5ca87;
     border-top-width: 1px;

@@ -38,7 +38,7 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Color CyanDeep = new Color(0.08f, 0.52f, 0.74f, 1f);
         public static readonly Color Violet = new Color(0.56f, 0.36f, 1f, 1f);
         public static readonly Color Ember = new Color(1f, 0.38f, 0.26f, 1f);
-        public static readonly Color Abyss = new Color(0.012f, 0.016f, 0.045f, 0.96f);
+        public static readonly Color Abyss = new Color(0f, 0f, 0f, 0.96f);
 
         public static Color WithA(Color c, float a) { c.a = a; return c; }
     }
@@ -357,14 +357,14 @@ namespace PlanetDiscover.Presentation.UI
                 case CosmicOrnateStyle.DangerButton:
                     top = new Color(0.40f, 0.09f, 0.11f, 0.97f); bottom = new Color(0.14f, 0.025f, 0.05f, 0.98f); break;
                 case CosmicOrnateStyle.Button:
-                    top = new Color(0.085f, 0.12f, 0.23f, 0.96f); bottom = new Color(0.025f, 0.04f, 0.09f, 0.97f); break;
+                    top = new Color(0.045f, 0.045f, 0.045f, 0.96f); bottom = new Color(0.016f, 0.016f, 0.016f, 0.97f); break;
                 case CosmicOrnateStyle.Pill:
                 case CosmicOrnateStyle.Plate:
                 case CosmicOrnateStyle.Capsule:
                 case CosmicOrnateStyle.Badge:
-                    top = new Color(0.07f, 0.085f, 0.17f, 0.95f); bottom = new Color(0.018f, 0.025f, 0.06f, 0.96f); break;
+                    top = new Color(0.030f, 0.030f, 0.030f, 0.95f); bottom = new Color(0f, 0f, 0f, 0.96f); break;
                 default:
-                    top = new Color(0.050f, 0.060f, 0.150f, 0.97f); bottom = new Color(0.010f, 0.014f, 0.040f, 0.98f); break;
+                    top = new Color(0.022f, 0.022f, 0.022f, 0.97f); bottom = new Color(0f, 0f, 0f, 0.98f); break;
             }
             if (sel > 0.001f && !IsBig(s) && s != CosmicOrnateStyle.HeroButton && s != CosmicOrnateStyle.DangerButton)
             {
@@ -475,7 +475,7 @@ namespace PlanetDiscover.Presentation.UI
             Color gTop = Color.Lerp(CosmicOrnatePalette.GoldLight, Color.white, 0.30f * energy);
             Color gBot = Lighten(CosmicOrnatePalette.GoldDeep, 0.25f * energy);
             Ring(0f, -gwB, gTop, gBot, gTop, gBot);
-            var dark = new Color(0.01f, 0.012f, 0.03f, 0.85f);
+            var dark = new Color(0f, 0f, 0f, 0.85f);
             Ring(-gwB, -(gwB + 1.1f), dark, dark);
             float ci = CyanInset(s);
             float cw = s == CosmicOrnateStyle.Panel ? 1.25f : 1f;
@@ -595,7 +595,7 @@ namespace PlanetDiscover.Presentation.UI
             var gd = CosmicOrnatePalette.GoldDeep;
             Quad(new Vector2(cx - halfW, edgeY), new Vector2(cx + halfW, edgeY),
                 new Vector2(cx + halfW * 0.72f, yIn), new Vector2(cx - halfW * 0.72f, yIn), gl, gl, gd, gd);
-            var dk = new Color(0.02f, 0.025f, 0.06f, 0.95f);
+            var dk = new Color(0f, 0f, 0f, 0.95f);
             float yIn2 = edgeY + inSign * (depth - 2.2f);
             float e2 = edgeY + inSign * 2.2f;
             Quad(new Vector2(cx - halfW * 0.80f, e2), new Vector2(cx + halfW * 0.80f, e2),
@@ -682,7 +682,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                Fill(0f, new Color(0.06f, 0.07f, 0.14f, 0.92f), new Color(0.015f, 0.02f, 0.05f, 0.95f));
+                Fill(0f, new Color(0.024f, 0.024f, 0.024f, 0.92f), new Color(0f, 0f, 0f, 0.95f));
                 var gd = CosmicOrnatePalette.WithA(Color.Lerp(CosmicOrnatePalette.GoldDeep, gold, 0.55f), 0.90f);
                 Ring(0f, -1.2f, gd, gd);
                 if (rx > 3.5f && ry > 3.5f)

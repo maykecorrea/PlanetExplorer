@@ -52,9 +52,9 @@ namespace PlanetDiscover.Presentation.UI
         public Color AccentGold = new Color(0.96f, 0.81f, 0.42f, 1f);
         public Color BronzeBorder = new Color(0.57f, 0.48f, 0.31f, 1f);
         public Color BronzeBorderDark = new Color(0.30f, 0.25f, 0.16f, 1f);
-        public Color BackdropTint = new Color(0.04f, 0.055f, 0.075f, 0.96f);
-        public Color CardBg = new Color(0.07f, 0.085f, 0.105f, 0.90f);
-        public Color CardSelectedBg = new Color(0.09f, 0.17f, 0.20f, 0.92f);
+        public Color BackdropTint = new Color(0f, 0f, 0f, 0.96f);
+        public Color CardBg = new Color(0.028f, 0.028f, 0.028f, 0.90f);
+        public Color CardSelectedBg = new Color(0.068f, 0.068f, 0.068f, 0.92f);
 
         public string MarkupReasonText = "Juros de Escassez";
         public string ZeroMarkupReasonText = "0% Juros · Nave-Mãe";
@@ -371,7 +371,7 @@ namespace PlanetDiscover.Presentation.UI
                 // Véu escuro suave para máxima legibilidade de textos, abas e saldo
                 var scrim = new VisualElement { pickingMode = PickingMode.Ignore };
                 StretchFill(scrim);
-                scrim.style.backgroundColor = new Color(0.02f, 0.035f, 0.05f, 0.54f);
+                scrim.style.backgroundColor = new Color(0f, 0f, 0f, 0.54f);
                 _rootContainer.Add(scrim);
             }
 
@@ -503,7 +503,7 @@ namespace PlanetDiscover.Presentation.UI
             _rotationPillLabel.style.flexShrink = 0;
             _rotationPillLabel.style.whiteSpace = WhiteSpace.Normal;
             _rotationPillLabel.style.minWidth = 0;
-            _rotationPillLabel.style.backgroundColor = new Color(0.05f, 0.08f, 0.13f, 0.88f);
+            _rotationPillLabel.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.88f);
             _rotationPillLabel.style.paddingLeft = 6;
             _rotationPillLabel.style.paddingRight = 6;
             _rotationPillLabel.style.paddingTop = 4;
@@ -525,7 +525,7 @@ namespace PlanetDiscover.Presentation.UI
             _balanceAndAffinityBox.style.paddingTop = 7;
             _balanceAndAffinityBox.style.paddingBottom = 6;
             _balanceAndAffinityBox.style.marginBottom = 8;
-            _balanceAndAffinityBox.style.backgroundColor = new Color(0.035f, 0.050f, 0.082f, 0.78f);
+            _balanceAndAffinityBox.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.78f);
             SetBorder(_balanceAndAffinityBox, 1f, new Color(0.76f, 0.62f, 0.32f, 0.42f));
             SetRadius(_balanceAndAffinityBox, 6f);
 
@@ -595,7 +595,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                affinityTrack.style.backgroundColor = new Color(0.08f, 0.09f, 0.11f, 0.96f);
+                affinityTrack.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
                 SetBorder(affinityTrack, 1.5f, _theme.BronzeBorder);
                 SetRadius(affinityTrack, 5f);
             }
@@ -688,7 +688,7 @@ namespace PlanetDiscover.Presentation.UI
             searchWrap.style.marginRight = 10;
             searchWrap.style.paddingLeft = 10;
             searchWrap.style.paddingRight = 10;
-            searchWrap.style.backgroundColor = new Color(0.045f, 0.055f, 0.075f, 0.94f);
+            searchWrap.style.backgroundColor = new Color(0f, 0f, 0f, 0.94f);
             SetBorder(searchWrap, 1.4f, _theme.BronzeBorderDark);
             SetRadius(searchWrap, 5f);
 
@@ -757,7 +757,7 @@ namespace PlanetDiscover.Presentation.UI
             listFrame.style.paddingRight = 6;
             listFrame.style.paddingTop = 10;
             listFrame.style.paddingBottom = 0;
-            listFrame.style.backgroundColor = new Color(0.036f, 0.044f, 0.060f, 0.93f);
+            listFrame.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.93f);
             listFrame.style.overflow = Overflow.Hidden;
             SetBorder(listFrame, 1.8f, _theme.BronzeBorder);
             SetRadius(listFrame, 7f);
@@ -795,7 +795,7 @@ namespace PlanetDiscover.Presentation.UI
             _backpackLabel.style.textOverflow = TextOverflow.Ellipsis;
             footerRow.Add(_backpackLabel);
 
-            _backpackBar = ShopUi.MakeBar(110f, 6f, 0f, ShopUi.Teal, new Color(0.10f, 0.12f, 0.15f, 1f));
+            _backpackBar = ShopUi.MakeBar(110f, 6f, 0f, ShopUi.Teal, new Color(0f, 0f, 0f, 1f));
             _backpackBar.style.marginRight = 18;
             _backpackBar.style.flexShrink = 1;
             _backpackBar.style.minWidth = 56;
@@ -849,7 +849,7 @@ namespace PlanetDiscover.Presentation.UI
             inspectorWrap.style.paddingRight = 12;
             inspectorWrap.style.paddingTop = 10;
             inspectorWrap.style.paddingBottom = 10;
-            inspectorWrap.style.backgroundColor = new Color(0.042f, 0.052f, 0.072f, 0.96f);
+            inspectorWrap.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.96f);
             inspectorWrap.style.overflow = Overflow.Hidden;
             SetBorder(inspectorWrap, 1.8f, _theme.BronzeBorder);
             SetRadius(inspectorWrap, 7f);
@@ -1007,7 +1007,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 bannerWrap.style.backgroundColor = isActive
                     ? new Color(0.11f, 0.25f, 0.27f, 0.96f)
-                    : new Color(0.08f, 0.085f, 0.095f, 0.94f);
+                    : new Color(0.032f, 0.032f, 0.032f, 0.94f);
                 SetBorder(bannerWrap, 1.8f, isActive ? _theme.AccentCyan : _theme.BronzeBorder);
                 SetRadius(bannerWrap, 8f);
             }
@@ -1029,7 +1029,7 @@ namespace PlanetDiscover.Presentation.UI
             innerDisk.style.overflow = Overflow.Hidden;
             innerDisk.style.backgroundColor = isActive
                 ? new Color(0.05f, 0.14f, 0.17f, 0.96f)
-                : new Color(0.06f, 0.07f, 0.08f, 0.96f);
+                : new Color(0f, 0f, 0f, 0.96f);
             innerDisk.style.alignItems = Align.Center;
             innerDisk.style.justifyContent = Justify.Center;
             SetRadius(innerDisk, diskSize * 0.5f);
@@ -1437,7 +1437,7 @@ namespace PlanetDiscover.Presentation.UI
             if (row.Mode == ShopModeTab.Buy && row.MaxStock > 0)
             {
                 var stockBar = ShopUi.MakeBar(120f, 5f, ShopLayoutMath.Ratio01(row.AvailableQuantity, row.MaxStock),
-                    outOfStock ? ShopUi.Danger : ShopUi.Teal, new Color(0.10f, 0.12f, 0.15f, 1f));
+                    outOfStock ? ShopUi.Danger : ShopUi.Teal, new Color(0f, 0f, 0f, 1f));
                 stockBar.style.marginTop = 3;
                 infoCol.Add(stockBar);
             }
@@ -1764,23 +1764,23 @@ namespace PlanetDiscover.Presentation.UI
             bool enabled = c.QtyField != null && c.QtyField.enabledSelf;
             if (!enabled)
             {
-                c.QtyBox.style.backgroundColor = new Color(0.03f, 0.04f, 0.06f, 0.65f);
+                c.QtyBox.style.backgroundColor = new Color(0f, 0f, 0f, 0.65f);
                 SetBorder(c.QtyBox, 1f, new Color(0.35f, 0.42f, 0.48f, 0.25f));
                 return;
             }
             if (c.QtyFocused)
             {
-                c.QtyBox.style.backgroundColor = new Color(0.035f, 0.105f, 0.145f, 1.0f);
+                c.QtyBox.style.backgroundColor = new Color(0.032f, 0.032f, 0.032f, 1.0f);
                 SetBorder(c.QtyBox, 1.8f, ShopUi.Gold);
             }
             else if (c.QtyHover)
             {
-                c.QtyBox.style.backgroundColor = new Color(0.055f, 0.125f, 0.160f, 0.98f);
+                c.QtyBox.style.backgroundColor = new Color(0.058f, 0.058f, 0.058f, 0.98f);
                 SetBorder(c.QtyBox, 1.4f, _theme.AccentCyan);
             }
             else
             {
-                c.QtyBox.style.backgroundColor = new Color(0.032f, 0.056f, 0.084f, 0.96f);
+                c.QtyBox.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
                 SetBorder(c.QtyBox, 1.2f, new Color(0.42f, 0.62f, 0.68f, 0.48f));
             }
         }
@@ -1843,8 +1843,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             bool sel = string.Equals(c.Key, _selectedRowKey, StringComparison.OrdinalIgnoreCase);
             c.Root.style.backgroundColor = sel
-                ? new Color(0.055f, 0.145f, 0.175f, 0.96f)
-                : (c.Hover ? new Color(0.068f, 0.090f, 0.120f, 0.97f) : new Color(0.050f, 0.060f, 0.082f, 0.95f));
+                ? new Color(0.068f, 0.068f, 0.068f, 0.96f)
+                : (c.Hover ? new Color(0.058f, 0.058f, 0.058f, 0.97f) : new Color(0.024f, 0.024f, 0.024f, 0.95f));
             SetBorder(c.Root, sel ? 2.2f : 1.4f,
                 sel ? _theme.AccentCyan : (c.Hover ? ShopUi.WithAlpha(_theme.AccentGold, 0.75f) : _theme.BronzeBorder));
             if (c.IconBox != null)
@@ -1871,7 +1871,7 @@ namespace PlanetDiscover.Presentation.UI
             pill.style.paddingTop = 2; pill.style.paddingBottom = 2;
             pill.style.backgroundColor = isBoss
                 ? new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.96f)
-                : new Color(0.08f, 0.10f, 0.14f, 0.95f);
+                : new Color(0.032f, 0.032f, 0.032f, 0.95f);
             SetBorder(pill, isBoss ? 1.3f : 1f, GetRarityBorderColor(rarity));
             SetRadius(pill, 4f);
             string label = isBoss ? "★ " + ShopText.RarityLabel(rarity) : ShopText.RarityLabel(rarity);
@@ -2026,7 +2026,7 @@ namespace PlanetDiscover.Presentation.UI
             mask.style.width = innerSize;
             mask.style.height = innerSize;
             mask.style.overflow = Overflow.Hidden;
-            mask.style.backgroundColor = new Color(0.08f, 0.09f, 0.12f, 1f);
+            mask.style.backgroundColor = new Color(0f, 0f, 0f, 1f);
             SetRadius(mask, innerSize * 0.5f);
 
             var portraitTex = LoadTex(_theme.VendorPortraitResourcePath)
@@ -2439,7 +2439,7 @@ namespace PlanetDiscover.Presentation.UI
                 statsCard.style.minWidth = 0;
                 statsCard.style.flexShrink = 0;
                 statsCard.style.overflow = Overflow.Hidden;
-                statsCard.style.backgroundColor = new Color(0.03f, 0.045f, 0.07f, 0.94f);
+                statsCard.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.94f);
                 statsCard.style.paddingLeft = 14; statsCard.style.paddingRight = 14;
                 statsCard.style.paddingTop = 10;
                 statsCard.style.paddingBottom = 10;
@@ -2501,7 +2501,7 @@ namespace PlanetDiscover.Presentation.UI
                 descCard.style.minWidth = 0;
                 descCard.style.flexShrink = 0;
                 descCard.style.overflow = Overflow.Hidden;
-                descCard.style.backgroundColor = new Color(0.025f, 0.035f, 0.055f, 0.80f);
+                descCard.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.80f);
                 descCard.style.paddingLeft = 14;
                 descCard.style.paddingRight = 14;
                 descCard.style.paddingTop = 10;
@@ -2553,7 +2553,7 @@ namespace PlanetDiscover.Presentation.UI
             box.style.flexShrink = 0;
             box.style.alignItems = Align.Center;
             box.style.justifyContent = Justify.Center;
-            box.style.backgroundColor = new Color(rb.r * 0.14f + 0.015f, rb.g * 0.14f + 0.015f, rb.b * 0.14f + 0.025f, 0.98f);
+            box.style.backgroundColor = new Color(rb.r * 0.14f + 0.015f, rb.g * 0.14f + 0.015f, rb.b * 0.14f + 0.015f, 0.98f);
             box.style.overflow = Overflow.Hidden;
             box.style.paddingLeft = has3D ? 0 : 10;
             box.style.paddingRight = has3D ? 0 : 10;
@@ -2628,7 +2628,7 @@ namespace PlanetDiscover.Presentation.UI
             box.style.flexShrink = 0;
             box.style.alignItems = Align.Center;
             box.style.justifyContent = Justify.Center;
-            box.style.backgroundColor = new Color(rb.r * 0.16f + 0.02f, rb.g * 0.16f + 0.02f, rb.b * 0.16f + 0.03f, 1f);
+            box.style.backgroundColor = new Color(rb.r * 0.16f + 0.02f, rb.g * 0.16f + 0.02f, rb.b * 0.16f + 0.02f, 1f);
             box.style.overflow = Overflow.Hidden;
             box.style.paddingLeft = 3;
             box.style.paddingRight = 3;

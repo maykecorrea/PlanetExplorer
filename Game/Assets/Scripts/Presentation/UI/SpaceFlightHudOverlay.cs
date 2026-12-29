@@ -882,14 +882,14 @@ namespace PlanetDiscover.Presentation.UI
                         sw.CdCurtain.style.height = Length.Percent((1f - charge01) * 100f);
                         sw.CdCurtain.style.backgroundColor = isOverloaded
                             ? new Color(0.48f, 0.04f, 0.05f, Mathf.Lerp(0.68f, 0.86f, overloadPulse))
-                            : new Color(0.02f, 0.05f, 0.12f, 0.44f);
+                            : new Color(0f, 0f, 0f, 0.44f);
                     }
                     else
                     {
                         bool showCd = cd > 0.04f;
                         sw.CdCurtain.style.display = showCd ? DisplayStyle.Flex : DisplayStyle.None;
                         sw.CdCurtain.style.height = Length.Percent(cdFrac * 100f);
-                        sw.CdCurtain.style.backgroundColor = new Color(0.02f, 0.04f, 0.10f, 0.78f);
+                        sw.CdCurtain.style.backgroundColor = new Color(0f, 0f, 0f, 0.78f);
                     }
                 }
                 if (sw.CdBigLbl != null)
@@ -2305,7 +2305,7 @@ namespace PlanetDiscover.Presentation.UI
             _lockNameDistLbl.style.fontSize = 10;
             _lockNameDistLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _lockNameDistLbl.style.color = Color.white;
-            _lockNameDistLbl.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.80f);
+            _lockNameDistLbl.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.80f);
             _lockNameDistLbl.style.paddingLeft = 6; _lockNameDistLbl.style.paddingRight = 6;
             _lockNameDistLbl.style.paddingTop = 1; _lockNameDistLbl.style.paddingBottom = 1;
             _lockNameDistLbl.style.borderTopLeftRadius = 4; _lockNameDistLbl.style.borderTopRightRadius = 4;
@@ -2541,7 +2541,7 @@ namespace PlanetDiscover.Presentation.UI
             _invulnBadge.style.flexDirection = FlexDirection.Row;
             _invulnBadge.style.alignItems = Align.Center;
             _invulnBadge.style.justifyContent = Justify.Center;
-            _invulnBadge.style.backgroundColor = new Color(0.025f, 0.082f, 0.165f, 0.94f);
+            _invulnBadge.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.94f);
             SetBorder(_invulnBadge, 1.3f, new Color(0.96f, 0.80f, 0.34f, 0.82f));
             SetRadius(_invulnBadge, 10f);
             _invulnBadge.style.paddingTop = 5f;
@@ -3245,7 +3245,7 @@ namespace PlanetDiscover.Presentation.UI
                 lblOut.style.height = 18;
                 lblOut.style.paddingLeft = 9;
                 lblOut.style.paddingRight = 9;
-                lblOut.style.backgroundColor = new Color(0.015f, 0.035f, 0.08f, 0.90f);
+                lblOut.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.90f);
                 SetBorder(lblOut, 1f, new Color(fillCol.r, fillCol.g, fillCol.b, 0.82f));
                 SetRadius(lblOut, 9f);
                 lblOut.style.fontSize = 10f;
@@ -3314,7 +3314,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                _leftTacticalDock.style.backgroundColor = new Color(0.025f, 0.055f, 0.125f, 0.90f);
+                _leftTacticalDock.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.90f);
                 SetBorder(_leftTacticalDock, 1.2f, new Color(0.86f, 0.70f, 0.32f, 0.56f));
                 SetRadius(_leftTacticalDock, 10f);
             }
@@ -3376,7 +3376,7 @@ namespace PlanetDiscover.Presentation.UI
             var supWrap = new VisualElement { name = "SpaceOrbitalSupremacyWrap" };
             supWrap.pickingMode = PickingMode.Ignore;
             supWrap.style.height = 18;
-            supWrap.style.backgroundColor = new Color(0.02f, 0.045f, 0.095f, 0.94f);
+            supWrap.style.backgroundColor = new Color(0f, 0f, 0f, 0.94f);
             SetBorder(supWrap, 1f, new Color(120f / 255f, 200f / 255f, 240f / 255f, 0.45f));
             SetRadius(supWrap, 9f);
             supWrap.style.overflow = Overflow.Hidden;
@@ -3402,7 +3402,7 @@ namespace PlanetDiscover.Presentation.UI
             _fleetSupremacyLbl.style.whiteSpace = WhiteSpace.NoWrap;
             _fleetSupremacyLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             _fleetSupremacyLbl.style.alignSelf = Align.Center;
-            _fleetSupremacyLbl.style.backgroundColor = new Color(0.01f, 0.03f, 0.07f, 0.74f);
+            _fleetSupremacyLbl.style.backgroundColor = new Color(0f, 0f, 0f, 0.74f);
             _fleetSupremacyLbl.style.paddingLeft = 8;
             _fleetSupremacyLbl.style.paddingRight = 8;
             _fleetSupremacyLbl.style.paddingTop = 1;
@@ -3627,7 +3627,7 @@ namespace PlanetDiscover.Presentation.UI
                 keyLbl.style.paddingRight = 5;
                 keyLbl.style.paddingTop = 0;
                 keyLbl.style.paddingBottom = 0;
-                keyLbl.style.backgroundColor = new Color(8f / 255f, 12f / 255f, 22f / 255f, 0.86f);
+                keyLbl.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.86f);
                 SetRadius(keyLbl, 5f);
                 keyLbl.style.fontSize = 8.5f;
                 keyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -3659,7 +3659,7 @@ namespace PlanetDiscover.Presentation.UI
                 costLbl.style.paddingRight = 4;
                 costLbl.style.paddingTop = 0;
                 costLbl.style.paddingBottom = 0;
-                costLbl.style.backgroundColor = new Color(8f / 255f, 12f / 255f, 22f / 255f, 0.86f);
+                costLbl.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.86f);
                 SetRadius(costLbl, 5f);
                 costLbl.style.fontSize = 7.2f;
                 costLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -3701,7 +3701,7 @@ namespace PlanetDiscover.Presentation.UI
                 cdCurtain.style.left = 4; cdCurtain.style.right = 4;
                 cdCurtain.style.bottom = 4;
                 cdCurtain.style.height = Length.Percent(0);
-                cdCurtain.style.backgroundColor = new Color(0.02f, 0.04f, 0.10f, 0.72f);
+                cdCurtain.style.backgroundColor = new Color(0f, 0f, 0f, 0.72f);
                 cdCurtain.style.borderBottomLeftRadius = 14; cdCurtain.style.borderBottomRightRadius = 14;
                 cdCurtain.style.display = DisplayStyle.None;
                 btn.Add(cdCurtain);
@@ -3736,7 +3736,7 @@ namespace PlanetDiscover.Presentation.UI
                 nameLbl.style.paddingRight = 6;
                 nameLbl.style.paddingTop = 1;
                 nameLbl.style.paddingBottom = 1;
-                nameLbl.style.backgroundColor = new Color(0.02f, 0.04f, 0.09f, 0.92f);
+                nameLbl.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.92f);
                 SetBorder(nameLbl, 1f, new Color(0.84f, 0.68f, 0.34f, 0.45f));
                 SetRadius(nameLbl, 5f);
                 nameLbl.style.fontSize = 8.5f;
@@ -3995,7 +3995,7 @@ namespace PlanetDiscover.Presentation.UI
             _cosmicActSummaryBackdrop.style.position = Position.Absolute;
             _cosmicActSummaryBackdrop.style.left = 0; _cosmicActSummaryBackdrop.style.right = 0;
             _cosmicActSummaryBackdrop.style.top = 0; _cosmicActSummaryBackdrop.style.bottom = 0;
-            _cosmicActSummaryBackdrop.style.backgroundColor = new Color(0.01f, 0.02f, 0.06f, 0.82f);
+            _cosmicActSummaryBackdrop.style.backgroundColor = new Color(0f, 0f, 0f, 0.82f);
             _cosmicActSummaryBackdrop.style.alignItems = Align.Center;
             _cosmicActSummaryBackdrop.style.justifyContent = Justify.Center;
             _cosmicActSummaryBackdrop.style.display = DisplayStyle.None;
@@ -4361,7 +4361,7 @@ namespace PlanetDiscover.Presentation.UI
                 row.style.paddingLeft = 8; row.style.paddingRight = 8;
                 row.style.paddingTop = 6; row.style.paddingBottom = 6;
                 row.style.marginBottom = 5;
-                row.style.backgroundColor = isCurrent ? new Color(0.10f, 0.30f, 0.42f, 0.96f) : new Color(0.05f, 0.11f, 0.22f, 0.92f);
+                row.style.backgroundColor = isCurrent ? new Color(0.10f, 0.30f, 0.42f, 0.96f) : new Color(0.028f, 0.028f, 0.028f, 0.92f);
                 SetRadius(row, 6);
                 SetBorder(row, isCurrent ? 1.5f : 1f, isCurrent ? new Color(0.42f, 0.94f, 1.00f, 0.92f) : new Color(0.28f, 0.56f, 0.80f, 0.45f));
 
@@ -4448,7 +4448,7 @@ namespace PlanetDiscover.Presentation.UI
             card.style.paddingLeft = 8; card.style.paddingRight = 8;
             card.style.paddingTop = 6; card.style.paddingBottom = 6;
             card.style.marginBottom = 6;
-            card.style.backgroundColor = isActive ? new Color(0.06f, 0.22f, 0.26f, 0.94f) : new Color(0.05f, 0.10f, 0.20f, 0.90f);
+            card.style.backgroundColor = isActive ? new Color(0.06f, 0.22f, 0.26f, 0.94f) : new Color(0.028f, 0.028f, 0.028f, 0.90f);
             SetRadius(card, 6);
             SetBorder(card, 1f, isActive ? new Color(0.28f, 0.96f, 0.78f, 0.85f) : new Color(0.28f, 0.62f, 0.86f, 0.45f));
 
@@ -4591,7 +4591,7 @@ namespace PlanetDiscover.Presentation.UI
             wrap.style.flexBasis = 0;
             wrap.style.marginRight = isLast ? 0 : 8;
             wrap.style.height = 20;
-            wrap.style.backgroundColor = new Color(0.035f, 0.055f, 0.11f, 0.96f);
+            wrap.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
             wrap.style.borderTopWidth = 1f; wrap.style.borderBottomWidth = 1f;
             wrap.style.borderLeftWidth = 1f; wrap.style.borderRightWidth = 1f;
             Color rim = new Color(fillCol.r, fillCol.g, fillCol.b, 0.62f);
@@ -4682,7 +4682,7 @@ namespace PlanetDiscover.Presentation.UI
             _expandedMapOverlay.style.left = 0; _expandedMapOverlay.style.right = 0;
             _expandedMapOverlay.style.top = 0; _expandedMapOverlay.style.bottom = 0;
             if (_starAtlasModalStyleSheet == null)
-                _expandedMapOverlay.style.backgroundColor = new Color(0.004f, 0.012f, 0.035f, 0.78f);
+                _expandedMapOverlay.style.backgroundColor = new Color(0f, 0f, 0f, 0.78f);
             _expandedMapOverlay.style.alignItems = Align.Center;
             _expandedMapOverlay.style.justifyContent = Justify.Center;
             _expandedMapOverlay.style.display = DisplayStyle.None;
@@ -4707,7 +4707,7 @@ namespace PlanetDiscover.Presentation.UI
             _expandedMapPanel.style.overflow = Overflow.Hidden;
             if (_starAtlasModalStyleSheet == null)
             {
-                _expandedMapPanel.style.backgroundColor = new Color(0.010f, 0.020f, 0.052f, 0.96f);
+                _expandedMapPanel.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.96f);
                 SetRadius(_expandedMapPanel, 10f);
                 SetBorder(_expandedMapPanel, 1.5f, new Color(0.84f, 0.69f, 0.36f, 0.80f));
             }
@@ -5326,7 +5326,7 @@ namespace PlanetDiscover.Presentation.UI
         private static VisualElement CreateGlassPanel()
         {
             var el = new VisualElement();
-            el.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.90f);
+            el.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.90f);
             el.style.borderTopWidth = 1.5f;
             el.style.borderBottomWidth = 1.5f;
             el.style.borderLeftWidth = 1.5f;

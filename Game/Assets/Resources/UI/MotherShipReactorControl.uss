@@ -14,7 +14,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(2, 5, 14, 0.86);
+    background-color: rgba(0, 0, 0, 0.86);
     align-items: center;
     justify-content: center;
     padding: 10px;
@@ -54,7 +54,7 @@
     right: 14px;
     bottom: 14px;
     border-radius: 34px;
-    background-color: rgba(3, 8, 19, 0.82);
+    background-color: rgba(0, 0, 0, 0.82);
     overflow: hidden;
 }
 
@@ -174,7 +174,7 @@
     height: 30px;
     padding: 0 9px 0 6px;
     margin-left: 6px;
-    background-color: rgba(6, 13, 28, 0.92);
+    background-color: rgba(6, 6, 6, 0.92);
     border-width: 1px;
     border-left-width: 2.5px;
     border-color: rgba(110, 184, 232, 0.22);
@@ -330,7 +330,7 @@
     min-height: 320px;
     max-height: 410px;
     margin-bottom: 6px;
-    background-color: rgba(3, 8, 20, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     border-width: 1.5px;
     border-top-color: rgba(242, 198, 90, 0.72);
     border-bottom-color: rgba(74, 226, 255, 0.56);
@@ -419,7 +419,7 @@
     min-width: 108px;
     padding: 6px 12px;
     border-radius: 14px;
-    background-color: rgba(4, 10, 24, 0.72);
+    background-color: rgba(4, 4, 4, 0.72);
     border-width: 1px;
     border-color: rgba(120, 215, 255, 0.35);
     align-items: center;
@@ -432,7 +432,7 @@
     -unity-font-style: bold;
     letter-spacing: 1.4px;
     color: rgb(134, 214, 255);
-    background-color: rgba(6, 20, 42, 0.88);
+    background-color: rgba(8, 8, 8, 0.88);
     border-width: 1px;
     border-color: rgba(91, 157, 255, 0.64);
     border-radius: 8px;
@@ -458,7 +458,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.9px;
     color: rgb(244, 251, 255);
-    background-color: rgba(6, 16, 34, 0.76);
+    background-color: rgba(7, 7, 7, 0.76);
     border-width: 1px;
     border-color: rgba(114, 218, 255, 0.34);
     border-radius: 7px;
@@ -499,7 +499,7 @@
     padding: 2px 7px;
     margin: 0;
     border-radius: 5px;
-    background-color: rgba(4, 10, 24, 0.86);
+    background-color: rgba(4, 4, 4, 0.86);
     border-width: 1px;
     border-color: rgba(92, 178, 228, 0.30);
     white-space: nowrap;
@@ -538,7 +538,7 @@
     align-items: center;
     padding: 5px 10px;
     margin-bottom: 6px;
-    background-color: rgba(6, 20, 34, 0.92);
+    background-color: rgba(8, 8, 8, 0.92);
     border-width: 1px;
     border-left-width: 3px;
     border-color: rgba(62, 214, 246, 0.36);
@@ -612,7 +612,7 @@
     width: 48.6%;
     padding: 5px 8px;
     margin-bottom: 5px;
-    background-color: rgba(5, 12, 28, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
     border-width: 1px;
     border-top-width: 2px;
     border-color: rgba(74, 134, 186, 0.28);
@@ -683,7 +683,7 @@
 .pd-rc-backdrop .pd-rc-mult-bar-bg {
     height: 3px;
     border-radius: 2px;
-    background-color: rgba(24, 38, 66, 0.86);
+    background-color: rgba(0, 0, 0, 0.86);
     overflow: hidden;
     margin: 3px 0 3px 0;
 }
@@ -723,7 +723,7 @@
     justify-content: space-between;
     margin-bottom: 5px;
     padding: 4px 6px;
-    background-color: rgba(5, 12, 28, 0.88);
+    background-color: rgba(5, 5, 5, 0.88);
     border-width: 1px;
     border-color: rgba(114, 176, 228, 0.28);
     border-radius: 8px;
@@ -738,7 +738,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.7px;
     color: rgb(224, 240, 255);
-    background-color: rgba(12, 24, 48, 0.92);
+    background-color: rgba(10, 10, 10, 0.92);
     border-width: 1px;
     border-color: rgba(98, 166, 226, 0.36);
     border-radius: 5px;
@@ -946,7 +946,7 @@
     font-size: 10px;
     -unity-font-style: bold;
     color: rgba(164, 204, 236, 0.84);
-    background-color: rgba(3, 8, 20, 0.84);
+    background-color: rgba(0, 0, 0, 0.84);
     border-width: 1px;
     border-color: rgba(92, 152, 206, 0.34);
     border-radius: 4px;
@@ -971,7 +971,7 @@
 .pd-rc-backdrop .pd-rc-section {
     padding: 9px 12px;
     margin-bottom: 7px;
-    background-color: rgba(5, 11, 26, 0.88);
+    background-color: rgba(5, 5, 5, 0.88);
     border-width: 1px;
     border-color: rgba(74, 168, 224, 0.24);
     border-top-color: rgba(232, 192, 88, 0.28);
@@ -1095,7 +1095,7 @@
     top: 6px;
     bottom: 6px;
     border-radius: 6px;
-    background-color: rgba(4, 8, 20, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     overflow: hidden;
 }
 
@@ -1123,7 +1123,7 @@
     position: relative;
     padding: 2px 12px;
     border-radius: 12px;
-    background-color: rgba(3, 8, 20, 0.86);
+    background-color: rgba(0, 0, 0, 0.86);
     border-width: 1px;
     border-color: rgba(124, 236, 255, 0.56);
 }
@@ -1149,7 +1149,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.6px;
     color: rgb(186, 224, 252);
-    background-color: rgba(8, 20, 42, 0.90);
+    background-color: rgba(9, 9, 9, 0.90);
     border-width: 1px;
     border-color: rgba(84, 158, 212, 0.28);
     border-radius: 5px;
@@ -1171,7 +1171,7 @@
     height: 128px;
     margin: 0 9px 0 0;
     padding: 0;
-    background-color: rgba(6, 12, 26, 0.96);
+    background-color: rgba(5, 5, 5, 0.96);
     border-width: 1.5px;
     border-color: rgba(86, 146, 202, 0.34);
     border-radius: 12px;
@@ -1191,7 +1191,7 @@
 }
 
 .pd-rc-backdrop .pd-rc-source-card:hover {
-    background-color: rgba(8, 16, 34, 0.96);
+    background-color: rgba(7, 7, 7, 0.96);
     border-color: rgba(98, 232, 255, 0.78);
     translate: 0 0;
     scale: 1.015 1.015;
@@ -1236,7 +1236,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 7px 9px 8px 9px;
-    background-color: rgba(3, 8, 20, 0.58);
+    background-color: rgba(0, 0, 0, 0.58);
     border-bottom-width: 1px;
     border-bottom-color: rgba(255, 255, 255, 0.08);
 }
@@ -1247,7 +1247,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 7px 10px;
-    background-color: rgba(3, 8, 20, 0.86);
+    background-color: rgba(0, 0, 0, 0.86);
     border-top-width: 1px;
     border-top-color: rgba(242, 200, 92, 0.28);
 }
@@ -1258,7 +1258,7 @@
     border-radius: 7px;
     border-width: 1.5px;
     border-color: rgba(146, 198, 234, 0.56);
-    background-color: rgba(4, 10, 22, 0.80);
+    background-color: rgba(0, 0, 0, 0.80);
     flex-shrink: 0;
 }
 
@@ -1272,7 +1272,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.5px;
     color: rgb(118, 240, 255);
-    background-color: rgba(4, 16, 32, 0.90);
+    background-color: rgba(7, 7, 7, 0.90);
     border-width: 1px;
     border-color: rgba(78, 218, 252, 0.44);
     border-radius: 5px;
@@ -1324,7 +1324,7 @@
     height: 122px;
     margin: 0 9px 0 0;
     padding: 0;
-    background-color: rgba(6, 16, 34, 0.96);
+    background-color: rgba(7, 7, 7, 0.96);
     border-width: 1.5px;
     border-color: rgba(68, 224, 255, 0.56);
     border-top-color: rgba(248, 206, 92, 0.72);
@@ -1350,7 +1350,7 @@
 }
 
 .pd-rc-backdrop .pd-rc-batch-card:hover {
-    background-color: rgba(10, 24, 48, 0.96);
+    background-color: rgba(10, 10, 10, 0.96);
     border-color: rgb(124, 248, 255);
     translate: 0 0;
     scale: 1.018 1.018;
@@ -1379,7 +1379,7 @@
 .pd-rc-backdrop .pd-rc-batch-card.pd-rc-batch-card--disabled:hover,
 .pd-rc-backdrop .pd-rc-batch-card:disabled:hover {
     border-color: rgba(92, 108, 134, 0.28);
-    background-color: rgba(6, 16, 34, 0.96);
+    background-color: rgba(7, 7, 7, 0.96);
     translate: 0 0;
     scale: 1 1;
 }
@@ -1390,7 +1390,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 7px 9px;
-    background-color: rgba(3, 8, 20, 0.64);
+    background-color: rgba(0, 0, 0, 0.64);
 }
 
 .pd-rc-backdrop .pd-rc-batch-title {
@@ -1410,7 +1410,7 @@
     align-items: center;
     padding: 2px 7px;
     border-radius: 5px;
-    background-color: rgba(4, 14, 30, 0.90);
+    background-color: rgba(6, 6, 6, 0.90);
     border-width: 1px;
     border-color: rgba(84, 228, 255, 0.44);
 }
@@ -1430,7 +1430,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 7px 10px;
-    background-color: rgba(3, 8, 20, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
     border-top-width: 1px;
     border-top-color: rgba(94, 224, 255, 0.28);
 }
@@ -1483,7 +1483,7 @@
     height: 220px;
     margin: 0 9px 0 0;
     padding: 0;
-    background-color: rgba(6, 12, 28, 0.96);
+    background-color: rgba(5, 5, 5, 0.96);
     border-width: 1.5px;
     border-color: rgba(84, 134, 188, 0.36);
     border-radius: 12px;
@@ -1503,7 +1503,7 @@
 }
 
 .pd-rc-backdrop .pd-rc-mode-card:hover {
-    background-color: rgba(10, 18, 38, 0.96);
+    background-color: rgba(8, 8, 8, 0.96);
     border-color: rgba(110, 220, 255, 0.72);
     translate: 0 0;
     scale: 1.012 1.012;
@@ -1573,7 +1573,7 @@
     padding: 3px 8px;
     margin: 0;
     border-radius: 6px;
-    background-color: rgba(5, 12, 26, 0.88);
+    background-color: rgba(5, 5, 5, 0.88);
     border-width: 1px;
     border-color: rgba(124, 178, 224, 0.36);
     color: rgb(164, 202, 234);
@@ -1591,7 +1591,7 @@
 .pd-rc-backdrop .pd-rc-mode-scrim {
     position: relative;
     padding: 8px 10px 9px 10px;
-    background-color: rgba(4, 10, 22, 0.80);
+    background-color: rgba(0, 0, 0, 0.80);
     border-top-width: 1px;
     border-top-color: rgba(255, 255, 255, 0.14);
     flex-direction: column;
@@ -1630,7 +1630,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.3px;
     color: rgb(214, 236, 255);
-    background-color: rgba(10, 22, 44, 0.88);
+    background-color: rgba(9, 9, 9, 0.88);
     border-width: 1px;
     border-color: rgba(94, 162, 218, 0.36);
     border-radius: 5px;
@@ -1694,7 +1694,7 @@
     align-items: center;
     padding: 6px 10px;
     margin-bottom: 5px;
-    background-color: rgba(6, 13, 30, 0.94);
+    background-color: rgba(6, 6, 6, 0.94);
     border-width: 1px;
     border-left-width: 2.5px;
     border-color: rgba(74, 132, 186, 0.28);
@@ -1715,7 +1715,7 @@
     height: 38px;
     margin-right: 10px;
     border-radius: 8px;
-    background-color: rgba(3, 8, 18, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     border-width: 1px;
     border-color: rgba(242, 200, 92, 0.42);
     align-items: center;
@@ -1756,7 +1756,7 @@
     font-size: 9.5px;
     -unity-font-style: bold;
     color: rgb(124, 234, 255);
-    background-color: rgba(6, 22, 42, 0.92);
+    background-color: rgba(9, 9, 9, 0.92);
     border-width: 1px;
     border-color: rgba(74, 206, 244, 0.34);
     border-radius: 4px;
@@ -1927,7 +1927,7 @@
 .pd-rc-backdrop .pd-rc-upg-card {
     width: 49%;
     margin-bottom: 8px;
-    background-color: rgba(5, 11, 26, 0.96);
+    background-color: rgba(5, 5, 5, 0.96);
     border-width: 1.5px;
     border-color: rgba(74, 218, 255, 0.42);
     border-top-color: rgba(248, 206, 92, 0.78);
@@ -1977,7 +1977,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 6px 9px;
-    background-color: rgba(3, 8, 20, 0.64);
+    background-color: rgba(0, 0, 0, 0.64);
 }
 
 .pd-rc-backdrop .pd-rc-upg-title {
@@ -2000,7 +2000,7 @@
     -unity-font-style: bold;
     letter-spacing: 0.6px;
     color: rgb(255, 236, 158);
-    background-color: rgba(8, 20, 38, 0.92);
+    background-color: rgba(8, 8, 8, 0.92);
     border-width: 1px;
     border-color: rgba(248, 206, 92, 0.68);
     border-radius: 6px;
@@ -2014,7 +2014,7 @@
     position: relative;
     flex-direction: row;
     padding: 4px 9px 6px 9px;
-    background-color: rgba(3, 8, 20, 0.70);
+    background-color: rgba(0, 0, 0, 0.70);
 }
 
 .pd-rc-backdrop .pd-rc-upg-pip {
@@ -2060,7 +2060,7 @@
 .pd-rc-backdrop .pd-rc-upg-preview {
     padding: 5px 7px;
     margin-bottom: 5px;
-    background-color: rgba(3, 9, 22, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     border-width: 1px;
     border-color: rgba(74, 148, 206, 0.26);
     border-radius: 7px;
@@ -2232,7 +2232,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(2, 6, 16, 0.84);
+    background-color: rgba(0, 0, 0, 0.84);
     justify-content: center;
     align-items: center;
     padding: 18px;
@@ -2246,7 +2246,7 @@
     border-width: 2px;
     border-color: rgba(235, 198, 108, 0.72);
     border-top-color: rgba(255, 236, 168, 0.94);
-    background-color: rgba(7, 14, 30, 0.96);
+    background-color: rgba(6, 6, 6, 0.96);
     padding: 26px 30px;
     overflow: hidden;
     flex-direction: column;
@@ -2271,7 +2271,7 @@
     border-radius: 16px;
     border-width: 1.5px;
     border-color: rgba(246, 208, 106, 0.76);
-    background-color: rgba(6, 14, 32, 0.88);
+    background-color: rgba(0, 0, 0, 0.88);
     margin-bottom: 12px;
     background-size: cover;
     background-position: center;
@@ -2334,7 +2334,7 @@
     justify-content: space-between;
     padding: 8px 12px;
     margin-bottom: 6px;
-    background-color: rgba(16, 28, 52, 0.78);
+    background-color: rgba(15, 15, 15, 0.78);
     border-width: 1px;
     border-color: rgba(102, 162, 224, 0.30);
     border-radius: 9px;

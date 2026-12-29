@@ -39,7 +39,7 @@
     padding-bottom: 8px;
     padding-left: 12px;
     padding-right: 12px;
-    background-color: rgba(4, 7, 18, 0.98);
+    background-color: rgba(0, 0, 0, 0.98);
     border-radius: 10px;
 }
 
@@ -133,7 +133,7 @@
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(6, 12, 28, 0.94);
+    background-color: rgba(0, 0, 0, 0.94);
     background-image: none;
     border-width: 1px;
     border-color: rgba(232, 196, 112, 0.42);
@@ -200,7 +200,7 @@
     border-radius: 9px;
     border-width: 1.2px;
     border-color: rgba(232, 198, 118, 0.34);
-    background-color: rgba(6, 11, 26, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
 }
 
 .pd-const-filter-group {
@@ -320,7 +320,7 @@
     border-radius: 12px;
     border-width: 1.6px;
     border-color: rgba(232, 198, 118, 0.44);
-    background-color: #040712;
+    background-color: #000000;
     overflow: hidden;
 }
 
@@ -341,7 +341,7 @@
     top: 0;
     right: 0;
     height: 68px;
-    background-color: rgba(3, 6, 16, 0.68);
+    background-color: rgba(0, 0, 0, 0.68);
     border-bottom-width: 1px;
     border-bottom-color: rgba(232, 198, 118, 0.16);
 }
@@ -352,7 +352,7 @@
     bottom: 0;
     right: 0;
     height: 36px;
-    background-color: rgba(3, 6, 16, 0.36);
+    background-color: rgba(0, 0, 0, 0.36);
 }
 
 .pd-const-canvas-layer {
@@ -442,7 +442,7 @@
 .pd-const-portrait-clip {
     position: absolute;
     overflow: hidden;
-    background-color: #060a16;
+    background-color: #000000;
     border-width: 1.4px;
     border-color: rgba(255, 255, 255, 0.20);
 }
@@ -461,7 +461,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(6, 10, 22, 0.28);
+    background-color: rgba(0, 0, 0, 0.28);
 }
 
 .pd-const-ring-overlay {
@@ -484,7 +484,7 @@
     height: 26px;
     border-radius: 13px;
     border-width: 1.5px;
-    background-color: rgba(7, 11, 26, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
 }
 
 #professions_constellation_stage Label.pd-const-crest-glyph {
@@ -509,7 +509,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    background-color: rgba(5, 10, 24, 0.92);
+    background-color: rgba(4, 4, 4, 0.92);
     border-width: 1.2px;
     border-color: rgba(206, 222, 246, 0.24);
     border-radius: 6px;
@@ -568,7 +568,7 @@
 #professions_constellation_tooltip {
     position: absolute;
     width: 316px;
-    background-color: rgba(6, 11, 26, 0.96);
+    background-color: rgba(5, 5, 5, 0.96);
     border-width: 1.5px;
     border-color: rgba(235, 198, 112, 0.68);
     border-radius: 9px;

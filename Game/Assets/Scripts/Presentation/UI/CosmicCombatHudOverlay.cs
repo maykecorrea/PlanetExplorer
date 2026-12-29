@@ -369,7 +369,7 @@ namespace PlanetDiscover.Presentation.UI
                 row.style.marginBottom = 4;
                 row.style.backgroundColor = s.AssignedToMarshalFleet
                     ? new Color(0.08f, 0.20f, 0.30f, 0.92f)
-                    : new Color(0.06f, 0.08f, 0.14f, 0.85f);
+                    : new Color(0.028f, 0.028f, 0.028f, 0.85f);
                 SetRadius(row, 6f);
 
                 string vet = s.VeterancyRank > 0 ? $"  ★Vet.{s.VeterancyRank} (+{s.VeterancyRank * 5}%)" : "";
@@ -559,7 +559,7 @@ namespace PlanetDiscover.Presentation.UI
                     pImg.style.backgroundImage = new StyleBackground(portraitTex);
                     pImg.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
                     SetRadius(pImg, 5f);
-                    pImg.style.backgroundColor = new Color(0.02f, 0.04f, 0.10f, 0.85f);
+                    pImg.style.backgroundColor = new Color(0f, 0f, 0f, 0.85f);
                     btn.Add(pImg);
                 }
 
@@ -1134,7 +1134,7 @@ namespace PlanetDiscover.Presentation.UI
         private static VisualElement CreateGlass()
         {
             var el = new VisualElement();
-            el.style.backgroundColor = new Color(0.03f, 0.06f, 0.13f, 0.92f);
+            el.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.92f);
             SetBorder(el, 1.5f, new Color(0.24f, 0.78f, 0.96f, 0.82f));
             SetRadius(el, 10f);
             return el;

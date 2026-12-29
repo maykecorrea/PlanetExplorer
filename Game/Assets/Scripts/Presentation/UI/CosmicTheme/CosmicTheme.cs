@@ -29,9 +29,9 @@ namespace PlanetDiscover.Presentation.UI
         public const string UssResource = CosmicNeonTheme.UssResource;
 
         // ── Cores ──────────────────────────────────────────────────────────────────
-        public static readonly Color Void = Hex(0x03050C);
-        public static readonly Color GlassTop = new Color(0.031f, 0.047f, 0.114f, 0.94f);    // #080C1D
-        public static readonly Color GlassBottom = new Color(0.012f, 0.018f, 0.052f, 0.97f); // #03050D
+        public static readonly Color Void = Hex(0x000000);
+        public static readonly Color GlassTop = new Color(0.020f, 0.020f, 0.020f, 0.94f);    // #050505
+        public static readonly Color GlassBottom = new Color(0f, 0f, 0f, 0.97f);               // #000000
         public static readonly Color Cyan = CosmicNeonTheme.NeonCyan;
         public static readonly Color Violet = CosmicNeonTheme.NeonViolet;
         public static readonly Color Magenta = Hex(0xE255FF);

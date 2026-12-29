@@ -17,10 +17,10 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public sealed partial class SplitCharacterModalPanel
     {
-        private static readonly Color GemPanelSolidBg = new Color(0.031f, 0.043f, 0.094f, 1f);
-        private static readonly Color GemCardSolidBg = new Color(0.047f, 0.066f, 0.140f, 1f);
-        private static readonly Color GemCardHoverBg = new Color(0.070f, 0.100f, 0.200f, 1f);
-        private static readonly Color GemStatusSolidBg = new Color(0.020f, 0.030f, 0.070f, 1f);
+        private static readonly Color GemPanelSolidBg = new Color(0f, 0f, 0f, 1f);
+        private static readonly Color GemCardSolidBg = new Color(0.024f, 0.024f, 0.024f, 1f);
+        private static readonly Color GemCardHoverBg = new Color(0.065f, 0.065f, 0.065f, 1f);
+        private static readonly Color GemStatusSolidBg = new Color(0f, 0f, 0f, 1f);
 
         private VisualElement _gemOverlayBackdrop;
         private VisualElement _gemOverlayPanel;
@@ -169,7 +169,7 @@ namespace PlanetDiscover.Presentation.UI
             pip.style.flexShrink = 0;
             pip.style.justifyContent = Justify.Center;
             pip.style.alignItems = Align.Center;
-            pip.style.backgroundColor = v.Unlocked ? new Color(0.02f, 0.05f, 0.11f, 1f) : new Color(0.09f, 0.08f, 0.07f, 1f);
+            pip.style.backgroundColor = v.Unlocked ? new Color(0f, 0f, 0f, 1f) : new Color(0.09f, 0.08f, 0.07f, 1f);
             SetBorderRadius(pip.style, size * 0.5f);
             Color ring;
             if (selected) ring = CosmicTheme.Gold;
@@ -250,7 +250,7 @@ namespace PlanetDiscover.Presentation.UI
             diamond.style.width = d; diamond.style.height = d;
             diamond.style.left = (size - d) * 0.5f; diamond.style.top = (size - d) * 0.5f;
             diamond.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
-            diamond.style.backgroundColor = v.DestinyObtained ? new Color(0.03f, 0.05f, 0.11f, 1f) : new Color(0.06f, 0.06f, 0.08f, 1f);
+            diamond.style.backgroundColor = v.DestinyObtained ? new Color(0f, 0f, 0f, 1f) : new Color(0.030f, 0.030f, 0.030f, 1f);
             SetBorderRadius(diamond.style, size * 0.08f);
             SetBorderWidth(diamond.style, selected ? Mathf.Max(2.2f, size * 0.07f) : Mathf.Max(1.5f, size * 0.05f));
             SetBorderColor(diamond.style, selected ? CosmicTheme.Gold
@@ -454,7 +454,7 @@ namespace PlanetDiscover.Presentation.UI
             foreach (var v in views) { if (!v.IsEmpty) filled++; if (v.DestinyObtained) obtained++; }
 
             var box = new VisualElement { name = "destiny_sockets_row" };
-            box.style.backgroundColor = new Color(0.055f, 0.045f, 0.110f, 1f);
+            box.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 1f);
             box.style.paddingLeft = 10; box.style.paddingRight = 10; box.style.paddingTop = 7; box.style.paddingBottom = 8;
             box.style.marginTop = -2; box.style.marginBottom = 7; box.style.marginLeft = 18;
             SetBorderWidth(box.style, 1.5f);
@@ -609,7 +609,7 @@ namespace PlanetDiscover.Presentation.UI
                 _gemOverlayBackdrop.style.position = Position.Absolute;
                 _gemOverlayBackdrop.style.left = 0; _gemOverlayBackdrop.style.top = 0;
                 _gemOverlayBackdrop.style.right = 0; _gemOverlayBackdrop.style.bottom = 0;
-                _gemOverlayBackdrop.style.backgroundColor = new Color(0f, 0f, 0.02f, 0.78f);
+                _gemOverlayBackdrop.style.backgroundColor = new Color(0f, 0f, 0f, 0.78f);
                 _gemOverlayBackdrop.style.justifyContent = Justify.Center;
                 _gemOverlayBackdrop.style.alignItems = Align.Center;
                 _gemOverlayBackdrop.RegisterCallback<PointerDownEvent>(evt =>
@@ -1212,7 +1212,7 @@ namespace PlanetDiscover.Presentation.UI
         private static VisualElement BuildGemBonusPlate(string bonusText, Color accent, float fontSize, bool centered)
         {
             var box = new VisualElement { pickingMode = PickingMode.Ignore };
-            box.style.backgroundColor = new Color(0.016f, 0.025f, 0.062f, 0.96f);
+            box.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
             box.style.paddingLeft = 10;
             box.style.paddingRight = 10;
             box.style.paddingTop = 6;
@@ -1292,7 +1292,7 @@ namespace PlanetDiscover.Presentation.UI
                 tPill.style.fontSize = size >= 180f ? 12.5f : (size >= 130f ? 11f : 10f);
                 tPill.style.unityFontStyleAndWeight = FontStyle.Bold;
                 tPill.style.color = CosmicTheme.TextTitle;
-                tPill.style.backgroundColor = new Color(0.02f, 0.03f, 0.08f, 0.92f);
+                tPill.style.backgroundColor = new Color(0f, 0f, 0f, 0.92f);
                 tPill.style.paddingLeft = 6; tPill.style.paddingRight = 6;
                 tPill.style.paddingTop = 2; tPill.style.paddingBottom = 2;
                 SetBorderWidth(tPill.style, 1f);
@@ -1310,7 +1310,7 @@ namespace PlanetDiscover.Presentation.UI
                 qPill.style.fontSize = size >= 180f ? 13.5f : (size >= 130f ? 12f : 11f);
                 qPill.style.unityFontStyleAndWeight = FontStyle.Bold;
                 qPill.style.color = CosmicTheme.Gold;
-                qPill.style.backgroundColor = new Color(0.02f, 0.03f, 0.08f, 0.94f);
+                qPill.style.backgroundColor = new Color(0f, 0f, 0f, 0.94f);
                 qPill.style.paddingLeft = 7; qPill.style.paddingRight = 7;
                 qPill.style.paddingTop = 2; qPill.style.paddingBottom = 2;
                 SetBorderWidth(qPill.style, 1f);

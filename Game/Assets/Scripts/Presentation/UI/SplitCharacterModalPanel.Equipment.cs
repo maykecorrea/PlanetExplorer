@@ -96,8 +96,8 @@ namespace PlanetDiscover.Presentation.UI
             (EquipmentSlot.Pet,         "Pet Companheiro",                  "pet")
         };
 
-        private static readonly Color EquipPanelDarkBg = new Color(0.024f, 0.040f, 0.088f, 0.86f);
-        private static readonly Color EquipCardDarkBg = new Color(0.032f, 0.054f, 0.116f, 0.84f);
+        private static readonly Color EquipPanelDarkBg = new Color(0f, 0f, 0f, 0.86f);
+        private static readonly Color EquipCardDarkBg = new Color(0.024f, 0.024f, 0.024f, 0.84f);
         private static readonly Color EquipSubtleBorder = new Color(0.28f, 0.56f, 0.82f, 0.36f);
         private static readonly Color DeltaGainColor = new Color(0.26f, 0.94f, 0.58f, 1f);
         private static readonly Color DeltaLossColor = new Color(1.00f, 0.42f, 0.48f, 1f);
@@ -441,7 +441,7 @@ namespace PlanetDiscover.Presentation.UI
             bool isUnifiedSiblingFull = false;
             Color siblingColor = CosmicTheme.Cyan;
             Color siblingGlowColor = CosmicTheme.Cyan;
-            Color siblingFillColor = new Color(0.04f, 0.08f, 0.16f, 0.94f);
+            Color siblingFillColor = new Color(0.024f, 0.024f, 0.024f, 0.94f);
             ActiveArmorSetState matchingSet = null;
             if (isEquipped && ArmorSetCatalog.IsArmorSetSlot(slot) && _unit != null)
             {
@@ -531,8 +531,8 @@ namespace PlanetDiscover.Presentation.UI
             thumbBox.style.justifyContent = Justify.Center;
             thumbBox.style.alignItems = Align.Center;
             thumbBox.style.backgroundColor = hasSiblingGlow
-                ? Color.Lerp(new Color(0.025f, 0.042f, 0.092f, 1f), siblingFillColor, isUnifiedSiblingFull ? 0.65f : 0.35f)
-                : new Color(0.025f, 0.042f, 0.092f, 1f);
+                ? Color.Lerp(new Color(0f, 0f, 0f, 1f), siblingFillColor, isUnifiedSiblingFull ? 0.65f : 0.35f)
+                : new Color(0f, 0f, 0f, 1f);
             SetBorderWidth(thumbBox.style, isSelected ? 2.2f : (isUnifiedSiblingFull ? 2.1f : (hasSiblingGlow ? 1.8f : (isEquipped ? 1.6f : 1.4f))));
             SetBorderColor(thumbBox.style, isSelected
                 ? CosmicTheme.Gold
@@ -687,7 +687,7 @@ namespace PlanetDiscover.Presentation.UI
                 badge.style.alignItems = Align.Center;
                 badge.style.backgroundColor = hasSiblingGlow
                     ? CosmicTheme.WithAlpha(siblingFillColor, isUnifiedSiblingFull ? 0.96f : 0.88f)
-                    : new Color(0.04f, 0.07f, 0.14f, 0.86f);
+                    : new Color(0.024f, 0.024f, 0.024f, 0.86f);
                 SetBorderWidth(badge.style, isUnifiedSiblingFull ? 1.4f : 1f);
                 SetBorderColor(badge.style, hasSiblingGlow
                     ? CosmicTheme.WithAlpha(isUnifiedSiblingFull ? siblingGlowColor : siblingColor, isUnifiedSiblingFull ? 0.96f : 0.72f)
@@ -814,7 +814,7 @@ namespace PlanetDiscover.Presentation.UI
             Color idleBorder = new Color(0.32f, 0.84f, 1.00f, 0.78f);
             Color hoverBorder = new Color(0.58f, 0.96f, 1.00f, 1.00f);
             Color activeBorder = CosmicTheme.Gold;
-            Color idlePillBg = new Color(0.022f, 0.044f, 0.098f, 0.92f);
+            Color idlePillBg = new Color(0.020f, 0.020f, 0.020f, 0.92f);
             Color activePillBg = new Color(0.14f, 0.10f, 0.035f, 0.96f);
 
             var tileBtn = new VisualElement { name = "equip_gems_shortcut_btn" };
@@ -831,7 +831,7 @@ namespace PlanetDiscover.Presentation.UI
             artFrame.style.overflow = Overflow.Hidden;
             artFrame.style.alignItems = Align.Center;
             artFrame.style.justifyContent = Justify.Center;
-            artFrame.style.backgroundColor = new Color(0.028f, 0.052f, 0.116f, 0.96f);
+            artFrame.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
             SetBorderWidth(artFrame.style, active ? 2.2f : 1.7f);
             SetBorderColor(artFrame.style, active ? activeBorder : idleBorder);
             SetBorderRadius(artFrame.style, 12f);
@@ -900,7 +900,7 @@ namespace PlanetDiscover.Presentation.UI
                 SetBorderColor(captionPill.style, active ? CosmicTheme.Hex(0xFFE9A8) : hoverBorder);
                 captionPill.style.backgroundColor = active
                     ? new Color(0.19f, 0.14f, 0.045f, 0.98f)
-                    : new Color(0.045f, 0.11f, 0.22f, 0.96f);
+                    : new Color(0.060f, 0.060f, 0.060f, 0.96f);
                 captionLbl.style.color = active ? Color.white : CosmicTheme.Hex(0xB8F8FF);
             });
             tileBtn.RegisterCallback<PointerLeaveEvent>(_ =>
@@ -946,7 +946,7 @@ namespace PlanetDiscover.Presentation.UI
                 _equipSidePickerHost.style.paddingBottom = 18;
                 _equipSidePickerHost.style.justifyContent = Justify.Center;
                 _equipSidePickerHost.style.alignItems = Align.FlexStart;
-                _equipSidePickerHost.style.backgroundColor = new Color(0.01f, 0.02f, 0.05f, 0.42f);
+                _equipSidePickerHost.style.backgroundColor = new Color(0f, 0f, 0f, 0.42f);
                 _equipSidePickerHost.RegisterCallback<PointerDownEvent>(evt =>
                 {
                     if (evt.target == _equipSidePickerHost)
@@ -977,7 +977,7 @@ namespace PlanetDiscover.Presentation.UI
             drawer.style.paddingBottom = 12;
             drawer.style.paddingLeft = 14;
             drawer.style.paddingRight = 14;
-            drawer.style.backgroundColor = new Color(0.020f, 0.036f, 0.082f, 0.96f);
+            drawer.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.96f);
             SetBorderWidth(drawer.style, 1.6f);
             SetBorderColor(drawer.style, new Color(0.36f, 0.86f, 1.00f, 0.82f));
             SetBorderRadius(drawer.style, 10f);
@@ -1026,7 +1026,7 @@ namespace PlanetDiscover.Presentation.UI
             closeDrawerBtn.style.fontSize = 12;
             closeDrawerBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             closeDrawerBtn.style.color = CosmicTheme.TextTitle;
-            closeDrawerBtn.style.backgroundColor = new Color(0.06f, 0.10f, 0.19f, 0.94f);
+            closeDrawerBtn.style.backgroundColor = new Color(0.055f, 0.055f, 0.055f, 0.94f);
             SetBorderWidth(closeDrawerBtn.style, 1f);
             SetBorderColor(closeDrawerBtn.style, EquipSubtleBorder);
             SetBorderRadius(closeDrawerBtn.style, 5f);
@@ -1273,7 +1273,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _hoveredEquipCandidateId = capId;
                     SetBorderColor(card.style, CosmicTheme.Cyan);
-                    card.style.backgroundColor = new Color(0.06f, 0.14f, 0.24f, 0.95f);
+                    card.style.backgroundColor = new Color(0.065f, 0.065f, 0.065f, 0.95f);
                     RefreshEquipmentLivePreview();
                     if (def != null && !IsItemContextMenuOpen)
                         ShowHoverComparisonTooltipForSlot(def, qty, evt.position, drawerTargetSlot);
@@ -1322,7 +1322,7 @@ namespace PlanetDiscover.Presentation.UI
             bar.style.paddingBottom = 5;
             bar.style.paddingLeft = 9;
             bar.style.paddingRight = 9;
-            bar.style.backgroundColor = new Color(0.020f, 0.036f, 0.082f, 0.90f);
+            bar.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.90f);
             SetBorderWidth(bar.style, 1f);
             SetBorderColor(bar.style, new Color(0.28f, 0.56f, 0.86f, 0.38f));
             SetBorderRadius(bar.style, 7f);
@@ -1441,7 +1441,7 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     else
                     {
-                        pip.style.backgroundColor = new Color(0.09f, 0.14f, 0.24f, 0.85f);
+                        pip.style.backgroundColor = new Color(0.055f, 0.055f, 0.055f, 0.85f);
                         SetBorderColor(pip.style, new Color(0.30f, 0.46f, 0.66f, 0.45f));
                     }
                     pipsRow.Add(pip);
@@ -1542,7 +1542,7 @@ namespace PlanetDiscover.Presentation.UI
                 inspector.style.paddingBottom = 5;
                 inspector.style.paddingLeft = 8;
                 inspector.style.paddingRight = 8;
-                inspector.style.backgroundColor = new Color(0.015f, 0.028f, 0.068f, 0.94f);
+                inspector.style.backgroundColor = new Color(0f, 0f, 0f, 0.94f);
                 SetBorderWidth(inspector.style, 1f);
                 SetBorderColor(inspector.style, new Color(0.95f, 0.78f, 0.34f, 0.36f));
                 SetBorderRadius(inspector.style, 6f);
@@ -1635,7 +1635,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                pill.style.backgroundColor = new Color(0.05f, 0.08f, 0.15f, 0.85f);
+                pill.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.85f);
                 SetBorderColor(pill.style, new Color(0.28f, 0.42f, 0.62f, 0.38f));
                 textCol = new Color(0.50f, 0.62f, 0.76f, 0.78f);
             }
@@ -1751,7 +1751,7 @@ namespace PlanetDiscover.Presentation.UI
                 pill.style.paddingRight = 8;
                 pill.style.paddingTop = 3;
                 pill.style.paddingBottom = 3;
-                pill.style.backgroundColor = new Color(0.032f, 0.052f, 0.105f, 0.90f);
+                pill.style.backgroundColor = new Color(0.024f, 0.024f, 0.024f, 0.90f);
                 SetBorderWidth(pill.style, 1f);
                 SetBorderColor(pill.style, st.Delta > 0
                     ? DeltaGainColor
@@ -1950,7 +1950,7 @@ namespace PlanetDiscover.Presentation.UI
             box.style.height = size;
             box.style.marginRight = 8;
             box.style.flexShrink = 0;
-            box.style.backgroundColor = new Color(0.025f, 0.040f, 0.092f, 0.94f);
+            box.style.backgroundColor = new Color(0f, 0f, 0f, 0.94f);
             box.style.justifyContent = Justify.Center;
             box.style.alignItems = Align.Center;
             SetBorderWidth(box.style, 1f);
@@ -1988,7 +1988,7 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.color = active ? CosmicTheme.Gold : CosmicTheme.TextTitle;
             btn.style.backgroundColor = active
                 ? new Color(0.14f, 0.14f, 0.05f, 0.94f)
-                : new Color(0.045f, 0.075f, 0.155f, 0.90f);
+                : new Color(0.032f, 0.032f, 0.032f, 0.90f);
             SetBorderWidth(btn.style, 1f);
             SetBorderColor(btn.style, active ? CosmicTheme.Gold : EquipSubtleBorder);
             SetBorderRadius(btn.style, 6f);
@@ -2020,7 +2020,7 @@ namespace PlanetDiscover.Presentation.UI
                 // Fundo base escuro 100% opaco (texto nunca sobre fundo translúcido)
                 Color baseFill = equipped
                     ? (goldStyle ? new Color(0.10f, 0.16f, 0.24f, 1f) : new Color(0.06f, 0.16f, 0.28f, 1f))
-                    : (hovered ? new Color(0.05f, 0.10f, 0.20f, 1f) : new Color(0.024f, 0.044f, 0.095f, 1f));
+                    : (hovered ? new Color(0.060f, 0.060f, 0.060f, 1f) : new Color(0.020f, 0.020f, 0.020f, 1f));
                 p.fillColor = baseFill;
                 p.BeginPath();
                 p.MoveTo(new Vector2(6f, 0f));

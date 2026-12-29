@@ -13,7 +13,7 @@
     min-height: 0;
     min-width: 0;
     overflow: hidden;
-    background-color: rgba(3, 7, 16, 0.35);
+    background-color: rgba(0, 0, 0, 0.35);
     border-radius: 12px;
 }
 
@@ -125,7 +125,7 @@
     border-radius: 14px;
     border-width: 2px;
     border-color: rgba(114, 212, 248, 0.46);
-    background-color: #040814;
+    background-color: #000000;
     overflow: hidden;
 }
 
@@ -156,7 +156,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(3, 6, 16, 0.16);
+    background-color: rgba(0, 0, 0, 0.16);
 }
 
 .pd-party-stage-rt {
@@ -187,7 +187,7 @@
     padding-left: 9px;
     padding-right: 9px;
     border-radius: 9px;
-    background-color: rgba(5, 11, 24, 0.90);
+    background-color: rgba(5, 5, 5, 0.90);
     border-width: 1.5px;
     border-color: rgba(102, 206, 246, 0.52);
     flex-direction: column;
@@ -197,7 +197,7 @@
 }
 
 .pd-party-float-plate:hover {
-    background-color: rgba(12, 24, 48, 0.96);
+    background-color: rgba(10, 10, 10, 0.96);
     border-color: rgba(128, 232, 255, 0.96);
     scale: 1.04 1.04;
 }
@@ -211,7 +211,7 @@
 
 .pd-party-float-plate--empty {
     width: 138px;
-    background-color: rgba(5, 10, 22, 0.68);
+    background-color: rgba(0, 0, 0, 0.68);
     border-color: rgba(100, 168, 212, 0.34);
     align-items: center;
     padding-top: 4px;
@@ -308,7 +308,7 @@
     padding-left: 11px;
     padding-right: 11px;
     border-radius: 7px;
-    background-color: rgba(4, 10, 22, 0.78);
+    background-color: rgba(0, 0, 0, 0.78);
     border-width: 1px;
     border-color: rgba(102, 198, 240, 0.30);
 }
@@ -320,7 +320,7 @@
     padding-left: 12px;
     padding-right: 12px;
     border-radius: 7px;
-    background-color: rgba(8, 18, 38, 0.90);
+    background-color: rgba(8, 8, 8, 0.90);
     border-width: 1.2px;
     border-color: rgba(110, 206, 246, 0.48);
     color: #c8ebff;
@@ -329,7 +329,7 @@
 }
 
 #party_management_root Button.pd-party-cam-reset-btn:hover {
-    background-color: rgba(22, 40, 74, 0.96);
+    background-color: rgba(21, 21, 21, 0.96);
     border-color: #f6ce6e;
     color: #fff3c8;
 }
@@ -344,7 +344,7 @@
     max-width: 492px;
     flex-shrink: 0;
     border-radius: 14px;
-    background-color: rgba(6, 12, 26, 0.95);
+    background-color: rgba(5, 5, 5, 0.95);
     border-width: 1.8px;
     border-color: rgba(236, 196, 98, 0.46);
     overflow: hidden;
@@ -384,7 +384,7 @@
     padding-right: 12px;
     margin-bottom: 10px;
     border-radius: 11px;
-    background-color: rgba(10, 20, 42, 0.94);
+    background-color: rgba(9, 9, 9, 0.94);
     border-width: 1.5px;
     border-color: rgba(242, 204, 104, 0.56);
 }
@@ -395,7 +395,7 @@
     border-radius: 11px;
     border-width: 2.2px;
     border-color: #f4cd6c;
-    background-color: #060b18;
+    background-color: #000000;
     margin-right: 12px;
     flex-shrink: 0;
     overflow: hidden;
@@ -482,7 +482,7 @@
 .pd-party-bar-track {
     height: 14px;
     border-radius: 5px;
-    background-color: rgba(4, 10, 22, 0.96);
+    background-color: rgba(0, 0, 0, 0.96);
     border-width: 1px;
     border-color: rgba(114, 186, 232, 0.34);
     overflow: hidden;
@@ -535,7 +535,7 @@
     padding-right: 11px;
     margin-bottom: 10px;
     border-radius: 10px;
-    background-color: rgba(8, 16, 34, 0.90);
+    background-color: rgba(7, 7, 7, 0.90);
     border-width: 1px;
     border-color: rgba(108, 188, 236, 0.28);
     flex-direction: column;
@@ -573,7 +573,7 @@
     margin-right: 6px;
     margin-bottom: 6px;
     border-radius: 7px;
-    background-color: rgba(12, 24, 50, 0.94);
+    background-color: rgba(10, 10, 10, 0.94);
     border-width: 1.2px;
     border-color: rgba(102, 206, 248, 0.45);
     color: #dff2ff;
@@ -583,7 +583,7 @@
 }
 
 #party_management_root Button.pd-party-action-btn:hover {
-    background-color: rgba(20, 42, 82, 0.98);
+    background-color: rgba(22, 22, 22, 0.98);
     border-color: #7ee8ff;
     color: #ffffff;
 }
@@ -657,7 +657,7 @@
     padding-left: 8px;
     padding-right: 8px;
     border-radius: 7px;
-    background-color: rgba(9, 17, 36, 0.94);
+    background-color: rgba(8, 8, 8, 0.94);
     border-width: 1.2px;
     border-color: rgba(102, 160, 214, 0.34);
     color: #a8c4e0;
@@ -668,7 +668,7 @@
 }
 
 #party_management_root Button.pd-party-ai-chip:hover {
-    background-color: rgba(18, 36, 68, 0.98);
+    background-color: rgba(19, 19, 19, 0.98);
     border-color: rgba(114, 224, 255, 0.80);
     color: #ffffff;
     scale: 1.02 1.02;
@@ -699,7 +699,7 @@
     padding-left: 9px;
     padding-right: 9px;
     border-radius: 6px;
-    background-color: rgba(4, 11, 24, 0.84);
+    background-color: rgba(5, 5, 5, 0.84);
     border-left-width: 2.5px;
     border-left-color: #f2cb68;
 }
@@ -724,7 +724,7 @@
     padding-right: 16px;
     margin-bottom: 18px;
     border-radius: 14px;
-    background-color: rgba(6, 12, 26, 0.94);
+    background-color: rgba(5, 5, 5, 0.94);
     border-width: 1.6px;
     border-color: rgba(236, 196, 98, 0.42);
 }
@@ -784,7 +784,7 @@
     padding-left: 9px;
     padding-right: 9px;
     border-radius: 11px;
-    background-color: rgba(9, 17, 36, 0.94);
+    background-color: rgba(8, 8, 8, 0.94);
     border-width: 1.5px;
     border-color: rgba(108, 174, 224, 0.34);
     transition-property: background-color, border-color, scale;
@@ -792,7 +792,7 @@
 }
 
 #party_management_root Button.pd-party-form-card:hover {
-    background-color: rgba(16, 30, 58, 0.98);
+    background-color: rgba(16, 16, 16, 0.98);
     border-color: rgba(114, 226, 255, 0.84);
     scale: 1.02 1.02;
 }
@@ -808,7 +808,7 @@
     height: 82px;
     border-radius: 7px;
     margin-bottom: 7px;
-    background-color: #040814;
+    background-color: #000000;
     background-size: cover;
     background-position: center;
     border-width: 1px;
@@ -881,7 +881,7 @@
     margin-right: 16px;
     border-radius: 12px;
     overflow: hidden;
-    background-color: #040814;
+    background-color: #000000;
     border-width: 2px;
     border-color: rgba(242, 204, 104, 0.52);
 }
@@ -902,7 +902,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 10, 24, 0.22);
+    background-color: rgba(0, 0, 0, 0.22);
 }
 
 .pd-party-holomap-front-banner {
@@ -935,7 +935,7 @@
     -unity-font-style: bold;
     letter-spacing: 1.2px;
     color: #fff0bd;
-    background-color: rgba(14, 22, 42, 0.90);
+    background-color: rgba(10, 10, 10, 0.90);
     border-width: 1px;
     border-color: rgba(242, 204, 104, 0.56);
     border-radius: 6px;
@@ -956,7 +956,7 @@
     padding-left: 6px;
     padding-right: 7px;
     border-radius: 999px;
-    background-color: rgba(5, 12, 26, 0.92);
+    background-color: rgba(5, 5, 5, 0.92);
     border-width: 1.6px;
     border-color: rgba(98, 214, 255, 0.78);
     transition-property: scale, border-color, background-color;
@@ -982,7 +982,7 @@
 }
 
 .pd-party-map-pin--empty {
-    background-color: rgba(6, 12, 24, 0.76);
+    background-color: rgba(5, 5, 5, 0.76);
     border-color: rgba(114, 166, 210, 0.42);
 }
 
@@ -1119,7 +1119,7 @@
     padding-left: 12px;
     padding-right: 12px;
     border-radius: 9px;
-    background-color: rgba(10, 22, 44, 0.90);
+    background-color: rgba(9, 9, 9, 0.90);
     border-width: 1px;
     border-color: rgba(114, 212, 248, 0.36);
 }
@@ -1140,7 +1140,7 @@
     padding-left: 16px;
     padding-right: 16px;
     border-radius: 14px;
-    background-color: rgba(6, 12, 26, 0.94);
+    background-color: rgba(5, 5, 5, 0.94);
     border-width: 1.5px;
     border-color: rgba(154, 128, 224, 0.42);
 }
@@ -1171,7 +1171,7 @@
     margin-right: 10px;
     margin-bottom: 10px;
     border-radius: 11px;
-    background-color: rgba(11, 19, 40, 0.95);
+    background-color: rgba(8, 8, 8, 0.95);
     border-width: 1.4px;
     border-color: rgba(152, 130, 220, 0.46);
     transition-property: border-color, background-color, scale;
@@ -1180,7 +1180,7 @@
 
 .pd-party-reserve-card:hover {
     border-color: #7ee8ff;
-    background-color: rgba(18, 32, 62, 0.98);
+    background-color: rgba(17, 17, 17, 0.98);
     scale: 1.015 1.015;
 }
 
@@ -1196,7 +1196,7 @@
     border-radius: 9px;
     border-width: 1.6px;
     border-color: rgba(186, 148, 255, 0.68);
-    background-color: #060b18;
+    background-color: #000000;
     margin-right: 10px;
     flex-shrink: 0;
     background-size: cover;
@@ -1240,7 +1240,7 @@
     padding-left: 16px;
     padding-right: 16px;
     border-radius: 10px;
-    background-color: rgba(10, 18, 36, 0.78);
+    background-color: rgba(8, 8, 8, 0.78);
     border-width: 1px;
     border-color: rgba(110, 168, 214, 0.28);
 }
@@ -1459,7 +1459,7 @@
     scale: 1 1;
 }
 #party_management_root Button.pd-party-form-card.pd-pi-form-card:hover {
-    background-color: rgba(30, 60, 110, 0.28);
+    background-color: rgba(22, 22, 22, 0.28);
     border-width: 0;
     scale: 1.01 1.01;
 }
@@ -1647,7 +1647,7 @@
     border-radius: 12px;
     border-width: 1px;
     border-color: rgba(110, 168, 214, 0.30);
-    background-color: rgba(8, 16, 34, 0.50);
+    background-color: rgba(0, 0, 0, 0.50);
 }
 .pd-pi-sil { width: 52px; height: 62px; align-items: center; }
 .pd-pi-sil-head { width: 24px; height: 24px; border-radius: 12px; background-color: rgba(120, 160, 206, 0.30); }
@@ -1690,11 +1690,11 @@
     padding-left: 8px;
     padding-right: 8px;
     border-radius: 10px;
-    background-color: rgba(9, 17, 36, 0.94);
+    background-color: rgba(8, 8, 8, 0.94);
     border-width: 1.2px;
     border-color: rgba(102, 160, 214, 0.34);
 }
-#party_management_root Button.pd-pi-ally:hover { background-color: rgba(18, 36, 68, 0.98); border-color: rgba(114, 224, 255, 0.80); }
+#party_management_root Button.pd-pi-ally:hover { background-color: rgba(19, 19, 19, 0.98); border-color: rgba(114, 224, 255, 0.80); }
 .pd-pi-ally-portrait {
     width: 40px;
     height: 40px;
@@ -1703,7 +1703,7 @@
     border-radius: 9px;
     border-width: 1.5px;
     border-color: rgba(242, 204, 104, 0.60);
-    background-color: #060b18;
+    background-color: #000000;
     background-size: cover;
     background-position: center;
 }
@@ -1767,7 +1767,7 @@ Scroller.unity-scroller--vertical .unity-base-slider__tracker {
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);
@@ -1845,7 +1845,7 @@ Scroller.unity-scroller--horizontal .unity-base-slider__tracker {
     left: 0;
     right: 0;
     margin: 0;
-    background-color: rgba(6, 12, 26, 0.92);
+    background-color: rgba(0, 0, 0, 0.92);
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);

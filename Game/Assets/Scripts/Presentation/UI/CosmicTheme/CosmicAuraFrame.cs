@@ -131,7 +131,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_glowPad > 0.5f && !_frameOnly)
             {
                 float shW = Mathf.Min(_glowPad * 0.9f, 6f);
-                p2.strokeColor = new Color(0.004f, 0.008f, 0.020f, 0.34f);
+                p2.strokeColor = new Color(0f, 0f, 0f, 0.34f);
                 p2.lineWidth = shW;
                 StrokePoly(p2, _poly);
             }
@@ -148,8 +148,8 @@ namespace PlanetDiscover.Presentation.UI
         private void DrawGlassFill(Painter2D p2, Rect r, float t, float pulse)
         {
             // Vidro escuro clean e uniforme (gradiente vertical sutil, sem bolas, faixas diagonais ou estrelas).
-            Color top = _deepObsidianFill ? new Color(0.036f, 0.050f, 0.088f, 0.95f) : new Color(0.052f, 0.072f, 0.122f, 0.94f);
-            Color bot = _deepObsidianFill ? new Color(0.018f, 0.025f, 0.048f, 0.98f) : new Color(0.028f, 0.040f, 0.074f, 0.97f);
+            Color top = _deepObsidianFill ? new Color(0.016f, 0.016f, 0.016f, 0.95f) : new Color(0.028f, 0.028f, 0.028f, 0.94f);
+            Color bot = _deepObsidianFill ? new Color(0f, 0f, 0f, 0.98f) : new Color(0f, 0f, 0f, 0.97f);
 
             if (_surface == CosmicSurface.Badge)
             {
