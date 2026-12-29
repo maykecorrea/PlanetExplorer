@@ -844,7 +844,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 float cd = combat.GetCooldownRemaining(sw.Id);
                 float cdFrac = combat.GetCooldownProgress01(sw.Id);
-                int activeMines = _flightCtrl.ActiveCosmicMineCount;
+                int activeMines = _flightCtrl != null ? _flightCtrl.ActiveCosmicMineCount : 0;
+                int playerCapMines = _flightCtrl != null ? _flightCtrl.PlayerCapMineCount : 0;
                 bool minesAlert = _flightCtrl.AnyCosmicMineInProximityAlert;
                 float buffFrac = isChargeWeapon
                     ? charge01
@@ -959,7 +960,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (sw.IconImg != null)
                 {
                     Color skillTone = GetSkillSignatureTone(sw.Id);
-                    bool mineReadyRemote = isChargeWeapon && sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines;
+                    bool mineReadyRemote = isChargeWeapon && sw.Id == MothershipSkillId.CosmicMine && playerCapMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines;
                     bool isRecharging = isChargeWeapon
                         ? (!isOverloaded && !mineReadyRemote && (!enoughEnergy || (chargePct < 99.5f && !isLaserStreaming && cd > 0.04f)))
                         : (cd > 0.04f || !enoughEnergy);
@@ -1038,7 +1039,7 @@ namespace PlanetDiscover.Presentation.UI
                         sw.CostOrCdLbl.text = LocalizationCatalog.T($"RECARGA {chargePct:0}%", $"RELOAD {chargePct:0}%");
                         sw.CostOrCdLbl.style.color = new Color(1.00f, 0.34f, 0.24f);
                     }
-                    else if (sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines)
+                    else if (sw.Id == MothershipSkillId.CosmicMine && playerCapMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines)
                     {
                         sw.CostOrCdLbl.text = LocalizationCatalog.T("[H] DETONAR", "[H] DETONATE");
                         sw.CostOrCdLbl.style.color = new Color(1.00f, 0.36f, 0.32f);
@@ -3057,7 +3058,9 @@ namespace PlanetDiscover.Presentation.UI
                 _mineStatusPips[mp] = pip;
             }
 
-            _mineRemoteStatusLbl = new Label(LocalizationCatalog.T("MINAS FLUTUANTES: 0/3", "FLOATING MINES: 0/3"));
+            _mineRemoteStatusLbl = new Label(LocalizationCatalog.T(
+                $"MINAS FLUTUANTES: 0/{SpaceFlightWorld3DController.MaxActiveCosmicMines}",
+                $"FLOATING MINES: 0/{SpaceFlightWorld3DController.MaxActiveCosmicMines}"));
             _mineRemoteStatusLbl.pickingMode = PickingMode.Ignore;
             _mineRemoteStatusLbl.AddToClassList("mine-remote-status");
             _mineRemoteDock.Add(_mineRemoteStatusLbl);
@@ -3552,12 +3555,12 @@ namespace PlanetDiscover.Presentation.UI
                 iconImg.style.top = 0; iconImg.style.bottom = 0;
                 btn.Add(iconImg);
 
-                // 8 pips de fase contidos dentro do chanfro superior do octógono
+                // 8 pips de fase contidos dentro do chanfro reto superior do octógono
                 var pipsRow = new VisualElement();
                 pipsRow.pickingMode = PickingMode.Ignore;
                 pipsRow.style.position = Position.Absolute;
-                pipsRow.style.left = 17; pipsRow.style.right = 17;
-                pipsRow.style.top = 6;
+                pipsRow.style.left = 21; pipsRow.style.right = 21;
+                pipsRow.style.top = 9;
                 pipsRow.style.flexDirection = FlexDirection.Row;
                 pipsRow.style.height = 2.5f;
                 btn.Add(pipsRow);
@@ -3583,18 +3586,18 @@ namespace PlanetDiscover.Presentation.UI
                 keyLbl.style.translate = new Translate(Length.Percent(-50f), 0f);
                 keyLbl.style.marginLeft = 0;
                 keyLbl.style.marginRight = 0;
-                keyLbl.style.top = 9;
+                keyLbl.style.top = 12.5f;
                 keyLbl.style.paddingLeft = 5;
                 keyLbl.style.paddingRight = 5;
                 keyLbl.style.paddingTop = 0;
                 keyLbl.style.paddingBottom = 0;
-                keyLbl.style.backgroundColor = new Color(0.02f, 0.04f, 0.09f, 0.88f);
+                keyLbl.style.backgroundColor = new Color(8f / 255f, 12f / 255f, 22f / 255f, 0.86f);
                 SetRadius(keyLbl, 5f);
                 keyLbl.style.fontSize = 8.5f;
                 keyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 keyLbl.style.color = new Color(1.00f, 0.92f, 0.56f);
                 keyLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-                keyLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2.5f, color = Color.black };
+                keyLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 3f, color = new Color(0f, 0f, 0f, 0.95f) };
                 btn.Add(keyLbl);
 
                 string initialCostTxt = sk.Id == MothershipSkillId.LaserTwin
@@ -3612,19 +3615,19 @@ namespace PlanetDiscover.Presentation.UI
                 costLbl.style.translate = new Translate(Length.Percent(-50f), 0f);
                 costLbl.style.marginLeft = 0;
                 costLbl.style.marginRight = 0;
-                costLbl.style.bottom = 8;
-                costLbl.style.maxWidth = 60;
+                costLbl.style.bottom = 10.5f;
+                costLbl.style.maxWidth = 56;
                 costLbl.style.paddingLeft = 4;
                 costLbl.style.paddingRight = 4;
                 costLbl.style.paddingTop = 0;
                 costLbl.style.paddingBottom = 0;
-                costLbl.style.backgroundColor = new Color(0.02f, 0.04f, 0.09f, 0.88f);
+                costLbl.style.backgroundColor = new Color(8f / 255f, 12f / 255f, 22f / 255f, 0.86f);
                 SetRadius(costLbl, 5f);
                 costLbl.style.fontSize = 7.2f;
                 costLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 costLbl.style.color = new Color(0.84f, 0.96f, 1.00f);
                 costLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-                costLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2f, color = Color.black };
+                costLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2.5f, color = new Color(0f, 0f, 0f, 0.95f) };
                 costLbl.style.whiteSpace = WhiteSpace.NoWrap;
                 costLbl.style.overflow = Overflow.Hidden;
                 costLbl.style.textOverflow = TextOverflow.Ellipsis;
@@ -3634,9 +3637,9 @@ namespace PlanetDiscover.Presentation.UI
                 var buffBarTrack = new VisualElement();
                 buffBarTrack.pickingMode = PickingMode.Ignore;
                 buffBarTrack.style.position = Position.Absolute;
-                buffBarTrack.style.left = 16;
-                buffBarTrack.style.right = 16;
-                buffBarTrack.style.bottom = 4;
+                buffBarTrack.style.left = 21;
+                buffBarTrack.style.right = 21;
+                buffBarTrack.style.bottom = 6;
                 buffBarTrack.style.height = 3;
                 buffBarTrack.style.backgroundColor = new Color(0f, 0f, 0f, 0.65f);
                 buffBarTrack.style.overflow = Overflow.Hidden;
@@ -3649,7 +3652,7 @@ namespace PlanetDiscover.Presentation.UI
                 buffBarFill.style.left = 0;
                 buffBarFill.style.top = 0;
                 buffBarFill.style.bottom = 0;
-                buffBarFill.style.width = Length.Percent(SpaceWeaponChargeBank.IsChargeManagedWeapon(sk.Id) ? 70 : 0);
+                buffBarFill.style.width = Length.Percent(SpaceWeaponChargeBank.IsChargeManagedWeapon(sk.Id) ? 100 : 0);
                 buffBarFill.style.backgroundColor = GetSkillSignatureTone(sk.Id);
                 buffBarTrack.Add(buffBarFill);
 
@@ -5680,6 +5683,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // 1. Controle contextual de Detonação Remota [H] ancorado à esquerda acima do painel de propulsão
             int activeCount = _flightCtrl.ActiveCosmicMineCount;
+            int capCount = _flightCtrl.PlayerCapMineCount;
             bool anyAlert = _flightCtrl.AnyCosmicMineInProximityAlert;
             bool showRemote = activeCount > 0;
             if (_mineRemoteDock != null)
@@ -5701,18 +5705,20 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         var pip = _mineStatusPips[i];
                         if (pip == null) continue;
-                        bool armed = i < activeCount;
+                        bool armed = i < capCount;
                         pip.EnableInClassList("mine-pip--armed", armed && !anyAlert);
                         pip.EnableInClassList("mine-pip--alert", armed && anyAlert);
                     }
 
                     if (_mineRemoteStatusLbl != null)
                     {
+                        int maxMines = SpaceFlightWorld3DController.MaxActiveCosmicMines;
+                        string extraSuffix = activeCount > capCount ? $" (+{activeCount - capCount})" : string.Empty;
                         _mineRemoteStatusLbl.text = anyAlert
-                            ? LocalizationCatalog.T($"ALERTA DE PROXIMIDADE · {activeCount}/{SpaceFlightWorld3DController.MaxActiveCosmicMines} MINAS",
-                                                    $"PROXIMITY ALERT · {activeCount}/{SpaceFlightWorld3DController.MaxActiveCosmicMines} MINES")
-                            : LocalizationCatalog.T($"MINAS FLUTUANTES: {activeCount}/{SpaceFlightWorld3DController.MaxActiveCosmicMines}",
-                                                    $"FLOATING MINES: {activeCount}/{SpaceFlightWorld3DController.MaxActiveCosmicMines}");
+                            ? LocalizationCatalog.T($"ALERTA DE PROXIMIDADE · {capCount}/{maxMines}{extraSuffix} MINAS",
+                                                    $"PROXIMITY ALERT · {capCount}/{maxMines}{extraSuffix} MINES")
+                            : LocalizationCatalog.T($"MINAS FLUTUANTES: {capCount}/{maxMines}{extraSuffix}",
+                                                    $"FLOATING MINES: {capCount}/{maxMines}{extraSuffix}");
                         _mineRemoteStatusLbl.style.color = anyAlert
                             ? new Color(1.00f, 0.52f, 0.42f, 1f)
                             : new Color(0.58f, 0.92f, 1.00f, 0.96f);

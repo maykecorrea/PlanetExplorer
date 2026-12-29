@@ -303,14 +303,67 @@ namespace PlanetDiscover.Presentation
                     break;
                 }
 
-                // ---- BARRAGEM DE MÍSSEIS / TORPEDOS / MINAS / RAJADA SOLAR ----
+                // ---- CAMPO DE MINAS COSMICAS (MINAS REAIS DE PROXIMIDADE + [H]) ----
+                case ShipUniqueSkillEffectKind.OrbitalMineCluster:
+                {
+                    int mineCount = Mathf.Clamp(skill.ProjectileCount, 3, 5);
+                    float maxDeployRange = skill.RangeMeters > 20f ? skill.RangeMeters : 220f;
+                    Vector3 toTarget = targetPos - shipPos;
+                    float distToTarget = toTarget.magnitude;
+                    Vector3 deployDir = distToTarget > 0.5f ? (toTarget / distToTarget) : shipFwd;
+                    bool withinDeployRange = distToTarget <= maxDeployRange;
+                    float minCenterDist = SpaceCosmicMineRules.PlayerSafeRadius + 6f;
+                    float deployDist = withinDeployRange
+                        ? Mathf.Max(minCenterDist, distToTarget)
+                        : Mathf.Max(minCenterDist, maxDeployRange * 0.85f);
+                    Vector3 clusterCenter = shipPos + deployDir * deployDist;
+
+                    Vector3 refUp = Mathf.Abs(Vector3.Dot(deployDir, _shipRoot.transform.up)) > 0.92f
+                        ? _shipRoot.transform.right
+                        : _shipRoot.transform.up;
+                    Vector3 ringRight = Vector3.Cross(refUp, deployDir).normalized;
+                    Vector3 ringUp = Vector3.Cross(deployDir, ringRight).normalized;
+
+                    float ringRadius = 14f;
+                    float minMineDistFromShip = SpaceCosmicMineRules.PlayerSafeRadius + 4f;
+                    float perMineDamage = skillDamage * 0.65f;
+                    float blastRadius = Mathf.Max(SpaceCosmicMineRules.BlastRadius, skill.RadiusMeters);
+
+                    for (int m = 0; m < mineCount; m++)
+                    {
+                        float ang = (m / (float)mineCount) * Mathf.PI * 2f + Mathf.PI * 0.5f;
+                        Vector3 radialDir = ringRight * Mathf.Cos(ang) + ringUp * Mathf.Sin(ang);
+                        Vector3 origin = shipPos + shipFwd * 4f
+                                       + _shipRoot.transform.right * (Mathf.Cos(ang) * 5.2f)
+                                       + _shipRoot.transform.up * (Mathf.Sin(ang) * 3.4f);
+
+                        Vector3 mineWorldPos = clusterCenter + radialDir * ringRadius;
+                        Vector3 fromShip = mineWorldPos - shipPos;
+                        if (fromShip.sqrMagnitude < minMineDistFromShip * minMineDistFromShip)
+                        {
+                            Vector3 pushDir = fromShip.sqrMagnitude > 0.01f ? fromShip.normalized : deployDir;
+                            mineWorldPos = shipPos + pushDir * minMineDistFromShip;
+                        }
+
+                        Vector3 ejectVel = withinDeployRange
+                            ? radialDir * 4.5f
+                            : (deployDir * 22f + radialDir * 6f);
+
+                        SpawnUniqueBeamVfx(origin, mineWorldPos, primaryCol, secondaryCol, width: 0.95f, duration: 0.42f + (m % 4) * 0.08f);
+                        DeployUniqueProximityMine(mineWorldPos, ejectVel, perMineDamage, blastRadius, armDelay: 0.35f);
+                    }
+
+                    SpawnUniqueRingWaveVfx(clusterCenter, primaryCol, startRad: 4f, endRad: ringRadius * 2f, duration: 0.65f);
+                    break;
+                }
+
+                // ---- BARRAGEM DE MÍSSEIS / TORPEDOS / RAJADA SOLAR ----
                 case ShipUniqueSkillEffectKind.ApocalypticMissileBarrage:
                 case ShipUniqueSkillEffectKind.ArmorBreakerSalvo:
                 case ShipUniqueSkillEffectKind.SolarTorpedoVolley:
                 case ShipUniqueSkillEffectKind.SolarTwinBurst:
                 case ShipUniqueSkillEffectKind.PrismBeamVolley:
                 case ShipUniqueSkillEffectKind.VoidScytheSlash:
-                case ShipUniqueSkillEffectKind.OrbitalMineCluster:
                 {
                     int volley = Mathf.Clamp(skill.ProjectileCount, 2, 18);
                     float range = Mathf.Max(360f, skill.RangeMeters);
@@ -327,13 +380,9 @@ namespace PlanetDiscover.Presentation
                         Vector3 hitPt = targetPos + jitter;
                         SpawnUniqueBeamVfx(origin, hitPt, primaryCol, secondaryCol, width: 0.95f, duration: 0.42f + (p % 4) * 0.08f);
                     }
-                    if (skill.EffectKind == ShipUniqueSkillEffectKind.OrbitalMineCluster)
-                    {
-                        SpawnUniqueMineClusterVfx(targetPos, primaryCol, secondaryCol, Mathf.Clamp(skill.ProjectileCount, 4, 8), duration: 2.2f);
-                    }
-                    else if (skill.EffectKind == ShipUniqueSkillEffectKind.ApocalypticMissileBarrage
-                          || skill.EffectKind == ShipUniqueSkillEffectKind.ArmorBreakerSalvo
-                          || skill.EffectKind == ShipUniqueSkillEffectKind.SolarTorpedoVolley)
+                    if (skill.EffectKind == ShipUniqueSkillEffectKind.ApocalypticMissileBarrage
+                     || skill.EffectKind == ShipUniqueSkillEffectKind.ArmorBreakerSalvo
+                     || skill.EffectKind == ShipUniqueSkillEffectKind.SolarTorpedoVolley)
                     {
                         SpawnUniqueTorpedoVolleyVfx(shipPos + shipFwd * 6f, targetPos, primaryCol, secondaryCol, Mathf.Clamp(volley, 4, 8), duration: 0.75f);
                     }

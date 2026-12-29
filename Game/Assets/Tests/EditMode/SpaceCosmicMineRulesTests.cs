@@ -1,0 +1,254 @@
+using NUnit.Framework;
+using PlanetDiscover.Core.Cosmos;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>
+    /// Testes unitarios puros (Core) de <see cref="SpaceCosmicMineRules"/> e da estimativa
+    /// de recarga em sobrecarga de <see cref="MothershipCombatState.GetCooldownRemaining"/>.
+    /// </summary>
+    public sealed class SpaceCosmicMineRulesTests
+    {
+        [Test]
+        public void ShouldMineProximityDetonate_RespectsArmDelayTriggerAndSafeRadius()
+        {
+            float armDelay = SpaceCosmicMineRules.ArmDelay;
+            float trig = SpaceCosmicMineRules.TriggerRadius;
+            float safe = SpaceCosmicMineRules.PlayerSafeRadius;
+
+            Assert.Greater(armDelay, 0f);
+            Assert.AreEqual(0.55f, armDelay, 0.0001f);
+
+            // Antes do atraso de armamento, permanece desarmada e nao detona.
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(false, 4f, safe + 10f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(0.54f >= armDelay, 4f, safe + 10f));
+
+            // 5 casos de contrato equivalentes ao teste de fisica espacial.
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, 4f, 5.2f),
+                "Mina recem-ejetada junto a popa nao pode detonar com inimigo perto.");
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, 4f, safe - 0.01f),
+                "Dentro do raio de seguranca da Nave-Mae nao pode detonar.");
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(false, 4f, safe + 10f),
+                "Mina desarmada nao pode detonar mesmo com inimigo perto e nave distante.");
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, trig + 0.5f, safe + 10f),
+                "Inimigo fora do raio de gatilho nao pode acionar detonacao.");
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, 4f, safe),
+                "Mina armada com inimigo no alcance e nave exatamente no raio seguro deve detonar.");
+
+            // Fronteiras exatas do gatilho e armamento.
+            float elapsed = armDelay;
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineProximityDetonate(elapsed >= armDelay, trig, safe));
+
+            // Blindagem contra NaN, infinito e distancias negativas.
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, float.NaN, safe + 10f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, float.PositiveInfinity, safe + 10f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, float.NegativeInfinity, safe + 10f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, -1f, safe + 10f));
+
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, 4f, float.NaN));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, 4f, float.PositiveInfinity));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, 4f, float.NegativeInfinity));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, 4f, -0.01f));
+        }
+
+        [Test]
+        public void ComputeMineBlastVisualRadius_NeverEngulfsShipAndHandlesInvalidValues()
+        {
+            for (float d = 6f; d <= 80f; d += 0.5f)
+            {
+                float r = SpaceCosmicMineRules.ComputeMineBlastVisualRadius(d);
+                Assert.IsFalse(float.IsNaN(r) || float.IsInfinity(r), $"Raio visual invalido para d={d:0.0}.");
+                Assert.GreaterOrEqual(r, SpaceCosmicMineRules.VisualMinRadius,
+                    $"Raio visual abaixo do minimo para d={d:0.0}.");
+                Assert.LessOrEqual(r, SpaceCosmicMineRules.VisualMaxRadius,
+                    $"Raio visual acima do maximo para d={d:0.0}.");
+                Assert.Less(r * SpaceCosmicMineRules.VisualOuterShellFactor, d,
+                    $"Casca externa da explosao a {d:0.0} m nao pode envolver a Nave-Mae (raio {r:0.0}).");
+            }
+
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMaxRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadius(500f), 0.001f);
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMinRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadius(0f), 0.001f);
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMinRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadius(-5f), 0.001f);
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMinRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadius(float.NaN), 0.001f);
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMinRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadius(float.NegativeInfinity), 0.001f);
+            Assert.AreEqual(SpaceCosmicMineRules.VisualMaxRadius,
+                SpaceCosmicMineRules.ComputeMineBlastVisualRadius(float.PositiveInfinity), 0.001f);
+        }
+
+        [Test]
+        public void ComputeEdgeDistance_AccountsForLargeMonsterAndCapitalHitRadii()
+        {
+            float safe = SpaceCosmicMineRules.PlayerSafeRadius;
+
+            // Monstro espacial grande (raio 46m) com centro a 60m -> borda a 14m <= 22m (detona!).
+            float monsterEdge = SpaceCosmicMineRules.ComputeEdgeDistance(60f, 46f);
+            Assert.AreEqual(14f, monsterEdge, 0.001f);
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, monsterEdge, safe + 10f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, 60f, safe + 10f),
+                "Sem descontar HitRadius, monstro a 60m falharia o gatilho de 22m.");
+
+            // Nave capital (raio 22m) com centro a 40m -> borda a 18m <= 22m (detona!).
+            float capitalEdge = SpaceCosmicMineRules.ComputeEdgeDistance(40f, 22f);
+            Assert.AreEqual(18f, capitalEdge, 0.001f);
+            Assert.IsTrue(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, capitalEdge, safe + 10f));
+            Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, 40f, safe + 10f),
+                "Sem descontar raio da nave capital, 40m falharia o gatilho de 22m.");
+
+            // Sobreposicao interna satura em zero.
+            Assert.AreEqual(0f, SpaceCosmicMineRules.ComputeEdgeDistance(10f, 46f), 0.001f);
+
+            // Raio zero, negativo e entradas invalidas.
+            Assert.AreEqual(25f, SpaceCosmicMineRules.ComputeEdgeDistance(25f, 0f), 0.001f);
+            Assert.AreEqual(25f, SpaceCosmicMineRules.ComputeEdgeDistance(25f, -12f), 0.001f);
+            Assert.AreEqual(0f, SpaceCosmicMineRules.ComputeEdgeDistance(-5f, 0f), 0.001f);
+            Assert.AreEqual(25f, SpaceCosmicMineRules.ComputeEdgeDistance(25f, float.NaN), 0.001f);
+            Assert.AreEqual(25f, SpaceCosmicMineRules.ComputeEdgeDistance(25f, float.NegativeInfinity), 0.001f);
+            Assert.AreEqual(25f, SpaceCosmicMineRules.ComputeEdgeDistance(25f, float.PositiveInfinity), 0.001f);
+
+            Assert.IsTrue(float.IsPositiveInfinity(SpaceCosmicMineRules.ComputeEdgeDistance(float.NaN, 10f)));
+            Assert.IsTrue(float.IsPositiveInfinity(SpaceCosmicMineRules.ComputeEdgeDistance(float.PositiveInfinity, 10f)));
+            Assert.IsTrue(float.IsPositiveInfinity(SpaceCosmicMineRules.ComputeEdgeDistance(float.NegativeInfinity, 10f)));
+        }
+
+        [Test]
+        public void EvaluateMineDamageFalloff_ScalesLinearlyWithCritCore()
+        {
+            float blastR = SpaceCosmicMineRules.BlastRadius;
+            float minFalloff = SpaceCosmicMineRules.MinDamageFalloff;
+
+            float f0 = SpaceCosmicMineRules.EvaluateMineDamageFalloff(0f, blastR, out bool crit0);
+            Assert.AreEqual(1.0f, f0, 0.0001f);
+            Assert.IsTrue(crit0);
+
+            float fCritBorder = SpaceCosmicMineRules.EvaluateMineDamageFalloff(0.48f * blastR, blastR, out bool critBorder);
+            Assert.AreEqual(1f + (minFalloff - 1f) * 0.48f, fCritBorder, 0.0001f);
+            Assert.IsTrue(critBorder);
+
+            float fNoCrit = SpaceCosmicMineRules.EvaluateMineDamageFalloff(0.50f * blastR, blastR, out bool critAfter);
+            Assert.AreEqual(1f + (minFalloff - 1f) * 0.50f, fNoCrit, 0.0001f);
+            Assert.IsFalse(critAfter);
+
+            float fEdge = SpaceCosmicMineRules.EvaluateMineDamageFalloff(blastR, blastR, out bool critEdge);
+            Assert.AreEqual(minFalloff, fEdge, 0.0001f);
+            Assert.IsFalse(critEdge);
+
+            float fBeyond = SpaceCosmicMineRules.EvaluateMineDamageFalloff(blastR * 1.5f, blastR, out bool critBeyond);
+            Assert.AreEqual(minFalloff, fBeyond, 0.0001f);
+            Assert.IsFalse(critBeyond);
+
+            // Valores extremos/invalidos nao geram NaN ou infinito.
+            float fNeg = SpaceCosmicMineRules.EvaluateMineDamageFalloff(-10f, blastR, out bool critNeg);
+            Assert.AreEqual(1.0f, fNeg, 0.0001f);
+            Assert.IsTrue(critNeg);
+
+            float fNan = SpaceCosmicMineRules.EvaluateMineDamageFalloff(float.NaN, blastR, out bool critNan);
+            Assert.AreEqual(minFalloff, fNan, 0.0001f);
+            Assert.IsFalse(critNan);
+
+            float fBadRadius = SpaceCosmicMineRules.EvaluateMineDamageFalloff(0f, 0f, out bool critBadRadius);
+            Assert.AreEqual(1.0f, fBadRadius, 0.0001f);
+            Assert.IsTrue(critBadRadius);
+
+            float fNanRadius = SpaceCosmicMineRules.EvaluateMineDamageFalloff(blastR, float.NaN, out bool critNanRadius);
+            Assert.AreEqual(minFalloff, fNanRadius, 0.0001f);
+            Assert.IsFalse(critNanRadius);
+        }
+
+        [Test]
+        public void ComputeSafeRepulsionSpeed_PushesOutwardInsideSafeRadiusOnly()
+        {
+            float outer = SpaceCosmicMineRules.PlayerSafeRadius + 2f;
+            Assert.AreEqual(18f, outer, 0.001f);
+
+            // Fora ou exatamente na borda da zona de repulsao: velocidade 0.
+            Assert.AreEqual(0f, SpaceCosmicMineRules.ComputeSafeRepulsionSpeed(outer), 0.0001f);
+            Assert.AreEqual(0f, SpaceCosmicMineRules.ComputeSafeRepulsionSpeed(outer + 0.01f), 0.0001f);
+            Assert.AreEqual(0f, SpaceCosmicMineRules.ComputeSafeRepulsionSpeed(45f), 0.0001f);
+            Assert.AreEqual(0f, SpaceCosmicMineRules.ComputeSafeRepulsionSpeed(float.PositiveInfinity), 0.0001f);
+            Assert.AreEqual(0f, SpaceCosmicMineRules.ComputeSafeRepulsionSpeed(float.NaN), 0.0001f);
+
+            // Dentro da zona segura: rampa positiva e estritamente crescente conforme d -> 0.
+            float[] samples = { 17.5f, 15f, 12f, 9f, 6f, 3f, 0f };
+            float prev = 0f;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float speed = SpaceCosmicMineRules.ComputeSafeRepulsionSpeed(samples[i]);
+                Assert.IsFalse(float.IsNaN(speed) || float.IsInfinity(speed));
+                Assert.Greater(speed, prev,
+                    $"Velocidade de repulsao deve crescer ao aproximar do casco (d={samples[i]:0.0}).");
+                prev = speed;
+            }
+
+            Assert.AreEqual(14f, SpaceCosmicMineRules.ComputeSafeRepulsionSpeed(0f), 0.001f);
+            Assert.AreEqual(14f, SpaceCosmicMineRules.ComputeSafeRepulsionSpeed(-4f), 0.001f);
+        }
+
+        [Test]
+        public void MothershipLoadout_OverloadCooldownReflectsRechargeMultiplier()
+        {
+            var baseStats = MothershipLoadoutSystem.ComputeStats(null);
+            var gearedLoadout = new MothershipLoadoutState
+            {
+                WeaponItemId = "ship_wpn_nova_plasma_cannon",
+                RegenAiItemId = "ship_ai_sovereign_singularity"
+            };
+            var gearedStats = MothershipLoadoutSystem.ComputeStats(gearedLoadout);
+
+            float baseMult = SpaceWeaponChargeBank.ComputeRechargeMultiplier(baseStats, false);
+            float gearMult = SpaceWeaponChargeBank.ComputeRechargeMultiplier(gearedStats, false);
+            float gearPulseMult = SpaceWeaponChargeBank.ComputeRechargeMultiplier(gearedStats, true);
+            Assert.AreEqual(1.0f, baseMult, 0.0001f);
+            Assert.Greater(gearMult, baseMult, "Equipamento de IA/energia deve elevar o multiplicador de recarga.");
+            Assert.AreEqual(gearMult * SpaceWeaponChargeBank.RegenAiRechargeMultiplier, gearPulseMult, 0.0001f);
+
+            var baseCombat = TriggerMineOverload(baseStats);
+            float baseCd = baseCombat.GetCooldownRemaining(MothershipSkillId.CosmicMine);
+            float expectedBaseCd = 100f / SpaceWeaponChargeBank.MineOverloadRechargePerSec;
+            Assert.AreEqual(expectedBaseCd, baseCd, 0.05f);
+
+            var gearedCombat = TriggerMineOverload(gearedStats);
+            float gearedCd = gearedCombat.GetCooldownRemaining(MothershipSkillId.CosmicMine);
+            float expectedGearedCd = 100f / (SpaceWeaponChargeBank.MineOverloadRechargePerSec * gearMult);
+            Assert.AreEqual(expectedGearedCd, gearedCd, 0.05f);
+            Assert.Less(gearedCd, baseCd,
+                "Cooldown exibido em sobrecarga deve refletir bonus de recarga de equipamentos.");
+
+            // Pulso IA Regenerativa [5] deve acelerar o cooldown restante em 1,65x imediatamente.
+            Assert.IsTrue(gearedCombat.TryConsumeSkill(MothershipSkillId.RegenAiPulse, gearedStats, out _));
+            float pulsedCd = gearedCombat.GetCooldownRemaining(MothershipSkillId.CosmicMine);
+            float expectedPulsedCd = 100f / (SpaceWeaponChargeBank.MineOverloadRechargePerSec * gearPulseMult);
+            Assert.AreEqual(expectedPulsedCd, pulsedCd, 0.05f);
+            Assert.Less(pulsedCd, gearedCd / 1.5f,
+                "Cooldown em sobrecarga com Pulso IA ativo deve cair conforme multiplicador 1,65x.");
+
+            // Apos 2s de resfriamento com pulso ativo, a estimativa segue (100 - ChargePercent) / taxa efetiva.
+            gearedCombat.Tick(2.0f, gearedStats);
+            float pctAfter = gearedCombat.WeaponCharges.Mines.ChargePercent;
+            Assert.Greater(pctAfter, 0f);
+            Assert.IsTrue(gearedCombat.WeaponCharges.Mines.IsOverloaded);
+            float remAfter = gearedCombat.GetCooldownRemaining(MothershipSkillId.CosmicMine);
+            float expectedAfter = (100f - pctAfter) / (SpaceWeaponChargeBank.MineOverloadRechargePerSec * gearPulseMult);
+            Assert.AreEqual(expectedAfter, remAfter, 0.05f);
+        }
+
+        private static MothershipCombatState TriggerMineOverload(MothershipComputedStats stats)
+        {
+            var combat = new MothershipCombatState();
+            combat.SyncCaps(stats, refillAll: true);
+            for (int i = 0; i < SpaceWeaponChargeBank.MineMaxConsecutiveShots; i++)
+            {
+                bool fired = combat.TryConsumeSkill(MothershipSkillId.CosmicMine, stats, out _);
+                Assert.IsTrue(fired, $"Mina #{i + 1} deveria disparar.");
+                if (i < SpaceWeaponChargeBank.MineMaxConsecutiveShots - 1)
+                    combat.Tick(SpaceWeaponChargeBank.MineFireCadenceSeconds + 0.02f, stats);
+            }
+            Assert.IsTrue(combat.WeaponCharges.Mines.IsOverloaded, "7a mina deveria acionar sobrecarga.");
+            return combat;
+        }
+    }
+}

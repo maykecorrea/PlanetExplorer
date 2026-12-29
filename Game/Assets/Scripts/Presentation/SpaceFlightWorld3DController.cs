@@ -1228,6 +1228,7 @@ namespace PlanetDiscover.Presentation
             SyncAllVisuals(0f);
             SnapCameraBehindShip();
             ClearSpaceMonsterCombatStateOnDeath();
+            ClearCosmicMinesAndExplosions();
 
             GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/hero/sfx_hero_respawn_01", 0.88f);
             GameAudioManager.PlaySfxGlobal(GameSfxKind.TimeLoopRewind, 0.88f);
@@ -1261,6 +1262,7 @@ namespace PlanetDiscover.Presentation
             SyncAllVisuals(0f);
             SnapCameraBehindShip();
             ClearSpaceMonsterCombatStateOnDeath();
+            ClearCosmicMinesAndExplosions();
 
             GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/hero/sfx_hero_respawn_01", 0.88f);
 

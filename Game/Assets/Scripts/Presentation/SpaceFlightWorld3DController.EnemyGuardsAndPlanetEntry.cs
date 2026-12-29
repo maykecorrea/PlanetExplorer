@@ -515,7 +515,7 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
-            if (skill == MothershipSkillId.CosmicMine && ActiveCosmicMineCount >= MaxActiveCosmicMines)
+            if (skill == MothershipSkillId.CosmicMine && PlayerCapMineCount >= MaxActiveCosmicMines)
             {
                 DetonateAllActiveMinesRemotely();
                 return true;
@@ -1355,13 +1355,13 @@ namespace PlanetDiscover.Presentation
                 missileKeyReleased = kb != null && (kb.digit2Key.wasReleasedThisFrame || kb.numpad2Key.wasReleasedThisFrame);
 
                 // [7] Minas Cósmicas: toque ou segure para soltar até 7 seguidas (14,3% cada)
-                bool minePressed = kb != null && keysAllowed && (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame);
-                bool mineHeld = kb != null && keysAllowed && (kb.digit7Key.isPressed || kb.numpad7Key.isPressed);
+                bool minePressed = kb != null && keysAllowed && !shiftHeld && (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame);
+                bool mineHeld = kb != null && keysAllowed && !shiftHeld && (kb.digit7Key.isPressed || kb.numpad7Key.isPressed);
                 if (minePressed)
                 {
                     TriggerShipSkill(MothershipSkillId.CosmicMine);
                 }
-                else if (mineHeld && ActiveCosmicMineCount < MaxActiveCosmicMines && CombatState.WeaponCharges.CanFire(MothershipSkillId.CosmicMine, out _, out _))
+                else if (mineHeld && PlayerCapMineCount < MaxActiveCosmicMines && CombatState.WeaponCharges.CanFire(MothershipSkillId.CosmicMine, out _, out _))
                 {
                     TriggerShipSkill(MothershipSkillId.CosmicMine);
                 }
@@ -3776,6 +3776,60 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
+        }
+
+        internal float GetEnemyGuardHitRadius(EnemyGuardShip g) => (g != null && g.IsBoss) ? 6.8f : 4.3f;
+
+        internal void ApplyMineAreaDamageToEnemyGuard(EnemyGuardShip g, float damage, bool isCrit, Vector3 blastPos, out bool killed)
+        {
+            killed = false;
+            if (g == null || !g.IsAlive) return;
+            bool aliveBefore = g.IsAlive;
+
+            float safeDamage = (float.IsNaN(damage) || float.IsInfinity(damage)) ? 0f : Mathf.Max(0f, damage);
+            g.IsChasing = true;
+            g.ShieldRegenDelay = 4.5f;
+
+            float remaining = safeDamage;
+            bool shieldAbsorbed = false;
+            if (g.Shield > 0f && remaining > 0f)
+            {
+                shieldAbsorbed = true;
+                float used = Mathf.Min(g.Shield, remaining);
+                g.Shield -= used;
+                remaining -= used;
+            }
+            if (remaining > 0f)
+                g.Hp -= remaining;
+
+            Vector3 hitPos = g.Root != null ? g.Root.position : blastPos;
+            bool isDead = g.Hp <= 0f;
+
+            // Preserve a Kill hit-marker if another guard in the same mine blast already died.
+            if (isDead)
+            {
+                HitMarkerKind = SpaceHitMarkerKind.Kill;
+                HitMarkerTimer = 0.36f;
+            }
+            else if (safeDamage > 0f && (HitMarkerKind != SpaceHitMarkerKind.Kill || HitMarkerTimer <= 0f))
+            {
+                HitMarkerKind = isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal;
+                HitMarkerTimer = 0.22f;
+            }
+
+            if (!isDead && safeDamage > 0f)
+            {
+                string dmgText = isCrit ? $"CRIT -{safeDamage:0}!" : $"-{safeDamage:0}";
+                Color dmgCol = shieldAbsorbed
+                    ? new Color(0.45f, 0.92f, 1.00f)
+                    : (isCrit ? new Color(1.00f, 0.86f, 0.26f) : Color.white);
+                PushDamagePopup(hitPos + Vector3.up * 1.4f, dmgText, dmgCol, isCrit, isBig: isCrit);
+            }
+
+            if (isDead)
+                HandleEnemyGuardDestroyed(g, hitPos, isPlayerKill: true, wasCrit: isCrit);
+
+            killed = aliveBefore && !g.IsAlive;
         }
 
         private void ApplyDamageToEnemyGuard(EnemyGuardShip guard, SpaceLaserBolt bolt, Vector3 hitPos)

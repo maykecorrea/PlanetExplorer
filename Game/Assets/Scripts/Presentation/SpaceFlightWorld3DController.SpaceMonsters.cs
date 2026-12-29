@@ -2080,8 +2080,11 @@ namespace PlanetDiscover.Presentation
                 m.Hp -= remaining;
 
             bool killed = m.Hp <= 0f;
-            HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
-            HitMarkerTimer = killed ? 0.38f : 0.20f;
+            if (killed || HitMarkerKind != SpaceHitMarkerKind.Kill || HitMarkerTimer <= 0f)
+            {
+                HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
+                HitMarkerTimer = killed ? 0.38f : 0.20f;
+            }
 
             Color hitCol = shieldAbsorbed
                 ? new Color(0.32f, 0.92f, 1.00f)
@@ -2369,19 +2372,21 @@ namespace PlanetDiscover.Presentation
 
         private int ApplyAreaDamageToSpaceMonstersWithFalloff(Vector3 centerWorld, float radius, float baseDamage, out int killedCount)
         {
-            int hits = 0;
             killedCount = 0;
+            if (float.IsNaN(radius) || float.IsInfinity(radius) || radius <= 0f ||
+                float.IsNaN(baseDamage) || float.IsInfinity(baseDamage) || baseDamage <= 0f)
+                return 0;
+            int hits = 0;
             for (int i = 0; i < _spaceMonsters.Count; i++)
             {
                 var m = _spaceMonsters[i];
                 if (m == null || !m.IsAlive || m.Root == null) continue;
-                float effR = radius + m.Species.HitRadiusMeters;
-                float distSqr = (m.Root.position - centerWorld).sqrMagnitude;
-                if (distSqr > effR * effR) continue;
-                float dist = Mathf.Sqrt(distSqr);
-                float falloff = Mathf.Lerp(1.0f, 0.45f, Mathf.Clamp01(dist / Mathf.Max(1f, effR)));
+                float hitR = m.Species != null ? m.Species.HitRadiusMeters : 16f;
+                float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(centerWorld, m.Root.position), hitR);
+                if (edge > radius) continue;
+                float falloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(edge, radius, out bool isCrit);
                 bool wasAlive = m.IsAlive;
-                DamageSingleSpaceMonster(i, baseDamage * falloff, dist <= radius * 0.48f, m.Root.position);
+                DamageSingleSpaceMonster(i, baseDamage * falloff, isCrit, m.Root.position);
                 hits++;
                 if (wasAlive && !m.IsAlive) killedCount++;
             }
@@ -2431,6 +2436,27 @@ namespace PlanetDiscover.Presentation
                 if (dSq < best) best = dSq;
             }
             return best;
+        }
+
+        internal bool TryGetNearestSpaceMonsterEdgeDistance(Vector3 worldPos, out float edgeDist, out Vector3 nearestWorldPos)
+        {
+            edgeDist = float.PositiveInfinity;
+            nearestWorldPos = Vector3.zero;
+            bool found = false;
+            for (int i = 0; i < _spaceMonsters.Count; i++)
+            {
+                var m = _spaceMonsters[i];
+                if (m == null || !m.IsAlive || m.Root == null) continue;
+                float hitR = m.Species != null ? m.Species.HitRadiusMeters : 16f;
+                float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(worldPos, m.Root.position), hitR);
+                if (edge < edgeDist)
+                {
+                    edgeDist = edge;
+                    nearestWorldPos = m.Root.position;
+                    found = true;
+                }
+            }
+            return found;
         }
 
         private void ReflectThornsToSpaceMonsters(Vector3 playerPos, float reflected)

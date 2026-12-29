@@ -673,6 +673,88 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        internal bool TryGetNearestCosmicMechanicEdgeDistance(Vector3 worldPos, out float edgeDist, out Vector3 nearestWorldPos)
+        {
+            edgeDist = float.PositiveInfinity;
+            nearestWorldPos = Vector3.zero;
+            bool found = false;
+
+            for (int i = 0; i < _cosmicSubObjectives.Count; i++)
+            {
+                var node = _cosmicSubObjectives[i];
+                if (node == null || !node.Alive || node.Root == null) continue;
+                Vector3 nodeWorld = SpaceOriginOffset + node.LocalPos;
+                float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(worldPos, nodeWorld), node.HitRadius);
+                if (edge < edgeDist)
+                {
+                    edgeDist = edge;
+                    nearestWorldPos = nodeWorld;
+                    found = true;
+                }
+            }
+
+            for (int i = 0; i < _cosmicGravityMines.Count; i++)
+            {
+                var mine = _cosmicGravityMines[i];
+                if (mine == null || !mine.Alive || mine.Root == null) continue;
+                Vector3 mineWorld = SpaceOriginOffset + mine.LocalPos;
+                float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(worldPos, mineWorld), mine.HitRadius);
+                if (edge < edgeDist)
+                {
+                    edgeDist = edge;
+                    nearestWorldPos = mineWorld;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
+
+        internal int ApplyPlayerAreaDamageToCosmicMechanicsWithCounts(Vector3 centerW, float radius, float baseDamage, out int killedCount)
+        {
+            killedCount = 0;
+            var state = ActiveCosmicMechanicState;
+            if (state == null || !(baseDamage > 0f) || !(radius > 0f)) return 0;
+
+            int hitCount = 0;
+
+            for (int i = 0; i < _cosmicSubObjectives.Count; i++)
+            {
+                var node = _cosmicSubObjectives[i];
+                if (node == null || !node.Alive || node.Root == null) continue;
+                Vector3 nodeW = SpaceOriginOffset + node.LocalPos;
+                float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(centerW, nodeW), node.HitRadius);
+                if (!(edge <= radius)) continue;
+
+                float falloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(edge, radius, out _);
+                float dmg = baseDamage * falloff;
+                if (!(dmg > 0f)) continue;
+
+                bool wasAlive = node.Alive;
+                DamageCosmicSubObjective(node, dmg, nodeW, state);
+                hitCount++;
+                if (wasAlive && !node.Alive)
+                    killedCount++;
+            }
+
+            for (int i = 0; i < _cosmicGravityMines.Count; i++)
+            {
+                var mine = _cosmicGravityMines[i];
+                if (mine == null || !mine.Alive || mine.Root == null) continue;
+                Vector3 mineW = SpaceOriginOffset + mine.LocalPos;
+                float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(centerW, mineW), mine.HitRadius);
+                if (!(edge <= radius)) continue;
+
+                mine.Alive = false;
+                mine.Root.SetActive(false);
+                SpawnSpaceExplosion(mineW, scale: 1.1f, isBossExplosion: false);
+                hitCount++;
+                killedCount++;
+            }
+
+            return hitCount;
+        }
+
         private void ApplyPlayerBeamDamageToCosmicMechanics(Vector3 origin, Vector3 dir, float length, float corridorRadius, float damage)
         {
             var state = ActiveCosmicMechanicState;
@@ -715,11 +797,15 @@ namespace PlanetDiscover.Presentation
         {
             if (node == null || !node.Alive) return;
             node.Hp -= damage;
-            HitMarkerKind = node.Hp <= 0f ? SpaceHitMarkerKind.Kill : SpaceHitMarkerKind.Normal;
-            HitMarkerTimer = node.Hp <= 0f ? 0.35f : 0.18f;
-            PushDamagePopup(worldPos + Vector3.up * 4f, $"{damage:0}", new Color(0.45f, 0.96f, 1.00f), false, node.Hp <= 0f);
+            bool killed = node.Hp <= 0f;
+            if (killed || HitMarkerKind != SpaceHitMarkerKind.Kill || HitMarkerTimer <= 0f)
+            {
+                HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : SpaceHitMarkerKind.Normal;
+                HitMarkerTimer = killed ? 0.35f : 0.18f;
+            }
+            PushDamagePopup(worldPos + Vector3.up * 4f, $"{damage:0}", new Color(0.45f, 0.96f, 1.00f), false, killed);
 
-            if (node.Hp <= 0f)
+            if (killed)
             {
                 node.Alive = false;
                 if (node.Root != null) node.Root.SetActive(false);

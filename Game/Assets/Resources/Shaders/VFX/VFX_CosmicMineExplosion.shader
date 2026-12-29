@@ -24,7 +24,7 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
         {
             Name "VFX_CosmicMineExplosion"
             Blend SrcAlpha OneMinusSrcAlpha
-            Cull Back
+            Cull Off
             ZWrite Off
 
             HLSLPROGRAM
@@ -47,6 +47,7 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
                 float3 normalOS : TEXCOORD1;
                 float3 normalWS : TEXCOORD2;
                 float3 viewDirWS : TEXCOORD3;
+                float camInside : TEXCOORD4;
             };
 
             TEXTURE2D(_NoiseTex);
@@ -74,6 +75,8 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
                 Varyings OUT;
                 float3 posOS = IN.positionOS.xyz;
                 float3 nOS = normalize(IN.normalOS);
+                float r0 = length(posOS);
+                float3 radialDir = (r0 > 0.0001) ? (posOS / r0) : nOS;
                 float p = saturate(_Progress);
                 float t = _Time.y * _SwirlSpeed;
 
@@ -82,15 +85,20 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
                 float wave1 = sin(posOS.x * 7.5 + t * 2.4) * cos(posOS.y * 6.8 - t * 2.1);
                 float wave2 = sin(posOS.z * 9.2 + t * 3.1 + posOS.x * 4.0) * 0.65;
                 float wave3 = cos((posOS.x - posOS.y + posOS.z) * 11.5 - t * 3.8) * 0.35;
-                float disp = (wave1 + wave2 + wave3) * _Displacement * billowEnv;
-                posOS += nOS * disp;
+                float waveNorm = (wave1 + wave2 + wave3) * 0.5;
+                float disp = clamp(waveNorm * _Displacement * billowEnv * r0, -0.20 * r0, 0.32 * r0);
+                float displacedR = max(0.18, r0 + disp);
+                posOS = radialDir * displacedR;
 
                 float3 posWS = TransformObjectToWorld(posOS);
                 OUT.positionHCS = TransformWorldToHClip(posWS);
-                OUT.posOS = normalize(IN.positionOS.xyz);
+                OUT.posOS = radialDir;
                 OUT.normalOS = nOS;
                 OUT.normalWS = normalize(TransformObjectToWorldNormal(nOS));
                 OUT.viewDirWS = GetWorldSpaceNormalizeViewDir(posWS);
+                float3 camOS = TransformWorldToObject(GetCameraPositionWS());
+                float maxShellR = max(r0 * (1.0 + min(max(0.0, _Displacement), 0.32)), 0.18) * 1.04;
+                OUT.camInside = (dot(camOS, camOS) <= maxShellR * maxShellR) ? 1.0 : 0.0;
                 return OUT;
             }
 
@@ -100,7 +108,8 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
                 if (p >= 0.998) discard;
 
                 float3 nOS = normalize(IN.normalOS);
-                float3 triW = pow(abs(nOS), 4.0);
+                float3 a2 = nOS * nOS;
+                float3 triW = a2 * a2;
                 triW /= max(triW.x + triW.y + triW.z, 0.0001);
 
                 float t = _Time.y * _SwirlSpeed * 0.22;
@@ -111,7 +120,9 @@ Shader "PlanetDiscover/VFX/CosmicMineExplosion"
 
                 float3 nWS = normalize(IN.normalWS);
                 float3 vWS = normalize(IN.viewDirWS);
-                half ndv = saturate((half)dot(nWS, vWS));
+                float rawNdv = dot(nWS, vWS);
+                if (IN.camInside < 0.5 && rawNdv < 0.0) discard;
+                half ndv = saturate((half)abs(rawNdv));
                 half rim = pow(max(1.0h - ndv, 0.0001h), 2.3h);
 
                 // ORGANIC NON-ROBOTIC PHASE AGE:

@@ -518,6 +518,60 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        internal bool TryGetNearestHostileFleetEdgeDistance(Vector3 worldPos, out float edgeDist, out Vector3 nearestWorldPos)
+        {
+            edgeDist = float.MaxValue;
+            nearestWorldPos = Vector3.zero;
+            if (_fleetEngine == null) return false;
+            var agents = _fleetEngine.CurrentAgents;
+            if (agents == null) return false;
+
+            int count = Math.Min(_fleetEngine.AgentCount, agents.Length);
+            bool found = false;
+            for (int i = 0; i < count; i++)
+            {
+                if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
+                Vector3 agentWorld = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                float visualRadius = i < _fleetShipMetas.Count && _fleetShipMetas[i] != null ? _fleetShipMetas[i].VisualRadius : 4.0f;
+                float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(worldPos, agentWorld), visualRadius);
+                if (edge < edgeDist)
+                {
+                    edgeDist = edge;
+                    nearestWorldPos = agentWorld;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        internal int ApplyAreaDamageToHostileFleetAgentsWithCounts(Vector3 centerW, float radius, float baseDamage, out int killedCount)
+        {
+            killedCount = 0;
+            if (_fleetEngine == null || baseDamage <= 0f || radius <= 0f || float.IsNaN(baseDamage) || float.IsInfinity(baseDamage) || float.IsNaN(radius) || float.IsInfinity(radius))
+                return 0;
+            var agents = _fleetEngine.CurrentAgents;
+            if (agents == null) return 0;
+
+            int count = Math.Min(_fleetEngine.AgentCount, agents.Length);
+            int hitCount = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
+                Vector3 agentWorld = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                float visualRadius = i < _fleetShipMetas.Count && _fleetShipMetas[i] != null ? _fleetShipMetas[i].VisualRadius : 4.0f;
+                float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(centerW, agentWorld), visualRadius);
+                if (edge > radius) continue;
+
+                float falloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(edge, radius, out bool isCrit);
+                bool aliveBefore = agents[i].Alive != 0;
+                DamageSingleHostileFleetAgent(i, baseDamage * falloff, isCrit, fromPlayer: true);
+                hitCount++;
+                if (aliveBefore && _fleetEngine.CurrentAgents[i].Alive == 0)
+                    killedCount++;
+            }
+            return hitCount;
+        }
+
         private void ApplyBeamDamageToHostileFleetAgents(Vector3 originW, Vector3 dir, float length, float corridorRadius, float damage)
         {
             if (_fleetEngine == null || damage <= 0f) return;
@@ -569,8 +623,11 @@ namespace PlanetDiscover.Presentation
                 bool isPlayerCredit = fromPlayer || wasPlayerTagged;
                 if (fromPlayer)
                 {
-                    HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
-                    HitMarkerTimer = killed ? 0.36f : 0.20f;
+                    if (killed || HitMarkerKind != SpaceHitMarkerKind.Kill || HitMarkerTimer <= 0f)
+                    {
+                        HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
+                        HitMarkerTimer = killed ? 0.36f : 0.20f;
+                    }
                     PushDamagePopup(wp + Vector3.up * 2.2f, isCrit ? $"{damage:0}!" : $"{damage:0}", isCrit ? new Color(1.00f, 0.86f, 0.26f) : new Color(0.45f, 0.94f, 1.00f), isCrit, isBig: isBoss || isCrit);
                 }
 

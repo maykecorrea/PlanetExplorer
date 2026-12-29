@@ -771,6 +771,9 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(shieldBeforeOwnMine, ctrl.CombatState.CurrentShieldHp, 0.001f, "A própria Mina Cósmica nunca pode ferir o Campo de Força do jogador.");
                 Assert.AreEqual(playerExplosionsBeforeOwnMine, ctrl.TotalPlayerShipExplosions, "A própria Mina Cósmica nunca pode explodir a Nave-Mãe.");
                 Assert.IsTrue(ctrl.HasActiveMineExplosion, "Detonação da mina deve gerar a explosão cromática 3D.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(ctrl.LastMineExplosionBannerText),
+                    "Detonação remota [H] deve preencher LastMineExplosionBannerText.");
+                string remoteBannerText = ctrl.LastMineExplosionBannerText;
                 ctrl.StepAndSync(0.15f, readLiveInput: false);
                 hud.RefreshNow();
                 Assert.Greater(ctrl.LatestMineExplosionProgress01, 0.01f);
@@ -784,37 +787,54 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsFalse(ctrl.HasActiveMineExplosion, "Explosão cromática deve concluir a contração preta e desaparecer.");
 
                 // 5. Testa Detonação Automática por Proximidade de inimigo real
-                if (ctrl.TryGetAnyAliveEnemyWorldPosition(out Vector3 enemyWorldPos))
+                Assert.IsTrue(ctrl.TryGetAnyAliveEnemyWorldPosition(out Vector3 enemyWorldPos),
+                    "Deve existir ao menos um inimigo espacial vivo para testar a detonação automática por proximidade.");
+
+                // Nave a 24 m à frente do inimigo: a mina é ejetada para trás, sai do raio de segurança (16 m) e detona junto ao alvo.
+                Vector3 shipLocalNearEnemy = enemyWorldPos - ctrl.transform.position - new Vector3(0f, 8000f, 0f) + new Vector3(0f, 0f, 24f);
+                ctrl.PhysicsWorld.Ship.Position = new CosmicVec3(shipLocalNearEnemy.x, shipLocalNearEnemy.y, shipLocalNearEnemy.z);
+                ctrl.PhysicsWorld.Ship.Velocity = CosmicVec3.Zero;
+                ctrl.PhysicsWorld.Ship.Orientation = CosmicQuat.LookRotation(new CosmicVec3(0f, 0f, 1f), new CosmicVec3(0f, 1f, 0f));
+                ctrl.StepAndSync(0.02f, readLiveInput: false);
+                ctrl.CombatState.SyncCaps(ctrl.CurrentStats, refillAll: true);
+                // Limpa cooldown da skill de mina avançando o timer de combate
+                for (int t = 0; t < 40; t++) ctrl.CombatState.Tick(0.1f, ctrl.CurrentStats);
+
+                Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.CosmicMine));
+                Assert.AreEqual(1, ctrl.ActiveCosmicMineCount);
+
+                bool explodedByProximity = false;
+                int playerExplosionsBeforeProximity = ctrl.TotalPlayerShipExplosions;
+                for (int s = 0; s < 60; s++)
                 {
-                    // Nave a 24 m à frente do inimigo: a mina é ejetada para trás, sai do raio de segurança (16 m) e detona junto ao alvo.
-                    Vector3 shipLocalNearEnemy = enemyWorldPos - ctrl.transform.position - new Vector3(0f, 8000f, 0f) + new Vector3(0f, 0f, 24f);
-                    ctrl.PhysicsWorld.Ship.Position = new CosmicVec3(shipLocalNearEnemy.x, shipLocalNearEnemy.y, shipLocalNearEnemy.z);
-                    ctrl.PhysicsWorld.Ship.Velocity = CosmicVec3.Zero;
-                    ctrl.PhysicsWorld.Ship.Orientation = CosmicQuat.LookRotation(new CosmicVec3(0f, 0f, 1f), new CosmicVec3(0f, 1f, 0f));
-                    ctrl.StepAndSync(0.02f, readLiveInput: false);
-                    ctrl.CombatState.SyncCaps(ctrl.CurrentStats, refillAll: true);
-                    // Limpa cooldown da skill de mina avançando o timer de combate
-                    for (int t = 0; t < 40; t++) ctrl.CombatState.Tick(0.1f, ctrl.CurrentStats);
-
-                    Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.CosmicMine));
-                    Assert.AreEqual(1, ctrl.ActiveCosmicMineCount);
-
-                    bool explodedByProximity = false;
-                    int playerExplosionsBeforeProximity = ctrl.TotalPlayerShipExplosions;
-                    for (int s = 0; s < 60; s++)
+                    ctrl.StepAndSync(0.06f, readLiveInput: false);
+                    if (ctrl.HasActiveMineExplosion)
                     {
-                        ctrl.StepAndSync(0.06f, readLiveInput: false);
-                        if (ctrl.HasActiveMineExplosion)
-                        {
-                            explodedByProximity = true;
-                            break;
-                        }
+                        explodedByProximity = true;
+                        break;
                     }
-                    Assert.IsTrue(explodedByProximity,
-                        "Mina Cósmica armada perto de um inimigo espacial deve detonar automaticamente por proximidade.");
-                    Assert.AreEqual(playerExplosionsBeforeProximity, ctrl.TotalPlayerShipExplosions,
-                        "Detonação da própria mina por proximidade nunca pode explodir a Nave-Mãe.");
                 }
+                Assert.IsTrue(explodedByProximity,
+                    "Mina Cósmica armada perto de um inimigo espacial deve detonar automaticamente por proximidade.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(ctrl.LastMineExplosionBannerText),
+                    "Detonação por proximidade deve preencher LastMineExplosionBannerText.");
+                Assert.AreNotEqual(remoteBannerText, ctrl.LastMineExplosionBannerText,
+                    "Detonação por proximidade deve atualizar LastMineExplosionBannerText com o modo de proximidade.");
+                Assert.AreEqual(playerExplosionsBeforeProximity, ctrl.TotalPlayerShipExplosions,
+                    "Detonação da própria mina por proximidade nunca pode explodir a Nave-Mãe.");
+
+                // 6. Regras puras de segurança: rejeita float.NaN e considera raio de casco de Monstro Espacial grande
+                Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, float.NaN, 24f),
+                    "ShouldMineProximityDetonate deve rejeitar distância de inimigo NaN.");
+                Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, 4f, float.NaN),
+                    "ShouldMineProximityDetonate deve rejeitar distância do jogador NaN.");
+                Assert.IsFalse(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, float.NaN, float.NaN),
+                    "ShouldMineProximityDetonate deve rejeitar ambas as distâncias NaN.");
+                float largeMonsterEdge = SpaceCosmicMineRules.ComputeEdgeDistance(60f, 46f);
+                Assert.AreEqual(14f, largeMonsterEdge, 0.001f,
+                    "ComputeEdgeDistance(60f, 46f) deve retornar 14 m até o casco do Monstro Espacial grande.");
+                Assert.IsTrue(SpaceCosmicMineRules.ShouldMineProximityDetonate(true, largeMonsterEdge, SpaceCosmicMineRules.PlayerSafeRadius),
+                    "Mina armada a 60 m do centro de um Monstro Espacial com raio 46 m (borda 14 m <= 22 m) deve detonar por proximidade.");
             }
             finally
             {

@@ -200,8 +200,11 @@ namespace PlanetDiscover.Core.Cosmos
             LastFeaturedSkill = id;
         }
 
+        private MothershipComputedStats _lastStats;
+
         public void SyncCaps(MothershipComputedStats stats, bool refillAll = false)
         {
+            _lastStats = stats;
             if (refillAll)
             {
                 CurrentHullHp = stats.MaxHullHp;
@@ -227,7 +230,11 @@ namespace PlanetDiscover.Core.Cosmos
                 if (ch != null)
                 {
                     if (ch.IsOverloaded)
-                        return Math.Max(0f, (100f - ch.ChargePercent) / Math.Max(0.1f, ch.OverloadRechargePerSec));
+                    {
+                        float rechargeMult = SpaceWeaponChargeBank.ComputeRechargeMultiplier(_lastStats, IsRegenPulseActive);
+                        float effectiveRate = Math.Max(0.1f, ch.OverloadRechargePerSec * rechargeMult);
+                        return Math.Max(0f, (100f - ch.ChargePercent) / effectiveRate);
+                    }
                     return Math.Max(0f, ch.FireCadenceRemaining);
                 }
             }
@@ -275,6 +282,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         public void Tick(float dt, MothershipComputedStats stats)
         {
+            _lastStats = stats;
             if (dt <= 0f) return;
 
             var keys = new List<MothershipSkillId>(_cooldowns.Keys);
@@ -423,6 +431,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         public bool TickContinuousLaser(float dt, MothershipComputedStats stats, out bool triggeredOverload, out string overloadMessage)
         {
+            _lastStats = stats;
             bool ok = WeaponCharges.ConsumeContinuousLaser(dt, stats, out triggeredOverload, out overloadMessage);
             LastFeaturedSkill = MothershipSkillId.LaserTwin;
             return ok;
@@ -465,6 +474,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         public bool TryConsumeSkill(MothershipSkillId id, MothershipComputedStats stats, out string message)
         {
+            _lastStats = stats;
             if (SpaceWeaponChargeBank.IsChargeManagedWeapon(id))
             {
                 if (!WeaponCharges.TryConsumeShot(id, out bool triggeredOverload, out message))
