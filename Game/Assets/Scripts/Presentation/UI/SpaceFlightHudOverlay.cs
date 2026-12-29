@@ -224,13 +224,18 @@ namespace PlanetDiscover.Presentation.UI
         private SpaceStarMapSun3DStage _starMapSun3DStage;
         private SpaceUniverseStarMapView _compactMap;
         private SpaceUniverseStarMapView _expandedMap;
+        private StyleSheet _starAtlasModalStyleSheet;
         private VisualElement _expandedMapOverlay;
         private VisualElement _expandedMapPanel;
+        private VisualElement _expandedContentHost;
+        private VisualElement _expandedHeader;
+        private VisualElement _expandedSidePanel;
         private Label _mapInfoLabel;
         private Label _expandedInfoLabel;
         private Label _autopilotPill;
         private Button _expandedAutopilotBtn;
         private Button _expandedWarpBtn;
+        private int _lastExpandedWarpVisualState = -1;
         private bool _starMapExpandedOpen;
         public bool IsStarMapExpanded => _starMapExpandedOpen;
         public VisualElement ExpandedStarMapElement => _expandedMapOverlay;
@@ -653,6 +658,7 @@ namespace PlanetDiscover.Presentation.UI
             if (open)
             {
                 RebuildRadarList();
+                ApplyExpandedModalResponsiveLayout();
                 _expandedMap?.ResetView();
             }
             SyncPickAreas(_isVisible);
@@ -4668,10 +4674,15 @@ namespace PlanetDiscover.Presentation.UI
         private void BuildExpandedStarMap()
         {
             _expandedMapOverlay = new VisualElement { name = "SpaceUniverseMapOverlay" };
+            _expandedMapOverlay.AddToClassList("sa-overlay");
+            _starAtlasModalStyleSheet = Resources.Load<StyleSheet>("UI/SpaceStarAtlasModal");
+            if (_starAtlasModalStyleSheet != null)
+                _expandedMapOverlay.styleSheets.Add(_starAtlasModalStyleSheet);
             _expandedMapOverlay.style.position = Position.Absolute;
             _expandedMapOverlay.style.left = 0; _expandedMapOverlay.style.right = 0;
             _expandedMapOverlay.style.top = 0; _expandedMapOverlay.style.bottom = 0;
-            _expandedMapOverlay.style.backgroundColor = new Color(0.005f, 0.012f, 0.040f, 0.74f);
+            if (_starAtlasModalStyleSheet == null)
+                _expandedMapOverlay.style.backgroundColor = new Color(0.004f, 0.012f, 0.035f, 0.78f);
             _expandedMapOverlay.style.alignItems = Align.Center;
             _expandedMapOverlay.style.justifyContent = Justify.Center;
             _expandedMapOverlay.style.display = DisplayStyle.None;
@@ -4682,74 +4693,93 @@ namespace PlanetDiscover.Presentation.UI
             });
             _container.Add(_expandedMapOverlay);
 
-            var outerFrameTex = LoadSpaceArt(CosmicStarAtlasOuterFrameResource);
             var crestEmblemTex = LoadSpaceArt(CosmicStarAtlasCrestEmblemResource);
 
             _expandedMapPanel = new VisualElement { name = "SpaceUniverseMapPanel" };
+            _expandedMapPanel.AddToClassList("sa-panel");
             _expandedMapPanel.style.position = Position.Relative;
-            _expandedMapPanel.style.width = Length.Percent(88);
-            _expandedMapPanel.style.height = Length.Percent(86);
-            _expandedMapPanel.style.maxWidth = 1580;
-            _expandedMapPanel.style.maxHeight = 940;
-            _expandedMapPanel.style.minWidth = 960;
-            _expandedMapPanel.style.minHeight = 570;
-            _expandedMapPanel.style.overflow = Overflow.Visible;
-            _expandedMapPanel.style.backgroundColor = Color.clear;
+            _expandedMapPanel.style.width = Length.Percent(96);
+            _expandedMapPanel.style.height = Length.Percent(94);
+            _expandedMapPanel.style.maxWidth = 2040;
+            _expandedMapPanel.style.maxHeight = 1020;
+            _expandedMapPanel.style.minWidth = 920;
+            _expandedMapPanel.style.minHeight = 540;
+            _expandedMapPanel.style.overflow = Overflow.Hidden;
+            if (_starAtlasModalStyleSheet == null)
+            {
+                _expandedMapPanel.style.backgroundColor = new Color(0.010f, 0.020f, 0.052f, 0.96f);
+                SetRadius(_expandedMapPanel, 10f);
+                SetBorder(_expandedMapPanel, 1.5f, new Color(0.84f, 0.69f, 0.36f, 0.80f));
+            }
+            _expandedMapPanel.RegisterCallback<GeometryChangedEvent>(_ => ApplyExpandedModalResponsiveLayout());
             _expandedMapOverlay.Add(_expandedMapPanel);
 
-            // Fundo obsidiana-espacial estritamente dentro dos trilhos chanfrados da moldura (sem vazar nos cantos!)
-            var innerBackdrop = new VisualElement { name = "StarAtlasInnerBackdrop" };
-            innerBackdrop.style.position = Position.Absolute;
-            innerBackdrop.style.left = outerFrameTex != null ? Length.Percent(4.2f) : 0;
-            innerBackdrop.style.right = outerFrameTex != null ? Length.Percent(4.2f) : 0;
-            innerBackdrop.style.top = outerFrameTex != null ? Length.Percent(10.0f) : 0;
-            innerBackdrop.style.bottom = outerFrameTex != null ? Length.Percent(6.0f) : 0;
-            innerBackdrop.style.backgroundColor = new Color(0.012f, 0.025f, 0.068f, 0.96f);
-            SetRadius(innerBackdrop, outerFrameTex != null ? 10f : 12f);
-            SetBorder(innerBackdrop, outerFrameTex != null ? 1f : 2f,
-                outerFrameTex != null ? new Color(0.24f, 0.78f, 0.92f, 0.30f) : new Color(1.00f, 0.80f, 0.26f, 0.90f));
-            _expandedMapPanel.Add(innerBackdrop);
-
-            // Área útil de conteúdo (segura contra o brasão alado superior, cristais dos cantos e fecho inferior)
-            var contentHost = new VisualElement { name = "StarAtlasContentHost" };
-            contentHost.style.position = Position.Absolute;
-            contentHost.style.left = outerFrameTex != null ? Length.Percent(5.4f) : 14;
-            contentHost.style.right = outerFrameTex != null ? Length.Percent(5.4f) : 14;
-            contentHost.style.top = outerFrameTex != null ? Length.Percent(14.8f) : 12;
-            contentHost.style.bottom = outerFrameTex != null ? Length.Percent(9.4f) : 12;
-            contentHost.style.flexDirection = FlexDirection.Column;
-            contentHost.style.overflow = Overflow.Hidden;
-            _expandedMapPanel.Add(contentHost);
-
-            var header = new VisualElement { name = "StarAtlasHeader" };
-            header.style.flexDirection = FlexDirection.Row;
-            header.style.alignItems = Align.Center;
-            header.style.flexShrink = 0;
-            header.style.minHeight = 48;
-            header.style.marginBottom = 4;
-            if (outerFrameTex != null)
+            // Filete interno ciano fino (substitui o antigo backdrop recuado pela moldura PNG espessa)
+            var innerRim = new VisualElement { name = "StarAtlasInnerBackdrop" };
+            innerRim.AddToClassList("sa-inner-rim");
+            innerRim.pickingMode = PickingMode.Ignore;
+            innerRim.style.position = Position.Absolute;
+            innerRim.style.left = 4;
+            innerRim.style.right = 4;
+            innerRim.style.top = 4;
+            innerRim.style.bottom = 4;
+            innerRim.style.backgroundColor = Color.clear;
+            if (_starAtlasModalStyleSheet == null)
             {
-                header.style.paddingLeft = Length.Percent(5.8f);
-                header.style.paddingRight = Length.Percent(5.8f);
+                SetRadius(innerRim, 7f);
+                SetBorder(innerRim, 1f, new Color(0.28f, 0.80f, 0.96f, 0.24f));
             }
-            contentHost.Add(header);
+            _expandedMapPanel.Add(innerRim);
 
-            // Bloco esquerdo: medalhão astrolábio + título compacto em 2 linhas (deixa o centro livre para o brasão alado da moldura!)
+            // Área útil de conteúdo expandida com margem fina e responsiva
+            _expandedContentHost = new VisualElement { name = "StarAtlasContentHost" };
+            _expandedContentHost.AddToClassList("sa-content");
+            _expandedContentHost.style.position = Position.Absolute;
+            _expandedContentHost.style.flexDirection = FlexDirection.Column;
+            _expandedContentHost.style.overflow = Overflow.Hidden;
+            if (_starAtlasModalStyleSheet == null)
+            {
+                _expandedContentHost.style.left = 16;
+                _expandedContentHost.style.right = 16;
+                _expandedContentHost.style.top = 12;
+                _expandedContentHost.style.bottom = 12;
+            }
+            _expandedMapPanel.Add(_expandedContentHost);
+
+            _expandedHeader = new VisualElement { name = "StarAtlasHeader" };
+            _expandedHeader.AddToClassList("sa-header");
+            _expandedHeader.style.flexDirection = FlexDirection.Row;
+            _expandedHeader.style.alignItems = Align.Center;
+            _expandedHeader.style.flexShrink = 0;
+            if (_starAtlasModalStyleSheet == null)
+            {
+                _expandedHeader.style.minHeight = 44;
+                _expandedHeader.style.marginBottom = 8;
+                _expandedHeader.style.paddingBottom = 6;
+                _expandedHeader.style.paddingLeft = 4;
+                _expandedHeader.style.paddingRight = 4;
+                _expandedHeader.style.borderBottomWidth = 1f;
+                _expandedHeader.style.borderBottomColor = new Color(0.32f, 0.76f, 0.93f, 0.28f);
+            }
+            _expandedContentHost.Add(_expandedHeader);
+
+            // Bloco esquerdo: medalhão astrolábio + título compacto e legível
             var titleGroup = new VisualElement();
             titleGroup.style.flexDirection = FlexDirection.Row;
             titleGroup.style.alignItems = Align.Center;
             titleGroup.style.flexShrink = 1;
-            titleGroup.style.maxWidth = Length.Percent(35f);
-            header.Add(titleGroup);
+            titleGroup.style.minWidth = 0;
+            titleGroup.style.maxWidth = Length.Percent(52f);
+            _expandedHeader.Add(titleGroup);
 
             if (crestEmblemTex != null)
             {
                 var emblem = new VisualElement { name = "StarAtlasCrestEmblem" };
                 emblem.pickingMode = PickingMode.Ignore;
-                emblem.style.width = 38;
-                emblem.style.height = 38;
+                emblem.style.width = 36;
+                emblem.style.height = 36;
                 emblem.style.flexShrink = 0;
-                emblem.style.marginRight = 9;
+                emblem.style.marginRight = 10;
                 emblem.style.backgroundImage = new StyleBackground(crestEmblemTex);
                 emblem.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
                 titleGroup.Add(emblem);
@@ -4763,18 +4793,18 @@ namespace PlanetDiscover.Presentation.UI
 
             var title = new Label(LocalizationCatalog.T("ATLAS ESTELAR", "STAR ATLAS"));
             title.pickingMode = PickingMode.Ignore;
-            title.style.fontSize = 14;
+            title.style.fontSize = 18;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.color = new Color(1.00f, 0.87f, 0.44f);
+            title.style.color = new Color(1.00f, 0.878f, 0.459f);
             title.style.whiteSpace = WhiteSpace.NoWrap;
             title.style.paddingLeft = 0; title.style.paddingBottom = 0; title.style.marginBottom = 0;
             titleStack.Add(title);
 
             var sysLabel = new Label(LocalizationCatalog.T("SISTEMA HÉLIOS-ANU", "HELIOS-ANU SYSTEM"));
             sysLabel.pickingMode = PickingMode.Ignore;
-            sysLabel.style.fontSize = 10;
+            sysLabel.style.fontSize = 11.5f;
             sysLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            sysLabel.style.color = new Color(0.46f, 0.90f, 1.00f);
+            sysLabel.style.color = new Color(0.471f, 0.910f, 1.00f);
             sysLabel.style.whiteSpace = WhiteSpace.NoWrap;
             sysLabel.style.paddingLeft = 0; sysLabel.style.paddingTop = 0; sysLabel.style.paddingBottom = 0;
             sysLabel.style.marginTop = 0; sysLabel.style.marginBottom = 1;
@@ -4784,20 +4814,20 @@ namespace PlanetDiscover.Presentation.UI
                 "Roda: zoom · Arrastar · Clique · Duplo: viajar",
                 "Wheel: zoom · Drag · Click · Double: travel"));
             sub.pickingMode = PickingMode.Ignore;
-            sub.style.fontSize = 8.5f;
-            sub.style.color = new Color(0.62f, 0.84f, 0.98f, 0.86f);
+            sub.style.fontSize = 10.5f;
+            sub.style.color = new Color(0.70f, 0.88f, 1.00f, 0.90f);
             sub.style.marginTop = 0;
             sub.style.paddingLeft = 0;
             sub.style.overflow = Overflow.Hidden;
+            sub.style.textOverflow = TextOverflow.Ellipsis;
             sub.style.whiteSpace = WhiteSpace.NoWrap;
             titleStack.Add(sub);
 
-            // Espaçador central livre diretamente sob as asas douradas do astrolábio
             var headerSpacer = new VisualElement();
             headerSpacer.pickingMode = PickingMode.Ignore;
             headerSpacer.style.flexGrow = 1;
             headerSpacer.style.minWidth = 12;
-            header.Add(headerSpacer);
+            _expandedHeader.Add(headerSpacer);
 
             if (_starMapSun3DStage == null)
                 _starMapSun3DStage = new SpaceStarMapSun3DStage();
@@ -4807,83 +4837,112 @@ namespace PlanetDiscover.Presentation.UI
             Button StyledToolBtn(string glyph, string tip, Action onClick)
             {
                 var btn = CreateMapIconButton(glyph, tip, onClick);
-                btn.style.height = 26;
-                btn.style.minWidth = glyph.Length > 1 ? 42 : 28;
-                btn.style.paddingLeft = glyph.Length > 1 ? 8 : 0;
-                btn.style.paddingRight = glyph.Length > 1 ? 8 : 0;
-                ApplyCosmicButtonArt(btn, CosmicBtnDarkArtResource, new Color(0.90f, 0.96f, 1.00f));
+                btn.AddToClassList("sa-tool-btn");
+                btn.AddToClassList("pd-has-art-bg");
+                btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+                btn.style.whiteSpace = WhiteSpace.NoWrap;
+                btn.style.overflow = Overflow.Hidden;
+                btn.style.textOverflow = TextOverflow.Ellipsis;
+                btn.style.flexShrink = 0;
+                if (_starAtlasModalStyleSheet != null)
+                {
+                    ClearInlineButtonBoxColors(btn);
+                    ClearInlineButtonSizingAndSpacing(btn);
+                }
+                else
+                {
+                    btn.style.height = 30;
+                    btn.style.minWidth = glyph.Length > 1 ? 48 : 32;
+                    btn.style.paddingTop = 0;
+                    btn.style.paddingBottom = 0;
+                    btn.style.paddingLeft = glyph.Length > 1 ? 11 : 0;
+                    btn.style.paddingRight = glyph.Length > 1 ? 11 : 0;
+                    btn.style.marginLeft = 4;
+                    btn.style.fontSize = 11;
+                    btn.style.backgroundColor = new Color(0.059f, 0.110f, 0.220f, 0.94f);
+                    btn.style.color = new Color(0.886f, 0.949f, 1.00f);
+                    SetBorder(btn, 1f, new Color(0.463f, 0.682f, 0.878f, 0.44f));
+                    SetRadius(btn, 5f);
+                }
                 return btn;
             }
 
-            header.Add(StyledToolBtn("-", LocalizationCatalog.T("Afastar", "Zoom out"), () => _expandedMap.ZoomBy(1f / 1.35f)));
-            header.Add(StyledToolBtn("+", LocalizationCatalog.T("Aproximar", "Zoom in"), () => _expandedMap.ZoomBy(1.35f)));
-            header.Add(StyledToolBtn("NAVE", LocalizationCatalog.T("Centralizar na Nave-Mãe", "Center on mothership"), () => _expandedMap.CenterOnShip()));
-            header.Add(StyledToolBtn("TUDO", LocalizationCatalog.T("Enquadrar sistema", "Fit system"), () => _expandedMap.ResetView()));
+            _expandedHeader.Add(StyledToolBtn("-", LocalizationCatalog.T("Afastar", "Zoom out"), () => _expandedMap.ZoomBy(1f / 1.35f)));
+            _expandedHeader.Add(StyledToolBtn("+", LocalizationCatalog.T("Aproximar", "Zoom in"), () => _expandedMap.ZoomBy(1.35f)));
+            _expandedHeader.Add(StyledToolBtn("NAVE", LocalizationCatalog.T("Centralizar na Nave-Mãe", "Center on mothership"), () => _expandedMap.CenterOnShip()));
+            _expandedHeader.Add(StyledToolBtn("TUDO", LocalizationCatalog.T("Enquadrar sistema", "Fit system"), () => _expandedMap.ResetView()));
             _atlasScaleBtn = StyledToolBtn("REAL", LocalizationCatalog.T("Alternar escala real / esquema legível", "Toggle real scale / readable schema"), OnAtlasScaleToggle);
-            header.Add(_atlasScaleBtn);
-            var closeBtn = CreateMapIconButton("X", LocalizationCatalog.T("[M] Fechar", "[M] Close"), () => SetStarMapExpanded(false));
-            closeBtn.style.marginLeft = 8;
-            closeBtn.style.width = 28;
-            closeBtn.style.height = 26;
-            closeBtn.style.backgroundColor = new Color(0.46f, 0.08f, 0.12f, 0.96f);
-            closeBtn.style.color = new Color(1.00f, 0.88f, 0.82f);
-            SetBorder(closeBtn, 1.2f, new Color(1.00f, 0.72f, 0.34f, 0.90f));
-            SetRadius(closeBtn, 5f);
-            header.Add(closeBtn);
+            _expandedHeader.Add(_atlasScaleBtn);
 
-            // Divisor dourado-ciano abaixo do cabeçalho
-            var headerRule = new VisualElement();
-            headerRule.pickingMode = PickingMode.Ignore;
-            headerRule.style.height = 1;
-            headerRule.style.flexShrink = 0;
-            headerRule.style.marginBottom = 8;
-            headerRule.style.marginLeft = outerFrameTex != null ? 24 : 0;
-            headerRule.style.marginRight = outerFrameTex != null ? 24 : 0;
-            headerRule.style.backgroundColor = new Color(0.92f, 0.74f, 0.30f, 0.42f);
-            contentHost.Add(headerRule);
+            var closeBtn = CreateMapIconButton("X", LocalizationCatalog.T("[M] Fechar", "[M] Close"), () => SetStarMapExpanded(false));
+            closeBtn.AddToClassList("sa-close-btn");
+            closeBtn.AddToClassList("pd-has-art-bg");
+            closeBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            closeBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            closeBtn.style.flexShrink = 0;
+            if (_starAtlasModalStyleSheet != null)
+            {
+                ClearInlineButtonBoxColors(closeBtn);
+                ClearInlineButtonSizingAndSpacing(closeBtn);
+            }
+            else
+            {
+                closeBtn.style.marginLeft = 8;
+                closeBtn.style.width = 32;
+                closeBtn.style.height = 30;
+                closeBtn.style.minWidth = 32;
+                closeBtn.style.fontSize = 13;
+                closeBtn.style.paddingTop = 0;
+                closeBtn.style.paddingBottom = 0;
+                closeBtn.style.paddingLeft = 0;
+                closeBtn.style.paddingRight = 0;
+                closeBtn.style.backgroundColor = new Color(0.424f, 0.078f, 0.118f, 0.94f);
+                closeBtn.style.color = new Color(1.00f, 0.941f, 0.933f);
+                SetBorder(closeBtn, 1f, new Color(0.922f, 0.722f, 0.361f, 0.80f));
+                SetRadius(closeBtn, 5f);
+            }
+            _expandedHeader.Add(closeBtn);
 
             var body = new VisualElement();
             body.style.flexDirection = FlexDirection.Row;
             body.style.flexGrow = 1;
             body.style.flexShrink = 1;
             body.style.minHeight = 0;
-            contentHost.Add(body);
+            _expandedContentHost.Add(body);
 
-            // Moldura interna sutil envolvendo a viewport interativa do mapa estelar
+            // Viewport interativa do mapa estelar com borda ciano limpa do próprio _expandedMap.Root
             var mapWrap = new VisualElement { name = "StarAtlasViewportWrap" };
             mapWrap.style.position = Position.Relative;
             mapWrap.style.flexGrow = 1;
             mapWrap.style.flexShrink = 1;
             mapWrap.style.minWidth = 0;
             mapWrap.style.marginRight = 12;
-            mapWrap.style.paddingLeft = 2; mapWrap.style.paddingRight = 2; mapWrap.style.paddingTop = 2; mapWrap.style.paddingBottom = 2;
+            mapWrap.style.paddingLeft = 0; mapWrap.style.paddingRight = 0; mapWrap.style.paddingTop = 0; mapWrap.style.paddingBottom = 0;
+            mapWrap.style.overflow = Overflow.Hidden;
             SetRadius(mapWrap, 8);
             _expandedMap.Root.style.flexGrow = 1;
             mapWrap.Add(_expandedMap.Root);
-            var mapBezel = ApplyStarAtlasPanelFrame(mapWrap, sliceScale: 0.12f, outsetPx: 2f);
-            if (mapBezel == null)
-                SetBorder(mapWrap, 1f, new Color(0.30f, 0.74f, 0.92f, 0.38f));
-            mapBezel?.BringToFront();
             body.Add(mapWrap);
 
-            var side = new VisualElement();
-            side.style.width = 344;
-            side.style.flexShrink = 0;
-            side.style.flexDirection = FlexDirection.Column;
-            side.style.minHeight = 0;
-            body.Add(side);
+            _expandedSidePanel = new VisualElement();
+            _expandedSidePanel.AddToClassList("sa-side");
+            _expandedSidePanel.style.width = 456;
+            _expandedSidePanel.style.flexShrink = 0;
+            _expandedSidePanel.style.flexDirection = FlexDirection.Column;
+            _expandedSidePanel.style.minHeight = 0;
+            body.Add(_expandedSidePanel);
 
-            BuildAtlasSideControls(side);
+            BuildAtlasSideControls(_expandedSidePanel);
 
             var listHdr = new Label(LocalizationCatalog.T("DESTINOS · DISTÂNCIA · ETA", "DESTINATIONS · DISTANCE · ETA"));
             listHdr.pickingMode = PickingMode.Ignore;
-            listHdr.style.fontSize = 10;
+            listHdr.style.fontSize = 10.5f;
             listHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
             listHdr.style.color = new Color(0.32f, 0.92f, 1.00f);
             listHdr.style.marginTop = 8;
-            listHdr.style.marginBottom = 4;
+            listHdr.style.marginBottom = 5;
             listHdr.style.flexShrink = 0;
-            side.Add(listHdr);
+            _expandedSidePanel.Add(listHdr);
 
             // CRÍTICO Unity 6 Flexbox: minHeight=0 + flexShrink=1 + overflow=Hidden impede os 26 planetas de vazarem do painel!
             _radarList = new ScrollView(ScrollViewMode.Vertical) { name = "SpaceRadarScrollView" };
@@ -4891,31 +4950,54 @@ namespace PlanetDiscover.Presentation.UI
             _radarList.style.flexShrink = 1;
             _radarList.style.minHeight = 0;
             _radarList.style.overflow = Overflow.Hidden;
-            side.Add(_radarList);
+            _expandedSidePanel.Add(_radarList);
 
-            // Rodapé lateral recuado do cristal chanfrado inferior direito
             var sideFooter = new VisualElement();
             sideFooter.style.flexShrink = 0;
             sideFooter.style.flexDirection = FlexDirection.Column;
-            sideFooter.style.paddingRight = outerFrameTex != null ? 54 : 0;
-            sideFooter.style.paddingBottom = outerFrameTex != null ? 6 : 0;
-            side.Add(sideFooter);
+            sideFooter.style.paddingRight = 0;
+            sideFooter.style.paddingTop = 6;
+            sideFooter.style.paddingBottom = 0;
+            _expandedSidePanel.Add(sideFooter);
 
             _expandedInfoLabel = new Label();
             _expandedInfoLabel.pickingMode = PickingMode.Ignore;
             _expandedInfoLabel.enableRichText = true;
-            _expandedInfoLabel.style.fontSize = 10;
+            _expandedInfoLabel.style.fontSize = 11;
             _expandedInfoLabel.style.whiteSpace = WhiteSpace.Normal;
             _expandedInfoLabel.style.color = new Color(0.90f, 0.95f, 1.00f);
-            _expandedInfoLabel.style.marginTop = 6;
+            _expandedInfoLabel.style.marginTop = 0;
+            _expandedInfoLabel.style.marginBottom = 6;
             _expandedInfoLabel.style.flexShrink = 0;
             sideFooter.Add(_expandedInfoLabel);
 
-            _expandedAutopilotBtn = CreateHudButton(LocalizationCatalog.T("PILOTO AUTOMÁTICO", "AUTOPILOT"), new Color(0.10f, 0.40f, 0.56f, 0.96f));
-            _expandedAutopilotBtn.style.height = 34;
-            _expandedAutopilotBtn.style.marginTop = 6;
+            _expandedAutopilotBtn = CreateHudButton(LocalizationCatalog.T("PILOTO AUTOMÁTICO", "AUTOPILOT"), new Color(0.051f, 0.129f, 0.243f, 0.95f));
+            _expandedAutopilotBtn.AddToClassList("sa-btn-dark");
+            _expandedAutopilotBtn.AddToClassList("pd-has-art-bg");
+            _expandedAutopilotBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _expandedAutopilotBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            _expandedAutopilotBtn.style.overflow = Overflow.Hidden;
+            _expandedAutopilotBtn.style.textOverflow = TextOverflow.Ellipsis;
             _expandedAutopilotBtn.style.flexShrink = 0;
-            ApplyCosmicButtonArt(_expandedAutopilotBtn, CosmicBtnDarkArtResource, new Color(0.76f, 0.96f, 1.00f));
+            if (_starAtlasModalStyleSheet != null)
+            {
+                ClearInlineButtonBoxColors(_expandedAutopilotBtn);
+                ClearInlineButtonSizingAndSpacing(_expandedAutopilotBtn);
+                _expandedAutopilotBtn.style.marginTop = 5;
+            }
+            else
+            {
+                _expandedAutopilotBtn.style.height = 34;
+                _expandedAutopilotBtn.style.marginTop = 5;
+                _expandedAutopilotBtn.style.paddingTop = 0;
+                _expandedAutopilotBtn.style.paddingBottom = 0;
+                _expandedAutopilotBtn.style.paddingLeft = 12;
+                _expandedAutopilotBtn.style.paddingRight = 12;
+                _expandedAutopilotBtn.style.fontSize = 11.5f;
+                _expandedAutopilotBtn.style.color = new Color(0.867f, 0.957f, 1.00f);
+                SetBorder(_expandedAutopilotBtn, 1.2f, new Color(0.361f, 0.776f, 0.961f, 0.64f));
+                SetRadius(_expandedAutopilotBtn, 6f);
+            }
             _expandedAutopilotBtn.clicked += () =>
             {
                 UIInputBlocker.SwallowPointer();
@@ -4927,11 +5009,35 @@ namespace PlanetDiscover.Presentation.UI
             };
             sideFooter.Add(_expandedAutopilotBtn);
 
-            _expandedWarpBtn = CreateHudButton("[TAB] DOBRA", new Color(0.74f, 0.52f, 0.10f, 0.96f));
-            _expandedWarpBtn.style.height = 36;
-            _expandedWarpBtn.style.marginTop = 6;
+            _expandedWarpBtn = CreateHudButton(LocalizationCatalog.T("[TAB] DOBRA", "[TAB] WARP"), new Color(0.306f, 0.212f, 0.063f, 0.96f));
+            _expandedWarpBtn.AddToClassList("sa-btn-gold");
+            _expandedWarpBtn.AddToClassList("pd-has-art-bg");
+            _expandedWarpBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _expandedWarpBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            _expandedWarpBtn.style.overflow = Overflow.Hidden;
+            _expandedWarpBtn.style.textOverflow = TextOverflow.Ellipsis;
             _expandedWarpBtn.style.flexShrink = 0;
-            ApplyCosmicButtonArt(_expandedWarpBtn, CosmicBtnGoldArtResource, new Color(1.00f, 0.95f, 0.78f));
+            if (_starAtlasModalStyleSheet != null)
+            {
+                ClearInlineButtonBoxColors(_expandedWarpBtn);
+                ClearInlineButtonSizingAndSpacing(_expandedWarpBtn);
+                _expandedWarpBtn.style.marginTop = 5;
+                _expandedWarpBtn.AddToClassList("sa-warp-ready");
+            }
+            else
+            {
+                _expandedWarpBtn.style.height = 38;
+                _expandedWarpBtn.style.marginTop = 5;
+                _expandedWarpBtn.style.paddingTop = 0;
+                _expandedWarpBtn.style.paddingBottom = 0;
+                _expandedWarpBtn.style.paddingLeft = 14;
+                _expandedWarpBtn.style.paddingRight = 14;
+                _expandedWarpBtn.style.fontSize = 12f;
+                _expandedWarpBtn.style.color = new Color(1.00f, 0.953f, 0.784f);
+                SetBorder(_expandedWarpBtn, 1.5f, new Color(0.980f, 0.839f, 0.463f, 0.94f));
+                SetRadius(_expandedWarpBtn, 6f);
+            }
+            _lastExpandedWarpVisualState = -1;
             _expandedWarpBtn.clicked += () =>
             {
                 UIInputBlocker.SwallowPointer();
@@ -4940,20 +5046,125 @@ namespace PlanetDiscover.Presentation.UI
             };
             sideFooter.Add(_expandedWarpBtn);
 
-            // Moldura externa épica AAA (ouro escovado, obsidiana chanfrada, cristais ciano e brasão astrolábio alado)
-            if (outerFrameTex != null)
+            // Moldura fina com cantoneiras douradas em L e filete superior centralizado (sem PNG distorcido)
+            var outerFrame = new VisualElement { name = "StarAtlasOuterFrame" };
+            outerFrame.pickingMode = PickingMode.Ignore;
+            outerFrame.style.position = Position.Absolute;
+            outerFrame.style.left = 0;
+            outerFrame.style.right = 0;
+            outerFrame.style.top = 0;
+            outerFrame.style.bottom = 0;
+
+            Color cornerGold = new Color(0.965f, 0.816f, 0.447f, 0.95f);
+            VisualElement MakeCorner(string cls, bool left, bool top)
             {
-                var outerFrame = new VisualElement { name = "StarAtlasOuterFrame" };
-                outerFrame.pickingMode = PickingMode.Ignore;
-                outerFrame.style.position = Position.Absolute;
-                outerFrame.style.left = 0;
-                outerFrame.style.right = 0;
-                outerFrame.style.top = 0;
-                outerFrame.style.bottom = 0;
-                outerFrame.style.backgroundImage = new StyleBackground(outerFrameTex);
-                outerFrame.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
-                _expandedMapPanel.Add(outerFrame);
-                outerFrame.BringToFront();
+                var c = new VisualElement();
+                c.pickingMode = PickingMode.Ignore;
+                c.AddToClassList("sa-corner");
+                c.AddToClassList(cls);
+                if (_starAtlasModalStyleSheet == null)
+                {
+                    c.style.position = Position.Absolute;
+                    c.style.width = 16;
+                    c.style.height = 16;
+                    if (left) { c.style.left = 0; c.style.borderLeftWidth = 2.5f; c.style.borderLeftColor = cornerGold; }
+                    else { c.style.right = 0; c.style.borderRightWidth = 2.5f; c.style.borderRightColor = cornerGold; }
+                    if (top) { c.style.top = 0; c.style.borderTopWidth = 2.5f; c.style.borderTopColor = cornerGold; }
+                    else { c.style.bottom = 0; c.style.borderBottomWidth = 2.5f; c.style.borderBottomColor = cornerGold; }
+                }
+                return c;
+            }
+            outerFrame.Add(MakeCorner("sa-corner-tl", left: true, top: true));
+            outerFrame.Add(MakeCorner("sa-corner-tr", left: false, top: true));
+            outerFrame.Add(MakeCorner("sa-corner-bl", left: true, top: false));
+            outerFrame.Add(MakeCorner("sa-corner-br", left: false, top: false));
+
+            var topAccent = new VisualElement();
+            topAccent.pickingMode = PickingMode.Ignore;
+            topAccent.AddToClassList("sa-top-accent");
+            if (_starAtlasModalStyleSheet == null)
+            {
+                topAccent.style.position = Position.Absolute;
+                topAccent.style.top = 0;
+                topAccent.style.left = Length.Percent(50);
+                topAccent.style.marginLeft = -120;
+                topAccent.style.width = 240;
+                topAccent.style.height = 2;
+                topAccent.style.backgroundColor = cornerGold;
+            }
+            outerFrame.Add(topAccent);
+
+            _expandedMapPanel.Add(outerFrame);
+            outerFrame.BringToFront();
+
+            ApplyExpandedModalResponsiveLayout();
+        }
+
+        private static void ClearInlineButtonBoxColors(Button btn)
+        {
+            btn.style.backgroundColor = StyleKeyword.Null;
+            btn.style.color = StyleKeyword.Null;
+            btn.style.borderTopWidth = StyleKeyword.Null;
+            btn.style.borderBottomWidth = StyleKeyword.Null;
+            btn.style.borderLeftWidth = StyleKeyword.Null;
+            btn.style.borderRightWidth = StyleKeyword.Null;
+            btn.style.borderTopColor = StyleKeyword.Null;
+            btn.style.borderBottomColor = StyleKeyword.Null;
+            btn.style.borderLeftColor = StyleKeyword.Null;
+            btn.style.borderRightColor = StyleKeyword.Null;
+            btn.style.borderTopLeftRadius = StyleKeyword.Null;
+            btn.style.borderTopRightRadius = StyleKeyword.Null;
+            btn.style.borderBottomLeftRadius = StyleKeyword.Null;
+            btn.style.borderBottomRightRadius = StyleKeyword.Null;
+        }
+
+        private static void ClearInlineButtonSizingAndSpacing(Button btn)
+        {
+            btn.style.width = StyleKeyword.Null;
+            btn.style.height = StyleKeyword.Null;
+            btn.style.minWidth = StyleKeyword.Null;
+            btn.style.minHeight = StyleKeyword.Null;
+            btn.style.paddingTop = StyleKeyword.Null;
+            btn.style.paddingBottom = StyleKeyword.Null;
+            btn.style.paddingLeft = StyleKeyword.Null;
+            btn.style.paddingRight = StyleKeyword.Null;
+            btn.style.marginTop = StyleKeyword.Null;
+            btn.style.marginBottom = StyleKeyword.Null;
+            btn.style.marginLeft = StyleKeyword.Null;
+            btn.style.marginRight = StyleKeyword.Null;
+            btn.style.fontSize = StyleKeyword.Null;
+        }
+
+        private void ApplyExpandedModalResponsiveLayout()
+        {
+            if (_expandedMapPanel == null || _expandedSidePanel == null) return;
+            float w = _expandedMapPanel.resolvedStyle.width;
+            float h = _expandedMapPanel.resolvedStyle.height;
+            if (float.IsNaN(w) || w < 100f) w = 1843f;
+            if (float.IsNaN(h) || h < 100f) h = 1015f;
+
+            float sideW = Mathf.Clamp(Mathf.Round(w * 0.245f), 348f, 468f);
+            _expandedSidePanel.style.width = sideW;
+
+            bool compact = h < 760f || w < 1260f;
+            _expandedMapPanel.EnableInClassList("sa-compact", compact);
+            if (_starAtlasModalStyleSheet == null)
+            {
+                if (_expandedContentHost != null)
+                {
+                    float padX = compact ? 12f : 16f;
+                    float padY = compact ? 8f : 12f;
+                    _expandedContentHost.style.left = padX;
+                    _expandedContentHost.style.right = padX;
+                    _expandedContentHost.style.top = padY;
+                    _expandedContentHost.style.bottom = padY;
+                }
+                if (_expandedHeader != null)
+                {
+                    _expandedHeader.style.minHeight = compact ? 38f : 44f;
+                    _expandedHeader.style.marginBottom = compact ? 6f : 8f;
+                    _expandedHeader.style.paddingBottom = compact ? 4f : 6f;
+                }
             }
         }
 
@@ -5051,17 +5262,54 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (_expandedWarpBtn != null && _warpBtn != null && _starMapExpandedOpen)
             {
-                _expandedWarpBtn.text = _warpBtn.text;
-                if (_expandedWarpBtn.style.backgroundImage.value.texture != null)
+                if (_expandedWarpBtn.text != _warpBtn.text)
+                    _expandedWarpBtn.text = _warpBtn.text;
+                var tel = pw != null ? pw.Telemetry : default;
+                int warpState = tel.IsDirectionalWarp ? 2 : (tel.WarpActive ? 1 : (tel.IsWarpFuelDepleted ? 3 : 0));
+                if (warpState != _lastExpandedWarpVisualState)
                 {
-                    _expandedWarpBtn.style.backgroundColor = Color.clear;
-                    _expandedWarpBtn.style.unityBackgroundImageTintColor = _warpBtn.style.unityBackgroundImageTintColor;
-                }
-                else
-                {
-                    var tel = pw != null ? pw.Telemetry : default;
-                    _expandedWarpBtn.style.backgroundColor = GetWarpFallbackColor(tel.WarpActive, tel.IsWarpFuelDepleted);
-                    _expandedWarpBtn.style.unityBackgroundImageTintColor = Color.white;
+                    _lastExpandedWarpVisualState = warpState;
+                    if (_starAtlasModalStyleSheet != null)
+                    {
+                        _expandedWarpBtn.style.unityBackgroundImageTintColor = StyleKeyword.Null;
+                        ClearInlineButtonBoxColors(_expandedWarpBtn);
+                        _expandedWarpBtn.EnableInClassList("sa-warp-ready", warpState == 0);
+                        _expandedWarpBtn.EnableInClassList("sa-warp-active", warpState == 1);
+                        _expandedWarpBtn.EnableInClassList("sa-warp-dir", warpState == 2);
+                        _expandedWarpBtn.EnableInClassList("sa-warp-depleted", warpState == 3);
+                    }
+                    else
+                    {
+                        _expandedWarpBtn.style.unityBackgroundImageTintColor = Color.white;
+                        if (warpState == 0)
+                        {
+                            _expandedWarpBtn.style.backgroundColor = new Color(0.306f, 0.212f, 0.063f, 0.96f);
+                            _expandedWarpBtn.style.color = new Color(1.00f, 0.953f, 0.784f);
+                            SetBorder(_expandedWarpBtn, 1.5f, new Color(0.980f, 0.839f, 0.463f, 0.94f));
+                            SetRadius(_expandedWarpBtn, 6f);
+                        }
+                        else if (warpState == 2)
+                        {
+                            _expandedWarpBtn.style.backgroundColor = new Color(0.063f, 0.298f, 0.365f, 0.96f);
+                            _expandedWarpBtn.style.color = new Color(0.84f, 0.98f, 1.00f);
+                            SetBorder(_expandedWarpBtn, 1.5f, new Color(0.32f, 0.88f, 0.98f, 0.92f));
+                            SetRadius(_expandedWarpBtn, 6f);
+                        }
+                        else if (warpState == 1)
+                        {
+                            _expandedWarpBtn.style.backgroundColor = new Color(0.490f, 0.118f, 0.141f, 0.96f);
+                            _expandedWarpBtn.style.color = new Color(1.00f, 0.90f, 0.88f);
+                            SetBorder(_expandedWarpBtn, 1.5f, new Color(1.00f, 0.46f, 0.44f, 0.92f));
+                            SetRadius(_expandedWarpBtn, 6f);
+                        }
+                        else
+                        {
+                            _expandedWarpBtn.style.backgroundColor = new Color(0.24f, 0.13f, 0.15f, 0.92f);
+                            _expandedWarpBtn.style.color = new Color(0.86f, 0.72f, 0.74f);
+                            SetBorder(_expandedWarpBtn, 1.5f, new Color(0.62f, 0.34f, 0.36f, 0.72f));
+                            SetRadius(_expandedWarpBtn, 6f);
+                        }
+                    }
                 }
             }
         }

@@ -130,17 +130,22 @@ namespace PlanetDiscover.Presentation.UI
                     rowBtn.name = "SpaceRadarHub_" + hubId;
 
                     string badgeLabel = isCentralBase ? "BASE" : (isConfedPlanet ? "CAPITAL" : "HUB");
-                    rowBtn.Add(AtlasBadge(badgeLabel, accent, isConfedPlanet ? 54 : 48));
+                    rowBtn.Add(AtlasBadge(badgeLabel, accent, isConfedPlanet ? 54f : 46f));
                     string facIconPath = isCentralBase
                         ? "Textures/UI/SpaceCombat/Icons/icon_faction_anu"
                         : "Textures/UI/SpaceCombat/Icons/icon_faction_confederated";
                     var facIcon = CosmicUi.CreateInlineImageIcon(facIconPath, 14f, "atlas_hub_fac_icon");
-                    if (facIcon != null) { facIcon.style.marginRight = 4; rowBtn.Add(facIcon); }
+                    if (facIcon != null)
+                    {
+                        facIcon.style.marginRight = 6;
+                        facIcon.style.flexShrink = 0;
+                        rowBtn.Add(facIcon);
+                    }
 
                     var thumb = new VisualElement();
                     thumb.pickingMode = PickingMode.Ignore;
-                    thumb.style.width = 22; thumb.style.height = 22; thumb.style.flexShrink = 0; thumb.style.marginRight = 7;
-                    SetRadius(thumb, 11);
+                    thumb.style.width = 24; thumb.style.height = 24; thumb.style.flexShrink = 0; thumb.style.marginRight = 6;
+                    SetRadius(thumb, 12);
                     SetBorder(thumb, 1.4f, accent);
                     thumb.style.overflow = Overflow.Hidden;
                     int hubPlanetIdx = (Mathf.Abs(hi) % 6) + 1;
@@ -172,31 +177,49 @@ namespace PlanetDiscover.Presentation.UI
                     col.pickingMode = PickingMode.Ignore;
                     col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.minWidth = 0;
                     col.style.flexDirection = FlexDirection.Column;
+                    col.style.justifyContent = Justify.Center;
+
+                    var titleRow = new VisualElement();
+                    titleRow.pickingMode = PickingMode.Ignore;
+                    titleRow.style.flexDirection = FlexDirection.Row;
+                    titleRow.style.alignItems = Align.Center;
+                    titleRow.style.minWidth = 0;
                     var nameLbl = AtlasNameLabel(hubTitle, isCentralBase ? new Color(0.68f, 1.00f, 0.94f) : new Color(1.00f, 0.90f, 0.56f));
-                    col.Add(nameLbl);
-                    col.Add(AtlasSubLabel(hubSub, new Color(0.70f, 0.88f, 0.96f)));
-                    rowBtn.Add(col);
+                    titleRow.Add(nameLbl);
 
                     var statusBadge = new Label("");
                     statusBadge.pickingMode = PickingMode.Ignore;
-                    statusBadge.style.fontSize = 9;
+                    statusBadge.style.fontSize = 9.5f;
                     statusBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
                     statusBadge.style.color = new Color(1.00f, 0.88f, 0.42f);
                     statusBadge.style.backgroundColor = new Color(0.28f, 0.18f, 0.03f, 0.92f);
-                    statusBadge.style.paddingLeft = 5; statusBadge.style.paddingRight = 5;
-                    statusBadge.style.marginLeft = 4; statusBadge.style.height = 14; statusBadge.style.flexShrink = 0;
+                    statusBadge.style.paddingLeft = 6; statusBadge.style.paddingRight = 6;
+                    statusBadge.style.paddingTop = 0; statusBadge.style.paddingBottom = 0;
+                    statusBadge.style.marginLeft = 6; statusBadge.style.marginRight = 0;
+                    statusBadge.style.marginTop = 0; statusBadge.style.marginBottom = 0;
+                    statusBadge.style.height = 17; statusBadge.style.flexShrink = 0;
                     statusBadge.style.whiteSpace = WhiteSpace.NoWrap;
                     statusBadge.style.unityTextAlign = TextAnchor.MiddleCenter;
-                    SetRadius(statusBadge, 7);
+                    SetRadius(statusBadge, 8);
+                    SetBorder(statusBadge, 1f, new Color(1.00f, 0.78f, 0.30f, 0.55f));
                     statusBadge.style.display = DisplayStyle.None;
-                    rowBtn.Add(statusBadge);
+                    titleRow.Add(statusBadge);
+
+                    col.Add(titleRow);
+                    col.Add(AtlasSubLabel(hubSub, new Color(0.70f, 0.88f, 0.96f)));
+                    rowBtn.Add(col);
 
                     var distCol = new VisualElement();
                     distCol.pickingMode = PickingMode.Ignore;
-                    distCol.style.flexShrink = 0; distCol.style.alignItems = Align.FlexEnd;
+                    distCol.style.flexShrink = 0;
+                    distCol.style.alignItems = Align.FlexEnd;
+                    distCol.style.justifyContent = Justify.Center;
+                    distCol.style.marginLeft = 6;
                     var distLbl = AtlasDistLabel(new Color(0.76f, 0.98f, 0.94f));
                     var etaLbl = AtlasDistLabel(new Color(0.56f, 0.78f, 0.86f));
-                    etaLbl.style.fontSize = 9; etaLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
+                    etaLbl.style.fontSize = 9.5f;
+                    etaLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
+                    etaLbl.style.marginTop = 1;
                     distCol.Add(distLbl);
                     distCol.Add(etaLbl);
                     rowBtn.Add(distCol);
@@ -323,12 +346,13 @@ namespace PlanetDiscover.Presentation.UI
                         string wpBadge = en ? wp.ChapterLabelEn : wp.ChapterLabelPt;
                         var rowBtn = AtlasRowButton(new Color(0.16f, 0.12f, 0.04f, 0.94f), new Color(AtlasGold.r, AtlasGold.g, AtlasGold.b, 0.68f));
                         rowBtn.name = "SpaceRadarWaypoint_" + wpId;
-                        rowBtn.Add(AtlasBadge(wpBadge, AtlasGold, 58));
+                        rowBtn.Add(AtlasBadge(wpBadge, AtlasGold, 46f));
 
                         var col = new VisualElement();
                         col.pickingMode = PickingMode.Ignore;
                         col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.minWidth = 0;
                         col.style.flexDirection = FlexDirection.Column;
+                        col.style.justifyContent = Justify.Center;
                         var nameLbl = AtlasNameLabel(wpName, new Color(1.00f, 0.90f, 0.52f));
                         col.Add(nameLbl);
                         if (!string.IsNullOrEmpty(wpSub))
@@ -339,10 +363,13 @@ namespace PlanetDiscover.Presentation.UI
                         distCol.pickingMode = PickingMode.Ignore;
                         distCol.style.flexShrink = 0;
                         distCol.style.alignItems = Align.FlexEnd;
+                        distCol.style.justifyContent = Justify.Center;
+                        distCol.style.marginLeft = 6;
                         var distLbl = AtlasDistLabel(new Color(1.00f, 0.88f, 0.52f));
                         var etaLbl = AtlasDistLabel(new Color(0.68f, 0.78f, 0.88f));
-                        etaLbl.style.fontSize = 9;
+                        etaLbl.style.fontSize = 9.5f;
                         etaLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
+                        etaLbl.style.marginTop = 1;
                         distCol.Add(distLbl);
                         distCol.Add(etaLbl);
                         rowBtn.Add(distCol);
@@ -440,6 +467,7 @@ namespace PlanetDiscover.Presentation.UI
                     col.Add(nameLbl);
                     rowBtn.Add(col);
                     var distLbl = AtlasDistLabel(new Color(1.00f, 0.82f, 0.48f));
+                    distLbl.style.marginLeft = 6;
                     rowBtn.Add(distLbl);
                     rowBtn.clicked += () =>
                     {
@@ -459,9 +487,9 @@ namespace PlanetDiscover.Presentation.UI
                 int visiblePlanets = planetCount - (secretTotal - secretFound);
                 int anomalyCount = pw.BlackHoles != null ? pw.BlackHoles.Count : 0;
                 _radarTitle.style.paddingLeft = 16;
-                _radarTitle.text = LocalizationCatalog.T(
-                    $"ATLAS · {visiblePlanets}P · {anomalyCount} ANOM.",
-                    $"ATLAS · {visiblePlanets}P · {anomalyCount} ANOM.");
+                _radarTitle.text = en
+                    ? $"ATLAS · {visiblePlanets} PLANETS · {anomalyCount} ANOM."
+                    : $"ATLAS · {visiblePlanets} PLANETAS · {anomalyCount} ANOM.";
             }
 
             ApplyAtlasListFilter();
@@ -485,11 +513,11 @@ namespace PlanetDiscover.Presentation.UI
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
             row.style.flexShrink = 0;
-            row.style.marginTop = 8;
+            row.style.marginTop = 9;
             row.style.marginBottom = 5;
             var l = new Label(title);
             l.pickingMode = PickingMode.Ignore;
-            l.style.fontSize = 10;
+            l.style.fontSize = 10.5f;
             l.style.unityFontStyleAndWeight = FontStyle.Bold;
             l.style.color = c;
             l.style.whiteSpace = WhiteSpace.NoWrap;
@@ -505,7 +533,7 @@ namespace PlanetDiscover.Presentation.UI
             row.Add(line);
             var n = new Label(count);
             n.pickingMode = PickingMode.Ignore;
-            n.style.fontSize = 9;
+            n.style.fontSize = 10f;
             n.style.unityFontStyleAndWeight = FontStyle.Bold;
             n.style.color = new Color(c.r, c.g, c.b, 0.85f);
             n.style.whiteSpace = WhiteSpace.NoWrap;
@@ -515,18 +543,23 @@ namespace PlanetDiscover.Presentation.UI
             return row;
         }
 
-        private static Button AtlasRowButton(Color bg, Color rim)
+        private Button AtlasRowButton(Color bg, Color rim)
         {
             var rowBtn = new Button();
             rowBtn.focusable = false;
+            rowBtn.AddToClassList("sa-row-btn");
+            rowBtn.AddToClassList("pd-has-art-bg");
             UIInputBlocker.AllowFreeCursorModifierClicks(rowBtn);
             rowBtn.style.flexDirection = FlexDirection.Row;
             rowBtn.style.alignItems = Align.Center;
-            rowBtn.style.minHeight = 34;
             rowBtn.style.flexShrink = 0;
-            rowBtn.style.marginTop = 0; rowBtn.style.marginLeft = 0; rowBtn.style.marginRight = 0; rowBtn.style.marginBottom = 4;
-            rowBtn.style.paddingLeft = 7; rowBtn.style.paddingRight = 8; rowBtn.style.paddingTop = 3; rowBtn.style.paddingBottom = 3;
-            SetRadius(rowBtn, 6);
+            if (_starAtlasModalStyleSheet == null)
+            {
+                rowBtn.style.minHeight = 44;
+                rowBtn.style.marginTop = 0; rowBtn.style.marginLeft = 0; rowBtn.style.marginRight = 0; rowBtn.style.marginBottom = 5;
+                rowBtn.style.paddingLeft = 9; rowBtn.style.paddingRight = 9; rowBtn.style.paddingTop = 6; rowBtn.style.paddingBottom = 6;
+                SetRadius(rowBtn, 6);
+            }
             rowBtn.style.backgroundColor = bg;
             SetBorder(rowBtn, 1f, rim);
             return rowBtn;
@@ -536,10 +569,14 @@ namespace PlanetDiscover.Presentation.UI
         {
             var l = new Label(text);
             l.pickingMode = PickingMode.Ignore;
-            l.style.fontSize = 11;
+            l.style.fontSize = 12f;
             l.style.unityFontStyleAndWeight = FontStyle.Bold;
             l.style.color = c;
-            l.style.whiteSpace = WhiteSpace.Normal; // nomes longos quebram linha em vez de cortar
+            l.style.flexShrink = 1;
+            l.style.minWidth = 0;
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.overflow = Overflow.Hidden;
+            l.style.textOverflow = TextOverflow.Ellipsis;
             l.style.paddingLeft = 0; l.style.paddingRight = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
             l.style.marginLeft = 0; l.style.marginRight = 0; l.style.marginTop = 0; l.style.marginBottom = 0;
             return l;
@@ -548,9 +585,9 @@ namespace PlanetDiscover.Presentation.UI
         private static Label AtlasSubLabel(string text, Color c)
         {
             var l = AtlasNameLabel(text, c);
-            l.style.fontSize = 9;
+            l.style.fontSize = 10f;
             l.style.unityFontStyleAndWeight = FontStyle.Normal;
-            l.style.marginTop = 1;
+            l.style.marginTop = 2;
             return l;
         }
 
@@ -558,32 +595,36 @@ namespace PlanetDiscover.Presentation.UI
         {
             var l = new Label("--");
             l.pickingMode = PickingMode.Ignore;
-            l.style.fontSize = 10;
+            l.style.fontSize = 11f;
             l.style.unityFontStyleAndWeight = FontStyle.Bold;
             l.style.color = c;
-            l.style.width = 62;
+            l.style.width = 72;
             l.style.flexShrink = 0;
+            l.style.whiteSpace = WhiteSpace.NoWrap;
+            l.style.overflow = Overflow.Hidden;
+            l.style.textOverflow = TextOverflow.Ellipsis;
             l.style.unityTextAlign = TextAnchor.MiddleRight;
-            l.style.paddingLeft = 0; l.style.paddingRight = 0; l.style.marginLeft = 4; l.style.marginRight = 0;
+            l.style.paddingLeft = 0; l.style.paddingRight = 0; l.style.marginLeft = 0; l.style.marginRight = 0;
             return l;
         }
 
-        private static Label AtlasBadge(string text, Color c, float width)
+        private static Label AtlasBadge(string text, Color c, float minWidth = 46f)
         {
             var b = new Label(text);
             b.pickingMode = PickingMode.Ignore;
-            b.style.fontSize = 8;
+            b.style.fontSize = 9f;
             b.style.unityFontStyleAndWeight = FontStyle.Bold;
             b.style.color = c;
             b.style.unityTextAlign = TextAnchor.MiddleCenter;
-            b.style.width = width;
-            b.style.height = 14;
+            b.style.width = StyleKeyword.Auto;
+            b.style.minWidth = Mathf.Max(46f, minWidth);
+            b.style.height = 18;
             b.style.flexShrink = 0;
             b.style.whiteSpace = WhiteSpace.NoWrap;
             b.style.marginLeft = 0; b.style.marginRight = 7; b.style.marginTop = 0; b.style.marginBottom = 0;
-            b.style.paddingLeft = 0; b.style.paddingRight = 0; b.style.paddingTop = 0; b.style.paddingBottom = 0;
+            b.style.paddingLeft = 6; b.style.paddingRight = 6; b.style.paddingTop = 0; b.style.paddingBottom = 0;
             b.style.backgroundColor = new Color(c.r * 0.22f, c.g * 0.18f, c.b * 0.10f, 0.9f);
-            SetRadius(b, 3);
+            SetRadius(b, 4);
             SetBorder(b, 1f, new Color(c.r, c.g, c.b, 0.85f));
             return b;
         }
@@ -631,17 +672,44 @@ namespace PlanetDiscover.Presentation.UI
             rowBtn.name = "SpaceRadarPlanet_" + bodyId;
 
             if (e.Section == StarMapSection.Story)
-                rowBtn.Add(AtlasBadge(e.ChapterLabel, AtlasGold, 56));
+                rowBtn.Add(AtlasBadge(e.ChapterLabel, AtlasGold, 46f));
             else if (e.Section == StarMapSection.Secret)
-                rowBtn.Add(AtlasBadge(en ? "SECRET" : "SECRETO", AtlasViolet, 56));
-            rowBtn.Add(AtlasPlanetThumb(b.VisualPlanetIndex, secCol, 18));
+                rowBtn.Add(AtlasBadge(en ? "SECRET" : "SECRETO", AtlasViolet, 46f));
+            rowBtn.Add(AtlasPlanetThumb(b.VisualPlanetIndex, secCol, 22f));
 
             var col = new VisualElement();
             col.pickingMode = PickingMode.Ignore;
             col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.minWidth = 0;
             col.style.flexDirection = FlexDirection.Column;
+            col.style.justifyContent = Justify.Center;
+
+            var titleRow = new VisualElement();
+            titleRow.pickingMode = PickingMode.Ignore;
+            titleRow.style.flexDirection = FlexDirection.Row;
+            titleRow.style.alignItems = Align.Center;
+            titleRow.style.minWidth = 0;
             var nameLbl = AtlasNameLabel(e.DisplayName, isFirstBase || recommendedFirst ? new Color(1.00f, 0.88f, 0.46f) : (conquered ? new Color(0.50f, 0.98f, 0.90f) : Color.white));
-            col.Add(nameLbl);
+            titleRow.Add(nameLbl);
+
+            var enemy = new Label("");
+            enemy.pickingMode = PickingMode.Ignore;
+            enemy.style.fontSize = 9.5f;
+            enemy.style.unityFontStyleAndWeight = FontStyle.Bold;
+            enemy.style.color = new Color(1.00f, 0.58f, 0.62f);
+            enemy.style.backgroundColor = new Color(0.34f, 0.05f, 0.08f, 0.92f);
+            enemy.style.paddingLeft = 6; enemy.style.paddingRight = 6;
+            enemy.style.paddingTop = 0; enemy.style.paddingBottom = 0;
+            enemy.style.marginLeft = 6; enemy.style.marginRight = 0;
+            enemy.style.marginTop = 0; enemy.style.marginBottom = 0;
+            enemy.style.height = 17; enemy.style.flexShrink = 0;
+            enemy.style.whiteSpace = WhiteSpace.NoWrap;
+            enemy.style.unityTextAlign = TextAnchor.MiddleCenter;
+            SetRadius(enemy, 8);
+            SetBorder(enemy, 1f, new Color(1.00f, 0.36f, 0.42f, 0.55f));
+            enemy.style.display = DisplayStyle.None;
+            titleRow.Add(enemy);
+
+            col.Add(titleRow);
             string sub = e.Subtitle;
             if (isFirstBase) sub = string.IsNullOrEmpty(sub) ? (en ? "Your 1st base" : "Sua 1ª base") : sub + (en ? " · 1st base" : " · 1ª base");
             else if (recommendedFirst) sub = string.IsNullOrEmpty(sub) ? (en ? "Recommended 1st base" : "1ª base recomendada") : sub + (en ? " · 1st base" : " · 1ª base");
@@ -649,28 +717,17 @@ namespace PlanetDiscover.Presentation.UI
             if (!string.IsNullOrEmpty(sub)) col.Add(AtlasSubLabel(sub, new Color(0.62f, 0.78f, 0.95f)));
             rowBtn.Add(col);
 
-            var enemy = new Label("");
-            enemy.pickingMode = PickingMode.Ignore;
-            enemy.style.fontSize = 9;
-            enemy.style.unityFontStyleAndWeight = FontStyle.Bold;
-            enemy.style.color = new Color(1.00f, 0.52f, 0.56f);
-            enemy.style.backgroundColor = new Color(0.32f, 0.04f, 0.07f, 0.85f);
-            enemy.style.paddingLeft = 4; enemy.style.paddingRight = 4; enemy.style.paddingTop = 0; enemy.style.paddingBottom = 0;
-            enemy.style.marginLeft = 4; enemy.style.height = 14; enemy.style.flexShrink = 0;
-            enemy.style.whiteSpace = WhiteSpace.NoWrap;
-            enemy.style.unityTextAlign = TextAnchor.MiddleCenter;
-            SetRadius(enemy, 7);
-            enemy.style.display = DisplayStyle.None;
-            rowBtn.Add(enemy);
-
             var distCol = new VisualElement();
             distCol.pickingMode = PickingMode.Ignore;
             distCol.style.flexShrink = 0;
             distCol.style.alignItems = Align.FlexEnd;
+            distCol.style.justifyContent = Justify.Center;
+            distCol.style.marginLeft = 6;
             var distLbl = AtlasDistLabel(new Color(0.78f, 0.90f, 1.00f));
             var etaLbl = AtlasDistLabel(new Color(0.56f, 0.72f, 0.90f));
-            etaLbl.style.fontSize = 9;
+            etaLbl.style.fontSize = 9.5f;
             etaLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
+            etaLbl.style.marginTop = 1;
             distCol.Add(distLbl);
             distCol.Add(etaLbl);
             rowBtn.Add(distCol);
@@ -695,10 +752,10 @@ namespace PlanetDiscover.Presentation.UI
             row.pickingMode = PickingMode.Position;
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
-            row.style.minHeight = 38;
+            row.style.minHeight = 42;
             row.style.flexShrink = 0;
-            row.style.marginBottom = 4;
-            row.style.paddingLeft = 7; row.style.paddingRight = 8; row.style.paddingTop = 4; row.style.paddingBottom = 4;
+            row.style.marginBottom = 5;
+            row.style.paddingLeft = 9; row.style.paddingRight = 9; row.style.paddingTop = 6; row.style.paddingBottom = 6;
             SetRadius(row, 6);
             row.style.backgroundColor = new Color(0.08f, 0.04f, 0.14f, 0.88f);
             SetBorder(row, 1f, new Color(AtlasViolet.r, AtlasViolet.g, AtlasViolet.b, 0.40f));
@@ -706,14 +763,15 @@ namespace PlanetDiscover.Presentation.UI
 
             var sil = new VisualElement();
             sil.pickingMode = PickingMode.Ignore;
-            sil.style.width = 22; sil.style.height = 22; sil.style.flexShrink = 0; sil.style.marginRight = 8;
+            sil.style.width = 24; sil.style.height = 24; sil.style.flexShrink = 0; sil.style.marginRight = 8;
             sil.style.backgroundColor = new Color(0.03f, 0.01f, 0.07f, 1f);
-            SetRadius(sil, 11);
+            SetRadius(sil, 12);
             SetBorder(sil, 1.5f, new Color(AtlasViolet.r, AtlasViolet.g, AtlasViolet.b, 0.75f));
             sil.style.alignItems = Align.Center; sil.style.justifyContent = Justify.Center;
             var q = new Label("?");
             q.pickingMode = PickingMode.Ignore;
             q.style.fontSize = 12; q.style.unityFontStyleAndWeight = FontStyle.Bold;
+            q.style.unityTextAlign = TextAnchor.MiddleCenter;
             q.style.color = new Color(0.84f, 0.70f, 1.00f);
             q.style.paddingLeft = 0; q.style.paddingRight = 0; q.style.paddingTop = 0; q.style.paddingBottom = 0;
             q.style.marginLeft = 0; q.style.marginRight = 0; q.style.marginTop = 0; q.style.marginBottom = 0;
@@ -723,7 +781,10 @@ namespace PlanetDiscover.Presentation.UI
             var col = new VisualElement();
             col.pickingMode = PickingMode.Ignore;
             col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.minWidth = 0;
-            col.Add(AtlasNameLabel(StarMapAtlasRules.SecretPlaceholderName(en), new Color(0.82f, 0.68f, 1.00f)));
+            col.style.justifyContent = Justify.Center;
+            var secretTitle = AtlasNameLabel(StarMapAtlasRules.SecretPlaceholderName(en), new Color(0.82f, 0.68f, 1.00f));
+            secretTitle.style.fontSize = 11.5f;
+            col.Add(secretTitle);
             col.Add(AtlasSubLabel(StarMapAtlasRules.SecretHint(en), new Color(0.62f, 0.52f, 0.82f)));
             row.Add(col);
             return row;
@@ -785,7 +846,10 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     int n = _flightCtrl.CountAliveEnemiesNearPlanet(b.BodyId);
                     enemyLbl.style.display = n > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-                    if (n > 0) enemyLbl.text = en ? $"{n} hostile" : $"{n} hostis";
+                    if (n > 0)
+                        enemyLbl.text = en
+                            ? (n == 1 ? "1 hostile" : $"{n} hostiles")
+                            : (n == 1 ? "1 hostil" : $"{n} hostis");
                 }
 
                 bool selected = string.Equals(b.BodyId, selId, StringComparison.OrdinalIgnoreCase);
@@ -817,7 +881,7 @@ namespace PlanetDiscover.Presentation.UI
                         bool showPending = isCentralBase && pendingXp > 0L;
                         statusLbl.style.display = showPending ? DisplayStyle.Flex : DisplayStyle.None;
                         if (showPending)
-                            statusLbl.text = en ? $"+{pendingXp:N0} XP" : $"+{pendingXp:N0} XP";
+                            statusLbl.text = $"+{pendingXp:N0} XP";
                     }
 
                     bool selected = string.Equals(h.BodyId, selId, StringComparison.OrdinalIgnoreCase);
@@ -856,25 +920,48 @@ namespace PlanetDiscover.Presentation.UI
 
         // ============================ BUSCA · FILTROS · PAINEL DO PLANETA ============================
 
+        private static void StyleAtlasSearchInput(VisualElement input, bool hasUss = false)
+        {
+            if (input == null) return;
+            input.style.unityTextAlign = TextAnchor.MiddleLeft;
+            if (hasUss) return;
+            input.style.minHeight = 34;
+            input.style.height = 34;
+            input.style.paddingTop = 0;
+            input.style.paddingBottom = 0;
+            input.style.paddingLeft = 12;
+            input.style.paddingRight = 12;
+            input.style.marginTop = 0;
+            input.style.marginBottom = 0;
+            input.style.marginLeft = 0;
+            input.style.marginRight = 0;
+            input.style.backgroundColor = new Color(0.03f, 0.07f, 0.15f, 0.96f);
+            SetBorder(input, 1f, new Color(0.28f, 0.74f, 0.94f, 0.44f));
+            SetRadius(input, 6);
+            input.style.color = new Color(0.91f, 0.96f, 1.00f);
+            input.style.fontSize = 12.5f;
+        }
+
         /// <summary>Monta a coluna lateral do mapa expandido: busca, filtros e painel do planeta selecionado.</summary>
         private void BuildAtlasSideControls(VisualElement side)
         {
             bool en = AtlasEnglish;
+            bool hasUss = _starAtlasModalStyleSheet != null;
             _atlasSearchField = new TextField { name = "StarAtlasSearch" };
+            _atlasSearchField.AddToClassList("sa-search");
             _atlasSearchField.style.flexShrink = 0;
-            _atlasSearchField.style.marginLeft = 0; _atlasSearchField.style.marginRight = 0; _atlasSearchField.style.marginTop = 0; _atlasSearchField.style.marginBottom = 6;
-            _atlasSearchField.style.height = 28;
+            if (!hasUss)
+            {
+                _atlasSearchField.style.marginLeft = 0; _atlasSearchField.style.marginRight = 0; _atlasSearchField.style.marginTop = 0; _atlasSearchField.style.marginBottom = 7;
+                _atlasSearchField.style.height = 34;
+                _atlasSearchField.style.minHeight = 34;
+            }
             _atlasSearchField.textEdition.placeholder = en ? "Search planet (name, chapter)..." : "Buscar planeta (nome, capítulo)...";
             var input = _atlasSearchField.Q(className: TextField.inputUssClassName);
-            if (input != null)
-            {
-                input.style.backgroundColor = new Color(0.03f, 0.07f, 0.15f, 0.96f);
-                SetBorder(input, 1f, new Color(0.30f, 0.74f, 0.96f, 0.55f));
-                SetRadius(input, 6);
-                input.style.color = new Color(0.90f, 0.96f, 1.00f);
-                input.style.fontSize = 12;
-                input.style.paddingLeft = 8;
-            }
+            var baseInput = _atlasSearchField.Q(className: "unity-base-text-field__input");
+            StyleAtlasSearchInput(input, hasUss);
+            if (baseInput != null && baseInput != input)
+                StyleAtlasSearchInput(baseInput, hasUss);
             _atlasSearchField.RegisterValueChangedCallback(evt =>
             {
                 _atlasSearch = evt.newValue ?? "";
@@ -895,10 +982,12 @@ namespace PlanetDiscover.Presentation.UI
             side.Add(_atlasSearchField);
 
             var chips = new VisualElement();
+            chips.AddToClassList("sa-chips-row");
             chips.style.flexDirection = FlexDirection.Row;
             chips.style.flexWrap = Wrap.Wrap;
             chips.style.flexShrink = 0;
-            chips.style.marginBottom = 6;
+            if (!hasUss)
+                chips.style.marginBottom = 7;
             side.Add(chips);
             _atlasChips.Clear();
             AddAtlasChip(chips, en ? "ALL" : "TODOS", StarMapFilter.All);
@@ -907,20 +996,24 @@ namespace PlanetDiscover.Presentation.UI
             AddAtlasChip(chips, en ? "MY BASES" : "MINHAS BASES", StarMapFilter.MyBases);
             RefreshAtlasChips();
 
-            // Painel do planeta selecionado com moldura AAA cósmica 9-slice
+            // Painel do planeta selecionado com borda dourada fina e limpa (sem sobreposição de 9-slice)
             _atlasDetails = new VisualElement { name = "StarAtlasDetails" };
+            _atlasDetails.AddToClassList("sa-details-card");
             _atlasDetails.style.flexShrink = 0;
             _atlasDetails.style.position = Position.Relative;
-            _atlasDetails.style.backgroundColor = new Color(0.02f, 0.045f, 0.11f, 0.94f);
-            _atlasDetails.style.paddingLeft = 14; _atlasDetails.style.paddingRight = 14; _atlasDetails.style.paddingTop = 12; _atlasDetails.style.paddingBottom = 13;
-            SetRadius(_atlasDetails, 8);
-            var detailsFrame = ApplyStarAtlasPanelFrame(_atlasDetails, sliceScale: 0.15f, outsetPx: 3f);
-            if (detailsFrame == null)
-                SetBorder(_atlasDetails, 1.2f, new Color(1.00f, 0.80f, 0.30f, 0.72f));
+            _atlasDetails.style.overflow = Overflow.Hidden;
+            if (!hasUss)
+            {
+                _atlasDetails.style.backgroundColor = new Color(0.02f, 0.043f, 0.102f, 0.95f);
+                _atlasDetails.style.paddingLeft = 13; _atlasDetails.style.paddingRight = 13;
+                _atlasDetails.style.paddingTop = 11; _atlasDetails.style.paddingBottom = 11;
+                SetRadius(_atlasDetails, 8);
+                SetBorder(_atlasDetails, 1f, new Color(0.84f, 0.68f, 0.34f, 0.58f));
+            }
             side.Add(_atlasDetails);
 
             _atlasDetailsEmpty = new Label(en ? "Select a planet on the map or in the list." : "Selecione um planeta no mapa ou na lista.");
-            _atlasDetailsEmpty.style.fontSize = 11;
+            _atlasDetailsEmpty.style.fontSize = 11.5f;
             _atlasDetailsEmpty.style.whiteSpace = WhiteSpace.Normal;
             _atlasDetailsEmpty.style.color = new Color(0.62f, 0.78f, 0.95f);
             _atlasDetails.Add(_atlasDetailsEmpty);
@@ -932,23 +1025,40 @@ namespace PlanetDiscover.Presentation.UI
             top.style.alignItems = Align.Center;
             _atlasDetailsBody.Add(top);
             _atlasDetailsImg = new VisualElement();
-            _atlasDetailsImg.style.width = 58; _atlasDetailsImg.style.height = 58; _atlasDetailsImg.style.flexShrink = 0;
-            _atlasDetailsImg.style.marginRight = 10;
-            SetRadius(_atlasDetailsImg, 29);
+            _atlasDetailsImg.style.width = 60; _atlasDetailsImg.style.height = 60; _atlasDetailsImg.style.flexShrink = 0;
+            _atlasDetailsImg.style.marginRight = 12;
+            SetRadius(_atlasDetailsImg, 30);
             SetBorder(_atlasDetailsImg, 2f, new Color(0.46f, 0.74f, 1.00f, 0.85f));
             _atlasDetailsImg.style.overflow = Overflow.Hidden;
             top.Add(_atlasDetailsImg);
             var titleCol = new VisualElement();
             titleCol.style.flexGrow = 1; titleCol.style.flexShrink = 1; titleCol.style.minWidth = 0;
             top.Add(titleCol);
-            _atlasDetailsBadge = AtlasBadge("", AtlasGold, 64);
+            _atlasDetailsBadge = AtlasBadge("", AtlasGold, 54f);
+            _atlasDetailsBadge.style.fontSize = 9.5f;
+            _atlasDetailsBadge.style.height = 18;
+            _atlasDetailsBadge.style.paddingLeft = 7; _atlasDetailsBadge.style.paddingRight = 7;
+            _atlasDetailsBadge.style.paddingTop = 0; _atlasDetailsBadge.style.paddingBottom = 0;
+            _atlasDetailsBadge.style.width = StyleKeyword.Auto;
+            _atlasDetailsBadge.style.minWidth = 54;
+            _atlasDetailsBadge.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _atlasDetailsBadge.style.whiteSpace = WhiteSpace.NoWrap;
+            _atlasDetailsBadge.style.marginRight = 0;
             _atlasDetailsBadge.style.marginBottom = 3;
             titleCol.Add(_atlasDetailsBadge);
             _atlasDetailsName = AtlasNameLabel("", Color.white);
-            _atlasDetailsName.style.fontSize = 17;
+            _atlasDetailsName.style.fontSize = 18.5f;
+            _atlasDetailsName.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _atlasDetailsName.style.whiteSpace = WhiteSpace.Normal;
+            _atlasDetailsName.style.overflow = Overflow.Visible;
+            _atlasDetailsName.style.textOverflow = TextOverflow.Clip;
             titleCol.Add(_atlasDetailsName);
             _atlasDetailsSub = AtlasSubLabel("", new Color(0.60f, 0.80f, 0.98f));
-            _atlasDetailsSub.style.fontSize = 10;
+            _atlasDetailsSub.style.fontSize = 11f;
+            _atlasDetailsSub.style.marginTop = 2;
+            _atlasDetailsSub.style.whiteSpace = WhiteSpace.Normal;
+            _atlasDetailsSub.style.overflow = Overflow.Visible;
+            _atlasDetailsSub.style.textOverflow = TextOverflow.Clip;
             titleCol.Add(_atlasDetailsSub);
 
             _atlasDetailRows.Clear();
@@ -960,13 +1070,13 @@ namespace PlanetDiscover.Presentation.UI
                 r.style.alignItems = Align.FlexStart;
                 r.style.marginTop = i == 0 ? 8 : 3;
                 var k = new Label();
-                k.style.fontSize = 10;
+                k.style.fontSize = 11f;
                 k.style.color = new Color(0.52f, 0.68f, 0.86f);
                 k.style.flexShrink = 0;
                 k.style.whiteSpace = WhiteSpace.NoWrap;
                 k.style.paddingLeft = 0; k.style.marginLeft = 0;
                 var v = new Label();
-                v.style.fontSize = 10;
+                v.style.fontSize = 11f;
                 v.style.unityFontStyleAndWeight = FontStyle.Bold;
                 v.style.color = new Color(0.90f, 0.95f, 1.00f);
                 v.style.whiteSpace = WhiteSpace.Normal;
@@ -980,11 +1090,22 @@ namespace PlanetDiscover.Presentation.UI
                 _atlasDetailRows.Add((r, k, v));
             }
 
-            _atlasTravelBtn = CreateHudButton(en ? "TRAVEL" : "VIAJAR", new Color(0.08f, 0.42f, 0.58f, 0.98f));
-            _atlasTravelBtn.style.height = 38;
-            _atlasTravelBtn.style.marginTop = 10;
-            _atlasTravelBtn.style.fontSize = 13;
-            ApplyCosmicButtonArt(_atlasTravelBtn, CosmicBtnGoldArtResource, new Color(1.00f, 0.95f, 0.78f));
+            _atlasTravelBtn = CreateHudButton(en ? "TRAVEL" : "VIAJAR", new Color(0.31f, 0.21f, 0.06f, 0.96f));
+            _atlasTravelBtn.AddToClassList("sa-btn-gold");
+            _atlasTravelBtn.AddToClassList("pd-has-art-bg");
+            _atlasTravelBtn.style.marginTop = 9;
+            _atlasTravelBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _atlasTravelBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            _atlasTravelBtn.style.overflow = Overflow.Hidden;
+            _atlasTravelBtn.style.textOverflow = TextOverflow.Ellipsis;
+            if (!hasUss)
+            {
+                _atlasTravelBtn.style.height = 38;
+                _atlasTravelBtn.style.fontSize = 12.5f;
+                _atlasTravelBtn.style.paddingTop = 0; _atlasTravelBtn.style.paddingBottom = 0;
+                _atlasTravelBtn.style.paddingLeft = 14; _atlasTravelBtn.style.paddingRight = 14;
+            }
+            ApplyCosmicButtonArt(_atlasTravelBtn, CosmicBtnGoldArtResource, new Color(1.00f, 0.95f, 0.78f), hasUss);
             _atlasTravelBtn.clicked += () =>
             {
                 UIInputBlocker.SwallowPointer();
@@ -992,55 +1113,90 @@ namespace PlanetDiscover.Presentation.UI
             };
             _atlasDetailsBody.Add(_atlasTravelBtn);
             _atlasDetailsBody.style.display = DisplayStyle.None;
-            detailsFrame?.BringToFront();
         }
 
         internal static VisualElement ApplyStarAtlasPanelFrame(VisualElement host, float sliceScale, float outsetPx)
         {
             if (host == null) return null;
-            var tex = LoadSpaceArt(CosmicStarAtlasPanelFrameResource);
-            if (tex == null) return null;
+            for (int i = host.childCount - 1; i >= 0; i--)
+            {
+                if (host[i].name == "StarAtlasBevelFrame")
+                    host.RemoveAt(i);
+            }
             var frame = new VisualElement { name = "StarAtlasBevelFrame" };
             frame.pickingMode = PickingMode.Ignore;
+            float outset = float.IsNaN(outsetPx) ? 0f : Mathf.Clamp(outsetPx, 0f, 1f);
             frame.style.position = Position.Absolute;
-            frame.style.left = -outsetPx;
-            frame.style.right = -outsetPx;
-            frame.style.top = -outsetPx;
-            frame.style.bottom = -outsetPx;
-            frame.style.backgroundImage = new StyleBackground(tex);
-            frame.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
-            frame.style.unitySliceLeft = 235;
-            frame.style.unitySliceRight = 235;
-            frame.style.unitySliceTop = 245;
-            frame.style.unitySliceBottom = 245;
-            frame.style.unitySliceScale = sliceScale;
+            frame.style.left = -outset;
+            frame.style.right = -outset;
+            frame.style.top = -outset;
+            frame.style.bottom = -outset;
+            frame.style.backgroundColor = Color.clear;
+            float radius = sliceScale > 0f ? Mathf.Clamp(Mathf.Round(sliceScale * 60f), 6f, 8f) : 7f;
+            SetRadius(frame, radius);
+            SetBorder(frame, 1f, new Color(0.84f, 0.68f, 0.34f, 0.62f));
             host.Add(frame);
             return frame;
         }
 
-        private static void ApplyCosmicButtonArt(Button btn, string resourcePath, Color textColor)
+        private static void ApplyCosmicButtonArt(Button btn, string resourcePath, Color textColor, bool hasUss = false)
         {
             if (btn == null) return;
-            var tex = LoadSpaceArt(resourcePath);
-            if (tex == null) return;
-            btn.style.backgroundColor = Color.clear;
-            btn.style.backgroundImage = new StyleBackground(tex);
-            btn.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
-            SetBorder(btn, 0f, Color.clear);
-            btn.style.color = textColor;
+            if (!btn.ClassListContains("pd-has-art-bg"))
+                btn.AddToClassList("pd-has-art-bg");
+            btn.style.backgroundImage = StyleKeyword.None;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+            btn.style.overflow = Overflow.Hidden;
+            btn.style.textOverflow = TextOverflow.Ellipsis;
             btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            if (hasUss)
+            {
+                ClearInlineButtonBoxColors(btn);
+                btn.style.height = StyleKeyword.Null;
+                btn.style.paddingTop = StyleKeyword.Null;
+                btn.style.paddingBottom = StyleKeyword.Null;
+                btn.style.paddingLeft = StyleKeyword.Null;
+                btn.style.paddingRight = StyleKeyword.Null;
+                btn.style.fontSize = StyleKeyword.Null;
+                return;
+            }
+            bool isGold = !string.IsNullOrEmpty(resourcePath)
+                && resourcePath.IndexOf("gold", StringComparison.OrdinalIgnoreCase) >= 0;
+            btn.style.backgroundColor = isGold
+                ? new Color(0.31f, 0.21f, 0.06f, 0.96f)
+                : new Color(0.05f, 0.13f, 0.24f, 0.95f);
+            SetBorder(btn, isGold ? 1.5f : 1.2f, isGold
+                ? new Color(0.98f, 0.84f, 0.46f, 0.94f)
+                : new Color(0.36f, 0.78f, 0.96f, 0.64f));
+            SetRadius(btn, 6);
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.paddingLeft = 14;
+            btn.style.paddingRight = 14;
+            btn.style.color = textColor;
         }
 
         private void AddAtlasChip(VisualElement parent, string text, StarMapFilter filter)
         {
+            bool hasUss = _starAtlasModalStyleSheet != null;
             var b = new Button { text = text, focusable = false };
+            b.AddToClassList("sa-chip");
+            b.AddToClassList("pd-has-art-bg");
             UIInputBlocker.AllowFreeCursorModifierClicks(b);
-            b.style.height = 22;
-            b.style.fontSize = 9;
-            b.style.unityFontStyleAndWeight = FontStyle.Bold;
-            b.style.paddingLeft = 9; b.style.paddingRight = 9;
-            b.style.marginLeft = 0; b.style.marginRight = 5; b.style.marginTop = 0; b.style.marginBottom = 4;
-            SetRadius(b, 11);
+            b.style.unityTextAlign = TextAnchor.MiddleCenter;
+            b.style.whiteSpace = WhiteSpace.NoWrap;
+            b.style.flexShrink = 0;
+            if (!hasUss)
+            {
+                b.style.height = 26;
+                b.style.fontSize = 10;
+                b.style.unityFontStyleAndWeight = FontStyle.Bold;
+                b.style.paddingTop = 0; b.style.paddingBottom = 0;
+                b.style.paddingLeft = 10; b.style.paddingRight = 10;
+                b.style.marginLeft = 0; b.style.marginRight = 5; b.style.marginTop = 0; b.style.marginBottom = 4;
+                SetRadius(b, 13);
+            }
             b.userData = filter;
             b.clicked += () =>
             {
@@ -1056,10 +1212,16 @@ namespace PlanetDiscover.Presentation.UI
 
         private void RefreshAtlasChips()
         {
+            bool hasUss = _starAtlasModalStyleSheet != null;
             for (int i = 0; i < _atlasChips.Count; i++)
             {
                 var b = _atlasChips[i];
                 bool on = b.userData is StarMapFilter f && f == _atlasFilter;
+                if (hasUss && !on)
+                {
+                    ClearInlineButtonBoxColors(b);
+                    continue;
+                }
                 b.style.backgroundColor = on ? new Color(0.40f, 0.30f, 0.06f, 0.95f) : new Color(0.04f, 0.10f, 0.20f, 0.92f);
                 b.style.color = on ? new Color(1.00f, 0.90f, 0.56f) : new Color(0.74f, 0.88f, 1.00f);
                 SetBorder(b, 1f, on ? AtlasGold : new Color(0.30f, 0.66f, 0.90f, 0.45f));
@@ -1167,7 +1329,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 string baseBadge = en ? "CENTRAL BASE" : "BASE CENTRAL";
                 _atlasDetailsBadge.text = baseBadge;
-                _atlasDetailsBadge.style.width = Mathf.Max(78f, baseBadge.Length * 6.2f + 12f);
+                _atlasDetailsBadge.style.width = StyleKeyword.Auto;
+                _atlasDetailsBadge.style.minWidth = 54;
                 _atlasDetailsBadge.style.color = baseAccent;
                 _atlasDetailsBadge.style.backgroundColor = new Color(0.05f, 0.24f, 0.26f, 0.92f);
                 SetBorder(_atlasDetailsBadge, 1f, baseAccent);
@@ -1216,7 +1379,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 string capBadge = en ? "GALACTIC CAPITAL" : "CAPITAL GALÁCTICA";
                 _atlasDetailsBadge.text = capBadge;
-                _atlasDetailsBadge.style.width = Mathf.Max(92f, capBadge.Length * 6.2f + 12f);
+                _atlasDetailsBadge.style.width = StyleKeyword.Auto;
+                _atlasDetailsBadge.style.minWidth = 54;
                 _atlasDetailsBadge.style.color = capAccent;
                 _atlasDetailsBadge.style.backgroundColor = new Color(0.24f, 0.18f, 0.04f, 0.94f);
                 SetBorder(_atlasDetailsBadge, 1f, capAccent);
@@ -1268,7 +1432,8 @@ namespace PlanetDiscover.Presentation.UI
                 : e.Section == StarMapSection.Secret ? (en ? "SECRET" : "SECRETO") : (en ? "EXPLORATION" : "EXPLORAÇÃO");
             Color bc = SectionColor(e.Section);
             _atlasDetailsBadge.text = badge;
-            _atlasDetailsBadge.style.width = Mathf.Max(56f, badge.Length * 6.2f + 12f);
+            _atlasDetailsBadge.style.width = StyleKeyword.Auto;
+            _atlasDetailsBadge.style.minWidth = 54;
             _atlasDetailsBadge.style.color = bc;
             _atlasDetailsBadge.style.backgroundColor = new Color(bc.r * 0.22f, bc.g * 0.18f, bc.b * 0.10f, 0.9f);
             SetBorder(_atlasDetailsBadge, 1f, new Color(bc.r, bc.g, bc.b, 0.85f));
@@ -1281,7 +1446,9 @@ namespace PlanetDiscover.Presentation.UI
                 node != null ? (en ? $"Lv. {node.RequiredMinLevel}+" : $"Nv. {node.RequiredMinLevel}+") : (en ? "Free" : "Livre"));
             string threat = StarMapAtlasRules.ThreatText(node != null ? node.DangerLevel : 0, enemies, en);
             string ships = enemies > 0
-                ? (en ? $"<color=#FF7A82>{enemies} ships in orbit</color>" : $"<color=#FF7A82>{enemies} naves em órbita</color>")
+                ? (en
+                    ? (enemies == 1 ? "<color=#FF7A82>1 ship in orbit</color>" : $"<color=#FF7A82>{enemies} ships in orbit</color>")
+                    : (enemies == 1 ? "<color=#FF7A82>1 nave em órbita</color>" : $"<color=#FF7A82>{enemies} naves em órbita</color>"))
                 : (en ? "<color=#7CF0C8>orbit clear</color>" : "<color=#7CF0C8>órbita limpa</color>");
             SetDetailRow(ref idx, en ? "Threat" : "Ameaça", $"{threat} · {ships}");
             string owner = firstBase ? (en ? "<color=#FFD866>Your 1st base</color>" : "<color=#FFD866>Sua 1ª base</color>")

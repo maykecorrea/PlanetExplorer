@@ -94,6 +94,7 @@ namespace PlanetDiscover.Presentation.UI
         private readonly Label _tooltipTitle;
         private readonly Label _tooltipBody;
         private readonly Label _secretRingCaption;
+        private readonly VisualElement _legend;
         private readonly List<Marker> _markers = new List<Marker>(40);
         private readonly List<Marker> _markerPool = new List<Marker>(40);
         private readonly List<StarMapPoint> _hitPoints = new List<StarMapPoint>(40);
@@ -189,9 +190,14 @@ namespace PlanetDiscover.Presentation.UI
             _secretRingCaption = new Label();
             _secretRingCaption.pickingMode = PickingMode.Ignore;
             _secretRingCaption.style.position = Position.Absolute;
-            _secretRingCaption.style.fontSize = 10;
+            _secretRingCaption.style.fontSize = 11;
             _secretRingCaption.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _secretRingCaption.style.color = new Color(0.80f, 0.64f, 1.00f, 0.92f);
+            _secretRingCaption.style.color = new Color(0.86f, 0.72f, 1.00f, 0.96f);
+            _secretRingCaption.style.backgroundColor = new Color(0.06f, 0.02f, 0.14f, 0.78f);
+            SetBorder(_secretRingCaption, 1, new Color(0.74f, 0.50f, 1.00f, 0.45f));
+            SetRadius(_secretRingCaption, 9);
+            _secretRingCaption.style.paddingLeft = 10; _secretRingCaption.style.paddingRight = 10;
+            _secretRingCaption.style.paddingTop = 2; _secretRingCaption.style.paddingBottom = 2;
             _secretRingCaption.style.unityTextAlign = TextAnchor.MiddleCenter;
             _secretRingCaption.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-50f));
             _secretRingCaption.style.whiteSpace = WhiteSpace.NoWrap;
@@ -200,26 +206,27 @@ namespace PlanetDiscover.Presentation.UI
             _secretRingCaption.style.display = DisplayStyle.None;
             _labelLayer.Add(_secretRingCaption);
 
-            if (expanded) Root.Add(BuildLegend());
+            if (expanded)
+            {
+                _legend = BuildLegend();
+                Root.Add(_legend);
+            }
 
             _tooltip = new VisualElement { name = "StarMapTooltip" };
             _tooltip.pickingMode = PickingMode.Ignore;
             _tooltip.style.position = Position.Absolute;
             _tooltip.style.display = DisplayStyle.None;
-            _tooltip.style.backgroundColor = new Color(0.018f, 0.04f, 0.105f, 0.96f);
+            _tooltip.style.backgroundColor = new Color(0.014f, 0.032f, 0.084f, 0.96f);
             _tooltip.style.paddingLeft = 14; _tooltip.style.paddingRight = 14; _tooltip.style.paddingTop = 10; _tooltip.style.paddingBottom = 11;
-            SetRadius(_tooltip, 6);
-            var tipFrame = SpaceFlightHudOverlay.ApplyStarAtlasPanelFrame(_tooltip, sliceScale: 0.10f, outsetPx: 2f);
-            if (tipFrame == null)
-            {
-                SetBorder(_tooltip, 1, new Color(1.00f, 0.80f, 0.26f, 0.80f));
-                _tooltip.style.borderLeftWidth = 3;
-            }
-            _tooltip.style.maxWidth = expanded ? 320 : 244;
+            SetRadius(_tooltip, 7);
+            SetBorder(_tooltip, 1, new Color(0.84f, 0.68f, 0.34f, 0.68f));
+            _tooltip.style.borderLeftWidth = 3;
+            _tooltip.style.borderLeftColor = Cyan;
+            _tooltip.style.maxWidth = expanded ? 340 : 256;
             _tooltipTitle = new Label();
             _tooltipTitle.pickingMode = PickingMode.Ignore;
             _tooltipTitle.enableRichText = true;
-            _tooltipTitle.style.fontSize = expanded ? 14 : 11;
+            _tooltipTitle.style.fontSize = expanded ? 15 : 11.5f;
             _tooltipTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             _tooltipTitle.style.color = new Color(1.00f, 0.90f, 0.52f);
             _tooltipTitle.style.whiteSpace = WhiteSpace.NoWrap;
@@ -229,12 +236,12 @@ namespace PlanetDiscover.Presentation.UI
             _tooltipBody = new Label();
             _tooltipBody.pickingMode = PickingMode.Ignore;
             _tooltipBody.enableRichText = true;
-            _tooltipBody.style.fontSize = expanded ? 11 : 10;
+            _tooltipBody.style.fontSize = expanded ? 11.5f : 10;
+            _tooltipBody.style.unityFontStyleAndWeight = FontStyle.Normal;
             _tooltipBody.style.whiteSpace = WhiteSpace.Normal;
             _tooltipBody.style.color = new Color(0.84f, 0.93f, 1.00f);
-            _tooltipBody.style.marginTop = 3;
+            _tooltipBody.style.marginTop = 4;
             _tooltip.Add(_tooltipBody);
-            tipFrame?.BringToFront();
             Root.Add(_tooltip);
 
             var rng = new System.Random(expanded ? 7177 : 3311);
@@ -618,7 +625,7 @@ namespace PlanetDiscover.Presentation.UI
                 _shipX = sp.X; _shipZ = sp.Y;
                 _extentAll = StarMapAtlasRules.LayoutExtent;
             }
-            _fitScale = UniverseStarMapRules.ComputeFitScale(_extentAll, _w, _h, IsExpanded ? 18f : 8f);
+            _fitScale = UniverseStarMapRules.ComputeFitScale(_extentAll, _w, _h, IsExpanded ? 16f : 8f);
             if (!_viewInitialized)
             {
                 _viewInitialized = true;
@@ -835,15 +842,16 @@ namespace PlanetDiscover.Presentation.UI
                 slot.Box.Add(slot.Name);
                 slot.Badge = new Label();
                 slot.Badge.pickingMode = PickingMode.Ignore;
-                slot.Badge.style.fontSize = 8;
+                slot.Badge.style.fontSize = IsExpanded ? 9.5f : 8f;
                 slot.Badge.style.unityFontStyleAndWeight = FontStyle.Bold;
                 slot.Badge.style.unityTextAlign = TextAnchor.MiddleCenter;
-                slot.Badge.style.paddingLeft = 4; slot.Badge.style.paddingRight = 4; slot.Badge.style.paddingTop = 0; slot.Badge.style.paddingBottom = 0;
+                int badgePadX = IsExpanded ? 6 : 4;
+                slot.Badge.style.paddingLeft = badgePadX; slot.Badge.style.paddingRight = badgePadX; slot.Badge.style.paddingTop = 0; slot.Badge.style.paddingBottom = 0;
                 slot.Badge.style.marginTop = 1; slot.Badge.style.marginBottom = 0; slot.Badge.style.marginLeft = 0; slot.Badge.style.marginRight = 0;
-                slot.Badge.style.height = 11;
+                slot.Badge.style.height = IsExpanded ? 16 : 12;
                 slot.Badge.style.whiteSpace = WhiteSpace.NoWrap;
                 slot.Badge.style.flexShrink = 0;
-                SetRadius(slot.Badge, 3);
+                SetRadius(slot.Badge, 4);
                 slot.Box.Add(slot.Badge);
                 _labelLayer.Add(slot.Box);
                 _labels.Add(slot);
@@ -858,10 +866,16 @@ namespace PlanetDiscover.Presentation.UI
                 var l = new Label();
                 l.pickingMode = PickingMode.Ignore;
                 l.style.position = Position.Absolute;
-                l.style.fontSize = 10;
+                l.style.fontSize = 10.5f;
                 l.style.unityFontStyleAndWeight = FontStyle.Bold;
-                l.style.color = new Color(1.00f, 0.52f, 0.56f);
-                l.style.paddingLeft = 0; l.style.paddingRight = 0; l.style.paddingTop = 0; l.style.paddingBottom = 0;
+                l.style.unityTextAlign = TextAnchor.MiddleCenter;
+                l.style.color = new Color(1.00f, 0.82f, 0.84f);
+                l.style.backgroundColor = new Color(0.32f, 0.04f, 0.08f, 0.92f);
+                SetBorder(l, 1, new Color(1.00f, 0.36f, 0.42f, 0.85f));
+                SetRadius(l, 8);
+                l.style.paddingLeft = 5; l.style.paddingRight = 5; l.style.paddingTop = 0; l.style.paddingBottom = 0;
+                l.style.height = 16;
+                l.style.minWidth = 16;
                 l.style.translate = new Translate(Length.Percent(0f), Length.Percent(-50f));
                 l.style.whiteSpace = WhiteSpace.NoWrap;
                 l.style.flexShrink = 0;
@@ -895,7 +909,7 @@ namespace PlanetDiscover.Presentation.UI
                 case KindBlackHole: return IsExpanded || upx > 70f ? 3 : -1;
                 case KindHub:
                     if (m.IsPlanetHub) return 8;
-                    return (IsExpanded && upx > 70f) || upx > 140f ? 2 : -1;
+                    return (IsExpanded && upx > 52f) || upx > 140f ? 2 : -1;
             }
             if (m.FirstBase) return 8;
             if (RealScale)
@@ -935,21 +949,81 @@ namespace PlanetDiscover.Presentation.UI
                 var sp = ShipScreen();
                 AddOcc(sp.x - 9f, sp.y - 9f, sp.x + 9f, sp.y + 9f);
             }
+            if (_legend != null && _legend.style.display != DisplayStyle.None)
+            {
+                float rlw = _legend.resolvedStyle.width;
+                float rlh = _legend.resolvedStyle.height;
+                float lw = !float.IsNaN(rlw) && !float.IsInfinity(rlw) && rlw > 16f ? rlw : (IsExpanded ? 473f : 0f);
+                float lh = !float.IsNaN(rlh) && !float.IsInfinity(rlh) && rlh > 16f ? rlh : (IsExpanded ? 54f : 0f);
+                if (lw > 0f && lh > 0f)
+                {
+                    float lx0 = 16f;
+                    float ly0 = _h - 12f - lh;
+                    AddOcc(lx0, ly0, lx0 + lw, ly0 + lh);
+                }
+            }
 
             var sunPt = UniverseStarMapRules.WorldToMap(0f, 0f, _panX, _panZ, _fitScale * _zoom, _w, _h);
+
+            // Contagem de naves hostis ao lado do ícone (registrada antes dos rótulos para evitar colisão)
+            int ci = 0;
+            for (int i = 0; i < _markers.Count; i++)
+            {
+                var m = _markers[i];
+                if (m.Kind != KindPlanet || m.Enemies <= 0 || m.Dim) continue;
+                if (!Inside(new Vector2(m.P.X, m.P.Y), _w, _h, 0f)) continue;
+                if (!IsExpanded && m.Rpx < 5f) continue;
+                var l = GetCountLabel(ci++);
+                string countTxt = m.Enemies.ToString();
+                l.text = countTxt;
+                float iconS = IsExpanded ? Mathf.Clamp(m.Rpx * 0.42f, 5f, 8f) : 4f;
+                float clx = m.P.X + m.Rpx * 0.78f + (IsExpanded ? iconS * 1.6f + 3f : 9f);
+                float cly = m.P.Y - m.Rpx * 0.78f - (IsExpanded ? iconS * 0.6f : 3f);
+                l.style.left = clx;
+                l.style.top = cly;
+                l.style.display = DisplayStyle.Flex;
+                float cw = Math.Max(16f, countTxt.Length * 10.5f * 0.65f + 12f);
+                const float ch = 16f;
+                AddOcc(clx - 2f, cly - ch * 0.5f - 2f, clx + cw + 2f, cly + ch * 0.5f + 2f);
+            }
+            for (int i = ci; i < _countLabels.Count; i++) _countLabels[i].style.display = DisplayStyle.None;
+
+            // Legenda do anel tracejado (planetas secretos não descobertos — registrada antes dos rótulos)
+            if (!RealScale && _hiddenSecrets > 0 && IsExpanded)
+            {
+                float rr = StarMapAtlasRules.SecretRing * _fitScale * _zoom;
+                Vector2 top = new Vector2(sunPt.X, sunPt.Y - rr);
+                if (Inside(top, _w, _h, -10f))
+                {
+                    string captionTxt = en
+                        ? $"UNKNOWN ORBIT · {_hiddenSecrets} SECRET PLANET{(_hiddenSecrets > 1 ? "S" : "")}"
+                        : $"ÓRBITA DESCONHECIDA · {_hiddenSecrets} PLANETA{(_hiddenSecrets > 1 ? "S" : "")} SECRETO{(_hiddenSecrets > 1 ? "S" : "")}";
+                    _secretRingCaption.text = captionTxt;
+                    _secretRingCaption.style.left = top.x;
+                    _secretRingCaption.style.top = top.y;
+                    _secretRingCaption.style.display = DisplayStyle.Flex;
+                    float capW = captionTxt.Length * 11f * 0.62f + 22f;
+                    const float capH = 20f;
+                    AddOcc(top.x - capW * 0.5f - 2f, top.y - capH * 0.5f - 2f, top.x + capW * 0.5f + 2f, top.y + capH * 0.5f + 2f);
+                }
+                else _secretRingCaption.style.display = DisplayStyle.None;
+            }
+            else _secretRingCaption.style.display = DisplayStyle.None;
+
             int used = 0;
             for (int k = 0; k < cnt; k++)
             {
                 var m = _markers[Order[k]];
                 bool big = Prio[k] >= 6;
-                int fs = IsExpanded ? (Prio[k] >= 10 ? 14 : big ? 12 : 11) : (Prio[k] >= 10 ? 11 : 9);
+                float fs = IsExpanded ? (Prio[k] >= 10 ? 15f : big ? 13f : 11.5f) : (Prio[k] >= 10 ? 11f : 9f);
+                float bfs = IsExpanded ? 9.5f : 8f;
                 string badge = (m.Kind == KindPlanet || m.Kind == KindHub) ? m.Chapter : (m.Kind == KindBlackHole ? m.Subtitle : "");
                 if (m.Kind == KindPlanet && m.Section == StarMapSection.Secret) badge = en ? "SECRET" : "SECRETO";
                 if (!IsExpanded && Prio[k] < 10) badge = "";
-                float tw = m.Name.Length * fs * 0.62f + 6f;
-                float bw = string.IsNullOrEmpty(badge) ? 0f : badge.Length * 8f * 0.68f + 10f;
+                float tw = m.Name.Length * fs * 0.63f + 8f;
+                float bw = string.IsNullOrEmpty(badge) ? 0f : badge.Length * bfs * 0.68f + 14f;
                 float boxW = Math.Max(tw, bw);
-                float boxH = fs + 4f + (bw > 0f ? 12f : 0f);
+                float boxH = fs + 5f + (bw > 0f ? (IsExpanded ? 18f : 13f) : 0f);
 
                 Vector2 c = new Vector2(m.P.X, m.P.Y);
                 Vector2 outward = c - new Vector2(sunPt.X, sunPt.Y);
@@ -1019,40 +1093,6 @@ namespace PlanetDiscover.Presentation.UI
                 else slot.Badge.style.display = DisplayStyle.None;
             }
             for (int i = used; i < _labels.Count; i++) _labels[i].Box.style.display = DisplayStyle.None;
-
-            // Contagem de naves hostis ao lado do ícone
-            int ci = 0;
-            for (int i = 0; i < _markers.Count; i++)
-            {
-                var m = _markers[i];
-                if (m.Kind != KindPlanet || m.Enemies <= 0 || m.Dim) continue;
-                if (!Inside(new Vector2(m.P.X, m.P.Y), _w, _h, 0f)) continue;
-                if (!IsExpanded && m.Rpx < 5f) continue;
-                var l = GetCountLabel(ci++);
-                l.text = m.Enemies.ToString();
-                l.style.left = m.P.X + m.Rpx * 0.78f + 9f;
-                l.style.top = m.P.Y - m.Rpx * 0.78f - 3f;
-                l.style.display = DisplayStyle.Flex;
-            }
-            for (int i = ci; i < _countLabels.Count; i++) _countLabels[i].style.display = DisplayStyle.None;
-
-            // Legenda do anel tracejado (planetas secretos não descobertos)
-            if (!RealScale && _hiddenSecrets > 0 && IsExpanded)
-            {
-                float rr = StarMapAtlasRules.SecretRing * _fitScale * _zoom;
-                Vector2 top = new Vector2(sunPt.X, sunPt.Y - rr);
-                if (Inside(top, _w, _h, -10f))
-                {
-                    _secretRingCaption.text = en
-                        ? $"UNKNOWN ORBIT · {_hiddenSecrets} SECRET PLANET{(_hiddenSecrets > 1 ? "S" : "")}"
-                        : $"ÓRBITA DESCONHECIDA · {_hiddenSecrets} PLANETA{(_hiddenSecrets > 1 ? "S" : "")} SECRETO{(_hiddenSecrets > 1 ? "S" : "")}";
-                    _secretRingCaption.style.left = top.x;
-                    _secretRingCaption.style.top = top.y;
-                    _secretRingCaption.style.display = DisplayStyle.Flex;
-                }
-                else _secretRingCaption.style.display = DisplayStyle.None;
-            }
-            else _secretRingCaption.style.display = DisplayStyle.None;
         }
 
         private void AddOcc(float x0, float y0, float x1, float y1)
@@ -1167,10 +1207,12 @@ namespace PlanetDiscover.Presentation.UI
             }
             _tooltipBody.text = body;
             _tooltip.style.display = DisplayStyle.Flex;
-            float tipW = IsExpanded ? 310f : 236f;
+            float tipW = IsExpanded ? 340f : 256f;
+            float resolvedH = _tooltip.resolvedStyle.height;
+            float tipH = !float.IsNaN(resolvedH) && resolvedH > 16f ? resolvedH : 148f;
             float left = m.P.X + m.Rpx + 12f;
             if (left + tipW > _w - 4f) left = Math.Max(4f, m.P.X - m.Rpx - 12f - tipW);
-            float top = Math.Max(4f, Math.Min(_h - 104f, m.P.Y - 20f));
+            float top = Math.Max(4f, Math.Min(Math.Max(4f, _h - tipH - 8f), m.P.Y - 20f));
             _tooltip.style.left = left;
             _tooltip.style.top = top;
         }
@@ -1679,27 +1721,26 @@ namespace PlanetDiscover.Presentation.UI
             var box = new VisualElement { name = "StarMapLegend" };
             box.pickingMode = PickingMode.Ignore;
             box.style.position = Position.Absolute;
-            box.style.left = 54;
-            box.style.bottom = 14;
+            box.style.left = 16;
+            box.style.bottom = 12;
+            box.style.maxWidth = Length.Percent(96f);
             box.style.flexDirection = FlexDirection.Column;
-            box.style.backgroundColor = new Color(0.015f, 0.036f, 0.092f, 0.90f);
-            box.style.paddingLeft = 14; box.style.paddingRight = 14; box.style.paddingTop = 8; box.style.paddingBottom = 8;
-            SetRadius(box, 6);
-            var legendFrame = SpaceFlightHudOverlay.ApplyStarAtlasPanelFrame(box, sliceScale: 0.10f, outsetPx: 2f);
-            if (legendFrame == null)
-                SetBorder(box, 1, new Color(0.95f, 0.78f, 0.34f, 0.48f));
+            box.style.backgroundColor = new Color(0.012f, 0.028f, 0.072f, 0.92f);
+            box.style.paddingLeft = 12; box.style.paddingRight = 12; box.style.paddingTop = 6; box.style.paddingBottom = 6;
+            SetRadius(box, 7);
+            SetBorder(box, 1, new Color(0.84f, 0.68f, 0.34f, 0.56f));
             var r1 = LegendRow(); var r2 = LegendRow();
             box.Add(r1); box.Add(r2);
-            LegendItem(r1, 0, Gold, LocalizationCatalog.T("1ª base / capital", "1st base / capital"));
-            LegendItem(r1, 1, new Color(0.34f, 1.00f, 0.88f), LocalizationCatalog.T("Conquistado", "Conquered"));
-            LegendItem(r1, 2, Danger, LocalizationCatalog.T("Hostil (naves)", "Hostile (ships)"));
-            LegendItem(r1, 3, new Color(1.00f, 0.50f, 0.50f), LocalizationCatalog.T("Bloqueado", "Locked"));
-            LegendItem(r2, 4, StoryRingCol, LocalizationCatalog.T("História", "Story"));
-            LegendItem(r2, 4, new Color(0.36f, 0.82f, 1.00f), LocalizationCatalog.T("Exploração", "Exploration"));
-            LegendItem(r2, 5, Violet, LocalizationCatalog.T("Secreto", "Secret"));
-            LegendItem(r2, 6, Magenta, LocalizationCatalog.T("Anomalia", "Anomaly"));
-            LegendItem(r2, 7, new Color(0.00f, 0.94f, 1.00f), LocalizationCatalog.T("Monstro espacial", "Space monster"));
-            legendFrame?.BringToFront();
+            bool exp = IsExpanded;
+            LegendItem(r1, 0, Gold, LocalizationCatalog.T("1ª base / capital", "1st base / capital"), exp);
+            LegendItem(r1, 1, new Color(0.34f, 1.00f, 0.88f), LocalizationCatalog.T("Conquistado", "Conquered"), exp);
+            LegendItem(r1, 2, Danger, LocalizationCatalog.T("Hostil (naves)", "Hostile (ships)"), exp);
+            LegendItem(r1, 3, new Color(1.00f, 0.50f, 0.50f), LocalizationCatalog.T("Bloqueado", "Locked"), exp);
+            LegendItem(r2, 4, StoryRingCol, LocalizationCatalog.T("História", "Story"), exp);
+            LegendItem(r2, 4, new Color(0.36f, 0.82f, 1.00f), LocalizationCatalog.T("Exploração", "Exploration"), exp);
+            LegendItem(r2, 5, Violet, LocalizationCatalog.T("Secreto", "Secret"), exp);
+            LegendItem(r2, 6, Magenta, LocalizationCatalog.T("Anomalia", "Anomaly"), exp);
+            LegendItem(r2, 7, new Color(0.00f, 0.94f, 1.00f), LocalizationCatalog.T("Monstro espacial", "Space monster"), exp);
             return box;
         }
 
@@ -1708,16 +1749,26 @@ namespace PlanetDiscover.Presentation.UI
             var r = new VisualElement();
             r.pickingMode = PickingMode.Ignore;
             r.style.flexDirection = FlexDirection.Row;
+            r.style.flexWrap = Wrap.Wrap;
             r.style.alignItems = Align.Center;
-            r.style.marginTop = 2; r.style.marginBottom = 2;
+            r.style.marginTop = 1; r.style.marginBottom = 1;
             return r;
         }
 
-        private static void LegendItem(VisualElement row, int shape, Color c, string text)
+        private static void LegendItem(VisualElement row, int shape, Color c, string text, bool expanded)
         {
+            var item = new VisualElement();
+            item.pickingMode = PickingMode.Ignore;
+            item.style.flexDirection = FlexDirection.Row;
+            item.style.alignItems = Align.Center;
+            item.style.flexShrink = 0;
+            item.style.marginRight = 10;
+            item.style.marginTop = 1;
+            item.style.marginBottom = 1;
             var icon = new VisualElement();
             icon.pickingMode = PickingMode.Ignore;
             icon.style.width = 16; icon.style.height = 12;
+            icon.style.flexShrink = 0;
             icon.generateVisualContent += mgc =>
             {
                 var p = mgc.painter2D;
@@ -1740,16 +1791,17 @@ namespace PlanetDiscover.Presentation.UI
                     default: Disc(p, ctr, 4.5f, Color.black); Circle(p, ctr, 4.5f, c, 1.5f); break;
                 }
             };
-            row.Add(icon);
+            item.Add(icon);
             var l = new Label(text);
             l.pickingMode = PickingMode.Ignore;
-            l.style.fontSize = 10;
-            l.style.color = new Color(0.80f, 0.90f, 1.00f);
-            l.style.marginLeft = 3; l.style.marginRight = 12;
+            l.style.fontSize = expanded ? 11 : 10;
+            l.style.color = new Color(0.84f, 0.92f, 1.00f);
+            l.style.marginLeft = 3; l.style.marginRight = 0;
             l.style.paddingLeft = 0; l.style.paddingRight = 0;
             l.style.whiteSpace = WhiteSpace.NoWrap;
             l.style.flexShrink = 0;
-            row.Add(l);
+            item.Add(l);
+            row.Add(item);
         }
 
         // ============================ HELPERS ============================

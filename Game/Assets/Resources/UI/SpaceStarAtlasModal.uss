@@ -1,0 +1,961 @@
+/* ============================================================================
+ * PLANET DISCOVER - ATLAS ESTELAR MODAL (OBS/GOLD + CYAN AAA)
+ * Stylesheet dedicated to SpaceFlightHudOverlay expanded Star Atlas modal.
+ * Strictly valid Unity 6 UI Toolkit USS:
+ * - Zero unsupported CSS functions or units
+ * - Defeats .pd-root Button, .pd-root Button.pd-has-art-bg, TextField & Scroller leaks
+ * - Pure ASCII, zero Unicode icon glyphs
+ * ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+ * OVERLAY & BUTTON RESET
+ * ---------------------------------------------------------------------------- */
+
+.sa-overlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgba(1, 3, 9, 0.78);
+    align-items: center;
+    justify-content: center;
+}
+
+.sa-overlay Button {
+    padding: 0;
+    margin: 0;
+    -unity-text-align: middle-center;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.sa-overlay Button:hover,
+.sa-overlay Button:active,
+.sa-overlay .sa-panel Button:hover,
+.sa-overlay .sa-panel Button:active {
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+/* ----------------------------------------------------------------------------
+ * MODAL CHASSIS & FRAME ACCENTS
+ * ---------------------------------------------------------------------------- */
+
+.sa-panel {
+    position: relative;
+    width: 96%;
+    height: 94%;
+    max-width: 2040px;
+    max-height: 1020px;
+    min-width: 920px;
+    min-height: 540px;
+    background-color: rgba(3, 6, 15, 0.96);
+    border-top-width: 1.5px;
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+    border-right-width: 1.5px;
+    border-color: rgba(214, 176, 92, 0.80);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.sa-inner-rim {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    top: 4px;
+    bottom: 4px;
+    border-width: 1px;
+    border-color: rgba(72, 204, 245, 0.24);
+    border-radius: 7px;
+}
+
+.sa-corner {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border-color: rgba(246, 208, 114, 0.95);
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.sa-corner-tl {
+    top: 0;
+    left: 0;
+    border-top-width: 2.5px;
+    border-left-width: 2.5px;
+    border-right-width: 0;
+    border-bottom-width: 0;
+    border-top-left-radius: 10px;
+}
+
+.sa-corner-tr {
+    top: 0;
+    right: 0;
+    border-top-width: 2.5px;
+    border-right-width: 2.5px;
+    border-left-width: 0;
+    border-bottom-width: 0;
+    border-top-right-radius: 10px;
+}
+
+.sa-corner-bl {
+    bottom: 0;
+    left: 0;
+    border-bottom-width: 2.5px;
+    border-left-width: 2.5px;
+    border-right-width: 0;
+    border-top-width: 0;
+    border-bottom-left-radius: 10px;
+}
+
+.sa-corner-br {
+    bottom: 0;
+    right: 0;
+    border-bottom-width: 2.5px;
+    border-right-width: 2.5px;
+    border-left-width: 0;
+    border-top-width: 0;
+    border-bottom-right-radius: 10px;
+}
+
+.sa-top-accent {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    translate: -50% 0;
+    width: 240px;
+    height: 2px;
+    background-color: rgba(246, 208, 114, 0.95);
+}
+
+.sa-content {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    top: 12px;
+    bottom: 12px;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* ----------------------------------------------------------------------------
+ * HEADER & TOOLBAR CONTROLS
+ * ---------------------------------------------------------------------------- */
+
+.sa-header {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    min-height: 44px;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(82, 194, 236, 0.28);
+}
+
+.sa-tool-btn,
+.sa-overlay Button.sa-tool-btn,
+.sa-overlay Button.sa-tool-btn.pd-has-art-bg {
+    height: 30px;
+    min-width: 32px;
+    padding: 0 10px;
+    margin-left: 4px;
+    margin-right: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(118, 174, 224, 0.44);
+    background-color: rgba(15, 28, 56, 0.94);
+    color: rgb(226, 242, 255);
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition-property: background-color, border-color, color, translate, scale, opacity;
+    transition-duration: 0.14s, 0.14s, 0.12s, 0.12s, 0.12s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.sa-tool-btn:hover,
+.sa-overlay Button.sa-tool-btn:hover,
+.sa-overlay Button.sa-tool-btn.pd-has-art-bg:hover {
+    border-width: 1px;
+    border-radius: 5px;
+    border-color: rgba(118, 220, 255, 0.90);
+    background-color: rgba(24, 48, 88, 0.98);
+    color: rgb(255, 255, 255);
+    translate: 0 0;
+    scale: 1 1;
+}
+
+.sa-tool-btn:active,
+.sa-overlay Button.sa-tool-btn:active,
+.sa-overlay Button.sa-tool-btn.pd-has-art-bg:active {
+    border-width: 1px;
+    border-radius: 5px;
+    border-color: rgba(246, 208, 114, 0.92);
+    background-color: rgba(11, 24, 48, 0.98);
+    color: rgb(255, 244, 210);
+    translate: 0 1px;
+    scale: 0.97 0.97;
+}
+
+.sa-tool-btn:focus,
+.sa-overlay Button.sa-tool-btn:focus,
+.sa-overlay Button.sa-tool-btn.pd-has-art-bg:focus {
+    border-width: 1px;
+    border-radius: 5px;
+    border-color: rgba(118, 220, 255, 0.86);
+    background-color: rgba(18, 36, 70, 0.96);
+}
+
+.sa-tool-btn:disabled,
+.sa-overlay Button.sa-tool-btn:disabled,
+.sa-overlay Button.sa-tool-btn.pd-has-art-bg:disabled {
+    opacity: 0.46;
+    translate: 0 0;
+    scale: 1 1;
+}
+
+.sa-close-btn,
+.sa-overlay Button.sa-close-btn,
+.sa-overlay Button.sa-close-btn.pd-has-art-bg {
+    width: 32px;
+    height: 30px;
+    margin-left: 8px;
+    margin-right: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding: 0;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(235, 184, 92, 0.80);
+    background-color: rgba(108, 20, 30, 0.94);
+    color: rgb(255, 240, 238);
+    font-size: 13px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.14s, 0.14s, 0.12s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.sa-close-btn:hover,
+.sa-overlay Button.sa-close-btn:hover,
+.sa-overlay Button.sa-close-btn.pd-has-art-bg:hover {
+    border-width: 1px;
+    border-radius: 5px;
+    border-color: rgba(255, 218, 128, 0.98);
+    background-color: rgba(154, 28, 42, 0.98);
+    color: rgb(255, 255, 255);
+    translate: 0 0;
+    scale: 1 1;
+}
+
+.sa-close-btn:active,
+.sa-overlay Button.sa-close-btn:active,
+.sa-overlay Button.sa-close-btn.pd-has-art-bg:active {
+    border-width: 1px;
+    border-radius: 5px;
+    border-color: rgba(255, 232, 160, 1.0);
+    background-color: rgba(82, 14, 22, 0.98);
+    color: rgb(255, 232, 228);
+    translate: 0 1px;
+    scale: 0.96 0.96;
+}
+
+.sa-close-btn:focus,
+.sa-overlay Button.sa-close-btn:focus,
+.sa-overlay Button.sa-close-btn.pd-has-art-bg:focus {
+    border-width: 1px;
+    border-radius: 5px;
+    border-color: rgba(255, 214, 120, 0.92);
+    background-color: rgba(124, 24, 34, 0.96);
+}
+
+/* ----------------------------------------------------------------------------
+ * SIDEBAR, SEARCH & FILTER CHIPS
+ * ---------------------------------------------------------------------------- */
+
+.sa-side {
+    flex-shrink: 0;
+    flex-direction: column;
+    min-height: 0;
+    padding-left: 2px;
+}
+
+.sa-search {
+    height: 34px;
+    min-height: 34px;
+    margin-bottom: 7px;
+    margin-top: 0;
+    margin-left: 0;
+    margin-right: 0;
+    flex-shrink: 0;
+}
+
+.sa-search > .unity-text-field__input,
+.sa-search .unity-base-text-field__input,
+.sa-overlay TextField.sa-search > .unity-text-field__input,
+.sa-overlay TextField.sa-search .unity-base-text-field__input {
+    min-height: 34px;
+    height: 34px;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin: 0;
+    font-size: 12.5px;
+    -unity-font-style: normal;
+    color: rgb(232, 244, 255);
+    background-color: rgba(7, 16, 36, 0.96);
+    border-width: 1px;
+    border-color: rgba(72, 188, 240, 0.44);
+    border-radius: 6px;
+    -unity-text-align: middle-left;
+    --unity-cursor-color: rgb(246, 208, 114);
+    --unity-selection-color: rgba(74, 204, 238, 0.30);
+    transition-property: border-color, background-color;
+    transition-duration: 0.16s, 0.16s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.sa-search > .unity-text-field__input:focus,
+.sa-search .unity-base-text-field__input:focus,
+.sa-overlay TextField.sa-search > .unity-text-field__input:focus,
+.sa-overlay TextField.sa-search .unity-base-text-field__input:focus {
+    border-color: rgba(132, 228, 255, 0.92);
+    background-color: rgba(10, 22, 48, 0.98);
+}
+
+.sa-overlay TextField.sa-search .unity-text-element,
+.sa-overlay TextField.sa-search .unity-base-text-field__placeholder {
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    -unity-text-align: middle-left;
+}
+
+.sa-overlay TextField.sa-search .unity-base-text-field__placeholder {
+    color: rgba(148, 178, 212, 0.72);
+}
+
+.sa-chips-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    margin-bottom: 7px;
+}
+
+.sa-chip,
+.sa-overlay Button.sa-chip,
+.sa-overlay Button.sa-chip.pd-has-art-bg {
+    height: 26px;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-right: 5px;
+    margin-bottom: 4px;
+    margin-left: 0;
+    margin-top: 0;
+    border-radius: 13px;
+    border-width: 1px;
+    border-color: rgba(94, 164, 214, 0.46);
+    background-color: rgba(11, 22, 46, 0.94);
+    color: rgb(206, 230, 252);
+    font-size: 10px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition-property: background-color, border-color, color, opacity;
+    transition-duration: 0.14s, 0.14s, 0.12s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.sa-chip:hover,
+.sa-overlay Button.sa-chip:hover,
+.sa-overlay Button.sa-chip.pd-has-art-bg:hover {
+    border-width: 1px;
+    border-radius: 13px;
+    border-color: rgba(122, 220, 255, 0.88);
+    background-color: rgba(20, 42, 78, 0.98);
+    color: rgb(255, 255, 255);
+    translate: 0 0;
+    scale: 1 1;
+}
+
+.sa-chip:active,
+.sa-overlay Button.sa-chip:active,
+.sa-overlay Button.sa-chip.pd-has-art-bg:active {
+    border-width: 1px;
+    border-radius: 13px;
+    border-color: rgba(246, 208, 114, 0.90);
+    background-color: rgba(28, 48, 82, 0.98);
+    translate: 0 0;
+    scale: 1 1;
+}
+
+.sa-chip:focus,
+.sa-overlay Button.sa-chip:focus,
+.sa-overlay Button.sa-chip.pd-has-art-bg:focus {
+    border-width: 1px;
+    border-radius: 13px;
+    border-color: rgba(122, 220, 255, 0.80);
+    background-color: rgba(14, 28, 56, 0.96);
+}
+
+/* ----------------------------------------------------------------------------
+ * DETAILS CARD & PRIMARY ACTION BUTTONS
+ * ---------------------------------------------------------------------------- */
+
+.sa-details-card {
+    position: relative;
+    flex-shrink: 0;
+    background-color: rgba(5, 11, 26, 0.95);
+    border-width: 1px;
+    border-color: rgba(214, 174, 86, 0.58);
+    border-radius: 8px;
+    padding: 11px 13px;
+    overflow: hidden;
+}
+
+.sa-btn-gold,
+.sa-overlay Button.sa-btn-gold,
+.sa-overlay Button.sa-btn-gold.pd-has-art-bg {
+    height: 38px;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-radius: 6px;
+    border-width: 1.5px;
+    border-color: rgba(250, 214, 118, 0.94);
+    background-color: rgba(78, 54, 16, 0.96);
+    color: rgb(255, 243, 200);
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 0;
+    transition-property: background-color, border-color, color, translate, scale, opacity;
+    transition-duration: 0.14s, 0.14s, 0.12s, 0.12s, 0.12s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.sa-btn-gold:hover,
+.sa-overlay Button.sa-btn-gold:hover,
+.sa-overlay Button.sa-btn-gold.pd-has-art-bg:hover {
+    border-width: 1.5px;
+    border-radius: 6px;
+    border-color: rgb(255, 232, 152);
+    background-color: rgba(112, 76, 22, 0.98);
+    color: rgb(255, 251, 230);
+    translate: 0 -1px;
+    scale: 1.008 1.008;
+}
+
+.sa-btn-gold:active,
+.sa-overlay Button.sa-btn-gold:active,
+.sa-overlay Button.sa-btn-gold.pd-has-art-bg:active {
+    border-width: 1.5px;
+    border-radius: 6px;
+    border-color: rgba(242, 198, 96, 0.96);
+    background-color: rgba(62, 42, 12, 0.98);
+    color: rgb(255, 238, 184);
+    translate: 0 1px;
+    scale: 0.99 0.99;
+}
+
+.sa-btn-gold:focus,
+.sa-overlay Button.sa-btn-gold:focus,
+.sa-overlay Button.sa-btn-gold.pd-has-art-bg:focus {
+    border-width: 1.5px;
+    border-radius: 6px;
+    border-color: rgb(255, 228, 140);
+    background-color: rgba(92, 64, 18, 0.96);
+}
+
+.sa-btn-gold:disabled,
+.sa-overlay Button.sa-btn-gold:disabled,
+.sa-overlay Button.sa-btn-gold.pd-has-art-bg:disabled {
+    opacity: 0.48;
+    border-width: 1.5px;
+    border-radius: 6px;
+    border-color: rgba(146, 124, 72, 0.46);
+    background-color: rgba(34, 28, 18, 0.88);
+    color: rgba(214, 198, 158, 0.72);
+    translate: 0 0;
+    scale: 1 1;
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-ready,
+.sa-overlay Button.sa-btn-gold.sa-warp-ready.pd-has-art-bg {
+    border-color: rgba(250, 214, 118, 0.94);
+    background-color: rgba(78, 54, 16, 0.96);
+    color: rgb(255, 243, 200);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-ready:hover,
+.sa-overlay Button.sa-btn-gold.sa-warp-ready.pd-has-art-bg:hover {
+    border-color: rgb(255, 232, 152);
+    background-color: rgba(112, 76, 22, 0.98);
+    color: rgb(255, 251, 230);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-ready:active,
+.sa-overlay Button.sa-btn-gold.sa-warp-ready.pd-has-art-bg:active {
+    border-color: rgba(242, 198, 96, 0.96);
+    background-color: rgba(62, 42, 12, 0.98);
+    color: rgb(255, 238, 184);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-ready:focus,
+.sa-overlay Button.sa-btn-gold.sa-warp-ready.pd-has-art-bg:focus {
+    border-color: rgb(255, 228, 140);
+    background-color: rgba(92, 64, 18, 0.96);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-active,
+.sa-overlay Button.sa-btn-gold.sa-warp-active.pd-has-art-bg {
+    border-color: rgba(255, 117, 112, 0.92);
+    background-color: rgba(125, 30, 36, 0.96);
+    color: rgb(255, 230, 224);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-active:hover,
+.sa-overlay Button.sa-btn-gold.sa-warp-active.pd-has-art-bg:hover {
+    border-color: rgb(255, 156, 150);
+    background-color: rgba(162, 38, 46, 0.98);
+    color: rgb(255, 244, 242);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-active:active,
+.sa-overlay Button.sa-btn-gold.sa-warp-active.pd-has-art-bg:active {
+    border-color: rgba(244, 104, 98, 0.96);
+    background-color: rgba(98, 22, 28, 0.98);
+    color: rgb(255, 224, 218);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-active:focus,
+.sa-overlay Button.sa-btn-gold.sa-warp-active.pd-has-art-bg:focus {
+    border-color: rgba(255, 140, 134, 0.94);
+    background-color: rgba(140, 34, 40, 0.96);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-dir,
+.sa-overlay Button.sa-btn-gold.sa-warp-dir.pd-has-art-bg {
+    border-color: rgba(82, 224, 250, 0.92);
+    background-color: rgba(16, 76, 93, 0.96);
+    color: rgb(214, 250, 255);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-dir:hover,
+.sa-overlay Button.sa-btn-gold.sa-warp-dir.pd-has-art-bg:hover {
+    border-color: rgb(138, 240, 255);
+    background-color: rgba(24, 102, 124, 0.98);
+    color: rgb(240, 253, 255);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-dir:active,
+.sa-overlay Button.sa-btn-gold.sa-warp-dir.pd-has-art-bg:active {
+    border-color: rgba(70, 206, 236, 0.96);
+    background-color: rgba(12, 58, 74, 0.98);
+    color: rgb(202, 246, 255);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-dir:focus,
+.sa-overlay Button.sa-btn-gold.sa-warp-dir.pd-has-art-bg:focus {
+    border-color: rgba(114, 232, 255, 0.94);
+    background-color: rgba(20, 88, 108, 0.96);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-depleted,
+.sa-overlay Button.sa-btn-gold.sa-warp-depleted.pd-has-art-bg {
+    border-color: rgba(158, 87, 92, 0.72);
+    background-color: rgba(61, 33, 38, 0.92);
+    color: rgb(219, 184, 189);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-depleted:hover,
+.sa-overlay Button.sa-btn-gold.sa-warp-depleted.pd-has-art-bg:hover {
+    border-color: rgba(192, 112, 118, 0.88);
+    background-color: rgba(82, 44, 50, 0.96);
+    color: rgb(238, 210, 214);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-depleted:active,
+.sa-overlay Button.sa-btn-gold.sa-warp-depleted.pd-has-art-bg:active {
+    border-color: rgba(152, 84, 90, 0.84);
+    background-color: rgba(48, 26, 30, 0.98);
+    color: rgb(208, 174, 179);
+}
+
+.sa-overlay Button.sa-btn-gold.sa-warp-depleted:focus,
+.sa-overlay Button.sa-btn-gold.sa-warp-depleted.pd-has-art-bg:focus {
+    border-color: rgba(178, 102, 108, 0.82);
+    background-color: rgba(70, 38, 44, 0.94);
+}
+
+.sa-btn-dark,
+.sa-overlay Button.sa-btn-dark,
+.sa-overlay Button.sa-btn-dark.pd-has-art-bg {
+    height: 34px;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-radius: 6px;
+    border-width: 1.2px;
+    border-color: rgba(92, 198, 245, 0.64);
+    background-color: rgba(13, 33, 62, 0.95);
+    color: rgb(221, 244, 255);
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 0;
+    transition-property: background-color, border-color, color, translate, scale, opacity;
+    transition-duration: 0.14s, 0.14s, 0.12s, 0.12s, 0.12s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.sa-btn-dark:hover,
+.sa-overlay Button.sa-btn-dark:hover,
+.sa-overlay Button.sa-btn-dark.pd-has-art-bg:hover {
+    border-width: 1.2px;
+    border-radius: 6px;
+    border-color: rgba(140, 228, 255, 0.94);
+    background-color: rgba(20, 50, 92, 0.98);
+    color: rgb(255, 255, 255);
+    translate: 0 -1px;
+    scale: 1.008 1.008;
+}
+
+.sa-btn-dark:active,
+.sa-overlay Button.sa-btn-dark:active,
+.sa-overlay Button.sa-btn-dark.pd-has-art-bg:active {
+    border-width: 1.2px;
+    border-radius: 6px;
+    border-color: rgba(84, 184, 232, 0.92);
+    background-color: rgba(9, 24, 48, 0.98);
+    color: rgb(206, 238, 255);
+    translate: 0 1px;
+    scale: 0.99 0.99;
+}
+
+.sa-btn-dark:focus,
+.sa-overlay Button.sa-btn-dark:focus,
+.sa-overlay Button.sa-btn-dark.pd-has-art-bg:focus {
+    border-width: 1.2px;
+    border-radius: 6px;
+    border-color: rgba(124, 218, 255, 0.88);
+    background-color: rgba(16, 42, 78, 0.96);
+}
+
+.sa-btn-dark:disabled,
+.sa-overlay Button.sa-btn-dark:disabled,
+.sa-overlay Button.sa-btn-dark.pd-has-art-bg:disabled {
+    opacity: 0.48;
+    translate: 0 0;
+    scale: 1 1;
+}
+
+/* ----------------------------------------------------------------------------
+ * DESTINATION LIST ROWS
+ * ---------------------------------------------------------------------------- */
+
+.sa-row-btn,
+.sa-overlay Button.sa-row-btn,
+.sa-overlay Button.sa-row-btn.pd-has-art-bg {
+    flex-direction: row;
+    align-items: center;
+    min-height: 44px;
+    padding-left: 9px;
+    padding-right: 9px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    margin-bottom: 5px;
+    margin-top: 0;
+    margin-left: 0;
+    margin-right: 0;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(74, 134, 188, 0.36);
+    background-color: rgba(8, 17, 36, 0.92);
+    color: rgb(232, 244, 255);
+    flex-shrink: 0;
+    -unity-text-align: middle-left;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.sa-row-btn:hover,
+.sa-overlay Button.sa-row-btn:hover,
+.sa-overlay Button.sa-row-btn.pd-has-art-bg:hover {
+    border-width: 1px;
+    border-radius: 6px;
+    border-color: rgba(110, 212, 248, 0.84);
+    background-color: rgba(16, 36, 68, 0.96);
+    translate: 0 0;
+    scale: 1 1;
+}
+
+.sa-row-btn:active,
+.sa-overlay Button.sa-row-btn:active,
+.sa-overlay Button.sa-row-btn.pd-has-art-bg:active {
+    border-width: 1px;
+    border-radius: 6px;
+    border-color: rgba(246, 208, 114, 0.88);
+    background-color: rgba(22, 42, 74, 0.98);
+    translate: 0 0;
+    scale: 1 1;
+}
+
+.sa-row-btn:focus,
+.sa-overlay Button.sa-row-btn:focus,
+.sa-overlay Button.sa-row-btn.pd-has-art-bg:focus {
+    border-width: 1px;
+    border-radius: 6px;
+    border-color: rgba(110, 212, 248, 0.72);
+    background-color: rgba(12, 26, 52, 0.95);
+}
+
+/* ----------------------------------------------------------------------------
+ * SLIM 8PX COSMIC SCROLLBAR
+ * ---------------------------------------------------------------------------- */
+
+.sa-scrollbar,
+.sa-overlay ScrollView .unity-scroller--vertical,
+.sa-overlay ScrollView Scroller.unity-scroller--vertical {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    margin-left: 4px;
+    margin-right: 0;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    padding: 0;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+    background-image: none;
+}
+
+.sa-scrollbar > .unity-scroller__low-button,
+.sa-scrollbar > .unity-scroller__high-button,
+.sa-overlay ScrollView .unity-scroller--vertical > .unity-scroller__low-button,
+.sa-overlay ScrollView .unity-scroller--vertical > .unity-scroller__high-button,
+.sa-overlay ScrollView Scroller.unity-scroller--vertical > .unity-scroller__low-button,
+.sa-overlay ScrollView Scroller.unity-scroller--vertical > .unity-scroller__high-button {
+    display: none;
+    width: 0;
+    height: 0;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    border-width: 0;
+}
+
+.sa-scrollbar > .unity-scroller__slider,
+.sa-scrollbar .unity-base-slider__input,
+.sa-scrollbar .unity-base-slider__drag-container,
+.sa-overlay ScrollView .unity-scroller--vertical > .unity-scroller__slider,
+.sa-overlay ScrollView .unity-scroller--vertical .unity-base-slider__input,
+.sa-overlay ScrollView .unity-scroller--vertical .unity-base-slider__drag-container,
+.sa-overlay ScrollView Scroller.unity-scroller--vertical > .unity-scroller__slider,
+.sa-overlay ScrollView Scroller.unity-scroller--vertical .unity-base-slider__input,
+.sa-overlay ScrollView Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+    background-image: none;
+}
+
+.sa-scrollbar .unity-base-slider__tracker,
+.sa-overlay ScrollView .unity-scroller--vertical .unity-base-slider__tracker,
+.sa-overlay ScrollView Scroller.unity-scroller--vertical .unity-base-slider__tracker {
+    width: 4px;
+    min-width: 4px;
+    max-width: 4px;
+    left: 2px;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    background-color: rgba(6, 13, 28, 0.86);
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(78, 174, 224, 0.24);
+    border-radius: 999px;
+}
+
+.sa-scrollbar .unity-base-slider__dragger,
+.sa-overlay ScrollView .unity-scroller--vertical .unity-base-slider__dragger,
+.sa-overlay ScrollView Scroller.unity-scroller--vertical .unity-base-slider__dragger {
+    width: 6px;
+    min-width: 6px;
+    max-width: 6px;
+    min-height: 28px;
+    left: 1px;
+    right: auto;
+    margin: 0;
+    background-color: rgba(56, 168, 222, 0.72);
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(230, 194, 104, 0.72);
+    border-radius: 999px;
+    transition-property: background-color, border-color, width, left;
+    transition-duration: 0.14s, 0.14s, 0.12s, 0.12s;
+}
+
+.sa-scrollbar .unity-base-slider__dragger:hover,
+.sa-overlay ScrollView .unity-scroller--vertical .unity-base-slider__dragger:hover,
+.sa-overlay ScrollView Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    left: 0;
+    background-color: rgba(244, 204, 104, 0.94);
+    border-color: rgb(156, 238, 255);
+}
+
+.sa-scrollbar .unity-base-slider__dragger:active,
+.sa-overlay ScrollView .unity-scroller--vertical .unity-base-slider__dragger:active,
+.sa-overlay ScrollView Scroller.unity-scroller--vertical .unity-base-slider__dragger:active {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    left: 0;
+    background-color: rgb(255, 226, 138);
+    border-color: rgb(214, 248, 255);
+}
+
+.sa-overlay ScrollView .unity-scroller--horizontal,
+.sa-overlay ScrollView Scroller.unity-scroller--horizontal {
+    height: 6px;
+    min-height: 6px;
+    max-height: 6px;
+    margin-top: 2px;
+    margin-bottom: 0;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+/* ----------------------------------------------------------------------------
+ * COMPACT RESPONSIVE MODIFIERS (< 760px height or < 1260px width)
+ * ---------------------------------------------------------------------------- */
+
+.sa-compact .sa-content {
+    left: 12px;
+    right: 12px;
+    top: 9px;
+    bottom: 9px;
+}
+
+.sa-compact .sa-header {
+    min-height: 38px;
+    margin-bottom: 6px;
+    padding-bottom: 4px;
+}
+
+.sa-compact .sa-tool-btn,
+.sa-overlay .sa-compact Button.sa-tool-btn,
+.sa-overlay .sa-compact Button.sa-tool-btn.pd-has-art-bg {
+    height: 27px;
+    min-width: 28px;
+    padding: 0 8px;
+    font-size: 10.5px;
+}
+
+.sa-compact .sa-close-btn,
+.sa-overlay .sa-compact Button.sa-close-btn,
+.sa-overlay .sa-compact Button.sa-close-btn.pd-has-art-bg {
+    width: 28px;
+    height: 27px;
+    font-size: 12px;
+}
+
+.sa-compact .sa-search {
+    height: 30px;
+    min-height: 30px;
+    margin-bottom: 5px;
+}
+
+.sa-compact .sa-search > .unity-text-field__input,
+.sa-compact .sa-search .unity-base-text-field__input,
+.sa-overlay .sa-compact TextField.sa-search > .unity-text-field__input,
+.sa-overlay .sa-compact TextField.sa-search .unity-base-text-field__input {
+    min-height: 30px;
+    height: 30px;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 0;
+    padding-bottom: 0;
+    font-size: 11.5px;
+}
+
+.sa-compact .sa-chips-row {
+    margin-bottom: 5px;
+}
+
+.sa-compact .sa-chip,
+.sa-overlay .sa-compact Button.sa-chip,
+.sa-overlay .sa-compact Button.sa-chip.pd-has-art-bg {
+    height: 23px;
+    padding-left: 8px;
+    padding-right: 8px;
+    margin-right: 4px;
+    margin-bottom: 3px;
+    font-size: 9.5px;
+}
+
+.sa-compact .sa-details-card {
+    padding: 8px 10px;
+    border-radius: 7px;
+}
+
+.sa-compact .sa-btn-gold,
+.sa-overlay .sa-compact Button.sa-btn-gold,
+.sa-overlay .sa-compact Button.sa-btn-gold.pd-has-art-bg {
+    height: 34px;
+    padding-left: 12px;
+    padding-right: 12px;
+    font-size: 11.5px;
+}
+
+.sa-compact .sa-btn-dark,
+.sa-overlay .sa-compact Button.sa-btn-dark,
+.sa-overlay .sa-compact Button.sa-btn-dark.pd-has-art-bg {
+    height: 30px;
+    padding-left: 12px;
+    padding-right: 12px;
+    font-size: 11px;
+}
+
+.sa-compact .sa-row-btn,
+.sa-overlay .sa-compact Button.sa-row-btn,
+.sa-overlay .sa-compact Button.sa-row-btn.pd-has-art-bg {
+    min-height: 38px;
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+}
