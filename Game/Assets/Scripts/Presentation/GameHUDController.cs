@@ -1173,6 +1173,7 @@ namespace PlanetDiscover.Presentation
                     }
 
                     AddDrawerLabel("─── Vender Colheitas / Produtos / Minérios ───");
+                    s.Inventory.EnsureGridSynchronized();
                     foreach (var st in s.Inventory.Stacks)
                     {
                         var def = ItemCatalog.Get(st.ItemId);

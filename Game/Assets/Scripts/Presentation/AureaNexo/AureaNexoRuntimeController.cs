@@ -385,7 +385,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _acceptedContractIds.Add(offer.ContractId);
             _session?.MarkAureaNexoContractCompleted(offer.ContractId);
             if (_session?.Inventory != null)
-                _session.Inventory.Gold += offer.RewardSob;
+                _session.Inventory.Gold = (int)Math.Min((long)int.MaxValue, (long)_session.Inventory.Gold + Math.Max(0, offer.RewardSob));
             if (_session?.PlayerSquad != null)
             {
                 int jp = Math.Max(20, offer.RewardXp / 2);
@@ -398,6 +398,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 }
             }
             _session?.NotifyStateChanged();
+            _session?.TryAutoPersistActiveCampaignSlot();
             _unifiedCompactHud?.Refresh(_session);
             return true;
         }
@@ -411,6 +412,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _acceptedContractIds.Clear();
             _contracts = AureaNexoHubRules.BuildDefaultContracts();
             SyncContractsFromSession();
+            _session?.NotifyStateChanged();
+            _session?.TryAutoPersistActiveCampaignSlot();
             return true;
         }
 
@@ -505,6 +508,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _smartOccluderFader.RestoreAll();
             CleanupNpcDialogue();
             CleanupUnifiedCityHudSubscriptions();
+            if (_dwarfModal != null)
+                _dwarfModal.OnTradeCompleted -= HandleDwarfTradeCompleted;
             DestroyServiceModalUi();
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 _session.LiveWorldPoseSync = null;
@@ -1375,10 +1380,23 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (_dwarfModal == null)
             {
                 var theme = EnsureUiTheme();
+                var feedback = EnsureGameplayUi()?.Feedback
+                    ?? GetComponent<CombatFloatingFeedbackController>()
+                    ?? FindFirstObjectByType<CombatFloatingFeedbackController>()
+                    ?? gameObject.AddComponent<CombatFloatingFeedbackController>();
+                feedback.Initialize(theme);
                 _dwarfModal = GetComponent<DwarfMerchantAndBlacksmithModal>() ?? gameObject.AddComponent<DwarfMerchantAndBlacksmithModal>();
-                _dwarfModal.Initialize(theme, _session);
+                _dwarfModal.Initialize(theme, _session, feedback);
+                _dwarfModal.OnTradeCompleted -= HandleDwarfTradeCompleted;
+                _dwarfModal.OnTradeCompleted += HandleDwarfTradeCompleted;
             }
             return _dwarfModal;
+        }
+
+        private void HandleDwarfTradeCompleted()
+        {
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
         }
 
         private void OpenShipyardEquipmentModal()
@@ -1823,6 +1841,15 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             if (!_serviceModalOpen || _activeModalKind != ActiveServiceModalKind.ContractsBoard) return;
             UpdateContractsRenewButtonState();
+        }
+
+        private bool IsUnifiedHudStateSyncActive()
+        {
+            return _unifiedHudInitialized
+                && _heroActor != null
+                && _session?.PlayerSquad != null
+                && _session.PlayerSquad.Count > 0
+                && _session.PlayerSquad[0] != null;
         }
 
         private void RefreshServiceModalIfOpen()
@@ -2370,8 +2397,12 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 ShowToast(AureaNexoLocalizationCatalog.GetExchangeToastSold(lang, trade.Quantity, itemName, trade.TotalSob));
             }
             _session.NotifyStateChanged();
-            _unifiedCompactHud?.Refresh(_session);
-            OpenPrismaticExchangeModal();
+            _session.TryAutoPersistActiveCampaignSlot();
+            if (!IsUnifiedHudStateSyncActive())
+            {
+                _unifiedCompactHud?.Refresh(_session);
+                OpenPrismaticExchangeModal();
+            }
         }
 
         // ==================== 3. BANCO QUANTICO ====================
@@ -2495,8 +2526,12 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 ShowToast(AureaNexoLocalizationCatalog.GetBankToastBought(lang, qty, resName, rate.BuyFromBankSob));
             }
             _session.NotifyStateChanged();
-            _unifiedCompactHud?.Refresh(_session);
-            OpenQuantumBankModal();
+            _session.TryAutoPersistActiveCampaignSlot();
+            if (!IsUnifiedHudStateSyncActive())
+            {
+                _unifiedCompactHud?.Refresh(_session);
+                OpenQuantumBankModal();
+            }
         }
 
         private bool TryAdjustBankResource(AureaNexoBankResourceKind kind, int delta)
@@ -2641,8 +2676,12 @@ namespace PlanetDiscover.Presentation.AureaNexo
                             : "";
                         ShowToast($"{AureaNexoLocalizationCatalog.GetApothecaryToastBought(l, boughtName)} (x{newCount}){drinkNote}");
                         _session.NotifyStateChanged();
-                        _unifiedCompactHud?.Refresh(_session);
-                        OpenCosmicApothecaryModal();
+                        _session.TryAutoPersistActiveCampaignSlot();
+                        if (!IsUnifiedHudStateSyncActive())
+                        {
+                            _unifiedCompactHud?.Refresh(_session);
+                            OpenCosmicApothecaryModal();
+                        }
                     },
                     height: 36f, enabled: canAfford, fontSize: 11.5f));
                 _serviceModalContent.Add(card);
@@ -2689,6 +2728,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 RecoverSquadAtTavern(_session.PlayerSquad);
                 RecoverSquadAtTavern(_session.ReserveSquad);
                 _session.NotifyStateChanged();
+                _session.TryAutoPersistActiveCampaignSlot();
             }
             _unifiedCompactHud?.Refresh(_session);
             CloseServiceModal();

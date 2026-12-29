@@ -41,6 +41,7 @@ namespace PlanetDiscover.Core.Items
         public ItemDefinition Definition;
         public ShopCategoryFilter Category;
         public EquipmentRarityTier Rarity;
+        public ItemQuality Quality = ItemQuality.Normal;
         public int NormalBasePrice;
         public int EffectiveUnitPrice;
         public int MaxStock;           // <= 0 = ilimitado (na Compra)
@@ -132,7 +133,9 @@ namespace PlanetDiscover.Core.Items
                         if (def == null) continue; // ignora itens removidos/legados (ex.: eq_shoulder_pauldron de saves antigos)
                         if (!HistoricalItemRules.CanListInShop(def) || !BossUniqueItemRules.CanAppearInShopForSale(def)) continue; // históricos/Pets/BossUnique nunca à venda
                         var cat = ClassifyCategory(def);
-                        string rawName = !string.IsNullOrEmpty(entry.DisplayName) ? entry.DisplayName : (def?.Name ?? entry.ItemId);
+                        string rawName = (def != null && !string.IsNullOrEmpty(def.Name))
+                            ? def.Name
+                            : (!string.IsNullOrEmpty(entry.DisplayName) ? entry.DisplayName : entry.ItemId);
                         string name = Tr(rawName);
                         string desc = Tr(def?.Description ?? string.Empty);
 
@@ -242,13 +245,17 @@ namespace PlanetDiscover.Core.Items
                         var def = ItemCatalog.Get(bb.ItemId);
                         if (def == null || !HistoricalItemRules.CanListInShop(def)) continue;
                         var cat = ClassifyCategory(def);
-                        string rawName = !string.IsNullOrEmpty(bb.DisplayName) ? bb.DisplayName : def.Name;
+                        string rawName = (def != null && !string.IsNullOrEmpty(def.Name))
+                            ? def.Name
+                            : (!string.IsNullOrEmpty(bb.DisplayName) ? bb.DisplayName : bb.ItemId);
                         string name = Tr(rawName);
                         string desc = Tr(def.Description ?? string.Empty);
 
                         if (!MatchesFilterAndSearch(cat, name, desc, filter, searchQuery) &&
                             !MatchesFilterAndSearch(cat, rawName, def.Description, filter, searchQuery))
                             continue;
+
+                        ItemQuality bbQuality = Enum.IsDefined(typeof(ItemQuality), bb.Quality) ? bb.Quality : ItemQuality.Normal;
 
                         rows.Add(new UniversalShopRowModel
                         {
@@ -259,6 +266,7 @@ namespace PlanetDiscover.Core.Items
                             Definition = def,
                             Category = cat,
                             Rarity = def.RarityTier,
+                            Quality = bbQuality,
                             NormalBasePrice = bb.SoldUnitSovereigns,
                             EffectiveUnitPrice = bb.BuybackUnitSovereigns,
                             MaxStock = bb.Quantity,
@@ -336,6 +344,9 @@ namespace PlanetDiscover.Core.Items
                 int rows = Math.Max(1, inventory.EffectiveGridRows);
                 int cols = InventorySystem.GridColumns;
 
+                ItemQuality targetQuality = isBuyBack && Enum.IsDefined(typeof(ItemQuality), row.Quality)
+                    ? row.Quality
+                    : ItemQuality.Normal;
                 long mergeRoom = 0;
                 int usedSlots = 0;
                 if (inventory.Stacks != null)
@@ -345,7 +356,7 @@ namespace PlanetDiscover.Core.Items
                         var s = inventory.Stacks[i];
                         if (s == null || string.IsNullOrEmpty(s.ItemId) || s.Quantity <= 0) continue;
                         usedSlots++;
-                        if (s.ItemId == row.ItemId && s.Quality == ItemQuality.Normal && s.Quantity < maxStack)
+                        if (s.ItemId == row.ItemId && s.Quality == targetQuality && s.Quantity < maxStack)
                             mergeRoom += maxStack - s.Quantity;
                     }
                 }

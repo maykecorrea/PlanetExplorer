@@ -1371,12 +1371,16 @@ namespace PlanetDiscover.Backend
             return ActionResult.Success(msg);
         }
 
-        private void TryAutoPersistActiveCampaignSlot()
+        public void TryAutoPersistActiveCampaignSlot()
         {
             if (_saveRepository == null) return;
+            if (PlanetDiscover.Core.Dream.DreamWorldState.IsDreaming) return;
+            string campaignId = CampaignId;
+            if (string.IsNullOrWhiteSpace(campaignId)) return;
             int targetSlot = ActiveSaveSlot >= 1 ? ActiveSaveSlot : LastCheckpointSaveSlot;
-            if (targetSlot >= 1 && _saveRepository.IsManualSlotOwnedByOrEmpty(targetSlot, EnsureCampaignId()))
+            if (targetSlot >= 1 && _saveRepository.IsManualSlotOwnedByOrEmpty(targetSlot, campaignId))
                 _saveRepository.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel);
+            _saveRepository.SaveCampaignAutoCheckpoint(this, CurrentSaveLocationLabel);
         }
 
         public void RecalculateInventoryMaxWeight()
@@ -6137,6 +6141,7 @@ namespace PlanetDiscover.Backend
                 }
                 SendProgressThenClaim();
             }));
+            TryAutoPersistActiveCampaignSlot();
             OnStateChanged?.Invoke();
             return true;
         }
@@ -6745,7 +6750,9 @@ namespace PlanetDiscover.Backend
             if (Clock != null) KoorDwarfMerchant.EnsureCuratedStockForCosmicDay(Clock.CosmicCycleDay);
             if (KoorDwarfMerchant.TryBuyItem(Inventory, itemId, quantity, out _, out string msg))
             {
-                NotifyWorldTradeCompleted(1);
+                NotifyWorldTradeCompleted(1, fireStateChanged: false);
+                TryAutoPersistActiveCampaignSlot();
+                OnStateChanged?.Invoke();
                 return ActionResult.Success(msg);
             }
             return ActionResult.Fail(msg);
@@ -6759,7 +6766,9 @@ namespace PlanetDiscover.Backend
             if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
             if (KoorDwarfMerchant.TrySellItem(Inventory, itemId, quantity, out _, out string msg))
             {
-                NotifyWorldTradeCompleted(1);
+                NotifyWorldTradeCompleted(1, fireStateChanged: false);
+                TryAutoPersistActiveCampaignSlot();
+                OnStateChanged?.Invoke();
                 return ActionResult.Success(msg);
             }
             return ActionResult.Fail(msg);
@@ -6774,6 +6783,7 @@ namespace PlanetDiscover.Backend
             if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
             if (KoorDwarfMerchant.TryBuybackItem(Inventory, buybackIndex, quantity, out _, out string msg))
             {
+                TryAutoPersistActiveCampaignSlot();
                 OnStateChanged?.Invoke();
                 return ActionResult.Success(msg);
             }
@@ -6881,6 +6891,7 @@ namespace PlanetDiscover.Backend
             if (res.Ok)
             {
                 SyncSquadWeaponMasteryBonuses();
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -6901,6 +6912,7 @@ namespace PlanetDiscover.Backend
             {
                 SyncSquadWeaponMasteryBonuses();
                 NotifyWorldCraftOrCook(1, fireStateChanged: false);
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -6920,6 +6932,7 @@ namespace PlanetDiscover.Backend
             {
                 SyncSquadWeaponMasteryBonuses();
                 NotifyWorldCraftOrCook(1, fireStateChanged: false);
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -6947,6 +6960,7 @@ namespace PlanetDiscover.Backend
             SyncSquadWeaponMasteryBonuses();
             if (res.Ok)
                 NotifyWorldCraftOrCook(1, fireStateChanged: false);
+            TryAutoPersistActiveCampaignSlot();
             Log(res.Message);
             OnStateChanged?.Invoke();
             return res;
@@ -6964,6 +6978,7 @@ namespace PlanetDiscover.Backend
                 Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals, itemId, out _, out string msg))
             {
                 NotifyWorldCraftOrCook(1, fireStateChanged: false);
+                TryAutoPersistActiveCampaignSlot();
                 Log(msg);
                 OnStateChanged?.Invoke();
                 return ActionResult.Success(msg);
@@ -7734,7 +7749,6 @@ namespace PlanetDiscover.Backend
             {
                 if (dustEarned > 0) CrystalDust += dustEarned;
                 NotifyTradeCompleted(1);
-                OnStateChanged?.Invoke();
             }
             Log(msg);
             return new ActionResult { Ok = ok, Message = msg };
@@ -8437,6 +8451,7 @@ namespace PlanetDiscover.Backend
         {
             bool ok = MothershipLoadoutSystem.BuyShipModule(itemId, Inventory, out string msg);
             if (!ok) return ActionResult.Fail(msg);
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -8448,6 +8463,7 @@ namespace PlanetDiscover.Backend
             var res = ShipForgeBlueprintSystem.TryUnlockBlueprint(Hangar, Inventory, blueprintOrItemId);
             if (res.Ok)
             {
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -8460,6 +8476,7 @@ namespace PlanetDiscover.Backend
             var res = ShipForgeBlueprintSystem.TryRecycleDuplicateBlueprint(Hangar, ResourceMine, Inventory, blueprintOrItemId);
             if (res.Ok)
             {
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -8473,6 +8490,7 @@ namespace PlanetDiscover.Backend
             if (res.Ok && autoEquip && Journey != null) Journey.MotherShipQuestEquippedShipItem = true;
             if (res.Ok)
             {
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -8854,6 +8872,7 @@ namespace PlanetDiscover.Backend
             if (res.CookedCount > 0 && Journey != null) Journey.MotherShipQuestCookedFirstDish = true;
             SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CraftItemsOrPotions, res.CookedCount);
             DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CraftItemOrPotion, res.CookedCount);
+            TryAutoPersistActiveCampaignSlot();
             Log(res.Message);
             OnStateChanged?.Invoke();
             return ActionResult.Success(res.Message);
@@ -8875,6 +8894,7 @@ namespace PlanetDiscover.Backend
             }
             if (res.Ok || res.IsQualityFailure)
             {
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -8889,6 +8909,7 @@ namespace PlanetDiscover.Backend
             if (!res.Ok) return ActionResult.Fail(res.Message);
             SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CraftItemsOrPotions, res.CookedCount);
             DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CraftItemOrPotion, res.CookedCount);
+            TryAutoPersistActiveCampaignSlot();
             Log(res.Message);
             OnStateChanged?.Invoke();
             return ActionResult.Success(res.Message);
@@ -8910,6 +8931,7 @@ namespace PlanetDiscover.Backend
             }
             if (res.Ok || res.IsQualityFailure)
             {
+                TryAutoPersistActiveCampaignSlot();
                 Log(res.Message);
                 OnStateChanged?.Invoke();
             }
@@ -8920,6 +8942,7 @@ namespace PlanetDiscover.Backend
         {
             if (!KitchenCookingSystem.BuyPantryIngredient(itemId, quantity, Inventory, out string msg))
                 return ActionResult.Fail(msg);
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -8931,6 +8954,7 @@ namespace PlanetDiscover.Backend
             Story.TotalTradesCompleted += count;
             SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CompleteTrades, count);
             DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CompleteTrade, count);
+            TryAutoPersistActiveCampaignSlot();
             OnStateChanged?.Invoke();
         }
 

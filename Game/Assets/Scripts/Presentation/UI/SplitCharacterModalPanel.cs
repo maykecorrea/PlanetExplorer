@@ -53,6 +53,10 @@ namespace PlanetDiscover.Presentation.UI
         private CombatUnitState _unit;
         private InventorySystem _inventory;
         private MedicalBackpackState _backpack;
+        private GameSession _subscribedSession;
+        private bool _isHandlingSessionStateChanged;
+        private InventorySystem _lastRenderedInventoryRef;
+        private ulong _lastRenderedInventoryGridHash;
         private bool _heroStagePreviewingOtherClass;
 
         private VisualElement _overlay;
@@ -204,16 +208,14 @@ namespace PlanetDiscover.Presentation.UI
 
         public void SetSession(GameSession session)
         {
+            bool sessionChanged = !ReferenceEquals(_session, session);
+            if (sessionChanged)
+                UnsubscribeFromSessionState();
             _session = session;
-            bool inventoryChanged = false;
-            if (session != null && session.Inventory != null)
-            {
-                inventoryChanged = !ReferenceEquals(_inventory, session.Inventory);
-                _inventory = session.Inventory;
-            }
-            _inventory?.EnsureGridSynchronized();
+            bool inventoryChanged = SyncInventoryFromSession(ensureSync: true);
             if (IsOpen)
             {
+                SubscribeToSessionState();
                 RefreshPartyRosterSwitcherBar();
                 if (_activeTab == CharacterModalTab.Equipment)
                 {
@@ -232,6 +234,172 @@ namespace PlanetDiscover.Presentation.UI
                     RefreshActiveTabContent();
                 }
             }
+        }
+
+        private bool SyncInventoryFromSession(bool ensureSync)
+        {
+            bool inventoryChanged = false;
+            if (_session != null && _session.Inventory != null)
+            {
+                inventoryChanged = !ReferenceEquals(_inventory, _session.Inventory);
+                _inventory = _session.Inventory;
+            }
+            if (ensureSync)
+                _inventory?.EnsureGridSynchronized();
+            return inventoryChanged;
+        }
+
+        private void SubscribeToSessionState()
+        {
+            if (!IsOpen) return;
+            if (_session == null)
+            {
+                UnsubscribeFromSessionState();
+                return;
+            }
+            if (ReferenceEquals(_subscribedSession, _session)) return;
+            UnsubscribeFromSessionState();
+            _subscribedSession = _session;
+            _subscribedSession.OnStateChanged += HandleSessionStateChanged;
+        }
+
+        private void UnsubscribeFromSessionState()
+        {
+            if (_subscribedSession != null)
+            {
+                _subscribedSession.OnStateChanged -= HandleSessionStateChanged;
+                _subscribedSession = null;
+            }
+        }
+
+        private void HandleSessionStateChanged()
+        {
+            if (this == null || !IsOpen)
+            {
+                UnsubscribeFromSessionState();
+                return;
+            }
+            if (_isHandlingSessionStateChanged) return;
+            _isHandlingSessionStateChanged = true;
+            try
+            {
+                bool inventoryChanged = SyncInventoryFromSession(ensureSync: false);
+                if (inventoryChanged)
+                {
+                    _inventory?.EnsureGridSynchronized();
+                    RefreshActiveTabContent();
+                    return;
+                }
+                if (_activeTab == CharacterModalTab.Inventory)
+                {
+                    ulong sig = ComputeInventoryGridSignature(_inventory);
+                    if (!ReferenceEquals(_lastRenderedInventoryRef, _inventory) || sig != _lastRenderedInventoryGridHash)
+                    {
+                        _inventory?.EnsureGridSynchronized();
+                        RefreshActiveTabContent();
+                        return;
+                    }
+                }
+                RefreshHeaderResourceIndicators();
+            }
+            finally
+            {
+                _isHandlingSessionStateChanged = false;
+            }
+        }
+
+        private static void MixHash(ref ulong hash, int value)
+        {
+            unchecked
+            {
+                hash ^= (uint)value;
+                hash *= 1099511628211UL;
+            }
+        }
+
+        private static void MixHash(ref ulong hash, string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                MixHash(ref hash, 0);
+                return;
+            }
+            unchecked
+            {
+                MixHash(ref hash, value.Length);
+                for (int i = 0; i < value.Length; i++)
+                {
+                    hash ^= value[i];
+                    hash *= 1099511628211UL;
+                }
+            }
+        }
+
+        private static ulong ComputeInventoryGridSignature(InventorySystem inv)
+        {
+            if (inv == null) return 0UL;
+            ulong h = 14695981039346656037UL;
+            MixHash(ref h, inv.InfiniteBackpack ? 1 : 0);
+            MixHash(ref h, inv.MaxSlots);
+            MixHash(ref h, inv.MaxWeight.GetHashCode());
+
+            if (inv.Stacks != null)
+            {
+                MixHash(ref h, inv.Stacks.Count);
+                for (int i = 0; i < inv.Stacks.Count; i++)
+                {
+                    var s = inv.Stacks[i];
+                    if (s == null) { MixHash(ref h, -1); continue; }
+                    MixHash(ref h, s.ItemId);
+                    MixHash(ref h, (int)s.Quality);
+                    MixHash(ref h, s.Quantity);
+                }
+            }
+            else
+            {
+                MixHash(ref h, -2);
+            }
+
+            if (inv.GridPlacements != null)
+            {
+                MixHash(ref h, inv.GridPlacements.Count);
+                for (int i = 0; i < inv.GridPlacements.Count; i++)
+                {
+                    var p = inv.GridPlacements[i];
+                    if (p == null) { MixHash(ref h, -1); continue; }
+                    MixHash(ref h, p.PlacementId);
+                    MixHash(ref h, p.ItemId);
+                    MixHash(ref h, (int)p.Quality);
+                    MixHash(ref h, p.Quantity);
+                    MixHash(ref h, p.GridX);
+                    MixHash(ref h, p.GridY);
+                    MixHash(ref h, p.Width);
+                    MixHash(ref h, p.Height);
+                }
+            }
+            else
+            {
+                MixHash(ref h, -2);
+            }
+
+            if (inv.OverflowMailbox != null)
+            {
+                MixHash(ref h, inv.OverflowMailbox.Count);
+                for (int i = 0; i < inv.OverflowMailbox.Count; i++)
+                {
+                    var st = inv.OverflowMailbox[i];
+                    if (st == null) { MixHash(ref h, -1); continue; }
+                    MixHash(ref h, st.ItemId);
+                    MixHash(ref h, (int)st.Quality);
+                    MixHash(ref h, st.Quantity);
+                }
+            }
+            else
+            {
+                MixHash(ref h, -2);
+            }
+
+            return h;
         }
 
         private GameSession ResolveSession()
@@ -260,12 +428,16 @@ namespace PlanetDiscover.Presentation.UI
             BgmMusicPlayerOverlay.Instance?.SetDiscreetModalMode(true);
             ApplySidebarLayoutFromOverlay();
             SyncTabActiveVisuals();
+            ResolveSession();
+            SyncInventoryFromSession(ensureSync: true);
+            SubscribeToSessionState();
             RefreshActiveTabContent();
             _combatPowerPlaque?.PlayOpen(Time.realtimeSinceStartup); // número do Poder de Combate conta de 0 ao valor ao abrir
         }
 
         public void Close()
         {
+            UnsubscribeFromSessionState();
             // Pontos colocados na aba Nível sem clicar em SALVAR voltam para redistribuição ao fechar a janela!
             if (_unit != null && _unit.HasPendingAttributeDraft)
                 RevertPendingAttributeDraft(silent: false);
@@ -304,7 +476,11 @@ namespace PlanetDiscover.Presentation.UI
             if (IsOpen && _activeTab == tab)
                 Close();
             else
+            {
+                ResolveSession();
+                SyncInventoryFromSession(ensureSync: false);
                 Open(tab);
+            }
         }
 
         private int _subModalClosedFrame = -1;
@@ -440,12 +616,14 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDisable()
         {
+            UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _heroStage?.SetStageVisible(false);
         }
 
         private void OnDestroy()
         {
+            UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _partyFormationStage?.ReleaseBackdropVideoResources();
             UnhookClanTabService();
@@ -5036,6 +5214,8 @@ namespace PlanetDiscover.Presentation.UI
         private void BuildInventoryView(VisualElement root)
         {
             _inventory?.EnsureGridSynchronized();
+            _lastRenderedInventoryRef = _inventory;
+            _lastRenderedInventoryGridHash = ComputeInventoryGridSignature(_inventory);
             RefreshHeaderResourceIndicators();
 
             // Grade Tetris 10x8 preenchendo TODA a área útil do painel esquerdo (sem barras extras em cima/embaixo)

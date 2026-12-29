@@ -163,7 +163,15 @@ namespace PlanetDiscover.Core.Base
                 case PlanetResourceType.OrganicMatter: OrganicMatter += amount; break;
                 case PlanetResourceType.Minerals: Minerals += amount; break;
             }
-            inv?.AddItem(GetResourceItemId(type), amount);
+            if (inv != null)
+            {
+                string itemId = GetResourceItemId(type);
+                if (!inv.AddItem(itemId, amount))
+                {
+                    if (inv.OverflowMailbox == null) inv.OverflowMailbox = new List<ItemStack>();
+                    inv.OverflowMailbox.Add(new ItemStack { ItemId = itemId, Quality = ItemQuality.Normal, Quantity = amount });
+                }
+            }
         }
 
         public bool ConsumeResource(PlanetResourceType type, int amount, InventorySystem inv = null)

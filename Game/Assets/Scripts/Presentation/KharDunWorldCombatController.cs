@@ -1265,7 +1265,7 @@ namespace PlanetDiscover.Presentation
                     }
                     else
                     {
-                        bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_heal", Hero, Session.MedicalBackpack, Session.Inventory, false, out string msg);
+                        bool ok = TryUseFallbackHealPotion(out string msg);
                         if (ok) Session?.NotifyWorldPotionUsed(1);
                         if (_scene != null) _scene.Toast(!string.IsNullOrEmpty(msg) ? msg : (ok ? "Poção usada!" : "Sem Poção de Vida no inventário!"));
                     }
@@ -1283,6 +1283,39 @@ namespace PlanetDiscover.Presentation
                 }
                 if (_scene != null) _scene.Toast(!string.IsNullOrEmpty(msg) ? msg : "Sem Poção de Mana no inventário!");
             }
+        }
+
+        private static readonly string[] HealPotionFallbackIds =
+        {
+            "pot_heal",
+            "pot_heal_t2",
+            "pot_heal_high",
+            "pot_heal_t3",
+            "pot_heal_t4",
+            "pot_heal_t5",
+            "pot_heal_t6"
+        };
+
+        private bool TryUseFallbackHealPotion(out string msg)
+        {
+            msg = null;
+            if (Session == null || Hero == null) return false;
+            string lastFailMsg = null;
+            for (int i = 0; i < HealPotionFallbackIds.Length; i++)
+            {
+                string id = HealPotionFallbackIds[i];
+                if (HudConsumableQuickBar.CountOf(Session, id) <= 0) continue;
+                if (ConsumableAndFoodRules.UseMedicalItem(id, Hero, Session.MedicalBackpack, Session.Inventory, false, out msg))
+                    return true;
+                if (!string.IsNullOrEmpty(msg))
+                {
+                    lastFailMsg = msg;
+                    if (!msg.StartsWith("Sem ", StringComparison.Ordinal))
+                        break;
+                }
+            }
+            msg = !string.IsNullOrEmpty(lastFailMsg) ? lastFailMsg : "Sem Poção de Vida no inventário!";
+            return false;
         }
 
         private void TryUseSlot(int slotIndex)

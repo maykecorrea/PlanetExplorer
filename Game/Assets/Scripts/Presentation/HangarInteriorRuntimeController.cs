@@ -1325,6 +1325,8 @@ namespace PlanetDiscover.Presentation
                     onOpenShipEquipment: () => OpenShipEquipmentModal(startOnArsenalTab: false),
                     onStateMutated: () =>
                     {
+                        _session?.NotifyStateChanged();
+                        _session?.TryAutoPersistActiveCampaignSlot();
                         _tacticalConsoleLive?.NotifySessionUpdated();
                         ShowToast(LocalizationCatalog.T("Forja Espacial atualizada no Hangar.", "Ship Forge updated in Hangar."));
                     });

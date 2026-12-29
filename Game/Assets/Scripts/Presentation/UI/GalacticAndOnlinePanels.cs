@@ -720,7 +720,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // 2. Comércio Local no Planeta Atual (Vender cargas da bolsa!)
-            if (_session != null && currentPlanet != null)
+            if (_session?.Inventory != null && currentPlanet != null)
             {
                 var localHdr = new Label($"MERCADO LOCAL ATUAL: {currentPlanet.Name.ToUpperInvariant()} — VENDER CARGAS DA BOLSA");
                 localHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -731,6 +731,7 @@ namespace PlanetDiscover.Presentation.UI
                 _starMapPreviewContainer.Add(localHdr);
 
                 int shown = 0;
+                _session.Inventory.EnsureGridSynchronized();
                 foreach (var st in _session.Inventory.Stacks)
                 {
                     if (st == null || st.Quantity <= 0) continue;

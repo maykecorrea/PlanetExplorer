@@ -2864,12 +2864,19 @@ namespace PlanetDiscover.Presentation
 
         public void CareAndCollectAnimal(string animalId)
         {
+            if (Session?.Livestock == null) return;
             bool any = false;
-            if (Session.Livestock.CollectProduct(animalId, Session.Inventory, out string colMsg)) { any = true; Session.Log(colMsg); }
+            bool collected = false;
+            if (Session.Livestock.CollectProduct(animalId, Session.Inventory, out string colMsg)) { any = true; collected = true; Session.Log(colMsg); }
             if (Session.Livestock.FeedAnimal(animalId, Session.Inventory, out string feedMsg)) { any = true; Session.Log(feedMsg); }
             if (Session.Livestock.PetAnimal(animalId, out string petMsg)) { any = true; Session.Log(petMsg); }
-            if (any) DailyMissionSystem.NotifyProgress(Session.DailyMissions, DailyTaskType.CareForFarmOrAnimals, 1);
-            _hud.RefreshAll();
+            if (any)
+            {
+                DailyMissionSystem.NotifyProgress(Session.DailyMissions, DailyTaskType.CareForFarmOrAnimals, 1);
+                Session?.NotifyStateChanged();
+                if (collected) Session?.TryAutoPersistActiveCampaignSlot();
+            }
+            _hud?.RefreshAll();
         }
 
         private void OnDestroy()

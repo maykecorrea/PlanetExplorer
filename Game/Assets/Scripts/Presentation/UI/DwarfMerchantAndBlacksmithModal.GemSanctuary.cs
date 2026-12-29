@@ -913,6 +913,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 GemWorkbenchAccess.RecordMutation(GemVenue);
                 _session?.NotifyStateChanged();
+                _session?.TryAutoPersistActiveCampaignSlot();
             }
 
             if (ok && !string.IsNullOrEmpty(upgradedId))
@@ -1385,6 +1386,7 @@ namespace PlanetDiscover.Presentation.UI
                                     {
                                         GemWorkbenchAccess.RecordMutation(GemVenue);
                                         _session?.NotifyStateChanged();
+                                        _session?.TryAutoPersistActiveCampaignSlot();
                                         _selectedGemId = sockGemId;
                                         _gemAltarShowCodex = false;
                                         OnForgeActionPerformed?.Invoke(false);
@@ -1399,6 +1401,7 @@ namespace PlanetDiscover.Presentation.UI
                                     {
                                         GemWorkbenchAccess.RecordMutation(GemVenue);
                                         _session?.NotifyStateChanged();
+                                        _session?.TryAutoPersistActiveCampaignSlot();
                                     }
                                     _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
                                     if (ok) OnForgeActionPerformed?.Invoke(true);

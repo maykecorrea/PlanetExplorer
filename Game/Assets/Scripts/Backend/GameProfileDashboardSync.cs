@@ -577,6 +577,7 @@ namespace PlanetDiscover.Backend
 
             session.Log(summaryMessage);
             session.NotifyStateChanged();
+            session.TryAutoPersistActiveCampaignSlot();
             return true;
         }
     }

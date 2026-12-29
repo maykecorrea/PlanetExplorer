@@ -553,6 +553,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             RefreshVaelMoraPartyHud();
         }
 
+        private static readonly string[] HealPotionFallbackIds =
+        {
+            "pot_heal",
+            "pot_heal_t2",
+            "pot_heal_high",
+            "pot_heal_t3",
+            "pot_heal_t4",
+            "pot_heal_t5",
+            "pot_heal_t6"
+        };
+
         private bool TryUseSessionPotion()
         {
             if (HudConsumableQuickBar.DidConsumeInputThisFrame)
@@ -564,17 +575,22 @@ namespace PlanetDiscover.Presentation.VaelMora
             var hero = (Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0) ? Session.PlayerSquad[0] : _heroUnit;
             if (Session != null && hero != null)
             {
-                bool ok = PlanetDiscover.Core.Items.ConsumableAndFoodRules.UseMedicalItem(
-                    "pot_heal", hero, Session.MedicalBackpack, Session.Inventory, false, out string msg)
-                    || PlanetDiscover.Core.Items.ConsumableAndFoodRules.UseMedicalItem(
-                        "pot_heal_t2", hero, Session.MedicalBackpack, Session.Inventory, false, out msg);
-                if (ok)
+                for (int i = 0; i < HealPotionFallbackIds.Length; i++)
                 {
-                    HudConsumableQuickBar.MarkInputConsumedThisFrame();
-                    _heroHp = Mathf.Clamp(hero.CurrentHp, 0f, hero.MaxHp);
-                    _lastSyncedSessionHp = hero.CurrentHp;
-                    _hud?.Toast(!string.IsNullOrEmpty(msg) ? msg : LocalizationCatalog.T("Poção usada!", "Potion used!", Lang), 1.8f);
-                    return true;
+                    string id = HealPotionFallbackIds[i];
+                    if (HudConsumableQuickBar.CountOf(Session, id) <= 0) continue;
+                    bool ok = PlanetDiscover.Core.Items.ConsumableAndFoodRules.UseMedicalItem(
+                        id, hero, Session.MedicalBackpack, Session.Inventory, false, out string msg);
+                    if (ok)
+                    {
+                        HudConsumableQuickBar.MarkInputConsumedThisFrame();
+                        _heroHp = Mathf.Clamp(hero.CurrentHp, 0f, hero.MaxHp);
+                        _lastSyncedSessionHp = hero.CurrentHp;
+                        _hud?.Toast(!string.IsNullOrEmpty(msg) ? msg : LocalizationCatalog.T("Poção usada!", "Potion used!", Lang), 1.8f);
+                        return true;
+                    }
+                    if (!string.IsNullOrEmpty(msg) && !msg.StartsWith("Sem ", StringComparison.Ordinal))
+                        break;
                 }
             }
             return false;

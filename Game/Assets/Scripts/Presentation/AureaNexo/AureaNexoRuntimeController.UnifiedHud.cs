@@ -322,6 +322,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
+            if (_itemsDock != null) _itemsDock.Refresh();
             RefreshServiceModalIfOpen();
         }
 

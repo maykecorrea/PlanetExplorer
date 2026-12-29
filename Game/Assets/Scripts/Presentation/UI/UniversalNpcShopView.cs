@@ -1913,7 +1913,12 @@ namespace PlanetDiscover.Presentation.UI
                 else
                 {
                     ok = shop.TryBuyItem(session.Inventory, row.ItemId, quantity, out _, out msg);
-                    if (ok) session.NotifyWorldTradeCompleted(1);
+                    if (ok)
+                    {
+                        session.NotifyWorldTradeCompleted(1, fireStateChanged: false);
+                        session.TryAutoPersistActiveCampaignSlot();
+                        session.NotifyStateChanged();
+                    }
                 }
             }
             else if (row.Mode == ShopModeTab.Sell)
@@ -1927,7 +1932,12 @@ namespace PlanetDiscover.Presentation.UI
                 else
                 {
                     ok = shop.TrySellItem(session.Inventory, row.ItemId, quantity, out _, out msg);
-                    if (ok) session.NotifyWorldTradeCompleted(1);
+                    if (ok)
+                    {
+                        session.NotifyWorldTradeCompleted(1, fireStateChanged: false);
+                        session.TryAutoPersistActiveCampaignSlot();
+                        session.NotifyStateChanged();
+                    }
                 }
             }
             else if (row.Mode == ShopModeTab.BuyBack)
@@ -1941,7 +1951,11 @@ namespace PlanetDiscover.Presentation.UI
                 else
                 {
                     ok = shop.TryBuybackItem(session.Inventory, row.BuybackIndex, quantity, out _, out msg);
-                    if (ok) session.NotifyStateChanged();
+                    if (ok)
+                    {
+                        session.TryAutoPersistActiveCampaignSlot();
+                        session.NotifyStateChanged();
+                    }
                 }
             }
 
@@ -1974,6 +1988,7 @@ namespace PlanetDiscover.Presentation.UI
             if (ok && count > 0)
             {
                 session.NotifyWorldTradeCompleted(1, fireStateChanged: false);
+                session.TryAutoPersistActiveCampaignSlot();
                 session.NotifyStateChanged();
                 _currentQuote = ShopText.JunkSoldQuote(count, earned);
                 _onTradeCompleted?.Invoke();

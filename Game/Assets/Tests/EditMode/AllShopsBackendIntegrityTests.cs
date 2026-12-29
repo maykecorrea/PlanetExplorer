@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
+using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Farming;
 using PlanetDiscover.Core.Items;
@@ -636,6 +638,224 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 offer.UnitPriceSovereigns = originalPrice;
             }
+        }
+
+        [Test]
+        public void UniversalShopLogic_BuildRows_PrefersLiveItemCatalogNameOverStaleSerializedDisplayName()
+        {
+            var ironDef = ItemCatalog.Get("ore_iron");
+            var manaDef = ItemCatalog.Get("pot_mana");
+            Assert.IsNotNull(ironDef);
+            Assert.IsNotNull(manaDef);
+
+            const string staleBuyName = "Nome Legado Obsoleto Buy";
+            const string staleBuyBackName = "Nome Legado Obsoleto BuyBack";
+            Assert.AreNotEqual(ironDef.Name, staleBuyName);
+            Assert.AreNotEqual(manaDef.Name, staleBuyBackName);
+
+            var shop = new NpcMerchantShop();
+            shop.Stock.Add(new MerchantStockEntry
+            {
+                ItemId = "ore_iron",
+                DisplayName = staleBuyName,
+                MaxStock = 5,
+                RemainingStock = 5,
+                NormalBasePrice = ironDef.BasePrice,
+                MerchantUnitPrice = ironDef.BasePrice
+            });
+            shop.BuybackItems.Add(new MerchantBuybackEntry
+            {
+                ItemId = "pot_mana",
+                DisplayName = staleBuyBackName,
+                Quantity = 2,
+                SoldUnitSovereigns = 10,
+                BuybackUnitSovereigns = 11,
+                Quality = ItemQuality.Normal
+            });
+
+            var buyRows = UniversalShopLogic.BuildRows(
+                shop,
+                new InventorySystem(),
+                ShopModeTab.Buy,
+                ShopCategoryFilter.All,
+                ShopSortMode.Name,
+                string.Empty);
+            Assert.AreEqual(1, buyRows.Count);
+            Assert.AreEqual(ironDef.Name, buyRows[0].DisplayName,
+                "BuildRows(Buy) deve priorizar def.Name vivo do ItemCatalog sobre DisplayName serializado antigo.");
+
+            var bbRows = UniversalShopLogic.BuildRows(
+                shop,
+                new InventorySystem(),
+                ShopModeTab.BuyBack,
+                ShopCategoryFilter.All,
+                ShopSortMode.Name,
+                string.Empty);
+            Assert.AreEqual(1, bbRows.Count);
+            Assert.AreEqual(manaDef.Name, bbRows[0].DisplayName,
+                "BuildRows(BuyBack) deve priorizar def.Name vivo do ItemCatalog sobre DisplayName serializado antigo.");
+        }
+
+        [Test]
+        public void ResourceMineSystem_AddResource_FullInventoryPreservesItemInOverflowMailbox()
+        {
+            var mine = new ResourceMineSystem();
+            int metalsBefore = mine.Metals;
+            int mineralsBefore = mine.Minerals;
+
+            // Caso 1: Grade/slots cheios (com peso livre suficiente)
+            var fullSlotInv = new InventorySystem { MaxSlots = 1, MaxWeight = 500f };
+            Assert.IsTrue(fullSlotInv.AddItem("drop_slime", 1));
+            mine.AddResource(PlanetResourceType.Metals, 3, fullSlotInv);
+
+            Assert.AreEqual(metalsBefore + 3, mine.Metals, "ResourceMine.Metals deve continuar sendo incrementado.");
+            Assert.AreEqual(0, fullSlotInv.GetCount("res_metals"), "Item nao deve entrar na mochila cheia.");
+            Assert.AreEqual(3, fullSlotInv.GetOverflowQuantity("res_metals"),
+                "Com slots cheios, AddResource deve preservar o item em inv.OverflowMailbox em vez de descartar.");
+            AssertStacksAndGridInSync(fullSlotInv);
+
+            // Caso 2: Limite de peso excedido
+            var lightInv = new InventorySystem { MaxSlots = 48, MaxWeight = 0.01f };
+            mine.AddResource(PlanetResourceType.Minerals, 2, lightInv);
+
+            Assert.AreEqual(mineralsBefore + 2, mine.Minerals, "ResourceMine.Minerals deve continuar sendo incrementado.");
+            Assert.AreEqual(0, lightInv.GetCount("res_minerals"), "Item nao deve entrar na mochila sem peso livre.");
+            Assert.AreEqual(2, lightInv.GetOverflowQuantity("res_minerals"),
+                "Com peso excedido, AddResource deve preservar o item em inv.OverflowMailbox em vez de descartar.");
+            AssertStacksAndGridInSync(lightInv);
+        }
+
+        [Test]
+        public void Round2ShopAndInventoryFixes_SourceContracts_StayWired()
+        {
+            // 1. AureaNexoRuntimeController: persistencia apos Botica/Exchange/Bank/Tavern/Contract e clamp int.MaxValue
+            string aurea = ReadRepoFile("Game/Assets/Scripts/Presentation/AureaNexo/AureaNexoRuntimeController.cs");
+            string completeContract = ExtractBlock(aurea, "public bool CompleteContract(");
+            StringAssert.Contains("int.MaxValue", completeContract);
+            StringAssert.Contains("offer.RewardSob", completeContract);
+            StringAssert.Contains("TryAutoPersistActiveCampaignSlot(", completeContract);
+            StringAssert.Contains("TryAutoPersistActiveCampaignSlot(", ExtractBlock(aurea, "public bool TryRenewContractsBoard("));
+            StringAssert.Contains("TryAutoPersistActiveCampaignSlot(", ExtractBlock(aurea, "private void ExecutePrismaticTrade("));
+            StringAssert.Contains("TryAutoPersistActiveCampaignSlot(", ExtractBlock(aurea, "private void ExecuteBankExchange("));
+            StringAssert.Contains("TryAutoPersistActiveCampaignSlot(", ExtractBlock(aurea, "private void OpenCosmicApothecaryModal("));
+            StringAssert.Contains("TryAutoPersistActiveCampaignSlot(", ExtractBlock(aurea, "private void RestSquadAtImperialTavern("));
+
+            // 2. SplitCharacterModalPanel: sincroniza _inventory em Open()/Toggle() e assina/desassina OnStateChanged
+            string split = ReadRepoFile("Game/Assets/Scripts/Presentation/UI/SplitCharacterModalPanel.cs");
+            string syncHelper = ExtractBlock(split, "private bool SyncInventoryFromSession(");
+            StringAssert.Contains("_inventory =", syncHelper);
+            StringAssert.Contains(".Inventory", syncHelper);
+            string splitOpen = ExtractBlock(split, "public void Open(CharacterModalTab tab");
+            StringAssert.Contains("SyncInventoryFromSession(", splitOpen);
+            StringAssert.Contains("SubscribeToSessionState(", splitOpen);
+            StringAssert.Contains("SyncInventoryFromSession(", ExtractBlock(split, "public void Toggle(CharacterModalTab tab"));
+            StringAssert.Contains("OnStateChanged +=", ExtractBlock(split, "private void SubscribeToSessionState("));
+            StringAssert.Contains("OnStateChanged -=", ExtractBlock(split, "private void UnsubscribeFromSessionState("));
+
+            // 3. KharDunWorldCombatController & VaelMoraSceneRuntimeController.UnifiedHud: pot_heal_high no fallback [R]
+            string kd = ReadRepoFile("Game/Assets/Scripts/Presentation/KharDunWorldCombatController.cs");
+            StringAssert.Contains("\"pot_heal_high\"", ExtractBlock(kd, "private static readonly string[] HealPotionFallbackIds ="));
+            StringAssert.Contains("HealPotionFallbackIds", ExtractBlock(kd, "private bool TryUseFallbackHealPotion("));
+            StringAssert.Contains("TryUseFallbackHealPotion(", ExtractBlock(kd, "if (DesktopInputRouter.WasUsePotionPressed()"));
+
+            string vm = ReadRepoFile("Game/Assets/Scripts/Presentation/VaelMora/VaelMoraSceneRuntimeController.UnifiedHud.cs");
+            StringAssert.Contains("\"pot_heal_high\"", ExtractBlock(vm, "private static readonly string[] HealPotionFallbackIds ="));
+            StringAssert.Contains("HealPotionFallbackIds", ExtractBlock(vm, "private bool TryUseSessionPotion("));
+
+            // 4. HangarInteriorRuntimeController: notifica e persiste em onStateMutated da Forja Espacial
+            string hangar = ReadRepoFile("Game/Assets/Scripts/Presentation/HangarInteriorRuntimeController.cs");
+            string onStateMutated = ExtractBlock(hangar, "onStateMutated: () =>");
+            StringAssert.Contains("NotifyStateChanged(", onStateMutated);
+            StringAssert.Contains("TryAutoPersistActiveCampaignSlot(", onStateMutated);
+        }
+
+        private static string FindRepoRoot()
+        {
+            string[] seeds = { Directory.GetCurrentDirectory(), AppContext.BaseDirectory };
+            foreach (string seed in seeds)
+            {
+                if (string.IsNullOrWhiteSpace(seed)) continue;
+                var dir = new DirectoryInfo(seed);
+                while (dir != null)
+                {
+                    if (File.Exists(Path.Combine(dir.FullName, "Game", "ProjectSettings", "ProjectVersion.txt")))
+                        return dir.FullName;
+                    dir = dir.Parent;
+                }
+            }
+
+            Assert.Fail("Nao foi possivel localizar a raiz do repositorio.");
+            return null;
+        }
+
+        private static string ReadRepoFile(string relPath)
+            => File.ReadAllText(Path.Combine(FindRepoRoot(), relPath));
+
+        private static string ExtractBlock(string src, string startMarker)
+        {
+            int start = src.IndexOf(startMarker, StringComparison.Ordinal);
+            Assert.Greater(start, -1, $"Bloco nao encontrado: {startMarker}");
+            int openBrace = src.IndexOf('{', start);
+            Assert.Greater(openBrace, -1, $"Abertura de bloco '{{' nao encontrada para: {startMarker}");
+
+            int depth = 0;
+            bool inLineComment = false;
+            bool inBlockComment = false;
+            bool inString = false;
+            bool inVerbatimString = false;
+            bool inChar = false;
+
+            for (int i = openBrace; i < src.Length; i++)
+            {
+                char c = src[i];
+                char next = i + 1 < src.Length ? src[i + 1] : '\0';
+
+                if (inLineComment)
+                {
+                    if (c == '\n') inLineComment = false;
+                    continue;
+                }
+                if (inBlockComment)
+                {
+                    if (c == '*' && next == '/') { inBlockComment = false; i++; }
+                    continue;
+                }
+                if (inVerbatimString)
+                {
+                    if (c == '"' && next == '"') { i++; continue; }
+                    if (c == '"') inVerbatimString = false;
+                    continue;
+                }
+                if (inString)
+                {
+                    if (c == '\\') { i++; continue; }
+                    if (c == '"') inString = false;
+                    continue;
+                }
+                if (inChar)
+                {
+                    if (c == '\\') { i++; continue; }
+                    if (c == '\'') inChar = false;
+                    continue;
+                }
+
+                if (c == '/' && next == '/') { inLineComment = true; i++; continue; }
+                if (c == '/' && next == '*') { inBlockComment = true; i++; continue; }
+                if (c == '@' && next == '"') { inVerbatimString = true; i++; continue; }
+                if (c == '"') { inString = true; continue; }
+                if (c == '\'') { inChar = true; continue; }
+
+                if (c == '{') depth++;
+                else if (c == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                        return src.Substring(start, (i - start) + 1);
+                }
+            }
+
+            Assert.Fail($"Fechamento de bloco '}}' nao encontrado para: {startMarker}");
+            return string.Empty;
         }
 
         private static void AssertStacksAndGridInSync(InventorySystem inv)
