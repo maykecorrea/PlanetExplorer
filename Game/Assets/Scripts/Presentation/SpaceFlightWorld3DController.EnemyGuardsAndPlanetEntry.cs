@@ -2002,42 +2002,136 @@ namespace PlanetDiscover.Presentation
         // =====================================================================
         // INTEGRAÇÃO DO FEIXE LASER SABRE DE LUZ HDR (MIRA, RAYCAST ANALÍTICO, DANO & 8 FASES)
         // =====================================================================
+        private PlayableShipLaserStyle ResolveActivePlayerLaserStyle()
+        {
+            if (_session != null)
+            {
+                var activeShip = _session.GetActivePilotShip();
+                if (activeShip != null && !string.IsNullOrEmpty(activeShip.ShipId))
+                    return PlayableShipCatalog.ResolveLaserStyle(activeShip.ShipId);
+            }
+
+            if (_dualLaserVfx != null && _dualLaserVfx.ActiveStyle != null)
+                return _dualLaserVfx.ActiveStyle;
+
+            string shipId = !string.IsNullOrEmpty(_builtPlayerShipId)
+                ? _builtPlayerShipId
+                : PlayableShipCatalog.DefaultShipId;
+            return PlayableShipCatalog.ResolveLaserStyle(shipId);
+        }
+
+        private float ResolvePlayerLaserEngagementRange(PlayableShipLaserStyle style = null)
+        {
+            if (_dualLaserVfx != null)
+                return Mathf.Max(1450f, _dualLaserVfx.MaxRange);
+
+            PlayableShipLaserStyle resolved = style ?? ResolveActivePlayerLaserStyle();
+            return resolved != null
+                ? Mathf.Clamp(resolved.MaxRangeMeters, 1450f, 2400f)
+                : 1500f;
+        }
+
+        private bool TryResolvePlayerCrosshairLaserRay(
+            Transform shipTransform,
+            out Vector3 camOrigin,
+            out Vector3 rayOrigin,
+            out Vector3 rayDir)
+        {
+            Vector3 shipFwd = shipTransform.forward.sqrMagnitude > 0.0001f
+                ? shipTransform.forward.normalized
+                : Vector3.forward;
+            camOrigin = shipTransform.position;
+            rayOrigin = shipTransform.position + shipFwd * 2.2f;
+            rayDir = shipFwd;
+
+            Camera cam = FlightCamera;
+            if (cam == null || cam.pixelWidth <= 0 || cam.pixelHeight <= 0)
+                return false;
+
+            Ray camRay = cam.ViewportPointToRay(new Vector3(0.5f, 0.58f, 0f));
+            Vector3 rawOrigin = camRay.origin;
+            Vector3 rawDir = camRay.direction;
+            if (!IsFinite(rawOrigin.x) || !IsFinite(rawOrigin.y) || !IsFinite(rawOrigin.z)
+                || !IsFinite(rawDir.x) || !IsFinite(rawDir.y) || !IsFinite(rawDir.z)
+                || rawDir.sqrMagnitude <= 0.0001f)
+            {
+                return false;
+            }
+
+            Vector3 candidateDir = rawDir.normalized;
+            if (Vector3.Dot(shipFwd, candidateDir) < 0.88f)
+                return false;
+
+            if ((rawOrigin - shipTransform.position).sqrMagnitude > 60f * 60f)
+                return false;
+
+            float depthToShip = Mathf.Max(0f, Vector3.Dot(shipTransform.position - rawOrigin, candidateDir));
+            camOrigin = rawOrigin;
+            rayOrigin = rawOrigin + candidateDir * (depthToShip + 2.2f);
+            rayDir = candidateDir;
+            return true;
+        }
+
         private Vector3 ResolveSpaceLaserConvergeAimPoint()
         {
-            if (_shipRoot == null) return Vector3.forward * 420f;
+            float beamRange = _dualLaserVfx != null ? Mathf.Max(1450f, _dualLaserVfx.MaxRange) : 1500f;
+            if (_shipRoot == null) return Vector3.forward * beamRange;
             Transform st = _shipRoot.transform;
-            const float beamRange = 420f;
+            Vector3 shipFwd = st.forward.sqrMagnitude > 0.0001f ? st.forward.normalized : Vector3.forward;
 
-            // 1. Com Mira IA ligada: converge suavemente para o inimigo dentro do cone frontal (~26°),
-            // sem sobrescrever um alvo ativo de outro tipo diretamente sob a mira (CrosshairAim)
+            bool hasCrosshairRay = TryResolvePlayerCrosshairLaserRay(
+                st,
+                out Vector3 camOrigin,
+                out Vector3 rayOrigin,
+                out Vector3 aimDir);
+
+            // 1. Alvo ativo unificado (trava manual [R] ou retícula) tem prioridade absoluta:
+            // um inimigo distante travado (500m-1450m) nunca é sequestrado por um guarda próximo (<= 280m)!
+            if (ResolveUnifiedActiveTargetWorldPos(beamRange, out Vector3 activePos, out _, out _, out _, out _))
+            {
+                Vector3 toLocked = activePos - st.position;
+                float dist = toLocked.magnitude;
+                if (dist > 1f && dist <= beamRange)
+                {
+                    bool shipAligned = Vector3.Dot(shipFwd, toLocked / dist) >= 0.94f;
+                    bool crosshairAligned = false;
+                    if (hasCrosshairRay)
+                    {
+                        Vector3 toFromCam = activePos - camOrigin;
+                        float camDist = toFromCam.magnitude;
+                        if (camDist > 0.5f && Vector3.Dot(aimDir, toFromCam / camDist) >= 0.95f)
+                            crosshairAligned = true;
+                    }
+
+                    if (shipAligned || crosshairAligned)
+                        return activePos;
+                }
+            }
+
+            // 2. Com Mira IA ligada e nenhum alvo ativo alinhado: assiste suavemente no cone frontal restrito
+            float aiAssistRange = Mathf.Min(beamRange * 0.65f, 900f);
             if (AiAimAssistEnabled
                 && (CurrentTargetLock.TargetSource != SpaceTargetSource.CrosshairAim || CurrentTargetLock.TargetKind == SpaceMissileTargetKind.Guard)
-                && TryFindAiAimAssistTarget(280f, 0.898f, out EnemyGuardShip aiEnemy, out _, out _))
+                && TryFindAiAimAssistTarget(aiAssistRange, 0.935f, out EnemyGuardShip aiEnemy, out _, out _))
             {
                 if (aiEnemy != null && aiEnemy.IsAlive && aiEnemy.Root != null)
                 {
                     Vector3 toTarget = aiEnemy.Root.position - st.position;
                     float dist = toTarget.magnitude;
-                    Vector3 blendedDir = Vector3.Slerp(st.forward, toTarget / Mathf.Max(0.01f, dist), 0.82f).normalized;
-                    return st.position + blendedDir * dist;
+                    if (dist > 0.5f)
+                    {
+                        Vector3 blendedDir = Vector3.Slerp(shipFwd, toTarget / dist, 0.96f).normalized;
+                        return st.position + blendedDir * dist;
+                    }
                 }
             }
 
-            // 2. Com alvo ativo unificado dentro do cone frontal de gimbal (~16°), converge direto no casco inimigo!
-            if (ResolveUnifiedActiveTargetWorldPos(beamRange, out Vector3 activePos, out _, out _, out _, out _))
-            {
-                Vector3 toLocked = activePos - st.position;
-                float dist = toLocked.magnitude;
-                if (dist > 1f && dist <= beamRange && Vector3.Dot(st.forward, toLocked / dist) >= 0.96f)
-                    return activePos;
-            }
-
-            // 3. Caso contrário, projeta o feixe exatamente ao longo do eixo frontal da Nave-Mãe (convergindo no alvo sob a mira)
-            var centerHit = ResolveAnalyticalSpaceLaserHit(st.position + st.forward * 2.2f, st.forward, beamRange);
+            // 3. Fallback manual: projeta pela retícula do jogador (ou eixo frontal da nave) até beamRange (1450m-1800m)
+            var centerHit = ResolveAnalyticalSpaceLaserHit(rayOrigin, aimDir, beamRange);
             if (centerHit.DidHit)
                 return centerHit.Point;
 
-            return st.position + st.forward * beamRange;
+            return rayOrigin + aimDir * beamRange;
         }
 
         private LaserBeamHitResult ResolveAnalyticalSpaceLaserHit(Vector3 origin, Vector3 dir, float maxDist)
@@ -2272,21 +2366,87 @@ namespace PlanetDiscover.Presentation
         {
             if (_shipRoot == null || _worldRoot == null) return;
             Transform st = _shipRoot.transform;
-            Vector3 aimDir = st.forward;
+            Vector3 shipFwd = st.forward.sqrMagnitude > 0.0001f ? st.forward.normalized : Vector3.forward;
 
-            // Com Mira IA ligada: assistência balística ampliada (cone de ~24°, convergência de 78% — ajuda bem sem ser 100% automática)
-            if (AiAimAssistEnabled && (TryFindAiAimAssistTarget(245f, 0.913f, out _, out Vector3 aiLeadPos, out _)
-                || TryFindNearestSpaceMonsterForAiAim(st.position, st.forward, SpaceMonsterTargetLockRange, 0.913f, out _, out aiLeadPos, out _)))
+            PlayableShipLaserStyle style = ResolveActivePlayerLaserStyle();
+            float engagementRange = ResolvePlayerLaserEngagementRange(style);
+            const float boltSpeed = 235f;
+            float boltLife = Mathf.Clamp(engagementRange / boltSpeed, 1.75f, 9.0f);
+
+            bool hasCrosshairRay = TryResolvePlayerCrosshairLaserRay(
+                st,
+                out Vector3 camOrigin,
+                out Vector3 rayOrigin,
+                out Vector3 aimDir);
+
+            Vector3 convergePoint = rayOrigin + aimDir * engagementRange;
+            bool hasConvergePoint = false;
+
+            // 1. Alvo ativo unificado (trava manual [R], retícula ou acerto recente) antes da Mira IA
+            if (ResolveUnifiedActiveTargetWorldPos(engagementRange, out Vector3 activePos, out Vector3 activeVel, out _, out _, out _))
             {
-                Vector3 toLead = (aiLeadPos - st.position).normalized;
-                aimDir = Vector3.Slerp(st.forward, toLead, 0.78f).normalized;
+                Vector3 toTarget = activePos - st.position;
+                float dist = toTarget.magnitude;
+                if (dist > 1f && dist <= engagementRange)
+                {
+                    float leadSec = Mathf.Clamp(dist / boltSpeed, 0f, 1.35f);
+                    Vector3 leadPos = activePos + activeVel * leadSec;
+                    Vector3 toLead = leadPos - st.position;
+                    float leadDist = toLead.magnitude;
+                    bool shipAligned = leadDist > 0.1f && Vector3.Dot(shipFwd, toLead / leadDist) >= 0.94f;
+                    bool crosshairAligned = false;
+                    if (hasCrosshairRay)
+                    {
+                        Vector3 toFromCam = leadPos - camOrigin;
+                        float camDist = toFromCam.magnitude;
+                        if (camDist > 0.5f && Vector3.Dot(aimDir, toFromCam / camDist) >= 0.95f)
+                            crosshairAligned = true;
+                    }
+                    if (shipAligned || crosshairAligned)
+                    {
+                        aimDir = leadDist > 0.1f ? (toLead / leadDist) : shipFwd;
+                        convergePoint = leadPos;
+                        hasConvergePoint = true;
+                    }
+                }
             }
-            // Sem Mira IA: leve assistência balística padrão (gimbal de 11°) no alvo travado [R]
             else if (CurrentTargetLock.HasTarget)
             {
-                Vector3 toLead = (CurrentTargetLock.LeadWorldPos - st.position).normalized;
-                if (Vector3.Dot(st.forward, toLead) >= 0.98f)
-                    aimDir = toLead;
+                Vector3 toLead = CurrentTargetLock.LeadWorldPos - st.position;
+                float dist = toLead.magnitude;
+                if (dist > 1f && dist <= engagementRange && Vector3.Dot(shipFwd, toLead / dist) >= 0.95f)
+                {
+                    aimDir = toLead / dist;
+                    convergePoint = CurrentTargetLock.LeadWorldPos;
+                    hasConvergePoint = true;
+                }
+            }
+
+            // 2. Com Mira IA ligada: assistência balística apenas se nenhum alvo ativo alinhou
+            if (!hasConvergePoint
+                && AiAimAssistEnabled
+                && (CurrentTargetLock.TargetSource != SpaceTargetSource.CrosshairAim || CurrentTargetLock.TargetKind == SpaceMissileTargetKind.Guard))
+            {
+                float aiAssistRange = Mathf.Min(engagementRange * 0.65f, 900f);
+                if (TryFindAiAimAssistTarget(aiAssistRange, 0.935f, out _, out Vector3 aiLeadPos, out _)
+                    || TryFindNearestSpaceMonsterForAiAim(st.position, shipFwd, Mathf.Min(aiAssistRange, SpaceMonsterTargetLockRange), 0.935f, out _, out aiLeadPos, out _))
+                {
+                    Vector3 toLead = aiLeadPos - st.position;
+                    float aiDist = toLead.magnitude;
+                    if (aiDist > 0.5f)
+                    {
+                        aimDir = Vector3.Slerp(shipFwd, toLead / aiDist, 0.96f).normalized;
+                        convergePoint = st.position + aimDir * aiDist;
+                        hasConvergePoint = true;
+                    }
+                }
+            }
+
+            // 3. Fallback analítico pela retícula/eixo frontal até engagementRange
+            if (!hasConvergePoint)
+            {
+                var centerHit = ResolveAnalyticalSpaceLaserHit(rayOrigin, aimDir, engagementRange);
+                convergePoint = centerHit.DidHit ? centerHit.Point : (rayOrigin + aimDir * engagementRange);
             }
 
             float dmg = Mathf.Max(14f, CurrentStats.Attack * 0.95f * Mathf.Max(1f, ActiveUniqueSkills.BonusAttackMult));
@@ -2294,9 +2454,14 @@ namespace PlanetDiscover.Presentation
                        || UnityEngine.Random.value < (CurrentStats.CritChance + ActiveUniqueSkills.BonusCritChance);
             if (isCrit) dmg *= 1.55f;
 
-            // Dois canhões laser simétricos na proa da Nave-Mãe
-            SpawnLaserBolt(st.position + st.forward * 3.35f + st.right * 1.35f, aimDir * 235f, true, dmg, isMissile: false, isCrit: isCrit, locked: _lockedEnemy, lockedSpaceMonsterIndex: _lockedSpaceMonsterIndex, lockedFleetHostileIndex: _lockedFleetHostileIndex);
-            SpawnLaserBolt(st.position + st.forward * 3.35f - st.right * 1.35f, aimDir * 235f, true, dmg, isMissile: false, isCrit: isCrit, locked: _lockedEnemy, lockedSpaceMonsterIndex: _lockedSpaceMonsterIndex, lockedFleetHostileIndex: _lockedFleetHostileIndex);
+            // Dois canhões laser simétricos na proa/asas da nave ativa
+            Vector3 rightOrigin = _rightLaserMuzzle != null ? _rightLaserMuzzle.position : (st.position + shipFwd * 3.35f + st.right * 1.35f);
+            Vector3 leftOrigin = _leftLaserMuzzle != null ? _leftLaserMuzzle.position : (st.position + shipFwd * 3.35f - st.right * 1.35f);
+            Vector3 rightDir = (convergePoint - rightOrigin).sqrMagnitude > 0.01f ? (convergePoint - rightOrigin).normalized : aimDir;
+            Vector3 leftDir = (convergePoint - leftOrigin).sqrMagnitude > 0.01f ? (convergePoint - leftOrigin).normalized : aimDir;
+
+            SpawnLaserBolt(rightOrigin, rightDir * boltSpeed, true, dmg, isMissile: false, isCrit: isCrit, locked: _lockedEnemy, lifeSecondsOverride: boltLife, lockedSpaceMonsterIndex: _lockedSpaceMonsterIndex, lockedFleetHostileIndex: _lockedFleetHostileIndex);
+            SpawnLaserBolt(leftOrigin, leftDir * boltSpeed, true, dmg, isMissile: false, isCrit: isCrit, locked: _lockedEnemy, lifeSecondsOverride: boltLife, lockedSpaceMonsterIndex: _lockedSpaceMonsterIndex, lockedFleetHostileIndex: _lockedFleetHostileIndex);
         }
 
         private void FireSinglePlayerMissile(int idx)
@@ -2424,6 +2589,7 @@ namespace PlanetDiscover.Presentation
             int fleetIdx = -1;
             int smIdx = -1;
 
+            float resolvedLifeSeconds = lifeSecondsOverride;
             if (isMissile)
             {
                 swarmIdx = _missileSwarmSequence++;
@@ -2435,30 +2601,75 @@ namespace PlanetDiscover.Presentation
                 {
                     BuildSculptedMissileAndCometTail(boltRoot.transform, out spinVisualRoot, out cometTailRoot);
                 }
+                resolvedLifeSeconds = 7.2f;
             }
             else
             {
-                Color outerColor = fromPlayer
-                    ? (isCrit ? new Color(1.00f, 0.88f, 0.30f) : new Color(0.14f, 0.94f, 1.00f))
-                    : (isAmberPlasma ? new Color(1.00f, 0.44f, 0.14f) : new Color(1.00f, 0.20f, 0.16f));
-                Color coreColor = Color.Lerp(outerColor, Color.white, 0.78f);
+                Color outerColor;
+                Color coreColor;
+                float widthScale = 1f;
+                if (fromPlayer)
+                {
+                    PlayableShipLaserStyle shipStyle = ResolveActivePlayerLaserStyle();
+                    Color stylePrimary = shipStyle != null
+                        ? new Color(shipStyle.PrimaryR, shipStyle.PrimaryG, shipStyle.PrimaryB, 1f)
+                        : new Color(0.14f, 0.94f, 1.00f, 1f);
+                    if (stylePrimary.r + stylePrimary.g + stylePrimary.b <= 0.05f)
+                        stylePrimary = new Color(0.14f, 0.94f, 1.00f, 1f);
+
+                    Color styleCrit = shipStyle != null
+                        ? new Color(shipStyle.CritR, shipStyle.CritG, shipStyle.CritB, 1f)
+                        : new Color(1.00f, 0.88f, 0.30f, 1f);
+                    if (styleCrit.r + styleCrit.g + styleCrit.b <= 0.05f)
+                        styleCrit = new Color(1.00f, 0.88f, 0.30f, 1f);
+
+                    Color styleCore = shipStyle != null
+                        ? new Color(shipStyle.CoreR, shipStyle.CoreG, shipStyle.CoreB, 1f)
+                        : Color.Lerp(stylePrimary, Color.white, 0.78f);
+                    if (styleCore.r + styleCore.g + styleCore.b <= 0.05f)
+                        styleCore = Color.Lerp(stylePrimary, Color.white, 0.78f);
+
+                    outerColor = isCrit ? styleCrit : stylePrimary;
+                    coreColor = isCrit
+                        ? Color.Lerp(styleCrit, Color.white, 0.65f)
+                        : Color.Lerp(styleCore, Color.white, 0.55f);
+                    if (shipStyle != null && shipStyle.CoreWidth > 0.05f)
+                        widthScale = Mathf.Clamp(shipStyle.CoreWidth / 0.50f, 0.75f, 1.75f);
+
+                    if (resolvedLifeSeconds <= 0f)
+                    {
+                        float speed = Mathf.Max(60f, velocity.magnitude);
+                        resolvedLifeSeconds = Mathf.Clamp(ResolvePlayerLaserEngagementRange(shipStyle) / speed, 1.75f, 9.0f);
+                    }
+                }
+                else
+                {
+                    outerColor = isAmberPlasma ? new Color(1.00f, 0.44f, 0.14f) : new Color(1.00f, 0.20f, 0.16f);
+                    coreColor = Color.Lerp(outerColor, Color.white, 0.78f);
+                    if (resolvedLifeSeconds <= 0f)
+                        resolvedLifeSeconds = 1.75f;
+                }
 
                 // Núcleo branco-quente + envelope aditivo (dual-core plasma bolt procedural AAA sem primitivas)
                 Mesh boltMesh = GetOrCreateCachedLaserBoltMesh();
                 var coreGo = CreateMeshVisualObject("LaserBoltCore", boltRoot.transform, boltMesh);
                 coreGo.transform.localRotation = Quaternion.identity;
-                coreGo.transform.localScale = fromPlayer ? new Vector3(0.28f, 0.28f, 2.05f) : new Vector3(0.58f, 0.58f, 4.20f);
+                coreGo.transform.localScale = fromPlayer
+                    ? new Vector3(0.28f * widthScale, 0.28f * widthScale, 2.05f)
+                    : new Vector3(0.58f, 0.58f, 4.20f);
                 ApplyAdditiveGlowMat(coreGo.GetComponent<MeshRenderer>(), coreColor, fromPlayer ? 3.6f : 4.2f);
 
                 var sheathGo = CreateMeshVisualObject("LaserBoltSheath", boltRoot.transform, boltMesh);
                 sheathGo.transform.localRotation = Quaternion.identity;
-                sheathGo.transform.localScale = fromPlayer ? new Vector3(0.64f, 0.64f, 2.45f) : new Vector3(1.25f, 1.25f, 5.20f);
+                sheathGo.transform.localScale = fromPlayer
+                    ? new Vector3(0.64f * widthScale, 0.64f * widthScale, 2.45f)
+                    : new Vector3(1.25f, 1.25f, 5.20f);
                 ApplyAdditiveGlowMat(sheathGo.GetComponent<MeshRenderer>(), new Color(outerColor.r, outerColor.g, outerColor.b, fromPlayer ? 0.55f : 0.70f), fromPlayer ? 2.4f : 3.0f);
 
                 var tr = boltRoot.AddComponent<TrailRenderer>();
                 tr.time = fromPlayer ? 0.14f : 0.24f;
                 tr.minVertexDistance = 0.20f;
-                tr.startWidth = fromPlayer ? 0.26f : 0.52f;
+                tr.startWidth = fromPlayer ? (0.26f * widthScale) : 0.52f;
                 tr.endWidth = 0.02f;
                 tr.material = _additiveTrailMat ?? _lineMat;
                 tr.shadowCastingMode = ShadowCastingMode.Off;
@@ -2478,7 +2689,7 @@ namespace PlanetDiscover.Presentation
                 Velocity = velocity,
                 LaunchRight = shipRight,
                 LaunchUp = shipUp,
-                LifeRemaining = isMissile ? 7.2f : (lifeSecondsOverride > 0f ? lifeSecondsOverride : 1.75f),
+                LifeRemaining = resolvedLifeSeconds,
                 Age = 0f,
                 WeavePhase = (swarmIdx * 1.6180339f) * Mathf.PI,
                 WeaveSign = (swarmIdx % 2 == 0) ? 1f : -1f,
