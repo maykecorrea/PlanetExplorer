@@ -386,8 +386,8 @@ namespace PlanetDiscover.Tests.EditMode
             AddPlacedStack(inv, "plc_pot", "pot_heal", 4, 0, 0);               // usable + deletable
             AddPlacedStack(inv, "plc_drink", "drink_purified_water", 2, 1, 0); // usable + deletable
             AddPlacedStack(inv, "plc_sword", "eq_sword_iron", 1, 2, 0);        // deletable only
-            AddPlacedStack(inv, "plc_pet", "pet_pug", 1, 3, 0);                // protected (2x1: occupies x=3..4, y=0)
-            AddPlacedStack(inv, "plc_ore_unselected", "ore_iron", 5, 6, 0);    // not selected (clear of 2x1 pet_pug)
+            AddPlacedStack(inv, "plc_pet", "relic_dimensional_ring", 1, 3, 0); // protected historical item (1x1: occupies x=3, y=0)
+            AddPlacedStack(inv, "plc_ore_unselected", "ore_iron", 5, 6, 0);     // not selected (clear of protected slot)
             inv.EnsureGridSynchronized();
             Assert.IsNotNull(inv.GridPlacements.Find(p => p.PlacementId == "plc_pet"),
                 "Test setup must not overlap placements before PruneMissingPlacements.");

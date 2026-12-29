@@ -879,3 +879,19 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | `Presentation/AureaNexo/AureaNexoAssetSlotLoader.cs` | Adiciona `AureaNexoFaunaClipPlayer` (helper `AttachLoop`) para playback esquelético em loop via `PlayableGraph` e `AnimationClipPlayable` com variação de fase e velocidade e descarte de `_graph` em `OnDestroy()`; conecta `GlideSkyManta`, `CirclePrismOwl` e `SwimCanalKoi` e remove o fake `wingFlex` por escala em `AureaNexoOrbitMover.Update()`. |
 | `Presentation/MiragemDeVidro/MiragemRuntimeController.cs` | Conecta as `8` mantas aéreas (`SkyFauna`, `SkyEtherFauna_01..08`) ao `AureaNexoFaunaClipPlayer.AttachLoop` para reproduzir o clipe esquelético `Fly` em loop com fase variada sobre o Mar de Vidro (com fallback de recurso). |
 | `Tests/EditMode/FlyingFaunaRigAndAnimationTests.cs` (+ `.meta`) | Suíte EditMode puro-Core validando estrutura óssea e clipes nos binários FBX (`AnimationStack`, `AnimationCurve`, `Deformer`, `Skin`, `LimbNode`), `.meta` (`animationType: 2`, `importAnimation: 1`, `meshCompression: 0`, `loopTime: 1`, GUIDs únicos) e guardas estáticas de `AureaNexoAssetSlotLoader.cs` e `MiragemRuntimeController.cs` (`PlayableGraph`, remoção de `wingFlex`, sem `CreatePrimitive` e trava Zero-Emoji). |
+
+---
+
+### Aba Exclusiva de Pets (Zero Espaço / Zero Peso)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Game/Assets/Scripts/Core/Items/InventorySystem.cs` | Coleção exclusiva `OwnedPetIds` com `IsPetItem`, `MigratePetsFromBag` e `TryAddPetToCollection`, garantindo peso zero e zero slots/células na mochila para pets. |
+| `Game/Assets/Scripts/Core/Items/ItemCatalog.cs` + `Game/Assets/Scripts/Core/Items/ExpandedPetCatalog.cs` | Define `Weight = 0f` nos 64 pets (4 iniciais + 60 expandidos). |
+| `Game/Assets/Scripts/Core/Localization/PetsTabLocalization.cs` (+ `.meta`) | Textos localizados da aba `PETS` nos 7 idiomas (`BR`, `PT`, `EN`, `FR`, `AL`, `CH`, `AR`) com trava Zero-Emoji. |
+| `Game/Assets/Scripts/Presentation/UI/SplitCharacterModalPanel.cs` | Adiciona `CharacterModalTab.Pets = 9`, eleva `TotalCharacterModalTabs = 10`, registra o botão `tab_pets` na barra superior e sincroniza a migração de pets na abertura. |
+| `Game/Assets/Scripts/Presentation/UI/SplitCharacterModalPanel.PetsTab.cs` (+ `.meta`) | Aba exclusiva `PETS` (obsidiana + ouro/ciano) com filtro `T1–T6`, busca, preview 3D, passivas via `PetPassiveEffectsSystem.GetForPet`, comparação de atributos, sockets de gemas e equipar/desequipar. |
+| `Game/Assets/Scripts/Presentation/UI/SplitCharacterModalPanel.Equipment.cs` | Atualiza o slot `Pet` (`CountEquippableBagMatchesForSlot` e `CollectContextualEquippableItems`) para ler `OwnedPetIds` sem depender de `GridPlacements`. |
+| `Game/Assets/Scripts/Backend/GameSession.cs` + `SaveRepository.cs` + `GameProfileDashboardSync.cs` | Migração automática de saves legados para `OwnedPetIds`, proteção contra re-concessão após desequipe voluntário em `HasAnyPetOwnedInSession` e exposição de pets não equipados no dashboard. |
+| `Game/Assets/Resources/Textures/UI/Tabs/tab_pets_icon.png` | Ícone medalhão transparente 256×256 da aba `PETS`. |
+| `Game/Assets/Tests/EditMode/ExclusivePetsTabAndZeroWeightTests.cs` + `Game/Assets/Tests/EditMode/ExclusivePetsPersistenceTests.cs` (+ `.meta`) | Suítes EditMode cobrindo peso/espaço zero nos 64 pets, migração de itens legados, localização nos 7 idiomas, guardas estáticas de UI/asset e persistência/reload de `OwnedPetIds`. |

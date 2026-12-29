@@ -326,6 +326,75 @@ namespace PlanetDiscover.Backend
                 }
             }
 
+            // Pets companheiros fora da mochila (OwnedPetIds, peso 0 / espaço 0)
+            if (inv != null && inv.OwnedPetIds != null && inv.OwnedPetIds.Count > 0)
+            {
+                var petCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                var petOrder = new List<string>();
+                for (int i = 0; i < inv.OwnedPetIds.Count; i++)
+                {
+                    string rawId = inv.OwnedPetIds[i];
+                    if (string.IsNullOrWhiteSpace(rawId)) continue;
+                    string trimmed = rawId.Trim();
+                    var def = ItemCatalog.Get(trimmed);
+                    if (def != null && !HistoricalItemRules.IsPet(def)) continue;
+                    string canonicalId = def != null && !string.IsNullOrEmpty(def.Id) ? def.Id : trimmed;
+                    if (petCounts.TryGetValue(canonicalId, out int existingCount))
+                    {
+                        petCounts[canonicalId] = existingCount + 1;
+                    }
+                    else
+                    {
+                        petOrder.Add(canonicalId);
+                        petCounts[canonicalId] = 1;
+                    }
+                }
+                petOrder.Sort(StringComparer.OrdinalIgnoreCase);
+
+                for (int i = 0; i < petOrder.Count; i++)
+                {
+                    string petId = petOrder[i];
+                    int count = petCounts[petId];
+                    if (count <= 0) continue;
+
+                    VpsGameItemDto existingDto = null;
+                    for (int j = 0; j < payload.items.Count; j++)
+                    {
+                        if (string.Equals(payload.items[j].itemId, petId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            existingDto = payload.items[j];
+                            break;
+                        }
+                    }
+                    if (existingDto != null)
+                    {
+                        existingDto.quantity += count;
+                        continue;
+                    }
+                    if (payload.items.Count >= 350) break;
+
+                    var def = ItemCatalog.Get(petId);
+                    payload.items.Add(new VpsGameItemDto
+                    {
+                        itemId = petId,
+                        name = def != null && !string.IsNullOrEmpty(def.Name) ? def.Name : petId,
+                        category = def != null ? ResolveCategoryLabel(def, false) : "Pet",
+                        rarity = ResolveRarityLabel(def),
+                        quality = ItemQuality.Normal.ToString(),
+                        quantity = count,
+                        requiredLevel = def != null ? Math.Max(1, def.RequiredLevel) : 1,
+                        bonusAtk = def != null ? def.BonusAtk : 0,
+                        bonusMag = def != null ? def.BonusMag : 0,
+                        bonusDef = def != null ? def.BonusDef : 0,
+                        isHistorical = def != null && def.IsHistorical,
+                        isGem = false,
+                        description = def != null && !string.IsNullOrEmpty(def.Description)
+                            ? (def.Description.Length > 160 ? def.Description.Substring(0, 160) : def.Description)
+                            : "",
+                    });
+                }
+            }
+
             // Esquadrão ativo + reserva + equipamentos vestidos e gemas engastadas
             AppendUnits(squad, isReserve: false, payload, ref gemAndCrystalCount);
             AppendUnits(reserveSquad, isReserve: true, payload, ref gemAndCrystalCount);

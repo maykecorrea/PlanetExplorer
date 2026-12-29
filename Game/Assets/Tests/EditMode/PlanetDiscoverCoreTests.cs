@@ -1376,9 +1376,16 @@ namespace PlanetDiscover.Tests
                 var session = new GameSession(5151);
                 var hero = session.PlayerSquad[0];
                 Assert.AreEqual("pet_partoralemao", hero.EquippedPetId, "Herói inicia com 1 pet equipado (Pastor Alemão)");
+                Assert.IsTrue(session.Inventory.OwnedPetIds.Contains("pet_pug"));
+                Assert.IsTrue(session.Inventory.OwnedPetIds.Contains("pet_roundrover"));
+                Assert.IsTrue(session.Inventory.OwnedPetIds.Contains("pet_spacesgip"));
                 Assert.AreEqual(1, session.Inventory.GetCount("pet_pug"));
                 Assert.AreEqual(1, session.Inventory.GetCount("pet_roundrover"));
                 Assert.AreEqual(1, session.Inventory.GetCount("pet_spacesgip"));
+                Assert.IsFalse(session.Inventory.Stacks.Exists(s => s != null && ItemCatalog.Get(s.ItemId)?.EquipSlot == EquipmentSlot.Pet),
+                    "Nenhum pet deve ficar em Inventory.Stacks.");
+                Assert.IsFalse(session.Inventory.GridPlacements.Exists(p => p != null && ItemCatalog.Get(p.ItemId)?.EquipSlot == EquipmentSlot.Pet),
+                    "Nenhum pet deve ocupar células em Inventory.GridPlacements.");
 
                 var surf = hostGo.AddComponent<PlanetSurfaceRenderer>();
                 surf.Initialize(new PixelArtGenerator());
@@ -1422,7 +1429,12 @@ namespace PlanetDiscover.Tests
                 int atkWithDog = hero.EffectiveAtk;
                 int defWithDog = hero.EffectiveDef;
                 Assert.IsTrue(EquipmentManager.EquipItem(hero, "pet_roundrover", session.Inventory, out _));
+                Assert.IsTrue(session.Inventory.OwnedPetIds.Contains("pet_partoralemao"), "Pet anterior deve voltar para OwnedPetIds");
                 Assert.AreEqual(1, session.Inventory.GetCount("pet_partoralemao"), "Pet anterior deve voltar para o inventário");
+                Assert.IsFalse(session.Inventory.Stacks.Exists(s => s != null && s.ItemId == "pet_partoralemao"),
+                    "Pet anterior não deve voltar para Inventory.Stacks.");
+                Assert.IsFalse(session.Inventory.GridPlacements.Exists(p => p != null && p.ItemId == "pet_partoralemao"),
+                    "Pet anterior não deve ocupar células em Inventory.GridPlacements.");
                 Assert.Greater(hero.EffectiveDef, defWithDog, "Round Rover deve conceder mais Defesa passiva");
                 Assert.Less(hero.EffectiveAtk, atkWithDog, "Perde o bônus de ATK do Pastor Alemão ao trocar");
 
