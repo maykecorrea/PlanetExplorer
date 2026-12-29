@@ -59,7 +59,14 @@ namespace PlanetDiscover.Presentation.VaelMora
         private float _comboWindowT;
         private int _queuedSkillSlot = -1;
         private ClassSkillBarSlotData _queuedSupportSlot;
-        private const float AutoHuntChainRadiusMeters = 12.0f;
+        private const float AutoHuntChainRadiusMeters = AutoAttackToggleRules.AggroRadiusMeters;
+        private const float VmStuckCheckSeconds = 1.2f;
+        private const float VmStuckMinProgressMeters = 0.15f;
+        private readonly Dictionary<SurfaceMob, float> _vmUnreachableMobs = new Dictionary<SurfaceMob, float>(16);
+        private readonly List<SurfaceMob> _vmUnreachablePrune = new List<SurfaceMob>(16);
+        private SurfaceMob _vmStuckMob;
+        private Vector3 _vmStuckPos;
+        private float _vmStuckTimer;
         private bool _autoHuntChainActive;
         private float _autoRetargetSeconds;
         private bool _autoInReach;
@@ -1613,6 +1620,40 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
+        private bool IsVmMobUnreachable(SurfaceMob m)
+        {
+            if (m == null || _vmUnreachableMobs.Count == 0) return false;
+            if (!_vmUnreachableMobs.TryGetValue(m, out float until)) return false;
+            if (Time.unscaledTime < until) return true;
+            _vmUnreachableMobs.Remove(m);
+            return false;
+        }
+
+        private void MarkVmMobUnreachable(SurfaceMob m)
+        {
+            if (m == null) return;
+            float now = Time.unscaledTime;
+            if (_vmUnreachableMobs.Count > 0)
+            {
+                _vmUnreachablePrune.Clear();
+                foreach (var kv in _vmUnreachableMobs)
+                {
+                    if (kv.Key == null || !kv.Key.Alive || kv.Key.T == null || now >= kv.Value)
+                        _vmUnreachablePrune.Add(kv.Key);
+                }
+                for (int i = 0; i < _vmUnreachablePrune.Count; i++)
+                    _vmUnreachableMobs.Remove(_vmUnreachablePrune[i]);
+                _vmUnreachablePrune.Clear();
+            }
+            _vmUnreachableMobs[m] = now + AutoAttackToggleRules.UnreachableCooldownSeconds;
+        }
+
+        private void ResetVmMobStuckTracker()
+        {
+            _vmStuckMob = null;
+            _vmStuckTimer = 0f;
+        }
+
         private SurfaceMob FindAutoSurfaceMob(Vector3 from, float maxSurfaceDist, bool engagedOnly)
         {
             SurfaceMob best = null;
@@ -1623,9 +1664,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var m = SurfaceMobs[i];
                 if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
                 if (engagedOnly && !m.Aggro) continue;
+                if (IsVmMobUnreachable(m)) continue;
+                Vector3 mp = m.T.position;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(from.y, mp.y)) continue;
                 float radius = Mathf.Max(0.5f, m.Body);
-                float surf = AutoCombatRules.SurfaceDistance(f, new Vector2(m.T.position.x, m.T.position.z), radius);
+                float surf = AutoCombatRules.SurfaceDistance(f, new Vector2(mp.x, mp.z), radius);
                 if (surf > maxSurfaceDist) continue;
+                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(from, mp, _hero, m.T)) continue;
                 float score = AutoCombatRules.TargetScore(surf, m.Def != null && m.Def.IsElite, false, m.Aggro);
                 if (score < bestScore) { bestScore = score; best = m; }
             }
@@ -1645,6 +1690,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (movingWithKeys)
             {
                 _autoRetargetSeconds = 0f;
+                ResetVmMobStuckTracker();
                 if (!enemyClickedNow)
                 {
                     _autoHuntChainActive = false;
@@ -1661,6 +1707,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _lockedTarget = null;
                 _explicitClickedTarget = false;
                 _queuedSkillSlot = -1;
+                ResetVmMobStuckTracker();
                 _autoRetargetSeconds = _autoHuntChainActive ? Mathf.Max(1.2f, AutoCombatRules.RetargetWindowSeconds) : AutoCombatRules.RetargetWindowSeconds;
             }
             if (_lockedBossKind != VmBossTargetKind.None && !IsBossTargetValid(_lockedBossKind, _lockedBossIndex))
@@ -1673,7 +1720,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (!movingWithKeys && _lockedTarget == null && _lockedBossKind == VmBossTargetKind.None && _autoHuntChainActive)
             {
-                if (FindAutoBossTarget(feet, AutoHuntChainRadiusMeters + 2.5f, out var nextBoss, out int nextBossIdx, out _))
+                if (FindAutoBossTarget(feet, AutoHuntChainRadiusMeters, out var nextBoss, out int nextBossIdx, out _))
                 {
                     _lockedBossKind = nextBoss;
                     _lockedBossIndex = nextBossIdx;
@@ -1701,7 +1748,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _autoRetargetSeconds -= dt;
                 if (_lockedTarget == null && _lockedBossKind == VmBossTargetKind.None && CombatLogicSettings.Active.AutoTargetNextEnemyOnKill)
                 {
-                    if (FindAutoBossTarget(feet, AutoCombatRules.RetargetSearchSurfaceMeters + 3.0f, out var nextBoss, out int nextBossIdx, out _))
+                    float retargetR = Mathf.Min(AutoCombatRules.RetargetSearchSurfaceMeters, AutoAttackToggleRules.AggroRadiusMeters);
+                    if (FindAutoBossTarget(feet, retargetR, out var nextBoss, out int nextBossIdx, out _))
                     {
                         _lockedBossKind = nextBoss;
                         _lockedBossIndex = nextBossIdx;
@@ -1710,7 +1758,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     }
                     else
                     {
-                        var next = FindAutoSurfaceMob(feet, AutoCombatRules.RetargetSearchSurfaceMeters, engagedOnly: true);
+                        var next = FindAutoSurfaceMob(feet, retargetR, engagedOnly: true);
                         if (next != null)
                         {
                             _lockedTarget = next;
@@ -1748,11 +1796,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (!movingWithKeys && KharDunWorldCombatController.ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, hasLiveTarget))
                 {
                     float weaponReach = ResolveHeroBasicWeaponProfile().ReachMeters;
-                    float searchR = Mathf.Max(
-                        attackKeyHeld ? AutoHuntChainRadiusMeters : KharDunWorldCombatController.AutoAttackTapAcquireRadiusMeters,
-                        Mathf.Min(weaponReach + 0.5f, KharDunWorldCombatController.AutoAttackMaxRangedAcquireMeters));
+                    float searchR = Mathf.Min(
+                        Mathf.Max(
+                            attackKeyHeld ? AutoHuntChainRadiusMeters : KharDunWorldCombatController.AutoAttackTapAcquireRadiusMeters,
+                            Mathf.Min(weaponReach + 0.5f, KharDunWorldCombatController.AutoAttackMaxRangedAcquireMeters)),
+                        AutoAttackToggleRules.LeashMeters);
                     var acquiredMob = FindAutoSurfaceMob(feet, searchR, engagedOnly: false);
-                    bool foundBoss = FindAutoBossTarget(feet, searchR + 2.5f, out var acquiredBoss, out int acquiredBossIdx, out float bossScore);
+                    bool foundBoss = FindAutoBossTarget(feet, searchR, out var acquiredBoss, out int acquiredBossIdx, out float bossScore);
                     float mobScore = acquiredMob != null
                         ? AutoCombatRules.TargetScore(AutoCombatRules.SurfaceDistance(new Vector2(feet.x, feet.z), new Vector2(acquiredMob.T.position.x, acquiredMob.T.position.z), Mathf.Max(0.5f, acquiredMob.Body)), acquiredMob.Def != null && acquiredMob.Def.IsElite, false, acquiredMob.Aggro)
                         : float.MaxValue;
@@ -1760,6 +1810,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (foundBoss && bossScore <= mobScore)
                     {
                         _lockedTarget = null;
+                        ResetVmMobStuckTracker();
                         _lockedBossKind = acquiredBoss;
                         _lockedBossIndex = acquiredBossIdx;
                         _autoHuntChainActive = true;
@@ -1784,6 +1835,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             // ---- Fluxo de Auto-Ataque & Skills em Boss / Soldado da Clareira ----
             if (_lockedBossKind != VmBossTargetKind.None)
             {
+                ResetVmMobStuckTracker();
                 if (!TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, feet, out Vector3 bossPos, out _, out float bossRadius, out _, out _))
                 {
                     ClearLockedBossTarget();
@@ -1857,11 +1909,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return Vector3.zero;
             }
 
-            if (_lockedTarget == null) return Vector3.zero;
+            if (_lockedTarget == null) { ResetVmMobStuckTracker(); return Vector3.zero; }
             if (!_lockedTarget.Alive || _lockedTarget.T == null || !_lockedTarget.T.gameObject.activeInHierarchy)
             {
                 _lockedTarget = null;
                 _queuedSkillSlot = -1;
+                ResetVmMobStuckTracker();
                 _autoRetargetSeconds = _autoHuntChainActive ? Mathf.Max(1.2f, AutoCombatRules.RetargetWindowSeconds) : AutoCombatRules.RetargetWindowSeconds;
                 return Vector3.zero;
             }
@@ -1872,18 +1925,46 @@ namespace PlanetDiscover.Presentation.VaelMora
             float bodyRadius = Mathf.Max(0.55f, _lockedTarget.Body);
             Vector3 tp = _lockedTarget.T.position;
 
-            bool inReach = AutoCombatRules.InReach(new Vector2(feet.x, feet.z), new Vector2(tp.x, tp.z), bodyRadius, reachSurface, _autoInReach);
+            bool rawInReach = AutoCombatRules.InReach(new Vector2(feet.x, feet.z), new Vector2(tp.x, tp.z), bodyRadius, reachSurface, _autoInReach);
             bool hasMobLos = CombatLineOfSightAndDetour.HasCombatLineOfSight(feet, tp, _hero, _lockedTarget.T);
-            if (inReach && !hasMobLos) inReach = false; // alvo atrás de raiz/parede: obriga contornar antes de atacar!
+            bool inReach = rawInReach && hasMobLos; // alvo atrás de raiz/parede: obriga contornar antes de atacar!
             _autoInReach = inReach;
             var autoAct = AutoCombatRules.Decide(targetable: true, heroRooted: RootSnared, inReach: inReach);
 
             if (autoAct == AutoCombatAction.Hold)
+            {
+                ResetVmMobStuckTracker();
                 return Vector3.zero;
+            }
 
             if (autoAct == AutoCombatAction.Approach)
             {
-                if (movingWithKeys) { _lockedTarget = null; _queuedSkillSlot = -1; return Vector3.zero; }
+                if (movingWithKeys) { ResetVmMobStuckTracker(); _lockedTarget = null; _queuedSkillSlot = -1; return Vector3.zero; }
+                bool animLocked = IsVmHeroCastingActive || (_heroAnim != null && _heroAnim.IsActionCommitted);
+                if (_vmStuckMob != _lockedTarget || animLocked)
+                {
+                    _vmStuckMob = _lockedTarget;
+                    _vmStuckPos = feet;
+                    _vmStuckTimer = 0f;
+                }
+                else if (!(_explicitClickedTarget && rawInReach))
+                {
+                    _vmStuckTimer += dt;
+                    if (Flat(feet - _vmStuckPos).magnitude >= VmStuckMinProgressMeters)
+                    {
+                        _vmStuckPos = feet;
+                        _vmStuckTimer = 0f;
+                    }
+                    else if (_vmStuckTimer >= VmStuckCheckSeconds)
+                    {
+                        MarkVmMobUnreachable(_lockedTarget);
+                        _lockedTarget = null;
+                        _explicitClickedTarget = false;
+                        _queuedSkillSlot = -1;
+                        ResetVmMobStuckTracker();
+                        return Vector3.zero;
+                    }
+                }
                 return CombatLineOfSightAndDetour.ChooseDetourDirection(
                     feet, tp, 2.2f, ref _heroDetourSide,
                     pt => IsHeroInAcid(pt) || VaelMoraLayout.IsChasm(new VmVec2(pt.x, pt.z)),
@@ -1891,6 +1972,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             // No alcance: encara o alvo e executa skill enfileirada ou combo contínuo!
+            ResetVmMobStuckTracker();
             _clickMoveGoal = null;
             var faceDir = Flat(tp - feet);
             if (faceDir.sqrMagnitude > 0.001f && (_heroAnim == null || !_heroAnim.IsActionCommitted))
@@ -2052,9 +2134,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return true;
             }
 
-            float searchR = Mathf.Max(AutoHuntChainRadiusMeters, Mathf.Min(ResolveHeroSlotRangeMeters(s) + 1.0f, 8.0f));
+            float searchR = Mathf.Min(
+                Mathf.Max(AutoHuntChainRadiusMeters, Mathf.Min(ResolveHeroSlotRangeMeters(s) + 1.0f, 8.0f)),
+                AutoAttackToggleRules.LeashMeters);
             var autoMob = FindAutoSurfaceMob(feet, searchR, engagedOnly: false);
-            bool foundBoss = FindAutoBossTarget(feet, searchR + 3.0f, out var autoBoss, out int autoBossIdx, out float bossScore);
+            bool foundBoss = FindAutoBossTarget(feet, searchR, out var autoBoss, out int autoBossIdx, out float bossScore);
             float mobScore = autoMob != null
                 ? AutoCombatRules.TargetScore(AutoCombatRules.SurfaceDistance(new Vector2(feet.x, feet.z), new Vector2(autoMob.T.position.x, autoMob.T.position.z), Mathf.Max(0.5f, autoMob.Body)), autoMob.Def != null && autoMob.Def.IsElite, false, autoMob.Aggro)
                 : float.MaxValue;

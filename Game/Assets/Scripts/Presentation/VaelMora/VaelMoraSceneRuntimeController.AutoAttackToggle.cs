@@ -135,7 +135,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 curOk = true;
                 curReachable = _explicitClickedTarget
-                    || (AutoAttackToggleRules.HasVerticalDeltaOk(feet.y, _lockedTarget.T.position.y)
+                    || (!IsVmMobUnreachable(_lockedTarget)
+                        && AutoAttackToggleRules.HasVerticalDeltaOk(feet.y, _lockedTarget.T.position.y)
                         && CombatLineOfSightAndDetour.HasCombatLineOfSight(feet, _lockedTarget.T.position, _hero, _lockedTarget.T));
                 curDist = AutoCombatRules.SurfaceDistance(f, new Vector2(_lockedTarget.T.position.x, _lockedTarget.T.position.z), Mathf.Max(0.5f, _lockedTarget.Body));
             }
@@ -183,7 +184,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     var m = SurfaceMobs[i];
                     bool ok = m != null && m.Alive && m.T != null && m.T.gameObject.activeInHierarchy;
                     bool reachable = false;
-                    if (ok)
+                    if (ok && !IsVmMobUnreachable(m))
                     {
                         float sd = AutoCombatRules.SurfaceDistance(f, new Vector2(m.T.position.x, m.T.position.z), Mathf.Max(0.5f, m.Body));
                         if (sd <= preDist && AutoAttackToggleRules.HasVerticalDeltaOk(feet.y, m.T.position.y))

@@ -27,6 +27,10 @@ namespace PlanetDiscover.Tests.EditMode
         private const string DreamNightmareRelPath = "Game/Assets/Scripts/Presentation/Dream/DreamNightmare.cs";
         private const string DreamControllerRelPath = "Game/Assets/Scripts/Presentation/Dream/DreamWorldSceneRuntimeController.cs";
 
+        private const string UnifiedWorldCombatRelPath = "Game/Assets/Scripts/Presentation/Combat/UnifiedWorldCombatService.cs";
+        private const string VaelMoraCombatRelPath = "Game/Assets/Scripts/Presentation/VaelMora/VaelMoraSceneRuntimeController.Combat.cs";
+        private const string KharDunCombatRelPath = "Game/Assets/Scripts/Presentation/KharDunWorldCombatController.cs";
+
         private static readonly string[] PlanetaryCombatRelPaths =
         {
             "Game/Assets/Scripts/Presentation/FerrumIX/FerrumIXRuntimeController.Combat.cs",
@@ -506,12 +510,56 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("HasCombatLineOfSight", controllerCode,
                 DreamControllerRelPath + " precisa checar HasCombatLineOfSight.");
 
-            string autoMoveBody = ExtractMethodBody(controllerCode, @"\bVector3\s+ResolveDreamNightmareAutoMove\s*\(\s*\)");
+            string autoMoveBody = ExtractMethodBody(controllerCode, @"\bVector3\s+ResolveDreamNightmareAutoMove\s*\([^)]*\)");
             Assert.IsFalse(ReDreamChainSearch12.IsMatch(autoMoveBody),
                 DreamControllerRelPath + ".ResolveDreamNightmareAutoMove nao pode usar Mathf.Max(12.0f, ...).");
 
             Assert.IsFalse(ReDreamDirectPositionAdd.IsMatch(controllerCode),
                 DreamControllerRelPath + " nao deve aplicar _hero.position += stepDir * stepDist direto atravessando paredes.");
+        }
+
+        [Test]
+        public void Wave2bCoreFiles_AllowIdleWaitingGoblin_TightenVaelChain_AndGuardKdCycleRetaliate()
+        {
+            string unifiedCode = StripComments(ReadRepoFile(UnifiedWorldCombatRelPath));
+            StringAssert.DoesNotContain("Phase != PlanetDiscover.Core.Monsters.JackpotGoblinPhase.Fleeing", unifiedCode,
+                UnifiedWorldCombatRelPath + " nao deve excluir Golden Goblin fora de Fleeing.");
+            StringAssert.DoesNotContain("Phase != JackpotGoblinPhase.Fleeing", unifiedCode,
+                UnifiedWorldCombatRelPath + " nao deve excluir Golden Goblin fora de Fleeing.");
+            StringAssert.Contains("IsJackpotPhaseAutoEligible", unifiedCode,
+                UnifiedWorldCombatRelPath + " precisa usar IsJackpotPhaseAutoEligible.");
+            StringAssert.Contains("IsTargetOnPlanetAutoUnreachableCooldown", unifiedCode,
+                UnifiedWorldCombatRelPath + " precisa usar IsTargetOnPlanetAutoUnreachableCooldown.");
+            StringAssert.Contains("ClearPlanetAutoMoveIfOwned", unifiedCode,
+                UnifiedWorldCombatRelPath + " precisa usar ClearPlanetAutoMoveIfOwned.");
+
+            string vaelCombatCode = StripComments(ReadRepoFile(VaelMoraCombatRelPath));
+            Assert.IsFalse(
+                Regex.IsMatch(vaelCombatCode, @"\bAutoHuntChainRadiusMeters\s*=\s*12(?:\.0+)?f?\b"),
+                VaelMoraCombatRelPath + " nao pode manter AutoHuntChainRadiusMeters = 12.0f.");
+            Assert.IsTrue(
+                Regex.IsMatch(vaelCombatCode, @"\bAutoHuntChainRadiusMeters\s*=\s*AutoAttackToggleRules\.AggroRadiusMeters\b"),
+                VaelMoraCombatRelPath + " precisa usar AutoHuntChainRadiusMeters = AutoAttackToggleRules.AggroRadiusMeters.");
+            StringAssert.Contains("_vmUnreachableMobs", vaelCombatCode,
+                VaelMoraCombatRelPath + " precisa rastrear _vmUnreachableMobs.");
+            StringAssert.Contains("MarkVmMobUnreachable", vaelCombatCode,
+                VaelMoraCombatRelPath + " precisa chamar MarkVmMobUnreachable.");
+
+            string kdCode = StripComments(ReadRepoFile(KharDunCombatRelPath));
+            string addCandidateBody = ExtractMethodBody(kdCode, @"\bvoid\s+AddTargetCandidate\s*\([^)]*\)");
+            StringAssert.Contains("HasVerticalDeltaOk", addCandidateBody,
+                KharDunCombatRelPath + ".AddTargetCandidate precisa checar HasVerticalDeltaOk.");
+            StringAssert.Contains("HasClearAttackLineOfSightForTarget", addCandidateBody,
+                KharDunCombatRelPath + ".AddTargetCandidate precisa checar HasClearAttackLineOfSightForTarget.");
+            StringAssert.Contains("EnemyState.Return", addCandidateBody,
+                KharDunCombatRelPath + ".AddTargetCandidate precisa ignorar EnemyState.Return.");
+
+            Assert.IsTrue(
+                Regex.IsMatch(kdCode, @"\bFindAutoTarget\s*\(\s*hp\s*,\s*AutoAttackToggleRules\.AggroRadiusMeters\s*,\s*engagedOnly\s*:\s*true\s*\)"),
+                KharDunCombatRelPath + " (revide) precisa usar FindAutoTarget com AggroRadiusMeters e engagedOnly: true.");
+            Assert.IsFalse(
+                Regex.IsMatch(kdCode, @"\bFindAutoTarget\s*\(\s*hp\s*,\s*AutoAttackToggleRules\.AggroRadiusMeters\s*,\s*engagedOnly\s*:\s*false\s*\)"),
+                KharDunCombatRelPath + " (revide) nao deve usar engagedOnly: false.");
         }
     }
 }
