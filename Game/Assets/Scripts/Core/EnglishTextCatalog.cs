@@ -1571,6 +1571,36 @@ namespace PlanetDiscover.Core
             ["ESCOLHER SLOT DE USO RÁPIDO"] = "CHOOSE QUICK-USE SLOT",
             ["Sair da Caverna"] = "Exit Cave",
             ["CONFIRMAR EVOLUÇÃO"] = "CONFIRM UPGRADE",
+
+            // --- Nave-Mãe: Núcleo Quântico / Propulsão & Tutorial 5 Passos ---
+            ["ECONÔMICO"] = "ECONOMICAL",
+            ["MODO ECONÔMICO · RESSONÂNCIA DE BAIXO CONSUMO"] = "ECONOMICAL MODE · LOW-BURN RESONANCE",
+            ["TÁTICO / ECONÔMICO"] = "TACTICAL / ECONOMICAL",
+            ["MODO ECONÔMICO ATIVADO"] = "ECONOMICAL MODE ACTIVATED",
+            ["Economiza combustível · giro calmo"] = "Saves fuel · calm spin",
+            ["Uso diário equilibrado"] = "Balanced daily cruising",
+            ["Máxima velocidade · aquece mais"] = "Maximum speed · runs hotter",
+            ["COMO FUNCIONA"] = "HOW IT WORKS",
+            ["REVER TUTORIAL"] = "REPLAY TUTORIAL",
+            ["ANTES"] = "BEFORE",
+            ["DEPOIS"] = "AFTER",
+            ["MELHORIA CONCLUÍDA"] = "UPGRADE COMPLETE",
+            ["CONTINUAR"] = "CONTINUE",
+            ["SUBSISTEMA EVOLUÍDO"] = "SUBSYSTEM UPGRADED",
+            ["Guia do Núcleo Quântico"] = "Quantum Core Guide",
+            ["Passo {0} de {1}"] = "Step {0} of {1}",
+            ["PRÓXIMO"] = "NEXT",
+            ["CONCLUIR"] = "FINISH",
+            ["1. Painel do Reator"] = "1. Reactor Panel",
+            ["Aqui você vê quanto combustível a nave tem, a temperatura do motor, o alcance de salto em anos-luz (ly) e o modo ativo. Quanto mais rápido o giro do núcleo, mais potência o motor está entregando."] = "Here you can see how much fuel the ship has, the engine temperature, jump range in light-years (ly), and the active mode. The faster the core spins, the more power the engine is delivering.",
+            ["2. Aba Combustível"] = "2. Fuel Tab",
+            ["Reabasteça a nave trocando Células de Dobra, Minerais ou Soberanos por energia. Se ficar sem combustível no espaço, use a Recuperação de Emergência para voltar com segurança."] = "Refuel the ship by trading Warp Cells, Minerals, or Sovereigns for energy. If you run out of fuel in space, use Emergency Recovery to return safely.",
+            ["3. Modos do Motor"] = "3. Engine Modes",
+            ["Escolha como a nave gasta energia: Econômico gasta bem menos e mantém o núcleo frio; Equilibrado serve para a maioria das viagens; Sobrecarga dá velocidade máxima, mas consome e aquece mais."] = "Choose how the ship spends energy: Economical uses far less and keeps the core cool; Balanced fits most trips; Overdrive delivers maximum speed, but burns and heats up faster.",
+            ["4. Conduítes de Energia (12 Pips)"] = "4. Power Conduits (12 Pips)",
+            ["Você tem 12 pontos para distribuir entre Impulso (mais velocidade), Eficiência (menos gasto) e Resfriamento (motor mais frio). Clique em - / + ou direto nas barras luminosas."] = "You have 12 points to distribute across Thrust (more speed), Efficiency (less burn), and Cooling (cooler engine). Click - / + or directly on the glowing bars.",
+            ["5. Subsistemas (Upgrades)"] = "5. Subsystems (Upgrades)",
+            ["Evolua Motor Warp, Tanque, Estabilizador e Escudo Planetário para ir mais longe e entrar em planetas perigosos. Cada evolução abre um comparativo mostrando o Antes e o Depois."] = "Upgrade the Warp Engine, Tank, Stabilizer, and Planetary Shield to travel farther and enter hazardous planets. Each upgrade opens a Before and After comparison.",
         };
 
         // =====================================================================
@@ -1578,6 +1608,8 @@ namespace PlanetDiscover.Core
         // =====================================================================
         private static readonly RegexRule[] Templates =
         {
+            // Tutorial Núcleo Quântico
+            new RegexRule(@"^Passo\s+(\d+)\s+de\s+(\d+)$", "Step $1 of $2"),
             // Login & Conta
             new RegexRule(@"^CONTA:\s*(.+?)\s*·\s*SAVE ISOLADO$", "ACCOUNT: $1  ·  ISOLATED SAVE"),
             new RegexRule(@"^✦ Conta '(.+?)' conectada ao BD exclusivo!$", "✦ Account '$1' connected to dedicated database!"),

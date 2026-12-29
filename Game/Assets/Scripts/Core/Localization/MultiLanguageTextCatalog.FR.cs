@@ -419,11 +419,41 @@ namespace PlanetDiscover.Core
             ["Refinaria Cinética de Ferrum-IX"] = "Raffinerie Cinétique de Ferrum-IX",
             ["Servidores do Loop de Nó-Zero"] = "Serveurs de Boucle de Nœud-Zéro",
             ["Mosteiro Espelhado de Miragem de Vidro"] = "Monastère Miroir du Mirage de Verre",
-            ["Copa-Mãe Venenosa de Vyr"] = "Canopée-Mère Vénéneuse de Vyr"
+            ["Copa-Mãe Venenosa de Vyr"] = "Canopée-Mère Vénéneuse de Vyr",
+
+            // Vaisseau-Mère : Noyau Quantique / Propulsion & Tutoriel en 5 Étapes
+            ["ECONÔMICO"] = "ÉCONOMIQUE",
+            ["MODO ECONÔMICO · RESSONÂNCIA DE BAIXO CONSUMO"] = "MODE ÉCONOMIQUE · RÉSONANCE BASSE CONSOMMATION",
+            ["TÁTICO / ECONÔMICO"] = "TACTIQUE / ÉCONOMIQUE",
+            ["MODO ECONÔMICO ATIVADO"] = "MODE ÉCONOMIQUE ACTIVÉ",
+            ["Economiza combustível · giro calmo"] = "Économise du carburant · rotation calme",
+            ["Uso diário equilibrado"] = "Usage quotidien équilibré",
+            ["Máxima velocidade · aquece mais"] = "Vitesse maximale · chauffe davantage",
+            ["COMO FUNCIONA"] = "COMMENT ÇA MARCHE",
+            ["REVER TUTORIAL"] = "REVOIR LE TUTORIEL",
+            ["ANTES"] = "AVANT",
+            ["DEPOIS"] = "APRÈS",
+            ["MELHORIA CONCLUÍDA"] = "AMÉLIORATION TERMINÉE",
+            ["SUBSISTEMA EVOLUÍDO"] = "SOUS-SYSTÈME AMÉLIORÉ",
+            ["Guia do Núcleo Quântico"] = "Guide du Noyau Quantique",
+            ["Passo {0} de {1}"] = "Étape {0} sur {1}",
+            ["PRÓXIMO"] = "SUIVANT",
+            ["CONCLUIR"] = "TERMINER",
+            ["1. Painel do Reator"] = "1. Panneau du Réacteur",
+            ["Aqui você vê quanto combustível a nave tem, a temperatura do motor, o alcance de salto em anos-luz (ly) e o modo ativo. Quanto mais rápido o giro do núcleo, mais potência o motor está entregando."] = "Ici, vous voyez le carburant du vaisseau, la température du moteur, la portée de saut en années-lumière (ly) et le mode actif. Plus le noyau tourne vite, plus le moteur délivre de puissance.",
+            ["2. Aba Combustível"] = "2. Onglet Carburant",
+            ["Reabasteça a nave trocando Células de Dobra, Minerais ou Soberanos por energia. Se ficar sem combustível no espaço, use a Recuperação de Emergência para voltar com segurança."] = "Ravitaillez le vaisseau en échangeant des Cellules de Distorsion, des Minerais ou des Souverains contre de l'énergie. En cas de panne dans l'espace, utilisez la Récupération d'Urgence pour rentrer en sécurité.",
+            ["3. Modos do Motor"] = "3. Modes du Moteur",
+            ["Escolha como a nave gasta energia: Econômico gasta bem menos e mantém o núcleo frio; Equilibrado serve para a maioria das viagens; Sobrecarga dá velocidade máxima, mas consome e aquece mais."] = "Choisissez la dépense énergétique du vaisseau : Économique consomme beaucoup moins et garde le noyau froid ; Équilibré convient à la plupart des voyages ; Surcharge offre la vitesse maximale, mais consomme et chauffe davantage.",
+            ["4. Conduítes de Energia (12 Pips)"] = "4. Conduits d'Énergie (12 Pips)",
+            ["Você tem 12 pontos para distribuir entre Impulso (mais velocidade), Eficiência (menos gasto) e Resfriamento (motor mais frio). Clique em - / + ou direto nas barras luminosas."] = "Vous disposez de 12 points à répartir entre Poussée (plus de vitesse), Efficacité (moins de dépense) et Refroidissement (moteur plus froid). Cliquez sur - / + ou directement sur les barres lumineuses.",
+            ["5. Subsistemas (Upgrades)"] = "5. Sous-systèmes (Améliorations)",
+            ["Evolua Motor Warp, Tanque, Estabilizador e Escudo Planetário para ir mais longe e entrar em planetas perigosos. Cada evolução abre um comparativo mostrando o Antes e o Depois."] = "Améliorez le Moteur Warp, le Réservoir, le Stabilisateur et le Bouclier Planétaire pour aller plus loin et entrer sur des planètes dangereuses. Chaque amélioration affiche un comparatif Avant et Après."
         };
 
         private static readonly RegexRule[] TemplatesFr =
         {
+            new RegexRule(@"^Passo\s+(\d+)\s+de\s+(\d+)$", "Étape $1 sur $2"),
             new RegexRule(@"^Grupo \((\d+)/(\d+)\)$", "Groupe ($1/$2)"),
             new RegexRule(@"^Vida:\s*(\d+)\s*/\s*(\d+)$", "PV : $1 / $2"),
             new RegexRule(@"^Mana:\s*(\d+)\s*/\s*(\d+)$", "PM : $1 / $2"),

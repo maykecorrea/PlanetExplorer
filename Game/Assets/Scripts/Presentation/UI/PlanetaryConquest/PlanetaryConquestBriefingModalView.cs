@@ -207,8 +207,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             intelBar.Add(theaterInfoCol);
 
             var theaterNameLbl = new Label(en
-                ? $"THEATER: {layoutLabel.ToUpperInvariant()}  |  2 TACTICAL RELAYS (+25% eco / -30% Orbital CD)"
-                : $"TEATRO: {layoutLabel.ToUpperInvariant()}  |  2 RELÉS TÁTICOS (+25% eco / -30% CD Orbital)");
+                ? $"THEATER: {layoutLabel.ToUpperInvariant()}  |  2 TACTICAL RELAYS (+25% economy / -30% Orbital CD)"
+                : $"TEATRO: {layoutLabel.ToUpperInvariant()}  |  2 RELÉS TÁTICOS (+25% economia / -30% CD Orbital)");
             theaterNameLbl.AddToClassList("pc-card-title");
             theaterNameLbl.AddToClassList("pc-intel-title");
             theaterInfoCol.Add(theaterNameLbl);

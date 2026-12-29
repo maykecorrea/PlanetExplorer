@@ -842,15 +842,20 @@ namespace PlanetDiscover.Presentation
                 GameplayShortcutRouter.Poll(BuildShortcutHost());
             }
 
-            if (_toastTimer > 0f)
+            if (IsShipInfoModalOpen)
+            {
+                bool toastVisible = _toastText != null
+                    && _toastText.transform.parent != null
+                    && _toastText.transform.parent.parent != null
+                    && _toastText.transform.parent.parent.gameObject.activeSelf;
+                if (_toastTimer > 0f || toastVisible)
+                    ClearToastVisual();
+            }
+            else if (_toastTimer > 0f)
             {
                 _toastTimer -= Time.deltaTime;
-                if (_toastTimer <= 0f && _toastText != null)
-                {
-                    _toastText.text = "";
-                    if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
-                        _toastText.transform.parent.parent.gameObject.SetActive(false);
-                }
+                if (_toastTimer <= 0f)
+                    ClearToastVisual();
             }
 
             UpdateFastCabinRestFx(Time.unscaledDeltaTime);
@@ -910,20 +915,23 @@ namespace PlanetDiscover.Presentation
                 _shipInfoModal?.Tick(Time.unscaledDeltaTime);
                 if (DesktopInputRouter.WasCloseModalPressed())
                 {
-                    CloseShipInfoModal();
+                    _shipInfoModal?.TryRequestClose();
                     UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
                 }
-                else if (DesktopInputRouter.WasDigitPressed(1))
+                else if (_shipInfoModal != null && !_shipInfoModal.IsTutorialActive)
                 {
-                    _shipInfoModal?.SelectTab(ReactorConsoleTab.Fuel);
-                }
-                else if (DesktopInputRouter.WasDigitPressed(2))
-                {
-                    _shipInfoModal?.SelectTab(ReactorConsoleTab.EngineConfig);
-                }
-                else if (DesktopInputRouter.WasDigitPressed(3))
-                {
-                    _shipInfoModal?.SelectTab(ReactorConsoleTab.Upgrades);
+                    if (DesktopInputRouter.WasDigitPressed(1))
+                    {
+                        _shipInfoModal.SelectTab(ReactorConsoleTab.Fuel);
+                    }
+                    else if (DesktopInputRouter.WasDigitPressed(2))
+                    {
+                        _shipInfoModal.SelectTab(ReactorConsoleTab.EngineConfig);
+                    }
+                    else if (DesktopInputRouter.WasDigitPressed(3))
+                    {
+                        _shipInfoModal.SelectTab(ReactorConsoleTab.Upgrades);
+                    }
                 }
                 return;
             }
@@ -988,7 +996,7 @@ namespace PlanetDiscover.Presentation
                     }
                     if (IsShipInfoModalOpen)
                     {
-                        CloseShipInfoModal();
+                        _shipInfoModal?.TryRequestClose();
                         return true;
                     }
                     if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing)
@@ -2028,7 +2036,7 @@ namespace PlanetDiscover.Presentation
                 if (firstClick)
                 {
                     _questTrackerCard?.Refresh(_session);
-                    ShowToast("Etapa 2/5 concluida! Motor de Dobra / Nucleo Quantico: Combustivel, Modos (Eco/Equilibrado/Sobrecarga) e Upgrades.");
+                    ShowToast("Etapa 2/5 concluída! Motor de Dobra / Núcleo Quântico: Combustível, Modos (Econômico/Equilibrado/Sobrecarga) e Upgrades.");
                 }
             }
             if (_session?.Galaxy?.Ship == null)
@@ -2056,6 +2064,7 @@ namespace PlanetDiscover.Presentation
                     commanderName: commanderName,
                     onToast: ShowToast,
                     onStateMutated: () => _questTrackerCard?.Refresh(_session));
+                ClearToastVisual();
                 _worldPrompt.Hide(1f);
                 UIInputBlocker.SetModalOpen(ModalGateOwner, true);
                 GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, true);
@@ -3799,9 +3808,24 @@ namespace PlanetDiscover.Presentation
             return dim;
         }
 
+        private void ClearToastVisual()
+        {
+            _toastTimer = 0f;
+            if (_toastText == null) return;
+            _toastText.text = "";
+            if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
+                _toastText.transform.parent.parent.gameObject.SetActive(false);
+        }
+
         private void ShowToast(string msg)
         {
             LastToastMessage = msg;
+            if (IsShipInfoModalOpen)
+            {
+                ClearToastVisual();
+                PlanetDiscover.Presentation.Audio.SfxBus.RaiseToast(msg); // ui/error · notification · quest_complete (SfxEventRouter)
+                return;
+            }
             if (_toastText != null)
             {
                 _toastText.text = msg;

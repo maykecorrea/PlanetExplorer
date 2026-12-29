@@ -419,11 +419,41 @@ namespace PlanetDiscover.Core
             ["Refinaria Cinética de Ferrum-IX"] = "مصفاة فيروم-9 الحركية",
             ["Servidores do Loop de Nó-Zero"] = "خوادم حلقة العقدة صفر",
             ["Mosteiro Espelhado de Miragem de Vidro"] = "دير المرايا في سراب الزجاج",
-            ["Copa-Mãe Venenosa de Vyr"] = "المظلة الأم السامة لفير"
+            ["Copa-Mãe Venenosa de Vyr"] = "المظلة الأم السامة لفير",
+
+            // السفينة الأم: النواة الكمومية / الدفع ودليل المراحل الخمس
+            ["ECONÔMICO"] = "اقتصادي",
+            ["MODO ECONÔMICO · RESSONÂNCIA DE BAIXO CONSUMO"] = "الوضع الاقتصادي · رنين منخفض الاستهلاك",
+            ["TÁTICO / ECONÔMICO"] = "تكتيكي / اقتصادي",
+            ["MODO ECONÔMICO ATIVADO"] = "تم تفعيل الوضع الاقتصادي",
+            ["Economiza combustível · giro calmo"] = "يوفر الوقود · دوران هادئ",
+            ["Uso diário equilibrado"] = "استخدام يومي متوازن",
+            ["Máxima velocidade · aquece mais"] = "أقصى سرعة · حرارة أعلى",
+            ["COMO FUNCIONA"] = "كيف يعمل",
+            ["REVER TUTORIAL"] = "إعادة الشرح",
+            ["ANTES"] = "قبل",
+            ["DEPOIS"] = "بعد",
+            ["MELHORIA CONCLUÍDA"] = "اكتملت الترقية",
+            ["SUBSISTEMA EVOLUÍDO"] = "تم تطوير النظام الفرعي",
+            ["Guia do Núcleo Quântico"] = "دليل النواة الكمومية",
+            ["Passo {0} de {1}"] = "الخطوة {0} من {1}",
+            ["PRÓXIMO"] = "التالي",
+            ["CONCLUIR"] = "إنهاء",
+            ["1. Painel do Reator"] = "1. لوحة المفاعل",
+            ["Aqui você vê quanto combustível a nave tem, a temperatura do motor, o alcance de salto em anos-luz (ly) e o modo ativo. Quanto mais rápido o giro do núcleo, mais potência o motor está entregando."] = "هنا يمكنك رؤية كمية الوقود في السفينة، وحرارة المحرك، ومدى القفز بالسنوات الضوئية (ly)، والوضع النشط. كلما زادت سرعة دوران النواة، زادت الطاقة التي ينتجها المحرك.",
+            ["2. Aba Combustível"] = "2. تبويب الوقود",
+            ["Reabasteça a nave trocando Células de Dobra, Minerais ou Soberanos por energia. Se ficar sem combustível no espaço, use a Recuperação de Emergência para voltar com segurança."] = "أعد تزويد السفينة بالوقود عبر استبدال خلايا الطي أو المعادن أو السياد بالطاقة. إذا نفد الوقود في الفضاء، فاستخدم الاستعادة الطارئة للعودة بأمان.",
+            ["3. Modos do Motor"] = "3. أوضاع المحرك",
+            ["Escolha como a nave gasta energia: Econômico gasta bem menos e mantém o núcleo frio; Equilibrado serve para a maioria das viagens; Sobrecarga dá velocidade máxima, mas consome e aquece mais."] = "اختر كيفية استهلاك السفينة للطاقة: الاقتصادي يستهلك أقل بكثير ويحافظ على برودة النواة؛ المتوازن يناسب معظم الرحلات؛ فرط التحميل يمنح أقصى سرعة لكنه يستهلك ويسخن أكثر.",
+            ["4. Conduítes de Energia (12 Pips)"] = "4. قنوات الطاقة (12 نقطة)",
+            ["Você tem 12 pontos para distribuir entre Impulso (mais velocidade), Eficiência (menos gasto) e Resfriamento (motor mais frio). Clique em - / + ou direto nas barras luminosas."] = "لديك 12 نقطة لتوزيعها بين الدفع (سرعة أكبر) والكفاءة (استهلاك أقل) والتبريد (محرك أبرد). انقر على - / + أو مباشرة على الأشرطة المضيئة.",
+            ["5. Subsistemas (Upgrades)"] = "5. الأنظمة الفرعية (الترقيات)",
+            ["Evolua Motor Warp, Tanque, Estabilizador e Escudo Planetário para ir mais longe e entrar em planetas perigosos. Cada evolução abre um comparativo mostrando o Antes e o Depois."] = "طوّر محرك الطي والخزان والمثبت والدرع الكوكبي للسفر لمسافات أبعد ودخول الكواكب الخطرة. كل ترقية تعرض مقارنة بين ما قبل الترقية وما بعدها."
         };
 
         private static readonly RegexRule[] TemplatesAr =
         {
+            new RegexRule(@"^Passo\s+(\d+)\s+de\s+(\d+)$", "الخطوة $1 من $2"),
             new RegexRule(@"^Grupo \((\d+)/(\d+)\)$", "الفريق ($1/$2)"),
             new RegexRule(@"^Vida:\s*(\d+)\s*/\s*(\d+)$", "الصحة: $1 / $2"),
             new RegexRule(@"^Mana:\s*(\d+)\s*/\s*(\d+)$", "المانا: $1 / $2"),

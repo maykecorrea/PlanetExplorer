@@ -195,6 +195,63 @@ namespace PlanetDiscover.Core.Cosmos
     }
 
     /// <summary>
+    /// Snapshot imutável de comparação Antes/Depois de uma evolução de subsistema da Nave-Mãe,
+    /// derivado diretamente das fórmulas oficiais de telemetria e níveis de módulo em Core.
+    /// </summary>
+    public sealed class SubsystemUpgradeComparisonSnapshot
+    {
+        public ShipSubsystemType Subsystem { get; }
+        public int FromTier { get; }
+        public int ToTier { get; }
+        public string TitlePt { get; }
+        public string TitleEn { get; }
+        public string BeforeLine1Pt { get; }
+        public string AfterLine1Pt { get; }
+        public string BeforeLine1En { get; }
+        public string AfterLine1En { get; }
+        public string BeforeLine2Pt { get; }
+        public string AfterLine2Pt { get; }
+        public string BeforeLine2En { get; }
+        public string AfterLine2En { get; }
+        public string DeltaHeadlinePt { get; }
+        public string DeltaHeadlineEn { get; }
+
+        public SubsystemUpgradeComparisonSnapshot(
+            ShipSubsystemType subsystem,
+            int fromTier,
+            int toTier,
+            string titlePt,
+            string titleEn,
+            string beforeLine1Pt,
+            string afterLine1Pt,
+            string beforeLine1En,
+            string afterLine1En,
+            string beforeLine2Pt,
+            string afterLine2Pt,
+            string beforeLine2En,
+            string afterLine2En,
+            string deltaHeadlinePt,
+            string deltaHeadlineEn)
+        {
+            Subsystem = subsystem;
+            FromTier = fromTier;
+            ToTier = toTier;
+            TitlePt = titlePt;
+            TitleEn = titleEn;
+            BeforeLine1Pt = beforeLine1Pt;
+            AfterLine1Pt = afterLine1Pt;
+            BeforeLine1En = beforeLine1En;
+            AfterLine1En = afterLine1En;
+            BeforeLine2Pt = beforeLine2Pt;
+            AfterLine2Pt = afterLine2Pt;
+            BeforeLine2En = beforeLine2En;
+            AfterLine2En = afterLine2En;
+            DeltaHeadlinePt = deltaHeadlinePt;
+            DeltaHeadlineEn = deltaHeadlineEn;
+        }
+    }
+
+    /// <summary>
     /// Núcleo puro (C# Core, zero UnityEngine) de administração do Combustível de Dobra,
     /// Configuração do Motor, Alocação de Energia do Reator e Evolução de Subsistemas da Nave-Mãe.
     /// </summary>
@@ -1248,6 +1305,148 @@ namespace PlanetDiscover.Core.Cosmos
             return true;
         }
 
+        /// <summary>
+        /// Constrói um snapshot imutável Antes/Depois para o modal AAA de comparação de upgrade de subsistema.
+        /// Mantido em Core (sem depender de <c>GameSession</c> em Backend): usa os níveis reais de módulo
+        /// (WarpDrive: 1..5, FuelTank: 1..5, ReactorStabilizer: 1..5, PlanetaryShield: 0..5).
+        /// </summary>
+        public static SubsystemUpgradeComparisonSnapshot BuildUpgradeComparison(
+            StarshipState ship,
+            BaseUpgradeManager upgrades,
+            ShipSubsystemType subsystem,
+            int fromLevel,
+            int toLevel)
+        {
+            var cfg = EnsureConfig(ship);
+            int warpDockLv = ClampInt(upgrades != null ? upgrades.WarpDockLevel : 1, 1, 5);
+            int shieldLv = ClampInt(upgrades != null ? upgrades.PlanetaryShieldLevel : 0, 0, 5);
+            int safeMaxFuel = Math.Max(1, ship != null ? ship.MaxFuel : GetMaxFuelForTankLevel(cfg.FuelTankLevel));
+            int clampedFuel = ClampInt(ship != null ? ship.Fuel : 0, 0, safeMaxFuel);
+
+            switch (subsystem)
+            {
+                case ShipSubsystemType.WarpDrive:
+                {
+                    int maxLv = BaseUpgradeManager.Catalog[BaseModuleType.WarpDock].MaxLevel;
+                    int fromLv = ClampInt(fromLevel, 1, maxLv);
+                    int toLv = ClampInt(toLevel, 1, maxLv);
+                    var beforeTel = ComputeTelemetryInternal(
+                        clampedFuel, safeMaxFuel, fromLv, shieldLv,
+                        cfg.FuelTankLevel, cfg.ReactorStabilizerLevel, cfg.DriveMode,
+                        cfg.ThrusterPips, cfg.EfficiencyPips, cfg.CoolingPips, ship);
+                    var afterTel = ComputeTelemetryInternal(
+                        clampedFuel, safeMaxFuel, toLv, shieldLv,
+                        cfg.FuelTankLevel, cfg.ReactorStabilizerLevel, cfg.DriveMode,
+                        cfg.ThrusterPips, cfg.EfficiencyPips, cfg.CoolingPips, ship);
+                    float distGain = afterTel.MaxWarpDistanceLy - beforeTel.MaxWarpDistanceLy;
+
+                    return new SubsystemUpgradeComparisonSnapshot(
+                        subsystem,
+                        fromLv,
+                        toLv,
+                        "MOTOR WARP & DOBRA",
+                        "WARP DRIVE CORE",
+                        $"Tier {beforeTel.WarpTier} · {beforeTel.MaxWarpDistanceLy:0} ly",
+                        $"Tier {afterTel.WarpTier} · {afterTel.MaxWarpDistanceLy:0} ly",
+                        $"Tier {beforeTel.WarpTier} · {beforeTel.MaxWarpDistanceLy:0} ly",
+                        $"Tier {afterTel.WarpTier} · {afterTel.MaxWarpDistanceLy:0} ly",
+                        $"Dobra ×{beforeTel.WarpSpeedMultiplier:0.00} · Desc. -{beforeTel.WarpRouteDiscountPercent}%",
+                        $"Dobra ×{afterTel.WarpSpeedMultiplier:0.00} · Desc. -{afterTel.WarpRouteDiscountPercent}%",
+                        $"Warp ×{beforeTel.WarpSpeedMultiplier:0.00} · Disc. -{beforeTel.WarpRouteDiscountPercent}%",
+                        $"Warp ×{afterTel.WarpSpeedMultiplier:0.00} · Disc. -{afterTel.WarpRouteDiscountPercent}%",
+                        distGain > 0f ? $"+{distGain:0} ly · Dobra ×{afterTel.WarpSpeedMultiplier:0.00}" : $"Motor Warp Nv.{toLv}",
+                        distGain > 0f ? $"+{distGain:0} ly · Warp ×{afterTel.WarpSpeedMultiplier:0.00}" : $"Warp Drive Lv.{toLv}");
+                }
+
+                case ShipSubsystemType.FuelTank:
+                {
+                    int fromLv = ClampInt(fromLevel, 1, MaxFuelTankLevel);
+                    int toLv = ClampInt(toLevel, 1, MaxFuelTankLevel);
+                    int beforeCap = GetMaxFuelForTankLevel(fromLv);
+                    int afterCap = GetMaxFuelForTankLevel(toLv);
+                    float beforeSpace = MothershipLoadoutSystem.BaseMaxWarpFuel + GetSpaceWarpFuelBonusForTankLevel(fromLv);
+                    float afterSpace = MothershipLoadoutSystem.BaseMaxWarpFuel + GetSpaceWarpFuelBonusForTankLevel(toLv);
+                    int capGain = afterCap - beforeCap;
+                    float spaceGain = afterSpace - beforeSpace;
+
+                    return new SubsystemUpgradeComparisonSnapshot(
+                        subsystem,
+                        fromLv,
+                        toLv,
+                        "TANQUE DE COMBUSTÍVEL DE DOBRA",
+                        "WARP FUEL TANK",
+                        $"{beforeCap} células máx.",
+                        $"{afterCap} células máx.",
+                        $"{beforeCap} max cells",
+                        $"{afterCap} max cells",
+                        $"Espaço 3D: {beforeSpace:0} un.",
+                        $"Espaço 3D: {afterSpace:0} un.",
+                        $"3D Space: {beforeSpace:0} u.",
+                        $"3D Space: {afterSpace:0} u.",
+                        capGain > 0 ? $"+{capGain} células · +{spaceGain:0} un. 3D" : $"Tanque Nv.{toLv}",
+                        capGain > 0 ? $"+{capGain} cells · +{spaceGain:0} 3D u." : $"Fuel Tank Lv.{toLv}");
+                }
+
+                case ShipSubsystemType.ReactorStabilizer:
+                {
+                    int fromLv = ClampInt(fromLevel, 1, MaxReactorStabilizerLevel);
+                    int toLv = ClampInt(toLevel, 1, MaxReactorStabilizerLevel);
+                    var beforeTel = ComputeTelemetryInternal(
+                        clampedFuel, safeMaxFuel, warpDockLv, shieldLv,
+                        cfg.FuelTankLevel, fromLv, cfg.DriveMode,
+                        cfg.ThrusterPips, cfg.EfficiencyPips, cfg.CoolingPips, ship);
+                    var afterTel = ComputeTelemetryInternal(
+                        clampedFuel, safeMaxFuel, warpDockLv, shieldLv,
+                        cfg.FuelTankLevel, toLv, cfg.DriveMode,
+                        cfg.ThrusterPips, cfg.EfficiencyPips, cfg.CoolingPips, ship);
+                    int tempDrop = beforeTel.CoreTemperatureKelvin - afterTel.CoreTemperatureKelvin;
+
+                    return new SubsystemUpgradeComparisonSnapshot(
+                        subsystem,
+                        fromLv,
+                        toLv,
+                        "ESTABILIZADOR DO REATOR",
+                        "REACTOR STABILIZER",
+                        $"Recarga ×{beforeTel.RechargeRateMultiplier:0.00} · {beforeTel.CoreTemperatureKelvin}K",
+                        $"Recarga ×{afterTel.RechargeRateMultiplier:0.00} · {afterTel.CoreTemperatureKelvin}K",
+                        $"Recharge ×{beforeTel.RechargeRateMultiplier:0.00} · {beforeTel.CoreTemperatureKelvin}K",
+                        $"Recharge ×{afterTel.RechargeRateMultiplier:0.00} · {afterTel.CoreTemperatureKelvin}K",
+                        $"Consumo ×{beforeTel.FuelBurnRateMultiplier:0.00}",
+                        $"Consumo ×{afterTel.FuelBurnRateMultiplier:0.00}",
+                        $"Fuel Burn ×{beforeTel.FuelBurnRateMultiplier:0.00}",
+                        $"Fuel Burn ×{afterTel.FuelBurnRateMultiplier:0.00}",
+                        tempDrop > 0 ? $"Recarga ×{afterTel.RechargeRateMultiplier:0.00} · -{tempDrop}K" : $"Estabilizador Nv.{toLv}",
+                        tempDrop > 0 ? $"Recharge ×{afterTel.RechargeRateMultiplier:0.00} · -{tempDrop}K" : $"Stabilizer Lv.{toLv}");
+                }
+
+                default: // PlanetaryShield
+                {
+                    int maxLv = BaseUpgradeManager.Catalog[BaseModuleType.PlanetaryShield].MaxLevel;
+                    int fromLv = ClampInt(fromLevel, 0, maxLv);
+                    int toLv = ClampInt(toLevel, 0, maxLv);
+                    int beforeTier = ship != null ? ship.ShieldTier(fromLv) : (fromLv >= 3 ? 2 : fromLv >= 1 ? 1 : 0);
+                    int afterTier = ship != null ? ship.ShieldTier(toLv) : (toLv >= 3 ? 2 : toLv >= 1 ? 1 : 0);
+
+                    return new SubsystemUpgradeComparisonSnapshot(
+                        subsystem,
+                        fromLv,
+                        toLv,
+                        "ESCUDO PLANETÁRIO & TÉRMICO",
+                        "PLANETARY & THERMAL SHIELD",
+                        $"Escudo Tier {beforeTier} (Nv.{fromLv})",
+                        $"Escudo Tier {afterTier} (Nv.{toLv})",
+                        $"Shield Tier {beforeTier} (Lv.{fromLv})",
+                        $"Shield Tier {afterTier} (Lv.{toLv})",
+                        GetShieldAccessSummaryPt(beforeTier),
+                        GetShieldAccessSummaryPt(afterTier),
+                        GetShieldAccessSummaryEn(beforeTier),
+                        GetShieldAccessSummaryEn(afterTier),
+                        afterTier > beforeTier ? $"DESBLOQUEIA ESCUDO TIER {afterTier}!" : $"Blindagem Nv.{toLv}/{maxLv}",
+                        afterTier > beforeTier ? $"UNLOCKS SHIELD TIER {afterTier}!" : $"Plating Lv.{toLv}/{maxLv}");
+                }
+            }
+        }
+
         // =========================================================================
         // RÓTULOS & TEXTOS LOCALIZÁVEIS
         // =========================================================================
@@ -1255,7 +1454,7 @@ namespace PlanetDiscover.Core.Cosmos
         {
             switch (mode)
             {
-                case MotherShipDriveMode.Eco: return "ECO";
+                case MotherShipDriveMode.Eco: return "ECONÔMICO";
                 case MotherShipDriveMode.Overdrive: return "SOBRECARGA";
                 default: return "EQUILIBRADO";
             }
@@ -1265,7 +1464,7 @@ namespace PlanetDiscover.Core.Cosmos
         {
             switch (mode)
             {
-                case MotherShipDriveMode.Eco: return "ECO";
+                case MotherShipDriveMode.Eco: return "ECONOMICAL";
                 case MotherShipDriveMode.Overdrive: return "OVERDRIVE";
                 default: return "BALANCED";
             }
@@ -1281,6 +1480,19 @@ namespace PlanetDiscover.Core.Cosmos
                     return "+32% cruzeiro · +28% dobra · alta carga térmica";
                 default:
                     return "Relação ideal velocidade × eficiência × estabilidade";
+            }
+        }
+
+        public static string GetDriveModeSummaryEn(MotherShipDriveMode mode)
+        {
+            switch (mode)
+            {
+                case MotherShipDriveMode.Eco:
+                    return "-32% burn · +28% recharge · cool core";
+                case MotherShipDriveMode.Overdrive:
+                    return "+32% cruise · +28% warp · high thermal load";
+                default:
+                    return "Ideal speed × efficiency × stability balance";
             }
         }
 
@@ -1326,21 +1538,27 @@ namespace PlanetDiscover.Core.Cosmos
                 case ReactorOperationalState.OverdriveActive:
                     return "QUANTUM OVERDRIVE ACTIVE · MAXIMUM THRUST";
                 case ReactorOperationalState.EcoOptimal:
-                    return "ECO CRUISE · LOW-BURN HARMONIC RESONANCE";
+                    return "ECONOMICAL CRUISE · LOW-BURN HARMONIC RESONANCE";
                 default:
                     return "STABLE · CYAN CRYSTALS IN HARMONIC RESONANCE";
             }
         }
 
-        private static string GetShieldAccessLabelPt(int shieldTier)
+        public static string GetShieldAccessSummaryPt(int shieldTier)
         {
-            switch (shieldTier)
-            {
-                case 0: return "Acesso: Planetas Seguros (Tier 0)";
-                case 1: return "Acesso: Vulcânicos & Raros (Tier 1)";
-                default: return "Acesso: Setores Extremos Endgame (Tier 2)";
-            }
+            if (shieldTier <= 0) return "Planetas Seguros (T0)";
+            if (shieldTier == 1) return "Vulcânicos e Raros (T1)";
+            return "Setores Extremos (T2)";
         }
+
+        public static string GetShieldAccessSummaryEn(int shieldTier)
+        {
+            if (shieldTier <= 0) return "Safe Planets (T0)";
+            if (shieldTier == 1) return "Volcanic & Rare (T1)";
+            return "Extreme Sectors (T2)";
+        }
+
+        private static string GetShieldAccessLabelPt(int shieldTier) => GetShieldAccessSummaryPt(shieldTier);
 
         private static void GetRefuelUnitLabels(FuelRefuelSource source, out string pt, out string en)
         {

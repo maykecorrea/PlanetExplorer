@@ -419,11 +419,41 @@ namespace PlanetDiscover.Core
             ["Refinaria Cinética de Ferrum-IX"] = "Kinetische Raffinerie von Ferrum-IX",
             ["Servidores do Loop de Nó-Zero"] = "Schleifenserver von Knoten-Null",
             ["Mosteiro Espelhado de Miragem de Vidro"] = "Spiegelkloster der Glasfatamorgana",
-            ["Copa-Mãe Venenosa de Vyr"] = "Giftige Mutterkrone von Vyr"
+            ["Copa-Mãe Venenosa de Vyr"] = "Giftige Mutterkrone von Vyr",
+
+            // Mutterschiff: Quantenkern / Antrieb & 5-Schritte-Tutorial
+            ["ECONÔMICO"] = "SPARSAM",
+            ["MODO ECONÔMICO · RESSONÂNCIA DE BAIXO CONSUMO"] = "SPARSAM-MODUS · NIEDRIGVERBRAUCH-RESONANZ",
+            ["TÁTICO / ECONÔMICO"] = "TAKTISCH / SPARSAM",
+            ["MODO ECONÔMICO ATIVADO"] = "SPARSAM-MODUS AKTIVIERT",
+            ["Economiza combustível · giro calmo"] = "Spart Treibstoff · ruhige Rotation",
+            ["Uso diário equilibrado"] = "Ausgewogener Alltagsbetrieb",
+            ["Máxima velocidade · aquece mais"] = "Höchstgeschwindigkeit · höhere Hitze",
+            ["COMO FUNCIONA"] = "SO FUNKTIONIERT ES",
+            ["REVER TUTORIAL"] = "TUTORIAL WIEDERHOLEN",
+            ["ANTES"] = "VORHER",
+            ["DEPOIS"] = "NACHHER",
+            ["MELHORIA CONCLUÍDA"] = "VERBESSERUNG ABGESCHLOSSEN",
+            ["SUBSISTEMA EVOLUÍDO"] = "SUBSYSTEM VERBESSERT",
+            ["Guia do Núcleo Quântico"] = "Quantenkern-Leitfaden",
+            ["Passo {0} de {1}"] = "Schritt {0} von {1}",
+            ["PRÓXIMO"] = "WEITER",
+            ["CONCLUIR"] = "ABSCHLIESSEN",
+            ["1. Painel do Reator"] = "1. Reaktorpanel",
+            ["Aqui você vê quanto combustível a nave tem, a temperatura do motor, o alcance de salto em anos-luz (ly) e o modo ativo. Quanto mais rápido o giro do núcleo, mais potência o motor está entregando."] = "Hier siehst du den Treibstoffstand, die Triebwerkstemperatur, die Sprungreichweite in Lichtjahren (ly) und den aktiven Modus. Je schneller sich der Kern dreht, desto mehr Leistung liefert der Antrieb.",
+            ["2. Aba Combustível"] = "2. Tab Treibstoff",
+            ["Reabasteça a nave trocando Células de Dobra, Minerais ou Soberanos por energia. Se ficar sem combustível no espaço, use a Recuperação de Emergência para voltar com segurança."] = "Betanke das Schiff, indem du Warp-Zellen, Mineralien oder Souveräne gegen Energie tauscht. Wenn dir im All der Treibstoff ausgeht, nutze die Notfall-Bergung für eine sichere Rückkehr.",
+            ["3. Modos do Motor"] = "3. Antriebsmodi",
+            ["Escolha como a nave gasta energia: Econômico gasta bem menos e mantém o núcleo frio; Equilibrado serve para a maioria das viagens; Sobrecarga dá velocidade máxima, mas consome e aquece mais."] = "Wähle, wie das Schiff Energie nutzt: Sparsam verbraucht deutlich weniger und hält den Kern kühl; Ausgewogen eignet sich für die meisten Reisen; Überladung bringt Höchstgeschwindigkeit, verbraucht und erhitzt aber mehr.",
+            ["4. Conduítes de Energia (12 Pips)"] = "4. Energieleitungen (12 Pips)",
+            ["Você tem 12 pontos para distribuir entre Impulso (mais velocidade), Eficiência (menos gasto) e Resfriamento (motor mais frio). Clique em - / + ou direto nas barras luminosas."] = "Du kannst 12 Punkte auf Schub (mehr Tempo), Effizienz (weniger Verbrauch) und Kühlung (kühlerer Antrieb) verteilen. Klicke auf - / + oder direkt auf die leuchtenden Balken.",
+            ["5. Subsistemas (Upgrades)"] = "5. Subsysteme (Upgrades)",
+            ["Evolua Motor Warp, Tanque, Estabilizador e Escudo Planetário para ir mais longe e entrar em planetas perigosos. Cada evolução abre um comparativo mostrando o Antes e o Depois."] = "Verbessere Warp-Antrieb, Tank, Stabilisator und Planetenschild, um weiter zu reisen und gefährliche Planeten zu betreten. Jedes Upgrade öffnet einen Vorher-Nachher-Vergleich."
         };
 
         private static readonly RegexRule[] TemplatesAl =
         {
+            new RegexRule(@"^Passo\s+(\d+)\s+de\s+(\d+)$", "Schritt $1 von $2"),
             new RegexRule(@"^Grupo \((\d+)/(\d+)\)$", "Gruppe ($1/$2)"),
             new RegexRule(@"^Vida:\s*(\d+)\s*/\s*(\d+)$", "Leben: $1 / $2"),
             new RegexRule(@"^Mana:\s*(\d+)\s*/\s*(\d+)$", "Mana: $1 / $2"),

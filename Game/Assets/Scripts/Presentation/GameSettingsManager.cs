@@ -126,6 +126,7 @@ namespace PlanetDiscover.Presentation
         public const string KeySpaceShipSensitivity = SpaceShipSteeringRules.SensitivityPrefsKey;
         // Bump v2: garante que jogadores com o flag antigo (manual pré-SYRON) recebam o novo tutorial interativo de 8 passos do SYRON após o vídeo de lançamento.
         public const string KeySpaceFlightTutorialSeen = "PD_Set_SpaceFlightTutorialSeen_v2";
+        public const string KeyHasSeenMotherShipPropulsionTutorial = "PD_HasSeenMotherShipPropulsionTutorial";
         private const string KeyCombatLogicJson = "PD_Set_CombatLogicJson";
         public const string KeyHideLifeCrystalHint = "PD_Set_HideLifeCrystalHint";
         public const string KeyHideManaCrystalHint = "PD_Set_HideManaCrystalHint";
@@ -162,6 +163,28 @@ namespace PlanetDiscover.Presentation
         public static float SpaceShipSensitivity { get; private set; } = SpaceShipSteeringRules.DefaultSensitivity;
         /// <summary>True depois que o jogador já viu o tutorial introdutório do Modo Nave (exibido na 1ª entrada).</summary>
         public static bool HasSeenSpaceFlightTutorial { get; private set; } = false;
+        private static bool _hasSeenMotherShipPropulsionTutorial;
+        /// <summary>True depois que o jogador já concluiu o tutorial introdutório obrigatório de Propulsão/Reator da Nave-Mãe.</summary>
+        public static bool HasSeenMotherShipPropulsionTutorial
+        {
+            get
+            {
+                EnsureLoaded();
+                _hasSeenMotherShipPropulsionTutorial = PlayerPrefs.GetInt(KeyHasSeenMotherShipPropulsionTutorial, 0) != 0;
+                return _hasSeenMotherShipPropulsionTutorial;
+            }
+            set
+            {
+                EnsureLoaded();
+                _hasSeenMotherShipPropulsionTutorial = value;
+                if (value)
+                    PlayerPrefs.SetInt(KeyHasSeenMotherShipPropulsionTutorial, 1);
+                else
+                    PlayerPrefs.DeleteKey(KeyHasSeenMotherShipPropulsionTutorial);
+                PlayerPrefs.Save();
+                OnSettingsChanged?.Invoke();
+            }
+        }
         public static GraphicsResolutionTier ResolutionTier { get; private set; } = GraphicsResolutionTier.High;
         public static GameLanguage CurrentLanguage { get; private set; } = GameLanguage.BR;
         /// <summary>Ordenação da grade do inventário (persistida): Manual / tier / tipo+tier.</summary>
@@ -235,6 +258,7 @@ namespace PlanetDiscover.Presentation
             SpaceShipSensitivity = SpaceShipSteeringRules.ClampSensitivity(
                 PlayerPrefs.GetFloat(KeySpaceShipSensitivity, SpaceShipSteeringRules.DefaultSensitivity));
             HasSeenSpaceFlightTutorial = PlayerPrefs.GetInt(KeySpaceFlightTutorialSeen, 0) != 0;
+            _hasSeenMotherShipPropulsionTutorial = PlayerPrefs.GetInt(KeyHasSeenMotherShipPropulsionTutorial, 0) != 0;
             ResolutionTier = (GraphicsResolutionTier)Mathf.Clamp(PlayerPrefs.GetInt(KeyResTier, (int)GraphicsResolutionTier.High), 0, 2);
             CurrentLanguage = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(KeyLanguage, (int)GameLanguage.BR), 0, 6);
             LocalizationCatalog.ActiveLanguage = CurrentLanguage;
@@ -293,6 +317,19 @@ namespace PlanetDiscover.Presentation
             PlayerPrefs.DeleteKey(KeySpaceFlightTutorialSeen);
             PlayerPrefs.Save();
             OnSettingsChanged?.Invoke();
+        }
+
+        public static void MarkMotherShipPropulsionTutorialSeen()
+        {
+            EnsureLoaded();
+            if (HasSeenMotherShipPropulsionTutorial) return;
+            HasSeenMotherShipPropulsionTutorial = true;
+        }
+
+        public static void ResetMotherShipPropulsionTutorial()
+        {
+            EnsureLoaded();
+            HasSeenMotherShipPropulsionTutorial = false;
         }
 
         private static void LoadCombatLogicSettings()

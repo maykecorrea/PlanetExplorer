@@ -419,11 +419,41 @@ namespace PlanetDiscover.Core
             ["Refinaria Cinética de Ferrum-IX"] = "铁星IX动能精炼厂",
             ["Servidores do Loop de Nó-Zero"] = "零号节点循环服务器",
             ["Mosteiro Espelhado de Miragem de Vidro"] = "琉璃幻境镜面修道院",
-            ["Copa-Mãe Venenosa de Vyr"] = "维尔剧毒母林冠"
+            ["Copa-Mãe Venenosa de Vyr"] = "维尔剧毒母林冠",
+
+            // 母舰：量子核心 / 推进系统与5步新手教程
+            ["ECONÔMICO"] = "节能",
+            ["MODO ECONÔMICO · RESSONÂNCIA DE BAIXO CONSUMO"] = "节能模式 · 低耗谐振",
+            ["TÁTICO / ECONÔMICO"] = "战术 / 节能",
+            ["MODO ECONÔMICO ATIVADO"] = "已启用节能模式",
+            ["Economiza combustível · giro calmo"] = "节省燃料 · 平稳旋转",
+            ["Uso diário equilibrado"] = "日常均衡巡航",
+            ["Máxima velocidade · aquece mais"] = "最高速度 · 升温更快",
+            ["COMO FUNCIONA"] = "使用说明",
+            ["REVER TUTORIAL"] = "重温教程",
+            ["ANTES"] = "升级前",
+            ["DEPOIS"] = "升级后",
+            ["MELHORIA CONCLUÍDA"] = "升级完成",
+            ["SUBSISTEMA EVOLUÍDO"] = "子系统已升级",
+            ["Guia do Núcleo Quântico"] = "量子核心指南",
+            ["Passo {0} de {1}"] = "第 {0} 步，共 {1} 步",
+            ["PRÓXIMO"] = "下一步",
+            ["CONCLUIR"] = "完成",
+            ["1. Painel do Reator"] = "1. 反应堆面板",
+            ["Aqui você vê quanto combustível a nave tem, a temperatura do motor, o alcance de salto em anos-luz (ly) e o modo ativo. Quanto mais rápido o giro do núcleo, mais potência o motor está entregando."] = "在这里你可以查看飞船的燃料量、引擎温度、跃迁距离（光年 ly）和当前模式。核心旋转越快，引擎输出的功率越高。",
+            ["2. Aba Combustível"] = "2. 燃料标签页",
+            ["Reabasteça a nave trocando Células de Dobra, Minerais ou Soberanos por energia. Se ficar sem combustível no espaço, use a Recuperação de Emergência para voltar com segurança."] = "使用曲速电池、矿物或主权币兑换能源来补充燃料。如果在太空中耗尽燃料，可使用紧急回收功能安全返回。",
+            ["3. Modos do Motor"] = "3. 引擎模式",
+            ["Escolha como a nave gasta energia: Econômico gasta bem menos e mantém o núcleo frio; Equilibrado serve para a maioria das viagens; Sobrecarga dá velocidade máxima, mas consome e aquece mais."] = "选择飞船消耗能量的方式：节能模式消耗更少并保持核心低温；均衡模式适合大多数航行；过载模式提供最高速度，但耗能和升温更高。",
+            ["4. Conduítes de Energia (12 Pips)"] = "4. 能量导管（12 点）",
+            ["Você tem 12 pontos para distribuir entre Impulso (mais velocidade), Eficiência (menos gasto) e Resfriamento (motor mais frio). Clique em - / + ou direto nas barras luminosas."] = "你有 12 个点数可分配到推力（更快速度）、效率（更低能耗）和冷却（引擎更低温）。点击 - / + 或直接点击发光能量条即可调整。",
+            ["5. Subsistemas (Upgrades)"] = "5. 子系统（升级）",
+            ["Evolua Motor Warp, Tanque, Estabilizador e Escudo Planetário para ir mais longe e entrar em planetas perigosos. Cada evolução abre um comparativo mostrando o Antes e o Depois."] = "升级曲速引擎、燃料舱、稳定器和行星护盾，以航行更远并进入危险星球。每次升级都会弹出升级前与升级后的对比界面。"
         };
 
         private static readonly RegexRule[] TemplatesCh =
         {
+            new RegexRule(@"^Passo\s+(\d+)\s+de\s+(\d+)$", "第 $1 步，共 $2 步"),
             new RegexRule(@"^Grupo \((\d+)/(\d+)\)$", "队伍 ($1/$2)"),
             new RegexRule(@"^Vida:\s*(\d+)\s*/\s*(\d+)$", "生命：$1 / $2"),
             new RegexRule(@"^Mana:\s*(\d+)\s*/\s*(\d+)$", "法力：$1 / $2"),

@@ -186,7 +186,38 @@ namespace PlanetDiscover.Core
             ["Refinaria Cinética de Ferrum-IX"] = "Refinaria Cinética de Ferrum-IX",
             ["Servidores do Loop de Nó-Zero"] = "Servidores do Ciclo de Nó-Zero",
             ["Mosteiro Espelhado de Miragem de Vidro"] = "Mosteiro Espelhado de Miragem de Vidro",
-            ["Copa-Mãe Venenosa de Vyr"] = "Copa-Mãe Venenosa de Vyr"
+            ["Copa-Mãe Venenosa de Vyr"] = "Copa-Mãe Venenosa de Vyr",
+
+            // Nave-Mãe: Núcleo Quântico / Propulsão & Tutorial 5 Passos
+            ["ECONÔMICO"] = "ECONÓMICO",
+            ["MODO ECONÔMICO · RESSONÂNCIA DE BAIXO CONSUMO"] = "MODO ECONÓMICO · RESSONÂNCIA DE BAIXO CONSUMO",
+            ["TÁTICO / ECONÔMICO"] = "TÁTICO / ECONÓMICO",
+            ["MODO ECONÔMICO ATIVADO"] = "MODO ECONÓMICO ATIVADO",
+            ["Economiza combustível · giro calmo"] = "Poupa combustível · rotação calma",
+            ["Uso diário equilibrado"] = "Uso diário equilibrado",
+            ["Máxima velocidade · aquece mais"] = "Velocidade máxima · aquece mais",
+            ["COMO FUNCIONA"] = "COMO FUNCIONA",
+            ["REVER TUTORIAL"] = "REVER TUTORIAL",
+            ["ANTES"] = "ANTES",
+            ["DEPOIS"] = "DEPOIS",
+            ["MELHORIA CONCLUÍDA"] = "MELHORIA CONCLUÍDA",
+            ["CONTINUAR"] = "CONTINUAR",
+            ["SUBSISTEMA EVOLUÍDO"] = "SUBSISTEMA EVOLUÍDO",
+            ["Guia do Núcleo Quântico"] = "Guia do Núcleo Quântico",
+            ["Passo {0} de {1}"] = "Passo {0} de {1}",
+            ["PRÓXIMO"] = "SEGUINTE",
+            ["CONCLUIR"] = "CONCLUIR",
+            ["FECHAR"] = "FECHAR",
+            ["1. Painel do Reator"] = "1. Painel do Reator",
+            ["Aqui você vê quanto combustível a nave tem, a temperatura do motor, o alcance de salto em anos-luz (ly) e o modo ativo. Quanto mais rápido o giro do núcleo, mais potência o motor está entregando."] = "Aqui vês quanto combustível a nave tem, a temperatura do motor, o alcance de salto em anos-luz (ly) e o modo ativo. Quanto mais rápida a rotação do núcleo, mais potência o motor está a debitar.",
+            ["2. Aba Combustível"] = "2. Separador Combustível",
+            ["Reabasteça a nave trocando Células de Dobra, Minerais ou Soberanos por energia. Se ficar sem combustível no espaço, use a Recuperação de Emergência para voltar com segurança."] = "Reabastece a nave trocando Células de Dobra, Minerais ou Soberanos por energia. Se ficares sem combustível no espaço, usa a Recuperação de Emergência para regressar em segurança.",
+            ["3. Modos do Motor"] = "3. Modos do Motor",
+            ["Escolha como a nave gasta energia: Econômico gasta bem menos e mantém o núcleo frio; Equilibrado serve para a maioria das viagens; Sobrecarga dá velocidade máxima, mas consome e aquece mais."] = "Escolhe como a nave gasta energia: Económico gasta bem menos e mantém o núcleo frio; Equilibrado serve para a maioria das viagens; Sobrecarga dá velocidade máxima, mas consome e aquece mais.",
+            ["4. Conduítes de Energia (12 Pips)"] = "4. Condutas de Energia (12 Pips)",
+            ["Você tem 12 pontos para distribuir entre Impulso (mais velocidade), Eficiência (menos gasto) e Resfriamento (motor mais frio). Clique em - / + ou direto nas barras luminosas."] = "Tens 12 pontos para distribuir entre Impulso (mais velocidade), Eficiência (menos consumo) e Arrefecimento (motor mais frio). Clica em - / + ou diretamente nas barras luminosas.",
+            ["5. Subsistemas (Upgrades)"] = "5. Subsistemas (Melhorias)",
+            ["Evolua Motor Warp, Tanque, Estabilizador e Escudo Planetário para ir mais longe e entrar em planetas perigosos. Cada evolução abre um comparativo mostrando o Antes e o Depois."] = "Evolui Motor Warp, Tanque, Estabilizador e Escudo Planetário para ir mais longe e entrar em planetas perigosos. Cada evolução abre um comparativo a mostrar o Antes e o Depois."
         };
 
         private static readonly RegexRule[] TemplatesPt =
