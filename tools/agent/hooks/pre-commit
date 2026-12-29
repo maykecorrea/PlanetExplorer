@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Hook do kit multi-agente: bloqueia commit na main e em arquivo reservado por outro agente.
+exec bash "$(git rev-parse --show-toplevel)/tools/agent/agent.sh" _hook-pre-commit

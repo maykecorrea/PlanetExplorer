@@ -852,3 +852,18 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | `Core/Localization/InventorySortFilterLocalization.cs` | Adiciona `10` helpers localizados nos `7` idiomas (`BR`, `PT`, `EN`, `FR`, `AL`, `CH`, `AR`) com trava Zero-Emoji para o modo de seleção múltipla (`GetMultiSelectToggleLabel`, `GetMultiSelectTooltip`, `GetSelectAllVisibleLabel`, `GetClearSelectionLabel`, `GetBatchSelectedCountText`, `GetBatchUseLabel`, `GetBatchDeleteLabel`, `GetBatchDeleteConfirmLabel`, `GetBatchUseResultToast`, `GetBatchDeleteResultToast`). |
 | `Presentation/UI/SplitCharacterModalPanel.cs` + `SplitCharacterModalPanel.PartyRosterAndAutoLevel.cs` | Botão `btn_inventory_multi_select` na barra superior da aba Inventário (`ToggleInventoryMultiSelectMode`, `RefreshInventoryMultiSelectToggleVisual`), barra de lote obsidiana+ouro `inventory_batch_action_bar` (`btn_inventory_batch_select_all`, `btn_inventory_batch_clear`, `btn_inventory_batch_use`, `btn_inventory_batch_delete` com confirmação em dois cliques e auto-desarme em `4.0s`), checkboxes por slot `inv_checkbox_*` com `icon_aurea_check` (suportando `Ctrl+Click`, drop 3D via `WorldGroundDroppedItemsController`, limpeza em `Close`/`OnDisable`/`OnDestroy` e cancelamento via `Esc` em `TryConsumeCancelForSubModal`) e preservação integral dos atalhos `1–9` do menu de contexto. |
 | `Tests/EditMode/InventoryMultiSelectCheckboxTests.cs` (+ `.meta`) | Suíte EditMode puro-Core (`6` testes) cobrindo classificação utilizável/excluível, exclusão em lote por pilha exata pulando protegidos, uso em lote com parada imediata ao bloquear, poda/resumo de seleção, localização nos `7` idiomas com trava Zero-Emoji e guardas estáticas de wiring em `SplitCharacterModalPanel.cs` e `SplitCharacterModalPanel.PartyRosterAndAutoLevel.cs`. |
+
+---
+
+## Kit Multi-Agente Git (Reservas de Arquivo, Hooks e CI)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `tools/agent/agent.sh` | Ferramenta de coordenacao de varios agentes no mesmo repo: `setup`, `doctor`, `start` (branch `agent/<agente>/<tarefa>` + worktree em `../PlanetExplorer-wt/`), `claim`/`release`/`renew`/`status`/`who` (reservas atomicas no branch remoto `agent-locks`), `sync` (rebase na main com protocolo de conflito), `check`, `finish` (push + Pull Request), `done`, `steal`, `unlock-force` (integrador) e `ci-check`. |
+| `tools/agent/hooks/pre-commit` + `tools/agent/hooks/pre-push` | Hooks ativados por `agent.sh setup` (`core.hooksPath`): bloqueiam commit/push na main (exceto `AGENT_ROLE=integrator`), arquivo reservado por outro agente, arquivo quente sem reserva e force-push em branch alheio. |
+| `tools/agent/hot-files.txt` | Lista de arquivos quentes (GUIA, AGENTS, `GameSession*.cs`, controladores KharDun/SpaceFlight, `SplitCharacterModalPanel*.cs`, cenas `.unity`, ProjectSettings, Packages, workflows) que exigem `claim` antes do commit. |
+| `tools/agent/setup-github-protection.sh` | Opcional (admin): protecao da branch main no GitHub exigindo PR e o check "Reservas de arquivos". |
+| `tools/agent/test/e2e_test.sh` | Teste ponta-a-ponta do kit (remoto bare + 2 agentes, 41 verificacoes) em pasta temporaria. |
+| `.github/workflows/agent-locks-check.yml` + `.github/pull_request_template.md` | CI de todo PR para a main (reservas + marcadores de conflito esquecidos) e checklist do PR. |
+| `.gitattributes` | Smart Merge do Unity (`merge=unityyamlmerge`) para YAML do Unity e marcacao `binary` para formatos binarios; nao altera fim de linha. |
+| `docs/MULTI_AGENTES_GIT.md` | Guia completo para agentes (fluxo diario, comandos, protocolo de conflito, regras Unity, integrador, emergencias e prompts prontos). |

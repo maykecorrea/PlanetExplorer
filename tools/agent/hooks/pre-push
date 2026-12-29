@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Hook do kit multi-agente: bloqueia push na main, force-push em branch alheio
+# e push com arquivo reservado por outro agente. Repassa argumentos e stdin.
+exec bash "$(git rev-parse --show-toplevel)/tools/agent/agent.sh" _hook-pre-push "$@"

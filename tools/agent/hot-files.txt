@@ -1,0 +1,44 @@
+# =============================================================================
+# ARQUIVOS QUENTES - Planet Discover
+# Arquivos que muitos agentes costumam editar ao mesmo tempo.
+# Regra: para COMMITAR mudanca em qualquer arquivo daqui, o agente PRECISA ter
+# reservado antes:   tools/agent/agent.sh claim <arquivo>
+# O pre-commit, o pre-push e o CI do Pull Request bloqueiam quem nao reservou.
+#
+# Formato: um padrao por linha (glob do bash; "*" tambem casa subpastas).
+# Linhas com # sao comentario. Caminhos relativos a raiz do repositorio.
+# Lista montada a partir dos arquivos mais alterados nos ultimos 300 commits.
+# Para mudar esta lista: claim tools/agent/hot-files.txt + Pull Request.
+# =============================================================================
+
+# --- Documentos de controle ---
+GUIA_DA_BIBLIOTECA.md
+AGENTS.md
+docs/INTERACTABLE_VISUAL_GUARD.md
+
+# --- Backend: sessao/save (arquivo central, todos mexem) ---
+Game/Assets/Scripts/Backend/GameSession*.cs
+
+# --- Cenas: controladores gigantes ---
+Game/Assets/Scripts/Presentation/KharDun*Controller*.cs
+Game/Assets/Scripts/Presentation/SpaceFlightWorld3DController*.cs
+
+# --- UI/UX ---
+Game/Assets/Scripts/Presentation/UI/SplitCharacterModalPanel*.cs
+
+# --- Unity: cenas, configuracoes de projeto e pacotes (merge ruim/impossivel) ---
+Game/Assets/Scenes/*.unity
+Game/ProjectSettings/*
+Game/Packages/manifest.json
+Game/Packages/packages-lock.json
+
+# --- Testes-trava (EditMode) ---
+Game/Assets/Tests/EditMode/NoBrokenUnicodeIconsInUiTests.cs
+
+# --- Infra / CI ---
+.github/workflows/*
+.gitattributes
+.gitignore
+
+# --- O proprio kit multi-agente ---
+tools/agent/*

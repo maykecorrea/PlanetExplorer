@@ -1,0 +1,72 @@
+# =============================================================================
+# .gitattributes - Planet Discover (kit multi-agente)
+#
+# IMPORTANTE: este arquivo NAO normaliza fim de linha (sem "* text=auto").
+# O repositorio ja tem arquivos CRLF e mistos; normalizar agora geraria um diff
+# gigante e conflitos em todos os branches abertos. Se um dia quiser normalizar,
+# faca num PR isolado do integrador: "git add --renormalize ." com todos os
+# agentes parados. Pelo mesmo motivo nenhuma linha abaixo usa text/-text/eol
+# (so "binary" em formatos que o Git ja detecta como binario).
+# =============================================================================
+
+# --- Unity YAML: usa o Smart Merge do Unity quando configurado (agent.sh setup).
+# Sem o driver instalado, o Git cai no merge de texto normal (nao quebra nada).
+# Mesmo assim: cena/prefab so com reserva (claim) - ver hot-files.txt.
+*.unity         merge=unityyamlmerge
+*.prefab        merge=unityyamlmerge
+*.asset         merge=unityyamlmerge
+*.mat           merge=unityyamlmerge
+*.anim          merge=unityyamlmerge
+*.controller    merge=unityyamlmerge
+*.overrideController merge=unityyamlmerge
+*.physicMaterial merge=unityyamlmerge
+*.playable      merge=unityyamlmerge
+*.mask          merge=unityyamlmerge
+*.lighting      merge=unityyamlmerge
+*.meta          merge=unityyamlmerge
+
+# --- Codigo: diff mais legivel por funcao
+*.cs            diff=csharp
+*.md            diff=markdown
+*.py            diff=python
+*.js            diff=javascript
+*.ts            diff=javascript
+
+# --- Binarios: nunca tentar merge de texto (conflito = escolher uma versao inteira).
+# Por isso binario compartilhado SEMPRE exige claim antes de editar.
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.tga           binary
+*.tif           binary
+*.tiff          binary
+*.psd           binary
+*.exr           binary
+*.hdr           binary
+*.gif           binary
+*.webp          binary
+*.ico           binary
+*.fbx           binary
+*.FBX           binary
+*.glb           binary
+*.blend         binary
+*.blend1        binary
+*.max           binary
+*.wav           binary
+*.ogg           binary
+*.mp3           binary
+*.aif           binary
+*.aiff          binary
+*.mp4           binary
+*.mov           binary
+*.webm          binary
+*.ttf           binary
+*.otf           binary
+*.zip           binary
+*.7z            binary
+*.unitypackage  binary
+*.dll           binary
+*.so            binary
+*.dylib         binary
+*.exe           binary
+*.pdf           binary

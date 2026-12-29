@@ -7,3 +7,17 @@
 **Trava Zero Emoji / Ícone PNG Real (obrigatória):** NUNCA use emojis Unicode (`🔥`, `🚀`, `🔒`, `🛡`, `🔑`, `🧪`, etc.) ou glifos-ícone (`⚠`, `⚡`, `⚙`, `⚔`, `⚒`, `⤢`, `⤡`, `↻`, `↺`, `✉`, `✈`, `⎋`, etc.) em textos de UI — eles quebram como quadrado (`□`) na fonte SDF do Unity. Sempre que um botão, aba ou alerta precisar de ícone, crie/use uma **imagem PNG transparente real** em `Game/Assets/Resources/Textures/UI/` via `CosmicUi.SetButtonIconAndText` ou `CosmicUi.CreateInlineImageIcon`. Trava automatizada em [NoBrokenUnicodeIconsInUiTests.cs](Game/Assets/Tests/EditMode/NoBrokenUnicodeIconsInUiTests.cs).
 
 **Uso de /swarm por padrão (obrigatório):** em toda tarefa, crie e execute um `/swarm` como fluxo padrão mesmo quando o usuário não pedir explicitamente (dimensionado ao escopo da tarefa, sempre incluindo verificação independente). **Máximo de coworkers paralelos (obrigatório):** sempre use o máximo de coworkers paralelos possível (até o limite de 20 simultâneos), com posse exclusiva de arquivos (zero conflito) e sempre incluindo verificação independente.
+
+## Trabalho com varios agentes ao mesmo tempo (obrigatorio)
+
+Guia completo: [docs/MULTI_AGENTES_GIT.md](docs/MULTI_AGENTES_GIT.md). Ferramenta: `tools/agent/agent.sh`.
+
+1. **Nunca trabalhe na `main`.** Comece toda tarefa com `tools/agent/agent.sh start <seu-nome> <tarefa>` e trabalhe SO dentro do worktree criado (`../PlanetExplorer-wt/<seu-nome>-<tarefa>`).
+2. **Reserve antes de editar.** Antes de alterar qualquer arquivo que outro agente possa estar mexendo, rode `tools/agent/agent.sh claim <arquivo>`. Arquivos listados em `tools/agent/hot-files.txt` EXIGEM reserva (o commit e bloqueado sem ela). Se a resposta for `OCUPADO` (codigo 2), NAO edite: escolha outra tarefa ou espere (`--wait 30`).
+3. **Atualize com frequencia:** `tools/agent/agent.sh sync` antes de comecar, a cada ~1h e antes de entregar.
+4. **Conflito:** junte as DUAS versoes. E proibido apagar o trabalho de outro agente para "passar". Se nao entender o codigo do outro, `git rebase --abort` e avise o integrador.
+5. **Entrega so por Pull Request:** `tools/agent/agent.sh finish`. Push direto na `main`, `git push --force` em branch de outro agente e `AGENT_SKIP_HOOKS=1` sao PROIBIDOS.
+6. **Depois do merge:** `tools/agent/agent.sh done` (libera reservas e remove o worktree). Reserva parada segura os outros agentes.
+7. **Commits pequenos e com prefixo:** `[seu-nome] descricao curta`. Um assunto por commit.
+8. **Arquivos novos > editar arquivo gigante:** prefira criar arquivo novo (classe `partial` em C#) em vez de crescer `GameSession.cs` / controladores de cena. Registre o arquivo novo no `GUIA_DA_BIBLIOTECA.md` (com claim).
+9. **Unity:** uma cena (`.unity`) por agente de cada vez, sempre com claim. Prefab/material/binario compartilhado tambem com claim (binario nao tem merge).

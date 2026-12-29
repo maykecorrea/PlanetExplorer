@@ -1,0 +1,50 @@
+name: Agent Locks Check
+
+# Roda em todo Pull Request para a main. Reprova o PR se ele altera arquivo
+# reservado por OUTRO agente, ou arquivo QUENTE que o autor nao reservou.
+# Branch do autor deve seguir o padrao agent/<agente>/<tarefa>.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-locks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  locks:
+    name: Reservas de arquivos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout (sem LFS, historico completo)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: false
+
+      - name: Verificar reservas
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: bash tools/agent/agent.sh ci-check "$HEAD_REF" "$BASE_REF"
+
+      - name: Bloquear marcadores de conflito esquecidos
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          files=$(git diff --name-only --diff-filter=ACM "origin/$BASE_REF...HEAD" -- '*.cs' '*.md' '*.json' '*.js' '*.ts' '*.py' '*.yml' '*.yaml' '*.unity' '*.prefab' '*.asset' || true)
+          [ -z "$files" ] && { echo "nada a verificar"; exit 0; }
+          bad=0
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            if grep -nE '^(<<<<<<< |>>>>>>> |\|\|\|\|\|\|\| )' "$f"; then
+              echo "::error file=$f::marcador de conflito esquecido"; bad=1
+            fi
+          done <<< "$files"
+          exit $bad
