@@ -51,6 +51,8 @@ namespace PlanetDiscover.Presentation
         /// <summary>Janela depois de abater o alvo atual em que o herói procura o próximo inimigo engajado.</summary>
         public const float RetargetWindowSeconds = 2.0f;
         public const float RetargetSearchSurfaceMeters = 4.5f;
+        /// <summary>Bônus de prioridade (m) para alvos jackpot (ex.: Coletor Dourado / Golden Goblin).</summary>
+        public const float JackpotPriorityBonusMeters = 3.0f;
 
         /// <summary>Distância no plano XZ da posição até a superfície do corpo circular (0 = encostado/dentro).</summary>
         public static float SurfaceDistance(Vector2 from, Vector2 bodyCenter, float bodyRadius)
@@ -94,9 +96,16 @@ namespace PlanetDiscover.Presentation
         /// <summary>Menor = melhor. Distância de superfície com viés: Boss primeiro, engajado antes de parado, Nódulo por último.</summary>
         public static float TargetScore(float surfaceDistance, bool isBoss, bool isGenesisNode, bool engaged)
         {
+            return TargetScore(surfaceDistance, isBoss, isGenesisNode, engaged, isJackpotGoblin: false);
+        }
+
+        /// <summary>Menor = melhor. Distância de superfície com viés: Coletor Dourado (jackpot), Boss e engajado antes de parado, Nódulo por último.</summary>
+        public static float TargetScore(float surfaceDistance, bool isBoss, bool isGenesisNode, bool engaged, bool isJackpotGoblin)
+        {
             float s = surfaceDistance;
             if (isBoss) s -= 1.5f;
             if (engaged) s -= 1.0f;
+            if (isJackpotGoblin) s -= JackpotPriorityBonusMeters;
             if (isGenesisNode) s += 0.75f;
             return s;
         }

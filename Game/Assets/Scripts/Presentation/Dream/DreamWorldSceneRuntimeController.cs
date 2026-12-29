@@ -751,18 +751,27 @@ namespace PlanetDiscover.Presentation.Dream
                 {
                     movingWithKeys = true;
                     if (move.sqrMagnitude > 1f) move.Normalize();
-                    _dreamTargetEcho = null;
                     _dreamAutoHuntChain = false;
+                    if (AutoAttackToggleRules.ShouldDropTargetOnManualMove(true, _dreamExplicitClickedEcho))
+                    {
+                        _dreamTargetEcho = null;
+                        _dreamTargetJackpot = null;
+                        ResetDreamStuckTracker();
+                    }
                 }
                 sprint = DesktopInputRouter.IsSprintHeld();
             }
 
             TickDreamAutoAttackToggle(dt, talking || keysBlocked); // t812u
-            if (!movingWithKeys && !talking && !keysBlocked && _nightmare != null && _pendingTeleport == null && !_pendingFallSafePos.HasValue)
+            if (!movingWithKeys && !talking && !keysBlocked && _pendingTeleport == null && !_pendingFallSafePos.HasValue)
             {
-                Vector3 autoDir = ResolveDreamNightmareAutoMove();
+                Vector3 autoDir = ResolveDreamNightmareAutoMove(dt);
                 if (autoDir.sqrMagnitude > 0.001f)
                     move = autoDir;
+            }
+            else
+            {
+                ResetDreamStuckTracker();
             }
 
             bool jumpPressed = !talking && !keysBlocked && _pendingTeleport == null && !_pendingFallSafePos.HasValue && DesktopInputRouter.WasJumpPressed();
@@ -781,6 +790,19 @@ namespace PlanetDiscover.Presentation.Dream
                 PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.SetActiveSelectedTarget(
                     _dreamTargetEcho, echoName, echoLv, echoHp01, 2.0f, echoDist, isBossOrElite: false);
             }
+            else if (_dreamTargetJackpot != null && IsDreamJackpotEligible(_dreamTargetJackpot))
+            {
+                float jDist = _hero != null ? Vector3.Distance(_hero.position, _dreamTargetJackpot.WorldPosition) : 0f;
+                float jHp01 = Mathf.Clamp01(_dreamTargetJackpot.Hp / Mathf.Max(1f, _dreamTargetJackpot.MaxHp));
+                PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.SetActiveSelectedTarget(
+                    _dreamTargetJackpot.transform,
+                    _dreamTargetJackpot.DisplayName,
+                    _dreamTargetJackpot.Level,
+                    jHp01,
+                    _dreamTargetJackpot.VisualHeightMeters,
+                    jDist,
+                    isBossOrElite: true);
+            }
             else
             {
                 PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.ClearActiveSelectedTarget();
@@ -798,28 +820,221 @@ namespace PlanetDiscover.Presentation.Dream
         // t812u: modo ATAQUE AUTOMÁTICO (botão da espada cósmica ao lado do minimapa dos Sonhos).
         private float _dreamAutoAttackIdleSeconds = 99f;
         private bool _dreamAutoAttackWasOn;
+        private readonly Dictionary<Transform, float> _dreamUnreachableUntil = new Dictionary<Transform, float>();
+        private readonly List<Transform> _dreamUnreachablePruneScratch = new List<Transform>();
+        private Transform _dreamStuckEcho;
+        private Vector3 _dreamStuckAnchor;
+        private float _dreamStuckElapsed;
+        private int _dreamDetourSide = 1;
+        private bool _dreamExplicitClickedEcho;
+        private PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor _dreamTargetJackpot;
+        private PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor _dreamCachedJackpot;
+        private float _dreamJackpotAttackCd;
+
+        private void PruneDreamUnreachable()
+        {
+            if (_dreamUnreachableUntil.Count == 0) return;
+            float now = Time.unscaledTime;
+            _dreamUnreachablePruneScratch.Clear();
+            foreach (var kv in _dreamUnreachableUntil)
+            {
+                if (kv.Key == null || kv.Value <= now)
+                    _dreamUnreachablePruneScratch.Add(kv.Key);
+            }
+            for (int i = 0; i < _dreamUnreachablePruneScratch.Count; i++)
+                _dreamUnreachableUntil.Remove(_dreamUnreachablePruneScratch[i]);
+        }
+
+        private bool IsDreamTransformOnUnreachableCooldown(Transform t)
+        {
+            if (t == null) return true;
+            if (_dreamUnreachableUntil.TryGetValue(t, out float until))
+            {
+                if (Time.unscaledTime < until) return true;
+                _dreamUnreachableUntil.Remove(t);
+            }
+            return false;
+        }
+
+        private void MarkDreamTargetUnreachable(Transform t)
+        {
+            if (t == null) return;
+            _dreamUnreachableUntil[t] = Time.unscaledTime + AutoAttackToggleRules.UnreachableCooldownSeconds;
+            ResetDreamStuckTracker();
+        }
+
+        private void ResetDreamStuckTracker()
+        {
+            _dreamStuckEcho = null;
+            _dreamStuckElapsed = 0f;
+        }
+
+        private bool IsDreamEchoEligibleForAuto(Transform t)
+        {
+            return t != null && !IsDreamTransformOnUnreachableCooldown(t);
+        }
+
+        private static bool IsDreamJackpotEligible(PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor j)
+        {
+            if (j == null || !j.IsTargetable) return false;
+            var phase = j.Phase;
+            return phase == PlanetDiscover.Core.Monsters.JackpotGoblinPhase.IdleWaiting
+                || phase == PlanetDiscover.Core.Monsters.JackpotGoblinPhase.Fleeing;
+        }
+
+        private PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor GetDreamJackpotActor()
+        {
+            if (_dreamCachedJackpot != null && _dreamCachedJackpot.Alive)
+                return _dreamCachedJackpot;
+            _dreamCachedJackpot = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveInScene(gameObject.scene);
+            return (_dreamCachedJackpot != null && _dreamCachedJackpot.Alive) ? _dreamCachedJackpot : null;
+        }
+
+        private bool IsDreamTargetValidForAuto(Transform target, Vector3 heroFeet, float maxDist, bool requireLos)
+        {
+            if (target == null || _hero == null) return false;
+            if (IsDreamTransformOnUnreachableCooldown(target)) return false;
+            Vector3 pos = target.position;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(heroFeet.y, pos.y)) return false;
+            Vector3 to = pos - heroFeet;
+            to.y = 0f;
+            if (to.magnitude > maxDist) return false;
+            if (requireLos && !CombatLineOfSightAndDetour.HasCombatLineOfSight(heroFeet, pos, _hero, target))
+                return false;
+            return true;
+        }
+
+        private bool CheckDreamAutoChaseStuck(Transform target, Vector3 heroFeet, float dt)
+        {
+            if (target == null)
+            {
+                ResetDreamStuckTracker();
+                return false;
+            }
+            if (_dreamStuckEcho != target)
+            {
+                _dreamStuckEcho = target;
+                _dreamStuckAnchor = heroFeet;
+                _dreamStuckElapsed = 0f;
+                return false;
+            }
+            Vector3 moved = heroFeet - _dreamStuckAnchor;
+            moved.y = 0f;
+            if (moved.sqrMagnitude >= 0.16f)
+            {
+                _dreamStuckAnchor = heroFeet;
+                _dreamStuckElapsed = 0f;
+                return false;
+            }
+            _dreamStuckElapsed += dt;
+            if (_dreamStuckElapsed >= 1.2f)
+            {
+                MarkDreamTargetUnreachable(target);
+                return true;
+            }
+            return false;
+        }
+
+        private void ClearDreamCombatTargets()
+        {
+            _dreamTargetEcho = null;
+            _dreamTargetJackpot = null;
+            _dreamExplicitClickedEcho = false;
+            _dreamAutoHuntChain = false;
+            ResetDreamStuckTracker();
+        }
+
         private void TickDreamAutoAttackToggle(float dt, bool blocked)
         {
             if (!AutoAttackToggleState.Enabled)
             {
-                if (_dreamAutoAttackWasOn) { _dreamAutoAttackWasOn = false; _dreamAutoHuntChain = false; _dreamTargetEcho = null; }
+                if (_dreamAutoAttackWasOn)
+                {
+                    _dreamAutoAttackWasOn = false;
+                    ClearDreamCombatTargets();
+                }
                 return;
             }
             _dreamAutoAttackWasOn = true;
-            if (_nightmare == null || _hero == null) return;
+            if (_hero == null) return;
             bool manual = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f;
-            bool paused = PlanetDiscover.Core.Combat.AutoAttackToggleRules.UpdatePause(manual, dt, ref _dreamAutoAttackIdleSeconds);
-            if (manual) { _dreamAutoHuntChain = false; return; }
-            if (!PlanetDiscover.Core.Combat.AutoAttackToggleRules.CanAct(true, _heroHp <= 0f, false, paused, blocked || _pendingTeleport != null || _pendingFallSafePos.HasValue)) return;
-            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
-            if (_dreamTargetEcho != null && _nightmare.IsEchoAlive(_dreamTargetEcho))
+            bool paused = AutoAttackToggleRules.UpdatePause(manual, dt, ref _dreamAutoAttackIdleSeconds);
+            if (manual)
             {
-                Vector3 to = _dreamTargetEcho.position - feet; to.y = 0f;
-                if (to.magnitude <= PlanetDiscover.Core.Combat.AutoAttackToggleRules.LeashMeters) { _dreamAutoHuntChain = true; return; }
-                _dreamTargetEcho = null;
+                _dreamAutoHuntChain = false;
+                if (AutoAttackToggleRules.ShouldDropTargetOnManualMove(true, _dreamExplicitClickedEcho))
+                {
+                    _dreamTargetEcho = null;
+                    _dreamTargetJackpot = null;
+                    ResetDreamStuckTracker();
+                }
+                return;
             }
-            var next = _nightmare.FindNearestAliveEcho(feet, PlanetDiscover.Core.Combat.AutoAttackToggleRules.AggroRadiusMeters);
-            if (next != null) { _dreamTargetEcho = next; _dreamAutoHuntChain = true; }
+            if (!AutoAttackToggleRules.CanAct(true, _heroHp <= 0f, false, paused, blocked || _pendingTeleport != null || _pendingFallSafePos.HasValue)) return;
+            PruneDreamUnreachable();
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            if (_dreamTargetEcho != null)
+            {
+                if (_nightmare != null && _nightmare.IsEchoAlive(_dreamTargetEcho)
+                    && IsDreamTargetValidForAuto(_dreamTargetEcho, feet, AutoAttackToggleRules.LeashMeters, requireLos: !_dreamExplicitClickedEcho))
+                {
+                    _dreamAutoHuntChain = true;
+                    return;
+                }
+                _dreamTargetEcho = null;
+                _dreamExplicitClickedEcho = false;
+                ResetDreamStuckTracker();
+            }
+            if (_dreamTargetJackpot != null)
+            {
+                if (IsDreamJackpotEligible(_dreamTargetJackpot)
+                    && IsDreamTargetValidForAuto(_dreamTargetJackpot.transform, feet, AutoAttackToggleRules.LeashMeters, requireLos: true))
+                {
+                    _dreamAutoHuntChain = true;
+                    return;
+                }
+                _dreamTargetJackpot = null;
+                ResetDreamStuckTracker();
+            }
+
+            float aggro = AutoAttackToggleRules.AggroRadiusMeters;
+            Transform nextEcho = _nightmare != null
+                ? _nightmare.FindBestAutoAttackEcho(feet, aggro, _hero, IsDreamEchoEligibleForAuto)
+                : null;
+            float nextEchoDist = float.MaxValue;
+            if (nextEcho != null)
+            {
+                Vector3 toE = nextEcho.position - feet;
+                toE.y = 0f;
+                nextEchoDist = toE.magnitude;
+            }
+
+            var jackpot = GetDreamJackpotActor();
+            bool jackpotValid = IsDreamJackpotEligible(jackpot)
+                && IsDreamTargetValidForAuto(jackpot.transform, feet, aggro, requireLos: true);
+            if (jackpotValid)
+            {
+                Vector3 toJ = jackpot.WorldPosition - feet;
+                toJ.y = 0f;
+                float jScore = toJ.magnitude - AutoAttackToggleRules.JackpotPriorityBonusMeters;
+                if (nextEcho == null || jScore < nextEchoDist)
+                {
+                    _dreamTargetJackpot = jackpot;
+                    _dreamTargetEcho = null;
+                    _dreamExplicitClickedEcho = false;
+                    _dreamAutoHuntChain = true;
+                    ResetDreamStuckTracker();
+                    return;
+                }
+            }
+            if (nextEcho != null)
+            {
+                _dreamTargetEcho = nextEcho;
+                _dreamTargetJackpot = null;
+                _dreamExplicitClickedEcho = false;
+                _dreamAutoHuntChain = true;
+                ResetDreamStuckTracker();
+            }
         }
 
         private void TickDreamWaterRipples(float dt)
@@ -845,31 +1060,116 @@ namespace PlanetDiscover.Presentation.Dream
             return WeaponBasicAttackDynamics.ResolveForUnit(leader, wpnCtrl?.ActiveRightModelPath);
         }
 
-        private Vector3 ResolveDreamNightmareAutoMove()
+        private void TryAcquireDreamChainTarget(Vector3 heroFeet, float chainSearch)
         {
-            if (_nightmare == null || _hero == null) return Vector3.zero;
+            _dreamTargetEcho = null;
+            _dreamTargetJackpot = null;
+            _dreamExplicitClickedEcho = false;
+            if (!_dreamAutoHuntChain) return;
+
+            Transform bestEcho = _nightmare != null
+                ? _nightmare.FindBestAutoAttackEcho(heroFeet, chainSearch, _hero, IsDreamEchoEligibleForAuto)
+                : null;
+            float bestEchoDist = float.MaxValue;
+            if (bestEcho != null)
+            {
+                Vector3 toE = bestEcho.position - heroFeet;
+                toE.y = 0f;
+                bestEchoDist = toE.magnitude;
+            }
+
+            var jackpot = GetDreamJackpotActor();
+            bool jackpotValid = IsDreamJackpotEligible(jackpot)
+                && IsDreamTargetValidForAuto(jackpot.transform, heroFeet, chainSearch, requireLos: true);
+            if (jackpotValid)
+            {
+                Vector3 toJ = jackpot.WorldPosition - heroFeet;
+                toJ.y = 0f;
+                if (bestEcho == null || toJ.magnitude - AutoAttackToggleRules.JackpotPriorityBonusMeters < bestEchoDist)
+                {
+                    _dreamTargetJackpot = jackpot;
+                    return;
+                }
+            }
+
+            _dreamTargetEcho = bestEcho;
+            if (_dreamTargetEcho == null && _dreamTargetJackpot == null)
+                _dreamAutoHuntChain = false;
+        }
+
+        private Vector3 ResolveDreamNightmareAutoMove(float dt)
+        {
+            if (_hero == null) return Vector3.zero;
             Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
             var weaponProfile = ResolveDreamHeroBasicWeaponProfile();
             float stopReach = weaponProfile != null && weaponProfile.IsRanged
                 ? Mathf.Max(DreamNightmare.HeroAttackRange - 0.35f, weaponProfile.ReachMeters - 0.65f)
                 : DreamNightmare.HeroAttackRange - 0.35f;
-            float chainSearch = Mathf.Max(12.0f, Mathf.Min(stopReach + 2.0f, 18.0f));
+            float chainSearch = AutoAttackToggleRules.AggroRadiusMeters;
 
-            if (_dreamTargetEcho != null && !_nightmare.IsEchoAlive(_dreamTargetEcho))
+            if (_dreamTargetEcho != null)
             {
-                _dreamTargetEcho = _dreamAutoHuntChain ? _nightmare.FindNearestAliveEcho(heroFeet, chainSearch) : null;
-                if (_dreamTargetEcho == null) _dreamAutoHuntChain = false;
+                bool echoValid = _nightmare != null
+                    && _nightmare.IsEchoAlive(_dreamTargetEcho)
+                    && !IsDreamTransformOnUnreachableCooldown(_dreamTargetEcho)
+                    && AutoAttackToggleRules.HasVerticalDeltaOk(heroFeet.y, _dreamTargetEcho.position.y)
+                    && (_dreamExplicitClickedEcho
+                        || IsDreamTargetValidForAuto(_dreamTargetEcho, heroFeet, AutoAttackToggleRules.LeashMeters, requireLos: true));
+                if (!echoValid)
+                {
+                    ResetDreamStuckTracker();
+                    TryAcquireDreamChainTarget(heroFeet, chainSearch);
+                }
             }
-            if (_dreamTargetEcho == null) return Vector3.zero;
-            Vector3 to = _dreamTargetEcho.position - heroFeet;
+
+            if (_dreamTargetEcho == null && _dreamTargetJackpot != null)
+            {
+                bool jValid = IsDreamJackpotEligible(_dreamTargetJackpot)
+                    && IsDreamTargetValidForAuto(_dreamTargetJackpot.transform, heroFeet, AutoAttackToggleRules.LeashMeters, requireLos: true);
+                if (!jValid)
+                {
+                    ResetDreamStuckTracker();
+                    TryAcquireDreamChainTarget(heroFeet, chainSearch);
+                }
+            }
+
+            bool targetingJackpot = _dreamTargetEcho == null && _dreamTargetJackpot != null;
+            Transform activeTarget = targetingJackpot ? _dreamTargetJackpot.transform : _dreamTargetEcho;
+            if (activeTarget == null)
+            {
+                ResetDreamStuckTracker();
+                return Vector3.zero;
+            }
+
+            Vector3 targetPos = targetingJackpot ? _dreamTargetJackpot.WorldPosition : activeTarget.position;
+            Vector3 to = targetPos - heroFeet;
             to.y = 0f;
             float dist = to.magnitude;
-            if (dist <= stopReach)
+            float targetStopReach = targetingJackpot
+                ? stopReach + PlanetDiscover.Core.Monsters.JackpotGoblinRules.CollisionRadiusMeters * 0.5f
+                : stopReach;
+            bool hasLos = CombatLineOfSightAndDetour.HasCombatLineOfSight(heroFeet, targetPos, _hero, activeTarget);
+            if (dist <= targetStopReach && hasLos)
             {
+                ResetDreamStuckTracker();
                 if (dist > 0.01f) _hero.rotation = Quaternion.LookRotation(to / dist, Vector3.up);
                 return Vector3.zero;
             }
-            return to / dist;
+
+            if (CheckDreamAutoChaseStuck(activeTarget, heroFeet, dt))
+            {
+                TryAcquireDreamChainTarget(heroFeet, chainSearch);
+                return Vector3.zero;
+            }
+
+            Vector3 baseDir = dist > 0.01f ? to / dist : _hero.forward;
+            float probeLen = Mathf.Min(1.5f, Mathf.Max(0.4f, dist));
+            if (!hasLos || !CombatLineOfSightAndDetour.HasClearBodyStep(heroFeet, heroFeet + baseDir * probeLen, _hero))
+            {
+                return CombatLineOfSightAndDetour.ChooseDetourDirection(
+                    heroFeet, targetPos, 2.0f, ref _dreamDetourSide, null, _hero, activeTarget);
+            }
+            return baseDir;
         }
 
         private void MoveHero(Vector3 vel, float dt, bool sprint, bool jumpPressed = false)
@@ -1035,6 +1335,7 @@ namespace PlanetDiscover.Presentation.Dream
         {
             _pendingTeleport = null;
             _pendingFallSafePos = null;
+            ClearDreamCombatTargets();
             if (_hero == null) return;
             float g = SampleGround(p + Vector3.up * 3f) ?? p.y;
             _hero.position = new Vector3(p.x, g + _heroFoot, p.z);
@@ -1203,7 +1504,11 @@ namespace PlanetDiscover.Presentation.Dream
         // ------------------------------------------------------------------ Pesadelo
         private void TickNightmare(float dt)
         {
-            if (_nightmare == null) return;
+            if (_nightmare == null)
+            {
+                TickDreamJackpotOnly(dt, !IsDreamMenuOpen && !UIInputBlocker.AreGameplayKeysBlocked);
+                return;
+            }
             _dreamBasicCombo.Tick(dt);
             float comboResetWindow = DreamNightmare.HeroAttackCooldown + AttackTimingRules.ComboResetSeconds + 0.15f;
             bool allowAttack = !IsDreamMenuOpen && !UIInputBlocker.AreGameplayKeysBlocked;
@@ -1222,7 +1527,10 @@ namespace PlanetDiscover.Presentation.Dream
                     if (intent != WorldPointerClickIntent.None)
                     {
                         _dreamTargetEcho = hitEcho;
+                        _dreamTargetJackpot = null;
+                        _dreamExplicitClickedEcho = hitEcho != null;
                         _dreamAutoHuntChain = true;
+                        ResetDreamStuckTracker();
                         if (intent == WorldPointerClickIntent.AttackEnemyAutoChain)
                             CameraOrbitInput.CancelGesture();
                         attack = true;
@@ -1240,40 +1548,68 @@ namespace PlanetDiscover.Presentation.Dream
             {
                 if (_nightmare.IsEchoAlive(_dreamTargetEcho))
                 {
-                    Vector3 to = _dreamTargetEcho.position - heroFeet;
+                    Vector3 echoPos = _dreamTargetEcho.position;
+                    Vector3 to = echoPos - heroFeet;
                     to.y = 0f;
-                    if (to.magnitude <= heroAttackReach)
+                    if (to.magnitude <= heroAttackReach
+                        && AutoAttackToggleRules.HasVerticalDeltaOk(heroFeet.y, echoPos.y)
+                        && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroFeet, echoPos, _hero, _dreamTargetEcho))
                     {
                         if (to.sqrMagnitude > 0.001f)
                             _hero.rotation = Quaternion.LookRotation(to.normalized, Vector3.up);
                         attack = true;
                     }
-                    else if (_dreamAutoHuntChain && DesktopInputRouter.GetMoveVector().sqrMagnitude <= 0.01f && _hero != null)
+                    // Aproximação automática roda exclusivamente via ResolveDreamNightmareAutoMove -> MoveHero (SphereCast + detour + stuck cooldown).
+                }
+                else
+                {
+                    float dreamChainR = Mathf.Min(Mathf.Max(5.0f, heroAttackReach + 1.0f), AutoAttackToggleRules.AggroRadiusMeters);
+                    _dreamExplicitClickedEcho = false;
+                    _dreamTargetEcho = _dreamAutoHuntChain
+                        ? _nightmare.FindBestAutoAttackEcho(heroFeet, dreamChainR, _hero, IsDreamEchoEligibleForAuto)
+                        : null;
+                    if (_dreamTargetEcho == null && _dreamAutoHuntChain)
+                        TryAcquireDreamChainTarget(heroFeet, dreamChainR);
+                    if (_dreamTargetEcho == null && _dreamTargetJackpot == null)
+                        _dreamAutoHuntChain = false;
+                }
+            }
+
+            if (allowAttack && _dreamTargetEcho == null && _dreamTargetJackpot != null)
+            {
+                if (IsDreamJackpotEligible(_dreamTargetJackpot))
+                {
+                    Vector3 jPos = _dreamTargetJackpot.WorldPosition;
+                    Vector3 toJ = jPos - heroFeet;
+                    toJ.y = 0f;
+                    float jReach = heroAttackReach + PlanetDiscover.Core.Monsters.JackpotGoblinRules.CollisionRadiusMeters;
+                    if (toJ.magnitude <= jReach
+                        && AutoAttackToggleRules.HasVerticalDeltaOk(heroFeet.y, jPos.y)
+                        && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroFeet, jPos, _hero, _dreamTargetJackpot.transform))
                     {
-                        // Aproxima automaticamente do Eco clicado até entrar no alcance da arma
-                        Vector3 stepDir = to.normalized;
-                        float stepDist = Mathf.Min(to.magnitude - heroAttackReach * 0.75f, 6.2f * dt);
-                        if (stepDist > 0.001f)
-                        {
-                            _hero.position += stepDir * stepDist;
-                            _hero.rotation = Quaternion.Slerp(_hero.rotation, Quaternion.LookRotation(stepDir, Vector3.up), 1f - Mathf.Exp(-14f * dt));
-                        }
+                        if (toJ.sqrMagnitude > 0.001f)
+                            _hero.rotation = Quaternion.LookRotation(toJ.normalized, Vector3.up);
+                        attack = true;
                     }
                 }
                 else
                 {
-                    float dreamChainR = Mathf.Max(5.0f, Mathf.Min(heroAttackReach + 1.0f, 6.5f));
-                    _dreamTargetEcho = _dreamAutoHuntChain ? _nightmare.FindNearestAliveEcho(heroFeet, dreamChainR) : null;
-                    if (_dreamTargetEcho == null) _dreamAutoHuntChain = false;
+                    _dreamTargetJackpot = null;
+                    ResetDreamStuckTracker();
                 }
             }
 
             if (allowAttack && (GameInputBindings.WasPressed(GameInputAction.Attack) || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld()))
             {
-                float dreamAcquireR = Mathf.Max(4.5f, Mathf.Min(heroAttackReach + 0.5f, 6.5f));
+                float dreamAcquireR = Mathf.Min(Mathf.Max(4.5f, heroAttackReach + 0.5f), AutoAttackToggleRules.AggroRadiusMeters);
                 if (_dreamTargetEcho == null || !_nightmare.IsEchoAlive(_dreamTargetEcho))
-                    _dreamTargetEcho = _nightmare.FindNearestAliveEcho(heroFeet, dreamAcquireR);
+                {
+                    _dreamTargetEcho = _nightmare.FindBestAutoAttackEcho(heroFeet, dreamAcquireR, _hero, IsDreamEchoEligibleForAuto);
+                    _dreamExplicitClickedEcho = false;
+                }
                 if (_dreamTargetEcho != null)
+                    _dreamAutoHuntChain = true;
+                else if (_dreamTargetJackpot != null && IsDreamJackpotEligible(_dreamTargetJackpot))
                     _dreamAutoHuntChain = true;
                 attack = true;
             }
@@ -1285,17 +1621,35 @@ namespace PlanetDiscover.Presentation.Dream
                 rangedFiredNow = true;
                 meleeAttackTrigger = false;
 
-                Transform aimedEcho = (_dreamTargetEcho != null && _nightmare.IsEchoAlive(_dreamTargetEcho))
+                Transform aimedEcho = (_dreamTargetEcho != null
+                    && _nightmare.IsEchoAlive(_dreamTargetEcho)
+                    && AutoAttackToggleRules.HasVerticalDeltaOk(heroFeet.y, _dreamTargetEcho.position.y)
+                    && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroFeet, _dreamTargetEcho.position, _hero, _dreamTargetEcho))
                     ? _dreamTargetEcho
-                    : _nightmare.FindBestAliveEchoInCone(heroFeet, _hero.forward, heroAttackReach, 65f);
+                    : _nightmare.FindBestAutoAttackEcho(heroFeet, heroAttackReach, _hero, t =>
+                    {
+                        if (!IsDreamEchoEligibleForAuto(t)) return false;
+                        Vector3 f = _hero.forward; f.y = 0f;
+                        if (f.sqrMagnitude < 0.001f) f = Vector3.forward;
+                        Vector3 dtEcho = t.position - heroFeet; dtEcho.y = 0f;
+                        return dtEcho.sqrMagnitude <= 0.0025f || Vector3.Angle(f.normalized, dtEcho.normalized) <= 65f;
+                    });
+
+                bool aimAtJackpot = aimedEcho == null
+                    && _dreamTargetJackpot != null
+                    && IsDreamJackpotEligible(_dreamTargetJackpot)
+                    && AutoAttackToggleRules.HasVerticalDeltaOk(heroFeet.y, _dreamTargetJackpot.WorldPosition.y)
+                    && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroFeet, _dreamTargetJackpot.WorldPosition, _hero, _dreamTargetJackpot.transform);
 
                 Vector3 aimPos = aimedEcho != null
                     ? aimedEcho.position + Vector3.up * 1.35f
-                    : heroFeet + _hero.forward * heroAttackReach + Vector3.up * 1.25f;
+                    : (aimAtJackpot
+                        ? _dreamTargetJackpot.WorldPosition + Vector3.up * 0.9f
+                        : heroFeet + _hero.forward * heroAttackReach + Vector3.up * 1.25f);
 
-                if (aimedEcho != null)
+                if (aimedEcho != null || aimAtJackpot)
                 {
-                    Vector3 face = aimedEcho.position - heroFeet;
+                    Vector3 face = (aimedEcho != null ? aimedEcho.position : _dreamTargetJackpot.WorldPosition) - heroFeet;
                     face.y = 0f;
                     if (face.sqrMagnitude > 0.001f) _hero.rotation = Quaternion.LookRotation(face.normalized, Vector3.up);
                 }
@@ -1333,7 +1687,9 @@ namespace PlanetDiscover.Presentation.Dream
                             float shotDmg = totalShots > 1 ? DreamNightmare.HeroAttackDamage * (1.12f / totalShots) : DreamNightmare.HeroAttackDamage;
                             var wetMod = PlanetDiscover.Core.World.WetEnvironmentElementalRules.EvaluateCurrent(weaponProfile.ImpactElement, basicTag);
                             if (wetMod.IsModified) shotDmg = Mathf.Max(1f, shotDmg * wetMod.DamageMultiplier);
-                            if (capturedEcho != null && _nightmare.IsEchoAlive(capturedEcho))
+                            if (capturedEcho != null
+                                && _nightmare.IsEchoAlive(capturedEcho)
+                                && CombatLineOfSightAndDetour.HasCombatLineOfSight(capturedFeet, capturedEcho.position, _hero, capturedEcho))
                             {
                                 var echoArc = PlanetDiscover.Core.Combat.TacticalTerrainRules.ComputeArc(
                                     capturedFeet.x, capturedFeet.z,
@@ -1348,7 +1704,7 @@ namespace PlanetDiscover.Presentation.Dream
                                         wetMod.Affinity == PlanetDiscover.Core.World.WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
                                         false, false, wetMod.ShortTagPt);
                             }
-                            // Coletor Dourado (Jackpot): o disparo à distância também o acerta se estiver no alcance e no cone da mira.
+                            // Coletor Dourado (Jackpot): o disparo à distância também o acerta se estiver no alcance, no cone e com LoS limpa.
                             if (_nightmare.TryHitJackpotRanged(capturedFeet, capturedFwd, capturedReach, shotDmg))
                                 FloatingDamageNumberSystem.Spawn(hitPos + Vector3.up * 0.45f, Mathf.RoundToInt(shotDmg),
                                     FloatingDamageNumberSystem.ResolveKindFromHit(null, weaponProfile.ImpactElement, weaponProfile.UsesMagicStat));
@@ -1357,7 +1713,8 @@ namespace PlanetDiscover.Presentation.Dream
                 }
                 else
                 {
-                    if (capturedEcho != null)
+                    if (capturedEcho != null
+                        && CombatLineOfSightAndDetour.HasCombatLineOfSight(capturedFeet, capturedEcho.position, _hero, capturedEcho))
                         _nightmare.ApplyRangedHeroHit(capturedEcho, capturedFeet, DreamNightmare.HeroAttackDamage);
                     _nightmare.TryHitJackpotRanged(capturedFeet, capturedFwd, capturedReach, DreamNightmare.HeroAttackDamage);
                 }
@@ -1373,7 +1730,9 @@ namespace PlanetDiscover.Presentation.Dream
                 string basicTag = "basic_" + (comboStep + 1);
                 Vector3 meleeAim = (_dreamTargetEcho != null && _nightmare.IsEchoAlive(_dreamTargetEcho))
                     ? _dreamTargetEcho.position
-                    : (_hero.position + _hero.forward * 2.2f);
+                    : ((_dreamTargetJackpot != null && IsDreamJackpotEligible(_dreamTargetJackpot))
+                        ? _dreamTargetJackpot.WorldPosition
+                        : (_hero.position + _hero.forward * 2.2f));
                 if (_heroAnim != null)
                 {
                     string dreamWeaponId = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
@@ -1413,12 +1772,15 @@ namespace PlanetDiscover.Presentation.Dream
                 }
                 else if (_heroHp > 0f && AutoAttackToggleState.Enabled && _nightmare != null)
                 {
-                    var attacker = _nightmare.FindNearestAliveEcho(heroFeet, PlanetDiscover.Core.Combat.AutoAttackToggleRules.LeashMeters);
+                    var attacker = _nightmare.FindBestAutoAttackEcho(heroFeet, AutoAttackToggleRules.LeashMeters, _hero, IsDreamEchoEligibleForAuto);
                     if (attacker != null)
                     {
                         _dreamTargetEcho = attacker;
+                        _dreamTargetJackpot = null;
+                        _dreamExplicitClickedEcho = false;
                         _dreamAutoHuntChain = true;
-                        _dreamAutoAttackIdleSeconds = PlanetDiscover.Core.Combat.AutoAttackToggleRules.ResumeIdleSeconds;
+                        _dreamAutoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
+                        ResetDreamStuckTracker();
                     }
                 }
             }
@@ -1426,6 +1788,116 @@ namespace PlanetDiscover.Presentation.Dream
                 ? _session.PlayerSquad[0].MaxHp
                 : HeroMaxHp;
             _hud?.SetHp(_heroHp / denom);
+        }
+
+        private void TickDreamJackpotOnly(float dt, bool allowAttack)
+        {
+            _dreamBasicCombo.Tick(dt);
+            _dreamJackpotAttackCd = Mathf.Max(0f, _dreamJackpotAttackCd - dt);
+            if (_hero == null || _dreamTargetJackpot == null) return;
+            if (!IsDreamJackpotEligible(_dreamTargetJackpot))
+            {
+                _dreamTargetJackpot = null;
+                ResetDreamStuckTracker();
+                return;
+            }
+            if (!allowAttack || _heroHp <= 0f) return;
+
+            Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
+            var weaponProfile = ResolveDreamHeroBasicWeaponProfile();
+            bool isRangedWeapon = weaponProfile != null && weaponProfile.IsRanged;
+            float heroAttackReach = isRangedWeapon
+                ? Mathf.Max(DreamNightmare.HeroAttackRange, weaponProfile.ReachMeters)
+                : DreamNightmare.HeroAttackRange;
+
+            Vector3 jPos = _dreamTargetJackpot.WorldPosition;
+            Vector3 to = jPos - heroFeet;
+            to.y = 0f;
+            float reach = heroAttackReach + PlanetDiscover.Core.Monsters.JackpotGoblinRules.CollisionRadiusMeters;
+            if (to.magnitude > reach) return;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(heroFeet.y, jPos.y)) return;
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(heroFeet, jPos, _hero, _dreamTargetJackpot.transform)) return;
+            if (_dreamJackpotAttackCd > 0f) return;
+
+            _dreamJackpotAttackCd = DreamNightmare.HeroAttackCooldown;
+            if (to.sqrMagnitude > 0.001f)
+                _hero.rotation = Quaternion.LookRotation(to.normalized, Vector3.up);
+
+            float comboResetWindow = DreamNightmare.HeroAttackCooldown + AttackTimingRules.ComboResetSeconds + 0.15f;
+            int comboStep = _dreamBasicCombo.Advance(comboResetWindow);
+            _dreamBasicComboStep = comboStep;
+            string basicTag = "basic_" + (comboStep + 1);
+            Vector3 aimPos = jPos + Vector3.up * 0.9f;
+            var wpnCtrl = _hero.GetComponent<CharacterWeaponAttachmentController>() ?? _hero.GetComponentInChildren<CharacterWeaponAttachmentController>();
+            string dreamWeaponId = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+                ? _session.PlayerSquad[0].EquippedWeaponId
+                : null;
+            if (_heroAnim != null)
+            {
+                _heroAnim.SyncBasicVisualComboStep(comboStep - 1, DreamBasicComboTracker.StepCount);
+                string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, comboStep, weaponProfile, out var st, dreamWeaponId);
+                if (isRangedWeapon)
+                {
+                    _heroAnim.PlayTimedAction(clip, st, PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.18f), basicTag, aimPos, HeroAnimationController.IntraComboBlendSeconds, PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(0.7f), PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(2.2f), PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.85f));
+                }
+                else
+                {
+                    var tempo = weaponProfile != null ? AttackTimingRules.TempoFor(weaponProfile.WeaponKind) : AttackTempoClass.Standard;
+                    float desiredImpact = AttackTimingRules.ImpactSecondsFor(
+                        DreamNightmare.HeroAttackCooldown,
+                        DreamNightmare.HeroAttackCooldown,
+                        tempo,
+                        finisher: comboStep == DreamBasicComboTracker.StepCount - 1);
+                    _heroAnim.PlayCycleAction(clip, st, desiredImpact, DreamNightmare.HeroAttackCooldown, basicTag, aimPos, HeroAnimationController.IntraComboBlendSeconds);
+                }
+            }
+
+            var capturedJackpot = _dreamTargetJackpot;
+            if (isRangedWeapon)
+            {
+                wpnCtrl?.TriggerWeaponSwingTrail(0.32f, new Color(weaponProfile.PrimaryR, weaponProfile.PrimaryG, weaponProfile.PrimaryB), comboStep == DreamBasicComboTracker.StepCount - 1 ? 1.22f : 1.05f);
+                var runner = WeaponBasicProjectileRunner.EnsureFor(this);
+                Vector3 capturedFeet = heroFeet;
+                if (runner != null)
+                {
+                    runner.LaunchWeaponBurst(
+                        weaponProfile,
+                        useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(_hero, wpnCtrl, _heroAnim, weaponProfile, aimPos, useOffHand),
+                        aimPos,
+                        () => capturedJackpot != null && IsDreamJackpotEligible(capturedJackpot) ? capturedJackpot.WorldPosition + Vector3.up * 0.9f : (Vector3?)null,
+                        (shotIdx, totalShots, hitPos) =>
+                        {
+                            if (capturedJackpot == null || !capturedJackpot.IsTargetable) return;
+                            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(capturedFeet, capturedJackpot.WorldPosition, _hero, capturedJackpot.transform)) return;
+                            float shotDmg = totalShots > 1 ? DreamNightmare.HeroAttackDamage * (1.12f / totalShots) : DreamNightmare.HeroAttackDamage;
+                            int dmgInt = Mathf.Max(1, Mathf.RoundToInt(shotDmg));
+                            if (capturedJackpot.ApplyDamage(dmgInt, false) > 0)
+                                FloatingDamageNumberSystem.Spawn(hitPos + Vector3.up * 0.45f, dmgInt,
+                                    FloatingDamageNumberSystem.ResolveKindFromHit(null, weaponProfile.ImpactElement, weaponProfile.UsesMagicStat));
+                        },
+                        comboStep);
+                    return;
+                }
+            }
+            else
+            {
+                string dreamClassId = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+                    ? _session.PlayerSquad[0].ArcanaClassId
+                    : null;
+                if (PlanetDiscover.Core.Combat.SamuraiFlameBladeRules.ShouldUseSamuraiFlame(dreamClassId))
+                    wpnCtrl?.TriggerVolumetricFlameSwing(PlanetDiscover.Core.Combat.SamuraiFlameBladeRules.ResolveForBasicStrike(comboStep), 0.38f);
+                else
+                    wpnCtrl?.TriggerWeaponSwingTrail(0.30f, null, comboStep == DreamBasicComboTracker.StepCount - 1 ? 1.15f : 1.0f);
+            }
+
+            int dealt = Mathf.Max(1, Mathf.RoundToInt(DreamNightmare.HeroAttackDamage));
+            if (capturedJackpot.ApplyDamage(dealt, false) > 0)
+            {
+                DamagePopupKind popupKind = weaponProfile != null
+                    ? FloatingDamageNumberSystem.ResolveKindFromHit(null, weaponProfile.ImpactElement, weaponProfile.UsesMagicStat)
+                    : DamagePopupKind.Physical;
+                FloatingDamageNumberSystem.Spawn(aimPos + Vector3.up * 0.45f, dealt, popupKind);
+            }
         }
 
         // ------------------------------------------------------------------ companheiros (física real 3D)
@@ -1780,13 +2252,14 @@ namespace PlanetDiscover.Presentation.Dream
 
                 Vector3 heroFwd = _hero.forward;
                 heroFwd.y = 0f;
-                bool heroMoving = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.02f || _dreamTargetEcho != null;
+                bool hasCombatTarget = _dreamTargetEcho != null || _dreamTargetJackpot != null;
+                bool heroMoving = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.02f || hasCombatTarget;
                 CameraAutoFollowRules.StepFluidFollow(
                     GameSettingsManager.CameraMode,
                     dt,
                     manualOrbit,
                     heroMoving,
-                    inCombat: _dreamTargetEcho != null,
+                    inCombat: hasCombatTarget,
                     heroFwd,
                     heroMoving ? heroFwd : Vector3.zero,
                     ref _dreamCamAutoFollowGrace,

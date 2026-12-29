@@ -17,7 +17,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private IWorldCombatTarget _selectedPlanetaryEnemy;
         private bool _heroStatusesTickedThisUpdate;
 
-        private const float SelectedPlanetaryMaxKeepDistanceMeters = 48f;
+        private const float SelectedPlanetaryMaxKeepDistanceMeters = 14f;
+        private int _autoDetourSide = 1;
 
         public PlanetaryMonsterFieldDirector PlanetaryMonsterDirector => _planetaryDirector;
 
@@ -127,9 +128,53 @@ namespace PlanetDiscover.Presentation.FerrumIX
             return true;
         }
 
+        private Vector3 ResolveAutoChaseGoal(Vector3 heroPos, Vector3 targetPos, float bodyRadius, Transform targetTransform)
+        {
+            Vector3 flat = targetPos - heroPos;
+            flat.y = 0f;
+            float centerDist = flat.magnitude;
+            if (centerDist < 0.05f) return targetPos;
+
+            bool straightBlocked = !CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, targetPos, _heroActor, targetTransform);
+            if (!straightBlocked && centerDist > bodyRadius + 0.8f)
+            {
+                Vector3 edgePos = targetPos - (flat / centerDist) * (bodyRadius + 0.45f);
+                straightBlocked = !CombatLineOfSightAndDetour.HasClearBodyStep(heroPos, edgePos, _heroActor, bodyRadius: 0.32f, probeHeight: 0.85f);
+            }
+            if (!straightBlocked)
+                return targetPos;
+
+            Vector3 detourDir = CombatLineOfSightAndDetour.ChooseDetourDirection(
+                heroPos,
+                targetPos,
+                lookaheadMeters: 2.8f,
+                ref _autoDetourSide,
+                isPointBlocked: pt =>
+                {
+                    if (_progress != null && !_progress.RefineryGateOpened && FerrumIXWorldData.IsCrossingBlastGate(heroPos.x, heroPos.z, pt.x, pt.z))
+                        return true;
+                    FerrumIXWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool walk);
+                    return !walk;
+                },
+                ignoreRootA: _heroActor,
+                ignoreRootB: targetTransform);
+            if (detourDir.sqrMagnitude > 0.001f)
+            {
+                float stepDist = Mathf.Clamp(centerDist - bodyRadius, 1.5f, 3.2f);
+                Vector3 detourGoal = heroPos + detourDir * stepDist;
+                float gy = FerrumIXWorldData.SampleWalkableFloorY(detourGoal.x, detourGoal.z, out bool ok);
+                if (ok)
+                {
+                    detourGoal.y = gy;
+                    return detourGoal;
+                }
+            }
+            return targetPos;
+        }
+
         private bool TryTickPlanetaryAutoAttack(UnifiedWorldCombatService svc, float dt, float attackRange)
         {
-            if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null)
+            if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null || _heroActor == null)
                 return false;
 
             _selectedEnemy = null;
@@ -141,9 +186,12 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 return false;
             }
 
-            Vector3 toE = _selectedPlanetaryEnemy.Transform.position - _heroActor.position;
+            Vector3 heroPos = _heroActor.position;
+            Vector3 enemyPos = _selectedPlanetaryEnemy.Transform.position;
+            Vector3 toE = enemyPos - heroPos;
             toE.y = 0f;
-            float dist = toE.magnitude;
+            float bodyR = Mathf.Max(0.45f, _selectedPlanetaryEnemy.VisualHeightMeters * 0.25f);
+            float dist = AutoCombatRules.SurfaceDistance(new Vector2(heroPos.x, heroPos.z), new Vector2(enemyPos.x, enemyPos.z), bodyR);
             if (dist > attackRange)
             {
                 if (svc.CheckPlanetAutoChaseStuck(_selectedPlanetaryEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
@@ -151,7 +199,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     _selectedPlanetaryEnemy = null;
                     return false;
                 }
-                svc.SetPlanetAutoMoveGoal(_selectedPlanetaryEnemy.Transform.position, ref _moveTargetPos, ref _hasMoveTarget);
+                svc.SetPlanetAutoMoveGoal(ResolveAutoChaseGoal(heroPos, enemyPos, bodyR, _selectedPlanetaryEnemy.Transform), ref _moveTargetPos, ref _hasMoveTarget);
             }
             else
             {
@@ -169,10 +217,16 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null || companion == null)
                 return false;
 
-            float dist = Vector3.Distance(companion.position, _selectedPlanetaryEnemy.Transform.position);
+            Vector3 targetPos = _selectedPlanetaryEnemy.Transform.position;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(companion.position.y, targetPos.y)) return false;
+
+            float dist = Vector3.Distance(companion.position, targetPos);
             if (dist > maxRange) return false;
 
-            Vector3 aim = _selectedPlanetaryEnemy.Transform.position - companion.position;
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(companion.position, targetPos, companion, _selectedPlanetaryEnemy.Transform))
+                return false;
+
+            Vector3 aim = targetPos - companion.position;
             aim.y = 0f;
             if (aim.sqrMagnitude > 0.01f)
                 companion.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);

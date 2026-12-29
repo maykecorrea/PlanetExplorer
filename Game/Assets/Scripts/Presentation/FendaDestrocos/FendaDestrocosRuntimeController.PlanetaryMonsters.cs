@@ -121,9 +121,57 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             return true;
         }
 
+        private int _autoChaseDetourSide = 1;
+
+        private Vector3 ComputeAutoChaseGoal(Vector3 heroPos, Vector3 targetPos, Transform targetRoot)
+        {
+            Vector3 flat = targetPos - heroPos;
+            flat.y = 0f;
+            float flatDist = flat.magnitude;
+            bool straightLosClear = CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, targetPos, _heroActor, targetRoot);
+            bool straightStepClear = flatDist <= 1.8f;
+            if (!straightStepClear)
+            {
+                float probeX = heroPos.x + (flat.x / flatDist) * 1.6f;
+                float probeZ = heroPos.z + (flat.z / flatDist) * 1.6f;
+                straightStepClear = (_progress == null || !IsFendaAirlockBlocked(heroPos, probeX, probeZ))
+                    && CombatLineOfSightAndDetour.HasClearBodyStep(
+                        heroPos,
+                        new Vector3(probeX, heroPos.y, probeZ),
+                        _heroActor,
+                        bodyRadius: 0.32f,
+                        probeHeight: 0.85f);
+            }
+            if (straightLosClear && straightStepClear)
+                return targetPos;
+
+            Vector3 detourDir = CombatLineOfSightAndDetour.ChooseDetourDirection(
+                heroPos,
+                targetPos,
+                lookaheadMeters: 2.5f,
+                ref _autoChaseDetourSide,
+                isPointBlocked: pt =>
+                {
+                    if (_progress != null && IsFendaAirlockBlocked(heroPos, pt.x, pt.z)) return true;
+                    FendaDestrocosWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool ok);
+                    return !ok;
+                },
+                ignoreRootA: _heroActor,
+                ignoreRootB: targetRoot);
+
+            if (detourDir.sqrMagnitude <= 0.001f)
+                return targetPos;
+
+            const float stepDist = 2.4f;
+            float gx = heroPos.x + detourDir.x * stepDist;
+            float gz = heroPos.z + detourDir.z * stepDist;
+            float gy = FendaDestrocosWorldData.SampleWalkableFloorY(gx, gz, out bool gOk);
+            return gOk ? new Vector3(gx, gy, gz) : new Vector3(gx, heroPos.y, gz);
+        }
+
         private bool TryTickPlanetaryAutoAttack(UnifiedWorldCombatService svc, float dt, float attackRange)
         {
-            if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null)
+            if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null || _heroActor == null)
                 return false;
 
             if (!svc.IsPlanetTargetValidForAutoAttack(_selectedPlanetaryEnemy, AutoAttackToggleRules.LeashMeters))
@@ -133,17 +181,24 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 return false;
             }
 
-            Vector3 toE = _selectedPlanetaryEnemy.Transform.position - _heroActor.position;
+            Vector3 heroPos = _heroActor.position;
+            Vector3 targetPos = _selectedPlanetaryEnemy.Transform.position;
+            float bodyR = Mathf.Max(0.45f, _selectedPlanetaryEnemy.VisualHeightMeters * 0.25f);
+            float surfDist = AutoCombatRules.SurfaceDistance(
+                new Vector2(heroPos.x, heroPos.z),
+                new Vector2(targetPos.x, targetPos.z),
+                bodyR);
+            Vector3 toE = targetPos - heroPos;
             toE.y = 0f;
-            float dist = toE.magnitude;
-            if (dist > attackRange)
+            if (surfDist > attackRange)
             {
                 if (svc.CheckPlanetAutoChaseStuck(_selectedPlanetaryEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
                 {
                     _selectedPlanetaryEnemy = null;
                     return false;
                 }
-                svc.SetPlanetAutoMoveGoal(_selectedPlanetaryEnemy.Transform.position, ref _moveTargetPos, ref _hasMoveTarget);
+                Vector3 goal = ComputeAutoChaseGoal(heroPos, targetPos, _selectedPlanetaryEnemy.Transform);
+                svc.SetPlanetAutoMoveGoal(goal, ref _moveTargetPos, ref _hasMoveTarget);
             }
             else
             {
@@ -161,10 +216,18 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null || companion == null)
                 return false;
 
-            float dist = Vector3.Distance(companion.position, _selectedPlanetaryEnemy.Transform.position);
+            Vector3 compPos = companion.position;
+            Vector3 targetPos = _selectedPlanetaryEnemy.Transform.position;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(compPos.y, targetPos.y))
+                return false;
+
+            float dist = Vector3.Distance(compPos, targetPos);
             if (dist > maxRange) return false;
 
-            Vector3 aim = _selectedPlanetaryEnemy.Transform.position - companion.position;
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(compPos, targetPos, companion, _selectedPlanetaryEnemy.Transform))
+                return false;
+
+            Vector3 aim = targetPos - compPos;
             aim.y = 0f;
             if (aim.sqrMagnitude > 0.01f)
                 companion.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
@@ -270,7 +333,11 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             ShowToast($"✦ {mName} · +{xp} XP · +{jp} JP · +{sov} SOB{dropSuffix}", 3.8f);
 
             if (ReferenceEquals(_selectedPlanetaryEnemy, target))
+            {
                 _selectedPlanetaryEnemy = null;
+                if (AutoAttackToggleState.Enabled && !_isRewindingDeath && !IsUiBlockingMovement && _heroActor != null)
+                    AcquireBestAutoAttackTarget(EnsureCombatService(), AutoAttackToggleRules.AggroRadiusMeters);
+            }
 
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);

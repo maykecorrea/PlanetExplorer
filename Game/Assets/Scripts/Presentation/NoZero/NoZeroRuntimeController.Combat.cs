@@ -99,9 +99,94 @@ namespace PlanetDiscover.Presentation.NoZero
         private string _lastEnemyClickId = "";
         private Transform _overheadBarsParent;
         private readonly System.Random _combatRng = new System.Random(4011);
+        private int _autoChaseDetourSide = 1;
 
         private UnifiedWorldCombatService EnsureCombatService()
             => _combatService ?? (_combatService = new UnifiedWorldCombatService(this, 4011));
+
+        private float ResolveHeroBasicAttackRange()
+        {
+            if (_heroUnit == null) return 3.5f;
+            var profile = WeaponBasicAttackDynamics.ResolveForUnit(_heroUnit);
+            if (profile == null) return 3.5f;
+            return Mathf.Clamp(profile.IsRanged ? profile.ReachMeters : 3.5f, 3.5f, 7.5f);
+        }
+
+        private static float ComputeTargetSurfaceDistanceXZ(Vector3 fromPos, IWorldCombatTarget target)
+        {
+            if (target == null || target.Transform == null) return float.MaxValue;
+            Vector3 p = target.Transform.position;
+            float bodyR = Mathf.Max(0.45f, target.VisualHeightMeters * 0.25f);
+            return AutoCombatRules.SurfaceDistance(new Vector2(fromPos.x, fromPos.z), new Vector2(p.x, p.z), bodyR);
+        }
+
+        private Vector3 ResolveAutoChaseGoal(Vector3 targetPos, Transform targetTransform)
+        {
+            if (_heroActor == null) return targetPos;
+            Vector3 heroPos = _heroActor.position;
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, targetPos, _heroActor, targetTransform))
+            {
+                Vector3 detourDir = CombatLineOfSightAndDetour.ChooseDetourDirection(
+                    heroPos,
+                    targetPos,
+                    lookaheadMeters: 2.6f,
+                    ref _autoChaseDetourSide,
+                    isPointBlocked: p =>
+                    {
+                        if (_progress != null && !_progress.MetronomeGateOpened
+                            && NoZeroWorldData.IsCrossingPhaseBarrier(heroPos.x, heroPos.z, p.x, p.z))
+                            return true;
+                        float py = NoZeroWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                        return !ok || Mathf.Abs(py - _floorY) > 2.8f;
+                    },
+                    ignoreRootA: _heroActor,
+                    ignoreRootB: targetTransform);
+                if (detourDir.sqrMagnitude > 0.001f)
+                {
+                    Vector3 candidate = heroPos + detourDir * 2.6f;
+                    float cy = NoZeroWorldData.SampleWalkableFloorY(candidate.x, candidate.z, out bool cOk);
+                    if (!cOk || Mathf.Abs(cy - _floorY) > 2.8f)
+                    {
+                        candidate = heroPos + detourDir * 1.4f;
+                        cy = NoZeroWorldData.SampleWalkableFloorY(candidate.x, candidate.z, out cOk);
+                    }
+                    if (cOk && Mathf.Abs(cy - _floorY) <= 2.8f)
+                        return new Vector3(candidate.x, cy, candidate.z);
+                }
+            }
+            return targetPos;
+        }
+
+        private bool TryAcquireBestAutoAttackTarget(UnifiedWorldCombatService svc, float maxDist)
+        {
+            if (_heroActor == null) return false;
+            Vector3 heroPos = _heroActor.position;
+            var nearLegacy = FindBestAutoAttackLegacyEnemy(svc, heroPos, maxDist);
+            var nearPlanetary = _planetaryDirector != null
+                ? _planetaryDirector.FindBestAutoAttackTarget(
+                    heroPos,
+                    maxDist,
+                    _heroActor,
+                    t => svc == null || svc.IsPlanetTargetValidForAutoAttack(t, maxDist))
+                : null;
+
+            float dLegacy = nearLegacy != null ? ComputeTargetSurfaceDistanceXZ(heroPos, nearLegacy) : float.MaxValue;
+            float dPlanetary = nearPlanetary != null ? ComputeTargetSurfaceDistanceXZ(heroPos, nearPlanetary) : float.MaxValue;
+
+            if (nearPlanetary != null && (nearLegacy == null || dPlanetary < dLegacy))
+            {
+                _selectedPlanetaryEnemy = nearPlanetary;
+                _selectedEnemy = null;
+                return true;
+            }
+            if (nearLegacy != null)
+            {
+                _selectedEnemy = nearLegacy;
+                _selectedPlanetaryEnemy = null;
+                return true;
+            }
+            return false;
+        }
 
         GameSession IWorldCombatHost.Session => _session;
         CombatUnitState IWorldCombatHost.HeroUnit => _heroUnit;
@@ -418,25 +503,12 @@ namespace PlanetDiscover.Presentation.NoZero
                 bool on = AutoAttackToggleState.Toggle();
                 if (on && (_selectedEnemy == null || !_selectedEnemy.Alive) && (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive))
                 {
-                    var near = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                    if (near != null && svc.IsPlanetTargetValidForAutoAttack(near, AutoAttackToggleRules.AggroRadiusMeters))
-                    {
-                        _selectedEnemy = near;
-                        _selectedPlanetaryEnemy = null;
-                    }
-                    if (_selectedEnemy == null && _planetaryDirector != null)
-                    {
-                        var pNear = _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                        if (pNear != null && svc.IsPlanetTargetValidForAutoAttack(pNear, AutoAttackToggleRules.AggroRadiusMeters))
-                        {
-                            _selectedPlanetaryEnemy = pNear;
-                            _selectedEnemy = null;
-                        }
-                    }
+                    TryAcquireBestAutoAttackTarget(svc, AutoAttackToggleRules.AggroRadiusMeters);
                 }
             }
 
-            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, (IWorldCombatTarget)_selectedEnemy ?? _selectedPlanetaryEnemy, 3.5f, ref _moveTargetPos, ref _hasMoveTarget))
+            float basicAttackRange = ResolveHeroBasicAttackRange();
+            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, (IWorldCombatTarget)_selectedEnemy ?? _selectedPlanetaryEnemy, basicAttackRange, ref _moveTargetPos, ref _hasMoveTarget))
             {
                 TickAllEnemiesAi(dt);
                 UpdateTargetHeaderAndOverheadBars();
@@ -445,44 +517,41 @@ namespace PlanetDiscover.Presentation.NoZero
 
             if (svc.CanRunPlanetAutoAttack(dt, AutoAttackToggleState.Enabled, ref _moveTargetPos, ref _hasMoveTarget, out bool manualAutoPaused))
             {
-                if (!TryTickPlanetaryAutoAttack(svc, dt, 3.5f))
+                if (!TryTickPlanetaryAutoAttack(svc, dt, basicAttackRange))
                 {
-                    if (_selectedEnemy != null && !svc.IsPlanetTargetValidForAutoAttack(_selectedEnemy, AutoAttackToggleRules.LeashMeters))
+                    if (_selectedEnemy != null && (!_selectedEnemy.Alive || _selectedEnemy.Root == null
+                        || !AutoAttackToggleRules.HasVerticalDeltaOk(_heroActor.position.y, _selectedEnemy.Root.position.y)
+                        || !svc.IsPlanetTargetValidForAutoAttack(_selectedEnemy, AutoAttackToggleRules.LeashMeters)))
                     {
                         _selectedEnemy = null;
                         svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
                     }
                     if (_selectedEnemy == null || !_selectedEnemy.Alive)
                     {
-                        var cand = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                        if (cand != null && svc.IsPlanetTargetValidForAutoAttack(cand, AutoAttackToggleRules.AggroRadiusMeters))
-                        {
-                            _selectedEnemy = cand;
-                            _selectedPlanetaryEnemy = null;
-                        }
+                        TryAcquireBestAutoAttackTarget(svc, AutoAttackToggleRules.AggroRadiusMeters);
                     }
-                    if ((_selectedEnemy == null || !_selectedEnemy.Alive) && _planetaryDirector != null)
+
+                    if (_selectedPlanetaryEnemy != null && _selectedPlanetaryEnemy.Alive)
                     {
-                        var pCand = _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                        if (pCand != null && svc.IsPlanetTargetValidForAutoAttack(pCand, AutoAttackToggleRules.AggroRadiusMeters))
-                        {
-                            _selectedPlanetaryEnemy = pCand;
-                            _selectedEnemy = null;
-                            TryTickPlanetaryAutoAttack(svc, dt, 3.5f);
-                        }
+                        TryTickPlanetaryAutoAttack(svc, dt, basicAttackRange);
                     }
                     else if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
                     {
-                        Vector3 toE = _selectedEnemy.Root.position - _heroActor.position;
+                        Vector3 heroPos = _heroActor.position;
+                        Vector3 targetPos = _selectedEnemy.Root.position;
+                        Vector3 toE = targetPos - heroPos;
                         toE.y = 0f;
-                        float dist = toE.magnitude;
-                        float attackRange = 3.5f;
+                        float dist = ComputeTargetSurfaceDistanceXZ(heroPos, _selectedEnemy);
+                        float attackRange = basicAttackRange;
                         if (dist > attackRange)
                         {
                             if (svc.CheckPlanetAutoChaseStuck(_selectedEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
                                 _selectedEnemy = null;
                             else
-                                svc.SetPlanetAutoMoveGoal(_selectedEnemy.Root.position, ref _moveTargetPos, ref _hasMoveTarget);
+                            {
+                                Vector3 chaseGoal = ResolveAutoChaseGoal(targetPos, _selectedEnemy.Root);
+                                svc.SetPlanetAutoMoveGoal(chaseGoal, ref _moveTargetPos, ref _hasMoveTarget);
+                            }
                         }
                         else
                         {
@@ -798,9 +867,9 @@ namespace PlanetDiscover.Presentation.NoZero
 
             if (ReferenceEquals(_selectedEnemy, e))
             {
-                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                if (_selectedEnemy != null)
-                    _selectedPlanetaryEnemy = null;
+                _selectedEnemy = null;
+                if (AutoAttackToggleState.Enabled && _heroActor != null)
+                    TryAcquireBestAutoAttackTarget(EnsureCombatService(), AutoAttackToggleRules.AggroRadiusMeters);
             }
 
             _unifiedCompactHud?.Refresh(_session);
@@ -819,29 +888,11 @@ namespace PlanetDiscover.Presentation.NoZero
                 FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, label);
 
             if (AutoAttackToggleState.Enabled
+                && _heroActor != null
                 && (_selectedEnemy == null || !_selectedEnemy.Alive)
                 && (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive))
             {
-                var nearLegacy = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.LeashMeters);
-                var nearPlanetary = _planetaryDirector != null
-                    ? _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.LeashMeters)
-                    : null;
-                float dLegacy = nearLegacy != null && nearLegacy.Root != null
-                    ? Vector3.Distance(_heroActor.position, nearLegacy.Root.position)
-                    : float.MaxValue;
-                float dPlanetary = nearPlanetary != null && nearPlanetary.Transform != null
-                    ? Vector3.Distance(_heroActor.position, nearPlanetary.Transform.position)
-                    : float.MaxValue;
-                if (nearPlanetary != null && dPlanetary < dLegacy)
-                {
-                    _selectedPlanetaryEnemy = nearPlanetary;
-                    _selectedEnemy = null;
-                }
-                else if (nearLegacy != null)
-                {
-                    _selectedEnemy = nearLegacy;
-                    _selectedPlanetaryEnemy = null;
-                }
+                TryAcquireBestAutoAttackTarget(EnsureCombatService(), AutoAttackToggleRules.LeashMeters);
             }
 
             _unifiedCompactHud?.Refresh(_session);
@@ -1097,6 +1148,31 @@ namespace PlanetDiscover.Presentation.NoZero
             return null;
         }
 
+        private NoZeroEnemyRuntime FindBestAutoAttackLegacyEnemy(UnifiedWorldCombatService svc, Vector3 pos, float maxDist)
+        {
+            NoZeroEnemyRuntime best = null;
+            float bestDist = float.MaxValue;
+            Vector2 pos2 = new Vector2(pos.x, pos.z);
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || !e.Alive || e.Root == null || !e.Root.gameObject.activeInHierarchy) continue;
+                Vector3 ep = e.Root.position;
+                float bodyR = Mathf.Max(0.45f, e.Spec.VisualHeightMeters * 0.25f);
+                float surf = AutoCombatRules.SurfaceDistance(pos2, new Vector2(ep.x, ep.z), bodyR);
+                if (surf > maxDist) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, ep.y)) continue;
+                if (svc != null && !svc.IsPlanetTargetValidForAutoAttack(e, maxDist)) continue;
+                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(pos, ep, _heroActor, e.Root)) continue;
+                if (best == null || surf < bestDist - 1e-4f)
+                {
+                    bestDist = surf;
+                    best = e;
+                }
+            }
+            return best;
+        }
+
         private NoZeroEnemyRuntime FindNearestAliveEnemy(Vector3 pos, float maxDist)
         {
             NoZeroEnemyRuntime best = null;
@@ -1104,7 +1180,8 @@ namespace PlanetDiscover.Presentation.NoZero
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (!e.Alive || e.Root == null) continue;
+                if (e == null || !e.Alive || e.Root == null) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, e.Root.position.y)) continue;
                 float d = Vector3.Distance(pos, e.Root.position);
                 if (d < bestD) { bestD = d; best = e; }
             }

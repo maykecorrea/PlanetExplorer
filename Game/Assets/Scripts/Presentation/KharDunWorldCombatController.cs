@@ -1540,7 +1540,9 @@ namespace PlanetDiscover.Presentation
                 _queuedSupport = null;
                 _queuedFreeCast = null;
                 EnterEngagedCombat();
-                WorldEnemy physTarget = _hovered ?? _target;
+                WorldEnemy hoveredValid = (_hovered != null && IsTargetable(_hovered) && IsJackpotAutoAttackEligible(_hovered) && !IsAutoTargetOnUnreachableCooldown(_hovered))
+                    ? _hovered : null;
+                WorldEnemy physTarget = hoveredValid ?? _target;
                 if (physTarget != null && !IsTargetable(physTarget)) physTarget = null;
                 TryBeginOrExecuteSkillSlot(s, physTarget, isSupport: false, isFreeCast: true, cancelledRecovery: canCancelBasicPhys);
                 return;
@@ -1565,7 +1567,9 @@ namespace PlanetDiscover.Presentation
             }
             EnterEngagedCombat(); // t667u: usar habilidade = combate engajado (ataca sozinho quem estiver no raio curto)
             if (TryFreeCastSlot(s)) { _queuedSlot = -1; _queuedSupport = null; return; } // área em volta de si / mira no chão: sem alvo
-            var tgt = _hovered ?? _target;
+            WorldEnemy hoveredValid = (_hovered != null && IsTargetable(_hovered) && IsJackpotAutoAttackEligible(_hovered) && !IsAutoTargetOnUnreachableCooldown(_hovered))
+                ? _hovered : null;
+            var tgt = hoveredValid ?? _target;
             float skillAutoRadius = Mathf.Max(AutoHuntChainRadiusMeters, Mathf.Min(SlotRangeMeters(s) + 1.0f, 12.0f));
             if (PhysicsDefyingSpellRules.TryGetSpec(s.SkillId, out var physTargetedSpec))
                 skillAutoRadius = Mathf.Max(skillAutoRadius, physTargetedSpec.SecondaryRangeMeters);
@@ -3151,13 +3155,24 @@ namespace PlanetDiscover.Presentation
             }
 
             // Revide imediato: com Ataque Automático ligado, ao tomar golpe trava e revida na hora (sem interromper conjuração ativa)!
+            Vector3 hp = HeroPos;
+            Transform heroTf = _scene != null ? _scene.HeroTransform : null;
             WorldEnemy attacker = (monsterHit != null && IsTargetable(monsterHit))
                 ? monsterHit
-                : FindAutoTarget(fromPos, AutoAttackToggleRules.LeashMeters, engagedOnly: false);
+                : FindAutoTarget(hp, AutoAttackToggleRules.AggroRadiusMeters, engagedOnly: true);
+            bool attackerValid = false;
+            if (attacker != null && IsTargetable(attacker) && IsJackpotAutoAttackEligible(attacker) && !IsAutoTargetOnUnreachableCooldown(attacker))
+            {
+                Vector3 ap = EnemyPos(attacker);
+                float aDist = AutoCombatRules.SurfaceDistance(Flat2(hp), Flat2(ap), TargetBodyRadius(attacker));
+                attackerValid = aDist <= AutoAttackToggleRules.LeashMeters
+                    && AutoAttackToggleRules.HasVerticalDeltaOk(hp.y, ap.y)
+                    && HasClearAttackLineOfSightForTarget(hp, attacker, heroTf);
+            }
             if (!IsHeroCastingActive && AutoAttackToggleRules.ShouldRetaliateOnHit(
                     AutoAttackToggleState.Enabled,
                     unit.CurrentHp > 0 && _heroDeathTimer <= 0f,
-                    attacker != null && IsTargetable(attacker),
+                    attackerValid,
                     IsHeroInSafeArea))
             {
                 if (_target == null || !IsTargetable(_target))
@@ -3165,9 +3180,21 @@ namespace PlanetDiscover.Presentation
                 _autoHuntChainActive = true;
                 _autoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
                 EnterEngagedCombat();
-                _scene?.FaceHeroTowards(EnemyPos(_target));
-                if (_basicCd > 0.08f) _basicCd = 0f;
-                _bufferedAttack = true;
+                Vector3 tp = EnemyPos(_target);
+                bool targetOk = _target == attacker;
+                if (!targetOk)
+                {
+                    float tDist = AutoCombatRules.SurfaceDistance(Flat2(hp), Flat2(tp), TargetBodyRadius(_target));
+                    targetOk = tDist <= AutoAttackToggleRules.LeashMeters
+                        && AutoAttackToggleRules.HasVerticalDeltaOk(hp.y, tp.y)
+                        && HasClearAttackLineOfSightForTarget(hp, _target, heroTf);
+                }
+                if (targetOk)
+                {
+                    _scene?.FaceHeroTowards(tp);
+                    if (_basicCd > 0.08f) _basicCd = 0f;
+                    _bufferedAttack = true;
+                }
             }
         }
 
@@ -4254,12 +4281,18 @@ namespace PlanetDiscover.Presentation
         private void AddTargetCandidate(WorldEnemy e, Camera cam)
         {
             if (e == null || string.IsNullOrEmpty(e.Id) || !IsTargetable(e) || IsEmerging(e)) return;
+            if (e.State == EnemyState.Return) return;
+            if (!IsJackpotAutoAttackEligible(e)) return;
+            if (IsAutoTargetOnUnreachableCooldown(e)) return;
+            Vector3 hp = HeroPos;
             Vector3 p = EnemyPos(e);
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(hp.y, p.y)) return;
             if (cam != null)
             {
                 Vector3 v = cam.WorldToViewportPoint(p + Vector3.up * 0.8f);
                 if (v.z <= 0f || v.x < -0.02f || v.x > 1.02f || v.y < -0.02f || v.y > 1.02f) return; // fora da tela
             }
+            if (!HasClearAttackLineOfSightForTarget(hp, e, _scene != null ? _scene.HeroTransform : null)) return;
             _targetCandidates.Add(new TargetCandidate(e.Id, p.x, p.z, true));
         }
 

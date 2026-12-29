@@ -400,6 +400,84 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             }
         }
 
+        private const float DefaultHeroBasicAttackRange = 3.4f;
+        private const float MaxHeroBasicAttackRange = 7.5f;
+        private int _legacyAutoDetourSide = 1;
+
+        private float ResolveHeroBasicAttackRange()
+        {
+            string weaponPath = _heroRig != null && _heroRig.WeaponController != null
+                ? _heroRig.WeaponController.ActiveRightModelPath
+                : null;
+            var profile = WeaponBasicAttackDynamics.ResolveForUnit(_heroUnit, weaponPath);
+            float rawRange = profile != null && profile.IsRanged ? profile.ReachMeters : DefaultHeroBasicAttackRange;
+            return Mathf.Clamp(rawRange, DefaultHeroBasicAttackRange, MaxHeroBasicAttackRange);
+        }
+
+        private MiragemEnemyRuntime FindBestAutoAttackLegacyEnemy(UnifiedWorldCombatService svc, Vector3 pos, float maxDist)
+        {
+            MiragemEnemyRuntime best = null;
+            float bestSurf = float.MaxValue;
+            Vector2 fromXz = new Vector2(pos.x, pos.z);
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var cand = _enemies[i];
+                if (cand == null || !cand.Alive || cand.Root == null || !cand.Root.gameObject.activeInHierarchy)
+                    continue;
+                Vector3 ep = cand.Root.position;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, ep.y))
+                    continue;
+                float bodyR = Mathf.Max(0.45f, (cand.Spec != null ? cand.Spec.VisualHeightMeters : 2.0f) * 0.25f);
+                float surf = AutoCombatRules.SurfaceDistance(fromXz, new Vector2(ep.x, ep.z), bodyR);
+                if (surf > maxDist)
+                    continue;
+                if (svc != null && !svc.IsPlanetTargetValidForAutoAttack(cand, maxDist))
+                    continue;
+                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(pos, ep, _heroActor, cand.Root))
+                    continue;
+                if (surf < bestSurf)
+                {
+                    bestSurf = surf;
+                    best = cand;
+                }
+            }
+            return best;
+        }
+
+        private bool TryAcquireBestAutoAttackTarget(UnifiedWorldCombatService svc, float maxDist, out bool pickedPlanetary)
+        {
+            pickedPlanetary = false;
+            if (_heroActor == null) return false;
+            Vector3 heroPos = _heroActor.position;
+
+            var bestLegacy = FindBestAutoAttackLegacyEnemy(svc, heroPos, maxDist);
+            IWorldCombatTarget bestPlanetary = _planetaryDirector != null
+                ? _planetaryDirector.FindBestAutoAttackTarget(
+                    heroPos,
+                    maxDist,
+                    _heroActor,
+                    t => svc == null || svc.IsPlanetTargetValidForAutoAttack(t, maxDist))
+                : null;
+
+            float dLegacy = bestLegacy != null ? ComputeTargetSurfaceDistance(heroPos, bestLegacy) : float.MaxValue;
+            float dPlanetary = bestPlanetary != null ? ComputeTargetSurfaceDistance(heroPos, bestPlanetary) : float.MaxValue;
+
+            if (bestPlanetary != null && dPlanetary < dLegacy)
+            {
+                _selectedPlanetaryEnemy = bestPlanetary;
+                _selectedEnemy = null;
+                pickedPlanetary = true;
+                return true;
+            }
+            if (bestLegacy != null)
+            {
+                _selectedEnemy = bestLegacy;
+                _selectedPlanetaryEnemy = null;
+                return true;
+            }
+            return false;
+        }
+
         private void TickCombatAndEnemies(float dt)
         {
             var svc = EnsureCombatService();
@@ -412,25 +490,12 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 bool on = AutoAttackToggleState.Toggle();
                 if (on && (_selectedEnemy == null || !_selectedEnemy.Alive) && (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive))
                 {
-                    var near = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                    if (near != null && svc.IsPlanetTargetValidForAutoAttack(near, AutoAttackToggleRules.AggroRadiusMeters))
-                    {
-                        _selectedEnemy = near;
-                        _selectedPlanetaryEnemy = null;
-                    }
-                    if (_selectedEnemy == null && _planetaryDirector != null)
-                    {
-                        var pNear = _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                        if (pNear != null && svc.IsPlanetTargetValidForAutoAttack(pNear, AutoAttackToggleRules.AggroRadiusMeters))
-                        {
-                            _selectedPlanetaryEnemy = pNear;
-                            _selectedEnemy = null;
-                        }
-                    }
+                    TryAcquireBestAutoAttackTarget(svc, AutoAttackToggleRules.AggroRadiusMeters, out _);
                 }
             }
 
-            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, (IWorldCombatTarget)_selectedEnemy ?? _selectedPlanetaryEnemy, 3.4f, ref _moveTargetPos, ref _hasMoveTarget))
+            float attackRange = ResolveHeroBasicAttackRange();
+            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, (IWorldCombatTarget)_selectedEnemy ?? _selectedPlanetaryEnemy, attackRange, ref _moveTargetPos, ref _hasMoveTarget))
             {
                 TickAllEnemiesAi(dt);
                 UpdateTargetHeaderAndOverheadBars();
@@ -439,7 +504,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             if (svc.CanRunPlanetAutoAttack(dt, AutoAttackToggleState.Enabled, ref _moveTargetPos, ref _hasMoveTarget, out bool manualAutoPaused))
             {
-                if (!TryTickPlanetaryAutoAttack(svc, dt, 3.4f))
+                if (!TryTickPlanetaryAutoAttack(svc, dt, attackRange))
                 {
                     if (_selectedEnemy != null && !svc.IsPlanetTargetValidForAutoAttack(_selectedEnemy, AutoAttackToggleRules.LeashMeters))
                     {
@@ -448,35 +513,32 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     }
                     if (_selectedEnemy == null || !_selectedEnemy.Alive)
                     {
-                        var cand = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                        if (cand != null && svc.IsPlanetTargetValidForAutoAttack(cand, AutoAttackToggleRules.AggroRadiusMeters))
+                        if (TryAcquireBestAutoAttackTarget(svc, AutoAttackToggleRules.AggroRadiusMeters, out bool pickedPlanetary) && pickedPlanetary)
                         {
-                            _selectedEnemy = cand;
-                            _selectedPlanetaryEnemy = null;
+                            TryTickPlanetaryAutoAttack(svc, dt, attackRange);
                         }
                     }
-                    if ((_selectedEnemy == null || !_selectedEnemy.Alive) && _planetaryDirector != null)
+                    if (_selectedPlanetaryEnemy == null && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && _heroActor != null)
                     {
-                        var pCand = _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                        if (pCand != null && svc.IsPlanetTargetValidForAutoAttack(pCand, AutoAttackToggleRules.AggroRadiusMeters))
-                        {
-                            _selectedPlanetaryEnemy = pCand;
-                            _selectedEnemy = null;
-                            TryTickPlanetaryAutoAttack(svc, dt, 3.4f);
-                        }
-                    }
-                    else if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
-                    {
-                        Vector3 toE = _selectedEnemy.Root.position - _heroActor.position;
+                        Vector3 heroPos = _heroActor.position;
+                        Vector3 targetPos = _selectedEnemy.Root.position;
+                        Vector3 toE = targetPos - heroPos;
                         toE.y = 0f;
-                        float dist = toE.magnitude;
-                        float attackRange = 3.4f;
-                        if (dist > attackRange)
+                        float centerDist = toE.magnitude;
+                        float bodyR = Mathf.Max(0.45f, (_selectedEnemy.Spec != null ? _selectedEnemy.Spec.VisualHeightMeters : 2.0f) * 0.25f);
+                        float surfDist = AutoCombatRules.SurfaceDistance(
+                            new Vector2(heroPos.x, heroPos.z),
+                            new Vector2(targetPos.x, targetPos.z),
+                            bodyR);
+                        if (surfDist > attackRange)
                         {
                             if (svc.CheckPlanetAutoChaseStuck(_selectedEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
                                 _selectedEnemy = null;
                             else
-                                svc.SetPlanetAutoMoveGoal(_selectedEnemy.Root.position, ref _moveTargetPos, ref _hasMoveTarget);
+                            {
+                                Vector3 goal = ResolveAutoChaseGoal(heroPos, targetPos, centerDist, _selectedEnemy.Root, ref _legacyAutoDetourSide);
+                                svc.SetPlanetAutoMoveGoal(goal, ref _moveTargetPos, ref _hasMoveTarget);
+                            }
                         }
                         else
                         {
@@ -787,9 +849,11 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             if (ReferenceEquals(_selectedEnemy, e))
             {
-                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                if (_selectedEnemy != null)
-                    _selectedPlanetaryEnemy = null;
+                _selectedEnemy = null;
+                if (AutoAttackToggleState.Enabled && _heroActor != null)
+                {
+                    TryAcquireBestAutoAttackTarget(EnsureCombatService(), AutoAttackToggleRules.AggroRadiusMeters, out _);
+                }
             }
 
             _unifiedCompactHud?.Refresh(_session);
@@ -808,29 +872,11 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, label);
 
             if (AutoAttackToggleState.Enabled
+                && _heroActor != null
                 && (_selectedEnemy == null || !_selectedEnemy.Alive)
                 && (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive))
             {
-                var nearLegacy = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.LeashMeters);
-                var nearPlanetary = _planetaryDirector != null
-                    ? _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.LeashMeters)
-                    : null;
-                float dLegacy = nearLegacy != null && nearLegacy.Root != null
-                    ? Vector3.Distance(_heroActor.position, nearLegacy.Root.position)
-                    : float.MaxValue;
-                float dPlanetary = nearPlanetary != null && nearPlanetary.Transform != null
-                    ? Vector3.Distance(_heroActor.position, nearPlanetary.Transform.position)
-                    : float.MaxValue;
-                if (nearPlanetary != null && dPlanetary < dLegacy)
-                {
-                    _selectedPlanetaryEnemy = nearPlanetary;
-                    _selectedEnemy = null;
-                }
-                else if (nearLegacy != null)
-                {
-                    _selectedEnemy = nearLegacy;
-                    _selectedPlanetaryEnemy = null;
-                }
+                TryAcquireBestAutoAttackTarget(EnsureCombatService(), AutoAttackToggleRules.LeashMeters, out _);
             }
 
             _unifiedCompactHud?.Refresh(_session);
@@ -1093,7 +1139,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (!e.Alive || e.Root == null) continue;
+                if (e == null || !e.Alive || e.Root == null) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, e.Root.position.y)) continue;
                 float d = Vector3.Distance(pos, e.Root.position);
                 if (d < bestD) { bestD = d; best = e; }
             }

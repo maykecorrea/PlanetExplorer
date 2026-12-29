@@ -23,9 +23,19 @@ namespace PlanetDiscover.Presentation
         private const float AutoStuckCheckSeconds = 0.6f;
         private const float AutoStuckMinProgressMeters = 0.12f;
         private const float AutoTargetMovedRepathMeters = 1.0f;
-        public const float AutoHuntChainRadiusMeters = 9.0f;
-        public const float AutoAttackTapAcquireRadiusMeters = 9.0f;
-        public const float AutoAttackMaxRangedAcquireMeters = 12.0f;
+        private const float AutoReachCacheSeconds = 0.25f;
+        public const float AutoHuntChainRadiusMeters = AutoAttackToggleRules.AggroRadiusMeters;
+        public const float AutoAttackTapAcquireRadiusMeters = AutoAttackToggleRules.AggroRadiusMeters;
+        public const float AutoAttackMaxRangedAcquireMeters = 8.5f;
+
+        private struct ReachabilityCacheEntry
+        {
+            public float ExpiresAt;
+            public Vector3 HeroPos;
+            public Vector3 EnemyPos;
+            public float HeroReach;
+            public bool Reachable;
+        }
 
         private bool _autoHuntChainActive;
         private float _autoRetargetSeconds;
@@ -39,13 +49,31 @@ namespace PlanetDiscover.Presentation
         private int _autoPathFailures;
         private int _autoIdleMisses;
         private float _autoToastCd;
+        private float _autoReachCacheNextPrune;
         private readonly Dictionary<WorldEnemy, float> _autoUnreachableUntil = new Dictionary<WorldEnemy, float>(16);
+        private readonly Dictionary<WorldEnemy, ReachabilityCacheEntry> _autoReachCache = new Dictionary<WorldEnemy, ReachabilityCacheEntry>(32);
+        private readonly List<WorldEnemy> _autoReachCachePruneScratch = new List<WorldEnemy>(16);
         private readonly List<PlanetDiscover.Core.Navigation.NavPoint> _autoReachPathScratch = new List<PlanetDiscover.Core.Navigation.NavPoint>(64);
+
+        /// <summary>
+        /// Coletor Dourado (Golden Goblin) é elegível para auto-ataque tanto aguardando o primeiro golpe
+        /// (<see cref="PlanetDiscover.Core.Monsters.JackpotGoblinPhase.IdleWaiting"/>) quanto em fuga
+        /// (<see cref="PlanetDiscover.Core.Monsters.JackpotGoblinPhase.Fleeing"/>); ignora Emerging/Escaping/Escaped/Dead.
+        /// </summary>
+        private static bool IsJackpotAutoAttackEligible(WorldEnemy e)
+        {
+            if (e == null) return false;
+            if (!e.IsJackpotGoblin || e.JackpotActor == null) return true;
+            var phase = e.JackpotActor.Phase;
+            return phase == PlanetDiscover.Core.Monsters.JackpotGoblinPhase.IdleWaiting
+                || phase == PlanetDiscover.Core.Monsters.JackpotGoblinPhase.Fleeing;
+        }
 
         private void MarkAutoTargetUnreachable(WorldEnemy e)
         {
             if (e == null) return;
             _autoUnreachableUntil[e] = Time.unscaledTime + AutoAttackToggleRules.UnreachableCooldownSeconds;
+            _autoReachCache.Remove(e);
         }
 
         private bool IsAutoTargetOnUnreachableCooldown(WorldEnemy e)
@@ -54,25 +82,66 @@ namespace PlanetDiscover.Presentation
             return _autoUnreachableUntil.TryGetValue(e, out float until) && Time.unscaledTime < until;
         }
 
+        private void PruneAutoReachCache(float now)
+        {
+            if (_autoReachCache.Count <= 32 || now < _autoReachCacheNextPrune) return;
+            _autoReachCacheNextPrune = now + 2f;
+            _autoReachCachePruneScratch.Clear();
+            foreach (var kv in _autoReachCache)
+            {
+                if (now >= kv.Value.ExpiresAt || !IsAlive(kv.Key))
+                    _autoReachCachePruneScratch.Add(kv.Key);
+            }
+            for (int i = 0; i < _autoReachCachePruneScratch.Count; i++)
+                _autoReachCache.Remove(_autoReachCachePruneScratch[i]);
+        }
+
         /// <summary>
         /// Verifica se um alvo é realmente válido e alcançável para o Ataque Automático:
-        /// rejeita alvos em cooldown de falha, passivos/aguardando (Coletor Dourado antes de ser atingido),
+        /// rejeita alvos em cooldown de falha, Coletor Dourado fora de IdleWaiting/Fleeing,
         /// em desnível vertical excessivo, atrás de abismo/parede sem caminho A* real até o alcance de ataque.
+        /// Usa cache curto (0,25 s) invalidado por movimento do herói/alvo ou mudança de alcance para evitar A* todo quadro.
         /// </summary>
         private bool IsReachableForAutoAttack(WorldEnemy e, float surfaceDist)
         {
             if (e == null || !IsTargetable(e)) return false;
             if (e.IsBoss && !_bossEngaged) return false;
-            if (e.IsJackpotGoblin && e.JackpotActor != null && e.JackpotActor.Phase != PlanetDiscover.Core.Monsters.JackpotGoblinPhase.Fleeing)
-                return false;
+            if (!IsJackpotAutoAttackEligible(e)) return false;
             if (IsAutoTargetOnUnreachableCooldown(e)) return false;
 
             Vector3 hp = HeroPos;
             Vector3 ep = EnemyPos(e);
-            if (Mathf.Abs(ep.y - hp.y) > AutoAttackToggleRules.MaxVerticalDeltaMeters) return false;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(hp.y, ep.y)) return false;
 
             float bodyR = TargetBodyRadius(e);
             float heroReach = Mathf.Max(2.4f, HeroBasicReachMeters());
+            float now = Time.unscaledTime;
+            if (_autoReachCache.TryGetValue(e, out var cached)
+                && now < cached.ExpiresAt
+                && Mathf.Abs(cached.HeroReach - heroReach) <= 0.1f
+                && FlatDist(hp, cached.HeroPos) <= 0.6f
+                && FlatDist(ep, cached.EnemyPos) <= 0.6f
+                && Mathf.Abs(hp.y - cached.HeroPos.y) <= 0.4f
+                && Mathf.Abs(ep.y - cached.EnemyPos.y) <= 0.4f)
+            {
+                return cached.Reachable;
+            }
+
+            PruneAutoReachCache(now);
+            bool result = EvaluateReachableForAutoAttack(e, hp, ep, bodyR, heroReach, surfaceDist);
+            _autoReachCache[e] = new ReachabilityCacheEntry
+            {
+                ExpiresAt = now + AutoReachCacheSeconds,
+                HeroPos = hp,
+                EnemyPos = ep,
+                HeroReach = heroReach,
+                Reachable = result
+            };
+            return result;
+        }
+
+        private bool EvaluateReachableForAutoAttack(WorldEnemy e, Vector3 hp, Vector3 ep, float bodyR, float heroReach, float surfaceDist)
+        {
             bool hasLos = HasClearAttackLineOfSightForTarget(hp, e, _scene != null ? _scene.HeroTransform : null);
 
             // Se já está dentro do alcance de ataque com linha de visão livre, pode bater sem precisar de A*.
@@ -103,7 +172,7 @@ namespace PlanetDiscover.Presentation
                     pathLen += Mathf.Sqrt(dx * dx + dz * dz);
                 }
                 float direct = Vector2.Distance(Flat2(hp), Flat2(ep));
-                if (pathLen > direct * 1.85f + 4.5f)
+                if (pathLen > direct * 1.65f + 3.5f)
                     return false;
             }
 
@@ -156,16 +225,17 @@ namespace PlanetDiscover.Presentation
             {
                 var e = i < 0 ? _boss : _enemies[i];
                 if (!IsTargetable(e) || (e.IsBoss && !_bossEngaged)) continue;
-                if (e.IsJackpotGoblin && e.JackpotActor != null && e.JackpotActor.Phase != PlanetDiscover.Core.Monsters.JackpotGoblinPhase.Fleeing)
-                    continue;
+                if (e.State == EnemyState.Return) continue;
+                if (!IsJackpotAutoAttackEligible(e)) continue;
                 if (IsAutoTargetOnUnreachableCooldown(e)) continue;
                 bool engaged = e.IsBoss ? _bossEngaged : (e.State == EnemyState.Chase || e.State == EnemyState.Attack);
                 if (engagedOnly && !engaged && !e.IsGenesisNode) continue;
                 Vector3 ep = EnemyPos(e);
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(from.y, ep.y)) continue;
                 float surface = AutoCombatRules.SurfaceDistance(f, Flat2(ep), TargetBodyRadius(e));
                 if (surface > maxSurfaceDist) continue;
                 if (!IsReachableForAutoAttack(e, surface)) continue;
-                float score = AutoCombatRules.TargetScore(surface, e.IsBoss, e.IsGenesisNode, engaged);
+                float score = AutoCombatRules.TargetScore(surface, e.IsBoss, e.IsGenesisNode, engaged, isJackpotGoblin: e.IsJackpotGoblin);
                 if (score < bestScore) { bestScore = score; best = e; }
             }
             return best;
@@ -259,7 +329,7 @@ namespace PlanetDiscover.Presentation
             }
 
             _autoPathFailures++;
-            bool giveUp = !e.IsBoss && (_autoPathFailures >= 3 || _autoCandidateSkip >= 8);
+            bool giveUp = e.IsBoss ? (_autoPathFailures >= 6 || _autoCandidateSkip >= 12) : (_autoPathFailures >= 3 || _autoCandidateSkip >= 8);
             if (giveUp)
             {
                 MarkAutoTargetUnreachable(e);

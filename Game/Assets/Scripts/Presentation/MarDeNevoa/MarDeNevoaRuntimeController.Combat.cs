@@ -397,11 +397,67 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             }
         }
 
+        private float ResolveHeroBasicAttackRange()
+        {
+            const float fallback = 3.5f;
+            if (_heroUnit == null) return fallback;
+            var profile = WeaponBasicAttackDynamics.ResolveForUnit(_heroUnit, null);
+            float reach = (profile != null && profile.IsRanged) ? profile.ReachMeters : fallback;
+            return Mathf.Clamp(reach, fallback, 7.5f);
+        }
+
+        private static float MeasureTargetSurfaceDistance(Vector3 fromPos, IWorldCombatTarget target)
+        {
+            if (target == null) return float.MaxValue;
+            Vector3 tp = target.WorldPosition;
+            float bodyR = Mathf.Max(0.45f, target.VisualHeightMeters * 0.25f);
+            return AutoCombatRules.SurfaceDistance(
+                new Vector2(fromPos.x, fromPos.z),
+                new Vector2(tp.x, tp.z),
+                bodyR);
+        }
+
+        private bool TryAcquireBestAutoAttackTarget(
+            UnifiedWorldCombatService svc,
+            float maxDist,
+            out MarDeNevoaEnemyRuntime legacyPick,
+            out IWorldCombatTarget planetaryPick)
+        {
+            legacyPick = null;
+            planetaryPick = null;
+            if (_heroActor == null || svc == null) return false;
+
+            Vector3 heroPos = _heroActor.position;
+            var legacyCand = FindBestAutoAttackLegacyEnemy(svc, heroPos, maxDist);
+            var planetCand = _planetaryDirector != null
+                ? _planetaryDirector.FindBestAutoAttackTarget(
+                    heroPos,
+                    maxDist,
+                    _heroActor,
+                    t => svc.IsPlanetTargetValidForAutoAttack(t, maxDist))
+                : null;
+
+            float dLegacy = legacyCand != null ? MeasureTargetSurfaceDistance(heroPos, legacyCand) : float.MaxValue;
+            float dPlanet = planetCand != null ? MeasureTargetSurfaceDistance(heroPos, planetCand) : float.MaxValue;
+            if (legacyCand != null && dLegacy <= dPlanet)
+            {
+                legacyPick = legacyCand;
+                return true;
+            }
+            if (planetCand != null)
+            {
+                planetaryPick = planetCand;
+                return true;
+            }
+            return false;
+        }
+
         private void TickCombatAndEnemies(float dt)
         {
             var svc = EnsureCombatService();
             svc.Tick(dt, allowHotbarInput: true);
             _heroStatusesTickedThisUpdate = dt > 0f && _heroUnit != null && _session?.PlayerSquad != null && _session.PlayerSquad.Contains(_heroUnit);
+            float attackRange = ResolveHeroBasicAttackRange();
 
             var kb = Keyboard.current;
             if (kb != null && kb.spaceKey.wasPressedThisFrame)
@@ -409,25 +465,15 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 bool on = AutoAttackToggleState.Toggle();
                 if (on && (_selectedEnemy == null || !_selectedEnemy.Alive) && (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive))
                 {
-                    var near = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                    if (near != null && svc.IsPlanetTargetValidForAutoAttack(near, AutoAttackToggleRules.AggroRadiusMeters))
+                    if (TryAcquireBestAutoAttackTarget(svc, AutoAttackToggleRules.AggroRadiusMeters, out var nearLegacy, out var nearPlanetary))
                     {
-                        _selectedEnemy = near;
-                        _selectedPlanetaryEnemy = null;
-                    }
-                    if (_selectedEnemy == null && _planetaryDirector != null)
-                    {
-                        var pNear = _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                        if (pNear != null && svc.IsPlanetTargetValidForAutoAttack(pNear, AutoAttackToggleRules.AggroRadiusMeters))
-                        {
-                            _selectedPlanetaryEnemy = pNear;
-                            _selectedEnemy = null;
-                        }
+                        _selectedEnemy = nearLegacy;
+                        _selectedPlanetaryEnemy = nearPlanetary;
                     }
                 }
             }
 
-            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, (IWorldCombatTarget)_selectedEnemy ?? _selectedPlanetaryEnemy, 3.5f, ref _moveTargetPos, ref _hasMoveTarget))
+            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, (IWorldCombatTarget)_selectedEnemy ?? _selectedPlanetaryEnemy, attackRange, ref _moveTargetPos, ref _hasMoveTarget))
             {
                 TickAllEnemiesAi(dt);
                 UpdateTargetHeaderAndOverheadBars();
@@ -436,7 +482,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
             if (svc.CanRunPlanetAutoAttack(dt, AutoAttackToggleState.Enabled, ref _moveTargetPos, ref _hasMoveTarget, out bool manualAutoPaused))
             {
-                if (!TryTickPlanetaryAutoAttack(svc, dt, 3.5f))
+                if (!TryTickPlanetaryAutoAttack(svc, dt, attackRange))
                 {
                     if (_selectedEnemy != null && !svc.IsPlanetTargetValidForAutoAttack(_selectedEnemy, AutoAttackToggleRules.LeashMeters))
                     {
@@ -445,35 +491,33 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     }
                     if (_selectedEnemy == null || !_selectedEnemy.Alive)
                     {
-                        var cand = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                        if (cand != null && svc.IsPlanetTargetValidForAutoAttack(cand, AutoAttackToggleRules.AggroRadiusMeters))
+                        if (TryAcquireBestAutoAttackTarget(svc, AutoAttackToggleRules.AggroRadiusMeters, out var legacyCand, out var planetCand))
                         {
-                            _selectedEnemy = cand;
-                            _selectedPlanetaryEnemy = null;
+                            _selectedEnemy = legacyCand;
+                            _selectedPlanetaryEnemy = planetCand;
                         }
                     }
-                    if ((_selectedEnemy == null || !_selectedEnemy.Alive) && _planetaryDirector != null)
+                    if (_selectedPlanetaryEnemy != null && _selectedPlanetaryEnemy.Alive)
                     {
-                        var pCand = _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
-                        if (pCand != null && svc.IsPlanetTargetValidForAutoAttack(pCand, AutoAttackToggleRules.AggroRadiusMeters))
-                        {
-                            _selectedPlanetaryEnemy = pCand;
-                            _selectedEnemy = null;
-                            TryTickPlanetaryAutoAttack(svc, dt, 3.5f);
-                        }
+                        TryTickPlanetaryAutoAttack(svc, dt, attackRange);
                     }
-                    else if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+                    else if (_heroActor != null && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
                     {
-                        Vector3 toE = _selectedEnemy.Root.position - _heroActor.position;
+                        Vector3 heroPos = _heroActor.position;
+                        Vector3 targetPos = _selectedEnemy.Root.position;
+                        Vector3 toE = targetPos - heroPos;
                         toE.y = 0f;
-                        float dist = toE.magnitude;
-                        float attackRange = 3.5f;
+                        float bodyR = Mathf.Max(0.45f, _selectedEnemy.Spec != null ? _selectedEnemy.Spec.VisualHeightMeters * 0.25f : 0.45f);
+                        float dist = AutoCombatRules.SurfaceDistance(
+                            new Vector2(heroPos.x, heroPos.z),
+                            new Vector2(targetPos.x, targetPos.z),
+                            bodyR);
                         if (dist > attackRange)
                         {
                             if (svc.CheckPlanetAutoChaseStuck(_selectedEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
                                 _selectedEnemy = null;
                             else
-                                svc.SetPlanetAutoMoveGoal(_selectedEnemy.Root.position, ref _moveTargetPos, ref _hasMoveTarget);
+                                svc.SetPlanetAutoMoveGoal(ResolveAutoChaseGoal(heroPos, targetPos, _selectedEnemy.Root), ref _moveTargetPos, ref _hasMoveTarget);
                         }
                         else
                         {
@@ -712,8 +756,17 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
             if (ReferenceEquals(_selectedEnemy, e))
             {
-                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
+                _selectedEnemy = null;
                 _selectedPlanetaryEnemy = null;
+                if (AutoAttackToggleState.Enabled && _heroActor != null)
+                {
+                    var svc = EnsureCombatService();
+                    if (TryAcquireBestAutoAttackTarget(svc, AutoAttackToggleRules.AggroRadiusMeters, out var nextLegacy, out var nextPlanetary))
+                    {
+                        _selectedEnemy = nextLegacy;
+                        _selectedPlanetaryEnemy = nextPlanetary;
+                    }
+                }
             }
 
             _unifiedCompactHud?.Refresh(_session);
@@ -732,21 +785,13 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, label);
 
             bool hasPlanetaryTarget = _selectedPlanetaryEnemy != null && _selectedPlanetaryEnemy.Alive;
-            if (AutoAttackToggleState.Enabled && !hasPlanetaryTarget && (_selectedEnemy == null || !_selectedEnemy.Alive))
+            if (AutoAttackToggleState.Enabled && !hasPlanetaryTarget && (_selectedEnemy == null || !_selectedEnemy.Alive) && _heroActor != null)
             {
-                var near = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.LeashMeters);
-                var pNear = _planetaryDirector != null ? _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.LeashMeters) : null;
-                float dLegacy = near != null && near.Root != null ? Vector3.SqrMagnitude(near.Root.position - _heroActor.position) : float.MaxValue;
-                float dPlanetary = pNear != null && pNear.Transform != null ? Vector3.SqrMagnitude(pNear.Transform.position - _heroActor.position) : float.MaxValue;
-                if (near != null && dLegacy <= dPlanetary)
+                var svc = EnsureCombatService();
+                if (TryAcquireBestAutoAttackTarget(svc, AutoAttackToggleRules.LeashMeters, out var nearLegacy, out var nearPlanetary))
                 {
-                    _selectedEnemy = near;
-                    _selectedPlanetaryEnemy = null;
-                }
-                else if (pNear != null)
-                {
-                    _selectedPlanetaryEnemy = pNear;
-                    _selectedEnemy = null;
+                    _selectedEnemy = nearLegacy;
+                    _selectedPlanetaryEnemy = nearPlanetary;
                 }
             }
 
@@ -963,6 +1008,30 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             return null;
         }
 
+        private MarDeNevoaEnemyRuntime FindBestAutoAttackLegacyEnemy(UnifiedWorldCombatService svc, Vector3 pos, float maxDist)
+        {
+            if (svc == null) return null;
+            MarDeNevoaEnemyRuntime best = null;
+            float bestDist = float.MaxValue;
+            Vector2 fromXz = new Vector2(pos.x, pos.z);
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var cand = _enemies[i];
+                if (cand == null || !cand.Alive || cand.Root == null || !cand.Root.gameObject.activeInHierarchy)
+                    continue;
+                Vector3 tp = cand.Root.position;
+                float bodyR = Mathf.Max(0.45f, cand.Spec != null ? cand.Spec.VisualHeightMeters * 0.25f : 0.45f);
+                float surfDist = AutoCombatRules.SurfaceDistance(fromXz, new Vector2(tp.x, tp.z), bodyR);
+                if (surfDist > maxDist || surfDist >= bestDist) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, tp.y)) continue;
+                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(pos, tp, _heroActor, cand.Root)) continue;
+                if (!svc.IsPlanetTargetValidForAutoAttack(cand, maxDist)) continue;
+                bestDist = surfDist;
+                best = cand;
+            }
+            return best;
+        }
+
         private MarDeNevoaEnemyRuntime FindNearestAliveEnemy(Vector3 pos, float maxDist)
         {
             MarDeNevoaEnemyRuntime best = null;
@@ -970,7 +1039,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (!e.Alive || e.Root == null) continue;
+                if (e == null || !e.Alive || e.Root == null) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, e.Root.position.y)) continue;
                 float d = Vector3.Distance(pos, e.Root.position);
                 if (d < bestD) { bestD = d; best = e; }
             }

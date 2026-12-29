@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
@@ -502,12 +503,46 @@ namespace PlanetDiscover.Presentation.Combat
                 var inst = _instances[i];
                 if (inst == null || !inst.Alive || inst.Root == null) continue;
                 Vector3 p = inst.Root.position;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, p.y)) continue;
                 float dx = p.x - pos.x;
                 float dz = p.z - pos.z;
                 float dSq = dx * dx + dz * dz;
                 if (dSq < bestDistSq)
                 {
                     bestDistSq = dSq;
+                    best = inst;
+                }
+            }
+            return best;
+        }
+
+        public IWorldCombatTarget FindBestAutoAttackTarget(
+            Vector3 pos,
+            float maxDist,
+            Transform heroTransform,
+            Func<IWorldCombatTarget, bool> isValid = null)
+        {
+            PlanetaryMonsterInstance best = null;
+            float bestScore = float.MaxValue;
+            Vector2 pos2 = new Vector2(pos.x, pos.z);
+            for (int i = 0; i < _instances.Count; i++)
+            {
+                var inst = _instances[i];
+                if (inst == null || !inst.Alive || inst.Root == null || !inst.Root.gameObject.activeInHierarchy) continue;
+                Vector3 p = inst.Root.position;
+                float bodyR = Mathf.Max(0.45f, ((IWorldCombatTarget)inst).VisualHeightMeters * 0.25f);
+                float surf = AutoCombatRules.SurfaceDistance(pos2, new Vector2(p.x, p.z), bodyR);
+                if (surf > maxDist) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(pos.y, p.y)) continue;
+                if (isValid != null && !isValid(inst)) continue;
+                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(pos, p, heroTransform, inst.Root)) continue;
+
+                float score = surf;
+                if (inst.InCombat)
+                    score -= AutoAttackToggleRules.EngagedPriorityBonusMeters;
+                if (best == null || score < bestScore - 1e-4f)
+                {
+                    bestScore = score;
                     best = inst;
                 }
             }

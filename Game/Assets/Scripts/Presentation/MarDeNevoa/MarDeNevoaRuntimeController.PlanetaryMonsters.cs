@@ -119,9 +119,38 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             return true;
         }
 
+        private int _autoDetourSide = 1;
+
+        private Vector3 ResolveAutoChaseGoal(Vector3 heroPos, Vector3 targetPos, Transform targetTransform)
+        {
+            if (CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, targetPos, _heroActor, targetTransform))
+                return targetPos;
+
+            Vector3 detourDir = CombatLineOfSightAndDetour.ChooseDetourDirection(
+                heroPos,
+                targetPos,
+                2.6f,
+                ref _autoDetourSide,
+                p =>
+                {
+                    MarDeNevoaWorldData.SampleWalkableFloorY(p.x, p.z, out bool walkOk);
+                    return !walkOk;
+                },
+                _heroActor,
+                targetTransform);
+            if (detourDir.sqrMagnitude > 0.01f)
+            {
+                Vector3 detourPt = heroPos + detourDir * 2.6f;
+                float detourY = MarDeNevoaWorldData.SampleWalkableFloorY(detourPt.x, detourPt.z, out bool detourOk);
+                if (detourOk)
+                    return new Vector3(detourPt.x, detourY, detourPt.z);
+            }
+            return targetPos;
+        }
+
         private bool TryTickPlanetaryAutoAttack(UnifiedWorldCombatService svc, float dt, float attackRange)
         {
-            if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null)
+            if (_heroActor == null || _selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null)
                 return false;
 
             if (!svc.IsPlanetTargetValidForAutoAttack(_selectedPlanetaryEnemy, AutoAttackToggleRules.LeashMeters))
@@ -131,9 +160,15 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 return false;
             }
 
-            Vector3 toE = _selectedPlanetaryEnemy.Transform.position - _heroActor.position;
+            Vector3 heroPos = _heroActor.position;
+            Vector3 targetPos = _selectedPlanetaryEnemy.Transform.position;
+            Vector3 toE = targetPos - heroPos;
             toE.y = 0f;
-            float dist = toE.magnitude;
+            float bodyR = Mathf.Max(0.45f, _selectedPlanetaryEnemy.VisualHeightMeters * 0.25f);
+            float dist = AutoCombatRules.SurfaceDistance(
+                new Vector2(heroPos.x, heroPos.z),
+                new Vector2(targetPos.x, targetPos.z),
+                bodyR);
             if (dist > attackRange)
             {
                 if (svc.CheckPlanetAutoChaseStuck(_selectedPlanetaryEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
@@ -141,7 +176,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     _selectedPlanetaryEnemy = null;
                     return false;
                 }
-                svc.SetPlanetAutoMoveGoal(_selectedPlanetaryEnemy.Transform.position, ref _moveTargetPos, ref _hasMoveTarget);
+                Vector3 goal = ResolveAutoChaseGoal(heroPos, targetPos, _selectedPlanetaryEnemy.Transform);
+                svc.SetPlanetAutoMoveGoal(goal, ref _moveTargetPos, ref _hasMoveTarget);
             }
             else
             {
@@ -159,10 +195,18 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null || companion == null)
                 return false;
 
-            float dist = Vector3.Distance(companion.position, _selectedPlanetaryEnemy.Transform.position);
+            Vector3 compPos = companion.position;
+            Vector3 targetPos = _selectedPlanetaryEnemy.Transform.position;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(compPos.y, targetPos.y))
+                return false;
+
+            float dist = Vector3.Distance(compPos, targetPos);
             if (dist > maxRange) return false;
 
-            Vector3 aim = _selectedPlanetaryEnemy.Transform.position - companion.position;
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(compPos, targetPos, companion, _selectedPlanetaryEnemy.Transform))
+                return false;
+
+            Vector3 aim = targetPos - compPos;
             aim.y = 0f;
             if (aim.sqrMagnitude > 0.01f)
                 companion.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);

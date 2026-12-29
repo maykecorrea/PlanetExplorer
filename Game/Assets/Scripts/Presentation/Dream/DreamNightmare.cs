@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Dream;
 using UnityEngine;
 
@@ -187,8 +188,11 @@ namespace PlanetDiscover.Presentation.Dream
             if (attackPressed && heroAlive && _heroCd <= 0f)
             {
                 _heroCd = HeroAttackCooldown; heroAttackedNow = true;
-                var dreamJackpot = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveAny();
-                if (dreamJackpot != null && dreamJackpot.IsTargetable && Vector3.Distance(heroPos, dreamJackpot.WorldPosition) <= HeroAttackRange + 1.2f)
+                var dreamJackpot = FindActiveJackpot();
+                if (dreamJackpot != null && dreamJackpot.IsTargetable
+                    && Vector3.Distance(heroPos, dreamJackpot.WorldPosition) <= HeroAttackRange + 1.2f
+                    && AutoAttackToggleRules.HasVerticalDeltaOk(heroPos.y, dreamJackpot.WorldPosition.y)
+                    && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, dreamJackpot.WorldPosition, null, dreamJackpot.transform))
                     dreamJackpot.ApplyDamage(Mathf.RoundToInt(HeroAttackDamage), false);
                 foreach (var e in _echoes)
                 {
@@ -304,15 +308,17 @@ namespace PlanetDiscover.Presentation.Dream
         /// </summary>
         public bool TryHitJackpotRanged(Vector3 fromPos, Vector3 forward, float reachMeters, float damage, float maxAngleDeg = 65f)
         {
-            var jackpot = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveAny();
+            var jackpot = FindActiveJackpot();
             if (jackpot == null || !jackpot.IsTargetable) return false;
             Vector3 to = jackpot.WorldPosition - fromPos;
             to.y = 0f;
             float d = to.magnitude;
             if (d > reachMeters + PlanetDiscover.Core.Monsters.JackpotGoblinRules.CollisionRadiusMeters) return false;
+            if (!AutoAttackToggleRules.HasVerticalDeltaOk(fromPos.y, jackpot.WorldPosition.y)) return false;
             Vector3 fwd = forward; fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
             if (d > 0.05f && Vector3.Angle(fwd.normalized, to / d) > maxAngleDeg) return false;
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(fromPos, jackpot.WorldPosition, null, jackpot.transform)) return false;
             return jackpot.ApplyDamage(Mathf.Max(1, Mathf.RoundToInt(damage)), false) > 0;
         }
 
@@ -374,7 +380,7 @@ namespace PlanetDiscover.Presentation.Dream
             return hits;
         }
 
-        /// <summary>Encontra o eco vivo mais próximo dentro do raio informado (para skills 1-8 e auto-caça em cadeia).</summary>
+        /// <summary>Encontra o eco vivo mais próximo dentro do raio informado e do desnível vertical permitido (para skills 1-8 e buscas curtas).</summary>
         public Transform FindNearestAliveEcho(Vector3 fromPos, float maxDist)
         {
             Transform best = null;
@@ -382,13 +388,47 @@ namespace PlanetDiscover.Presentation.Dream
             for (int i = 0; i < _echoes.Count; i++)
             {
                 var e = _echoes[i];
-                if (e == null || e.T == null || e.DeathT >= 0f) continue;
+                if (e == null || e.T == null || !e.T.gameObject.activeInHierarchy || e.DeathT >= 0f) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(fromPos.y, e.T.position.y)) continue;
                 Vector3 d = e.T.position - fromPos;
                 d.y = 0f;
                 float sq = d.sqrMagnitude;
                 if (sq < bestSq) { bestSq = sq; best = e.T; }
             }
             return best;
+        }
+
+        /// <summary>
+        /// Seleciona o eco vivo mais próximo elegível para Ataque Automático dentro de <paramref name="maxDist"/>,
+        /// exigindo desnível vertical válido, predicado opcional e linha de visão livre contra paredes/pilares.
+        /// Candidato bloqueado cai naturalmente para o próximo mais próximo válido.
+        /// </summary>
+        public Transform FindBestAutoAttackEcho(Vector3 fromPos, float maxDist, Transform heroTransform, System.Func<Transform, bool> isValid = null)
+        {
+            Transform best = null;
+            float bestSq = maxDist * maxDist;
+            for (int i = 0; i < _echoes.Count; i++)
+            {
+                var e = _echoes[i];
+                if (e == null || e.T == null || !e.T.gameObject.activeInHierarchy || e.DeathT >= 0f) continue;
+                if (!AutoAttackToggleRules.HasVerticalDeltaOk(fromPos.y, e.T.position.y)) continue;
+                if (isValid != null && !isValid(e.T)) continue;
+                Vector3 d = e.T.position - fromPos;
+                d.y = 0f;
+                float sq = d.sqrMagnitude;
+                if (sq >= bestSq) continue;
+                if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(fromPos, e.T.position, heroTransform, e.T)) continue;
+                bestSq = sq;
+                best = e.T;
+            }
+            return best;
+        }
+
+        private PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor FindActiveJackpot()
+        {
+            if (_parent != null && _parent.gameObject.scene.IsValid())
+                return PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveInScene(_parent.gameObject.scene);
+            return PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveAny();
         }
 
         /// <summary>Retorna o eco vivo sob o raio do cursor (clique esquerdo ou direito sobre o monstro).</summary>
