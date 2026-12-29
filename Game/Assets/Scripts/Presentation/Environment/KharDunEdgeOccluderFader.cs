@@ -19,7 +19,7 @@ namespace PlanetDiscover.Presentation
         public Renderer[] EdgeRenderers = new Renderer[0];
         public float IntervalSeconds = 0.1f;
         [Tooltip("Raio do SphereCast câmera -> herói (m). Só some o paredão que realmente cobre o herói.")]
-        public float CastRadius = 0.45f;
+        public float CastRadius = 0.38f;
         [Tooltip("Folga (m) somada às caixas no modo antigo (cena sem colisões de borda).")]
         public float BoundsPadding = 0.6f;
         [Tooltip("Altura do ponto mirado acima do pé do herói.")]
@@ -70,7 +70,7 @@ namespace PlanetDiscover.Presentation
             float dist = d.magnitude;
             if (dist < 0.01f) return;
             Vector3 dir = d / dist;
-            float len = Mathf.Max(0f, dist - 0.5f);
+            float len = Mathf.Max(0f, dist - 1.15f);
 
             if (_colliderToIndex.Count > 0)
             {

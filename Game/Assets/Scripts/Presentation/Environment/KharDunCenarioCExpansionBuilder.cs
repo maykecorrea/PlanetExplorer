@@ -50,6 +50,8 @@ namespace PlanetDiscover.Presentation
 
         private AureaNexoAssetSlotLoader _aureaLoader;
         private readonly Dictionary<string, Material> _pbrMatCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<Material, Material> _normalizedStoneMatCache = new Dictionary<Material, Material>();
+        private static readonly Color CavernWallStoneTint = new Color(0.92f, 0.88f, 0.98f, 1f);
 
         public static KharDunCenarioCExpansionBuilder EnsureInScene(KharDunSceneRuntimeController runtime, KharDunCenarioCGridData grid)
         {
@@ -1113,6 +1115,8 @@ namespace PlanetDiscover.Presentation
                 StripCollidersSafe(inst);
                 string stem = string.IsNullOrEmpty(resolvedPath) ? assetId : Path.GetFileNameWithoutExtension(resolvedPath);
                 EnsureNoMissingOrPinkMaterial(inst, stem);
+                if (IsCavernStoneDriveAsset(assetId))
+                    NormalizeCavernWallStoneMaterial(inst);
                 ScaleAndGroundProp(inst.transform, floorY + yOff, targetH, KharDunCenarioCPropRole.WallPerimeter);
                 if (IsSolidStructuralDriveAsset(assetId))
                     colliderCount += AddStructuralProxyCollider(colRoot, inst, assetId, resolvedPath);
@@ -1410,6 +1414,77 @@ namespace PlanetDiscover.Presentation
                 }
                 if (changed) r.sharedMaterials = updated;
             }
+        }
+
+        private static bool IsCavernStoneDriveAsset(string assetId)
+        {
+            return string.Equals(assetId, "cav_wall_straight_4m", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assetId, "cav_wall_corner_4m", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assetId, "cav_pillar_stalactite_col", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(assetId, "cav_rubble_cavein_skirt", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void NormalizeCavernWallStoneMaterial(GameObject go)
+        {
+            if (go == null) return;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                var mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
+
+                bool changed = false;
+                var updated = new Material[mats.Length];
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    var src = mats[m];
+                    if (src == null) continue;
+                    if (!_normalizedStoneMatCache.TryGetValue(src, out var normalized) || normalized == null)
+                    {
+                        normalized = BuildNormalizedCavernWallStoneMaterial(src);
+                        _normalizedStoneMatCache[src] = normalized;
+                        _normalizedStoneMatCache[normalized] = normalized;
+                    }
+                    updated[m] = normalized;
+                    if (normalized != src) changed = true;
+                }
+                if (changed) r.sharedMaterials = updated;
+            }
+        }
+
+        private static Material BuildNormalizedCavernWallStoneMaterial(Material src)
+        {
+            var copy = new Material(src)
+            {
+                name = (src.name ?? "CavernStone") + "_CavStoneNorm"
+            };
+
+            bool hadMetallicGlossMap = copy.HasProperty("_MetallicGlossMap") && copy.GetTexture("_MetallicGlossMap") != null;
+            if (hadMetallicGlossMap)
+            {
+                copy.DisableKeyword("_METALLICSPECGLOSSMAP");
+                copy.SetTexture("_MetallicGlossMap", null);
+            }
+            if (copy.HasProperty("_Metallic"))
+            {
+                float maxMetallic = hadMetallicGlossMap ? 0.08f : 0.12f;
+                copy.SetFloat("_Metallic", Mathf.Min(copy.GetFloat("_Metallic"), maxMetallic));
+            }
+            if (copy.HasProperty("_Smoothness"))
+            {
+                float maxSmoothness = hadMetallicGlossMap ? 0.28f : 0.36f;
+                copy.SetFloat("_Smoothness", Mathf.Min(copy.GetFloat("_Smoothness"), maxSmoothness));
+            }
+
+            bool isEmissive = copy.IsKeywordEnabled("_EMISSION")
+                              && copy.HasProperty("_EmissionColor")
+                              && copy.GetColor("_EmissionColor").maxColorComponent > 0.01f;
+            if (!isEmissive && copy.HasProperty("_BaseColor"))
+                copy.SetColor("_BaseColor", CavernWallStoneTint);
+
+            return copy;
         }
 
         private static GameObject ResolveDriveAssetWithFallback(
