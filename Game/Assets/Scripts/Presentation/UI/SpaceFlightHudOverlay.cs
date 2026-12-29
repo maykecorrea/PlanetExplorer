@@ -211,14 +211,7 @@ namespace PlanetDiscover.Presentation.UI
         private int _missileBtnPointerId = -1;
         private readonly List<Label> _damagePopupPool = new List<Label>(14);
 
-        // Top-Right Open-World-Style Shortcuts + Radar
-        private VisualElement _shortcutsBar;
-        private Button _shipMenuBtn;
-        private Button _toggleRadarBtn;
-        private Button _tutorialBtn;
-        private Button _settingsBtn;
-        private Button _returnBtn;
-
+        // Top-Right Radar
         private VisualElement _radarCard;
         private Label _radarTitle;
         private ScrollView _radarList;
@@ -256,9 +249,6 @@ namespace PlanetDiscover.Presentation.UI
         private SpaceMonsterSkillUxOverlay _spaceMonsterSkillUxOverlay;
         private VisualElement _smDebuffScreenFx;
         private CosmicStoryCampaignModalView _cosmicStoryModal;
-        private Button _cosmicStoryShortcutBtn;
-        private Button _bountiesShortcutBtn;
-        private Button _shipSwapShortcutBtn;
         private VisualElement _shipSwapDrawer;
         private ScrollView _shipSwapListScroll;
         private bool _shipSwapDrawerOpen;
@@ -361,7 +351,6 @@ namespace PlanetDiscover.Presentation.UI
         private GameSession _session;
         private SpaceFlightWorld3DController _flightCtrl;
         private Action _onReturnToMotherShip;
-        private Action _onOpenShipMenu;
         private Action _onOpenSettings;
         private bool _isBuilt;
         private bool _isVisible;
@@ -416,7 +405,6 @@ namespace PlanetDiscover.Presentation.UI
             _session = session;
             _flightCtrl = flightCtrl;
             _onReturnToMotherShip = onReturnToMotherShip;
-            _onOpenShipMenu = onOpenShipMenu;
             _onOpenSettings = onOpenSettings;
             _uiTheme = uiTheme;
             EnsureBuilt();
@@ -493,7 +481,6 @@ namespace PlanetDiscover.Presentation.UI
 
         public void SetCallbacks(Action onOpenShipMenu, Action onOpenSettings)
         {
-            if (onOpenShipMenu != null) _onOpenShipMenu = onOpenShipMenu;
             if (onOpenSettings != null) _onOpenSettings = onOpenSettings;
         }
 
@@ -643,7 +630,6 @@ namespace PlanetDiscover.Presentation.UI
             if (_skillsRightDock != null) _skillsRightDock.style.display = hudDisp;
             if (_telCard != null) _telCard.style.display = hudDisp;
             if (_radarCard != null) _radarCard.style.display = hudDisp;
-            if (_shortcutsBar != null) _shortcutsBar.style.display = hudDisp;
             if (_hardcoreKillHud?.XpBottomLeftDock != null)
                 _hardcoreKillHud.XpBottomLeftDock.style.display = hudDisp;
             RefreshInvulnerableBadge();
@@ -1309,27 +1295,6 @@ namespace PlanetDiscover.Presentation.UI
             long leaderPendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
                 ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(_session.PlayerSquad[0])
                 : 0L;
-
-            if (_returnBtn != null)
-            {
-                bool dockedAtBase = _flightCtrl.IsDockedAtPlanetaryMothership;
-                if (dockedAtBase)
-                {
-                    _returnBtn.text = leaderPendingXp > 0L
-                        ? LocalizationCatalog.T($"★ RETORNAR (+{leaderPendingXp:N0} XP)", $"★ DOCK (+{leaderPendingXp:N0} XP)")
-                        : LocalizationCatalog.T("★ RETORNAR À BASE", "★ BOARD BASE");
-                    _returnBtn.style.backgroundColor = new Color(0.06f, 0.48f, 0.36f, 0.98f);
-                    _returnBtn.style.color = new Color(1.00f, 0.94f, 0.62f);
-                }
-                else
-                {
-                    _returnBtn.text = leaderPendingXp > 0L
-                        ? LocalizationCatalog.T($"NAVE (+{leaderPendingXp:N0} XP)", $"SHIP (+{leaderPendingXp:N0} XP)")
-                        : LocalizationCatalog.T("NAVE · BASE", "SHIP · BASE");
-                    _returnBtn.style.backgroundColor = new Color(0.14f, 0.24f, 0.42f, 0.95f);
-                    _returnBtn.style.color = Color.white;
-                }
-            }
 
             // --- Faixa Tática dos Atos Cósmicos II–X (Pilones, Baterias, Comboio, Polaridade, EMP, Estase) ---
             RefreshCosmicTacticalStrip();
@@ -2072,7 +2037,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void SyncPickAreas(bool register)
         {
-            VisualElement[] panels = { _aimAssistBtn, _shortcutsBar, _radarCard, _telCard, _leftTacticalDock, _mineRemoteDock, _combatDock, _skillsRightDock, _dockCard, _expandedMapOverlay, _bountiesDrawer, _shipSwapDrawer, _cosmicActSummaryBackdrop };
+            VisualElement[] panels = { _aimAssistBtn, _radarCard, _telCard, _leftTacticalDock, _mineRemoteDock, _combatDock, _skillsRightDock, _dockCard, _expandedMapOverlay, _bountiesDrawer, _shipSwapDrawer, _cosmicActSummaryBackdrop };
             for (int i = 0; i < panels.Length; i++)
             {
                 if (panels[i] == null) continue;
@@ -2634,157 +2599,6 @@ namespace PlanetDiscover.Presentation.UI
             GameSettingsManager.OnSettingsChanged += HandleInvulnSettingsChanged;
             RefreshInvulnerableBadge();
 
-            // ==================== TOP-RIGHT: BARRA DE ATALHOS (GILDED OBSIDIAN) ====================
-            _shortcutsBar = new VisualElement { name = "SpaceShortcutsBar" };
-            _shortcutsBar.style.position = Position.Absolute;
-            _shortcutsBar.style.top = 12;
-            _shortcutsBar.style.right = 16;
-            _shortcutsBar.style.flexDirection = FlexDirection.Row;
-            _shortcutsBar.style.alignItems = Align.Center;
-            _container.Add(_shortcutsBar);
-
-            void TightenShortcutPill(Button b, float h = 32f, float padX = 8f, float marginR = 4f)
-            {
-                b.style.height = h;
-                b.style.fontSize = 10.5f;
-                b.style.paddingLeft = padX;
-                b.style.paddingRight = padX;
-                b.style.marginRight = marginR;
-                var innerLbl = b.Q<Label>("pd_btn_png_label");
-                if (innerLbl != null) innerLbl.style.fontSize = 10.5f;
-            }
-
-            var btnGoldTex = LoadSpaceArt(CosmicBtnGoldArtResource);
-            var btnDarkTex = LoadSpaceArt(CosmicBtnDarkArtResource);
-            _shipMenuBtn = CreateHudButton(LocalizationCatalog.T("[C] NAVE & EQUIPE", "[C] SHIP & CREW"), new Color(0.54f, 0.36f, 0.08f, 0.96f));
-            _shipMenuBtn.name = "SpaceBtnShipMenu";
-            TightenShortcutPill(_shipMenuBtn, 34f, 10f, 4f);
-            if (btnGoldTex != null)
-            {
-                _shipMenuBtn.style.backgroundColor = Color.clear;
-                _shipMenuBtn.style.borderTopWidth = 0; _shipMenuBtn.style.borderBottomWidth = 0;
-                _shipMenuBtn.style.borderLeftWidth = 0; _shipMenuBtn.style.borderRightWidth = 0;
-                _shipMenuBtn.style.backgroundImage = new StyleBackground(btnGoldTex);
-                _shipMenuBtn.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
-            }
-            Color goldRim = new Color(1.00f, 0.80f, 0.28f, 0.95f);
-            _shipMenuBtn.style.borderTopColor = goldRim; _shipMenuBtn.style.borderBottomColor = goldRim;
-            _shipMenuBtn.style.borderLeftColor = goldRim; _shipMenuBtn.style.borderRightColor = goldRim;
-            _shipMenuBtn.clicked += () => _onOpenShipMenu?.Invoke();
-            _shortcutsBar.Add(_shipMenuBtn);
-
-            _cosmicStoryShortcutBtn = CreateHudButton(LocalizationCatalog.T("✦ [K] HISTÓRIA", "✦ [K] STORY"), new Color(0.46f, 0.14f, 0.34f, 0.96f));
-            _cosmicStoryShortcutBtn.name = "SpaceBtnCosmicStory";
-            TightenShortcutPill(_cosmicStoryShortcutBtn);
-            Color storyRim = new Color(1.00f, 0.72f, 0.28f, 0.96f);
-            _cosmicStoryShortcutBtn.style.borderTopColor = storyRim; _cosmicStoryShortcutBtn.style.borderBottomColor = storyRim;
-            _cosmicStoryShortcutBtn.style.borderLeftColor = storyRim; _cosmicStoryShortcutBtn.style.borderRightColor = storyRim;
-            _cosmicStoryShortcutBtn.clicked += () =>
-            {
-                UIInputBlocker.SwallowPointer();
-                OpenCosmicStoryModal();
-            };
-            _shortcutsBar.Add(_cosmicStoryShortcutBtn);
-
-            _bountiesShortcutBtn = CreateHudButton("", new Color(0.08f, 0.30f, 0.38f, 0.96f));
-            _bountiesShortcutBtn.name = "SpaceBtnBounties";
-            Color bntRim = new Color(0.28f, 0.94f, 0.80f, 0.92f);
-            _bountiesShortcutBtn.style.borderTopColor = bntRim; _bountiesShortcutBtn.style.borderBottomColor = bntRim;
-            _bountiesShortcutBtn.style.borderLeftColor = bntRim; _bountiesShortcutBtn.style.borderRightColor = bntRim;
-            CosmicUi.SetButtonIconAndText(_bountiesShortcutBtn, "Textures/UI/SpaceCombat/Icons/icon_space_mission_bounty",
-                LocalizationCatalog.T("[J] CONTRATOS", "[J] BOUNTIES"), 14f, 4f);
-            TightenShortcutPill(_bountiesShortcutBtn);
-            _bountiesShortcutBtn.clicked += () =>
-            {
-                UIInputBlocker.SwallowPointer();
-                ToggleBountiesDrawer();
-            };
-            _shortcutsBar.Add(_bountiesShortcutBtn);
-
-            _shipSwapShortcutBtn = CreateHudButton("", new Color(0.14f, 0.24f, 0.44f, 0.96f));
-            _shipSwapShortcutBtn.name = "SpaceBtnQuickShipSwap";
-            Color swapRim = new Color(0.42f, 0.82f, 1.00f, 0.92f);
-            _shipSwapShortcutBtn.style.borderTopColor = swapRim; _shipSwapShortcutBtn.style.borderBottomColor = swapRim;
-            _shipSwapShortcutBtn.style.borderLeftColor = swapRim; _shipSwapShortcutBtn.style.borderRightColor = swapRim;
-            CosmicUi.SetButtonIconAndText(_shipSwapShortcutBtn, "Textures/UI/SpaceCombat/Icons/icon_space_ship_swap",
-                LocalizationCatalog.T("TROCAR NAVE", "SWAP SHIP"), 14f, 4f);
-            TightenShortcutPill(_shipSwapShortcutBtn);
-            _shipSwapShortcutBtn.clicked += () =>
-            {
-                UIInputBlocker.SwallowPointer();
-                ToggleShipSwapDrawer();
-            };
-            _shortcutsBar.Add(_shipSwapShortcutBtn);
-
-            _toggleRadarBtn = CreateHudButton(LocalizationCatalog.T("[M] MAPA", "[M] MAP"), new Color(0.08f, 0.26f, 0.44f, 0.94f));
-            _toggleRadarBtn.name = "SpaceBtnToggleRadar";
-            TightenShortcutPill(_toggleRadarBtn);
-            _toggleRadarBtn.clicked += ToggleRadarCollapsed;
-            _shortcutsBar.Add(_toggleRadarBtn);
-
-            _tutorialBtn = CreateHudButton("?", new Color(0.10f, 0.28f, 0.42f, 0.95f));
-            _tutorialBtn.name = "SpaceBtnFlightTutorial";
-            _tutorialBtn.tooltip = LocalizationCatalog.T(
-                "Tutorial de Controles & Sensibilidade da Nave",
-                "Ship Controls & Sensitivity Tutorial");
-            TightenShortcutPill(_tutorialBtn, 32f, 0f, 4f);
-            _tutorialBtn.style.width = 32;
-            Color tutRim = new Color(0.32f, 0.90f, 1.00f, 0.92f);
-            _tutorialBtn.style.borderTopColor = tutRim; _tutorialBtn.style.borderBottomColor = tutRim;
-            _tutorialBtn.style.borderLeftColor = tutRim; _tutorialBtn.style.borderRightColor = tutRim;
-            _tutorialBtn.clicked += () =>
-            {
-                UIInputBlocker.SwallowPointer();
-                OpenSpaceFlightTutorial();
-            };
-            _shortcutsBar.Add(_tutorialBtn);
-
-            _settingsBtn = CreateHudButton(string.Empty, new Color(0.12f, 0.20f, 0.36f, 0.94f));
-            _settingsBtn.name = "SpaceBtnSettings";
-            TightenShortcutPill(_settingsBtn, 32f, 0f, 4f);
-            _settingsBtn.style.width = 32;
-            _settingsBtn.style.alignItems = Align.Center;
-            _settingsBtn.style.justifyContent = Justify.Center;
-            var gearTex = SpaceFlightTutorialOverlay.LoadTutorialTexture(SpaceFlightTutorialOverlay.IconSettingsGear);
-            if (gearTex != null)
-            {
-                var gearIcon = new VisualElement();
-                gearIcon.pickingMode = PickingMode.Ignore;
-                gearIcon.style.width = 20;
-                gearIcon.style.height = 20;
-                gearIcon.style.backgroundImage = new StyleBackground(gearTex);
-                gearIcon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
-                _settingsBtn.Add(gearIcon);
-            }
-            else
-            {
-                _settingsBtn.text = "CFG";
-            }
-            _settingsBtn.clicked += () => _onOpenSettings?.Invoke();
-            _shortcutsBar.Add(_settingsBtn);
-
-            _returnBtn = CreateHudButton(LocalizationCatalog.T("NAVE · BASE", "SHIP · BASE"), new Color(0.12f, 0.18f, 0.32f, 0.95f));
-            _returnBtn.name = "SpaceBtnReturnInterior";
-            TightenShortcutPill(_returnBtn, 32f, 8f, 0f);
-            _returnBtn.clicked += () =>
-            {
-                UIInputBlocker.SwallowPointer();
-                if (_flightCtrl != null && _flightCtrl.IsActive)
-                {
-                    if (_flightCtrl.IsDockedAtPlanetaryMothership)
-                    {
-                        _flightCtrl.TryRequestDockOrConquer();
-                    }
-                    else
-                    {
-                        ActivateStarMapBody(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId);
-                    }
-                    return;
-                }
-                _onReturnToMotherShip?.Invoke();
-            };
-            _shortcutsBar.Add(_returnBtn);
-
             // ==================== RIGHT: ATLAS ESTELAR COMPACTO (MOLDURA DOURADA/OBSIDIANA) ====================
             _radarCard = CreateGlassPanel();
             _radarCard.name = "SpaceRadarCard";
@@ -2870,6 +2684,7 @@ namespace PlanetDiscover.Presentation.UI
             _warpBtn.style.textOverflow = TextOverflow.Ellipsis;
             _warpBtn.style.paddingLeft = 18;
             _warpBtn.style.paddingRight = 18;
+            var btnGoldTex = LoadSpaceArt(CosmicBtnGoldArtResource);
             if (btnGoldTex != null)
             {
                 _warpBtn.style.backgroundColor = Color.clear;
