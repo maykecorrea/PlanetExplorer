@@ -284,7 +284,34 @@ namespace PlanetDiscover.Core
             ["Despertar do Espectro"] = "Despertar do Espectro",
             ["Sopro do Além"] = "Sopro do Além",
             ["Vínculo Sombrio"] = "Vínculo Sombrio",
-            ["Singularidade · Fenda Abissal"] = "Singularidade · Fenda Abissal"
+            ["Singularidade · Fenda Abissal"] = "Singularidade · Fenda Abissal",
+
+            // Categorias de Item, Bolsa & Inventário da Fazenda
+            ["Semente Agrícola"] = "Semente Agrícola",
+            ["Colheita Orgânica"] = "Colheita Orgânica",
+            ["Produto Animal"] = "Produto Animal",
+            ["Poção / Consumível"] = "Poção / Consumível",
+            ["Elixir / Poção de Buff"] = "Elixir / Poção de Buff",
+            ["Insumo Agrícola"] = "Insumo Agrícola",
+            ["Insumo Pecuário"] = "Insumo Pecuário",
+            ["Combustível de Nave"] = "Combustível de Nave",
+            ["Espólio de Monstro"] = "Espólio de Monstro",
+            ["Gema de Encaixe"] = "Gema de Encaixe",
+            ["Bolsa ∞"] = "Bolsa ∞",
+            ["Abrir Inventário Exclusivo da Fazenda"] = "Abrir Inventário Exclusivo da Fazenda",
+            ["Inventário da Fazenda"] = "Inventário da Fazenda",
+            ["Exclusivo da Fazenda · 0 kg na mochila"] = "Exclusivo da Fazenda · 0 kg na mochila",
+            ["Minério / Metal"] = "Minério / Metal",
+            ["Componente de Nave"] = "Componente de Nave",
+            ["Refeição Especial"] = "Refeição Especial",
+            ["Bebida Especial"] = "Bebida Especial",
+            ["Alimento"] = "Alimento",
+            ["Equipamento"] = "Equipamento",
+            ["Recurso"] = "Recurso",
+            ["Semente"] = "Semente",
+            ["Colheita"] = "Colheita",
+            ["Consumível"] = "Consumível",
+            ["Minério"] = "Minério"
         };
 
         private static readonly RegexRule[] TemplatesPt =
