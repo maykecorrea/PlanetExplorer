@@ -868,3 +868,14 @@ Pasta: `Game/Assets/Scripts/Core/` e `Core/Story/`
 | `.github/workflows/agent-locks-check.yml` + `.github/pull_request_template.md` | CI de todo PR para a main (job "Reservas de arquivos": reservas + marcadores de conflito) e job "Fila de merge automatico" (apos o check e a cada 10 min); checklist do PR. |
 | `.gitattributes` | Smart Merge do Unity (`merge=unityyamlmerge`) para YAML do Unity e marcacao `binary` para formatos binarios; nao altera fim de linha. |
 | `docs/MULTI_AGENTES_GIT.md` | Guia completo para agentes (fluxo diario, comandos, protocolo de conflito, regras Unity, merge automatico, emergencias e prompt pronto). |
+
+---
+
+## Rigging Ósseo & Animação de Bater de Asas (Fauna Voadora/Aquática de Áurea-Nexo e Miragem)
+
+| Arquivo / Pasta | Papel |
+| :--- | :--- |
+| `Resources/Models/AureaNexo/Fauna/fauna_{ether_manta_ray,prism_imperial_owl,cosmic_koi_carp}.fbx` (+ `.meta`) | Modelos FBX da fauna de Áurea-Nexo (e céu de Miragem) com armature óssea real, skinning por pesos normalizados e clipes em loop (`Fly` para arraia-do-éter e coruja-de-prisma; `Swim` para carpa cósmica), com `animationType: 2`, `importAnimation: 1`, `meshCompression: 0`, `loopTime: 1` e GUIDs preservados nos `.meta`. |
+| `Presentation/AureaNexo/AureaNexoAssetSlotLoader.cs` | Adiciona `AureaNexoFaunaClipPlayer` (helper `AttachLoop`) para playback esquelético em loop via `PlayableGraph` e `AnimationClipPlayable` com variação de fase e velocidade e descarte de `_graph` em `OnDestroy()`; conecta `GlideSkyManta`, `CirclePrismOwl` e `SwimCanalKoi` e remove o fake `wingFlex` por escala em `AureaNexoOrbitMover.Update()`. |
+| `Presentation/MiragemDeVidro/MiragemRuntimeController.cs` | Conecta as `8` mantas aéreas (`SkyFauna`, `SkyEtherFauna_01..08`) ao `AureaNexoFaunaClipPlayer.AttachLoop` para reproduzir o clipe esquelético `Fly` em loop com fase variada sobre o Mar de Vidro (com fallback de recurso). |
+| `Tests/EditMode/FlyingFaunaRigAndAnimationTests.cs` (+ `.meta`) | Suíte EditMode puro-Core validando estrutura óssea e clipes nos binários FBX (`AnimationStack`, `AnimationCurve`, `Deformer`, `Skin`, `LimbNode`), `.meta` (`animationType: 2`, `importAnimation: 1`, `meshCompression: 0`, `loopTime: 1`, GUIDs únicos) e guardas estáticas de `AureaNexoAssetSlotLoader.cs` e `MiragemRuntimeController.cs` (`PlayableGraph`, remoção de `wingFlex`, sem `CreatePrimitive` e trava Zero-Emoji). |
