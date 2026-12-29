@@ -4,6 +4,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.VaelMora
@@ -64,6 +65,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 CloseTreeChoiceUi(hideDialogue: true);
                 return;
             }
+            if (UIInputBlocker.IsModalOpen)
+            {
+                _hud?.HideDialogue();
+                return;
+            }
             if (_hud != null)
             {
                 _hud.OnDialogueOptionClicked -= HandleTreeDialogueOptionClicked;
@@ -83,7 +89,6 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _treeChoiceVoicePlayed = true;
                 VoiceLineService.EnsureGlobal()?.PlayLine("enemy_boss", body, choiceLine.AudioId);
             }
-            if (UIInputBlocker.IsModalOpen) return;
             int clicked = _pendingTreeClickedOption;
             _pendingTreeClickedOption = -1;
             if (clicked == 0 || GameInputBindings.WasPressed(GameInputAction.Skill1))
@@ -101,10 +106,42 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
+        private void ReopenTreeChoiceWithoutVoice()
+        {
+            if (Tree == null || Tree.IsResolved || Mode == VmMode.Dead || Tree.Phase != GuardianPhase.Negociacao)
+                return;
+            _pendingTreeClickedOption = -1;
+            _treeChoiceOpen = true;
+            _treeChoiceVoicePlayed = true;
+        }
+
+        private bool TryShowTreeBossBuffWarning(System.Action onProceed = null, System.Action onCancel = null)
+        {
+            if (Tree.IsResolved || BossVideoBlocking || CutsceneVideoOverlayController.AnyPlaying || BossBuffWarningModalOverlay.IsAnyOpen)
+                return false;
+            return BossBuffWarningModalOverlay.TryShowForBoss(
+                Session,
+                "vm_boss_tree",
+                fallbackDisplayName: LocalizationCatalog.T("Árvore Ancestral", "Ancestral Tree", Lang),
+                fallbackLevel: VaelMoraCombatRules.TreeLevel,
+                isFinalBoss: false,
+                unitId: _heroUnit?.UnitId,
+                onProceed: onProceed,
+                isBossDefeated: false,
+                onCancel: onCancel);
+        }
+
         /// <summary>[Atacar] — também usado por testes/capturas.</summary>
         public void ChooseAttackTree()
         {
             CloseTreeChoiceUi(hideDialogue: true);
+            if (Tree.IsResolved) return;
+            if (TryShowTreeBossBuffWarning(StartTreeAttackSequence, ReopenTreeChoiceWithoutVoice)) return;
+            StartTreeAttackSequence();
+        }
+
+        private void StartTreeAttackSequence()
+        {
             if (Tree.IsResolved) return;
             Progress.SeenDialogueIds.Add(VaelMoraDialogueCatalog.Cena3GiganteArvore.Id);
             SaveVaelMoraProgressToSession();
@@ -186,6 +223,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         // ---------------------------------------------------------------- luta
         private void BeginTreeFight(Vector3 feet)
         {
+            if (Tree.IsResolved || BossBuffWarningModalOverlay.IsAnyOpen) return;
+            if (TryShowTreeBossBuffWarning()) return;
             _treeFloorY = feet.y;
             _treeGolpeBarkCd = 4f;
             _treeLastInvulnT = _invulnT;
@@ -274,12 +313,18 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return;
             }
             var local = feet - VaelMoraVisuals.W(VaelMoraLayout.GiantTreeArena, feet.y);
+            if (!Tree.IsResolved && TreeFight == null && local.magnitude <= 54f)
+            {
+                if (BossBuffWarningModalOverlay.IsAnyOpen) return;
+                if (TryShowTreeBossBuffWarning()) return;
+            }
             if (local.magnitude > 48f)
             {
                 if (_treeHud != null && _treeHud.Visible) _treeHud.Show(false);
                 return;
             }
             if (TreeFight == null) BeginTreeFight(feet);
+            if (TreeFight == null) return;
             if (_treeGolpeBarkCd > 0f) _treeGolpeBarkCd -= dt;
             HideOtherBossHuds("tree");
             if (_treeHud != null && !_treeHud.Visible) _treeHud.Show(true);

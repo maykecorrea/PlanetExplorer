@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
@@ -4440,7 +4441,18 @@ namespace PlanetDiscover.Presentation
                             && dilemma != null
                             && (dilemma.EvacuationCountdownActive || dilemma.IsCavernCollapsing);
                         if (!suppressBossEntrySave && _autoSavedCheckpointsInRange.Add(cpName))
+                        {
+                            // Dispara a entrada do boss ANTES do save genérico para gravar boss_colosso
+                            // em BossBuffWarningShownIds também no slot/snapshot do checkpoint (sem toast duplo).
+                            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
+                                && cpName == "Socket_Checkpoint_BossEntry"
+                                && !_bossEntryTriggered)
+                            {
+                                _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: false);
+                                EngageBossEntry(showToast: false);
+                            }
                             ActivateAndAutoSaveCheckpoint(child, openSaveSlotsModal: false);
+                        }
                     }
                     else if (distCp >= CheckpointRearmRadiusMeters)
                     {
@@ -5253,13 +5265,16 @@ namespace PlanetDiscover.Presentation
 
         public void Toast(string msg) => ShowToast(msg);
 
-        public void NotifyBossEngaged()
+        public void NotifyBossEngaged() => EngageBossEntry(showToast: true);
+
+        private void EngageBossEntry(bool showToast)
         {
             if (_bossEntryTriggered) return;
             _bossEntryTriggered = true;
             _lastSafeSocketName = "Socket_Checkpoint_BossEntry";
             var res = OnEnterCenarioCBossChamber();
-            ShowToast(res.Message);
+            if (showToast)
+                ShowToast(res.Message);
         }
 
         /// <summary>Herói cruzou o chão da câmara: fecha a barreira (se o Boss ainda está vivo) e garante o auto-save da entrada.</summary>
@@ -7474,9 +7489,31 @@ namespace PlanetDiscover.Presentation
         public ActionResult OnEnterCenarioCBossChamber()
         {
             if (Session == null) Session = new GameSession();
+            bool shouldWarnBoss = !IsColossoAlreadyDefeated
+                && BossBuffWarningModalOverlay.CanTriggerForBoss(Session, BossBuffWarningCatalog.ColossoSubterraneoId, IsColossoAlreadyDefeated);
+            if (shouldWarnBoss)
+                Session.MarkBossBuffWarningShown(BossBuffWarningCatalog.ColossoSubterraneoId);
             var res = Session.EnterCenarioCBossArenaWithAutoCheckpoint();
             // Merge com fix/boss-arena-no-checkpoint: a barreira corta o nav; o parceiro entra com o herói.
             NotifyCompanionsHeroRelocated(CompanionRelocateReason.Teleport);
+            if (shouldWarnBoss)
+            {
+                BossBuffWarningModalOverlay.TryShowForBoss(
+                    Session,
+                    BossBuffWarningCatalog.ColossoSubterraneoId,
+                    isFinalBoss: true,
+                    onOpenInventory: () =>
+                    {
+                        if (this == null || gameObject == null) return;
+                        var gui = GameplayUiRuntime.Ensure(gameObject, Session);
+                        if (gui == null) return;
+                        gui.RefreshCharacter(Session);
+                        gui.CharacterModal?.Open(CharacterModalTab.Inventory);
+                    },
+                    isBossDefeated: IsColossoAlreadyDefeated,
+                    isKoorCenarioC: true,
+                    markShownBeforeInvoke: false);
+            }
             return res;
         }
 

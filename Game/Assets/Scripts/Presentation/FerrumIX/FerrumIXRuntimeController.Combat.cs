@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.Items;
@@ -516,6 +517,17 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private void TickAllEnemiesAi(float dt)
         {
+            if (BossBuffWarningModalOverlay.IsAnyOpen)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                {
+                    var e = _enemies[i];
+                    if (e != null && e.Alive && e.Root != null && e.Animator != null)
+                        e.Animator.SetMoving(false, 0f);
+                }
+                return;
+            }
+
             Vector3 heroPos = _heroActor.position;
 
             for (int i = 0; i < _enemies.Count; i++)
@@ -560,6 +572,28 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 toHero.y = 0f;
                 float distToHero = toHero.magnitude;
                 float aggroRadius = e.Spec.IsFinalBoss ? 34f : (e.Spec.IsMiniBoss ? 22f : 16f);
+
+                if (BossBuffWarningRules.ShouldAutoTriggerForTarget(e.Spec.IsFinalBoss, e.Spec.IsMiniBoss, e.Spec.IsHordeReinforcement)
+                    && distToHero <= aggroRadius + 8f
+                    && !_isRewindingDeath
+                    && !CutsceneVideoOverlayController.AnyPlaying
+                    && !BossBuffWarningModalOverlay.IsAnyOpen)
+                {
+                    bool bossDefeated = _progress != null && (e.Spec.IsFinalBoss ? _progress.KargosDefeated : _progress.SiegeWalkerDefeated);
+                    if (BossBuffWarningModalOverlay.TryShowForBoss(
+                        _session,
+                        e.Spec.SpawnId,
+                        fallbackDisplayName: IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt,
+                        fallbackLevel: e.Spec.Level,
+                        isFinalBoss: e.Spec.IsFinalBoss,
+                        unitId: _heroUnit?.UnitId,
+                        isBossDefeated: bossDefeated))
+                    {
+                        e.Animator?.SetCombatAlert(true);
+                        e.Animator?.SetMoving(false, 0f);
+                        return;
+                    }
+                }
 
                 // Fases do Chefe Final General Blindado Kargos!
                 if (e.Spec.IsFinalBoss && distToHero <= 34f)

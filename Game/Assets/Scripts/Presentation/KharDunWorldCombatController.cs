@@ -3113,7 +3113,19 @@ namespace PlanetDiscover.Presentation
                 // Dormente até a luta: respira (Idle em loop) mas sem barra/IA. A luta começa quando o herói ENTRA
                 // na arena (antes: raio de 16 m, que acordava o Boss do outro lado da parede).
                 _boss.Boss.TickVisuals(dt, _boss.T.position + _boss.T.forward);
+                if (BossBuffWarningModalOverlay.IsAnyOpen) return;
                 if (!ShouldEnterBossArena(heroPos)) return;
+                if (_scene != null && !_scene.IsColossoAlreadyDefeated
+                    && BossBuffWarningModalOverlay.CanTriggerForBoss(Session, BossBuffWarningCatalog.ColossoSubterraneoId, false))
+                {
+                    if (BossBuffWarningModalOverlay.TryShowForBoss(
+                            Session,
+                            BossBuffWarningCatalog.ColossoSubterraneoId,
+                            isFinalBoss: true,
+                            isBossDefeated: false,
+                            isKoorCenarioC: true))
+                        return;
+                }
                 _bossEngaged = true;
             }
             if (!_bossAnnounced)

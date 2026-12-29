@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
@@ -518,6 +519,17 @@ namespace PlanetDiscover.Presentation.NoZero
 
         private void TickAllEnemiesAi(float dt)
         {
+            if (BossBuffWarningModalOverlay.IsAnyOpen)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                {
+                    var e = _enemies[i];
+                    if (e != null && e.Alive && e.Root != null && e.Animator != null)
+                        e.Animator.SetMoving(false, 0f);
+                }
+                return;
+            }
+
             Vector3 heroPos = _heroActor.position;
 
             for (int i = 0; i < _enemies.Count; i++)
@@ -561,6 +573,28 @@ namespace PlanetDiscover.Presentation.NoZero
                 toHero.y = 0f;
                 float distToHero = toHero.magnitude;
                 float aggroRadius = e.Spec.IsFinalBoss ? 36f : (e.Spec.IsMiniBoss ? 24f : 16f);
+
+                if (BossBuffWarningRules.ShouldAutoTriggerForTarget(e.Spec.IsFinalBoss, e.Spec.IsMiniBoss, e.Spec.IsHordeReinforcement)
+                    && distToHero <= aggroRadius + 8f
+                    && !_isRewindingDeath
+                    && !CutsceneVideoOverlayController.AnyPlaying
+                    && !BossBuffWarningModalOverlay.IsAnyOpen)
+                {
+                    bool bossDefeated = _progress != null && (e.Spec.IsFinalBoss ? _progress.SentinelBossDefeated : _progress.PaladinMiniBossDefeated);
+                    if (BossBuffWarningModalOverlay.TryShowForBoss(
+                        _session,
+                        e.Spec.SpawnId,
+                        fallbackDisplayName: IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt,
+                        fallbackLevel: e.Spec.Level,
+                        isFinalBoss: e.Spec.IsFinalBoss,
+                        unitId: _heroUnit?.UnitId,
+                        isBossDefeated: bossDefeated))
+                    {
+                        e.Animator?.SetCombatAlert(true);
+                        e.Animator?.SetMoving(false, 0f);
+                        return;
+                    }
+                }
 
                 // 3 Fases do Boss Final Sentinela do Ontem (Onda Temporal -> Relógio Gravitacional -> Rajada Prismática)
                 if (e.Spec.IsFinalBoss && distToHero <= 36f)

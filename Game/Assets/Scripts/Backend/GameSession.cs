@@ -226,6 +226,8 @@ namespace PlanetDiscover.Backend
         public HashSet<string> SecretPlanetDefeatedGuardians { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>IDs dos Generais Arconde (gen_archon_*) derrotados em campanha/RTS.</summary>
         public HashSet<string> DefeatedArchonGeneralIds { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>IDs dos bosses cujo aviso de preparação de poções de buff já foi exibido na campanha atual.</summary>
+        public HashSet<string> BossBuffWarningShownIds { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Indica se o jogador ja visitou a Fortaleza Imperial Arconde (Scene_ArchonBase).</summary>
         public bool ArchonBaseVisited { get; private set; }
         /// <summary>IDs de planetas secretos descobertos no Mapa Estelar (isolado por conta/campanha, substitui PlayerPrefs global).</summary>
@@ -375,6 +377,8 @@ namespace PlanetDiscover.Backend
             else SecretPlanetDefeatedGuardians.Clear();
             if (DefeatedArchonGeneralIds == null) DefeatedArchonGeneralIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             else DefeatedArchonGeneralIds.Clear();
+            if (BossBuffWarningShownIds == null) BossBuffWarningShownIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            else BossBuffWarningShownIds.Clear();
             ArchonBaseVisited = false;
             if (StarMapSecretDiscoveries == null) StarMapSecretDiscoveries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             else StarMapSecretDiscoveries.Clear();
@@ -6350,6 +6354,35 @@ namespace PlanetDiscover.Backend
                     if (!string.IsNullOrWhiteSpace(id)) StarMapSecretDiscoveries.Add(id.Trim());
 
             PreferredWavePreset = string.IsNullOrWhiteSpace(preferredWavePreset) ? "Balanced" : preferredWavePreset.Trim();
+        }
+
+        public bool HasShownBossBuffWarning(string bossId)
+            => !string.IsNullOrWhiteSpace(bossId)
+               && BossBuffWarningShownIds != null
+               && BossBuffWarningShownIds.Contains(bossId.Trim());
+
+        public void MarkBossBuffWarningShown(string bossId)
+        {
+            if (string.IsNullOrWhiteSpace(bossId)) return;
+            if (BossBuffWarningShownIds == null)
+                BossBuffWarningShownIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (BossBuffWarningShownIds.Add(bossId.Trim()))
+                OnStateChanged?.Invoke();
+        }
+
+        public void RestoreBossBuffWarningShownIds(List<string> ids)
+        {
+            if (BossBuffWarningShownIds == null)
+                BossBuffWarningShownIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            else
+                BossBuffWarningShownIds.Clear();
+
+            if (ids == null) return;
+            foreach (var id in ids)
+            {
+                if (!string.IsNullOrWhiteSpace(id))
+                    BossBuffWarningShownIds.Add(id.Trim());
+            }
         }
 
         public bool IsPhaseEnigmaSolved(string enigmaId)

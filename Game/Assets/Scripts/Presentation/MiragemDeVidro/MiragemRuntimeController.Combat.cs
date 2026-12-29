@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.MiragemDeVidro;
@@ -512,6 +513,17 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
         private void TickAllEnemiesAi(float dt)
         {
+            if (BossBuffWarningModalOverlay.IsAnyOpen)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                {
+                    var e = _enemies[i];
+                    if (e != null && e.Alive && e.Root != null && e.Animator != null)
+                        e.Animator.SetMoving(false, 0f);
+                }
+                return;
+            }
+
             Vector3 heroPos = _heroActor.position;
 
             for (int i = 0; i < _enemies.Count; i++)
@@ -555,6 +567,28 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 toHero.y = 0f;
                 float distToHero = toHero.magnitude;
                 float aggroRadius = e.Spec.IsFinalBoss ? 34f : (e.Spec.IsMiniBoss ? 24f : 16f);
+
+                if (BossBuffWarningRules.ShouldAutoTriggerForTarget(e.Spec.IsFinalBoss, e.Spec.IsMiniBoss, e.Spec.IsHordeReinforcement)
+                    && distToHero <= aggroRadius + 8f
+                    && !_isRewindingDeath
+                    && !CutsceneVideoOverlayController.AnyPlaying
+                    && !BossBuffWarningModalOverlay.IsAnyOpen)
+                {
+                    bool bossDefeated = _progress != null && (e.Spec.IsFinalBoss ? _progress.ParasiteBossDefeated : _progress.SphinxMiniBossDefeated);
+                    if (BossBuffWarningModalOverlay.TryShowForBoss(
+                        _session,
+                        e.Spec.SpawnId,
+                        fallbackDisplayName: IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt,
+                        fallbackLevel: e.Spec.Level,
+                        isFinalBoss: e.Spec.IsFinalBoss,
+                        unitId: _heroUnit?.UnitId,
+                        isBossDefeated: bossDefeated))
+                    {
+                        e.Animator?.SetCombatAlert(true);
+                        e.Animator?.SetMoving(false, 0f);
+                        return;
+                    }
+                }
 
                 // Grito de entrada do Mini-Boss Esfinge de Vidro da Miragem
                 if (e.Spec.IsMiniBoss && !e.BattleCryPlayed && distToHero <= 22f)

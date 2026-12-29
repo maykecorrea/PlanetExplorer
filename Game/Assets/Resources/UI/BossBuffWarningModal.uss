@@ -1,0 +1,1852 @@
+/* ============================================================================
+   Planet Discover — Boss Buff Preparation Warning Modal (AAA Sanctum of Ember)
+   Aesthetic: Diablo IV / Lost Ark / Final Fantasy XVI
+   Namespace: .pd-bbw-* (isolated UIDocument, zero collision with .pd-root)
+   Typography: PlanetDiscoverCosmicTitle (kicker / headline / level / CTAs)
+               PlanetDiscoverRunic (body / slot telemetry / hints / toggle)
+   Palette:
+     - Abyssal Crimson-Obsidian Scrim: rgba(6, 3, 10, 0.78)
+     - Obsidian Frosted Card Base:     #070912
+     - Antique Brushed Gold:           #d8ae5e (highlight #ffe39a / bronze #7d5d2c)
+     - Magma Crimson Threat:           #d63644 (ember #ff6b57 / ruby #5c121c)
+     - Emerald-Gold Active Buff:       #3ce3a0 (ink #5ef2b6)
+     - Amber-Cyan Ready Buff:          #f0b84e (rim glint #6ce8ff)
+     - Amethyst Optional Buff:         #9e7ae8 (ink #d4c2ff)
+     - Pearl Bone Text:                #fff3d1 / #dce1ef / #9da6bd
+   ============================================================================ */
+
+/* ---------- Root Overlay, Font Anchor & Theme Bleed Resets ---------- */
+.pd-bbw-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background-color: rgba(6, 3, 10, 0.0);
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.34s;
+    transition-timing-function: ease-out;
+}
+
+.pd-bbw-root--entering {
+    opacity: 0;
+}
+
+.pd-bbw-root--closing {
+    opacity: 0;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-in;
+}
+
+.pd-bbw-root Label {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0;
+    background-image: none;
+    background-color: transparent;
+    color: #dce1ef;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pd-bbw-root Button {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0;
+    background-image: none;
+    background-color: transparent;
+    color: #fff3d1;
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    opacity: 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pd-bbw-root Button:hover {
+    background-color: transparent;
+    border-color: transparent;
+    color: #ffffff;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pd-bbw-root Button:active {
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pd-bbw-root Button:focus {
+    border-color: transparent;
+}
+
+/* ---------- Fullscreen Atmosphere: Scrim, RWR Vignette & Ember Aura ---------- */
+.pd-bbw-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(6, 3, 10, 0.78);
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.34s;
+    transition-timing-function: ease-out;
+}
+
+.pd-bbw-root--entering .pd-bbw-scrim {
+    opacity: 0;
+}
+
+.pd-bbw-root--closing .pd-bbw-scrim {
+    opacity: 0;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-in;
+}
+
+.pd-bbw-vignette {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-image: resource("Textures/UI/SpaceCombat/hud_rwr_warning_vignette");
+    -unity-background-scale-mode: stretch-to-fill;
+    opacity: 0.52;
+    overflow: hidden;
+}
+
+.pd-bbw-aura-back {
+    position: absolute;
+    width: 1380px;
+    height: 920px;
+    background-image: resource("Textures/UI/SaveSlots/vfx_saveload_aura_error");
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.44;
+    scale: 1 1;
+    transition-property: scale, opacity;
+    transition-duration: 0.65s, 0.45s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pd-bbw-root--entering .pd-bbw-aura-back {
+    scale: 0.84 0.84;
+    opacity: 0;
+}
+
+.pd-bbw-root--closing .pd-bbw-aura-back {
+    scale: 0.92 0.92;
+    opacity: 0;
+    transition-duration: 0.22s, 0.20s;
+}
+
+/* ---------- Center Stage (column-reverse: card first, crest second & on top) ---------- */
+.pd-bbw-stage {
+    position: relative;
+    width: 92%;
+    max-width: 1060px;
+    max-height: 94%;
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+    scale: 1 1;
+    translate: 0 0;
+    opacity: 1;
+    transition-property: scale, translate, opacity;
+    transition-duration: 0.40s, 0.36s, 0.30s;
+    transition-timing-function: ease-out-back, ease-out-back, ease-out;
+}
+
+.pd-bbw-root--entering .pd-bbw-stage {
+    scale: 0.91 0.91;
+    translate: 0 18px;
+    opacity: 0;
+}
+
+.pd-bbw-root--closing .pd-bbw-stage {
+    scale: 0.95 0.95;
+    translate: 0 10px;
+    opacity: 0;
+    transition-duration: 0.20s, 0.20s, 0.18s;
+    transition-timing-function: ease-in, ease-in, ease-in;
+}
+
+/* ---------- Overlapping Winged Obsidian-Gold-Crimson Crest ---------- */
+.pd-bbw-crest-wrap {
+    position: relative;
+    width: 304px;
+    height: 154px;
+    margin-bottom: -54px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+    scale: 1 1;
+    translate: 0 0;
+    opacity: 1;
+    transition-property: scale, translate, opacity;
+    transition-duration: 0.46s, 0.44s, 0.34s;
+    transition-timing-function: ease-out-back, ease-out-back, ease-out;
+}
+
+.pd-bbw-root--entering .pd-bbw-crest-wrap {
+    scale: 0.84 0.84;
+    translate: 0 16px;
+    opacity: 0;
+}
+
+.pd-bbw-root--closing .pd-bbw-crest-wrap {
+    scale: 0.90 0.90;
+    translate: 0 8px;
+    opacity: 0;
+    transition-duration: 0.18s, 0.18s, 0.16s;
+}
+
+.pd-bbw-crest-img {
+    width: 100%;
+    height: 100%;
+    background-image: resource("Textures/UI/BossWarning/crest_boss_warn_wing");
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+/* ---------- Main 9-Slice Obsidian Beveled Modal Card ---------- */
+.pd-bbw-card {
+    position: relative;
+    width: 100%;
+    max-width: 1060px;
+    max-height: 88%;
+    padding: 54px 44px 28px 44px;
+    flex-direction: column;
+    align-items: stretch;
+    background-color: #070912;
+    background-image: resource("Textures/UI/BossWarning/frame_boss_warn_modal_9s");
+    -unity-slice-left: 112;
+    -unity-slice-right: 112;
+    -unity-slice-top: 112;
+    -unity-slice-bottom: 112;
+    -unity-slice-scale: 0.42;
+    border-width: 0;
+    border-radius: 16px;
+    overflow: hidden;
+    scale: 1 1;
+    opacity: 1;
+    transition-property: scale, opacity;
+    transition-duration: 0.38s, 0.30s;
+    transition-timing-function: ease-out-back, ease-out;
+}
+
+.pd-bbw-root--entering .pd-bbw-card {
+    scale: 0.92 0.92;
+    opacity: 0;
+}
+
+.pd-bbw-root--closing .pd-bbw-card {
+    scale: 0.95 0.95;
+    opacity: 0;
+    transition-duration: 0.18s, 0.18s;
+    transition-timing-function: ease-in, ease-in;
+}
+
+/* Absolute Painter2D FX layer for pulsing border energy & rising embers */
+.pd-bbw-rim-fx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+
+/* ---------- Top-Right Octagonal Close Button ---------- */
+.pd-bbw-close-btn,
+.pd-bbw-root Button.pd-bbw-close-btn {
+    position: absolute;
+    top: 30px;
+    right: 32px;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    margin: 0;
+    border-width: 0;
+    border-radius: 8px;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Tutorial/btn_tut_close_x_aaa");
+    -unity-background-scale-mode: scale-to-fit;
+    scale: 1 1;
+    opacity: 0.92;
+    transition-property: scale, opacity;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pd-bbw-close-btn:hover,
+.pd-bbw-root Button.pd-bbw-close-btn:hover {
+    background-image: resource("Textures/UI/Tutorial/btn_tut_close_x_aaa");
+    background-color: transparent;
+    border-color: transparent;
+    scale: 1.08 1.08;
+    opacity: 1;
+}
+
+.pd-bbw-close-btn:active,
+.pd-bbw-root Button.pd-bbw-close-btn:active {
+    background-image: resource("Textures/UI/Tutorial/btn_tut_close_x_aaa");
+    background-color: transparent;
+    scale: 0.95 0.95;
+    opacity: 0.96;
+}
+
+.pd-bbw-close-btn:focus,
+.pd-bbw-root Button.pd-bbw-close-btn:focus {
+    border-color: rgba(255, 227, 154, 0.72);
+    border-width: 1px;
+}
+
+/* ---------- Header: Boss Portrait Medallion + Threat Copy ---------- */
+.pd-bbw-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    margin-bottom: 9px;
+    padding-right: 40px;
+    flex-shrink: 0;
+}
+
+.pd-bbw-portrait-wrap {
+    position: relative;
+    width: 118px;
+    height: 118px;
+    flex-shrink: 0;
+    margin-right: 24px;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+}
+
+.pd-bbw-astrolabe {
+    position: absolute;
+    left: -14px;
+    top: -14px;
+    right: -14px;
+    bottom: -14px;
+    background-image: resource("Textures/UI/BossWarning/aura_boss_warn_astrolabe");
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.88;
+}
+
+.pd-bbw-astrolabe-inner {
+    position: absolute;
+    left: -5px;
+    top: -5px;
+    right: -5px;
+    bottom: -5px;
+    background-image: resource("Textures/UI/Tutorial/aura_syron_astrolabe_inner");
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.62;
+}
+
+.pd-bbw-portrait-bezel {
+    position: relative;
+    width: 90px;
+    height: 90px;
+    border-radius: 45px;
+    background-color: #0d0812;
+    border-width: 2.5px;
+    border-color: #d8ae5e;
+    border-top-color: #ffe39a;
+    border-bottom-color: #b52a36;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.pd-bbw-portrait-img {
+    width: 100%;
+    height: 100%;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.pd-bbw-header-copy {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.pd-bbw-kicker-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    margin-bottom: 5px;
+}
+
+.pd-bbw-kicker-pill {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 2.2px;
+    color: #ffd6cc;
+    background-color: rgba(112, 20, 30, 0.88);
+    border-width: 1px;
+    border-color: rgba(255, 107, 87, 0.72);
+    border-top-color: rgba(255, 198, 174, 0.56);
+    border-radius: 4px;
+    padding: 3px 11px;
+    margin-right: 10px;
+    text-shadow: 0 0 8px rgba(214, 54, 68, 0.65);
+    -unity-text-align: middle-center;
+}
+
+.pd-bbw-level-pill {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1.6px;
+    color: #ffe39a;
+    background-color: rgba(34, 24, 12, 0.90);
+    border-width: 1px;
+    border-color: rgba(216, 174, 94, 0.68);
+    border-top-color: rgba(255, 227, 154, 0.60);
+    border-radius: 4px;
+    padding: 3px 10px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.90);
+    -unity-text-align: middle-center;
+}
+
+.pd-bbw-headline {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 27px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    color: #ffe8a8;
+    text-shadow: 0 2px 14px rgba(214, 54, 68, 0.48);
+    white-space: normal;
+    margin-bottom: 2px;
+    -unity-text-align: middle-left;
+}
+
+.pd-bbw-boss-name {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 18px;
+    -unity-font-style: bold;
+    letter-spacing: 1.0px;
+    color: #ff9c92;
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.92);
+    white-space: normal;
+    margin-bottom: 5px;
+    -unity-text-align: middle-left;
+}
+
+.pd-bbw-warning-body {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 13.5px;
+    -unity-font-style: normal;
+    letter-spacing: 0.15px;
+    color: #dce1ef;
+    white-space: normal;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.88);
+    -unity-text-align: middle-left;
+}
+
+/* ---------- Buff Preparedness Progress Meter ---------- */
+.pd-bbw-meter-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 14px;
+    margin-bottom: 8px;
+    border-radius: 6px;
+    background-color: rgba(13, 16, 29, 0.92);
+    border-width: 1px;
+    border-color: rgba(216, 174, 94, 0.34);
+    border-left-width: 3px;
+    border-left-color: #d8ae5e;
+    flex-shrink: 0;
+}
+
+.pd-bbw-meter-icon {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    margin-right: 10px;
+    background-image: resource("Textures/UI/BossWarning/icon_boss_warn_elixir");
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-bbw-meter-label {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    color: #f3d796;
+    margin-right: 14px;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.pd-bbw-meter-track {
+    flex-grow: 1;
+    flex-shrink: 1;
+    height: 10px;
+    border-radius: 5px;
+    background-color: rgba(5, 7, 15, 0.96);
+    border-width: 1px;
+    border-color: rgba(216, 174, 94, 0.36);
+    overflow: hidden;
+    margin-right: 14px;
+}
+
+.pd-bbw-meter-fill {
+    width: 0%;
+    height: 100%;
+    border-radius: 4px;
+    background-color: #d8ae5e;
+    border-top-width: 1px;
+    border-top-color: #fff2c2;
+    transition-property: width, background-color;
+    transition-duration: 0.28s, 0.28s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pd-bbw-meter-count {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 1.0px;
+    color: #ffe8a8;
+    min-width: 64px;
+    -unity-text-align: middle-right;
+    flex-shrink: 0;
+}
+
+/* ---------- Ornamental Divider ---------- */
+.pd-bbw-divider {
+    width: 100%;
+    height: 8px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+}
+
+.pd-bbw-divider-wing {
+    flex-grow: 1;
+    height: 1px;
+    background-color: rgba(216, 174, 94, 0.36);
+}
+
+.pd-bbw-divider-gem {
+    width: 7px;
+    height: 7px;
+    margin-left: 12px;
+    margin-right: 12px;
+    rotate: 45deg;
+    background-color: #d63644;
+    border-width: 1px;
+    border-color: #ffe39a;
+}
+
+/* ---------- Section Heading & 5x2 Buff Category Grid ---------- */
+.pd-bbw-section-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 2.0px;
+    color: #d8ae5e;
+    margin-bottom: 6px;
+    -unity-text-align: middle-left;
+    flex-shrink: 0;
+}
+
+.pd-bbw-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: stretch;
+    margin-bottom: 2px;
+    flex-shrink: 0;
+}
+
+/* Category Potion Card (exactly 5 per row -> 5 x 19% = 95%, 4 x 1.25% gaps) */
+.pd-bbw-slot,
+.pd-bbw-root Button.pd-bbw-slot {
+    position: relative;
+    width: 19.0%;
+    flex-grow: 0;
+    flex-shrink: 0;
+    min-height: 132px;
+    margin: 0 0 8px 0;
+    padding: 9px 8px 8px 8px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    background-image: none;
+    background-color: rgba(14, 17, 30, 0.90);
+    border-width: 1.5px;
+    border-color: rgba(120, 128, 152, 0.36);
+    border-top-color: rgba(216, 174, 94, 0.32);
+    border-radius: 7px;
+    overflow: hidden;
+    scale: 1 1;
+    translate: 0 0;
+    opacity: 1;
+    transition-property: background-color, border-color, scale, translate, opacity;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-bbw-slot:hover,
+.pd-bbw-root Button.pd-bbw-slot:hover {
+    background-image: none;
+    background-color: rgba(24, 28, 46, 0.96);
+    border-color: rgba(255, 227, 154, 0.72);
+    translate: 0 -2px;
+    scale: 1.025 1.025;
+}
+
+.pd-bbw-slot:active,
+.pd-bbw-root Button.pd-bbw-slot:active {
+    background-image: none;
+    translate: 0 1px;
+    scale: 0.975 0.975;
+}
+
+.pd-bbw-slot:focus,
+.pd-bbw-root Button.pd-bbw-slot:focus {
+    border-color: #ffe39a;
+}
+
+/* Slot State: ACTIVE (Emerald + Antique Gold illuminated rim) */
+.pd-bbw-slot--active,
+.pd-bbw-root Button.pd-bbw-slot--active {
+    background-color: rgba(10, 38, 30, 0.94);
+    border-color: #3ce3a0;
+    border-top-width: 2px;
+    border-top-color: #ffe08e;
+    border-bottom-color: #21a672;
+}
+
+.pd-bbw-slot--active:hover,
+.pd-bbw-root Button.pd-bbw-slot--active:hover {
+    background-color: rgba(14, 48, 38, 0.96);
+    border-color: #79f7c4;
+    border-top-color: #fff0bf;
+    translate: 0 -1px;
+    scale: 1.015 1.015;
+}
+
+/* Slot State: READY (Amber + Cyan crisp clickable glow) */
+.pd-bbw-slot--ready,
+.pd-bbw-root Button.pd-bbw-slot--ready {
+    background-color: rgba(34, 24, 12, 0.94);
+    border-color: #f0b84e;
+    border-top-width: 2px;
+    border-top-color: #6ce8ff;
+    border-bottom-color: #b87b22;
+}
+
+.pd-bbw-slot--ready:hover,
+.pd-bbw-root Button.pd-bbw-slot--ready:hover {
+    background-color: rgba(52, 36, 16, 0.98);
+    border-color: #ffe39a;
+    border-top-color: #aef4ff;
+    translate: 0 -2px;
+    scale: 1.035 1.035;
+}
+
+/* Slot State: OPTIONAL (Violet / Muted XP & Loot) */
+.pd-bbw-slot--optional,
+.pd-bbw-root Button.pd-bbw-slot--optional {
+    background-color: rgba(20, 14, 34, 0.88);
+    border-color: rgba(158, 122, 232, 0.56);
+    border-top-color: rgba(212, 194, 255, 0.52);
+    border-bottom-color: rgba(114, 78, 186, 0.52);
+}
+
+.pd-bbw-slot--optional:hover,
+.pd-bbw-root Button.pd-bbw-slot--optional:hover {
+    background-color: rgba(32, 22, 54, 0.95);
+    border-color: #c5abff;
+    translate: 0 -2px;
+    scale: 1.025 1.025;
+}
+
+/* Slot State: MISSING (Desaturated Obsidian Dim) */
+.pd-bbw-slot--missing,
+.pd-bbw-root Button.pd-bbw-slot--missing {
+    background-color: rgba(11, 13, 20, 0.72);
+    border-color: rgba(88, 92, 114, 0.34);
+    border-top-color: rgba(108, 114, 138, 0.28);
+    opacity: 0.62;
+}
+
+.pd-bbw-slot--missing:hover,
+.pd-bbw-root Button.pd-bbw-slot--missing:hover {
+    background-color: rgba(16, 19, 28, 0.80);
+    border-color: rgba(122, 128, 152, 0.44);
+    translate: 0 0;
+    scale: 1 1;
+    opacity: 0.74;
+}
+
+/* Slot Contents */
+.pd-bbw-slot-icon-wrap {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    margin-bottom: 5px;
+    align-items: center;
+    justify-content: center;
+    background-image: resource("Textures/UI/Hud/ActionDock/hud_action_slot_potion");
+    -unity-slice-left: 36;
+    -unity-slice-right: 36;
+    -unity-slice-top: 36;
+    -unity-slice-bottom: 36;
+    -unity-slice-scale: 0.34;
+    overflow: visible;
+}
+
+.pd-bbw-slot-icon {
+    width: 34px;
+    height: 34px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-bbw-slot--missing .pd-bbw-slot-icon {
+    opacity: 0.36;
+}
+
+.pd-bbw-slot-check {
+    position: absolute;
+    right: -4px;
+    top: -4px;
+    width: 18px;
+    height: 18px;
+    background-image: resource("Textures/UI/Tutorial/icon_tut_check_ok");
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-bbw-slot-qty {
+    position: absolute;
+    right: 6px;
+    top: 5px;
+    min-width: 24px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background-color: rgba(8, 10, 18, 0.92);
+    border-width: 1px;
+    border-color: rgba(216, 174, 94, 0.56);
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #ffe39a;
+    -unity-text-align: middle-center;
+}
+
+.pd-bbw-slot--active .pd-bbw-slot-qty {
+    border-color: rgba(60, 227, 160, 0.65);
+    color: #79f7c4;
+}
+
+.pd-bbw-slot--missing .pd-bbw-slot-qty {
+    border-color: rgba(88, 92, 114, 0.40);
+    color: #7d859c;
+}
+
+.pd-bbw-slot-cat {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: #d8ae5e;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin-bottom: 2px;
+}
+
+.pd-bbw-slot--active .pd-bbw-slot-cat {
+    color: #6ef4bc;
+}
+
+.pd-bbw-slot--ready .pd-bbw-slot-cat {
+    color: #ffe08e;
+}
+
+.pd-bbw-slot--optional .pd-bbw-slot-cat {
+    color: #c8b2ff;
+}
+
+.pd-bbw-slot--missing .pd-bbw-slot-cat {
+    color: #8c94aa;
+}
+
+.pd-bbw-slot-name {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #f4f6fc;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin-bottom: 2px;
+}
+
+.pd-bbw-slot--missing .pd-bbw-slot-name {
+    color: #8f96aa;
+}
+
+.pd-bbw-slot-effect {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 9.5px;
+    color: #b7c2da;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin-bottom: 4px;
+}
+
+.pd-bbw-slot--missing .pd-bbw-slot-effect {
+    color: #6e7588;
+}
+
+.pd-bbw-slot-status {
+    margin-top: auto;
+    padding: 2px 8px;
+    border-radius: 3px;
+    background-color: rgba(8, 10, 18, 0.88);
+    border-width: 1px;
+    border-color: rgba(120, 128, 152, 0.36);
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: #aeb7cc;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+.pd-bbw-slot--active .pd-bbw-slot-status {
+    background-color: rgba(12, 62, 46, 0.96);
+    border-color: rgba(60, 227, 160, 0.72);
+    color: #84ffca;
+}
+
+.pd-bbw-slot--ready .pd-bbw-slot-status {
+    background-color: rgba(64, 42, 12, 0.96);
+    border-color: rgba(240, 184, 78, 0.78);
+    color: #ffe8a8;
+}
+
+.pd-bbw-slot--optional .pd-bbw-slot-status {
+    background-color: rgba(38, 24, 68, 0.96);
+    border-color: rgba(158, 122, 232, 0.72);
+    color: #e0d2ff;
+}
+
+.pd-bbw-slot--missing .pd-bbw-slot-status {
+    background-color: rgba(16, 18, 28, 0.82);
+    border-color: rgba(88, 92, 114, 0.32);
+    color: #7d859c;
+}
+
+/* ---------- Bonus Row (Food + Drink Side-by-Side) & Empty State Banner ---------- */
+.pd-bbw-bonus-row {
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    flex-shrink: 0;
+}
+
+.pd-bbw-bonus-card,
+.pd-bbw-root Button.pd-bbw-bonus-card {
+    position: relative;
+    width: 49.2%;
+    flex-grow: 0;
+    flex-shrink: 0;
+    min-height: 50px;
+    padding: 6px 12px;
+    margin: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    background-image: none;
+    background-color: rgba(14, 17, 30, 0.90);
+    border-width: 1.5px;
+    border-color: rgba(216, 174, 94, 0.36);
+    border-radius: 7px;
+    scale: 1 1;
+    translate: 0 0;
+    transition-property: background-color, border-color, scale, translate, opacity;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.14s, 0.14s;
+}
+
+.pd-bbw-bonus-card:hover,
+.pd-bbw-root Button.pd-bbw-bonus-card:hover {
+    background-image: none;
+    background-color: rgba(28, 26, 38, 0.96);
+    border-color: #ffe39a;
+    translate: 0 -1px;
+    scale: 1.012 1.012;
+}
+
+.pd-bbw-bonus-card:active,
+.pd-bbw-root Button.pd-bbw-bonus-card:active {
+    background-image: none;
+    scale: 0.985 0.985;
+}
+
+.pd-bbw-bonus-card--active,
+.pd-bbw-root Button.pd-bbw-bonus-card--active {
+    background-color: rgba(10, 38, 30, 0.94);
+    border-color: #3ce3a0;
+    border-top-color: #ffe08e;
+}
+
+.pd-bbw-bonus-card--ready,
+.pd-bbw-root Button.pd-bbw-bonus-card--ready {
+    background-color: rgba(34, 24, 12, 0.94);
+    border-color: #f0b84e;
+    border-top-color: #6ce8ff;
+}
+
+.pd-bbw-bonus-card--missing,
+.pd-bbw-root Button.pd-bbw-bonus-card--missing {
+    background-color: rgba(11, 13, 20, 0.72);
+    border-color: rgba(88, 92, 114, 0.34);
+    opacity: 0.62;
+}
+
+.pd-bbw-bonus-icon-wrap {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    margin-right: 10px;
+    align-items: center;
+    justify-content: center;
+    background-image: resource("Textures/UI/Hud/ActionDock/hud_action_slot_potion");
+    -unity-slice-left: 36;
+    -unity-slice-right: 36;
+    -unity-slice-top: 36;
+    -unity-slice-bottom: 36;
+    -unity-slice-scale: 0.28;
+}
+
+.pd-bbw-bonus-icon {
+    width: 28px;
+    height: 28px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-bbw-bonus-copy {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.pd-bbw-bonus-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.0px;
+    color: #d8ae5e;
+}
+
+.pd-bbw-bonus-name {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #f4f6fc;
+    white-space: normal;
+}
+
+.pd-bbw-bonus-effect {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 10px;
+    color: #b7c2da;
+    white-space: normal;
+}
+
+.pd-bbw-bonus-meta {
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-left: 10px;
+}
+
+.pd-bbw-bonus-status {
+    padding: 2px 8px;
+    border-radius: 3px;
+    background-color: rgba(34, 24, 12, 0.96);
+    border-width: 1px;
+    border-color: rgba(240, 184, 78, 0.65);
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #ffe39a;
+    white-space: nowrap;
+}
+
+.pd-bbw-bonus-card--active .pd-bbw-bonus-status {
+    background-color: rgba(12, 62, 46, 0.96);
+    border-color: rgba(60, 227, 160, 0.72);
+    color: #84ffca;
+}
+
+.pd-bbw-empty-banner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 7px 16px;
+    margin-bottom: 6px;
+    border-radius: 6px;
+    background-color: rgba(48, 14, 18, 0.90);
+    border-width: 1px;
+    border-left-width: 3px;
+    border-color: rgba(255, 107, 87, 0.56);
+    border-left-color: #d63644;
+    flex-shrink: 0;
+}
+
+.pd-bbw-empty-icon {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    margin-right: 10px;
+    background-image: resource("Textures/UI/Icons/icon_ui_warning_overload");
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-bbw-empty-text {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12.5px;
+    color: #ffd8cf;
+    white-space: normal;
+    flex-shrink: 1;
+    -unity-text-align: middle-center;
+}
+
+/* ---------- Subtle Quick-Slot Hint Bar ---------- */
+.pd-bbw-quick-hint {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 14px;
+    margin-bottom: 6px;
+    border-radius: 4px;
+    background-color: rgba(11, 14, 26, 0.76);
+    border-width: 1px;
+    border-color: rgba(216, 174, 94, 0.22);
+    flex-shrink: 0;
+}
+
+.pd-bbw-quick-hint-text {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 11px;
+    letter-spacing: 0.4px;
+    color: #b5bfd6;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+/* ---------- Inline Feedback Toast ---------- */
+.pd-bbw-toast {
+    position: absolute;
+    left: 44px;
+    right: 44px;
+    bottom: 86px;
+    align-self: center;
+    padding: 7px 18px;
+    border-radius: 6px;
+    background-color: rgba(10, 42, 32, 0.96);
+    border-width: 1.5px;
+    border-color: #3ce3a0;
+    border-top-color: #ffe39a;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: #eafff5;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    opacity: 0;
+    translate: 0 8px;
+    transition-property: opacity, translate;
+    transition-duration: 0.22s, 0.22s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pd-bbw-toast--visible {
+    opacity: 1;
+    translate: 0 0;
+}
+
+/* ---------- Footer: Custom Toggle Checkbox + 3 Sculpted Action Plates ---------- */
+.pd-bbw-footer {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 2px;
+    padding-top: 10px;
+    border-top-width: 1px;
+    border-top-color: rgba(216, 174, 94, 0.30);
+    flex-shrink: 0;
+}
+
+.pd-bbw-toggle-btn,
+.pd-bbw-root Button.pd-bbw-toggle-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 6px 10px 6px 4px;
+    margin: 2px 12px 2px 0;
+    background-image: none;
+    background-color: transparent;
+    border-width: 0;
+    border-radius: 5px;
+    flex-shrink: 1;
+    transition-property: background-color, opacity;
+    transition-duration: 0.14s, 0.14s;
+}
+
+.pd-bbw-toggle-btn:hover,
+.pd-bbw-root Button.pd-bbw-toggle-btn:hover {
+    background-color: rgba(216, 174, 94, 0.10);
+}
+
+.pd-bbw-toggle-box {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    margin-right: 9px;
+    border-radius: 4px;
+    background-color: rgba(8, 10, 18, 0.96);
+    border-width: 1.5px;
+    border-color: rgba(216, 174, 94, 0.68);
+    align-items: center;
+    justify-content: center;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+}
+
+.pd-bbw-toggle-btn--checked .pd-bbw-toggle-box {
+    background-color: rgba(22, 62, 46, 0.96);
+    border-color: #ffe39a;
+}
+
+.pd-bbw-toggle-check {
+    width: 15px;
+    height: 15px;
+    background-image: resource("Textures/UI/Tutorial/icon_tut_check_ok");
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0;
+    scale: 0.65 0.65;
+    transition-property: opacity, scale;
+    transition-duration: 0.14s, 0.14s;
+}
+
+.pd-bbw-toggle-btn--checked .pd-bbw-toggle-check {
+    opacity: 1;
+    scale: 1 1;
+}
+
+.pd-bbw-toggle-label {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12px;
+    color: #cfd5e6;
+    white-space: normal;
+    -unity-text-align: middle-left;
+}
+
+.pd-bbw-toggle-btn:hover .pd-bbw-toggle-label,
+.pd-bbw-toggle-btn--checked .pd-bbw-toggle-label {
+    color: #ffe8a8;
+}
+
+/* Footer Action Buttons Container */
+.pd-bbw-footer-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+}
+
+/* Shared icon/label alignment for all three sculpted plates */
+.pd-bbw-btn-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    margin-right: 8px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-bbw-btn-label {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+/* 1) Secondary Slate Plate: INVENTORY [I] */
+.pd-bbw-btn-inv,
+.pd-bbw-root Button.pd-bbw-btn-inv {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    min-width: 158px;
+    height: 48px;
+    padding: 0 24px;
+    margin: 2px 8px 2px 0;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: #e8f2ff;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Tutorial/btn_tut_plate_slate_aaa");
+    -unity-slice-left: 46;
+    -unity-slice-right: 46;
+    -unity-slice-top: 30;
+    -unity-slice-bottom: 30;
+    -unity-slice-scale: 0.44;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.90);
+    scale: 1 1;
+    translate: 0 0;
+    transition-property: scale, translate, opacity, color;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.14s;
+}
+
+.pd-bbw-btn-inv .pd-bbw-btn-label {
+    font-size: 12.5px;
+    letter-spacing: 1.4px;
+    color: #e8f2ff;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.90);
+}
+
+.pd-bbw-btn-inv:hover,
+.pd-bbw-root Button.pd-bbw-btn-inv:hover {
+    background-image: resource("Textures/UI/Tutorial/btn_tut_plate_slate_aaa");
+    color: #ffffff;
+    translate: 0 -2px;
+    scale: 1.035 1.035;
+}
+
+.pd-bbw-btn-inv:active,
+.pd-bbw-root Button.pd-bbw-btn-inv:active {
+    background-image: resource("Textures/UI/Tutorial/btn_tut_plate_slate_aaa");
+    translate: 0 1px;
+    scale: 0.97 0.97;
+}
+
+.pd-bbw-btn-inv:focus,
+.pd-bbw-root Button.pd-bbw-btn-inv:focus {
+    border-width: 1.5px;
+    border-color: #6ce8ff;
+    border-radius: 6px;
+}
+
+/* 2) Luminous Primary Gold Plate: USE ALL BUFFS (N) — Dark Espresso Ink for AAA Contrast */
+.pd-bbw-btn-useall,
+.pd-bbw-root Button.pd-bbw-btn-useall {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    min-width: 230px;
+    height: 48px;
+    padding: 0 26px;
+    margin: 2px 8px 2px 0;
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: #160e02;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Tutorial/btn_tut_plate_gold_aaa");
+    -unity-slice-left: 50;
+    -unity-slice-right: 50;
+    -unity-slice-top: 30;
+    -unity-slice-bottom: 30;
+    -unity-slice-scale: 0.44;
+    text-shadow: 0 1px 0 rgba(255, 244, 204, 0.58);
+    scale: 1 1;
+    translate: 0 0;
+    transition-property: scale, translate, opacity, color;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.14s;
+}
+
+.pd-bbw-btn-useall .pd-bbw-btn-label {
+    font-size: 13px;
+    letter-spacing: 1.4px;
+    color: #160e02;
+    text-shadow: 0 1px 0 rgba(255, 244, 204, 0.58);
+}
+
+.pd-bbw-btn-useall:hover,
+.pd-bbw-root Button.pd-bbw-btn-useall:hover {
+    background-image: resource("Textures/UI/Tutorial/btn_tut_plate_gold_aaa");
+    color: #0b0600;
+    translate: 0 -2px;
+    scale: 1.045 1.045;
+}
+
+.pd-bbw-btn-useall:hover .pd-bbw-btn-label {
+    color: #0b0600;
+}
+
+.pd-bbw-btn-useall:active,
+.pd-bbw-root Button.pd-bbw-btn-useall:active {
+    background-image: resource("Textures/UI/Tutorial/btn_tut_plate_gold_aaa");
+    translate: 0 1px;
+    scale: 0.97 0.97;
+}
+
+.pd-bbw-btn-useall:focus,
+.pd-bbw-root Button.pd-bbw-btn-useall:focus {
+    border-width: 1.5px;
+    border-color: #fff2c2;
+    border-radius: 6px;
+}
+
+.pd-bbw-btn-useall:disabled,
+.pd-bbw-root Button.pd-bbw-btn-useall:disabled,
+.pd-bbw-btn-useall--all-active,
+.pd-bbw-root Button.pd-bbw-btn-useall--all-active {
+    opacity: 0.52;
+    translate: 0 0;
+    scale: 1 1;
+}
+
+/* 3) Crimson Threat Plate: FACE BOSS */
+.pd-bbw-btn-proceed,
+.pd-bbw-root Button.pd-bbw-btn-proceed {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    min-width: 196px;
+    height: 48px;
+    padding: 0 26px;
+    margin: 2px 0;
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 1.6px;
+    color: #fff1ec;
+    background-color: transparent;
+    background-image: resource("Textures/UI/Settings/btn_settings_plate_crimson");
+    -unity-slice-left: 68;
+    -unity-slice-right: 68;
+    -unity-slice-top: 32;
+    -unity-slice-bottom: 32;
+    -unity-slice-scale: 0.42;
+    text-shadow: 0 1px 6px rgba(24, 2, 6, 0.92);
+    scale: 1 1;
+    translate: 0 0;
+    transition-property: scale, translate, opacity, color;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.14s;
+}
+
+.pd-bbw-btn-proceed .pd-bbw-btn-label {
+    font-size: 13px;
+    letter-spacing: 1.6px;
+    color: #fff1ec;
+    text-shadow: 0 1px 6px rgba(24, 2, 6, 0.92);
+}
+
+.pd-bbw-btn-proceed:hover,
+.pd-bbw-root Button.pd-bbw-btn-proceed:hover {
+    background-image: resource("Textures/UI/Settings/btn_settings_plate_crimson");
+    color: #ffffff;
+    translate: 0 -2px;
+    scale: 1.04 1.04;
+}
+
+.pd-bbw-btn-proceed:active,
+.pd-bbw-root Button.pd-bbw-btn-proceed:active {
+    background-image: resource("Textures/UI/Settings/btn_settings_plate_crimson");
+    translate: 0 1px;
+    scale: 0.97 0.97;
+}
+
+.pd-bbw-btn-proceed:focus,
+.pd-bbw-root Button.pd-bbw-btn-proceed:focus {
+    border-width: 1.5px;
+    border-color: #ff9c92;
+    border-radius: 6px;
+}
+
+/* ---------- Compact Breakpoint (<= 1360x780 / 720p Safe Zero-Clip) ---------- */
+.pd-bbw-root.pd-bbw-compact .pd-bbw-stage {
+    width: 96%;
+    max-width: 1020px;
+    max-height: 97%;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-crest-wrap {
+    width: 210px;
+    height: 106px;
+    margin-bottom: -38px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-card {
+    max-height: 92%;
+    padding: 40px 30px 22px 30px;
+    -unity-slice-scale: 0.34;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-close-btn,
+.pd-bbw-root.pd-bbw-compact Button.pd-bbw-close-btn {
+    top: 22px;
+    right: 22px;
+    width: 34px;
+    height: 34px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-header {
+    margin-bottom: 5px;
+    padding-right: 34px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-portrait-wrap {
+    width: 80px;
+    height: 80px;
+    margin-right: 16px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-astrolabe {
+    left: -10px;
+    top: -10px;
+    right: -10px;
+    bottom: -10px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-astrolabe-inner {
+    left: -4px;
+    top: -4px;
+    right: -4px;
+    bottom: -4px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-portrait-bezel {
+    width: 62px;
+    height: 62px;
+    border-radius: 31px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-kicker-row {
+    margin-bottom: 2px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-kicker-pill,
+.pd-bbw-root.pd-bbw-compact .pd-bbw-level-pill {
+    font-size: 9.5px;
+    padding: 2px 8px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-headline {
+    font-size: 21px;
+    letter-spacing: 1.3px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-boss-name {
+    font-size: 15px;
+    margin-bottom: 2px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-warning-body {
+    font-size: 12px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-meter-row {
+    padding: 4px 11px;
+    margin-bottom: 4px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-meter-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-meter-label {
+    font-size: 10px;
+    margin-right: 10px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-meter-track {
+    height: 8px;
+    margin-right: 10px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-meter-count {
+    font-size: 11.5px;
+    min-width: 54px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-divider {
+    height: 5px;
+    margin-bottom: 4px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-section-title {
+    font-size: 10.5px;
+    margin-bottom: 3px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-grid {
+    margin-bottom: 2px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-slot,
+.pd-bbw-root.pd-bbw-compact Button.pd-bbw-slot {
+    min-height: 102px;
+    margin-bottom: 6px;
+    padding: 7px 6px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-slot-icon-wrap {
+    width: 34px;
+    height: 34px;
+    margin-bottom: 2px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-slot-icon {
+    width: 26px;
+    height: 26px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-slot-check {
+    width: 14px;
+    height: 14px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-slot-qty {
+    font-size: 8.5px;
+    min-width: 20px;
+    padding: 1px 4px;
+    right: 4px;
+    top: 4px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-slot-cat {
+    font-size: 8.5px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-slot-name {
+    font-size: 10px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-slot-effect {
+    font-size: 8.5px;
+    margin-bottom: 1px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-slot-status {
+    font-size: 8.5px;
+    padding: 1px 6px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-bonus-row {
+    margin-bottom: 4px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-bonus-card,
+.pd-bbw-root.pd-bbw-compact Button.pd-bbw-bonus-card {
+    min-height: 40px;
+    padding: 4px 9px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-bonus-icon-wrap {
+    width: 30px;
+    height: 30px;
+    margin-right: 8px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-bonus-icon {
+    width: 22px;
+    height: 22px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-empty-banner {
+    padding: 5px 12px;
+    margin-bottom: 3px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-empty-text {
+    font-size: 11px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-quick-hint {
+    padding: 3px 10px;
+    margin-bottom: 3px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-quick-hint-text {
+    font-size: 10px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-toast {
+    left: 30px;
+    right: 30px;
+    bottom: 64px;
+    padding: 5px 14px;
+    font-size: 11.5px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-footer {
+    margin-top: 0;
+    padding-top: 6px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-btn-inv,
+.pd-bbw-root.pd-bbw-compact Button.pd-bbw-btn-inv {
+    min-width: 136px;
+    height: 40px;
+    padding: 0 22px;
+    font-size: 11px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-btn-useall,
+.pd-bbw-root.pd-bbw-compact Button.pd-bbw-btn-useall {
+    min-width: 192px;
+    height: 40px;
+    padding: 0 26px;
+    font-size: 11.5px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-btn-proceed,
+.pd-bbw-root.pd-bbw-compact Button.pd-bbw-btn-proceed {
+    min-width: 162px;
+    height: 40px;
+    padding: 0 24px;
+    font-size: 11.5px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-btn-inv .pd-bbw-btn-label,
+.pd-bbw-root.pd-bbw-compact .pd-bbw-btn-useall .pd-bbw-btn-label,
+.pd-bbw-root.pd-bbw-compact .pd-bbw-btn-proceed .pd-bbw-btn-label {
+    font-size: 11px;
+    letter-spacing: 1.0px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-btn-icon {
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-toggle-box {
+    width: 18px;
+    height: 18px;
+    margin-right: 7px;
+}
+
+.pd-bbw-root.pd-bbw-compact .pd-bbw-toggle-label {
+    font-size: 11px;
+}
+
+/* ---------- Arabic RTL Helper (row-reverse, right-align, zero letter-spacing) ---------- */
+.pd-bbw-root.pd-bbw-rtl Label,
+.pd-bbw-root.pd-bbw-rtl Button {
+    letter-spacing: 0;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-header {
+    flex-direction: row-reverse;
+    padding-right: 0;
+    padding-left: 40px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-close-btn,
+.pd-bbw-root.pd-bbw-rtl Button.pd-bbw-close-btn {
+    right: auto;
+    left: 32px;
+}
+
+.pd-bbw-root.pd-bbw-rtl.pd-bbw-compact .pd-bbw-close-btn,
+.pd-bbw-root.pd-bbw-rtl.pd-bbw-compact Button.pd-bbw-close-btn {
+    left: 22px;
+}
+
+.pd-bbw-root.pd-bbw-rtl.pd-bbw-compact .pd-bbw-header {
+    padding-left: 34px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-portrait-wrap {
+    margin-right: 0;
+    margin-left: 24px;
+}
+
+.pd-bbw-root.pd-bbw-rtl.pd-bbw-compact .pd-bbw-portrait-wrap {
+    margin-left: 16px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-header-copy {
+    align-items: flex-end;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-kicker-row {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-kicker-pill {
+    margin-right: 0;
+    margin-left: 10px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-headline,
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-boss-name,
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-warning-body,
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-section-title,
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-toggle-label {
+    -unity-text-align: middle-right;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-meter-row {
+    flex-direction: row-reverse;
+    border-left-width: 1px;
+    border-left-color: rgba(216, 174, 94, 0.34);
+    border-right-width: 3px;
+    border-right-color: #d8ae5e;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-meter-icon {
+    margin-right: 0;
+    margin-left: 10px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-meter-label {
+    margin-right: 0;
+    margin-left: 14px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-meter-track {
+    margin-right: 0;
+    margin-left: 14px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-meter-count {
+    -unity-text-align: middle-left;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-bonus-card,
+.pd-bbw-root.pd-bbw-rtl Button.pd-bbw-bonus-card {
+    flex-direction: row-reverse;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-bonus-icon-wrap {
+    margin-right: 0;
+    margin-left: 10px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-bonus-copy {
+    align-items: flex-end;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-bonus-meta {
+    align-items: flex-start;
+    margin-left: 0;
+    margin-right: 10px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-empty-icon {
+    margin-right: 0;
+    margin-left: 10px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-empty-banner {
+    flex-direction: row-reverse;
+    border-left-width: 1px;
+    border-left-color: rgba(255, 107, 87, 0.56);
+    border-right-width: 3px;
+    border-right-color: #d63644;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-footer {
+    flex-direction: row-reverse;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-toggle-btn,
+.pd-bbw-root.pd-bbw-rtl Button.pd-bbw-toggle-btn {
+    flex-direction: row-reverse;
+    margin: 2px 0 2px 12px;
+    padding: 6px 4px 6px 10px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-toggle-box {
+    margin-right: 0;
+    margin-left: 9px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-footer-actions {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-btn-icon {
+    margin-right: 0;
+    margin-left: 8px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-btn-inv,
+.pd-bbw-root.pd-bbw-rtl Button.pd-bbw-btn-inv,
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-btn-useall,
+.pd-bbw-root.pd-bbw-rtl Button.pd-bbw-btn-useall {
+    margin: 2px 0 2px 8px;
+}
+
+.pd-bbw-root.pd-bbw-rtl .pd-bbw-btn-proceed,
+.pd-bbw-root.pd-bbw-rtl Button.pd-bbw-btn-proceed {
+    margin: 2px 0;
+}

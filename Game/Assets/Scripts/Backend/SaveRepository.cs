@@ -171,6 +171,7 @@ namespace PlanetDiscover.Backend
         public List<string> SecretPlanetClaimedRelics = new List<string>();
         public List<string> SecretPlanetDefeatedGuardians = new List<string>();
         public List<string> DefeatedArchonGeneralIds = new List<string>();
+        public List<string> BossBuffWarningShownIds = new List<string>();
         public bool ArchonBaseVisited;
         public List<string> StarMapSecretDiscoveries = new List<string>();
         public string PreferredWavePreset = "Balanced";
@@ -791,6 +792,19 @@ namespace PlanetDiscover.Backend
                 snap.SpaceFlightState = spaceSnapshot;
             }
 
+            if (session.BossBuffWarningShownIds != null)
+            {
+                var seenBossIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var id in session.BossBuffWarningShownIds)
+                {
+                    if (string.IsNullOrWhiteSpace(id)) continue;
+                    string trimmed = id.Trim();
+                    if (seenBossIds.Add(trimmed))
+                        snap.BossBuffWarningShownIds.Add(trimmed);
+                }
+                snap.BossBuffWarningShownIds.Sort(StringComparer.OrdinalIgnoreCase);
+            }
+
             if (session.PhaseEnigmaSolvedFlags != null)
             {
                 foreach (var kv in session.PhaseEnigmaSolvedFlags)
@@ -962,6 +976,7 @@ namespace PlanetDiscover.Backend
                 snap.ArchonBaseVisited,
                 snap.StarMapSecretDiscoveries,
                 snap.PreferredWavePreset);
+            session.RestoreBossBuffWarningShownIds(snap.BossBuffWarningShownIds);
             session.RestorePhaseEnigmaSolvedFlags(snap.PhaseEnigmaSolvedFlags);
             session.LastLoadedPartyVitals = snap.PartyVitalsAtSave;
             if (Application.isPlaying && VpsAccountBackend.ActiveBackend != null && VpsAccountBackend.ActiveBackend.IsOnline)

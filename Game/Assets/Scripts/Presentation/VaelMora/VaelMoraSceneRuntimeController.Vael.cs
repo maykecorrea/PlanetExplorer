@@ -1,4 +1,6 @@
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.VaelMora
@@ -62,7 +64,23 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void TickVael(float dt, Vector3 feet)
         {
             if (Vael == null) return;
-            if (!_vaelBegun && Vector3.Distance(Flat(feet), Flat(World.GuardianArenaCenter)) < VaelMoraWorldBuilder.ArenaPillarRing + 6f)
+            float dist = Vector3.Distance(Flat(feet), Flat(World.GuardianArenaCenter));
+            if (!_vaelBegun && !Vael.Defeated && (Progress == null || !Progress.VaelDefeated)
+                && dist < VaelMoraWorldBuilder.ArenaPillarRing + 10f)
+            {
+                if (BossBuffWarningModalOverlay.IsAnyOpen) return;
+                if (!BossVideoBlocking && !CutsceneVideoOverlayController.AnyPlaying
+                    && BossBuffWarningModalOverlay.TryShowForBoss(
+                        Session,
+                        "vm_boss_vael",
+                        fallbackDisplayName: LocalizationCatalog.T("Vael, Guardião do Cristal", "Vael, Crystal Guardian", Lang),
+                        fallbackLevel: VaelMoraCombatRules.CrystalGuardianLevel,
+                        isFinalBoss: true,
+                        unitId: _heroUnit?.UnitId,
+                        isBossDefeated: false))
+                    return;
+            }
+            if (!_vaelBegun && dist < VaelMoraWorldBuilder.ArenaPillarRing + 6f)
             { _vaelBegun = true; HideOtherBossHuds("vael"); Vael.Begin(); SealArena(true); } // sem checkpoint: a passagem sul fecha até a vitória/queda
             if (_vaelBegun) Vael.Tick(dt);
         }

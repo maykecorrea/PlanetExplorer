@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.EclipsePerpetuo;
 using PlanetDiscover.Core.Items;
@@ -509,6 +510,17 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
         private void TickAllEnemiesAi(float dt)
         {
+            if (BossBuffWarningModalOverlay.IsAnyOpen)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                {
+                    var paused = _enemies[i];
+                    if (paused != null && paused.Alive)
+                        paused.Animator?.SetMoving(false, 0f);
+                }
+                return;
+            }
+
             Vector3 heroPos = _heroActor.position;
 
             for (int i = 0; i < _enemies.Count; i++)
@@ -551,6 +563,27 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 toHero.y = 0f;
                 float distToHero = toHero.magnitude;
                 float aggroRadius = e.Spec.IsFinalBoss ? 36f : (e.Spec.IsDilemmaWave ? 30f : (e.Spec.IsMiniBoss ? 24f : 16f));
+
+                if (!BossBuffWarningModalOverlay.IsAnyOpen
+                    && !_isRewindingDeath
+                    && !CutsceneVideoOverlayController.AnyPlaying
+                    && e.Spec != null
+                    && distToHero <= aggroRadius + 8f
+                    && BossBuffWarningRules.ShouldAutoTriggerForTarget(
+                        e.Spec.IsFinalBoss,
+                        e.Spec.IsMiniBoss,
+                        e.Spec.IsDilemmaWave || e.Spec.IsHordeReinforcement)
+                    && BossBuffWarningModalOverlay.TryShowForBoss(
+                        _session,
+                        e.Spec.SpawnId,
+                        fallbackDisplayName: IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt,
+                        fallbackLevel: e.Spec.Level,
+                        isFinalBoss: e.Spec.IsFinalBoss,
+                        isBossDefeated: false))
+                {
+                    e.Animator?.SetMoving(false, 0f);
+                    return;
+                }
 
                 if (e.Spec.IsFinalBoss && distToHero <= 36f)
                 {

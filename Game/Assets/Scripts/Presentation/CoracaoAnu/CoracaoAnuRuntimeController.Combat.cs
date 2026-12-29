@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.CoracaoAnu;
 using PlanetDiscover.Core.Items;
@@ -397,6 +398,17 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         private void TickAllEnemiesAi(float dt)
         {
+            if (BossBuffWarningModalOverlay.IsAnyOpen)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                {
+                    var paused = _enemies[i];
+                    if (paused != null && paused.Alive)
+                        paused.Animator?.SetMoving(false, 0f);
+                }
+                return;
+            }
+
             Vector3 heroPos = _heroActor.position;
             for (int i = 0; i < _enemies.Count; i++)
             {
@@ -431,6 +443,27 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 Vector3 toHero = heroPos - ePos; toHero.y = 0f;
                 float dist = toHero.magnitude;
                 float aggro = e.Spec.IsFinalBoss ? 40f : 20f;
+
+                if (!BossBuffWarningModalOverlay.IsAnyOpen
+                    && !_isRewindingDeath
+                    && !CutsceneVideoOverlayController.AnyPlaying
+                    && e.Spec != null
+                    && dist <= aggro + 8f
+                    && BossBuffWarningRules.ShouldAutoTriggerForTarget(
+                        e.Spec.IsFinalBoss,
+                        e.Spec.IsMiniBoss,
+                        e.Spec.IsHordeReinforcement)
+                    && BossBuffWarningModalOverlay.TryShowForBoss(
+                        _session,
+                        e.Spec.SpawnId,
+                        fallbackDisplayName: IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt,
+                        fallbackLevel: e.Spec.Level,
+                        isFinalBoss: e.Spec.IsFinalBoss,
+                        isBossDefeated: false))
+                {
+                    e.Animator?.SetMoving(false, 0f);
+                    return;
+                }
 
                 // Malakor 3 Fases oficiais: 100% -> 65% -> 30% HP!
                 if (e.Spec.IsFinalBoss && dist <= 40f)

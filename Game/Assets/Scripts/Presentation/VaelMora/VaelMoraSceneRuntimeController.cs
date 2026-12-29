@@ -8,6 +8,7 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -1516,6 +1517,26 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             TickCompanionsSurface(dt);
             TickTemple(dt, pos);
+            if (Mode == VmMode.Surface && SerpentFight != null && !SerpentFight.IsResolved
+                && SerpentFight.Phase == GuardianPhase.Combate
+                && World != null && World.SerpentRoot != null)
+            {
+                float distToCovil = Vector3.Distance(Flat(pos), Flat(VaelMoraVisuals.W(VaelMoraLayout.SerpentAltar)));
+                if (distToCovil <= 62f)
+                {
+                    if (BossBuffWarningModalOverlay.IsAnyOpen) return;
+                    if (!BossVideoBlocking && !CutsceneVideoOverlayController.AnyPlaying
+                        && BossBuffWarningModalOverlay.TryShowForBoss(
+                            Session,
+                            "vm_boss_serpent",
+                            fallbackDisplayName: LocalizationCatalog.T("Serpente Cósmica", "Cosmic Serpent", Lang),
+                            fallbackLevel: VaelMoraCombatRules.SerpentLevel,
+                            isFinalBoss: false,
+                            unitId: _heroUnit?.UnitId,
+                            isBossDefeated: false))
+                        return;
+                }
+            }
             TickGuardiansSurface(dt, pos);
             TickSurfaceCombat(dt, pos);
             EnforceVaelMoraCharacterBodySeparation();
@@ -1627,7 +1648,22 @@ namespace PlanetDiscover.Presentation.VaelMora
                     BossVideoHook.SerpentIntro,
                     LocalizationCatalog.T("SERPENTE CÓSMICA", "COSMIC SERPENT", Lang),
                     onCrossfade: () => { if (_hero != null) SnapSurfaceCameraToHero(); },
-                    onDone: () => { _hud?.Banner(LocalizationCatalog.T("CAVERNA DA SERPENTE CÓSMICA", "COSMIC SERPENT CAVERN", Lang), 3.0f); });
+                    onDone: () =>
+                    {
+                        _hud?.Banner(LocalizationCatalog.T("CAVERNA DA SERPENTE CÓSMICA", "COSMIC SERPENT CAVERN", Lang), 3.0f);
+                        if (Application.isPlaying && SerpentFight != null && !SerpentFight.IsResolved
+                            && !BossVideoBlocking && !CutsceneVideoOverlayController.AnyPlaying && !BossBuffWarningModalOverlay.IsAnyOpen)
+                        {
+                            BossBuffWarningModalOverlay.TryShowForBoss(
+                                Session,
+                                "vm_boss_serpent",
+                                fallbackDisplayName: LocalizationCatalog.T("Serpente Cósmica", "Cosmic Serpent", Lang),
+                                fallbackLevel: VaelMoraCombatRules.SerpentLevel,
+                                isFinalBoss: false,
+                                unitId: _heroUnit?.UnitId,
+                                isBossDefeated: false);
+                        }
+                    });
             }
             return true;
         }

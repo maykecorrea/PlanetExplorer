@@ -3,6 +3,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -520,7 +521,26 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (_vSide != null) _vSide.Lens.Dutch = 0f;
                 SetActiveCam(_vBoss);
                 _audio?.Play(_audio.SlimeBass, 0.72f);
-                if (!_slimeIntroDone && !Slime.IsResolved) { _slimeIntroDone = true; PlayScene(VaelMoraDialogueCatalog.Cena5Slime, false, () => _hud?.Toast(Ui("vaelmora.ui.slime_hint"), 5f)); return; }
+                if (!_slimeIntroDone && !Slime.IsResolved)
+                {
+                    _slimeIntroDone = true;
+                    PlayScene(VaelMoraDialogueCatalog.Cena5Slime, false, () =>
+                    {
+                        _hud?.Toast(Ui("vaelmora.ui.slime_hint"), 5f);
+                        if (!Slime.IsResolved && !BossVideoBlocking && !CutsceneVideoOverlayController.AnyPlaying && !BossBuffWarningModalOverlay.IsAnyOpen)
+                        {
+                            BossBuffWarningModalOverlay.TryShowForBoss(
+                                Session,
+                                "vm_boss_glob",
+                                fallbackDisplayName: LocalizationCatalog.T("Glob, o Grande Comedor", "Glob, the Great Devourer", Lang),
+                                fallbackLevel: VaelMoraCombatRules.SlimeLevel,
+                                isFinalBoss: false,
+                                unitId: _heroUnit?.UnitId,
+                                isBossDefeated: false);
+                        }
+                    });
+                    return;
+                }
             }
             else if (_inBossChamber && SwimX < bxp - 1f)
             {
@@ -531,6 +551,21 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _hud?.SetProgress(-1f, null);
                 SetAbyssLighting(true);
                 SetActiveCam(_vSide);
+            }
+
+            if (_inBossChamber && !Slime.IsResolved && GlobCombat == null)
+            {
+                if (BossBuffWarningModalOverlay.IsAnyOpen) return;
+                if (!BossVideoBlocking && !CutsceneVideoOverlayController.AnyPlaying
+                    && BossBuffWarningModalOverlay.TryShowForBoss(
+                        Session,
+                        "vm_boss_glob",
+                        fallbackDisplayName: LocalizationCatalog.T("Glob, o Grande Comedor", "Glob, the Great Devourer", Lang),
+                        fallbackLevel: VaelMoraCombatRules.SlimeLevel,
+                        isFinalBoss: false,
+                        unitId: _heroUnit?.UnitId,
+                        isBossDefeated: false))
+                    return;
             }
 
             TickAbyssCombat(dt);

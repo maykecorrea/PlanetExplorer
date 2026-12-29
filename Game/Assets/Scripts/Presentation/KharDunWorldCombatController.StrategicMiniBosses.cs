@@ -405,6 +405,9 @@ namespace PlanetDiscover.Presentation
             else if (e.State == EnemyState.Chase || e.State == EnemyState.Attack)
                 e.MiniBossSustainedFocusTimer += dt;
 
+            if (e.State == EnemyState.Idle)
+                TryTriggerStrategicMiniBossBuffWarning(e);
+
             if (e.MiniBossAnim != null && e.State != EnemyState.Dead && e.State != EnemyState.Dying)
             {
                 float planarSpeed = Mathf.Sqrt(e.Velocity.x * e.Velocity.x + e.Velocity.z * e.Velocity.z);
@@ -413,9 +416,44 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void TryTriggerStrategicMiniBossBuffWarning(WorldEnemy e)
+        {
+            if (e == null || !e.IsStrategicMiniBoss || e.MiniBossSpecies == null || e.T == null) return;
+            if (!IsAlive(e) || !e.T.gameObject.activeInHierarchy) return;
+            if (ShouldSuppressMiniBossOverlay() || _heroInSafeArea || BossBuffWarningModalOverlay.IsAnyOpen || Session == null) return;
+
+            var sp = e.MiniBossSpecies;
+            string bossId = !string.IsNullOrEmpty(sp.SpeciesId) ? sp.SpeciesId : e.SpeciesId;
+            if (string.IsNullOrEmpty(bossId)) return;
+
+            float aggroRadius = sp.AggroRangeMeters > 0f ? sp.AggroRangeMeters : 18f;
+            if (FlatDist(HeroPos, e.T.position) > aggroRadius + 6f) return;
+
+            if (!BossBuffWarningModalOverlay.CanTriggerForBoss(Session, bossId, false)) return;
+
+            bool isEng = Session.ActiveLanguage == Core.GameLanguage.EN;
+            string displayName = isEng
+                ? (!string.IsNullOrEmpty(sp.NameEn) ? sp.NameEn : (!string.IsNullOrEmpty(sp.NamePt) ? sp.NamePt : e.Name))
+                : (!string.IsNullOrEmpty(sp.NamePt) ? sp.NamePt : (!string.IsNullOrEmpty(sp.NameEn) ? sp.NameEn : e.Name));
+            int level = e.Level > 0 ? e.Level : (e.MiniBossPlacement != null && e.MiniBossPlacement.Level > 0 ? e.MiniBossPlacement.Level : sp.MinLevel);
+
+            BossBuffWarningModalOverlay.TryShowForBoss(
+                Session,
+                bossId,
+                fallbackDisplayName: displayName,
+                fallbackLevel: level,
+                isFinalBoss: false,
+                isBossDefeated: false,
+                isKoorCenarioC: false);
+        }
+
         private bool TickStrategicMiniBossCombat(WorldEnemy e, Vector3 targetPos, float distToTarget, bool targetPartner, float dt)
         {
             if (e == null || !e.IsStrategicMiniBoss || e.MiniBossSpecies == null) return false;
+
+            TryTriggerStrategicMiniBossBuffWarning(e);
+            if (BossBuffWarningModalOverlay.IsAnyOpen && e.MiniBossCastingSkillIndex < 0)
+                return true;
 
             if (IsCrowdControlled(e))
             {

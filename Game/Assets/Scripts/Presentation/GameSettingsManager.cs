@@ -132,6 +132,7 @@ namespace PlanetDiscover.Presentation
         public const string KeyHideManaCrystalHint = "PD_Set_HideManaCrystalHint";
         public const string KeyHideBaseHealHint = "PD_Set_HideBaseHealHint";
         public const string KeyBaseHealMapRevealed = "PD_Set_BaseHealMapRevealed";
+        private const string KeyHideBossBuffWarning = "PD_Set_HideBossBuffWarning";
 
         private static bool _loaded;
 
@@ -200,6 +201,8 @@ namespace PlanetDiscover.Presentation
         public static bool ShowBaseHealHint { get; private set; } = true;
         /// <summary>True depois que o aviso único de revelar/marcar a Base no mapa ao ficar com vida baixa já disparou 1x.</summary>
         public static bool BaseHealHintTriggeredOnce { get; private set; } = false;
+        /// <summary>False quando o jogador marca "Não mostrar novamente" no aviso de preparo de buffs pré-chefe. Persiste em PlayerPrefs.</summary>
+        public static bool ShowBossBuffWarning { get; private set; } = true;
         public static string ActiveCharacterProfileOverrideId { get; private set; } = string.Empty;
 
         public static string GetActiveHeroProfileId()
@@ -635,6 +638,15 @@ namespace PlanetDiscover.Presentation
             OnSettingsChanged?.Invoke();
         }
 
+        public static void SetShowBossBuffWarning(bool show)
+        {
+            EnsureLoaded();
+            ShowBossBuffWarning = show;
+            PlayerPrefs.SetInt(KeyHideBossBuffWarning, show ? 0 : 1);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
         public static void MarkBaseHealHintTriggeredOnce()
         {
             EnsureLoaded();
@@ -656,10 +668,12 @@ namespace PlanetDiscover.Presentation
             ShowManaCrystalHint = true;
             ShowBaseHealHint = true;
             BaseHealHintTriggeredOnce = false;
+            ShowBossBuffWarning = true;
             PlayerPrefs.DeleteKey(KeyHideLifeCrystalHint);
             PlayerPrefs.DeleteKey(KeyHideManaCrystalHint);
             PlayerPrefs.DeleteKey(KeyHideBaseHealHint);
             PlayerPrefs.DeleteKey(KeyBaseHealMapRevealed);
+            PlayerPrefs.DeleteKey(KeyHideBossBuffWarning);
             PlayerPrefs.Save();
             OnSettingsChanged?.Invoke();
         }
@@ -670,6 +684,7 @@ namespace PlanetDiscover.Presentation
             ShowManaCrystalHint = PlayerPrefs.GetInt(KeyHideManaCrystalHint, 0) == 0;
             ShowBaseHealHint = PlayerPrefs.GetInt(KeyHideBaseHealHint, 0) == 0;
             BaseHealHintTriggeredOnce = PlayerPrefs.GetInt(KeyBaseHealMapRevealed, 0) != 0;
+            ShowBossBuffWarning = PlayerPrefs.GetInt(KeyHideBossBuffWarning, 0) == 0;
         }
 
         public static void ApplyAll()
