@@ -299,15 +299,32 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void Drops_MonsterAndOrbitalBlueprintRules_FollowLevelAndRankTiers()
         {
+            // Escala global de drop de Blueprints (-59% exato: 0.41f)
+            Assert.AreEqual(0.41f, ShipBlueprintDropRules.BlueprintDropRateScale, 1e-4f);
+
             // Soldados Nv.1 e Nv.2 nunca dropam Blueprint
             Assert.AreEqual(0f, ShipBlueprintDropRules.ComputeMonsterBlueprintDropChance(1, MonsterCombatRank.Soldier, 2f));
             Assert.AreEqual(0f, ShipBlueprintDropRules.ComputeMonsterBlueprintDropChance(2, MonsterCombatRank.Soldier, 2f));
+
+            // Chances exatas pós-escala (-59%) em monstros terrestres
+            Assert.AreEqual((0.028f + 2 * 0.0022f) * 0.41f, ShipBlueprintDropRules.ComputeMonsterBlueprintDropChance(5, MonsterCombatRank.Soldier, 1.0f), 1e-4f);
+            Assert.AreEqual(0.18f * 0.41f, ShipBlueprintDropRules.ComputeMonsterBlueprintDropChance(30, MonsterCombatRank.Soldier, 2.5f), 1e-4f);
+            Assert.AreEqual(0.22f * 0.41f, ShipBlueprintDropRules.ComputeMonsterBlueprintDropChance(10, MonsterCombatRank.General, 1.0f), 1e-4f);
+            Assert.AreEqual(0.55f * 0.41f, ShipBlueprintDropRules.ComputeMonsterBlueprintDropChance(10, MonsterCombatRank.General, 2.5f), 1e-4f);
+            Assert.AreEqual(0.52f * 0.41f, ShipBlueprintDropRules.ComputeMonsterBlueprintDropChance(15, MonsterCombatRank.UniqueBoss, 1.0f), 1e-4f);
+            Assert.AreEqual(0.92f * 0.41f, ShipBlueprintDropRules.ComputeMonsterBlueprintDropChance(15, MonsterCombatRank.UniqueBoss, 2.5f), 1e-4f);
+
+            // Chances exatas pós-escala (-59%) em naves inimigas orbitais
+            Assert.AreEqual(0.08f * 0.41f, ShipBlueprintDropRules.ComputeOrbitalShipBlueprintDropChance(isBoss: false, isElite: false, luckMultiplier: 1.0f), 1e-4f);
+            Assert.AreEqual(0.24f * 0.41f, ShipBlueprintDropRules.ComputeOrbitalShipBlueprintDropChance(isBoss: false, isElite: true, luckMultiplier: 1.0f), 1e-4f);
+            Assert.AreEqual(0.68f * 0.41f, ShipBlueprintDropRules.ComputeOrbitalShipBlueprintDropChance(isBoss: true, isElite: true, luckMultiplier: 1.0f), 1e-4f);
+            Assert.AreEqual(0.95f * 0.41f, ShipBlueprintDropRules.ComputeOrbitalShipBlueprintDropChance(isBoss: true, isElite: true, luckMultiplier: 2.5f), 1e-4f);
 
             var rng = new System.Random(1337);
             for (int i = 0; i < 200; i++)
                 Assert.IsNull(ShipBlueprintDropRules.RollMonsterBlueprintDrop(1, MonsterCombatRank.Soldier, rng, 2f));
 
-            // Soldados Nv.5 dropam somente Raros
+            // Soldados Nv.5 dropam somente Raros (~2.66% efetivo c/ sorte 2.0x)
             int rareHits = 0;
             for (int i = 0; i < 800; i++)
             {
@@ -317,9 +334,9 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(ShipForgeBlueprintSystem.IsBlueprintItem(d.ItemId));
                 Assert.AreEqual(EquipmentRarityTier.Rare, d.RarityTier);
             }
-            Assert.Greater(rareHits, 5, "Soldados Nv.5 devem dropar Blueprints Raros estatisticamente.");
+            Assert.GreaterOrEqual(rareHits, 4, "Soldados Nv.5 devem dropar Blueprints Raros estatisticamente.");
 
-            // Chefes Únicos Nv.15 dropam Raros, Épicos e Lendários com alta taxa (inclusive via MonsterBestiaryCodex)
+            // Chefes Únicos Nv.15 dropam Raros, Épicos e Lendários (~21.32% base, ~29.85% c/ sorte 1.4x, inclusive via MonsterBestiaryCodex)
             int bossTotal = 0, bossEpic = 0, bossLeg = 0;
             for (int i = 0; i < 200; i++)
             {
@@ -333,11 +350,11 @@ namespace PlanetDiscover.Tests.EditMode
                     if (drops[j].RarityTier == EquipmentRarityTier.Legendary) bossLeg++;
                 }
             }
-            Assert.Greater(bossTotal, 80, "Chefes Únicos devem dropar Blueprints com frequência alta (~52% base).");
-            Assert.Greater(bossEpic, 15);
-            Assert.Greater(bossLeg, 20);
+            Assert.Greater(bossTotal, 30, "Chefes Únicos devem dropar Blueprints com frequência pós-escala (~21.32% base).");
+            Assert.Greater(bossEpic, 8);
+            Assert.Greater(bossLeg, 10);
 
-            // Naves inimigas orbitais também dropam Blueprints escalando por classe
+            // Naves inimigas orbitais também dropam Blueprints escalando por classe (~27.88% base, ~33.46% c/ sorte 1.2x)
             int orbitalHits = 0;
             for (int i = 0; i < 120; i++)
             {
@@ -345,7 +362,7 @@ namespace PlanetDiscover.Tests.EditMode
                 if (od != null && ShipForgeBlueprintSystem.IsBlueprintItem(od.ItemId))
                     orbitalHits++;
             }
-            Assert.Greater(orbitalHits, 55, "Dreadnoughts orbitais Boss devem dropar Blueprints com alta frequência (~68% base).");
+            Assert.Greater(orbitalHits, 20, "Dreadnoughts orbitais Boss devem dropar Blueprints pós-escala (~27.88% base).");
         }
 
         [Test]

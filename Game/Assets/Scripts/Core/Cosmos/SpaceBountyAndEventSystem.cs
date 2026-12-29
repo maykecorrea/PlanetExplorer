@@ -635,7 +635,9 @@ namespace PlanetDiscover.Core.Cosmos
                     titleEn = $"Convoy Intercept · {sector.NameEn}";
                     descPt = $"Intercepte {targetCount} naves de carga Arconte cruzando {sector.NamePt}.";
                     descEn = $"Intercept {targetCount} Archon cargo ships crossing {sector.NameEn}.";
-                    blueprintId = PickOptionalBlueprint(chapterOrder, hash, guaranteed: true);
+                    // Chance de blueprint reduzida em 59% (100% * 0.41 = 41%); salt distinto evita correlação com AnomalyScan e com a escolha do item.
+                    uint convoyBpHash = StableHash(hash, 0xC04707u, (uint)slotIndex);
+                    blueprintId = PickOptionalBlueprint(chapterOrder, hash, guaranteed: (convoyBpHash % 100u) < 41u);
                     break;
 
                 default: // AnomalyScan
@@ -648,7 +650,8 @@ namespace PlanetDiscover.Core.Cosmos
                     titleEn = $"Anomaly Scan · {sector.NameEn}";
                     descPt = $"Conclua {targetCount} varreduras de leitura dimensional em {sector.NamePt}.";
                     descEn = $"Complete {targetCount} dimensional anomaly scans in {sector.NameEn}.";
-                    blueprintId = PickOptionalBlueprint(chapterOrder, hash, guaranteed: (hash % 3u) == 0u);
+                    // Chance de blueprint reduzida em 59% (33,33% * 0.41 = 13,67% -> 13,7%).
+                    blueprintId = PickOptionalBlueprint(chapterOrder, hash, guaranteed: (hash % 1000u) < 137u);
                     break;
             }
 
