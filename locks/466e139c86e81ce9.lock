@@ -1,0 +1,6 @@
+path=docs/MULTI_AGENTES_GIT.md
+agent=deneb
+task=registrar-teste-ao-vivo-do-nome
+branch=agent/deneb/registrar-teste-ao-vivo-do-nome
+since=2026-12-29T16:22:02Z
+expires=1798590122
