@@ -8,6 +8,7 @@ pass() { echo "PASS  $*"; PASS=$((PASS+1)); }
 fail() { echo "FAIL  $*"; FAIL=$((FAIL+1)); }
 expect_rc() { local want="$1" got="$2" name="$3"; if [ "$want" = "$got" ]; then pass "$name (rc=$got)"; else fail "$name (esperado rc=$want, veio $got)"; fi; }
 
+export AGENT_NAME_FILE="$T/nome-padrao"   # nunca toca no ~/.planet-agent-name real
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 git config --global init.defaultBranch main 2>/dev/null || true
 
@@ -148,6 +149,30 @@ git clone -q "$T/remote.git" "$T/C"
 [ "$(git -C "$T/C" branch --show-current)" = "main" ] && pass "clone voltou para a main" || fail "clone nao voltou para a main"
 [ ! -f "$T/C/.agent-id" ] && pass ".agent-id removido" || fail ".agent-id ficou"
 
+echo "== task: nome do agente e nome da tarefa automaticos"
+git clone -q "$T/remote.git" "$T/D"; git clone -q "$T/remote.git" "$T/E"
+( cd "$T/D" && bash $AG setup ) >/dev/null 2>&1; ( cd "$T/E" && bash $AG setup ) >/dev/null 2>&1
+ND="$T/nomeD"; NE="$T/nomeE"
+( cd "$T/D" && AGENT_NAME_FILE="$ND" bash $AG task "Corrigir câmera do Khar Dun!" ) >/dev/null 2>&1; expect_rc 0 $? "task D"
+nD="$(sed -n 's/^agent=//p' "$ND" 2>/dev/null)"
+[ -n "$nD" ] && pass "D escolheu o proprio nome ($nD)" || fail "D sem nome"
+bD="$(git -C "$T/D" branch --show-current)"
+[ "$bD" = "agent/$nD/corrigir-camera-do-khar-dun" ] && pass "nome da tarefa gerado da descricao ($bD)" || fail "slug ($bD)"
+git -C "$T/remote.git" cat-file -e "agent-locks:agents/$nD.agent" 2>/dev/null && pass "nome registrado no GitHub (agents/$nD.agent)" || fail "registro do nome"
+[ "$(cd "$T/D" && AGENT_NAME_FILE="$ND" bash $AG name)" = "$nD" ] && pass "nome lembrado entre comandos" || fail "nome nao lembrado"
+nE="$(cd "$T/E" && AGENT_NAME_FILE="$NE" bash $AG name 2>/dev/null)"
+[ -n "$nE" ] && [ "$nE" != "$nD" ] && pass "E recebeu nome diferente ($nE)" || fail "E nome ($nE)"
+( cd "$T/E" && AGENT_NAME_FILE="$NE" bash $AG name "$nD" ) >/dev/null 2>&1; expect_rc 2 $? "nome de outro agente recusado"
+( cd "$T/D" && AGENT_NAME_FILE="$ND" bash $AG claim docs/d.md >/dev/null && mkdir -p docs && echo d > docs/d.md && git add docs/d.md && git commit -qm "[$nD] d" ) >/dev/null 2>&1; expect_rc 0 $? "D claim + commit"
+( cd "$T/D" && AGENT_NAME_FILE="$ND" bash $AG task "outra coisa" ) >/dev/null 2>&1; expect_rc 4 $? "task recusa com tarefa ativa nao entregue"
+( cd "$T/D" && AGENT_NAME_FILE="$ND" bash $AG finish --no-pr ) >/dev/null 2>&1; expect_rc 0 $? "finish D"
+( cd "$T/I/repo" && git fetch -q origin && git checkout -q main && git reset -q --hard origin/main && git merge -q --no-ff -m "merge D" "origin/$bD" && AGENT_ROLE=integrator git push -q origin main ) >/dev/null 2>&1
+( cd "$T/D" && AGENT_NAME_FILE="$ND" bash $AG task "Corrigir câmera do Khar Dun!" ) >/dev/null 2>&1; expect_rc 0 $? "proxima task limpa a anterior sozinho"
+[ "$(git -C "$T/D" branch --show-current)" = "agent/$nD/corrigir-camera-do-khar-dun-2" ] && pass "descricao repetida vira -2 (sem sobrescrever)" || fail "slug -2 ($(git -C "$T/D" branch --show-current))"
+( cd "$T/E" && bash $AG status ) | grep -q "docs/d.md" && fail "reserva da tarefa anterior ficou" || pass "reservas da tarefa anterior liberadas"
+( cd "$T/D" && AGENT_NAME_FILE="$ND" bash $AG abandon ) >/dev/null 2>&1; expect_rc 0 $? "abandon"
+[ "$(git -C "$T/D" branch --show-current)" = "main" ] && [ ! -f "$T/D/.agent-id" ] && pass "abandon volta para a main" || fail "abandon"
+( cd "$T/D" && AGENT_NAME_FILE="$ND" bash $AG task "Nova tarefa depois do abandon" ) >/dev/null 2>&1; expect_rc 0 $? "task depois do abandon"
 
 echo
 echo "RESULTADO: $PASS passaram, $FAIL falharam"

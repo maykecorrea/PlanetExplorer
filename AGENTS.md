@@ -12,12 +12,12 @@
 
 Guia completo: [docs/MULTI_AGENTES_GIT.md](docs/MULTI_AGENTES_GIT.md). Ferramenta: `tools/agent/agent.sh`.
 
-1. **Nunca trabalhe na `main`.** Comece toda tarefa com `tools/agent/agent.sh start <seu-nome> <tarefa> --here` (cada agente na sua VM) ou sem `--here` para worktree separado quando varios agentes dividem a mesma maquina.
+1. **Nunca trabalhe na `main`.** Comece toda tarefa com `tools/agent/agent.sh task "<resumo da tarefa>"`: o nome do agente (unico, lembrado em `~/.planet-agent-name`) e o nome da tarefa sao automaticos. Descubra seu nome com `tools/agent/agent.sh name`; nunca invente outro.
 2. **Reserve antes de editar.** Antes de alterar qualquer arquivo que outro agente possa estar mexendo, rode `tools/agent/agent.sh claim <arquivo>`. Arquivos listados em `tools/agent/hot-files.txt` EXIGEM reserva (o commit e bloqueado sem ela). Se a resposta for `OCUPADO` (codigo 2), NAO edite: escolha outra tarefa ou espere (`--wait 30`).
 3. **Atualize com frequencia:** `tools/agent/agent.sh sync` antes de comecar, a cada ~1h e antes de entregar.
 4. **Conflito:** junte as DUAS versoes. E proibido apagar o trabalho de outro agente para "passar". Se nao entender o codigo do outro, `git rebase --abort` e avise o integrador.
 5. **Entrega so por Pull Request:** `tools/agent/agent.sh land` (abre o PR, espera o merge AUTOMATICO e limpa tudo; saida 1 = corrigir, 3 = conflito/sync, 6 = avisar o dono). Push direto na `main`, `git push --force` em branch de outro agente e `AGENT_SKIP_HOOKS=1` sao PROIBIDOS.
-6. **Tarefa so termina quando o `land` sai com 0.** Se desistir da tarefa: `tools/agent/agent.sh release --all`. Reserva parada segura os outros agentes.
+6. **Tarefa so termina quando o `land` sai com 0.** Tarefa cancelada: `tools/agent/agent.sh abandon`. Reserva parada segura os outros agentes.
 7. **Commits pequenos e com prefixo:** `[seu-nome] descricao curta`. Um assunto por commit.
 8. **Arquivos novos > editar arquivo gigante:** prefira criar arquivo novo (classe `partial` em C#) em vez de crescer `GameSession.cs` / controladores de cena. Registre o arquivo novo no `GUIA_DA_BIBLIOTECA.md` (com claim).
 9. **Unity:** uma cena (`.unity`) por agente de cada vez, sempre com claim. Prefab/material/binario compartilhado tambem com claim (binario nao tem merge).

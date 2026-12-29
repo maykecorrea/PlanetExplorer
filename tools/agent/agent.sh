@@ -15,6 +15,7 @@
 #
 # Uso rapido (rode "agent.sh help" para tudo):
 #   tools/agent/agent.sh setup                      # 1x por clone
+#   tools/agent/agent.sh task "descricao"           # nome + tarefa automaticos
 #   tools/agent/agent.sh start <agente> <tarefa>    # cria branch + worktree
 #   tools/agent/agent.sh claim <arquivo|pasta/>...  # reserva
 #   tools/agent/agent.sh sync                       # rebase na main atual
@@ -78,16 +79,38 @@ norm_path() {
   printf '%s' "$rel"
 }
 
-# Quem sou eu? AGENT_NAME > .agent-id na raiz do worktree
+# Nome permanente do agente nesta maquina/VM (criado por "agent.sh name" ou "agent.sh task")
+NAME_FILE="${AGENT_NAME_FILE:-$HOME/.planet-agent-name}"
+AGENT_NAME_POOL="orion vega lyra nova atlas draco hydra pulsar quasar sirius rigel altair deneb polaris castor pollux antares spica capella electra titan juno kepler hubble sagan halley cetus perseus phoenix aquila cygnus carina mira zenith nebula cosmo aurora helix photon andromeda"
+saved_name()  { [ -f "$NAME_FILE" ] && sed -n 's/^agent=//p' "$NAME_FILE" | head -1; }
+saved_token() { [ -f "$NAME_FILE" ] && sed -n 's/^token=//p' "$NAME_FILE" | head -1; }
+rand_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+
+# Quem sou eu? AGENT_NAME > .agent-id na raiz do worktree > nome permanente da VM
 agent_name() {
   if [ -n "${AGENT_NAME:-}" ]; then sanitize "$AGENT_NAME"; return; fi
   local f; f="$(repo_root)/$ID_FILE"
   if [ -f "$f" ]; then sed -n 's/^agent=//p' "$f" | head -1; return; fi
-  printf ''
+  saved_name || true
 }
 agent_task() {
   local f; f="$(repo_root)/$ID_FILE"
   if [ -f "$f" ]; then sed -n 's/^task=//p' "$f" | head -1; fi
+}
+agent_desc() {
+  local f; f="$(repo_root)/$ID_FILE"
+  if [ -f "$f" ]; then sed -n 's/^desc=//p' "$f" | head -1; fi
+}
+
+# "Corrigir câmera do Khar Dun" -> "corrigir-camera-do-khar-dun" (max ~40 letras)
+slugify() {
+  local s
+  s="$(printf '%s' "$1" | iconv -f utf-8 -t ascii//TRANSLIT 2>/dev/null || printf '%s' "$1")"
+  s="$(sanitize "$s" | tr '_' '-' | sed 's/--*/-/g; s/^-//; s/-$//')"
+  if [ ${#s} -gt 40 ]; then s="${s:0:41}"; s="${s%-*}"; fi
+  s="${s%-}"
+  [ -n "$s" ] || s="tarefa-$(date -u +%m%d%H%M)"
+  printf '%s' "$s"
 }
 require_agent() {
   local a; a="$(agent_name)"
@@ -234,7 +257,15 @@ CONFIGURACAO (1x por clone)
   setup                         Instala hooks, cria branch de reservas, ajusta git.
   doctor                        Diagnostico da configuracao.
 
-TRABALHO DIARIO
+TRABALHO DIARIO (fluxo recomendado: task -> claim -> commits -> land)
+  name [--new | <nome>]         Mostra o nome permanente deste agente (cria um nome unico
+                                na 1a vez e lembra em ~/.planet-agent-name).
+  task "<descricao>"            Nome do agente + nome da tarefa AUTOMATICOS: cria o branch
+                                agent/<nome>/<descricao-em-slug> no proprio clone.
+                                Se a tarefa anterior ja entrou na main, limpa sozinho.
+                                Saida 4 = ainda ha tarefa ativa nao entregue (rode land).
+  abandon                       Desiste da tarefa atual (fecha PR, libera reservas, volta
+                                para a main; o branch local e mantido).
   start <agente> <tarefa> [--here]
                                 Cria branch agent/<agente>/<tarefa> a partir da main.
                                 Padrao: worktree em ../<repo>-wt/<agente>-<tarefa>.
@@ -263,10 +294,11 @@ EMERGENCIA
 
 CODIGOS DE SAIDA
   0 ok | 1 erro/bloqueio | 2 caminho ocupado por outro agente | 3 conflito no rebase
-  5 land: tempo esgotado | 6 land: precisa merge manual
+  4 task: ha tarefa ativa nao entregue | 5 land: tempo esgotado | 6 land: precisa merge manual
 
 VARIAVEIS
-  AGENT_NAME            nome do agente (alternativa ao arquivo .agent-id)
+  AGENT_NAME            forca o nome do agente (senao: .agent-id da tarefa ou nome permanente)
+  AGENT_NAME_FILE       onde fica o nome permanente (padrao ~/.planet-agent-name)
   AGENT_ROLE=integrator permite commit/push na main (so o integrador)
   AGENT_LOCK_TTL_HOURS  prazo padrao das reservas (padrao 8)
   AGENT_SKIP_HOOKS=1    desliga os hooks (PROIBIDO para agentes; so emergencia humana)
@@ -367,7 +399,7 @@ cmd_start() {
       git worktree add -q --no-track -b "$br" "$wt" "$REMOTE/$MAIN_BRANCH" || die "falha ao criar worktree"
     fi
   fi
-  printf 'agent=%s\ntask=%s\nbranch=%s\ncreated=%s\n' "$agent" "$task" "$br" "$(now_iso)" > "$wt/$ID_FILE"
+  printf 'agent=%s\ntask=%s\nbranch=%s\ncreated=%s\nbase=%s\n' "$agent" "$task" "$br" "$(now_iso)" "$(git -C "$wt" rev-parse HEAD)" > "$wt/$ID_FILE"
   ok "pronto. Branch: $br"
   echo
   echo "  Pasta de trabalho (trabalhe SO nela):"
@@ -376,6 +408,151 @@ cmd_start() {
   echo "    tools/agent/agent.sh claim <arquivo>"
   echo "  Para entregar (PR + merge automatico + limpeza):"
   echo "    tools/agent/agent.sh land"
+}
+
+# ------------------------------------------------ nome automatico do agente --
+# Registro dos nomes: agents/<nome>.agent no branch de reservas (push atomico =
+# dois agentes nunca ficam com o mesmo nome). O token prova que o nome e meu.
+write_name_file() { printf 'agent=%s\ntoken=%s\ncreated=%s\n' "$1" "$2" "$(now_iso)" > "$NAME_FILE"; }
+shuffled_names() { tr ' ' '\n' <<<"$AGENT_NAME_POOL" | awk -v s="$RANDOM$$" 'BEGIN{srand(s)} {print rand()"\t"$0}' | sort -n | cut -f2; }
+
+# register_name <nome> <token>: 0 = registrado/ja era meu, 2 = de outro agente
+register_name() {
+  local n="$1" t="$2" f attempt=0 other
+  mutex_acquire; locks_init >/dev/null
+  while [ $attempt -lt 8 ]; do
+    attempt=$((attempt+1))
+    locks_refresh; mkdir -p "$LW/agents"; f="$LW/agents/$n.agent"
+    if [ -f "$f" ]; then
+      other="$(lf "$f" token)"
+      if [ "$other" != "$t" ]; then mutex_release; return 2; fi
+      mutex_release; return 0
+    fi
+    printf 'agent=%s\ntoken=%s\nhost=%s\nsince=%s\n' "$n" "$t" "$(hostname 2>/dev/null || echo '?')" "$(now_iso)" > "$f"
+    if locks_push "agent-name: $n"; then mutex_release; return 0; fi
+    sleep 1
+  done
+  mutex_release; die "nao consegui registrar o nome '$n' (sem rede?)"
+}
+
+# Escolhe um nome livre e registra. Imprime so o nome.
+claim_new_name() {
+  local t="$1" attempt=0 cand n
+  mutex_acquire; locks_init >/dev/null
+  while [ $attempt -lt 10 ]; do
+    attempt=$((attempt+1))
+    locks_refresh; mkdir -p "$LW/agents"; n=""
+    while IFS= read -r cand; do [ -e "$LW/agents/$cand.agent" ] || { n="$cand"; break; }; done < <(shuffled_names)
+    [ -n "$n" ] || n="agente-$(rand_hex 2)"
+    printf 'agent=%s\ntoken=%s\nhost=%s\nsince=%s\n' "$n" "$t" "$(hostname 2>/dev/null || echo '?')" "$(now_iso)" > "$LW/agents/$n.agent"
+    if locks_push "agent-name: $n"; then mutex_release; printf '%s' "$n"; return 0; fi
+    sleep 1
+  done
+  mutex_release; die "nao consegui registrar um nome (sem rede?)"
+}
+
+# Garante que este agente tem nome permanente. Imprime o nome.
+ensure_name() {
+  local n t
+  if [ -n "${AGENT_NAME:-}" ]; then sanitize "$AGENT_NAME"; return 0; fi
+  n="$(saved_name || true)"
+  if [ -n "$n" ]; then printf '%s' "$n"; return 0; fi
+  t="$(rand_hex 8)"
+  n="$(claim_new_name "$t")" || exit 1
+  [ -n "$n" ] || die "falha ao escolher nome"
+  write_name_file "$n" "$t"
+  printf '%s' "$n"
+}
+
+cmd_name() {
+  local n t
+  case "${1:-}" in
+    "")
+      n="$(ensure_name)" || exit 1
+      echo "$n" ;;
+    --new|*)
+      [ -f "$(repo_root)/$ID_FILE" ] && die "ha uma tarefa ativa. Entregue (land) ou abandone antes de trocar de nome."
+      if [ "$1" = "--new" ]; then
+        rm -f "$NAME_FILE"; n="$(ensure_name)" || exit 1
+      else
+        n="$(sanitize "$1")"; [ -n "$n" ] || die "nome invalido"
+        t="$(saved_token || true)"; [ -n "$t" ] || t="$(rand_hex 8)"
+        register_name "$n" "$t"; case $? in 0) ;; 2) echo "[agent] OCUPADO: o nome '$n' ja pertence a outro agente." >&2; exit 2 ;; *) exit 1 ;; esac
+        write_name_file "$n" "$t"
+      fi
+      echo "$n" ;;
+  esac
+}
+
+# Branch livre: agent/<eu>/<slug>, agent/<eu>/<slug>-2, ...
+unique_task_slug() {
+  local me="$1" s="$2" cand="$2" i=1 remote
+  remote="$(cgit ls-remote --heads "$REMOTE" "refs/heads/$BRANCH_PREFIX/$me/*" 2>/dev/null | sed 's#.*refs/heads/##')"
+  while git show-ref -q --verify "refs/heads/$BRANCH_PREFIX/$me/$cand" || printf '%s\n' "$remote" | grep -qx "$BRANCH_PREFIX/$me/$cand"; do
+    i=$((i+1)); cand="$s-$i"
+  done
+  printf '%s' "$cand"
+}
+
+# task "descricao livre": nome automatico + nome da tarefa automatico + start --here.
+# Se a tarefa anterior ja entrou na main, limpa sozinho. Se ainda nao, sai com 4.
+cmd_task() {
+  [ $# -ge 1 ] || die 'uso: agent.sh task "descricao da tarefa"'
+  local desc root idf me cur_br cur_task base tip st slug
+  desc="$(printf '%s' "$*" | tr '\r\n\t' '   ' | sed 's/  */ /g; s/^ //; s/ $//' | cut -c1-200)"
+  root="$(repo_root)"; idf="$root/$ID_FILE"
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || die "ha alteracoes nao commitadas. Termine a tarefa atual (commit + land) antes de comecar outra."
+  me="$(ensure_name)" || exit 1
+  if [ -f "$idf" ]; then
+    cur_br="$(lf "$idf" branch)"; cur_task="$(lf "$idf" task)"; base="$(lf "$idf" base)"
+    fetch_main || die "falha no fetch de $REMOTE/$MAIN_BRANCH"
+    tip="$(git rev-parse -q --verify "refs/heads/$cur_br" 2>/dev/null || true)"
+    st=""
+    if command -v gh >/dev/null 2>&1; then st="$(gh pr view "$cur_br" --json state -q .state 2>/dev/null || true)"; fi
+    if [ "$st" = "MERGED" ] || { [ -n "$tip" ] && [ -n "$base" ] && [ "$tip" != "$base" ] && git merge-base --is-ancestor "$tip" "$REMOTE/$MAIN_BRANCH"; }; then
+      info "tarefa anterior ($cur_task) ja entrou na $MAIN_BRANCH; encerrando..."
+      ( cmd_done ) || exit 1
+    elif [ -z "$tip" ] || { [ -n "$base" ] && [ "$tip" = "$base" ]; }; then
+      info "tarefa anterior ($cur_task) nao tinha nenhum commit; descartando."
+      ( cmd_abandon ) || exit 1
+    elif [ "$st" = "OPEN" ] && gh pr view "$cur_br" --json labels -q '.labels[].name' 2>/dev/null | grep -qx "precisa-merge-manual"; then
+      info "tarefa anterior ($cur_task) aguarda merge manual do dono do repo; o PR continua aberto. Seguindo."
+      git checkout -q -B "$MAIN_BRANCH" "$REMOTE/$MAIN_BRANCH" || die "nao consegui voltar para a $MAIN_BRANCH"
+      rm -f "$idf"
+    else
+      printf '%s[agent] TAREFA ATIVA%s "%s" (%s) ainda nao entrou na %s.\n' "$c_red" "$c_off" "$cur_task" "$cur_br" "$MAIN_BRANCH" >&2
+      echo "  -> termine com: tools/agent/agent.sh land   (ou desista com: tools/agent/agent.sh abandon)" >&2
+      exit 4
+    fi
+  fi
+  slug="$(slugify "$desc")"
+  slug="$(unique_task_slug "$me" "$slug")"
+  cmd_start "$me" "$slug" --here >/dev/null || exit 1
+  printf 'desc=%s\n' "$desc" >> "$idf"
+  ok "AGENTE: $me | TAREFA: $slug | BRANCH: $BRANCH_PREFIX/$me/$slug"
+  echo "  Antes de editar arquivo compartilhado: tools/agent/agent.sh claim <arquivo>"
+  echo "  Para entregar (PR + merge automatico + limpeza): tools/agent/agent.sh land"
+}
+
+# Desiste da tarefa atual: fecha o PR (se houver), libera reservas, volta para a main.
+# O branch local e mantido (nada se perde).
+cmd_abandon() {
+  local me br root mwt; me="$(require_agent)"; br="$(current_branch)"; root="$(repo_root)"; mwt="$(main_worktree)"
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || die "ha alteracoes nao commitadas. Faca commit (para guardar) ou descarte antes."
+  if command -v gh >/dev/null 2>&1 && [ "$(gh pr view "$br" --json state -q .state 2>/dev/null)" = "OPEN" ]; then
+    gh pr close "$br" --comment "Tarefa abandonada pelo agente $me." >/dev/null 2>&1 && info "PR de $br fechado"
+  fi
+  cmd_release --all
+  if [ "$root" = "$mwt" ]; then
+    fetch_main || true
+    git checkout -q -B "$MAIN_BRANCH" "$REMOTE/$MAIN_BRANCH" || die "nao consegui voltar para a $MAIN_BRANCH"
+    rm -f "$root/$ID_FILE"
+  else
+    cd "$mwt" || exit 1
+    rm -f "$root/$ID_FILE"
+    git worktree remove "$root" || die "nao consegui remover o worktree"
+  fi
+  ok "tarefa abandonada; reservas liberadas. Branch local $br mantido (nada se perde)."
 }
 
 cmd_claim() {
@@ -584,9 +761,10 @@ cmd_finish() {
   if [ $nopr -eq 0 ] && command -v gh >/dev/null 2>&1; then
     if gh pr view "$br" >/dev/null 2>&1; then ok "PR ja existe: $(gh pr view "$br" --json url -q .url)"
     else
-      body="$(printf 'Agente: %s\nTarefa: %s\n\nArquivos alterados:\n%s\n\nReservas deste agente:\n%s\n' \
-        "$me" "$(agent_task)" "$(changed_files branch | sed 's/^/- /')" "$(cmd_status --mine 2>/dev/null | tail -n +2)")"
-      if gh pr create --base "$MAIN_BRANCH" --head "$br" --title "[$me] $(agent_task)" --body "$body"; then ok "Pull Request aberto"
+      body="$(printf 'Agente: %s\nTarefa: %s\n%s\n\nArquivos alterados:\n%s\n\nReservas deste agente:\n%s\n' \
+        "$me" "$(agent_task)" "$(agent_desc)" "$(changed_files branch | sed 's/^/- /')" "$(cmd_status --mine 2>/dev/null | tail -n +2)")"
+      local title; title="$(agent_desc)"; [ -n "$title" ] || title="$(agent_task)"; [ -n "$title" ] || title="${br#"$BRANCH_PREFIX/$me/"}"
+      if gh pr create --base "$MAIN_BRANCH" --head "$br" --title "[$me] ${title:0:100}" --body "$body"; then ok "Pull Request aberto"
       else warn "nao consegui abrir PR; abra manualmente no GitHub"; fi
     fi
   else
@@ -612,7 +790,7 @@ cmd_done() {
         git branch -q -D "$br" 2>/dev/null || true
         rm -f "$root/$ID_FILE" ;;
     esac
-    ok "tarefa encerrada; clone na $MAIN_BRANCH atualizada. Nova tarefa: tools/agent/agent.sh start $me <nova-tarefa> --here"
+    ok "tarefa encerrada; clone na $MAIN_BRANCH atualizada. Nova tarefa: tools/agent/agent.sh task \"<descricao>\""
     return 0
   fi
   info "removendo worktree $root ..."
@@ -648,7 +826,7 @@ cmd_land() {
       exit 3
     fi
     if gh pr view "$br" --json labels -q '.labels[].name' 2>/dev/null | grep -qx "precisa-merge-manual"; then
-      warn "o merge automatico nao conseguiu juntar este PR (veja o comentario no PR). O dono do repo precisa fazer o merge."
+      warn "o merge automatico nao conseguiu juntar este PR (veja o comentario no PR). O dono do repo precisa fazer o merge. Avise o dono; pode seguir para a proxima tarefa com: agent.sh task \"...\""
       exit 6
     fi
     rc="$(gh pr view "$br" --json statusCheckRollup -q '[.statusCheckRollup[] | select(.conclusion=="FAILURE" or .conclusion=="TIMED_OUT" or .conclusion=="ACTION_REQUIRED" or .state=="FAILURE" or .state=="ERROR")] | length' 2>/dev/null || echo 0)"
@@ -809,6 +987,9 @@ main() {
     setup)          cmd_setup "$@" ;;
     doctor)         cmd_doctor "$@" ;;
     start)          cmd_start "$@" ;;
+    task|new)       cmd_task "$@" ;;
+    name|whoami)    cmd_name "$@" ;;
+    abandon)        cmd_abandon "$@" ;;
     claim|lock)     cmd_claim "$@" ;;
     release|unlock) cmd_release "$@" ;;
     renew)          cmd_renew "$@" ;;

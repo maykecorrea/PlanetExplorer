@@ -1,6 +1,6 @@
 ---
 title: Multi-agentes no mesmo repositorio Git - Planet Discover
-versao: 2.0 (merge automatico)
+versao: 3.0 (nome e tarefa automaticos + merge automatico)
 ---
 
 # Varios agentes no mesmo repositorio sem um apagar o trabalho do outro
@@ -22,14 +22,14 @@ O Git nunca guarda "duas versoes" escondidas do mesmo arquivo. O perigo real e:
 
 | Camada | O que faz | Onde |
 |---|---|---|
-| 1. Isolamento | Cada agente tem um branch proprio (`agent/<nome>/<tarefa>`) e uma pasta propria (worktree). Ninguem trabalha na `main`. | `agent.sh start` |
+| 1. Isolamento | Cada agente escolhe um nome unico (e lembra) e cada tarefa vira um branch proprio (`agent/<nome>/<tarefa>`). Ninguem trabalha na `main`. | `agent.sh task` |
 | 2. Reserva (lock) | Antes de editar um arquivo compartilhado, o agente reserva o arquivo. Se outro agente ja reservou, recebe `OCUPADO`. As reservas ficam no branch `agent-locks` do GitHub; o push e atomico, entao so um agente ganha. | `agent.sh claim` |
 | 3. Travas automaticas | Os hooks `pre-commit` e `pre-push` bloqueiam: commit na `main`, commit de arquivo reservado por outro, arquivo quente sem reserva, push na `main` e force-push em branch alheio. | `tools/agent/hooks/` |
 | 4. Integracao AUTOMATICA | Entrada na `main` so por Pull Request. O CI reprova PR que mexe em arquivo reservado por outro. A **fila de merge automatico** junta sozinha, um por vez, todo PR aprovado e sem conflito, libera as reservas e dispara o build. Ninguem precisa olhar. | `.github/workflows/agent-locks-check.yml` + `tools/agent/ci-merge-queue.sh` |
 
 ```mermaid
 flowchart LR
-    A["start: branch + worktree"] --> B["sync: atualiza com a main"]
+    A["task: nome + branch automaticos"] --> B["sync: atualiza com a main"]
     B --> C{"claim do arquivo"}
     C -- "OK" --> D["edita + commit pequeno"]
     C -- "OCUPADO (rc 2)" --> E["outra tarefa ou --wait"]
@@ -48,7 +48,7 @@ flowchart LR
 
 ## 2. Regras de ouro (decore)
 
-1. **Nunca trabalhe na `main`.** Sempre `agent.sh start`.
+1. **Nunca trabalhe na `main`.** Toda tarefa comeca com `agent.sh task "descricao"`.
 2. **Reserve antes de editar** arquivo que outro agente possa tocar. Arquivo quente: reserva obrigatoria.
 3. **`OCUPADO` significa NAO EDITE.** Escolha outra tarefa ou espere.
 4. **`sync` com frequencia:** no inicio, a cada ~1 hora e antes de entregar.
@@ -59,7 +59,7 @@ flowchart LR
    - push direto na `main`;
    - `AGENT_SKIP_HOOKS=1`;
    - `git commit --no-verify`.
-8. **Nao abandone tarefa no meio.** O `land` libera as reservas sozinho apos o merge; se desistir da tarefa, rode `agent.sh release --all`.
+8. **Nao largue tarefa no meio.** O `land` libera as reservas sozinho apos o merge; se a tarefa for cancelada, rode `agent.sh abandon`.
 9. **Commits pequenos, com prefixo:** `[seu-nome] o que mudou`.
 10. **Prefira criar arquivo novo** (classe `partial`) a crescer arquivo gigante compartilhado.
 
@@ -90,7 +90,16 @@ O `setup` configura:
 ## 4. Fluxo diario do agente
 
 ### 4.1 Comecar uma tarefa
-**Cada agente na sua propria maquina/VM (ex.: cada conversa do Antigravity) - use `--here`:**
+**Jeito recomendado (cada agente na sua VM, ex.: cada conversa do Antigravity):**
+```bash
+bash tools/agent/agent.sh task "Corrigir camera do Khar Dun"
+# [agent] OK AGENTE: vega | TAREFA: corrigir-camera-do-khar-dun | BRANCH: agent/vega/corrigir-camera-do-khar-dun
+```
+- **Nome do agente automatico:** na primeira vez o agente ganha um nome livre (ex.: `vega`, `orion`), registrado no GitHub (`agents/<nome>.agent` no branch `agent-locks`, push atomico: dois agentes nunca ficam com o mesmo nome) e salvo em `~/.planet-agent-name`. Nas proximas tarefas ele reutiliza o mesmo nome. `agent.sh name` mostra o nome.
+- **Nome da tarefa automatico:** vem da descricao (sem acento, minusculas, ate ~40 letras). Se ja existir um branch com esse nome, vira `-2`, `-3`... nada e sobrescrito.
+- Se a tarefa anterior ja entrou na `main`, o `task` limpa sozinho. Se ainda nao entrou, sai com **4** (entregue com `land` primeiro). Tarefa cancelada: `agent.sh abandon`.
+
+**Manual, escolhendo nomes (cada agente na sua VM) - `start --here`:**
 ```bash
 bash tools/agent/agent.sh start agente-ui inventario-filtros --here
 ```
@@ -153,11 +162,11 @@ Se algo impedir o merge, o `land` para e diz o que fazer:
 
 | Saida | Significado | O agente faz |
 |---|---|---|
-| 0 | Entrou na `main` e foi limpo | Pode comecar outra tarefa (`start ... --here`) |
+| 0 | Entrou na `main` e foi limpo | Pode comecar a proxima (`task "..."`) |
 | 1 | CI reprovou (reserva alheia, arquivo quente sem claim, marcador de conflito) | Corrige, commita e roda `land` de novo |
 | 3 | Conflito com a `main` | `sync`, junta as duas versoes, commita e roda `land` de novo |
 | 5 | Demorou mais que 60 min | Roda `land` de novo depois (ou `land --timeout 120`) |
-| 6 | PR precisa de merge manual (ex.: mexeu em `.github/workflows/`) | Avisa o dono do repo |
+| 6 | PR precisa de merge manual (ex.: mexeu em `.github/workflows/`) | Avisa o dono do repo e segue: o proximo `task` deixa esse PR aberto esperando |
 
 Comandos manuais (se nao tiver `gh`): `finish` (push + PR) e, depois do merge, `done`.
 
@@ -169,6 +178,9 @@ Comandos manuais (se nao tiver `gh`): `finish` (push + PR) e, depois do merge, `
 |---|---|---|
 | `setup` | Instala hooks, cria `agent-locks`, configura o git | 0 / 1 |
 | `doctor` | Diagnostico (hooks, reservas, branch atual, gh) | 0 ok / 1 problema |
+| `name [--new \| <nome>]` | Mostra o nome permanente do agente (cria um nome unico na 1a vez) | 0 / **2 nome de outro** |
+| `task "<descricao>"` | **Recomendado.** Nome do agente + nome da tarefa automaticos; branch no proprio clone | 0 / 1 / **4 tarefa ativa** |
+| `abandon` | Desiste da tarefa: fecha o PR, libera reservas, volta para a `main` (branch local mantido) | 0 / 1 |
 | `start <agente> <tarefa> [--here]` | Branch `agent/<agente>/<tarefa>`. Padrao: worktree em `../PlanetExplorer-wt/`. `--here`: usa o proprio clone | 0 / 1 |
 | `claim <caminho>... [--ttl H] [--wait M]` | Reserva arquivos/pastas | 0 ok / **2 ocupado** |
 | `release <caminho>... \| --all` | Libera reservas suas | 0 / 1 |
@@ -188,7 +200,8 @@ Variaveis de ambiente:
 
 | Variavel | Uso |
 |---|---|
-| `AGENT_NAME` | Nome do agente quando nao ha `.agent-id` (por exemplo, no clone principal) |
+| `AGENT_NAME` | Forca o nome do agente (senao: `.agent-id` da tarefa ou o nome permanente) |
+| `AGENT_NAME_FILE` | Onde fica o nome permanente (padrao `~/.planet-agent-name`) |
 | `AGENT_ROLE=integrator` | Libera commit e push na `main`. **So o integrador.** |
 | `AGENT_LOCK_TTL_HOURS` | Prazo padrao das reservas (padrao 8) |
 | `AGENT_WORKTREE_BASE` | Muda a pasta onde os worktrees sao criados |
@@ -313,6 +326,8 @@ Opcional (admin): `bash tools/agent/setup-github-protection.sh` protege a `main`
 
 ## 11. Perguntas frequentes
 
+**Dois agentes podem ganhar o mesmo nome?** Nao. O nome e registrado no branch `agent-locks` com push atomico; se dois tentarem o mesmo nome ao mesmo tempo, o segundo pega outro. Se varios agentes dividem a MESMA maquina, cada um deve usar `export AGENT_NAME_FILE=~/.nome-<algo>` diferente (ou `start` sem `--here`).
+
 **E se dois agentes reservarem o mesmo arquivo no mesmo segundo?** So um ganha. O push no branch `agent-locks` e atomico, entao o segundo recebe "rejeitado", tenta de novo, ve a reserva do primeiro e recebe `OCUPADO`. Isso foi testado com dois agentes em paralelo.
 
 **Preciso reservar arquivo novo que so eu criei?** Nao e obrigatorio, porque ninguem mais conhece o arquivo. Mas se for criar numa pasta que outro agente reservou, o commit sera bloqueado.
@@ -334,36 +349,51 @@ Se alguem burlar os hooks locais, o CI pega.
 
 ## 12. PROMPT PARA COLAR EM CADA AGENTE
 
-Copie o bloco abaixo e troque `<NOME>` e `<TAREFA>`:
+Cole o bloco abaixo **uma vez** no inicio da conversa de cada agente. Nao precisa preencher nada: o agente escolhe o proprio nome (e lembra) e gera o nome de cada tarefa sozinho. Depois e so mandar as tarefas, uma por mensagem ou varias juntas.
 
 ```text
-Voce vai trabalhar no repositorio PlanetExplorer junto com OUTROS agentes ao mesmo tempo.
-Siga OBRIGATORIAMENTE o protocolo de docs/MULTI_AGENTES_GIT.md. Resumo:
+Voce e um agente que trabalha no repositorio PlanetExplorer JUNTO com outros agentes ao mesmo tempo.
+Eu vou te mandar tarefas (uma ou varias). Para CADA tarefa siga este protocolo.
+Guia completo: docs/MULTI_AGENTES_GIT.md. Seu nome e o nome da tarefa sao AUTOMATICOS: nao me pergunte.
 
-SEU NOME DE AGENTE: <NOME>        SUA TAREFA: <TAREFA>
+PREPARO (so na 1a vez nesta conversa)
+  cd na pasta do clone do PlanetExplorer
+  git checkout main && git pull
+  bash tools/agent/agent.sh setup
+  bash tools/agent/agent.sh name
+  -> o nome impresso e o SEU NOME. Ele fica salvo na maquina e registrado no GitHub
+     (nenhum outro agente pode usar). Nunca invente outro. Esqueceu? rode "agent.sh name" de novo.
 
-1. No clone: git checkout main && git pull ; bash tools/agent/agent.sh doctor  (se falhar: bash tools/agent/agent.sh setup)
-2. bash tools/agent/agent.sh start <NOME> <TAREFA> --here      (nunca trabalhe na main)
-3. Consulte GUIA_DA_BIBLIOTECA.md para achar os arquivos.
-4. ANTES de editar qualquer arquivo existente que outro agente possa tocar:
-   bash tools/agent/agent.sh claim <arquivo-ou-pasta/>
-   - Se responder OCUPADO (exit 2): NAO edite esse arquivo. Faca outra parte ou use --wait 30.
-   - Arquivos de tools/agent/hot-files.txt exigem claim (o commit e bloqueado sem ela).
-5. Commits pequenos: git commit -m "[<NOME>] descricao"
-6. Rode bash tools/agent/agent.sh sync no inicio, a cada hora e antes de entregar.
-   Em conflito: junte AS DUAS versoes; nunca apague o trabalho de outro agente.
-   Se nao entender o codigo do outro: git rebase --abort e me avise.
-7. Entregue com: bash tools/agent/agent.sh land
-   (abre o PR, espera o MERGE AUTOMATICO e limpa tudo; pode levar alguns minutos - aguarde)
-   - saida 1 (CI reprovou): corrija, commite e rode land de novo
-   - saida 3 (conflito): rode sync, junte as duas versoes, commite e rode land de novo
-   - saida 5 (demorou): rode land de novo
-   - saida 6 (precisa merge manual): me avise
-8. So considere a tarefa concluida quando o land terminar com sucesso (saida 0).
-PROIBIDO: push na main, git push --force em branch alheio, --no-verify, AGENT_SKIP_HOOKS=1,
-editar arquivo reservado por outro, desligar ou alterar os hooks.
-Continue cumprindo as regras do AGENTS.md (GUIA, visual 3D nos interagiveis [F], zero emoji na UI).
-Ao terminar, responda com: link do PR (ja mergeado), arquivos alterados e um resumo do que mudou.
+PARA CADA TAREFA QUE EU MANDAR
+  1. bash tools/agent/agent.sh task "<resumo da tarefa em ate 8 palavras>"
+     -> cria o branch agent/<seu-nome>/<nome-da-tarefa> a partir da main atual.
+     -> comece a resposta com:  Agente <seu-nome> | tarefa <nome-da-tarefa>
+     -> saida 4 = voce ainda tem tarefa nao entregue: entregue ela (passo 6) e repita o passo 1.
+  2. Consulte GUIA_DA_BIBLIOTECA.md para achar os arquivos.
+  3. ANTES de editar arquivo que ja existe: bash tools/agent/agent.sh claim <arquivo-ou-pasta/>
+     -> OCUPADO (saida 2) = outro agente esta nele. NAO edite. Faca outra parte ou use --wait 30.
+     -> arquivos de tools/agent/hot-files.txt exigem claim (o commit e bloqueado sem ela).
+  4. Commits pequenos: git commit -m "[<seu-nome>] o que mudou"
+  5. bash tools/agent/agent.sh sync de vez em quando e antes de entregar.
+     Conflito: junte AS DUAS versoes; nunca apague o trabalho de outro agente.
+  6. Entregue: bash tools/agent/agent.sh land
+     (abre o PR, espera o MERGE AUTOMATICO e limpa tudo; leva alguns minutos, aguarde)
+     - 0 = entregue
+     - 1 = CI reprovou: corrija, commit, land de novo
+     - 3 = conflito: sync, junte as duas versoes, commit, land de novo
+     - 5 = demorou: land de novo
+     - 6 = precisa merge manual: me avise e siga para a proxima tarefa
+  7. Responda:  Agente <seu-nome> | tarefa <nome-da-tarefa> | ENTREGUE
+     + link do PR + arquivos alterados + resumo do que mudou.
+
+VARIAS TAREFAS NA MESMA MENSAGEM: uma por vez, na ordem, cada uma com seu proprio task e land.
+TAREFA QUE EU CANCELAR: bash tools/agent/agent.sh abandon
+AJUDANTES (/swarm): todos trabalham no SEU branch, cada ajudante com arquivos exclusivos;
+so voce (agente principal) roda task, claim e land.
+
+PROIBIDO: trabalhar ou dar push na main, git push --force, --no-verify, AGENT_SKIP_HOOKS=1,
+editar arquivo reservado por outro agente, mexer em tools/agent/ ou nos hooks.
+Continue cumprindo o AGENTS.md (GUIA, visual 3D nos interagiveis [F], zero emoji na UI).
 ```
 
 ### Integrador
@@ -388,5 +418,3 @@ Nao precisa mais: a fila de merge automatico faz esse papel. So intervenha quand
 | `.gitattributes` | Smart Merge do Unity + binarios (sem mexer em fim de linha) |
 | `docs/MULTI_AGENTES_GIT.md` | Este documento |
 | `AGENTS_MULTIAGENTE_REGRAS.md` | Bloco para colar no fim do `AGENTS.md` |
-
-> Teste ao vivo (29/12/2026): PR de agente entregue com `land` e juntado sozinho pela fila de merge automatico.
