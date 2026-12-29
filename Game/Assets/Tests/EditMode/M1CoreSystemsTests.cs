@@ -420,11 +420,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(inv.TryAddItemWithReason("eq_exoarmor", 1, out _));
             Assert.AreEqual("I can't carry any more", overweightEvents[1].msg);
 
-            // Rejeição por espaço na grade 10x8 (40 pets 2x1 MaxStack=1 preenchem 80/80 células)
+            // Rejeição por espaço na grade 10x8 (40 braçadeiras 2x1 MaxStack=1 preenchem 80/80 células)
             var fullInv = new InventorySystem { MaxSlots = 120, MaxWeight = 5000f, PreferredLanguage = GameLanguage.BR };
             for (int i = 0; i < 40; i++)
             {
-                Assert.IsTrue(fullInv.AddItem("pet_pug", 1), $"Falha ao preencher slot 2x1 #{i}/40");
+                Assert.IsTrue(fullInv.AddItem("eq_forearm_bracer", 1), $"Falha ao preencher slot 2x1 #{i}/40");
             }
             Assert.AreEqual(80, fullInv.UsedGridCells);
             bool overloadedSpaceFired = false;

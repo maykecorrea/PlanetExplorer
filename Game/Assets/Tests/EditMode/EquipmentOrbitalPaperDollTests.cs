@@ -35,9 +35,9 @@ namespace PlanetDiscover.Tests.EditMode
                 modal.Open(CharacterModalTab.Equipment);
                 var panel = uiMgr.Root.Q("character_sidebar_panel");
 
-                // 7 abas preservadas ocupando 100% da ponte (sem botões [Q] e [E] comprimindo os rótulos)
+                // Todas as abas preservadas ocupando 100% da ponte (sem botões [Q] e [E] comprimindo os rótulos)
                 var tabs = panel.Q("character_sidebar_tabs");
-                Assert.AreEqual(7, tabs.childCount);
+                Assert.AreEqual(SplitCharacterModalPanel.TotalCharacterModalTabs, tabs.childCount);
                 Assert.IsNull(panel.Q("character_tab_shortcut_q"));
                 Assert.IsNull(panel.Q("character_tab_shortcut_e"));
 

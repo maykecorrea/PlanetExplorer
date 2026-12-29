@@ -6,6 +6,7 @@ using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
 using PlanetDiscover.Core.UI;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -24,13 +25,14 @@ namespace PlanetDiscover.Presentation.UI
         Professions = 5,
         Party = 6,
         Missions = 7,
-        Passives = 8
+        Passives = 8,
+        Pets = 9
     }
 
     /// <summary>
     /// Ficha / inventário em TELA CHEIA (Full Screen AAA — sem meia tela):
     /// - Ocupa 100% da tela em 2 colunas lado a lado: conteúdo da aba à esquerda (~60%) e palco 3D amplo do herói à direita (~40%).
-    /// - Abas no topo (Inventário, Equipamentos, Clã, Magias, Nível, Profissões, Grupo, Missões, Passivas), drag/equip, tooltips de comparação, gemas e suporte a gamepad.
+    /// - Abas no topo (Inventário, Equipamentos, Clã, Magias, Nível, Profissões, Grupo, Missões, Passivas, Pets), drag/equip, tooltips de comparação, gemas e suporte a gamepad.
     /// - Palco 3D com Idle ereto limpo, rotação por mouse (arrastar), botões ou analógico direito do controle.
     /// </summary>
     public sealed partial class SplitCharacterModalPanel : MonoBehaviour
@@ -268,7 +270,8 @@ namespace PlanetDiscover.Presentation.UI
                     || _activeTab == CharacterModalTab.Professions
                     || _activeTab == CharacterModalTab.Party
                     || _activeTab == CharacterModalTab.Missions
-                    || _activeTab == CharacterModalTab.Passives)
+                    || _activeTab == CharacterModalTab.Passives
+                    || _activeTab == CharacterModalTab.Pets)
                 {
                     RefreshActiveTabContent();
                 }
@@ -282,6 +285,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 inventoryChanged = !ReferenceEquals(_inventory, _session.Inventory);
                 _inventory = _session.Inventory;
+                _inventory?.MigratePetsFromBag();
             }
             if (ensureSync)
                 _inventory?.EnsureGridSynchronized();
@@ -329,9 +333,9 @@ namespace PlanetDiscover.Presentation.UI
                     RefreshActiveTabContent();
                     return;
                 }
-                if (_activeTab == CharacterModalTab.Inventory)
+                if (_activeTab == CharacterModalTab.Inventory || _activeTab == CharacterModalTab.Pets)
                 {
-                    ulong sig = ComputeInventoryGridSignature(_inventory);
+                    ulong sig = ComputeInventoryGridSignature(_inventory, _session);
                     if (!ReferenceEquals(_lastRenderedInventoryRef, _inventory) || sig != _lastRenderedInventoryGridHash)
                     {
                         _inventory?.EnsureGridSynchronized();
@@ -374,24 +378,97 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        private static ulong ComputeInventoryGridSignature(InventorySystem inv)
+        private static ulong ComputeInventoryGridSignature(InventorySystem inv, GameSession session = null)
         {
-            if (inv == null) return 0UL;
+            if (inv == null && session == null) return 0UL;
             ulong h = 14695981039346656037UL;
-            MixHash(ref h, inv.InfiniteBackpack ? 1 : 0);
-            MixHash(ref h, inv.MaxSlots);
-            MixHash(ref h, inv.MaxWeight.GetHashCode());
-
-            if (inv.Stacks != null)
+            if (inv != null)
             {
-                MixHash(ref h, inv.Stacks.Count);
-                for (int i = 0; i < inv.Stacks.Count; i++)
+                MixHash(ref h, inv.InfiniteBackpack ? 1 : 0);
+                MixHash(ref h, inv.MaxSlots);
+                MixHash(ref h, inv.MaxWeight.GetHashCode());
+
+                if (inv.Stacks != null)
                 {
-                    var s = inv.Stacks[i];
-                    if (s == null) { MixHash(ref h, -1); continue; }
-                    MixHash(ref h, s.ItemId);
-                    MixHash(ref h, (int)s.Quality);
-                    MixHash(ref h, s.Quantity);
+                    MixHash(ref h, inv.Stacks.Count);
+                    for (int i = 0; i < inv.Stacks.Count; i++)
+                    {
+                        var s = inv.Stacks[i];
+                        if (s == null) { MixHash(ref h, -1); continue; }
+                        MixHash(ref h, s.ItemId);
+                        MixHash(ref h, (int)s.Quality);
+                        MixHash(ref h, s.Quantity);
+                    }
+                }
+                else
+                {
+                    MixHash(ref h, -2);
+                }
+
+                if (inv.GridPlacements != null)
+                {
+                    MixHash(ref h, inv.GridPlacements.Count);
+                    for (int i = 0; i < inv.GridPlacements.Count; i++)
+                    {
+                        var p = inv.GridPlacements[i];
+                        if (p == null) { MixHash(ref h, -1); continue; }
+                        MixHash(ref h, p.PlacementId);
+                        MixHash(ref h, p.ItemId);
+                        MixHash(ref h, (int)p.Quality);
+                        MixHash(ref h, p.Quantity);
+                        MixHash(ref h, p.GridX);
+                        MixHash(ref h, p.GridY);
+                        MixHash(ref h, p.Width);
+                        MixHash(ref h, p.Height);
+                    }
+                }
+                else
+                {
+                    MixHash(ref h, -2);
+                }
+
+                if (inv.OverflowMailbox != null)
+                {
+                    MixHash(ref h, inv.OverflowMailbox.Count);
+                    for (int i = 0; i < inv.OverflowMailbox.Count; i++)
+                    {
+                        var st = inv.OverflowMailbox[i];
+                        if (st == null) { MixHash(ref h, -1); continue; }
+                        MixHash(ref h, st.ItemId);
+                        MixHash(ref h, (int)st.Quality);
+                        MixHash(ref h, st.Quantity);
+                    }
+                }
+                else
+                {
+                    MixHash(ref h, -2);
+                }
+
+                if (inv.OwnedPetIds != null)
+                {
+                    MixHash(ref h, inv.OwnedPetIds.Count);
+                    for (int i = 0; i < inv.OwnedPetIds.Count; i++)
+                        MixHash(ref h, inv.OwnedPetIds[i]);
+                }
+                else
+                {
+                    MixHash(ref h, -2);
+                }
+            }
+            else
+            {
+                MixHash(ref h, -3);
+            }
+
+            if (session?.PlayerSquad != null)
+            {
+                MixHash(ref h, session.PlayerSquad.Count);
+                for (int i = 0; i < session.PlayerSquad.Count; i++)
+                {
+                    var u = session.PlayerSquad[i];
+                    if (u == null) { MixHash(ref h, -1); continue; }
+                    MixHash(ref h, u.UnitId);
+                    MixHash(ref h, u.EquippedPetId);
                 }
             }
             else
@@ -399,38 +476,15 @@ namespace PlanetDiscover.Presentation.UI
                 MixHash(ref h, -2);
             }
 
-            if (inv.GridPlacements != null)
+            if (session?.ReserveSquad != null)
             {
-                MixHash(ref h, inv.GridPlacements.Count);
-                for (int i = 0; i < inv.GridPlacements.Count; i++)
+                MixHash(ref h, session.ReserveSquad.Count);
+                for (int i = 0; i < session.ReserveSquad.Count; i++)
                 {
-                    var p = inv.GridPlacements[i];
-                    if (p == null) { MixHash(ref h, -1); continue; }
-                    MixHash(ref h, p.PlacementId);
-                    MixHash(ref h, p.ItemId);
-                    MixHash(ref h, (int)p.Quality);
-                    MixHash(ref h, p.Quantity);
-                    MixHash(ref h, p.GridX);
-                    MixHash(ref h, p.GridY);
-                    MixHash(ref h, p.Width);
-                    MixHash(ref h, p.Height);
-                }
-            }
-            else
-            {
-                MixHash(ref h, -2);
-            }
-
-            if (inv.OverflowMailbox != null)
-            {
-                MixHash(ref h, inv.OverflowMailbox.Count);
-                for (int i = 0; i < inv.OverflowMailbox.Count; i++)
-                {
-                    var st = inv.OverflowMailbox[i];
-                    if (st == null) { MixHash(ref h, -1); continue; }
-                    MixHash(ref h, st.ItemId);
-                    MixHash(ref h, (int)st.Quality);
-                    MixHash(ref h, st.Quantity);
+                    var u = session.ReserveSquad[i];
+                    if (u == null) { MixHash(ref h, -1); continue; }
+                    MixHash(ref h, u.UnitId);
+                    MixHash(ref h, u.EquippedPetId);
                 }
             }
             else
@@ -786,7 +840,7 @@ namespace PlanetDiscover.Presentation.UI
             return false;
         }
 
-        public const int TotalCharacterModalTabs = 9;
+        public const int TotalCharacterModalTabs = 10;
 
         public void SelectPreviousTab()
         {
@@ -964,6 +1018,13 @@ namespace PlanetDiscover.Presentation.UI
             CreateTabButton(tabsBar, CharacterModalTab.Party, "GRUPO", "Formação & IA", PartyTabIconResource);
             CreateTabButton(tabsBar, CharacterModalTab.Missions, "MISSÕES", "Crônicas", MissionsTabIconResource);
             CreateTabButton(tabsBar, CharacterModalTab.Passives, "PASSIVAS", "Matriz Astral", PassivesTabIconResource);
+            var petTabLang = _inventory?.PreferredLanguage ?? GameLanguage.BR;
+            CreateTabButton(
+                tabsBar,
+                CharacterModalTab.Pets,
+                PetsTabLocalization.GetTabLabel(petTabLang),
+                PetsTabLocalization.GetTabSubtitle(petTabLang, ComputeTotalOwnedPetsCountForUi()),
+                "Textures/UI/Tabs/tab_pets_icon");
 
             tabsHeaderRow.Add(tabsBar);
             panel.Add(tabsHeaderRow);
@@ -1109,11 +1170,11 @@ namespace PlanetDiscover.Presentation.UI
             ApplyHeaderChipMetrics(_headerSkillSpentChip, _headerSkillSpentLabel, null, chipFont, 0f, chipPadR, chipPadR, chipPadV, chipGapR, 0f);
             ApplyHeaderChipMetrics(_headerSkillJpChip, _headerSkillJpLabel, null, chipFont, 0f, chipPadR, chipPadR, chipPadV, chipGapR, 0f);
 
-            float tabIcon = ultraCompact ? 30f : (compact ? 36f : TabIconSize);
-            float tabFont = ultraCompact ? 11.5f : (compact ? 13f : TabLabelFontSize);
-            float tabSubFont = ultraCompact ? 8.5f : (compact ? 9.5f : 10f);
-            float tabIconGap = ultraCompact ? 4f : (compact ? 5f : 7f);
-            float tabPadH = ultraCompact ? 3f : (compact ? 4f : 6f);
+            float tabIcon = ultraCompact ? 24f : (compact ? 32f : TabIconSize);
+            float tabFont = ultraCompact ? 10.5f : (compact ? 12f : TabLabelFontSize);
+            float tabSubFont = ultraCompact ? 8f : (compact ? 9f : 10f);
+            float tabIconGap = ultraCompact ? 3f : (compact ? 4f : 7f);
+            float tabPadH = ultraCompact ? 2f : (compact ? 3f : 6f);
             foreach (var kvp in _tabButtons)
             {
                 var btn = kvp.Value;
@@ -1483,6 +1544,7 @@ namespace PlanetDiscover.Presentation.UI
                 case CharacterModalTab.Party: return 6;
                 case CharacterModalTab.Missions: return 7;
                 case CharacterModalTab.Passives: return 8;
+                case CharacterModalTab.Pets: return 9;
                 default: return 0;
             }
         }
@@ -1728,6 +1790,8 @@ namespace PlanetDiscover.Presentation.UI
             var iconTex = Resources.Load<Texture2D>(iconResourcePath);
             if (iconTex == null && tab == CharacterModalTab.Professions)
                 iconTex = GetOrCreateFallbackProfessionsTabIcon();
+            else if (iconTex == null && tab == CharacterModalTab.Pets)
+                iconTex = Resources.Load<Texture2D>("Textures/UI/Equipment/silhouette_pet");
             if (iconTex != null)
             {
                 iconEl = new VisualElement { name = "character_tab_icon", pickingMode = PickingMode.Ignore };
@@ -1995,6 +2059,11 @@ namespace PlanetDiscover.Presentation.UI
                     break;
                 case CharacterModalTab.Passives:
                     BuildPassivesView(_leftContentContainer);
+                    break;
+                case CharacterModalTab.Pets:
+                    _lastRenderedInventoryRef = _inventory;
+                    _lastRenderedInventoryGridHash = ComputeInventoryGridSignature(_inventory, _session);
+                    BuildPetsTabView(_leftContentContainer);
                     break;
                 case CharacterModalTab.Attributes:
                 default:
@@ -5252,6 +5321,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (invSub != null)
                     invSub.text = (_inventory != null && _inventory.InfiniteBackpack) ? "Bolsa ∞" : "Bolsa 10×8";
             }
+            UpdatePetsTabSubtitleIfPresent();
             if (_headerSovereignsLabel != null)
             {
                 _headerSovereignsLabel.text = $"{gold:N0} SOB";
@@ -5288,7 +5358,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _inventory?.EnsureGridSynchronized();
             _lastRenderedInventoryRef = _inventory;
-            _lastRenderedInventoryGridHash = ComputeInventoryGridSignature(_inventory);
+            _lastRenderedInventoryGridHash = ComputeInventoryGridSignature(_inventory, _session);
             RefreshHeaderResourceIndicators();
 
             // Grade Tetris 10x8 preenchendo TODA a área útil do painel esquerdo (sem barras extras em cima/embaixo)
@@ -8525,9 +8595,13 @@ namespace PlanetDiscover.Presentation.UI
 
             string slotOrCat = isEquip ? report.TargetSlotDisplayName : FormatItemCategoryPtBr(def);
             bool sellProtected = def != null && def.IsSellProtected;
-            var metaLbl = new Label(sellProtected
-                ? $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg"
-                : $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg  ·  Venda: {report.SellPriceSovereigns:N0} SOB")
+            bool isPetTooltip = HistoricalItemRules.IsPet(def);
+            string metaText = isPetTooltip
+                ? PetsTabLocalization.GetMetaWeightSpaceLine(_inventory?.PreferredLanguage ?? GameLanguage.BR)
+                : (sellProtected
+                    ? $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg"
+                    : $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg  ·  Venda: {report.SellPriceSovereigns:N0} SOB");
+            var metaLbl = new Label(metaText)
             {
                 name = "hover_tooltip_meta",
                 pickingMode = PickingMode.Ignore

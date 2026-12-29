@@ -851,6 +851,9 @@ namespace PlanetDiscover.Backend
                 snap.PlanetGrids.Add(pDto);
             }
 
+            if (snap.Inventory != null && snap.Inventory.OwnedPetIds == null)
+                snap.Inventory.OwnedPetIds = new List<string>();
+
             return JsonUtility.ToJson(snap, true);
         }
 
@@ -877,6 +880,13 @@ namespace PlanetDiscover.Backend
                     grid.ImportModifiedChunks(map);
                     session.PlanetGrids[pDto.PlanetId] = grid;
                 }
+            }
+
+            if (snap.Inventory != null)
+            {
+                if (snap.Inventory.OwnedPetIds == null)
+                    snap.Inventory.OwnedPetIds = new List<string>();
+                snap.Inventory.MigratePetsFromBag();
             }
 
             session.RestoreCoreState(

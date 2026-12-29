@@ -78,6 +78,8 @@ namespace PlanetDiscover.Core.Items
         public List<InventoryGridPlacement> GridPlacements = new List<InventoryGridPlacement>();
         /// <summary>Itens que não couberam na grade após migrar pilhas ilegais (ex.: equipamento com Quantity &gt; MaxStack em save antigo). Persistido no save; sem perda.</summary>
         public List<ItemStack> OverflowMailbox = new List<ItemStack>();
+        /// <summary>Coleção exclusiva de Pets Companheiros (0 kg, 0 espaço na grade Tetris e fora de MaxSlots). Persistida no save e compatível com v1..v8.</summary>
+        public List<string> OwnedPetIds = new List<string>();
 
         /// <summary>Número efetivo de linhas da grade (8 no modo padrão; expande automaticamente quando InfiniteBackpack está ativo).</summary>
         public int EffectiveGridRows
@@ -142,6 +144,7 @@ namespace PlanetDiscover.Core.Items
                     var s = Stacks[i];
                     if (s == null || s.Quantity <= 0) continue;
                     var def = ItemCatalog.Get(s.ItemId);
+                    if (HistoricalItemRules.IsPet(def)) continue;
                     double unitW = def != null ? Math.Max(0d, (double)def.Weight) : 0.25d;
                     total += unitW * (long)s.Quantity;
                 }
@@ -174,16 +177,161 @@ namespace PlanetDiscover.Core.Items
             return BaseMaxWeight + strDelta * 2.5f + staDelta * 1.5f + packBonus + siloBonus;
         }
 
+        public static bool IsPetItem(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            var def = ItemCatalog.Get(itemId);
+            return def != null && HistoricalItemRules.IsPet(def);
+        }
+
+        public int TotalOwnedPetsCount => OwnedPetIds != null ? OwnedPetIds.Count : 0;
+
+        public int GetOwnedPetCount(string itemId)
+        {
+            if (OwnedPetIds == null || string.IsNullOrEmpty(itemId)) return 0;
+            int count = 0;
+            for (int i = 0; i < OwnedPetIds.Count; i++)
+            {
+                if (string.Equals(OwnedPetIds[i], itemId, StringComparison.OrdinalIgnoreCase))
+                    count++;
+            }
+            return count;
+        }
+
+        public List<string> GetDistinctOwnedPetIds()
+        {
+            var result = new List<string>();
+            if (OwnedPetIds == null || OwnedPetIds.Count == 0) return result;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < OwnedPetIds.Count; i++)
+            {
+                string id = OwnedPetIds[i];
+                if (string.IsNullOrEmpty(id)) continue;
+                if (seen.Add(id))
+                    result.Add(id);
+            }
+            result.Sort(StringComparer.OrdinalIgnoreCase);
+            return result;
+        }
+
+        public bool TryAddPetToCollection(string itemId, int quantity = 1)
+        {
+            if (quantity <= 0 || !IsPetItem(itemId)) return false;
+            return AppendPetCopies(itemId, quantity) > 0;
+        }
+
+        private int AppendPetCopies(string itemId, int quantity)
+        {
+            if (quantity <= 0) return 0;
+            var def = ItemCatalog.Get(itemId);
+            if (def == null || !HistoricalItemRules.IsPet(def)) return 0;
+            if (OwnedPetIds == null) OwnedPetIds = new List<string>();
+            string canonicalId = def.Id;
+            for (int q = 0; q < quantity; q++)
+                OwnedPetIds.Add(canonicalId);
+            return quantity;
+        }
+
+        /// <summary>
+        /// Migra qualquer Pet encontrado em <see cref="Stacks"/>, <see cref="GridPlacements"/> ou <see cref="OverflowMailbox"/>
+        /// para <see cref="OwnedPetIds"/>, preservando o lockstep 1:1 e as coordenadas dos demais itens.
+        /// Não é chamado por <see cref="EnsureGridSynchronized"/> (os chamadores executam explicitamente ao carregar ou sincronizar).
+        /// </summary>
+        public int MigratePetsFromBag()
+        {
+            if (Stacks == null) Stacks = new List<ItemStack>();
+            if (GridPlacements == null) GridPlacements = new List<InventoryGridPlacement>();
+            if (OverflowMailbox == null) OverflowMailbox = new List<ItemStack>();
+            if (OwnedPetIds == null) OwnedPetIds = new List<string>();
+
+            bool inLockstep = Stacks.Count == GridPlacements.Count;
+            if (inLockstep)
+            {
+                for (int i = 0; i < Stacks.Count; i++)
+                {
+                    var s = Stacks[i];
+                    var p = GridPlacements[i];
+                    if (s == null || p == null || s.ItemId != p.ItemId || s.Quality != p.Quality || s.Quantity != p.Quantity)
+                    {
+                        inLockstep = false;
+                        break;
+                    }
+                }
+            }
+
+            int moved = 0;
+            if (inLockstep)
+            {
+                for (int i = Stacks.Count - 1; i >= 0; i--)
+                {
+                    var s = Stacks[i];
+                    if (s == null || !IsPetItem(s.ItemId)) continue;
+                    if (s.Quantity > 0)
+                        moved += AppendPetCopies(s.ItemId, s.Quantity);
+                    Stacks.RemoveAt(i);
+                    GridPlacements.RemoveAt(i);
+                }
+            }
+            else
+            {
+                var movedPetIdsFromStacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = Stacks.Count - 1; i >= 0; i--)
+                {
+                    var s = Stacks[i];
+                    if (s == null || !IsPetItem(s.ItemId)) continue;
+                    if (s.Quantity > 0)
+                    {
+                        int added = AppendPetCopies(s.ItemId, s.Quantity);
+                        if (added > 0)
+                        {
+                            moved += added;
+                            movedPetIdsFromStacks.Add(s.ItemId);
+                        }
+                    }
+                    Stacks.RemoveAt(i);
+                }
+
+                for (int i = GridPlacements.Count - 1; i >= 0; i--)
+                {
+                    var p = GridPlacements[i];
+                    if (p == null || !IsPetItem(p.ItemId)) continue;
+                    if (p.Quantity > 0 && !movedPetIdsFromStacks.Contains(p.ItemId))
+                        moved += AppendPetCopies(p.ItemId, p.Quantity);
+                    GridPlacements.RemoveAt(i);
+                }
+            }
+
+            for (int i = OverflowMailbox.Count - 1; i >= 0; i--)
+            {
+                var st = OverflowMailbox[i];
+                if (st == null || !IsPetItem(st.ItemId)) continue;
+                if (st.Quantity > 0)
+                    moved += AppendPetCopies(st.ItemId, st.Quantity);
+                OverflowMailbox.RemoveAt(i);
+            }
+
+            if (!inLockstep)
+                EnsureGridSynchronized();
+
+            return moved;
+        }
+
         public int GetCount(string itemId, ItemQuality? qualityFilter = null)
         {
-            if (Stacks == null || string.IsNullOrEmpty(itemId)) return 0;
+            if (string.IsNullOrEmpty(itemId)) return 0;
             long total = 0;
-            for (int i = 0; i < Stacks.Count; i++)
+            if (IsPetItem(itemId) && (!qualityFilter.HasValue || qualityFilter.Value == ItemQuality.Normal))
+                total += GetOwnedPetCount(itemId);
+
+            if (Stacks != null)
             {
-                var s = Stacks[i];
-                if (s == null || s.Quantity <= 0 || s.ItemId != itemId) continue;
-                if (qualityFilter.HasValue && s.Quality != qualityFilter.Value) continue;
-                total += s.Quantity;
+                for (int i = 0; i < Stacks.Count; i++)
+                {
+                    var s = Stacks[i];
+                    if (s == null || s.Quantity <= 0 || s.ItemId != itemId) continue;
+                    if (qualityFilter.HasValue && s.Quality != qualityFilter.Value) continue;
+                    total += s.Quantity;
+                }
             }
             return total > int.MaxValue ? int.MaxValue : (int)total;
         }
@@ -625,13 +773,21 @@ namespace PlanetDiscover.Core.Items
 
         public bool TryAddItemWithReason(string itemId, int quantity, out InventoryRejectReason reason, ItemQuality quality = ItemQuality.Normal)
         {
-            EnsureGridSynchronized();
             var def = ItemCatalog.Get(itemId);
             if (quantity <= 0 || def == null)
             {
                 reason = InventoryRejectReason.InvalidItem;
                 return false;
             }
+
+            if (HistoricalItemRules.IsPet(def))
+            {
+                TryAddPetToCollection(def.Id, quantity);
+                reason = InventoryRejectReason.None;
+                return true;
+            }
+
+            EnsureGridSynchronized();
 
             if (!InfiniteBackpack)
             {
@@ -745,11 +901,39 @@ namespace PlanetDiscover.Core.Items
 
         public bool RemoveItem(string itemId, int quantity, ItemQuality? exactQuality = null)
         {
-            EnsureGridSynchronized();
-            if (quantity <= 0 || GetCount(itemId, exactQuality) < quantity)
+            if (quantity <= 0 || string.IsNullOrEmpty(itemId))
                 return false;
 
             int remaining = quantity;
+            if (IsPetItem(itemId))
+            {
+                if (GetCount(itemId, exactQuality) < quantity)
+                    return false;
+
+                if ((!exactQuality.HasValue || exactQuality.Value == ItemQuality.Normal) && OwnedPetIds != null)
+                {
+                    for (int i = OwnedPetIds.Count - 1; i >= 0 && remaining > 0; i--)
+                    {
+                        if (string.Equals(OwnedPetIds[i], itemId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            OwnedPetIds.RemoveAt(i);
+                            remaining--;
+                        }
+                    }
+                }
+
+                if (remaining <= 0)
+                    return true;
+
+                EnsureGridSynchronized();
+            }
+            else
+            {
+                EnsureGridSynchronized();
+                if (GetCount(itemId, exactQuality) < quantity)
+                    return false;
+            }
+
             for (int i = Stacks.Count - 1; i >= 0 && remaining > 0; i--)
             {
                 var s = Stacks[i];

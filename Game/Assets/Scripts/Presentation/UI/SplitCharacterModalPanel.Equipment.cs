@@ -588,7 +588,11 @@ namespace PlanetDiscover.Presentation.UI
 
             string detailStr = isEquipped
                 ? BuildItemShortBonusText(def)
-                : (bagMatches > 0 ? $"— vazio —   ({bagMatches} na mochila)" : "— vazio —");
+                : (bagMatches > 0
+                    ? (slot == EquipmentSlot.Pet
+                        ? $"— vazio —   ({bagMatches} na coleção)"
+                        : $"— vazio —   ({bagMatches} na mochila)")
+                    : "— vazio —");
 
             var slotDetail = new Label(detailStr) { pickingMode = PickingMode.Ignore };
             slotDetail.style.fontSize = 10.5f;
@@ -719,7 +723,9 @@ namespace PlanetDiscover.Presentation.UI
 
             row.tooltip = isEquipped
                 ? $"{def.Name} — Clique para trocar | Clique direito para desequipar"
-                : $"{displayTitle} — Clique para equipar da mochila";
+                : (slot == EquipmentSlot.Pet
+                    ? $"{displayTitle} — Clique para equipar da coleção"
+                    : $"{displayTitle} — Clique para equipar da mochila");
 
             // Interações: hover com card AAA de comparação + clique esq. abre/fecha seleção da mochila + clique dir. desequipa rápido
             row.RegisterCallback<PointerEnterEvent>(evt =>
@@ -1176,7 +1182,9 @@ namespace PlanetDiscover.Presentation.UI
                     ? (!string.IsNullOrEmpty(offhandRequiredFamilyName)
                         ? $"Nenhum Escudo ou {offhandRequiredFamilyName} disponível na mochila."
                         : "Nenhum Escudo ou Arma de 1 Mão disponível na mochila.")
-                    : $"Nenhum item de {slotName} disponível na mochila.";
+                    : (_selectedEquipSlot == EquipmentSlot.Pet
+                        ? "Nenhum pet disponível na coleção."
+                        : $"Nenhum item de {slotName} disponível na mochila.");
                 var emptyLbl = new Label(emptyText);
                 emptyLbl.style.fontSize = 12;
                 emptyLbl.style.color = CosmicTheme.TextMuted;
@@ -1661,17 +1669,37 @@ namespace PlanetDiscover.Presentation.UI
 
         private int CountEquippableBagMatchesForSlot(EquipmentSlot slot)
         {
-            if (_inventory?.GridPlacements == null) return 0;
+            if (_inventory == null) return 0;
             int count = 0;
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < _inventory.GridPlacements.Count; i++)
+
+            if (slot == EquipmentSlot.Pet)
             {
-                var p = _inventory.GridPlacements[i];
-                if (p == null || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0) continue;
-                if (!seen.Add(p.ItemId)) continue;
-                var def = ItemCatalog.Get(p.ItemId);
-                if (def != null && DoesItemMatchSlotFilter(def, slot, _unit))
-                    count++;
+                var ownedPets = _inventory.GetDistinctOwnedPetIds();
+                if (ownedPets != null)
+                {
+                    for (int i = 0; i < ownedPets.Count; i++)
+                    {
+                        string petId = ownedPets[i];
+                        if (string.IsNullOrEmpty(petId) || !seen.Add(petId)) continue;
+                        var def = ItemCatalog.Get(petId);
+                        if (def != null && def.EquipSlot == EquipmentSlot.Pet && DoesItemMatchSlotFilter(def, slot, _unit))
+                            count++;
+                    }
+                }
+            }
+
+            if (_inventory.GridPlacements != null)
+            {
+                for (int i = 0; i < _inventory.GridPlacements.Count; i++)
+                {
+                    var p = _inventory.GridPlacements[i];
+                    if (p == null || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0) continue;
+                    if (!seen.Add(p.ItemId)) continue;
+                    var def = ItemCatalog.Get(p.ItemId);
+                    if (def != null && DoesItemMatchSlotFilter(def, slot, _unit))
+                        count++;
+                }
             }
             return count;
         }
@@ -1679,18 +1707,41 @@ namespace PlanetDiscover.Presentation.UI
         private List<(string itemId, ItemDefinition def, int qty)> CollectContextualEquippableItems()
         {
             var result = new List<(string, ItemDefinition, int)>();
-            if (_inventory?.GridPlacements == null) return result;
+            if (_inventory == null) return result;
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            for (int i = 0; i < _inventory.GridPlacements.Count; i++)
+            if (!_equipFilterBySlot || _selectedEquipSlot == EquipmentSlot.Pet)
             {
-                var p = _inventory.GridPlacements[i];
-                if (p == null || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0) continue;
-                if (!seen.Add(p.ItemId)) continue;
-                var def = ItemCatalog.Get(p.ItemId);
-                if (def == null || def.EquipSlot == EquipmentSlot.None || def.EquipSlot == EquipmentSlot.Backpack) continue;
-                if (_equipFilterBySlot && !DoesItemMatchSlotFilter(def, _selectedEquipSlot, _unit)) continue;
-                result.Add((p.ItemId, def, _inventory.GetCount(p.ItemId)));
+                var ownedPets = _inventory.GetDistinctOwnedPetIds();
+                if (ownedPets != null)
+                {
+                    for (int i = 0; i < ownedPets.Count; i++)
+                    {
+                        string petId = ownedPets[i];
+                        if (string.IsNullOrEmpty(petId) || !seen.Add(petId)) continue;
+                        var def = ItemCatalog.Get(petId);
+                        if (def == null || def.EquipSlot != EquipmentSlot.Pet) continue;
+                        if (_equipFilterBySlot && !DoesItemMatchSlotFilter(def, _selectedEquipSlot, _unit)) continue;
+                        string canonicalId = def.Id;
+                        int qty = _inventory.GetCount(canonicalId);
+                        if (qty > 0)
+                            result.Add((canonicalId, def, qty));
+                    }
+                }
+            }
+
+            if (_inventory.GridPlacements != null)
+            {
+                for (int i = 0; i < _inventory.GridPlacements.Count; i++)
+                {
+                    var p = _inventory.GridPlacements[i];
+                    if (p == null || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0) continue;
+                    if (!seen.Add(p.ItemId)) continue;
+                    var def = ItemCatalog.Get(p.ItemId);
+                    if (def == null || def.EquipSlot == EquipmentSlot.None || def.EquipSlot == EquipmentSlot.Backpack) continue;
+                    if (_equipFilterBySlot && !DoesItemMatchSlotFilter(def, _selectedEquipSlot, _unit)) continue;
+                    result.Add((p.ItemId, def, _inventory.GetCount(p.ItemId)));
+                }
             }
             return result;
         }

@@ -208,7 +208,7 @@ namespace PlanetDiscover.Core.Items
                 OriginBiome = biome,
                 BasePrice = price,
                 MaxStack = 1,
-                Weight = 2.0f,
+                Weight = 0f,
                 GridWidth = 2,
                 GridHeight = 1,
                 RequiredLevel = reqLevel,

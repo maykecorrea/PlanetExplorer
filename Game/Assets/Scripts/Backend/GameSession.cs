@@ -10982,6 +10982,7 @@ namespace PlanetDiscover.Backend
 
         public void EnsureProtagonistStarterGear()
         {
+            Inventory?.MigratePetsFromBag();
             if (PlayerSquad == null || PlayerSquad.Count == 0) return;
             var protagonist = FindProtagonistUnitInRoster();
             if (protagonist == null) return;
@@ -11082,6 +11083,15 @@ namespace PlanetDiscover.Backend
                 for (int i = 0; i < ReserveSquad.Count; i++)
                 {
                     if (ReserveSquad[i] != null && !string.IsNullOrEmpty(ReserveSquad[i].EquippedPetId))
+                        return true;
+                }
+            }
+            if (Inventory != null && Inventory.OwnedPetIds != null)
+            {
+                for (int i = 0; i < Inventory.OwnedPetIds.Count; i++)
+                {
+                    var petId = Inventory.OwnedPetIds[i];
+                    if (!string.IsNullOrEmpty(petId) && InventorySystem.IsPetItem(petId))
                         return true;
                 }
             }
@@ -11973,6 +11983,11 @@ namespace PlanetDiscover.Backend
             }
             BindClockEvents();
             Inventory = inv ?? new InventorySystem();
+            if (Inventory != null)
+            {
+                if (Inventory.OwnedPetIds == null) Inventory.OwnedPetIds = new List<string>();
+                Inventory.MigratePetsFromBag();
+            }
             Livestock = livestock;
             Upgrades = upgrades;
             Trade = trade;
