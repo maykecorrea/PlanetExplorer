@@ -54,11 +54,15 @@ namespace PlanetDiscover.Presentation.Combat
         private float _healSkillSuppressionSeconds;
 
         private readonly List<IWorldCombatTarget> _specterTargetList = new List<IWorldCombatTarget>(32);
+        private readonly List<IWorldCombatTarget> _specterSplashBuffer = new List<IWorldCombatTarget>(32);
         private readonly Dictionary<IWorldCombatTarget, int> _specterTargetIds = new Dictionary<IWorldCombatTarget, int>(32);
         private readonly Dictionary<int, IWorldCombatTarget> _specterTargetsById = new Dictionary<int, IWorldCombatTarget>(32);
         private int _nextSpecterTargetId = 1;
         private VoidSpecterSummonDirector _specterDirector;
         private VoidSpecterHostAdapter _specterAdapter;
+        private Vector3 _lastSpecterHeroPos;
+        private bool _hasSpecterHeroPos;
+        private float _specterIdleSeconds;
 
         public CombatFluidityEngine Fluidity => _fluidity;
         public bool IsCastingActive => _activeCast != null && _activeCast.IsActive;
@@ -149,9 +153,45 @@ namespace PlanetDiscover.Presentation.Combat
             {
                 ClearVoidSpecters(playDismissVfx: false);
             }
-            else if (_specterDirector != null && !IsSpecterTickPausedOrDead())
+            else if (_specterDirector != null)
             {
-                _specterDirector.Tick(dt, BuildSpecterHostAdapter());
+                if (_specterDirector.ActiveCount > 0 && _host.HeroTransform != null)
+                {
+                    _specterIdleSeconds = 0f;
+                    Vector3 curHeroPos = _host.HeroTransform.position;
+                    if (_hasSpecterHeroPos && (curHeroPos - _lastSpecterHeroPos).sqrMagnitude > 35f * 35f)
+                    {
+                        ClearVoidSpecters(playDismissVfx: false);
+                    }
+                    else
+                    {
+                        _lastSpecterHeroPos = curHeroPos;
+                        _hasSpecterHeroPos = true;
+                    }
+                }
+                else
+                {
+                    _hasSpecterHeroPos = false;
+                    if (_specterDirector.ActiveCount == 0 && (_specterTargetIds.Count > 0 || _specterTargetsById.Count > 0))
+                    {
+                        _specterIdleSeconds += dt;
+                        if (_specterIdleSeconds >= 1.5f)
+                        {
+                            _specterTargetList.Clear();
+                            _specterTargetIds.Clear();
+                            _specterTargetsById.Clear();
+                            _nextSpecterTargetId = 1;
+                            _specterIdleSeconds = 0f;
+                        }
+                    }
+                    else
+                    {
+                        _specterIdleSeconds = 0f;
+                    }
+                }
+
+                if (!IsSpecterTickPausedOrDead())
+                    _specterDirector.Tick(dt, BuildSpecterHostAdapter());
             }
 
             if (allowHotbarInput && !UIInputBlocker.AreGameplayKeysBlocked && !_host.IsDeathRewinding)
@@ -534,6 +574,15 @@ namespace PlanetDiscover.Presentation.Combat
                             BuildSpecterHostAdapter(),
                             triggerPortalChoreography: false,
                             playSpawnSfx: false);
+                        if (_specterDirector != null && _specterDirector.ActiveCount > 0)
+                        {
+                            _specterIdleSeconds = 0f;
+                            if (_host.HeroTransform != null)
+                            {
+                                _lastSpecterHeroPos = _host.HeroTransform.position;
+                                _hasSpecterHeroPos = true;
+                            }
+                        }
                     }
 
                     _host.ShowCombatToast(
@@ -1358,6 +1407,9 @@ namespace PlanetDiscover.Presentation.Combat
             _specterTargetList.Clear();
             _specterTargetIds.Clear();
             _specterTargetsById.Clear();
+            _nextSpecterTargetId = 1;
+            _hasSpecterHeroPos = false;
+            _specterIdleSeconds = 0f;
         }
 
         private Vector3 ResolveWalkableSpecterSpawnPos(Vector3 heroPos, Transform heroTf)
@@ -1397,7 +1449,9 @@ namespace PlanetDiscover.Presentation.Combat
             if (_specterDirector == null) return;
 
             var adapter = BuildSpecterHostAdapter();
-            bool isAsc = hero != null && hero.IsSkillTranscended(ClonePathCatalog.VazInvocarEspectro);
+            bool isAsc = hero != null && (hero.IsSkillTranscended(ClonePathCatalog.VazInvocarEspectro) || hero.IsSkillTranscended(ClonePathCatalog.VazColapsoApocalipse));
+            float duration = VoidSpecterSummonRules.ResolveDurationSeconds(isAsc);
+            float effPower = VoidSpecterSummonRules.ComputeEffectivePowerMultiplier(hero, 1.35f, ClonePathCatalog.VazInvocarEspectro);
             Vector3 flankAxis = heroTf != null ? heroTf.right : Vector3.right;
             flankAxis.y = 0f;
             flankAxis = flankAxis.sqrMagnitude > 0.0001f ? flankAxis.normalized : Vector3.right;
@@ -1407,20 +1461,30 @@ namespace PlanetDiscover.Presentation.Combat
 
             _specterDirector.SpawnSpecter(
                 leftSpawn,
-                12f,
-                1.35f,
+                duration,
+                effPower,
                 isAsc,
                 adapter,
                 triggerPortalChoreography: false,
                 playSpawnSfx: false);
             _specterDirector.SpawnSpecter(
                 rightSpawn,
-                12f,
-                1.35f,
+                duration,
+                effPower,
                 isAsc,
                 adapter,
                 triggerPortalChoreography: false,
                 playSpawnSfx: false);
+
+            if (_specterDirector.ActiveCount > 0)
+            {
+                _specterIdleSeconds = 0f;
+                if (_host.HeroTransform != null)
+                {
+                    _lastSpecterHeroPos = _host.HeroTransform.position;
+                    _hasSpecterHeroPos = true;
+                }
+            }
         }
 
         private VoidSpecterHostAdapter BuildSpecterHostAdapter()
@@ -1453,6 +1517,16 @@ namespace PlanetDiscover.Presentation.Combat
             return _specterAdapter;
         }
 
+        private static float ResolveSpecterTargetBodyRadius(IWorldCombatTarget t)
+        {
+            if (t == null) return 0.7f;
+            if (t.IsFinalBoss) return 1.6f;
+            if (t.IsBoss || t.IsMiniBoss) return 1.2f;
+            if (t is PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor)
+                return PlanetDiscover.Core.Monsters.JackpotGoblinRules.CollisionRadiusMeters;
+            return 0.7f;
+        }
+
         private void CollectSpecterTargets(List<VoidSpecterTargetProxy> output)
         {
             if (output == null || _host == null) return;
@@ -1463,12 +1537,6 @@ namespace PlanetDiscover.Presentation.Combat
             var jackpot = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveInScene(_host.ActiveScene);
             if (jackpot != null && jackpot.IsTargetable && !_specterTargetList.Contains(jackpot))
                 _specterTargetList.Add(jackpot);
-
-            if (_specterTargetIds.Count > 256 && (_specterDirector == null || _specterDirector.ActiveCount == 0))
-            {
-                _specterTargetIds.Clear();
-                _specterTargetsById.Clear();
-            }
 
             for (int i = 0; i < _specterTargetList.Count; i++)
             {
@@ -1483,20 +1551,12 @@ namespace PlanetDiscover.Presentation.Combat
                 }
                 _specterTargetsById[id] = t;
 
-                float radius = t.IsFinalBoss
-                    ? 1.6f
-                    : (t.IsBoss || t.IsMiniBoss
-                        ? 1.2f
-                        : (t is PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor
-                            ? PlanetDiscover.Core.Monsters.JackpotGoblinRules.CollisionRadiusMeters
-                            : 0.7f));
-
                 output.Add(new VoidSpecterTargetProxy
                 {
                     Id = id,
                     Payload = t,
                     Position = t.WorldPosition,
-                    BodyRadius = radius,
+                    BodyRadius = ResolveSpecterTargetBodyRadius(t),
                     IsBoss = t.IsBoss || t.IsMiniBoss
                 });
             }
@@ -1549,30 +1609,119 @@ namespace PlanetDiscover.Presentation.Combat
             var target = proxy.Payload as IWorldCombatTarget;
             if (target == null && _specterTargetsById.TryGetValue(proxy.Id, out var fallbackTarget))
                 target = fallbackTarget;
-            if (target == null || !target.Alive) return;
-            if (target is PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor j && !j.IsTargetable) return;
+
+            bool primaryAlive = target != null && target.Alive
+                && !(target is PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor jp && !jp.IsTargetable);
+            if (!primaryAlive && !isOvercharge) return;
 
             var hero = _host.HeroUnit;
-            float targetYaw = target.Transform != null ? target.Transform.eulerAngles.y : 0f;
-            RelativeArc arc = TacticalTerrainRules.ComputeArc(
-                specterPos.x, specterPos.z,
-                target.WorldPosition.x, target.WorldPosition.z,
-                targetYaw);
-
             float offense = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, ElementType.Dark, true);
             float statusMult = hero != null && hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
             int dex = hero != null ? hero.Dexterity : 0;
+            float safeBoltMult = Mathf.Max(0.20f, boltPowerMult);
+
+            bool anyHit = false;
+            if (primaryAlive)
+            {
+                ApplySingleSpecterBoltHit(
+                    target,
+                    hero,
+                    offense,
+                    statusMult,
+                    dex,
+                    safeBoltMult,
+                    damageScale: 1f,
+                    originPos: specterPos,
+                    showOverchargeTag: isOvercharge);
+                anyHit = true;
+            }
+
+            if (isOvercharge && !_host.IsDeathRewinding)
+            {
+                _specterSplashBuffer.Clear();
+                _host.CollectAliveCombatTargets(_specterSplashBuffer);
+                var jackpot = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveInScene(_host.ActiveScene);
+                if (jackpot != null && jackpot.IsTargetable && !_specterSplashBuffer.Contains(jackpot))
+                    _specterSplashBuffer.Add(jackpot);
+
+                float splashR = VoidSpecterSummonRules.BoltSplashRadiusMeters;
+                var heroTf = _host.HeroTransform;
+                Transform primaryTf = target != null ? target.Transform : null;
+
+                for (int i = 0; i < _specterSplashBuffer.Count; i++)
+                {
+                    if (_host == null || _host.IsDeathRewinding) break;
+                    var other = _specterSplashBuffer[i];
+                    if (other == null || ReferenceEquals(other, target) || !other.Alive || other.Transform == null)
+                        continue;
+                    if (other is PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor otherJackpot && !otherJackpot.IsTargetable)
+                        continue;
+
+                    Vector3 otherPos = other.WorldPosition;
+                    Vector3 delta = otherPos - impactPos;
+                    if (Mathf.Abs(delta.y) > 3.5f)
+                        continue;
+                    delta.y = 0f;
+                    float maxDist = splashR + ResolveSpecterTargetBodyRadius(other);
+                    if (delta.sqrMagnitude > maxDist * maxDist)
+                        continue;
+
+                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(
+                        impactPos,
+                        otherPos,
+                        primaryTf != null ? primaryTf : heroTf,
+                        other.Transform))
+                        continue;
+
+                    ApplySingleSpecterBoltHit(
+                        other,
+                        hero,
+                        offense,
+                        statusMult,
+                        dex,
+                        safeBoltMult,
+                        damageScale: 0.55f,
+                        originPos: impactPos,
+                        showOverchargeTag: false);
+                    anyHit = true;
+                }
+            }
+
+            if (anyHit && _host != null && !_host.IsDeathRewinding)
+                _host.RefreshCombatHud();
+        }
+
+        private void ApplySingleSpecterBoltHit(
+            IWorldCombatTarget target,
+            CombatUnitState hero,
+            float offense,
+            float statusMult,
+            int dex,
+            float safeBoltMult,
+            float damageScale,
+            Vector3 originPos,
+            bool showOverchargeTag)
+        {
+            if (target == null || !target.Alive) return;
+            if (target is PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor jp && !jp.IsTargetable) return;
+
+            float targetYaw = target.Transform != null ? target.Transform.eulerAngles.y : 0f;
+            RelativeArc arc = TacticalTerrainRules.ComputeArc(
+                originPos.x, originPos.z,
+                target.WorldPosition.x, target.WorldPosition.z,
+                targetYaw);
+
             var posBonus = PositionalAttackTagRules.ResolveCombatBonus(arc, dex);
             float arcMult = PositionalAttackTagRules.RollDirectionalDamageMultiplier(arc, dex, _rng);
             float critChance = Mathf.Clamp(0.22f + (hero != null ? hero.BonusCritChance : 0f) + posBonus.BonusCritChance, 0f, 0.90f);
             bool crit = _rng.NextDouble() < critChance;
             float levelGap = CombatEarlyGameBalanceSystem.ComputeLevelGapDamageMultiplier(hero != null ? hero.Level : target.Level, target.Level);
-            float safeBoltMult = Mathf.Max(0.20f, boltPowerMult);
             float raw = Mathf.Max(20f, (offense * statusMult * safeBoltMult * arcMult - target.Defense * 0.35f) * Mathf.Max(0.25f, levelGap));
             if (crit) raw *= 1.55f;
+            int dmg = Mathf.Max(1, Mathf.RoundToInt(raw * damageScale));
 
-            string boltTag = isOvercharge ? (_host.IsEnglish ? "VOID OVERCHARGE" : "SOBRECARGA DO VAZIO") : null;
-            target.ApplyDamageFromService(Mathf.RoundToInt(raw), crit, boltTag, ElementType.Dark, arc);
+            string boltTag = showOverchargeTag ? (_host.IsEnglish ? "VOID OVERCHARGE" : "SOBRECARGA DO VAZIO") : null;
+            target.ApplyDamageFromService(dmg, crit, boltTag, ElementType.Dark, arc);
             NotifyCombatEngagementActive();
             if (crit)
                 CrewLiveBanterDirector.NotifyEvent(CrewLiveBanterEvent.CritHit, _host);
@@ -1593,8 +1742,6 @@ namespace PlanetDiscover.Presentation.Combat
                         StatusEffectType.Poison.ToString().ToUpperInvariant());
                 }
             }
-
-            _host.RefreshCombatHud();
         }
     }
 }

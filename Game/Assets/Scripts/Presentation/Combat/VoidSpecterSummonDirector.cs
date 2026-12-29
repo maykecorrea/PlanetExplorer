@@ -111,7 +111,7 @@ namespace PlanetDiscover.Presentation.Combat
         public static VoidSpecterSummonDirector EnsureForScene(Scene scene)
         {
             Scene targetScene = scene.IsValid() ? scene : SceneManager.GetActiveScene();
-            int sceneHandle = targetScene.IsValid() ? targetScene.handle : 0;
+            int sceneHandle = targetScene.IsValid() ? Unity67IdCompat.LegacyHandle(targetScene.handle) : 0;
 
             if (sceneHandle != 0 && _sceneDirectors.TryGetValue(sceneHandle, out var existing))
             {
@@ -125,7 +125,7 @@ namespace PlanetDiscover.Presentation.Combat
                 SceneManager.MoveGameObjectToScene(go, targetScene);
 
             var director = go.AddComponent<VoidSpecterSummonDirector>();
-            int resolvedHandle = sceneHandle != 0 ? sceneHandle : go.scene.handle;
+            int resolvedHandle = sceneHandle != 0 ? sceneHandle : Unity67IdCompat.LegacyHandle(go.scene.handle);
             director.BindToSceneHandle(resolvedHandle);
             return director;
         }
@@ -133,7 +133,7 @@ namespace PlanetDiscover.Presentation.Combat
         private void Awake()
         {
             if (_registeredSceneHandle == 0 && gameObject.scene.IsValid())
-                BindToSceneHandle(gameObject.scene.handle);
+                BindToSceneHandle(Unity67IdCompat.LegacyHandle(gameObject.scene.handle));
         }
 
         private void BindToSceneHandle(int sceneHandle)
@@ -159,7 +159,7 @@ namespace PlanetDiscover.Presentation.Combat
             }
             if (gameObject.scene.IsValid())
             {
-                int ownHandle = gameObject.scene.handle;
+                int ownHandle = Unity67IdCompat.LegacyHandle(gameObject.scene.handle);
                 if (_sceneDirectors.TryGetValue(ownHandle, out var currentOwn) && currentOwn == this)
                     _sceneDirectors.Remove(ownHandle);
             }
@@ -567,6 +567,11 @@ namespace PlanetDiscover.Presentation.Combat
         {
             for (int i = _bolts.Count - 1; i >= 0; i--)
             {
+                if (_bolts.Count == 0)
+                    break;
+                if (i >= _bolts.Count)
+                    continue;
+
                 var bolt = _bolts[i];
                 bolt.ElapsedSeconds += dt;
 
@@ -637,6 +642,8 @@ namespace PlanetDiscover.Presentation.Combat
                     impactFeetPos,
                     0.92f);
 
+                _bolts.RemoveAt(i);
+
                 if (adapter != null && adapter.OnBoltImpact != null)
                 {
                     adapter.OnBoltImpact.Invoke(
@@ -647,8 +654,6 @@ namespace PlanetDiscover.Presentation.Combat
                         bolt.SpecterPos,
                         impactFeetPos);
                 }
-
-                _bolts.RemoveAt(i);
             }
         }
 

@@ -1136,7 +1136,7 @@ namespace PlanetDiscover.Presentation
                 bloodArchetype: bloodArch);
             if (target.Hp > 0 && Application.isPlaying)
             {
-                EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
+                PlanetDiscover.Presentation.Vfx.EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
                     ep, target.Height, target.SpeciesId, target.Name, ep - specterPos, crit,
                     targetKey: target.T != null ? Unity67IdCompat.LegacyInstanceId(target.T) : 0,
                     groundYSampler: (pt, defY) => SampleFluidFloorY(pt, target.IsBoss ? _bossGroundY : target.GroundY),

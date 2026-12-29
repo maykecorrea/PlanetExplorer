@@ -194,11 +194,25 @@ namespace PlanetDiscover.Presentation.Audio
             if (string.IsNullOrEmpty(message)) return null;
             string m = message.ToLowerInvariant();
             if (m.EndsWith(" ativado.") || m.EndsWith(" ativado")) return null; // buff ligado: o som já veio da skill (antes do erro: "sobrecarga" contém "recarga")
-            // Evita falso positivo em "desbloqueado/desbloquear" ("bloque") e "sobrecarga" fora de alerta crítico ("recarga").
-            string errScan = m.Replace("desbloque", " ");
+            // Evita falso positivo em "desbloqueado/desbloquear" ("bloque"), "sobrecarga" fora de alerta crítico ("recarga")
+            // e referências ao Espectro/Caminho do Vazio ou invocação ("vazio") fora de erro real de slot/inventário vazio.
+            string errScan = (" " + m)
+                .Replace("desbloque", " ")
+                .Replace("espectros do vazio", " ")
+                .Replace("espectro do vazio", " ")
+                .Replace(" do vazio", " ")
+                .Replace("(do vazio", " ")
+                .Replace(" no vazio", " ")
+                .Replace(" ao vazio", " ")
+                .Replace(" pelo vazio", " ")
+                .Replace(" vazio cósmico", " ")
+                .Replace(" vazio cosmico", " ")
+                .Replace(" vazio transcendental", " ");
             if (!errScan.Contains("sobrecarga crít") && !errScan.Contains("sobrecarga crit"))
                 errScan = errScan.Replace("sobrecarga", " ");
-            if (m.Contains("insuficiente") || m.Contains("sem alvo") || m.Contains("vazio") || m.Contains("libera no")
+            bool hasEmptyVazio = errScan.Contains("vazio")
+                && (!m.Contains("invocad") || errScan.Contains("slot vazio") || errScan.Contains("inventário vazio") || errScan.Contains("inventario vazio"));
+            if (m.Contains("insuficiente") || m.Contains("sem alvo") || hasEmptyVazio || m.Contains("libera no")
                 || errScan.Contains("bloque") || m.Contains("não pode") || m.Contains("nao pode") || errScan.Contains("recarga")
                 || m.Contains("silenc") || m.Contains("falh") || m.StartsWith("erro") || m.Contains(" erro")) // palavra "erro": "derrotado" contém "erro"
                 return "error";

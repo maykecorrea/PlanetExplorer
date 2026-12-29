@@ -3761,6 +3761,7 @@ namespace PlanetDiscover.Presentation
             CancelActiveCastSilently();
             CleanupAllPhysicsDefyingSpells(restoreGround: true);
             ResetClonePathEffectsOnHeroDeath();
+            _pendingHits.Clear();
             _target = null; _queuedSlot = -1; _bufferedAttack = false; _hovered = null;
             ClearPillarWar(silent: true);
             _suppressEmergence = true; // o rewind recoloca todos na hora (atrás do overlay), sem sigilo
@@ -3841,6 +3842,7 @@ namespace PlanetDiscover.Presentation
             CancelActiveCastSilently();
             CleanupAllPhysicsDefyingSpells(restoreGround: true);
             ResetClonePathEffectsOnHeroDeath();
+            _pendingHits.Clear();
             _target = null;
             _hovered = null;
             _headerShownEnemy = null;
