@@ -35,7 +35,7 @@ namespace PlanetDiscover.Presentation
                 MaxHp = Mathf.Max(1, Mathf.RoundToInt(actor.MaxHp)),
                 Hp = Mathf.Max(1, Mathf.RoundToInt(actor.Hp)),
                 Atk = 0,
-                Def = 4,
+                Def = JackpotGoblinRules.ComputeDefenseForLevel(actor.Level),
                 T = actor.transform,
                 Home = actor.transform.position,
                 GroundY = actor.transform.position.y,

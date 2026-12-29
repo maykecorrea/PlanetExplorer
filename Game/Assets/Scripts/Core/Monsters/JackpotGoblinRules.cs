@@ -50,10 +50,11 @@ namespace PlanetDiscover.Core.Monsters
         public const float DurationSeconds = 60.0f;
         public const float IdleUntouchedTimeoutSeconds = 180.0f;
         public const float UrgentWarningSeconds = 10.0f;
-        public const float MinSpawnCooldownSeconds = 180.0f;
-        public const float InitialGraceAfterSceneLoadSeconds = 22.0f;
-        public const float SpawnCheckIntervalSeconds = 15.0f;
-        public const float SpawnChancePerCheck = 0.08f;
+        public const float MinSpawnCooldownSeconds = 3600.0f;
+        public const float InitialGraceAfterSceneLoadSeconds = 180.0f;
+        public const float SpawnCheckIntervalSeconds = 60.0f;
+        public const float SpawnChancePerCheck = 0.004f;
+        public const int SectorLevelBonus = 3;
 
         /// <summary>0 m = nunca foge por proximidade; só começa a correr quando leva dano do jogador.</summary>
         public const float AlertProximityRadiusMeters = 0f;
@@ -196,6 +197,23 @@ namespace PlanetDiscover.Core.Monsters
             "SampleScene"
         };
 
+        private static readonly Dictionary<string, int> DefaultSectorMonsterLevels =
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "Scene_KharDun_CenarioA", 4 },
+                { "Scene_KharDun_CenarioB", 5 },
+                { "Scene_KharDun_CenarioC", 10 },
+                { "Scene_VaelMora", 16 },
+                { "Scene_FerrumIX", 28 },
+                { "Scene_NoZero", 37 },
+                { "Scene_MiragemDeVidro", 56 },
+                { "Scene_SelvaVyr", 71 },
+                { "Scene_FendaDestrocos", 79 },
+                { "Scene_EclipsePerpetuo", 85 },
+                { "Scene_MarDeNevoa", 89 },
+                { "Scene_CoracaoAnu", 97 }
+            };
+
         /// <summary>
         /// Verifica se a cena e o estado atual permitem o surgimento do Monstro Jackpot.
         /// Proibido em: modo Batalha de Esquadrões / Terra Nova, nave-mãe, hangar, voo espacial e menus.
@@ -227,10 +245,70 @@ namespace PlanetDiscover.Core.Monsters
             return uniform01 >= 0.0 && uniform01 < SpawnChancePerCheck;
         }
 
-        public static int ComputeMaxHpForLevel(int mapLevel)
+        public static int GetDefaultSectorMonsterLevel(string sceneName)
         {
-            int lv = Math.Max(1, mapLevel);
-            return Math.Max(220, 180 + lv * 42);
+            if (string.IsNullOrWhiteSpace(sceneName))
+                return 1;
+            return DefaultSectorMonsterLevels.TryGetValue(sceneName, out int level) ? level : 1;
+        }
+
+        /// <summary>
+        /// Resolve o nível base dos monstros do setor atual usando a mediana dos níveis próximos (> 0),
+        /// evitando distorção por um único chefe. Sem vizinhos válidos: Scene_DreamWorld usa o nível do herói,
+        /// cenas conhecidas usam a média do catálogo e cenas desconhecidas caem para o nível do herói.
+        /// </summary>
+        public static int ResolveSectorMonsterLevel(
+            string sceneName,
+            IReadOnlyList<int> nearbyMonsterLevels,
+            int fallbackHeroLevel)
+        {
+            if (nearbyMonsterLevels != null && nearbyMonsterLevels.Count > 0)
+            {
+                var valid = new List<int>(nearbyMonsterLevels.Count);
+                for (int i = 0; i < nearbyMonsterLevels.Count; i++)
+                {
+                    int lv = nearbyMonsterLevels[i];
+                    if (lv > 0)
+                        valid.Add(lv);
+                }
+
+                if (valid.Count > 0)
+                {
+                    valid.Sort();
+                    int mid = valid.Count / 2;
+                    if ((valid.Count & 1) == 1)
+                        return valid[mid];
+                    return (int)(((long)valid[mid - 1] + valid[mid] + 1L) / 2L);
+                }
+            }
+
+            if (string.Equals(sceneName, "Scene_DreamWorld", StringComparison.OrdinalIgnoreCase))
+                return Math.Max(1, fallbackHeroLevel);
+
+            if (!string.IsNullOrWhiteSpace(sceneName) &&
+                DefaultSectorMonsterLevels.TryGetValue(sceneName, out int defaultLevel))
+                return defaultLevel;
+
+            return Math.Max(1, fallbackHeroLevel);
+        }
+
+        /// <summary>Coletor Dourado nasce sempre +3 níveis acima dos monstros do setor.</summary>
+        public static int ComputeGoblinLevelForSector(int sectorMonsterLevel)
+        {
+            return Math.Max(1, sectorMonsterLevel) + SectorLevelBonus;
+        }
+
+        /// <summary>Defesa escalada real do Coletor Dourado (substitui o valor fixo antigo de 4).</summary>
+        public static int ComputeDefenseForLevel(int goblinLevel)
+        {
+            return Math.Max(6, 4 + Math.Max(1, goblinLevel) * 2);
+        }
+
+        public static int ComputeMaxHpForLevel(int goblinLevel)
+        {
+            int lv = Math.Max(1, goblinLevel);
+            int highTierBonus = lv > 15 ? (lv - 15) * 45 : 0;
+            return Math.Max(220, 180 + lv * 42 + highTierBonus);
         }
 
         /// <summary>

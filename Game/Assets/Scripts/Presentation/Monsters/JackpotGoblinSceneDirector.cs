@@ -1,8 +1,14 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation.Combat;
-using PlanetDiscover.Presentation.SquadBattle;
+using PlanetDiscover.Presentation.Dream;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.SquadBattle;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -12,24 +18,68 @@ namespace PlanetDiscover.Presentation.Monsters
     /// Diretor global do Monstro Jackpot (Coletor Dourado):
     /// - Inicializa automaticamente em runtime e monitora as cenas carregadas;
     /// - Garante que o Jackpot NUNCA apareça em Batalha de Esquadrões / Terra Nova nem na Nave (ponte, hangar, voo espacial);
-    /// - Em mapas jogáveis permitidos, rola surgimento aleatório (chance baixa + intervalo mínimo de 3 minutos),
-    ///   escolhendo um ponto válido no chão, alcançável e fora de paredes.
+    /// - Em mapas jogáveis permitidos, rola surgimento aleatório raro (ver <see cref="JackpotGoblinRules"/>),
+    ///   escolhendo um ponto válido no chão, alcançável e fora de paredes, com nível baseado no setor (+3).
     /// </summary>
     public sealed class JackpotGoblinSceneDirector : MonoBehaviour
     {
+        private const float KharDunSectorSampleRadiusMeters = 36f;
+        private const float PlanetSectorSampleRadiusMeters = 40f;
+        private const string VaelMoraControllerTypeName = "PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController";
+        private const string VaelMoraHudTypeName = "PlanetDiscover.Presentation.VaelMora.VaelMoraHud";
+
         private static JackpotGoblinSceneDirector _instance;
         private static float _lastGlobalSpawnUnscaledTime = -9999f;
 
+        private static Type _cachedWorldEnemyType;
+        private static FieldInfo _cachedWorldEnemyLevelField;
+        private static FieldInfo _cachedWorldEnemyIsJackpotField;
+
+        private static Type _cachedVaelControllerType;
+        private static PropertyInfo _cachedVaelHeroProp;
+        private static PropertyInfo _cachedVaelHeroLevelProp;
+        private static FieldInfo _cachedVaelSurfaceMobsField;
+        private static Type _cachedVaelMobType;
+        private static FieldInfo _cachedVaelMobAliveField;
+        private static FieldInfo _cachedVaelMobTransformField;
+        private static FieldInfo _cachedVaelMobDefField;
+        private static MethodInfo _cachedVaelEffectiveMobLevelMethod;
+        private static Type _cachedVaelHudType;
+        private static MethodInfo _cachedVaelHudToastMethod;
+
         private float _sceneElapsed;
         private float _checkTimer;
+        private string _lastActiveSceneName = string.Empty;
+        private bool _eligibilityCacheValid;
+        private string _cachedEligibilitySceneName = string.Empty;
+        private bool _cachedSceneEligible;
         private System.Random _rng;
         private JackpotGoblinRuntimeActor _pendingKharDunRegistration;
+
+        private readonly List<int> _nearbyLevelsScratch = new List<int>(24);
+        private readonly List<KharDunWorldCombatController.SfxEnemyView> _kdEnemiesScratch =
+            new List<KharDunWorldCombatController.SfxEnemyView>(24);
+        private readonly List<IWorldCombatTarget> _combatTargetsScratch = new List<IWorldCombatTarget>(24);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
             _instance = null;
             _lastGlobalSpawnUnscaledTime = -9999f;
+            _cachedWorldEnemyType = null;
+            _cachedWorldEnemyLevelField = null;
+            _cachedWorldEnemyIsJackpotField = null;
+            _cachedVaelControllerType = null;
+            _cachedVaelHeroProp = null;
+            _cachedVaelHeroLevelProp = null;
+            _cachedVaelSurfaceMobsField = null;
+            _cachedVaelMobType = null;
+            _cachedVaelMobAliveField = null;
+            _cachedVaelMobTransformField = null;
+            _cachedVaelMobDefField = null;
+            _cachedVaelEffectiveMobLevelMethod = null;
+            _cachedVaelHudType = null;
+            _cachedVaelHudToastMethod = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -67,9 +117,15 @@ namespace PlanetDiscover.Presentation.Monsters
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            _sceneElapsed = 0f;
-            _checkTimer = 0f;
-            _pendingKharDunRegistration = null;
+            _eligibilityCacheValid = false;
+            string loadedName = scene.IsValid() ? (scene.name ?? string.Empty) : string.Empty;
+            if (mode == LoadSceneMode.Single || !string.Equals(loadedName, _lastActiveSceneName, StringComparison.Ordinal))
+            {
+                _sceneElapsed = 0f;
+                _checkTimer = 0f;
+                _pendingKharDunRegistration = null;
+                _lastActiveSceneName = loadedName;
+            }
         }
 
         private void Update()
@@ -78,7 +134,17 @@ namespace PlanetDiscover.Presentation.Monsters
             var scene = SceneManager.GetActiveScene();
             if (!scene.IsValid()) return;
 
-            if (!IsCurrentSceneEligible(scene)) return;
+            string sceneName = scene.name ?? string.Empty;
+            if (!string.Equals(sceneName, _lastActiveSceneName, StringComparison.Ordinal))
+            {
+                _lastActiveSceneName = sceneName;
+                _sceneElapsed = 0f;
+                _checkTimer = 0f;
+                _pendingKharDunRegistration = null;
+                _eligibilityCacheValid = false;
+            }
+
+            if (!IsSceneEligibleCached(scene)) return;
 
             EnsurePendingKharDunRegistration(scene);
 
@@ -90,6 +156,9 @@ namespace PlanetDiscover.Presentation.Monsters
             if (_checkTimer < JackpotGoblinRules.SpawnCheckIntervalSeconds) return;
             _checkTimer = 0f;
 
+            // Re-verifica ao vivo somente no tick de sorteio (evita FindFirstObjectByType por frame).
+            if (!IsCurrentSceneEligible(scene)) return;
+
             float sinceLast = Time.unscaledTime - _lastGlobalSpawnUnscaledTime;
             bool alreadyActive = JackpotGoblinRuntimeActor.ActiveInScene(scene) != null;
             bool uiBlocked = UIInputBlocker.AreGameplayKeysBlocked;
@@ -100,6 +169,16 @@ namespace PlanetDiscover.Presentation.Monsters
                 return;
 
             TrySpawnInActiveScene(scene);
+        }
+
+        private bool IsSceneEligibleCached(Scene scene)
+        {
+            if (!scene.IsValid()) return false;
+            if (SquadBattleController.Active != null) return false;
+            string sceneName = scene.name ?? string.Empty;
+            if (_eligibilityCacheValid && string.Equals(_cachedEligibilitySceneName, sceneName, StringComparison.Ordinal))
+                return _cachedSceneEligible;
+            return IsCurrentSceneEligible(scene);
         }
 
         private void EnsurePendingKharDunRegistration(Scene scene)
@@ -122,17 +201,28 @@ namespace PlanetDiscover.Presentation.Monsters
 
         public bool IsCurrentSceneEligible(Scene scene)
         {
-            bool isSquad = SquadBattleController.Active != null;
+            string sceneName = scene.IsValid() ? (scene.name ?? string.Empty) : string.Empty;
+            if (SquadBattleController.Active != null)
+                return JackpotGoblinRules.IsSceneAllowed(sceneName, true, false, false);
+
             bool isTerraNova = FindFirstObjectByType<TerraNovaBaseWorldController>() != null;
             bool isSpace = FindFirstObjectByType<SpaceFlightWorld3DController>() != null;
-            return JackpotGoblinRules.IsSceneAllowed(scene.name, isSquad, isTerraNova, isSpace);
+            bool eligible = JackpotGoblinRules.IsSceneAllowed(sceneName, false, isTerraNova, isSpace);
+            _eligibilityCacheValid = true;
+            _cachedEligibilitySceneName = sceneName;
+            _cachedSceneEligible = eligible;
+            return eligible;
         }
 
         public JackpotGoblinRuntimeActor TrySpawnInActiveScene(Scene scene)
         {
             if (!IsCurrentSceneEligible(scene)) return null;
 
+            var existing = JackpotGoblinRuntimeActor.ActiveInScene(scene);
+            if (existing != null && existing.Alive) return existing;
+
             ResolveSceneContext(
+                scene,
                 out Transform hero,
                 out int mapLevel,
                 out Func<Vector3, float, float> groundSampler,
@@ -147,7 +237,6 @@ namespace PlanetDiscover.Presentation.Monsters
             if (!TryFindValidGroundSpawnPoint(hero, groundSampler, walkableCheck, navCanMove, pathReachableCheck, out Vector3 spawnPos))
                 return null;
 
-            _lastGlobalSpawnUnscaledTime = Time.unscaledTime;
             var actor = JackpotGoblinRuntimeActor.SpawnInScene(
                 scene,
                 spawnPos,
@@ -159,11 +248,16 @@ namespace PlanetDiscover.Presentation.Monsters
                 isEnglish,
                 navCanMove);
 
-            // Se estivermos em Khar-Dûn, registra imediatamente no KharDunWorldCombatController para alvo/skills/parceiro
-            if (actor != null && scene.name.StartsWith("Scene_KharDun_", StringComparison.OrdinalIgnoreCase))
+            if (actor != null && actor != existing)
             {
-                _pendingKharDunRegistration = actor;
-                EnsurePendingKharDunRegistration(scene);
+                _lastGlobalSpawnUnscaledTime = Time.unscaledTime;
+
+                // Se estivermos em Khar-Dûn, registra imediatamente no KharDunWorldCombatController para alvo/skills/parceiro
+                if (scene.name.StartsWith("Scene_KharDun_", StringComparison.OrdinalIgnoreCase))
+                {
+                    _pendingKharDunRegistration = actor;
+                    EnsurePendingKharDunRegistration(scene);
+                }
             }
 
             return actor;
@@ -228,6 +322,7 @@ namespace PlanetDiscover.Presentation.Monsters
         }
 
         private void ResolveSceneContext(
+            Scene scene,
             out Transform hero,
             out int mapLevel,
             out Func<Vector3, float, float> groundSampler,
@@ -237,14 +332,17 @@ namespace PlanetDiscover.Presentation.Monsters
             out Action<string, float> toastCb,
             out bool isEnglish)
         {
+            string sceneName = scene.IsValid() ? (scene.name ?? string.Empty) : string.Empty;
             hero = null;
-            mapLevel = 3;
+            mapLevel = JackpotGoblinRules.ComputeGoblinLevelForSector(
+                JackpotGoblinRules.ResolveSectorMonsterLevel(sceneName, null, 1));
             groundSampler = null;
             walkableCheck = null;
             navCanMove = null;
             pathReachableCheck = null;
             toastCb = null;
-            isEnglish = false;
+            isEnglish = LocalizationCatalog.ActiveLanguage == GameLanguage.EN;
+            _nearbyLevelsScratch.Clear();
 
             float r = JackpotGoblinRules.CollisionRadiusMeters;
             float h = JackpotGoblinRules.TargetHeightMeters;
@@ -257,14 +355,20 @@ namespace PlanetDiscover.Presentation.Monsters
                 hero = kd.HeroTransform;
                 Transform heroRef = hero;
                 Transform partnerRef = kd.PartnerTransform;
-                mapLevel = Mathf.Max(1, kd.MinEnemyLevel + 1);
+                CollectKharDunNearbyMonsterLevels(kd.WorldCombat, hero.position, _nearbyLevelsScratch);
+                int heroLevel = ResolveHeroLevelFromSession(kd.Session, Mathf.Max(1, kd.MinEnemyLevel));
+                int sectorLevel = JackpotGoblinRules.ResolveSectorMonsterLevel(sceneName, _nearbyLevelsScratch, heroLevel);
+                mapLevel = JackpotGoblinRules.ComputeGoblinLevelForSector(sectorLevel);
+                _nearbyLevelsScratch.Clear();
+                isEnglish = LocalizationCatalog.ActiveLanguage == GameLanguage.EN;
+
                 var nav = kd.NavGraph;
                 if (nav != null)
                 {
                     navCanMove = (a, b) => nav.CanMoveWorld(a.x, a.z, b.x, b.z);
                     pathReachableCheck = (a, b) =>
                     {
-                        var path = new System.Collections.Generic.List<PlanetDiscover.Core.Navigation.NavPoint>(64);
+                        var path = new List<PlanetDiscover.Core.Navigation.NavPoint>(64);
                         if (!nav.FindPathWorld(a.x, a.z, b.x, b.z, path, snapRadius: 2) || path.Count == 0)
                             return false;
                         var last = path[path.Count - 1];
@@ -297,7 +401,7 @@ namespace PlanetDiscover.Presentation.Monsters
                 return;
             }
 
-            // 2) Planetas com IWorldCombatHost (Selva Vyr, Ferrum IX, Nó Zero, Miragem de Vidro)
+            // 2) Planetas com IWorldCombatHost (Ferrum IX, Nó Zero, Miragem, Selva Vyr, Fenda, Eclipse, Mar de Névoa, Coração de ANU)
             var monos = FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None);
             for (int i = 0; i < monos.Length; i++)
             {
@@ -305,7 +409,11 @@ namespace PlanetDiscover.Presentation.Monsters
                 {
                     hero = host.HeroTransform;
                     Transform heroRef = hero;
-                    mapLevel = host.HeroUnit != null ? Mathf.Max(1, host.HeroUnit.Level) : 12;
+                    CollectHostNearbyMonsterLevels(host, hero.position, _nearbyLevelsScratch);
+                    int heroLevel = host.HeroUnit != null ? Mathf.Max(1, host.HeroUnit.Level) : 1;
+                    int sectorLevel = JackpotGoblinRules.ResolveSectorMonsterLevel(sceneName, _nearbyLevelsScratch, heroLevel);
+                    mapLevel = JackpotGoblinRules.ComputeGoblinLevelForSector(sectorLevel);
+                    _nearbyLevelsScratch.Clear();
                     isEnglish = host.IsEnglish;
                     walkableCheck = p =>
                     {
@@ -323,11 +431,43 @@ namespace PlanetDiscover.Presentation.Monsters
                 }
             }
 
-            // 3) Fallback genérico (Vael Mora, DreamWorld, ou futuros mapas jogáveis)
-            var anim = FindFirstObjectByType<HeroAnimationController>();
-            if (anim != null)
+            // 3) Vael-Mora (via reflexão para evitar ciclo com asmdef PlanetDiscover.VaelMora), DreamWorld ou fallback
+            if (TryResolveVaelMoraContext(monos, sceneName, out hero, out mapLevel, out toastCb))
             {
-                hero = anim.transform;
+                isEnglish = LocalizationCatalog.ActiveLanguage == GameLanguage.EN;
+            }
+            else
+            {
+                var dream = FindFirstObjectByType<DreamWorldSceneRuntimeController>();
+                if (dream != null && dream.Hero != null)
+                {
+                    hero = dream.Hero;
+                    var session = DreamWorldDirector.Session ?? KharDunSceneRuntimeController.SharedPhase1Session;
+                    int heroLevel = ResolveHeroLevelFromSession(session, 1);
+                    int sectorLevel = JackpotGoblinRules.ResolveSectorMonsterLevel(sceneName, _nearbyLevelsScratch, heroLevel);
+                    mapLevel = JackpotGoblinRules.ComputeGoblinLevelForSector(sectorLevel);
+                    var dreamHud = FindFirstObjectByType<DreamHud>();
+                    if (dreamHud != null) toastCb = (msg, dur) => dreamHud.Toast(msg, dur);
+                    isEnglish = LocalizationCatalog.ActiveLanguage == GameLanguage.EN;
+                }
+                else
+                {
+                    var anim = FindFirstObjectByType<HeroAnimationController>();
+                    if (anim != null)
+                    {
+                        hero = anim.transform;
+                        var session = KharDunSceneRuntimeController.SharedPhase1Session ?? DreamWorldDirector.Session;
+                        int heroLevel = ResolveHeroLevelFromSession(session, 1);
+                        int sectorLevel = JackpotGoblinRules.ResolveSectorMonsterLevel(sceneName, _nearbyLevelsScratch, heroLevel);
+                        mapLevel = JackpotGoblinRules.ComputeGoblinLevelForSector(sectorLevel);
+                        isEnglish = LocalizationCatalog.ActiveLanguage == GameLanguage.EN;
+                    }
+                }
+            }
+
+            _nearbyLevelsScratch.Clear();
+            if (hero != null)
+            {
                 Transform heroRef = hero;
                 groundSampler = (p, fb) => RaycastGround(p, fb);
                 walkableCheck = p =>
@@ -339,6 +479,192 @@ namespace PlanetDiscover.Presentation.Monsters
                     return !CharacterCollisionSweep.IsBlockedAt(p, hit.point.y, r, h, step, heroRef);
                 };
             }
+        }
+
+        private void CollectKharDunNearbyMonsterLevels(KharDunWorldCombatController kdCombat, Vector3 heroPos, List<int> output)
+        {
+            output.Clear();
+            if (kdCombat == null) return;
+
+            _kdEnemiesScratch.Clear();
+            kdCombat.SfxCollectEnemies(_kdEnemiesScratch);
+            float maxDistSq = KharDunSectorSampleRadiusMeters * KharDunSectorSampleRadiusMeters;
+            for (int i = 0; i < _kdEnemiesScratch.Count; i++)
+            {
+                var view = _kdEnemiesScratch[i];
+                if (view.Key == null || view.T == null) continue;
+                if (view.Hp <= 0
+                    || view.State == KharDunWorldCombatController.SfxEnemyState.Dying
+                    || view.State == KharDunWorldCombatController.SfxEnemyState.Dead)
+                    continue;
+                if (string.Equals(view.SpeciesId, JackpotGoblinRules.SpeciesId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if ((view.T.position - heroPos).sqrMagnitude > maxDistSq)
+                    continue;
+
+                EnsureWorldEnemyFields(view.Key.GetType());
+                if (_cachedWorldEnemyIsJackpotField != null
+                    && _cachedWorldEnemyIsJackpotField.GetValue(view.Key) is bool isJackpot
+                    && isJackpot)
+                    continue;
+                if (_cachedWorldEnemyLevelField != null
+                    && _cachedWorldEnemyLevelField.GetValue(view.Key) is int lv
+                    && lv > 0)
+                    output.Add(lv);
+            }
+            _kdEnemiesScratch.Clear();
+        }
+
+        private static void EnsureWorldEnemyFields(Type enemyType)
+        {
+            if (enemyType == null || _cachedWorldEnemyType == enemyType) return;
+            _cachedWorldEnemyType = enemyType;
+            _cachedWorldEnemyLevelField = enemyType.GetField("Level", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            _cachedWorldEnemyIsJackpotField = enemyType.GetField("IsJackpotGoblin", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+        }
+
+        private void CollectHostNearbyMonsterLevels(IWorldCombatHost host, Vector3 heroPos, List<int> output)
+        {
+            output.Clear();
+            _combatTargetsScratch.Clear();
+            host.CollectAliveCombatTargets(_combatTargetsScratch);
+            float maxDistSq = PlanetSectorSampleRadiusMeters * PlanetSectorSampleRadiusMeters;
+            for (int i = 0; i < _combatTargetsScratch.Count; i++)
+            {
+                var t = _combatTargetsScratch[i];
+                if (t == null || !t.Alive || t.Transform == null) continue;
+                if (string.Equals(t.SpeciesId, JackpotGoblinRules.SpeciesId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (t.Level <= 0) continue;
+                if ((t.WorldPosition - heroPos).sqrMagnitude > maxDistSq)
+                    continue;
+                output.Add(t.Level);
+            }
+            _combatTargetsScratch.Clear();
+        }
+
+        private bool TryResolveVaelMoraContext(
+            MonoBehaviour[] monos,
+            string sceneName,
+            out Transform hero,
+            out int mapLevel,
+            out Action<string, float> toastCb)
+        {
+            hero = null;
+            mapLevel = 1;
+            toastCb = null;
+            if (monos == null) return false;
+
+            MonoBehaviour vm = null;
+            MonoBehaviour vmHud = null;
+            for (int i = 0; i < monos.Length; i++)
+            {
+                var m = monos[i];
+                if (m == null) continue;
+                string fullName = m.GetType().FullName;
+                if (vm == null && string.Equals(fullName, VaelMoraControllerTypeName, StringComparison.Ordinal))
+                    vm = m;
+                else if (vmHud == null && string.Equals(fullName, VaelMoraHudTypeName, StringComparison.Ordinal))
+                    vmHud = m;
+            }
+            if (vm == null) return false;
+
+            Type vmType = vm.GetType();
+            if (_cachedVaelControllerType != vmType)
+            {
+                _cachedVaelControllerType = vmType;
+                _cachedVaelHeroProp = vmType.GetProperty("Hero", BindingFlags.Public | BindingFlags.Instance);
+                _cachedVaelHeroLevelProp = vmType.GetProperty("HeroLevel", BindingFlags.Public | BindingFlags.Instance);
+                _cachedVaelSurfaceMobsField = vmType.GetField("SurfaceMobs", BindingFlags.Public | BindingFlags.Instance);
+                _cachedVaelMobType = null;
+                _cachedVaelMobAliveField = null;
+                _cachedVaelMobTransformField = null;
+                _cachedVaelMobDefField = null;
+                _cachedVaelEffectiveMobLevelMethod = null;
+            }
+
+            hero = _cachedVaelHeroProp != null ? _cachedVaelHeroProp.GetValue(vm) as Transform : null;
+            if (hero == null) return false;
+
+            Vector3 heroPos = hero.position;
+            _nearbyLevelsScratch.Clear();
+            if (_cachedVaelSurfaceMobsField != null && _cachedVaelSurfaceMobsField.GetValue(vm) is IList mobs)
+            {
+                float maxDistSq = PlanetSectorSampleRadiusMeters * PlanetSectorSampleRadiusMeters;
+                for (int i = 0; i < mobs.Count; i++)
+                {
+                    object mob = mobs[i];
+                    if (mob == null) continue;
+                    Type mobType = mob.GetType();
+                    if (_cachedVaelMobType != mobType)
+                    {
+                        _cachedVaelMobType = mobType;
+                        _cachedVaelMobAliveField = mobType.GetField("Alive", BindingFlags.Public | BindingFlags.Instance);
+                        _cachedVaelMobTransformField = mobType.GetField("T", BindingFlags.Public | BindingFlags.Instance);
+                        _cachedVaelMobDefField = mobType.GetField("Def", BindingFlags.Public | BindingFlags.Instance);
+                        _cachedVaelEffectiveMobLevelMethod = vmType.GetMethod(
+                            "EffectiveMobLevel",
+                            BindingFlags.Public | BindingFlags.Instance,
+                            null,
+                            new[] { mobType },
+                            null);
+                    }
+
+                    if (_cachedVaelMobAliveField == null
+                        || !(_cachedVaelMobAliveField.GetValue(mob) is bool alive)
+                        || !alive)
+                        continue;
+                    if (_cachedVaelMobDefField != null && _cachedVaelMobDefField.GetValue(mob) == null)
+                        continue;
+                    var mobTf = _cachedVaelMobTransformField != null ? _cachedVaelMobTransformField.GetValue(mob) as Transform : null;
+                    if (mobTf == null || (mobTf.position - heroPos).sqrMagnitude > maxDistSq)
+                        continue;
+                    if (_cachedVaelEffectiveMobLevelMethod != null
+                        && _cachedVaelEffectiveMobLevelMethod.Invoke(vm, new[] { mob }) is int lv
+                        && lv > 0)
+                        _nearbyLevelsScratch.Add(lv);
+                }
+            }
+
+            int heroLevel = (_cachedVaelHeroLevelProp != null && _cachedVaelHeroLevelProp.GetValue(vm) is int hl)
+                ? Mathf.Max(1, hl)
+                : 1;
+            int sectorLevel = JackpotGoblinRules.ResolveSectorMonsterLevel(sceneName, _nearbyLevelsScratch, heroLevel);
+            mapLevel = JackpotGoblinRules.ComputeGoblinLevelForSector(sectorLevel);
+
+            if (vmHud != null)
+            {
+                Type hudType = vmHud.GetType();
+                if (_cachedVaelHudType != hudType)
+                {
+                    _cachedVaelHudType = hudType;
+                    _cachedVaelHudToastMethod = hudType.GetMethod(
+                        "Toast",
+                        BindingFlags.Public | BindingFlags.Instance,
+                        null,
+                        new[] { typeof(string), typeof(float) },
+                        null);
+                }
+                if (_cachedVaelHudToastMethod != null)
+                {
+                    MonoBehaviour hudRef = vmHud;
+                    MethodInfo toastMethod = _cachedVaelHudToastMethod;
+                    toastCb = (msg, dur) =>
+                    {
+                        if (hudRef != null)
+                            toastMethod.Invoke(hudRef, new object[] { msg, dur });
+                    };
+                }
+            }
+
+            return true;
+        }
+
+        private static int ResolveHeroLevelFromSession(GameSession session, int fallbackLevel)
+        {
+            if (session?.PlayerSquad != null && session.PlayerSquad.Count > 0 && session.PlayerSquad[0] != null)
+                return Mathf.Max(1, session.PlayerSquad[0].Level);
+            return Mathf.Max(1, fallbackLevel);
         }
 
         private static float RaycastGround(Vector3 p, float fallbackY)

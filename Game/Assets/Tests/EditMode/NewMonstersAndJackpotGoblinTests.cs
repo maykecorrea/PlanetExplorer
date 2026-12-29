@@ -75,8 +75,14 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(JackpotGoblinRules.CanAttemptRandomSpawn(JackpotGoblinRules.MinSpawnCooldownSeconds, false, false));
             Assert.IsFalse(JackpotGoblinRules.CanAttemptRandomSpawn(300f, true, false));
             Assert.IsFalse(JackpotGoblinRules.CanAttemptRandomSpawn(300f, false, true));
+            Assert.GreaterOrEqual(JackpotGoblinRules.MinSpawnCooldownSeconds, 3600f);
+            Assert.GreaterOrEqual(JackpotGoblinRules.InitialGraceAfterSceneLoadSeconds, 180f);
+            Assert.GreaterOrEqual(JackpotGoblinRules.SpawnCheckIntervalSeconds, 60f);
+            Assert.Greater(JackpotGoblinRules.SpawnChancePerCheck, 0f);
+            Assert.LessOrEqual(JackpotGoblinRules.SpawnChancePerCheck, 0.005f);
 
-            Assert.IsTrue(JackpotGoblinRules.RollSpawnChance(0.01));
+            Assert.IsTrue(JackpotGoblinRules.RollSpawnChance(JackpotGoblinRules.SpawnChancePerCheck * 0.5));
+            Assert.IsFalse(JackpotGoblinRules.RollSpawnChance(0.01));
             Assert.IsFalse(JackpotGoblinRules.RollSpawnChance(0.50));
             Assert.AreEqual("01:00", JackpotGoblinRules.FormatCountdown(60f));
             Assert.AreEqual("00:10", JackpotGoblinRules.FormatCountdown(9.4f));
@@ -214,6 +220,117 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(JackpotTimerDisplayMode.Ended, JackpotGoblinRules.ResolveTimerDisplayMode(JackpotGoblinPhase.Escaped, 0f));
             Assert.AreEqual(0f, JackpotGoblinRules.ResolveActiveClockSeconds(JackpotGoblinPhase.Dead, 15f, 120f), 0.001f);
             Assert.AreEqual(string.Empty, JackpotGoblinRules.FormatStatusText(JackpotGoblinPhase.Escaped, 0f, 0f, false));
+        }
+
+        [Test]
+        public void JackpotGoblin_SectorLevelBonusAndDefenseScaling_WorkCorrectly()
+        {
+            Assert.AreEqual(3, JackpotGoblinRules.SectorLevelBonus);
+
+            int[] sampleSectorLevels = { -5, 0, 1, 4, 5, 10, 16, 28, 37, 56, 71, 79, 85, 89, 97 };
+            foreach (int lv in sampleSectorLevels)
+            {
+                Assert.AreEqual(
+                    System.Math.Max(1, lv) + 3,
+                    JackpotGoblinRules.ComputeGoblinLevelForSector(lv),
+                    $"ComputeGoblinLevelForSector({lv}) deve retornar Max(1, lv) + 3.");
+            }
+
+            int prevDef = JackpotGoblinRules.ComputeDefenseForLevel(1);
+            Assert.Greater(prevDef, 0);
+            for (int lv = 2; lv <= 100; lv++)
+            {
+                int def = JackpotGoblinRules.ComputeDefenseForLevel(lv);
+                Assert.Greater(def, 4, $"Defesa no nivel {lv} deve exceder o valor fixo antigo (4).");
+                Assert.Greater(def, prevDef, $"Defesa deve escalar monotonicamente entre niveis {lv - 1} e {lv}.");
+                prevDef = def;
+            }
+        }
+
+        [Test]
+        public void JackpotGoblin_ResolveSectorMonsterLevel_UsesMedian_SceneDefaults_AndDreamWorldFallback()
+        {
+            // Mediana impar resistente a 1 chefe outlier muito acima
+            Assert.AreEqual(
+                5,
+                JackpotGoblinRules.ResolveSectorMonsterLevel(
+                    "Scene_KharDun_CenarioB",
+                    new[] { 4, 25, 5, 4, 5 },
+                    fallbackHeroLevel: 40));
+
+            // Mediana par arredondada para cima/media e resistente a outlier
+            Assert.AreEqual(
+                11,
+                JackpotGoblinRules.ResolveSectorMonsterLevel(
+                    "Scene_KharDun_CenarioC",
+                    new[] { 10, 12 },
+                    fallbackHeroLevel: 40));
+            Assert.AreEqual(
+                11,
+                JackpotGoblinRules.ResolveSectorMonsterLevel(
+                    "Scene_KharDun_CenarioC",
+                    new[] { 10, 10, 12, 99 },
+                    fallbackHeroLevel: 40));
+
+            // Ignora entradas invalidas (<= 0)
+            Assert.AreEqual(
+                16,
+                JackpotGoblinRules.ResolveSectorMonsterLevel(
+                    "Scene_VaelMora",
+                    new[] { 0, -3, 14, 16, 99 },
+                    fallbackHeroLevel: 50));
+
+            // Lista apenas com valores invalidos cai para o padrao da cena
+            Assert.AreEqual(
+                28,
+                JackpotGoblinRules.ResolveSectorMonsterLevel(
+                    "Scene_FerrumIX",
+                    new[] { 0, -1 },
+                    fallbackHeroLevel: 99));
+
+            // Todas as 12 cenas de combate usam seu nivel padrao exato quando lista esta vazia
+            var expectedDefaults = new (string Scene, int Level)[]
+            {
+                ("Scene_KharDun_CenarioA", 4),
+                ("Scene_KharDun_CenarioB", 5),
+                ("Scene_KharDun_CenarioC", 10),
+                ("Scene_VaelMora", 16),
+                ("Scene_FerrumIX", 28),
+                ("Scene_NoZero", 37),
+                ("Scene_MiragemDeVidro", 56),
+                ("Scene_SelvaVyr", 71),
+                ("Scene_FendaDestrocos", 79),
+                ("Scene_EclipsePerpetuo", 85),
+                ("Scene_MarDeNevoa", 89),
+                ("Scene_CoracaoAnu", 97),
+            };
+            Assert.AreEqual(12, expectedDefaults.Length);
+            foreach (var entry in expectedDefaults)
+            {
+                Assert.AreEqual(
+                    entry.Level,
+                    JackpotGoblinRules.GetDefaultSectorMonsterLevel(entry.Scene),
+                    $"Nivel padrao incorreto para {entry.Scene}.");
+                Assert.AreEqual(
+                    entry.Level,
+                    JackpotGoblinRules.ResolveSectorMonsterLevel(entry.Scene, System.Array.Empty<int>(), fallbackHeroLevel: 1),
+                    $"ResolveSectorMonsterLevel com lista vazia falhou para {entry.Scene}.");
+                Assert.AreEqual(
+                    entry.Level,
+                    JackpotGoblinRules.ResolveSectorMonsterLevel(entry.Scene, null, fallbackHeroLevel: 99),
+                    $"ResolveSectorMonsterLevel com lista nula falhou para {entry.Scene}.");
+            }
+
+            // Scene_DreamWorld usa fallbackHeroLevel (com piso >= 1)
+            Assert.AreEqual(
+                23,
+                JackpotGoblinRules.ResolveSectorMonsterLevel("Scene_DreamWorld", System.Array.Empty<int>(), fallbackHeroLevel: 23));
+            Assert.AreEqual(
+                17,
+                JackpotGoblinRules.ResolveSectorMonsterLevel("Scene_DreamWorld", null, fallbackHeroLevel: 17));
+            Assert.AreEqual(
+                1,
+                JackpotGoblinRules.ResolveSectorMonsterLevel("Scene_DreamWorld", System.Array.Empty<int>(), fallbackHeroLevel: 0));
         }
     }
 }

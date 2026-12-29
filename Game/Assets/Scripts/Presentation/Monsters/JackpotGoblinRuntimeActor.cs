@@ -57,7 +57,7 @@ namespace PlanetDiscover.Presentation.Monsters
         public static JackpotGoblinRuntimeActor ActiveInScene(Scene scene)
         {
             if (!scene.IsValid()) return null;
-            return ActiveByScene.TryGetValue(scene, out var a) && a != null ? a : null;
+            return ActiveByScene.TryGetValue(scene, out var a) && a != null && a.Alive ? a : null;
         }
 
         public static JackpotGoblinRuntimeActor ActiveAny()
@@ -80,7 +80,7 @@ namespace PlanetDiscover.Presentation.Monsters
         public bool Alive { get; set; } = true;
         public float Hp { get; set; }
         public float MaxHp { get; private set; }
-        public float Defense => 4f;
+        public float Defense => JackpotGoblinRules.ComputeDefenseForLevel(Level);
         public float VisualHeightMeters => JackpotGoblinRules.TargetHeightMeters;
         public int BossPhase { get; set; }
         public Vector3 WorldPosition => transform.position;
@@ -134,6 +134,7 @@ namespace PlanetDiscover.Presentation.Monsters
         private bool _aggroed;
         private Light _beaconLight;
         private ParticleSystem _fleeTrail;
+        private readonly List<Material> _runtimeMaterials = new List<Material>(4);
 
         private JackpotCollectorBannerHud _bannerHud;
 
@@ -217,7 +218,7 @@ namespace PlanetDiscover.Presentation.Monsters
                 PlayClip(_runClip ?? _idleClip, fadeSeconds: 0f, speed: 1.05f);
 
             // Abre o Portal Dourado de entrada!
-            GoldenJackpotPortalVfx.Spawn(_portalOriginPos, Quaternion.LookRotation(jumpForward, Vector3.up), holdSeconds: 1.05f, scale: 1.05f);
+            GoldenJackpotPortalVfx.Spawn(_portalOriginPos, Quaternion.LookRotation(jumpForward, Vector3.up), holdSeconds: 1.15f, scale: 1.12f);
             SfxBus.RaiseChestOpened(_landingPos, super: true);
 
             string msg = _isEnglish
@@ -269,6 +270,7 @@ namespace PlanetDiscover.Presentation.Monsters
                 if (sh != null && rend != null)
                 {
                     var m = new Material(sh);
+                    _runtimeMaterials.Add(m);
                     if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.85f, 0.72f, 0.95f));
                     rend.sharedMaterial = m;
                 }
@@ -317,6 +319,7 @@ namespace PlanetDiscover.Presentation.Monsters
             if (unlit != null)
             {
                 var trailMat = new Material(unlit) { name = "Mat_JackpotGoblinTrail" };
+                _runtimeMaterials.Add(trailMat);
                 var tex = GetOrCreateSoftSparkTexture();
                 if (trailMat.HasProperty("_BaseMap")) trailMat.SetTexture("_BaseMap", tex);
                 if (trailMat.HasProperty("_MainTex")) trailMat.SetTexture("_MainTex", tex);
@@ -334,7 +337,7 @@ namespace PlanetDiscover.Presentation.Monsters
                 trailMat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
                 trailMat.SetOverrideTag("RenderType", "Transparent");
                 trailMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 50;
-                psr.material = trailMat;
+                psr.sharedMaterial = trailMat;
             }
         }
 
@@ -359,7 +362,7 @@ namespace PlanetDiscover.Presentation.Monsters
             return s_softSparkTex;
         }
 
-        private static void ApplyJackpotPbrTextures(GameObject go)
+        private void ApplyJackpotPbrTextures(GameObject go)
         {
             var alb = Resources.Load<Texture2D>(JackpotGoblinRules.TexturePrefix + "_albedo");
             var nrm = Resources.Load<Texture2D>(JackpotGoblinRules.TexturePrefix + "_normal");
@@ -370,6 +373,7 @@ namespace PlanetDiscover.Presentation.Monsters
             if (sh == null) return;
 
             var mat = new Material(sh) { name = "Mat_JackpotGoblin_PBR", enableInstancing = true };
+            _runtimeMaterials.Add(mat);
             if (alb != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", alb);
             if (alb != null && mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", alb);
             if (nrm != null && mat.HasProperty("_BumpMap"))
@@ -896,7 +900,7 @@ namespace PlanetDiscover.Presentation.Monsters
             if (_hasAuthoredAnim)
                 PlayClip(_runClip ?? _idleClip, fadeSeconds: 0.10f, speed: 1.1f);
 
-            GoldenJackpotPortalVfx.Spawn(_escapePortalPos, Quaternion.LookRotation(-portalDir, Vector3.up), holdSeconds: 1.0f, scale: 1.05f);
+            GoldenJackpotPortalVfx.Spawn(_escapePortalPos, Quaternion.LookRotation(-portalDir, Vector3.up), holdSeconds: 1.10f, scale: 1.12f);
             SfxBus.RaiseChestOpened(_escapePortalPos, super: false);
         }
 
@@ -1071,6 +1075,12 @@ namespace PlanetDiscover.Presentation.Monsters
                 _bannerHud.DismissAndDestroy();
                 _bannerHud = null;
             }
+            for (int i = 0; i < _runtimeMaterials.Count; i++)
+            {
+                if (_runtimeMaterials[i] != null)
+                    Destroy(_runtimeMaterials[i]);
+            }
+            _runtimeMaterials.Clear();
             if (_registered && ActiveByScene.TryGetValue(_registeredScene, out var cur) && cur == this)
                 ActiveByScene.Remove(_registeredScene);
             _registered = false;
