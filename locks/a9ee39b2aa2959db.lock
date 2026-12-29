@@ -1,0 +1,6 @@
+path=Game/Assets/Scripts/Presentation/UI/Item3DMockFactory.cs
+agent=mira
+task=reduzir-brilho-do-dinheiro
+branch=agent/mira/reduzir-brilho-do-dinheiro
+since=2026-12-29T22:38:43Z
+expires=1798612723
