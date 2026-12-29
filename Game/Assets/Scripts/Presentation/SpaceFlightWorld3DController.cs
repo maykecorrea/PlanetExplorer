@@ -76,6 +76,14 @@ namespace PlanetDiscover.Presentation
         private string _builtPlayerShipId = "";
         private readonly List<Material> _playerShipRuntimeMats = new List<Material>();
         private readonly List<Material> _mothershipRuntimeMats = new List<Material>();
+        private MotherShipThrusterVfxController _mothershipThrusters;
+        private Light _mothershipEngineLight;
+        private Color _mothershipEngineBaseColor = new Color(0.14f, 0.78f, 1.00f, 1f);
+        private float _mothershipEngineBaseIntensity = 9.0f;
+        private int _lastEngineDriveMode = 1;
+        private int _lastEngineThrusterPips = 4;
+        private float _lastEngineThermalLoad01 = 0.35f;
+        private bool _lastEngineFuelDepleted;
         private ShipThrusterVfxRig _shipThruster;
         private ShipThrusterVfxRig _shipThrusterLower;
         private ShipThrusterVfxRig _shipThrusterPort;
@@ -590,8 +598,13 @@ namespace PlanetDiscover.Presentation
             {
                 float surgeMult = (CombatState.IsWarpSurgeActive ? 1.28f : 1.0f) * Mathf.Max(1.0f, ActiveUniqueSkills.BonusSpeedMult);
                 float baseMaxWarpFuel = Mathf.Max(40f, CurrentStats.MaxWarpFuel > 1f ? CurrentStats.MaxWarpFuel : MothershipLoadoutSystem.BaseMaxWarpFuel);
-                var engineCfg = _session?.Galaxy?.Ship?.EngineConfig;
+                var starship = _session?.Galaxy?.Ship;
+                var engineCfg = starship?.EngineConfig;
                 var engineMods = MotherShipEngineControlSystem.ComputeFlightModifiers(engineCfg);
+                _lastEngineDriveMode = engineCfg != null ? (int)engineCfg.DriveMode : (int)MotherShipDriveMode.Balanced;
+                _lastEngineThrusterPips = engineCfg != null ? engineCfg.ThrusterPips : MotherShipEngineControlSystem.DefaultChannelPips;
+                _lastEngineThermalLoad01 = engineMods.ThermalLoad01;
+                _lastEngineFuelDepleted = starship != null && starship.Fuel <= 0;
                 PhysicsWorld.ApplyEngineConfig(engineCfg, baseMaxWarpFuel);
                 PhysicsWorld.Ship.MaxNormalSpeed = CurrentStats.CruiseSpeed * surgeMult;
                 PhysicsWorld.Ship.MaxBoostSpeed = CurrentStats.BoostSpeed * surgeMult;
@@ -1537,6 +1550,7 @@ namespace PlanetDiscover.Presentation
                     if (initVel.sqrMagnitude > 0.01f)
                         arkVisual.transform.localRotation = Quaternion.LookRotation(initVel.normalized, Vector3.up);
                     _planetaryMothershipVisual = arkVisual.transform;
+                    _mothershipThrusters = MotherShipThrusterVfxController.AttachToPlanetaryMothership(arkVisual, 175f);
 
                     // Faróis soberanos de acoplagem e brilho de reator da Base Central Colossal
                     var beaconGo = new GameObject("CentralBaseBeaconLight");
@@ -1550,12 +1564,14 @@ namespace PlanetDiscover.Presentation
 
                     var engineGlowGo = new GameObject("CentralBaseEngineLight");
                     engineGlowGo.transform.SetParent(arkVisual.transform, false);
-                    engineGlowGo.transform.localPosition = new Vector3(0f, 0f, -148f);
+                    engineGlowGo.transform.localPosition = new Vector3(0f, -14f, -184f);
                     var engineLight = engineGlowGo.AddComponent<Light>();
                     engineLight.type = LightType.Point;
-                    engineLight.color = new Color(1.00f, 0.78f, 0.28f);
-                    engineLight.intensity = 10.5f;
-                    engineLight.range = 500f;
+                    engineLight.color = _mothershipEngineBaseColor;
+                    engineLight.intensity = _mothershipEngineBaseIntensity;
+                    engineLight.range = 360f;
+                    engineLight.shadows = LightShadows.None;
+                    _mothershipEngineLight = engineLight;
 
                     // Anel duplo soberano ciano-dourado indicando área segura de retorno e Checkpoint!
                     var baseDockRing = BuildRingLine(pivot.transform, "DockingOrbitRing", hub.DockingOrbitRadius,
@@ -2015,6 +2031,9 @@ namespace PlanetDiscover.Presentation
 
         private void ClearMothershipRuntimeMaterials()
         {
+            _mothershipThrusters?.DisposeRuntimeResources();
+            _mothershipThrusters = null;
+            _mothershipEngineLight = null;
             for (int i = 0; i < _mothershipRuntimeMats.Count; i++)
             {
                 if (_mothershipRuntimeMats[i] != null)
@@ -2446,6 +2465,32 @@ namespace PlanetDiscover.Presentation
                                 ? Quaternion.Slerp(_planetaryMothershipVisual.localRotation, targetRot, Mathf.Clamp01(dt * 2.5f))
                                 : targetRot;
                         }
+                    }
+
+                    if (_mothershipThrusters != null)
+                    {
+                        _mothershipThrusters.ApplyReactorAndThreatState(
+                            _lastEngineDriveMode,
+                            _lastEngineThrusterPips,
+                            _lastEngineThermalLoad01,
+                            _lastEngineFuelDepleted,
+                            HasActiveMothershipThreat,
+                            dt,
+                            PhysicsWorld.SimulationClockSeconds);
+                    }
+
+                    if (_mothershipEngineLight != null)
+                    {
+                        float powerMult = _mothershipThrusters != null ? _mothershipThrusters.CurrentPowerMultiplier : 1.0f;
+                        float powerFactor = Mathf.Lerp(0.65f, 1.25f, Mathf.Clamp01((powerMult - 0.35f) / 1.1f));
+                        float pulse = 0.94f + 0.06f * Mathf.Sin(PhysicsWorld.SimulationClockSeconds * 5.2f);
+                        _mothershipEngineLight.intensity = _mothershipEngineBaseIntensity * powerFactor * pulse;
+                        float thermalWarm = _lastEngineThermalLoad01 > 0.72f
+                            ? Mathf.Clamp01((_lastEngineThermalLoad01 - 0.72f) / 0.28f) * 0.28f
+                            : 0f;
+                        _mothershipEngineLight.color = thermalWarm > 0f
+                            ? Color.Lerp(_mothershipEngineBaseColor, new Color(1.00f, 0.76f, 0.24f, 1f), thermalWarm)
+                            : _mothershipEngineBaseColor;
                     }
                     continue;
                 }

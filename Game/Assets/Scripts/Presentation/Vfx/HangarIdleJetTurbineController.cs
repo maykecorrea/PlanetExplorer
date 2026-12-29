@@ -167,10 +167,10 @@ namespace PlanetDiscover.Presentation.Vfx
                 case "ship_anu_solar_interceptor":
                 case "ship_anu_missile_cruiser":
                 case "ship_anu_ziggurat_battlecruiser":
-                case "ship_anu_ark_planetary":
                     return JetPropulsionStyle.SolarPlasmaJet;
                 case "ship_anu_astrolabe_frigate":
                 case "ship_anu_railgun_destroyer":
+                case "ship_anu_ark_planetary":
                     return JetPropulsionStyle.IonCryoJet;
                 case "ship_archon_lightning_lance":
                     return JetPropulsionStyle.VoltaicStormJet;
@@ -881,13 +881,17 @@ namespace PlanetDiscover.Presentation.Vfx
                         new NozzleSpec(-0.162f, -0.050f, -0.942f, 0.096f, 1.10f),
                         new NozzleSpec( 0.162f, -0.050f, -0.942f, 0.096f, 1.10f)
                     };
-                case "ship_anu_ark_planetary":
+                case "ship_anu_ark_planetary": // ANU-X5 Arca Planetaria (8 bocais exatos medidos via Blender 4.0.2; RadiusFrac = innerLipR * 0.94, InnerRecessFrac = plugDepth * 0.52)
                     return new[]
                     {
-                        new NozzleSpec(-0.201f, -0.145f, -0.950f, 0.098f, 1.14f),
-                        new NozzleSpec( 0.201f, -0.145f, -0.950f, 0.098f, 1.14f),
-                        new NozzleSpec(-0.157f, -0.010f, -0.948f, 0.088f, 1.00f),
-                        new NozzleSpec( 0.157f, -0.010f, -0.948f, 0.088f, 1.00f)
+                        new NozzleSpec(-0.13182f, -0.01513f, -0.97417f, 0.0335f, 1.14f, Vector3.back, 0.0034f), // Port_Upper_Inner
+                        new NozzleSpec( 0.13190f, -0.01523f, -0.97416f, 0.0334f, 1.14f, Vector3.back, 0.0035f), // Stbd_Upper_Inner
+                        new NozzleSpec(-0.26089f, -0.05243f, -0.95023f, 0.0296f, 1.04f, Vector3.back, 0.0045f), // Port_Upper_Outer
+                        new NozzleSpec( 0.26106f, -0.05270f, -0.95027f, 0.0296f, 1.04f, Vector3.back, 0.0044f), // Stbd_Upper_Outer
+                        new NozzleSpec(-0.13110f, -0.17795f, -0.96060f, 0.0332f, 1.10f, Vector3.back, 0.0029f), // Port_Lower_Inner
+                        new NozzleSpec( 0.13124f, -0.17804f, -0.96065f, 0.0332f, 1.10f, Vector3.back, 0.0029f), // Stbd_Lower_Inner
+                        new NozzleSpec(-0.25917f, -0.18300f, -0.94696f, 0.0266f, 0.96f, Vector3.back, 0.0032f), // Port_Lower_Outer
+                        new NozzleSpec( 0.25906f, -0.18282f, -0.94697f, 0.0265f, 0.96f, Vector3.back, 0.0032f)  // Stbd_Lower_Outer
                     };
                 case "ship_archon_void_scythe":
                     return new[]
