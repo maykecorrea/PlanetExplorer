@@ -419,6 +419,18 @@ namespace PlanetDiscover.Core
                 "البورصة المنشورية · السوق المجرية (SOB)");
         }
 
+        public static string GetExchangeSubtitle(GameLanguage language)
+        {
+            return Pick(language,
+                "Cotações em Tempo Real, Histórico 24h & Lotes Rápidos",
+                "Cotações em Tempo Real, Histórico 24h & Lotes Rápidos",
+                "Live Quotes, 24h History & Quick Batches",
+                "Cotations en Direct, Historique 24h & Lots Rapides",
+                "Echtzeitkurse, 24h-Verlauf & Schnellpakete",
+                "实时行情、24小时走势与快捷批量交易",
+                "أسعار مباشرة وسجل 24 ساعة ودفعات سريعة");
+        }
+
         public static string GetExchangeHeader(GameLanguage language, int gold)
         {
             return Pick(language,
@@ -623,6 +635,18 @@ namespace PlanetDiscover.Core
                 "QUANTENBANK & TRESOR · NORDOST",
                 "量子银行与金库 · 东北星区",
                 "البنك والخزنة الكمومية · الشمال الشرقي");
+        }
+
+        public static string GetBankSubtitle(GameLanguage language)
+        {
+            return Pick(language,
+                "Câmbio Oficial Lastreado, Reservas & Cofre de Checkpoint",
+                "Câmbio Oficial Lastreado, Reservas & Cofre de Checkpoint",
+                "Official Backed Exchange, Reserves & Checkpoint Vault",
+                "Change Officiel Garanti, Réserves & Coffre de Sauvegarde",
+                "Offizieller Wechselkurs, Reserven & Speichertresor",
+                "官方担保兑换、储备资产与存档金库",
+                "صرف رسمي مضمون واحتياطيات وخزنة نقطة الحفظ");
         }
 
         public static string GetBankHeader(GameLanguage language, int gold, int dust, int metals, int minerals, int organic)
@@ -871,6 +895,18 @@ namespace PlanetDiscover.Core
                 "KAMMER DER VERTRÄGE · IMPERIALE AUFTRÄGE (SÜD)",
                 "契约议厅 · 帝国委托（南星区）",
                 "غرفة العقود · المهام الإمبراطورية (الجنوب)");
+        }
+
+        public static string GetContractsSubtitle(GameLanguage language, int leaderLevel)
+        {
+            return Pick(language,
+                $"Recompensas imperiais · Líder Nível {leaderLevel}",
+                $"Recompensas imperiais · Líder Nível {leaderLevel}",
+                $"Imperial bounties · Leader Level {leaderLevel}",
+                $"Primes impériales · Chef Niveau {leaderLevel}",
+                $"Imperiale Prämien · Anführer Stufe {leaderLevel}",
+                $"帝国赏金 · 队长等级 {leaderLevel}",
+                $"مكافآت إمبراطورية · القائد مستوى {leaderLevel}");
         }
 
         public static string GetContractTitle(string contractId, GameLanguage language)
@@ -1276,6 +1312,18 @@ namespace PlanetDiscover.Core
                 "قلعة المجمع · مجلس الفصائل الخمسة (الشمال)");
         }
 
+        public static string GetConclaveSubtitle(GameLanguage language)
+        {
+            return Pick(language,
+                "Trégua Imperial das Cinco Facções & Chancelaria de Clãs",
+                "Trégua Imperial das Cinco Facções & Chancelaria de Clãs",
+                "Imperial Truce of Five Factions & Clan Chancellery",
+                "Trêve Impériale des Cinq Factions & Chancellerie des Clans",
+                "Imperialer Frieden der Fünf Fraktionen & Clan-Kanzlei",
+                "五方帝国休战协定与公会枢密院",
+                "الهدنة الإمبراطورية للفصائل الخمسة ومستشارية العشائر");
+        }
+
         public static string GetConclaveIntro(GameLanguage language)
         {
             return Pick(language,
@@ -1383,16 +1431,118 @@ namespace PlanetDiscover.Core
                 "الحانة والمطبخ الإمبراطوري · الجنوب الغربي");
         }
 
-        public static string GetTavernBody(GameLanguage language, int partyCount)
+        public static string GetTavernSubtitle(GameLanguage language)
         {
             return Pick(language,
-                $"Bem-vindo à Taverna & Galé Imperial do Setor Sudoeste ({partyCount} heróis na equipe ativa).\n\n- Prepare banquetes de combate e bebidas raras na Cozinha Cósmica completa;\n- Ou descanse nas Termas Imperiais para restaurar 100% de HP e MP gratuitamente.",
-                $"Bem-vindo à Taverna & Galé Imperial do Setor Sudoeste ({partyCount} heróis na equipa ativa).\n\n- Prepare banquetes de combate e bebidas raras na Cozinha Cósmica completa;\n- Ou descanse nas Termas Imperiais para restaurar 100% de HP e MP gratuitamente.",
-                $"Welcome to the Southwest Imperial Tavern & Galley ({partyCount} heroes in active party).\n\n- Cook combat banquets and rare drinks in the Cosmic Kitchen;\n- Or rest in the Imperial Baths to restore 100% HP and MP for free.",
-                $"Bienvenue à la Taverne & Galère Impériale ({partyCount} héros actifs).\n\n- Préparez des banquets et boissons rares dans la Cuisine Cosmique ;\n- Ou reposez-vous aux Thermes pour restaurer 100% des PV et PM gratuitement.",
-                $"Willkommen in der Imperialen Taverne ({partyCount} aktive Helden).\n\n- Bereite Kampfbankette in der Kosmischen Küche zu;\n- Oder erhole dich in den Thermen für 100% LP & MP kostenlos.",
-                $"欢迎来到西南帝国酒馆与星航膳堂（当前出战 {partyCount} 名英雄）。\n\n- 在星界厨房烹制战斗盛宴与稀有饮品；\n- 或在帝国浴场免费恢复全队100%生命与法力。",
-                $"مرحباً بك في الحانة والمطبخ الإمبراطوري ({partyCount} أبطال في الفريق النشط).\n\n- حضّر ولائم القتال والمشروبات النادرة في المطبخ الكوني؛\n- أو استرح في الحمامات الإمبراطورية لاستعادة 100% من الصحة والطاقة مجاناً.");
+                "Banquetes, Descanso Integral & Elixires",
+                "Banquetes, Descanso Integral & Elixires",
+                "Banquets, Full Restoration & Elixirs",
+                "Banquets, Repos Complet & Élixirs",
+                "Bankette, Volle Erholung & Elixiere",
+                "盛宴、全队休整与灵液",
+                "ولائم واستشفاء كامل وإكسير");
+        }
+
+        public static string GetKitchenAureaTavernTitle(GameLanguage language)
+        {
+            return Pick(language,
+                "COZINHA CÓSMICA IMPERIAL · TAVERNA & GALÉ",
+                "COZINHA CÓSMICA IMPERIAL · TAVERNA & GALÉ",
+                "IMPERIAL COSMIC KITCHEN · TAVERN & GALLEY",
+                "CUISINE COSMIQUE IMPÉRIALE · TAVERNE & GALÈRE",
+                "IMPERIALE KOSMISCHE KÜCHE · TAVERNE & KOMBÜSE",
+                "帝国星界厨房 · 酒馆与星航膳堂",
+                "المطبخ الكوني الإمبراطوري · الحانة والمطبخ");
+        }
+
+        public static string GetTavernBody(GameLanguage language, int partyCount)
+        {
+            int count = Math.Max(0, partyCount);
+            bool single = count == 1;
+            string brCount = single ? "1 herói na equipe ativa" : $"{count} heróis na equipe ativa";
+            string ptCount = single ? "1 herói na equipa ativa" : $"{count} heróis na equipa ativa";
+            string enCount = single ? "1 hero in active party" : $"{count} heroes in active party";
+            string frCount = count <= 1 ? $"{count} héros actif" : $"{count} héros actifs";
+            string alCount = single ? "1 aktiver Held" : $"{count} aktive Helden";
+            string chCount = $"当前出战 {count} 名英雄";
+            string arCount = count == 1
+                ? "بطل واحد في الفريق النشط"
+                : count == 2
+                    ? "بطلان في الفريق النشط"
+                    : (count >= 3 && count <= 10)
+                        ? $"{count} أبطال في الفريق النشط"
+                        : count == 0
+                            ? "0 بطل في الفريق النشط"
+                            : $"{count} بطلاً في الفريق النشط";
+
+            return Pick(language,
+                $"Bem-vindo à Taverna & Galé Imperial do Setor Sudoeste ({brCount}).\n\n- Prepare banquetes de combate e bebidas raras na Cozinha Cósmica completa;\n- Ou descanse nas Termas Imperiais para restaurar 100% de HP e MP gratuitamente.",
+                $"Bem-vindo à Taverna & Galé Imperial do Setor Sudoeste ({ptCount}).\n\n- Prepare banquetes de combate e bebidas raras na Cozinha Cósmica completa;\n- Ou descanse nas Termas Imperiais para restaurar 100% de HP e MP gratuitamente.",
+                $"Welcome to the Southwest Imperial Tavern & Galley ({enCount}).\n\n- Cook combat banquets and rare drinks in the Cosmic Kitchen;\n- Or rest in the Imperial Baths to restore 100% HP and MP for free.",
+                $"Bienvenue à la Taverne & Galère Impériale ({frCount}).\n\n- Préparez des banquets et boissons rares dans la Cuisine Cosmique ;\n- Ou reposez-vous aux Thermes pour restaurer 100% des PV et PM gratuitement.",
+                $"Willkommen in der Imperialen Taverne ({alCount}).\n\n- Bereite Kampfbankette in der Kosmischen Küche zu;\n- Oder erhole dich in den Thermen für 100% LP & MP kostenlos.",
+                $"欢迎来到西南帝国酒馆与星航膳堂（{chCount}）。\n\n- 在星界厨房烹制战斗盛宴与稀有饮品；\n- 或在帝国浴场免费恢复全队100%生命与法力。",
+                $"مرحباً بك في الحانة والمطبخ الإمبراطوري ({arCount}).\n\n- حضّر ولائم القتال والمشروبات النادرة في المطبخ الكوني؛\n- أو استرح في الحمامات الإمبراطورية لاستعادة 100% من الصحة والطاقة مجاناً.");
+        }
+
+        public static string GetTavernKitchenCardDesc(GameLanguage language)
+        {
+            return Pick(language,
+                "Prepare banquetes de combate, pratos raros e bebidas especiais com bônus temporários.",
+                "Prepare banquetes de combate, pratos raros e bebidas especiais com bónus temporários.",
+                "Cook combat banquets, rare dishes, and special drinks that grant temporary buffs.",
+                "Préparez des banquets de combat, plats rares et boissons aux bonus temporaires.",
+                "Bereite Kampfbankette, seltene Gerichte und Spezialgetränke mit temporären Boni zu.",
+                "烹制战斗盛宴、稀有料理与特色饮品，获取临时战斗增益。",
+                "حضّر ولائم القتال والأطباق النادرة والمشروبات الخاصة لمنح تعزيزات مؤقتة.");
+        }
+
+        public static string GetTavernTermasCardDesc(GameLanguage language)
+        {
+            return Pick(language,
+                "Restaura 100% de HP e MP dos heróis vivos da equipe ativa gratuitamente.",
+                "Restaura 100% de HP e MP dos heróis vivos da equipa ativa gratuitamente.",
+                "Restores 100% HP and MP for living heroes in the active squad for free.",
+                "Restaure gratuitement 100% des PV et PM des héros vivants de l'équipe active.",
+                "Stellt kostenlos 100% LP und MP aller lebenden Helden im aktiven Trupp wieder her.",
+                "免费为当前出战小队中所有存活英雄恢复100%生命与法力。",
+                "يستعيد 100% من الصحة والطاقة مجاناً للأبطال الأحياء في الفريق النشط.");
+        }
+
+        public static string GetTavernApothecaryCardDesc(GameLanguage language)
+        {
+            return Pick(language,
+                "Poções raras, panacéia estelar, elixires de sorte e destilados lendários.",
+                "Poções raras, panaceia estelar, elixires de sorte e destilados lendários.",
+                "Rare potions, stellar panacea, fortune elixirs, and legendary distillates.",
+                "Potions rares, panacée stellaire, élixirs de chance et distillats légendaires.",
+                "Seltene Tränke, Sternenpanazee, Glückselixiere und legendäre Destillate.",
+                "提供稀有药水、星界万灵药、幸运灵液与传说级蒸馏饮品。",
+                "جرعات نادرة وترياق نجمي وإكسير حظ ومشروبات مقطرة أسطورية.");
+        }
+
+        public static string GetTavernRestSkippedDeadNote(GameLanguage language, int deadCount)
+        {
+            int count = Math.Max(0, deadCount);
+            bool single = count == 1;
+            string arNote = count == 1
+                ? "تم تخطي بطل واحد متوفى نهائياً."
+                : count == 2
+                    ? "تم تخطي بطلين متوفيين نهائياً."
+                    : (count >= 3 && count <= 10)
+                        ? $"تم تخطي {count} أبطال متوفين نهائياً."
+                        : count == 0
+                            ? "تم تخطي 0 بطل متوفى نهائياً."
+                            : $"تم تخطي {count} بطلاً متوفياً نهائياً.";
+
+            return Pick(language,
+                single ? "1 herói falecido permanentemente não foi restaurado." : $"{count} heróis falecidos permanentemente não foram restaurados.",
+                single ? "1 herói falecido permanentemente não foi restaurado." : $"{count} heróis falecidos permanentemente não foram restaurados.",
+                single ? "1 permanently fallen hero was skipped." : $"{count} permanently fallen heroes were skipped.",
+                count <= 1 ? $"{count} héros tombé définitivement a été ignoré." : $"{count} héros tombés définitivement ont été ignorés.",
+                single ? "1 dauerhaft gefallener Held wurde übersprungen." : $"{count} dauerhaft gefallene Helden wurden übersprungen.",
+                $"{count} 名永久阵亡的英雄未被恢复。",
+                arNote);
         }
 
         public static string GetTavernOpenKitchenButton(GameLanguage language)
@@ -1457,6 +1607,18 @@ namespace PlanetDiscover.Core
                 "الأكاديمية النجمية والأرشيف الحي · الغرب");
         }
 
+        public static string GetLyceumSubtitle(GameLanguage language)
+        {
+            return Pick(language,
+                "Arquivo Vivo, Bestiário & Observatório Orbital",
+                "Arquivo Vivo, Bestiário & Observatório Orbital",
+                "Living Archive, Bestiary & Orbital Observatory",
+                "Archives Vivantes, Bestiaire & Observatoire Orbital",
+                "Lebendes Archiv, Bestiarium & Orbitalobservatorium",
+                "活态档案馆、图鉴与轨道观星台",
+                "الأرشيف الحي والموسوعة والمرصد المداري");
+        }
+
         public static string GetLyceumBody(GameLanguage language, int planetCount, int bestiaryCount)
         {
             return Pick(language,
@@ -1467,6 +1629,54 @@ namespace PlanetDiscover.Core
                 $"Lebendes Archiv von Aurea-Nexo:\n\n- Kartierte Planeten: {planetCount}\n- Bestiarium-Spezies: {bestiaryCount}\n- Himmelssphäre & Teleskope: Nominal ausgerichtet",
                 $"奥雷亚枢纽活态档案馆：\n\n- 星区已测绘星球：{planetCount}\n- 图鉴已记录物种：{bestiaryCount}\n- 天球仪与望远镜：校准正常",
                 $"الأرشيف الحي لأوريا نيكسو:\n\n- الكواكب المرسومة في القطاع: {planetCount}\n- الأنواع المسجلة في الموسوعة: {bestiaryCount}\n- الكرة السماوية والمقاريب: محاذاة مستقرة");
+        }
+
+        public static string GetLyceumBestiaryCardDesc(GameLanguage language)
+        {
+            return Pick(language,
+                "Consulte espécies descobertas, fraquezas elementais e registros de caça.",
+                "Consulte espécies descobertas, fraquezas elementais e registos de caça.",
+                "Review discovered species, elemental weaknesses, and hunting records.",
+                "Consultez les espèces découvertes, faiblesses élémentaires et bilans de chasse.",
+                "Sieh entdeckte Spezies, Elementarschwächen und Jagdprotokolle ein.",
+                "查阅已发现物种、元素弱点与讨伐记录。",
+                "استعرض الأنواع المكتشفة ونقاط الضعف العنصرية وسجلات الصيد.");
+        }
+
+        public static string GetLyceumJournalCardDesc(GameLanguage language)
+        {
+            return Pick(language,
+                "Acompanhe missões ativas, contratos imperiais e crônicas da expedição.",
+                "Acompanhe missões ativas, contratos imperiais e crónicas da expedição.",
+                "Track active quests, imperial contracts, and expedition chronicles.",
+                "Suivez les quêtes actives, contrats impériaux et chroniques d'expédition.",
+                "Verfolge aktive Quests, imperiale Verträge und Expeditionschroniken.",
+                "追踪进行中的任务、帝国契约与远征编年史。",
+                "تابع المهام النشطة والعقود الإمبراطورية ووقائع الرحلة.");
+        }
+
+        public static string GetLyceumCosmosCardDesc(GameLanguage language)
+        {
+            return Pick(language,
+                "Explore a visão orbital de 360 graus dos distritos, anéis e rotas estelares.",
+                "Explore a visão orbital de 360 graus dos distritos, anéis e rotas estelares.",
+                "Inspect the 360-degree orbital overview of districts, rings, and star routes.",
+                "Explorez la vue orbitale à 360 degrés des quartiers, anneaux et routes.",
+                "Erkunde die 360-Grad-Orbitalsicht der Viertel, Ringe und Sternrouten.",
+                "纵览九大星区、外环大道与星际航线的360度轨道全景。",
+                "استعرض المنظور المداري بزاوية 360 درجة للمناطق والحلقات والمسارات النجمية.");
+        }
+
+        public static string GetLyceumPlazaCardDesc(GameLanguage language)
+        {
+            return Pick(language,
+                "Retorne instantaneamente ao Astrolábio Central na Praça da Estrela.",
+                "Regresse instantaneamente ao Astrolábio Central na Praça da Estrela.",
+                "Return instantly to the Central Astrolabe in Star Plaza.",
+                "Revenez instantanément à l'Astrolabe Central de la Place de l'Étoile.",
+                "Kehre sofort zum Zentralen Astrolabium auf dem Sternplatz zurück.",
+                "立即传送回星辉广场的中央星盘。",
+                "عد فوراً إلى الإسطرلاب المركزي في ساحة النجم.");
         }
 
         public static string GetLyceumOpenBestiaryButton(GameLanguage language)
@@ -1510,6 +1720,56 @@ namespace PlanetDiscover.Core
                 "الانتقال الفوري إلى ساحة النجم");
         }
 
+        // ==================== DOCAS IMPERIAIS ====================
+
+        public static string GetDocksSubtitle(GameLanguage language)
+        {
+            return Pick(language,
+                "Píeres Orbitais, Estaleiro & Embarque Interplanetário",
+                "Cais Orbitais, Estaleiro & Embarque Interplanetário",
+                "Orbital Piers, Shipyard & Interplanetary Departure",
+                "Quais Orbitaux, Chantier & Départ Interplanétaire",
+                "Orbitalpiers, Werft & Interplanetarer Abflug",
+                "轨道码头、星舰船厂与星际启航",
+                "الأرصفة المدارية والترسانة والمغادرة بين الكواكب");
+        }
+
+        public static string GetDocksLaunchCardDesc(GameLanguage language)
+        {
+            return Pick(language,
+                "Decole em voo 3D para o mapa cósmico e navegue entre planetas e setores.",
+                "Descole em voo 3D para o mapa cósmico e navegue entre planetas e setores.",
+                "Launch into 3D space toward the cosmic map to travel between planets and sectors.",
+                "Décollez vers l'espace 3D et la carte cosmique pour voyager entre les planètes.",
+                "Starte in den 3D-Weltraum zur Sternenkarte und reise zwischen Planeten.",
+                "升空进入3D太空与星图，在各大星球与星区间航行。",
+                "أقلع إلى الفضاء ثلاثي الأبعاد والخريطة الكونية للتنقل بين الكواكب والقطاعات.");
+        }
+
+        public static string GetDocksShipyardCardDesc(GameLanguage language)
+        {
+            return Pick(language,
+                "Configure equipamentos, armas, escudos e módulos da nave ativa.",
+                "Configure equipamentos, armas, escudos e módulos da nave ativa.",
+                "Configure loadouts, weapons, shields, and modules for your active ship.",
+                "Configurez équipements, armes, boucliers et modules du vaisseau actif.",
+                "Konfiguriere Ausrüstung, Waffen, Schilde und Module deines aktiven Schiffs.",
+                "配置当前星舰的装备、武器、护盾与核心模块。",
+                "اضبط العتاد والأسلحة والدروع ووحدات السفينة النشطة.");
+        }
+
+        public static string GetDocksMotherShipCardDesc(GameLanguage language)
+        {
+            return Pick(language,
+                "Transfira-se diretamente para o hangar e convés de comando da Nave-Mãe de ANU.",
+                "Transfira-se diretamente para o hangar e convés de comando da Nave-Mãe de ANU.",
+                "Transfer directly to the hangar and command deck of the ANU MotherShip.",
+                "Transférez-vous directement vers le hangar et le pont du Vaisseau-Mère d'ANU.",
+                "Wechsle direkt in den Hangar und auf die Kommandobrücke des ANU-Mutterschiffs.",
+                "直接返回阿努母舰的机库与指挥甲板。",
+                "انتقل مباشرة إلى حظيرة وقيادة السفينة الأم أنو.");
+        }
+
         // ==================== VIAGEM RÁPIDA ====================
 
         public static string GetFastTravelModalTitle(GameLanguage language)
@@ -1522,6 +1782,18 @@ namespace PlanetDiscover.Core
                 "GALAKTISCHER BUNDESPLANET · SCHNELLREISE (9 VIERTEL)",
                 "银河邦联主星 · 快速传送（九大区）",
                 "الكوكب الكونفدرالي المجري · السفر السريع (9 مناطق)");
+        }
+
+        public static string GetFastTravelSubtitle(GameLanguage language)
+        {
+            return Pick(language,
+                "Trânsito Instantâneo pelos 9 Distritos & Decolagem Orbital",
+                "Trânsito Instantâneo pelos 9 Distritos & Descolagem Orbital",
+                "Instant Transit Across 9 Districts & Orbital Launch",
+                "Transit Instantané entre les 9 Quartiers & Décollage Orbital",
+                "Sofortreise durch 9 Viertel & Orbitalstart",
+                "九大星区瞬时传送与轨道启航",
+                "تنقل فوري عبر 9 مناطق وإقلاع مداري");
         }
 
         public static string GetFastTravelBody(GameLanguage language, int loadedModels, int totalModels, int stationCount)

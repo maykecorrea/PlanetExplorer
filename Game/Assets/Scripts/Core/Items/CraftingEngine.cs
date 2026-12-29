@@ -859,20 +859,77 @@ namespace PlanetDiscover.Core.Items
                 }
             }
 
+            var consumed = new List<ItemStack>();
             foreach (var ing in recipe.Ingredients)
-                inv.RemoveItem(ing.ItemId, ing.Quantity);
+            {
+                if (ing == null || ing.Quantity <= 0 || string.IsNullOrEmpty(ing.ItemId))
+                    continue;
+
+                inv.EnsureGridSynchronized();
+                var pending = new List<ItemStack>();
+                int remaining = ing.Quantity;
+                if (inv.Stacks != null)
+                {
+                    for (int i = inv.Stacks.Count - 1; i >= 0 && remaining > 0; i--)
+                    {
+                        var s = inv.Stacks[i];
+                        if (s == null || s.Quantity <= 0 || s.ItemId != ing.ItemId) continue;
+                        int take = System.Math.Min(remaining, s.Quantity);
+                        pending.Add(new ItemStack { ItemId = ing.ItemId, Quality = s.Quality, Quantity = take });
+                        remaining -= take;
+                    }
+                }
+                if (remaining > 0)
+                    pending.Add(new ItemStack { ItemId = ing.ItemId, Quality = ItemQuality.Normal, Quantity = remaining });
+
+                if (!inv.RemoveItem(ing.ItemId, ing.Quantity))
+                {
+                    bool rollbackOverflowed = RefundConsumedOrOverflow(inv, consumed);
+                    reason = rollbackOverflowed
+                        ? "Não foi possível consumir ingredientes. Itens já removidos foram preservados na caixa de transbordo."
+                        : "Não foi possível consumir ingredientes.";
+                    return false;
+                }
+
+                consumed.AddRange(pending);
+            }
 
             if (!inv.AddItem(recipe.ResultItemId, recipe.ResultQuantity))
             {
-                foreach (var ing in recipe.Ingredients)
-                    inv.AddItem(ing.ItemId, ing.Quantity);
-                reason = "Inventário cheio.";
+                bool overflowed = RefundConsumedOrOverflow(inv, consumed);
+                reason = overflowed
+                    ? "Inventário cheio. Ingredientes devolvidos para a caixa de transbordo."
+                    : "Inventário cheio.";
                 return false;
             }
 
             var resDef = ItemCatalog.Get(recipe.ResultItemId);
             reason = $"Fabricado {recipe.ResultQuantity}x {resDef?.Name ?? recipe.ResultItemId}.";
             return true;
+        }
+
+        private static bool RefundConsumedOrOverflow(InventorySystem inv, List<ItemStack> consumed)
+        {
+            bool overflowed = false;
+            for (int i = 0; i < consumed.Count; i++)
+            {
+                var st = consumed[i];
+                if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId))
+                    continue;
+                if (!inv.AddItem(st.ItemId, st.Quantity, st.Quality))
+                {
+                    if (inv.OverflowMailbox == null)
+                        inv.OverflowMailbox = new List<ItemStack>();
+                    inv.OverflowMailbox.Add(new ItemStack
+                    {
+                        ItemId = st.ItemId,
+                        Quality = st.Quality,
+                        Quantity = st.Quantity
+                    });
+                    overflowed = true;
+                }
+            }
+            return overflowed;
         }
     }
 }

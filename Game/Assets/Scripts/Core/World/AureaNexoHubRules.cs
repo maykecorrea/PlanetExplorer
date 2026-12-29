@@ -213,6 +213,16 @@ namespace PlanetDiscover.Core.World
             return AureaNexoLocalizationCatalog.GetShortStationTag(kind, language);
         }
 
+        /// <summary>
+        /// Converte um timestamp UTC em semente horaria rolante no ciclo anual (0..8759)
+        /// para evitar ondas de preco identicas repetindo todos os dias.
+        /// </summary>
+        public static int ComputeRollingCosmicHourSeed(DateTime utcNow)
+        {
+            DateTime utc = utcNow.Kind == DateTimeKind.Local ? utcNow.ToUniversalTime() : utcNow;
+            return (int)((utc.Ticks / TimeSpan.TicksPerHour) % 8760L);
+        }
+
         public static List<AureaNexoExchangeQuote> BuildExchangeQuotes(StarGalaxySystem galaxy, int cosmicHourSeed)
         {
             var baseCommodities = new (string id, string pt, string en, int baseSob, string origin)[]
@@ -467,14 +477,14 @@ namespace PlanetDiscover.Core.World
         {
             return new List<AureaNexoApothecaryOffer>
             {
-                new AureaNexoApothecaryOffer { ItemId = "pot_heal_high",           DisplayNamePt = "Mega-Poção Bio-Celular",              DisplayNameEn = "Bio-Cellular Mega-Potion",             BenefitNotePt = "Recuperação intensa de HP em combate",                  PriceSob = 140 },
+                new AureaNexoApothecaryOffer { ItemId = "pot_heal_high",           DisplayNamePt = "Mega-Poção Bio-Celular",              DisplayNameEn = "Bio-Cellular Mega-Potion",             BenefitNotePt = "Recuperação intensa de HP em combate",                  PriceSob = 160 },
                 new AureaNexoApothecaryOffer { ItemId = "pot_mana_rare",           DisplayNamePt = "Poção de Mana Estelar [Rara]",        DisplayNameEn = "Stellar Mana Potion [Rare]",           BenefitNotePt = "Restaura alta reserva de MP para habilidades",          PriceSob = 1200 },
-                new AureaNexoApothecaryOffer { ItemId = "pot_panacea",             DisplayNamePt = "Panacéia Estelar",                    DisplayNameEn = "Stellar Panacea",                      BenefitNotePt = "Purifica efeitos negativos + imunidade",                PriceSob = 190 },
+                new AureaNexoApothecaryOffer { ItemId = "pot_panacea",             DisplayNamePt = "Panacéia Estelar",                    DisplayNameEn = "Stellar Panacea",                      BenefitNotePt = "Purifica efeitos negativos + imunidade",                PriceSob = 180 },
                 new AureaNexoApothecaryOffer { ItemId = "pot_phoenix_serum",       DisplayNamePt = "Soro Fênix de ANU",                   DisplayNameEn = "Phoenix Serum of ANU",                 BenefitNotePt = "Revive aliado caído (50% HP) ou Backup Vital",          PriceSob = 320 },
                 new AureaNexoApothecaryOffer { ItemId = "pot_crystal_luck",        DisplayNamePt = "Elixir Ressonância de Cristal",       DisplayNameEn = "Crystal Resonance Elixir",             BenefitNotePt = "+40% Pó de Estrela e +35% SOB por 15 min",              PriceSob = 310 },
                 new AureaNexoApothecaryOffer { ItemId = "pot_xp_boost",            DisplayNamePt = "Tônico Neural de Sabedoria",          DisplayNameEn = "Neural Wisdom Tonic",                  BenefitNotePt = "+50% XP e +50% JP por 15 min",                          PriceSob = 290 },
-                new AureaNexoApothecaryOffer { ItemId = "drink_void_lotus_elixir", DisplayNamePt = "Infusão de Lótus do Vazio [Especial]", DisplayNameEn = "Void Lotus Infusion [Special]",        BenefitNotePt = "Bebida rara de hidratação cósmica e foco arcano",       PriceSob = 210 },
-                new AureaNexoApothecaryOffer { ItemId = "drink_anu_royal_mead",    DisplayNamePt = "Hidromel Real de ANU [Especial]",     DisplayNameEn = "ANU Royal Mead [Special]",             BenefitNotePt = "Bebida lendária imperial de energia e vigor",           PriceSob = 260 },
+                new AureaNexoApothecaryOffer { ItemId = "drink_void_lotus_elixir", DisplayNamePt = "Infusão de Lótus do Vazio [Especial]", DisplayNameEn = "Void Lotus Infusion [Special]",        BenefitNotePt = "Bebida rara de hidratação cósmica e foco arcano",       PriceSob = 390 },
+                new AureaNexoApothecaryOffer { ItemId = "drink_anu_royal_mead",    DisplayNamePt = "Hidromel Real de ANU [Especial]",     DisplayNameEn = "ANU Royal Mead [Special]",             BenefitNotePt = "Bebida lendária imperial de energia e vigor",           PriceSob = 420 },
                 new AureaNexoApothecaryOffer { ItemId = "pot_supreme_anu",         DisplayNamePt = "Elixir Supremo da Borboleta de ANU",  DisplayNameEn = "Supreme Elixir of the Butterfly of ANU", BenefitNotePt = "Bônus supremo multi-atributo + Aceleração + Regen",     PriceSob = 950 }
             };
         }

@@ -1481,7 +1481,8 @@ namespace PlanetDiscover.Presentation
             }
             if (_baseKitchenModal != null && _baseKitchenModal.IsOpen)
             {
-                CloseBaseKitchenModal();
+                if (!Item3DFullInspectorModal.IsOpenOrClosedThisFrame || Item3DFullInspectorModal.IsAnyOpen)
+                    _baseKitchenModal.RequestClose();
                 return true;
             }
             if (_shortcutSaveSlots != null && _shortcutSaveSlots.IsVisibleOrClosing)
