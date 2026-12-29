@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
+using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Construtor 3D dedicado aos fenômenos visuais exclusivos dos 3 Caminhos da Raiz do Clone:
     /// - O Caminho do Sol: Coroa Solar Flamejante em órbita + Domo de Supernova Central.
-    /// - O Caminho do Vazio: Entidade Espectro do Vazio sprite-layered + Buraco Negro Gravitacional + Meteoros Abissais (zero primitivas!).
+    /// - O Caminho do Vazio: Entidade Espectro do Vazio 3D animada com camadas sprite-layered + Buraco Negro Gravitacional + Meteoros Abissais.
     /// - O Caminho do Eterno: Domo Astrolábio Temporal/Estase + Pós-Imagem de Dobra da Realidade.
     /// 100% URP-safe (sem shaders ausentes), autolimpante e seguro para EditMode/PlayMode.
     /// </summary>
@@ -16,11 +19,17 @@ namespace PlanetDiscover.Presentation
         private const string VoidResPrefix = "VFX/VoidPathSkills/";
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        private static readonly int RimColorId = Shader.PropertyToID("_RimColor");
+        private static readonly int EmissionPowerId = Shader.PropertyToID("_EmissionPower");
+        private static readonly int AlphaId = Shader.PropertyToID("_Alpha");
 
         private static Mesh _sharedQuadMesh;
         private static Shader _voidSpriteShader;
         private static readonly Dictionary<string, Texture2D> _voidTexCache = new Dictionary<string, Texture2D>(24, StringComparer.Ordinal);
         private static readonly Dictionary<string, Material> _voidMatCache = new Dictionary<string, Material>(32, StringComparer.Ordinal);
+        private static readonly Dictionary<Material, Material> _specterMatCache = new Dictionary<Material, Material>();
+        private static Material _specterFallbackLitMat;
 
         internal sealed class VoidQuadLayer
         {
@@ -189,6 +198,19 @@ namespace PlanetDiscover.Presentation
             return Quaternion.LookRotation(-toCam.normalized, Vector3.up);
         }
 
+        private sealed class VoidSpecterGraphCleanup : MonoBehaviour
+        {
+            public PlayableGraph Graph;
+            public bool HasGraph;
+
+            private void OnDestroy()
+            {
+                if (HasGraph && Graph.IsValid())
+                    Graph.Destroy();
+                HasGraph = false;
+            }
+        }
+
         public sealed class VoidSpecterVisualHandle
         {
             public GameObject Root;
@@ -203,6 +225,46 @@ namespace PlanetDiscover.Presentation
             private VoidQuadLayer _strikeCrossLayer;
             private VoidQuadLayer _groundHaloLayer;
 
+            private Transform _modelRoot;
+            private Vector3 _modelBaseLocalPos;
+            private Quaternion _modelBaseLocalRot = Quaternion.identity;
+            private List<Renderer> _modelRenderers;
+            private MaterialPropertyBlock _modelMpb;
+
+            private Transform _wingPivot;
+            private Vector3 _wingBaseScale = Vector3.one;
+            private Renderer[] _wingRenderers;
+            private MaterialPropertyBlock _wingMpb;
+
+            private Transform _castingOrbPivot;
+            private Vector3 _castingOrbBaseScale = Vector3.one;
+            private Renderer[] _castingOrbRenderers;
+            private MaterialPropertyBlock _castingOrbMpb;
+
+            private Animation _legacyAnim;
+            private string _idleClipName;
+            private string _walkClipName;
+            private string _skillClipName;
+            private string _attackClipName;
+            private string _currentLocomotionState;
+            private float _castClipTimer;
+            private float _castFlareTimer;
+            private float _walkGraceTimer;
+            private Vector3 _lastGroundPos;
+            private bool _hasLastGroundPos;
+
+            private bool _hasPlayableGraph;
+            private PlayableGraph _playableGraph;
+            private AnimationMixerPlayable _playableMixer;
+            private AnimationClipPlayable[] _playableClips;
+            private bool[] _playableHasClip;
+            private float[] _playableDurs;
+            private float[] _playableWeights;
+            private float _idleClock;
+            private float _walkClock;
+            private float _castClock;
+            private VoidSpecterGraphCleanup _graphCleanup;
+
             internal void BindVoidLayers(VoidQuadLayer body, VoidQuadLayer aura, VoidQuadLayer scythe, VoidQuadLayer strikeCross, VoidQuadLayer groundHalo)
             {
                 _bodyLayer = body;
@@ -212,27 +274,430 @@ namespace PlanetDiscover.Presentation
                 _groundHaloLayer = groundHalo;
             }
 
+            internal void Bind3DVisuals(
+                Vector3 initialGroundPos,
+                Transform modelRoot,
+                List<Renderer> modelRenderers,
+                Transform wingPivot,
+                Renderer[] wingRenderers,
+                Transform castingOrbPivot,
+                Renderer[] castingOrbRenderers,
+                string loadedModelPath)
+            {
+                _lastGroundPos = initialGroundPos;
+                _hasLastGroundPos = true;
+
+                _modelRoot = modelRoot;
+                if (_modelRoot != null)
+                {
+                    _modelBaseLocalPos = _modelRoot.localPosition;
+                    _modelBaseLocalRot = _modelRoot.localRotation;
+                }
+                _modelRenderers = modelRenderers;
+                if (_modelRenderers != null && _modelRenderers.Count > 0)
+                    _modelMpb = new MaterialPropertyBlock();
+
+                _wingPivot = wingPivot;
+                if (_wingPivot != null)
+                    _wingBaseScale = _wingPivot.localScale;
+                _wingRenderers = wingRenderers;
+                if (_wingRenderers != null && _wingRenderers.Length > 0)
+                    _wingMpb = new MaterialPropertyBlock();
+
+                _castingOrbPivot = castingOrbPivot;
+                if (_castingOrbPivot != null)
+                    _castingOrbBaseScale = _castingOrbPivot.localScale;
+                _castingOrbRenderers = castingOrbRenderers;
+                if (_castingOrbRenderers != null && _castingOrbRenderers.Length > 0)
+                    _castingOrbMpb = new MaterialPropertyBlock();
+
+                if (_modelRoot != null)
+                    Initialize3DAnimation(_modelRoot.gameObject, loadedModelPath);
+            }
+
+            private void Initialize3DAnimation(GameObject modelInst, string loadedModelPath)
+            {
+                var anim = modelInst.GetComponent<Animation>() ?? modelInst.GetComponentInChildren<Animation>(true);
+                if (anim != null)
+                {
+                    _legacyAnim = anim;
+                    _legacyAnim.playAutomatically = false;
+                    _legacyAnim.cullingType = AnimationCullingType.AlwaysAnimate;
+
+                    string firstClip = null;
+                    string runFallback = null;
+                    string flyFallback = null;
+
+                    foreach (AnimationState st in _legacyAnim)
+                    {
+                        if (st == null || string.IsNullOrEmpty(st.name)) continue;
+                        string raw = st.name;
+                        if (firstClip == null) firstClip = raw;
+
+                        int bar = raw.LastIndexOf('|');
+                        string shortName = bar >= 0 ? raw.Substring(bar + 1) : raw;
+                        if (shortName.EndsWith(".001", StringComparison.Ordinal))
+                            shortName = shortName.Substring(0, shortName.Length - 4);
+                        shortName = shortName.Trim();
+
+                        if (string.Equals(shortName, "Idle", StringComparison.OrdinalIgnoreCase) && _idleClipName == null)
+                            _idleClipName = raw;
+                        else if (string.Equals(shortName, "Walk", StringComparison.OrdinalIgnoreCase) && _walkClipName == null)
+                            _walkClipName = raw;
+                        else if (string.Equals(shortName, "Run", StringComparison.OrdinalIgnoreCase) && runFallback == null)
+                            runFallback = raw;
+                        else if (string.Equals(shortName, "Fly", StringComparison.OrdinalIgnoreCase) && flyFallback == null)
+                            flyFallback = raw;
+                        else if ((string.Equals(shortName, "Skill", StringComparison.OrdinalIgnoreCase)
+                                  || string.Equals(shortName, "Skill1", StringComparison.OrdinalIgnoreCase)
+                                  || string.Equals(shortName, "Cast", StringComparison.OrdinalIgnoreCase))
+                                 && _skillClipName == null)
+                            _skillClipName = raw;
+                        else if (string.Equals(shortName, "Attack", StringComparison.OrdinalIgnoreCase) && _attackClipName == null)
+                            _attackClipName = raw;
+                    }
+
+                    if (_walkClipName == null)
+                        _walkClipName = runFallback ?? flyFallback;
+
+                    string modelId = ExtractModelIdFromPath(loadedModelPath);
+                    if (!string.IsNullOrEmpty(modelId))
+                    {
+                        var authoredIdle = Resources.Load<AnimationClip>("Animations/Monsters/Idle_Authored_" + modelId);
+                        if (authoredIdle != null && authoredIdle.legacy)
+                        {
+                            const string authoredKey = "Idle_Authored";
+                            if (_legacyAnim[authoredKey] == null)
+                                _legacyAnim.AddClip(authoredIdle, authoredKey);
+                            if (_legacyAnim[authoredKey] != null)
+                            {
+                                _legacyAnim[authoredKey].wrapMode = WrapMode.Loop;
+                                _idleClipName = authoredKey;
+                            }
+                        }
+                    }
+
+                    if (_idleClipName == null)
+                        _idleClipName = firstClip;
+
+                    ConfigureLegacyWrapMode(_idleClipName, WrapMode.Loop);
+                    ConfigureLegacyWrapMode(_walkClipName, WrapMode.Loop);
+                    ConfigureLegacyWrapMode(_skillClipName, WrapMode.Once);
+                    ConfigureLegacyWrapMode(_attackClipName, WrapMode.Once);
+
+                    if (!string.IsNullOrEmpty(_idleClipName))
+                    {
+                        _legacyAnim.Play(_idleClipName, PlayMode.StopAll);
+                        _currentLocomotionState = "Idle";
+                    }
+                    return;
+                }
+
+                var animator = modelInst.GetComponent<Animator>() ?? modelInst.GetComponentInChildren<Animator>(true);
+                if (animator != null && !string.IsNullOrEmpty(loadedModelPath))
+                    TryInitializePlayableGraph(animator, loadedModelPath);
+            }
+
+            private void ConfigureLegacyWrapMode(string clipKey, WrapMode mode)
+            {
+                if (_legacyAnim == null || string.IsNullOrEmpty(clipKey)) return;
+                var st = _legacyAnim[clipKey];
+                if (st != null) st.wrapMode = mode;
+            }
+
+            private void TryInitializePlayableGraph(Animator animator, string loadedModelPath)
+            {
+                var clips = new AnimationClip[3]; // 0 = Idle, 1 = Walk, 2 = Cast (Skill/Attack)
+                if (loadedModelPath.IndexOf("Class_18_EspectroFase", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    clips[0] = LoadNonLegacyClip("Animations/Hero/ClassAnim_Stance_PsionicLevitate_F")
+                               ?? LoadNonLegacyClip("Animations/Hero/Idle_Authored_espectro_fase");
+                    clips[1] = LoadNonLegacyClip("Animations/Hero/ANDARDOHEROI1") ?? clips[0];
+                    clips[2] = LoadNonLegacyClip("Animations/Hero/CastAnim_NeonPhantomDance_Release_F")
+                               ?? LoadNonLegacyClip("Animations/Hero/magiasummoner");
+                }
+                else
+                {
+                    var raw = Resources.LoadAll<AnimationClip>(loadedModelPath);
+                    if (raw != null)
+                    {
+                        AnimationClip attackClip = null;
+                        AnimationClip skillClip = null;
+                        for (int i = 0; i < raw.Length; i++)
+                        {
+                            var c = raw[i];
+                            if (c == null || c.legacy) continue;
+                            string n = c.name ?? string.Empty;
+                            int bar = n.LastIndexOf('|');
+                            string shortName = bar >= 0 ? n.Substring(bar + 1) : n;
+                            if (clips[0] == null && shortName.IndexOf("Idle", StringComparison.OrdinalIgnoreCase) >= 0)
+                                clips[0] = c;
+                            else if (clips[1] == null && (shortName.IndexOf("Walk", StringComparison.OrdinalIgnoreCase) >= 0
+                                                          || shortName.IndexOf("Run", StringComparison.OrdinalIgnoreCase) >= 0
+                                                          || shortName.IndexOf("Fly", StringComparison.OrdinalIgnoreCase) >= 0))
+                                clips[1] = c;
+                            else if (skillClip == null && shortName.IndexOf("Skill", StringComparison.OrdinalIgnoreCase) >= 0)
+                                skillClip = c;
+                            else if (attackClip == null && shortName.IndexOf("Attack", StringComparison.OrdinalIgnoreCase) >= 0)
+                                attackClip = c;
+                        }
+                        clips[2] = skillClip ?? attackClip;
+                    }
+                }
+
+                int validCount = 0;
+                for (int i = 0; i < clips.Length; i++)
+                    if (clips[i] != null) validCount++;
+                if (validCount == 0) return;
+
+                animator.enabled = true;
+                animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                animator.runtimeAnimatorController = null;
+
+                _playableGraph = PlayableGraph.Create("VoidSpecter3D");
+                _playableGraph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
+                var output = AnimationPlayableOutput.Create(_playableGraph, "VoidSpecter", animator);
+                _playableMixer = AnimationMixerPlayable.Create(_playableGraph, 3);
+                output.SetSourcePlayable(_playableMixer);
+
+                _playableClips = new AnimationClipPlayable[3];
+                _playableHasClip = new bool[3];
+                _playableDurs = new float[3];
+                _playableWeights = new float[3];
+
+                int defaultSlot = clips[0] != null ? 0 : (clips[1] != null ? 1 : 2);
+                for (int i = 0; i < 3; i++)
+                {
+                    if (clips[i] == null) continue;
+                    var p = AnimationClipPlayable.Create(_playableGraph, clips[i]);
+                    p.SetApplyFootIK(false);
+                    _playableGraph.Connect(p, 0, _playableMixer, i);
+                    float w = i == defaultSlot ? 1f : 0f;
+                    _playableMixer.SetInputWeight(i, w);
+                    _playableClips[i] = p;
+                    _playableHasClip[i] = true;
+                    _playableDurs[i] = Mathf.Max(0.20f, clips[i].length);
+                    _playableWeights[i] = w;
+                }
+
+                _playableGraph.Play();
+                _playableGraph.Evaluate(0f);
+                _hasPlayableGraph = true;
+
+                if (Root != null)
+                {
+                    _graphCleanup = Root.GetComponent<VoidSpecterGraphCleanup>() ?? Root.AddComponent<VoidSpecterGraphCleanup>();
+                    _graphCleanup.Graph = _playableGraph;
+                    _graphCleanup.HasGraph = true;
+                }
+            }
+
+            private static AnimationClip LoadNonLegacyClip(string resourcePath)
+            {
+                var c = Resources.Load<AnimationClip>(resourcePath);
+                if (c != null && !c.legacy) return c;
+                var all = Resources.LoadAll<AnimationClip>(resourcePath);
+                if (all != null)
+                {
+                    for (int i = 0; i < all.Length; i++)
+                    {
+                        if (all[i] != null && !all[i].legacy)
+                            return all[i];
+                    }
+                }
+                return null;
+            }
+
+            public Vector3 GetCastOriginWorldPos()
+            {
+                return (Root != null ? Root.transform.position : Vector3.zero)
+                    + Vector3.up * 0.25f
+                    + (Root != null ? Root.transform.forward : Vector3.forward) * 0.55f;
+            }
+
+            public void TriggerPowerCast(Vector3 targetPos)
+            {
+                if (Root != null)
+                {
+                    Vector3 flatDir = targetPos - Root.transform.position;
+                    flatDir.y = 0f;
+                    if (flatDir.sqrMagnitude > 0.0025f)
+                        Root.transform.rotation = Quaternion.LookRotation(flatDir.normalized, Vector3.up);
+                }
+
+                TriggerAttackSlash();
+                _castFlareTimer = 0.48f;
+
+                if (_legacyAnim != null)
+                {
+                    string castClip = _skillClipName ?? _attackClipName;
+                    if (!string.IsNullOrEmpty(castClip))
+                    {
+                        var st = _legacyAnim[castClip];
+                        if (st != null)
+                        {
+                            st.wrapMode = WrapMode.Once;
+                            st.speed = 1.25f;
+                            st.time = 0f;
+                            _castClipTimer = Mathf.Clamp(st.length / 1.25f, 0.35f, 0.90f);
+                            if (st.enabled && _legacyAnim.IsPlaying(castClip))
+                                st.time = 0f;
+                            else
+                                _legacyAnim.CrossFade(castClip, 0.08f, PlayMode.StopAll);
+                        }
+                        else
+                        {
+                            _castClipTimer = 0.55f;
+                            _legacyAnim.CrossFade(castClip, 0.08f, PlayMode.StopAll);
+                        }
+                        _currentLocomotionState = null;
+                    }
+                }
+                else if (_hasPlayableGraph && _playableHasClip != null && _playableHasClip[2])
+                {
+                    _castClock = 0f;
+                    _castClipTimer = Mathf.Clamp(_playableDurs[2] / 1.25f, 0.35f, 0.90f);
+                }
+            }
+
+            private void UpdateSpecterAnimation(bool isMoving, float speedMps, float dt)
+            {
+                if (_legacyAnim != null)
+                {
+                    if (_castClipTimer > 0f)
+                    {
+                        _castClipTimer = Mathf.Max(0f, _castClipTimer - dt);
+                        if (_castClipTimer > 0f)
+                            return;
+                    }
+
+                    string desiredState = isMoving ? "Walk" : "Idle";
+                    string clipKey = isMoving ? (_walkClipName ?? _idleClipName) : (_idleClipName ?? _walkClipName);
+                    if (string.IsNullOrEmpty(clipKey)) return;
+
+                    if (!string.Equals(_currentLocomotionState, desiredState, StringComparison.OrdinalIgnoreCase)
+                        || !_legacyAnim.isPlaying)
+                    {
+                        var st = _legacyAnim[clipKey];
+                        if (st != null)
+                        {
+                            st.wrapMode = WrapMode.Loop;
+                            st.speed = isMoving ? Mathf.Clamp(speedMps / 4.2f, 0.85f, 1.45f) : 1.0f;
+                        }
+                        _legacyAnim.CrossFade(clipKey, 0.16f, PlayMode.StopAll);
+                        _currentLocomotionState = desiredState;
+                    }
+                    else if (isMoving)
+                    {
+                        var st = _legacyAnim[clipKey];
+                        if (st != null)
+                            st.speed = Mathf.Clamp(speedMps / 4.2f, 0.85f, 1.45f);
+                    }
+                    return;
+                }
+
+                if (_hasPlayableGraph && _playableGraph.IsValid())
+                {
+                    int targetSlot = 0;
+                    if (_castClipTimer > 0f)
+                    {
+                        _castClipTimer = Mathf.Max(0f, _castClipTimer - dt);
+                        if (_castClipTimer > 0f && _playableHasClip[2])
+                            targetSlot = 2;
+                        else
+                            targetSlot = isMoving && _playableHasClip[1] ? 1 : 0;
+                    }
+                    else if (isMoving && _playableHasClip[1])
+                    {
+                        targetSlot = 1;
+                    }
+
+                    if (!_playableHasClip[targetSlot])
+                        targetSlot = _playableHasClip[0] ? 0 : (_playableHasClip[1] ? 1 : 2);
+
+                    _idleClock += dt;
+                    _walkClock += dt * (isMoving ? Mathf.Clamp(speedMps / 4.2f, 0.85f, 1.45f) : 1f);
+                    _castClock += dt * 1.25f;
+
+                    float blendK = Mathf.Clamp01(dt * 12f);
+                    float wSum = 0f;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        if (!_playableHasClip[i])
+                        {
+                            _playableWeights[i] = 0f;
+                            continue;
+                        }
+                        float goal = i == targetSlot ? 1f : 0f;
+                        _playableWeights[i] = Mathf.Lerp(_playableWeights[i], goal, blendK);
+                        wSum += _playableWeights[i];
+
+                        double t = i == 0
+                            ? (_idleClock % _playableDurs[0])
+                            : (i == 1 ? (_walkClock % _playableDurs[1]) : Mathf.Min(_castClock, _playableDurs[2]));
+                        _playableClips[i].SetTime(t);
+                    }
+                    if (wSum > 0.0001f)
+                    {
+                        for (int i = 0; i < 3; i++)
+                            _playableMixer.SetInputWeight(i, _playableWeights[i] / wSum);
+                    }
+                    _playableGraph.Evaluate(0f);
+                }
+            }
+
             public void Update(Vector3 worldPos, Vector3 lookTarget, float dt)
             {
                 if (Root == null) return;
+                if (dt < 0f) dt = 0f;
                 Age += dt;
 
                 float attackNorm = Mathf.Clamp01(AttackSpinTimer / 0.42f);
                 AttackSpinTimer = Mathf.Max(0f, AttackSpinTimer - dt);
 
+                float flareNorm = Mathf.Clamp01(_castFlareTimer / 0.48f);
+                _castFlareTimer = Mathf.Max(0f, _castFlareTimer - dt);
+
+                float rawSpeed = 0f;
+                if (_hasLastGroundPos && dt > 0.0001f)
+                {
+                    Vector3 delta = worldPos - _lastGroundPos;
+                    delta.y = 0f;
+                    rawSpeed = delta.magnitude / dt;
+                }
+                _lastGroundPos = worldPos;
+                _hasLastGroundPos = true;
+
+                if (rawSpeed > 0.8f)
+                    _walkGraceTimer = 0.09f;
+                else if (_walkGraceTimer > 0f)
+                    _walkGraceTimer = Mathf.Max(0f, _walkGraceTimer - dt);
+                bool isMoving = rawSpeed > 0.8f || _walkGraceTimer > 0f;
+
                 Vector3 flatDir = lookTarget - worldPos;
                 flatDir.y = 0f;
-                Vector3 fwd = flatDir.sqrMagnitude > 0.01f ? flatDir.normalized : Root.transform.forward;
-                if (flatDir.sqrMagnitude > 0.01f)
+                Vector3 fwd = flatDir.sqrMagnitude > 0.0025f ? flatDir.normalized : Root.transform.forward;
+                if (flatDir.sqrMagnitude > 0.0025f)
                 {
                     Quaternion targetRot = Quaternion.LookRotation(fwd, Vector3.up);
-                    Root.transform.rotation = Quaternion.Slerp(Root.transform.rotation, targetRot, Mathf.Clamp01(dt * 9f));
+                    Root.transform.rotation = Quaternion.Slerp(Root.transform.rotation, targetRot, Mathf.Clamp01(dt * 10f));
                 }
 
-                float hover = 1.28f + Mathf.Sin(Age * 3.8f) * 0.22f;
-                float lunge = Mathf.Sin(attackNorm * Mathf.PI) * 0.55f;
+                float hover = 1.16f + Mathf.Sin(Age * 3.1f) * 0.14f;
+                float lunge = Mathf.Sin(attackNorm * Mathf.PI) * (_modelRoot != null ? 0.28f : 0.55f);
                 Vector3 centerPos = new Vector3(worldPos.x, worldPos.y + hover, worldPos.z) + fwd * lunge;
                 Root.transform.position = centerPos;
+
+                if (_modelRoot != null)
+                {
+                    _modelRoot.localPosition = _modelBaseLocalPos;
+                    float targetLeanX = isMoving ? 7.5f : (flareNorm > 0.01f ? -6.0f * Mathf.Sin(flareNorm * Mathf.PI) : 0f);
+                    Quaternion desiredModelRot = _modelBaseLocalRot * Quaternion.Euler(targetLeanX, 0f, 0f);
+                    _modelRoot.localRotation = Quaternion.Slerp(_modelRoot.localRotation, desiredModelRot, Mathf.Clamp01(dt * 10f));
+                }
+
+                UpdateSpecterAnimation(isMoving, rawSpeed, dt);
 
                 Quaternion bbRot = GetVerticalBillboardRotation(centerPos);
                 var cam = Camera.main;
@@ -242,56 +707,141 @@ namespace PlanetDiscover.Presentation
 
                 float swayZ = Mathf.Sin(Age * 2.8f) * 5.5f + Mathf.Sin(attackNorm * Mathf.PI) * 14f;
                 float fadeIn = Mathf.Clamp01(Age / 0.25f);
+                float castFlash = Mathf.Max(attackNorm, flareNorm);
 
-                if (CoreBody != null)
+                if (_modelRenderers != null && _modelRenderers.Count > 0 && _modelMpb != null)
                 {
-                    float pulse = 1f + Mathf.Sin(Age * 5.6f) * 0.055f + attackNorm * 0.14f;
-                    CoreBody.localScale = new Vector3(2.15f * pulse, 2.35f * pulse, 1f);
-                    CoreBody.position = centerPos;
-                    CoreBody.rotation = bbRot * Quaternion.Euler(0f, 0f, swayZ);
+                    float emPulse = 0.75f + 0.25f * Mathf.Sin(Age * 4.2f);
+                    float flareBoost = Mathf.Sin(castFlash * Mathf.PI);
+                    Color specEm = Color.Lerp(
+                        new Color(0.18f, 0.14f, 0.38f, 1f) * emPulse,
+                        new Color(0.45f, 0.90f, 1.25f, 1f),
+                        flareBoost * 0.78f);
+                    for (int i = 0; i < _modelRenderers.Count; i++)
+                    {
+                        var mr = _modelRenderers[i];
+                        if (mr == null) continue;
+                        var mat = mr.sharedMaterial;
+                        if (mat != null && mat.HasProperty(EmissionColorId))
+                        {
+                            _modelMpb.Clear();
+                            _modelMpb.SetColor(EmissionColorId, specEm);
+                            mr.SetPropertyBlock(_modelMpb);
+                        }
+                    }
                 }
-                _bodyLayer?.SetColor(new Color(1f, 0.96f, 1f, fadeIn * 0.98f));
+
+                if (_wingPivot != null)
+                {
+                    float wingFlap = 1f + Mathf.Sin(Age * 3.8f) * 0.06f + Mathf.Sin(castFlash * Mathf.PI) * 0.18f;
+                    _wingPivot.localScale = new Vector3(_wingBaseScale.x * wingFlap, _wingBaseScale.y * (1f + castFlash * 0.08f), _wingBaseScale.z);
+                    _wingPivot.localRotation = Quaternion.Euler(Mathf.Sin(Age * 3.2f) * 4.5f, 0f, 0f);
+                    if (_wingRenderers != null && _wingMpb != null)
+                    {
+                        float wAlpha = fadeIn * (0.64f + castFlash * 0.28f);
+                        Color wCol = Color.Lerp(new Color(0.42f, 0.16f, 0.90f, 1f), new Color(0.32f, 0.92f, 1.0f, 1f), castFlash * 0.65f);
+                        wCol.a = wAlpha;
+                        Color wRim = Color.Lerp(new Color(0.68f, 0.36f, 1.0f, 1f), new Color(0.44f, 1.0f, 0.92f, 1f), castFlash) * (1.45f + castFlash * 1.45f);
+                        for (int i = 0; i < _wingRenderers.Length; i++)
+                        {
+                            var wr = _wingRenderers[i];
+                            if (wr == null) continue;
+                            _wingMpb.Clear();
+                            _wingMpb.SetColor(ColorId, wCol);
+                            _wingMpb.SetColor(BaseColorId, wCol);
+                            _wingMpb.SetColor(RimColorId, wRim);
+                            _wingMpb.SetFloat(EmissionPowerId, 1.75f + castFlash * 1.85f);
+                            _wingMpb.SetFloat(AlphaId, wAlpha);
+                            wr.SetPropertyBlock(_wingMpb);
+                        }
+                    }
+                }
+
+                if (_castingOrbPivot != null)
+                {
+                    float orbFlare = Mathf.Sin(castFlash * Mathf.PI);
+                    float orbPulse = 1f + Mathf.Sin(Age * 6.0f) * 0.08f + orbFlare * 0.65f;
+                    _castingOrbPivot.localScale = _castingOrbBaseScale * orbPulse;
+                    _castingOrbPivot.localPosition = new Vector3(
+                        Mathf.Sin(Age * 2.4f) * 0.045f,
+                        0.25f + Mathf.Sin(Age * 4.5f) * 0.04f,
+                        0.55f + orbFlare * 0.14f);
+                    _castingOrbPivot.Rotate(new Vector3(38f, 145f + orbFlare * 260f, 24f) * dt, Space.Self);
+                    if (_castingOrbRenderers != null && _castingOrbMpb != null)
+                    {
+                        float orbAlpha = fadeIn * (0.85f + orbFlare * 0.15f);
+                        Color orbCol = Color.Lerp(new Color(0.48f, 0.18f, 0.98f, 0.95f), new Color(0.32f, 0.96f, 1.0f, 1f), orbFlare * 0.78f);
+                        orbCol.a = orbAlpha;
+                        Color orbRim = Color.Lerp(new Color(0.68f, 0.38f, 1.0f, 1f), new Color(0.55f, 1.0f, 0.90f, 1f), orbFlare) * (1.8f + orbFlare * 2.2f);
+                        for (int i = 0; i < _castingOrbRenderers.Length; i++)
+                        {
+                            var orbRen = _castingOrbRenderers[i];
+                            if (orbRen == null) continue;
+                            _castingOrbMpb.Clear();
+                            _castingOrbMpb.SetColor(ColorId, orbCol);
+                            _castingOrbMpb.SetColor(BaseColorId, orbCol);
+                            _castingOrbMpb.SetColor(RimColorId, orbRim);
+                            _castingOrbMpb.SetFloat(EmissionPowerId, 2.0f + orbFlare * 2.4f);
+                            _castingOrbMpb.SetFloat(AlphaId, orbAlpha);
+                            orbRen.SetPropertyBlock(_castingOrbMpb);
+                        }
+                    }
+                }
+
+                if (_bodyLayer != null)
+                {
+                    if (CoreBody != null)
+                    {
+                        float pulse = 1f + Mathf.Sin(Age * 5.6f) * 0.055f + attackNorm * 0.14f;
+                        CoreBody.localScale = new Vector3(2.15f * pulse, 2.35f * pulse, 1f);
+                        CoreBody.position = centerPos;
+                        CoreBody.rotation = bbRot * Quaternion.Euler(0f, 0f, swayZ);
+                    }
+                    _bodyLayer.SetColor(new Color(1f, 0.96f, 1f, fadeIn * 0.98f));
+                }
 
                 if (_auraLayer != null)
                 {
-                    float auraPulse = 1f + Mathf.Sin(Age * 4.4f) * 0.12f + attackNorm * 0.25f;
-                    _auraLayer.T.position = centerPos + awayFromCam * 0.10f;
+                    float auraPulse = 1f + Mathf.Sin(Age * 4.4f) * 0.12f + castFlash * 0.25f;
+                    _auraLayer.T.position = centerPos + awayFromCam * (_modelRoot != null ? 0.22f : 0.10f);
                     _auraLayer.T.rotation = bbRot * Quaternion.Euler(0f, 0f, Age * 24f);
-                    _auraLayer.T.localScale = new Vector3(2.85f * auraPulse, 2.85f * auraPulse, 1f);
-                    float auraAlpha = fadeIn * (0.46f + 0.18f * Mathf.Sin(Age * 5.0f) + 0.28f * attackNorm);
-                    _auraLayer.SetColor(new Color(0.84f, 0.42f, 1.0f, auraAlpha));
+                    float baseAura = _modelRoot != null ? 2.55f : 2.85f;
+                    _auraLayer.T.localScale = new Vector3(baseAura * auraPulse, baseAura * auraPulse, 1f);
+                    float auraBaseAlpha = _modelRoot != null ? 0.34f : 0.46f;
+                    float auraAlpha = fadeIn * (auraBaseAlpha + 0.14f * Mathf.Sin(Age * 5.0f) + 0.26f * castFlash);
+                    _auraLayer.SetColor(new Color(0.74f, 0.42f, 1.0f, auraAlpha));
                 }
 
                 if (ScythePivot != null)
                 {
-                    float spinSpeed = attackNorm > 0f ? 760f : 150f;
+                    float spinSpeed = castFlash > 0f ? 760f : 140f;
                     ScythePivot.Rotate(Vector3.up, spinSpeed * dt, Space.Self);
                 }
 
                 if (_scytheLayer != null)
                 {
-                    float slashBoost = Mathf.Sin(attackNorm * Mathf.PI);
+                    float slashBoost = Mathf.Sin(castFlash * Mathf.PI);
                     float scytheScale = Mathf.Lerp(1.65f, 2.85f, slashBoost);
-                    _scytheLayer.T.localPosition = new Vector3(0f, 0.06f, 0.35f);
+                    _scytheLayer.T.localPosition = new Vector3(0f, 0.08f, 0.42f);
                     _scytheLayer.T.localRotation = Quaternion.Euler(78f, 0f, 0f);
                     _scytheLayer.T.localScale = new Vector3(scytheScale, scytheScale, 1f);
-                    float scytheAlpha = fadeIn * Mathf.Lerp(0.40f, 0.96f, slashBoost);
-                    Color scytheCol = Color.Lerp(new Color(0.76f, 0.30f, 1.0f, 1f), new Color(0.46f, 1.0f, 0.68f, 1f), slashBoost);
+                    float scytheAlpha = fadeIn * Mathf.Lerp(0.36f, 0.96f, slashBoost);
+                    Color scytheCol = Color.Lerp(new Color(0.76f, 0.30f, 1.0f, 1f), new Color(0.36f, 0.96f, 1.0f, 1f), slashBoost);
                     scytheCol.a = scytheAlpha;
                     _scytheLayer.SetColor(scytheCol);
                 }
 
                 if (_strikeCrossLayer != null)
                 {
-                    if (attackNorm > 0.01f)
+                    if (castFlash > 0.01f)
                     {
-                        float k = 1f - attackNorm;
-                        float crossScale = Mathf.Lerp(0.85f, 2.95f, 1f - (1f - k) * (1f - k));
-                        _strikeCrossLayer.T.position = centerPos + fwd * 0.45f - awayFromCam * 0.14f;
+                        float k = 1f - castFlash;
+                        float crossScale = Mathf.Lerp(0.85f, 2.75f, 1f - (1f - k) * (1f - k));
+                        _strikeCrossLayer.T.position = GetCastOriginWorldPos() - awayFromCam * 0.10f;
                         _strikeCrossLayer.T.rotation = GetBillboardRotation(_strikeCrossLayer.T.position) * Quaternion.Euler(0f, 0f, k * 28f);
                         _strikeCrossLayer.T.localScale = new Vector3(crossScale, crossScale, 1f);
-                        float crossAlpha = Mathf.Sin(attackNorm * Mathf.PI) * 0.98f;
-                        _strikeCrossLayer.SetColor(new Color(0.92f, 0.56f, 1.0f, crossAlpha));
+                        float crossAlpha = Mathf.Sin(castFlash * Mathf.PI) * 0.98f;
+                        _strikeCrossLayer.SetColor(new Color(0.78f, 0.56f, 1.0f, crossAlpha));
                     }
                     else
                     {
@@ -303,9 +853,9 @@ namespace PlanetDiscover.Presentation
                 {
                     _groundHaloLayer.T.position = new Vector3(worldPos.x, worldPos.y + 0.06f, worldPos.z);
                     _groundHaloLayer.T.rotation = Quaternion.Euler(90f, Age * 44f, 0f);
-                    float haloSc = 2.45f + Mathf.Sin(Age * 3.4f) * 0.16f + attackNorm * 0.35f;
+                    float haloSc = 2.45f + Mathf.Sin(Age * 3.4f) * 0.16f + castFlash * 0.35f;
                     _groundHaloLayer.T.localScale = new Vector3(haloSc, haloSc, 1f);
-                    _groundHaloLayer.SetColor(new Color(0.78f, 0.38f, 1.0f, fadeIn * (0.62f + attackNorm * 0.32f)));
+                    _groundHaloLayer.SetColor(new Color(0.78f, 0.38f, 1.0f, fadeIn * (0.62f + castFlash * 0.32f)));
                 }
             }
 
@@ -316,6 +866,15 @@ namespace PlanetDiscover.Presentation
 
             public void Destroy()
             {
+                if (_hasPlayableGraph)
+                {
+                    if (_playableGraph.IsValid())
+                        _playableGraph.Destroy();
+                    _hasPlayableGraph = false;
+                }
+                if (_graphCleanup != null)
+                    _graphCleanup.HasGraph = false;
+
                 if (Root != null)
                 {
                     if (Application.isPlaying) UnityEngine.Object.Destroy(Root);
@@ -602,21 +1161,430 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Spawna o Espectro do Vazio sprite-layered animado (Invocação real de vaz_invocar_espectro e vaz_colapso_apocalipse, zero primitivas).</summary>
+        private static string ExtractModelIdFromPath(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return string.Empty;
+            string clean = resourcePath.Replace('\\', '/').Trim();
+            int slash = clean.LastIndexOf('/');
+            string stem = slash >= 0 ? clean.Substring(slash + 1) : clean;
+            if (stem.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
+                stem = stem.Substring(0, stem.Length - 4);
+            return stem;
+        }
+
+        private static void StripAllColliders(GameObject go)
+        {
+            if (go == null) return;
+            var cols = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var c = cols[i];
+                if (c == null) continue;
+                c.enabled = false;
+                if (Application.isPlaying) UnityEngine.Object.Destroy(c);
+                else UnityEngine.Object.DestroyImmediate(c);
+            }
+        }
+
+        private static void EncapsulateTransformedBounds(ref Bounds combined, ref bool has, Bounds localBounds, Matrix4x4 localToWorld)
+        {
+            Vector3 c = localBounds.center;
+            Vector3 e = localBounds.extents;
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    for (int sz = -1; sz <= 1; sz += 2)
+                    {
+                        Vector3 pt = localToWorld.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
+                        if (!has)
+                        {
+                            combined = new Bounds(pt, Vector3.zero);
+                            has = true;
+                        }
+                        else
+                        {
+                            combined.Encapsulate(pt);
+                        }
+                    }
+                }
+            }
+        }
+
+        private static bool TryComputeModelRendererBounds(GameObject go, out Bounds bounds)
+        {
+            bounds = default;
+            if (go == null) return false;
+            bool has = false;
+
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                Bounds rb = r.bounds;
+                if (rb.size.sqrMagnitude < 1e-6f) continue;
+                if (!has)
+                {
+                    bounds = rb;
+                    has = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(rb);
+                }
+            }
+
+            if (has && bounds.size.y > 0.02f)
+                return true;
+
+            has = false;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null)
+                    EncapsulateTransformedBounds(ref bounds, ref has, smr.sharedMesh.bounds, r.transform.localToWorldMatrix);
+                else if (r is MeshRenderer)
+                {
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null)
+                        EncapsulateTransformedBounds(ref bounds, ref has, mf.sharedMesh.bounds, r.transform.localToWorldMatrix);
+                }
+            }
+            return has;
+        }
+
+        private static Material GetSpecterFallbackLitMaterial()
+        {
+            if (_specterFallbackLitMat != null) return _specterFallbackLitMat;
+
+            Material template = Resources.Load<Material>("HD2D_PBRNormalTemplate")
+                             ?? Resources.Load<Material>("HD2D_LitTemplate");
+            Material mat;
+            if (template != null && template.shader != null && template.shader.isSupported)
+            {
+                mat = new Material(template);
+            }
+            else
+            {
+                Shader sh = Shader.Find("Universal Render Pipeline/Lit")
+                         ?? Shader.Find("Universal Render Pipeline/Simple Lit")
+                         ?? Shader.Find("Universal Render Pipeline/Unlit")
+                         ?? Shader.Find("Sprites/Default");
+                mat = new Material(sh);
+            }
+
+            mat.name = "Mat_VoidSpecter_ObsidianFallback";
+            mat.hideFlags = HideFlags.HideAndDontSave;
+            Color col = new Color(0.22f, 0.16f, 0.36f, 1f);
+            if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, col);
+            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, col);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.42f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.64f);
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 0f);
+            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 1);
+            if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Back);
+            if (mat.HasProperty(EmissionColorId))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                mat.SetColor(EmissionColorId, new Color(0.22f, 0.16f, 0.44f, 1f));
+            }
+            _specterFallbackLitMat = mat;
+            return _specterFallbackLitMat;
+        }
+
+        private static Material GetSpecterTintedMaterial(Material source)
+        {
+            if (source == null || source.shader == null || !source.shader.isSupported
+                || string.Equals(source.shader.name, "Hidden/InternalErrorShader", StringComparison.OrdinalIgnoreCase))
+            {
+                return GetSpecterFallbackLitMaterial();
+            }
+
+            if (_specterMatCache.TryGetValue(source, out Material cached) && cached != null)
+                return cached;
+
+            var mat = new Material(source)
+            {
+                name = "Mat_VoidSpecter_" + source.name,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            Color orig = Color.white;
+            if (mat.HasProperty(BaseColorId)) orig = mat.GetColor(BaseColorId);
+            else if (mat.HasProperty(ColorId)) orig = mat.GetColor(ColorId);
+
+            Color tinted = new Color(
+                Mathf.Clamp01(orig.r * 0.72f + 0.08f),
+                Mathf.Clamp01(orig.g * 0.66f + 0.08f),
+                Mathf.Clamp01(orig.b * 0.96f + 0.18f),
+                Mathf.Clamp01(orig.a <= 0.01f ? 1f : orig.a));
+
+            if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, tinted);
+            if (mat.HasProperty(ColorId)) mat.SetColor(ColorId, tinted);
+
+            if (mat.HasProperty(EmissionColorId))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                mat.SetColor(EmissionColorId, new Color(0.18f, 0.14f, 0.38f, 1f));
+            }
+
+            _specterMatCache[source] = mat;
+            return mat;
+        }
+
+        private static Material GetSpecterVfxAttachmentMaterial()
+        {
+            Material mat = VfxObjectPoolAndLibrary.GetTemplateMaterial(VfxShaderKind.EnergyFresnel);
+            if (mat != null && mat.shader != null && mat.shader.isSupported
+                && !string.Equals(mat.shader.name, "Hidden/InternalErrorShader", StringComparison.OrdinalIgnoreCase))
+            {
+                return mat;
+            }
+            return CreateGlowMaterial(new Color(0.56f, 0.28f, 1.0f, 0.85f), true);
+        }
+
+        private static List<Renderer> ConfigureSpecterModelRenderers(GameObject modelInst)
+        {
+            var list = new List<Renderer>(4);
+            if (modelInst == null) return list;
+
+            var transforms = modelInst.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                if (transforms[i] != null)
+                    transforms[i].gameObject.isStatic = false;
+            }
+
+            float invScale = 1f / Mathf.Max(0.02f, Mathf.Abs(modelInst.transform.lossyScale.y));
+            var renderers = modelInst.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+
+                r.enabled = true;
+                r.forceRenderingOff = false;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                r.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+
+                if (r is SkinnedMeshRenderer smr)
+                {
+                    smr.updateWhenOffscreen = true;
+                    Bounds lb = smr.localBounds;
+                    float extent = Mathf.Max(4.8f * invScale, Mathf.Max(lb.size.x, Mathf.Max(lb.size.y, lb.size.z)) * 2.2f);
+                    smr.localBounds = new Bounds(lb.center, new Vector3(extent, extent, extent));
+                }
+
+                var shared = r.sharedMaterials;
+                if (shared == null || shared.Length == 0)
+                {
+                    r.sharedMaterial = GetSpecterFallbackLitMaterial();
+                }
+                else
+                {
+                    var cloned = new Material[shared.Length];
+                    for (int m = 0; m < shared.Length; m++)
+                        cloned[m] = GetSpecterTintedMaterial(shared[m]);
+                    r.sharedMaterials = cloned;
+                }
+
+                list.Add(r);
+            }
+            return list;
+        }
+
+        private static Renderer[] ConfigureSpecterVfxAttachmentRenderers(GameObject vfxGo)
+        {
+            if (vfxGo == null) return null;
+
+            var transforms = vfxGo.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                if (transforms[i] != null)
+                    transforms[i].gameObject.isStatic = false;
+            }
+
+            Material vfxMat = GetSpecterVfxAttachmentMaterial();
+            var renderers = vfxGo.GetComponentsInChildren<Renderer>(true);
+            var list = new List<Renderer>(renderers.Length);
+            float invScale = 1f / Mathf.Max(0.02f, Mathf.Abs(vfxGo.transform.lossyScale.y));
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+
+                r.enabled = true;
+                r.forceRenderingOff = false;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                r.lightProbeUsage = LightProbeUsage.Off;
+                r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+
+                if (r is SkinnedMeshRenderer smr)
+                {
+                    smr.updateWhenOffscreen = true;
+                    Bounds lb = smr.localBounds;
+                    float extent = Mathf.Max(3.6f * invScale, Mathf.Max(lb.size.x, Mathf.Max(lb.size.y, lb.size.z)) * 2.0f);
+                    smr.localBounds = new Bounds(lb.center, new Vector3(extent, extent, extent));
+                }
+
+                var shared = r.sharedMaterials;
+                if (shared == null || shared.Length == 0)
+                {
+                    r.sharedMaterial = vfxMat;
+                }
+                else
+                {
+                    var assigned = new Material[shared.Length];
+                    for (int m = 0; m < shared.Length; m++)
+                        assigned[m] = vfxMat;
+                    r.sharedMaterials = assigned;
+                }
+
+                list.Add(r);
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>Spawna o Espectro do Vazio 3D animado (modelo FBX real com asas espectrais, orbe de conjuração e camadas quad AAA do Vazio).</summary>
         public static VoidSpecterVisualHandle SpawnVoidSpecterVisual(Vector3 worldPos)
         {
             if (!Application.isPlaying) return new VoidSpecterVisualHandle();
             var root = new GameObject("ClonePath_VoidSpecter_VFX");
-            Vector3 centerPos = worldPos + Vector3.up * 1.28f;
+            Vector3 centerPos = worldPos + Vector3.up * 1.16f;
             root.transform.position = centerPos;
 
-            var bodyLayer = CreateVoidQuadLayer(root.transform, "WraithBody", "specter_a3_wraith_body", false, new Vector3(2.15f, 2.35f, 1f), new Color(1f, 0.96f, 1f, 0.98f));
-            var auraLayer = CreateVoidQuadLayer(root.transform, "WraithAura", "specter_a4_wraith_aura", true, new Vector3(2.85f, 2.85f, 1f), new Color(0.84f, 0.42f, 1f, 0.52f));
+            GameObject modelPrefab = null;
+            string loadedModelPath = null;
+            string[] modelCandidates =
+            {
+                "Models/Monsters/monster_rift_reaper",
+                "Models/Monsters/monster_shadow_inquisitor",
+                "Models/NoZero/Monsters/monster_nozero_loop_wraith",
+                "Models/Characters/Classes/Class_18_EspectroFase"
+            };
+            for (int i = 0; i < modelCandidates.Length; i++)
+            {
+                modelPrefab = Resources.Load<GameObject>(modelCandidates[i]);
+                if (modelPrefab != null)
+                {
+                    loadedModelPath = modelCandidates[i];
+                    break;
+                }
+            }
+
+            Transform modelRoot = null;
+            List<Renderer> modelRenderers = null;
+            if (modelPrefab != null)
+            {
+                var modelInst = UnityEngine.Object.Instantiate(modelPrefab, root.transform);
+                modelInst.name = "SpecterModel3D";
+                modelInst.transform.localPosition = Vector3.zero;
+                modelInst.transform.localRotation = Quaternion.identity;
+                modelInst.transform.localScale = Vector3.one;
+                StripAllColliders(modelInst);
+
+                if (TryComputeModelRendererBounds(modelInst, out Bounds rawBounds) && rawBounds.size.y > 0.05f)
+                {
+                    float scaleFactor = Mathf.Clamp(1.85f / rawBounds.size.y, 0.02f, 25f);
+                    modelInst.transform.localScale = Vector3.one * scaleFactor;
+                }
+
+                if (TryComputeModelRendererBounds(modelInst, out Bounds scaledBounds))
+                {
+                    modelInst.transform.localPosition += new Vector3(
+                        centerPos.x - scaledBounds.center.x,
+                        centerPos.y - scaledBounds.center.y,
+                        centerPos.z - scaledBounds.center.z);
+                }
+
+                modelRenderers = ConfigureSpecterModelRenderers(modelInst);
+                modelRoot = modelInst.transform;
+            }
+
+            Transform wingPivot = null;
+            Renderer[] wingRenderers = null;
+            var wingPrefab = Resources.Load<GameObject>("Models/VFX/vfx_spectral_wing_pair");
+            if (wingPrefab != null)
+            {
+                var wingGo = new GameObject("SpectralWingPivot");
+                wingPivot = wingGo.transform;
+                wingPivot.SetParent(root.transform, false);
+                wingPivot.localPosition = new Vector3(0f, 0.24f, -0.24f);
+                wingPivot.localRotation = Quaternion.identity;
+
+                var wingInst = UnityEngine.Object.Instantiate(wingPrefab, wingPivot);
+                wingInst.name = "SpectralWings3D";
+                wingInst.transform.localPosition = Vector3.zero;
+                wingInst.transform.localRotation = Quaternion.identity;
+                wingInst.transform.localScale = Vector3.one;
+                StripAllColliders(wingInst);
+
+                if (TryComputeModelRendererBounds(wingInst, out Bounds wingBounds))
+                {
+                    float maxSpan = Mathf.Max(wingBounds.size.x, wingBounds.size.y);
+                    if (maxSpan > 0.01f)
+                        wingInst.transform.localScale = Vector3.one * Mathf.Clamp(1.55f / maxSpan, 0.04f, 4.0f);
+                    if (TryComputeModelRendererBounds(wingInst, out Bounds wingScaled))
+                    {
+                        wingInst.transform.localPosition += new Vector3(
+                            wingPivot.position.x - wingScaled.center.x,
+                            wingPivot.position.y - wingScaled.center.y,
+                            wingPivot.position.z - wingScaled.center.z);
+                    }
+                }
+
+                wingRenderers = ConfigureSpecterVfxAttachmentRenderers(wingInst);
+            }
+
+            Transform castingOrbPivot = null;
+            Renderer[] castingOrbRenderers = null;
+            var orbPrefab = Resources.Load<GameObject>("Models/VFX/vfx_void_singularity_orb");
+            if (orbPrefab != null)
+            {
+                var orbGo = new GameObject("CastingOrbPivot");
+                castingOrbPivot = orbGo.transform;
+                castingOrbPivot.SetParent(root.transform, false);
+                castingOrbPivot.localPosition = new Vector3(0f, 0.25f, 0.55f);
+                castingOrbPivot.localRotation = Quaternion.identity;
+
+                var orbInst = UnityEngine.Object.Instantiate(orbPrefab, castingOrbPivot);
+                orbInst.name = "CastingOrb3D";
+                orbInst.transform.localPosition = Vector3.zero;
+                orbInst.transform.localRotation = Quaternion.identity;
+                orbInst.transform.localScale = Vector3.one;
+                StripAllColliders(orbInst);
+
+                if (TryComputeModelRendererBounds(orbInst, out Bounds orbBounds))
+                {
+                    float maxDim = Mathf.Max(orbBounds.size.x, Mathf.Max(orbBounds.size.y, orbBounds.size.z));
+                    if (maxDim > 0.01f)
+                        orbInst.transform.localScale = Vector3.one * Mathf.Clamp(0.36f / maxDim, 0.04f, 4.0f);
+                    if (TryComputeModelRendererBounds(orbInst, out Bounds orbScaled))
+                        orbInst.transform.localPosition += castingOrbPivot.position - orbScaled.center;
+                }
+
+                castingOrbRenderers = ConfigureSpecterVfxAttachmentRenderers(orbInst);
+            }
+
+            VoidQuadLayer bodyLayer = null;
+            if (modelRoot == null)
+            {
+                bodyLayer = CreateVoidQuadLayer(root.transform, "WraithBody", "specter_a3_wraith_body", false, new Vector3(2.15f, 2.35f, 1f), new Color(1f, 0.96f, 1f, 0.98f));
+            }
+
+            var auraLayer = CreateVoidQuadLayer(root.transform, "WraithAura", "specter_a4_wraith_aura", true, new Vector3(2.55f, 2.55f, 1f), new Color(0.74f, 0.42f, 1f, 0.42f));
 
             var scythePivot = new GameObject("ScythePivot").transform;
             scythePivot.SetParent(root.transform, false);
-            var scytheLayer = CreateVoidQuadLayer(scythePivot, "ScytheArc", "specter_a5_scythe_arc", true, new Vector3(1.65f, 1.65f, 1f), new Color(0.76f, 0.30f, 1f, 0.42f));
-            scytheLayer.T.localPosition = new Vector3(0f, 0.06f, 0.35f);
+            var scytheLayer = CreateVoidQuadLayer(scythePivot, "ScytheArc", "specter_a5_scythe_arc", true, new Vector3(1.65f, 1.65f, 1f), new Color(0.76f, 0.30f, 1f, 0.40f));
+            scytheLayer.T.localPosition = new Vector3(0f, 0.08f, 0.42f);
             scytheLayer.T.localRotation = Quaternion.Euler(78f, 0f, 0f);
 
             var strikeCrossLayer = CreateVoidQuadLayer(root.transform, "StrikeCross", "specter_b2_strike_cross", true, new Vector3(1.8f, 1.8f, 1f), new Color(1f, 1f, 1f, 0f));
@@ -628,9 +1596,10 @@ namespace PlanetDiscover.Presentation
             {
                 Root = root,
                 ScythePivot = scythePivot,
-                CoreBody = bodyLayer.T
+                CoreBody = modelRoot != null ? modelRoot : (bodyLayer != null ? bodyLayer.T : root.transform)
             };
             handle.BindVoidLayers(bodyLayer, auraLayer, scytheLayer, strikeCrossLayer, groundHaloLayer);
+            handle.Bind3DVisuals(worldPos, modelRoot, modelRenderers, wingPivot, wingRenderers, castingOrbPivot, castingOrbRenderers, loadedModelPath);
             return handle;
         }
 

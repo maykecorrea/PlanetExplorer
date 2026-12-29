@@ -147,6 +147,7 @@ namespace PlanetDiscover.Presentation.Audio
             SfxBus.ChestOpened += OnChestOpened;
             SfxBus.CheckpointBanner += OnCheckpointBanner;
             SfxBus.Immune += OnImmune;
+            SfxBus.CastStart += OnBusCastStart;
             HookSceneEvents();
             // AfterSceneLoad: a 1ª cena já está carregada, mas o Start dela (onde nasce o WorldCombat) ainda não rodou.
             // O Find fica para o 1º Update, depois de todos os Start; se falhar, retry 1×/s por até 10 s.
@@ -167,6 +168,7 @@ namespace PlanetDiscover.Presentation.Audio
             SfxBus.ChestOpened -= OnChestOpened;
             SfxBus.CheckpointBanner -= OnCheckpointBanner;
             SfxBus.Immune -= OnImmune;
+            SfxBus.CastStart -= OnBusCastStart;
             UnhookSceneEvents();
             UnbindScene();
             if (Instance == this) Instance = null;
@@ -494,6 +496,69 @@ namespace PlanetDiscover.Presentation.Audio
 
         // ================================================================ helpers
 
+        private static Vector3 SanitizeVec3(Vector3 p)
+        {
+            float x = float.IsNaN(p.x) || float.IsInfinity(p.x) ? 0f : p.x;
+            float y = float.IsNaN(p.y) || float.IsInfinity(p.y) ? 0f : p.y;
+            float z = float.IsNaN(p.z) || float.IsInfinity(p.z) ? 0f : p.z;
+            return new Vector3(x, y, z);
+        }
+
+        /// <summary>
+        /// Toca uma referencia "categoria/nome" em qualquer cena (Vael-Mora, Fases 3-10, Dream, Terra Nova, Khar-Dun),
+        /// usando Instance / SfxMixer ou GameAudioManager.Instance com seguranca (nunca lanca excecao em headless).
+        /// </summary>
+        public static bool TryPlayRef(string refPath, Vector3 pos, float volume = 1f)
+        {
+            if (!Application.isPlaying || string.IsNullOrWhiteSpace(refPath)) return false;
+            if (float.IsNaN(volume) || float.IsInfinity(volume) || volume <= 0.001f) return false;
+            if (!SfxRef.TrySplit(refPath.Trim(), out var folder, out var name)) return false;
+
+            try
+            {
+                if (!SfxLibrary.Exists(folder, name)) return false;
+
+                Vector3 safePos = SanitizeVec3(pos);
+                var router = Instance;
+                SfxMixer mx = router != null ? router._mx : null;
+                if (mx == null) mx = SfxMixer.Instance ?? SfxMixer.Ensure();
+                if (router != null && router._mx == null && mx != null) router._mx = mx;
+
+                if (mx != null)
+                {
+                    mx.Play(folder, name, safePos, volume);
+                    return true;
+                }
+
+                var gam = GameAudioManager.Instance;
+                if (gam != null)
+                {
+                    gam.PlaySfxResource("Audio/SFX/" + folder + "/sfx_" + folder + "_" + name + "_01", volume);
+                    return true;
+                }
+            }
+            catch (System.Exception)
+            {
+                // Headless / teardown safety: audio helper never throws.
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Toca a primeira referencia existente de <paramref name="refs"/> em qualquer cena; seguro em modo headless.
+        /// </summary>
+        public static bool TryPlayBestRef(string[] refs, Vector3 pos, float volume = 1f)
+        {
+            if (!Application.isPlaying || refs == null || refs.Length == 0) return false;
+            if (float.IsNaN(volume) || float.IsInfinity(volume) || volume <= 0.001f) return false;
+            for (int i = 0; i < refs.Length; i++)
+            {
+                if (TryPlayRef(refs[i], pos, volume))
+                    return true;
+            }
+            return false;
+        }
+
         private AudioSource PlayRef(string reference, Vector3 pos, float vol = 1f) => _mx != null ? _mx.PlayRef(reference, pos, vol) : null;
 
         private AudioSource PlayFirstRef(string[] refs, Vector3 pos, float vol = 1f)
@@ -539,6 +604,13 @@ namespace PlanetDiscover.Presentation.Audio
 
         // ================================================================ skills
 
+        private void OnBusCastStart(string skillId, string castSchool, Vector3 pos, float castSeconds)
+        {
+            if (_mx == null || string.IsNullOrWhiteSpace(skillId)) return;
+            if (string.Equals(skillId.Trim(), ClonePathCatalog.VazInvocarEspectro, System.StringComparison.OrdinalIgnoreCase))
+                PlayRef("skills/cast_dark", SanitizeVec3(pos), 0.72f);
+        }
+
         private void OnSkillCastStart(string id, SkillDeliveryType type, Vector3 heroPos, Vector3 target)
         {
             string cast = SfxSkillResolver.CastRef(id);
@@ -567,7 +639,7 @@ namespace PlanetDiscover.Presentation.Audio
         private void StartTelegraph(string id, Vector3 target)
         {
             PlayRef("skills/ground_incoming", target, 0.9f);
-            var loop = _mx.StartLoop("skills", "telegraph_loop", null, target, 0.6f);
+            var loop = _mx != null ? _mx.StartLoop("skills", "telegraph_loop", null, target, 0.6f) : null;
             if (loop != null) _telegraphs.Add(new TimedLoop { Id = id, Src = loop, Expire = Now + TelegraphMaxSeconds });
         }
 
@@ -605,28 +677,39 @@ namespace PlanetDiscover.Presentation.Audio
 
         private void OnProjectileSpawn(string id, Vector3 pos, Vector3 dir, float speed)
         {
-            var go = new GameObject("SFX_Projectile_" + id);
-            go.transform.position = pos;
+            if (_mx == null) return;
+            Vector3 safePos = SanitizeVec3(pos);
+            var go = new GameObject("SFX_Projectile_" + (id ?? "unknown"));
+            go.transform.position = safePos;
             var refs = SfxSkillResolver.FlightLoopRefs(id);
+            float loopVol = SfxSkillResolver.IsVoidSpecterBoltTag(id, out _) ? 0.55f : 0.75f;
             AudioSource loop = null;
             for (int i = 0; i < refs.Length && loop == null; i++)
                 if (SfxRef.TrySplit(refs[i], out var f, out var n) && SfxLibrary.Exists(f, n))
-                    loop = _mx.StartLoop(f, n, go.transform, pos, 0.75f);
+                    loop = _mx.StartLoop(f, n, go.transform, safePos, loopVol);
             if (loop == null) { Destroy(go); return; }
-            _carriers.Add(new Carrier { Id = id, T = go.transform, Vel = dir.normalized * speed, Expire = Now + ProjectileMaxSeconds });
+            Vector3 safeDir = SanitizeVec3(dir);
+            Vector3 vel = safeDir.sqrMagnitude > 0.0001f ? safeDir.normalized * Mathf.Max(0f, speed) : Vector3.zero;
+            _carriers.Add(new Carrier { Id = id, T = go.transform, Vel = vel, Expire = Now + ProjectileMaxSeconds });
         }
 
         private void OnProjectileHit(string id, Vector3 at, bool hitEnemy)
         {
             for (int i = 0; i < _carriers.Count; i++)
             {
-                if (_carriers[i].Id != id) continue;
+                if (!string.Equals(_carriers[i].Id, id, System.StringComparison.Ordinal)) continue;
                 if (_carriers[i].T != null) Destroy(_carriers[i].T.gameObject);
                 _carriers.RemoveAt(i);
                 break;
             }
             // acerto em inimigo: o impacto vem do SkillImpact; no chão/parede toca aqui (mais baixo)
-            if (!hitEnemy) PlayFirstRef(SfxSkillResolver.ImpactRefs(id, SkillDeliveryType.Projectile), at, 0.6f);
+            if (!hitEnemy)
+            {
+                string[] impactRefs = SfxSkillResolver.IsVoidSpecterBoltTag(id, out bool isOvercharge)
+                    ? SfxSkillResolver.SummonBoltImpactRefs(isOvercharge)
+                    : SfxSkillResolver.ImpactRefs(id, SkillDeliveryType.Projectile);
+                PlayFirstRef(impactRefs, SanitizeVec3(at), 0.6f);
+            }
         }
 
         private void TickCarriers(float dt)
@@ -696,19 +779,26 @@ namespace PlanetDiscover.Presentation.Audio
         /// <summary>Impacto do herói: básico = {arma}_hit (hit_stone no Colosso/Boss) + crítico; skill alvo único/suporte = impacto do CSV.</summary>
         private void OnHeroStrikeImpact(string tag, Vector3 pos, bool crit)
         {
+            if (_mx == null) return;
+            Vector3 safePos = SanitizeVec3(pos);
             if (StartsWithBasic(tag))
             {
-                string hit = HitsStone(pos) ? "hit_stone"
+                string hit = HitsStone(safePos) ? "hit_stone"
                     : SfxLibrary.WeaponKey(_heroAnim != null ? _heroAnim.ActiveWeaponStyle : WeaponMotionStyle.OneHandBlade) + "_hit";
                 if (!SfxLibrary.Exists("weapons", hit)) hit = "blade_hit";
-                _mx.Play("weapons", hit, pos);
+                _mx.Play("weapons", hit, safePos);
+            }
+            else if (SfxSkillResolver.IsVoidSpecterBoltTag(tag, out bool isOvercharge))
+            {
+                bool recentArea = _lastSkillImpact.TryGetValue(tag ?? string.Empty, out float t) && Now - t < SkillImpactDedupSeconds;
+                if (!recentArea) PlayFirstRef(SfxSkillResolver.SummonBoltImpactRefs(isOvercharge), safePos);
             }
             else
             {
                 bool recentArea = _lastSkillImpact.TryGetValue(tag ?? string.Empty, out float t) && Now - t < SkillImpactDedupSeconds;
-                if (!recentArea) PlayFirstRef(SfxSkillResolver.ImpactRefs(tag, SkillDeliveryType.Single), pos);
+                if (!recentArea) PlayFirstRef(SfxSkillResolver.ImpactRefs(tag, SkillDeliveryType.Single), safePos);
             }
-            if (crit) _mx.PlayGameSfx(SfxCategory.Weapons, GameSfxKind.CriticalHit, pos, 0.75f);
+            if (crit) _mx.PlayGameSfx(SfxCategory.Weapons, GameSfxKind.CriticalHit, safePos, 0.75f);
         }
 
         private bool HitsStone(Vector3 pos)
