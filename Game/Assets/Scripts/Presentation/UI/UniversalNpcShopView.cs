@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
@@ -61,6 +62,7 @@ namespace PlanetDiscover.Presentation.UI
         public bool ShowBuyBackTab;
         public bool ShowJunkSellButton = true;
         public bool ShowBackToHubLabel;
+        public bool StringsAlreadyLocalized;
 
         public string[] IdleQuotes =
         {
@@ -171,6 +173,320 @@ namespace PlanetDiscover.Presentation.UI
                 ShowBackToHubLabel = false
             };
         }
+
+        private static string PickLang(
+            GameLanguage lang,
+            string br,
+            string pt,
+            string en,
+            string fr,
+            string al,
+            string ch,
+            string ar)
+        {
+            switch (lang)
+            {
+                case GameLanguage.PT: return pt;
+                case GameLanguage.EN: return en;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.AR: return ar;
+                default: return br;
+            }
+        }
+
+        public static UniversalShopThemeSpec CreateAureaCosmicApothecary(GameLanguage lang = GameLanguage.BR)
+        {
+            return new UniversalShopThemeSpec
+            {
+                VendorDisplayName = PickLang(lang,
+                    "ALQUIMISTA LYRIA",
+                    "ALQUIMISTA LYRIA",
+                    "ALCHEMIST LYRIA",
+                    "ALCHIMISTE LYRIA",
+                    "ALCHEMISTIN LYRIA",
+                    "炼金师莉莉娅",
+                    "الخيميائية ليريا"),
+                VendorSubtitle = PickLang(lang,
+                    "Botica Cósmica · Áurea-Nexo",
+                    "Botica Cósmica · Áurea-Nexo",
+                    "Cosmic Apothecary · Aurea-Nexo",
+                    "Apothicairerie Cosmique · Aurea-Nexo",
+                    "Kosmische Apotheke · Aurea-Nexo",
+                    "星界药房 · 奥雷亚枢纽",
+                    "الصيدلية الكونية · أوريا نيكسو"),
+                VendorPortraitResourcePath = "Textures/UI/Portraits/Characters/char_portrait_7a454c5f",
+                FallbackPortraitKey = "npc_aurea_alquimista_lyria",
+                BackdropResourcePath = "Textures/UI/AureaNexo/Shops/bg_aurea_apothecary",
+                PerimeterFrameResourcePath = "Textures/UI/AureaNexo/Shops/frame_aurea_modal_perimeter",
+                PortraitRingResourcePath = "Textures/UI/AureaNexo/Shops/frame_aurea_portrait_ring",
+                TabBannerActivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_active",
+                TabBannerInactivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_idle",
+                MedallionRingActivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_medallion_ring",
+                MedallionRingInactivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_medallion_ring",
+                BuyMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_buy",
+                SellMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_sell",
+                CloseMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_close",
+                SquareButtonFramePath = string.Empty,
+                AccentGold = new Color(0.95f, 0.80f, 0.45f, 1f),
+                AccentCyan = new Color(0.42f, 0.90f, 0.94f, 1f),
+                BronzeBorder = new Color(0.56f, 0.46f, 0.28f, 0.88f),
+                BackdropTint = new Color(0f, 0f, 0f, 0.96f),
+                CardBg = new Color(0.028f, 0.028f, 0.028f, 0.90f),
+                CardSelectedBg = new Color(0.068f, 0.068f, 0.068f, 0.92f),
+                MarkupReasonText = PickLang(lang,
+                    "Tarifa Imperial",
+                    "Tarifa Imperial",
+                    "Imperial Rate",
+                    "Tarif Impérial",
+                    "Imperialer Satz",
+                    "帝国费率",
+                    "التعرفة الإمبراطورية"),
+                ZeroMarkupReasonText = PickLang(lang,
+                    "Preço Direto · Áurea-Nexo",
+                    "Preço Direto · Áurea-Nexo",
+                    "Direct Rate · Aurea-Nexo",
+                    "Tarif Direct · Aurea-Nexo",
+                    "Direktpreis · Aurea-Nexo",
+                    "直供价 · 奥雷亚枢纽",
+                    "سعر مباشر · أوريا نيكسو"),
+                ShowBuyBackTab = true,
+                ShowJunkSellButton = true,
+                ShowBackToHubLabel = false,
+                StringsAlreadyLocalized = true,
+                IdleQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"Cada frasco aqui destila luz estelar pura. Escolha com sabedoria antes da próxima travessia.\"",
+                        "\"Cada frasco aqui destila luz estelar pura. Escolha com sabedoria antes da próxima travessia.\"",
+                        "\"Every vial here distills pure starlight. Choose wisely before your next crossing.\"",
+                        "\"Chaque fiole ici distille la lumière stellaire pure. Choisissez avec sagesse.\"",
+                        "\"Jede Phiole hier destilliert reines Sternenlicht. Wählt weise vor dem nächsten Sprung.\"",
+                        "\"这里的每一瓶药剂都蒸馏着纯净星光。启程前请谨慎挑选。\"",
+                        "\"كل قارورة هنا تقطر ضوء النجوم النقي. اختر بحكمة قبل رحلتك القادمة.\""),
+                    PickLang(lang,
+                        "\"Elixires imperiais de Áurea-Nexo, selados sob a Trégua Cósmica para viajantes exigentes.\"",
+                        "\"Elixires imperiais de Áurea-Nexo, selados sob a Trégua Cósmica para viajantes exigentes.\"",
+                        "\"Imperial elixirs of Aurea-Nexo, sealed under the Cosmic Truce for discerning voyagers.\"",
+                        "\"Élixirs impériaux d'Aurea-Nexo, scellés sous la Trêve Cosmique.\"",
+                        "\"Imperiale Elixiere von Aurea-Nexo, versiegelt unter der Kosmischen Waffenruhe.\"",
+                        "\"奥雷亚枢纽的帝国秘药，在星界休战令下封存，只为真正的旅人而备。\"",
+                        "\"إكسير أوريا نيكسو الإمبراطوري مختوم تحت الهدنة الكونية للمسافرين المميزين.\""),
+                    PickLang(lang,
+                        "\"Vendeu um ingrediente raro por engano? Guardo sua recompra na câmara fria da botica.\"",
+                        "\"Vendeu um ingrediente raro por engano? Guardo sua recompra na câmara fria da botica.\"",
+                        "\"Sold a rare reagent by mistake? I keep your buyback chilled inside the apothecary vault.\"",
+                        "\"Vendu un réactif rare par erreur ? Je conserve votre rachat dans la chambre froide.\"",
+                        "\"Einen seltenen Stoff versehentlich verkauft? Ich bewahre ihn im Kühlgewölbe für Euch auf.\"",
+                        "\"误售了稀有药材？我会把它保存在药房冰库里，随时等你回购。\"",
+                        "\"هل بعت مكونا نادرا بالخطأ؟ أحتفظ به لك في خزينة الصيدلية الباردة لإعادة الشراء.\"")
+                },
+                BuyQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"Destilação impecável. Que esse elixir sustente seu pulso entre as estrelas.\"",
+                        "\"Destilação impecável. Que esse elixir sustente seu pulso entre as estrelas.\"",
+                        "\"Impeccable distillation. May this elixir steady your pulse among the stars.\"",
+                        "\"Distillation irréprochable. Que cet élixir soutienne votre souffle parmi les étoiles.\"",
+                        "\"Makellose Destillation. Möge dieses Elixier Euren Puls zwischen den Sternen stärken.\"",
+                        "\"绝佳的蒸馏品。愿这瓶秘药护佑你在星海间稳住脉搏。\"",
+                        "\"تقطير لا مثيل له. ليحفظ هذا الإكسير نبضك بين النجوم.\""),
+                    PickLang(lang,
+                        "\"Fórmula recém-lacrada. Guarde longe de rajadas de plasma.\"",
+                        "\"Fórmula recém-lacrada. Guarde longe de rajadas de plasma.\"",
+                        "\"Freshly sealed formula. Keep it clear of stray plasma arcs.\"",
+                        "\"Formule fraîchement scellée. Gardez-la loin des arcs de plasma.\"",
+                        "\"Frisch versiegelte Rezeptur. Haltet sie fern von Plasmabögen.\"",
+                        "\"刚刚封蜡的配方，请远离等离子电弧。\"",
+                        "\"تركيبة مختومة حديثا. أبعدها عن شرارات البلازما.\"")
+                },
+                SellQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"Amostra fascinante! Meus alambiques agradecem e seus Soberanos já estão creditados.\"",
+                        "\"Amostra fascinante! Meus alambiques agradecem e seus Soberanos já estão creditados.\"",
+                        "\"Fascinating specimen! My alembics thank you, and your Sovereigns are already credited.\"",
+                        "\"Échantillon fascinant ! Mes alambics vous remercient et vos Souverains sont crédités.\"",
+                        "\"Faszinierende Probe! Meine Kolben danken Euch, Eure Souveräne sind gutgeschrieben.\"",
+                        "\"迷人的样本！我的蒸馏器感谢你，主权币已经入账。\"",
+                        "\"عينة مذهلة! أجهزتي تشكرك وقد أضفت عملاتك إلى رصيدك.\""),
+                    PickLang(lang,
+                        "\"Pureza excelente para síntese orbital. Retorne quando colher mais relíquias.\"",
+                        "\"Pureza excelente para síntese orbital. Retorne quando colher mais relíquias.\"",
+                        "\"Fine purity for orbital synthesis. Return whenever you gather more relics.\"",
+                        "\"Excellente pureté pour la synthèse orbitale. Revenez dès que vous aurez d'autres reliques.\"",
+                        "\"Hohe Reinheit für orbitale Synthese. Kommt wieder, sobald Ihr mehr Relikte findet.\"",
+                        "\"极佳的轨道合成纯度。采集到更多遗物后再来吧。\"",
+                        "\"نقاء ممتاز للتوليف المداري. عد حين تجمع المزيد من الآثار.\"")
+                },
+                ErrorQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"Os selos não se abrem sem Soberanos suficientes ou espaço na sua bolsa.\"",
+                        "\"Os selos não se abrem sem Soberanos suficientes ou espaço na sua bolsa.\"",
+                        "\"These seals will not open without sufficient Sovereigns or pack space.\"",
+                        "\"Ces sceaux ne s'ouvrent pas sans Souverains suffisants ni place dans votre sac.\"",
+                        "\"Diese Siegel öffnen sich nicht ohne genug Souveräne oder Platz im Gepäck.\"",
+                        "\"没有足够的主权币或背包空间，这些封印不会开启。\"",
+                        "\"لا تنفتح هذه الأختام دون عملات كافية أو مساحة في حقيبتك.\""),
+                    PickLang(lang,
+                        "\"Ajuste a quantidade ou libere um compartimento antes de concluirmos o frasco.\"",
+                        "\"Ajuste a quantidade ou libere um compartimento antes de concluirmos o frasco.\"",
+                        "\"Adjust the quantity or free a compartment before we seal the vial.\"",
+                        "\"Ajustez la quantité ou libérez un compartiment avant de sceller la fiole.\"",
+                        "\"Passt die Menge an oder schafft Platz, bevor wir die Phiole versiegeln.\"",
+                        "\"在封瓶之前，请先调整数量或腾出背包空间。\"",
+                        "\"عدل الكمية أو أفرغ خانة قبل أن نختم القارورة.\"")
+                }
+            };
+        }
+
+        public static UniversalShopThemeSpec CreateAureaGrandEmporium(GameLanguage lang = GameLanguage.BR)
+        {
+            return new UniversalShopThemeSpec
+            {
+                VendorDisplayName = PickLang(lang,
+                    "MERCADOR ESTELAR",
+                    "MERCADOR ESTELAR",
+                    "STARLIGHT MERCHANT",
+                    "MARCHAND STELLAIRE",
+                    "STERNENHÄNDLER",
+                    "星辉商主",
+                    "تاجر النجوم"),
+                VendorSubtitle = PickLang(lang,
+                    "Grande Empório · Áurea-Nexo",
+                    "Grande Empório · Áurea-Nexo",
+                    "Grand Emporium · Aurea-Nexo",
+                    "Grand Emporium · Aurea-Nexo",
+                    "Großemporium · Aurea-Nexo",
+                    "大商行 · 奥雷亚枢纽",
+                    "السوق الكبرى · أوريا نيكسو"),
+                VendorPortraitResourcePath = "Textures/UI/Portraits/Characters/char_portrait_4758318f",
+                FallbackPortraitKey = "npc_aurea_mercador_emporio",
+                BackdropResourcePath = "Textures/UI/AureaNexo/Shops/bg_aurea_emporium",
+                PerimeterFrameResourcePath = "Textures/UI/AureaNexo/Shops/frame_aurea_modal_perimeter",
+                PortraitRingResourcePath = "Textures/UI/AureaNexo/Shops/frame_aurea_portrait_ring",
+                TabBannerActivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_active",
+                TabBannerInactivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_tab_banner_idle",
+                MedallionRingActivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_medallion_ring",
+                MedallionRingInactivePath = "Textures/UI/AureaNexo/Shops/frame_aurea_medallion_ring",
+                BuyMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_buy",
+                SellMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_sell",
+                CloseMedallionIconPath = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_close",
+                SquareButtonFramePath = string.Empty,
+                AccentGold = new Color(0.95f, 0.80f, 0.45f, 1f),
+                AccentCyan = new Color(0.42f, 0.90f, 0.94f, 1f),
+                BronzeBorder = new Color(0.56f, 0.46f, 0.28f, 0.88f),
+                BackdropTint = new Color(0f, 0f, 0f, 0.96f),
+                CardBg = new Color(0.028f, 0.028f, 0.028f, 0.90f),
+                CardSelectedBg = new Color(0.068f, 0.068f, 0.068f, 0.92f),
+                MarkupReasonText = PickLang(lang,
+                    "Tarifa Imperial",
+                    "Tarifa Imperial",
+                    "Imperial Rate",
+                    "Tarif Impérial",
+                    "Imperialer Satz",
+                    "帝国费率",
+                    "التعرفة الإمبراطورية"),
+                ZeroMarkupReasonText = PickLang(lang,
+                    "Preço Direto · Áurea-Nexo",
+                    "Preço Direto · Áurea-Nexo",
+                    "Direct Rate · Aurea-Nexo",
+                    "Tarif Direct · Aurea-Nexo",
+                    "Direktpreis · Aurea-Nexo",
+                    "直供价 · 奥雷亚枢纽",
+                    "سعر مباشر · أوريا نيكسو"),
+                ShowBuyBackTab = true,
+                ShowJunkSellButton = true,
+                ShowBackToHubLabel = false,
+                StringsAlreadyLocalized = true,
+                IdleQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"Das Docas Imperiais ao Grande Empório: só mercadorias registradas e ouro limpo de Áurea-Nexo.\"",
+                        "\"Das Docas Imperiais ao Grande Empório: só mercadorias registradas e ouro limpo de Áurea-Nexo.\"",
+                        "\"From the Imperial Docks to the Grand Emporium: certified cargo and clean Aurea-Nexo coin.\"",
+                        "\"Des Docks Impériaux au Grand Emporium : cargaisons certifiées et or pur d'Aurea-Nexo.\"",
+                        "\"Von den Imperialen Docks ins Großemporium: zertifizierte Fracht und sauberes Gold.\"",
+                        "\"从帝国船坞到大商行：只收登记货品与奥雷亚枢纽的纯净金币。\"",
+                        "\"من الأرصفة الإمبراطورية إلى السوق الكبرى: بضائع موثقة وذهب نقي من أوريا نيكسو.\""),
+                    PickLang(lang,
+                        "\"Suprimentos de frota, ligas estelares e provisões de expedição com garantia do balcão.\"",
+                        "\"Suprimentos de frota, ligas estelares e provisões de expedição com garantia do balcão.\"",
+                        "\"Fleet supplies, star alloys, and expedition provisions backed by the emporium seal.\"",
+                        "\"Fournitures de flotte, alliages stellaires et provisions garantis par le sceau.\"",
+                        "\"Flottenbedarf, Sternlegierungen und Proviant mit Garantie des Emporiums.\"",
+                        "\"舰队补给、星界合金与远征物资，均享大商行封印担保。\"",
+                        "\"إمدادات الأسطول وسبائك النجوم ومؤن الرحلات بضمان السوق الكبرى.\""),
+                    PickLang(lang,
+                        "\"Negociar com regularidade melhora sua afinidade imperial e reduz a tarifa em todo o catálogo.\"",
+                        "\"Negociar com regularidade melhora sua afinidade imperial e reduz a tarifa em todo o catálogo.\"",
+                        "\"Regular trade raises your imperial affinity and lowers rates across the ledger.\"",
+                        "\"Le commerce régulier renforce votre affinité impériale et réduit nos tarifs.\"",
+                        "\"Regelmäßiger Handel stärkt Eure kaiserliche Gunst und senkt die Preise.\"",
+                        "\"常来交易可提升帝国好感，整本货单都会享受更低费率。\"",
+                        "\"التجارة المنتظمة ترفع مكانتك الإمبراطورية وتخفض الأسعار في السجل كله.\"")
+                },
+                BuyQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"Remessa registrada! Já encaminhei o lote para o compartimento da sua expedição.\"",
+                        "\"Remessa registrada! Já encaminhei o lote para o compartimento da sua expedição.\"",
+                        "\"Manifest logged! Your lot is already routed to your expedition pack.\"",
+                        "\"Cargaison enregistrée ! Votre lot est déjà rangé dans votre sac d'expédition.\"",
+                        "\"Frachtschein verbucht! Eure Lieferung liegt bereit im Expeditionsgepäck.\"",
+                        "\"货单已登记！这批物资已送入你的远征背包。\"",
+                        "\"تم تسجيل الشحنة! تم إرسال طلبك إلى حقيبة رحلتك.\""),
+                    PickLang(lang,
+                        "\"Excelente aquisição para quem cruza os setores externos.\"",
+                        "\"Excelente aquisição para quem cruza os setores externos.\"",
+                        "\"A fine acquisition for any captain crossing the outer sectors.\"",
+                        "\"Excellente acquisition pour tout capitaine traversant les secteurs externes.\"",
+                        "\"Ein ausgezeichneter Erwerb für jeden Kapitän in den äußeren Sektoren.\"",
+                        "\"对于横渡外星域的舰长而言，这是一笔极好的采购。\"",
+                        "\"صفقة ممتازة لأي قائد يعبر القطاعات الخارجية.\"")
+                },
+                SellQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"Avaliação justa na balança imperial. Soberanos transferidos sem atraso.\"",
+                        "\"Avaliação justa na balança imperial. Soberanos transferidos sem atraso.\"",
+                        "\"Fair weight on the imperial scales. Sovereigns transferred without delay.\"",
+                        "\"Juste pesée sur la balance impériale. Souverains transférés sans délai.\"",
+                        "\"Faires Gewicht auf der kaiserlichen Waage. Souveräne wurden sofort überwiesen.\"",
+                        "\"帝国天平公道称量，主权币已即刻结清。\"",
+                        "\"وزن عادل على الميزان الإمبراطوري. تم تحويل عملاتك فورا.\""),
+                    PickLang(lang,
+                        "\"Bons achados têm saída certa nas Docas. Se mudar de ideia, a recompra está aberta.\"",
+                        "\"Bons achados têm saída certa nas Docas. Se mudar de ideia, a recompra está aberta.\"",
+                        "\"Quality salvage always finds buyers at the Docks. Buyback stays open if you reconsider.\"",
+                        "\"Les belles trouvailles trouvent vite preneur aux Docks. Le rachat reste ouvert.\"",
+                        "\"Gute Funde finden an den Docks rasch Käufer. Der Rückkauf bleibt offen.\"",
+                        "\"上好战利品在船坞从不愁销路。若你反悔，随时可以回购。\"",
+                        "\"البضائع الجيدة تجد مشتريها دائما على الأرصفة. وإعادة الشراء متاحة إن غيرت رأيك.\"")
+                },
+                ErrorQuotes = new[]
+                {
+                    PickLang(lang,
+                        "\"O livro-caixa recusa a ordem: confira seus Soberanos e o espaço livre da mochila.\"",
+                        "\"O livro-caixa recusa a ordem: confira seus Soberanos e o espaço livre da mochila.\"",
+                        "\"The ledger declines this order: verify your Sovereigns and free pack space.\"",
+                        "\"Le registre refuse l'ordre : vérifiez vos Souverains et l'espace libre.\"",
+                        "\"Das Hauptbuch lehnt ab: prüft Eure Souveräne und freien Gepäckplatz.\"",
+                        "\"账簿拒绝了这笔订单：请检查主权币余额与背包空位。\"",
+                        "\"يرفض السجل هذا الطلب: تحقق من عملاتك والمساحة المتاحة في الحقيبة.\""),
+                    PickLang(lang,
+                        "\"Não foi possível liquidar esta remessa agora. Ajuste a quantidade e tente novamente.\"",
+                        "\"Não foi possível liquidar esta remessa agora. Ajuste a quantidade e tente novamente.\"",
+                        "\"This consignment cannot settle right now. Adjust the quantity and try again.\"",
+                        "\"Impossible de régler cet envoi maintenant. Ajustez la quantité et réessayez.\"",
+                        "\"Diese Lieferung kann derzeit nicht abgerechnet werden. Passt die Menge an.\"",
+                        "\"暂时无法结算该批货品，请调整数量后重试。\"",
+                        "\"تعذرت تسوية هذه الشحنة الآن. عدل الكمية وحاول مرة أخرى.\"")
+                }
+            };
+        }
     }
 
     /// <summary>
@@ -201,6 +517,7 @@ namespace PlanetDiscover.Presentation.UI
         private string _selectedRowKey = string.Empty;
         private readonly Dictionary<string, int> _rowQuantities = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private string _currentQuote;
+        private bool _currentQuotePreLocalized;
         private int _quoteCounter;
 
         // Referências internas para atualização sem destruir o TextField de busca
@@ -284,6 +601,7 @@ namespace PlanetDiscover.Presentation.UI
             _onTradeCompleted = onTradeCompleted;
             _onStatusToast = onStatusToast;
             _currentQuote = PickQuote(_theme.IdleQuotes, "\"Suprimentos raros custam caro por aqui.\"");
+            _currentQuotePreLocalized = _theme.StringsAlreadyLocalized;
 
             BuildSkeleton();
             RefreshAll();
@@ -317,6 +635,7 @@ namespace PlanetDiscover.Presentation.UI
             _selectedRowKey = string.Empty;
             _rowQuantities.Clear();
             _currentQuote = PickQuote(_theme.IdleQuotes, "\"Suprimentos raros custam caro por aqui.\"");
+            _currentQuotePreLocalized = _theme.StringsAlreadyLocalized;
             if (_searchField != null)
                 _searchField.SetValueWithoutNotify(string.Empty);
             RefreshAll();
@@ -371,7 +690,7 @@ namespace PlanetDiscover.Presentation.UI
                 // Véu escuro suave para máxima legibilidade de textos, abas e saldo
                 var scrim = new VisualElement { pickingMode = PickingMode.Ignore };
                 StretchFill(scrim);
-                scrim.style.backgroundColor = new Color(0f, 0f, 0f, 0.54f);
+                scrim.style.backgroundColor = new Color(0f, 0f, 0f, 0.58f);
                 _rootContainer.Add(scrim);
             }
 
@@ -463,7 +782,7 @@ namespace PlanetDiscover.Presentation.UI
             vendorHeaderCard.Add(vendorOrnament);
 
             var vendorSubLbl = ShopUi.MakeLabel(
-                ShopText.Data(_theme.VendorSubtitle),
+                _theme.StringsAlreadyLocalized ? _theme.VendorSubtitle : ShopText.Data(_theme.VendorSubtitle),
                 11.5f, new Color(0.88f, 0.91f, 0.96f, 1f), true, TextAnchor.MiddleCenter);
             if (bodyFont != null)
                 vendorSubLbl.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(bodyFont));
@@ -480,7 +799,7 @@ namespace PlanetDiscover.Presentation.UI
             _leftColumn.Add(vendorHeaderCard);
 
             // Fala reativa do NPC + Faixa de Rotação 24h (movidos para baixo do nome do NPC na coluna esquerda)
-            _quoteLabel = ShopUi.MakeLabel(ShopText.Quote(_currentQuote), 10.5f, new Color(0.88f, 0.84f, 0.75f), false, TextAnchor.MiddleCenter);
+            _quoteLabel = ShopUi.MakeLabel(FormatCurrentQuote(), 10.5f, new Color(0.88f, 0.84f, 0.75f), false, TextAnchor.MiddleCenter);
             _quoteLabel.name = "ShopVendorQuoteLabel";
             _quoteLabel.style.unityFontStyleAndWeight = FontStyle.Italic;
             _quoteLabel.style.flexShrink = 0;
@@ -1006,7 +1325,7 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 bannerWrap.style.backgroundColor = isActive
-                    ? new Color(0.11f, 0.25f, 0.27f, 0.96f)
+                    ? new Color(0.05f, 0.05f, 0.05f, 0.94f)
                     : new Color(0.032f, 0.032f, 0.032f, 0.94f);
                 SetBorder(bannerWrap, 1.8f, isActive ? _theme.AccentCyan : _theme.BronzeBorder);
                 SetRadius(bannerWrap, 8f);
@@ -1028,7 +1347,7 @@ namespace PlanetDiscover.Presentation.UI
             innerDisk.style.height = diskSize;
             innerDisk.style.overflow = Overflow.Hidden;
             innerDisk.style.backgroundColor = isActive
-                ? new Color(0.05f, 0.14f, 0.17f, 0.96f)
+                ? new Color(0.03f, 0.03f, 0.03f, 0.96f)
                 : new Color(0f, 0f, 0f, 0.96f);
             innerDisk.style.alignItems = Align.Center;
             innerDisk.style.justifyContent = Justify.Center;
@@ -1038,7 +1357,7 @@ namespace PlanetDiscover.Presentation.UI
             if (iconTex != null)
             {
                 var iconImg = new Image { image = iconTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                float iconScale = iconResourcePath != null && (iconResourcePath.Contains("sell_pouch") || iconResourcePath.Contains("buyback")) ? 0.92f : 0.78f;
+                float iconScale = iconResourcePath != null && (iconResourcePath.Contains("sell_pouch") || iconResourcePath.Contains("shop_sell") || iconResourcePath.Contains("buyback")) ? 0.92f : 0.78f;
                 iconImg.style.width = diskSize * iconScale;
                 iconImg.style.height = diskSize * iconScale;
                 innerDisk.Add(iconImg);
@@ -1505,7 +1824,7 @@ namespace PlanetDiscover.Presentation.UI
             priceLine.Add(unitLbl);
             priceCol.Add(priceLine);
 
-            var noteLbl = ShopUi.MakeLabel(ShopText.PriceNote(row, shop, _theme.MarkupReasonText, _theme.ZeroMarkupReasonText), 11.5f,
+            var noteLbl = ShopUi.MakeLabel(FormatPriceNote(row, shop), 11.5f,
                 row.HasPriceDiscount ? _theme.AccentCyan : (row.HasPriceMarkup ? new Color(0.94f, 0.76f, 0.44f) : new Color(0.70f, 0.76f, 0.80f)));
             noteLbl.style.whiteSpace = WhiteSpace.Normal;
             noteLbl.style.flexShrink = 1;
@@ -1893,6 +2212,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 string invalidMsg = ShopText.IsPt ? "Quantidade inválida." : "Invalid quantity.";
                 _currentQuote = $"\"{invalidMsg}\"";
+                _currentQuotePreLocalized = false;
                 _onStatusToast?.Invoke(invalidMsg, false);
                 RefreshAll();
                 OnTradeActionPerformed?.Invoke(row.Mode, row, false);
@@ -1964,13 +2284,21 @@ namespace PlanetDiscover.Presentation.UI
                 _currentQuote = row.Mode == ShopModeTab.Sell
                     ? PickQuote(_theme.SellQuotes, "\"Negócio fechado!\"")
                     : PickQuote(_theme.BuyQuotes, "\"Excelente escolha, viajante!\"");
+                _currentQuotePreLocalized = _theme.StringsAlreadyLocalized;
                 _onTradeCompleted?.Invoke();
             }
             else
             {
-                _currentQuote = !string.IsNullOrEmpty(msg)
-                    ? $"\"{msg}\""
-                    : PickQuote(_theme.ErrorQuotes, "\"Sem negócio por enquanto.\"");
+                if (!string.IsNullOrEmpty(msg))
+                {
+                    _currentQuote = $"\"{msg}\"";
+                    _currentQuotePreLocalized = false;
+                }
+                else
+                {
+                    _currentQuote = PickQuote(_theme.ErrorQuotes, "\"Sem negócio por enquanto.\"");
+                    _currentQuotePreLocalized = _theme.StringsAlreadyLocalized;
+                }
             }
 
             _onStatusToast?.Invoke(msg, ok);
@@ -1991,14 +2319,22 @@ namespace PlanetDiscover.Presentation.UI
                 session.TryAutoPersistActiveCampaignSlot();
                 session.NotifyStateChanged();
                 _currentQuote = ShopText.JunkSoldQuote(count, earned);
+                _currentQuotePreLocalized = false;
                 _onTradeCompleted?.Invoke();
             }
             else
             {
                 ok = false;
-                _currentQuote = !string.IsNullOrEmpty(msg)
-                    ? $"\"{msg}\""
-                    : PickQuote(_theme.ErrorQuotes, "\"Sem negócio por enquanto.\"");
+                if (!string.IsNullOrEmpty(msg))
+                {
+                    _currentQuote = $"\"{msg}\"";
+                    _currentQuotePreLocalized = false;
+                }
+                else
+                {
+                    _currentQuote = PickQuote(_theme.ErrorQuotes, "\"Sem negócio por enquanto.\"");
+                    _currentQuotePreLocalized = _theme.StringsAlreadyLocalized;
+                }
             }
 
             _onStatusToast?.Invoke(msg, ok);
@@ -2064,7 +2400,7 @@ namespace PlanetDiscover.Presentation.UI
             int gold = session?.Inventory != null ? session.Inventory.Gold : 0;
 
             if (_quoteLabel != null)
-                ShopUi.SetText(_quoteLabel, ShopText.Quote(_currentQuote));
+                ShopUi.SetText(_quoteLabel, FormatCurrentQuote());
 
             if (_goldNumberLabel != null)
             {
@@ -2728,6 +3064,26 @@ namespace PlanetDiscover.Presentation.UI
             string line = pool[_quoteCounter % pool.Length];
             _quoteCounter++;
             return string.IsNullOrEmpty(line) ? fallback : line;
+        }
+
+        private string FormatCurrentQuote()
+        {
+            return _currentQuotePreLocalized ? (_currentQuote ?? string.Empty) : ShopText.Quote(_currentQuote);
+        }
+
+        private string FormatPriceNote(UniversalShopRowModel row, NpcMerchantShop shop)
+        {
+            if (_theme.StringsAlreadyLocalized && row != null && row.Mode == ShopModeTab.Buy)
+            {
+                int affSurcharge = shop != null ? shop.AffinitySurchargePercent : 0;
+                if (affSurcharge > 0 && shop != null && shop.BuyMarkupMultiplier <= 1.001f)
+                    return ShopText.PriceNote(row, shop, _theme.MarkupReasonText, _theme.ZeroMarkupReasonText);
+                if (row.HasPriceMarkup)
+                    return "+" + row.MarkupOrDiscountPercent + "% " + _theme.MarkupReasonText;
+                if (!row.HasPriceDiscount && shop != null && shop.BuyMarkupMultiplier <= 1.001f)
+                    return _theme.ZeroMarkupReasonText;
+            }
+            return ShopText.PriceNote(row, shop, _theme.MarkupReasonText, _theme.ZeroMarkupReasonText);
         }
 
         private static string GetRowKey(UniversalShopRowModel row)

@@ -225,29 +225,60 @@ namespace PlanetDiscover.Presentation.AureaNexo
             return $"{district} - {sub}";
         }
 
+        private bool HasCityOverlayModalOpen()
+        {
+            return _serviceModalOpen
+                || UIInputBlocker.IsModalOpen
+                || PartyUiInputGate.IsBlocking
+                || IsNpcDialogueOpen
+                || (_shipEquipModal != null && _shipEquipModal.IsOpen)
+                || (_dwarfModal != null && _dwarfModal.IsOpen)
+                || (_aureaShopPanel != null && _aureaShopPanel.IsOpen)
+                || (_kitchenModal != null && _kitchenModal.IsOpen)
+                || (_saveSlotsModal != null && _saveSlotsModal.IsVisibleOrClosing);
+        }
+
+        private bool IsAureaShopClosedThisFrame()
+        {
+            return _aureaShopPanel != null
+                && _aureaShopPanel.LastClosedFrame >= 0
+                && Time.frameCount <= _aureaShopPanel.LastClosedFrame;
+        }
+
         private GameplayShortcutHost BuildAureaNexoShortcutHost()
         {
             var ui = EnsureGameplayUi();
             if (ui == null) return null;
-            return ui.BuildHost(
+            var host = ui.BuildHost(
                 _session,
                 CurrentCityObjectiveText(),
                 toggleMap: OpenFastTravelModal,
                 quickSave: () => ActivateAndAutoSaveCheckpointVault(openSaveSlotsModal: false),
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: TryCloseCityServiceModals);
+            if (host != null && (HasCityOverlayModalOpen() || (IsAureaShopClosedThisFrame() && GameInputBindings.WasPressed(GameInputAction.Cancel))))
+                host.BlocksShortcuts = true;
+            return host;
         }
 
         private bool TryCloseCityServiceModals()
         {
+            // Ordem estrita de cima para baixo por sortingOrder:
+            // _kitchenModal (9955) -> _aureaShopPanel (9950) -> NPC Dialogue (270)
+            // -> _shipEquipModal (266 standalone / 200 no _uiTheme.Root) -> _dwarfModal (200) -> _serviceModalOpen (200).
+            if (_kitchenModal != null && _kitchenModal.IsOpen)
+            {
+                _kitchenModal.Hide();
+                return true;
+            }
+            if (_aureaShopPanel != null && _aureaShopPanel.IsOpen)
+            {
+                _aureaShopPanel.Close();
+                return true;
+            }
             if (IsNpcDialogueOpen)
             {
                 CloseNpcDialogue(triggerFollowup: false);
-                return true;
-            }
-            if (_serviceModalOpen)
-            {
-                CloseServiceModal();
                 return true;
             }
             if (_shipEquipModal != null && _shipEquipModal.IsOpen)
@@ -261,9 +292,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _dwarfModal.Close();
                 return true;
             }
-            if (_kitchenModal != null && _kitchenModal.IsOpen)
+            if (_serviceModalOpen)
             {
-                _kitchenModal.Hide();
+                CloseServiceModal();
                 return true;
             }
             return false;
@@ -273,9 +304,48 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             if (IsNpcDialogueOpen || PartyUiInputGate.Has("dialogue") || _npcDialogueClosedFrame == Time.frameCount)
                 return;
+
             var host = BuildAureaNexoShortcutHost();
-            if (host != null)
+            if (host == null) return;
+
+            bool cancelPressed = GameInputBindings.WasPressed(GameInputAction.Cancel);
+            if (IsAureaShopClosedThisFrame() && cancelPressed)
+            {
+                host.BlocksShortcuts = true;
                 GameplayShortcutRouter.Poll(host);
+                return;
+            }
+
+            if (HasCityOverlayModalOpen())
+            {
+                host.BlocksShortcuts = true;
+                GameplayShortcutRouter.Poll(host);
+                if (!cancelPressed) return;
+
+                if (GlobalChatTutorial.ConsumesCancelNow
+                    || DeathRewindNoticeDriver.ConsumesCancelNow
+                    || UIInputBlocker.IsModalOpenFor(SpaceDeathModalOverlay.InputGateOwner)
+                    || LevelUpPointsTutorial.ConsumesCancelNow
+                    || HudShortcutsMenu.TryConsumeCancel()
+                    || (_saveSlotsModal != null && _saveSlotsModal.IsVisibleOrClosing))
+                {
+                    return;
+                }
+
+                if (PotionActivationAlertModal.IsAnyOpen)
+                {
+                    PotionActivationAlertModal.DismissIfOpen();
+                    return;
+                }
+
+                if (Time.frameCount <= PotionActivationAlertModal.LastDismissedFrame)
+                    return;
+
+                TryCloseCityServiceModals();
+                return;
+            }
+
+            GameplayShortcutRouter.Poll(host);
         }
 
         private void HandleSessionStateChangedInCity()

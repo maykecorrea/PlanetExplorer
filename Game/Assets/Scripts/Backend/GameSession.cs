@@ -115,6 +115,7 @@ namespace PlanetDiscover.Backend
         public event Action<TreasureChestOpenResult> OnTreasureChestOpened;
         public event Action<TreasureChestWorldNode> OnSuperChestDropped;
         public KoorDwarfMerchantSystem KoorDwarfMerchant { get; private set; } = new KoorDwarfMerchantSystem();
+        public List<NpcMerchantShop> CustomNpcShops = new List<NpcMerchantShop>();
         public WeaponEnchantProgressState WeaponEnchants { get; private set; } = new WeaponEnchantProgressState();
         public bool IsInsideMotherShip { get; private set; }
         public MotherShipDeckLevel ActiveMotherShipDeck { get; private set; } = MotherShipDeckLevel.Level2_EngineRoom;
@@ -409,6 +410,7 @@ namespace PlanetDiscover.Backend
             MedicalBackpack = new MedicalBackpackState();
             TreasureChests = new TreasureChestProgressState();
             KoorDwarfMerchant = new KoorDwarfMerchantSystem();
+            CustomNpcShops = new List<NpcMerchantShop>();
             Chapter01 = new Chapter01KharDunState();
             _activeChapter01BattleTag = "";
             _chapter01ReturnWorldX = 0f;
@@ -2084,6 +2086,56 @@ namespace PlanetDiscover.Backend
                 : new KoorDwarfMerchantSystem();
             if (Clock != null)
                 KoorDwarfMerchant.EnsureCuratedStockForCosmicDay(Clock.CosmicCycleDay);
+        }
+
+        public NpcMerchantShop GetOrCreateCustomNpcShop(string npcId, Func<NpcMerchantShop> factory)
+        {
+            if (CustomNpcShops == null) CustomNpcShops = new List<NpcMerchantShop>();
+            if (string.IsNullOrWhiteSpace(npcId)) return null;
+            string normalizedId = npcId.Trim();
+            for (int i = 0; i < CustomNpcShops.Count; i++)
+            {
+                var existing = CustomNpcShops[i];
+                if (existing != null
+                    && !string.IsNullOrWhiteSpace(existing.NpcId)
+                    && string.Equals(existing.NpcId.Trim(), normalizedId, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (existing.Stock == null) existing.Stock = new List<MerchantStockEntry>();
+                    if (existing.BuybackItems == null) existing.BuybackItems = new List<MerchantBuybackEntry>();
+                    return existing;
+                }
+            }
+
+            if (factory == null) return null;
+            var created = factory();
+            if (created == null) return null;
+            if (string.IsNullOrWhiteSpace(created.NpcId)
+                || string.Equals(created.NpcId, "npc_generic_merchant", StringComparison.Ordinal))
+            {
+                created.NpcId = normalizedId;
+            }
+            if (created.Stock == null) created.Stock = new List<MerchantStockEntry>();
+            if (created.BuybackItems == null) created.BuybackItems = new List<MerchantBuybackEntry>();
+            CustomNpcShops.Add(created);
+            return created;
+        }
+
+        public void RestoreCustomNpcShops(List<NpcMerchantShop> loaded)
+        {
+            CustomNpcShops = new List<NpcMerchantShop>();
+            if (loaded == null) return;
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < loaded.Count; i++)
+            {
+                var shop = loaded[i];
+                if (shop == null || string.IsNullOrWhiteSpace(shop.NpcId)) continue;
+                string normalizedId = shop.NpcId.Trim();
+                if (!seenIds.Add(normalizedId)) continue;
+                shop.NpcId = normalizedId;
+                if (shop.Stock == null) shop.Stock = new List<MerchantStockEntry>();
+                if (shop.BuybackItems == null) shop.BuybackItems = new List<MerchantBuybackEntry>();
+                CustomNpcShops.Add(shop);
+            }
         }
 
         public void RestoreCenarioCBossDilemmaState(KharDunCenarioCBossDilemmaState loaded)

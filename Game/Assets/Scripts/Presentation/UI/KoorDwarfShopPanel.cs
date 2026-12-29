@@ -76,6 +76,9 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Estado lógico: true apenas enquanto a loja está aberta.</summary>
         public bool IsOpen => _isOpen;
 
+        /// <summary>Frame (Time.frameCount) em que a loja ou seu tutorial foi fechado pela última vez.</summary>
+        public int LastClosedFrame { get; private set; } = -1;
+
         /// <summary>True enquanto o overlay do tutorial do shopping está aberto sobre a loja.</summary>
         public bool IsShopTutorialOpen => _isTutorialOpen;
 
@@ -136,16 +139,21 @@ namespace PlanetDiscover.Presentation.UI
             HideStatusToast();
             HideShopTutorialVisual();
             InvulnerabilityGuard.Release(InvulnerableOwnerId);
+            Item3DInspectionStage.ReleaseOwnerIfExists("UniversalShopInspector");
             bool wasOpen = _isOpen;
             _isOpen = false;
             if (_overlay != null)
                 PanelTransitionAnimator.Hide(_overlay);
 
             if (wasOpen)
+            {
+                LastClosedFrame = Time.frameCount;
                 PlanetDiscover.Presentation.Input.UIInputBlocker.SwallowPointer();
+            }
 
             var cb = _onClosed;
             _onClosed = null;
+            _overrideShop = null;
             if (wasOpen)
                 cb?.Invoke();
         }
@@ -347,7 +355,7 @@ namespace PlanetDiscover.Presentation.UI
             _overlay.style.top = 0;
             _overlay.style.right = 0;
             _overlay.style.bottom = 0;
-            _overlay.style.backgroundColor = new Color(0.015f, 0.02f, 0.03f, 0.84f);
+            _overlay.style.backgroundColor = new Color(0.01f, 0.01f, 0.01f, 0.90f);
             _overlay.style.alignItems = Align.Center;
             _overlay.style.justifyContent = Justify.Center;
             _overlay.style.display = DisplayStyle.None;
@@ -377,6 +385,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void OpenShopTutorial()
         {
+            if (_overrideShop != null) return;
             if (_tutorialOverlay == null) BuildShopTutorialOverlay();
             if (_tutorialOverlay == null) return;
             _tutorialStepIndex = 0;
@@ -420,8 +429,12 @@ namespace PlanetDiscover.Presentation.UI
 
         public void CompleteShopTutorial()
         {
+            bool wasTutorialOpen = _isTutorialOpen;
             HideShopTutorialVisual();
             InvulnerabilityGuard.Release(InvulnerableOwnerId);
+            if (wasTutorialOpen)
+                LastClosedFrame = Time.frameCount;
+            if (_overrideShop != null) return;
             if (_shopView != null && _shopView.ActiveMode != ShopModeTab.Buy)
             {
                 _suppressShopEventAdvance = true;

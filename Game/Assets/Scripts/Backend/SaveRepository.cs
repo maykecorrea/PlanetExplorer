@@ -137,6 +137,7 @@ namespace PlanetDiscover.Backend
         public BestiaryDiscoveryState Bestiary;
         public TreasureChestProgressState TreasureChests;
         public KoorDwarfMerchantSystem KoorDwarfMerchant;
+        public List<NpcMerchantShop> CustomNpcShops = new List<NpcMerchantShop>();
         public KharDunCenarioCBossDilemmaState CenarioCBossDilemma;
         public Chapter01TrilogyProgressState Chapter01Trilogy;
         public string VaelMoraProgressSerialized;
@@ -724,6 +725,7 @@ namespace PlanetDiscover.Backend
                 Bestiary = session.Bestiary,
                 TreasureChests = session.TreasureChests,
                 KoorDwarfMerchant = session.KoorDwarfMerchant,
+                CustomNpcShops = CloneCustomNpcShops(session.CustomNpcShops),
                 CenarioCBossDilemma = session.CenarioCBossDilemma,
                 Chapter01Trilogy = session.Chapter01Trilogy,
                 VaelMoraProgressSerialized = session.VaelMoraProgressSerialized ?? "",
@@ -886,6 +888,7 @@ namespace PlanetDiscover.Backend
             session.RestoreBestiaryState(snap.Bestiary);
             session.RestoreTreasureChestState(snap.TreasureChests);
             session.RestoreKoorDwarfMerchantState(snap.KoorDwarfMerchant);
+            session.RestoreCustomNpcShops(CloneCustomNpcShops(snap.CustomNpcShops));
             session.RestoreCenarioCBossDilemmaState(snap.CenarioCBossDilemma);
             session.RestoreChapter01TrilogyState(snap.Chapter01Trilogy);
             session.RestoreVaelMoraProgress(snap.VaelMoraProgressSerialized);
@@ -988,6 +991,74 @@ namespace PlanetDiscover.Backend
                     session.ApplyQaSandboxGrant(autoPersist: false);
                 }
             }
+        }
+
+        private static List<NpcMerchantShop> CloneCustomNpcShops(List<NpcMerchantShop> source)
+        {
+            var result = new List<NpcMerchantShop>();
+            if (source == null) return result;
+
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < source.Count; i++)
+            {
+                var shop = source[i];
+                if (shop == null || string.IsNullOrWhiteSpace(shop.NpcId)) continue;
+                string normalizedId = shop.NpcId.Trim();
+                if (!seenIds.Add(normalizedId)) continue;
+
+                var clone = new NpcMerchantShop
+                {
+                    NpcId = normalizedId,
+                    DisplayName = shop.DisplayName ?? "",
+                    BuyMarkupMultiplier = shop.BuyMarkupMultiplier,
+                    AffinityXp = shop.AffinityXp,
+                    SellXpDayKey = shop.SellXpDayKey,
+                    SellXpToday = shop.SellXpToday,
+                    AffinityLevelOffset = shop.AffinityLevelOffset,
+                    Stock = new List<MerchantStockEntry>(),
+                    BuybackItems = new List<MerchantBuybackEntry>()
+                };
+
+                if (shop.Stock != null)
+                {
+                    for (int s = 0; s < shop.Stock.Count; s++)
+                    {
+                        var entry = shop.Stock[s];
+                        if (entry == null) continue;
+                        clone.Stock.Add(new MerchantStockEntry
+                        {
+                            ItemId = entry.ItemId ?? "",
+                            DisplayName = entry.DisplayName ?? "",
+                            MaxStock = entry.MaxStock,
+                            RemainingStock = entry.RemainingStock,
+                            NormalBasePrice = entry.NormalBasePrice,
+                            MerchantUnitPrice = entry.MerchantUnitPrice
+                        });
+                    }
+                }
+
+                if (shop.BuybackItems != null)
+                {
+                    for (int b = 0; b < shop.BuybackItems.Count; b++)
+                    {
+                        var item = shop.BuybackItems[b];
+                        if (item == null) continue;
+                        clone.BuybackItems.Add(new MerchantBuybackEntry
+                        {
+                            ItemId = item.ItemId ?? "",
+                            DisplayName = item.DisplayName ?? "",
+                            Quantity = item.Quantity,
+                            SoldUnitSovereigns = item.SoldUnitSovereigns,
+                            BuybackUnitSovereigns = item.BuybackUnitSovereigns,
+                            Quality = item.Quality
+                        });
+                    }
+                }
+
+                result.Add(clone);
+            }
+
+            return result;
         }
 
         public bool Save(GameSession session, string slotName = "save_slot_1")

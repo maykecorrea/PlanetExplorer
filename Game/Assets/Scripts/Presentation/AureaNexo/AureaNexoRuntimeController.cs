@@ -82,6 +82,19 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public const string IconAureaClock = "Textures/UI/AureaNexo/icon_aurea_clock";
         public const string IconAureaRefresh = "Textures/UI/AureaNexo/icon_aurea_refresh";
 
+        // Artes AAA dedicadas dos Shoppings e Modais de Servico de Aurea-Nexo (Obsidiana + Ouro Antigo)
+        public const string BgAureaApothecary = "Textures/UI/AureaNexo/Shops/bg_aurea_apothecary";
+        public const string BgAureaEmporium = "Textures/UI/AureaNexo/Shops/bg_aurea_emporium";
+        public const string BgAureaExchange = "Textures/UI/AureaNexo/Shops/bg_aurea_exchange";
+        public const string BgAureaBank = "Textures/UI/AureaNexo/Shops/bg_aurea_bank";
+        public const string BgAureaTavern = "Textures/UI/AureaNexo/Shops/bg_aurea_tavern";
+        public const string BgAureaContracts = "Textures/UI/AureaNexo/Shops/bg_aurea_contracts";
+        public const string BgAureaDocks = "Textures/UI/AureaNexo/Shops/bg_aurea_docks";
+        public const string BgAureaCitadelHub = "Textures/UI/AureaNexo/Shops/bg_aurea_citadel_hub";
+        public const string FrameAureaModalPerimeter = "Textures/UI/AureaNexo/Shops/frame_aurea_modal_perimeter";
+        public const string FrameAureaPortraitRing = "Textures/UI/AureaNexo/Shops/frame_aurea_portrait_ring";
+        public const string IconAureaShopClose = "Textures/UI/AureaNexo/Shops/icon_aurea_shop_close";
+
         private enum ActiveServiceModalKind
         {
             None = 0,
@@ -154,9 +167,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private Text _toastText;
         private float _toastTimer;
 
-        // Modal Cosmico AAA em UI Toolkit (CosmicUi + CosmicOrnateUi + 9-slice frame_panel_main + PNGs reais + Painter2D sparkline)
+        // Modal AAA Obsidiana em UI Toolkit (Artes dedicadas + Retrato NPC + PNGs reais + Painter2D sparkline)
         private UITK.VisualElement _serviceModalBackdrop;
         private UITK.VisualElement _serviceModalWindow;
+        private UITK.VisualElement _serviceModalBgArt;
+        private UITK.VisualElement _serviceModalPortraitHost;
         private UITK.VisualElement _serviceModalHeaderIconHost;
         private UITK.Label _serviceModalTitleLbl;
         private UITK.Label _serviceModalSubtitleLbl;
@@ -175,10 +190,22 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private UIThemeAndPanelManager _uiTheme;
         private ShipEquipmentModalView _shipEquipModal;
         private DwarfMerchantAndBlacksmithModal _dwarfModal;
+        private KoorDwarfShopPanel _aureaShopPanel;
         private KitchenCookingModalView _kitchenModal;
         private SaveSlotsModalPanel _saveSlotsModal;
         private CheckpointBannerUI _checkpointBanner;
         private bool _checkpointVaultAutoSavedInRange;
+        private bool _isTearingDown;
+
+        private void Awake()
+        {
+            _isTearingDown = false;
+        }
+
+        private void OnEnable()
+        {
+            _isTearingDown = false;
+        }
 
         private void Start()
         {
@@ -499,17 +526,28 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void OnDisable()
         {
+            _isTearingDown = true;
+            if (_aureaShopPanel != null && _aureaShopPanel.IsOpen)
+                _aureaShopPanel.Close();
+            CloseServiceModal();
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
         }
 
         private void OnDestroy()
         {
+            _isTearingDown = true;
             CleanupInteriorsOnDestroy();
             _smartOccluderFader.RestoreAll();
             CleanupNpcDialogue();
             CleanupUnifiedCityHudSubscriptions();
             if (_dwarfModal != null)
                 _dwarfModal.OnTradeCompleted -= HandleDwarfTradeCompleted;
+            if (_aureaShopPanel != null)
+            {
+                _aureaShopPanel.OnTradeCompleted -= HandleDwarfTradeCompleted;
+                if (_aureaShopPanel.IsOpen)
+                    _aureaShopPanel.Close();
+            }
             DestroyServiceModalUi();
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 _session.LiveWorldPoseSync = null;
@@ -526,6 +564,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 || IsGameplayUiBlockingWorld()
                 || (_shipEquipModal != null && _shipEquipModal.IsOpen)
                 || (_dwarfModal != null && _dwarfModal.IsOpen)
+                || (_aureaShopPanel != null && _aureaShopPanel.IsOpen)
                 || (_kitchenModal != null && _kitchenModal.IsOpen)
                 || (_saveSlotsModal != null && _saveSlotsModal.IsVisibleOrClosing);
         }
@@ -1399,9 +1438,22 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _questTracker?.Refresh(_session);
         }
 
-        private void OpenShipyardEquipmentModal()
+        private void CloseAllOverlayModals()
         {
             CloseServiceModal();
+            if (_kitchenModal != null && _kitchenModal.IsOpen)
+                _kitchenModal.Hide();
+            if (_aureaShopPanel != null && _aureaShopPanel.IsOpen)
+                _aureaShopPanel.Close();
+            if (_dwarfModal != null && _dwarfModal.IsOpen)
+                _dwarfModal.Close();
+            if (_shipEquipModal != null && _shipEquipModal.IsOpen)
+                _shipEquipModal.Hide();
+        }
+
+        private void OpenShipyardEquipmentModal()
+        {
+            CloseAllOverlayModals();
             var theme = EnsureUiTheme();
             if (_shipEquipModal == null)
             {
@@ -1415,23 +1467,51 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _shipEquipModal.Open(_session);
         }
 
+        private KoorDwarfShopPanel EnsureAureaShopPanel()
+        {
+            if (_aureaShopPanel == null)
+            {
+                _aureaShopPanel = GetComponent<KoorDwarfShopPanel>() ?? gameObject.AddComponent<KoorDwarfShopPanel>();
+                _aureaShopPanel.OnTradeCompleted -= HandleDwarfTradeCompleted;
+                _aureaShopPanel.OnTradeCompleted += HandleDwarfTradeCompleted;
+            }
+            return _aureaShopPanel;
+        }
+
         private void OpenGrandEmporiumShopModal()
         {
-            CloseServiceModal();
+            CloseAllOverlayModals();
             if (_session == null) return;
-            EnsureDwarfModal().Open(DwarfModalView.MerchantShop);
+            var shop = _session.GetOrCreateCustomNpcShop(
+                AureaNexoShopCatalog.GrandEmporiumShopId,
+                AureaNexoShopCatalog.CreateGrandEmporiumShop);
+            if (shop == null) return;
+            AureaNexoShopCatalog.SyncGrandEmporiumStock(shop);
+            EnsureAureaShopPanel().Open(
+                _session,
+                onClosed: () =>
+                {
+                    if (!_isTearingDown)
+                    {
+                        _session?.TryAutoPersistActiveCampaignSlot();
+                        _unifiedCompactHud?.Refresh(_session);
+                        _questTracker?.Refresh(_session);
+                    }
+                },
+                themeOverride: UniversalShopThemeSpec.CreateAureaGrandEmporium(CityLanguage),
+                shopOverride: shop);
         }
 
         private void OpenImperialForgeModal()
         {
-            CloseServiceModal();
+            CloseAllOverlayModals();
             if (_session == null) return;
             EnsureDwarfModal().Open(DwarfModalView.BlacksmithForge);
         }
 
         private void OpenKitchenCookingModal()
         {
-            CloseServiceModal();
+            CloseAllOverlayModals();
             var theme = EnsureUiTheme();
             if (_kitchenModal == null)
             {
@@ -1444,7 +1524,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void OpenClanCitadelModal()
         {
-            CloseServiceModal();
+            CloseAllOverlayModals();
             var panel = ClanManagementModalPanel.EnsureInstance();
             if (panel != null)
                 panel.Open(_session);
@@ -1457,7 +1537,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void ActivateAndAutoSaveCheckpointVault(bool openSaveSlotsModal)
         {
-            if (openSaveSlotsModal) CloseServiceModal();
+            if (openSaveSlotsModal) CloseAllOverlayModals();
             if (_session == null) return;
 
             long consolidatedXp = SessionUnconsolidatedXpRules.ConsolidateSquad(_session.PlayerSquad, _session.ReserveSquad);
@@ -1515,15 +1595,24 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _checkpointBanner.ShowBanner(bannerText);
         }
 
-        // ==================== MODAIS COSMICOS AAA (UI TOOLKIT + COSMICUI + 9-SLICE + PNGs + SPARKLINE) ====================
+        // ==================== MODAIS AAA OBSIDIANA (ARTES DEDICADAS + RETRATO NPC + PNGs + SPARKLINE) ====================
+
+        private enum AureaModalButtonStyle
+        {
+            Button = 0,
+            HeroButton = 1,
+            DangerButton = 2,
+            Pill = 3
+        }
 
         private static readonly Color GoldAccent = new Color(0.95f, 0.79f, 0.42f, 1f);
         private static readonly Color GoldBright = new Color(1.00f, 0.90f, 0.58f, 1f);
-        private static readonly Color CyanAccent = new Color(0.28f, 0.88f, 1.00f, 1f);
+        private static readonly Color CyanAccent = new Color(0.36f, 0.88f, 0.96f, 1f);
         private static readonly Color EmeraldAccent = new Color(0.24f, 0.90f, 0.68f, 1f);
         private static readonly Color CrimsonAccent = new Color(1.00f, 0.38f, 0.48f, 1f);
-        private static readonly Color TextLight = new Color(0.93f, 0.96f, 1.00f, 1f);
-        private static readonly Color TextMuted = new Color(0.66f, 0.78f, 0.90f, 1f);
+        private static readonly Color TextLight = new Color(0.94f, 0.93f, 0.90f, 1f);
+        private static readonly Color TextMuted = new Color(0.72f, 0.69f, 0.62f, 1f);
+        private static readonly Color GoldHairline = new Color(0.84f, 0.70f, 0.36f, 0.34f);
 
         private sealed class AureaExchangeSparklineElement : UITK.VisualElement
         {
@@ -1541,10 +1630,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 pickingMode = UITK.PickingMode.Ignore;
                 style.flexGrow = 1;
                 style.height = 56;
-                style.backgroundColor = new Color(0.015f, 0.032f, 0.072f, 0.90f);
+                style.backgroundColor = new Color(0.02f, 0.02f, 0.02f, 0.94f);
                 style.borderTopLeftRadius = style.borderTopRightRadius = style.borderBottomLeftRadius = style.borderBottomRightRadius = 6;
                 style.borderTopWidth = style.borderBottomWidth = style.borderLeftWidth = style.borderRightWidth = 1f;
-                style.borderTopColor = style.borderBottomColor = style.borderLeftColor = style.borderRightColor = new Color(0.28f, 0.88f, 1.00f, 0.24f);
+                style.borderTopColor = style.borderBottomColor = style.borderLeftColor = style.borderRightColor = new Color(0.84f, 0.70f, 0.36f, 0.28f);
                 generateVisualContent += OnGenerateContent;
             }
 
@@ -1563,7 +1652,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
                 // Linha de referencia media horizontal
                 p.lineWidth = 1f;
-                p.strokeColor = new Color(0.55f, 0.72f, 0.92f, 0.20f);
+                p.strokeColor = new Color(0.84f, 0.70f, 0.36f, 0.20f);
                 p.BeginPath();
                 p.MoveTo(new Vector2(padX, padY + plotH * 0.5f));
                 p.LineTo(new Vector2(padX + plotW, padY + plotH * 0.5f));
@@ -1630,6 +1719,61 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
         }
 
+        private static string ResolveServiceModalBackdropPath(ActiveServiceModalKind kind)
+        {
+            switch (kind)
+            {
+                case ActiveServiceModalKind.PrismaticExchange: return BgAureaExchange;
+                case ActiveServiceModalKind.QuantumBank: return BgAureaBank;
+                case ActiveServiceModalKind.CosmicApothecary: return BgAureaApothecary;
+                case ActiveServiceModalKind.ImperialTavern: return BgAureaTavern;
+                case ActiveServiceModalKind.ContractsBoard: return BgAureaContracts;
+                case ActiveServiceModalKind.FastTravel:
+                case ActiveServiceModalKind.LyceumArchive:
+                case ActiveServiceModalKind.ConclaveDiplomacy:
+                    return BgAureaCitadelHub;
+                case ActiveServiceModalKind.Custom:
+                default:
+                    return BgAureaDocks;
+            }
+        }
+
+        private static string ResolveServiceModalPortraitId(ActiveServiceModalKind kind)
+        {
+            switch (kind)
+            {
+                case ActiveServiceModalKind.PrismaticExchange: return "a9961265";
+                case ActiveServiceModalKind.QuantumBank: return "329c3cdc";
+                case ActiveServiceModalKind.CosmicApothecary: return "7a454c5f";
+                case ActiveServiceModalKind.ImperialTavern: return "b706f29c";
+                case ActiveServiceModalKind.ContractsBoard: return "ae48e026";
+                case ActiveServiceModalKind.LyceumArchive: return "a6c27b70";
+                case ActiveServiceModalKind.ConclaveDiplomacy: return "d2a2143b";
+                case ActiveServiceModalKind.FastTravel: return "fd78da61";
+                case ActiveServiceModalKind.Custom:
+                default:
+                    return "96560f61";
+            }
+        }
+
+        private static string StripDuplicateBalancePrefix(string subtitle, ActiveServiceModalKind kind)
+        {
+            if (string.IsNullOrWhiteSpace(subtitle)) return "";
+            if (kind == ActiveServiceModalKind.PrismaticExchange)
+            {
+                int sepIdx = subtitle.IndexOf('|');
+                if (sepIdx >= 0 && sepIdx + 1 < subtitle.Length)
+                    return subtitle.Substring(sepIdx + 1).Trim();
+            }
+            else if (kind == ActiveServiceModalKind.QuantumBank)
+            {
+                int paraIdx = subtitle.IndexOf("\n\n", StringComparison.Ordinal);
+                if (paraIdx >= 0 && paraIdx + 2 < subtitle.Length)
+                    return subtitle.Substring(paraIdx + 2).Trim();
+            }
+            return subtitle.Trim();
+        }
+
         private void EnsureServiceModalUi()
         {
             if (_serviceModalBackdrop != null && _serviceModalBackdrop.parent != null)
@@ -1650,7 +1794,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _serviceModalBackdrop.style.bottom = 0;
             _serviceModalBackdrop.style.alignItems = UITK.Align.Center;
             _serviceModalBackdrop.style.justifyContent = UITK.Justify.Center;
-            _serviceModalBackdrop.style.backgroundColor = new Color(0.008f, 0.016f, 0.042f, 0.82f);
+            _serviceModalBackdrop.style.backgroundColor = new Color(0f, 0f, 0f, 0.86f);
             _serviceModalBackdrop.style.display = UITK.DisplayStyle.None;
             _serviceModalBackdrop.RegisterCallback<UITK.MouseDownEvent>(evt =>
             {
@@ -1665,85 +1809,106 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _serviceModalWindow = new UITK.VisualElement { name = "AureaNexoServiceModalWindow" };
             _serviceModalWindow.AddToClassList(CosmicThemeApplier.SkipClass);
             _serviceModalWindow.AddToClassList(SolidTextBackdrop.SkipClass);
-            _serviceModalWindow.style.width = 1120;
-            _serviceModalWindow.style.maxWidth = UITK.Length.Percent(94);
-            _serviceModalWindow.style.height = 740;
+            _serviceModalWindow.style.width = 1220;
+            _serviceModalWindow.style.maxWidth = UITK.Length.Percent(95);
+            _serviceModalWindow.style.height = 780;
             _serviceModalWindow.style.maxHeight = UITK.Length.Percent(92);
-            _serviceModalWindow.style.paddingLeft = 22;
-            _serviceModalWindow.style.paddingRight = 22;
-            _serviceModalWindow.style.paddingTop = 18;
-            _serviceModalWindow.style.paddingBottom = 16;
+            _serviceModalWindow.style.paddingLeft = 46;
+            _serviceModalWindow.style.paddingRight = 46;
+            _serviceModalWindow.style.paddingTop = 52;
+            _serviceModalWindow.style.paddingBottom = 52;
             _serviceModalWindow.style.flexDirection = UITK.FlexDirection.Column;
-            _serviceModalWindow.style.backgroundColor = new Color(0.024f, 0.040f, 0.088f, 0.96f);
+            _serviceModalWindow.style.backgroundColor = new Color(0.025f, 0.025f, 0.025f, 0.98f);
             _serviceModalWindow.style.borderTopLeftRadius = _serviceModalWindow.style.borderTopRightRadius =
-                _serviceModalWindow.style.borderBottomLeftRadius = _serviceModalWindow.style.borderBottomRightRadius = 14;
+                _serviceModalWindow.style.borderBottomLeftRadius = _serviceModalWindow.style.borderBottomRightRadius = 10;
+            _serviceModalWindow.style.borderTopWidth = _serviceModalWindow.style.borderBottomWidth =
+                _serviceModalWindow.style.borderLeftWidth = _serviceModalWindow.style.borderRightWidth = 1f;
+            _serviceModalWindow.style.borderTopColor = _serviceModalWindow.style.borderBottomColor =
+                _serviceModalWindow.style.borderLeftColor = _serviceModalWindow.style.borderRightColor = new Color(0.84f, 0.70f, 0.36f, 0.30f);
             _serviceModalWindow.style.overflow = UITK.Overflow.Hidden;
 
-            // Fundo 9-slice metalico sutil (frame_panel_main.png) + moldura vetorial dupla ouro/ciano CosmicOrnateUi
-            var nineSliceTex = Resources.Load<Texture2D>(HudUiKit.TexPanelMain);
-            if (nineSliceTex != null)
-            {
-                var frameBg = new UITK.VisualElement { name = "AureaNineSliceBackdrop", pickingMode = UITK.PickingMode.Ignore };
-                frameBg.style.position = UITK.Position.Absolute;
-                frameBg.style.left = frameBg.style.top = frameBg.style.right = frameBg.style.bottom = 0;
-                frameBg.style.backgroundImage = new UITK.StyleBackground(nineSliceTex);
-                frameBg.style.unitySliceLeft = 46;
-                frameBg.style.unitySliceRight = 46;
-                frameBg.style.unitySliceTop = 38;
-                frameBg.style.unitySliceBottom = 38;
-                frameBg.style.opacity = 0.24f;
-                _serviceModalWindow.Add(frameBg);
-            }
-            CosmicOrnateUi.Frame(_serviceModalWindow, CosmicOrnateStyle.Panel, selected: 0.25f);
+            // Arte arquitetonica full-bleed do distrito + scrim obsidiana para contraste cristalino
+            _serviceModalBgArt = new UITK.VisualElement { name = "AureaModalBackdropArt", pickingMode = UITK.PickingMode.Ignore };
+            _serviceModalBgArt.style.position = UITK.Position.Absolute;
+            _serviceModalBgArt.style.left = _serviceModalBgArt.style.top =
+                _serviceModalBgArt.style.right = _serviceModalBgArt.style.bottom = 0;
+            _serviceModalBgArt.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
+            _serviceModalWindow.Add(_serviceModalBgArt);
 
-            // Header ornamentado com icone PNG real, titulo dourado, faixa de saldos e botao fechar PNG
+            var bgScrim = new UITK.VisualElement { name = "AureaModalObsidianScrim", pickingMode = UITK.PickingMode.Ignore };
+            bgScrim.style.position = UITK.Position.Absolute;
+            bgScrim.style.left = bgScrim.style.top = bgScrim.style.right = bgScrim.style.bottom = 0;
+            bgScrim.style.backgroundColor = new Color(0f, 0f, 0f, 0.62f);
+            _serviceModalWindow.Add(bgScrim);
+
+            // Header obsidiana elegante com retrato circular NPC, titulo dourado, pilulas de saldo e botao fechar X
             var header = new UITK.VisualElement { name = "AureaModalHeader" };
             header.style.flexDirection = UITK.FlexDirection.Row;
             header.style.alignItems = UITK.Align.Center;
-            header.style.paddingLeft = 16;
+            header.style.paddingLeft = 14;
             header.style.paddingRight = 14;
             header.style.paddingTop = 10;
-            header.style.paddingBottom = 10;
-            header.style.marginBottom = 12;
+            header.style.paddingBottom = 14;
+            header.style.marginBottom = 16;
             header.style.flexShrink = 0;
-            CosmicOrnateUi.Frame(header, CosmicOrnateStyle.Header, selected: 0.2f);
+            header.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 0.88f);
+            header.style.borderTopLeftRadius = header.style.borderTopRightRadius = 8;
+            header.style.borderBottomLeftRadius = header.style.borderBottomRightRadius = 4;
+            header.style.borderBottomWidth = 1f;
+            header.style.borderBottomColor = GoldHairline;
 
-            _serviceModalHeaderIconHost = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
-            _serviceModalHeaderIconHost.style.width = 40;
-            _serviceModalHeaderIconHost.style.height = 40;
-            _serviceModalHeaderIconHost.style.flexShrink = 0;
-            _serviceModalHeaderIconHost.style.marginRight = 12;
-            _serviceModalHeaderIconHost.style.alignItems = UITK.Align.Center;
-            _serviceModalHeaderIconHost.style.justifyContent = UITK.Justify.Center;
-            header.Add(_serviceModalHeaderIconHost);
+            _serviceModalPortraitHost = new UITK.VisualElement { name = "AureaModalPortraitHost", pickingMode = UITK.PickingMode.Ignore };
+            _serviceModalPortraitHost.style.width = 54;
+            _serviceModalPortraitHost.style.height = 54;
+            _serviceModalPortraitHost.style.flexShrink = 0;
+            _serviceModalPortraitHost.style.marginRight = 14;
+            _serviceModalPortraitHost.style.alignItems = UITK.Align.Center;
+            _serviceModalPortraitHost.style.justifyContent = UITK.Justify.Center;
+            header.Add(_serviceModalPortraitHost);
 
             var titleCol = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
             titleCol.style.flexGrow = 1;
             titleCol.style.flexShrink = 1;
             titleCol.style.minWidth = 0;
 
+            var titleRow = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
+            titleRow.style.flexDirection = UITK.FlexDirection.Row;
+            titleRow.style.alignItems = UITK.Align.Center;
+
+            _serviceModalHeaderIconHost = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
+            _serviceModalHeaderIconHost.style.width = 22;
+            _serviceModalHeaderIconHost.style.height = 22;
+            _serviceModalHeaderIconHost.style.flexShrink = 0;
+            _serviceModalHeaderIconHost.style.marginRight = 8;
+            _serviceModalHeaderIconHost.style.alignItems = UITK.Align.Center;
+            _serviceModalHeaderIconHost.style.justifyContent = UITK.Justify.Center;
+            titleRow.Add(_serviceModalHeaderIconHost);
+
             _serviceModalTitleLbl = new UITK.Label { pickingMode = UITK.PickingMode.Ignore };
-            _serviceModalTitleLbl.style.fontSize = 19;
+            _serviceModalTitleLbl.style.fontSize = 20;
             _serviceModalTitleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _serviceModalTitleLbl.style.color = GoldBright;
-            _serviceModalTitleLbl.style.letterSpacing = 1.2f;
-            _serviceModalTitleLbl.style.textShadow = CosmicUi.Glow(GoldAccent, 6f, 0.55f);
+            _serviceModalTitleLbl.style.letterSpacing = 1.4f;
+            _serviceModalTitleLbl.style.textShadow = CosmicUi.Glow(GoldAccent, 6f, 0.48f);
             _serviceModalTitleLbl.style.whiteSpace = UITK.WhiteSpace.Normal;
             var dispFont = CosmicNameStyle.DisplayFont;
             if (dispFont != null)
                 _serviceModalTitleLbl.style.unityFontDefinition = new UITK.StyleFontDefinition(UITK.FontDefinition.FromFont(dispFont));
-            titleCol.Add(_serviceModalTitleLbl);
+            titleRow.Add(_serviceModalTitleLbl);
+            titleCol.Add(titleRow);
 
             _serviceModalSubtitleLbl = new UITK.Label { pickingMode = UITK.PickingMode.Ignore };
             _serviceModalSubtitleLbl.style.fontSize = 12;
-            _serviceModalSubtitleLbl.style.color = CyanAccent;
-            _serviceModalSubtitleLbl.style.marginTop = 2;
+            _serviceModalSubtitleLbl.style.color = TextMuted;
+            _serviceModalSubtitleLbl.style.marginTop = 3;
             _serviceModalSubtitleLbl.style.whiteSpace = UITK.WhiteSpace.Normal;
             titleCol.Add(_serviceModalSubtitleLbl);
             header.Add(titleCol);
 
             _serviceModalBalanceHost = new UITK.VisualElement();
             _serviceModalBalanceHost.style.flexDirection = UITK.FlexDirection.Row;
+            _serviceModalBalanceHost.style.flexWrap = UITK.Wrap.Wrap;
+            _serviceModalBalanceHost.style.justifyContent = UITK.Justify.FlexEnd;
             _serviceModalBalanceHost.style.alignItems = UITK.Align.Center;
             _serviceModalBalanceHost.style.flexShrink = 0;
             _serviceModalBalanceHost.style.marginLeft = 10;
@@ -1760,15 +1925,34 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 text = ""
             };
             closeBtn.AddToClassList(CosmicThemeApplier.SkipClass);
-            closeBtn.style.width = 40;
-            closeBtn.style.height = 40;
-            closeBtn.style.minWidth = 40;
+            closeBtn.style.width = 38;
+            closeBtn.style.height = 38;
+            closeBtn.style.minWidth = 38;
             closeBtn.style.paddingLeft = closeBtn.style.paddingRight = closeBtn.style.paddingTop = closeBtn.style.paddingBottom = 0;
-            closeBtn.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
-            closeBtn.style.borderTopWidth = closeBtn.style.borderBottomWidth = closeBtn.style.borderLeftWidth = closeBtn.style.borderRightWidth = 0;
+            closeBtn.style.borderTopLeftRadius = closeBtn.style.borderTopRightRadius =
+                closeBtn.style.borderBottomLeftRadius = closeBtn.style.borderBottomRightRadius = 19;
+            closeBtn.style.borderTopWidth = closeBtn.style.borderBottomWidth =
+                closeBtn.style.borderLeftWidth = closeBtn.style.borderRightWidth = 1f;
+            Color closeBgIdle = new Color(0.06f, 0.06f, 0.06f, 0.90f);
+            Color closeBorderIdle = new Color(0.84f, 0.70f, 0.36f, 0.48f);
+            closeBtn.style.backgroundColor = closeBgIdle;
+            closeBtn.style.borderTopColor = closeBtn.style.borderBottomColor =
+                closeBtn.style.borderLeftColor = closeBtn.style.borderRightColor = closeBorderIdle;
             closeBtn.style.alignItems = UITK.Align.Center;
             closeBtn.style.justifyContent = UITK.Justify.Center;
-            var closeIcon = CosmicUi.CreateInlineImageIcon(IconAureaClose, 30f, "aurea_close_png");
+            closeBtn.RegisterCallback<UITK.PointerEnterEvent>(_ =>
+            {
+                closeBtn.style.backgroundColor = new Color(0.20f, 0.05f, 0.06f, 0.96f);
+                closeBtn.style.borderTopColor = closeBtn.style.borderBottomColor =
+                    closeBtn.style.borderLeftColor = closeBtn.style.borderRightColor = CrimsonAccent;
+            });
+            closeBtn.RegisterCallback<UITK.PointerLeaveEvent>(_ =>
+            {
+                closeBtn.style.backgroundColor = closeBgIdle;
+                closeBtn.style.borderTopColor = closeBtn.style.borderBottomColor =
+                    closeBtn.style.borderLeftColor = closeBtn.style.borderRightColor = closeBorderIdle;
+            });
+            var closeIcon = CosmicUi.CreateInlineImageIcon(IconAureaShopClose, 22f, "aurea_close_png");
             if (closeIcon != null) closeBtn.Add(closeIcon);
             else closeBtn.text = "X";
             header.Add(closeBtn);
@@ -1779,28 +1963,48 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _serviceModalScroll.style.flexGrow = 1;
             _serviceModalScroll.style.flexShrink = 1;
             _serviceModalScroll.style.minHeight = 0;
-            _serviceModalScroll.style.backgroundColor = new Color(0.012f, 0.024f, 0.058f, 0.62f);
+            _serviceModalScroll.style.backgroundColor = new Color(0.02f, 0.02f, 0.02f, 0.68f);
             _serviceModalScroll.style.borderTopLeftRadius = _serviceModalScroll.style.borderTopRightRadius =
-                _serviceModalScroll.style.borderBottomLeftRadius = _serviceModalScroll.style.borderBottomRightRadius = 10;
-            _serviceModalScroll.style.paddingLeft = 10;
-            _serviceModalScroll.style.paddingRight = 10;
-            _serviceModalScroll.style.paddingTop = 10;
-            _serviceModalScroll.style.paddingBottom = 10;
+                _serviceModalScroll.style.borderBottomLeftRadius = _serviceModalScroll.style.borderBottomRightRadius = 8;
+            _serviceModalScroll.style.borderTopWidth = _serviceModalScroll.style.borderBottomWidth =
+                _serviceModalScroll.style.borderLeftWidth = _serviceModalScroll.style.borderRightWidth = 1f;
+            _serviceModalScroll.style.borderTopColor = _serviceModalScroll.style.borderBottomColor =
+                _serviceModalScroll.style.borderLeftColor = _serviceModalScroll.style.borderRightColor = new Color(0.84f, 0.70f, 0.36f, 0.20f);
+            _serviceModalScroll.style.paddingLeft = 16;
+            _serviceModalScroll.style.paddingRight = 16;
+            _serviceModalScroll.style.paddingTop = 16;
+            _serviceModalScroll.style.paddingBottom = 16;
 
             _serviceModalContent = new UITK.VisualElement { name = "AureaModalContent" };
             _serviceModalContent.style.flexDirection = UITK.FlexDirection.Column;
             _serviceModalScroll.Add(_serviceModalContent);
             _serviceModalWindow.Add(_serviceModalScroll);
 
-            // Barra de rodape para acoes globais + Fechar [ESC]
+            // Barra de rodape obsidiana para acoes globais + Fechar [ESC]
             _serviceModalFooter = new UITK.VisualElement { name = "AureaModalFooter" };
             _serviceModalFooter.style.flexDirection = UITK.FlexDirection.Row;
             _serviceModalFooter.style.flexWrap = UITK.Wrap.Wrap;
             _serviceModalFooter.style.alignItems = UITK.Align.Center;
             _serviceModalFooter.style.justifyContent = UITK.Justify.FlexEnd;
-            _serviceModalFooter.style.marginTop = 10;
+            _serviceModalFooter.style.marginTop = 12;
+            _serviceModalFooter.style.paddingTop = 12;
+            _serviceModalFooter.style.borderTopWidth = 1f;
+            _serviceModalFooter.style.borderTopColor = new Color(0.84f, 0.70f, 0.36f, 0.22f);
             _serviceModalFooter.style.flexShrink = 0;
             _serviceModalWindow.Add(_serviceModalFooter);
+
+            // Moldura perimetral filigrana dourada/obsidiana por cima do scrim (nao intercepta cliques)
+            var perimeterTex = Resources.Load<Texture2D>(FrameAureaModalPerimeter);
+            if (perimeterTex != null)
+            {
+                var perimeterOverlay = new UITK.VisualElement { name = "AureaModalPerimeterFrame", pickingMode = UITK.PickingMode.Ignore };
+                perimeterOverlay.style.position = UITK.Position.Absolute;
+                perimeterOverlay.style.left = perimeterOverlay.style.top =
+                    perimeterOverlay.style.right = perimeterOverlay.style.bottom = 0;
+                perimeterOverlay.style.backgroundImage = new UITK.StyleBackground(perimeterTex);
+                perimeterOverlay.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+                _serviceModalWindow.Add(perimeterOverlay);
+            }
 
             _serviceModalBackdrop.Add(_serviceModalWindow);
             root.Add(_serviceModalBackdrop);
@@ -1826,6 +2030,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _serviceModalBackdrop = null;
             }
             _serviceModalWindow = null;
+            _serviceModalBgArt = null;
+            _serviceModalPortraitHost = null;
             _serviceModalHeaderIconHost = null;
             _serviceModalTitleLbl = null;
             _serviceModalSubtitleLbl = null;
@@ -1860,7 +2066,6 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 case ActiveServiceModalKind.FastTravel: OpenFastTravelModal(); break;
                 case ActiveServiceModalKind.PrismaticExchange: OpenPrismaticExchangeModal(); break;
                 case ActiveServiceModalKind.QuantumBank: OpenQuantumBankModal(); break;
-                case ActiveServiceModalKind.CosmicApothecary: OpenCosmicApothecaryModal(); break;
                 case ActiveServiceModalKind.ImperialTavern: OpenImperialTavernModal(); break;
                 case ActiveServiceModalKind.ContractsBoard: OpenContractsModal(); break;
                 case ActiveServiceModalKind.LyceumArchive: OpenLyceumArchiveModal(); break;
@@ -1870,6 +2075,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private bool BeginServiceModal(ActiveServiceModalKind kind, string title, string subtitle, string headerIconPath)
         {
+            CloseAllOverlayModals();
             EnsureServiceModalUi();
             if (_serviceModalBackdrop == null || _serviceModalContent == null || _serviceModalFooter == null)
                 return false;
@@ -1877,10 +2083,71 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _activeModalKind = kind;
             _contractsRenewBtn = null;
             _serviceModalTitleLbl.text = title ?? "";
-            _serviceModalSubtitleLbl.text = subtitle ?? "";
+            string cleanSub = StripDuplicateBalancePrefix(subtitle, kind);
+            _serviceModalSubtitleLbl.text = cleanSub;
+            _serviceModalSubtitleLbl.style.display = string.IsNullOrWhiteSpace(cleanSub)
+                ? UITK.DisplayStyle.None
+                : UITK.DisplayStyle.Flex;
+
+            if (_serviceModalBgArt != null)
+            {
+                var bgTex = Resources.Load<Texture2D>(ResolveServiceModalBackdropPath(kind));
+                _serviceModalBgArt.style.backgroundImage = bgTex != null
+                    ? new UITK.StyleBackground(bgTex)
+                    : new UITK.StyleBackground();
+            }
+
+            if (_serviceModalPortraitHost != null)
+            {
+                _serviceModalPortraitHost.Clear();
+                string portraitId = ResolveServiceModalPortraitId(kind);
+                Texture2D portraitTex = CharacterPortraitView.LoadPreferred(portraitId);
+
+                var inner = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
+                inner.style.width = 46;
+                inner.style.height = 46;
+                inner.style.borderTopLeftRadius = inner.style.borderTopRightRadius =
+                    inner.style.borderBottomLeftRadius = inner.style.borderBottomRightRadius = 23;
+                inner.style.overflow = UITK.Overflow.Hidden;
+                inner.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 0.94f);
+                inner.style.alignItems = UITK.Align.Center;
+                inner.style.justifyContent = UITK.Justify.Center;
+                if (portraitTex != null)
+                {
+                    inner.style.backgroundImage = new UITK.StyleBackground(portraitTex);
+                    inner.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
+                }
+                else
+                {
+                    var fallbackIc = CosmicUi.CreateInlineImageIcon(
+                        string.IsNullOrEmpty(headerIconPath) ? IconAureaPlanetHub : headerIconPath,
+                        28f,
+                        "aurea_portrait_fallback");
+                    if (fallbackIc != null) inner.Add(fallbackIc);
+                }
+                _serviceModalPortraitHost.Add(inner);
+
+                var ringTex = Resources.Load<Texture2D>(FrameAureaPortraitRing);
+                if (ringTex != null)
+                {
+                    var ring = new UITK.VisualElement { name = "AureaModalPortraitRing", pickingMode = UITK.PickingMode.Ignore };
+                    ring.style.position = UITK.Position.Absolute;
+                    ring.style.left = ring.style.top = ring.style.right = ring.style.bottom = 0;
+                    ring.style.backgroundImage = new UITK.StyleBackground(ringTex);
+                    ring.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                    _serviceModalPortraitHost.Add(ring);
+                }
+                else
+                {
+                    inner.style.borderTopWidth = inner.style.borderBottomWidth =
+                        inner.style.borderLeftWidth = inner.style.borderRightWidth = 1.5f;
+                    inner.style.borderTopColor = inner.style.borderBottomColor =
+                        inner.style.borderLeftColor = inner.style.borderRightColor = new Color(0.84f, 0.70f, 0.36f, 0.75f);
+                }
+            }
 
             _serviceModalHeaderIconHost.Clear();
-            var iconEl = CosmicUi.CreateInlineImageIcon(string.IsNullOrEmpty(headerIconPath) ? IconAureaPlanetHub : headerIconPath, 38f, "aurea_hdr_icon");
+            var iconEl = CosmicUi.CreateInlineImageIcon(string.IsNullOrEmpty(headerIconPath) ? IconAureaPlanetHub : headerIconPath, 20f, "aurea_hdr_icon");
             if (iconEl != null) _serviceModalHeaderIconHost.Add(iconEl);
 
             _serviceModalBalanceHost.Clear();
@@ -1894,8 +2161,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (_serviceModalBackdrop == null) return;
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetModalCloseButton(CityLanguage),
-                IconAureaClose,
-                CosmicOrnateStyle.DangerButton,
+                IconAureaShopClose,
+                AureaModalButtonStyle.DangerButton,
                 new Color(1.00f, 0.88f, 0.90f, 1f),
                 CloseServiceModal,
                 height: 38f,
@@ -1937,7 +2204,16 @@ namespace PlanetDiscover.Presentation.AureaNexo
             pill.style.paddingLeft = 10;
             pill.style.paddingRight = 12;
             pill.style.marginLeft = 6;
-            CosmicOrnateUi.Frame(pill, CosmicOrnateStyle.Pill, selected: 0.1f);
+            pill.style.marginTop = 2;
+            pill.style.marginBottom = 2;
+            pill.style.backgroundColor = new Color(0.039f, 0.039f, 0.039f, 0.92f);
+            pill.style.borderTopLeftRadius = pill.style.borderTopRightRadius =
+                pill.style.borderBottomLeftRadius = pill.style.borderBottomRightRadius = 6;
+            pill.style.borderTopWidth = pill.style.borderBottomWidth =
+                pill.style.borderLeftWidth = pill.style.borderRightWidth = 1f;
+            pill.style.borderTopColor = pill.style.borderBottomColor =
+                pill.style.borderLeftColor = pill.style.borderRightColor = new Color(0.84f, 0.70f, 0.36f, 0.44f);
+
             var ic = CosmicUi.CreateInlineImageIcon(iconPath, 18f, "aurea_bal_icon");
             if (ic != null)
             {
@@ -1952,26 +2228,58 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _serviceModalBalanceHost.Add(pill);
         }
 
-        private static UITK.VisualElement CreateOrnateCard(float marginBottom = 8f, float selected = 0f, float dim = 0f)
+        private static UITK.VisualElement CreateOrnateCard(float marginBottom = 10f, float selected = 0f, float dim = 0f)
         {
+            bool isSelected = selected >= 0.45f;
+            Color bgIdle = isSelected
+                ? new Color(0.08f, 0.075f, 0.06f, 0.96f)
+                : new Color(0.045f, 0.045f, 0.045f, 0.92f);
+            Color bgHover = isSelected
+                ? new Color(0.10f, 0.092f, 0.07f, 0.98f)
+                : new Color(0.07f, 0.068f, 0.06f, 0.95f);
+            Color borderIdle = isSelected
+                ? new Color(0.95f, 0.79f, 0.42f, 0.56f)
+                : new Color(0.76f, 0.64f, 0.36f, 0.28f);
+            Color borderHover = isSelected
+                ? new Color(1.00f, 0.90f, 0.58f, 0.82f)
+                : new Color(0.90f, 0.76f, 0.44f, 0.58f);
+
             var card = new UITK.VisualElement();
             card.style.flexDirection = UITK.FlexDirection.Column;
-            card.style.paddingLeft = 14;
-            card.style.paddingRight = 14;
-            card.style.paddingTop = 10;
-            card.style.paddingBottom = 10;
+            card.style.paddingLeft = 18;
+            card.style.paddingRight = 18;
+            card.style.paddingTop = 16;
+            card.style.paddingBottom = 16;
             card.style.marginBottom = marginBottom;
-            card.style.backgroundColor = new Color(0.022f, 0.042f, 0.095f, 0.88f);
+            card.style.backgroundColor = bgIdle;
             card.style.borderTopLeftRadius = card.style.borderTopRightRadius =
-                card.style.borderBottomLeftRadius = card.style.borderBottomRightRadius = 10;
-            CosmicOrnateUi.Frame(card, CosmicOrnateStyle.Card, selected: selected, dim: dim);
+                card.style.borderBottomLeftRadius = card.style.borderBottomRightRadius = 7;
+            card.style.borderTopWidth = card.style.borderBottomWidth = card.style.borderRightWidth = 1f;
+            card.style.borderLeftWidth = isSelected ? 3f : 1f;
+            card.style.borderTopColor = card.style.borderBottomColor = card.style.borderRightColor = borderIdle;
+            card.style.borderLeftColor = isSelected ? new Color(0.95f, 0.79f, 0.42f, 0.78f) : borderIdle;
+            if (dim > 0.01f)
+                card.style.opacity = Mathf.Clamp01(1f - dim * 0.55f);
+
+            card.RegisterCallback<UITK.PointerEnterEvent>(_ =>
+            {
+                card.style.backgroundColor = bgHover;
+                card.style.borderTopColor = card.style.borderBottomColor = card.style.borderRightColor = borderHover;
+                if (!isSelected) card.style.borderLeftColor = borderHover;
+            });
+            card.RegisterCallback<UITK.PointerLeaveEvent>(_ =>
+            {
+                card.style.backgroundColor = bgIdle;
+                card.style.borderTopColor = card.style.borderBottomColor = card.style.borderRightColor = borderIdle;
+                card.style.borderLeftColor = isSelected ? new Color(0.95f, 0.79f, 0.42f, 0.78f) : borderIdle;
+            });
             return card;
         }
 
         private static UITK.Button CreateOrnateActionButton(
             string label,
             string iconPath,
-            CosmicOrnateStyle style,
+            AureaModalButtonStyle style,
             Color textColor,
             Action onClick,
             float height = 36f,
@@ -1990,32 +2298,94 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 text = ""
             };
             btn.AddToClassList(CosmicThemeApplier.SkipClass);
-            btn.style.height = height;
+            btn.style.minHeight = Mathf.Max(36f, height);
+            btn.style.height = UITK.StyleKeyword.Auto;
             if (minWidth > 0f) btn.style.minWidth = minWidth;
-            btn.style.paddingLeft = 14;
-            btn.style.paddingRight = 14;
-            btn.style.paddingTop = 0;
-            btn.style.paddingBottom = 0;
+            btn.style.paddingLeft = 16;
+            btn.style.paddingRight = 16;
+            btn.style.paddingTop = 6;
+            btn.style.paddingBottom = 6;
             btn.style.marginLeft = 4;
             btn.style.marginRight = 4;
             btn.style.marginTop = 2;
             btn.style.marginBottom = 2;
-            btn.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
-            btn.style.borderTopWidth = btn.style.borderBottomWidth = btn.style.borderLeftWidth = btn.style.borderRightWidth = 0;
+            btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius =
+                btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 6;
+            btn.style.borderTopWidth = btn.style.borderBottomWidth =
+                btn.style.borderLeftWidth = btn.style.borderRightWidth = 1f;
+
+            Color bgIdle;
+            Color bgHover;
+            Color borderIdle;
+            Color borderHover;
+            switch (style)
+            {
+                case AureaModalButtonStyle.HeroButton:
+                    bgIdle = new Color(0.18f, 0.14f, 0.06f, 0.96f);
+                    bgHover = new Color(0.26f, 0.20f, 0.08f, 0.98f);
+                    borderIdle = GoldBright;
+                    borderHover = new Color(1.00f, 0.95f, 0.74f, 1f);
+                    break;
+                case AureaModalButtonStyle.DangerButton:
+                    bgIdle = new Color(0.14f, 0.04f, 0.05f, 0.95f);
+                    bgHover = new Color(0.22f, 0.06f, 0.07f, 0.98f);
+                    borderIdle = new Color(1.00f, 0.38f, 0.48f, 0.72f);
+                    borderHover = new Color(1.00f, 0.56f, 0.64f, 0.96f);
+                    break;
+                case AureaModalButtonStyle.Pill:
+                    bool pillActive = selected >= 0.45f;
+                    bgIdle = pillActive
+                        ? new Color(0.16f, 0.13f, 0.06f, 0.95f)
+                        : new Color(0.05f, 0.05f, 0.05f, 0.92f);
+                    bgHover = new Color(0.10f, 0.095f, 0.08f, 0.96f);
+                    borderIdle = pillActive
+                        ? GoldBright
+                        : new Color(0.76f, 0.64f, 0.36f, 0.40f);
+                    borderHover = new Color(0.92f, 0.78f, 0.46f, 0.74f);
+                    break;
+                case AureaModalButtonStyle.Button:
+                default:
+                    bgIdle = new Color(0.06f, 0.06f, 0.06f, 0.96f);
+                    bgHover = new Color(0.11f, 0.105f, 0.09f, 0.98f);
+                    borderIdle = new Color(0.80f, 0.68f, 0.38f, 0.62f);
+                    borderHover = GoldBright;
+                    break;
+            }
+
+            btn.style.backgroundColor = bgIdle;
+            btn.style.borderTopColor = btn.style.borderBottomColor =
+                btn.style.borderLeftColor = btn.style.borderRightColor = borderIdle;
 
             CosmicUi.SetButtonIconAndText(btn, iconPath, label, iconSizePx: 16f, gapPx: 6f);
             var lbl = UITK.UQueryExtensions.Q<UITK.Label>(btn, "pd_btn_png_label");
             if (lbl != null)
             {
-                lbl.style.color = enabled ? textColor : new Color(0.55f, 0.60f, 0.68f, 0.85f);
+                lbl.style.color = enabled ? textColor : new Color(0.56f, 0.54f, 0.50f, 0.85f);
                 lbl.style.fontSize = fontSize;
                 lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 lbl.style.whiteSpace = UITK.WhiteSpace.Normal;
+                lbl.style.flexShrink = 1;
+                lbl.style.minWidth = 0;
             }
-            var frame = CosmicOrnateUi.Frame(btn, style, selected: selected, dim: enabled ? 0f : 0.72f);
-            if (enabled) CosmicOrnateUi.MakeInteractive(btn, frame);
+
+            if (enabled)
+            {
+                btn.RegisterCallback<UITK.PointerEnterEvent>(_ =>
+                {
+                    btn.style.backgroundColor = bgHover;
+                    btn.style.borderTopColor = btn.style.borderBottomColor =
+                        btn.style.borderLeftColor = btn.style.borderRightColor = borderHover;
+                });
+                btn.RegisterCallback<UITK.PointerLeaveEvent>(_ =>
+                {
+                    btn.style.backgroundColor = bgIdle;
+                    btn.style.borderTopColor = btn.style.borderBottomColor =
+                        btn.style.borderLeftColor = btn.style.borderRightColor = borderIdle;
+                });
+            }
+
             btn.SetEnabled(enabled);
-            btn.style.opacity = enabled ? 1f : 0.72f;
+            btn.style.opacity = enabled ? 1f : 0.62f;
             return btn;
         }
 
@@ -2040,7 +2410,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 {
                     var b = buttons[i];
                     _serviceModalContent.Add(CreateOrnateActionButton(
-                        b.Label, b.IconPath, CosmicOrnateStyle.Button, TextLight, b.OnClick, height: 44f));
+                        b.Label, b.IconPath, AureaModalButtonStyle.Button, TextLight, b.OnClick, height: 44f));
                 }
             }
             ShowPreparedServiceModal();
@@ -2121,13 +2491,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetLyceumOpenOverviewButton(lang), IconAureaLyceum,
-                CosmicOrnateStyle.Button, CyanAccent, () => { CloseServiceModal(); ToggleCosmicOverview(); }, 38f));
+                AureaModalButtonStyle.Button, CyanAccent, () => { CloseServiceModal(); ToggleCosmicOverview(); }, 38f));
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetFastTravelLaunchSpaceButton(lang), IconAureaDocks,
-                CosmicOrnateStyle.HeroButton, GoldBright, LaunchToCosmicSpaceFlight, 38f));
+                AureaModalButtonStyle.HeroButton, GoldBright, LaunchToCosmicSpaceFlight, 38f));
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetFastTravelReturnMotherShipButton(lang), IconAureaPlanetHub,
-                CosmicOrnateStyle.Button, TextLight, ReturnToMotherShip, 38f));
+                AureaModalButtonStyle.Button, TextLight, ReturnToMotherShip, 38f));
 
             ShowPreparedServiceModal();
         }
@@ -2158,18 +2528,18 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 bool active = !_exchangeBatchIsMax && _exchangeBatchSize == preset;
                 string txt = AureaNexoLocalizationCatalog.GetExchangeBatchLabel(lang, preset, isMax: false);
                 batchBar.Add(CreateOrnateActionButton(
-                    txt, null, active ? CosmicOrnateStyle.HeroButton : CosmicOrnateStyle.Pill,
+                    txt, null, active ? AureaModalButtonStyle.HeroButton : AureaModalButtonStyle.Pill,
                     active ? GoldBright : TextLight,
                     () => { _exchangeBatchIsMax = false; _exchangeBatchSize = preset; OpenPrismaticExchangeModal(); },
-                    height: 32f, minWidth: 66f, selected: active ? 1f : 0f, fontSize: 12f));
+                    height: 36f, minWidth: 66f, selected: active ? 1f : 0f, fontSize: 12f));
             }
             bool maxActive = _exchangeBatchIsMax;
             batchBar.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetExchangeBatchLabel(lang, 0, isMax: true),
-                null, maxActive ? CosmicOrnateStyle.HeroButton : CosmicOrnateStyle.Pill,
+                null, maxActive ? AureaModalButtonStyle.HeroButton : AureaModalButtonStyle.Pill,
                 maxActive ? GoldBright : TextLight,
                 () => { _exchangeBatchIsMax = true; OpenPrismaticExchangeModal(); },
-                height: 32f, minWidth: 78f, selected: maxActive ? 1f : 0f, fontSize: 12f));
+                height: 36f, minWidth: 78f, selected: maxActive ? 1f : 0f, fontSize: 12f));
 
             var histLabel = new UITK.Label(AureaNexoLocalizationCatalog.GetExchangeHistoryLabel(lang)) { pickingMode = UITK.PickingMode.Ignore };
             histLabel.style.marginLeft = 14;
@@ -2194,12 +2564,43 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     ? AureaNexoHubRules.CalculateMaxBatchSell(q, owned)
                     : AureaNexoHubRules.CalculateBatchSell(q, _exchangeBatchSize, owned);
 
-                var card = CreateOrnateCard(marginBottom: 8f);
+                var card = CreateOrnateCard(marginBottom: 10f);
                 card.style.flexDirection = UITK.FlexDirection.Row;
                 card.style.alignItems = UITK.Align.Center;
 
+                var iconWell = new UITK.VisualElement { name = "aurea_exch_icon_well", pickingMode = UITK.PickingMode.Ignore };
+                iconWell.style.width = 46;
+                iconWell.style.height = 46;
+                iconWell.style.flexShrink = 0;
+                iconWell.style.marginRight = 12;
+                iconWell.style.alignItems = UITK.Align.Center;
+                iconWell.style.justifyContent = UITK.Justify.Center;
+                iconWell.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.96f);
+                iconWell.style.borderTopLeftRadius = iconWell.style.borderTopRightRadius =
+                    iconWell.style.borderBottomLeftRadius = iconWell.style.borderBottomRightRadius = 7;
+                iconWell.style.borderTopWidth = iconWell.style.borderBottomWidth =
+                    iconWell.style.borderLeftWidth = iconWell.style.borderRightWidth = 1f;
+                iconWell.style.borderTopColor = iconWell.style.borderBottomColor =
+                    iconWell.style.borderLeftColor = iconWell.style.borderRightColor = new Color(0.84f, 0.70f, 0.36f, 0.40f);
+                var exchItemTex = Resources.Load<Texture2D>($"Textures/UI/Items/{q.ItemId}");
+                if (exchItemTex != null)
+                {
+                    var exchIc = new UITK.VisualElement { name = "aurea_exch_item_icon", pickingMode = UITK.PickingMode.Ignore };
+                    exchIc.style.width = 38;
+                    exchIc.style.height = 38;
+                    exchIc.style.backgroundImage = new UITK.StyleBackground(exchItemTex);
+                    exchIc.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                    iconWell.Add(exchIc);
+                }
+                else
+                {
+                    var fallbackExchIc = CosmicUi.CreateInlineImageIcon(IconAureaExchange, 28f, "aurea_exch_item_icon");
+                    if (fallbackExchIc != null) iconWell.Add(fallbackExchIc);
+                }
+                card.Add(iconWell);
+
                 var leftCol = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
-                leftCol.style.width = 300;
+                leftCol.style.width = 270;
                 leftCol.style.flexShrink = 0;
                 leftCol.style.marginRight = 10;
 
@@ -2256,7 +2657,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 var actCol = new UITK.VisualElement();
                 actCol.style.flexDirection = UITK.FlexDirection.Column;
                 actCol.style.flexShrink = 0;
-                actCol.style.width = 290;
+                actCol.style.width = 348;
 
                 var capturedQuote = q;
                 int buyQtyDisplay = Math.Max(0, buyTrade.Quantity);
@@ -2270,33 +2671,33 @@ namespace PlanetDiscover.Presentation.AureaNexo
                         ? AureaNexoLocalizationCatalog.GetExchangeBuyButton(lang, itemName, buyQtyDisplay, buyTrade.TotalSob)
                         : AureaNexoLocalizationCatalog.GetExchangeToastQtyZero(lang),
                     CosmicTheme.IconSovereignCoin3D,
-                    CosmicOrnateStyle.Button,
+                    AureaModalButtonStyle.Button,
                     GoldBright,
                     () => ExecutePrismaticTrade(capturedQuote, buy: true, buyIsMax ? -1 : reqBatch),
-                    height: 32f, enabled: buyTrade.Allowed, fontSize: 11f));
+                    height: 36f, enabled: buyTrade.Allowed, fontSize: 11f));
 
                 actCol.Add(CreateOrnateActionButton(
                     sellQtyDisplay > 0
                         ? AureaNexoLocalizationCatalog.GetExchangeSellButton(lang, itemName, sellQtyDisplay, sellTrade.TotalSob, owned)
                         : AureaNexoLocalizationCatalog.GetExchangeSellButton(lang, itemName, 0, 0, owned),
                     IconAureaExchange,
-                    CosmicOrnateStyle.Button,
+                    AureaModalButtonStyle.Button,
                     EmeraldAccent,
                     () => ExecutePrismaticTrade(capturedQuote, buy: false, sellIsMax ? -1 : reqBatch),
-                    height: 32f, enabled: sellTrade.Allowed, fontSize: 11f));
+                    height: 36f, enabled: sellTrade.Allowed, fontSize: 11f));
                 card.Add(actCol);
                 _serviceModalContent.Add(card);
             }
 
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetExchangeOpenEmporiumButton(lang), IconAureaExchange,
-                CosmicOrnateStyle.Button, TextLight, OpenGrandEmporiumShopModal, 38f));
+                AureaModalButtonStyle.Button, TextLight, OpenGrandEmporiumShopModal, 38f));
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetExchangeRefreshButton(lang), IconAureaRefresh,
-                CosmicOrnateStyle.Button, CyanAccent, OpenPrismaticExchangeModal, 38f));
+                AureaModalButtonStyle.Button, CyanAccent, OpenPrismaticExchangeModal, 38f));
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetExchangeLaunchDocksButton(lang), IconAureaDocks,
-                CosmicOrnateStyle.HeroButton, GoldBright, LaunchToCosmicSpaceFlight, 38f));
+                AureaModalButtonStyle.HeroButton, GoldBright, LaunchToCosmicSpaceFlight, 38f));
 
             ShowPreparedServiceModal();
         }
@@ -2439,16 +2840,34 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     : r.Resource == AureaNexoBankResourceKind.OrganicMatter ? CosmicTheme.IconOrganic
                     : CosmicTheme.IconCrystalDust;
 
-                var card = CreateOrnateCard(marginBottom: 8f);
+                var card = CreateOrnateCard(marginBottom: 10f);
                 card.style.flexDirection = UITK.FlexDirection.Row;
+                card.style.flexWrap = UITK.Wrap.Wrap;
                 card.style.alignItems = UITK.Align.Center;
 
-                var ic = CosmicUi.CreateInlineImageIcon(resIcon, 32f, "aurea_bank_icon");
-                if (ic != null) { ic.style.marginRight = 12; card.Add(ic); }
+                var iconWell = new UITK.VisualElement { name = "aurea_bank_icon_well", pickingMode = UITK.PickingMode.Ignore };
+                iconWell.style.width = 48;
+                iconWell.style.height = 48;
+                iconWell.style.flexShrink = 0;
+                iconWell.style.marginRight = 14;
+                iconWell.style.alignItems = UITK.Align.Center;
+                iconWell.style.justifyContent = UITK.Justify.Center;
+                iconWell.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 0.96f);
+                iconWell.style.borderTopLeftRadius = iconWell.style.borderTopRightRadius =
+                    iconWell.style.borderBottomLeftRadius = iconWell.style.borderBottomRightRadius = 8;
+                iconWell.style.borderTopWidth = iconWell.style.borderBottomWidth =
+                    iconWell.style.borderLeftWidth = iconWell.style.borderRightWidth = 1f;
+                iconWell.style.borderTopColor = iconWell.style.borderBottomColor =
+                    iconWell.style.borderLeftColor = iconWell.style.borderRightColor = new Color(0.84f, 0.70f, 0.36f, 0.40f);
+                var ic = CosmicUi.CreateInlineImageIcon(resIcon, 34f, "aurea_bank_icon");
+                if (ic != null) iconWell.Add(ic);
+                card.Add(iconWell);
 
                 var infoCol = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
                 infoCol.style.flexGrow = 1;
-                infoCol.style.minWidth = 0;
+                infoCol.style.flexShrink = 1;
+                infoCol.style.minWidth = 180;
+                infoCol.style.marginRight = 10;
                 var titleLbl = new UITK.Label($"{resName}  ({ownedRes})") { pickingMode = UITK.PickingMode.Ignore };
                 titleLbl.style.fontSize = 14.5f; titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold; titleLbl.style.color = TextLight;
                 var rowLbl = new UITK.Label(AureaNexoLocalizationCatalog.GetBankRowText(lang, resName, r.BundleAmount, r.SellToBankSob, r.BuyFromBankSob)) { pickingMode = UITK.PickingMode.Ignore };
@@ -2471,22 +2890,39 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 card.Add(infoCol);
 
                 var captured = r;
-                card.Add(CreateOrnateActionButton(
+                var btnRow = new UITK.VisualElement();
+                btnRow.style.flexDirection = UITK.FlexDirection.Row;
+                btnRow.style.flexWrap = UITK.Wrap.Wrap;
+                btnRow.style.alignItems = UITK.Align.Center;
+                btnRow.style.justifyContent = UITK.Justify.FlexEnd;
+                btnRow.style.flexShrink = 0;
+                btnRow.style.maxWidth = UITK.Length.Percent(100);
+
+                var sellBtn = CreateOrnateActionButton(
                     AureaNexoLocalizationCatalog.GetBankSellButton(lang, r.BundleAmount, resName, r.SellToBankSob),
-                    CosmicTheme.IconSovereignCoin3D, CosmicOrnateStyle.Button, EmeraldAccent,
+                    CosmicTheme.IconSovereignCoin3D, AureaModalButtonStyle.Button, EmeraldAccent,
                     () => ExecuteBankExchange(captured, sellToBank: true),
-                    height: 36f, enabled: ownedRes >= r.BundleAmount, fontSize: 11.5f));
-                card.Add(CreateOrnateActionButton(
+                    height: 36f, enabled: ownedRes >= r.BundleAmount, fontSize: 11.5f);
+                sellBtn.style.flexShrink = 0;
+                sellBtn.style.maxWidth = UITK.Length.Percent(100);
+                btnRow.Add(sellBtn);
+
+                var buyBtn = CreateOrnateActionButton(
                     AureaNexoLocalizationCatalog.GetBankBuyButton(lang, r.BundleAmount, resName, r.BuyFromBankSob),
-                    resIcon, CosmicOrnateStyle.Button, GoldBright,
+                    resIcon, AureaModalButtonStyle.Button, GoldBright,
                     () => ExecuteBankExchange(captured, sellToBank: false),
-                    height: 36f, enabled: storageAvailable && gold >= r.BuyFromBankSob, fontSize: 11.5f));
+                    height: 36f, enabled: storageAvailable && gold >= r.BuyFromBankSob, fontSize: 11.5f);
+                buyBtn.style.flexShrink = 0;
+                buyBtn.style.maxWidth = UITK.Length.Percent(100);
+                btnRow.Add(buyBtn);
+
+                card.Add(btnRow);
                 _serviceModalContent.Add(card);
             }
 
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetBankOpenCheckpointButton(lang), IconAureaBank,
-                CosmicOrnateStyle.HeroButton, GoldBright, OpenCheckpointVaultModal, 38f));
+                AureaModalButtonStyle.HeroButton, GoldBright, OpenCheckpointVaultModal, 38f));
 
             ShowPreparedServiceModal();
         }
@@ -2567,127 +3003,29 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
         }
 
-        // ==================== 4. BOTICA COSMICA ====================
+        // ==================== 4. BOTICA COSMICA (3 COLUNAS AAA VIA UNIVERSALNPCSHOPVIEW) ====================
         private void OpenCosmicApothecaryModal()
         {
-            GameLanguage lang = CityLanguage;
-            var offers = AureaNexoHubRules.BuildCosmicApothecaryCatalog();
-            int gold = _session?.Inventory != null ? _session.Inventory.Gold : 0;
-
-            if (!BeginServiceModal(
-                    ActiveServiceModalKind.CosmicApothecary,
-                    AureaNexoLocalizationCatalog.GetApothecaryModalTitle(lang),
-                    AureaNexoLocalizationCatalog.GetApothecaryHeader(lang, gold),
-                    IconAureaApothecary))
-                return;
-
-            AddHeaderBalancePill(CosmicTheme.IconSovereignCoin3D, $"{gold:N0} SOB", GoldBright);
-
-            for (int i = 0; i < offers.Count; i++)
-            {
-                var off = offers[i];
-                string itemName = AureaNexoLocalizationCatalog.GetApothecaryItemName(off.ItemId, lang);
-                string benefit = AureaNexoLocalizationCatalog.GetApothecaryItemBenefit(off.ItemId, lang);
-                bool canAfford = gold >= off.PriceSob;
-                int owned = _session?.Inventory != null ? _session.Inventory.GetCount(off.ItemId) : 0;
-                var def = ItemCatalog.Get(off.ItemId);
-                string catalogName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : "";
-                string bagDisplayName = string.IsNullOrEmpty(catalogName)
-                    ? ""
-                    : (LocalizationCatalog.IsPortuguese(lang) ? catalogName : LocalizationCatalog.TranslateText(catalogName, lang));
-                bool isDrink = def != null && def.IsDrink;
-
-                var card = CreateOrnateCard(marginBottom: 7f);
-                card.style.flexDirection = UITK.FlexDirection.Row;
-                card.style.alignItems = UITK.Align.Center;
-
-                var itemTex = Resources.Load<Texture2D>($"Textures/UI/Items/{off.ItemId}");
-                UITK.VisualElement ic;
-                if (itemTex != null)
+            CloseAllOverlayModals();
+            if (_session == null) return;
+            var shop = _session.GetOrCreateCustomNpcShop(
+                AureaNexoShopCatalog.ApothecaryShopId,
+                AureaNexoShopCatalog.CreateApothecaryShop);
+            if (shop == null) return;
+            AureaNexoShopCatalog.SyncApothecaryStock(shop);
+            EnsureAureaShopPanel().Open(
+                _session,
+                onClosed: () =>
                 {
-                    ic = new UITK.VisualElement { name = "aurea_apoth_icon", pickingMode = UITK.PickingMode.Ignore };
-                    ic.style.width = 34f;
-                    ic.style.height = 34f;
-                    ic.style.flexShrink = 0;
-                    ic.style.backgroundImage = new UITK.StyleBackground(itemTex);
-                    ic.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
-                }
-                else
-                {
-                    ic = CosmicUi.CreateInlineImageIcon(IconAureaApothecary, 30f, "aurea_apoth_icon");
-                }
-                if (ic != null) { ic.style.marginRight = 12; card.Add(ic); }
-
-                var infoCol = new UITK.VisualElement { pickingMode = UITK.PickingMode.Ignore };
-                infoCol.style.flexGrow = 1;
-                infoCol.style.minWidth = 0;
-                var nLbl = new UITK.Label(itemName) { pickingMode = UITK.PickingMode.Ignore };
-                nLbl.style.fontSize = 13.5f; nLbl.style.unityFontStyleAndWeight = FontStyle.Bold; nLbl.style.color = TextLight;
-                var metaParts = new List<string>(3)
-                {
-                    LocalizationCatalog.T($"Na mochila: x{owned}", $"In bag: x{owned}", lang)
-                };
-                if (isDrink)
-                    metaParts.Add(LocalizationCatalog.T("Categoria: Bebida", "Category: Drink", lang));
-                if (!string.IsNullOrEmpty(bagDisplayName) && !string.Equals(bagDisplayName, itemName, StringComparison.OrdinalIgnoreCase))
-                    metaParts.Add(LocalizationCatalog.T($"Nome na bolsa: {bagDisplayName}", $"Bag name: {bagDisplayName}", lang));
-                var metaLbl = new UITK.Label(string.Join("  |  ", metaParts)) { pickingMode = UITK.PickingMode.Ignore };
-                metaLbl.style.fontSize = 11f;
-                metaLbl.style.unityFontStyleAndWeight = (owned > 0 || isDrink) ? FontStyle.Bold : FontStyle.Normal;
-                metaLbl.style.color = isDrink ? GoldBright : (owned > 0 ? EmeraldAccent : TextMuted);
-                metaLbl.style.whiteSpace = UITK.WhiteSpace.Normal;
-                metaLbl.style.marginTop = 2;
-                var bLbl = new UITK.Label(benefit) { pickingMode = UITK.PickingMode.Ignore };
-                bLbl.style.fontSize = 11.5f; bLbl.style.color = CyanAccent; bLbl.style.whiteSpace = UITK.WhiteSpace.Normal;
-                infoCol.Add(nLbl);
-                infoCol.Add(metaLbl);
-                infoCol.Add(bLbl);
-                card.Add(infoCol);
-
-                var captured = off;
-                card.Add(CreateOrnateActionButton(
-                    AureaNexoLocalizationCatalog.GetApothecaryBuyButton(lang, itemName, off.PriceSob),
-                    CosmicTheme.IconSovereignCoin3D,
-                    canAfford ? CosmicOrnateStyle.Button : CosmicOrnateStyle.Pill,
-                    GoldBright,
-                    () =>
+                    if (!_isTearingDown)
                     {
-                        if (_session?.Inventory == null) return;
-                        GameLanguage l = CityLanguage;
-                        string nm = AureaNexoLocalizationCatalog.GetApothecaryItemName(captured.ItemId, l);
-                        if (_session.Inventory.Gold < captured.PriceSob)
-                        {
-                            ShowToast(AureaNexoLocalizationCatalog.GetApothecaryToastInsufficientSob(l, nm, captured.PriceSob));
-                            return;
-                        }
-                        if (!_session.Inventory.TryAddItemWithReason(captured.ItemId, 1, out InventoryRejectReason rejectReason))
-                        {
-                            ShowToast(GetInventoryRejectToast(rejectReason, l));
-                            return;
-                        }
-                        _session.Inventory.Gold -= captured.PriceSob;
-                        int newCount = _session.Inventory.GetCount(captured.ItemId);
-                        var boughtDef = ItemCatalog.Get(captured.ItemId);
-                        string boughtName = boughtDef != null && !string.IsNullOrWhiteSpace(boughtDef.Name)
-                            ? (LocalizationCatalog.IsPortuguese(l) ? boughtDef.Name : LocalizationCatalog.TranslateText(boughtDef.Name, l))
-                            : nm;
-                        string drinkNote = boughtDef != null && boughtDef.IsDrink
-                            ? $" [{LocalizationCatalog.T("Bebida", "Drink", l)}]"
-                            : "";
-                        ShowToast($"{AureaNexoLocalizationCatalog.GetApothecaryToastBought(l, boughtName)} (x{newCount}){drinkNote}");
-                        _session.NotifyStateChanged();
-                        _session.TryAutoPersistActiveCampaignSlot();
-                        if (!IsUnifiedHudStateSyncActive())
-                        {
-                            _unifiedCompactHud?.Refresh(_session);
-                            OpenCosmicApothecaryModal();
-                        }
-                    },
-                    height: 36f, enabled: canAfford, fontSize: 11.5f));
-                _serviceModalContent.Add(card);
-            }
-
-            ShowPreparedServiceModal();
+                        _session?.TryAutoPersistActiveCampaignSlot();
+                        _unifiedCompactHud?.Refresh(_session);
+                        _questTracker?.Refresh(_session);
+                    }
+                },
+                themeOverride: UniversalShopThemeSpec.CreateAureaCosmicApothecary(CityLanguage),
+                shopOverride: shop);
         }
 
         // ==================== 5. TAVERNA & GALE IMPERIAL ====================
@@ -2710,13 +3048,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             _serviceModalContent.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetTavernOpenKitchenButton(lang), IconAureaTavern,
-                CosmicOrnateStyle.Button, GoldBright, OpenKitchenCookingModal, height: 44f));
+                AureaModalButtonStyle.Button, GoldBright, OpenKitchenCookingModal, height: 44f));
             _serviceModalContent.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetTavernRestButton(lang), IconAureaCheck,
-                CosmicOrnateStyle.HeroButton, GoldBright, RestSquadAtImperialTavern, height: 46f));
+                AureaModalButtonStyle.HeroButton, GoldBright, RestSquadAtImperialTavern, height: 46f));
             _serviceModalContent.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetTavernGoApothecaryButton(lang), IconAureaApothecary,
-                CosmicOrnateStyle.Button, CyanAccent, () => TeleportToDistrict(AureaNexoDistrict.BoticaReliquiasCosmicas), height: 42f));
+                AureaModalButtonStyle.Button, CyanAccent, () => TeleportToDistrict(AureaNexoDistrict.BoticaReliquiasCosmicas), height: 42f));
 
             ShowPreparedServiceModal();
         }
@@ -2780,7 +3118,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _contractsRenewBtn = CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetContractRenewButton(lang),
                 IconAureaRefresh,
-                CosmicOrnateStyle.Button,
+                AureaModalButtonStyle.Button,
                 CyanAccent,
                 () =>
                 {
@@ -2856,7 +3194,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
                         reqBox.style.paddingRight = 10;
                         reqBox.style.paddingTop = 6;
                         reqBox.style.paddingBottom = 6;
-                        reqBox.style.backgroundColor = new Color(0.012f, 0.024f, 0.055f, 0.72f);
+                        reqBox.style.backgroundColor = new Color(0.025f, 0.025f, 0.025f, 0.86f);
+                        reqBox.style.borderTopWidth = reqBox.style.borderBottomWidth =
+                            reqBox.style.borderLeftWidth = reqBox.style.borderRightWidth = 1f;
+                        reqBox.style.borderTopColor = reqBox.style.borderBottomColor =
+                            reqBox.style.borderLeftColor = reqBox.style.borderRightColor = new Color(0.84f, 0.70f, 0.36f, 0.16f);
                         reqBox.style.borderTopLeftRadius = reqBox.style.borderTopRightRadius =
                             reqBox.style.borderBottomLeftRadius = reqBox.style.borderBottomRightRadius = 6;
 
@@ -2894,7 +3236,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     card.Add(CreateOrnateActionButton(
                         AureaNexoLocalizationCatalog.GetContractAcceptButton(lang, title, c.MinLevel),
                         canAccept ? IconAureaContracts : IconAureaLock,
-                        CosmicOrnateStyle.Button,
+                        AureaModalButtonStyle.Button,
                         canAccept ? CyanAccent : TextMuted,
                         () =>
                         {
@@ -2921,7 +3263,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     card.Add(CreateOrnateActionButton(
                         btnLabel,
                         canTurnIn ? IconAureaCheck : IconAureaLock,
-                        canTurnIn ? CosmicOrnateStyle.HeroButton : CosmicOrnateStyle.Pill,
+                        canTurnIn ? AureaModalButtonStyle.HeroButton : AureaModalButtonStyle.Pill,
                         canTurnIn ? GoldBright : TextMuted,
                         () =>
                         {
@@ -2954,7 +3296,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetContractOpenJournalButton(lang), IconAureaLyceum,
-                CosmicOrnateStyle.Button, TextLight,
+                AureaModalButtonStyle.Button, TextLight,
                 () => { CloseServiceModal(); EnsureGameplayUi()?.ToggleJournal(_session, CurrentCityObjectiveText()); },
                 38f));
 
@@ -3054,19 +3396,19 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             _serviceModalContent.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetLyceumOpenBestiaryButton(lang), IconAureaLyceum,
-                CosmicOrnateStyle.HeroButton, GoldBright,
+                AureaModalButtonStyle.HeroButton, GoldBright,
                 () => { CloseServiceModal(); EnsureGameplayUi()?.ToggleBestiary(_session); }, height: 44f));
             _serviceModalContent.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetLyceumOpenJournalButton(lang), IconAureaContracts,
-                CosmicOrnateStyle.Button, TextLight,
+                AureaModalButtonStyle.Button, TextLight,
                 () => { CloseServiceModal(); EnsureGameplayUi()?.ToggleJournal(_session, CurrentCityObjectiveText()); }, height: 42f));
             _serviceModalContent.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetLyceumOpenOverviewButton(lang), IconAureaTravel,
-                CosmicOrnateStyle.Button, CyanAccent,
+                AureaModalButtonStyle.Button, CyanAccent,
                 () => { CloseServiceModal(); ToggleCosmicOverview(); }, height: 42f));
             _serviceModalContent.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetLyceumGoPlazaButton(lang), IconAureaPlanetHub,
-                CosmicOrnateStyle.Button, TextLight,
+                AureaModalButtonStyle.Button, TextLight,
                 () => TeleportToDistrict(AureaNexoDistrict.AtrioDoSoberano), height: 42f));
 
             ShowPreparedServiceModal();
@@ -3116,10 +3458,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetConclaveOpenClanButton(lang), IconAureaConclave,
-                CosmicOrnateStyle.HeroButton, GoldBright, OpenClanCitadelModal, 38f));
+                AureaModalButtonStyle.HeroButton, GoldBright, OpenClanCitadelModal, 38f));
             _serviceModalFooter.Add(CreateOrnateActionButton(
                 AureaNexoLocalizationCatalog.GetConclaveSaveVaultButton(lang), IconAureaBank,
-                CosmicOrnateStyle.Button, CyanAccent, OpenCheckpointVaultModal, 38f));
+                AureaModalButtonStyle.Button, CyanAccent, OpenCheckpointVaultModal, 38f));
 
             ShowPreparedServiceModal();
         }
