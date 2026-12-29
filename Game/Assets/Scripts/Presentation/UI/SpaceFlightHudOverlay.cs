@@ -169,6 +169,10 @@ namespace PlanetDiscover.Presentation.UI
         private Texture2D _rwrVignetteTex;
         private Texture2D _rwrIconTex;
 
+        // Full-Screen Head-On Ship Collision Screen-Edge Flash (pickingMode = Ignore)
+        private VisualElement _shipCollisionFlashBorder;
+        private bool _shipCollisionFlashActive;
+
         // Top-Center Orbital Dreadnought Boss Bar + Hardcore Kill+XP Modal + Grouped Kill Popups
         private VisualElement _bossTopWrap;
         private VisualElement _bossBarCard;
@@ -539,6 +543,12 @@ namespace PlanetDiscover.Presentation.UI
                 _rwrBanner?.EnableInClassList("rwr-lock-banner--active", false);
                 _rwrBanner?.EnableInClassList("rwr-lock-banner--launched", false);
                 if (_rwrVignetteImg != null) _rwrVignetteImg.style.opacity = 0f;
+                if (_shipCollisionFlashBorder != null)
+                {
+                    _shipCollisionFlashBorder.style.opacity = 0f;
+                    _shipCollisionFlashBorder.style.display = DisplayStyle.None;
+                }
+                _shipCollisionFlashActive = false;
                 if (_missileLockStageRoot != null) _missileLockStageRoot.style.display = DisplayStyle.None;
                 _hardcoreKillHud?.HideImmediate();
                 _propulsionControl?.SetModalOpen(false);
@@ -643,6 +653,12 @@ namespace PlanetDiscover.Presentation.UI
             _spaceMonsterSkillUxOverlay?.SetVisible(!suppressSm);
             if (suppressSm && _smDebuffScreenFx != null)
                 _smDebuffScreenFx.style.display = DisplayStyle.None;
+            if (open && _shipCollisionFlashBorder != null)
+            {
+                _shipCollisionFlashActive = false;
+                _shipCollisionFlashBorder.style.opacity = 0f;
+                _shipCollisionFlashBorder.style.display = DisplayStyle.None;
+            }
             if (open)
             {
                 if (_dockCard != null) _dockCard.style.display = DisplayStyle.None;
@@ -1139,6 +1155,7 @@ namespace PlanetDiscover.Presentation.UI
             RefreshBlackHoleAndMagneticOverlay(tel);
             RefreshCosmicMineAndExplosionUi();
             RefreshRwrIncomingLockOverlay();
+            RefreshShipCollisionFlashOverlay();
 
             // --- Botão Dobra no Radar ---
             _warpBtn.text = tel.IsDirectionalWarp
@@ -1199,6 +1216,21 @@ namespace PlanetDiscover.Presentation.UI
                 ApplyWarningPillStyle(wc, 0.78f, LocalizationCatalog.T(
                     $"ALERTA SINGULARIDADE: {tel.NearestBlackHoleName.ToUpperInvariant()} ({FormatSpaceDistance(tel.NearestBlackHoleDistance)} · MAG {magTxt})!",
                     $"SINGULARITY ALERT: {tel.NearestBlackHoleName.ToUpperInvariant()} ({FormatSpaceDistance(tel.NearestBlackHoleDistance)} · MAG {magTxt})!"));
+            }
+            else if (_flightCtrl != null && !_flightCtrl.IsSpaceShipDead && _flightCtrl.ShipCollisionFlashTimer > 0.01f)
+            {
+                float colPulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 14f);
+                Color wc = Color.Lerp(new Color(0.95f, 0.24f, 0.20f), new Color(1.00f, 0.78f, 0.26f), colPulse * 0.42f);
+                int pct = _flightCtrl.CurrentStats.MaxHullHp > 0.01f
+                    ? Mathf.Clamp(Mathf.RoundToInt((_flightCtrl.CombatState.CurrentHullHp / _flightCtrl.CurrentStats.MaxHullHp) * 100f), 0, 100)
+                    : 0;
+                ApplyWarningPillStyle(
+                    wc,
+                    0.88f,
+                    SpaceShipCollisionRules.GetHeadOnWarningBannerText(
+                        GameSettingsManager.CurrentLanguage,
+                        _flightCtrl.LastShipCollisionDamageHp,
+                        pct));
             }
             else if (_flightCtrl.CometImpactFlashTimer > 0.05f)
             {
@@ -1943,6 +1975,12 @@ namespace PlanetDiscover.Presentation.UI
                 _smDebuffScreenFx.RemoveFromHierarchy();
                 _smDebuffScreenFx = null;
             }
+            if (_shipCollisionFlashBorder != null)
+            {
+                _shipCollisionFlashBorder.RemoveFromHierarchy();
+                _shipCollisionFlashBorder = null;
+            }
+            _shipCollisionFlashActive = false;
             CloseCosmicStoryModal();
             CloseCosmicActSummaryModal();
             CloseBountiesDrawer();
@@ -2186,6 +2224,7 @@ namespace PlanetDiscover.Presentation.UI
             BuildBlackHoleAndMagneticOverlay();
             BuildMineBlastCssOverlay();
             BuildRwrIncomingLockOverlay();
+            BuildShipCollisionFlashOverlay();
 
             // ==================== CAMADA TÁTICA 3D->2D (MIRA, HIT-MARKER, LOCK-ON, LEAD PIP, POPUPS DE DANO) ====================
             _tacticalLayer = new VisualElement { name = "SpaceTacticalOverlayLayer" };
@@ -6308,6 +6347,59 @@ namespace PlanetDiscover.Presentation.UI
                     ? LocalizationCatalog.T("MÍSSIL INIMIGO A CAMINHO!", "MISSILE INCOMING!")
                     : LocalizationCatalog.T("ALERTA: VOCÊ ESTÁ NA MIRA!", "LOCK-ON WARNING!");
             }
+        }
+
+        private void BuildShipCollisionFlashOverlay()
+        {
+            _shipCollisionFlashBorder = new VisualElement
+            {
+                name = "SpaceShipCollisionFlashBorder",
+                pickingMode = PickingMode.Ignore
+            };
+            _shipCollisionFlashBorder.style.position = Position.Absolute;
+            _shipCollisionFlashBorder.style.left = 0;
+            _shipCollisionFlashBorder.style.right = 0;
+            _shipCollisionFlashBorder.style.top = 0;
+            _shipCollisionFlashBorder.style.bottom = 0;
+            _shipCollisionFlashBorder.style.opacity = 0f;
+            _shipCollisionFlashBorder.style.display = DisplayStyle.None;
+            _shipCollisionFlashBorder.style.backgroundColor = new Color(220f / 255f, 42f / 255f, 34f / 255f, 0.11f);
+            SetBorder(_shipCollisionFlashBorder, 0f, Color.clear);
+            _container.Add(_shipCollisionFlashBorder);
+        }
+
+        private void RefreshShipCollisionFlashOverlay()
+        {
+            if (_shipCollisionFlashBorder == null) return;
+            float timer = (_flightCtrl != null && _isVisible && !_starMapExpandedOpen && !_flightCtrl.IsSpaceShipDead)
+                ? _flightCtrl.ShipCollisionFlashTimer
+                : 0f;
+            if (timer <= 0f)
+            {
+                if (_shipCollisionFlashActive)
+                {
+                    _shipCollisionFlashActive = false;
+                    _shipCollisionFlashBorder.style.opacity = 0f;
+                    _shipCollisionFlashBorder.style.display = DisplayStyle.None;
+                }
+                return;
+            }
+
+            _shipCollisionFlashActive = true;
+            if (_shipCollisionFlashBorder.style.display != DisplayStyle.Flex)
+                _shipCollisionFlashBorder.style.display = DisplayStyle.Flex;
+
+            float t01 = Mathf.Clamp01(timer / 1.15f);
+            float fade = Mathf.Pow(t01, 0.85f);
+            float pulse = 0.84f + 0.16f * Mathf.Sin(Time.unscaledTime * 18f);
+            float intensity = Mathf.Clamp01(fade * pulse);
+            float borderWidth = Mathf.Lerp(5f, 22f, fade);
+
+            Color crimson = new Color(220f / 255f, 42f / 255f, 34f / 255f, 0.80f);
+            Color amber = new Color(1.00f, 0.56f, 0.20f, 0.88f);
+            Color rim = Color.Lerp(crimson, amber, t01 * 0.28f);
+            SetBorder(_shipCollisionFlashBorder, borderWidth, rim);
+            _shipCollisionFlashBorder.style.opacity = intensity;
         }
 
         private static string FormatSpaceDistance(float meters)

@@ -246,6 +246,7 @@ namespace PlanetDiscover.Presentation
             {
                 CancelAutopilot(silent: true);
                 StarMapWantsCursor = false;
+                ClearShipCollisionState();
             }
             if (_worldRoot != null)
                 _worldRoot.gameObject.SetActive(active);
@@ -491,6 +492,7 @@ namespace PlanetDiscover.Presentation
             _spaceDeathModalShown = false;
             _spaceDeathSequenceTimer = 0f;
             ResetMothershipDefenseState();
+            ClearShipCollisionState();
             ForceEndKillCamAndRestoreTimeScale();
             _dualLaserVfx?.ForceStopImmediate();
             StopMissileLockAudioAndReset();
@@ -755,11 +757,13 @@ namespace PlanetDiscover.Presentation
             if (!IsAutopilotEngaged)
                 ApplyAiAimAssistToSteering(ref input, deltaTime);
 
+            CapturePlayerShipPrevLocalPos();
             PhysicsWorld.Step(input, deltaTime);
             SyncAllVisuals(deltaTime);
             TickEnemyPlanetGuardsAndCombat(deltaTime, readLiveInput);
             TickSpaceMonstersAndCombat(deltaTime, readLiveInput);
             TickAlliedAndOrbitalFleetBattle(deltaTime, readLiveInput);
+            TickPlayerShipCollisions(deltaTime);
             TickUniqueShipSkillsAndVfx(deltaTime);
             TickCosmicStoryBattle(deltaTime);
             bool defenseShowcaseOnly = IsCosmicAct1IntroPaused || IsAct1CutscenePlaying || InvulnerabilityGuard.IsInvulnerable;
@@ -1116,6 +1120,7 @@ namespace PlanetDiscover.Presentation
                 : (savedDead ? maxShield * MothershipCombatState.RebuildShieldRatio : 0f);
 
             CombatState.HullBreachTimer = 0f;
+            CombatState.HullRegenSuppressTimer = 0f;
             CombatState.CurrentHullHp = Mathf.Clamp(Mathf.Max(savedHull, minHull), 0f, maxHull);
             CombatState.CurrentShieldHp = Mathf.Clamp(Mathf.Max(savedShield, minShield), 0f, maxShield);
             CombatState.CurrentAttackEnergy = Mathf.Clamp(savedEnergy, 0f, maxEnergy);
@@ -1237,6 +1242,7 @@ namespace PlanetDiscover.Presentation
             _spawnGraceTimer = Mathf.Max(_spawnGraceTimer, MothershipCombatState.PostRebuildGraceSeconds + 1.5f);
             _shieldVisualState = default;
             _shieldImpactFlashTimer = 0f;
+            ClearShipCollisionState();
             ForceRestorePlayerShipVisualAfterRespawn();
             SyncAllVisuals(0f);
             SnapCameraBehindShip();
@@ -1271,6 +1277,7 @@ namespace PlanetDiscover.Presentation
             _spawnGraceTimer = Mathf.Max(_spawnGraceTimer, MothershipCombatState.PostRebuildGraceSeconds + 1.5f);
             _shieldVisualState = default;
             _shieldImpactFlashTimer = 0f;
+            ClearShipCollisionState();
             ForceRestorePlayerShipVisualAfterRespawn();
             SyncAllVisuals(0f);
             SnapCameraBehindShip();

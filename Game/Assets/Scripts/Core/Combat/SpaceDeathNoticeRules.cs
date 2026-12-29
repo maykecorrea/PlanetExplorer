@@ -16,7 +16,8 @@ namespace PlanetDiscover.Core.Combat
         CosmicMine = 5,
         SiegeBattery = 6,
         SpaceMonster = 7,
-        FleetBattle = 8
+        FleetBattle = 8,
+        ShipCollision = 9
     }
 
     /// <summary>
@@ -125,6 +126,15 @@ namespace PlanetDiscover.Core.Combat
                 "criatura", "creature", "voidbeast"))
             {
                 return SpaceDeathCause.SpaceMonster;
+            }
+
+            if (ContainsAnyToken(raw,
+                "shipcollision", "ship_collision", "ship collision",
+                "head-on", "colisão frontal", "colisao frontal",
+                "colisão entre naves", "colisao entre naves",
+                "abalroamento", "ship ram", "ramming"))
+            {
+                return SpaceDeathCause.ShipCollision;
             }
 
             if (ContainsAnyToken(raw,
@@ -349,6 +359,7 @@ namespace PlanetDiscover.Core.Combat
                         case SpaceDeathCause.SiegeBattery: return "Causa: Barragem de bateria de cerco orbital";
                         case SpaceDeathCause.SpaceMonster: return "Causa: Ataque de monstro espacial";
                         case SpaceDeathCause.FleetBattle: return "Causa: Fogo cruzado de frota inimiga";
+                        case SpaceDeathCause.ShipCollision: return "Causa: Colisão frontal entre naves";
                         default: return "Causa: Falha catastrófica de casco no vazio";
                     }
 
@@ -363,6 +374,7 @@ namespace PlanetDiscover.Core.Combat
                         case SpaceDeathCause.SiegeBattery: return "Causa: Barragem de bateria de cerco orbital";
                         case SpaceDeathCause.SpaceMonster: return "Causa: Ataque de monstro espacial";
                         case SpaceDeathCause.FleetBattle: return "Causa: Fogo cruzado de frota hostil";
+                        case SpaceDeathCause.ShipCollision: return "Causa: Colisão frontal entre naves";
                         default: return "Causa: Falha catastrófica do casco no vazio";
                     }
 
@@ -377,6 +389,7 @@ namespace PlanetDiscover.Core.Combat
                         case SpaceDeathCause.SiegeBattery: return "Cause: Orbital siege battery barrage";
                         case SpaceDeathCause.SpaceMonster: return "Cause: Space monster assault";
                         case SpaceDeathCause.FleetBattle: return "Cause: Hostile fleet crossfire";
+                        case SpaceDeathCause.ShipCollision: return "Cause: Head-on ship collision";
                         default: return "Cause: Catastrophic hull failure in the void";
                     }
 
@@ -391,6 +404,7 @@ namespace PlanetDiscover.Core.Combat
                         case SpaceDeathCause.SiegeBattery: return "Cause : Barrage de batterie de siège orbitale";
                         case SpaceDeathCause.SpaceMonster: return "Cause : Assaut d'un monstre spatial";
                         case SpaceDeathCause.FleetBattle: return "Cause : Tirs croisés d'une flotte hostile";
+                        case SpaceDeathCause.ShipCollision: return "Cause : Collision frontale entre vaisseaux";
                         default: return "Cause : Rupture catastrophique de coque dans le vide";
                     }
 
@@ -405,6 +419,7 @@ namespace PlanetDiscover.Core.Combat
                         case SpaceDeathCause.SiegeBattery: return "Ursache: Sperrfeuer einer Belagerungsbatterie";
                         case SpaceDeathCause.SpaceMonster: return "Ursache: Angriff eines Weltraummonsters";
                         case SpaceDeathCause.FleetBattle: return "Ursache: Kreuzfeuer einer feindlichen Flotte";
+                        case SpaceDeathCause.ShipCollision: return "Ursache: Frontalzusammenstoß zwischen Schiffen";
                         default: return "Ursache: Katastrophales Hüllenversagen im All";
                     }
 
@@ -419,6 +434,7 @@ namespace PlanetDiscover.Core.Combat
                         case SpaceDeathCause.SiegeBattery: return "毁损原因：轨道攻城炮台齐射";
                         case SpaceDeathCause.SpaceMonster: return "毁损原因：遭受星海巨兽袭击";
                         case SpaceDeathCause.FleetBattle: return "毁损原因：陷入敌方舰队交叉火力";
+                        case SpaceDeathCause.ShipCollision: return "毁损原因：舰船迎面相撞";
                         default: return "毁损原因：虚空中的致命船体失压";
                     }
 
@@ -433,6 +449,7 @@ namespace PlanetDiscover.Core.Combat
                         case SpaceDeathCause.SiegeBattery: return "السبب: قصف بطارية حصار مدارية";
                         case SpaceDeathCause.SpaceMonster: return "السبب: هجوم وحش فضائي";
                         case SpaceDeathCause.FleetBattle: return "السبب: نيران متقاطعة من أسطول معاد";
+                        case SpaceDeathCause.ShipCollision: return "السبب: تصادم أمامي بين السفن";
                         default: return "السبب: انهيار كارثي للهيكل في الفراغ";
                     }
 
@@ -644,6 +661,8 @@ namespace PlanetDiscover.Core.Combat
                     return "Observe os telégrafos de ataque dos monstros espaciais e recarregue os escudos antes de avançar." + suffix;
                 case SpaceDeathCause.FleetBattle:
                     return "Evite mergulhar no centro do fogo cruzado da frota; ataque pelas bordas e salve antes de grandes cercos." + suffix;
+                case SpaceDeathCause.ShipCollision:
+                    return "Desvie lateralmente ou freie antes do impacto; colisões frontais ignoram escudos, então evite o choque com casco abaixo de 50%." + suffix;
                 default:
                     return "Grave seu progresso antes de entrar em setores hostis e recue quando o escudo entrar em estado crítico." + suffix;
             }
@@ -670,6 +689,8 @@ namespace PlanetDiscover.Core.Combat
                     return "Leia os telégrafos dos monstros espaciais e deixe os escudos recarregarem antes de investir." + suffix;
                 case SpaceDeathCause.FleetBattle:
                     return "Evite permanecer no centro do fogo cruzado da frota; flanqueie pelos limites e guarde antes dos combates." + suffix;
+                case SpaceDeathCause.ShipCollision:
+                    return "Desvie lateralmente ou trave antes do impacto; colisões frontais ignoram escudos, por isso evite choques com casco abaixo de 50%." + suffix;
                 default:
                     return "Guarde o progresso antes de entrar em sectores hostis e recue quando o escudo ficar crítico." + suffix;
             }
@@ -696,6 +717,8 @@ namespace PlanetDiscover.Core.Combat
                     return "Read space monster telegraphs and let your shields recover before closing back in." + suffix;
                 case SpaceDeathCause.FleetBattle:
                     return "Stay off the center of fleet crossfire; flank the outer ring and save before committing to major engagements." + suffix;
+                case SpaceDeathCause.ShipCollision:
+                    return "Strafe clear or brake before impact; head-on collisions bypass shields, so avoid ramming when hull is below 50%." + suffix;
                 default:
                     return "Save your progress before entering hostile sectors and pull back whenever shields turn critical." + suffix;
             }
@@ -722,6 +745,8 @@ namespace PlanetDiscover.Core.Combat
                     return "Anticipez les attaques télégraphiées des monstres spatiaux et rechargez vos boucliers." + suffix;
                 case SpaceDeathCause.FleetBattle:
                     return "Évitez le centre des tirs croisés de la flotte et sauvegardez avant chaque grand affrontement." + suffix;
+                case SpaceDeathCause.ShipCollision:
+                    return "Écartez-vous ou freinez avant l'impact ; les collisions frontales ignorent les boucliers, évitez-les sous 50 % de coque." + suffix;
                 default:
                     return "Sauvegardez avant d'explorer des secteurs hostiles et repliez-vous dès que le bouclier faiblit." + suffix;
             }
@@ -748,6 +773,8 @@ namespace PlanetDiscover.Core.Combat
                     return "Achte auf die Angriffsvorzeichen der Weltraummonster und lade die Schilde rechtzeitig nach." + suffix;
                 case SpaceDeathCause.FleetBattle:
                     return "Meide das Zentrum des Flottenfeuers, greife über die Flanken an und speichere vor großen Gefechten." + suffix;
+                case SpaceDeathCause.ShipCollision:
+                    return "Weiche seitlich aus oder bremse vor dem Aufprall; Frontalkollisionen umgehen Schilde, vermeide sie unter 50 % Hülle." + suffix;
                 default:
                     return "Speichere deinen Fortschritt vor feindlichen Sektoren und ziehe dich bei kritischen Schilden zurück." + suffix;
             }
@@ -774,6 +801,8 @@ namespace PlanetDiscover.Core.Combat
                     return "留意星海巨兽的攻击预警，并在护盾恢复后再重新接战。" + suffix;
                 case SpaceDeathCause.FleetBattle:
                     return "切勿停留在敌方舰队交叉火力中心，建议从外围包抄并在大战前存档。" + suffix;
+                case SpaceDeathCause.ShipCollision:
+                    return "撞击前及时侧移或减速；迎面相撞会无视护盾，船体低于50%时切勿直接冲撞。" + suffix;
                 default:
                     return "进入危险星域前请提前存档，护盾告急时及时撤离。" + suffix;
             }
@@ -800,6 +829,8 @@ namespace PlanetDiscover.Core.Combat
                     return "انتبه لمؤشرات هجوم الوحوش الفضائية وأعد شحن الدروع قبل الاقتراب مجدداً." + suffix;
                 case SpaceDeathCause.FleetBattle:
                     return "تجنب البقاء في وسط نيران الأسطول المتقاطعة وهاجم من الأطراف مع الحفظ قبل المعارك الكبرى." + suffix;
+                case SpaceDeathCause.ShipCollision:
+                    return "ناور جانبياً أو اكبح السرعة قبل الاصطدام؛ فالتصادم الأمامي يتجاوز الدروع، لذا تجنبه عندما ينخفض الهيكل عن 50%." + suffix;
                 default:
                     return "احفظ تقدمك قبل دخول القطاعات المعادية وانسحب عندما تصبح الدروع حرجة." + suffix;
             }

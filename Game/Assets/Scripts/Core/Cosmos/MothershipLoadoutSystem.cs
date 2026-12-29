@@ -157,6 +157,8 @@ namespace PlanetDiscover.Core.Cosmos
 
         public float HullBreachTimer;
         public float PostRebuildGraceTimer;
+        /// <summary>Temporizador (s) que suprime a regeneração passiva do casco após colisão frontal entre naves.</summary>
+        public float HullRegenSuppressTimer;
         /// <summary>Casco realmente zerado e a nave em ruptura/reconstrução (HP exibido = 0).</summary>
         public bool IsHullBreached => HullBreachTimer > 0f;
         /// <summary>Durante ruptura e logo após a reconstrução nenhum dano é aplicado (nem nova explosão).</summary>
@@ -212,6 +214,7 @@ namespace PlanetDiscover.Core.Cosmos
                 CurrentAttackEnergy = stats.MaxAttackEnergy;
                 HullBreachTimer = 0f;
                 PostRebuildGraceTimer = 0f;
+                HullRegenSuppressTimer = 0f;
                 WeaponCharges.RefillAll();
                 MissileLock.Reset();
                 IncomingMissileWarning.Reset();
@@ -305,6 +308,7 @@ namespace PlanetDiscover.Core.Cosmos
             if (ForceFieldOverchargeTimer > 0f) ForceFieldOverchargeTimer = Math.Max(0f, ForceFieldOverchargeTimer - dt);
             if (RegenPulseTimer > 0f) RegenPulseTimer = Math.Max(0f, RegenPulseTimer - dt);
             if (WarpSurgeTimer > 0f) WarpSurgeTimer = Math.Max(0f, WarpSurgeTimer - dt);
+            if (HullRegenSuppressTimer > 0f) HullRegenSuppressTimer = Math.Max(0f, HullRegenSuppressTimer - dt);
 
             AdvanceSkillPhaseTimelines(dt);
 
@@ -318,7 +322,7 @@ namespace PlanetDiscover.Core.Cosmos
                 return; // nave em ruptura: sem regeneração até a reconstrução
             }
             IncomingMissileWarning.Tick(dt);
-            if (CurrentHullHp < stats.MaxHullHp)
+            if (HullRegenSuppressTimer <= 0f && CurrentHullHp < stats.MaxHullHp)
                 CurrentHullHp = Math.Min(stats.MaxHullHp, CurrentHullHp + stats.HullRegenPerSec * regenMult * dt);
             if (CurrentShieldHp < stats.MaxShieldHp)
                 CurrentShieldHp = Math.Min(stats.MaxShieldHp, CurrentShieldHp + stats.ShieldRegenPerSec * regenMult * dt);
@@ -585,6 +589,7 @@ namespace PlanetDiscover.Core.Cosmos
         /// </summary>
         public bool ForceInstantFatalHullBreach()
         {
+            HullRegenSuppressTimer = 0f;
             if (IsHullBreached) return false;
             CurrentShieldHp = 0f;
             CurrentHullHp = 0f;
@@ -608,6 +613,7 @@ namespace PlanetDiscover.Core.Cosmos
                 CurrentHullHp = Math.Max(CurrentHullHp, stats.MaxHullHp * RebuildHullRatio);
                 CurrentShieldHp = Math.Max(CurrentShieldHp, stats.MaxShieldHp * RebuildShieldRatio);
                 PostRebuildGraceTimer = PostRebuildGraceSeconds;
+                HullRegenSuppressTimer = 0f;
                 return true;
             }
             if (PostRebuildGraceTimer > 0f)
@@ -665,6 +671,38 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             return BeginHullBreachIfZero();
+        }
+
+        /// <summary>
+        /// Aplica dano estrutural direto de colisão frontal entre naves (ignora Escudo e Defesa)
+        /// e suprime temporariamente a regeneração passiva do Casco para que dois impactos frontais
+        /// de 50% sempre levem à ruptura fatal.
+        /// </summary>
+        public void ApplyHeadOnShipCollisionDamage(
+            MothershipComputedStats stats,
+            float hullRatio,
+            float regenSuppressSeconds,
+            out float appliedHullDamage,
+            out bool breached)
+        {
+            if (IsDamageImmune || stats.MaxHullHp <= 0f)
+            {
+                appliedHullDamage = 0f;
+                breached = false;
+                return;
+            }
+
+            float ratio = Math.Max(0f, Math.Min(1f, hullRatio));
+            float dmg = Math.Max(0f, stats.MaxHullHp * ratio);
+            float before = CurrentHullHp;
+            CurrentHullHp = Math.Max(0f, CurrentHullHp - dmg);
+            HullRegenSuppressTimer = Math.Max(HullRegenSuppressTimer, Math.Max(0f, regenSuppressSeconds));
+            if (CurrentHullHp <= Math.Max(0.5f, stats.MaxHullHp * 0.01f))
+                CurrentHullHp = 0f;
+
+            appliedHullDamage = Math.Max(0f, before - CurrentHullHp);
+            BeginHullBreachIfZero();
+            breached = IsHullBreached;
         }
     }
 
