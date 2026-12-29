@@ -6,6 +6,7 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Combat;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using PlanetDiscover.Presentation.Vfx;
@@ -129,7 +130,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             => WeaponBasicAttackDynamics.ResolveBasicOrSlotRangeMeters(s, _heroUnit, _heroWeapon?.ActiveRightModelPath);
 
         private static bool IsSupportSlot(ClassSkillBarSlotData s)
-            => s != null && (s.IsHeal || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description)));
+            => s != null
+               && (VoidSpecterSummonRules.IsVoidSpecterSkill(s.SkillId)
+                   || s.IsHeal
+                   || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description, s.SkillId)));
 
         private List<ClassSkillBarSlotData> GetLiveSkillSlots()
         {
@@ -178,6 +182,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (_vmHotbarCaster != null)
                 SkillHotbarInput.Unregister(_vmHotbarCaster);
+            ClearVaelMoraVoidSpecters(playDismissVfx: false);
         }
 
         private bool TryCastHotbarSlotFromHud(int slotIndex)
@@ -256,6 +261,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             TickVmActiveCast(dt);
             TickVmPendingHits(dt);
             TickVmProjectiles(dt);
+            TickVaelMoraVoidSpecters(dt);
         }
 
         private void TickUnitStatuses(CombatUnitState u, float dt, Transform t, bool isHero)
@@ -349,6 +355,603 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             _vmProjectiles.Clear();
             GetComponent<WeaponBasicProjectileRunner>()?.ClearAll();
+            ClearVaelMoraVoidSpecters(playDismissVfx: false);
+        }
+
+        // ================================================================ Espectro do Vazio 3D (VoidSpecterSummonDirector)
+        private const int SpecterSurfaceMobIdBase = 100000;
+        private const int SpecterJackpotTargetId = 200000;
+        private const int SpecterTreeSoldierIdBase = 300000;
+        private const int SpecterAncestralTreeId = 400001;
+        private const int SpecterCosmicSerpentId = 400002;
+        private const int SpecterArenaBossId = 400003;
+        private const int SpecterAbyssSlimeIdBase = 500000;
+        private const int SpecterGlobBossId = 600001;
+
+        private VoidSpecterSummonDirector _vmSpecterDirector;
+        private VoidSpecterHostAdapter _vmSpecterAdapter;
+        private VmMode _lastVmSpecterMode = VmMode.Surface;
+        private Vector3 _lastVmSpecterHeroPos;
+        private bool _hasVmSpecterHeroPos;
+        private readonly RaycastHit[] _vmSpecterRayHits = new RaycastHit[16];
+        private readonly Dictionary<int, SurfaceMob> _vmSpecterMobById = new Dictionary<int, SurfaceMob>(32);
+        private readonly Dictionary<int, int> _vmSpecterAbyssSlimeIdxById = new Dictionary<int, int>(16);
+
+        private VoidSpecterSummonDirector EnsureVaelMoraSpecterDirector()
+        {
+            if (_vmSpecterDirector == null || _vmSpecterDirector.gameObject == null)
+                _vmSpecterDirector = VoidSpecterSummonDirector.EnsureForScene(gameObject.scene);
+            return _vmSpecterDirector;
+        }
+
+        private VoidSpecterHostAdapter EnsureVaelMoraSpecterAdapter()
+        {
+            if (_vmSpecterAdapter != null) return _vmSpecterAdapter;
+            _vmSpecterAdapter = new VoidSpecterHostAdapter
+            {
+                GetHeroFeetPos = GetVaelMoraSpecterHeroFeetPos,
+                GetHeroForward = GetVaelMoraSpecterHeroForward,
+                SampleGroundY = SampleVaelMoraSpecterGroundY,
+                HasLineClear = HasVaelMoraSpecterLineClear,
+                IsPausedOrDead = IsVaelMoraSpecterPausedOrDead,
+                GetHeroUnit = () => _heroUnit,
+                CollectTargets = CollectVaelMoraSpecterTargets,
+                ResolveLiveTargetPos = ResolveVaelMoraSpecterLiveTargetPos,
+                OnBoltImpact = HandleVaelMoraSpecterBoltImpact
+            };
+            return _vmSpecterAdapter;
+        }
+
+        private void ClearVaelMoraVoidSpecters(bool playDismissVfx = false)
+        {
+            if (_vmSpecterDirector != null)
+                _vmSpecterDirector.ClearAll(playDismissVfx);
+            _vmSpecterMobById.Clear();
+            _vmSpecterAbyssSlimeIdxById.Clear();
+            _hasVmSpecterHeroPos = false;
+        }
+
+        private void SyncVaelMoraSpecterZoneState(bool checkTeleport)
+        {
+            if (Mode != _lastVmSpecterMode)
+            {
+                bool crossedZone = _lastVmSpecterMode == VmMode.Abyss
+                    || Mode == VmMode.Abyss
+                    || Mode == VmMode.DiveTransition
+                    || (_lastVmSpecterMode == VmMode.Surface && Mode == VmMode.Arena)
+                    || (_lastVmSpecterMode == VmMode.Arena && Mode == VmMode.Surface);
+                _lastVmSpecterMode = Mode;
+                if (crossedZone)
+                    ClearVaelMoraVoidSpecters(playDismissVfx: false);
+            }
+
+            if (_hero != null && _vmSpecterDirector != null && _vmSpecterDirector.ActiveCount > 0)
+            {
+                Vector3 curPos = GetVaelMoraSpecterHeroFeetPos();
+                if (checkTeleport && _hasVmSpecterHeroPos && (curPos - _lastVmSpecterHeroPos).sqrMagnitude > 35f * 35f)
+                    ClearVaelMoraVoidSpecters(playDismissVfx: false);
+                _lastVmSpecterHeroPos = curPos;
+                _hasVmSpecterHeroPos = true;
+            }
+            else
+            {
+                _hasVmSpecterHeroPos = false;
+            }
+        }
+
+        private void TickVaelMoraVoidSpecters(float dt)
+        {
+            SyncVaelMoraSpecterZoneState(checkTeleport: true);
+            if (_vmSpecterDirector != null)
+                _vmSpecterDirector.Tick(dt, EnsureVaelMoraSpecterAdapter());
+        }
+
+        private bool IsVaelMoraSpecterPausedOrDead()
+        {
+            return !Initialized
+                || Mode == VmMode.Dead
+                || Mode == VmMode.Dialogue
+                || Mode == VmMode.Tribunal
+                || Mode == VmMode.DiveTransition
+                || TacticalPaused
+                || IsVaelMoraMenuOpen
+                || BossVideoBlocking
+                || CutsceneVideoOverlayController.AnyPlaying
+                || TimeLoopRewindOverlay.IsPlaying;
+        }
+
+        private Vector3 GetVaelMoraSpecterHeroFeetPos()
+        {
+            if (Mode == VmMode.Abyss)
+                return LabToWorld(SwimX, SwimY) - Vector3.up * 0.8f;
+            return _hero != null ? (_hero.position - Vector3.up * _heroFoot) : Vector3.zero;
+        }
+
+        private Vector3 GetVaelMoraSpecterHeroForward()
+        {
+            if (Mode == VmMode.Abyss)
+                return new Vector3(_swim.FacingSign, 0f, 0f);
+            if (_hero == null) return Vector3.forward;
+            Vector3 fwd = Flat(_hero.forward);
+            return fwd.sqrMagnitude > 0.0001f ? fwd.normalized : Vector3.forward;
+        }
+
+        private float SampleVaelMoraSpecterGroundY(Vector3 worldPos)
+        {
+            if (Mode == VmMode.Abyss)
+                return LabToWorld(SwimX, SwimY).y - 0.8f;
+            float refY = _hero != null ? (_hero.position.y - _heroFoot) : worldPos.y;
+            float gy = ProbeGround(new Vector3(worldPos.x, Mathf.Max(worldPos.y, refY) + 1.8f, worldPos.z), out bool found);
+            if (found && gy >= VaelMoraWorldBuilder.RavineY + 8f)
+                return gy;
+            if (Mode == VmMode.Arena && World != null)
+                return World.GuardianArenaCenter.y;
+            return found ? gy : refY;
+        }
+
+        private bool HasVaelMoraSpecterLineClear(Vector3 fromPos, Vector3 toPos)
+        {
+            if (Mode == VmMode.Abyss)
+            {
+                if (World == null || World.LabyrinthRoot == null) return true;
+                Vector3 a = new Vector3(fromPos.x, fromPos.y + 0.6f, World.LabyrinthOrigin.z);
+                Vector3 b = new Vector3(toPos.x, toPos.y + 0.6f, World.LabyrinthOrigin.z);
+                Vector3 delta = b - a;
+                float dist = delta.magnitude;
+                if (dist <= 0.05f) return true;
+                int n = Physics.RaycastNonAlloc(a, delta / dist, _vmSpecterRayHits, dist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < n; i++)
+                    if (IsSolidAbyssWallCollider(_vmSpecterRayHits[i].collider)) return false;
+                return true;
+            }
+            return CombatLineOfSightAndDetour.HasCombatLineOfSight(fromPos, toPos, _hero, null);
+        }
+
+        private Vector3 ResolveSafeVaelMoraSpecterSpawnPos(Vector3 desired, Vector3 anchor)
+        {
+            Vector3 clamped = CombatLineOfSightAndDetour.ClampPointBeforeWall(anchor, desired, _hero);
+            float refY = _hero != null ? (_hero.position.y - _heroFoot) : anchor.y;
+            float gy = ProbeGround(new Vector3(clamped.x, Mathf.Max(clamped.y, refY) + 2.0f, clamped.z), out bool found);
+            bool validSpot = found
+                && gy >= VaelMoraWorldBuilder.RavineY + 8f
+                && !VaelMoraLayout.IsChasm(new VmVec2(clamped.x, clamped.z))
+                && ((Progress != null && Progress.HasAcidImmunity) || !IsHeroInAcid(new Vector3(clamped.x, gy, clamped.z)));
+            if (validSpot)
+                return new Vector3(clamped.x, gy, clamped.z);
+            return anchor;
+        }
+
+        private void SpawnVaelMoraVoidSpecterFromSkill(ClassSkillBarSlotData s, bool triggerPortalChoreography, bool playSpawnSfx)
+        {
+            if (Mode == VmMode.Dead || _hero == null) return;
+            SyncVaelMoraSpecterZoneState(checkTeleport: false);
+            Vector3 heroFeet = GetVaelMoraSpecterHeroFeetPos();
+            Vector3 heroFwd = GetVaelMoraSpecterHeroForward();
+
+            Vector3 spawnPos = Mode == VmMode.Abyss
+                ? new Vector3(heroFeet.x + _swim.FacingSign * 1.4f, heroFeet.y, heroFeet.z)
+                : ResolveSafeVaelMoraSpecterSpawnPos(heroFeet + heroFwd * 1.8f, heroFeet);
+
+            string skillId = s != null && !string.IsNullOrEmpty(s.SkillId) ? s.SkillId : ClonePathCatalog.VazInvocarEspectro;
+            bool isAscended = _heroUnit != null && _heroUnit.IsSkillTranscended(skillId);
+            float duration = VoidSpecterSummonRules.ResolveDurationForUnit(_heroUnit, skillId);
+            float effPower = VoidSpecterSummonRules.ComputeEffectivePowerMultiplier(_heroUnit, s != null ? s.PowerMultiplier : 1.42f, skillId);
+
+            var director = EnsureVaelMoraSpecterDirector();
+            director?.SpawnSpecter(
+                spawnPos,
+                duration,
+                effPower,
+                isAscended,
+                EnsureVaelMoraSpecterAdapter(),
+                triggerPortalChoreography: triggerPortalChoreography,
+                playSpawnSfx: playSpawnSfx);
+            _lastVmSpecterMode = Mode;
+            _lastVmSpecterHeroPos = heroFeet;
+            _hasVmSpecterHeroPos = true;
+
+            _hud?.Toast(LocalizationCatalog.T(
+                $"Espectro do Vazio invocado por {duration:0}s!",
+                $"Void Specter summoned for {duration:0}s!",
+                Lang), 2.4f);
+        }
+
+        private void SpawnVaelMoraUltimateBonusVoidSpecters(Vector3 center)
+        {
+            if (Mode == VmMode.Dead || Mode == VmMode.Abyss || _hero == null) return;
+            SyncVaelMoraSpecterZoneState(checkTeleport: false);
+            var director = EnsureVaelMoraSpecterDirector();
+            var adapter = EnsureVaelMoraSpecterAdapter();
+            if (director == null || adapter == null) return;
+
+            Vector3 right = Flat(_hero.right);
+            if (right.sqrMagnitude < 0.001f) right = Vector3.right;
+            right.Normalize();
+
+            bool isAsc = _heroUnit != null && _heroUnit.IsSkillTranscended(ClonePathCatalog.VazInvocarEspectro);
+            float duration = VoidSpecterSummonRules.ResolveDurationForUnit(_heroUnit, ClonePathCatalog.VazInvocarEspectro);
+            float effPower = VoidSpecterSummonRules.ComputeEffectivePowerMultiplier(_heroUnit, 1.35f, ClonePathCatalog.VazInvocarEspectro);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 candidate = ResolveSafeVaelMoraSpecterSpawnPos(center + right * (side * 1.9f), center);
+                director.SpawnSpecter(
+                    candidate,
+                    duration,
+                    effPower,
+                    isAsc,
+                    adapter,
+                    triggerPortalChoreography: false,
+                    playSpawnSfx: false);
+            }
+            _lastVmSpecterMode = Mode;
+            _lastVmSpecterHeroPos = GetVaelMoraSpecterHeroFeetPos();
+            _hasVmSpecterHeroPos = true;
+        }
+
+        private void CollectVaelMoraSpecterTargets(List<VoidSpecterTargetProxy> dst)
+        {
+            dst.Clear();
+            _vmSpecterMobById.Clear();
+            _vmSpecterAbyssSlimeIdxById.Clear();
+            if (Mode == VmMode.Dead || _hero == null) return;
+
+            if (Mode == VmMode.Abyss)
+            {
+                for (int i = 0; i < AbyssSlimes.Count; i++)
+                {
+                    var s = AbyssSlimes[i];
+                    if (s == null || s.Brain == null || s.Brain.State == SlimeAiState.Morto || s.Brain.State == SlimeAiState.Contraindo)
+                        continue;
+                    int id = SpecterAbyssSlimeIdBase + i;
+                    _vmSpecterAbyssSlimeIdxById[id] = i;
+                    dst.Add(new VoidSpecterTargetProxy
+                    {
+                        Id = id,
+                        Payload = s,
+                        Position = LabToWorld(s.Brain.X, s.Brain.Y) - Vector3.up * 0.8f,
+                        BodyRadius = 1.0f,
+                        IsBoss = s.Brain.Kind == VaelMoraMobKind.SlimeDivisorMeduso || s.Brain.Kind == VaelMoraMobKind.CriaturaDaFossa
+                    });
+                }
+                if (_inBossChamber && !Slime.IsResolved && Slime.Phase == GuardianPhase.Combate && GlobCombat != null && !GlobCombat.Defeated)
+                {
+                    float hr = (GlobCombat.CoreExposed ? 5.5f : 4.5f) * GlobCombat.GeoScale;
+                    dst.Add(new VoidSpecterTargetProxy
+                    {
+                        Id = SpecterGlobBossId,
+                        Payload = GlobCombat,
+                        Position = GW(GlobCombat.BossX, GlobCombat.BossY) - Vector3.up * 0.8f,
+                        BodyRadius = hr,
+                        IsBoss = true
+                    });
+                }
+                var aj = FindJackpotInThisScene();
+                if (aj != null && aj.IsTargetable)
+                {
+                    dst.Add(new VoidSpecterTargetProxy
+                    {
+                        Id = SpecterJackpotTargetId,
+                        Payload = aj,
+                        Position = aj.WorldPosition,
+                        BodyRadius = JackpotBodyRadius,
+                        IsBoss = false
+                    });
+                }
+                return;
+            }
+
+            if (Mode != VmMode.Surface && Mode != VmMode.Arena) return;
+
+            Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
+
+            for (int i = 0; i < SurfaceMobs.Count; i++)
+            {
+                var m = SurfaceMobs[i];
+                if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                int id = SpecterSurfaceMobIdBase + i;
+                _vmSpecterMobById[id] = m;
+                dst.Add(new VoidSpecterTargetProxy
+                {
+                    Id = id,
+                    Payload = m,
+                    Position = m.T.position,
+                    BodyRadius = Mathf.Max(0.45f, m.Body),
+                    IsBoss = false
+                });
+            }
+
+            var jackpot = FindJackpotInThisScene();
+            if (jackpot != null && jackpot.IsTargetable)
+            {
+                dst.Add(new VoidSpecterTargetProxy
+                {
+                    Id = SpecterJackpotTargetId,
+                    Payload = jackpot,
+                    Position = jackpot.WorldPosition,
+                    BodyRadius = JackpotBodyRadius,
+                    IsBoss = false
+                });
+            }
+
+            if (Mode == VmMode.Surface && Tree.Phase == GuardianPhase.Combate && !Tree.IsResolved && TreeFight != null)
+            {
+                for (int i = 0; i < TreeFight.Soldiers.Count; i++)
+                {
+                    var sol = TreeFight.Soldiers[i];
+                    if (sol == null || !sol.Alive) continue;
+                    dst.Add(new VoidSpecterTargetProxy
+                    {
+                        Id = SpecterTreeSoldierIdBase + sol.Id,
+                        Payload = sol,
+                        Position = GetTreeSoldierWorldPos(sol),
+                        BodyRadius = 0.95f * sol.Scale,
+                        IsBoss = false
+                    });
+                }
+            }
+
+            if (IsBossTargetValid(VmBossTargetKind.AncestralTree, -1))
+            {
+                dst.Add(new VoidSpecterTargetProxy
+                {
+                    Id = SpecterAncestralTreeId,
+                    Payload = Tree,
+                    Position = World.GiantTree.position,
+                    BodyRadius = AncestralTreeBodyRadius,
+                    IsBoss = true
+                });
+            }
+
+            if (IsBossTargetValid(VmBossTargetKind.CosmicSerpent, -1)
+                && TryGetBossTargetInfo(VmBossTargetKind.CosmicSerpent, -1, heroFeet, out Vector3 serpPos, out _, out float serpRadius, out _, out _))
+            {
+                dst.Add(new VoidSpecterTargetProxy
+                {
+                    Id = SpecterCosmicSerpentId,
+                    Payload = SerpentFight,
+                    Position = serpPos,
+                    BodyRadius = serpRadius,
+                    IsBoss = true
+                });
+            }
+
+            bool arenaStarted = Vael != null ? (_vaelBegun && !Vael.Defeated) : (ArenaFight != null && ArenaFight.Started && !ArenaFight.Defeated);
+            if (arenaStarted && IsBossTargetValid(VmBossTargetKind.ArenaBoss, -1)
+                && TryGetBossTargetInfo(VmBossTargetKind.ArenaBoss, -1, heroFeet, out Vector3 arenaPos, out _, out float arenaRadius, out _, out _))
+            {
+                dst.Add(new VoidSpecterTargetProxy
+                {
+                    Id = SpecterArenaBossId,
+                    Payload = (object)Vael ?? ArenaFight,
+                    Position = arenaPos,
+                    BodyRadius = arenaRadius,
+                    IsBoss = true
+                });
+            }
+        }
+
+        private Vector3? ResolveVaelMoraSpecterLiveTargetPos(int targetId)
+        {
+            if (targetId == SpecterJackpotTargetId)
+            {
+                var j = FindJackpotInThisScene();
+                return j != null && j.IsTargetable ? j.WorldPosition : (Vector3?)null;
+            }
+            if (targetId >= SpecterAbyssSlimeIdBase && targetId < SpecterGlobBossId)
+            {
+                if (_vmSpecterAbyssSlimeIdxById.TryGetValue(targetId, out int idx)
+                    && idx >= 0 && idx < AbyssSlimes.Count)
+                {
+                    var abs = AbyssSlimes[idx];
+                    if (abs != null && abs.Brain != null && abs.Brain.State != SlimeAiState.Morto && abs.Brain.State != SlimeAiState.Contraindo)
+                        return LabToWorld(abs.Brain.X, abs.Brain.Y) - Vector3.up * 0.8f;
+                }
+                return null;
+            }
+            if (targetId == SpecterGlobBossId)
+            {
+                if (Mode == VmMode.Abyss && _inBossChamber && !Slime.IsResolved && Slime.Phase == GuardianPhase.Combate && GlobCombat != null && !GlobCombat.Defeated)
+                    return GW(GlobCombat.BossX, GlobCombat.BossY) - Vector3.up * 0.8f;
+                return null;
+            }
+            if (targetId >= SpecterTreeSoldierIdBase && targetId < 400000)
+            {
+                int solId = targetId - SpecterTreeSoldierIdBase;
+                if (IsBossTargetValid(VmBossTargetKind.TreeSoldier, solId))
+                {
+                    var sol = FindTreeSoldierById(solId);
+                    if (sol != null) return GetTreeSoldierWorldPos(sol);
+                }
+                return null;
+            }
+            if (targetId == SpecterAncestralTreeId)
+                return IsBossTargetValid(VmBossTargetKind.AncestralTree, -1) ? World.GiantTree.position : (Vector3?)null;
+            if (targetId == SpecterCosmicSerpentId)
+            {
+                if (_hero == null || !IsBossTargetValid(VmBossTargetKind.CosmicSerpent, -1)) return null;
+                Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+                return TryGetBossTargetInfo(VmBossTargetKind.CosmicSerpent, -1, feet, out Vector3 sp, out _, out _, out _, out _) ? sp : (Vector3?)null;
+            }
+            if (targetId == SpecterArenaBossId)
+            {
+                if (_hero == null || !IsBossTargetValid(VmBossTargetKind.ArenaBoss, -1)) return null;
+                Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+                return TryGetBossTargetInfo(VmBossTargetKind.ArenaBoss, -1, feet, out Vector3 bp, out _, out _, out _, out _) ? bp : (Vector3?)null;
+            }
+            if (_vmSpecterMobById.TryGetValue(targetId, out var m) && m != null && m.Alive && m.T != null && m.T.gameObject.activeInHierarchy)
+                return m.T.position;
+            return null;
+        }
+
+        private void HandleVaelMoraSpecterBoltImpact(
+            VoidSpecterTargetProxy proxy,
+            float boltPowerMult,
+            bool isOvercharge,
+            int shotNumber,
+            Vector3 specterPos,
+            Vector3 impactPos)
+        {
+            if (Mode == VmMode.Dead || _hero == null) return;
+            string prevCastId = LastCastSkillId;
+            LastCastSkillId = ClonePathCatalog.VazInvocarEspectro;
+            float faithMult = _heroUnit?.Statuses != null ? MapStatusRules.MagicPowerMultiplier(_heroUnit.Statuses) : 1f;
+            float effPower = Mathf.Max(0.25f, boltPowerMult) * faithMult;
+
+            try
+            {
+                if (proxy.Id == SpecterJackpotTargetId)
+                {
+                    var j = FindJackpotInThisScene();
+                    if (j != null && j.IsTargetable)
+                    {
+                        int dmg = HeroHitOnElement(j.Level, Mathf.RoundToInt(j.Defense), ElementType.Dark, RelativeArc.Front, 1f, effPower);
+                        int dealt = j.ApplyDamage(Mathf.Max(1, dmg), _lastHitWasCrit || isOvercharge);
+                        if (dealt > 0)
+                            FloatingDamageNumberSystem.Spawn(j.WorldPosition + Vector3.up * (j.VisualHeightMeters + 0.35f), dealt,
+                                FloatingDamageNumberSystem.ResolveKindFromHit(null, ElementType.Dark), _lastHitWasCrit);
+                    }
+                    return;
+                }
+
+                if (proxy.Id >= SpecterAbyssSlimeIdBase && proxy.Id < SpecterGlobBossId)
+                {
+                    if (proxy.Payload is AbyssSlime abs && abs.Brain != null && abs.Brain.State != SlimeAiState.Morto && abs.Brain.State != SlimeAiState.Contraindo)
+                    {
+                        var mu = MobUnitFor(VaelMoraMobCatalog.Get(abs.Brain.Kind), abs.DepthLevelBonus);
+                        int dmg = HeroHitOnElement(mu.Level, mu.EffectiveDef, ElementType.Dark, RelativeArc.Front, 1f, effPower);
+                        int dealt = abs.Brain.TakeDamage(Mathf.Max(1, dmg));
+                        if (dealt > 0)
+                        {
+                            FloatingDamageNumberSystem.Spawn(LabToWorld(abs.Brain.X, abs.Brain.Y, -0.8f) + Vector3.up * 1.1f, dealt,
+                                FloatingDamageNumberSystem.ResolveKindFromHit(null, ElementType.Dark), _lastHitWasCrit);
+                            if (abs.Brain.State != SlimeAiState.Morto) abs.Rig?.PlayHit();
+                        }
+                    }
+                    return;
+                }
+
+                if (proxy.Id == SpecterGlobBossId)
+                {
+                    if (Mode == VmMode.Abyss && _inBossChamber && !Slime.IsResolved && Slime.Phase == GuardianPhase.Combate && GlobCombat != null && !GlobCombat.Defeated)
+                    {
+                        int dmg = HeroHitOnElement(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef, ElementType.Dark, RelativeArc.Front, 1f, effPower);
+                        int dealt = GlobCombat.Damage(Mathf.Max(1, dmg));
+                        if (dealt > 0)
+                        {
+                            GlobModel?.PlayHit();
+                            Vector3 hitPop = GW(GlobCombat.BossX, GlobCombat.BossY, -1.2f) + Vector3.up * 1.4f;
+                            FloatingDamageNumberSystem.Spawn(hitPop, dealt,
+                                FloatingDamageNumberSystem.ResolveKindFromHit(null, ElementType.Dark), _lastHitWasCrit || GlobCombat.CoreExposed);
+                            if (World != null && World.CosmicSlime != null && Application.isPlaying)
+                                TargetHitFlash.Flash(World.CosmicSlime, _lastHitWasCrit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, 0.10f);
+                        }
+                    }
+                    return;
+                }
+
+                if (proxy.Id >= SpecterTreeSoldierIdBase && proxy.Id < 400000)
+                {
+                    int solId = proxy.Id - SpecterTreeSoldierIdBase;
+                    if (IsBossTargetValid(VmBossTargetKind.TreeSoldier, solId))
+                        ApplyHeroDamageToBoss(VmBossTargetKind.TreeSoldier, solId, effPower, isSkill: true, heavy: isOvercharge, element: ElementType.Dark, isRanged: true, reachMeters: 36f);
+                    return;
+                }
+
+                if (proxy.Id == SpecterAncestralTreeId)
+                {
+                    if (IsBossTargetValid(VmBossTargetKind.AncestralTree, -1))
+                        ApplyHeroDamageToBoss(VmBossTargetKind.AncestralTree, 0, effPower, isSkill: true, heavy: isOvercharge, element: ElementType.Dark, isRanged: true, reachMeters: 36f);
+                    return;
+                }
+
+                if (proxy.Id == SpecterCosmicSerpentId)
+                {
+                    if (IsBossTargetValid(VmBossTargetKind.CosmicSerpent, -1))
+                        ApplyHeroDamageToBoss(VmBossTargetKind.CosmicSerpent, -1, effPower, isSkill: true, heavy: isOvercharge, element: ElementType.Dark, isRanged: true, reachMeters: 36f);
+                    return;
+                }
+
+                if (proxy.Id == SpecterArenaBossId)
+                {
+                    if (IsBossTargetValid(VmBossTargetKind.ArenaBoss, -1))
+                        ApplyHeroDamageToBoss(VmBossTargetKind.ArenaBoss, 0, effPower, isSkill: true, heavy: isOvercharge, element: ElementType.Dark, isRanged: true, reachMeters: 36f);
+                    return;
+                }
+
+                SurfaceMob primaryMob = proxy.Payload as SurfaceMob;
+                if (primaryMob != null && primaryMob.Alive && primaryMob.T != null && primaryMob.T.gameObject.activeInHierarchy)
+                    ApplyVoidSpecterBoltHitOnSurfaceMob(primaryMob, effPower, isOvercharge, specterPos);
+
+                if (isOvercharge)
+                {
+                    float splashR = VoidSpecterSummonRules.BoltSplashRadiusMeters;
+                    for (int i = 0; i < SurfaceMobs.Count; i++)
+                    {
+                        var other = SurfaceMobs[i];
+                        if (other == null || ReferenceEquals(other, primaryMob) || !other.Alive || other.T == null || !other.T.gameObject.activeInHierarchy)
+                            continue;
+                        if (Vector3.Distance(Flat(other.T.position), Flat(impactPos)) > splashR + Mathf.Max(0.45f, other.Body))
+                            continue;
+                        if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(impactPos, other.T.position, _hero, other.T))
+                            continue;
+                        ApplyVoidSpecterBoltHitOnSurfaceMob(other, effPower * 0.55f, heavy: false, specterPos: impactPos);
+                    }
+                }
+            }
+            finally
+            {
+                LastCastSkillId = prevCastId;
+            }
+        }
+
+        private void ApplyVoidSpecterBoltHitOnSurfaceMob(SurfaceMob m, float power, bool heavy, Vector3 specterPos)
+        {
+            if (m == null || !m.Alive || m.T == null || _hero == null) return;
+            Vector3 ep = m.T.position;
+            float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(specterPos.y, ep.y);
+            var arc = TacticalTerrainRules.ComputeArc(specterPos.x, specterPos.z, ep.x, ep.z, m.T.eulerAngles.y);
+            float arcMult = Session != null && Session.Rng != null
+                ? TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng)
+                : (arc == RelativeArc.Back ? 1.25f : arc == RelativeArc.Flank ? 1.12f : 1.0f);
+
+            var mu = MobUnitFor(m);
+            int dmg = HeroHitOnElement(mu.Level, mu.EffectiveDef, ElementType.Dark, arc, heightMult * arcMult, power);
+            if (m.Kind == VaelMoraMobKind.TroncoEscudo)
+            {
+                var to = Flat(ep - specterPos);
+                float ang = to.sqrMagnitude > 0.001f ? Vector3.Angle(m.T.forward, -to.normalized) : 0f;
+                dmg = TreeMobRules.ApplyShieldTrunkDamage(dmg, ang, heavy, ref m.HeavyHits, ref m.ShieldBroken);
+                if (m.ShieldBroken)
+                {
+                    foreach (var tr in m.T.GetComponentsInChildren<Transform>(true))
+                        if (tr.name == "BranchShield") { tr.gameObject.SetActive(false); break; }
+                }
+            }
+
+            m.Aggro = true;
+            m.HitThisFrame = true;
+            m.LastAttackerIsPartner = false;
+            m.ShowBarTimer = 6.0f;
+
+            var rank = m.Def != null && m.Def.IsElite ? StatusTargetRank.General : StatusTargetRank.Common;
+            float poisonSec = MapStatusRules.ResolveDurationFor(ClonePathCatalog.VazInvocarEspectro, StatusEffectType.Poison, rank);
+            if (poisonSec > 0.05f)
+            {
+                MapStatusRules.ApplyOrRefresh(m.Statuses, StatusEffectType.Poison, poisonSec);
+                FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (MobHeight(m.Kind) + 0.5f), 0, DamagePopupKind.Status, false, false, StatusEffectType.Poison.ToString().ToUpperInvariant());
+                SfxEventRouter.TryPlayBestRef(
+                    SfxSkillResolver.StatusApplyRefs(ClonePathCatalog.VazInvocarEspectro, StatusEffectType.Poison),
+                    ep,
+                    0.72f);
+            }
+
+            if (_lastWetElementalMod.IsModified && !string.IsNullOrEmpty(_lastWetElementalMod.ShortTagPt))
+                FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (MobHeight(m.Kind) + 1.15f), 0,
+                    _lastWetElementalMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
+                    false, false, _lastWetElementalMod.ShortTagPt);
+
+            DamageMobDetailed(m, dmg, heavy, isSkill: false, ElementType.Dark, specterPos, _lastHitWasCrit, fromPartner: true, attacker: _heroUnit, attackArc: arc);
         }
 
         // ================================================================ Casting Time (SkillCastRules) + VFX de 24 Arquétipos
@@ -569,7 +1172,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             for (int k = 0; k < _skillCd.Length; k++)
                 _skillCd[k] = Mathf.Max(_skillCd[k], CombatUnitState.GlobalCooldownSeconds);
             LastCastSkillId = slot.SkillId;
-            if (slot.InflictsStatus != StatusEffectType.None && MapStatusRules.IsPositive(slot.InflictsStatus) && MapStatusRules.IsSupportedOnMap(slot.InflictsStatus))
+            if (!VoidSpecterSummonRules.IsVoidSpecterSkill(slot.SkillId)
+                && slot.InflictsStatus != StatusEffectType.None
+                && MapStatusRules.IsPositive(slot.InflictsStatus)
+                && MapStatusRules.IsSupportedOnMap(slot.InflictsStatus))
                 ApplyPartyPositiveStatus(slot.SkillId, slot.InflictsStatus);
 
             string school = cast.Spec != null ? cast.Spec.CastAnimationSchool : "";
@@ -1174,7 +1780,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             LastCastSkillId = s.SkillId;
 
             // Status positivo automático de skills ofensivas (ex.: Haste/Berserk/Protect)
-            if (s.InflictsStatus != StatusEffectType.None && MapStatusRules.IsPositive(s.InflictsStatus) && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
+            if (!VoidSpecterSummonRules.IsVoidSpecterSkill(s.SkillId)
+                && s.InflictsStatus != StatusEffectType.None
+                && MapStatusRules.IsPositive(s.InflictsStatus)
+                && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
                 ApplyPartyPositiveStatus(s.SkillId, s.InflictsStatus);
         }
 
@@ -1303,6 +1912,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Apply = () =>
                 {
                     if (Mode == VmMode.Dead) return;
+                    if (VoidSpecterSummonRules.IsVoidSpecterSkill(s.SkillId))
+                    {
+                        SpawnVaelMoraVoidSpecterFromSkill(s, triggerPortalChoreography: true, playSpawnSfx: true);
+                        return;
+                    }
                     if (s.InflictsStatus != StatusEffectType.None && MapStatusRules.IsPositive(s.InflictsStatus) && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
                         ApplyPartyPositiveStatus(s.SkillId, s.InflictsStatus);
 
@@ -1799,6 +2413,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             ApplySurfaceBossAreaDamage(s, spec, center);
             SpawnVmArchetypeSkillVfx(s, center + Vector3.up * 0.25f, Mathf.Max(2.2f, spec.VisualRadiusMeters), 1.05f);
             _audio?.Play(_audio.Impact, 0.85f, 0.85f);
+            if (string.Equals(s.SkillId, ClonePathCatalog.VazColapsoApocalipse, StringComparison.OrdinalIgnoreCase))
+                SpawnVaelMoraUltimateBonusVoidSpecters(center);
         }
 
         private void ApplySurfaceConeSkill(ClassSkillBarSlotData s, SkillDeliverySpec spec, Vector3 dir)
@@ -2139,6 +2755,22 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (s == null) return;
             FaceNearestCombatTargetForAttack();
             if (!alreadyPaid) PaySkillCostAndCooldown(i, s);
+
+            if (VoidSpecterSummonRules.IsVoidSpecterSkill(s.SkillId))
+            {
+                if (_heroAnim != null)
+                {
+                    var st = _heroAnim.GetLoadedClip(HeroMotionState.MagicSummoner) != null
+                        ? HeroMotionState.MagicSummoner
+                        : HeroMotionState.MagicHeal;
+                    var clip = _heroAnim.GetLoadedClip(st);
+                    if (clip != null)
+                        _heroAnim.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(clip), st, 0.34f, s.SkillId, null, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f);
+                }
+                SpawnVaelMoraVoidSpecterFromSkill(s, triggerPortalChoreography: true, playSpawnSfx: true);
+                _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.35f);
+                return;
+            }
 
             Vector3 targetPos = ResolveAttackAimPoint(4.0f);
             float impact = PlayVmSkillGesture(s.SkillId, targetPos, s.Element);
