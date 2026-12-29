@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
@@ -320,18 +321,29 @@ namespace PlanetDiscover.Presentation.AureaNexo
         }
     }
 
-    /// <summary>Pulso suave de luz dourado-ciano nas entradas 3D [F] dos prédios funcionais.</summary>
+    /// <summary>Pulso suave legado de luz nas entradas 3D [F], preservando a escala original do objeto.</summary>
     public sealed class AureaNexoEntrancePortalBeacon : MonoBehaviour
     {
         public Transform GlowRingTransform;
         public Light AccentLight;
         private float _phase;
         private float _baseIntensity;
+        private Vector3 _baseRingScale = Vector3.one;
+        private bool _hasBaseRingScale;
 
         private void Awake()
         {
             _phase = (transform.position.x * 0.11f + transform.position.z * 0.19f);
             if (AccentLight != null) _baseIntensity = AccentLight.intensity;
+        }
+
+        private void Start()
+        {
+            if (GlowRingTransform != null)
+            {
+                _baseRingScale = GlowRingTransform.localScale;
+                _hasBaseRingScale = true;
+            }
         }
 
         private void Update()
@@ -340,8 +352,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
             float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 2.3f + _phase);
             if (GlowRingTransform != null)
             {
+                if (!_hasBaseRingScale)
+                {
+                    _baseRingScale = GlowRingTransform.localScale;
+                    _hasBaseRingScale = true;
+                }
                 float s = 0.96f + pulse * 0.08f;
-                GlowRingTransform.localScale = new Vector3(s, 1f, s);
+                GlowRingTransform.localScale = new Vector3(_baseRingScale.x * s, _baseRingScale.y, _baseRingScale.z * s);
             }
             if (AccentLight != null)
                 AccentLight.intensity = _baseIntensity * (0.82f + pulse * 0.36f);
@@ -1261,27 +1278,40 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         internal void AttachEntrancePortalVfx(GameObject slotRoot)
         {
-            var cyan = GetOrCreateMasterMaterial("cyan_crystal");
-            var gold = GetOrCreateMasterMaterial("gold_trim");
+            if (slotRoot == null) return;
+            string modelHint = DetectDoorModelHint(slotRoot);
+            DoorFrameAuraVfxController.Attach(slotRoot, modelHint);
+        }
 
-            var ring = Prim(PrimitiveType.Cylinder, "PortalThresholdRing", slotRoot.transform,
-                new Vector3(0f, 0.06f, 0.65f), new Vector3(3.6f, 0.03f, 3.6f), cyan);
-            Prim(PrimitiveType.Cylinder, "PortalGoldRim", slotRoot.transform,
-                new Vector3(0f, 0.04f, 0.65f), new Vector3(4.1f, 0.025f, 4.1f), gold);
+        private static string DetectDoorModelHint(GameObject slotRoot)
+        {
+            if (slotRoot == null) return null;
+            string hint = MatchKnownDoorModel(slotRoot.name);
+            if (hint != null) return hint;
 
-            var lightGo = new GameObject("PortalSoftBeaconLight");
-            lightGo.transform.SetParent(slotRoot.transform, false);
-            lightGo.transform.localPosition = new Vector3(0f, 2.8f, 1.1f);
-            var lt = lightGo.AddComponent<Light>();
-            lt.type = LightType.Point;
-            lt.color = new Color(0.32f, 0.90f, 1.00f);
-            lt.range = 10f;
-            lt.intensity = 1.6f;
-            lt.shadows = LightShadows.None;
+            var transforms = slotRoot.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                var tr = transforms[i];
+                if (tr == null) continue;
+                hint = MatchKnownDoorModel(tr.name);
+                if (hint != null) return hint;
+            }
+            return null;
+        }
 
-            var beacon = slotRoot.AddComponent<AureaNexoEntrancePortalBeacon>();
-            beacon.GlowRingTransform = ring.transform;
-            beacon.AccentLight = lt;
+        private static string MatchKnownDoorModel(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            if (name.IndexOf("door_stained_glass_arch", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "door_stained_glass_arch";
+            if (name.IndexOf("door_gothic_arched_portal", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "door_gothic_arched_portal";
+            if (name.IndexOf("door_imperial_double_gate", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "door_imperial_double_gate";
+            if (name.IndexOf("door_cosmic_portal_arch", StringComparison.OrdinalIgnoreCase) >= 0)
+                return "door_cosmic_portal_arch";
+            return null;
         }
 
         private void NormalizeLoadedModel(GameObject inst, AureaNexoAssetSlotSpec spec)
