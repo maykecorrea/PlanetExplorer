@@ -520,6 +520,7 @@ namespace PlanetDiscover.Core.Items
                 SpecialEffect = "Drop exclusivo de Chefe: +12% Crítico e +18% Resistência a Efeitos.",
                 Category = ItemCategory.Equipment,
                 EquipSlot = EquipmentSlot.Gloves,
+                AttachToBothSides = true,
                 RarityTier = EquipmentRarityTier.BossUnique,
                 IsBossExclusive = true,
                 BossSourceSpeciesId = "vyr_corrupted_alchemist",

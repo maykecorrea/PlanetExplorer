@@ -77,13 +77,13 @@ namespace PlanetDiscover.Presentation.UI
         // Exposição calibrada: o RT do palco é LDR sem tonemapping, então a soma Key+Fill+Beauty+Rebote precisa
         // ficar perto de 1.0–1.6 de irradiância na pele; acima disso tons de pele "estouram" para branco/cinza.
         private const float BaseKeyIntensity = 2.0f;
-        private const float BaseRimIntensity = 0.78f;
-        private const float BaseFillIntensity = 0.40f;
+        private const float BaseRimIntensity = 0.52f;
+        private const float BaseFillIntensity = 0.62f;
         private const float BaseFaceBeautyIntensity = 0.64f;
         private const float ZoomedFaceBeautyIntensity = 0.78f;
         private const float BasePedestalBounceIntensity = 0.18f;
-        // Cor da Key quente-neutra calibrada (≈50%): mantém intensidade nominal ≥ 2.0 e brilho efetivo ≈ 1.0 sem estourar metais/pele.
-        private static readonly Color BaseKeyColor = new Color(0.50f, 0.48f, 0.44f);
+        // Cor da Key quente-neutra calibrada (0.44/0.42/0.39): mantém intensidade nominal >= 2.0 e brilho efetivo ~0.84 (Key:Fill ~1.45:1) sem estourar metais/pele.
+        private static readonly Color BaseKeyColor = new Color(0.44f, 0.42f, 0.39f);
         private static readonly Color BaseRimColor = new Color(0.32f, 0.88f, 1.0f);
         private static readonly Color PulseRimColor = new Color(1.0f, 0.86f, 0.42f);
         private string _activeProfileId = "hero_prince_anu";
@@ -377,7 +377,7 @@ namespace PlanetDiscover.Presentation.UI
             // TODAS as luzes ficam desligadas fora do render do palco para nunca afetar a cena do mundo!
             var keyLightGo = new GameObject("StageKeyLight");
             keyLightGo.transform.SetParent(_stageRoot.transform, false);
-            keyLightGo.transform.localRotation = Quaternion.Euler(30f, -142f, 0f);
+            keyLightGo.transform.localRotation = Quaternion.Euler(28f, -144f, 0f);
             var kl = keyLightGo.AddComponent<Light>();
             kl.type = LightType.Directional;
             kl.intensity = BaseKeyIntensity;
@@ -388,7 +388,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var rimLightGo = new GameObject("StageRimLight");
             rimLightGo.transform.SetParent(_stageRoot.transform, false);
-            rimLightGo.transform.localRotation = Quaternion.Euler(18f, 34f, 0f);
+            rimLightGo.transform.localRotation = Quaternion.Euler(20f, 18f, 0f);
             var rl = rimLightGo.AddComponent<Light>();
             rl.type = LightType.Directional;
             rl.intensity = BaseRimIntensity;
@@ -399,11 +399,11 @@ namespace PlanetDiscover.Presentation.UI
 
             var fillLightGo = new GameObject("StageFillLight");
             fillLightGo.transform.SetParent(_stageRoot.transform, false);
-            fillLightGo.transform.localRotation = Quaternion.Euler(14f, 132f, 0f);
+            fillLightGo.transform.localRotation = Quaternion.Euler(24f, 140f, 0f);
             var fl = fillLightGo.AddComponent<Light>();
             fl.type = LightType.Directional;
             fl.intensity = BaseFillIntensity;
-            fl.color = new Color(0.94f, 0.91f, 0.93f);
+            fl.color = new Color(0.92f, 0.94f, 0.98f);
             fl.shadows = LightShadows.None;
             fl.enabled = false;
             _fillLight = fl;
@@ -411,7 +411,7 @@ namespace PlanetDiscover.Presentation.UI
             // Beauty Dish frontal de retrato suave: ilumina rosto/olhos sem estourar specular no peitoral
             var faceLightGo = new GameObject("StageFaceBeautyLight");
             faceLightGo.transform.SetParent(_stageRoot.transform, false);
-            faceLightGo.transform.localPosition = new Vector3(0.26f, 1.70f, 1.68f);
+            faceLightGo.transform.localPosition = new Vector3(0f, 1.68f, 1.75f);
             var fbl = faceLightGo.AddComponent<Light>();
             fbl.type = LightType.Point;
             fbl.range = 8.0f;
@@ -582,7 +582,8 @@ namespace PlanetDiscover.Presentation.UI
 
             Vector3 keyDir = new Vector3(0.45f, 0.58f, 0.68f).normalized;
             Vector3 rimDir = new Vector3(-0.62f, 0.36f, -0.69f).normalized;
-            Vector3 fillDir = new Vector3(-0.58f, 0.14f, 0.80f).normalized;
+            Vector3 rimRightDir = new Vector3(0.62f, 0.36f, -0.69f).normalized;
+            Vector3 fillDir = new Vector3(-0.52f, 0.40f, 0.76f).normalized;
             Vector3 topDir = Vector3.up;
 
             var faces = new[]
@@ -619,13 +620,16 @@ namespace PlanetDiscover.Presentation.UI
                         float keySpot = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, keyDir)), 7f);
                         baseCol += new Color(1.00f, 0.94f, 0.84f, 0f) * (keySpot * 0.62f);
 
-                        // Faixa Rim ciano-celestial (recorte nítido de silhueta em bordas)
+                        // Faixa Rim ciano-celestial (recorte nítido de silhueta em bordas, balanceada L/R)
                         float rimStrip = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, rimDir)), 7f);
-                        baseCol += new Color(0.32f, 0.90f, 1.00f, 0f) * (rimStrip * 0.64f);
+                        baseCol += new Color(0.32f, 0.90f, 1.00f, 0f) * (rimStrip * 0.46f);
+
+                        float rimRightStrip = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, rimRightDir)), 7f);
+                        baseCol += new Color(0.32f, 0.90f, 1.00f, 0f) * (rimRightStrip * 0.42f);
 
                         // Softbox Fill frontal suave
                         float fillBounce = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, fillDir)), 5f);
-                        baseCol += new Color(0.62f, 0.68f, 0.84f, 0f) * (fillBounce * 0.32f);
+                        baseCol += new Color(0.62f, 0.68f, 0.84f, 0f) * (fillBounce * 0.48f);
 
                         baseCol.r = Mathf.Clamp01(baseCol.r);
                         baseCol.g = Mathf.Clamp01(baseCol.g);

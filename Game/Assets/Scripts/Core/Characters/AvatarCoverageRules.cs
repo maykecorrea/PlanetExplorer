@@ -33,6 +33,21 @@ namespace PlanetDiscover.Core.Characters
         public readonly float WaistDepthMeters;
         public readonly float HipsWidthMeters;
         public readonly float HipsDepthMeters;
+        public readonly float ForearmRadiusRatio;   // razão média L/R vs canônico (M01/F01)
+        public readonly float WristRadiusRatio;     // razão média L/R vs canônico (M01/F01)
+        public readonly float PalmWidthRatio;       // razão média L/R vs canônico (M01/F01)
+        public readonly float GloveOffsetLeftX;     // espaço local da raiz (+X direita, +Y cima, +Z frente)
+        public readonly float GloveOffsetLeftY;
+        public readonly float GloveOffsetLeftZ;
+        public readonly float GloveOffsetRightX;    // espaço local da raiz (+X direita, +Y cima, +Z frente)
+        public readonly float GloveOffsetRightY;
+        public readonly float GloveOffsetRightZ;
+        public readonly float GloveForearmOffsetLeftX;  // espaço local da raiz (+X direita, +Y cima, +Z frente)
+        public readonly float GloveForearmOffsetLeftY;
+        public readonly float GloveForearmOffsetLeftZ;
+        public readonly float GloveForearmOffsetRightX; // espaço local da raiz (+X direita, +Y cima, +Z frente)
+        public readonly float GloveForearmOffsetRightY;
+        public readonly float GloveForearmOffsetRightZ;
 
         public AvatarBodyAnatomyProfile(
             string presetId,
@@ -46,7 +61,22 @@ namespace PlanetDiscover.Core.Characters
             float waistWidthMeters,
             float waistDepthMeters,
             float hipsWidthMeters,
-            float hipsDepthMeters)
+            float hipsDepthMeters,
+            float forearmRadiusRatio = 1f,
+            float wristRadiusRatio = 1f,
+            float palmWidthRatio = 1f,
+            float gloveOffsetLeftX = 0f,
+            float gloveOffsetLeftY = 0f,
+            float gloveOffsetLeftZ = 0f,
+            float gloveOffsetRightX = 0f,
+            float gloveOffsetRightY = 0f,
+            float gloveOffsetRightZ = 0f,
+            float gloveForearmOffsetLeftX = 0f,
+            float gloveForearmOffsetLeftY = 0f,
+            float gloveForearmOffsetLeftZ = 0f,
+            float gloveForearmOffsetRightX = 0f,
+            float gloveForearmOffsetRightY = 0f,
+            float gloveForearmOffsetRightZ = 0f)
         {
             PresetId = presetId;
             Gender = gender;
@@ -60,6 +90,21 @@ namespace PlanetDiscover.Core.Characters
             WaistDepthMeters = waistDepthMeters;
             HipsWidthMeters = hipsWidthMeters;
             HipsDepthMeters = hipsDepthMeters;
+            ForearmRadiusRatio = forearmRadiusRatio;
+            WristRadiusRatio = wristRadiusRatio;
+            PalmWidthRatio = palmWidthRatio;
+            GloveOffsetLeftX = gloveOffsetLeftX;
+            GloveOffsetLeftY = gloveOffsetLeftY;
+            GloveOffsetLeftZ = gloveOffsetLeftZ;
+            GloveOffsetRightX = gloveOffsetRightX;
+            GloveOffsetRightY = gloveOffsetRightY;
+            GloveOffsetRightZ = gloveOffsetRightZ;
+            GloveForearmOffsetLeftX = gloveForearmOffsetLeftX;
+            GloveForearmOffsetLeftY = gloveForearmOffsetLeftY;
+            GloveForearmOffsetLeftZ = gloveForearmOffsetLeftZ;
+            GloveForearmOffsetRightX = gloveForearmOffsetRightX;
+            GloveForearmOffsetRightY = gloveForearmOffsetRightY;
+            GloveForearmOffsetRightZ = gloveForearmOffsetRightZ;
         }
     }
 
@@ -218,23 +263,30 @@ namespace PlanetDiscover.Core.Characters
     {
         public static readonly AvatarBodyAnatomyProfile[] AllProfiles =
         {
+            // Colunas extras: forearmRadiusRatio, wristRadiusRatio, palmWidthRatio (média L/R vs M01/F01),
+            // gloveOffsetLeft(X,Y,Z), gloveOffsetRight(X,Y,Z) (pulso) e
+            // gloveForearmOffsetLeft(X,Y,Z), gloveForearmOffsetRight(X,Y,Z) (antebraço) em espaço local da raiz Unity (+X dir, +Y cima, +Z frente).
+            // Conversão Blender (axis_forward='-Z', axis_up='Y'):
+            //   L (cx>0, +X Blender = Esq):  uX = -dX, uY = +dZ, uZ = -dY
+            //   R (cx=|x|, -X Blender = Dir): uX = +dX, uY = +dZ, uZ = -dY
+
             // 7 Corpos Masculinos (referência canônica: M01 = 1.820m)
-            new AvatarBodyAnatomyProfile("M01", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.543f, 0.546f, 0.366f, 0.288f, 0.310f, 0.239f, 0.384f, 0.276f),
-            new AvatarBodyAnatomyProfile("M02", AvatarGenderArchetype.Male,   1.814f, 0.410f, 0.541f, 0.546f, 0.360f, 0.273f, 0.332f, 0.225f, 0.364f, 0.258f),
-            new AvatarBodyAnatomyProfile("M03", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.548f, 0.546f, 0.349f, 0.286f, 0.356f, 0.251f, 0.383f, 0.277f),
-            new AvatarBodyAnatomyProfile("M04", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.555f, 0.546f, 0.353f, 0.277f, 0.365f, 0.247f, 0.355f, 0.263f),
-            new AvatarBodyAnatomyProfile("M05", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.541f, 0.546f, 0.360f, 0.273f, 0.332f, 0.225f, 0.364f, 0.258f),
-            new AvatarBodyAnatomyProfile("M06", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.552f, 0.546f, 0.355f, 0.275f, 0.341f, 0.235f, 0.353f, 0.259f),
-            new AvatarBodyAnatomyProfile("M07", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.525f, 0.546f, 0.355f, 0.264f, 0.293f, 0.222f, 0.356f, 0.257f),
+            new AvatarBodyAnatomyProfile("M01", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.543f, 0.546f, 0.366f, 0.288f, 0.310f, 0.239f, 0.384f, 0.276f, 1f,       1f,       1f,        0f,        0f,        0f,        0f,        0f,        0f,        0f,        0f,        0f,        0f,        0f,        0f),
+            new AvatarBodyAnatomyProfile("M02", AvatarGenderArchetype.Male,   1.814f, 0.410f, 0.541f, 0.546f, 0.360f, 0.273f, 0.332f, 0.225f, 0.364f, 0.258f, 0.91655f, 0.89420f, 0.81760f, -0.00002f, -0.01096f,  0.01379f,  0.00086f,  0.01884f,  0.02312f, -0.00229f, -0.00822f,  0.01063f,  0.00240f,  0.01841f,  0.01778f),
+            new AvatarBodyAnatomyProfile("M03", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.548f, 0.546f, 0.349f, 0.286f, 0.356f, 0.251f, 0.383f, 0.277f, 1.04875f, 1.00695f, 0.82975f, -0.00142f,  0.00392f,  0.00304f, -0.00010f,  0.00321f,  0.00469f, -0.00212f,  0.00531f,  0.00416f,  0.00181f,  0.00259f,  0.00537f),
+            new AvatarBodyAnatomyProfile("M04", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.555f, 0.546f, 0.353f, 0.277f, 0.365f, 0.247f, 0.355f, 0.263f, 1.03055f, 0.97850f, 0.75250f,  0.00052f, -0.00092f,  0.00286f, -0.00114f,  0.00668f,  0.00441f, -0.00034f,  0.00107f,  0.00031f, -0.00064f,  0.00662f,  0.00150f),
+            new AvatarBodyAnatomyProfile("M05", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.541f, 0.546f, 0.360f, 0.273f, 0.332f, 0.225f, 0.364f, 0.258f, 0.91655f, 0.89420f, 0.81760f, -0.00002f, -0.01096f,  0.01379f,  0.00085f,  0.01881f,  0.02312f, -0.00229f, -0.00821f,  0.01063f,  0.00240f,  0.01838f,  0.01778f),
+            new AvatarBodyAnatomyProfile("M06", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.552f, 0.546f, 0.355f, 0.275f, 0.341f, 0.235f, 0.353f, 0.259f, 0.93685f, 0.87815f, 0.81030f, -0.00294f, -0.01410f, -0.00149f, -0.00053f,  0.01306f,  0.00978f, -0.00155f, -0.01177f, -0.00300f, -0.00064f,  0.01720f,  0.00785f),
+            new AvatarBodyAnatomyProfile("M07", AvatarGenderArchetype.Male,   1.820f, 0.410f, 0.525f, 0.546f, 0.355f, 0.264f, 0.293f, 0.222f, 0.356f, 0.257f, 0.84670f, 0.79355f, 0.80225f, -0.00165f, -0.01149f,  0.02991f,  0.00102f,  0.02235f,  0.01048f, -0.00129f, -0.00740f,  0.02804f, -0.00030f,  0.02480f,  0.01196f),
 
             // 7 Corpos Femininos (referência canônica: F01 = 1.720m)
-            new AvatarBodyAnatomyProfile("F01", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.507f, 0.506f, 0.330f, 0.238f, 0.272f, 0.182f, 0.382f, 0.227f),
-            new AvatarBodyAnatomyProfile("F02", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.496f, 0.506f, 0.332f, 0.240f, 0.261f, 0.171f, 0.351f, 0.219f),
-            new AvatarBodyAnatomyProfile("F03", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.521f, 0.506f, 0.338f, 0.258f, 0.260f, 0.187f, 0.357f, 0.241f),
-            new AvatarBodyAnatomyProfile("F04", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.519f, 0.506f, 0.331f, 0.243f, 0.260f, 0.179f, 0.358f, 0.220f),
-            new AvatarBodyAnatomyProfile("F05", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.517f, 0.506f, 0.329f, 0.251f, 0.261f, 0.185f, 0.361f, 0.220f),
-            new AvatarBodyAnatomyProfile("F06", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.511f, 0.506f, 0.326f, 0.242f, 0.264f, 0.179f, 0.360f, 0.227f),
-            new AvatarBodyAnatomyProfile("F07", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.513f, 0.506f, 0.339f, 0.248f, 0.251f, 0.188f, 0.357f, 0.244f),
+            new AvatarBodyAnatomyProfile("F01", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.507f, 0.506f, 0.330f, 0.238f, 0.272f, 0.182f, 0.382f, 0.227f, 1f,       1f,       1f,        0f,        0f,        0f,        0f,        0f,        0f,        0f,        0f,        0f,        0f,        0f,        0f),
+            new AvatarBodyAnatomyProfile("F02", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.496f, 0.506f, 0.332f, 0.240f, 0.261f, 0.171f, 0.351f, 0.219f, 0.91300f, 0.99840f, 0.91250f, -0.00073f, -0.01275f,  0.00152f, -0.00139f,  0.01363f,  0.02355f, -0.00814f, -0.01662f,  0.01264f,  0.00374f,  0.00959f,  0.02160f),
+            new AvatarBodyAnatomyProfile("F03", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.521f, 0.506f, 0.338f, 0.258f, 0.260f, 0.187f, 0.357f, 0.241f, 1.00180f, 1.03720f, 0.90315f,  0.00059f,  0.00868f, -0.01435f, -0.00111f, -0.00454f,  0.01407f, -0.00278f,  0.00297f, -0.01100f,  0.00262f, -0.01021f,  0.00559f),
+            new AvatarBodyAnatomyProfile("F04", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.519f, 0.506f, 0.331f, 0.243f, 0.260f, 0.179f, 0.358f, 0.220f, 0.92760f, 0.98650f, 0.99615f, -0.00104f, -0.00785f,  0.00350f, -0.00333f, -0.00019f,  0.00398f, -0.00503f, -0.01346f,  0.01057f,  0.00264f, -0.00193f,  0.00622f),
+            new AvatarBodyAnatomyProfile("F05", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.517f, 0.506f, 0.329f, 0.251f, 0.261f, 0.185f, 0.361f, 0.220f, 0.93770f, 0.92085f, 0.94680f,  0.00012f, -0.00053f, -0.00079f, -0.00177f, -0.00422f,  0.00424f, -0.00446f, -0.00738f,  0.00997f,  0.00443f, -0.00857f,  0.00884f),
+            new AvatarBodyAnatomyProfile("F06", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.511f, 0.506f, 0.326f, 0.242f, 0.264f, 0.179f, 0.360f, 0.227f, 0.89575f, 0.91170f, 0.91935f,  0.00027f, -0.00291f, -0.00877f, -0.00297f, -0.01180f,  0.01699f, -0.00236f, -0.00859f,  0.00259f,  0.00464f, -0.01251f,  0.01731f),
+            new AvatarBodyAnatomyProfile("F07", AvatarGenderArchetype.Female, 1.720f, 0.380f, 0.513f, 0.506f, 0.339f, 0.248f, 0.251f, 0.188f, 0.357f, 0.244f, 0.99075f, 0.98140f, 1.04740f,  0.00160f,  0.00671f,  0.00772f, -0.00252f, -0.01638f,  0.03421f, -0.00508f, -0.00188f,  0.01661f,  0.00402f, -0.01956f,  0.03595f),
         };
 
         private static readonly Dictionary<string, AvatarBodyAnatomyProfile> ById = BuildIndex();
@@ -352,9 +404,94 @@ namespace PlanetDiscover.Core.Characters
                 baseProfile.WaistWidthMeters,
                 baseProfile.WaistDepthMeters,
                 baseProfile.HipsWidthMeters,
-                baseProfile.HipsDepthMeters);
+                baseProfile.HipsDepthMeters,
+                baseProfile.ForearmRadiusRatio,
+                baseProfile.WristRadiusRatio,
+                baseProfile.PalmWidthRatio,
+                baseProfile.GloveOffsetLeftX,
+                baseProfile.GloveOffsetLeftY,
+                baseProfile.GloveOffsetLeftZ,
+                baseProfile.GloveOffsetRightX,
+                baseProfile.GloveOffsetRightY,
+                baseProfile.GloveOffsetRightZ,
+                baseProfile.GloveForearmOffsetLeftX,
+                baseProfile.GloveForearmOffsetLeftY,
+                baseProfile.GloveForearmOffsetLeftZ,
+                baseProfile.GloveForearmOffsetRightX,
+                baseProfile.GloveForearmOffsetRightY,
+                baseProfile.GloveForearmOffsetRightZ);
 
             return ComputeBetweenProfiles(blended, canonical, slot, weight);
+        }
+
+        /// <summary>
+        /// Retorna o deslocamento anatômico do pulso da malha em relação ao corpo canônico do gênero
+        /// (<c>M01</c>/<c>F01</c>), em metros no espaço local da raiz do avatar (<c>+X</c> direita, <c>+Y</c> cima, <c>+Z</c> frente).
+        /// </summary>
+        public static bool TryGetGloveOffsetRootSpace(
+            string presetId,
+            AvatarGenderArchetype gender,
+            bool isLeftSide,
+            out float dX,
+            out float dY,
+            out float dZ)
+        {
+            var profile = AvatarBodyProportionTable.Resolve(presetId, gender);
+            if (isLeftSide)
+            {
+                dX = profile.GloveOffsetLeftX;
+                dY = profile.GloveOffsetLeftY;
+                dZ = profile.GloveOffsetLeftZ;
+            }
+            else
+            {
+                dX = profile.GloveOffsetRightX;
+                dY = profile.GloveOffsetRightY;
+                dZ = profile.GloveOffsetRightZ;
+            }
+
+            if (Math.Abs(dX) + Math.Abs(dY) + Math.Abs(dZ) > 0.0005f)
+                return true;
+
+            dX = 0f;
+            dY = 0f;
+            dZ = 0f;
+            return false;
+        }
+
+        /// <summary>
+        /// Retorna o deslocamento anatômico do antebraço da malha em relação ao corpo canônico do gênero
+        /// (<c>M01</c>/<c>F01</c>), em metros no espaço local da raiz do avatar (<c>+X</c> direita, <c>+Y</c> cima, <c>+Z</c> frente).
+        /// </summary>
+        public static bool TryGetGloveForearmOffsetRootSpace(
+            string presetId,
+            AvatarGenderArchetype gender,
+            bool isLeftSide,
+            out float dX,
+            out float dY,
+            out float dZ)
+        {
+            var profile = AvatarBodyProportionTable.Resolve(presetId, gender);
+            if (isLeftSide)
+            {
+                dX = profile.GloveForearmOffsetLeftX;
+                dY = profile.GloveForearmOffsetLeftY;
+                dZ = profile.GloveForearmOffsetLeftZ;
+            }
+            else
+            {
+                dX = profile.GloveForearmOffsetRightX;
+                dY = profile.GloveForearmOffsetRightY;
+                dZ = profile.GloveForearmOffsetRightZ;
+            }
+
+            if (Math.Abs(dX) + Math.Abs(dY) + Math.Abs(dZ) > 0.0005f)
+                return true;
+
+            dX = 0f;
+            dY = 0f;
+            dZ = 0f;
+            return false;
         }
 
         public static ArmorConformalFitResult ComputeBetweenProfiles(
@@ -408,6 +545,21 @@ namespace PlanetDiscover.Core.Characters
                     break;
 
                 case EquipmentSlot.Gloves:
+                    float targetRadialRatio = 0.45f * (target.WristRadiusRatio > 1e-4f ? target.WristRadiusRatio : 1f)
+                        + 0.30f * (target.ForearmRadiusRatio > 1e-4f ? target.ForearmRadiusRatio : 1f)
+                        + 0.25f * (target.PalmWidthRatio > 1e-4f ? target.PalmWidthRatio : 1f);
+                    float canonicalRadialRatio = 0.45f * (canonical.WristRadiusRatio > 1e-4f ? canonical.WristRadiusRatio : 1f)
+                        + 0.30f * (canonical.ForearmRadiusRatio > 1e-4f ? canonical.ForearmRadiusRatio : 1f)
+                        + 0.25f * (canonical.PalmWidthRatio > 1e-4f ? canonical.PalmWidthRatio : 1f);
+                    float radialRatio = canonicalRadialRatio > 1e-4f ? targetRadialRatio / canonicalRadialRatio : 1f;
+                    // Piso 0.96f evita recuar o punho para tras sobre o antebraco sem encolhimento (M02/M05/M06/M07/F06),
+                    // preservando identidade exata em M01/F01 e M07.ScaleX < M03.ScaleX.
+                    float gloveScale = Clamp(1f + (radialRatio - 1f) * 0.55f, 0.96f, MaxConformalScale);
+                    sx = gloveScale;
+                    sy = gloveScale;
+                    sz = gloveScale;
+                    break;
+
                 case EquipmentSlot.Arm:
                 case EquipmentSlot.Forearm:
                     float armScale = Clamp(1f + (shRatio - 1f) * 0.45f, 0.94f, 1.06f);

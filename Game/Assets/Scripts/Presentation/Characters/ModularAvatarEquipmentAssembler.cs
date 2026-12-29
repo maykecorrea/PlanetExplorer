@@ -720,38 +720,48 @@ namespace PlanetDiscover.Presentation.Characters
             string canonicalBoneName,
             ArmorConformalFitResult fit,
             bool applyOffset,
-            Dictionary<Transform, Transform> slotProxyMap)
+            Dictionary<Transform, Transform> slotProxyMap,
+            bool hasRootOffsetOverride = false,
+            Vector3 rootOffsetOverride = default)
         {
-            if (targetBone == null || fit.IsIdentity) return targetBone;
-            if (slotProxyMap.TryGetValue(targetBone, out var existing) && existing != null)
-                return existing;
+            if (targetBone == null || (fit.IsIdentity && !hasRootOffsetOverride)) return targetBone;
 
-            var proxyGo = new GameObject($"{ConformalProxyPrefix}{slot}_{canonicalBoneName}");
-            var proxyTr = proxyGo.transform;
-            proxyTr.SetParent(targetBone, false);
+            Transform proxyTr;
+            if (slotProxyMap.TryGetValue(targetBone, out var existing) && existing != null)
+            {
+                proxyTr = existing;
+            }
+            else
+            {
+                var proxyGo = new GameObject($"{ConformalProxyPrefix}{slot}_{canonicalBoneName}");
+                proxyTr = proxyGo.transform;
+                proxyTr.SetParent(targetBone, false);
+                slotProxyMap[targetBone] = proxyTr;
+                _allConformalProxies.Add(proxyGo);
+                if (!_conformalProxiesBySlot.TryGetValue(slot, out var list))
+                {
+                    list = new List<GameObject>(4);
+                    _conformalProxiesBySlot[slot] = list;
+                }
+                list.Add(proxyGo);
+            }
+
             proxyTr.localRotation = Quaternion.identity;
             proxyTr.localScale = new Vector3(fit.ScaleX, fit.ScaleY, fit.ScaleZ);
+            proxyTr.localPosition = Vector3.zero;
 
-            if (applyOffset && (Mathf.Abs(fit.OffsetY) > 1e-5f || Mathf.Abs(fit.OffsetZ) > 1e-5f))
+            if (hasRootOffsetOverride)
+            {
+                proxyTr.localPosition = targetBone.InverseTransformVector(transform.TransformVector(rootOffsetOverride));
+            }
+            else if (applyOffset && (Mathf.Abs(fit.OffsetY) > 1e-5f || Mathf.Abs(fit.OffsetZ) > 1e-5f))
             {
                 float boneScale = Mathf.Max(0.0001f, Mathf.Abs(targetBone.lossyScale.y));
                 float rootScale = Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
                 float conv = rootScale / boneScale;
                 proxyTr.localPosition = new Vector3(0f, fit.OffsetY * conv, fit.OffsetZ * conv);
             }
-            else
-            {
-                proxyTr.localPosition = Vector3.zero;
-            }
 
-            slotProxyMap[targetBone] = proxyTr;
-            _allConformalProxies.Add(proxyGo);
-            if (!_conformalProxiesBySlot.TryGetValue(slot, out var list))
-            {
-                list = new List<GameObject>(4);
-                _conformalProxiesBySlot[slot] = list;
-            }
-            list.Add(proxyGo);
             return proxyTr;
         }
 
@@ -787,9 +797,31 @@ namespace PlanetDiscover.Presentation.Characters
             int mountedCount = 0;
             Transform targetRootBone = _hipsBone != null ? _hipsBone : transform;
             Bounds compensatedBounds = ComputeAntiCullingLocalBounds(targetRootBone);
-            Dictionary<Transform, Transform> slotProxyMap = conformalFit.IsIdentity
-                ? null
-                : new Dictionary<Transform, Transform>(6);
+            bool hasGloveHandOffsetL = false;
+            bool hasGloveHandOffsetR = false;
+            bool hasGloveForearmOffsetL = false;
+            bool hasGloveForearmOffsetR = false;
+            Vector3 gloveHandOffsetRootL = Vector3.zero;
+            Vector3 gloveHandOffsetRootR = Vector3.zero;
+            Vector3 gloveForearmOffsetRootL = Vector3.zero;
+            Vector3 gloveForearmOffsetRootR = Vector3.zero;
+            if (spec.Slot == EquipmentSlot.Gloves)
+            {
+                hasGloveHandOffsetL = ArmorBodyConformalFitter.TryGetGloveOffsetRootSpace(bodyPresetId, gender, true, out float lx, out float ly, out float lz);
+                if (hasGloveHandOffsetL) gloveHandOffsetRootL = new Vector3(lx, ly, lz);
+                hasGloveHandOffsetR = ArmorBodyConformalFitter.TryGetGloveOffsetRootSpace(bodyPresetId, gender, false, out float rx, out float ry, out float rz);
+                if (hasGloveHandOffsetR) gloveHandOffsetRootR = new Vector3(rx, ry, rz);
+                hasGloveForearmOffsetL = ArmorBodyConformalFitter.TryGetGloveForearmOffsetRootSpace(bodyPresetId, gender, true, out float flx, out float fly, out float flz);
+                if (hasGloveForearmOffsetL) gloveForearmOffsetRootL = new Vector3(flx, fly, flz);
+                hasGloveForearmOffsetR = ArmorBodyConformalFitter.TryGetGloveForearmOffsetRootSpace(bodyPresetId, gender, false, out float frx, out float fry, out float frz);
+                if (hasGloveForearmOffsetR) gloveForearmOffsetRootR = new Vector3(frx, fry, frz);
+            }
+            bool needsConformalProxies = !conformalFit.IsIdentity
+                || hasGloveHandOffsetL || hasGloveHandOffsetR
+                || hasGloveForearmOffsetL || hasGloveForearmOffsetR;
+            Dictionary<Transform, Transform> slotProxyMap = needsConformalProxies
+                ? new Dictionary<Transform, Transform>(6)
+                : null;
 
             for (int i = 0; i < smrs.Length; i++)
             {
@@ -805,7 +837,34 @@ namespace PlanetDiscover.Presentation.Characters
                     {
                         string canon = EquipmentFitRules.CanonicalBoneName(resolved.name);
                         if (IsConformalZoneBoneForSlot(spec.Slot, canon, out bool applyOffset))
-                            resolved = GetOrCreateConformalBoneProxy(spec.Slot, resolved, canon, conformalFit, applyOffset, slotProxyMap);
+                        {
+                            bool hasGloveOffset = false;
+                            Vector3 gloveRootDelta = Vector3.zero;
+                            if (spec.Slot == EquipmentSlot.Gloves)
+                            {
+                                bool isLeftSide = canon.IndexOf("Left", StringComparison.OrdinalIgnoreCase) >= 0;
+                                bool isForeArmBone = canon.IndexOf("ForeArm", StringComparison.OrdinalIgnoreCase) >= 0;
+                                if (isForeArmBone)
+                                {
+                                    hasGloveOffset = isLeftSide ? hasGloveForearmOffsetL : hasGloveForearmOffsetR;
+                                    gloveRootDelta = isLeftSide ? gloveForearmOffsetRootL : gloveForearmOffsetRootR;
+                                }
+                                else
+                                {
+                                    hasGloveOffset = isLeftSide ? hasGloveHandOffsetL : hasGloveHandOffsetR;
+                                    gloveRootDelta = isLeftSide ? gloveHandOffsetRootL : gloveHandOffsetRootR;
+                                }
+                            }
+                            resolved = GetOrCreateConformalBoneProxy(
+                                spec.Slot,
+                                resolved,
+                                canon,
+                                conformalFit,
+                                applyOffset,
+                                slotProxyMap,
+                                hasGloveOffset,
+                                gloveRootDelta);
+                        }
                     }
                     remapped[b] = resolved;
                 }
@@ -821,7 +880,7 @@ namespace PlanetDiscover.Presentation.Characters
                 smr.localBounds = compensatedBounds;
                 smr.updateWhenOffscreen = false;
 
-                ConfigureMountedRendererLighting(smr, spec.ResourceBasePath);
+                ConfigureMountedRendererLighting(smr, spec.ResourceBasePath, spec.Slot);
 
                 // Se for Luva/Manopla, usa Mesh.bounds.extents (legível mesmo com isReadable=0) para refinar offset do escudo
                 if (spec.Slot == EquipmentSlot.Gloves && smr.sharedMesh != null)
@@ -857,7 +916,7 @@ namespace PlanetDiscover.Presentation.Characters
                     baseComp.x * conformalFit.ScaleX,
                     baseComp.y * conformalFit.ScaleY,
                     baseComp.z * conformalFit.ScaleZ);
-                ConfigureMountedRendererLighting(mr, spec.ResourceBasePath);
+                ConfigureMountedRendererLighting(mr, spec.ResourceBasePath, spec.Slot);
                 TrackSpawned(spec.Slot, mr.gameObject);
                 mountedCount++;
             }
@@ -936,7 +995,7 @@ namespace PlanetDiscover.Presentation.Characters
                 float invY = Mathf.Abs(socket.lossyScale.y) > 0.0001f ? 1f / socket.lossyScale.y : 1f;
                 float rootScale = Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
                 inst.transform.localPosition = new Vector3(0f, (0.04f + conformalFit.OffsetY) * invY * rootScale, conformalFit.OffsetZ * invY * rootScale);
-                inst.transform.localRotation = Quaternion.Euler(0f, isMirroredLeft ? 180f : 0f, 0f);
+                inst.transform.localRotation = Quaternion.identity;
             }
             else
             {
@@ -955,7 +1014,7 @@ namespace PlanetDiscover.Presentation.Characters
             }
 
             for (int i = 0; i < renderers.Length; i++)
-                ConfigureMountedRendererLighting(renderers[i], spec.ResourceBasePath);
+                ConfigureMountedRendererLighting(renderers[i], spec.ResourceBasePath, spec.Slot);
 
             if (spec.Slot == EquipmentSlot.Gloves)
             {
@@ -1036,7 +1095,7 @@ namespace PlanetDiscover.Presentation.Characters
             return new Bounds(Vector3.zero, new Vector3(localExtent, localExtent, localExtent));
         }
 
-        private void ConfigureMountedRendererLighting(Renderer ren, string resourcePath)
+        private void ConfigureMountedRendererLighting(Renderer ren, string resourcePath, EquipmentSlot slot)
         {
             if (ren == null) return;
             if (_baseBodySmr != null)
@@ -1056,11 +1115,14 @@ namespace PlanetDiscover.Presentation.Characters
 
             // Vincula automaticamente as texturas PBR 1K (Albedo + Normal + Emissive) de Textures/Equipment/<key>_*
             // com perfis multi-slot forjados (_ArmorPlate / _UnderSuit / _ArmorTrim) ou preserva materiais CAD nativos!
+            bool isGloves = slot == EquipmentSlot.Gloves;
             bool boundPbr = EquipmentPbrMaterialBinder.ApplyExternalPbrOrPreserveNative(
                 ren.gameObject,
                 resourcePath ?? ren.name,
                 disableShadows: false,
-                emissionIntensity: 1.00f);
+                emissionIntensity: 1.00f,
+                doubleSided: isGloves,
+                forceUpdateWhenOffscreen: !isGloves);
 
             if (!boundPbr)
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(ren.gameObject, resourcePath ?? ren.name);

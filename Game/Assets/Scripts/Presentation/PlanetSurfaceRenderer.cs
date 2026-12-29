@@ -400,16 +400,22 @@ namespace PlanetDiscover.Presentation
         {
             if (session == null || _liveHeroObject == null || session.PlayerSquad.Count == 0) return;
             var hero = session.PlayerSquad[0];
-            var eqCtrl = _liveHeroObject.GetComponent<CharacterVisualEquipmentController>() ?? _liveHeroObject.AddComponent<CharacterVisualEquipmentController>();
-            eqCtrl.ApplyVisualLoadout(hero, session.MedicalBackpack);
             if (_liveHeroIs3D)
             {
+                var staleEqCtrl = _liveHeroObject.GetComponent<CharacterVisualEquipmentController>();
+                if (staleEqCtrl != null)
+                    staleEqCtrl.ClearAllSpawnedAttachments();
                 HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_liveHeroObject, hero, session.Avatar);
                 string activeProfile = !string.IsNullOrEmpty(_liveHeroProfileId)
                     ? _liveHeroProfileId
                     : GameSettingsManager.GetActiveHeroProfileId();
                 var wpnCtrl = _liveHeroObject.GetComponent<CharacterWeaponAttachmentController>() ?? _liveHeroObject.AddComponent<CharacterWeaponAttachmentController>();
                 wpnCtrl.ApplyLoadoutForUnit(hero, activeProfile, session.WeaponEnchants);
+            }
+            else
+            {
+                var eqCtrl = _liveHeroObject.GetComponent<CharacterVisualEquipmentController>() ?? _liveHeroObject.AddComponent<CharacterVisualEquipmentController>();
+                eqCtrl.ApplyVisualLoadout(hero, session.MedicalBackpack);
             }
         }
 
@@ -921,12 +927,13 @@ namespace PlanetDiscover.Presentation
 
                     if (unit.IsPlayerTeam)
                     {
-                        var eqCtrl = go.GetComponent<CharacterVisualEquipmentController>() ?? go.AddComponent<CharacterVisualEquipmentController>();
-                        eqCtrl.ApplyVisualLoadout(unit, unit.UnitId == mainHeroId ? session.MedicalBackpack : null);
                         AttachClickCollider(go, unit.UnitId);
 
                         if (go.name.StartsWith("Blender_", StringComparison.Ordinal))
                         {
+                            var staleEqCtrl = go.GetComponent<CharacterVisualEquipmentController>();
+                            if (staleEqCtrl != null)
+                                staleEqCtrl.ClearAllSpawnedAttachments();
                             HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(go, unit, session.Avatar);
                             var unitAnim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
                             string unitGenderIdle = ResolveGenderIdleClipForSurfaceUnit(unit, session.Avatar, profileId, resPath, unit.UnitId == mainHeroId);
@@ -938,6 +945,11 @@ namespace PlanetDiscover.Presentation
 
                             var wpnCtrl = go.GetComponent<CharacterWeaponAttachmentController>() ?? go.AddComponent<CharacterWeaponAttachmentController>();
                             wpnCtrl.ApplyLoadoutForUnit(unit, profileId, session.WeaponEnchants);
+                        }
+                        else
+                        {
+                            var eqCtrl = go.GetComponent<CharacterVisualEquipmentController>() ?? go.AddComponent<CharacterVisualEquipmentController>();
+                            eqCtrl.ApplyVisualLoadout(unit, unit.UnitId == mainHeroId ? session.MedicalBackpack : null);
                         }
                     }
                     AttachUnitBars(go.transform, unit);
@@ -1283,13 +1295,19 @@ namespace PlanetDiscover.Presentation
                     _liveHeroObject.AddComponent<ZeroGDreadlockPhysics>();
                 AttachClickCollider(_liveHeroObject, hero.UnitId);
             }
-            var eqCtrl = _liveHeroObject.GetComponent<CharacterVisualEquipmentController>() ?? _liveHeroObject.AddComponent<CharacterVisualEquipmentController>();
-            eqCtrl.ApplyVisualLoadout(hero, session.MedicalBackpack);
             if (_liveHeroIs3D)
             {
+                var staleEqCtrl = _liveHeroObject.GetComponent<CharacterVisualEquipmentController>();
+                if (staleEqCtrl != null)
+                    staleEqCtrl.ClearAllSpawnedAttachments();
                 HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_liveHeroObject, hero, session.Avatar);
                 var wpnCtrl = _liveHeroObject.GetComponent<CharacterWeaponAttachmentController>() ?? _liveHeroObject.AddComponent<CharacterWeaponAttachmentController>();
                 wpnCtrl.ApplyLoadoutForUnit(hero, desiredProfileId, session.WeaponEnchants);
+            }
+            else
+            {
+                var eqCtrl = _liveHeroObject.GetComponent<CharacterVisualEquipmentController>() ?? _liveHeroObject.AddComponent<CharacterVisualEquipmentController>();
+                eqCtrl.ApplyVisualLoadout(hero, session.MedicalBackpack);
             }
         }
 

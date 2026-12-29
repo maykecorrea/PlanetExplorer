@@ -9569,7 +9569,15 @@ namespace PlanetDiscover.Presentation.UI
             if (low.StartsWith("bot_")) return "eq_feet_boots";
             if (low.StartsWith("cal_")) return "eq_leg_greaves";
             if (low.StartsWith("elm_")) return "eq_head_cocar_tech";
-            if (low.StartsWith("luv_")) return (low.Contains("_t4") || low.Contains("_t5") || low.Contains("_t6")) ? "wpn_t4_luva_lendaria" : "eq_arm_vambrace";
+            if (low.StartsWith("luv_"))
+            {
+                if (low.Contains("_t6")) return "luv_t6_manoplas_chi_primordial";
+                if (low.Contains("_t5")) return "luv_t5_luvas_arquiteto";
+                if (low.Contains("_t4")) return "luv_t4_manoplas_ouro_solar";
+                if (low.Contains("_t3")) return "luv_t3_luvas_conduite";
+                if (low.Contains("_t2")) return "luv_t2_manoplas_titanio";
+                return "luv_t1_luvas_taticas";
+            }
             if (low.StartsWith("esc_")) return low.Contains("_t6") ? "eq_ultra_escudo_nacar" : (low.Contains("_t4") ? "eq_t4_escudo_lendario" : "eq_shield_aegis");
 
             if (low.StartsWith("w1m_")) return low.Contains("_t1") ? "eq_sword_iron" : (low.Contains("_t4") ? "wpn_t4_espada_1m" : "eq_plasmablade");
@@ -9593,7 +9601,7 @@ namespace PlanetDiscover.Presentation.UI
                     case EquipmentSlot.Feet: return "eq_feet_boots";
                     case EquipmentSlot.Forearm: return "eq_forearm_bracer";
                     case EquipmentSlot.Arm: return "eq_arm_vambrace";
-                    case EquipmentSlot.Gloves: return "wpn_t4_luva_lendaria";
+                    case EquipmentSlot.Gloves: return "luv_t1_luvas_taticas";
                     case EquipmentSlot.HiddenWeapon: return "eq_hidden_blade";
                     case EquipmentSlot.Ring:
                     case EquipmentSlot.Ring2: return "ring_prot_t1";
