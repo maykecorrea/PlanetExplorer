@@ -86,7 +86,7 @@ namespace PlanetDiscover.Presentation
     /// - Botão compacto ao lado esquerdo com silhueta sendo desmaterializada (estilo Star Trek) para teletransporte à Nave-Mãe.
     /// - N alterna: canto → mapa inteiro → oculto → canto.
     /// </summary>
-    public sealed class KharDunHudMinimap : MonoBehaviour
+    public sealed partial class KharDunHudMinimap : MonoBehaviour
     {
         public enum MarkerKind { Enemy = 0, Boss = 1, Chest = 2, Ally = 3, Exit = 4, Base = 5, Mission = 6, Checkpoint = 7, JackpotCollector = 8 }
 
@@ -168,6 +168,7 @@ namespace PlanetDiscover.Presentation
         private Image _vignette;
         private RectTransform _dragSurface;
         private Text _legend, _hint, _zoomLabel;
+        private int _lastZoomPercent = -1;
         private RectTransform _closeBtn, _recenterBtn;
         private Vector2 _pan, _panTarget;       // em células (x leste, y norte), relativo ao centro do mapa
         private float _userZoom = 1f, _zoomTarget = 1f;
@@ -238,6 +239,27 @@ namespace PlanetDiscover.Presentation
         private Text _fastTravelHeader;
         private readonly List<FastTravelChipRef> _fastTravelChips = new List<FastTravelChipRef>(12);
         private readonly List<FastTravelMapPoint> _fastTravelPoints = new List<FastTravelMapPoint>(16);
+        private KharDunMapPalette _activePalette;
+        private Image _frameImg, _wellRimImg, _headerBarImg, _headerCrestImg, _closeBtnImg;
+        private RectTransform _keyNCap;
+        private Image _fastTravelPanelBg;
+        private RectTransform _compassHost;
+        private Image _compassRoseImg;
+        private RectTransform _scaleBarHost, _scaleBarLine;
+        private Text _scaleBarLabel;
+        private readonly List<Image> _alwaysVisibleTagBgs = new List<Image>();
+        private Image _baseTagBg, _jackpotTagBg, _missionStarIcon;
+        private RectTransform _specialPoiRoot;
+        private readonly List<Image> _specialPoiPool = new List<Image>();
+        private readonly List<KharDunSpecialPoi> _specialPois = new List<KharDunSpecialPoi>(16);
+        private RectTransform _subLabelRoot;
+        private readonly List<Text> _subLabelPool = new List<Text>();
+        private readonly List<KharDunZoneSubLabel> _subLabels = new List<KharDunZoneSubLabel>(12);
+        private RectTransform _legendRowHost;
+        private Image _coordTooltipBg;
+        private Text _coordTooltipText;
+        private Vector2 _pointerLocalPos;
+        private bool _pointerInsideMap;
 
         public int ActiveHabitatLabelCount { get; private set; }
         public int ActiveFastTravelChipCount { get; private set; }
@@ -550,7 +572,7 @@ namespace PlanetDiscover.Presentation
             _root = (RectTransform)transform;
             var panel = HudRightRailStyle.AddImage(_root, "Glass", HudRightRailStyle.GlassPanel, Color.white);
             HudRightRailStyle.Stretch(panel, -6f); // o halo do sprite fica para fora do retângulo útil
-            _glow = HudRightRailStyle.AddImage(_root, "RimPulse", HudRightRailStyle.GlowRim, new Color(0.40f, 0.88f, 1f, 0.0f));
+            _glow = HudRightRailStyle.AddImage(_root, "RimPulse", HudRightRailStyle.GlowRim, new Color(0.965f, 0.816f, 0.447f, 0.0f));
             HudRightRailStyle.Stretch(_glow, -6f);
 
             // Cabeçalho: zona + keycap N
@@ -562,7 +584,9 @@ namespace PlanetDiscover.Presentation
             zrt.offsetMin = new Vector2(HudRightRailStyle.PadM, -HudRightRailStyle.PadS - HudRightRailStyle.MinimapHeaderHeight);
             zrt.offsetMax = new Vector2(-(HudRightRailStyle.PadS + 32f), -HudRightRailStyle.PadS);
             _zone.horizontalOverflow = HorizontalWrapMode.Wrap;
-            HudRightRailStyle.AddKeycap(_root, "KeyN", _font, "N", new Vector2(1f, 1f), new Vector2(-HudRightRailStyle.PadS - 2f, -HudRightRailStyle.PadS - 2f), 16f);
+            var keyNText = HudRightRailStyle.AddKeycap(_root, "KeyN", _font, "N", new Vector2(1f, 1f), new Vector2(-HudRightRailStyle.PadS - 2f, -HudRightRailStyle.PadS - 2f), 16f);
+            _keyNCap = keyNText != null && keyNText.transform.parent is RectTransform keyNChip ? keyNChip : null;
+            BuildAaaFrameAndHeader();
 
             // Poço do mapa
             var wellBg = HudRightRailStyle.AddImage(_root, "Well", HudRightRailStyle.SlotWell, Color.white);
@@ -591,6 +615,7 @@ namespace PlanetDiscover.Presentation
             lm.transform.SetParent(mask, false);
             _lmRoot = (RectTransform)lm.transform;
             HudRightRailStyle.Stretch(_lmRoot);
+            BuildAaaOverlayLayers();
             _fog = NewRaw(mask, "Fog");
             _vignette = HudRightRailStyle.AddImage(mask, "Vignette", KharDunMapLandmarks.Vignette(), Color.white, sliced: false);
             _vignette.raycastTarget = false;
@@ -623,10 +648,13 @@ namespace PlanetDiscover.Presentation
             ds.OnDoubleClick = RecenterOnHero;
             dsGo.SetActive(false);
 
-            var arrowImg = HudRightRailStyle.AddImage(mask, "PlayerArrow", HudRightRailStyle.PlayerArrow, Color.white, sliced: false);
+            var playerArrowSp = KharDunMapVisualAssets.PlayerArrowIcon ?? HudRightRailStyle.PlayerArrow;
+            var arrowImg = HudRightRailStyle.AddImage(mask, "PlayerArrow", playerArrowSp, Color.white, sliced: false);
+            arrowImg.preserveAspect = true;
             _arrow = HudRightRailStyle.Place(arrowImg, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(22f, 22f));
 
             var rim = HudRightRailStyle.AddImage(_well, "WellRim", HudRightRailStyle.RimOnly, Color.white);
+            _wellRimImg = rim;
             HudRightRailStyle.Stretch(rim);
 
             // Norte: marca discreta azul-prateada que orbita a borda do poço conforme a câmera gira
@@ -671,6 +699,7 @@ namespace PlanetDiscover.Presentation
             var ftOut = _fastTravelHeader.gameObject.AddComponent<Outline>();
             ftOut.effectColor = new Color(0.02f, 0.04f, 0.08f, 0.90f);
             ftOut.effectDistance = new Vector2(1f, -1f);
+            BuildAaaFastTravelPanel();
             _fastTravelHost.gameObject.SetActive(false);
 
             for (int i = 0; i < MarkerPool; i++)
@@ -682,10 +711,12 @@ namespace PlanetDiscover.Presentation
             }
 
             // Trilha dourada A* do caminho até o objetivo ativo (sempre visível no minimapa)
+            var routeSp = KharDunMapVisualAssets.RouteChevron ?? HudRightRailStyle.GlowDot;
             for (int i = 0; i < MissionPathDotPool; i++)
             {
-                var pd = HudRightRailStyle.AddImage(_markers, "PathDot" + i, HudRightRailStyle.GlowDot, CosmicTheme.Gold, sliced: false);
-                HudRightRailStyle.Place(pd, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f));
+                var pd = HudRightRailStyle.AddImage(_markers, "PathDot" + i, routeSp, CosmicTheme.Gold, sliced: false);
+                pd.preserveAspect = true;
+                HudRightRailStyle.Place(pd, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(8f, 8f));
                 pd.gameObject.SetActive(false);
                 _missionPathDots.Add(pd);
             }
@@ -764,6 +795,7 @@ namespace PlanetDiscover.Presentation
             jtOut.effectDistance = new Vector2(1f, -1f);
             HudRightRailStyle.Place(_jackpotTag, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(68f, 14f));
             _jackpotTag.gameObject.SetActive(false);
+            EnsureAaaTagBackdrops();
 
             // Rodapé do mapa grande: legenda + dicas de controle
             _legend = HudRightRailStyle.AddText(_root, "Legend", _font,
@@ -804,6 +836,7 @@ namespace PlanetDiscover.Presentation
             // Fechar (volta ao minimapa do canto)
             var closeImg = HudRightRailStyle.AddImage(_root, "Close", HudRightRailStyle.Chip, Color.white);
             closeImg.raycastTarget = true;
+            _closeBtnImg = closeImg;
             _closeBtn = HudRightRailStyle.Place(closeImg, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-(HudRightRailStyle.PadS + 30f), -(HudRightRailStyle.PadS + 2f)), new Vector2(24f, 20f));
             var closeBtn = closeImg.gameObject.AddComponent<Button>();
@@ -813,6 +846,9 @@ namespace PlanetDiscover.Presentation
             HudRightRailStyle.Stretch(cg);
             _closeBtn.gameObject.SetActive(false);
 
+            StyleAaaWellAndControls();
+            BuildAaaFooterLegend();
+            BuildAaaCompassAndScaleBar();
             BuildBeamToShipButton();
         }
 
@@ -829,6 +865,7 @@ namespace PlanetDiscover.Presentation
         private void OnMapHover(bool inside)
         {
             if (_mode != KharDunMinimapMode.Expanded) inside = false;
+            _pointerInsideMap = inside;
             SetMapPointer(inside);
             if (!inside) _parallaxTarget = Vector2.zero;
         }
@@ -845,6 +882,8 @@ namespace PlanetDiscover.Presentation
         private void OnMapPointerMove(Vector2 screen)
         {
             if (_mode != KharDunMinimapMode.Expanded || !TryLocalInMask(screen, out var l)) return;
+            _pointerInsideMap = true;
+            _pointerLocalPos = l;
             var r = _maskRt.rect;
             _parallaxTarget = new Vector2(Mathf.Clamp(l.x / Mathf.Max(1f, r.width * 0.5f), -1f, 1f), Mathf.Clamp(l.y / Mathf.Max(1f, r.height * 0.5f), -1f, 1f));
         }
@@ -903,121 +942,19 @@ namespace PlanetDiscover.Presentation
         /// <summary>Força nova leitura dos marcos (ex.: depois de a ponte de cristal se materializar).</summary>
         public void InvalidateLandmarks() { _landmarksDirty = true; if (_mode == KharDunMinimapMode.Expanded) EnsureLandmarks(); }
 
-        private static float[] BlurPass(float[] src, float[] tmp, int w, int h)
-        {
-            for (int y = 0; y < h; y++)
-            {
-                int o = y * w;
-                for (int x = 0; x < w; x++)
-                {
-                    float a = src[o + (x > 0 ? x - 1 : x)], b = src[o + x], c = src[o + (x < w - 1 ? x + 1 : x)];
-                    tmp[o + x] = (a + b + c) * (1f / 3f);
-                }
-            }
-            for (int y = 0; y < h; y++)
-            {
-                int o = y * w, up = (y > 0 ? y - 1 : y) * w, dn = (y < h - 1 ? y + 1 : y) * w;
-                for (int x = 0; x < w; x++)
-                    src[o + x] = (tmp[up + x] + tmp[o + x] + tmp[dn + x]) * (1f / 3f);
-            }
-            return src;
-        }
-
-        /// <summary>
-        /// Bake do relevo: as células não-andáveis coladas no chão (até 2 células) viram blocos de parede.
-        /// Textura 1: pegada das paredes (alpha) com brilho maior na borda; Textura 2: sombra suave (pegada borrada).
-        /// </summary>
         private void BuildRelief(WalkGridNavGraph nav)
         {
-            if (_reliefTex != null) { DestroyTex(_reliefTex); _reliefTex = null; }
-            if (_shadowTex != null) { DestroyTex(_shadowTex); _shadowTex = null; }
-            int cw = _texW, ch = _texH;
-            int R = (long)cw * ch * 16 > 1500000L ? 2 : 4;
-            int w = cw * R, h = ch * R;
-            var lvl = new byte[cw * ch];
-            for (int gy = 0; gy < nav.Height; gy++)
-            {
-                for (int gx = 0; gx < nav.Width; gx++)
-                {
-                    if (nav.IsTerrainWalkable(gx, gy)) continue;
-                    byte l = 0;
-                    for (int dy = -2; dy <= 2 && l != 1; dy++)
-                        for (int dx = -2; dx <= 2; dx++)
-                        {
-                            if (!nav.IsTerrainWalkable(gx + dx, gy + dy)) continue;
-                            int cheb = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy));
-                            if (cheb == 1) { l = 1; break; }
-                            if (l == 0) l = 2;
-                        }
-                    if (l == 0) continue;
-                    int tx = gx + PadCells, ty = (nav.Height - 1 - gy) + PadCells;
-                    lvl[ty * cw + tx] = l;
-                }
-            }
-            var a = new float[w * h];
-            var br = new float[w * h];
-            for (int y = 0; y < h; y++)
-            {
-                int cy = (y / R) * cw;
-                for (int x = 0; x < w; x++)
-                {
-                    byte l = lvl[cy + x / R];
-                    if (l == 0) continue;
-                    a[y * w + x] = 1f;
-                    br[y * w + x] = l == 1 ? 1f : 0.62f;
-                }
-            }
-            var tmp = new float[w * h];
-            // suaviza a pegada (1 passe) e o brilho; sombra = mais 3 passes
-            for (int i = 0; i < 1; i++) { BlurPass(a, tmp, w, h); BlurPass(br, tmp, w, h); }
-            var px1 = new Color32[w * h];
-            for (int i = 0; i < px1.Length; i++)
-            {
-                float al = Mathf.Clamp01(a[i]);
-                byte g = (byte)Mathf.Clamp(Mathf.RoundToInt((al > 0.001f ? br[i] / al : 0f) * 255f), 0, 255);
-                px1[i] = new Color32(g, g, g, (byte)Mathf.RoundToInt(al * 255f));
-            }
-            for (int i = 0; i < 3; i++) BlurPass(a, tmp, w, h);
-            var px2 = new Color32[w * h];
-            for (int i = 0; i < px2.Length; i++)
-                px2[i] = new Color32(0, 0, 0, (byte)Mathf.RoundToInt(Mathf.Clamp01(a[i] * 1.15f) * 255f));
-            _reliefTex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "PD_KharDunMapRelief" };
-            _reliefTex.SetPixels32(px1); _reliefTex.Apply(false, false);
-            _shadowTex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "PD_KharDunMapShadow" };
-            _shadowTex.SetPixels32(px2); _shadowTex.Apply(false, false);
-            _shadow.texture = _shadowTex;
-            _wallSide.texture = _reliefTex;
-            _wallTop.texture = _reliefTex;
+            BuildAaaRelief(nav);
         }
 
         private void PlaceRelief(float imgW, float imgH, float yaw, Rect uv, float pxPerCell, bool expanded)
         {
-            if (_wallTop == null) return;
-            bool has = _reliefTex != null;
-            if (_shadow.gameObject.activeSelf != has) { _shadow.gameObject.SetActive(has); _wallSide.gameObject.SetActive(has); _wallTop.gameObject.SetActive(has); }
-            if (!has) return;
-            // H = "altura" da parede em pixels de tela; offsets em espaço de tela (luz vem do noroeste) + parallax do mouse
-            float H = expanded ? Mathf.Clamp(pxPerCell * 0.55f, 2.5f, 12f) : 1.5f;
-            Vector2 par = expanded ? _parallax : Vector2.zero;
-            PlaceMapLayer(_shadow, imgW, imgH, yaw, uv);
-            _shadow.rectTransform.anchoredPosition = new Vector2(H * 1.2f - par.x * H * 0.5f, -H * 1.5f - par.y * H * 0.3f);
-            _shadow.color = new Color(0f, 0f, 0f, expanded ? 0.55f : 0.38f);
-            PlaceMapLayer(_wallSide, imgW, imgH, yaw, uv);
-            PlaceMapLayer(_wallTop, imgW, imgH, yaw, uv);
-            _wallTop.rectTransform.anchoredPosition = new Vector2(-par.x * H * 0.7f, H - par.y * H * 0.5f);
+            PlaceAaaRelief(imgW, imgH, yaw, uv, pxPerCell, expanded);
         }
 
-        private static Color LandmarkTint(KharDunLandmarkKind k)
+        private Color LandmarkTint(KharDunLandmarkKind k)
         {
-            switch (k)
-            {
-                case KharDunLandmarkKind.Crystal: return new Color(0.45f, 0.92f, 1f, 0.92f);
-                case KharDunLandmarkKind.Gate: return new Color(0.72f, 0.62f, 1f, 0.92f);
-                case KharDunLandmarkKind.Tree: return new Color(0.40f, 0.80f, 0.62f, 0.90f);
-                case KharDunLandmarkKind.Statue: return new Color(0.66f, 0.72f, 0.86f, 0.92f);
-                case KharDunLandmarkKind.Building: return new Color(0.62f, 0.68f, 0.78f, 0.92f);
-                default: return new Color(0.58f, 0.66f, 0.80f, 0.92f);
-            }
+            return KharDunMapThemeCatalog.LandmarkTint(k, _activePalette);
         }
 
         private void UpdateLandmarks(WalkGridNavGraph nav, Func<float, float, Vector2> toLocal, float pxPerCell, float halfW, float halfH, bool expanded)
@@ -1057,9 +994,12 @@ namespace PlanetDiscover.Presentation
                     {
                         show = true;
                         var sil = _lmSil[i]; var sh = _lmShadow[i];
-                        var sp = KharDunMapLandmarks.Silhouette(lmk.Kind);
+                        var sp = KharDunMapLandmarks.StampOrSilhouette(lmk.Kind);
+                        bool hasPainted = KharDunMapLandmarks.HasPaintedStamp(lmk.Kind);
                         if (sil.sprite != sp) { sil.sprite = sp; sh.sprite = sp; }
-                        sil.color = LandmarkTint(lmk.Kind);
+                        sil.preserveAspect = hasPainted;
+                        sh.preserveAspect = hasPainted;
+                        sil.color = hasPainted ? Color.white : LandmarkTint(lmk.Kind);
                         var srt = (RectTransform)sil.transform;
                         srt.sizeDelta = new Vector2(w, hgt);
                         srt.anchoredPosition = p + new Vector2(-_parallax.x * hgt * 0.10f, -_parallax.y * hgt * 0.05f);
@@ -1196,6 +1136,7 @@ namespace PlanetDiscover.Presentation
             }
             if (_fastTravelHost.gameObject.activeSelf != show)
                 _fastTravelHost.gameObject.SetActive(show);
+            UpdateAaaFastTravelCard(expanded, used);
         }
 
         private FastTravelChipRef GetOrCreateFastTravelChip(int index)
@@ -1233,6 +1174,7 @@ namespace PlanetDiscover.Presentation
 
                 var chip = new FastTravelChipRef { Root = rt, Button = btn, Label = lbl, CheckpointId = string.Empty };
                 btn.onClick.AddListener(() => TriggerFastTravel(chip.CheckpointId));
+                StyleAaaFastTravelChip(chip);
                 _fastTravelChips.Add(chip);
             }
             return _fastTravelChips[index];
@@ -1241,6 +1183,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Tamanho, cabeçalho/rodapé e camadas que mudam entre o minimapa do canto e o mapa de área grande.</summary>
         private void ApplyChrome(bool expanded)
         {
+            if (!expanded) _pointerInsideMap = false;
             float header = expanded ? ExpandedHeaderHeight : HudRightRailStyle.MinimapHeaderHeight;
             float footer = expanded ? ExpandedFooterHeight : 0f;
             _well.offsetMin = new Vector2(HudRightRailStyle.PadS, HudRightRailStyle.PadS + footer);
@@ -1266,11 +1209,14 @@ namespace PlanetDiscover.Presentation
             }
             if (_recenterBtn != null) _recenterBtn.gameObject.SetActive(expanded);
             if (_zoomLabel != null) _zoomLabel.gameObject.SetActive(expanded);
-            if (_legend != null) _legend.gameObject.SetActive(expanded);
+            bool showLegacyLegend = expanded && _legendRowHost == null;
+            if (_legend != null && _legend.gameObject.activeSelf != showLegacyLegend)
+                _legend.gameObject.SetActive(showLegacyLegend);
             if (_collectorLegendHost != null)
             {
-                _collectorLegendHost.gameObject.SetActive(expanded);
-                if (expanded && _legend != null)
+                if (_collectorLegendHost.gameObject.activeSelf != showLegacyLegend)
+                    _collectorLegendHost.gameObject.SetActive(showLegacyLegend);
+                if (showLegacyLegend && _legend != null)
                 {
                     float xAfterLegend = 18f + Mathf.Max(460f, _legend.preferredWidth) + 18f;
                     _collectorLegendHost.anchoredPosition = new Vector2(xAfterLegend, 6f);
@@ -1283,6 +1229,7 @@ namespace PlanetDiscover.Presentation
             if (_lmRoot != null) _lmRoot.gameObject.SetActive(expanded);
             if (_habitatLabelRoot != null && !expanded) _habitatLabelRoot.gameObject.SetActive(false);
             if (_fastTravelHost != null && !expanded) _fastTravelHost.gameObject.SetActive(false);
+            ApplyAaaChromeMode(expanded);
         }
 
         private void LayoutExpandedRoot()
@@ -1518,11 +1465,15 @@ namespace PlanetDiscover.Presentation
         // ================== Bake ==================
         private int Signature(WalkGridNavGraph nav)
         {
-            int h = nav.Width * 73856093 ^ nav.Height * 19349663;
-            for (int y = 0; y < nav.Height; y++)
-                for (int x = 0; x < nav.Width; x++)
-                    if (nav.IsTerrainWalkable(x, y)) h = h * 31 + (x * 7 + y * 131);
-            return h;
+            unchecked
+            {
+                int h = nav.Width * 73856093 ^ nav.Height * 19349663;
+                for (int y = 0; y < nav.Height; y++)
+                    for (int x = 0; x < nav.Width; x++)
+                        if (nav.IsTerrainWalkable(x, y))
+                            h = h * 31 + (x * 7 + y * 131 + nav.Elevation(x, y) * 997);
+                return h;
+            }
         }
 
         public void Rebake(bool force)
@@ -1542,20 +1493,23 @@ namespace PlanetDiscover.Presentation
             if (!force && sig == _bakedSignature) yield break;
             _bakedSignature = sig;
             if (_zone != null) _zone.text = (_src.ZoneTitle ?? "").ToUpperInvariant();
+            ResolveCurrentPalette();
 
             _texW = nav.Width + 2 * PadCells;
             _texH = nav.Height + 2 * PadCells;
-            Color32[] px;
-            if (budgetMs <= 0) px = BakeBase(nav, _src.IsCave, PadCells, PixelsPerCell);
+            int w = _texW * PixelsPerCell, h = _texH * PixelsPerCell;
+            Color32[] px = new Color32[w * h];
+            if (budgetMs <= 0)
+            {
+                KharDunMapCartography.BakeRows(px, nav, _activePalette, PadCells, PixelsPerCell, 0, h);
+            }
             else
             {
-                int w = _texW * PixelsPerCell, h = _texH * PixelsPerCell;
-                px = new Color32[w * h];
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 for (int y = 0; y < h; )
                 {
                     int y1 = Mathf.Min(h, y + 4);
-                    BakeRows(px, nav, _src.IsCave, PadCells, PixelsPerCell, y, y1);
+                    KharDunMapCartography.BakeRows(px, nav, _activePalette, PadCells, PixelsPerCell, y, y1);
                     y = y1;
                     if (y < h && sw.Elapsed.TotalMilliseconds >= budgetMs) { yield return null; sw.Restart(); }
                 }
@@ -1616,128 +1570,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Linhas [y0, y1) da textura base — mesmo resultado de <see cref="BakeBase"/> feito em pedaços (t564u).</summary>
         public static void BakeRows(Color32[] px, WalkGridNavGraph nav, bool cave, int pad, int ppc, int y0, int y1)
         {
-            int cw = nav.Width + 2 * pad, ch = nav.Height + 2 * pad;
-            int w = cw * ppc, h = ch * ppc;
-            int pyStart = Mathf.Max(0, y0);
-            int pyEnd = Mathf.Min(h, y1);
-            if (pyStart >= pyEnd) return;
-
-            Color voidA = cave ? new Color(0.010f, 0.016f, 0.032f, 1f) : new Color(0.016f, 0.022f, 0.042f, 1f);
-            Color voidB = cave ? new Color(0.022f, 0.030f, 0.060f, 1f) : new Color(0.030f, 0.036f, 0.066f, 1f);
-            Color floorLo = cave ? new Color(0.060f, 0.135f, 0.180f, 1f) : new Color(0.120f, 0.140f, 0.150f, 1f);
-            Color floorHi = cave ? new Color(0.130f, 0.255f, 0.300f, 1f) : new Color(0.285f, 0.270f, 0.215f, 1f);
-            Color edge = new Color(0.40f, 0.92f, 1.00f, 1f);
-            Color gridC = new Color(0.30f, 0.55f, 0.85f, 1f);
-            int maxStepDelta = Mathf.Max(1, nav.MaxStepDelta);
-
-            // Cache local apenas para as linhas de grid cobertas por [pyStart, pyEnd) + 1 linha de margem:
-            // suaviza degraus de 1 passo (rampa contínua de terreno 3D) eliminando os "quadrados fantasma" no chão aberto,
-            // mantendo resultado 100% bit-a-bit idêntico entre BakeBase inteiro e BakeRows fatiado.
-            int gyA = (nav.Height - 1) - (pyStart / ppc - pad);
-            int gyB = (nav.Height - 1) - ((pyEnd - 1) / ppc - pad);
-            int gyMin = Mathf.Max(0, Mathf.Min(gyA, gyB) - 1);
-            int gyMax = Mathf.Min(nav.Height - 1, Mathf.Max(gyA, gyB) + 1);
-            int stripRows = Mathf.Max(0, gyMax - gyMin + 1);
-            float[] smoothElev = stripRows > 0 ? new float[nav.Width * stripRows] : null;
-            if (smoothElev != null)
-            {
-                for (int sy = gyMin; sy <= gyMax; sy++)
-                {
-                    int rowOff = (sy - gyMin) * nav.Width;
-                    for (int sx = 0; sx < nav.Width; sx++)
-                        smoothElev[rowOff + sx] = ComputeSmoothWalkableElevation(nav, sx, sy, maxStepDelta);
-                }
-            }
-
-            float ReadSmooth(int cx, int cy, float fallback)
-            {
-                if (smoothElev == null || cx < 0 || cx >= nav.Width || cy < gyMin || cy > gyMax) return fallback;
-                if (!nav.IsTerrainWalkable(cx, cy)) return fallback;
-                return smoothElev[(cy - gyMin) * nav.Width + cx];
-            }
-
-            bool IsImpassableBoundary(int gx, int gy, int myElev, int nx, int ny)
-            {
-                if (!nav.IsTerrainWalkable(nx, ny)) return true;
-                // Degrau real de penhasco/muralha que bloqueia passagem no 3D (> MaxStepDelta) mantém borda neon;
-                // rampas suaves andáveis (<= MaxStepDelta) NÃO desenham quadrados falsos onde não há estrutura 3D.
-                return Mathf.Abs(nav.Elevation(nx, ny) - myElev) > maxStepDelta;
-            }
-
-            for (int py = pyStart; py < pyEnd; py++)
-            {
-                int cyTex = py / ppc;                       // célula na textura (0 = sul)
-                int gy = (nav.Height - 1) - (cyTex - pad);  // célula no grafo (0 = norte)
-                float fy = (py % ppc + 0.5f) / ppc;         // 0..1 dentro da célula (para cima)
-                for (int pxi = 0; pxi < w; pxi++)
-                {
-                    int gx = pxi / ppc - pad;
-                    float fx = (pxi % ppc + 0.5f) / ppc;
-                    bool walk = nav.IsTerrainWalkable(gx, gy);
-                    Color c;
-                    if (!walk)
-                    {
-                        float n = Hash(pxi >> 2, py >> 2) * 0.5f + Hash(pxi >> 4, py >> 4) * 0.5f;
-                        c = Color.Lerp(voidA, voidB, n);
-                        // hachura diagonal discreta
-                        if (((pxi + py) % 9) == 0) c = Color.Lerp(c, new Color(0.08f, 0.12f, 0.20f, 1f), 0.35f);
-                    }
-                    else
-                    {
-                        int e = nav.Elevation(gx, gy);
-                        // Interpolação bilinear do relevo suavizado (sem manchas quadradas nos corredores)
-                        float offX = fx - 0.5f;
-                        float offY = (1f - fy) - 0.5f;
-                        int nxCell = gx + (offX >= 0f ? 1 : -1);
-                        int nyCell = gy + (offY >= 0f ? 1 : -1);
-                        float ax = Mathf.Abs(offX);
-                        float ay = Mathf.Abs(offY);
-                        float e00 = ReadSmooth(gx, gy, e);
-                        float e10 = IsImpassableBoundary(gx, gy, e, nxCell, gy) ? e00 : ReadSmooth(nxCell, gy, e00);
-                        float e01 = IsImpassableBoundary(gx, gy, e, gx, nyCell) ? e00 : ReadSmooth(gx, nyCell, e00);
-                        float e11 = IsImpassableBoundary(gx, gy, e, nxCell, nyCell) ? 0.5f * (e10 + e01) : ReadSmooth(nxCell, nyCell, 0.5f * (e10 + e01));
-                        float se = (e00 * (1f - ax) + e10 * ax) * (1f - ay) + (e01 * (1f - ax) + e11 * ax) * ay;
-                        float t = Mathf.Clamp01(se / 4.5f) * (cave ? 0.80f : 0.55f);
-                        c = Color.Lerp(floorLo, floorHi, t);
-                        float n = Hash(pxi >> 1, py >> 1);
-                        c = Color.Lerp(c, c * 1.10f, n * 0.45f);
-                        // borda: parede real não-andável ou queda de penhasco (> MaxStepDelta) → linha neon de ~1,6 px
-                        float edgeW = 1.6f / ppc;
-                        float ed = 0f;
-                        if (fx < edgeW && IsImpassableBoundary(gx, gy, e, gx - 1, gy)) ed = 1f;
-                        if (fx > 1f - edgeW && IsImpassableBoundary(gx, gy, e, gx + 1, gy)) ed = 1f;
-                        if (fy > 1f - edgeW && IsImpassableBoundary(gx, gy, e, gx, gy - 1)) ed = 1f; // norte = cima
-                        if (fy < edgeW && IsImpassableBoundary(gx, gy, e, gx, gy + 1)) ed = 1f;
-                        if (ed > 0f) c = Color.Lerp(c, edge, 0.85f);
-                    }
-                    // grade holográfica a cada 4 células
-                    int cellX = pxi / ppc, cellY = py / ppc;
-                    if ((pxi % ppc == 0 && cellX % 4 == 0) || (py % ppc == 0 && cellY % 4 == 0))
-                        c = Color.Lerp(c, gridC, walk ? 0.10f : 0.07f);
-                    px[py * w + pxi] = c;
-                }
-            }
-        }
-
-        private static float ComputeSmoothWalkableElevation(WalkGridNavGraph nav, int gx, int gy, int maxStepDelta)
-        {
-            if (!nav.IsTerrainWalkable(gx, gy)) return 0f;
-            int centerElev = nav.Elevation(gx, gy);
-            float num = 0f, den = 0f;
-            for (int dy = -2; dy <= 2; dy++)
-            {
-                for (int dx = -2; dx <= 2; dx++)
-                {
-                    int nx = gx + dx, ny = gy + dy;
-                    if (!nav.IsTerrainWalkable(nx, ny)) continue;
-                    int ne = nav.Elevation(nx, ny);
-                    if (Mathf.Abs(ne - centerElev) > maxStepDelta * 2) continue;
-                    float w = Mathf.Exp(-(dx * dx + dy * dy) / 3.2f);
-                    num += ne * w;
-                    den += w;
-                }
-            }
-            return den > 1e-4f ? num / den : centerElev;
+            KharDunMapCartography.BakeRows(px, nav, cave, pad, ppc, y0, y1);
         }
 
         private static float Hash(int x, int y)
@@ -1853,42 +1686,7 @@ namespace PlanetDiscover.Presentation
 
         private void RebuildFogTexture()
         {
-            if (_fogTex == null || _fogCells == null || _fogPx == null) return;
-            for (int y = 0; y < _texH; y++)
-            {
-                int row = y * _texW;
-                for (int x = 0; x < _texW; x++)
-                {
-                    int i = row + x;
-                    float exp = _fogCells[i];
-                    float vis = (_visionCells != null && i < _visionCells.Length) ? _visionCells[i] : exp;
-
-                    if (exp <= 0.01f)
-                    {
-                        // 100% OCULTO (alpha = 255): nenhuma parede, corredor ou contorno vaza antes do usuário passar!
-                        float n = Hash(x, y);
-                        bool gridDot = (x % 6 == 0) && (y % 6 == 0);
-                        byte r = (byte)(gridDot ? 14 : (4 + (int)(n * 5f)));
-                        byte g = (byte)(gridDot ? 22 : (7 + (int)(n * 6f)));
-                        byte b = (byte)(gridDot ? 38 : (14 + (int)(n * 10f)));
-                        _fogPx[i] = new Color32(r, g, b, 255);
-                    }
-                    else
-                    {
-                        // Transição suave da borda inexplorada (255) -> memória já visitada (~92) -> visão ativa atual (0)
-                        float baseAlpha = Mathf.Lerp(255f, 92f, Mathf.Clamp01(exp));
-                        float finalAlpha = baseAlpha * (1f - Mathf.Clamp01(vis) * 0.96f);
-                        // Brilho ciano bem sutil na fronteira de descoberta (onde o mapa está sendo revelado)
-                        float frontier = exp < 0.85f ? Mathf.Sin(Mathf.Clamp01(exp / 0.85f) * Mathf.PI) : 0f;
-                        byte r = (byte)Mathf.RoundToInt(Mathf.Lerp(4f, 12f, frontier));
-                        byte g = (byte)Mathf.RoundToInt(Mathf.Lerp(7f, 44f, frontier));
-                        byte b = (byte)Mathf.RoundToInt(Mathf.Lerp(15f, 68f, frontier));
-                        _fogPx[i] = new Color32(r, g, b, (byte)Mathf.Clamp(Mathf.RoundToInt(finalAlpha), 0, 255));
-                    }
-                }
-            }
-            _fogTex.SetPixels32(_fogPx);
-            _fogTex.Apply(false, false);
+            RebuildAaaFogTexture();
         }
 
         private void FlushFogPersistence()
@@ -2006,7 +1804,15 @@ namespace PlanetDiscover.Presentation
                 centerY = PadCells + nav.Height * 0.5f + _pan.y;
                 pxPerCell = _expFit * _userZoom;
                 imgW = wellW; imgH = wellH;
-                if (_zoomLabel != null) _zoomLabel.text = Mathf.RoundToInt(_userZoom * 100f) + "%";
+                if (_zoomLabel != null)
+                {
+                    int pct = Mathf.RoundToInt(_userZoom * 100f);
+                    if (pct != _lastZoomPercent)
+                    {
+                        _lastZoomPercent = pct;
+                        _zoomLabel.text = pct + "%";
+                    }
+                }
                 // responsivo: acompanha mudança de resolução/tamanho do canvas
                 var parentRt = _root.parent as RectTransform;
                 if (parentRt != null && parentRt.rect.size.x >= 64f && parentRt.rect.size.y >= 64f && (parentRt.rect.size - _lastParentSize).sqrMagnitude > 1f) LayoutExpandedRoot();
@@ -2034,20 +1840,31 @@ namespace PlanetDiscover.Presentation
             if (_northTag != null)
             {
                 bool corner = _mode != KharDunMinimapMode.Expanded;
-                _northTag.gameObject.SetActive(true);
-                var nd = Rot(new Vector2(0f, 1f));
-                float maxTop = wellH * 0.5f - (_hasActiveMission ? (corner ? 28f : 44f) : 9f);
-                float rad = Mathf.Min(wellW, wellH) * 0.5f - 9f;
-                // no quadrado, empurra até a borda sem encostar no banner superior de missão
-                float k = rad / Mathf.Max(Mathf.Abs(nd.x), Mathf.Abs(nd.y), 1e-3f);
-                Vector2 np = corner ? nd * Mathf.Min(k, rad * 1.30f) : new Vector2(0f, maxTop);
-                if (np.y > maxTop) np.y = maxTop;
-                _northTag.anchoredPosition = np;
+                if (_northTag.gameObject.activeSelf != corner)
+                    _northTag.gameObject.SetActive(corner);
+                if (corner)
+                {
+                    var nd = Rot(new Vector2(0f, 1f));
+                    float maxTop = wellH * 0.5f - (_hasActiveMission ? 28f : 9f);
+                    float rad = Mathf.Min(wellW, wellH) * 0.5f - 9f;
+                    // no quadrado, empurra até a borda sem encostar no banner superior de missão
+                    float k = rad / Mathf.Max(Mathf.Abs(nd.x), Mathf.Abs(nd.y), 1e-3f);
+                    Vector2 np = nd * Mathf.Min(k, rad * 1.30f);
+                    if (np.y > maxTop) np.y = maxTop;
+                    _northTag.anchoredPosition = np;
+                }
             }
 
             // Seta do herói
             if (_arrow != null)
             {
+                var desiredArrow = KharDunMapVisualAssets.PlayerArrowIcon ?? HudRightRailStyle.PlayerArrow;
+                var arrowImg = _arrow.GetComponent<Image>();
+                if (arrowImg != null && arrowImg.sprite != desiredArrow)
+                {
+                    arrowImg.sprite = desiredArrow;
+                    arrowImg.preserveAspect = true;
+                }
                 _arrow.anchoredPosition = ToLocal(hp.x, hp.z);
                 if (hero != null)
                 {
@@ -2059,10 +1876,15 @@ namespace PlanetDiscover.Presentation
                 _arrow.sizeDelta = new Vector2(s, s);
             }
 
-            // Pulso lento do aro neon + animação holográfica estilo Star Trek do botão de teletransporte para a Nave
+            // Pulso suave em ouro envelhecido + cromo AAA + animação holográfica estilo Star Trek do botão de teletransporte para a Nave
             float tNow = Application.isPlaying ? Time.unscaledTime : 0f;
+            bool expandedMode = _mode == KharDunMinimapMode.Expanded;
             if (_glow != null)
-                _glow.color = new Color(0.40f, 0.88f, 1f, 0.10f + 0.08f * (0.5f + 0.5f * Mathf.Sin(tNow * 1.6f)));
+            {
+                Color g = KharDunMapVisualAssets.GoldBright;
+                _glow.color = new Color(g.r, g.g, g.b, 0.08f + 0.07f * (0.5f + 0.5f * Mathf.Sin(tNow * 1.4f)));
+            }
+            UpdateAaaChromeTick(tNow, pxPerCell, nav.TileSize, yaw, expandedMode);
 
             if (_beamHost != null && _beamHost.gameObject.activeSelf && !_beamingToShip)
             {
@@ -2087,8 +1909,10 @@ namespace PlanetDiscover.Presentation
             }
 
             float halfW = wellW * 0.5f - 4f, halfH = wellH * 0.5f - 4f;
-            UpdateLandmarks(nav, ToLocal, pxPerCell, halfW, halfH, _mode == KharDunMinimapMode.Expanded);
-            UpdateHabitatLabels(ToLocal, halfW, halfH, _mode == KharDunMinimapMode.Expanded);
+            UpdateLandmarks(nav, ToLocal, pxPerCell, halfW, halfH, expandedMode);
+            UpdateAaaSpecialPois(nav, ToLocal, pxPerCell, halfW, halfH, expandedMode);
+            UpdateAaaZoneSubLabels(ToLocal, halfW, halfH, expandedMode);
+            UpdateHabitatLabels(ToLocal, halfW, halfH, expandedMode);
             _markerTimer -= dt;
             if (forceMarkers || _markerTimer <= 0f)
             {
@@ -2105,6 +1929,13 @@ namespace PlanetDiscover.Presentation
                     if (!hasBaseMarker)
                         _scratch.Add(new Marker { Kind = MarkerKind.Base, WorldX = _baseWorldX, WorldZ = _baseWorldZ });
                 }
+
+                bool hasMission = false;
+                for (int i = 0; i < _scratch.Count; i++)
+                {
+                    if (_scratch[i].Kind == MarkerKind.Mission) { hasMission = true; break; }
+                }
+                float topBannerClearance = hasMission ? (expandedMode ? 42f : 26f) : 8f;
 
                 _hasActiveMission = false;
                 _hasJackpotFromSource = false;
@@ -2139,10 +1970,13 @@ namespace PlanetDiscover.Presentation
                     {
                         // Base ou Boss ativo marcado: mesmo fora da janela de zoom, gruda na borda apontando a direção!
                         float edgeW = Mathf.Max(8f, halfW - 6f);
-                        float edgeH = Mathf.Max(8f, halfH - 8f);
-                        if (Mathf.Abs(p.x) > edgeW || Mathf.Abs(p.y) > edgeH)
+                        float bottomEdge = -Mathf.Max(8f, halfH - 8f);
+                        float topEdge = Mathf.Max(8f, halfH - topBannerClearance);
+                        if (p.x < -edgeW || p.x > edgeW || p.y < bottomEdge || p.y > topEdge)
                         {
-                            float k = Mathf.Min(edgeW / Mathf.Max(Mathf.Abs(p.x), 1e-3f), edgeH / Mathf.Max(Mathf.Abs(p.y), 1e-3f));
+                            float tx = p.x > 1e-3f ? edgeW / p.x : (p.x < -1e-3f ? -edgeW / p.x : float.MaxValue);
+                            float ty = p.y > 1e-3f ? topEdge / p.y : (p.y < -1e-3f ? bottomEdge / p.y : float.MaxValue);
+                            float k = Mathf.Min(tx, ty);
                             p *= k;
                         }
                     }
@@ -2153,78 +1987,131 @@ namespace PlanetDiscover.Presentation
 
                     var img = _pool[used++];
                     img.gameObject.SetActive(true);
+                    img.preserveAspect = true;
+                    img.sprite = KharDunMapVisualAssets.MarkerSprite(m.Kind);
                     var rt = (RectTransform)img.transform;
                     rt.anchoredPosition = p;
+                    rt.localEulerAngles = Vector3.zero;
                     switch (m.Kind)
                     {
                         case MarkerKind.Enemy:
-                            img.sprite = HudRightRailStyle.GlowDot; img.color = new Color(1f, 0.30f, 0.32f, 1f); rt.sizeDelta = new Vector2(11f, 11f); break;
+                        {
+                            bool hasIcon = KharDunMapVisualAssets.EnemyIcon != null;
+                            img.color = hasIcon ? Color.white : new Color(0.96f, 0.24f, 0.28f, 1f);
+                            float esz = expandedMode ? 14f : 12f;
+                            rt.sizeDelta = new Vector2(esz, esz);
+                            break;
+                        }
                         case MarkerKind.Boss:
                         {
-                            float bsz = m.AlwaysVisible ? (19f + pulseBase * 4f) : 18f;
-                            img.sprite = HudRightRailStyle.GlowDiamond;
-                            img.color = m.AlwaysVisible
-                                ? Color.Lerp(new Color(1f, 0.22f, 0.42f, 1f), new Color(1f, 0.72f, 0.30f, 1f), pulseBase * 0.45f)
-                                : new Color(1f, 0.26f, 0.62f, 1f);
+                            bool hasIcon = KharDunMapVisualAssets.BossSkullIcon != null;
+                            float baseBsz = expandedMode ? 24f : 20f;
+                            float bsz = m.AlwaysVisible ? (baseBsz + pulseBase * 4f) : baseBsz;
+                            img.color = hasIcon
+                                ? Color.white
+                                : (m.AlwaysVisible
+                                    ? Color.Lerp(new Color(0.96f, 0.22f, 0.34f, 1f), new Color(1f, 0.72f, 0.30f, 1f), pulseBase * 0.45f)
+                                    : new Color(0.96f, 0.26f, 0.42f, 1f));
                             rt.sizeDelta = new Vector2(bsz, bsz);
                             if (m.AlwaysVisible && !string.IsNullOrEmpty(m.Label) && usedAlwaysTags < _alwaysVisibleTags.Count)
                             {
-                                var tag = _alwaysVisibleTags[usedAlwaysTags++];
+                                var tag = _alwaysVisibleTags[usedAlwaysTags];
+                                var tagBg = usedAlwaysTags < _alwaysVisibleTagBgs.Count ? _alwaysVisibleTagBgs[usedAlwaysTags] : null;
+                                usedAlwaysTags++;
                                 tag.text = m.Label;
                                 tag.gameObject.SetActive(true);
                                 var trt = (RectTransform)tag.transform;
-                                float tagHalfW = Mathf.Min(trt.sizeDelta.x * 0.5f, Mathf.Max(tag.preferredWidth * 0.5f + 4f, m.Label.Length * 3.6f + 4f));
-                                float tagHalfH = trt.sizeDelta.y * 0.5f;
-                                float maxTagX = Mathf.Max(0f, halfW - tagHalfW - 2f);
-                                float minTagY = -Mathf.Max(0f, halfH - tagHalfH - 2f);
-                                float maxTagY = Mathf.Max(0f, halfH - tagHalfH - 2f);
-                                float tagY = Mathf.Clamp(p.y + (p.y > halfH - 22f ? -15f : 15f), minTagY, maxTagY);
+                                float tagHalfW = Mathf.Min(trt.sizeDelta.x * 0.5f, Mathf.Max(tag.preferredWidth * 0.5f + 8f, m.Label.Length * 3.8f + 8f));
+                                float tagHalfH = (expandedMode ? 18f : 15f) * 0.5f;
+                                float topLimitY = halfH - topBannerClearance;
+                                float maxTagX = Mathf.Max(0f, halfW - tagHalfW - 4f);
+                                float minTagY = -Mathf.Max(0f, halfH - tagHalfH - 4f);
+                                float maxTagY = Mathf.Max(minTagY, topLimitY - tagHalfH - 2f);
+                                float tagOffset = bsz * 0.5f + tagHalfH + 3f;
+                                float tagY = Mathf.Clamp(p.y + (p.y > topLimitY - tagOffset - 12f ? -tagOffset : tagOffset), minTagY, maxTagY);
                                 float tagX = Mathf.Clamp(p.x, -maxTagX, maxTagX);
-                                trt.anchoredPosition = new Vector2(tagX, tagY);
+                                var tagPos = new Vector2(tagX, tagY);
+                                trt.anchoredPosition = tagPos;
+                                PositionTagPill(tag, tagBg, tagPos, halfW, halfH, new Color(0.14f, 0.05f, 0.06f, 0.90f), expandedMode);
                             }
                             break;
                         }
                         case MarkerKind.Chest:
-                            img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(1f, 0.82f, 0.30f, 1f); rt.sizeDelta = new Vector2(13f, 13f); break;
+                        {
+                            bool hasIcon = KharDunMapVisualAssets.ChestIcon != null;
+                            img.color = hasIcon ? Color.white : new Color(1f, 0.82f, 0.30f, 1f);
+                            float csz = expandedMode ? 18f : 16f;
+                            rt.sizeDelta = new Vector2(csz, csz);
+                            break;
+                        }
                         case MarkerKind.Exit:
-                            img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(0.60f, 0.50f, 1f, 1f); rt.sizeDelta = new Vector2(14f, 14f); break;
+                        {
+                            bool hasIcon = KharDunMapVisualAssets.ExitPortalIcon != null;
+                            img.color = hasIcon ? Color.white : new Color(0.60f, 0.50f, 1f, 1f);
+                            float xsz = expandedMode ? 20f : 18f;
+                            rt.sizeDelta = new Vector2(xsz, xsz);
+                            break;
+                        }
                         case MarkerKind.Checkpoint:
                         {
-                            float sz = 14f + pulseBase * 3f;
-                            img.sprite = HudRightRailStyle.GlowDiamond;
-                            img.color = Color.Lerp(new Color(0.22f, 0.94f, 1f, 1f), new Color(0.78f, 0.99f, 1f, 1f), pulseBase * 0.5f);
+                            bool hasIcon = KharDunMapVisualAssets.WaypointIcon != null;
+                            float sz = 18f + pulseBase * 2f;
+                            img.color = hasIcon
+                                ? Color.Lerp(new Color(0.88f, 0.98f, 1f, 1f), Color.white, pulseBase * 0.5f)
+                                : Color.Lerp(new Color(0.22f, 0.94f, 1f, 1f), new Color(0.78f, 0.99f, 1f, 1f), pulseBase * 0.5f);
                             rt.sizeDelta = new Vector2(sz, sz);
                             break;
                         }
                         case MarkerKind.Base:
                         {
-                            float sz = 16f + pulseBase * 4f;
-                            img.sprite = HudRightRailStyle.GlowDiamond;
-                            img.color = Color.Lerp(new Color(0.24f, 0.96f, 0.58f, 1f), new Color(1f, 0.90f, 0.42f, 1f), pulseBase * 0.45f);
+                            bool hasIcon = KharDunMapVisualAssets.BaseCrestIcon != null;
+                            float sz = 22f + pulseBase * 2f;
+                            img.color = hasIcon
+                                ? Color.white
+                                : Color.Lerp(new Color(0.24f, 0.96f, 0.58f, 1f), new Color(1f, 0.90f, 0.42f, 1f), pulseBase * 0.45f);
                             rt.sizeDelta = new Vector2(sz, sz);
                             if (_baseTag != null)
                             {
                                 baseTagPlaced = true;
                                 _baseTag.gameObject.SetActive(true);
                                 var trt = (RectTransform)_baseTag.transform;
-                                float tagY = p.y + (p.y > halfH - 18f ? -13f : 13f);
-                                float tagX = Mathf.Clamp(p.x, -Mathf.Max(8f, halfW - 22f), Mathf.Max(8f, halfW - 22f));
-                                trt.anchoredPosition = new Vector2(tagX, tagY);
+                                float tagHalfH = (expandedMode ? 18f : 15f) * 0.5f;
+                                float topLimitY = halfH - topBannerClearance;
+                                float minTagY = -Mathf.Max(0f, halfH - tagHalfH - 4f);
+                                float maxTagY = Mathf.Max(minTagY, topLimitY - tagHalfH - 2f);
+                                float tagOffset = sz * 0.5f + 10f;
+                                float tagY = Mathf.Clamp(p.y + (p.y > topLimitY - tagOffset - 10f ? -tagOffset : tagOffset), minTagY, maxTagY);
+                                float tagX = Mathf.Clamp(p.x, -Mathf.Max(8f, halfW - 26f), Mathf.Max(8f, halfW - 26f));
+                                var tagPos = new Vector2(tagX, tagY);
+                                trt.anchoredPosition = tagPos;
+                                PositionTagPill(_baseTag, _baseTagBg, tagPos, halfW, halfH, new Color(0.04f, 0.14f, 0.10f, 0.90f), expandedMode);
                             }
                             break;
                         }
                         default:
-                            img.sprite = HudRightRailStyle.GlowDot; img.color = new Color(0.40f, 0.70f, 1f, 1f); rt.sizeDelta = new Vector2(12f, 12f); break;
+                        {
+                            bool hasIcon = KharDunMapVisualAssets.AllyIcon != null;
+                            img.color = hasIcon ? Color.white : new Color(0.40f, 0.70f, 1f, 1f);
+                            float asz = expandedMode ? 17f : 15f;
+                            rt.sizeDelta = new Vector2(asz, asz);
+                            break;
+                        }
                     }
                 }
                 if (_baseTag != null && !baseTagPlaced && _baseTag.gameObject.activeSelf)
                     _baseTag.gameObject.SetActive(false);
+                if (_baseTagBg != null && !baseTagPlaced && _baseTagBg.gameObject.activeSelf)
+                    _baseTagBg.gameObject.SetActive(false);
                 for (int i = usedAlwaysTags; i < _alwaysVisibleTags.Count; i++)
+                {
                     if (_alwaysVisibleTags[i] != null && _alwaysVisibleTags[i].gameObject.activeSelf)
                         _alwaysVisibleTags[i].gameObject.SetActive(false);
+                    if (i < _alwaysVisibleTagBgs.Count && _alwaysVisibleTagBgs[i] != null && _alwaysVisibleTagBgs[i].gameObject.activeSelf)
+                        _alwaysVisibleTagBgs[i].gameObject.SetActive(false);
+                }
                 for (int i = used; i < _pool.Count; i++)
                     if (_pool[i].gameObject.activeSelf) _pool[i].gameObject.SetActive(false);
-                UpdateFastTravelPanel(_mode == KharDunMinimapMode.Expanded);
+                UpdateFastTravelPanel(expandedMode);
             }
 
             // ===== Rota dourada A* no minimapa (mostra sempre o caminho exato até o objetivo ativo!) =====
@@ -2248,86 +2135,16 @@ namespace PlanetDiscover.Presentation
                 }
             }
             Vector2 missionLocal = ToLocal(_missionWorldX, _missionWorldZ);
-            UpdateMissionRoutePathVisual(nav, ToLocal, missionLocal, halfW, halfH);
+            UpdateAaaRouteRibbon(nav, ToLocal, missionLocal, halfW, halfH);
 
             // ===== Norte de Missão em destaque (atualiza todo frame para rotação suave com a câmera!) =====
             UpdateMissionNorthVisual(missionLocal, hp, halfW, halfH);
 
             // ===== Coletor Dourado (Jackpot): cristal dourado pulsando em todas as cenas jogáveis =====
             UpdateJackpotCollectorVisual(ToLocal, halfW, halfH);
-        }
 
-        private void UpdateMissionRoutePathVisual(WalkGridNavGraph nav, Func<float, float, Vector2> toLocal, Vector2 missionLocalPos, float halfW, float halfH)
-        {
-            int used = 0;
-            if (_hasActiveMission && _missionPathPoints.Count >= 2 && _missionPathDots.Count > 0)
-            {
-                // Se o herói já está praticamente em cima do objetivo (!), não polui o minimapa com pontinhos soltos
-                if (missionLocalPos.magnitude >= 24f)
-                {
-                    float now = Application.isPlaying ? Time.unscaledTime : 0.35f;
-                    int maxDots = _missionPathDots.Count;
-                    float limW = Mathf.Max(8f, halfW - 8f);
-                    float limH = Mathf.Max(8f, halfH - 10f);
-                    const float spacingPx = 11.5f;
-                    const float heroClearancePx = 13.5f;
-                    const float missionClearancePx = 16.0f;
-                    const float FlowSpeedPx = 18f;
-                    Color goldA = new Color(1f, 0.82f, 0.34f, 0.55f);   // mesmo dourado do marcador do objetivo
-                    Color goldB = new Color(1f, 0.93f, 0.62f, 0.95f);
-
-                    // Fluxo: os pontos escorrem do herói para o objetivo (fase avança com o tempo) e somem suavemente nas pontas.
-                    float carry = (now * FlowSpeedPx) % spacingPx;
-                    Vector2 prevWorld = new Vector2(_missionPathPoints[0].X, _missionPathPoints[0].Z);
-                    Vector2 prev = toLocal(prevWorld.x, prevWorld.y);
-                    for (int i = 1; i < _missionPathPoints.Count && used < maxDots; i++)
-                    {
-                        Vector2 currWorld = new Vector2(_missionPathPoints[i].X, _missionPathPoints[i].Z);
-                        Vector2 curr = toLocal(currWorld.x, currWorld.y);
-                        float segLen = Vector2.Distance(prev, curr);
-                        if (segLen < 0.25f) { prev = curr; prevWorld = currWorld; continue; }
-
-                        float d = carry;
-                        while (d <= segLen && used < maxDots)
-                        {
-                            float t = d / segLen;
-                            Vector2 p = Vector2.Lerp(prev, curr, t);
-                            Vector2 wp = Vector2.Lerp(prevWorld, currWorld, t);
-                            // A trilha guia mesmo por áreas ainda não exploradas (pedido do dono): sem filtro de neblina.
-                            if (Mathf.Abs(p.x) <= limW && Mathf.Abs(p.y) <= limH
-                                && p.magnitude >= heroClearancePx
-                                && Vector2.Distance(p, missionLocalPos) >= missionClearancePx)
-                            {
-                                var dot = _missionPathDots[used];
-                                dot.gameObject.SetActive(true);
-                                var rt = (RectTransform)dot.transform;
-                                rt.anchoredPosition = p;
-                                float wave = 0.5f + 0.5f * Mathf.Sin(now * 5.0f - used * 0.55f);
-                                float sz = 4.4f + wave * 1.3f;
-                                rt.sizeDelta = new Vector2(sz, sz);
-                                // fade perto do herói e perto do objetivo
-                                float fadeHero = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(heroClearancePx, heroClearancePx + 26f, p.magnitude));
-                                float fadeGoal = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(missionClearancePx, missionClearancePx + 30f, Vector2.Distance(p, missionLocalPos)));
-                                Color c = Color.Lerp(goldA, goldB, wave);
-                                c.a *= fadeHero * fadeGoal;
-                                dot.color = c;
-                                used++;
-                            }
-                            d += spacingPx;
-                        }
-                        carry = d - segLen;
-                        prev = curr;
-                        prevWorld = currWorld;
-                    }
-                }
-            }
-
-            ActiveMissionPathDotCount = used;
-            for (int i = used; i < _missionPathDots.Count; i++)
-            {
-                if (_missionPathDots[i].gameObject.activeSelf)
-                    _missionPathDots[i].gameObject.SetActive(false);
-            }
+            // ===== Tooltip discreto de coordenadas / POI sob o cursor (modo Expanded) =====
+            UpdateAaaHoverTooltip(nav, _pointerLocalPos, _pointerInsideMap, expandedMode);
         }
 
         private void UpdateMissionNorthVisual(Vector2 localPos, Vector3 heroWorldPos, float halfW, float halfH)
@@ -2478,6 +2295,7 @@ namespace PlanetDiscover.Presentation
                 if (_jackpotGlowHalo != null && _jackpotGlowHalo.gameObject.activeSelf) _jackpotGlowHalo.gameObject.SetActive(false);
                 if (_jackpotIcon != null && _jackpotIcon.gameObject.activeSelf) _jackpotIcon.gameObject.SetActive(false);
                 if (_jackpotTag != null && _jackpotTag.gameObject.activeSelf) _jackpotTag.gameObject.SetActive(false);
+                if (_jackpotTagBg != null && _jackpotTagBg.gameObject.activeSelf) _jackpotTagBg.gameObject.SetActive(false);
                 return;
             }
 
@@ -2546,11 +2364,13 @@ namespace PlanetDiscover.Presentation
                 _jackpotTag.text = ResolveCollectorTagLabel(label);
                 _jackpotTag.gameObject.SetActive(true);
                 var trt = (RectTransform)_jackpotTag.transform;
-                float tagOffsetY = drawPos.y > topEdge - 20f ? -(baseIconSz * 0.5f + 10f) : (baseIconSz * 0.5f + 10f);
-                float tagX = Mathf.Clamp(drawPos.x, -Mathf.Max(12f, halfW - 34f), Mathf.Max(12f, halfW - 34f));
+                float tagOffsetY = drawPos.y > topEdge - 20f ? -(baseIconSz * 0.5f + 11f) : (baseIconSz * 0.5f + 11f);
+                float tagX = Mathf.Clamp(drawPos.x, -Mathf.Max(12f, halfW - 38f), Mathf.Max(12f, halfW - 38f));
                 float tagY = Mathf.Clamp(drawPos.y + tagOffsetY, bottomEdge + 2f, topEdge - 2f);
-                trt.anchoredPosition = new Vector2(tagX, tagY);
+                var tagPos = new Vector2(tagX, tagY);
+                trt.anchoredPosition = tagPos;
                 _jackpotTag.color = Color.Lerp(new Color(1f, 0.80f, 0.24f, 0.92f), new Color(1f, 0.97f, 0.72f, 1f), pulse * 0.65f);
+                PositionTagPill(_jackpotTag, _jackpotTagBg, tagPos, halfW, halfH, new Color(0.16f, 0.11f, 0.03f, 0.92f), expanded);
             }
         }
 
