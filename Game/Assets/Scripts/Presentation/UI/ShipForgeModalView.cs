@@ -1489,7 +1489,7 @@ namespace PlanetDiscover.Presentation.UI
 
             bool isSplit = isConfirmForge || isBlueprintUnlock || isDecodeResult;
             Vector2 iconCenter = isSplit
-                ? new Vector2(rect.width * 0.255f, rect.height * 0.56f)
+                ? new Vector2(rect.width * 0.255f, rect.height * 0.50f)
                 : new Vector2(rect.width * 0.5f, rect.height * 0.43f);
             float clearRadius = isSplit ? 148f : 120f;
 
@@ -2515,11 +2515,11 @@ namespace PlanetDiscover.Presentation.UI
 
             var bpInset = new VisualElement { pickingMode = PickingMode.Ignore };
             bpInset.AddToClassList("sf-sub-bp-inset");
-            StyleInlineInset(bpInset, size: 46f, pad: 3f);
+            StyleInlineInset(bpInset, size: 54f, pad: 4f);
             var bpIcon = new Image { image = LoadTex(ShipForgeBlueprintSystem.ResolveBlueprintIconPath(recipe.Rarity)), scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
             bpIcon.AddToClassList("sf-sub-bp-inset-img");
-            bpIcon.style.width = 38f;
-            bpIcon.style.height = 38f;
+            bpIcon.style.width = 44f;
+            bpIcon.style.height = 44f;
             bpInset.Add(bpIcon);
             bpHeaderRow.Add(bpInset);
 
@@ -2850,7 +2850,7 @@ namespace PlanetDiscover.Presentation.UI
                 var crestInset = new VisualElement { pickingMode = PickingMode.Ignore };
                 crestInset.AddToClassList("sf-sub-crest-inset");
                 if (!success) crestInset.AddToClassList("sf-sub-crest-inset--error");
-                StyleInlineInset(crestInset, size: 38f, pad: 3f);
+                StyleInlineInset(crestInset, size: 46f, pad: 4f);
                 var crestImg = new Image
                 {
                     name = success ? "ShipForgeDecodeSuccessCrest" : "ShipForgeDecodeErrorCrest",
@@ -2859,8 +2859,8 @@ namespace PlanetDiscover.Presentation.UI
                     pickingMode = PickingMode.Ignore
                 };
                 crestImg.AddToClassList("sf-sub-crest-inset-img");
-                crestImg.style.width = 30f;
-                crestImg.style.height = 30f;
+                crestImg.style.width = 36f;
+                crestImg.style.height = 36f;
                 crestInset.Add(crestImg);
                 statusRow.Add(crestInset);
             }
@@ -3271,8 +3271,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private static void StyleSplitStageIcon(Image icon)
         {
-            icon.style.width = 164f;
-            icon.style.height = 164f;
+            icon.style.width = 200f;
+            icon.style.height = 200f;
             icon.style.backgroundColor = Color.clear;
             icon.style.flexShrink = 1f;
         }
