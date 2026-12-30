@@ -53,6 +53,39 @@ namespace PlanetDiscover.Core.Navigation
                 && SegmentClear(nav, ax - nx, az - nz, bx - nx, bz - nz);
         }
 
+        /// <summary>
+        /// Versao consciente de props/bloqueios transitorios: alem do segmento central + paralelas a +-clearance,
+        /// exige ao longo do segmento que nenhuma celula (exceto a inicial, se ela mesma estiver marcada) esteja em
+        /// <paramref name="extraBlocked"/> e que <c>nav.GetPropClearance(cx, cy) &gt;= clearance * 0.6f</c>.
+        /// </summary>
+        public static bool HasWorldLineOfSight(WalkGridNavGraph nav, float ax, float az, float bx, float bz,
+            float clearance, Func<int, int, bool> extraBlocked)
+        {
+            if (!HasWorldLineOfSight(nav, ax, az, bx, bz, clearance)) return false;
+            if (!nav.WorldToCell(ax, az, out int startCx, out int startCy)) return false;
+
+            float minClearance = clearance > 0f ? clearance * 0.6f : 0f;
+            float dx = bx - ax, dz = bz - az;
+            float len = (float)Math.Sqrt(dx * dx + dz * dz);
+            float step = Math.Max(0.05f, nav.TileSize * 0.45f);
+            int n = len < 1e-4f ? 0 : Math.Max(1, (int)Math.Ceiling(len / step));
+            int prevCx = int.MinValue, prevCy = int.MinValue;
+            for (int i = 0; i <= n; i++)
+            {
+                float t = n == 0 ? 0f : (float)i / n;
+                float qx = ax + dx * t, qz = az + dz * t;
+                if (!nav.WorldToCell(qx, qz, out int cx, out int cy)) return false;
+                if (cx == prevCx && cy == prevCy) continue;
+                prevCx = cx; prevCy = cy;
+
+                if (!(cx == startCx && cy == startCy) && extraBlocked != null && extraBlocked(cx, cy))
+                    return false;
+                if (minClearance > 0f && nav.GetPropClearance(cx, cy) < minClearance)
+                    return false;
+            }
+            return true;
+        }
+
         private static bool SegmentClear(WalkGridNavGraph nav, float ax, float az, float bx, float bz)
         {
             if (!nav.WorldToCell(ax, az, out int cx, out int cy) || !nav.IsWalkable(cx, cy)) return false;
@@ -173,6 +206,121 @@ namespace PlanetDiscover.Core.Navigation
             return found;
         }
 
+        /// <summary>
+        /// Busca nos aneis 1..4 ao redor de (x,z) a melhor celula andavel e livre fisicamente para desentalar um agente
+        /// de raio <paramref name="agentRadius"/>. Prioriza celulas com <c>GetPropClearance &gt;= agentRadius * 0.7f</c>
+        /// (caindo para qualquer celula andavel caso nenhuma tenha folga suficiente) e favorece trajetoria desobstruida
+        /// mantendo continuidade em direcao a (<paramref name="goalX"/>, <paramref name="goalZ"/>).
+        /// </summary>
+        public static bool TryFindBestEscapePointWorld(WalkGridNavGraph nav, float x, float z, float agentRadius,
+            Func<float, float, bool> isPhysicallyBlocked, float goalX, float goalZ, out float wx, out float wz)
+        {
+            wx = x; wz = z;
+            if (nav == null || nav.Width <= 0 || nav.Height <= 0 || nav.TileSize <= 0f) return false;
+            if (float.IsNaN(x) || float.IsInfinity(x) || float.IsNaN(z) || float.IsInfinity(z)) return false;
+
+            bool inBounds = nav.WorldToCell(x, z, out int gx, out int gy);
+            bool startWalkable = inBounds && nav.IsWalkable(gx, gy);
+            if (gx < 0) gx = 0; else if (gx >= nav.Width) gx = nav.Width - 1;
+            if (gy < 0) gy = 0; else if (gy >= nav.Height) gy = nav.Height - 1;
+
+            float safeRadius = float.IsNaN(agentRadius) || float.IsInfinity(agentRadius) || agentRadius < 0f ? 0f : agentRadius;
+            float minClearance = safeRadius * 0.7f;
+
+            bool hasGoal = !float.IsNaN(goalX) && !float.IsInfinity(goalX) && !float.IsNaN(goalZ) && !float.IsInfinity(goalZ);
+            float gdx = hasGoal ? goalX - x : 0f;
+            float gdz = hasGoal ? goalZ - z : 0f;
+            float gLen = (float)Math.Sqrt(gdx * gdx + gdz * gdz);
+            if (gLen > 1e-4f) { gdx /= gLen; gdz /= gLen; }
+            else { gdx = 0f; gdz = 0f; }
+
+            bool foundClear = false;
+            float bestClearScore = float.MaxValue;
+            float bestClearX = x, bestClearZ = z;
+
+            bool foundFallback = false;
+            float bestFallbackScore = float.MaxValue;
+            float bestFallbackX = x, bestFallbackZ = z;
+
+            float capMax = Math.Max(nav.TileSize * 2f, safeRadius * 2f);
+            int minRing = inBounds ? 1 : 0;
+
+            for (int r = minRing; r <= 4; r++)
+            {
+                for (int dy = -r; dy <= r; dy++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    if (r > 0 && Math.Abs(dx) != r && Math.Abs(dy) != r) continue;
+                    int cx = gx + dx, cy = gy + dy;
+                    if (cx < 0 || cx >= nav.Width || cy < 0 || cy >= nav.Height) continue;
+                    if (!nav.IsWalkable(cx, cy)) continue;
+
+                    float cxw = nav.CellCenterX(cx), czw = nav.CellCenterZ(cy);
+                    if (isPhysicallyBlocked != null && isPhysicallyBlocked(cxw, czw)) continue;
+                    if (startWalkable && !HasWorldLineOfSight(nav, x, z, cxw, czw, 0f)) continue;
+
+                    float cdx = cxw - x, cdz = czw - z;
+                    float dist = (float)Math.Sqrt(cdx * cdx + cdz * cdz);
+                    float align = dist > 1e-4f ? (cdx * gdx + cdz * gdz) / dist : 0f;
+
+                    bool midBlocked = isPhysicallyBlocked != null && isPhysicallyBlocked((x + cxw) * 0.5f, (z + czw) * 0.5f);
+                    float rawClear = nav.GetPropClearance(cx, cy);
+                    bool meetsClearance = minClearance <= 0f || rawClear >= minClearance;
+
+                    float cappedClear = float.IsInfinity(rawClear) || float.IsNaN(rawClear)
+                        ? capMax
+                        : Math.Max(0f, Math.Min(rawClear, capMax));
+
+                    int openNeighbors = 0;
+                    if (cx + 1 < nav.Width && nav.IsWalkable(cx + 1, cy)) openNeighbors++;
+                    if (cx - 1 >= 0 && nav.IsWalkable(cx - 1, cy)) openNeighbors++;
+                    if (cy + 1 < nav.Height && nav.IsWalkable(cx, cy + 1)) openNeighbors++;
+                    if (cy - 1 >= 0 && nav.IsWalkable(cx, cy - 1)) openNeighbors++;
+
+                    float score = dist
+                        + (midBlocked ? 8.0f * nav.TileSize : 0f)
+                        - align * (0.45f * nav.TileSize)
+                        - cappedClear * 0.35f
+                        - openNeighbors * 0.08f;
+
+                    if (meetsClearance)
+                    {
+                        if (!foundClear || score < bestClearScore)
+                        {
+                            foundClear = true;
+                            bestClearScore = score;
+                            bestClearX = cxw;
+                            bestClearZ = czw;
+                        }
+                    }
+                    else
+                    {
+                        if (!foundFallback || score < bestFallbackScore)
+                        {
+                            foundFallback = true;
+                            bestFallbackScore = score;
+                            bestFallbackX = cxw;
+                            bestFallbackZ = czw;
+                        }
+                    }
+                }
+            }
+
+            if (foundClear)
+            {
+                wx = bestClearX;
+                wz = bestClearZ;
+                return true;
+            }
+            if (foundFallback)
+            {
+                wx = bestFallbackX;
+                wz = bestFallbackZ;
+                return true;
+            }
+            return false;
+        }
+
         // ===================== String-pulling =====================
 
         /// <summary>
@@ -193,6 +341,26 @@ namespace PlanetDiscover.Core.Navigation
                 float wx = last && useGoalForLast ? goalX : path[i].X;
                 float wz = last && useGoalForLast ? goalZ : path[i].Z;
                 if (HasWorldLineOfSight(nav, px, pz, wx, wz, clearance)) return i;
+            }
+            return fromIdx;
+        }
+
+        /// <summary>
+        /// Versao de <see cref="FurthestVisibleIndex"/> consciente de props/bloqueios transitorios (<paramref name="extraBlocked"/>).
+        /// </summary>
+        public static int FurthestVisibleIndex(WalkGridNavGraph nav, float px, float pz, IReadOnlyList<NavPoint> path, int fromIdx,
+            int maxLookahead, float clearance, Func<int, int, bool> extraBlocked, bool useGoalForLast = false, float goalX = 0f, float goalZ = 0f)
+        {
+            if (nav == null || path == null || path.Count == 0) return fromIdx;
+            if (fromIdx < 0) fromIdx = 0;
+            if (fromIdx >= path.Count) return fromIdx;
+            int end = Math.Min(path.Count - 1, fromIdx + Math.Max(0, maxLookahead));
+            for (int i = end; i > fromIdx; i--)
+            {
+                bool last = i == path.Count - 1;
+                float wx = last && useGoalForLast ? goalX : path[i].X;
+                float wz = last && useGoalForLast ? goalZ : path[i].Z;
+                if (HasWorldLineOfSight(nav, px, pz, wx, wz, clearance, extraBlocked)) return i;
             }
             return fromIdx;
         }
@@ -349,6 +517,16 @@ namespace PlanetDiscover.Core.Navigation
         public static bool TryResolveSlot(WalkGridNavGraph nav, float tx, float tz, float angle, float ring, float clearance,
             out float sx, out float sz)
         {
+            return TryResolveSlot(nav, tx, tz, angle, ring, clearance, null, out sx, out sz);
+        }
+
+        /// <summary>
+        /// Posicao de um slot no anel validada no grid e fisicamente: celula andavel, linha reta andavel a partir do
+        /// alvo e livre de bloqueios fisicos no ponto candidato e no ponto medio (nao spawna atras de um prop 3D).
+        /// </summary>
+        public static bool TryResolveSlot(WalkGridNavGraph nav, float tx, float tz, float angle, float ring, float clearance,
+            Func<float, float, bool> isPointPhysicallyBlocked, out float sx, out float sz)
+        {
             sx = tx; sz = tz;
             if (nav == null) return false;
             for (int t = 0; t < 9; t++)
@@ -358,6 +536,9 @@ namespace PlanetDiscover.Core.Navigation
                 float x = tx + (float)Math.Cos(a) * ring, z = tz + (float)Math.Sin(a) * ring;
                 if (!nav.WorldToCell(x, z, out int gx, out int gy) || !nav.IsWalkable(gx, gy)) continue;
                 if (!HasWorldLineOfSight(nav, tx, tz, x, z, clearance)) continue;
+                if (isPointPhysicallyBlocked != null
+                    && (isPointPhysicallyBlocked(x, z) || isPointPhysicallyBlocked((tx + x) * 0.5f, (tz + z) * 0.5f)))
+                    continue;
                 sx = x; sz = z;
                 return true;
             }
@@ -565,7 +746,7 @@ namespace PlanetDiscover.Core.Navigation
                         if (mx * mx + mz * mz < 0.49f) continue; // ≥ 0,7 m para caminhada visível
                         if (!nav.WorldToCell(x, z, out int gx, out int gy) || !nav.IsWalkable(gx, gy)) continue;
                         bool los = HasWorldLineOfSight(nav, fromX, fromZ, x, z, clearance)
-                                   || (clearance > 0f && HasWorldLineOfSight(nav, fromX, fromZ, x, z, 0f));
+                                   || (clearance > 0f && HasWorldLineOfSight(nav, fromX, fromZ, x, z, clearance * 0.65f));
                         if (!los) continue;
                         patrolDir = dir;
                         nextAngleRad = ang;

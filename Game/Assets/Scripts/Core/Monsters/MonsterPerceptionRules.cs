@@ -36,10 +36,23 @@ namespace PlanetDiscover.Core.Monsters
         /// <summary>Altura (fração da altura do bicho) de onde sai o raio da visão; o alvo é o peito do herói.</summary>
         public const float EyeHeightFraction = 0.8f;
         public const float HeroChestHeightMeters = 1.2f;
+        /// <summary>Sonda na cintura (acima do degrau de 0,62 m) para pegar obstáculos que monstros altos olhariam por cima.</summary>
+        public const float WaistObstacleProbeHeightMeters = 0.72f;
 
         /// <summary>Giro: exponencial (slerp) com teto de velocidade angular.</summary>
         public const float TurnSharpness = 10f;
         public const float MaxTurnDegPerSecond = 540f;
+
+        /// <summary>
+        /// Alturas relativas ao chão (m) das sondas de visão: cintura (0,72 m) e olho limitado a [0,85; 1,75] m
+        /// para monstros muito altos não ignorarem pilares médios ao olhar por cima.
+        /// </summary>
+        public static void ComputeVisionProbeHeights(float enemyHeightMeters, out float waistY, out float eyeY)
+        {
+            waistY = WaistObstacleProbeHeightMeters;
+            float rawEye = (float.IsNaN(enemyHeightMeters) ? 0f : enemyHeightMeters) * EyeHeightFraction;
+            eyeY = Math.Max(0.85f, Math.Min(1.75f, rawEye));
+        }
 
         public static MonsterSenseProfile ProfileFor(MonsterCombatRank rank, bool isCommonCrab)
         {
@@ -95,6 +108,13 @@ namespace PlanetDiscover.Core.Monsters
         /// <summary>Percebe de qualquer jeito (visão ou proximidade 360°).</summary>
         public static bool Perceives(in MonsterSenseProfile p, float mx, float mz, float yawDeg, float tx, float tz, bool lineOfSight, bool heroInvisible) =>
             InProximity(p, mx, mz, tx, tz) || Sees(p, mx, mz, yawDeg, tx, tz, lineOfSight, heroInvisible);
+
+        /// <summary>
+        /// Proximidade engaja o monstro em combate, mas perseguir em linha direta (vs contorno/A*) exige
+        /// percepção E passagem física livre para o corpo até o alvo (nunca atravessando pilar por trás).
+        /// </summary>
+        public static bool ResolveDirectChaseVisibility(bool inProximity, bool coneSees, bool hasBodyClearLoS) =>
+            (inProximity || coneSees) && hasBodyClearLoS;
 
         /// <summary>
         /// Próximo estado de atenção de um monstro ainda não engajado.

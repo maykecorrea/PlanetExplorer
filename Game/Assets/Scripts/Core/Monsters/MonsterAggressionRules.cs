@@ -26,6 +26,8 @@ namespace PlanetDiscover.Core.Monsters
         public const float LungeCooldownSeconds = 2.2f;
         /// <summary>O bote pode sair um pouco antes do fim da recarga normal.</summary>
         public const float LungeCdSlackSeconds = 0.3f;
+        /// <summary>Fator do raio corporal usado na varredura física antes do bote.</summary>
+        public const float LungeSafeBodyRadiusFactor = 0.82f;
 
         /// <summary>Arrancada: longe do alvo, corre 35% mais rápido.</summary>
         public const float SprintBeyondMeters = 5f;
@@ -46,6 +48,10 @@ namespace PlanetDiscover.Core.Monsters
 
         public static bool ShouldLunge(float distance, float attackRange, float attackCd, float lungeCd) =>
             distance > attackRange && distance <= LungeTriggerMeters && attackCd <= LungeCdSlackSeconds && lungeCd <= 0f;
+
+        /// <summary>Só autoriza o bote quando o corredor comporta o corpo inteiro do monstro até o alvo.</summary>
+        public static bool ShouldLungeSafe(float distance, float attackRange, float attackCd, float lungeCd, bool hasBodyClearLunge) =>
+            hasBodyClearLunge && ShouldLunge(distance, attackRange, attackCd, lungeCd);
 
         /// <summary>
         /// Distância mínima centro-a-centro durante o passo de entrada / bote para o bicho bater no alcance natural

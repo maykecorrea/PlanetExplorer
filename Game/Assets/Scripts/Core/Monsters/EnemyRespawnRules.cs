@@ -23,6 +23,14 @@ namespace PlanetDiscover.Core.Monsters
         public const float PostponeViewRadiusMeters = 28f;  // casa na tela e herói a menos disso → adia
         public const float PostponeRecheckSeconds = 2f;
         public const int SpawnSearchRadiusCells = 6;
+        public const float SpawnClearanceMeters = 1.1f;
+
+        /// <summary>Folga radial mínima de spawn/respawn ajustada ao raio corporal do monstro.</summary>
+        public static float ClearanceForRadius(float bodyRadiusMeters)
+        {
+            float r = float.IsNaN(bodyRadiusMeters) ? 0.35f : bodyRadiusMeters;
+            return Math.Max(SpawnClearanceMeters, Math.Max(0.35f, r) + 0.35f);
+        }
 
         /// <summary>Tempo de renascimento (s) do posto. UniqueBoss/inválido → -1 (não renasce).</summary>
         public static float RespawnSeconds(MonsterCombatRank rank)

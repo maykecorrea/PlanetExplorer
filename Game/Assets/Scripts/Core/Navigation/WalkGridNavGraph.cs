@@ -31,6 +31,7 @@ namespace PlanetDiscover.Core.Navigation
         private readonly Func<int, int, bool> _walkable;
         private readonly Func<int, int, int> _elevation;
         private bool[] _propBlocked;
+        private float[] _propClearanceMeters;
 
         private static readonly int[] DX = { 1, -1, 0, 0, 1, 1, -1, -1 };
         private static readonly int[] DY = { 0, 0, 1, -1, 1, -1, 1, -1 };
@@ -59,6 +60,11 @@ namespace PlanetDiscover.Core.Navigation
         {
             if (_propBlocked == null) _propBlocked = new bool[Width * Height];
             else Array.Clear(_propBlocked, 0, _propBlocked.Length);
+            if (_propClearanceMeters != null)
+            {
+                for (int i = 0; i < _propClearanceMeters.Length; i++)
+                    _propClearanceMeters[i] = -1f;
+            }
         }
 
         public void SetPropBlocked(int gx, int gy, bool blocked)
@@ -66,6 +72,28 @@ namespace PlanetDiscover.Core.Navigation
             if (!InBounds(gx, gy)) return;
             if (_propBlocked == null) _propBlocked = new bool[Width * Height];
             _propBlocked[gy * Width + gx] = blocked;
+        }
+
+        public void SetPropClearance(int gx, int gy, float clearanceMeters)
+        {
+            if (!InBounds(gx, gy)) return;
+            if (_propClearanceMeters == null)
+            {
+                _propClearanceMeters = new float[Width * Height];
+                for (int i = 0; i < _propClearanceMeters.Length; i++)
+                    _propClearanceMeters[i] = -1f;
+            }
+            if (float.IsNaN(clearanceMeters) || clearanceMeters < 0f)
+                clearanceMeters = 0f;
+            _propClearanceMeters[gy * Width + gx] = clearanceMeters;
+        }
+
+        public float GetPropClearance(int gx, int gy)
+        {
+            if (!IsWalkable(gx, gy)) return 0f;
+            if (_propClearanceMeters == null) return float.PositiveInfinity;
+            float c = _propClearanceMeters[gy * Width + gx];
+            return c < 0f ? float.PositiveInfinity : c;
         }
         public int Elevation(int gx, int gy) => InBounds(gx, gy) ? _elevation(gx, gy) : 0;
 
@@ -322,6 +350,293 @@ namespace PlanetDiscover.Core.Navigation
             if (!FindNearestWalkable(sx, sy, snapRadius, out sx, out sy)) return false;
             if (!FindNearestWalkable(tx, ty, snapRadius, out tx, out ty)) return false;
             return FindPath(sx, sy, tx, ty, outPath);
+        }
+
+        private struct ClearanceOpenNode
+        {
+            public int Index;
+            public float F;
+            public ClearanceOpenNode(int index, float f) { Index = index; F = f; }
+        }
+
+        /// <summary>
+        /// A* 8-direções sensível ao raio do agente, folga de props (<see cref="GetPropClearance"/>) e bloqueios extras
+        /// transitórios (<paramref name="extraBlocked"/>). Preserva quinas ao redor de obstáculos na suavização.
+        /// </summary>
+        public bool FindPathWithClearance(
+            int sx,
+            int sy,
+            int tx,
+            int ty,
+            float agentRadius,
+            List<NavPoint> outPath,
+            Func<int, int, bool> extraBlocked = null,
+            int maxExpanded = 8000)
+        {
+            outPath?.Clear();
+            if (!IsWalkable(sx, sy) || !IsWalkable(tx, ty)) return false;
+            if (sx == tx && sy == ty)
+            {
+                outPath?.Add(CellToPoint(tx, ty));
+                return true;
+            }
+
+            if (float.IsNaN(agentRadius) || agentRadius < 0f) agentRadius = 0f;
+
+            int n = Width * Height;
+            var g = new float[n];
+            var f = new float[n];
+            var came = new int[n];
+            var closed = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                g[i] = float.MaxValue;
+                f[i] = float.MaxValue;
+                came[i] = -1;
+            }
+
+            var open = new List<ClearanceOpenNode>(256);
+            int start = sy * Width + sx;
+            int goal = ty * Width + tx;
+            g[start] = 0f;
+            f[start] = Heuristic(sx, sy, tx, ty);
+            HeapPush(open, new ClearanceOpenNode(start, f[start]));
+
+            float tightCornerClearance = agentRadius * 0.65f;
+            float smoothStripClearance = agentRadius * 0.68f;
+            bool avoidWallNeighbors = agentRadius > TileSize * 0.55f;
+            int expanded = 0;
+
+            while (open.Count > 0 && expanded < maxExpanded)
+            {
+                var entry = HeapPop(open);
+                int cur = entry.Index;
+                if (closed[cur] || entry.F > f[cur]) continue;
+                if (cur == goal) break;
+                closed[cur] = true;
+                expanded++;
+
+                int cx = cur % Width, cy = cur / Width;
+                for (int k = 0; k < 8; k++)
+                {
+                    int dx = DX[k], dy = DY[k];
+                    int nx = cx + dx, ny = cy + dy;
+                    if (!CanStep(cx, cy, nx, ny)) continue;
+                    int ni = ny * Width + nx;
+                    if (closed[ni]) continue;
+
+                    float stepCost = (k < 4 ? 1f : 1.41421f)
+                        + Math.Abs(Elevation(nx, ny) - Elevation(cx, cy)) * 0.25f;
+
+                    bool isGoal = ni == goal;
+                    if (extraBlocked != null && extraBlocked(nx, ny))
+                        stepCost += isGoal ? 25.0f : 35.0f;
+
+                    float c = GetPropClearance(nx, ny);
+                    if (c < tightCornerClearance)
+                        stepCost += 14.0f;
+                    else if (c < agentRadius)
+                        stepCost += 7.5f;
+                    else if (c < agentRadius + 0.45f)
+                        stepCost += 2.5f;
+
+                    if (avoidWallNeighbors &&
+                        (!IsWalkable(nx + 1, ny) || !IsWalkable(nx - 1, ny) ||
+                         !IsWalkable(nx, ny + 1) || !IsWalkable(nx, ny - 1)))
+                    {
+                        stepCost += 1.2f;
+                    }
+
+                    if (dx != 0 && dy != 0)
+                    {
+                        int ox1 = cx + dx, oy1 = cy;
+                        int ox2 = cx, oy2 = cy + dy;
+                        bool ortho1Bad = GetPropClearance(ox1, oy1) < tightCornerClearance
+                            || (extraBlocked != null && extraBlocked(ox1, oy1));
+                        bool ortho2Bad = GetPropClearance(ox2, oy2) < tightCornerClearance
+                            || (extraBlocked != null && extraBlocked(ox2, oy2));
+                        if (ortho1Bad || ortho2Bad)
+                            stepCost += 5.0f;
+                    }
+
+                    float nextG = g[cur] + stepCost;
+                    if (nextG < g[ni])
+                    {
+                        g[ni] = nextG;
+                        came[ni] = cur;
+                        float nextF = nextG + Heuristic(nx, ny, tx, ty);
+                        f[ni] = nextF;
+                        HeapPush(open, new ClearanceOpenNode(ni, nextF));
+                    }
+                }
+            }
+
+            if (came[goal] < 0) return false;
+            if (outPath == null) return true;
+
+            var raw = new List<int>(64);
+            for (int c = goal; c >= 0; c = (c == start ? -1 : came[c])) raw.Add(c);
+            raw.Reverse();
+
+            int anchor = 0;
+            outPath.Add(CellToPoint(raw[0] % Width, raw[0] / Width));
+            for (int i = 2; i < raw.Count; i++)
+            {
+                int ax = raw[anchor] % Width, ay = raw[anchor] / Width;
+                int bx = raw[i] % Width, by = raw[i] / Width;
+                if (!HasClearSegmentWithClearance(ax, ay, bx, by, smoothStripClearance, extraBlocked, tx, ty))
+                {
+                    anchor = i - 1;
+                    outPath.Add(CellToPoint(raw[anchor] % Width, raw[anchor] / Width));
+                }
+            }
+            int last = raw[raw.Count - 1];
+            outPath.Add(CellToPoint(last % Width, last / Width));
+            return true;
+        }
+
+        public bool FindPathWorldWithClearance(
+            float fromX,
+            float fromZ,
+            float toX,
+            float toZ,
+            float agentRadius,
+            List<NavPoint> outPath,
+            Func<int, int, bool> extraBlocked = null,
+            int snapRadius = 3)
+        {
+            outPath?.Clear();
+            if (!WorldToCell(fromX, fromZ, out int sx, out int sy)) return false;
+            if (!WorldToCell(toX, toZ, out int tx, out int ty)) return false;
+            if (!FindNearestWalkableForClearance(sx, sy, snapRadius, agentRadius, extraBlocked, out sx, out sy)) return false;
+            if (!FindNearestWalkableForClearance(tx, ty, snapRadius, agentRadius, extraBlocked, out tx, out ty)) return false;
+            return FindPathWithClearance(sx, sy, tx, ty, agentRadius, outPath, extraBlocked);
+        }
+
+        private bool FindNearestWalkableForClearance(
+            int gx,
+            int gy,
+            int maxRadius,
+            float agentRadius,
+            Func<int, int, bool> extraBlocked,
+            out int nx,
+            out int ny)
+        {
+            nx = gx;
+            ny = gy;
+            if (IsWalkable(gx, gy)) return true;
+
+            float safeAgentRadius = float.IsNaN(agentRadius) || agentRadius < 0f ? 0f : agentRadius;
+            float desiredClearance = safeAgentRadius + 0.45f;
+            float minClearance = safeAgentRadius * 0.65f;
+            for (int r = 1; r <= maxRadius; r++)
+            {
+                bool found = false;
+                float bestScore = float.NegativeInfinity;
+                int bestDistSq = int.MaxValue;
+                for (int x = gx - r; x <= gx + r; x++)
+                for (int y = gy - r; y <= gy + r; y++)
+                {
+                    if (Math.Abs(x - gx) != r && Math.Abs(y - gy) != r) continue;
+                    if (!IsWalkable(x, y)) continue;
+                    bool blockedExtra = extraBlocked != null && extraBlocked(x, y);
+                    float c = GetPropClearance(x, y);
+                    float cappedClear = c > desiredClearance ? desiredClearance : c;
+                    float score = (blockedExtra ? -100f : 0f) + (c >= minClearance ? 10f : 0f) + cappedClear;
+                    int d2 = (x - gx) * (x - gx) + (y - gy) * (y - gy);
+                    if (!found || score > bestScore || (Math.Abs(score - bestScore) < 1e-4f && d2 < bestDistSq))
+                    {
+                        found = true;
+                        bestScore = score;
+                        bestDistSq = d2;
+                        nx = x;
+                        ny = y;
+                    }
+                }
+                if (found) return true;
+            }
+            return false;
+        }
+
+        private bool HasClearSegmentWithClearance(
+            int ax,
+            int ay,
+            int bx,
+            int by,
+            float minClearance,
+            Func<int, int, bool> extraBlocked,
+            int goalX,
+            int goalY)
+        {
+            int x = ax, y = ay;
+            int dx = Math.Abs(bx - ax), dy = Math.Abs(by - ay);
+            int sx = bx > ax ? 1 : -1, sy = by > ay ? 1 : -1;
+            int err = dx - dy;
+            int guard = (dx + dy) * 2 + 4;
+
+            bool CellClear(int cx, int cy)
+            {
+                if (cx == goalX && cy == goalY) return true;
+                if (extraBlocked != null && extraBlocked(cx, cy)) return false;
+                if (minClearance > 0f && GetPropClearance(cx, cy) < minClearance) return false;
+                return true;
+            }
+
+            while ((x != bx || y != by) && guard-- > 0)
+            {
+                int e2 = 2 * err;
+                int nx = x, ny = y;
+                if (e2 > -dy) { err -= dy; nx += sx; }
+                if (e2 < dx) { err += dx; ny += sy; }
+                if (!CanStep(x, y, nx, ny)) return false;
+                if (!CellClear(nx, ny)) return false;
+                if (nx != x && ny != y)
+                {
+                    if (!CellClear(nx, y) || !CellClear(x, ny)) return false;
+                }
+                x = nx;
+                y = ny;
+            }
+            return x == bx && y == by;
+        }
+
+        private static void HeapPush(List<ClearanceOpenNode> open, ClearanceOpenNode node)
+        {
+            open.Add(node);
+            int idx = open.Count - 1;
+            while (idx > 0)
+            {
+                int parent = (idx - 1) >> 1;
+                var pNode = open[parent];
+                if (node.F >= pNode.F) break;
+                open[idx] = pNode;
+                idx = parent;
+            }
+            open[idx] = node;
+        }
+
+        private static ClearanceOpenNode HeapPop(List<ClearanceOpenNode> open)
+        {
+            var top = open[0];
+            int lastIdx = open.Count - 1;
+            var tail = open[lastIdx];
+            open.RemoveAt(lastIdx);
+            if (lastIdx > 0)
+            {
+                int idx = 0;
+                while (true)
+                {
+                    int left = (idx << 1) + 1;
+                    if (left >= lastIdx) break;
+                    int right = left + 1;
+                    int smallest = (right < lastIdx && open[right].F < open[left].F) ? right : left;
+                    if (tail.F <= open[smallest].F) break;
+                    open[idx] = open[smallest];
+                    idx = smallest;
+                }
+                open[idx] = tail;
+            }
+            return top;
         }
 
         private static float Heuristic(int ax, int ay, int bx, int by)
