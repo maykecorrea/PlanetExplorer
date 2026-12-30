@@ -413,9 +413,9 @@ namespace PlanetDiscover.Presentation.Environment
                     postExposure = 0.06f;
                     contrast = 10f;
                     saturation = 8f;
-                    bloomThreshold = 1.05f;
-                    bloomIntensity = 0.46f;
-                    bloomScatter = 0.56f;
+                    bloomThreshold = 1.25f;
+                    bloomIntensity = 0.22f;
+                    bloomScatter = 0.40f;
                     st.shadows.Override(new Color(0.28f, 0.38f, 0.58f, 1f));
                     st.highlights.Override(new Color(1.00f, 0.89f, 0.68f, 1f));
                     st.balance.Override(-4f);

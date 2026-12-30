@@ -948,7 +948,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }));
             }
 
-            OpenNarrativeModal(FerrumIXDialogueCatalog.GetDoctorNedaTitle(en), FerrumIXDialogueCatalog.GetDoctorNedaBody(_progress, en), buttons);
+            // No dedicated portrait exists for Doctor Neda in CharacterPortraitCatalog / Textures/UI/Portraits/.
+            OpenNarrativeModal(FerrumIXDialogueCatalog.GetDoctorNedaTitle(en), FerrumIXDialogueCatalog.GetDoctorNedaBody(_progress, en), buttons, portraitKey: "");
         }
 
         private void ResolveSouthDomeDilemma(FerrumIXDilemmaChoice choice)

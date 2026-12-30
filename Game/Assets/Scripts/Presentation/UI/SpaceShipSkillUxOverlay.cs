@@ -26,20 +26,28 @@ namespace PlanetDiscover.Presentation.UI
             public Color Primary = new Color(0.26f, 0.90f, 1.00f);
             public Color Secondary = new Color(1.00f, 0.82f, 0.30f);
             public float Progress01;
+            public float Alpha;
 
             public ArchetypeCanvasElement()
             {
                 pickingMode = PickingMode.Ignore;
+                Alpha = 0f;
+                Progress01 = 1f;
                 style.position = Position.Absolute;
                 style.left = 0;
                 style.right = 0;
                 style.top = 0;
                 style.bottom = 0;
+                style.display = DisplayStyle.None;
+                style.opacity = 0f;
                 generateVisualContent += OnGenerateVisualContent;
             }
 
             private void OnGenerateVisualContent(MeshGenerationContext ctx)
             {
+                // Efeitos fullscreen de arquétipo desativados para manter a visão da nave e da mira limpa.
+                return;
+#pragma warning disable CS0162
                 float w = contentRect.width;
                 float h = contentRect.height;
                 if (w < 40f || h < 40f || Progress01 >= 0.99f) return;
@@ -283,6 +291,7 @@ namespace PlanetDiscover.Presentation.UI
                         break;
                     }
                 }
+#pragma warning restore CS0162
             }
         }
 
@@ -963,6 +972,14 @@ namespace PlanetDiscover.Presentation.UI
                 s.Btn.EnableInClassList("armada-skill-slot--active", buffFrac > 0.02f);
             }
 
+            if (_uxCanvas != null)
+            {
+                _uxCanvas.style.display = DisplayStyle.None;
+                _uxCanvas.style.opacity = 0f;
+                _uxCanvas.Alpha = 0f;
+                _uxCanvas.Progress01 = 1f;
+            }
+
             var lastSkill = state.LastTriggeredSkill;
             float elapsed = state.LastTriggeredElapsed;
             float dispDur = Mathf.Max(0.5f, state.LastTriggeredDisplayDuration);
@@ -970,13 +987,6 @@ namespace PlanetDiscover.Presentation.UI
             {
                 float progress = Mathf.Clamp01(elapsed / dispDur);
                 Color pCol = ParseHex(lastSkill.AccentHex, new Color(0.28f, 0.90f, 1.00f));
-                Color sCol = ParseHex(lastSkill.SecondaryHex, new Color(1.00f, 0.82f, 0.30f));
-
-                _uxCanvas.Archetype = lastSkill.UxArchetype;
-                _uxCanvas.Primary = pCol;
-                _uxCanvas.Secondary = sCol;
-                _uxCanvas.Progress01 = progress;
-                _uxCanvas.MarkDirtyRepaint();
 
                 _uxBanner.style.display = DisplayStyle.Flex;
                 float bannerTop = 278f;
@@ -1013,8 +1023,6 @@ namespace PlanetDiscover.Presentation.UI
                 if (_uxBanner.style.display != DisplayStyle.None)
                 {
                     _uxBanner.style.display = DisplayStyle.None;
-                    _uxCanvas.Progress01 = 1f;
-                    _uxCanvas.MarkDirtyRepaint();
                 }
             }
 

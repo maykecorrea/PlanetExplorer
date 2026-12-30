@@ -568,8 +568,8 @@ namespace PlanetDiscover.Presentation
             auraLight.intensity = baseAuraIntensity;
             auraLight.shadows = LightShadows.None;
 
-            // Sigilo sagrado 3D para telegrafar conjuracao de skill
-            var sigilMat = CreateSmAdditiveTexMaterial(LoadSmSigilTexture(def.SigilResourcePath), pri, 1.8f);
+            // Sigilo 3D mantido desativado para nao obstruir a visao em combate (telegraph segue via HUD compacto)
+            var sigilMat = CreateSmAdditiveTexMaterial(LoadSmSigilTexture(def.SigilResourcePath), pri, 1.0f);
             var sigilGo = CreateMeshVisualObject("CastSigil3D", rootGo.transform, GetOrCreateUnitQuadMesh(), sigilMat);
             sigilGo.transform.localPosition = Vector3.zero;
             sigilGo.transform.localScale = Vector3.one * (def.ScaleMeters * 0.9f);
@@ -1239,8 +1239,7 @@ namespace PlanetDiscover.Presentation
                                 Color skillPri = ParseSmHex(skill.PrimaryHex, m.PrimaryColor);
                                 if (m.AnimDriver != null)
                                     m.AnimDriver.TriggerSkill(m.CastDuration, skillPri);
-                                SpawnSpaceShockwaveRing(m.Root.position, Quaternion.identity, skillPri,
-                                    m.Species.ScaleMeters * 0.25f, m.Species.ScaleMeters * 1.45f, Mathf.Min(1.0f, m.CastDuration));
+                                // Cast-start shockwave ring suppressed to avoid obstructing combat view.
                             }
                         }
                         else if (m.AttackCooldown <= 0f
@@ -1377,33 +1376,8 @@ namespace PlanetDiscover.Presentation
 
         private void UpdateMonsterCastSigilVisual(SpaceMonsterEntity m, bool active, float progress01, Camera cam, float dt)
         {
-            if (m.CastSigilGo == null) return;
-            if (!active)
-            {
-                if (m.CastSigilGo.activeSelf) m.CastSigilGo.SetActive(false);
-                return;
-            }
-            if (!m.CastSigilGo.activeSelf) m.CastSigilGo.SetActive(true);
-            float scale = m.Species.ScaleMeters * Mathf.Lerp(0.45f, 1.55f, progress01);
-            m.CastSigilGo.transform.localScale = new Vector3(scale, scale, scale);
-            if (cam != null)
-            {
-                Vector3 toCam = cam.transform.position - m.CastSigilGo.transform.position;
-                if (toCam.sqrMagnitude > 0.0001f)
-                    m.CastSigilGo.transform.rotation = Quaternion.LookRotation(-toCam.normalized, cam.transform.up);
-                m.CastSigilGo.transform.Rotate(0f, 0f, Mathf.Repeat(Time.time * 85f, 360f), Space.Self);
-            }
-            else
-            {
-                m.CastSigilGo.transform.Rotate(0f, 0f, 85f * dt, Space.Self);
-            }
-            if (m.CastSigilMat != null)
-            {
-                Color c = Color.Lerp(m.PrimaryColor, m.SecondaryColor, progress01);
-                c.a = Mathf.Lerp(0.28f, 0.92f, progress01);
-                if (m.CastSigilMat.HasProperty("_BaseColor")) m.CastSigilMat.SetColor("_BaseColor", c);
-                if (m.CastSigilMat.HasProperty("_Color")) m.CastSigilMat.SetColor("_Color", c);
-            }
+            if (m == null || m.CastSigilGo == null) return;
+            if (m.CastSigilGo.activeSelf) m.CastSigilGo.SetActive(false);
         }
 
         private void UpdateActiveTelegraphSnapshot(int castingIdx, Vector3 playerWorldPos, float dt, bool blockPlayerCombat)
@@ -1687,10 +1661,8 @@ namespace PlanetDiscover.Presentation
                 {
                     float maxR = Mathf.Max(180f, sk.RangeMeters);
                     const float novaDur = 1.05f;
-                    // UnitQuad tem vertices [-0.5..0.5], entao localScale = 2 * raio
-                    SpawnSpaceShockwaveRing(origin, Quaternion.identity, pri, 12f, maxR * 2.0f, novaDur);
-                    SpawnSpaceShockwaveRing(origin, Quaternion.Euler(78f, 25f, 0f), sec, 12f, maxR * 1.72f, 0.95f);
-                    SpawnSpaceShockwaveRing(origin, Quaternion.Euler(-45f, 60f, 0f), Color.white, 8f, maxR * 1.32f, 0.68f);
+                    // Giant screen-filling additive shockwave quads removed to keep combat sightlines clear;
+                    // gameplay wave expansion, damage, and SonicPush remain untouched.
                     _smShockwaves.Add(new SpaceMonsterShockwaveVfx
                     {
                         OriginWorldPos = origin,
@@ -1821,10 +1793,11 @@ namespace PlanetDiscover.Presentation
                         float ang = (i / (float)sealCount) * Mathf.PI * 2f;
                         Vector3 localOff = new Vector3(Mathf.Cos(ang) * (m.Species.HitRadiusMeters * 1.45f), Mathf.Sin(ang) * (m.Species.HitRadiusMeters * 1.1f), m.Species.HitRadiusMeters * 0.7f);
                         Color sealCol = i % 2 == 0 ? pri : sec;
-                        var sealMat = CreateSmAdditiveTexMaterial(LoadSmSigilTexture(SpaceMonsterCatalog.SigilVoid), new Color(sealCol.r, sealCol.g, sealCol.b, 0.0f), 2.2f);
+                        var sealMat = CreateSmAdditiveTexMaterial(LoadSmSigilTexture(SpaceMonsterCatalog.SigilVoid), new Color(sealCol.r, sealCol.g, sealCol.b, 0.0f), 1.0f);
                         var sealGo = CreateMeshVisualObject("HierophantSeal", _worldRoot, GetOrCreateUnitQuadMesh(), sealMat);
                         sealGo.transform.position = origin + m.Root.rotation * localOff;
-                        sealGo.transform.localScale = Vector3.one * (18f * 0.55f);
+                        const float sealMaxScale = 5.2f;
+                        sealGo.transform.localScale = Vector3.one * (sealMaxScale * 0.55f);
                         if (cam != null)
                         {
                             Vector3 toCam = cam.transform.position - sealGo.transform.position;
@@ -1841,7 +1814,7 @@ namespace PlanetDiscover.Presentation
                             LocalOffset = localOff,
                             InitialDelay = delay,
                             DelayRemaining = delay,
-                            MaxScale = 18f,
+                            MaxScale = sealMaxScale,
                             Speed = sk.IsUltimate ? 148f : 122f,
                             Damage = sealDmg,
                             Color = sealCol
@@ -2158,8 +2131,8 @@ namespace PlanetDiscover.Presentation
             root.transform.position = worldPos;
 
             Mesh sphere = GetOrCreateCachedSmoothSphereMesh(18, 12);
-            var outerMat = CreateSmFresnelZoneMaterial("Textures/VFX/vfx_03b_fluid_wisps", sec, pri * 1.4f, 2.5f, 1.55f, new Vector4(0.14f, 0.20f, -0.16f, 0.12f), 2.8f);
-            var innerMat = CreateSmFresnelZoneMaterial("Textures/VFX/vfx_02_voronoi_energy", pri, Color.Lerp(pri, sec, 0.5f) * 1.6f, 3.0f, 1.75f, new Vector4(-0.22f, 0.16f, 0.18f, -0.24f), 3.4f);
+            var outerMat = CreateSmFresnelZoneMaterial("Textures/VFX/vfx_03b_fluid_wisps", sec, pri, 2.5f, 0.90f, new Vector4(0.14f, 0.20f, -0.16f, 0.12f), 2.8f);
+            var innerMat = CreateSmFresnelZoneMaterial("Textures/VFX/vfx_02_voronoi_energy", pri, Color.Lerp(pri, sec, 0.5f), 3.0f, 1.0f, new Vector4(-0.22f, 0.16f, 0.18f, -0.24f), 3.4f);
 
             SetSmZoneMaterialAlpha(outerMat, 0f);
             SetSmZoneMaterialAlpha(innerMat, 0f);
@@ -2175,8 +2148,8 @@ namespace PlanetDiscover.Presentation
                 Root = root,
                 OuterMat = outerMat,
                 InnerMat = innerMat,
-                OuterPeakAlpha = 0.36f,
-                InnerPeakAlpha = 0.26f,
+                OuterPeakAlpha = 0.06f,
+                InnerPeakAlpha = 0.05f,
                 WorldPos = worldPos,
                 Radius = radius,
                 Duration = dur,
@@ -2517,8 +2490,17 @@ namespace PlanetDiscover.Presentation
                 float fadeIn = Mathf.Clamp01(age / 0.35f);
                 float fadeOut = Mathf.Clamp01(z.LifeRemaining / Mathf.Min(1.0f, z.Duration));
                 float fade = fadeIn * fadeOut;
-                SetSmZoneMaterialAlpha(z.OuterMat, z.OuterPeakAlpha * fade);
-                SetSmZoneMaterialAlpha(z.InnerMat, z.InnerPeakAlpha * fade);
+                float camFade = 1f;
+                if (vfxCam != null)
+                {
+                    float camDist = Vector3.Distance(vfxCam.transform.position, z.WorldPos);
+                    camFade = Mathf.InverseLerp(z.Radius * 1.15f, z.Radius * 1.65f, camDist);
+                }
+                bool zoneVisible = camFade > 0.001f;
+                if (z.Root.activeSelf != zoneVisible)
+                    z.Root.SetActive(zoneVisible);
+                SetSmZoneMaterialAlpha(z.OuterMat, z.OuterPeakAlpha * fade * camFade);
+                SetSmZoneMaterialAlpha(z.InnerMat, z.InnerPeakAlpha * fade * camFade);
 
                 z.TickTimer -= dt;
                 if (z.TickTimer <= 0f)
@@ -2622,8 +2604,18 @@ namespace PlanetDiscover.Presentation
                 float sealFadeIn = Mathf.Clamp01(sealAge / 0.18f);
                 float sealEndFade = Mathf.Clamp01(v.DelayRemaining / 0.12f);
                 float sealScaleMult = Mathf.Lerp(0.55f, 1.0f, sealFadeIn) * Mathf.Lerp(1.15f, 1.0f, sealEndFade);
-                v.SealGo.transform.localScale = Vector3.one * (v.MaxScale * sealScaleMult);
-                SetMaterialAlphaBoth(v.SealMat, 0.90f * sealFadeIn * Mathf.Lerp(0.35f, 1.0f, sealEndFade));
+                float sealScale = Mathf.Min(6.0f, v.MaxScale * sealScaleMult);
+                v.SealGo.transform.localScale = Vector3.one * sealScale;
+                float sealCamFade = 1f;
+                if (vfxCam != null)
+                {
+                    float sealCamDist = Vector3.Distance(vfxCam.transform.position, v.SealGo.transform.position);
+                    sealCamFade = Mathf.InverseLerp(18f, 45f, sealCamDist);
+                }
+                bool sealVisible = sealCamFade > 0.001f;
+                if (v.SealGo.activeSelf != sealVisible)
+                    v.SealGo.SetActive(sealVisible);
+                SetMaterialAlphaBoth(v.SealMat, 0.45f * sealFadeIn * Mathf.Lerp(0.35f, 1.0f, sealEndFade) * sealCamFade);
 
                 if (v.DelayRemaining <= 0f)
                 {

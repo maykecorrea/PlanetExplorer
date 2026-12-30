@@ -77,21 +77,11 @@ namespace PlanetDiscover.Core.Story
         public List<MerchantStockEntry> Stock = new List<MerchantStockEntry>();
         public List<MerchantBuybackEntry> BuybackItems = new List<MerchantBuybackEntry>();
 
-        private static readonly float[] AffinityThresholds = MerchantAffinityRules.LevelThresholds;
         private static readonly int[] AffinityDiscountPercents = { 0, 5, 10, 15, 20 };
 
-        public int BaseTradeAffinityLevel
-        {
-            get
-            {
-                int lv = 1;
-                for (int i = 1; i < AffinityThresholds.Length; i++)
-                {
-                    if (AffinityXp >= AffinityThresholds[i]) lv = i + 1;
-                }
-                return lv;
-            }
-        }
+        public MerchantAffinityProfile AffinityProfile => MerchantAffinityRules.ResolveProfileForNpc(NpcId);
+
+        public int BaseTradeAffinityLevel => MerchantAffinityRules.ComputeLevelForXp(AffinityXp, AffinityProfile);
 
         public int AffinityLevel => Math.Max(MinAffinityLevel, Math.Min(MaxAffinityLevel, BaseTradeAffinityLevel + AffinityLevelOffset));
 
@@ -130,10 +120,12 @@ namespace PlanetDiscover.Core.Story
         public float GetAffinityProgress01()
         {
             if (AffinityLevel >= MaxAffinityLevel) return 1f;
-            int baseLv = BaseTradeAffinityLevel;
-            if (baseLv >= AffinityThresholds.Length) return 1f;
-            float curBase = AffinityThresholds[baseLv - 1];
-            float nextReq = AffinityThresholds[baseLv];
+            var profile = AffinityProfile;
+            float[] thresholds = profile.LevelThresholds;
+            int baseLv = MerchantAffinityRules.ComputeLevelForXp(AffinityXp, profile);
+            if (baseLv >= thresholds.Length) return 1f;
+            float curBase = thresholds[baseLv - 1];
+            float nextReq = thresholds[baseLv];
             float span = Math.Max(0.0001f, nextReq - curBase);
             return Math.Max(0f, Math.Min(1f, (AffinityXp - curBase) / span));
         }
@@ -143,9 +135,11 @@ namespace PlanetDiscover.Core.Story
         {
             get
             {
-                int baseLv = BaseTradeAffinityLevel;
-                if (baseLv >= AffinityThresholds.Length) return 0f;
-                return Math.Max(0f, AffinityXp - AffinityThresholds[baseLv - 1]);
+                var profile = AffinityProfile;
+                float[] thresholds = profile.LevelThresholds;
+                int baseLv = MerchantAffinityRules.ComputeLevelForXp(AffinityXp, profile);
+                if (baseLv >= thresholds.Length) return 0f;
+                return Math.Max(0f, AffinityXp - thresholds[baseLv - 1]);
             }
         }
 
@@ -154,14 +148,17 @@ namespace PlanetDiscover.Core.Story
         {
             get
             {
-                int baseLv = BaseTradeAffinityLevel;
-                if (baseLv >= AffinityThresholds.Length) return 0f;
-                return AffinityThresholds[baseLv] - AffinityThresholds[baseLv - 1];
+                var profile = AffinityProfile;
+                float[] thresholds = profile.LevelThresholds;
+                int baseLv = MerchantAffinityRules.ComputeLevelForXp(AffinityXp, profile);
+                if (baseLv >= thresholds.Length) return 0f;
+                return thresholds[baseLv] - thresholds[baseLv - 1];
             }
         }
 
         public void ApplyAffinityLevelPenaltyToHostile(int targetHostileLevel = MinAffinityLevel)
         {
+            if (!AffinityProfile.AllowsHostileOffset) return;
             int clamped = Math.Max(MinAffinityLevel, Math.Min(-1, targetHostileLevel));
             AffinityLevelOffset = clamped - BaseTradeAffinityLevel;
         }
@@ -192,10 +189,16 @@ namespace PlanetDiscover.Core.Story
             return ClampCeilingToPositiveInt((double)raw * (1.0 - discPct / 100.0));
         }
 
-        /// <summary>COMPRA: fonte principal de afinidade (0,05 XP por Soberano gasto).</summary>
+        /// <summary>COMPRA: fonte principal de afinidade (taxa e bônus de categoria conforme <see cref="AffinityProfile"/>).</summary>
         public void RecordTradeAffinity(int sovereignsVolume)
         {
-            AddAffinityXp(MerchantAffinityRules.ComputeBuyXp(sovereignsVolume));
+            RecordTradeAffinity(sovereignsVolume, null);
+        }
+
+        /// <summary>COMPRA com categoria opcional para aplicar o multiplicador de especialidade do mercador.</summary>
+        public void RecordTradeAffinity(int sovereignsVolume, ItemCategory? category)
+        {
+            AddAffinityXp(MerchantAffinityRules.ComputeBuyAffinityXp(sovereignsVolume, AffinityProfile, category));
         }
 
         public void AddAffinityXp(float xp)
@@ -210,6 +213,12 @@ namespace PlanetDiscover.Core.Story
         /// </summary>
         public float RecordSellAffinity(IList<KeyValuePair<EquipmentRarityTier, int>> units, int dayKey = -1)
         {
+            return RecordSellAffinity(units, dayKey, null);
+        }
+
+        /// <summary>VENDA com categoria opcional para aplicar os tetos e especialidade de <see cref="AffinityProfile"/>.</summary>
+        public float RecordSellAffinity(IList<KeyValuePair<EquipmentRarityTier, int>> units, int dayKey, ItemCategory? category)
+        {
             if (units == null || units.Count == 0) return 0f;
             if (dayKey < 0) dayKey = MerchantAffinityRules.CurrentDayKey();
             if (SellXpDayKey != dayKey)
@@ -218,8 +227,9 @@ namespace PlanetDiscover.Core.Story
                 SellXpToday = 0f;
             }
 
-            float gain = MerchantAffinityRules.ComputeSellTransactionXp(units);
-            float room = Math.Max(0f, MerchantAffinityRules.SellXpDailyCap - SellXpToday);
+            var profile = AffinityProfile;
+            float gain = MerchantAffinityRules.ComputeSellBatchAffinityXp(units, profile, category);
+            float room = Math.Max(0f, profile.SellXpDailyCap - SellXpToday);
             if (gain > room) gain = room;
             if (gain <= 0f) return 0f;
 
@@ -390,9 +400,9 @@ namespace PlanetDiscover.Core.Story
             if (isLimited)
                 entry.RemainingStock -= quantity;
             if (protDef.EquipSlot != EquipmentSlot.Backpack)
-                RecordTradeAffinity(costGold);
+                RecordTradeAffinity(costGold, protDef.Category);
             else
-                RecordTradeAffinity(Math.Min(costGold, 500));
+                RecordTradeAffinity(Math.Min(costGold, 500), protDef.Category);
 
             string stockInfo = isLimited ? $" (restam {entry.RemainingStock}/{entry.MaxStock})" : " (estoque ilimitado)";
             message = $"Comprou {quantity}× {entry.DisplayName} de {DisplayName} por {costGold} SOB{stockInfo}.";
@@ -487,7 +497,7 @@ namespace PlanetDiscover.Core.Story
                 RecordSellAffinity(new List<KeyValuePair<EquipmentRarityTier, int>>
                 {
                     new KeyValuePair<EquipmentRarityTier, int>(def.RarityTier, quantity)
-                });
+                }, -1, def.Category);
 
             // Registra na 3ª aba BUY BACK (+5% para recomprar enquanto estiver na Nave!)
             if (BuybackItems == null) BuybackItems = new List<MerchantBuybackEntry>();

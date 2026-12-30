@@ -105,25 +105,25 @@ namespace PlanetDiscover.Presentation
                 solarMagGo.transform.localRotation = Quaternion.Euler(0f, 0f, sunBody.MagneticDipoleTiltDeg);
                 _solarMagnetosphereRoot = solarMagGo.transform;
 
-                // Cúpula Magnética Solar Interna (plasma dourado/âmbar intenso)
+                // Cupula Magnetica Solar Interna (halo sutil sem ofuscar o viewport)
                 var innerShell = CreateMagnetosphereShell(
                     solarMagGo.transform, "SolarMagnetosphereInner", dipoleSphereMesh, magShader, fluxTex,
                     radius: sunBody.SurfaceRadius * 2.15f,
-                    primaryHdr: new Color(2.55f, 1.38f, 0.24f, 1f),
-                    auroraHdr: new Color(3.20f, 2.40f, 0.86f, 1f),
-                    flowSpeed: 0.65f, tilingU: 4.0f, tilingV: 2.5f, fresnelPow: 2.4f, auroraStr: 1.45f, alpha: 0.34f);
+                    primaryHdr: new Color(1.05f, 0.56f, 0.12f, 1f),
+                    auroraHdr: new Color(1.25f, 0.92f, 0.34f, 1f),
+                    flowSpeed: 0.65f, tilingU: 4.0f, tilingV: 2.5f, fresnelPow: 2.4f, auroraStr: 0.75f, alpha: 0.08f);
                 _magnetosphereVisuals.Add(new MagnetosphereVisualEntry { ShellTransform = innerShell.transform, SpinSpeedDeg = 8.5f });
 
-                // Cúpula Magnética Solar Externa (heliosfera magnética visível de longe!)
+                // Cupula Magnetica Solar Externa (heliosfera discreta para nao cobrir a tela com brilho aditivo)
                 var outerShell = CreateMagnetosphereShell(
                     solarMagGo.transform, "SolarMagnetosphereOuter", dipoleSphereMesh, magShader, fluxTex,
                     radius: sunBody.SurfaceRadius * 3.65f,
-                    primaryHdr: new Color(2.20f, 0.88f, 0.16f, 1f),
-                    auroraHdr: new Color(2.90f, 1.80f, 0.45f, 1f),
-                    flowSpeed: -0.44f, tilingU: 3.0f, tilingV: 2.0f, fresnelPow: 3.1f, auroraStr: 1.10f, alpha: 0.22f);
+                    primaryHdr: new Color(0.88f, 0.36f, 0.08f, 1f),
+                    auroraHdr: new Color(1.05f, 0.64f, 0.18f, 1f),
+                    flowSpeed: -0.44f, tilingU: 3.0f, tilingV: 2.0f, fresnelPow: 3.1f, auroraStr: 0.55f, alpha: 0.03f);
                 _magnetosphereVisuals.Add(new MagnetosphereVisualEntry { ShellTransform = outerShell.transform, SpinSpeedDeg = -5.2f });
 
-                // Pequena deformação do espaço-tempo ao redor do campo magnético solar
+                // Deformacao sutil do espaco-tempo ao redor do campo magnetico solar
                 if (distShader != null)
                 {
                     float solarDistDiam = sunBody.SurfaceRadius * 3.98f * 2f;
@@ -137,8 +137,8 @@ namespace PlanetDiscover.Presentation
                         chromaticSplit: 0.18f,
                         waveFreq: 7.2f,
                         waveSpeed: 1.15f,
-                        metricTint: new Color(1.45f, 0.96f, 0.32f, 1f),
-                        shimmerAlpha: 0.12f,
+                        metricTint: new Color(0.85f, 0.56f, 0.20f, 1f),
+                        shimmerAlpha: 0.02f,
                         out _);
                 }
 

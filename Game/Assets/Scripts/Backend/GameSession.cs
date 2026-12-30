@@ -2202,9 +2202,21 @@ namespace PlanetDiscover.Backend
 
         public void RestoreKoorDwarfMerchantState(KoorDwarfMerchantSystem loaded)
         {
-            KoorDwarfMerchant = (loaded != null && loaded.Stock != null && loaded.Stock.Count > 0)
-                ? loaded
-                : new KoorDwarfMerchantSystem();
+            if (loaded == null)
+            {
+                KoorDwarfMerchant = new KoorDwarfMerchantSystem();
+            }
+            else
+            {
+                if (loaded.Stock == null)
+                    loaded.Stock = new List<MerchantStockEntry>();
+                if (loaded.BuybackItems == null)
+                    loaded.BuybackItems = new List<MerchantBuybackEntry>();
+                bool hadNoStock = loaded.Stock.Count == 0;
+                KoorDwarfMerchant = loaded;
+                if (hadNoStock && Clock == null)
+                    KoorDwarfMerchant.ResetDefaultStock();
+            }
             if (Clock != null)
                 KoorDwarfMerchant.EnsureCuratedStockForCosmicDay(Clock.CosmicCycleDay);
         }
@@ -7522,15 +7534,91 @@ namespace PlanetDiscover.Backend
             return res;
         }
 
+        private static int ComputeHostileBlacksmithSurcharge(int baseFee, NpcMerchantShop shop, out bool overflowed)
+        {
+            overflowed = false;
+            if (baseFee <= 0 || shop == null || shop.AffinityLevel >= 0)
+                return 0;
+
+            float rawMult = shop.HostilePriceMultiplier;
+            if (float.IsNaN(rawMult) || float.IsInfinity(rawMult) || rawMult <= 1.0f)
+                return 0;
+
+            double totalDouble = (double)baseFee * rawMult;
+            if (double.IsNaN(totalDouble) || double.IsInfinity(totalDouble) || totalDouble > int.MaxValue)
+            {
+                overflowed = true;
+                return 0;
+            }
+
+            // Convert float multiplier to decimal so 1.05f/1.10f/1.15f don't suffer double ceiling jitter (e.g. 20 * 1.05f -> 22).
+            decimal totalDec = Math.Ceiling((decimal)baseFee * (decimal)rawMult);
+            if (totalDec > int.MaxValue)
+            {
+                overflowed = true;
+                return 0;
+            }
+
+            return Math.Max(0, (int)totalDec - baseFee);
+        }
+
+        private bool IsDwarfBlacksmithShop(NpcMerchantShop merchantShop)
+        {
+            return merchantShop == null
+                || ReferenceEquals(merchantShop, KoorDwarfMerchant)
+                || string.Equals(merchantShop.NpcId?.Trim(), KoorDwarfMerchantSystem.MerchantNpcId, StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>
         /// Tenta forjar o próximo nível (+1..+17) da arma no Ferreiro, consumindo Pó de Estrela + Soberanos + Metais + Minerais.
+        /// Aplica o acréscimo hostil (<see cref="NpcMerchantShop.HostilePriceMultiplier"/>) somente quando a afinidade do mercador é negativa.
         /// </summary>
-        public BlacksmithUpgradeResult TryEnhanceWeaponAtBlacksmith(string targetWeaponId, double? forcedSuccessRoll = null, double? forcedRegressionRoll = null)
+        public BlacksmithUpgradeResult TryEnhanceWeaponAtBlacksmith(
+            string targetWeaponId,
+            double? forcedSuccessRoll = null,
+            double? forcedRegressionRoll = null,
+            NpcMerchantShop merchantShop = null)
         {
-            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsPresentInShipEngineRoom)
+            if (IsDwarfBlacksmithShop(merchantShop)
+                && (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsPresentInShipEngineRoom))
                 return new BlacksmithUpgradeResult { Ok = false, Outcome = BlacksmithUpgradeOutcomeKind.Invalid, Message = "O Anão Ferreiro não está na Sala de Máquinas da Nave." };
 
+            NpcMerchantShop activeShop = merchantShop ?? KoorDwarfMerchant;
             int dust = CrystalDust;
+            int hostileSurcharge = 0;
+            if (activeShop != null && activeShop.AffinityLevel < 0 && WeaponEnchants != null && Inventory != null)
+            {
+                var targetDef = ItemCatalog.Get(targetWeaponId);
+                if (BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(targetDef))
+                {
+                    int curLv = WeaponEnchants.GetEnhanceLevel(targetWeaponId);
+                    var cost = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost(targetWeaponId, curLv);
+                    if (cost != null && dust >= cost.CrystalDustCost)
+                    {
+                        hostileSurcharge = ComputeHostileBlacksmithSurcharge(cost.SovereignCost, activeShop, out bool overflowed);
+                        if (overflowed)
+                            return new BlacksmithUpgradeResult { Ok = false, Outcome = BlacksmithUpgradeOutcomeKind.Invalid, Message = "Taxa de forja inválida ou excede o limite permitido." };
+                        if (hostileSurcharge > 0)
+                        {
+                            long totalSovereignCost = (long)cost.SovereignCost + hostileSurcharge;
+                            if (totalSovereignCost > int.MaxValue)
+                                return new BlacksmithUpgradeResult { Ok = false, Outcome = BlacksmithUpgradeOutcomeKind.Invalid, Message = "Taxa de forja inválida ou excede o limite permitido." };
+                            if (Inventory.Gold < (int)totalSovereignCost)
+                            {
+                                var failRes = new BlacksmithUpgradeResult
+                                {
+                                    Ok = false,
+                                    Outcome = BlacksmithUpgradeOutcomeKind.Invalid,
+                                    Message = $"SOB insuficientes ({Inventory.Gold:N0}/{(int)totalSovereignCost:N0} necessários para +{cost.TargetLevel}, inclui +{activeShop.AffinitySurchargePercent}% taxa hostil)."
+                                };
+                                Log(failRes.Message);
+                                return failRes;
+                            }
+                        }
+                    }
+                }
+            }
+
             var res = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
                 WeaponEnchants, Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals, ref dust,
                 targetWeaponId, Rng, forcedSuccessRoll, forcedRegressionRoll);
@@ -7539,6 +7627,12 @@ namespace PlanetDiscover.Backend
             {
                 Log(res.Message);
                 return res;
+            }
+            if (hostileSurcharge > 0)
+            {
+                Inventory.Gold -= hostileSurcharge;
+                res.SovereignsSpent += hostileSurcharge;
+                res.Message = $"{res.Message} (+{activeShop.AffinitySurchargePercent}% taxa hostil: total {res.SovereignsSpent:N0} SOB)";
             }
             SyncSquadWeaponMasteryBonuses();
             if (res.Ok)
@@ -7551,15 +7645,48 @@ namespace PlanetDiscover.Backend
 
         /// <summary>
         /// Desmonta um equipamento sobrando no Ferreiro pagando taxa crescente em Soberanos em troca de Metais + Minerais.
+        /// Aplica o acréscimo hostil (<see cref="NpcMerchantShop.HostilePriceMultiplier"/>) somente quando a afinidade do mercador é negativa.
         /// </summary>
-        public ActionResult TryDismantleEquipmentAtBlacksmith(string itemId)
+        public ActionResult TryDismantleEquipmentAtBlacksmith(string itemId, NpcMerchantShop merchantShop = null)
         {
-            if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsPresentInShipEngineRoom)
+            if (IsDwarfBlacksmithShop(merchantShop)
+                && (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsPresentInShipEngineRoom))
                 return ActionResult.Fail("O Anão Ferreiro não está na Sala de Máquinas da Nave.");
 
-            if (BlacksmithEnchantAndDismantleSystem.TryDismantleEquipment(
-                Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals, itemId, out _, out string msg))
+            NpcMerchantShop activeShop = merchantShop ?? KoorDwarfMerchant;
+            int hostileSurcharge = 0;
+            BlacksmithDismantlePreview preview = BlacksmithEnchantAndDismantleSystem.GetDismantlePreview(itemId);
+            if (preview != null && activeShop != null && activeShop.AffinityLevel < 0)
             {
+                hostileSurcharge = ComputeHostileBlacksmithSurcharge(preview.SovereignFee, activeShop, out bool overflowed);
+                if (overflowed)
+                    return ActionResult.Fail("Taxa de desmontagem inválida ou excede o limite permitido.");
+                if (hostileSurcharge > 0 && Inventory != null && Inventory.GetCount(itemId) >= 1)
+                {
+                    long totalFee = (long)preview.SovereignFee + hostileSurcharge;
+                    if (totalFee > int.MaxValue)
+                        return ActionResult.Fail("Taxa de desmontagem inválida ou excede o limite permitido.");
+                    if (Inventory.Gold < (int)totalFee)
+                        return ActionResult.Fail($"SOB insuficientes para desmontagem ({(int)totalFee:N0} SOB necessários, inclui +{activeShop.AffinitySurchargePercent}% taxa hostil).");
+                }
+            }
+
+            if (BlacksmithEnchantAndDismantleSystem.TryDismantleEquipment(
+                Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals, itemId, out var result, out string msg))
+            {
+                if (hostileSurcharge > 0)
+                {
+                    Inventory.Gold -= hostileSurcharge;
+                    if (result != null)
+                    {
+                        result.SovereignFee += hostileSurcharge;
+                        msg = $"{msg} (+{activeShop.AffinitySurchargePercent}% taxa hostil: total {result.SovereignFee:N0} SOB)";
+                    }
+                    else
+                    {
+                        msg = $"{msg} (+{activeShop.AffinitySurchargePercent}% taxa hostil: +{hostileSurcharge:N0} SOB)";
+                    }
+                }
                 NotifyWorldCraftOrCook(1, fireStateChanged: false);
                 TryAutoPersistActiveCampaignSlot();
                 Log(msg);

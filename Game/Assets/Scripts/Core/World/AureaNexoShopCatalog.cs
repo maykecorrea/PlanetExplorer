@@ -7,7 +7,8 @@ namespace PlanetDiscover.Core.World
 {
     /// <summary>
     /// Catalogo puro C# das lojas persistentes de Aurea-Nexo:
-    /// Botica Cosmica (Alquimista Lyria) e Grande Emporio (Mercador da Praca da Estrela).
+    /// Botica Cosmica (Alquimista Lyria), Grande Emporio (Mercador da Praca da Estrela)
+    /// e Forja Aether (Artifice Solon).
     /// </summary>
     public static class AureaNexoShopCatalog
     {
@@ -16,6 +17,10 @@ namespace PlanetDiscover.Core.World
 
         public const string GrandEmporiumShopId = "aurea_grand_emporium";
         public const string GrandEmporiumDisplayName = "Mercador da Praça da Estrela — Grande Empório";
+
+        public const string AetherForgeShopId = "aurea_aether_forge";
+        public const string AetherForgeNpcId = "npc_aurea_artifice_solon";
+        public const string AetherForgeDisplayName = "ARTÍFICE SOLON";
 
         public const int UnlimitedStock = -1;
 
@@ -67,6 +72,39 @@ namespace PlanetDiscover.Core.World
             new StockSpec("ore_crystal", 265),
             new StockSpec("ore_meteor", 380),
             new StockSpec("crop_crystalberry", 220)
+        };
+
+        // 18 itens verificados em ItemCatalog.cs / GemSocketSystem.cs / SixTierEquipmentCatalog.cs
+        // (ASCII IDs, zero Pets/Mochilas/Historicos/BossUnique, zero arbitragem vs 0.25f e Bolsa Prismatica em Lv.5 -20%):
+        // - ore_iron       (base 35,  Bolsa maxSell 99,  minRaw 124) -> 125 SOB (Lv.5 = 100)
+        // - ore_crystal    (base 95,  Bolsa maxSell 209, minRaw 262) -> 265 SOB (Lv.5 = 212)
+        // - ore_meteor     (base 180, Bolsa maxSell 301, minRaw 377) -> 380 SOB (Lv.5 = 304)
+        // - item_warp_fuel (base 60,  Bolsa maxSell 243, minRaw 304) -> 305 SOB (Lv.5 = 244)
+        private static readonly StockSpec[] AetherForgeSpecs =
+        {
+            // Minerios, metais e materiais de forja/refinamento
+            new StockSpec("ore_iron", 125),
+            new StockSpec("ore_crystal", 265),
+            new StockSpec("ore_meteor", 380),
+            new StockSpec("res_metals"),
+            new StockSpec("res_minerals"),
+            new StockSpec("drop_magma"),
+            new StockSpec("item_warp_fuel", 305),
+
+            // Gemas brutas T1 de engaste e fusao na forja
+            new StockSpec("gem_rubi_t1"),
+            new StockSpec("gem_safira_t1"),
+            new StockSpec("gem_esmeralda_t1"),
+            new StockSpec("gem_diamante_t1"),
+
+            // Equipamentos basicos T1-T2 da Forja Aether
+            new StockSpec("w1m_t1_lamina_titanio"),
+            new StockSpec("w2m_t1_marreta_forja_solar"),
+            new StockSpec("esc_t1_broquel_titanio"),
+            new StockSpec("esc_t2_escudo_safira"),
+            new StockSpec("arm_t1_traje_orbital"),
+            new StockSpec("elm_t1_visor_explorador"),
+            new StockSpec("luv_t1_luvas_taticas")
         };
 
         public static NpcMerchantShop CreateApothecaryShop()
@@ -128,6 +166,33 @@ namespace PlanetDiscover.Core.World
             SyncUnlimitedStockEntries(shop, specs);
         }
 
+        public static NpcMerchantShop CreateAetherForgeShop()
+        {
+            var shop = new NpcMerchantShop
+            {
+                NpcId = AetherForgeShopId,
+                DisplayName = AetherForgeDisplayName,
+                BuyMarkupMultiplier = 1.0f
+            };
+            SyncAetherForgeStock(shop);
+            return shop;
+        }
+
+        public static void SyncAetherForgeStock(NpcMerchantShop shop)
+        {
+            if (shop == null) return;
+            shop.NpcId = AetherForgeShopId;
+            if (string.IsNullOrWhiteSpace(shop.DisplayName))
+                shop.DisplayName = AetherForgeDisplayName;
+            shop.BuyMarkupMultiplier = 1.0f;
+
+            var specs = new List<StockSpec>(AetherForgeSpecs.Length);
+            for (int i = 0; i < AetherForgeSpecs.Length; i++)
+                specs.Add(AetherForgeSpecs[i]);
+
+            SyncUnlimitedStockEntries(shop, specs);
+        }
+
         public static NpcMerchantShop GetOrCreateShop(List<NpcMerchantShop> store, string npcId)
         {
             if (string.IsNullOrWhiteSpace(npcId)) return null;
@@ -159,6 +224,20 @@ namespace PlanetDiscover.Core.World
                 else
                 {
                     SyncGrandEmporiumStock(found);
+                }
+                return found;
+            }
+
+            if (string.Equals(trimmedId, AetherForgeShopId, StringComparison.OrdinalIgnoreCase))
+            {
+                if (found == null)
+                {
+                    found = CreateAetherForgeShop();
+                    if (store != null) store.Add(found);
+                }
+                else
+                {
+                    SyncAetherForgeStock(found);
                 }
                 return found;
             }

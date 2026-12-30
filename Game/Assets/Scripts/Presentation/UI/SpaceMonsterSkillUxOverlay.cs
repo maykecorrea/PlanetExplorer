@@ -35,11 +35,14 @@ namespace PlanetDiscover.Presentation.UI
                 style.right = 0;
                 style.top = 0;
                 style.bottom = 0;
+                style.display = DisplayStyle.None;
                 generateVisualContent += OnGenerateVisualContent;
             }
 
             private void OnGenerateVisualContent(MeshGenerationContext ctx)
             {
+                return;
+#pragma warning disable CS0162
                 float w = contentRect.width;
                 float h = contentRect.height;
                 if (w < 64f || h < 64f || Alpha <= 0.01f) return;
@@ -368,6 +371,7 @@ namespace PlanetDiscover.Presentation.UI
                         break;
                     }
                 }
+#pragma warning restore CS0162
             }
 
             private static void DrawOpenArc(Painter2D p, Vector2 center, float radius, float rawStartDeg, float sweepDeg)
@@ -535,7 +539,6 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _debuffRow;
         private readonly List<DebuffPillWidgets> _debuffPool = new List<DebuffPillWidgets>(10);
 
-        private float _sigilAngleDeg;
         private bool _wasTelegraphVisible;
         private float _lastTargetTop = -1f;
         private float _lastTelegraphTop = -1f;
@@ -1211,12 +1214,10 @@ namespace PlanetDiscover.Presentation.UI
                     _sigilImg.style.display = DisplayStyle.None;
                     _threatCanvas.Alpha = 0f;
                     _threatCanvas.style.display = DisplayStyle.None;
-                    _threatCanvas.MarkDirtyRepaint();
                 }
                 return;
             }
 
-            bool justShown = !_wasTelegraphVisible;
             _wasTelegraphVisible = true;
 
             float fade = tele.IsActive ? 1f : Mathf.Clamp01(tele.PostCastFade01);
@@ -1284,37 +1285,14 @@ namespace PlanetDiscover.Presentation.UI
                 _telegraphEffectLbl.style.display = DisplayStyle.None;
             }
 
-            // Rotating PNG sigil in background stage
-            string sigilPath = ResolveSigilPath(tele.UxArchetype, tele.SpeciesId);
-            Texture2D sigilTex = LoadTex(sigilPath);
-            if (sigilTex != null)
-            {
-                _sigilImg.style.display = DisplayStyle.Flex;
-                _sigilImg.image = sigilTex;
-                float spinSpeed = tele.IsUltimate ? 38f : 22f;
-                _sigilAngleDeg = Mathf.Repeat(_sigilAngleDeg + dt * spinSpeed, 360f);
-                _sigilImg.style.rotate = new Rotate(new Angle(_sigilAngleDeg, AngleUnit.Degree));
-                float scale = Mathf.Lerp(0.86f, tele.IsUltimate ? 1.18f : 1.04f, castPct);
-                _sigilImg.style.scale = new Scale(new Vector3(scale, scale, 1f));
-                _sigilImg.style.opacity = fade * (tele.IsUltimate ? 0.40f : 0.26f);
-                _sigilImg.tintColor = Color.Lerp(Color.white, pri, 0.40f);
-            }
-            else
-            {
-                _sigilImg.style.display = DisplayStyle.None;
-            }
+            // Center rotating PNG sigil disabled to keep combat view unobstructed.
+            _sigilImg.style.display = DisplayStyle.None;
+            _sigilImg.image = null;
+            _sigilImg.style.opacity = 0f;
 
-            // Fullscreen Painter2D archetype signature
-            _threatCanvas.style.display = DisplayStyle.Flex;
-            _threatCanvas.Archetype = tele.UxArchetype;
-            _threatCanvas.Primary = pri;
-            _threatCanvas.Secondary = sec;
-            _threatCanvas.CastProgress01 = castPct;
-            _threatCanvas.Alpha = fade;
-            _threatCanvas.TimeSec = Mathf.Repeat(Time.unscaledTime, 3600f);
-            _threatCanvas.IsUltimate = tele.IsUltimate;
-            if (dt > 0f || justShown)
-                _threatCanvas.MarkDirtyRepaint();
+            // Fullscreen Painter2D archetype canvas disabled to keep combat view unobstructed.
+            _threatCanvas.style.display = DisplayStyle.None;
+            _threatCanvas.Alpha = 0f;
         }
 
         private void SyncDebuffs(IReadOnlyList<SpacePlayerMonsterDebuffSnapshot> debuffs, bool isPt, float debuffTop)
@@ -1530,7 +1508,6 @@ namespace PlanetDiscover.Presentation.UI
             _debuffPool.Clear();
             _renderedTargetSpeciesId = "";
             _renderedIsPt = false;
-            _sigilAngleDeg = 0f;
             _wasTelegraphVisible = false;
             _lastTargetTop = -1f;
             _lastTelegraphTop = -1f;

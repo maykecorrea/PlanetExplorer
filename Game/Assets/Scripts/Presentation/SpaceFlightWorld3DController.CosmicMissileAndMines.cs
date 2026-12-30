@@ -94,8 +94,13 @@ namespace PlanetDiscover.Presentation
             public GameObject Root;
             public Transform CoreSphere;
             public Transform OuterShell;
+            public Renderer CoreRenderer;
+            public Renderer OuterRenderer;
+            public Renderer ParticleRenderer;
             public Material CoreMat;
             public Material OuterMat;
+            public float CoreBaseAlpha;
+            public float OuterBaseAlpha;
             public Light BlastLight;
             public Vector3 WorldPos;
             public float Age;
@@ -1102,6 +1107,12 @@ namespace PlanetDiscover.Presentation
             if (_worldRoot == null) return;
             EnsureSpaceOrdnanceAssets();
 
+            float visualRadius = Mathf.Clamp(maxRadius, 1.5f, 7.0f);
+            float camFade = ComputeVfxCameraFade(FlightCamera, worldPos);
+            bool showRenderers = camFade > 0.02f;
+            const float coreBaseAlpha = 0.36f;
+            const float outerBaseAlpha = 0.26f;
+
             var rootGo = new GameObject("CosmicMineChromaticExplosion3D");
             rootGo.transform.SetParent(_worldRoot, false);
             rootGo.transform.position = worldPos;
@@ -1114,23 +1125,24 @@ namespace PlanetDiscover.Presentation
                         ?? Resources.Load<Texture2D>("Textures/VFX/vfx_02_voronoi_energy")
                         ?? CreateSoftSpaceDustTexture();
 
-            // 1. Bola de Fogo Orgânica Principal (shader VFX_CosmicMineExplosion com turbulência triplanar)
+            // 1. Bola de Fogo Orgânica Principal (compacta <= 14m e translúcida para não cegar a jogabilidade)
             var coreGo = new GameObject("ExplosionOrganicFireballCore");
             coreGo.transform.SetParent(rootGo.transform, false);
             coreGo.AddComponent<MeshFilter>().sharedMesh = _mineExplosionSphereMesh;
             var coreMr = coreGo.AddComponent<MeshRenderer>();
             coreMr.shadowCastingMode = ShadowCastingMode.Off;
             coreMr.receiveShadows = false;
+            coreMr.enabled = showRenderers;
             var coreMat = new Material(expShader) { name = "Mat_MineExplosionCore" };
             if (coreMat.HasProperty("_NoiseTex")) coreMat.SetTexture("_NoiseTex", noiseTex);
             if (coreMat.HasProperty("_Progress")) coreMat.SetFloat("_Progress", 0f);
             if (coreMat.HasProperty("_Displacement")) coreMat.SetFloat("_Displacement", 0.14f);
             if (coreMat.HasProperty("_SwirlSpeed")) coreMat.SetFloat("_SwirlSpeed", 2.8f);
-            if (coreMat.HasProperty("_Intensity")) coreMat.SetFloat("_Intensity", 2.25f);
-            if (coreMat.HasProperty("_Alpha")) coreMat.SetFloat("_Alpha", 1f);
+            if (coreMat.HasProperty("_Intensity")) coreMat.SetFloat("_Intensity", 1.20f);
+            if (coreMat.HasProperty("_Alpha")) coreMat.SetFloat("_Alpha", coreBaseAlpha * camFade);
             coreMr.sharedMaterial = coreMat;
 
-            // 2. Casca Turbulenta Externa contra-rotativa (evita aparência robótica uniforme!)
+            // 2. Casca Turbulenta Externa contra-rotativa (compacta <= 18m)
             var outerGo = new GameObject("ExplosionOrganicOuterBillow");
             outerGo.transform.SetParent(rootGo.transform, false);
             outerGo.transform.localRotation = Quaternion.Euler(37f, 61f, 22f);
@@ -1138,52 +1150,60 @@ namespace PlanetDiscover.Presentation
             var outerMr = outerGo.AddComponent<MeshRenderer>();
             outerMr.shadowCastingMode = ShadowCastingMode.Off;
             outerMr.receiveShadows = false;
+            outerMr.enabled = showRenderers;
             var outerMat = new Material(expShader) { name = "Mat_MineExplosionOuter" };
             if (outerMat.HasProperty("_NoiseTex")) outerMat.SetTexture("_NoiseTex", noiseTex);
             if (outerMat.HasProperty("_Progress")) outerMat.SetFloat("_Progress", 0f);
             if (outerMat.HasProperty("_Displacement")) outerMat.SetFloat("_Displacement", 0.18f);
             if (outerMat.HasProperty("_SwirlSpeed")) outerMat.SetFloat("_SwirlSpeed", -2.2f);
-            if (outerMat.HasProperty("_Intensity")) outerMat.SetFloat("_Intensity", 1.85f);
-            if (outerMat.HasProperty("_Alpha")) outerMat.SetFloat("_Alpha", 0.72f);
+            if (outerMat.HasProperty("_Intensity")) outerMat.SetFloat("_Intensity", 1.05f);
+            if (outerMat.HasProperty("_Alpha")) outerMat.SetFloat("_Alpha", outerBaseAlpha * camFade);
             outerMr.sharedMaterial = outerMat;
 
-            // 3. Luz Dinâmica da Explosão (Vermelho -> Verde -> Roxo -> Roxo Escuro -> 0)
+            // 3. Luz Dinâmica da Explosão suave (<= 4.5f)
             var lightGo = new GameObject("ExplosionChromaticLight");
             lightGo.transform.SetParent(rootGo.transform, false);
             var bLight = lightGo.AddComponent<Light>();
             bLight.type = LightType.Point;
             bLight.color = new Color(1.00f, 0.16f, 0.10f);
-            bLight.intensity = 14f;
-            bLight.range = maxRadius * 3.2f;
+            bLight.intensity = 4.2f * camFade;
+            bLight.range = Mathf.Min(visualRadius * 3.0f, 22f);
             bLight.shadows = LightShadows.None;
 
-            // 4. Onda de Choque Vermelha Inicial + Clarão Carmesim
-            SpawnStarFlash(worldPos, new Color(1.00f, 0.22f, 0.14f), maxRadius * 0.55f, 0.28f, lightIntensity: 0f);
-            SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(90f, 0f, 0f), new Color(1.00f, 0.16f, 0.12f), 1.5f, maxRadius * 1.45f, 0.52f);
-            SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(22f, 45f, 0f), new Color(1.00f, 0.34f, 0.18f), 1.2f, maxRadius * 1.20f, 0.46f);
+            // 4. Onda de Choque Vermelha Inicial + Clarão Carmesim compactos e translúcidos
+            SpawnStarFlash(worldPos, new Color(1.00f, 0.22f, 0.14f), Mathf.Min(visualRadius * 0.45f, 3.0f), 0.22f, lightIntensity: 0f, maxAlpha: 0.28f);
+            SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(90f, 0f, 0f), new Color(1.00f, 0.16f, 0.12f), 1.0f, Mathf.Min(visualRadius * 1.45f, 12.0f), 0.44f, maxAlpha: 0.26f);
+            SpawnSpaceShockwaveRing(worldPos, Quaternion.Euler(22f, 45f, 0f), new Color(1.00f, 0.34f, 0.18f), 0.8f, Mathf.Min(visualRadius * 1.20f, 10.0f), 0.40f, maxAlpha: 0.24f);
 
-            // 5. Partículas Orgânicas Multi-Fase (Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto -> Some)
-            SpawnChromaticMineParticleBurst(rootGo.transform, maxRadius);
+            // 5. Partículas Orgânicas Multi-Fase (suaves e com culling por câmera)
+            var particleRenderer = SpawnChromaticMineParticleBurst(rootGo.transform, visualRadius);
+            if (particleRenderer != null)
+                particleRenderer.enabled = showRenderers;
 
             _activeMineExplosions.Add(new ActiveMineExplosion
             {
                 Root = rootGo,
                 CoreSphere = coreGo.transform,
                 OuterShell = outerGo.transform,
+                CoreRenderer = coreMr,
+                OuterRenderer = outerMr,
+                ParticleRenderer = particleRenderer,
                 CoreMat = coreMat,
                 OuterMat = outerMat,
+                CoreBaseAlpha = coreBaseAlpha,
+                OuterBaseAlpha = outerBaseAlpha,
                 BlastLight = bLight,
                 WorldPos = worldPos,
                 Age = 0f,
                 Duration = 2.15f,
-                MaxRadius = maxRadius
+                MaxRadius = visualRadius
             });
 
             LatestMineExplosionWorldPos = worldPos;
             LatestMineExplosionProgress01 = 0.01f;
         }
 
-        private void SpawnChromaticMineParticleBurst(Transform parent, float maxRadius)
+        private Renderer SpawnChromaticMineParticleBurst(Transform parent, float maxRadius)
         {
             var psGo = new GameObject("ChromaticBlastParticles");
             psGo.transform.SetParent(parent, false);
@@ -1192,20 +1212,20 @@ namespace PlanetDiscover.Presentation
             main.loop = false;
             main.playOnAwake = true;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(1.45f, 2.05f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(maxRadius * 0.35f, maxRadius * 0.92f);
-            main.startSize = new ParticleSystem.MinMaxCurve(1.1f, 2.8f);
-            main.maxParticles = 160;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.15f, 1.75f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(maxRadius * 0.32f, maxRadius * 0.82f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.45f, 1.1f);
+            main.maxParticles = 72;
             main.startColor = Color.white;
 
             var em = ps.emission;
             em.rateOverTime = 0f;
-            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 135) });
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 56) });
 
             var sh = ps.shape;
             sh.enabled = true;
             sh.shapeType = ParticleSystemShapeType.Sphere;
-            sh.radius = 1.2f;
+            sh.radius = 0.8f;
 
             var velLimit = ps.limitVelocityOverLifetime;
             velLimit.enabled = true;
@@ -1214,7 +1234,7 @@ namespace PlanetDiscover.Presentation
 
             var noise = ps.noise;
             noise.enabled = true;
-            noise.strength = 4.2f;
+            noise.strength = 2.4f;
             noise.frequency = 0.45f;
             noise.scrollSpeed = 0.85f;
             noise.quality = ParticleSystemNoiseQuality.Medium;
@@ -1234,10 +1254,10 @@ namespace PlanetDiscover.Presentation
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0.95f, 0.00f),
-                    new GradientAlphaKey(0.88f, 0.35f),
-                    new GradientAlphaKey(0.72f, 0.68f),
-                    new GradientAlphaKey(0.45f, 0.88f),
+                    new GradientAlphaKey(0.38f, 0.00f),
+                    new GradientAlphaKey(0.32f, 0.35f),
+                    new GradientAlphaKey(0.22f, 0.68f),
+                    new GradientAlphaKey(0.10f, 0.88f),
                     new GradientAlphaKey(0.00f, 1.00f)
                 });
             col.color = grad;
@@ -1246,8 +1266,8 @@ namespace PlanetDiscover.Presentation
             sol.enabled = true;
             sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
                 new Keyframe(0.00f, 0.45f),
-                new Keyframe(0.25f, 1.25f),
-                new Keyframe(0.70f, 0.85f),
+                new Keyframe(0.25f, 1.10f),
+                new Keyframe(0.70f, 0.72f),
                 new Keyframe(1.00f, 0.08f)));
 
             var pr = psGo.GetComponent<ParticleSystemRenderer>();
@@ -1260,6 +1280,7 @@ namespace PlanetDiscover.Presentation
                 pr.shadowCastingMode = ShadowCastingMode.Off;
                 pr.receiveShadows = false;
             }
+            return pr;
         }
 
         private void TickCosmicMinesAndExplosions(float dt)
@@ -1445,6 +1466,7 @@ namespace PlanetDiscover.Presentation
             float latestP = 0f;
             Vector3 latestPos = LatestMineExplosionWorldPos;
             bool hasSurvivingExplosion = false;
+            Camera mineExpCam = FlightCamera;
             for (int i = _activeMineExplosions.Count - 1; i >= 0; i--)
             {
                 var ex = _activeMineExplosions[i];
@@ -1459,21 +1481,27 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
+                float camFade = ComputeVfxCameraFade(mineExpCam, ex.WorldPos);
+                bool showRenderers = camFade > 0.02f;
+                if (ex.CoreRenderer != null) ex.CoreRenderer.enabled = showRenderers;
+                if (ex.OuterRenderer != null) ex.OuterRenderer.enabled = showRenderers;
+                if (ex.ParticleRenderer != null) ex.ParticleRenderer.enabled = showRenderers;
+
                 // Ondas de choque secundárias orgânicas: Verde (t=0.22) e Roxo Escuro implosivo (t=0.54)
                 if (!ex.SpawnedGreenWave && p >= 0.22f)
                 {
                     ex.SpawnedGreenWave = true;
                     SpawnSpaceShockwaveRing(ex.WorldPos, Quaternion.Euler(90f, 18f, 0f),
-                        new Color(0.20f, 0.96f, 0.44f), ex.MaxRadius * 0.32f, ex.MaxRadius * 1.65f, 0.56f);
+                        new Color(0.20f, 0.96f, 0.44f), ex.MaxRadius * 0.30f, Mathf.Min(ex.MaxRadius * 1.55f, 12.5f), 0.48f, maxAlpha: 0.26f);
                 }
                 if (!ex.SpawnedPurpleWave && p >= 0.54f)
                 {
                     ex.SpawnedPurpleWave = true;
                     SpawnSpaceShockwaveRing(ex.WorldPos, Quaternion.Euler(78f, -30f, 15f),
-                        new Color(0.58f, 0.16f, 0.96f), ex.MaxRadius * 1.15f, ex.MaxRadius * 0.12f, 0.62f);
+                        new Color(0.58f, 0.16f, 0.96f), Mathf.Min(ex.MaxRadius * 1.15f, 10.0f), ex.MaxRadius * 0.14f, 0.50f, maxAlpha: 0.24f);
                 }
 
-                // Curva orgânica de escala: explode rápido -> ferve grande -> contrai no roxo escuro -> vira bolinha preta pequena e some!
+                // Curva orgânica de escala: explode rápido -> ferve compacto -> contrai no roxo escuro -> vira bolinha preta pequena e some!
                 float scaleNorm;
                 if (p < 0.22f)
                 {
@@ -1497,7 +1525,7 @@ namespace PlanetDiscover.Presentation
                     scaleNorm = Mathf.Lerp(0.24f, 0.04f, u);
                 }
 
-                float coreDiam = ex.MaxRadius * 2f * scaleNorm;
+                float coreDiam = Mathf.Min(ex.MaxRadius * 2f, 14.0f) * scaleNorm;
                 if (ex.CoreSphere != null)
                 {
                     ex.CoreSphere.localScale = Vector3.one * coreDiam;
@@ -1505,22 +1533,28 @@ namespace PlanetDiscover.Presentation
                 }
                 if (ex.OuterShell != null)
                 {
-                    float outerScale = coreDiam * Mathf.Lerp(1.24f, 1.04f, p);
+                    float outerScale = Mathf.Min(coreDiam * Mathf.Lerp(1.22f, 1.04f, p), 18.0f);
                     ex.OuterShell.localScale = Vector3.one * outerScale;
                     ex.OuterShell.Rotate(new Vector3(-22f, -28f, 25f) * dt, Space.Self);
                 }
 
-                if (ex.CoreMat != null && ex.CoreMat.HasProperty("_Progress"))
-                    ex.CoreMat.SetFloat("_Progress", p);
-                if (ex.OuterMat != null && ex.OuterMat.HasProperty("_Progress"))
-                    ex.OuterMat.SetFloat("_Progress", Mathf.Clamp01(p * 1.08f));
+                if (ex.CoreMat != null)
+                {
+                    if (ex.CoreMat.HasProperty("_Progress")) ex.CoreMat.SetFloat("_Progress", p);
+                    if (ex.CoreMat.HasProperty("_Alpha")) ex.CoreMat.SetFloat("_Alpha", ex.CoreBaseAlpha * camFade);
+                }
+                if (ex.OuterMat != null)
+                {
+                    if (ex.OuterMat.HasProperty("_Progress")) ex.OuterMat.SetFloat("_Progress", Mathf.Clamp01(p * 1.08f));
+                    if (ex.OuterMat.HasProperty("_Alpha")) ex.OuterMat.SetFloat("_Alpha", ex.OuterBaseAlpha * camFade);
+                }
 
-                // Iluminação dinâmica acompanhando exatamente a progressão Vermelho -> Verde -> Roxo -> Roxo Escuro -> Apaga
+                // Iluminação dinâmica suave (<= 4.2f) acompanhando progressão e distância da câmera
                 if (ex.BlastLight != null)
                 {
                     ex.BlastLight.color = EvaluateMineExplosionChromaticColor(p);
-                    float lightEnv = p < 0.72f ? Mathf.Lerp(14f, 6.5f, p / 0.72f) : Mathf.Lerp(6.5f, 0f, (p - 0.72f) / 0.28f);
-                    ex.BlastLight.intensity = lightEnv;
+                    float lightEnv = p < 0.72f ? Mathf.Lerp(4.2f, 1.8f, p / 0.72f) : Mathf.Lerp(1.8f, 0f, (p - 0.72f) / 0.28f);
+                    ex.BlastLight.intensity = lightEnv * camFade;
                 }
 
                 if (ex.Age < newestAge)

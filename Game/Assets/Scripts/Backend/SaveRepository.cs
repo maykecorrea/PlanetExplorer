@@ -825,7 +825,7 @@ namespace PlanetDiscover.Backend
                 DailyMissions = session.DailyMissions,
                 Bestiary = session.Bestiary,
                 TreasureChests = session.TreasureChests,
-                KoorDwarfMerchant = session.KoorDwarfMerchant,
+                KoorDwarfMerchant = CloneKoorDwarfMerchant(session.KoorDwarfMerchant),
                 CustomNpcShops = CloneCustomNpcShops(session.CustomNpcShops),
                 CenarioCBossDilemma = session.CenarioCBossDilemma,
                 Chapter01Trilogy = session.Chapter01Trilogy,
@@ -1035,7 +1035,7 @@ namespace PlanetDiscover.Backend
                 snap.DailyMissions);
             session.RestoreBestiaryState(snap.Bestiary);
             session.RestoreTreasureChestState(snap.TreasureChests);
-            session.RestoreKoorDwarfMerchantState(snap.KoorDwarfMerchant);
+            session.RestoreKoorDwarfMerchantState(CloneKoorDwarfMerchant(snap.KoorDwarfMerchant));
             session.RestoreCustomNpcShops(CloneCustomNpcShops(snap.CustomNpcShops));
             session.RestoreCenarioCBossDilemmaState(snap.CenarioCBossDilemma);
             session.RestoreChapter01TrilogyState(snap.Chapter01Trilogy);
@@ -1145,6 +1145,78 @@ namespace PlanetDiscover.Backend
             }
         }
 
+        private static KoorDwarfMerchantSystem CloneKoorDwarfMerchant(KoorDwarfMerchantSystem source)
+        {
+            if (source == null) return null;
+
+            return new KoorDwarfMerchantSystem
+            {
+                NpcId = string.IsNullOrWhiteSpace(source.NpcId)
+                    ? KoorDwarfMerchantSystem.MerchantNpcId
+                    : source.NpcId.Trim(),
+                DisplayName = source.DisplayName ?? "",
+                BuyMarkupMultiplier = source.BuyMarkupMultiplier,
+                AffinityXp = source.AffinityXp,
+                SellXpDayKey = source.SellXpDayKey,
+                SellXpToday = source.SellXpToday,
+                AffinityLevelOffset = source.AffinityLevelOffset,
+                Location = source.Location,
+                IsRescuedToShipEngineRoom = source.IsRescuedToShipEngineRoom,
+                SurvivedAloneWithoutRescue = source.SurvivedAloneWithoutRescue,
+                HasPlayedShipGratitudeDialogue = source.HasPlayedShipGratitudeDialogue,
+                LastRotationCosmicDay = source.LastRotationCosmicDay,
+                RotationSeedSalt = source.RotationSeedSalt,
+                Stock = CloneMerchantStock(source.Stock),
+                BuybackItems = CloneMerchantBuyback(source.BuybackItems)
+            };
+        }
+
+        private static List<MerchantStockEntry> CloneMerchantStock(List<MerchantStockEntry> source)
+        {
+            var result = new List<MerchantStockEntry>();
+            if (source == null) return result;
+
+            for (int s = 0; s < source.Count; s++)
+            {
+                var entry = source[s];
+                if (entry == null) continue;
+                result.Add(new MerchantStockEntry
+                {
+                    ItemId = entry.ItemId ?? "",
+                    DisplayName = entry.DisplayName ?? "",
+                    MaxStock = entry.MaxStock,
+                    RemainingStock = entry.RemainingStock,
+                    NormalBasePrice = entry.NormalBasePrice,
+                    MerchantUnitPrice = entry.MerchantUnitPrice
+                });
+            }
+
+            return result;
+        }
+
+        private static List<MerchantBuybackEntry> CloneMerchantBuyback(List<MerchantBuybackEntry> source)
+        {
+            var result = new List<MerchantBuybackEntry>();
+            if (source == null) return result;
+
+            for (int b = 0; b < source.Count; b++)
+            {
+                var item = source[b];
+                if (item == null) continue;
+                result.Add(new MerchantBuybackEntry
+                {
+                    ItemId = item.ItemId ?? "",
+                    DisplayName = item.DisplayName ?? "",
+                    Quantity = item.Quantity,
+                    SoldUnitSovereigns = item.SoldUnitSovereigns,
+                    BuybackUnitSovereigns = item.BuybackUnitSovereigns,
+                    Quality = item.Quality
+                });
+            }
+
+            return result;
+        }
+
         private static List<NpcMerchantShop> CloneCustomNpcShops(List<NpcMerchantShop> source)
         {
             var result = new List<NpcMerchantShop>();
@@ -1167,45 +1239,9 @@ namespace PlanetDiscover.Backend
                     SellXpDayKey = shop.SellXpDayKey,
                     SellXpToday = shop.SellXpToday,
                     AffinityLevelOffset = shop.AffinityLevelOffset,
-                    Stock = new List<MerchantStockEntry>(),
-                    BuybackItems = new List<MerchantBuybackEntry>()
+                    Stock = CloneMerchantStock(shop.Stock),
+                    BuybackItems = CloneMerchantBuyback(shop.BuybackItems)
                 };
-
-                if (shop.Stock != null)
-                {
-                    for (int s = 0; s < shop.Stock.Count; s++)
-                    {
-                        var entry = shop.Stock[s];
-                        if (entry == null) continue;
-                        clone.Stock.Add(new MerchantStockEntry
-                        {
-                            ItemId = entry.ItemId ?? "",
-                            DisplayName = entry.DisplayName ?? "",
-                            MaxStock = entry.MaxStock,
-                            RemainingStock = entry.RemainingStock,
-                            NormalBasePrice = entry.NormalBasePrice,
-                            MerchantUnitPrice = entry.MerchantUnitPrice
-                        });
-                    }
-                }
-
-                if (shop.BuybackItems != null)
-                {
-                    for (int b = 0; b < shop.BuybackItems.Count; b++)
-                    {
-                        var item = shop.BuybackItems[b];
-                        if (item == null) continue;
-                        clone.BuybackItems.Add(new MerchantBuybackEntry
-                        {
-                            ItemId = item.ItemId ?? "",
-                            DisplayName = item.DisplayName ?? "",
-                            Quantity = item.Quantity,
-                            SoldUnitSovereigns = item.SoldUnitSovereigns,
-                            BuybackUnitSovereigns = item.BuybackUnitSovereigns,
-                            Quality = item.Quality
-                        });
-                    }
-                }
 
                 result.Add(clone);
             }

@@ -2167,7 +2167,24 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             CloseAllOverlayModals();
             if (_session == null) return;
-            EnsureDwarfModal().Open(DwarfModalView.BlacksmithForge, forgeBackdropOverridePath: BgAureaForge);
+            EnsureDwarfModal().Open(
+                DwarfModalView.BlacksmithForge,
+                forgeBackdropOverridePath: BgAureaForge,
+                vendorNpcId: AureaNexoShopCatalog.AetherForgeShopId,
+                vendorDisplayName: AureaNexoShopCatalog.AetherForgeDisplayName,
+                vendorSubtitle: "Forja Aether",
+                vendorPortraitPath: "Textures/UI/Portraits/Characters/char_portrait_eab84204",
+                vendorPortraitKey: AureaNexoShopCatalog.AetherForgeNpcId,
+                vendorShopProvider: () =>
+                {
+                    if (Session == null) return null;
+                    var s = Session.GetOrCreateCustomNpcShop(
+                        AureaNexoShopCatalog.AetherForgeShopId,
+                        AureaNexoShopCatalog.CreateAetherForgeShop);
+                    AureaNexoShopCatalog.SyncAetherForgeStock(s);
+                    return s;
+                },
+                vendorThemeOverride: UniversalShopThemeSpec.CreateAureaAetherForge(CityLanguage));
         }
 
         private void OpenKitchenCookingModal()
@@ -2426,7 +2443,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 case ActiveServiceModalKind.FastTravel: return "fd78da61";
                 case ActiveServiceModalKind.Custom:
                 default:
-                    return "96560f61";
+                    return "";
             }
         }
 

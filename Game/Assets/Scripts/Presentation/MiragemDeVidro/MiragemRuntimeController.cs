@@ -969,7 +969,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 }));
             }
 
-            OpenNarrativeModal(MiragemDialogueCatalog.GetElienTitle(en), MiragemDialogueCatalog.GetElienBody(_progress, en), buttons);
+            // No dedicated portrait exists for Elien in CharacterPortraitCatalog / Textures/UI/Portraits/.
+            OpenNarrativeModal(MiragemDialogueCatalog.GetElienTitle(en), MiragemDialogueCatalog.GetElienBody(_progress, en), buttons, portraitKey: "");
         }
 
         private readonly MiragemCausalChessEnigma _chessEnigma = new MiragemCausalChessEnigma();
