@@ -1,7 +1,7 @@
 /* =========================================================================
  * SPACE MONSTERS AAA COMBAT UI-UX
  * - Top-Center Locked Monster 3-Skill Tactical Card (with real PNG frames & portraits)
- * - Incoming Enemy Skill Telegraph Castbar + Rotating Sigil + 11 Archetype VFX Canvas
+ * - Compact Left-Side Incoming Skill Toast + Rotating Sigil + 11 Archetype VFX Canvas
  * - Active Player Debuff Pills Row
  * ========================================================================= */
 
@@ -322,82 +322,56 @@
     text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.95);
 }
 
-/* ---- Incoming Enemy Skill Telegraph Castbar Banner (640 x 160, exact 4:1) ---- */
+/* ---- Compact Left-Side Incoming Skill Toast ---- */
 .sm-telegraph-banner-wrap {
     position: absolute;
-    top: 200px;
-    left: 0;
-    right: 0;
-    align-items: center;
+    left: 18px;
+    top: 240px;
+    align-items: flex-start;
 }
 
 .sm-telegraph-banner {
-    width: 640px;
+    width: 312px;
     max-width: 92%;
-    height: 160px;
+    min-height: 40px;
+    padding: 5px 10px 8px 9px;
+    border-radius: 7px;
+    background-color: rgba(6, 6, 8, 0.88);
+    border-width: 1px;
+    border-color: rgba(0, 240, 255, 0.55);
+    flex-direction: row;
+    align-items: center;
+    overflow: hidden;
     position: relative;
-    transform-origin: center top;
+    transform-origin: left top;
 }
 
-.sm-telegraph-frame-bg {
+.sm-telegraph-banner--ult {
+    border-color: rgba(255, 61, 90, 0.85);
+}
+
+.sm-telegraph-accent-rail {
     position: absolute;
     left: 0;
     top: 0;
-    width: 640px;
-    max-width: 100%;
-    height: 160px;
-}
-
-/* Dark glass window in frame_sm_threat_castbar.png (640x160): y=45..114.4 */
-.sm-telegraph-content {
-    position: absolute;
-    left: 78px;
-    right: 78px;
-    top: 47px;
-    bottom: 47px;
-    flex-direction: row;
-    align-items: center;
+    bottom: 0;
+    width: 3px;
+    background-color: #00F0FF;
 }
 
 .sm-telegraph-icon-wrap {
-    width: 58px;
-    height: 58px;
-    border-radius: 8px;
-    border-width: 2px;
-    border-color: #FF9E2C;
-    background-color: rgba(0, 0, 0, 0.96);
-    margin-right: 10px;
+    width: 26px;
+    height: 26px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(0, 240, 255, 0.75);
+    background-color: rgba(0, 0, 0, 0.94);
+    margin-right: 8px;
     flex-shrink: 0;
-    position: relative;
-    overflow: visible;
-}
-
-.sm-telegraph-icon-clip {
-    width: 100%;
-    height: 100%;
-    border-radius: 6px;
     overflow: hidden;
 }
 
 .sm-telegraph-icon-img {
-    width: 100%;
-    height: 100%;
-}
-
-.sm-telegraph-portrait-mini {
-    position: absolute;
-    left: -6px;
-    bottom: -4px;
-    width: 26px;
-    height: 26px;
-    border-radius: 13px;
-    border-width: 1px;
-    border-color: #FFE48A;
-    background-color: rgba(0, 0, 0, 0.96);
-    overflow: hidden;
-}
-
-.sm-telegraph-portrait-mini-img {
     width: 100%;
     height: 100%;
 }
@@ -409,9 +383,6 @@
     flex-direction: column;
     justify-content: center;
     overflow: hidden;
-    background-color: rgba(0, 0, 0, 0.82);
-    border-radius: 5px;
-    padding: 2px 7px;
 }
 
 .sm-telegraph-kicker-row {
@@ -422,14 +393,14 @@
 }
 
 .sm-telegraph-alert-tag {
-    font-size: 10px;
+    font-size: 9px;
     -unity-font-style: bold;
-    letter-spacing: 1px;
-    color: #08101C;
+    letter-spacing: 0.7px;
+    color: #06090F;
     background-color: #FFD166;
     border-radius: 3px;
-    padding: 0px 5px;
-    margin-right: 6px;
+    padding: 0px 4px;
+    margin-right: 5px;
     flex-shrink: 0;
     white-space: nowrap;
 }
@@ -440,59 +411,12 @@
 }
 
 .sm-telegraph-source {
-    font-size: 10px;
+    font-size: 9px;
     -unity-font-style: bold;
-    color: #BCEAFF;
+    color: #B8D6EA;
     min-width: 0;
-    flex-shrink: 1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.98);
-}
-
-.sm-telegraph-title {
-    font-size: 13px;
-    -unity-font-style: bold;
-    color: #FFFFFF;
-    min-width: 0;
-    flex-shrink: 1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    margin-bottom: 2px;
-    text-shadow: 0px 1px 3px rgba(0, 0, 0, 1);
-}
-
-.sm-telegraph-bar-bg {
-    height: 8px;
-    border-radius: 4px;
-    background-color: rgba(0, 0, 0, 0.94);
-    border-width: 1px;
-    border-color: rgba(255, 224, 148, 0.36);
-    overflow: hidden;
-    margin-bottom: 2px;
-}
-
-.sm-telegraph-bar-fill {
-    height: 100%;
-    width: 0%;
-    background-color: #FF9E2C;
-}
-
-.sm-telegraph-hint-row {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    min-width: 0;
-}
-
-.sm-telegraph-hint {
-    font-size: 10px;
-    color: #FFE8A3;
-    min-width: 0;
-    flex-shrink: 1;
     flex-grow: 1;
+    flex-shrink: 1;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -500,18 +424,63 @@
     text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.98);
 }
 
+.sm-telegraph-timer {
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #FFE494;
+    flex-shrink: 0;
+    white-space: nowrap;
+    text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.98);
+}
+
+.sm-telegraph-title-row {
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+}
+
+.sm-telegraph-title {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #FFFFFF;
+    min-width: 0;
+    flex-grow: 1;
+    flex-shrink: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.98);
+}
+
 .sm-telegraph-effect-pill {
-    font-size: 10px;
+    font-size: 9px;
     -unity-font-style: bold;
     color: #FFFFFF;
     background-color: rgba(180, 48, 92, 0.84);
     border-width: 1px;
     border-color: rgba(255, 160, 190, 0.56);
     border-radius: 3px;
-    padding: 0px 5px;
+    padding: 0px 4px;
+    margin-left: 5px;
     flex-shrink: 0;
     white-space: nowrap;
     text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.sm-telegraph-bar-bg {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background-color: rgba(255, 255, 255, 0.10);
+    overflow: hidden;
+}
+
+.sm-telegraph-bar-fill {
+    height: 100%;
+    width: 0%;
+    background-color: #00F0FF;
 }
 
 /* ---- Active Player Debuff Pills Row (default clears reticle, dock & tooltip on all 4 res) ---- */
