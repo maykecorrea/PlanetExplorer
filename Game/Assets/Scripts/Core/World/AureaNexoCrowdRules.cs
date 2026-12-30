@@ -77,8 +77,10 @@ namespace PlanetDiscover.Core.World
         public float Z;
         public float VelX;
         public float VelZ;
+        public float VerticalVelocity;
         public float YawDeg;
         public float Speed;
+        public float CurrentMoveSpeed;
         public float BaseWalkSpeed;
         public float WalkCyclePhase;
 
@@ -145,7 +147,7 @@ namespace PlanetDiscover.Core.World
                 DisplayNameEn = "Coralix (Child)",
                 IsChild = true, HeightMeters = 1.28f, BodyRadiusMeters = 0.28f,
                 WalkSpeedMin = 1.12f, WalkSpeedMax = 1.36f, JogSpeedMin = 2.25f, JogSpeedMax = 2.75f,
-                ArmSwingScale = 0.00f, ArmRestDropDeg = 0.0f
+                ArmSwingScale = 0.88f, ArmRestDropDeg = 15.0f
             },
             new AureaNexoCitizenArchetype
             {
@@ -154,7 +156,7 @@ namespace PlanetDiscover.Core.World
                 DisplayNameEn = "Veridiana (Child)",
                 IsChild = true, HeightMeters = 1.20f, BodyRadiusMeters = 0.27f,
                 WalkSpeedMin = 1.04f, WalkSpeedMax = 1.26f, JogSpeedMin = 2.10f, JogSpeedMax = 2.50f,
-                ArmSwingScale = 0.00f, ArmRestDropDeg = 0.0f
+                ArmSwingScale = 0.94f, ArmRestDropDeg = 15.0f
             },
             new AureaNexoCitizenArchetype
             {
@@ -173,7 +175,7 @@ namespace PlanetDiscover.Core.World
                 DisplayNameEn = "Solara · Astral Gardener",
                 IsChild = false, HeightMeters = 1.72f, BodyRadiusMeters = 0.35f,
                 WalkSpeedMin = 1.18f, WalkSpeedMax = 1.42f,
-                ArmSwingScale = 0.00f, ArmRestDropDeg = 0.0f
+                ArmSwingScale = 0.78f, ArmRestDropDeg = 16.0f
             },
             new AureaNexoCitizenArchetype
             {
@@ -182,7 +184,7 @@ namespace PlanetDiscover.Core.World
                 DisplayNameEn = "Lythra · Harmonic Musician",
                 IsChild = false, HeightMeters = 1.73f, BodyRadiusMeters = 0.35f,
                 WalkSpeedMin = 1.20f, WalkSpeedMax = 1.44f,
-                ArmSwingScale = 0.55f, ArmRestDropDeg = 6.0f
+                ArmSwingScale = 0.76f, ArmRestDropDeg = 14.0f
             },
             new AureaNexoCitizenArchetype
             {
@@ -191,7 +193,7 @@ namespace PlanetDiscover.Core.World
                 DisplayNameEn = "Nyra · Orbital Architect",
                 IsChild = false, HeightMeters = 1.74f, BodyRadiusMeters = 0.35f,
                 WalkSpeedMin = 1.26f, WalkSpeedMax = 1.52f,
-                ArmSwingScale = 0.00f, ArmRestDropDeg = 0.0f
+                ArmSwingScale = 0.84f, ArmRestDropDeg = 16.0f
             },
             new AureaNexoCitizenArchetype
             {
@@ -200,7 +202,7 @@ namespace PlanetDiscover.Core.World
                 DisplayNameEn = "Vespera · Cultural Emissary",
                 IsChild = false, HeightMeters = 1.75f, BodyRadiusMeters = 0.35f,
                 WalkSpeedMin = 1.22f, WalkSpeedMax = 1.48f,
-                ArmSwingScale = 0.00f, ArmRestDropDeg = 0.0f
+                ArmSwingScale = 0.82f, ArmRestDropDeg = 15.0f
             },
         };
 
@@ -249,7 +251,8 @@ namespace PlanetDiscover.Core.World
             Link(innerStart + 0, plazaStart + 0);
             Link(innerStart + 3, plazaStart + 4);
             Link(innerStart + 6, plazaStart + 8);
-            Link(innerStart + 9, plazaStart + 12);
+            // Nota: o conector sul (inner_9 -> plaza_12) é desviado ao redor do Disco de Checkpoint no final do grafo
+            // para preservar os índices existentes (0..79) usados em BuildInitialSpawns().
 
             // 3. Anel Circular Interno sobre os canais (R = 59.5m — faixa livre 55..64m!)
             int ringStart = nodes.Count;
@@ -323,6 +326,14 @@ namespace PlanetDiscover.Core.World
                 Link(dMid, ringStart + diagRingIdx[i]);
             }
 
+            // 6. Desvio suave do conector sul (inner_9 -> plaza_12) ao redor do Disco de Checkpoint (0, -17.5)
+            int sCkptEast = AddNode(3.8f, -17.5f, allowChat: false);
+            int sCkptWest = AddNode(-3.8f, -17.5f, allowChat: false);
+            Link(innerStart + 9, sCkptEast);
+            Link(sCkptEast, plazaStart + 12);
+            Link(innerStart + 9, sCkptWest);
+            Link(sCkptWest, plazaStart + 12);
+
             return nodes;
         }
 
@@ -330,18 +341,18 @@ namespace PlanetDiscover.Core.World
         {
             var list = new List<AureaNexoChatSpot>
             {
-                // Praça Central Leste — visível logo ao dar Spawn em (0, -24)!
+                // Praça Central Leste — visível logo ao dar Spawn em (0, -24), livre dos bancos (>= 3.6m)!
                 new AureaNexoChatSpot
                 {
                     SpotId = "Chat_Plaza_EastPromenade",
-                    Ax = 10.6f, Az = -15.5f, Bx = 11.9f, Bz = -14.8f,
+                    Ax = 9.6f, Az = -16.6f, Bx = 10.9f, Bz = -16.0f,
                     FloorY = 0f, District = AureaNexoDistrict.AtrioDoSoberano
                 },
-                // Praça Central Oeste — Jardineira e criança conversando
+                // Praça Central Oeste — Jardineira e criança conversando, livre dos bancos (>= 3.6m)!
                 new AureaNexoChatSpot
                 {
                     SpotId = "Chat_Plaza_WestGarden",
-                    Ax = -10.8f, Az = -15.6f, Bx = -12.0f, Bz = -14.8f,
+                    Ax = -9.6f, Az = -16.6f, Bx = -10.9f, Bz = -16.0f,
                     FloorY = 0f, District = AureaNexoDistrict.AtrioDoSoberano
                 },
                 // Praça Central Norte — atrás da Fonte Cristalina
@@ -372,12 +383,13 @@ namespace PlanetDiscover.Core.World
                     Ax = -8.2f, Az = -103.5f, Bx = -6.8f, Bz = -103.0f,
                     FloorY = AureaNexoWorldData.SouthDistrictFloorY, District = AureaNexoDistrict.CamaraDosContratos
                 },
-                // Liceu Astral (Oeste)
+                // Liceu Astral (Oeste) — consulta altura real caminhável (anel elevado vs terraço)
                 new AureaNexoChatSpot
                 {
                     SpotId = "Chat_Lyceum_Walk",
                     Ax = -99.8f, Az = -12.6f, Bx = -98.4f, Bz = -12.1f,
-                    FloorY = AureaNexoWorldData.WestDistrictFloorY, District = AureaNexoDistrict.LiceuAstralArquivo
+                    FloorY = AureaNexoWorldData.SampleWalkableFloorY(-99.8f, -12.6f, out _),
+                    District = AureaNexoDistrict.LiceuAstralArquivo
                 },
             };
             return list;
@@ -484,6 +496,7 @@ namespace PlanetDiscover.Core.World
                     X = sp.StartX,
                     Y = y,
                     Z = sp.StartZ,
+                    VerticalVelocity = 0f,
                     YawDeg = sp.StartYawDeg,
                     BaseWalkSpeed = baseSpd,
                     WalkCyclePhase = sp.PhaseSeed * 2.1f,
@@ -500,12 +513,14 @@ namespace PlanetDiscover.Core.World
                     ag.StateDuration = 12f + (i % 4) * 3.5f;
                     ag.IsSpeaking = sp.InitialChatRoleA;
                     ag.SpeakerSwitchTimer = 3.2f + (i % 3) * 0.9f;
+                    ag.CurrentMoveSpeed = 0f;
                 }
                 else
                 {
                     ag.State = (arch.IsChild && (i % 2 == 0)) ? AureaNexoCitizenState.PlayJog : AureaNexoCitizenState.Walking;
                     ag.StateDuration = 10f + (i % 5) * 2.5f;
                     ag.Speed = ag.State == AureaNexoCitizenState.PlayJog ? arch.JogSpeedMin : baseSpd;
+                    ag.CurrentMoveSpeed = ag.Speed;
                 }
 
                 agents.Add(ag);
@@ -601,9 +616,15 @@ namespace PlanetDiscover.Core.World
                     float azT = mz - nz * halfSocial;
                     float bxT = mx + nx * halfSocial;
                     float bzT = mz + nz * halfSocial;
-                    AureaNexoWorldData.SampleWalkableFloorY(axT, azT, out bool okA);
-                    AureaNexoWorldData.SampleWalkableFloorY(bxT, bzT, out bool okB);
-                    if (!okA || !okB) continue;
+                    float yA = AureaNexoWorldData.SampleWalkableFloorY(axT, azT, out bool okA);
+                    float yB = AureaNexoWorldData.SampleWalkableFloorY(bxT, bzT, out bool okB);
+                    if (!okA || !okB || Math.Abs(yA - yB) > 0.25f) continue;
+                    float rA = a.Archetype.IsChild ? 0.34f : 0.44f;
+                    float rB = b.Archetype.IsChild ? 0.34f : 0.44f;
+                    if (!IsClearOfWalkableObstacles(axT, azT, yA, rA + 0.45f) ||
+                        !IsClearOfWalkableObstacles(bxT, bzT, yB, rB + 0.45f) ||
+                        !IsClearOfWalkableObstacles(mx, mz, 0.5f * (yA + yB), 0.70f))
+                        continue;
 
                     a.State = AureaNexoCitizenState.ApproachingChat;
                     b.State = AureaNexoCitizenState.ApproachingChat;
@@ -624,8 +645,10 @@ namespace PlanetDiscover.Core.World
         private static void TickConversing(AureaNexoCitizenAgent ag, List<AureaNexoCitizenAgent> agents, List<AureaNexoCrowdWaypoint> nodes, float dt, float simTime)
         {
             ag.Speed = MoveToward(ag.Speed, 0f, dt * 4.0f);
+            ag.CurrentMoveSpeed = MoveToward(ag.CurrentMoveSpeed, 0f, dt * 4.0f);
             ag.VelX = 0f;
             ag.VelZ = 0f;
+            SettleVerticalIfIdle(ag, dt);
 
             if (ag.ChatPartnerIndex < 0 || ag.ChatPartnerIndex >= agents.Count)
             {
@@ -640,7 +663,7 @@ namespace PlanetDiscover.Core.World
             }
 
             float targetYaw = (float)(Math.Atan2(partner.X - ag.X, partner.Z - ag.Z) * Rad2Deg);
-            ag.YawDeg = MoveTowardAngle(ag.YawDeg, targetYaw, dt * 150f);
+            ag.YawDeg = MoveTowardAngle(ag.YawDeg, targetYaw, dt * 110f);
 
             // Alternância natural de quem está falando
             ag.SpeakerSwitchTimer -= dt;
@@ -686,6 +709,7 @@ namespace PlanetDiscover.Core.World
                 ag.StateTimer = 0f;
                 ag.StateDuration = 9f + Frac((float)Math.Sin(ag.Index * 7.1f + ag.X) * 819.3f) * 9f;
                 ag.Speed = 0f;
+                ag.CurrentMoveSpeed = 0f;
                 return;
             }
 
@@ -694,9 +718,9 @@ namespace PlanetDiscover.Core.World
             float vz = (dz / d) * spd;
             ApplySteppedPosition(ag, vx, vz, dt);
             ag.Speed = spd;
-            ag.WalkCyclePhase += dt * (spd * 2.75f);
+            ag.WalkCyclePhase += dt * (ag.CurrentMoveSpeed * 2.75f);
             float faceYaw = (float)(Math.Atan2(partner.X - ag.X, partner.Z - ag.Z) * Rad2Deg);
-            ag.YawDeg = MoveTowardAngle(ag.YawDeg, faceYaw, dt * 190f);
+            ag.YawDeg = MoveTowardAngle(ag.YawDeg, faceYaw, dt * 130f);
             ag.LookAtWorldX = partner.X;
             ag.LookAtWorldY = partner.Y + partner.EyeHeightMeters;
             ag.LookAtWorldZ = partner.Z;
@@ -711,8 +735,10 @@ namespace PlanetDiscover.Core.World
             bool hasHero, float heroX, float heroY, float heroZ)
         {
             ag.Speed = MoveToward(ag.Speed, 0f, dt * 3.5f);
+            ag.CurrentMoveSpeed = MoveToward(ag.CurrentMoveSpeed, 0f, dt * 3.5f);
             ag.VelX = 0f;
             ag.VelZ = 0f;
+            SettleVerticalIfIdle(ag, dt);
             ag.IdleScanAngleDeg = (float)Math.Sin(simTime * 0.55f + ag.Spec.PhaseSeed) * 28f;
 
             if (hasHero && DistSq(ag.X, ag.Z, heroX, heroZ) < 5.5f * 5.5f)
@@ -834,6 +860,44 @@ namespace PlanetDiscover.Core.World
                 ag.LookAtWeight = MoveToward(ag.LookAtWeight, 0f, dt * 2.5f);
             }
 
+            // Repulsão suave de obstáculos estáticos (bancos, jardineiras, postes, fontes, disco de checkpoint)
+            var obstacles = AureaNexoWorldData.GetWalkableObstacleCircles();
+            if (obstacles != null)
+            {
+                float avoidPad = myR + 0.90f;
+                for (int oi = 0; oi < obstacles.Count; oi++)
+                {
+                    var ob = obstacles[oi];
+                    if (Math.Abs(ob.Y - ag.Y) > 2.2f) continue;
+                    float ox = ag.X - ob.X;
+                    float oz = ag.Z - ob.Z;
+                    float avoidR = ob.Radius + avoidPad;
+                    float od2 = ox * ox + oz * oz;
+                    if (od2 > 1e-5f && od2 < avoidR * avoidR)
+                    {
+                        float od = (float)Math.Sqrt(od2);
+                        float nxO = ox / od;
+                        float nzO = oz / od;
+                        float weight = (avoidR - od) / avoidR;
+                        sepX += nxO * weight * 2.6f;
+                        sepZ += nzO * weight * 2.6f;
+
+                        // Componente tangencial suave quando o cidadão aponta direto contra o obstáculo
+                        float into = -(dirX * nxO + dirZ * nzO);
+                        if (into > 0.30f)
+                        {
+                            float cross = dirX * nzO - dirZ * nxO;
+                            float side = cross >= 0f ? 1f : -1f;
+                            if (Math.Abs(cross) < 0.05f) side = (ag.Index % 2 == 0) ? 1f : -1f;
+                            float txO = -nzO * side;
+                            float tzO = nxO * side;
+                            sepX += txO * weight * into * 1.85f;
+                            sepZ += tzO * weight * into * 1.85f;
+                        }
+                    }
+                }
+            }
+
             float steerX = dirX + sepX;
             float steerZ = dirZ + sepZ;
             float sLen = (float)Math.Sqrt(steerX * steerX + steerZ * steerZ);
@@ -848,16 +912,22 @@ namespace PlanetDiscover.Core.World
                 steerZ = dirZ;
             }
 
-            ag.Speed = MoveToward(ag.Speed, desiredSpd, dt * 2.4f);
+            // Desacelera suavemente durante curvas fechadas para aceleração/desaceleração orgânica
+            float fwdX = (float)Math.Sin(ag.YawDeg * Deg2Rad);
+            float fwdZ = (float)Math.Cos(ag.YawDeg * Deg2Rad);
+            float turnDot = fwdX * steerX + fwdZ * steerZ;
+            float turnSpeedFactor = Lerp(0.35f, 1.0f, Clamp01((turnDot + 0.35f) / 1.15f));
+            ag.Speed = MoveToward(ag.Speed, desiredSpd * turnSpeedFactor, dt * 2.4f);
+
             float vx = steerX * ag.Speed;
             float vz = steerZ * ag.Speed;
             ApplySteppedPosition(ag, vx, vz, dt);
 
             float tgtYaw = (float)(Math.Atan2(steerX, steerZ) * Rad2Deg);
-            ag.YawDeg = MoveTowardAngle(ag.YawDeg, tgtYaw, dt * (ag.State == AureaNexoCitizenState.PlayJog ? 240f : 160f));
+            ag.YawDeg = MoveTowardAngle(ag.YawDeg, tgtYaw, dt * (ag.State == AureaNexoCitizenState.PlayJog ? 145f : 105f));
 
             float freqScale = ag.Archetype.IsChild ? 3.25f : 2.55f;
-            ag.WalkCyclePhase += dt * (ag.Speed * freqScale);
+            ag.WalkCyclePhase += dt * (ag.CurrentMoveSpeed * freqScale);
         }
 
         private static void ApplySteppedPosition(AureaNexoCitizenAgent ag, float vx, float vz, float dt)
@@ -865,11 +935,105 @@ namespace PlanetDiscover.Core.World
             float nx = ag.X + vx * dt;
             float nz = ag.Z + vz * dt;
             AureaNexoWorldData.ClampWalkablePosition(ag.X, ag.Z, nx, nz, out float ox, out float oz, out float fy);
-            ag.VelX = (ox - ag.X) / Math.Max(0.0001f, dt);
-            ag.VelZ = (oz - ag.Z) / Math.Max(0.0001f, dt);
+
+            float bodyRadius = ag.Archetype.IsChild ? 0.34f : 0.44f;
+            float px = ox;
+            float pz = oz;
+            if (AureaNexoWorldData.ResolveObstaclePushOutXZ(ref px, ref pz, fy, bodyRadius))
+            {
+                float py = AureaNexoWorldData.SampleWalkableFloorY(px, pz, out bool pushedWalkable);
+                if (pushedWalkable)
+                {
+                    ox = px;
+                    oz = pz;
+                    fy = py;
+                }
+                else
+                {
+                    AureaNexoWorldData.ClampWalkablePosition(ag.X, ag.Z, px, pz, out float cx, out float cz, out float cfy);
+                    float checkX = cx;
+                    float checkZ = cz;
+                    if (!AureaNexoWorldData.ResolveObstaclePushOutXZ(ref checkX, ref checkZ, cfy, bodyRadius))
+                    {
+                        ox = cx;
+                        oz = cz;
+                        fy = cfy;
+                    }
+                    else
+                    {
+                        ox = ag.X;
+                        oz = ag.Z;
+                        fy = AureaNexoWorldData.SampleWalkableFloorY(ag.X, ag.Z, out _);
+                    }
+                }
+            }
+
+            float invDt = 1f / Math.Max(0.0001f, dt);
+            ag.VelX = (ox - ag.X) * invDt;
+            ag.VelZ = (oz - ag.Z) * invDt;
+            ag.CurrentMoveSpeed = (float)Math.Sqrt(ag.VelX * ag.VelX + ag.VelZ * ag.VelZ);
             ag.X = ox;
             ag.Z = oz;
-            ag.Y = fy;
+            ApplyVerticalGrounding(ag, fy, dt);
+        }
+
+        private static void SettleVerticalIfIdle(AureaNexoCitizenAgent ag, float dt)
+        {
+            float fy = AureaNexoWorldData.SampleWalkableFloorY(ag.X, ag.Z, out bool ok);
+            if (!ok) return;
+            if (Math.Abs(ag.Y - fy) > 0.001f || Math.Abs(ag.VerticalVelocity) > 0.001f)
+                ApplyVerticalGrounding(ag, fy, dt);
+        }
+
+        private static void ApplyVerticalGrounding(AureaNexoCitizenAgent ag, float fy, float dt)
+        {
+            float gap = fy - ag.Y;
+            if (Math.Abs(gap) > 4.5f)
+            {
+                // Teleporte/inicialização fora de faixa — ajusta de forma limpa
+                ag.Y = fy;
+                ag.VerticalVelocity = 0f;
+                return;
+            }
+            if (fy < ag.Y - 0.04f)
+            {
+                // Descida de degrau/borda sob gravidade real
+                ag.VerticalVelocity = Math.Max(-14f, ag.VerticalVelocity - 22f * dt);
+                ag.Y += ag.VerticalVelocity * dt;
+                if (ag.Y <= fy)
+                {
+                    ag.Y = fy;
+                    ag.VerticalVelocity = 0f;
+                }
+            }
+            else if (fy > ag.Y)
+            {
+                // Subida suave em rampas/degraus sem saltos verticais
+                float alpha = 1f - (float)Math.Exp(-12f * dt);
+                ag.Y += (fy - ag.Y) * alpha;
+                if (fy - ag.Y < 0.002f) ag.Y = fy;
+                ag.VerticalVelocity = 0f;
+            }
+            else
+            {
+                ag.Y = fy;
+                ag.VerticalVelocity = 0f;
+            }
+        }
+
+        private static bool IsClearOfWalkableObstacles(float x, float z, float y, float clearance)
+        {
+            var obstacles = AureaNexoWorldData.GetWalkableObstacleCircles();
+            if (obstacles == null) return true;
+            for (int k = 0; k < obstacles.Count; k++)
+            {
+                var ob = obstacles[k];
+                if (Math.Abs(ob.Y - y) > 2.2f) continue;
+                float minR = ob.Radius + clearance;
+                if (DistSq(x, z, ob.X, ob.Z) < minR * minR)
+                    return false;
+            }
+            return true;
         }
 
         private static void BeginWalkingAgain(AureaNexoCitizenAgent ag, List<AureaNexoCrowdWaypoint> nodes, float seed)
@@ -893,7 +1057,10 @@ namespace PlanetDiscover.Core.World
                 if (d < bestD) { bestD = d; best = i; }
             }
             ag.CurrentWaypointId = best;
-            ag.TargetWaypointId = PickNextNeighbor(nodes, best, ag.PrevWaypointId, ag.Spec.PrefersPlazaInner, seed);
+            // Se estiver longe do waypoint mais próximo (> 1.2m), caminha até ele primeiro em vez de cortar obstáculos na diagonal
+            ag.TargetWaypointId = bestD > 1.2f * 1.2f
+                ? best
+                : PickNextNeighbor(nodes, best, ag.PrevWaypointId, ag.Spec.PrefersPlazaInner, seed);
         }
 
         private static int PickNextNeighbor(List<AureaNexoCrowdWaypoint> nodes, int curId, int prevId, bool preferInner, float seed)
@@ -937,7 +1104,9 @@ namespace PlanetDiscover.Core.World
             return dx * dx + dz * dz;
         }
 
-        private static float Lerp(float a, float b, float t) => a + (b - a) * (t < 0f ? 0f : (t > 1f ? 1f : t));
+        private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+
+        private static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
 
         private static float Frac(float v) => v - (float)Math.Floor(v);
 

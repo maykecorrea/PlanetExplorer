@@ -52,6 +52,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             public Vector3 PocketOrigin;
             public readonly List<RuntimeStation> Stations = new List<RuntimeStation>();
             public readonly List<Transform> NpcBodyTransforms = new List<Transform>();
+            public readonly List<AureaNexoStaticNpcLivingDriver> NpcDrivers = new List<AureaNexoStaticNpcLivingDriver>();
             public readonly List<Light> RoomLights = new List<Light>();
         }
 
@@ -201,8 +202,12 @@ namespace PlanetDiscover.Presentation.AureaNexo
             {
                 _observatoryTempOverviewActive = true;
                 ClearSuppressedEntryPortals();
-                if (_activeInteriorRoom != null && _activeInteriorRoom.RootGo != null)
-                    _activeInteriorRoom.RootGo.SetActive(false);
+                if (_activeInteriorRoom != null)
+                {
+                    ClearInteriorNpcTalking(_activeInteriorRoom);
+                    if (_activeInteriorRoom.RootGo != null)
+                        _activeInteriorRoom.RootGo.SetActive(false);
+                }
                 RestoreExteriorRootsAndEnvironment();
                 IsCosmicOverviewActive = true;
                 _cosmicOverviewBlend = 1f;
@@ -232,11 +237,14 @@ namespace PlanetDiscover.Presentation.AureaNexo
             CancelPendingInteriorFade();
             if (_activeInteriorSpec == null && !_observatoryTempOverviewActive) return;
             _observatoryTempOverviewActive = false;
+            ClearInteriorNpcTalking(_activeInteriorRoom);
             DeactivateAllInteriorRooms();
             RestoreExteriorRootsAndEnvironment();
             _activeInteriorSpec = null;
             _activeInteriorRoom = null;
             _hasSavedExteriorReturnPose = false;
+            _jumpOffsetY = 0f;
+            _jumpVelocityY = 0f;
             _nearestStation = null;
             _smartCamDist = float.NaN;
             _smartOccluderFader.RestoreAll();
@@ -472,8 +480,39 @@ namespace PlanetDiscover.Presentation.AureaNexo
             ClearSuppressedEntryPortals();
             foreach (var kv in _builtInteriors)
             {
-                if (kv.Value?.RootGo != null && kv.Value.RootGo.activeSelf)
-                    kv.Value.RootGo.SetActive(false);
+                var room = kv.Value;
+                if (room == null) continue;
+                ClearInteriorNpcTalking(room);
+                if (room.RootGo != null && room.RootGo.activeSelf)
+                    room.RootGo.SetActive(false);
+            }
+        }
+
+        private static void ClearInteriorNpcTalking(InteriorRoomInstance room)
+        {
+            if (room == null) return;
+            for (int i = 0; i < room.NpcDrivers.Count; i++)
+            {
+                var driver = room.NpcDrivers[i];
+                if (driver != null)
+                    driver.SetTalking(false);
+            }
+        }
+
+        internal void BindHeroTargetToActiveInteriorRoom()
+        {
+            BindHeroTargetToInteriorRoom(_activeInteriorRoom);
+        }
+
+        private void BindHeroTargetToInteriorRoom(InteriorRoomInstance room)
+        {
+            if (room == null) return;
+            Transform heroTr = _heroActor != null ? _heroActor.transform : null;
+            for (int i = 0; i < room.NpcDrivers.Count; i++)
+            {
+                var driver = room.NpcDrivers[i];
+                if (driver != null)
+                    driver.SetHeroTarget(heroTr);
             }
         }
 
@@ -532,6 +571,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 room.PocketOrigin.z + spawnLocalZ);
 
             MoveHeroAndCameraImmediate(worldSpawn, spawnYaw, spec.CameraDefaultDist, Mathf.Clamp(14f, InteriorMinOrbitPitch, InteriorMaxOrbitPitch));
+            BindHeroTargetToInteriorRoom(room);
             CaptureEntryPortalsToSuppress(room, worldSpawn);
             RefreshWorldDropsGroundAnchor();
             UpdateDistrictHud();
@@ -1018,6 +1058,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             string resourcePath = $"Models/AureaNexo/{modelRelPath}";
             var prefab = Resources.Load<GameObject>(resourcePath)
                       ?? Resources.Load<GameObject>($"Models/AureaNexo/{assetFileName}");
+            float fittedHeight = 1.85f;
             if (prefab != null)
             {
                 var inst = Instantiate(prefab, slotRoot.transform);
@@ -1025,7 +1066,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 inst.transform.localPosition = Vector3.zero;
                 inst.transform.localRotation = Quaternion.identity;
                 _loader.ApplyAssetMaterials(inst, assetFileName);
-                FitAndGroundInteriorProp(inst, slotRoot.transform.position.y, maxHeightClamp);
+                fittedHeight = FitAndGroundInteriorProp(inst, slotRoot.transform.position.y, maxHeightClamp);
                 if (assetFileName.IndexOf("door_cosmic_portal_arch", StringComparison.OrdinalIgnoreCase) >= 0)
                     CosmicPortalArchVfx.AttachIfNeeded(inst);
             }
@@ -1039,10 +1080,25 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 fb.transform.localScale = new Vector3(1.1f, 1.0f, 1.1f);
                 var mr = fb.GetComponent<MeshRenderer>();
                 if (mr != null) mr.sharedMaterial = _loader.GetOrCreateMasterMaterial(fallbackMatKey);
+                fittedHeight = 2.0f;
             }
 
             if (attachPortalVfx)
                 _loader.AttachEntrancePortalVfx(slotRoot);
+
+            bool isNpcProp = binding.ActionKind == InteriorStationActionKind.HostNpc
+                || (!string.IsNullOrEmpty(modelRelPath) && modelRelPath.StartsWith("NPCs/", StringComparison.OrdinalIgnoreCase));
+            if (isNpcProp)
+            {
+                string driverKey = !string.IsNullOrWhiteSpace(assetFileName) ? assetFileName : slotId;
+                float npcHeight = fittedHeight > 0.25f ? Mathf.Clamp(fittedHeight, 0.8f, 3.5f) : 1.85f;
+                var driver = AureaNexoStaticNpcLivingDriver.Attach(slotRoot, driverKey, yawDeg, npcHeight);
+                if (driver != null)
+                {
+                    driver.SetHeroTarget(_heroActor != null ? _heroActor.transform : null);
+                    room.NpcDrivers.Add(driver);
+                }
+            }
 
             var stationComp = slotRoot.AddComponent<AureaNexoInteractableStation>();
             stationComp.SlotId = slotId;
@@ -1072,10 +1128,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
             return slotRoot;
         }
 
-        private static void FitAndGroundInteriorProp(GameObject inst, float targetFloorWorldY, float maxHeightClamp)
+        private static float FitAndGroundInteriorProp(GameObject inst, float targetFloorWorldY, float maxHeightClamp)
         {
             var renderers = inst.GetComponentsInChildren<Renderer>(true);
-            if (renderers == null || renderers.Length == 0) return;
+            if (renderers == null || renderers.Length == 0) return 1.85f;
 
             Bounds b = renderers[0].bounds;
             for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
@@ -1091,6 +1147,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             float dy = targetFloorWorldY - b.min.y;
             if (Mathf.Abs(dy) > 0.005f && Mathf.Abs(dy) < 50f)
                 inst.transform.position += new Vector3(0f, dy, 0f);
+            return b.size.y;
         }
 
         private AureaNexoAssetSlotSpec FindExteriorSpecBySlotId(string slotId)
@@ -1156,6 +1213,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     TryEnterInteriorById(binding.TargetInteriorId);
                     return true;
                 case InteriorStationActionKind.HostNpc:
+                {
+                    var npcDriver = st.StationComponent.GetComponent<AureaNexoStaticNpcLivingDriver>();
+                    if (npcDriver != null)
+                    {
+                        npcDriver.SetHeroTarget(_heroActor != null ? _heroActor.transform : null);
+                        npcDriver.TriggerGreetingPulse();
+                    }
                     if (!string.IsNullOrEmpty(binding.NpcSlotId) && OpenNpcDialogueBySlotId(binding.NpcSlotId))
                     {
                         if (_heroActor != null)
@@ -1170,6 +1234,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     if (binding.ServiceKind != AureaNexoStationKind.None && binding.ServiceKind != AureaNexoStationKind.NpcDialogue)
                         DispatchStationService(binding.ServiceKind, null);
                     return true;
+                }
                 case InteriorStationActionKind.ServiceConsole:
                     if (binding.ServiceKind == AureaNexoStationKind.CosmicObservatoryView)
                         OpenObservatoryOrbitalPreview();

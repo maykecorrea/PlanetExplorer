@@ -105,6 +105,28 @@ namespace PlanetDiscover.Core.World
     }
 
     /// <summary>
+    /// Círculo de colisão horizontal determinístico para mobiliário/props sólidos nas vias caminháveis
+    /// de Áurea-Nexo (compartilhado entre herói, pet e multidão ambiente em C# puro).
+    /// </summary>
+    public readonly struct WalkableObstacleCircle
+    {
+        public readonly float X;
+        public readonly float Z;
+        public readonly float Y;
+        public readonly float Radius;
+        public readonly string SlotId;
+
+        public WalkableObstacleCircle(float x, float z, float y, float radius, string slotId)
+        {
+            X = x;
+            Z = z;
+            Y = y;
+            Radius = radius;
+            SlotId = slotId ?? string.Empty;
+        }
+    }
+
+    /// <summary>
     /// Planta oficial, geometria caminhável analítica, coordenadas dos 9 distritos e catálogo completo
     /// dos assets 3D reais da Capital Orbital Circular Estelar <b>Áurea-Nexo</b>.
     /// 100% C# puro (zero <c>UnityEngine</c>), sincronizado milimetricamente com
@@ -306,26 +328,48 @@ namespace PlanetDiscover.Core.World
             if (dn <= NorthDistrictRadius)
             {
                 walkable = true;
-                if (Dist2(x, z, 0f, 132f) <= 20.5f) return 6.0f;
-                if (Math.Abs(x) <= 6f && z >= 105.5f && z <= 111.5f)
-                    return NorthDistrictFloorY + Clamp01((z - 105.5f) / 6f) * 1.5f;
-                return NorthDistrictFloorY;
+                float dnPlinth = Dist2(x, z, 0f, 132f);
+                // Rampa radial de 3.0m ao redor do plinto da Cidadela (4.50 <-> 6.00)
+                float plinthY = NorthDistrictFloorY + Clamp01((23.5f - dnPlinth) / 3.0f) * 1.5f;
+                if (Math.Abs(x) <= 9.0f && z >= 105.5f && z <= 114.5f)
+                {
+                    float stairSide = Clamp01((9.0f - Math.Abs(x)) / 3.0f);
+                    float stairT = Clamp01((z - 105.5f) / 6.0f);
+                    float stairY = NorthDistrictFloorY + stairT * 1.5f * stairSide;
+                    if (stairY > plinthY) plinthY = stairY;
+                }
+                if (z < BridgeRampEnd && Math.Abs(x) <= 14.0f)
+                {
+                    float bridgeY = Clamp01((z - BridgeRampStart) / (BridgeRampEnd - BridgeRampStart)) * NorthDistrictFloorY;
+                    float sideT = Clamp01((Math.Abs(x) - BridgeHalfWidth) / 6.4f);
+                    return bridgeY * (1f - sideT) + plinthY * sideT;
+                }
+                return plinthY;
             }
-            // Rampa Norte externa ligando Cidadela (+4.5m) -> Grande Avenida Circular (+2.0m)
+            // Rampa Norte externa iniciando exatamente na borda do raio da Cidadela (z = 156.5 -> 164.0)
             if (z > 151f && z <= 173f && Math.Abs(x) <= 7.0f)
             {
                 walkable = true;
-                float t = Clamp01((z - 152f) / 20f);
+                float t = Clamp01((z - 156.5f) / 7.5f);
                 return NorthDistrictFloorY * (1f - t) + 2.0f * t;
             }
 
             if (Math.Abs(x - EastDistrictCenterX) <= EastDistrictHalfX && Math.Abs(z) <= EastDistrictHalfZ)
             {
                 walkable = true;
-                if (x >= 90f && x <= 114f && Math.Abs(z) <= 21f) return 2.3f;
-                if (x > 114f && x <= 118f && Math.Abs(z) <= 5f)
-                    return EastDistrictFloorY + Clamp01((118f - x) / 4f) * 0.8f;
-                return EastDistrictFloorY;
+                // Rampas suaves de 3.5m nas bordas do terraço do Empório (1.50 <-> 2.30)
+                float txL = Clamp01((x - 90.0f) / 3.5f);
+                float txR = Clamp01((117.5f - x) / 3.5f);
+                float tz = Clamp01((24.5f - Math.Abs(z)) / 3.5f);
+                float terraceT = Math.Min(txL, Math.Min(txR, tz));
+                float eastY = EastDistrictFloorY + terraceT * 0.8f;
+                if (x < BridgeRampEnd && Math.Abs(z) <= 12.0f)
+                {
+                    float bridgeY = Clamp01((x - BridgeRampStart) / (BridgeRampEnd - BridgeRampStart)) * EastDistrictFloorY;
+                    float sideT = Clamp01((Math.Abs(z) - BridgeHalfWidth) / 4.4f);
+                    return bridgeY * (1f - sideT) + eastY * sideT;
+                }
+                return eastY;
             }
             if (x >= 154f && x <= 182f)
             {
@@ -340,8 +384,26 @@ namespace PlanetDiscover.Core.World
             if (dw <= WestDistrictRadius)
             {
                 walkable = dw >= 7.0f;
-                if (dw >= 22.0f && dw <= 34.0f) return 3.05f;
-                return WestDistrictFloorY;
+                // Rampas suaves de 3.0m no anel elevado Oeste (dw=34..37 e dw=19..22)
+                float tOut = Clamp01((37.0f - dw) / 3.0f);
+                float tIn = Clamp01((dw - 19.0f) / 3.0f);
+                float wRingT = Math.Min(tOut, tIn);
+                // Rebaixo suave na chegada da ponte Oeste (x=-90) para evitar degrau de +0.55m
+                if (x > -93.0f && Math.Abs(z) <= 10.6f)
+                {
+                    float bridgeClear = Math.Max(
+                        Clamp01((-90.0f - x) / 3.0f),
+                        Clamp01((Math.Abs(z) - BridgeHalfWidth) / 3.0f));
+                    wRingT *= bridgeClear;
+                }
+                float westY = WestDistrictFloorY + wRingT * 0.55f;
+                if (-x < BridgeRampEnd && Math.Abs(z) <= 12.0f)
+                {
+                    float bridgeY = Clamp01((-x - BridgeRampStart) / (BridgeRampEnd - BridgeRampStart)) * WestDistrictFloorY;
+                    float sideT = Clamp01((Math.Abs(z) - BridgeHalfWidth) / 4.4f);
+                    return bridgeY * (1f - sideT) + westY * sideT;
+                }
+                return westY;
             }
             if (x <= -153f && x >= -170.2f && Math.Abs(z) <= 11.8f)
             {
@@ -353,38 +415,50 @@ namespace PlanetDiscover.Core.World
             if (ds <= SouthDistrictRadius)
             {
                 walkable = true;
-                return ds <= 10.0f ? 2.85f : SouthDistrictFloorY;
+                // Rampa suave de 2.0m ao redor do estrado central Sul (2.50 <-> 2.85)
+                float southY = SouthDistrictFloorY + Clamp01((12.0f - ds) / 2.0f) * 0.35f;
+                if (-z < BridgeRampEnd && Math.Abs(x) <= 12.0f)
+                {
+                    float bridgeY = Clamp01((-z - BridgeRampStart) / (BridgeRampEnd - BridgeRampStart)) * SouthDistrictFloorY;
+                    float sideT = Clamp01((Math.Abs(x) - BridgeHalfWidth) / 4.4f);
+                    return bridgeY * (1f - sideT) + southY * sideT;
+                }
+                return southY;
             }
-            // Rampa Sul externa ligando Câmara dos Contratos (+2.5m) -> Grande Avenida Circular (+2.0m)
+            // Rampa Sul externa iniciando exatamente na borda do raio da Câmara (z = -153.5 -> -164.0)
             if (z < -147f && z >= -173f && Math.Abs(x) <= 7.0f)
             {
                 walkable = true;
-                float t = Clamp01((-z - 148f) / 24f);
+                float t = Clamp01((-z - 153.5f) / 10.5f);
                 return SouthDistrictFloorY * (1f - t) + 2.0f * t;
             }
 
             // 5. 4 Avenidas Radiais Diagonais da Estrela (NE 45°, NW 135°, SW 225°, SE 315°) + 4 Distritos Diagonais!
+            // Rampa unificada R=64..76 (alinha Anel Interno 0m, Distritos Diagonais 2m e Vales/Terraços 2m sem degrau!)
+            const float diagRampStart = InnerRingMaxRadius;
+            const float diagRampEnd = 76.0f;
             float diagD = DiagonalDistrictCenterDist * 0.70710678f;
             float[] diagAngles = { 45f, 135f, 225f, 315f };
             for (int i = 0; i < 4; i++)
             {
                 float rad = diagAngles[i] * Deg2Rad;
                 float ca = (float)Math.Cos(rad), sa = (float)Math.Sin(rad);
-                // Praça do Distrito Diagonal (R = 28.8m, Y = 2.0m)
+                // Praça do Distrito Diagonal com rampa radial suave (evita pico flutuante +2.0m sobre o anel interno)
                 if (Dist2(x, z, diagD * ca, diagD * sa) <= DiagonalDistrictRadius)
                 {
                     walkable = true;
-                    return DiagonalDistrictFloorY;
+                    float rampT = Clamp01((r - diagRampStart) / (diagRampEnd - diagRampStart));
+                    return DiagonalDistrictFloorY * rampT;
                 }
-                // Avenida Radial (Ponte R=36..66 Y=0 -> Rampa R=66..88 Y=0..2 -> Saída R=138..174 Y=2)
+                // Avenida Radial (Ponte R=36..64 Y=0 -> Rampa R=64..76 Y=0..2 -> Saída R=76..174 Y=2)
                 float proj = x * ca + z * sa;
                 float perp = Math.Abs(-x * sa + z * ca);
                 if (proj >= 36f && proj <= 174f && perp <= DiagonalBridgeHalfWidth)
                 {
                     walkable = true;
-                    if (proj <= BridgeRampStart) return 0f;
-                    if (proj < BridgeRampEnd)
-                        return Clamp01((proj - BridgeRampStart) / (BridgeRampEnd - BridgeRampStart)) * DiagonalDistrictFloorY;
+                    if (proj <= diagRampStart) return 0f;
+                    if (proj < diagRampEnd)
+                        return Clamp01((proj - diagRampStart) / (diagRampEnd - diagRampStart)) * DiagonalDistrictFloorY;
                     return DiagonalDistrictFloorY;
                 }
             }
@@ -449,8 +523,8 @@ namespace PlanetDiscover.Core.World
                 }
             }
 
-            // 8. 8 Quarteirões Residenciais & Jardins Estelares (aninhados entre as pontas da estrela, Y = 1.82m)
-            if (r >= 92f && r <= 163f)
+            // 8. 8 Quarteirões Residenciais & Jardins Estelares (fecha lacunas r=85.5..92 e r=163..164.2!)
+            if (r >= 85.5f && r <= 164.2f)
             {
                 float deg = (float)(Math.Atan2(z, x) * (180.0 / Math.PI));
                 if (deg < 0f) deg += 360f;
@@ -458,7 +532,52 @@ namespace PlanetDiscover.Core.World
                 if (Math.Abs(mod - 22.5f) <= 14.2f)
                 {
                     walkable = true;
-                    return 1.82f;
+                    float qy = 1.82f;
+                    if (r < 92.0f)
+                    {
+                        float t = Clamp01((r - 85.5f) / 6.5f);
+                        qy = 2.0f * (1f - t) + 1.82f * t;
+                    }
+                    else if (r > 158.0f)
+                    {
+                        float t = Clamp01((r - 158.0f) / 6.0f);
+                        qy = 1.82f * (1f - t) + 2.0f * t;
+                    }
+
+                    // Transição suave de 2.0m nas bordas com os distritos Leste/Oeste/Sul e píeres Leste
+                    float deX = Math.Max(Math.Abs(x - EastDistrictCenterX) - EastDistrictHalfX, 0f);
+                    float deZ = Math.Max(Math.Abs(z) - EastDistrictHalfZ, 0f);
+                    float de = (float)Math.Sqrt(deX * deX + deZ * deZ);
+                    if (de < 2.0f)
+                    {
+                        float et = Clamp01(de / 2.0f);
+                        qy = EastDistrictFloorY * (1f - et) + qy * et;
+                    }
+                    if (dw - WestDistrictRadius < 2.0f)
+                    {
+                        float wt = Clamp01((dw - WestDistrictRadius) / 2.0f);
+                        qy = WestDistrictFloorY * (1f - wt) + qy * wt;
+                    }
+                    if (ds - SouthDistrictRadius < 2.0f)
+                    {
+                        float st = Clamp01((ds - SouthDistrictRadius) / 2.0f);
+                        qy = SouthDistrictFloorY * (1f - st) + qy * st;
+                    }
+                    if (x >= 152.0f)
+                    {
+                        float dzMid = Math.Abs(z) - 4.6f;
+                        float dzSide = Math.Abs(Math.Abs(z) - 22.0f) - 4.6f;
+                        float dpZ = Math.Max(Math.Min(dzMid, dzSide), 0f);
+                        float dpX = Math.Max(154.0f - x, 0f);
+                        float dp = (float)Math.Sqrt(dpX * dpX + dpZ * dpZ);
+                        if (dp < 2.0f)
+                        {
+                            float pt = Clamp01(dp / 2.0f);
+                            qy = EastDistrictFloorY * (1f - pt) + qy * pt;
+                        }
+                    }
+
+                    return qy;
                 }
             }
 
@@ -497,6 +616,182 @@ namespace PlanetDiscover.Core.World
             outZ = curZ;
             floorY = SampleWalkableFloorY(curX, curZ, out _);
         }
+
+        private static readonly object ObstacleCacheLock = new object();
+        private static IReadOnlyList<WalkableObstacleCircle> _cachedWalkableObstacles;
+
+        /// <summary>
+        /// Lista imutável e em cache dos obstáculos circulares sólidos nas vias caminháveis exteriores
+        /// (bancos, jardineiras, fontes secundárias, postes, estátuas, holotickers, quiosques e disco de checkpoint).
+        /// Exclui fonte central (coberta por <see cref="FountainObstacleRadius"/>), portas, arcos/pisos/pontes e NPCs internos.
+        /// </summary>
+        public static IReadOnlyList<WalkableObstacleCircle> GetWalkableObstacleCircles()
+        {
+            if (_cachedWalkableObstacles != null)
+                return _cachedWalkableObstacles;
+
+            lock (ObstacleCacheLock)
+            {
+                if (_cachedWalkableObstacles != null)
+                    return _cachedWalkableObstacles;
+
+                var slots = GetCityAssetSlots();
+                var list = new List<WalkableObstacleCircle>(96);
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var slot = slots[i];
+                    if (slot == null || string.IsNullOrEmpty(slot.SlotId))
+                        continue;
+
+                    if (TryBuildWalkableObstacleCircle(slot, out var circle))
+                        list.Add(circle);
+                }
+
+                _cachedWalkableObstacles = list.AsReadOnly();
+                return _cachedWalkableObstacles;
+            }
+        }
+
+        /// <summary>
+        /// Empurra radialmente para fora em XZ qualquer ator (herói, pet ou cidadão) que sobreponha um
+        /// <see cref="WalkableObstacleCircle"/> no mesmo andar (<c>|ob.Y - y| &lt;= maxVerticalDelta</c>).
+        /// Executa até 2 passagens e trata sobreposição degenerada (<c>dist &lt; 1e-4f</c>) com segurança.
+        /// </summary>
+        public static bool ResolveObstaclePushOutXZ(
+            ref float x,
+            ref float z,
+            float y,
+            float actorRadius,
+            float maxVerticalDelta = 2.2f)
+        {
+            var obstacles = GetWalkableObstacleCircles();
+            float safeActorRadius = actorRadius > 0f ? actorRadius : 0f;
+            bool pushedAny = false;
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool pushedThisPass = false;
+                for (int i = 0; i < obstacles.Count; i++)
+                {
+                    var ob = obstacles[i];
+                    if (Math.Abs(ob.Y - y) > maxVerticalDelta)
+                        continue;
+
+                    float minDist = ob.Radius + safeActorRadius;
+                    float dx = x - ob.X;
+                    float dz = z - ob.Z;
+                    float distSq = dx * dx + dz * dz;
+                    if (distSq >= minDist * minDist)
+                        continue;
+
+                    float dist = (float)Math.Sqrt(distSq);
+                    if (dist < 1e-4f)
+                    {
+                        float rr = (float)Math.Sqrt(ob.X * ob.X + ob.Z * ob.Z);
+                        if (rr >= 1e-4f)
+                        {
+                            x = ob.X + (ob.X / rr) * minDist;
+                            z = ob.Z + (ob.Z / rr) * minDist;
+                        }
+                        else
+                        {
+                            x = ob.X;
+                            z = ob.Z + minDist;
+                        }
+                    }
+                    else
+                    {
+                        float scale = minDist / dist;
+                        x = ob.X + dx * scale;
+                        z = ob.Z + dz * scale;
+                    }
+
+                    pushedAny = true;
+                    pushedThisPass = true;
+                }
+
+                if (!pushedThisPass)
+                    break;
+            }
+
+            return pushedAny;
+        }
+
+        private static bool TryBuildWalkableObstacleCircle(AureaNexoAssetSlotSpec slot, out WalkableObstacleCircle circle)
+        {
+            string id = slot.SlotId;
+            string asset = slot.AssetFileName ?? string.Empty;
+
+            if (string.Equals(id, "Tech_Sovereign_Astrolabe", StringComparison.OrdinalIgnoreCase) ||
+                IsInteriorOnlyNpcSlot(id) ||
+                slot.Category == AureaNexoAssetCategory.Npc ||
+                slot.Category == AureaNexoAssetCategory.Fauna ||
+                slot.Category == AureaNexoAssetCategory.Ship ||
+                slot.Category == AureaNexoAssetCategory.MacroOrbital ||
+                id.StartsWith("Door_", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("Arch_", StringComparison.OrdinalIgnoreCase))
+            {
+                circle = default;
+                return false;
+            }
+
+            if (string.Equals(id, "Tech_AureaNexo_Checkpoint_Disc", StringComparison.OrdinalIgnoreCase))
+            {
+                circle = new WalkableObstacleCircle(slot.PosX, slot.PosZ, slot.PosY, 2.05f, id);
+                return true;
+            }
+
+            if (!slot.SolidCollider)
+            {
+                circle = default;
+                return false;
+            }
+
+            float maxHoriz = Math.Max(slot.ExpectedSizeX, slot.ExpectedSizeZ);
+            float radius;
+            if (ContainsIgnoreCase(id, "bench") || ContainsIgnoreCase(asset, "bench"))
+            {
+                radius = ClampRange(maxHoriz * 0.42f, 0.95f, 2.0f);
+            }
+            else if (ContainsIgnoreCase(id, "planter") || ContainsIgnoreCase(asset, "planter"))
+            {
+                radius = ClampRange(maxHoriz * 0.44f, 1.05f, 2.2f);
+            }
+            else if (ContainsIgnoreCase(id, "fountain") || ContainsIgnoreCase(asset, "fountain"))
+            {
+                radius = ClampRange(maxHoriz * 0.46f, 1.8f, 4.5f);
+            }
+            else if (ContainsIgnoreCase(id, "lamp") || ContainsIgnoreCase(asset, "lamp") ||
+                     ContainsIgnoreCase(id, "lantern") || ContainsIgnoreCase(asset, "lantern") ||
+                     ContainsIgnoreCase(id, "signpost") || ContainsIgnoreCase(asset, "signpost"))
+            {
+                radius = ClampRange(maxHoriz * 0.36f, 0.72f, 1.25f);
+            }
+            else if (ContainsIgnoreCase(id, "statue") || ContainsIgnoreCase(asset, "statue") ||
+                     ContainsIgnoreCase(id, "stall") || ContainsIgnoreCase(asset, "stall"))
+            {
+                radius = ClampRange(maxHoriz * 0.26f, 0.72f, 1.25f);
+            }
+            else if (ContainsIgnoreCase(id, "holoticker") || ContainsIgnoreCase(id, "holoconsole") ||
+                     ContainsIgnoreCase(id, "alchemybasin"))
+            {
+                radius = ClampRange(maxHoriz * 0.41f, 0.72f, 1.25f);
+            }
+            else
+            {
+                circle = default;
+                return false;
+            }
+
+            circle = new WalkableObstacleCircle(slot.PosX, slot.PosZ, slot.PosY, radius, id);
+            return true;
+        }
+
+        private static bool ContainsIgnoreCase(string value, string token) =>
+            !string.IsNullOrEmpty(value) && value.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private static float ClampRange(float v, float min, float max) =>
+            v < min ? min : (v > max ? max : v);
 
         /// <summary>
         /// Retorna os <b>28 Slots Macro 3D</b> da <b>Vista Cósmica (<c>00_Mapa_Geral_Orbital</c>)</b>
