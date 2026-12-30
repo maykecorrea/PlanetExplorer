@@ -1553,7 +1553,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static bool IsRtsSessionPaused()
         {
             var ctrl = SquadBattleController.Active;
-            return ctrl != null && ctrl.Session != null && ctrl.Session.Paused;
+            return ctrl != null && ctrl.IsMatchPaused;
         }
 
         private void SetRtsPauseState(bool paused)

@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.SquadBattle;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
@@ -66,8 +66,59 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         public Action<string> OnRequestBuildStructure;
         public Action OnRequestVisitArchonBase;
 
-        private static bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
-        private static string LocPt(string pt) => string.IsNullOrEmpty(pt) ? "" : LocalizationCatalog.TranslateText(pt);
+        private static GameLanguage ActiveLang => LocalizationCatalog.ActiveLanguage;
+
+        private static string Loc(string key, string pt, string en)
+        {
+            var lang = ActiveLang;
+            if (lang == GameLanguage.BR)
+                return pt ?? en ?? string.Empty;
+            if (!string.IsNullOrEmpty(key))
+            {
+                string fromCat = ConquestLocalization.Get(lang, key, null, null);
+                if (!string.Equals(fromCat, key, StringComparison.Ordinal))
+                    return fromCat;
+            }
+            return LocalizationCatalog.T(pt, en, lang);
+        }
+
+        private static string LocFmt(string key, string ptFmt, string enFmt, params object[] args)
+        {
+            var lang = ActiveLang;
+            if (lang == GameLanguage.BR)
+                return SafeFormat(ptFmt ?? enFmt ?? string.Empty, args);
+            if (!string.IsNullOrEmpty(key))
+            {
+                string fromCat = ConquestLocalization.Get(lang, key, null, null);
+                if (!string.Equals(fromCat, key, StringComparison.Ordinal))
+                    return ConquestLocalization.FormatLang(lang, key, ptFmt, enFmt, args);
+            }
+            return SafeFormat(LocalizationCatalog.T(ptFmt, enFmt, lang), args);
+        }
+
+        private static string LocPt(string pt, string key = null)
+        {
+            if (string.IsNullOrEmpty(pt))
+                return string.Empty;
+            var lang = ActiveLang;
+            if (lang == GameLanguage.BR)
+                return pt;
+            if (!string.IsNullOrEmpty(key))
+            {
+                string fromCat = ConquestLocalization.Get(lang, key, null, null);
+                if (!string.Equals(fromCat, key, StringComparison.Ordinal))
+                    return fromCat;
+            }
+            return LocalizationCatalog.TranslateText(pt, lang);
+        }
+
+        private static string SafeFormat(string pattern, params object[] args)
+        {
+            if (string.IsNullOrEmpty(pattern) || args == null || args.Length == 0)
+                return pattern ?? string.Empty;
+            try { return string.Format(pattern, args); }
+            catch (FormatException) { return pattern; }
+        }
 
         private UIDocument _document;
         private PanelSettings _fallbackPanelSettings;
@@ -85,6 +136,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private bool _isOpen;
         private float _refreshTimer;
         private string _lastStructQueueSignature = "";
+        private string _lastStructuralOnlySignature = "";
 
         // Referencias ao vivo para evitar perda de foco/scroll/hover
         private Label _liveCrystalLbl, _liveMetalLbl, _liveSupplyLbl, _liveUpkeepLbl, _liveWaveLbl;
@@ -92,6 +144,14 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private VisualElement _liveQueueList;
         private VisualElement _liveGridContainer;
         private ScrollView _mainScroll;
+
+        // Botoes rastreados para atualizar SetEnabled ao vivo quando recursos sobem (sem reconstruir a UI)
+        private readonly List<(Button btn, SquadStructureBranch branch, bool isMax)> _liveUpgradeBtns =
+            new List<(Button, SquadStructureBranch, bool)>();
+        private readonly List<(Button btn, SquadStructureBranch branch, string unitId, string enabledClass)> _liveTrainBtns =
+            new List<(Button, SquadStructureBranch, string, string)>();
+        private readonly List<(Button btn, string buildingId)> _liveBuildBtns =
+            new List<(Button, string)>();
 
         public bool IsOpen => _isOpen;
 
@@ -157,17 +217,23 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             _refreshTimer -= Time.unscaledDeltaTime;
             if (_refreshTimer <= 0f)
             {
-                _refreshTimer = 0.75f;
-                string sig = ComputeStructureAndQueueSignature();
-                bool structOrQueueChanged = !string.Equals(sig, _lastStructQueueSignature, StringComparison.Ordinal);
-                if (!_searchFocused && structOrQueueChanged)
+                _refreshTimer = 0.5f;
+                string structOnlySig = ComputeStructuralOnlySignature();
+                string fullSig = ComputeStructureAndQueueSignature();
+                bool structuralChanged = !string.Equals(structOnlySig, _lastStructuralOnlySignature, StringComparison.Ordinal);
+                if (!_searchFocused && structuralChanged)
+                {
                     RebuildUi();
+                }
                 else
+                {
+                    _lastStructQueueSignature = fullSig;
                     RefreshLiveChromeOnly();
+                }
             }
         }
 
-        private string ComputeStructureAndQueueSignature()
+        private string ComputeStructuralOnlySignature()
         {
             if (_sim == null) return "";
             var p = _sim.Player(_human);
@@ -181,7 +247,31 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 if (e.IsCompleteBuilding) completeBuildings++;
                 totalQueue += e.Production.Count;
             }
-            return $"{_activeTab}|{p.GetStructureLevel(SquadStructureBranch.Citadel)}|{p.GetStructureLevel(SquadStructureBranch.Tower)}|{p.GetStructureLevel(SquadStructureBranch.GroundBarracks)}|{p.GetStructureLevel(SquadStructureBranch.MonsterDen)}|{p.GetStructureLevel(SquadStructureBranch.ShipHangar)}|{p.GetStructureLevel(SquadStructureBranch.MineRefinery)}|{completeBuildings}/{totalBuildings}|{totalQueue}|{(int)p.WaveConfig.FocusLane}|{(int)p.WaveConfig.Preset}";
+            return $"{_activeTab}|{ActiveLang}|{p.GetStructureLevel(SquadStructureBranch.Citadel)}|{p.GetStructureLevel(SquadStructureBranch.Tower)}|{p.GetStructureLevel(SquadStructureBranch.GroundBarracks)}|{p.GetStructureLevel(SquadStructureBranch.MonsterDen)}|{p.GetStructureLevel(SquadStructureBranch.ShipHangar)}|{p.GetStructureLevel(SquadStructureBranch.MineRefinery)}|{completeBuildings}/{totalBuildings}|{totalQueue}|{(int)p.WaveConfig.FocusLane}|{(int)p.WaveConfig.Preset}";
+        }
+
+        private string ComputeStructureAndQueueSignature()
+        {
+            if (_sim == null) return "";
+            var p = _sim.Player(_human);
+            int affordMask = 0;
+            if (_sim.CanUpgradeStructure(_human, SquadStructureBranch.Citadel) == SquadCommandResult.Ok) affordMask |= 1 << 0;
+            if (_sim.CanUpgradeStructure(_human, SquadStructureBranch.Tower) == SquadCommandResult.Ok) affordMask |= 1 << 1;
+            if (_sim.CanUpgradeStructure(_human, SquadStructureBranch.GroundBarracks) == SquadCommandResult.Ok) affordMask |= 1 << 2;
+            if (_sim.CanUpgradeStructure(_human, SquadStructureBranch.MonsterDen) == SquadCommandResult.Ok) affordMask |= 1 << 3;
+            if (_sim.CanUpgradeStructure(_human, SquadStructureBranch.ShipHangar) == SquadCommandResult.Ok) affordMask |= 1 << 4;
+            if (_sim.CanUpgradeStructure(_human, SquadStructureBranch.MineRefinery) == SquadCommandResult.Ok) affordMask |= 1 << 5;
+            int buildAffordHash = 17;
+            foreach (var bid in SquadCatalog.BuildMenuOf(_human))
+            {
+                var def = SquadCatalog.Building(bid);
+                if (def == null) continue;
+                bool ok = (string.IsNullOrEmpty(def.RequiresBuilding) || _sim.HasCompleted(_human, def.RequiresBuilding))
+                    && p.Minerals >= def.CostMinerals
+                    && p.Metals >= def.CostMetals;
+                buildAffordHash = buildAffordHash * 31 + (ok ? 1 : 0);
+            }
+            return $"{ComputeStructuralOnlySignature()}|M{p.Minerals}|Mt{p.Metals}|O{p.Organic}|S{p.SupplyUsed}/{p.SupplyCap}|A{affordMask}|B{buildAffordHash}";
         }
 
         private void EnsureDocument()
@@ -211,22 +301,64 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         {
             if (_sim == null) return;
             var p = _sim.Player(_human);
-            bool en = IsEnglish;
-            if (_liveCrystalLbl != null) _liveCrystalLbl.text = en ? $"Crystals: {p.Minerals}" : $"Cristais: {p.Minerals}";
-            if (_liveMetalLbl != null) _liveMetalLbl.text = $"Metal: {p.Metals}";
-            if (_liveSupplyLbl != null) _liveSupplyLbl.text = en ? $"Supply: {p.SupplyUsed}/{p.SupplyCap}" : $"Sup.: {p.SupplyUsed}/{p.SupplyCap}";
+            if (_liveCrystalLbl != null)
+                _liveCrystalLbl.text = $"{Loc("res.minerals", "Cristais", "Crystals")}: {p.Minerals}";
+            if (_liveMetalLbl != null)
+                _liveMetalLbl.text = $"{Loc("res.metals", "Metal", "Metal")}: {p.Metals}";
+            if (_liveSupplyLbl != null)
+                _liveSupplyLbl.text = $"{Loc("res.supply", "Sup.", "Supply")}: {p.SupplyUsed}/{p.SupplyCap}";
             if (_liveUpkeepLbl != null)
             {
                 float mult = SquadCombatRules.UpkeepMultiplier(p.SupplyUsed, _sim.UpkeepEnabled);
-                _liveUpkeepLbl.text = FormatUpkeepText(mult, en);
+                _liveUpkeepLbl.text = FormatUpkeepText(mult);
                 UpdateUpkeepPillStyle(mult);
             }
             if (_liveWaveLbl != null)
-                _liveWaveLbl.text = en
-                    ? $"Wave #{p.WaveConfig.WavesDispatched + 1} in {Mathf.CeilToInt(Mathf.Max(0f, p.WaveConfig.WaveTimer))}s"
-                    : $"Onda #{p.WaveConfig.WavesDispatched + 1} em {Mathf.CeilToInt(Mathf.Max(0f, p.WaveConfig.WaveTimer))}s";
+                _liveWaveLbl.text = LocFmt("pc.wave_countdown",
+                    "Onda #{0} em {1}s",
+                    "Wave #{0} in {1}s",
+                    p.WaveConfig.WavesDispatched + 1,
+                    Mathf.CeilToInt(Mathf.Max(0f, p.WaveConfig.WaveTimer)));
             if (_liveQueueList != null)
                 PopulateGlobalQueueChips(_liveQueueList);
+            RefreshLiveActionButtons(p);
+        }
+
+        private void RefreshLiveActionButtons(SquadPlayerState p)
+        {
+            for (int i = 0; i < _liveUpgradeBtns.Count; i++)
+            {
+                var entry = _liveUpgradeBtns[i];
+                if (entry.isMax || entry.btn == null || entry.btn.parent == null) continue;
+                bool ok = _sim.CanUpgradeStructure(_human, entry.branch) == SquadCommandResult.Ok;
+                entry.btn.SetEnabled(ok);
+                entry.btn.EnableInClassList("pc-btn--gold", ok);
+                entry.btn.EnableInClassList("pc-btn--disabled", !ok);
+            }
+
+            for (int i = 0; i < _liveTrainBtns.Count; i++)
+            {
+                var entry = _liveTrainBtns[i];
+                if (entry.btn == null || entry.btn.parent == null) continue;
+                var spawner = FindBestProductionBuilding(entry.branch) ?? FindPlayerBuilding(entry.branch);
+                bool ok = spawner != null && _sim.CanTrain(spawner, entry.unitId) == SquadCommandResult.Ok;
+                entry.btn.SetEnabled(ok);
+                entry.btn.EnableInClassList(entry.enabledClass, ok);
+                entry.btn.EnableInClassList("pc-btn--disabled", !ok);
+            }
+
+            for (int i = 0; i < _liveBuildBtns.Count; i++)
+            {
+                var entry = _liveBuildBtns[i];
+                if (entry.btn == null || entry.btn.parent == null) continue;
+                var def = SquadCatalog.Building(entry.buildingId);
+                bool hasReq = def != null && (string.IsNullOrEmpty(def.RequiresBuilding) || _sim.HasCompleted(_human, def.RequiresBuilding));
+                bool canAfford = def != null && p.Minerals >= def.CostMinerals && p.Metals >= def.CostMetals;
+                bool ok = hasReq && canAfford;
+                entry.btn.SetEnabled(ok);
+                entry.btn.EnableInClassList("pc-btn--emerald", ok);
+                entry.btn.EnableInClassList("pc-btn--disabled", !ok);
+            }
         }
 
         private void UpdateUpkeepPillStyle(float mult)
@@ -256,11 +388,14 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private void RebuildUi()
         {
             if (_root == null || _sim == null) return;
+            _lastStructuralOnlySignature = ComputeStructuralOnlySignature();
             _lastStructQueueSignature = ComputeStructureAndQueueSignature();
             float savedScrollY = _mainScroll != null ? _mainScroll.scrollOffset.y : 0f;
+            _liveUpgradeBtns.Clear();
+            _liveTrainBtns.Clear();
+            _liveBuildBtns.Clear();
             _root.Clear();
             SquadConquestCatalog.EnsureInitialized();
-            bool en = IsEnglish;
 
             var p = _sim.Player(_human);
 
@@ -294,17 +429,20 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             var kickerRow = new VisualElement();
             kickerRow.AddToClassList("pc-kicker-row");
             AddPngIcon(kickerRow, IconStar, 14f);
-            var kicker = new Label(en
-                ? "ANU BASE TACTICAL COMMAND | STARCRAFT + LOL + WARCRAFT"
-                : "CENTRAL TÁTICA DA BASE ANU | STARCRAFT + LOL + WARCRAFT");
+            var kicker = new Label(Loc("pc.kicker",
+                "CENTRAL TÁTICA DA BASE ANU | STARCRAFT + LOL + WARCRAFT",
+                "ANU BASE TACTICAL COMMAND | STARCRAFT + LOL + WARCRAFT"));
             kicker.AddToClassList("pc-kicker-text");
             kickerRow.Add(kicker);
             AddPngIcon(kickerRow, IconStar, 14f);
             hLeft.Add(kickerRow);
 
             string planetTitle = string.IsNullOrEmpty(_sim.TargetPlanetName)
-                ? (en ? "PLANETARY CONQUEST" : "CONQUISTA PLANETÁRIA")
-                : (en ? $"CONQUEST OF {_sim.TargetPlanetName.ToUpperInvariant()}" : $"CONQUISTA DE {_sim.TargetPlanetName.ToUpperInvariant()}");
+                ? Loc("conquest.status_title", "CONQUISTA PLANETÁRIA", "PLANETARY CONQUEST").ToUpperInvariant()
+                : LocFmt("pc.title_planet",
+                    "CONQUISTA DE {0}",
+                    "CONQUEST OF {0}",
+                    _sim.TargetPlanetName.ToUpperInvariant());
             var title = new Label(planetTitle);
             title.AddToClassList("pc-title");
             hLeft.Add(title);
@@ -313,18 +451,28 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             resStrip.AddToClassList("pc-resources-strip");
             header.Add(resStrip);
 
-            _liveCrystalLbl = AddResPillWithIcon(resStrip, IconCrystal, en ? $"Crystals: {p.Minerals}" : $"Cristais: {p.Minerals}", "pc-res-pill-row--crystal", "pc-res-pill-text--crystal");
-            _liveMetalLbl = AddResPillWithIcon(resStrip, IconMetal, $"Metal: {p.Metals}", "pc-res-pill-row--metal", "pc-res-pill-text--metal");
-            _liveSupplyLbl = AddResPillWithIcon(resStrip, IconSupply, en ? $"Supply: {p.SupplyUsed}/{p.SupplyCap}" : $"Sup.: {p.SupplyUsed}/{p.SupplyCap}", "pc-res-pill-row--supply", "pc-res-pill-text--supply");
+            _liveCrystalLbl = AddResPillWithIcon(resStrip, IconCrystal,
+                $"{Loc("res.minerals", "Cristais", "Crystals")}: {p.Minerals}",
+                "pc-res-pill-row--crystal", "pc-res-pill-text--crystal");
+            _liveMetalLbl = AddResPillWithIcon(resStrip, IconMetal,
+                $"{Loc("res.metals", "Metal", "Metal")}: {p.Metals}",
+                "pc-res-pill-row--metal", "pc-res-pill-text--metal");
+            _liveSupplyLbl = AddResPillWithIcon(resStrip, IconSupply,
+                $"{Loc("res.supply", "Sup.", "Supply")}: {p.SupplyUsed}/{p.SupplyCap}",
+                "pc-res-pill-row--supply", "pc-res-pill-text--supply");
 
             float upkeepMult = SquadCombatRules.UpkeepMultiplier(p.SupplyUsed, _sim.UpkeepEnabled);
             string upIcon = upkeepMult >= 0.99f ? IconUpkeepNone : upkeepMult >= 0.65f ? IconUpkeepLow : IconUpkeepHigh;
             string upRowMod = upkeepMult >= 0.99f ? "pc-res-pill-row--upkeep-none" : upkeepMult >= 0.65f ? "pc-res-pill-row--upkeep-low" : "pc-res-pill-row--upkeep-high";
             string upTxtMod = upkeepMult >= 0.99f ? "pc-res-pill-text--upkeep-none" : upkeepMult >= 0.65f ? "pc-res-pill-text--upkeep-low" : "pc-res-pill-text--upkeep-high";
-            _liveUpkeepLbl = AddResPillWithIcon(resStrip, upIcon, FormatUpkeepText(upkeepMult, en), upRowMod, upTxtMod, out _liveUpkeepRow, out _liveUpkeepIcon);
+            _liveUpkeepLbl = AddResPillWithIcon(resStrip, upIcon, FormatUpkeepText(upkeepMult), upRowMod, upTxtMod, out _liveUpkeepRow, out _liveUpkeepIcon);
 
             _liveWaveLbl = AddResPillWithIcon(resStrip, IconWave,
-                en ? $"Wave #{p.WaveConfig.WavesDispatched + 1} in {Mathf.CeilToInt(Mathf.Max(0f, p.WaveConfig.WaveTimer))}s" : $"Onda #{p.WaveConfig.WavesDispatched + 1} em {Mathf.CeilToInt(Mathf.Max(0f, p.WaveConfig.WaveTimer))}s",
+                LocFmt("pc.wave_countdown",
+                    "Onda #{0} em {1}s",
+                    "Wave #{0} in {1}s",
+                    p.WaveConfig.WavesDispatched + 1,
+                    Mathf.CeilToInt(Mathf.Max(0f, p.WaveConfig.WaveTimer))),
                 "pc-res-pill-row--wave", null);
 
             var closeBtn = new Button(Close);
@@ -348,21 +496,33 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             var shipAnuList = BuildAnuShipRoster();
             var allCreeps = BuildAllCreepsRoster();
 
-            AddTabBtn(tabsGroup, IconUpgrade, en ? "UPGRADES (1-5)" : "UPGRADES (Nv.1-5)", ConquestCommandModalTab.BaseUpgrades);
-            AddTabBtn(tabsGroup, IconArmy, en ? $"CLASSES ({groundList.Count})" : $"CLASSES ({groundList.Count})", ConquestCommandModalTab.GroundClasses);
-            AddTabBtn(tabsGroup, IconAirUnit, en ? $"MON./SHIPS ({monAnuList.Count + shipAnuList.Count + 3})" : $"MON./NAVES ({monAnuList.Count + shipAnuList.Count + 3})", ConquestCommandModalTab.MonstersAndShips);
-            AddTabBtn(tabsGroup, IconTechTree, en ? "TECH & BASES" : "TECH & BASES", ConquestCommandModalTab.TechTreeAndBases, techStyle: true);
-            AddTabBtn(tabsGroup, IconArchonGate, en ? "ARCHON INTEL" : "ARCONDE", ConquestCommandModalTab.ArchonIntel, archonStyle: true);
-            AddTabBtn(tabsGroup, IconWarning, en ? $"BESTIARY ({allCreeps.Count})" : $"BESTIÁRIO ({allCreeps.Count})", ConquestCommandModalTab.Bestiary);
+            AddTabBtn(tabsGroup, IconUpgrade,
+                Loc("pc.tab_upgrades", "UPGRADES (Nv.1-5)", "UPGRADES (1-5)"),
+                ConquestCommandModalTab.BaseUpgrades);
+            AddTabBtn(tabsGroup, IconArmy,
+                LocFmt("pc.tab_classes", "CLASSES ({0})", "CLASSES ({0})", groundList.Count),
+                ConquestCommandModalTab.GroundClasses);
+            AddTabBtn(tabsGroup, IconAirUnit,
+                LocFmt("pc.tab_mon_ships", "MON./NAVES ({0})", "MON./SHIPS ({0})", monAnuList.Count + shipAnuList.Count + 3),
+                ConquestCommandModalTab.MonstersAndShips);
+            AddTabBtn(tabsGroup, IconTechTree,
+                Loc("pc.tab_tech_bases", "TECH & BASES", "TECH & BASES"),
+                ConquestCommandModalTab.TechTreeAndBases, techStyle: true);
+            AddTabBtn(tabsGroup, IconArchonGate,
+                Loc("pc.tab_archon", "ARCONDE", "ARCHON INTEL"),
+                ConquestCommandModalTab.ArchonIntel, archonStyle: true);
+            AddTabBtn(tabsGroup, IconWarning,
+                LocFmt("pc.tab_bestiary", "BESTIÁRIO ({0})", "BESTIARY ({0})", allCreeps.Count),
+                ConquestCommandModalTab.Bestiary);
 
             var laneGroup = new VisualElement();
             laneGroup.AddToClassList("pc-tabs-group");
             tabsRow.Add(laneGroup);
 
-            AddLaneBtn(laneGroup, en ? "3 LANES" : "3 ROTAS", SquadLaneId.All);
-            AddLaneBtn(laneGroup, en ? "TOP" : "TOPO", SquadLaneId.Top);
-            AddLaneBtn(laneGroup, en ? "MID" : "MEIO", SquadLaneId.Mid);
-            AddLaneBtn(laneGroup, en ? "BOT" : "BAIXO", SquadLaneId.Bot);
+            AddLaneBtn(laneGroup, Loc("pc.lane_all", "3 ROTAS", "3 LANES"), SquadLaneId.All);
+            AddLaneBtn(laneGroup, Loc("pc.lane_top", "TOPO", "TOP"), SquadLaneId.Top);
+            AddLaneBtn(laneGroup, Loc("pc.lane_mid", "MEIO", "MID"), SquadLaneId.Mid);
+            AddLaneBtn(laneGroup, Loc("pc.lane_bot", "BAIXO", "BOT"), SquadLaneId.Bot);
 
             if (!string.IsNullOrEmpty(_feedbackBanner))
             {
@@ -382,22 +542,22 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             switch (_activeTab)
             {
                 case ConquestCommandModalTab.BaseUpgrades:
-                    BuildBaseUpgradesTab(_mainScroll, p, en);
+                    BuildBaseUpgradesTab(_mainScroll, p);
                     break;
                 case ConquestCommandModalTab.GroundClasses:
-                    BuildGroundClassesTab(_mainScroll, p, groundList, en);
+                    BuildGroundClassesTab(_mainScroll, p, groundList);
                     break;
                 case ConquestCommandModalTab.MonstersAndShips:
-                    BuildMonstersAndShipsTab(_mainScroll, p, monAnuList, shipAnuList, en);
+                    BuildMonstersAndShipsTab(_mainScroll, p, monAnuList, shipAnuList);
                     break;
                 case ConquestCommandModalTab.TechTreeAndBases:
-                    BuildTechTreeAndBasesTab(_mainScroll, p, en);
+                    BuildTechTreeAndBasesTab(_mainScroll, p);
                     break;
                 case ConquestCommandModalTab.ArchonIntel:
-                    BuildArchonIntelTab(_mainScroll, en);
+                    BuildArchonIntelTab(_mainScroll);
                     break;
                 case ConquestCommandModalTab.Bestiary:
-                    BuildBestiaryTab(_mainScroll, allCreeps, en);
+                    BuildBestiaryTab(_mainScroll, allCreeps);
                     break;
             }
 
@@ -407,7 +567,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 scrollRef.schedule.Execute(() => { scrollRef.scrollOffset = new Vector2(0f, savedScrollY); });
             }
 
-            BuildGlobalQueueStrip(shell, en);
+            BuildGlobalQueueStrip(shell);
         }
 
         // ── Roster Collectors (incl. todas as 11 unidades ANU ausentes!) ──────
@@ -478,7 +638,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         // ── ABA 1: UPGRADES DA BASE Nv.1 -> Nv.5 ────────────────────────────
 
-        private void BuildBaseUpgradesTab(VisualElement parent, SquadPlayerState p, bool en)
+        private void BuildBaseUpgradesTab(VisualElement parent, SquadPlayerState p)
         {
             var grid = new VisualElement();
             grid.AddToClassList("pc-grid-2");
@@ -487,30 +647,44 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             var branches = new (SquadStructureBranch br, string buildingId, string title, string thumb, string summary)[]
             {
                 (SquadStructureBranch.Citadel, SquadCatalog.MainOf(_human),
-                    en ? "ANU CITADEL (Central Bastion)" : "CIDADELA ANU (Bastião Central)",
+                    Loc("pc.br_citadel_title", "CIDADELA ANU (Bastião Central)", "ANU CITADEL (Central Bastion)"),
                     "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel",
-                    en ? "Raises Citadel HP & Armor and unlocks higher tiers for every structure." : "Eleva HP e Armadura da Cidadela e desbloqueia níveis mais altos para todas as outras estruturas."),
+                    Loc("pc.br_citadel_desc",
+                        "Eleva HP e Armadura da Cidadela e desbloqueia níveis mais altos para todas as outras estruturas.",
+                        "Raises Citadel HP & Armor and unlocks higher tiers for every structure.")),
                 (SquadStructureBranch.Tower, SquadCatalog.TowerOf(_human),
-                    en ? "DEFENSE TOWERS (3 Lanes)" : "TORRES DE DEFESA (3 Rotas)",
+                    Loc("pc.br_tower_title", "TORRES DE DEFESA (3 Rotas)", "DEFENSE TOWERS (3 Lanes)"),
                     "Textures/UI/PlanetaryConquest/Modules/icon_mod_tower_upgrade",
-                    en ? "Boosts Damage, Range, Fire Rate, Splash (Lv.3+) and anti-Cosmic flak (Lv.4+)." : "Aumenta Dano, Alcance, Cadência, Splash (Nv.3+) e alcance anti-Cósmico (Nv.4+)."),
+                    Loc("pc.br_tower_desc",
+                        "Aumenta Dano, Alcance, Cadência, Splash (Nv.3+) e alcance anti-Cósmico (Nv.4+).",
+                        "Boosts Damage, Range, Fire Rate, Splash (Lv.3+) and anti-Cosmic flak (Lv.4+).")),
                 (SquadStructureBranch.GroundBarracks, SquadCatalog.BarracksOf(_human),
-                    en ? "BARRACKS (Classes + Uniques + Tactical)" : "QUARTEL (Classes + Únicos + Táticas)",
+                    Loc("pc.br_barracks_title", "QUARTEL (Classes + Únicos + Táticas)", "BARRACKS (Classes + Uniques + Tactical)"),
                     "Textures/UI/PlanetaryConquest/Modules/icon_mod_barracks_classes",
-                    en ? "Unlocks higher-tier Arcana Classes, Unique Heroes, Stealth & Orbital Flak." : "Desbloqueia Classes Arcanas, Heróis Únicos, Furtivos e Flak Orbital."),
+                    Loc("pc.br_barracks_desc",
+                        "Desbloqueia Classes Arcanas, Heróis Únicos, Furtivos e Flak Orbital.",
+                        "Unlocks higher-tier Arcana Classes, Unique Heroes, Stealth & Orbital Flak.")),
                 (SquadStructureBranch.MonsterDen, _human == SquadFaction.Void ? SquadConquestCatalog.VoidMonsterPit : SquadConquestCatalog.ExpMonsterDen,
-                    en ? "ANU MONSTER SANCTUARY" : "SANTUÁRIO DE MONSTROS ANU",
+                    Loc("pc.br_monster_title", "SANTUÁRIO DE MONSTROS ANU", "ANU MONSTER SANCTUARY"),
                     "Textures/UI/PlanetaryConquest/Modules/icon_mod_monster_den",
-                    en ? "Unlocks allied monsters, Harpy, EMP Spark, Purifier and Basalt Mini-Boss." : "Desbloqueia criaturas aliadas, Garça, Vespa EMP, Purificador e Mini-Boss Basalto."),
+                    Loc("pc.br_monster_desc",
+                        "Desbloqueia criaturas aliadas, Garça, Vespa EMP, Purificador e Mini-Boss Basalto.",
+                        "Unlocks allied monsters, Harpy, EMP Spark, Purifier and Basalt Mini-Boss.")),
                 (SquadStructureBranch.ShipHangar, _human == SquadFaction.Void ? SquadConquestCatalog.VoidShipyard : SquadConquestCatalog.ExpShipHangar,
-                    en ? "STAR HANGAR (Air & Cosmic)" : "HANGAR ESTELAR (Aéreo & Cósmico)",
+                    Loc("pc.br_hangar_title", "HANGAR ESTELAR (Aéreo & Cósmico)", "STAR HANGAR (Air & Cosmic)"),
                     "Textures/UI/PlanetaryConquest/Modules/icon_mod_ship_hangar",
-                    en ? "Unlocks Probes, Carriers, Fighters and Cosmic tier ships (Lv.3+)." : "Desbloqueia Sondas, Porta-Drones, Caças e naves Cósmicas (Nv.3+)."),
+                    Loc("pc.br_hangar_desc",
+                        "Desbloqueia Sondas, Porta-Drones, Caças e naves Cósmicas (Nv.3+).",
+                        "Unlocks Probes, Carriers, Fighters and Cosmic tier ships (Lv.3+).")),
                 (SquadStructureBranch.MineRefinery, _human == SquadFaction.Void ? SquadConquestCatalog.VoidMineExtractor : SquadConquestCatalog.ExpMineRefinery,
-                    en ? "REFINERY & WARCRAFT HARVESTERS" : "REFINARIA & COLETORES WARCRAFT",
+                    Loc("pc.br_refinery_title", "REFINARIA & COLETORES WARCRAFT", "REFINERY & WARCRAFT HARVESTERS"),
                     "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine",
-                    en ? "Increases carry capacity and harvest speed for Crystals & Metals (Organic is for living troops only)." : "Aumenta carga e velocidade dos Rovers, Drones e Golens em Cristais e Metais (Orgânica é exclusiva para tropas vivas).")
+                    Loc("pc.br_refinery_desc",
+                        "Aumenta carga e velocidade dos Rovers, Drones e Golens em Cristais e Metais (Orgânica é exclusiva para tropas vivas).",
+                        "Increases carry capacity and harvest speed for Crystals & Metals (Organic is for living troops only)."))
             };
+
+            string lvShort = Loc("hud.level_fmt", "Nv.{0}", "Lv.{0}");
 
             foreach (var item in branches)
             {
@@ -539,7 +713,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 body.AddToClassList("pc-card-body");
                 card.Add(body);
 
-                var lbl = new Label($"{item.title}  [{(en ? "Lv." : "Nv.")}{lv}/{SquadStructureUpgradeRules.MaxLevel}]");
+                var lbl = new Label($"{item.title}  [{SafeFormat(lvShort, lv)}/{SquadStructureUpgradeRules.MaxLevel}]");
                 lbl.AddToClassList("pc-card-title");
                 body.Add(lbl);
 
@@ -560,12 +734,12 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
                 var deltaBox = new VisualElement();
                 deltaBox.AddToClassList("pc-delta-box");
-                var curLbl = new Label((en ? "Now: " : "Atual: ") + FormatBranchStats(item.br, lv, en));
+                var curLbl = new Label(Loc("pc.now_prefix", "Atual: ", "Now: ") + FormatBranchStats(item.br, lv));
                 curLbl.AddToClassList("pc-delta-label");
                 deltaBox.Add(curLbl);
                 if (!max)
                 {
-                    var nextLbl = new Label($"{(en ? "Lv." : "Nv.")}{lv + 1}: {FormatBranchStats(item.br, lv + 1, en)}  |  {LocPt(upSpec.UnlockSummaryPt)}");
+                    var nextLbl = new Label($"{SafeFormat(lvShort, lv + 1)}: {FormatBranchStats(item.br, lv + 1)}  |  {LocPt(upSpec.UnlockSummaryPt)}");
                     nextLbl.AddToClassList("pc-delta-label");
                     nextLbl.AddToClassList("pc-delta-label--next");
                     deltaBox.Add(nextLbl);
@@ -579,7 +753,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     AddCostBadge(costRow, IconCrystal, $"{upSpec.CostMinerals}");
                     if (upSpec.CostMetals > 0) AddCostBadge(costRow, IconMetal, $"{upSpec.CostMetals}");
                     if (item.br != SquadStructureBranch.Citadel)
-                        AddCostBadge(costRow, IconUpgrade, en ? $"Citadel Lv.{upSpec.RequiredCitadelLevel}+" : $"Cidadela Nv.{upSpec.RequiredCitadelLevel}+");
+                        AddCostBadge(costRow, IconUpgrade, LocFmt("pc.citadel_req", "Cidadela Nv.{0}+", "Citadel Lv.{0}+", upSpec.RequiredCitadelLevel));
                     body.Add(costRow);
                 }
 
@@ -591,20 +765,24 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 var branchLocal = item.br;
                 string btnIcon = max ? IconStar : IconUpgrade;
                 string btnText = max
-                    ? (en ? "MAX LEVEL REACHED" : "NÍVEL MÁXIMO ATINGIDO")
-                    : (en ? $"UPGRADE Lv.{lv} to Lv.{lv + 1}" : $"EVOLUIR Nv.{lv} -> Nv.{lv + 1}");
+                    ? Loc("err.max_level", "NÍVEL MÁXIMO ATINGIDO", "MAX LEVEL REACHED").ToUpperInvariant()
+                    : LocFmt("pc.upgrade_btn_fmt", "EVOLUIR Nv.{0} -> Nv.{1}", "UPGRADE Lv.{0} to Lv.{1}", lv, lv + 1);
                 var btn = new Button(() =>
                 {
                     var res = _sim.TryUpgradeStructure(_human, branchLocal);
                     SetFeedback(res == SquadCommandResult.Ok
-                        ? (en ? $"{item.title} upgraded to Level {_sim.Player(_human).GetStructureLevel(branchLocal)}!" : $"{item.title} evoluído para Nível {_sim.Player(_human).GetStructureLevel(branchLocal)}!")
-                        : FormatCommandResult(res, en), res != SquadCommandResult.Ok);
+                        ? LocFmt("pc.upgraded_ok_fmt",
+                            "{0} evoluído para Nível {1}!",
+                            "{0} upgraded to Level {1}!",
+                            item.title, _sim.Player(_human).GetStructureLevel(branchLocal))
+                        : FormatCommandResult(res), res != SquadCommandResult.Ok);
                     RebuildUi();
                 });
                 btn.AddToClassList("pc-btn");
                 btn.AddToClassList(canRes == SquadCommandResult.Ok ? "pc-btn--gold" : "pc-btn--disabled");
                 CosmicUi.SetButtonIconAndText(btn, btnIcon, btnText, 14f, 5f);
                 btn.SetEnabled(canRes == SquadCommandResult.Ok);
+                _liveUpgradeBtns.Add((btn, branchLocal, max));
                 actions.Add(btn);
 
                 bool allowBuildBtn = !hasBuilding || item.br == SquadStructureBranch.Tower || item.br == SquadStructureBranch.GroundBarracks;
@@ -614,40 +792,53 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     var buildBtn = new Button(() => RequestBuildStructure(capturedBid));
                     buildBtn.AddToClassList("pc-btn");
                     buildBtn.AddToClassList("pc-btn--cyan");
-                    CosmicUi.SetButtonIconAndText(buildBtn, IconBuild,
-                        hasBuilding ? (en ? "BUILD +" : "CONSTRUIR +") : (en ? "BUILD" : "CONSTRUIR"), 14f, 5f);
+                    string bLabel = hasBuilding
+                        ? $"{Loc("cmd.build", "CONSTRUIR", "BUILD").ToUpperInvariant()} +"
+                        : Loc("cmd.build", "CONSTRUIR", "BUILD").ToUpperInvariant();
+                    CosmicUi.SetButtonIconAndText(buildBtn, IconBuild, bLabel, 14f, 5f);
                     actions.Add(buildBtn);
                 }
             }
         }
 
-        private static string FormatBranchStats(SquadStructureBranch br, int lv, bool en)
+        private static string FormatBranchStats(SquadStructureBranch br, int lv)
         {
             switch (br)
             {
                 case SquadStructureBranch.Tower:
-                    string cosmicTag = lv >= 4 ? (en ? " | Anti-Cosmic" : " | Anti-Cósmico") : "";
-                    return en
-                        ? $"DMG x{SquadStructureUpgradeRules.TowerDamageMultiplier(lv):0.00} | +{SquadStructureUpgradeRules.TowerRangeBonus(lv):0.#}m rng | Splash {SquadStructureUpgradeRules.TowerSplashRadius(lv):0.#}m{cosmicTag}"
-                        : $"Dano x{SquadStructureUpgradeRules.TowerDamageMultiplier(lv):0.00} | +{SquadStructureUpgradeRules.TowerRangeBonus(lv):0.#}m alc | Splash {SquadStructureUpgradeRules.TowerSplashRadius(lv):0.#}m{cosmicTag}";
+                    string cosmicTag = lv >= 4 ? Loc("pc.stat_anti_cosmic", " | Anti-Cósmico", " | Anti-Cosmic") : "";
+                    return LocFmt("pc.stat_tower",
+                        "Dano x{0:0.00} | +{1:0.#}m alc | Splash {2:0.#}m{3}",
+                        "DMG x{0:0.00} | +{1:0.#}m rng | Splash {2:0.#}m{3}",
+                        SquadStructureUpgradeRules.TowerDamageMultiplier(lv),
+                        SquadStructureUpgradeRules.TowerRangeBonus(lv),
+                        SquadStructureUpgradeRules.TowerSplashRadius(lv),
+                        cosmicTag);
                 case SquadStructureBranch.MineRefinery:
-                    return en
-                        ? $"+{SquadStructureUpgradeRules.HarvesterCarryBonus(lv)} carry | Speed x{SquadStructureUpgradeRules.HarvesterSpeedMultiplier(lv):0.00}"
-                        : $"+{SquadStructureUpgradeRules.HarvesterCarryBonus(lv)} carga/viagem | Vel x{SquadStructureUpgradeRules.HarvesterSpeedMultiplier(lv):0.00}";
+                    return LocFmt("pc.stat_refinery",
+                        "+{0} carga/viagem | Vel x{1:0.00}",
+                        "+{0} carry | Speed x{1:0.00}",
+                        SquadStructureUpgradeRules.HarvesterCarryBonus(lv),
+                        SquadStructureUpgradeRules.HarvesterSpeedMultiplier(lv));
                 case SquadStructureBranch.Citadel:
-                    return en
-                        ? $"HP x{SquadStructureUpgradeRules.BuildingHpMultiplier(lv):0.00} | +{SquadStructureUpgradeRules.BuildingArmorBonus(lv):0} Armor | +{SquadStructureUpgradeRules.CitadelSupplyBonus(lv)} Sup."
-                        : $"HP x{SquadStructureUpgradeRules.BuildingHpMultiplier(lv):0.00} | +{SquadStructureUpgradeRules.BuildingArmorBonus(lv):0} Armadura | +{SquadStructureUpgradeRules.CitadelSupplyBonus(lv)} Supr.";
+                    return LocFmt("pc.stat_citadel",
+                        "HP x{0:0.00} | +{1:0} Armadura | +{2} Supr.",
+                        "HP x{0:0.00} | +{1:0} Armor | +{2} Sup.",
+                        SquadStructureUpgradeRules.BuildingHpMultiplier(lv),
+                        SquadStructureUpgradeRules.BuildingArmorBonus(lv),
+                        SquadStructureUpgradeRules.CitadelSupplyBonus(lv));
                 default:
-                    return en
-                        ? $"Troops +{(SquadStructureUpgradeRules.TroopWaveStatScale(lv) - 1f) * 100f:0}% HP/DMG | Tier {lv}"
-                        : $"Tropas +{(SquadStructureUpgradeRules.TroopWaveStatScale(lv) - 1f) * 100f:0}% HP/Dano | Tier {lv}";
+                    return LocFmt("pc.stat_default",
+                        "Tropas +{0:0}% HP/Dano | Tier {1}",
+                        "Troops +{0:0}% HP/DMG | Tier {1}",
+                        (SquadStructureUpgradeRules.TroopWaveStatScale(lv) - 1f) * 100f,
+                        lv);
             }
         }
 
         // ── ABA 2: CLASSES + UNICOS + TATICAS ANU ───────────────────────────
 
-        private void BuildGroundClassesTab(VisualElement parent, SquadPlayerState p, List<SquadUnitDef> fullList, bool en)
+        private void BuildGroundClassesTab(VisualElement parent, SquadPlayerState p, List<SquadUnitDef> fullList)
         {
             var toolbar = new VisualElement();
             toolbar.AddToClassList("pc-filter-toolbar");
@@ -658,17 +849,17 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             filterRow.AddToClassList("pc-filter-row--compact");
             toolbar.Add(filterRow);
 
-            AddFilterBtn(filterRow, en ? $"ALL ({fullList.Count})" : $"TODAS ({fullList.Count})", "ALL");
-            AddFilterBtn(filterRow, en ? "ORDER" : "ORDEM", "ORDEM");
-            AddFilterBtn(filterRow, en ? "BALANCE" : "EQUILÍBRIO", "EQUILIBRIO");
-            AddFilterBtn(filterRow, en ? "CHAOS" : "CAOS", "CAOS");
-            AddFilterBtn(filterRow, en ? $"UNIQUES ({SquadConquestCatalog.AnuUniqueClasses.Count})" : $"ÚNICOS ({SquadConquestCatalog.AnuUniqueClasses.Count})", "UNICOS");
-            AddFilterBtn(filterRow, en ? "TACTICAL/AA" : "TÁTICAS/AA", "TACTICAL");
-            AddFilterBtn(filterRow, en ? "UNLOCKED" : "DESBLOQUEADAS", "UNLOCKED");
+            AddFilterBtn(filterRow, LocFmt("pc.filter_all", "TODAS ({0})", "ALL ({0})", fullList.Count), "ALL");
+            AddFilterBtn(filterRow, Loc("pc.filter_order", "ORDEM", "ORDER"), "ORDEM");
+            AddFilterBtn(filterRow, Loc("pc.filter_balance", "EQUILÍBRIO", "BALANCE"), "EQUILIBRIO");
+            AddFilterBtn(filterRow, Loc("pc.filter_chaos", "CAOS", "CHAOS"), "CAOS");
+            AddFilterBtn(filterRow, LocFmt("pc.filter_uniques", "ÚNICOS ({0})", "UNIQUES ({0})", SquadConquestCatalog.AnuUniqueClasses.Count), "UNICOS");
+            AddFilterBtn(filterRow, Loc("pc.filter_tactical", "TÁTICAS/AA", "TACTICAL/AA"), "TACTICAL");
+            AddFilterBtn(filterRow, Loc("pc.filter_unlocked", "DESBLOQUEADAS", "UNLOCKED"), "UNLOCKED");
 
             var searchWrap = new VisualElement();
             searchWrap.AddToClassList("pc-search-wrap");
-            var searchLbl = new Label(en ? "SEARCH:" : "BUSCAR:");
+            var searchLbl = new Label(Loc("pc.search_label", "BUSCAR:", "SEARCH:"));
             searchLbl.AddToClassList("pc-search-label");
             searchWrap.Add(searchLbl);
             var searchField = new TextField { value = _classSearchQuery };
@@ -679,7 +870,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             {
                 _classSearchQuery = evt.newValue ?? "";
                 if (_liveGridContainer != null)
-                    PopulateGroundClassesGrid(_liveGridContainer, _sim.Player(_human), fullList, en);
+                    PopulateGroundClassesGrid(_liveGridContainer, _sim.Player(_human), fullList);
             });
             searchWrap.Add(searchField);
             toolbar.Add(searchWrap);
@@ -687,12 +878,13 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             _liveGridContainer = new VisualElement();
             _liveGridContainer.AddToClassList("pc-grid-3");
             parent.Add(_liveGridContainer);
-            PopulateGroundClassesGrid(_liveGridContainer, p, fullList, en);
+            PopulateGroundClassesGrid(_liveGridContainer, p, fullList);
         }
 
-        private void PopulateGroundClassesGrid(VisualElement grid, SquadPlayerState p, List<SquadUnitDef> fullList, bool en)
+        private void PopulateGroundClassesGrid(VisualElement grid, SquadPlayerState p, List<SquadUnitDef> fullList)
         {
             grid.Clear();
+            _liveTrainBtns.Clear();
             int barracksLv = p.GetStructureLevel(SquadStructureBranch.GroundBarracks);
             var barracks = FindPlayerBuilding(SquadStructureBranch.GroundBarracks);
             string q = (_classSearchQuery ?? "").Trim().ToUpperInvariant();
@@ -709,21 +901,62 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 if (_classFilter == "TACTICAL" && !isTactical) continue;
                 if ((_classFilter == "ORDEM" || _classFilter == "EQUILIBRIO" || _classFilter == "CAOS") && (isUnique || isTactical || !MatchesAlignment(u, _classFilter))) continue;
                 if (_classFilter == "UNLOCKED" && barracksLv < u.RequiredStructureLevel) continue;
-                if (!string.IsNullOrEmpty(q)
-                    && !(u.NamePt ?? "").ToUpperInvariant().Contains(q)
-                    && !LocPt(u.NamePt).ToUpperInvariant().Contains(q)
-                    && !(u.DescriptionPt ?? "").ToUpperInvariant().Contains(q)
-                    && !LocPt(u.DescriptionPt).ToUpperInvariant().Contains(q)) continue;
-                BuildTroopCard(grid, u, barracks, SquadStructureBranch.GroundBarracks, barracksLv, p.WaveConfig.GroundLineup, isArchon: false, en: en);
+                if (!MatchesUnitSearch(u, q)) continue;
+                BuildTroopCard(grid, u, barracks, SquadStructureBranch.GroundBarracks, barracksLv, p.WaveConfig.GroundLineup, isArchon: false);
                 shown++;
             }
 
             if (shown == 0)
             {
-                var empty = new Label(en ? "No class matches the current filter/search." : "Nenhuma classe encontrada para o filtro/busca atual.");
+                var empty = new Label(Loc("pc.empty_classes",
+                    "Nenhuma classe encontrada para o filtro/busca atual.",
+                    "No class matches the current filter/search."));
                 empty.AddToClassList("pc-card-desc");
                 grid.Add(empty);
             }
+        }
+
+        private static bool MatchesUnitSearch(SquadUnitDef u, string upperQuery)
+        {
+            if (string.IsNullOrEmpty(upperQuery)) return true;
+            if (u == null) return false;
+            if ((u.NamePt ?? "").ToUpperInvariant().Contains(upperQuery)) return true;
+            if (LocPt(u.NamePt).ToUpperInvariant().Contains(upperQuery)) return true;
+            if ((u.DescriptionPt ?? "").ToUpperInvariant().Contains(upperQuery)) return true;
+            if (LocPt(u.DescriptionPt).ToUpperInvariant().Contains(upperQuery)) return true;
+            if ((u.Id ?? "").ToUpperInvariant().Contains(upperQuery)) return true;
+            if ((u.Hotkey ?? "").ToUpperInvariant().Contains(upperQuery)) return true;
+            if (u.Role.ToString().ToUpperInvariant().Contains(upperQuery)) return true;
+            if (u.Branch.ToString().ToUpperInvariant().Contains(upperQuery)) return true;
+            if (u.Tags != SquadUnitTags.None && u.Tags.ToString().ToUpperInvariant().Contains(upperQuery)) return true;
+            if (u.ResolveAltitudeLayer().ToString().ToUpperInvariant().Contains(upperQuery)) return true;
+            if (u.AttackType.ToString().ToUpperInvariant().Contains(upperQuery)) return true;
+            if (u.ArmorType.ToString().ToUpperInvariant().Contains(upperQuery)) return true;
+            return MatchesLocalizedTagKeywords(u, upperQuery);
+        }
+
+        private static bool MatchesLocalizedTagKeywords(SquadUnitDef u, string q)
+        {
+            var layer = u.ResolveAltitudeLayer();
+            if (layer == SquadAltitudeLayer.Cosmic && ("CÓSMICA".Contains(q) || "COSMICA".Contains(q))) return true;
+            if (layer == SquadAltitudeLayer.Air && ("AÉREA".Contains(q) || "AEREA".Contains(q))) return true;
+            if (layer == SquadAltitudeLayer.Ground && "SOLO".Contains(q)) return true;
+
+            var t = u.Tags;
+            if ((t & SquadUnitTags.Cloaked) != 0 && "FURTIVO".Contains(q)) return true;
+            if ((t & SquadUnitTags.Heroic) != 0 && ("HERÓICO".Contains(q) || "HEROICO".Contains(q))) return true;
+            if ((t & SquadUnitTags.ArmoredTag) != 0 && "BLINDADO".Contains(q)) return true;
+            if ((t & SquadUnitTags.Mechanical) != 0 && ("MECÂNICO".Contains(q) || "MECANICO".Contains(q))) return true;
+            if ((t & SquadUnitTags.Biological) != 0 && ("BIOLÓGICO".Contains(q) || "BIOLOGICO".Contains(q))) return true;
+            if ((t & SquadUnitTags.Psionic) != 0 && ("PSIÔNICO".Contains(q) || "PSIONICO".Contains(q))) return true;
+            if ((t & SquadUnitTags.MagicImmune) != 0 && "IMUNE".Contains(q)) return true;
+            if ((t & SquadUnitTags.Massive) != 0 && "MASSIVO".Contains(q)) return true;
+            if ((t & SquadUnitTags.Suicide) != 0 && "SUICIDA".Contains(q)) return true;
+            if ((t & SquadUnitTags.Summoned) != 0 && "INVOCADO".Contains(q)) return true;
+            if ((t & SquadUnitTags.Hover) != 0 && "FLUTUA".Contains(q)) return true;
+            if ((t & SquadUnitTags.AirTransport) != 0 && "TRANSPORTE".Contains(q)) return true;
+            if ((t & SquadUnitTags.Detector) != 0 && "DETECTOR".Contains(q)) return true;
+            return false;
         }
 
         private static bool MatchesAlignment(SquadUnitDef u, string filter)
@@ -737,11 +970,12 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         // ── ABA 3: MONSTROS, NAVES, LOTE D & COLETORES WARCRAFT ──────────────
 
-        private void BuildMonstersAndShipsTab(VisualElement parent, SquadPlayerState p, List<SquadUnitDef> monList, List<SquadUnitDef> shipList, bool en)
+        private void BuildMonstersAndShipsTab(VisualElement parent, SquadPlayerState p, List<SquadUnitDef> monList, List<SquadUnitDef> shipList)
         {
-            var monHead = new Label(en
-                ? $"ANU MONSTER SANCTUARY ({monList.Count} CREATURES & TACTICALS)"
-                : $"SANTUÁRIO DE MONSTROS ANU ({monList.Count} CRIATURAS & TÁTICAS)");
+            var monHead = new Label(LocFmt("pc.head_monsters",
+                "SANTUÁRIO DE MONSTROS ANU ({0} CRIATURAS & TÁTICAS)",
+                "ANU MONSTER SANCTUARY ({0} CREATURES & TACTICALS)",
+                monList.Count));
             monHead.AddToClassList("pc-section-heading");
             parent.Add(monHead);
 
@@ -751,11 +985,12 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             monGrid.AddToClassList("pc-grid-3");
             parent.Add(monGrid);
             foreach (var m in monList)
-                BuildTroopCard(monGrid, m, monDen, SquadStructureBranch.MonsterDen, monLv, p.WaveConfig.MonsterLineup, false, en);
+                BuildTroopCard(monGrid, m, monDen, SquadStructureBranch.MonsterDen, monLv, p.WaveConfig.MonsterLineup, false);
 
-            var shipHead = new Label(en
-                ? $"ANU STAR HANGAR ({shipList.Count} AIR & COSMIC SHIPS)"
-                : $"HANGAR ESTELAR ANU ({shipList.Count} NAVES AÉREAS & CÓSMICAS)");
+            var shipHead = new Label(LocFmt("pc.head_ships",
+                "HANGAR ESTELAR ANU ({0} NAVES AÉREAS & CÓSMICAS)",
+                "ANU STAR HANGAR ({0} AIR & COSMIC SHIPS)",
+                shipList.Count));
             shipHead.AddToClassList("pc-section-heading");
             parent.Add(shipHead);
 
@@ -765,11 +1000,11 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             shipGrid.AddToClassList("pc-grid-3");
             parent.Add(shipGrid);
             foreach (var s in shipList)
-                BuildTroopCard(shipGrid, s, hangar, SquadStructureBranch.ShipHangar, shipLv, p.WaveConfig.ShipLineup, false, en);
+                BuildTroopCard(shipGrid, s, hangar, SquadStructureBranch.ShipHangar, shipLv, p.WaveConfig.ShipLineup, false);
 
-            var workHead = new Label(en
-                ? "WARCRAFT HARVESTERS (SPIDER ROVER | HOVER DRONE | GOLEM)"
-                : "COLETORES WARCRAFT (ROVER ARANHA | HOVER DRONE | GOLEM INDÍGENA)");
+            var workHead = new Label(Loc("pc.head_workers",
+                "COLETORES WARCRAFT (ROVER ARANHA | HOVER DRONE | GOLEM INDÍGENA)",
+                "WARCRAFT HARVESTERS (SPIDER ROVER | HOVER DRONE | GOLEM)"));
             workHead.AddToClassList("pc-section-heading");
             parent.Add(workHead);
 
@@ -782,7 +1017,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             foreach (var wid in workerIds)
             {
                 var wd = SquadCatalog.Unit(wid);
-                if (wd != null) BuildTroopCard(wGrid, wd, main, SquadStructureBranch.Citadel, refLv, null, false, en, reqLevelBranch: SquadStructureBranch.MineRefinery);
+                if (wd != null) BuildTroopCard(wGrid, wd, main, SquadStructureBranch.Citadel, refLv, null, false, reqLevelBranch: SquadStructureBranch.MineRefinery);
             }
         }
 
@@ -794,7 +1029,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             int structureLv,
             List<string> waveLineup,
             bool isArchon,
-            bool en,
             bool readOnlyIntel = false,
             string creepTierClass = null,
             string creepTierBadgeText = null,
@@ -836,7 +1070,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             if (isArchon) nameLbl.AddToClassList("pc-card-title--archon");
             titleRow.Add(nameLbl);
 
-            AddAltitudeLayerBadge(titleRow, u.ResolveAltitudeLayer(), en);
+            AddAltitudeLayerBadge(titleRow, u.ResolveAltitudeLayer());
 
             if (!string.IsNullOrEmpty(creepTierBadgeText))
             {
@@ -848,12 +1082,14 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             info.Add(titleRow);
 
             var effectiveBranch = reqLevelBranch ?? (u.Role == SquadUnitRole.Worker ? SquadStructureBranch.MineRefinery : spawnerBranch);
+            string lvReqFmt = LocFmt("hud.level_fmt", "Nv.{0}", "Lv.{0}", u.RequiredStructureLevel);
             string reqLabel = u.Role == SquadUnitRole.Worker && u.RequiredStructureLevel > 1
-                ? $"{FormatBranchShortLabel(effectiveBranch, en)} {(en ? "Lv." : "Nv.")}{u.RequiredStructureLevel}+"
-                : $"{(en ? "Lv." : "Nv.")}{u.RequiredStructureLevel}+";
-            var meta = new Label(en
-                ? $"HP {u.MaxHp:0} | DMG {u.Damage} | Rng {u.AttackRange:0.#}m | {reqLabel}"
-                : $"HP {u.MaxHp:0} | DMG {u.Damage} | Alc {u.AttackRange:0.#}m | {reqLabel}");
+                ? $"{FormatBranchShortLabel(effectiveBranch)} {lvReqFmt}+"
+                : $"{lvReqFmt}+";
+            var meta = new Label(LocFmt("pc.troop_meta",
+                "HP {0:0} | DMG {1} | Alc {2:0.#}m | {3}",
+                "HP {0:0} | DMG {1} | Rng {2:0.#}m | {3}",
+                u.MaxHp, u.Damage, u.AttackRange, reqLabel));
             meta.AddToClassList("pc-card-meta");
             info.Add(meta);
 
@@ -876,11 +1112,11 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             }
 
             // Badges SC2 Tags + Spell / Divine
-            AddUnitTagsAndCombatTypesRow(card, u.Tags, u.AttackType, u.ArmorType, isArchon, en);
+            AddUnitTagsAndCombatTypesRow(card, u.Tags, u.AttackType, u.ArmorType, isArchon);
 
             // Contra-ataque / Armadura
             var counter = new Label(
-                $"{FormatAttackCounterSummary(u.AttackType, en)} | {FormatArmorStrengthSummary(u.ArmorType, en)}");
+                $"{FormatAttackCounterSummary(u.AttackType)} | {FormatArmorStrengthSummary(u.ArmorType)}");
             counter.AddToClassList("pc-counter-line");
             card.Add(counter);
 
@@ -918,20 +1154,22 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             var uidLocal = u.Id;
             var canTrain = spawner != null ? _sim.CanTrain(spawner, uidLocal) : SquadCommandResult.MissingRequirement;
 
-            var train1Btn = new Button(() => TrainBatch(spawner, spawnerBranch, uidLocal, unitDisplayName, 1, en));
+            var train1Btn = new Button(() => TrainBatch(spawner, spawnerBranch, uidLocal, unitDisplayName, 1));
             train1Btn.AddToClassList("pc-btn");
             train1Btn.AddToClassList("pc-btn--batch");
             train1Btn.AddToClassList(canTrain == SquadCommandResult.Ok ? "pc-btn--cyan" : "pc-btn--disabled");
             train1Btn.text = !unlocked ? reqLabel : "+1";
             train1Btn.SetEnabled(canTrain == SquadCommandResult.Ok);
+            _liveTrainBtns.Add((train1Btn, spawnerBranch, uidLocal, "pc-btn--cyan"));
             actRow.Add(train1Btn);
 
-            var train5Btn = new Button(() => TrainBatch(spawner, spawnerBranch, uidLocal, unitDisplayName, 5, en));
+            var train5Btn = new Button(() => TrainBatch(spawner, spawnerBranch, uidLocal, unitDisplayName, 5));
             train5Btn.AddToClassList("pc-btn");
             train5Btn.AddToClassList("pc-btn--batch");
             train5Btn.AddToClassList(canTrain == SquadCommandResult.Ok ? "pc-btn--gold" : "pc-btn--disabled");
             train5Btn.text = "+5";
             train5Btn.SetEnabled(canTrain == SquadCommandResult.Ok);
+            _liveTrainBtns.Add((train5Btn, spawnerBranch, uidLocal, "pc-btn--gold"));
             actRow.Add(train5Btn);
 
             if (waveLineup != null)
@@ -942,12 +1180,18 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     if (waveLineup.Contains(uidLocal))
                     {
                         if (waveLineup.Count > 1) waveLineup.Remove(uidLocal);
-                        SetFeedback(en ? $"{unitDisplayName} removed from auto wave roster." : $"{unitDisplayName} removido da escalação automática de ondas.", false);
+                        SetFeedback(LocFmt("pc.wave_removed",
+                            "{0} removido da escalação automática de ondas.",
+                            "{0} removed from auto wave roster.",
+                            unitDisplayName), false);
                     }
                     else
                     {
                         waveLineup.Add(uidLocal);
-                        SetFeedback(en ? $"{unitDisplayName} added to auto waves across 3 lanes!" : $"{unitDisplayName} ativado nas ondas automáticas das 3 rotas!", false);
+                        SetFeedback(LocFmt("pc.wave_added",
+                            "{0} ativado nas ondas automáticas das 3 rotas!",
+                            "{0} added to auto waves across 3 lanes!",
+                            unitDisplayName), false);
                     }
                     RebuildUi();
                 });
@@ -959,7 +1203,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             }
         }
 
-        private void TrainBatch(SquadEntity fallbackSpawner, SquadStructureBranch branch, string unitId, string unitName, int count, bool en)
+        private void TrainBatch(SquadEntity fallbackSpawner, SquadStructureBranch branch, string unitId, string unitName, int count)
         {
             int queued = 0;
             SquadCommandResult lastErr = SquadCommandResult.Ok;
@@ -980,17 +1224,22 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 }
             }
             if (queued > 0)
-                SetFeedback(en ? $"{queued}x {unitName} queued in global production!" : $"{queued}x {unitName} adicionado à fila global de produção!", false);
+                SetFeedback(LocFmt("pc.queued_fmt",
+                    "{0}x {1} adicionado à fila global de produção!",
+                    "{0}x {1} queued in global production!",
+                    queued, unitName), false);
             else
-                SetFeedback(FormatCommandResult(lastErr, en), true);
+                SetFeedback(FormatCommandResult(lastErr), true);
             RebuildUi();
         }
 
         // ── ABA 4: TECH TREE TIER 1->5, BASES, PRESETS & ECONOMIA/MIN ────────
 
-        private void BuildTechTreeAndBasesTab(VisualElement parent, SquadPlayerState p, bool en)
+        private void BuildTechTreeAndBasesTab(VisualElement parent, SquadPlayerState p)
         {
-            var econHead = new Label(en ? "ECONOMY & REAL-TIME TELEMETRY" : "ECONOMIA & TELEMETRIA EM TEMPO REAL");
+            var econHead = new Label(Loc("pc.head_econ",
+                "ECONOMIA & TELEMETRIA EM TEMPO REAL",
+                "ECONOMY & REAL-TIME TELEMETRY"));
             econHead.AddToClassList("pc-section-heading");
             parent.Add(econHead);
 
@@ -1003,18 +1252,20 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             int upPct = Mathf.RoundToInt(upMult * 100f);
             string upIcon = upMult >= 0.99f ? IconUpkeepNone : upMult >= 0.65f ? IconUpkeepLow : IconUpkeepHigh;
             string upLabel = string.IsNullOrEmpty(econ.UpkeepBandLabel)
-                ? (en ? "UPKEEP INCOME" : "RENDA UPKEEP")
-                : (en ? $"UPKEEP ({econ.UpkeepBandLabel})" : $"UPKEEP ({econ.UpkeepBandLabel})");
+                ? Loc("pc.econ_upkeep_income", "RENDA UPKEEP", "UPKEEP INCOME")
+                : LocFmt("pc.econ_upkeep_band", "UPKEEP ({0})", "UPKEEP ({0})", LocPt(econ.UpkeepBandLabel));
 
-            AddEconCard(econGrid, IconCrystal, $"{econ.MineralsPerMin}/min", en ? "EST. CRYSTALS" : "CRISTAIS ESTIM.", false);
-            AddEconCard(econGrid, IconMetal, $"{econ.MetalsPerMin}/min", en ? "EST. METAL" : "METAL ESTIM.", false);
+            AddEconCard(econGrid, IconCrystal, $"{econ.MineralsPerMin}/min", Loc("pc.econ_crystals", "CRISTAIS ESTIM.", "EST. CRYSTALS"), false);
+            AddEconCard(econGrid, IconMetal, $"{econ.MetalsPerMin}/min", Loc("pc.econ_metal", "METAL ESTIM.", "EST. METAL"), false);
             AddEconCard(econGrid, upIcon, $"{upPct}%", upLabel, upMult < 0.99f);
-            AddEconCard(econGrid, IconWorker, $"{econ.ActiveMiners}", en ? "ACTIVE MINERS" : "COLETORES ATIVOS", false);
-            AddEconCard(econGrid, econ.IdleWorkers > 0 ? IconWarning : IconWorker, $"{econ.IdleWorkers}", en ? "IDLE [.]" : "OCIOSOS [.]", econ.IdleWorkers > 0);
-            AddEconCard(econGrid, IconArmy, $"{econ.TotalArmyUnits}", en ? "COMBAT UNITS" : "UNIDADES COMBATE", false);
-            AddEconCard(econGrid, IconStar, $"{econ.HeroCount}", en ? "ACTIVE HEROES" : "CAMPEÕES ATIVOS", false);
+            AddEconCard(econGrid, IconWorker, $"{econ.ActiveMiners}", Loc("pc.econ_miners", "COLETORES ATIVOS", "ACTIVE MINERS"), false);
+            AddEconCard(econGrid, econ.IdleWorkers > 0 ? IconWarning : IconWorker, $"{econ.IdleWorkers}", Loc("pc.econ_idle", "OCIOSOS [.]", "IDLE [.]"), econ.IdleWorkers > 0);
+            AddEconCard(econGrid, IconArmy, $"{econ.TotalArmyUnits}", Loc("pc.econ_army", "UNIDADES COMBATE", "COMBAT UNITS"), false);
+            AddEconCard(econGrid, IconStar, $"{econ.HeroCount}", Loc("pc.econ_heroes", "CAMPEÕES ATIVOS", "ACTIVE HEROES"), false);
 
-            var presetHead = new Label(en ? "WAVE COMPOSITION PRESETS (LOL/SC2)" : "PRESETS DE COMPOSIÇÃO DE ONDA (ESTILO LOL/SC2)");
+            var presetHead = new Label(Loc("pc.head_presets",
+                "PRESETS DE COMPOSIÇÃO DE ONDA (ESTILO LOL/SC2)",
+                "WAVE COMPOSITION PRESETS (LOL/SC2)"));
             presetHead.AddToClassList("pc-section-heading");
             parent.Add(presetHead);
 
@@ -1037,9 +1288,10 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 var b = new Button(() =>
                 {
                     SquadTechTreeAndCounterRules.ApplyWavePreset(_sim, _human, captured);
-                    SetFeedback(en
-                        ? $"Wave preset switched to: {FormatWavePresetLabel(captured, true)}."
-                        : $"Preset de onda alterado para: {FormatWavePresetLabel(captured, false)}.", false);
+                    SetFeedback(LocFmt("pc.preset_changed",
+                        "Preset de onda alterado para: {0}.",
+                        "Wave preset switched to: {0}.",
+                        FormatWavePresetLabel(captured)), false);
                     RebuildUi();
                 });
                 b.AddToClassList("pc-preset-btn");
@@ -1049,11 +1301,13 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     : preset == SquadWavePreset.Siege ? IconUpgrade
                     : preset == SquadWavePreset.Rush ? IconWave
                     : IconArmy;
-                CosmicUi.SetButtonIconAndText(b, pIcon, FormatWavePresetLabel(preset, en), 14f, 6f);
+                CosmicUi.SetButtonIconAndText(b, pIcon, FormatWavePresetLabel(preset), 14f, 6f);
                 presetRow.Add(b);
             }
 
-            var techHead = new Label(en ? "ANU TECH TREE (TIER 1 to TIER 5)" : "ÁRVORE TECNOLÓGICA ANU (TIER 1 a TIER 5)");
+            var techHead = new Label(Loc("pc.head_tech_tree",
+                "ÁRVORE TECNOLÓGICA ANU (TIER 1 a TIER 5)",
+                "ANU TECH TREE (TIER 1 to TIER 5)"));
             techHead.AddToClassList("pc-section-heading");
             parent.Add(techHead);
 
@@ -1066,7 +1320,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             {
                 var col = new VisualElement();
                 col.AddToClassList("pc-tech-col");
-                var ch = new Label($"TIER {tier}");
+                var ch = new Label(LocFmt("hud.tier_fmt", "TIER {0}", "TIER {0}", tier).ToUpperInvariant());
                 ch.AddToClassList("pc-tech-col-header");
                 col.Add(ch);
 
@@ -1094,7 +1348,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                         AddPngIcon(top, stIcon, 14f);
                         card.Add(top);
 
-                        var meta = new Label($"{LocPt(node.BranchNamePt)} | {(en ? "Lv." : "Nv.")}{node.Level}/{node.MaxLevel}");
+                        var meta = new Label($"{LocPt(node.BranchNamePt)} | {LocFmt("hud.level_fmt", "Nv.{0}", "Lv.{0}", node.Level)}/{node.MaxLevel}");
                         meta.AddToClassList("pc-tech-node-meta");
                         card.Add(meta);
 
@@ -1109,16 +1363,16 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 }
                 if (countInTier == 0)
                 {
-                    var empty = new Label(en ? "No nodes in this Tier" : "Sem nós neste Tier");
+                    var empty = new Label(Loc("pc.tech_empty_tier", "Sem nós neste Tier", "No nodes in this Tier"));
                     empty.AddToClassList("pc-tech-node-meta");
                     col.Add(empty);
                 }
                 board.Add(col);
             }
 
-            var buildHead = new Label(en
-                ? "QUICK CONSTRUCTION (ENTERS 3D GHOST PLACEMENT)"
-                : "CONSTRUÇÃO RÁPIDA DE ESTRUTURAS (MODO GHOST PLACEMENT 3D)");
+            var buildHead = new Label(Loc("pc.head_quick_build",
+                "CONSTRUÇÃO RÁPIDA DE ESTRUTURAS (MODO GHOST PLACEMENT 3D)",
+                "QUICK CONSTRUCTION (ENTERS 3D GHOST PLACEMENT)"));
             buildHead.AddToClassList("pc-section-heading");
             parent.Add(buildHead);
 
@@ -1157,7 +1411,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 {
                     var reqDef = SquadCatalog.Building(def.RequiresBuilding);
                     string reqName = reqDef != null ? LocPt(reqDef.NamePt) : def.RequiresBuilding;
-                    var reqLbl = new Label(en ? $"Requires: {reqName}" : $"Requer: {reqName}");
+                    var reqLbl = new Label(LocFmt("pc.requires_fmt", "Requer: {0}", "Requires: {0}", reqName));
                     reqLbl.AddToClassList("pc-tech-node-req");
                     card.Add(reqLbl);
                 }
@@ -1167,8 +1421,10 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 bNow.AddToClassList("pc-btn");
                 bNow.AddToClassList("pc-btn-build-now");
                 bNow.AddToClassList(hasReq && canAfford ? "pc-btn--emerald" : "pc-btn--disabled");
-                CosmicUi.SetButtonIconAndText(bNow, IconBuild, en ? "BUILD NOW" : "CONSTRUIR AGORA", 14f, 6f);
+                CosmicUi.SetButtonIconAndText(bNow, IconBuild,
+                    Loc("pc.build_now", "CONSTRUIR AGORA", "BUILD NOW"), 14f, 6f);
                 bNow.SetEnabled(hasReq && canAfford);
+                _liveBuildBtns.Add((bNow, capturedBid));
                 card.Add(bNow);
 
                 buildGrid.Add(card);
@@ -1184,7 +1440,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         // ── ABA 5: BASE ARCONDE, 6 GENERAIS + 13 EXCL. + 4 LOTE D + 11 MON. + 5 NAVES ──
 
-        private void BuildArchonIntelTab(VisualElement parent, bool en)
+        private void BuildArchonIntelTab(VisualElement parent)
         {
             var enemy = _human == SquadFaction.Expedition ? SquadFaction.Void : SquadFaction.Expedition;
             var ep = _sim.Player(enemy);
@@ -1203,10 +1459,16 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             parent.Add(headerRow);
 
             string citStatus = citadel != null
-                ? (en
-                    ? $"ARCHON CATHEDRAL CITADEL: {Mathf.CeilToInt(citadel.Hp)}/{Mathf.CeilToInt(citadel.MaxHp)} HP (Lv.{ep.GetStructureLevel(SquadStructureBranch.Citadel)})  |  Spires: {enemyTowers} (Lv.{ep.GetStructureLevel(SquadStructureBranch.Tower)})  |  Waves: #{ep.WaveConfig.WavesDispatched}"
-                    : $"CIDADELA CATEDRAL ARCONDE: {Mathf.CeilToInt(citadel.Hp)}/{Mathf.CeilToInt(citadel.MaxHp)} HP (Nv.{ep.GetStructureLevel(SquadStructureBranch.Citadel)})  |  Torres Espinho: {enemyTowers} (Nv.{ep.GetStructureLevel(SquadStructureBranch.Tower)})  |  Ondas Arconde: #{ep.WaveConfig.WavesDispatched}")
-                : (en ? "ARCHON CITADEL DESTROYED!" : "CIDADELA ARCONDE DESTRUÍDA!");
+                ? LocFmt("pc.archon_citadel_status",
+                    "CIDADELA CATEDRAL ARCONDE: {0}/{1} HP (Nv.{2})  |  Torres Espinho: {3} (Nv.{4})  |  Ondas Arconde: #{5}",
+                    "ARCHON CATHEDRAL CITADEL: {0}/{1} HP (Lv.{2})  |  Spires: {3} (Lv.{4})  |  Waves: #{5}",
+                    Mathf.CeilToInt(citadel.Hp),
+                    Mathf.CeilToInt(citadel.MaxHp),
+                    ep.GetStructureLevel(SquadStructureBranch.Citadel),
+                    enemyTowers,
+                    ep.GetStructureLevel(SquadStructureBranch.Tower),
+                    ep.WaveConfig.WavesDispatched)
+                : Loc("archon.citadel_destroyed", "CIDADELA ARCONDE DESTRUÍDA!", "ARCHON CITADEL DESTROYED!").ToUpperInvariant();
             var banner = new VisualElement();
             banner.AddToClassList("pc-status-banner");
             banner.AddToClassList("pc-archon-banner-flex");
@@ -1219,13 +1481,15 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             var visitBtn = new Button(HandleVisitArchonBase);
             visitBtn.AddToClassList("pc-btn");
             visitBtn.AddToClassList("pc-btn--archon-cta");
-            CosmicUi.SetButtonIconAndText(visitBtn, IconArchonGate, en ? "CHALLENGE ARCHON BASE" : "DESAFIAR BASE ARCONDE", 18f, 7f);
+            CosmicUi.SetButtonIconAndText(visitBtn, IconArchonGate,
+                Loc("modal.visit_archon_base", "DESAFIAR BASE ARCONDE", "CHALLENGE ARCHON BASE").ToUpperInvariant(), 18f, 7f);
             headerRow.Add(visitBtn);
 
             // 1. 6 Generais Arcondes
-            var genHead = new Label(en
-                ? $"ARCHON EMPIRE GENERALS ({SquadConquestCatalog.ArchonGenerals.Count} COMMANDERS)"
-                : $"GENERAIS ESPECIAIS DO IMPÉRIO ARCONDE ({SquadConquestCatalog.ArchonGenerals.Count} COMANDANTES)");
+            var genHead = new Label(LocFmt("pc.head_archon_generals",
+                "GENERAIS ESPECIAIS DO IMPÉRIO ARCONDE ({0} COMANDANTES)",
+                "ARCHON EMPIRE GENERALS ({0} COMMANDERS)",
+                SquadConquestCatalog.ArchonGenerals.Count));
             genHead.AddToClassList("pc-section-heading");
             parent.Add(genHead);
 
@@ -1265,24 +1529,25 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 body.AddToClassList("pc-card-body");
                 card.Add(body);
 
-                var title = new Label($"{LocPt(gen.NamePt)} - {LocPt(gen.TitlePt)}");
+                string genKeyPrefix = string.IsNullOrEmpty(gen.GeneralId) ? null : "general." + gen.GeneralId;
+                var title = new Label($"{LocPt(gen.NamePt, genKeyPrefix != null ? genKeyPrefix + ".name" : null)} - {LocPt(gen.TitlePt, genKeyPrefix != null ? genKeyPrefix + ".title" : null)}");
                 title.AddToClassList("pc-card-title");
                 title.AddToClassList("pc-card-title--archon");
                 body.Add(title);
 
                 string liveTag = live == null
-                    ? (en ? "IMPERIAL RESERVE (Other Planet)" : "RESERVA IMPERIAL (Outro Planeta)")
+                    ? Loc("pc.gen_reserve", "RESERVA IMPERIAL (Outro Planeta)", "IMPERIAL RESERVE (Other Planet)")
                     : live.HeroDead
-                        ? (en ? $"DEFEATED | Revives in {Mathf.CeilToInt(live.ReviveTimer)}s" : $"ABATIDO | Renasce no Altar em {Mathf.CeilToInt(live.ReviveTimer)}s")
-                        : (en ? $"IN BATTLE (Lv.{live.Level}) | HP {Mathf.CeilToInt(live.Hp)}/{Mathf.CeilToInt(live.MaxHp)}" : $"EM CAMPO (Nv.{live.Level}) | HP {Mathf.CeilToInt(live.Hp)}/{Mathf.CeilToInt(live.MaxHp)}");
-                var meta = new Label($"{LocPt(gen.RolePt)}  |  {liveTag}");
+                        ? LocFmt("pc.gen_reviving", "ABATIDO | Renasce no Altar em {0}s", "DEFEATED | Revives in {0}s", Mathf.CeilToInt(live.ReviveTimer))
+                        : LocFmt("pc.gen_live", "EM CAMPO (Nv.{0}) | HP {1}/{2}", "IN BATTLE (Lv.{0}) | HP {1}/{2}", live.Level, Mathf.CeilToInt(live.Hp), Mathf.CeilToInt(live.MaxHp));
+                var meta = new Label($"{LocPt(gen.RolePt, genKeyPrefix != null ? genKeyPrefix + ".role" : null)}  |  {liveTag}");
                 meta.AddToClassList("pc-card-meta");
                 body.Add(meta);
 
                 if (gen.HeroDef?.Body != null)
-                    AddUnitTagsAndCombatTypesRow(body, gen.HeroDef.Body.Tags, gen.HeroDef.Body.AttackType, gen.HeroDef.Body.ArmorType, true, en);
+                    AddUnitTagsAndCombatTypesRow(body, gen.HeroDef.Body.Tags, gen.HeroDef.Body.AttackType, gen.HeroDef.Body.ArmorType, true);
 
-                var lore = new Label(LocPt(gen.LorePt));
+                var lore = new Label(LocPt(gen.LorePt, genKeyPrefix != null ? genKeyPrefix + ".lore" : null));
                 lore.AddToClassList("pc-card-desc");
                 body.Add(lore);
 
@@ -1294,7 +1559,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     chip.AddToClassList("pc-skill-chip-row");
                     chip.AddToClassList("pc-skill-chip-row--archon");
                     AddPngIcon(chip, IconStar, 11f);
-                    var chipTxt = new Label(LocPt(ab.NamePt));
+                    string abKey = string.IsNullOrEmpty(ab.SkillId) ? null : "skill." + ab.SkillId + ".name";
+                    var chipTxt = new Label(LocPt(ab.NamePt, abKey));
                     chipTxt.AddToClassList("pc-skill-chip-text");
                     chipTxt.AddToClassList("pc-skill-chip-text--archon");
                     chip.Add(chipTxt);
@@ -1304,60 +1570,64 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             }
 
             // 2. 13 Exclusivas Arconde
-            var exclHead = new Label(en
-                ? $"ARCHON EXCLUSIVE TROOPS ({SquadExpandedRosterCatalog.ArchonExclusiveUnits.Count})"
-                : $"TROPAS EXCLUSIVAS DO IMPÉRIO ARCONDE ({SquadExpandedRosterCatalog.ArchonExclusiveUnits.Count})");
+            var exclHead = new Label(LocFmt("pc.head_archon_excl",
+                "TROPAS EXCLUSIVAS DO IMPÉRIO ARCONDE ({0})",
+                "ARCHON EXCLUSIVE TROOPS ({0})",
+                SquadExpandedRosterCatalog.ArchonExclusiveUnits.Count));
             exclHead.AddToClassList("pc-section-heading");
             parent.Add(exclHead);
             var exclGrid = new VisualElement();
             exclGrid.AddToClassList("pc-grid-3");
             parent.Add(exclGrid);
             foreach (var u in SquadExpandedRosterCatalog.ArchonExclusiveUnits)
-                BuildTroopCard(exclGrid, u, null, SquadStructureBranch.GroundBarracks, 5, null, true, en, readOnlyIntel: true);
+                BuildTroopCard(exclGrid, u, null, SquadStructureBranch.GroundBarracks, 5, null, true, readOnlyIntel: true);
 
             // 3. 4 Lote D Arconde (Combate Vertical Ground/Air/Cosmic)
             var lotDArchon = new List<SquadUnitDef>();
             foreach (var u in SquadExpandedRosterCatalog.LotDVerticalCombatUnits)
                 if (u != null && u.Faction == SquadFaction.Void) lotDArchon.Add(u);
-            var lotDHead = new Label(en
-                ? $"ARCHON LOT D VERTICAL UNITS ({lotDArchon.Count})"
-                : $"ARCONDE — LOTE D COMBATE VERTICAL ({lotDArchon.Count})");
+            var lotDHead = new Label(LocFmt("pc.head_archon_lotd",
+                "ARCONDE — LOTE D COMBATE VERTICAL ({0})",
+                "ARCHON LOT D VERTICAL UNITS ({0})",
+                lotDArchon.Count));
             lotDHead.AddToClassList("pc-section-heading");
             parent.Add(lotDHead);
             var lotDGrid = new VisualElement();
             lotDGrid.AddToClassList("pc-grid-3");
             parent.Add(lotDGrid);
             foreach (var u in lotDArchon)
-                BuildTroopCard(lotDGrid, u, null, SquadStructureBranch.ShipHangar, 5, null, true, en, readOnlyIntel: true);
+                BuildTroopCard(lotDGrid, u, null, SquadStructureBranch.ShipHangar, 5, null, true, readOnlyIntel: true);
 
             // 4. 11 Monstros Corrompidos Arconde
-            var monHead = new Label(en
-                ? $"ARCHON ABYSSAL MONSTERS ({SquadConquestCatalog.ArchonMonsters.Count})"
-                : $"MONSTROS CORROMPIDOS DA FOSSA ARCONDE ({SquadConquestCatalog.ArchonMonsters.Count})");
+            var monHead = new Label(LocFmt("pc.head_archon_monsters",
+                "MONSTROS CORROMPIDOS DA FOSSA ARCONDE ({0})",
+                "ARCHON ABYSSAL MONSTERS ({0})",
+                SquadConquestCatalog.ArchonMonsters.Count));
             monHead.AddToClassList("pc-section-heading");
             parent.Add(monHead);
             var monGrid = new VisualElement();
             monGrid.AddToClassList("pc-grid-3");
             parent.Add(monGrid);
             foreach (var u in SquadConquestCatalog.ArchonMonsters)
-                BuildTroopCard(monGrid, u, null, SquadStructureBranch.MonsterDen, 5, null, true, en, readOnlyIntel: true);
+                BuildTroopCard(monGrid, u, null, SquadStructureBranch.MonsterDen, 5, null, true, readOnlyIntel: true);
 
             // 5. 5 Naves da Armada Arconde
-            var shipHead = new Label(en
-                ? $"ARCHON ARMADA SHIPS ({SquadConquestCatalog.ArchonShips.Count})"
-                : $"NAVES DA ARMADA ORBITAL ARCONDE ({SquadConquestCatalog.ArchonShips.Count})");
+            var shipHead = new Label(LocFmt("pc.head_archon_ships",
+                "NAVES DA ARMADA ORBITAL ARCONDE ({0})",
+                "ARCHON ARMADA SHIPS ({0})",
+                SquadConquestCatalog.ArchonShips.Count));
             shipHead.AddToClassList("pc-section-heading");
             parent.Add(shipHead);
             var shipGrid = new VisualElement();
             shipGrid.AddToClassList("pc-grid-3");
             parent.Add(shipGrid);
             foreach (var u in SquadConquestCatalog.ArchonShips)
-                BuildTroopCard(shipGrid, u, null, SquadStructureBranch.ShipHangar, 5, null, true, en, readOnlyIntel: true);
+                BuildTroopCard(shipGrid, u, null, SquadStructureBranch.ShipHangar, 5, null, true, readOnlyIntel: true);
         }
 
         // ── ABA 6: BESTIARIO / 60 CREEPS (Verde / Laranja / Vermelho / Boss) ─
 
-        private void BuildBestiaryTab(VisualElement parent, List<SquadUnitDef> allCreeps, bool en)
+        private void BuildBestiaryTab(VisualElement parent, List<SquadUnitDef> allCreeps)
         {
             var toolbar = new VisualElement();
             toolbar.AddToClassList("pc-filter-toolbar");
@@ -1368,15 +1638,15 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             filterRow.AddToClassList("pc-filter-row--compact");
             toolbar.Add(filterRow);
 
-            AddCreepFilterBtn(filterRow, en ? $"ALL ({allCreeps.Count})" : $"TODOS ({allCreeps.Count})", "ALL");
-            AddCreepFilterBtn(filterRow, en ? "GREEN (Lv.1-2)" : "VERDE (Nv.1-2)", "GREEN");
-            AddCreepFilterBtn(filterRow, en ? "ORANGE (Lv.3-5)" : "LARANJA (Nv.3-5)", "ORANGE");
-            AddCreepFilterBtn(filterRow, en ? "RED (Lv.6-7)" : "VERMELHO (Nv.6-7)", "RED");
-            AddCreepFilterBtn(filterRow, en ? "BOSS (Lv.8+)" : "BOSS (Nv.8+)", "BOSS");
+            AddCreepFilterBtn(filterRow, LocFmt("pc.creep_all", "TODOS ({0})", "ALL ({0})", allCreeps.Count), "ALL");
+            AddCreepFilterBtn(filterRow, Loc("pc.creep_green", "VERDE (Nv.1-2)", "GREEN (Lv.1-2)"), "GREEN");
+            AddCreepFilterBtn(filterRow, Loc("pc.creep_orange", "LARANJA (Nv.3-5)", "ORANGE (Lv.3-5)"), "ORANGE");
+            AddCreepFilterBtn(filterRow, Loc("pc.creep_red", "VERMELHO (Nv.6-7)", "RED (Lv.6-7)"), "RED");
+            AddCreepFilterBtn(filterRow, Loc("pc.creep_boss", "BOSS (Nv.8+)", "BOSS (Lv.8+)"), "BOSS");
 
             var searchWrap = new VisualElement();
             searchWrap.AddToClassList("pc-search-wrap");
-            var searchLbl = new Label(en ? "SEARCH:" : "BUSCAR:");
+            var searchLbl = new Label(Loc("pc.search_label", "BUSCAR:", "SEARCH:"));
             searchLbl.AddToClassList("pc-search-label");
             searchWrap.Add(searchLbl);
             var searchField = new TextField { value = _bestiarySearchQuery };
@@ -1387,7 +1657,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             {
                 _bestiarySearchQuery = evt.newValue ?? "";
                 if (_liveGridContainer != null)
-                    PopulateBestiaryGrid(_liveGridContainer, allCreeps, en);
+                    PopulateBestiaryGrid(_liveGridContainer, allCreeps);
             });
             searchWrap.Add(searchField);
             toolbar.Add(searchWrap);
@@ -1395,10 +1665,10 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             _liveGridContainer = new VisualElement();
             _liveGridContainer.AddToClassList("pc-grid-3");
             parent.Add(_liveGridContainer);
-            PopulateBestiaryGrid(_liveGridContainer, allCreeps, en);
+            PopulateBestiaryGrid(_liveGridContainer, allCreeps);
         }
 
-        private void PopulateBestiaryGrid(VisualElement grid, List<SquadUnitDef> allCreeps, bool en)
+        private void PopulateBestiaryGrid(VisualElement grid, List<SquadUnitDef> allCreeps)
         {
             grid.Clear();
             string q = (_bestiarySearchQuery ?? "").Trim().ToUpperInvariant();
@@ -1408,10 +1678,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             {
                 string tierKey = ResolveCreepTierKey(c.Level);
                 if (_creepTierFilter != "ALL" && tierKey != _creepTierFilter) continue;
-                if (!string.IsNullOrEmpty(q)
-                    && !(c.NamePt ?? "").ToUpperInvariant().Contains(q)
-                    && !LocPt(c.NamePt).ToUpperInvariant().Contains(q)
-                    && !(c.Id ?? "").ToUpperInvariant().Contains(q)) continue;
+                if (!MatchesUnitSearch(c, q)) continue;
 
                 string cardCls = tierKey == "BOSS" ? "pc-card--creep-boss"
                     : tierKey == "RED" ? "pc-card--creep-red"
@@ -1421,20 +1688,22 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     : tierKey == "RED" ? "pc-creep-tier-badge--red"
                     : tierKey == "ORANGE" ? "pc-creep-tier-badge--orange"
                     : "pc-creep-tier-badge--green";
-                string badgeTxt = tierKey == "BOSS" ? (en ? $"BOSS Lv.{c.Level}" : $"BOSS Nv.{c.Level}")
-                    : tierKey == "RED" ? (en ? $"RED Lv.{c.Level}" : $"VERM. Nv.{c.Level}")
-                    : tierKey == "ORANGE" ? (en ? $"ORANGE Lv.{c.Level}" : $"LAR. Nv.{c.Level}")
-                    : (en ? $"GREEN Lv.{c.Level}" : $"VERDE Nv.{c.Level}");
+                string badgeTxt = tierKey == "BOSS" ? LocFmt("pc.badge_boss", "BOSS Nv.{0}", "BOSS Lv.{0}", c.Level)
+                    : tierKey == "RED" ? LocFmt("pc.badge_red", "VERM. Nv.{0}", "RED Lv.{0}", c.Level)
+                    : tierKey == "ORANGE" ? LocFmt("pc.badge_orange", "LAR. Nv.{0}", "ORANGE Lv.{0}", c.Level)
+                    : LocFmt("pc.badge_green", "VERDE Nv.{0}", "GREEN Lv.{0}", c.Level);
 
                 BuildTroopCard(grid, c, null, SquadStructureBranch.MonsterDen, 5, null,
-                    isArchon: tierKey == "BOSS", en: en, readOnlyIntel: true,
+                    isArchon: tierKey == "BOSS", readOnlyIntel: true,
                     creepTierClass: cardCls, creepTierBadgeText: badgeTxt, creepTierBadgeClass: badgeCls);
                 shown++;
             }
 
             if (shown == 0)
             {
-                var empty = new Label(en ? "No creeps found for current filter." : "Nenhuma criatura encontrada para o filtro atual.");
+                var empty = new Label(Loc("pc.empty_creeps",
+                    "Nenhuma criatura encontrada para o filtro atual.",
+                    "No creeps found for current filter."));
                 empty.AddToClassList("pc-card-desc");
                 grid.Add(empty);
             }
@@ -1456,21 +1725,20 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 OnRequestVisitArchonBase.Invoke();
                 return;
             }
-            if (Application.CanStreamedLevelBeLoaded("Scene_ArchonBase"))
+            if (SquadBattleLauncher.LaunchArchonBase())
             {
                 Close();
-                SceneManager.LoadScene("Scene_ArchonBase");
+                return;
             }
-            else
-            {
-                SetFeedback(IsEnglish ? "Scene_ArchonBase is not registered in BuildSettings." : "Cena Scene_ArchonBase ainda não registrada no BuildSettings.", true);
-                RebuildUi();
-            }
+            SetFeedback(Loc("conquest.archon_scene_missing",
+                "Cena Scene_ArchonBase ainda não registrada no BuildSettings.",
+                "Scene_ArchonBase is not registered in BuildSettings."), true);
+            RebuildUi();
         }
 
         // ── Strip de Fila Global de Producao ao Vivo ─────────────────────────
 
-        private void BuildGlobalQueueStrip(VisualElement shell, bool en)
+        private void BuildGlobalQueueStrip(VisualElement shell)
         {
             var strip = new VisualElement();
             strip.AddToClassList("pc-global-queue-strip");
@@ -1479,7 +1747,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             var head = new VisualElement();
             head.AddToClassList("pc-global-queue-head");
             AddPngIcon(head, IconWave, 16f);
-            var hLbl = new Label(en ? "GLOBAL QUEUE\n(CLICK CANCELS 100%)" : "FILA GLOBAL\n(CLIQUE CANCELA 100%)");
+            var hLbl = new Label(Loc("pc.global_queue_head",
+                "FILA GLOBAL\n(CLIQUE CANCELA 100%)",
+                "GLOBAL QUEUE\n(CLICK CANCELS 100%)"));
             hLbl.AddToClassList("pc-global-queue-title");
             head.Add(hLbl);
             strip.Add(head);
@@ -1493,11 +1763,12 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private void PopulateGlobalQueueChips(VisualElement container)
         {
             container.Clear();
-            bool en = IsEnglish;
             var items = SquadTechTreeAndCounterRules.BuildGlobalProductionQueue(_sim, _human);
             if (items == null || items.Count == 0)
             {
-                var empty = new Label(en ? "No items in ANU production queues." : "Nenhum item em produção nas estruturas ANU.");
+                var empty = new Label(Loc("pc.global_queue_empty",
+                    "Nenhum item em produção nas estruturas ANU.",
+                    "No items in ANU production queues."));
                 empty.AddToClassList("pc-global-queue-empty");
                 container.Add(empty);
                 return;
@@ -1516,7 +1787,10 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     {
                         _sim.CancelProduction(b, qIdx);
                         string itemDisplayName = LocPt(item.ItemNamePt);
-                        SetFeedback(en ? $"Cancelled: {itemDisplayName} (100% refund)." : $"Cancelado: {itemDisplayName} (reembolso 100%).", false);
+                        SetFeedback(LocFmt("pc.queue_cancelled",
+                            "Cancelado: {0} (reembolso 100%).",
+                            "Cancelled: {0} (100% refund).",
+                            itemDisplayName), false);
                         RebuildUi();
                     }
                 });
@@ -1546,11 +1820,15 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         // ── Helpers de Badges (Layer, UnitTags, Spell/Divine, CardSlotFrame) ─
 
-        private static string FormatUpkeepText(float mult, bool en)
+        private static string FormatUpkeepText(float mult)
         {
             int pct = Mathf.RoundToInt(Mathf.Clamp01(mult) * 100f);
-            string band = pct >= 99 ? (en ? "NONE" : "LIVRE") : pct >= 65 ? (en ? "LOW" : "BAIXO") : (en ? "HIGH" : "ALTO");
-            return en ? $"Upkeep: {pct}% ({band})" : $"Upkeep: {pct}% ({band})";
+            string band = pct >= 99
+                ? Loc("pc.upkeep_none", "LIVRE", "NONE")
+                : pct >= 65
+                    ? Loc("pc.upkeep_low", "BAIXO", "LOW")
+                    : Loc("pc.upkeep_high", "ALTO", "HIGH");
+            return $"Upkeep: {pct}% ({band})";
         }
 
         private static void AddCardSlotFrame(VisualElement card, bool isArchon)
@@ -1561,7 +1839,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             card.Add(sf);
         }
 
-        private static void AddAltitudeLayerBadge(VisualElement parent, SquadAltitudeLayer layer, bool en)
+        private static void AddAltitudeLayerBadge(VisualElement parent, SquadAltitudeLayer layer)
         {
             var badge = new VisualElement();
             badge.AddToClassList("pc-layer-badge");
@@ -1569,17 +1847,17 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             if (layer == SquadAltitudeLayer.Cosmic)
             {
                 icon = IconLayerCosmic; cls = "pc-layer-badge--cosmic"; txtCls = "pc-layer-badge-text--cosmic";
-                label = en ? "COSMIC" : "CÓSMICA";
+                label = Loc("pc.layer_cosmic", "CÓSMICA", "COSMIC");
             }
             else if (layer == SquadAltitudeLayer.Air)
             {
                 icon = IconLayerAir; cls = "pc-layer-badge--air"; txtCls = "pc-layer-badge-text--air";
-                label = en ? "AIR" : "AÉREA";
+                label = Loc("pc.layer_air", "AÉREA", "AIR");
             }
             else
             {
                 icon = IconLayerGround; cls = "pc-layer-badge--ground"; txtCls = "pc-layer-badge-text--ground";
-                label = en ? "GROUND" : "SOLO";
+                label = Loc("pc.layer_ground", "SOLO", "GROUND");
             }
             badge.AddToClassList(cls);
             AddPngIcon(badge, icon, 11f);
@@ -1590,7 +1868,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             parent.Add(badge);
         }
 
-        private static void AddUnitTagsAndCombatTypesRow(VisualElement parent, SquadUnitTags tags, SquadAttackType atkType, SquadArmorType armType, bool isArchon, bool en)
+        private static void AddUnitTagsAndCombatTypesRow(VisualElement parent, SquadUnitTags tags, SquadAttackType atkType, SquadArmorType armType, bool isArchon)
         {
             bool hasSpecialType = atkType == SquadAttackType.Spell || armType == SquadArmorType.Divine;
             if (tags == SquadUnitTags.None && !hasSpecialType) return;
@@ -1604,7 +1882,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 sb.AddToClassList("pc-combat-type-badge");
                 sb.AddToClassList("pc-combat-type-badge--spell");
                 AddPngIcon(sb, IconAtkSpell, 11f);
-                var sl = new Label(en ? "SPELL" : "MAGIA");
+                var sl = new Label(Loc("pc.atk_spell", "MAGIA", "SPELL"));
                 sl.AddToClassList("pc-unit-tag-text");
                 sb.Add(sl);
                 row.Add(sb);
@@ -1615,42 +1893,42 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 db.AddToClassList("pc-combat-type-badge");
                 db.AddToClassList("pc-combat-type-badge--divine");
                 AddPngIcon(db, IconArmDivine, 11f);
-                var dl = new Label(en ? "DIVINE" : "DIVINA");
+                var dl = new Label(Loc("pc.arm_divine", "DIVINA", "DIVINE"));
                 dl.AddToClassList("pc-unit-tag-text");
                 db.Add(dl);
                 row.Add(db);
             }
 
             int added = 0;
-            void TryAdd(SquadUnitTags flag, string iconName, string pt, string eng)
+            void TryAdd(SquadUnitTags flag, string iconName, string key, string pt, string eng)
             {
                 if (added >= 6 || (tags & flag) == 0) return;
                 var chip = new VisualElement();
                 chip.AddToClassList("pc-unit-tag-chip");
                 if (isArchon) chip.AddToClassList("pc-unit-tag-chip--archon");
                 AddPngIcon(chip, IconsBasePath + iconName, 10f);
-                var lbl = new Label(en ? eng : pt);
+                var lbl = new Label(Loc(key, pt, eng));
                 lbl.AddToClassList("pc-unit-tag-text");
                 chip.Add(lbl);
                 row.Add(chip);
                 added++;
             }
 
-            TryAdd(SquadUnitTags.Detector, "icon_pc_tag_detector", "DETECTOR", "DETECTOR");
-            TryAdd(SquadUnitTags.Cloaked, "icon_pc_tag_cloaked", "FURTIVO", "CLOAKED");
-            TryAdd(SquadUnitTags.MagicImmune, "icon_pc_tag_magic_immune", "IMUNE MAG.", "MAGIC IMM.");
-            TryAdd(SquadUnitTags.Heroic, "icon_pc_tag_heroic", "HERÓICO", "HEROIC");
-            TryAdd(SquadUnitTags.Massive, "icon_pc_tag_massive", "MASSIVO", "MASSIVE");
-            TryAdd(SquadUnitTags.Suicide, "icon_pc_tag_suicide", "SUICIDA", "SUICIDE");
-            TryAdd(SquadUnitTags.AirTransport, "icon_pc_tag_transport", "TRANSP.", "TRANSP.");
-            TryAdd(SquadUnitTags.Psionic, "icon_pc_tag_psionic", "PSIÔNICO", "PSIONIC");
-            TryAdd(SquadUnitTags.Mechanical, "icon_pc_tag_mechanical", "MEC.", "MECH.");
-            TryAdd(SquadUnitTags.Biological, "icon_pc_tag_biological", "BIO.", "BIO.");
-            TryAdd(SquadUnitTags.ArmoredTag, "icon_pc_tag_armored", "BLIND.", "ARMOR.");
-            TryAdd(SquadUnitTags.LightTag, "icon_pc_tag_light", "LEVE", "LIGHT");
-            TryAdd(SquadUnitTags.Structure, "icon_pc_tag_structure", "ESTRUT.", "STRUCT.");
-            TryAdd(SquadUnitTags.Summoned, "icon_pc_tag_summoned", "INVOC.", "SUMMON.");
-            TryAdd(SquadUnitTags.Hover, "icon_pc_tag_hover", "FLUTUA", "HOVER");
+            TryAdd(SquadUnitTags.Detector, "icon_pc_tag_detector", "pc.tag_detector", "DETECTOR", "DETECTOR");
+            TryAdd(SquadUnitTags.Cloaked, "icon_pc_tag_cloaked", "pc.tag_cloaked", "FURTIVO", "CLOAKED");
+            TryAdd(SquadUnitTags.MagicImmune, "icon_pc_tag_magic_immune", "pc.tag_magic_immune", "IMUNE MAG.", "MAGIC IMM.");
+            TryAdd(SquadUnitTags.Heroic, "icon_pc_tag_heroic", "pc.tag_heroic", "HERÓICO", "HEROIC");
+            TryAdd(SquadUnitTags.Massive, "icon_pc_tag_massive", "pc.tag_massive", "MASSIVO", "MASSIVE");
+            TryAdd(SquadUnitTags.Suicide, "icon_pc_tag_suicide", "pc.tag_suicide", "SUICIDA", "SUICIDE");
+            TryAdd(SquadUnitTags.AirTransport, "icon_pc_tag_transport", "pc.tag_transport", "TRANSP.", "TRANSP.");
+            TryAdd(SquadUnitTags.Psionic, "icon_pc_tag_psionic", "pc.tag_psionic", "PSIÔNICO", "PSIONIC");
+            TryAdd(SquadUnitTags.Mechanical, "icon_pc_tag_mechanical", "pc.tag_mechanical", "MEC.", "MECH.");
+            TryAdd(SquadUnitTags.Biological, "icon_pc_tag_biological", "pc.tag_biological", "BIO.", "BIO.");
+            TryAdd(SquadUnitTags.ArmoredTag, "icon_pc_tag_armored", "pc.tag_armored", "BLIND.", "ARMOR.");
+            TryAdd(SquadUnitTags.LightTag, "icon_pc_tag_light", "pc.tag_light", "LEVE", "LIGHT");
+            TryAdd(SquadUnitTags.Structure, "icon_pc_tag_structure", "pc.tag_structure", "ESTRUT.", "STRUCT.");
+            TryAdd(SquadUnitTags.Summoned, "icon_pc_tag_summoned", "pc.tag_summoned", "INVOC.", "SUMMON.");
+            TryAdd(SquadUnitTags.Hover, "icon_pc_tag_hover", "pc.tag_hover", "FLUTUA", "HOVER");
 
             parent.Add(row);
         }
@@ -1771,8 +2049,13 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             {
                 cfg.FocusLane = lane;
                 SetFeedback(lane == SquadLaneId.All
-                    ? (IsEnglish ? "Auto waves split across all 3 lanes (Top, Mid, Bot)." : "Ondas automáticas divididas nas 3 rotas (Topo, Meio e Baixo).")
-                    : (IsEnglish ? $"All auto waves focused on lane: {label}!" : $"Foco total de ondas concentrado na rota: {label}!"), false);
+                    ? Loc("pc.lane_feedback_all",
+                        "Ondas automáticas divididas nas 3 rotas (Topo, Meio e Baixo).",
+                        "Auto waves split across all 3 lanes (Top, Mid, Bot).")
+                    : LocFmt("pc.lane_feedback_one",
+                        "Foco total de ondas concentrado na rota: {0}!",
+                        "All auto waves focused on lane: {0}!",
+                        label), false);
                 RebuildUi();
             })
             { text = label };
@@ -1781,95 +2064,136 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             parent.Add(b);
         }
 
-        private static string FormatCommandResult(SquadCommandResult r, bool en)
+        private static string FormatCommandResult(SquadCommandResult r)
         {
-            if (!en) return SquadCommandResultText.Pt(r);
+            if (ActiveLang == GameLanguage.BR)
+                return SquadCommandResultText.Pt(r);
             switch (r)
             {
-                case SquadCommandResult.NotEnoughMinerals: return "Insufficient crystals.";
-                case SquadCommandResult.NotEnoughMetals: return "Insufficient metal.";
-                case SquadCommandResult.SupplyBlocked: return "Supply capped: build more silos.";
-                case SquadCommandResult.MissingRequirement: return "Technology or base level requirement not met.";
-                case SquadCommandResult.QueueFull: return "Production queue is full.";
-                case SquadCommandResult.InvalidPlacement: return "Cannot build here.";
-                case SquadCommandResult.NotReady: return "Not ready yet.";
-                case SquadCommandResult.Invalid: return "Invalid command.";
-                default: return "";
+                case SquadCommandResult.NotEnoughMinerals:
+                    return Loc("err.insufficient_resources", "Cristais insuficientes.", "Insufficient crystals.");
+                case SquadCommandResult.NotEnoughMetals:
+                    return Loc("err.insufficient_metals", "Metal insuficiente.", "Insufficient metal.");
+                case SquadCommandResult.SupplyBlocked:
+                    return Loc("err.insufficient_supply", "Suprimento esgotado: construa mais silos.", "Supply capped: build more silos.");
+                case SquadCommandResult.MissingRequirement:
+                    return Loc("err.no_building", "Requisito de tecnologia ou nível de base não atingido.", "Technology or base level requirement not met.");
+                case SquadCommandResult.QueueFull:
+                    return Loc("hud.queue_full", "Fila de produção cheia.", "Production queue is full.");
+                case SquadCommandResult.InvalidPlacement:
+                    return Loc("err.blocked_tile", "Não é possível construir aqui.", "Cannot build here.");
+                case SquadCommandResult.NotReady:
+                    return Loc("pc.err_not_ready", "Ainda não está pronto.", "Not ready yet.");
+                case SquadCommandResult.Invalid:
+                    return Loc("err.invalid_target", "Comando inválido.", "Invalid command.");
+                default:
+                    return "";
             }
         }
 
-        private static string FormatAttackCounterSummary(SquadAttackType atk, bool en)
+        private static string FormatAttackCounterSummary(SquadAttackType atk)
         {
-            if (!en) return SquadTechTreeAndCounterRules.AttackCounterSummaryPt(atk);
+            if (ActiveLang == GameLanguage.BR)
+                return SquadTechTreeAndCounterRules.AttackCounterSummaryPt(atk);
             switch (atk)
             {
                 case SquadAttackType.Normal:
-                    return "Strong vs Medium (150%) | Weak vs Fortified (70%) & Divine (5%)";
+                    return Loc("pc.atk_sum_normal",
+                        "Forte vs Médio (150%) | Fraco vs Fortificado (70%) e Divino (5%)",
+                        "Strong vs Medium (150%) | Weak vs Fortified (70%) & Divine (5%)");
                 case SquadAttackType.Pierce:
-                    return "Strong vs Light (200%) & Unarmored (150%) | Weak vs Fortified (35%) & Divine (5%)";
+                    return Loc("pc.atk_sum_pierce",
+                        "Forte vs Leve (200%) e Sem Armadura (150%) | Fraco vs Fortificado (35%) e Divino (5%)",
+                        "Strong vs Light (200%) & Unarmored (150%) | Weak vs Fortified (35%) & Divine (5%)");
                 case SquadAttackType.Siege:
-                    return "Strong vs Fortified (150%) & Unarmored (150%) | Weak vs Medium (50%) & Divine (5%)";
+                    return Loc("pc.atk_sum_siege",
+                        "Forte vs Fortificado (150%) e Sem Armadura (150%) | Fraco vs Médio (50%) e Divino (5%)",
+                        "Strong vs Fortified (150%) & Unarmored (150%) | Weak vs Medium (50%) & Divine (5%)");
                 case SquadAttackType.Magic:
-                    return "Strong vs Heavy (200%) & Light (125%) | Weak vs Fortified (35%), Divine (5%) & Magic Immune (0%)";
+                    return Loc("pc.atk_sum_magic",
+                        "Forte vs Pesado (200%) e Leve (125%) | Fraco vs Fortificado (35%), Divino (5%) e Imune à Magia (0%)",
+                        "Strong vs Heavy (200%) & Light (125%) | Weak vs Fortified (35%), Divine (5%) & Magic Immune (0%)");
                 case SquadAttackType.Chaos:
-                    return "Full damage (100%) vs all armor types (incl. Divine & Fortified)";
+                    return Loc("pc.atk_sum_chaos",
+                        "Dano total (100%) contra todos os tipos de armadura (incl. Divina e Fortificada)",
+                        "Full damage (100%) vs all armor types (incl. Divine & Fortified)");
                 case SquadAttackType.Hero:
-                    return "Full damage (100%) vs troops | 50% vs Fortified | 5% vs Divine";
+                    return Loc("pc.atk_sum_hero",
+                        "Dano total (100%) vs tropas | 50% vs Fortificado | 5% vs Divino",
+                        "Full damage (100%) vs troops | 50% vs Fortified | 5% vs Divine");
                 case SquadAttackType.Spell:
-                    return "Skill damage (100% vs Light/Medium/Heavy) | 70% vs Hero | 60% vs Fortified | 5% vs Divine (reduced by Magic Resist)";
+                    return Loc("pc.atk_sum_spell",
+                        "Dano de habilidade (100% vs Leve/Médio/Pesado) | 70% vs Herói | 60% vs Fortificado | 5% vs Divino (reduzido por Resistência Mágica)",
+                        "Skill damage (100% vs Light/Medium/Heavy) | 70% vs Hero | 60% vs Fortified | 5% vs Divine (reduced by Magic Resist)");
                 default:
-                    return "Standard damage (100%)";
+                    return Loc("pc.atk_sum_default", "Dano padrão (100%)", "Standard damage (100%)");
             }
         }
 
-        private static string FormatArmorStrengthSummary(SquadArmorType arm, bool en)
+        private static string FormatArmorStrengthSummary(SquadArmorType arm)
         {
-            if (!en) return SquadTechTreeAndCounterRules.ArmorStrengthSummaryPt(arm);
+            if (ActiveLang == GameLanguage.BR)
+                return SquadTechTreeAndCounterRules.ArmorStrengthSummaryPt(arm);
             switch (arm)
             {
                 case SquadArmorType.Light:
-                    return "Weak vs Pierce (200%) & Magic (125%)";
+                    return Loc("pc.arm_sum_light",
+                        "Fraco vs Perfurante (200%) e Magia (125%)",
+                        "Weak vs Pierce (200%) & Magic (125%)");
                 case SquadArmorType.Medium:
-                    return "Resists Siege (50%), Pierce (75%) & Magic (75%) | Weak vs Normal (150%)";
+                    return Loc("pc.arm_sum_medium",
+                        "Resiste Cerco (50%), Perfurante (75%) e Magia (75%) | Fraco vs Normal (150%)",
+                        "Resists Siege (50%), Pierce (75%) & Magic (75%) | Weak vs Normal (150%)");
                 case SquadArmorType.Heavy:
-                    return "Resists Pierce (90%) | Weak vs Magic (200%)";
+                    return Loc("pc.arm_sum_heavy",
+                        "Resiste Perfurante (90%) | Fraco vs Magia (200%)",
+                        "Resists Pierce (90%) | Weak vs Magic (200%)");
                 case SquadArmorType.Fortified:
-                    return "Resists Pierce/Magic (35%), Spell (60%), Hero (50%) & Normal (70%) | Weak vs Siege (150%)";
+                    return Loc("pc.arm_sum_fortified",
+                        "Resiste Perfurante/Magia (35%), Habilidade (60%), Herói (50%) e Normal (70%) | Fraco vs Cerco (150%)",
+                        "Resists Pierce/Magic (35%), Spell (60%), Hero (50%) & Normal (70%) | Weak vs Siege (150%)");
                 case SquadArmorType.Hero:
-                    return "Resists Pierce, Siege & Magic (50%) and Spell (70%)";
+                    return Loc("pc.arm_sum_hero",
+                        "Resiste Perfurante, Cerco e Magia (50%) e Habilidade (70%)",
+                        "Resists Pierce, Siege & Magic (50%) and Spell (70%)");
                 case SquadArmorType.Unarmored:
-                    return "Weak vs Pierce (150%) & Siege (150%)";
+                    return Loc("pc.arm_sum_unarmored",
+                        "Fraco vs Perfurante (150%) e Cerco (150%)",
+                        "Weak vs Pierce (150%) & Siege (150%)");
                 case SquadArmorType.Divine:
-                    return "Divine Armor: takes only 5% damage from all types except Chaos (100%)";
+                    return Loc("pc.arm_sum_divine",
+                        "Armadura Divina: recebe apenas 5% de dano de todos os tipos exceto Caos (100%)",
+                        "Divine Armor: takes only 5% damage from all types except Chaos (100%)");
                 default:
-                    return "Standard protection";
+                    return Loc("pc.arm_sum_default", "Proteção padrão", "Standard protection");
             }
         }
 
-        private static string FormatWavePresetLabel(SquadWavePreset preset, bool en)
+        private static string FormatWavePresetLabel(SquadWavePreset preset)
         {
-            if (!en) return SquadTechTreeAndCounterRules.WavePresetLabelPt(preset);
+            if (ActiveLang == GameLanguage.BR)
+                return SquadTechTreeAndCounterRules.WavePresetLabelPt(preset);
             switch (preset)
             {
-                case SquadWavePreset.Rush: return "Fast Rush";
-                case SquadWavePreset.Siege: return "Heavy Siege";
-                case SquadWavePreset.AirSuperiority: return "Air & Cosmic Superiority";
-                case SquadWavePreset.HeroEscort: return "Hero Escort";
-                default: return "Balanced";
+                case SquadWavePreset.Rush: return Loc("pc.preset_rush", "Rush Rápido", "Fast Rush");
+                case SquadWavePreset.Siege: return Loc("pc.preset_siege", "Cerco Pesado", "Heavy Siege");
+                case SquadWavePreset.AirSuperiority: return Loc("pc.preset_air", "Superioridade Aérea e Cósmica", "Air & Cosmic Superiority");
+                case SquadWavePreset.HeroEscort: return Loc("pc.preset_hero", "Escolta de Heróis", "Hero Escort");
+                default: return Loc("pc.preset_balanced", "Equilibrado", "Balanced");
             }
         }
 
-        private static string FormatBranchShortLabel(SquadStructureBranch branch, bool en)
+        private static string FormatBranchShortLabel(SquadStructureBranch branch)
         {
             switch (branch)
             {
-                case SquadStructureBranch.Citadel: return en ? "Citadel" : "Cidadela";
-                case SquadStructureBranch.Tower: return en ? "Tower" : "Torre";
-                case SquadStructureBranch.GroundBarracks: return en ? "Barracks" : "Quartel";
-                case SquadStructureBranch.MonsterDen: return en ? "Sanctuary" : "Santuário";
-                case SquadStructureBranch.ShipHangar: return en ? "Hangar" : "Hangar";
-                case SquadStructureBranch.MineRefinery: return en ? "Refinery" : "Refinaria";
-                default: return en ? "Base" : "Base";
+                case SquadStructureBranch.Citadel: return Loc("pc.br_short_citadel", "Cidadela", "Citadel");
+                case SquadStructureBranch.Tower: return Loc("pc.br_short_tower", "Torre", "Tower");
+                case SquadStructureBranch.GroundBarracks: return Loc("pc.br_short_barracks", "Quartel", "Barracks");
+                case SquadStructureBranch.MonsterDen: return Loc("pc.br_short_monster", "Santuário", "Sanctuary");
+                case SquadStructureBranch.ShipHangar: return Loc("pc.br_short_hangar", "Hangar", "Hangar");
+                case SquadStructureBranch.MineRefinery: return Loc("pc.br_short_refinery", "Refinaria", "Refinery");
+                default: return Loc("pc.br_short_base", "Base", "Base");
             }
         }
     }

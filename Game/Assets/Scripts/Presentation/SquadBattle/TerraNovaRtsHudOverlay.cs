@@ -49,11 +49,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private const string IconSupplyPath = PcIconsRoot + "icon_pc_supply";
         private const string IconClosePath = PcIconsRoot + "icon_pc_close";
 
-        private static string Loc(string pt, string en) => LocalizationCatalog.T(pt, en);
+        private static string LocKey(string key, string pt, string en) => ConquestLocalization.T(key, pt, en);
+        private static string L7(string en, string br, string pt, string ch, string fr, string al, string ar)
+        {
+            switch (LocalizationCatalog.ActiveLanguage)
+            {
+                case GameLanguage.EN: return en;
+                case GameLanguage.BR: return br;
+                case GameLanguage.PT: return pt;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.AR: return ar;
+                default: return br;
+            }
+        }
         private static string LocPt(string pt) => LocalizationCatalog.TranslateText(pt);
 
         private SquadBattleSim _lastSim;
         private GameLanguage _builtLang = GameLanguage.BR;
+        private bool _lastHeroFreeMoveEnabled;
 
         private RectTransform _enemyBarRoot;
         private Image _enemyHpFill;
@@ -82,7 +97,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private bool _buildStripOpen;
         private readonly Dictionary<string, (Button btn, Image bg, Outline glow, Text txt)> _actionButtons =
             new Dictionary<string, (Button, Image, Outline, Text)>(StringComparer.Ordinal);
-        private readonly List<(Text txt, string pt, string en)> _buildStripLabels = new List<(Text, string, string)>();
+        private readonly List<(Text txt, string id)> _buildStripLabels = new List<(Text, string)>();
         private Image _heroFreeMoveBg;
         private Image _heroFreeMoveIcon;
         private Text _heroFreeMoveTxt;
@@ -139,6 +154,36 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _lastSim?.TerraNovaTutorial?.Skip();
         }
 
+        private static string FormatEnemyBaseTitle(string baseName) =>
+            L7($"ENEMY BASE | {baseName}", $"BASE INIMIGA | {baseName}", $"BASE INIMIGA | {baseName}", $"敌方基地 | {baseName}", $"BASE ENNEMIE | {baseName}", $"FEINDBASIS | {baseName}", $"قاعدة العدو | {baseName}");
+
+        private static string BuildFreeMoveButtonText(bool enabled)
+        {
+            string label = enabled
+                ? LocKey("hud.free_cam_on", "Câmera Livre: ON", "Free Cam: ON")
+                : LocKey("hud.free_cam_off", "Câmera Livre: OFF", "Free Cam: OFF");
+            return "[V] " + label;
+        }
+
+        private static string BuildStripLabelForId(string id)
+        {
+            switch (id)
+            {
+                case SquadCatalog.ExpMain:
+                    return L7("Base (400)", "Base/Exp. (400)", "Base/Exp. (400)", "基地 (400)", "Base (400)", "Basis (400)", "قاعدة (400)");
+                case SquadCatalog.ExpBarracks:
+                    return L7("Barracks (150)", "Quartel (150)", "Quartel (150)", "兵营 (150)", "Caserne (150)", "Kaserne (150)", "ثكنة (150)");
+                case SquadCatalog.ExpTower:
+                    return L7("Tower (120)", "Torre (120)", "Torre (120)", "防御塔 (120)", "Tour (120)", "Turm (120)", "برج (120)");
+                case SquadCatalog.ExpSupply:
+                    return L7("Supply +8 (100)", "Aloj. +8 (100)", "Aloj. +8 (100)", "补给 +8 (100)", "Log. +8 (100)", "Vers. +8 (100)", "إمداد +8 (100)");
+                case SquadCatalog.ExpForge:
+                    return L7("Forge (150)", "Forja (150)", "Forja (150)", "锻炉 (150)", "Forge (150)", "Schmiede (150)", "مسبك (150)");
+                default:
+                    return L7("Refinery (160)", "Refinaria (160)", "Refinaria (160)", "精炼厂 (160)", "Raffinerie (160)", "Raffinerie (160)", "مصفاة (160)");
+            }
+        }
+
         private void BuildUi(RectTransform root)
         {
             _builtLang = LocalizationCatalog.ActiveLanguage;
@@ -150,7 +195,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             AddBorder(_enemyBarRoot.gameObject, new Color(0.85f, 0.26f, 0.30f, 0.85f));
 
             _enemyTitleText = MakeText(_enemyBarRoot, "Title",
-                Loc("BASE INIMIGA | CIDADELA ARCONDE", "ENEMY BASE | ARCHON CITADEL"), 13, TextAnchor.MiddleLeft,
+                FormatEnemyBaseTitle(L7("ARCHON CITADEL", "CIDADELA ARCONDE", "CIDADELA ARCONDE", "执政官堡垒", "CITADELLE ARCHONTE", "ARCHON-ZITADELLE", "قلعة الأركون")),
+                13, TextAnchor.MiddleLeft,
                 new Vector2(12f, -3f), new Vector2(290f, 18f), new Color(1f, 0.72f, 0.76f), FontStyle.Bold);
             _enemyHpText = MakeText(_enemyBarRoot, "HpTxt", "2400 / 2400", 13, TextAnchor.MiddleRight,
                 new Vector2(-12f, -3f), new Vector2(140f, 18f), Color.white, FontStyle.Bold, anchorRight: true);
@@ -177,7 +223,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             AddBorder(_tutorialCard.gameObject, Gold);
 
             _tutTitle = MakeText(_tutorialCard, "TutTitle",
-                Loc("PASSO 1/4 | MONTAR A BASE", "STEP 1/4 | BUILD BASE"), 14, TextAnchor.MiddleLeft,
+                L7("STEP 1/4 | BUILD BASE", "PASSO 1/4 | MONTAR A BASE", "PASSO 1/4 | MONTAR A BASE", "步骤 1/4 | 建造基地", "ÉTAPE 1/4 | CONSTRUIRE LA BASE", "SCHRITT 1/4 | BASIS BAUEN", "خطوة 1/4 | بناء القاعدة"),
+                14, TextAnchor.MiddleLeft,
                 new Vector2(16f, -10f), new Vector2(310f, 24f), Gold, FontStyle.Bold);
             _tutTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
             _tutTitle.verticalOverflow = VerticalWrapMode.Overflow;
@@ -185,7 +232,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var skipBtn = MakeButton(_tutorialCard, "SkipBtn", new Vector2(334f, -10f), new Vector2(70f, 24f),
                 new Color(0.16f, 0.19f, 0.27f, 0.95f), SkipAll);
             AddPngIcon((RectTransform)skipBtn.transform, "SkipIcon", IconClosePath, new Vector2(5f, -5f), 14f);
-            _tutSkipTxt = MakeText((RectTransform)skipBtn.transform, "Txt", Loc("Pular", "Skip"), 11, TextAnchor.MiddleCenter,
+            _tutSkipTxt = MakeText((RectTransform)skipBtn.transform, "Txt",
+                L7("Skip", "Pular", "Ignorar", "跳过", "Passer", "Überspr.", "تخطي"),
+                11, TextAnchor.MiddleCenter,
                 new Vector2(19f, 0f), new Vector2(47f, 24f), new Color(0.84f, 0.88f, 0.96f), FontStyle.Bold);
             _tutSkipBtn = skipBtn.gameObject;
 
@@ -216,31 +265,41 @@ namespace PlanetDiscover.Presentation.SquadBattle
             AddBorder(_dockRoot.gameObject, new Color(0.32f, 0.44f, 0.62f, 0.75f));
 
             float x = 10f;
-            AddDockAction("base", IconUpgradePath, Loc("Colocar Base", "Place Base"), new Color(0.16f, 0.24f, 0.38f, 0.95f), Gold, x, 134f, () => OnEstablishOrUpgradeBase?.Invoke()); x += 140f;
-            AddDockAction("build", IconBuildPath, Loc("[B] Construir", "[B] Build"), new Color(0.24f, 0.22f, 0.12f, 0.96f), Gold, x, 120f, ToggleBuildStrip); x += 126f;
-            AddDockAction("miner", IconWorkerPath, Loc("Minerador", "Miner"), new Color(0.12f, 0.26f, 0.24f, 0.95f), Emerald, x, 114f, () => OnTrainMinerRobot?.Invoke()); x += 120f;
-            AddDockAction("soldier", IconArmyPath, Loc("Soldado", "Soldier"), new Color(0.16f, 0.22f, 0.36f, 0.95f), Cyan, x, 108f, () => OnTrainSoldier?.Invoke()); x += 114f;
-            AddDockAction("guard", IconHoldPath, Loc("[G] Defesa", "[G] Defense"), new Color(0.18f, 0.20f, 0.30f, 0.95f), new Color(0.85f, 0.88f, 0.98f), x, 118f, () =>
+            AddDockAction("base", IconUpgradePath,
+                L7("Place Base", "Colocar Base", "Colocar Base", "放置基地", "Placer base", "Basis setzen", "وضع القاعدة"),
+                new Color(0.16f, 0.24f, 0.38f, 0.95f), Gold, x, 130f, () => OnEstablishOrUpgradeBase?.Invoke()); x += 136f;
+            AddDockAction("build", IconBuildPath,
+                "[B] " + LocKey("cmd.build", "Construir", "Build"),
+                new Color(0.24f, 0.22f, 0.12f, 0.96f), Gold, x, 118f, ToggleBuildStrip); x += 124f;
+            AddDockAction("miner", IconWorkerPath,
+                L7("Miner", "Minerador", "Mineiro", "采矿机", "Mineur", "Bergarbeiter", "عامل منجم"),
+                new Color(0.12f, 0.26f, 0.24f, 0.95f), Emerald, x, 110f, () => OnTrainMinerRobot?.Invoke()); x += 116f;
+            AddDockAction("soldier", IconArmyPath,
+                L7("Soldier", "Soldado", "Soldado", "士兵", "Soldat", "Soldat", "جندي"),
+                new Color(0.16f, 0.22f, 0.36f, 0.95f), Cyan, x, 106f, () => OnTrainSoldier?.Invoke()); x += 112f;
+            AddDockAction("guard", IconHoldPath,
+                "[G] " + LocKey("cmd.defend", "Defesa", "Defense"),
+                new Color(0.18f, 0.20f, 0.30f, 0.95f), new Color(0.85f, 0.88f, 0.98f), x, 116f, () =>
             {
                 if (OnToggleHeroGuardStance != null) OnToggleHeroGuardStance.Invoke();
                 else OnUpgradeDefenseTower?.Invoke();
             });
             _guardIcon = _actionButtons["guard"].btn.transform.Find("Icon")?.GetComponent<Image>();
-            x += 124f;
+            x += 122f;
 
             // Faixa retratil de Construcao Livre (x=[327,1337], y_top=[726,770])
             _buildStrip = MakePanel(root, "TerraNovaBuildStrip",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(-128f, 310f), new Vector2(1010f, 44f), new Color(0.024f, 0.024f, 0.024f, 0.96f));
             AddBorder(_buildStrip.gameObject, Gold);
-            var buildItems = new (string id, string icon, string labelPt, string labelEn, Color txt)[]
+            var buildItems = new (string id, string icon, Color txt)[]
             {
-                (SquadCatalog.ExpMain, IconCrystalPath, "Base/Exp. (400)", "Base (400)", Gold),
-                (SquadCatalog.ExpBarracks, IconArmyPath, "Quartel (150)", "Barracks (150)", Cyan),
-                (SquadCatalog.ExpTower, IconBuildPath, "Torre (120)", "Tower (120)", new Color(0.88f, 0.90f, 1f)),
-                (SquadCatalog.ExpSupply, IconSupplyPath, "Aloj. +8 (100)", "Supply +8 (100)", Emerald),
-                (SquadCatalog.ExpForge, IconUpgradePath, "Forja (150)", "Forge (150)", new Color(1f, 0.78f, 0.45f)),
-                (SquadConquestCatalog.ExpMineRefinery, IconWorkerPath, "Refinaria (160)", "Refinery (160)", new Color(0.65f, 0.96f, 0.85f)),
+                (SquadCatalog.ExpMain, IconCrystalPath, Gold),
+                (SquadCatalog.ExpBarracks, IconArmyPath, Cyan),
+                (SquadCatalog.ExpTower, IconBuildPath, new Color(0.88f, 0.90f, 1f)),
+                (SquadCatalog.ExpSupply, IconSupplyPath, Emerald),
+                (SquadCatalog.ExpForge, IconUpgradePath, new Color(1f, 0.78f, 0.45f)),
+                (SquadConquestCatalog.ExpMineRefinery, IconWorkerPath, new Color(0.65f, 0.96f, 0.85f)),
             };
             float bx = 8f;
             for (int bi = 0; bi < buildItems.Length; bi++)
@@ -255,9 +314,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         OnFreePlaceBuilding?.Invoke(item.id);
                     });
                 AddPngIcon((RectTransform)bbtn.transform, "Icon", item.icon, new Vector2(7f, -8f), 18f);
-                var blbl = MakeText((RectTransform)bbtn.transform, "Txt", Loc(item.labelPt, item.labelEn), 11, TextAnchor.MiddleCenter,
+                var blbl = MakeText((RectTransform)bbtn.transform, "Txt", BuildStripLabelForId(item.id), 11, TextAnchor.MiddleCenter,
                     new Vector2(26f, 0f), new Vector2(bw - 30f, 34f), item.txt, FontStyle.Bold);
-                _buildStripLabels.Add((blbl, item.labelPt, item.labelEn));
+                blbl.resizeTextForBestFit = true;
+                blbl.resizeTextMinSize = 8;
+                blbl.resizeTextMaxSize = 11;
+                _buildStripLabels.Add((blbl, item.id));
                 bx += bw + 6f;
             }
             _buildStrip.gameObject.SetActive(false);
@@ -266,19 +328,29 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 new Vector2(x, 0f), new Vector2(2f, 30f), new Color(0.45f, 0.55f, 0.72f, 0.45f));
             x += 10f;
 
-            AddDockAction("attack", IconAttackMovePath, Loc("Atacar Base", "Attack Base"), new Color(0.42f, 0.12f, 0.16f, 0.96f), new Color(1f, 0.78f, 0.78f), x, 128f, () => OnTroopsAttackEnemyBase?.Invoke()); x += 134f;
-            AddDockAction("defend", IconHoldPath, Loc("Defender", "Defend"), new Color(0.14f, 0.24f, 0.34f, 0.95f), new Color(0.76f, 0.92f, 1f), x, 112f, () => OnTroopsDefendBase?.Invoke()); x += 118f;
-            AddDockAction("follow", IconRallyPath, Loc("Seguir Herói", "Follow Hero"), new Color(0.24f, 0.18f, 0.36f, 0.95f), new Color(0.92f, 0.80f, 1f), x, 128f, () => OnTroopsFollowHero?.Invoke()); x += 134f;
+            AddDockAction("attack", IconAttackMovePath,
+                L7("Attack Base", "Atacar Base", "Atacar Base", "攻击基地", "Attaquer base", "Basis angreifen", "مهاجمة القاعدة"),
+                new Color(0.42f, 0.12f, 0.16f, 0.96f), new Color(1f, 0.78f, 0.78f), x, 124f, () => OnTroopsAttackEnemyBase?.Invoke()); x += 130f;
+            AddDockAction("defend", IconHoldPath,
+                LocKey("cmd.defend", "Defender", "Defend"),
+                new Color(0.14f, 0.24f, 0.34f, 0.95f), new Color(0.76f, 0.92f, 1f), x, 108f, () => OnTroopsDefendBase?.Invoke()); x += 114f;
+            AddDockAction("follow", IconRallyPath,
+                L7("Follow Hero", "Seguir Herói", "Seguir Herói", "跟随英雄", "Suivre héros", "Held folgen", "مرافقة البطل"),
+                new Color(0.24f, 0.18f, 0.36f, 0.95f), new Color(0.92f, 0.80f, 1f), x, 124f, () => OnTroopsFollowHero?.Invoke()); x += 130f;
 
-            // Toggle Camera / Movimento Livre dos Herois ([V] Camera)
-            var freeBtn = MakeButton(_dockRoot, "BtnHeroFreeMove", new Vector2(x, -6f), new Vector2(144f, 36f),
+            // Toggle Camera / Movimento Livre dos Herois ([V] ON / OFF explicito)
+            float freeW = Mathf.Max(164f, 1204f - x - 10f);
+            var freeBtn = MakeButton(_dockRoot, "BtnHeroFreeMove", new Vector2(x, -6f), new Vector2(freeW, 36f),
                 new Color(0.10f, 0.30f, 0.20f, 0.95f), () => OnToggleHeroFreeMove?.Invoke());
             _heroFreeMoveBg = freeBtn.GetComponent<Image>();
             AddBorder(freeBtn.gameObject, Emerald);
-            _heroFreeMoveIcon = AddPngIcon((RectTransform)freeBtn.transform, "Icon", IconCheckPath, new Vector2(8f, -9f), 18f);
+            _heroFreeMoveIcon = AddPngIcon((RectTransform)freeBtn.transform, "Icon", IconCheckPath, new Vector2(7f, -9f), 18f);
             _heroFreeMoveTxt = MakeText((RectTransform)freeBtn.transform, "Txt",
-                Loc("[V] Câmera", "[V] Camera"), 12, TextAnchor.MiddleCenter,
-                new Vector2(28f, 0f), new Vector2(112f, 36f), Emerald, FontStyle.Bold);
+                BuildFreeMoveButtonText(false), 11, TextAnchor.MiddleCenter,
+                new Vector2(27f, 0f), new Vector2(freeW - 31f, 36f), Emerald, FontStyle.Bold);
+            _heroFreeMoveTxt.resizeTextForBestFit = true;
+            _heroFreeMoveTxt.resizeTextMinSize = 8;
+            _heroFreeMoveTxt.resizeTextMaxSize = 11;
 
             // Ponteiro dourado animado do tutorial (PNG real sem glifo Unicode)
             var beaconTex = Resources.Load<Texture2D>("Textures/UI/Tutorial/pointer_tutorial_beacon_aaa");
@@ -311,20 +383,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var lang = LocalizationCatalog.ActiveLanguage;
             if (lang == _builtLang) return;
             _builtLang = lang;
-            if (_tutSkipTxt != null) _tutSkipTxt.text = Loc("Pular", "Skip");
-            if (_actionButtons.TryGetValue("base", out var b)) b.txt.text = Loc("Colocar Base", "Place Base");
-            if (_actionButtons.TryGetValue("build", out var bld)) bld.txt.text = Loc("[B] Construir", "[B] Build");
-            if (_actionButtons.TryGetValue("miner", out var mn)) mn.txt.text = Loc("Minerador", "Miner");
-            if (_actionButtons.TryGetValue("soldier", out var sl)) sl.txt.text = Loc("Soldado", "Soldier");
-            if (_actionButtons.TryGetValue("guard", out var gd)) gd.txt.text = Loc("[G] Defesa", "[G] Defense");
-            if (_actionButtons.TryGetValue("attack", out var at)) at.txt.text = Loc("Atacar Base", "Attack Base");
-            if (_actionButtons.TryGetValue("defend", out var df)) df.txt.text = Loc("Defender", "Defend");
-            if (_actionButtons.TryGetValue("follow", out var fl)) fl.txt.text = Loc("Seguir Herói", "Follow Hero");
-            if (_heroFreeMoveTxt != null) _heroFreeMoveTxt.text = Loc("[V] Câmera", "[V] Camera");
+            if (_tutSkipTxt != null) _tutSkipTxt.text = L7("Skip", "Pular", "Ignorar", "跳过", "Passer", "Überspr.", "تخطي");
+            if (_actionButtons.TryGetValue("base", out var b)) b.txt.text = L7("Place Base", "Colocar Base", "Colocar Base", "放置基地", "Placer base", "Basis setzen", "وضع القاعدة");
+            if (_actionButtons.TryGetValue("build", out var bld)) bld.txt.text = "[B] " + LocKey("cmd.build", "Construir", "Build");
+            if (_actionButtons.TryGetValue("miner", out var mn)) mn.txt.text = L7("Miner", "Minerador", "Mineiro", "采矿机", "Mineur", "Bergarbeiter", "عامل منجم");
+            if (_actionButtons.TryGetValue("soldier", out var sl)) sl.txt.text = L7("Soldier", "Soldado", "Soldado", "士兵", "Soldat", "Soldat", "جندي");
+            if (_actionButtons.TryGetValue("guard", out var gd)) gd.txt.text = "[G] " + LocKey("cmd.defend", "Defesa", "Defense");
+            if (_actionButtons.TryGetValue("attack", out var at)) at.txt.text = L7("Attack Base", "Atacar Base", "Atacar Base", "攻击基地", "Attaquer base", "Basis angreifen", "مهاجمة القاعدة");
+            if (_actionButtons.TryGetValue("defend", out var df)) df.txt.text = LocKey("cmd.defend", "Defender", "Defend");
+            if (_actionButtons.TryGetValue("follow", out var fl)) fl.txt.text = L7("Follow Hero", "Seguir Herói", "Seguir Herói", "跟随英雄", "Suivre héros", "Held folgen", "مرافقة البطل");
+            if (_heroFreeMoveTxt != null) _heroFreeMoveTxt.text = BuildFreeMoveButtonText(_lastHeroFreeMoveEnabled);
             for (int i = 0; i < _buildStripLabels.Count; i++)
             {
                 var entry = _buildStripLabels[i];
-                if (entry.txt != null) entry.txt.text = Loc(entry.pt, entry.en);
+                if (entry.txt != null) entry.txt.text = BuildStripLabelForId(entry.id);
             }
         }
 
@@ -344,6 +416,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             AddPngIcon((RectTransform)btn.transform, "Icon", iconPath, new Vector2(7f, -8f), 20f);
             var txt = MakeText((RectTransform)btn.transform, "Txt", label, 12, TextAnchor.MiddleCenter,
                 new Vector2(28f, 0f), new Vector2(w - 32f, 36f), txtColor, FontStyle.Bold);
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = 8;
+            txt.resizeTextMaxSize = 12;
             _actionButtons[key] = (btn, img, glow, txt);
         }
 
@@ -354,6 +429,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             float dt)
         {
             _lastSim = sim;
+            _lastHeroFreeMoveEnabled = heroFreeMoveEnabled;
             if (sim == null)
             {
                 InvulnerabilityGuard.Release(InvulnerableOwnerId);
@@ -378,17 +454,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     _enemyHpFill.color = Color.Lerp(Crimson, new Color(1f, 0.85f, 0.35f), _enemyHitFlash * 1.4f);
                     _enemyHpText.text = $"{Mathf.CeilToInt(enemyBase.Hp)} / {Mathf.CeilToInt(enemyBase.MaxHp)}";
                     string baseName = LocPt(enemyBase.NamePt).ToUpperInvariant();
-                    _enemyTitleText.text = Loc($"BASE INIMIGA | {baseName}", $"ENEMY BASE | {baseName}");
+                    _enemyTitleText.text = FormatEnemyBaseTitle(baseName);
                 }
                 else if (sim.IsOver && sim.Winner == human)
                 {
                     _enemyHpFill.fillAmount = 0f;
-                    _enemyHpText.text = Loc("DESTRUÍDA!", "DESTROYED!");
-                    _enemyTitleText.text = Loc("BASE INIMIGA | CONQUISTADA", "ENEMY BASE | CONQUERED");
+                    _enemyHpText.text = L7("DESTROYED!", "DESTRUÍDA!", "DESTRUÍDA!", "已摧毁！", "DÉTRUITE !", "ZERSTÖRT!", "مدمرة!");
+                    _enemyTitleText.text = FormatEnemyBaseTitle(LocKey("modal.conquered", "CONQUISTADA", "CONQUERED"));
                 }
             }
 
-            // 2. Estado visual de [G] Defesa e [V] Camera
+            // 2. Estado visual de [G] Defesa e [V] Camera Livre (ON / OFF explicito)
             if (_actionButtons.TryGetValue("guard", out var guardBtn))
             {
                 guardBtn.bg.color = HeroGuardActive
@@ -404,7 +480,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     : new Color(0.16f, 0.18f, 0.24f, 0.92f);
                 _heroFreeMoveTxt.color = heroFreeMoveEnabled ? Emerald : new Color(0.75f, 0.80f, 0.88f);
                 if (_heroFreeMoveIcon != null) _heroFreeMoveIcon.gameObject.SetActive(heroFreeMoveEnabled);
-                _heroFreeMoveTxt.text = Loc("[V] Câmera", "[V] Camera");
+                _heroFreeMoveTxt.text = BuildFreeMoveButtonText(heroFreeMoveEnabled);
             }
 
             // 3. Tutorial Interativo em 4 Passos (altura dinamica nao-truncante)
@@ -456,13 +532,30 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         _completionBannerTimer -= dt;
                         _tutorialCard.gameObject.SetActive(true);
                         _tutSkipBtn.SetActive(false);
-                        _tutTitle.text = Loc("[RTS] BATALHA RTS INICIADA!", "[RTS] BATTLE STARTED!");
-                        _tutBody.text = Loc(
+                        _tutTitle.text = L7(
+                            "[RTS] BATTLE STARTED!",
+                            "[RTS] BATALHA RTS INICIADA!",
+                            "[RTS] BATALHA RTS INICIADA!",
+                            "[RTS] 战斗开始！",
+                            "[RTS] BATAILLE LANCÉE !",
+                            "[RTS] SCHLACHT GESTARTET!",
+                            "[RTS] بدأت المعركة!");
+                        _tutBody.text = L7(
+                            "Your squads are engaged! Move your Heroes freely (WASD) and destroy the Enemy Citadel to conquer the planet.",
                             "Suas tropas estão em combate! Mova seus Heróis livremente (WASD) e destrua a Base Inimiga para conquistar o planeta.",
-                            "Your squads are engaged! Move your Heroes freely (WASD) and destroy the Enemy Citadel to conquer the planet.");
-                        _tutProgress.text = Loc(
+                            "As suas tropas estão em combate! Mova os seus Heróis livremente (WASD) e destrua a Base Inimiga para conquistar o planeta.",
+                            "你的部队已投入战斗！自由移动英雄（WASD），摧毁敌方堡垒以征服星球。",
+                            "Vos escouades combattent ! Déplacez vos héros (WASD) et détruisez la citadelle ennemie pour conquérir la planète.",
+                            "Ihre Truppen kämpfen! Bewegen Sie Ihre Helden frei (WASD) und zerstören Sie die Feindzitadelle, um den Planeten zu erobern.",
+                            "قواتك تخوض المعركة! حرّك أبطالك بحرية (WASD) ودمّر قلعة العدو لفتح الكوكب.");
+                        _tutProgress.text = L7(
+                            "Goal: Destroy the Archon Citadel (NE)",
                             "Objetivo: Destruir a Cidadela Arconde (NE)",
-                            "Goal: Destroy the Archon Citadel (NE)");
+                            "Objetivo: Destruir a Cidadela Arconde (NE)",
+                            "目标：摧毁执政官堡垒（东北）",
+                            "Objectif : Détruire la citadelle Archonte (NE)",
+                            "Ziel: Archon-Zitadelle zerstören (NO)",
+                            "الهدف: تدمير قلعة الأركون (شمال شرق)");
                         LayoutTutorialCardHeight();
                         for (int i = 0; i < 4; i++) _tutDots[i].color = Emerald;
 

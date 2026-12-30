@@ -34,6 +34,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
     public sealed class SquadBattleSceneBootstrap : MonoBehaviour
     {
         public const string SceneName = "Scene_PlanetaryConquest";
+        public const string FallbackMainSceneName = "PlanetDiscover";
+        public const string FallbackMotherShipSceneName = "Scene_MotherShip_Base";
+
+        /// <summary>
+        /// Resolve a cena de retorno segura caso Scene_PlanetaryConquest seja aberta diretamente sem cena anterior.
+        /// Prioriza PlanetDiscover e usa Scene_MotherShip_Base como alternativa.
+        /// </summary>
+        public static string ResolveFallbackExitSceneName()
+        {
+            if (Application.CanStreamedLevelBeLoaded(FallbackMainSceneName))
+                return FallbackMainSceneName;
+            if (Application.CanStreamedLevelBeLoaded(FallbackMotherShipSceneName))
+                return FallbackMotherShipSceneName;
+            return null;
+        }
 
         /// <summary>
         /// Configuracao pendente consumida automaticamente no <see cref="Start"/> da cena.
@@ -129,6 +144,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 UsedFallbackConfig = true;
                 cfg = BuildDefaultConfig();
+                if (!SquadBattleLauncher.IsActive)
+                {
+                    if (Time.timeScale <= 0f)
+                        Time.timeScale = 1f;
+                    string fallbackExit = ResolveFallbackExitSceneName();
+                    Debug.Log($"[SquadBattleSceneBootstrap] Cena '{SceneName}' iniciada diretamente com config padrao (saida segura: {fallbackExit ?? "nenhuma"}).");
+                }
             }
             else
             {

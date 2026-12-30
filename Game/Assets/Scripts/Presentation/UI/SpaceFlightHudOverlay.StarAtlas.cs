@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.SquadBattle;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -29,6 +31,7 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private readonly Dictionary<string, Label> _radarEnemyLbls = new Dictionary<string, Label>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Label> _radarConquestLbls = new Dictionary<string, Label>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Label> _radarEtaLbls = new Dictionary<string, Label>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Label> _blackHoleRadarEtaLbls = new Dictionary<string, Label>(StringComparer.OrdinalIgnoreCase);
         private readonly List<AtlasListRow> _atlasRows = new List<AtlasListRow>(48);
@@ -37,6 +40,8 @@ namespace PlanetDiscover.Presentation.UI
         private string _atlasSearch = "";
         private TextField _atlasSearchField;
         private Button _atlasScaleBtn;
+        private Button _atlasArchonBaseBtn;
+        private Label _atlasArchonBaseBtnLbl;
         private VisualElement _atlasDetails;
         private VisualElement _atlasDetailsImg;
         private Label _atlasDetailsBadge;
@@ -54,7 +59,131 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Color AtlasViolet = new Color(0.74f, 0.50f, 1.00f, 1f);
         private static readonly Color AtlasCyan = new Color(0.36f, 0.86f, 1.00f, 1f);
 
+        private static readonly Color ConquestSiegeCol = new Color(1.00f, 0.28f, 0.30f, 1f);
+        private static readonly Color ConquestFirstBaseCol = new Color(0.18f, 0.88f, 1.00f, 1f);
+        private static readonly Color ConquestEmeraldGoldCol = new Color(0.32f, 0.92f, 0.56f, 1f);
+        private static readonly Color ConquestGroundBattleCol = new Color(1.00f, 0.66f, 0.18f, 1f);
+        private static readonly Color ConquestReadyLandingCol = new Color(0.14f, 0.98f, 0.84f, 1f);
+        private static readonly Color ConquestOrbitClearedCol = new Color(0.46f, 0.74f, 1.00f, 1f);
+        private static readonly Color ConquestContestedCol = new Color(0.58f, 0.66f, 0.76f, 1f);
+
         private static bool AtlasEnglish => !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+
+        /// <summary>Resolve selo compacto, cor e estado de conquista planetária usando ConquestLocalization (7 idiomas, zero emoji).</summary>
+        internal static bool TryResolveConquestBadge(
+            PlanetConquestRecord rec,
+            bool isUnderSiege,
+            bool isRecommendedFirst,
+            bool compact,
+            out string badgeText,
+            out Color badgeColor)
+        {
+            if (isUnderSiege)
+            {
+                badgeText = ConquestLocalization.T("modal.under_siege", "Sob Cerco", "Under Siege").ToUpperInvariant();
+                badgeColor = ConquestSiegeCol;
+                return true;
+            }
+            if (rec != null && rec.IsFirstBase)
+            {
+                badgeText = ConquestLocalization.T("conquest.first_base", "1ª Base", "1st Base").ToUpperInvariant();
+                badgeColor = ConquestFirstBaseCol;
+                return true;
+            }
+            if (rec != null && rec.IsConquered)
+            {
+                badgeText = ConquestLocalization.T("modal.conquered", "Conquistado", "Conquered").ToUpperInvariant();
+                badgeColor = ConquestEmeraldGoldCol;
+                return true;
+            }
+            if (rec != null && rec.Stage == PlanetConquestStage.GroundConquestBattle)
+            {
+                badgeText = ConquestLocalization.T("modal.ground_battle", "Batalha Terrestre", "Ground Battle").ToUpperInvariant();
+                badgeColor = ConquestGroundBattleCol;
+                return true;
+            }
+            if (rec != null && rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
+            {
+                badgeText = ConquestLocalization.T("modal.ready_landing", "Pronto para Pouso", "Ready for Landing").ToUpperInvariant();
+                badgeColor = ConquestReadyLandingCol;
+                return true;
+            }
+            if (rec != null && rec.OrbitCleared)
+            {
+                badgeText = compact
+                    ? (AtlasEnglish ? "ORBIT CLEAR" : "ÓRBITA LIMPA")
+                    : ConquestLocalization.T("modal.orbital_cleared", "Órbita Limpa", "Orbit Cleared");
+                badgeColor = ConquestOrbitClearedCol;
+                return true;
+            }
+            if (isRecommendedFirst)
+            {
+                badgeText = ConquestLocalization.T("conquest.first_base", "1ª Base", "1st Base").ToUpperInvariant();
+                badgeColor = ConquestFirstBaseCol;
+                return true;
+            }
+            if (rec != null && rec.Stage == PlanetConquestStage.OrbitalContested)
+            {
+                badgeText = compact
+                    ? (AtlasEnglish ? "CONTESTED" : "CONTESTADA")
+                    : ConquestLocalization.T("conquest.orbital_contested", "Órbita Contestada", "Orbital Contested");
+                badgeColor = ConquestContestedCol;
+                return true;
+            }
+
+            badgeText = "";
+            badgeColor = ConquestContestedCol;
+            return false;
+        }
+
+        internal static string FormatConquestStageDetails(PlanetConquestRecord rec, bool isUnderSiege, bool isRecommendedFirst)
+        {
+            if (isUnderSiege)
+            {
+                string alert = ConquestLocalization.T("modal.under_siege", "Sob Cerco", "Under Siege").ToUpperInvariant();
+                string penalty = ConquestLocalization.T("conquest.siege_penalty", "Tributos em -50% até defender a colônia", "Tributes at -50% until defended");
+                return $"<color=#FF4A52>{alert}</color> · {penalty}";
+            }
+            if (rec != null && rec.IsFirstBase)
+                return $"<color=#2EE0FF>{ConquestLocalization.T("conquest.first_base", "1ª Base", "1st Base")}</color> · {ConquestLocalization.T("conquest.colony_active", "Colônia ativa", "Active colony")}";
+            if (rec != null && rec.IsConquered)
+                return $"<color=#52EB8F>{ConquestLocalization.T("modal.conquered", "Conquistado", "Conquered")}</color>";
+            if (rec != null && rec.Stage == PlanetConquestStage.GroundConquestBattle)
+                return $"<color=#FFA82E>{ConquestLocalization.T("modal.ground_battle", "Batalha Terrestre", "Ground Battle")}</color>";
+            if (rec != null && rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
+                return $"<color=#24FAD6>{ConquestLocalization.T("modal.ready_landing", "Pronto para Pouso", "Ready for Landing")}</color>";
+            if (rec != null && rec.OrbitCleared)
+                return $"<color=#75BDFF>{ConquestLocalization.T("modal.orbital_cleared", "Órbita Limpa", "Orbit Cleared")}</color>";
+            if (isRecommendedFirst)
+                return $"<color=#2EE0FF>{ConquestLocalization.T("conquest.first_base", "1ª Base", "1st Base")}</color>";
+            if (rec != null && rec.Stage == PlanetConquestStage.OrbitalContested)
+                return $"<color=#94A8C2>{ConquestLocalization.T("conquest.orbital_contested", "Órbita Contestada", "Orbital Contested")}</color>";
+            return "";
+        }
+
+        private void ApplyConquestPillStyle(Label pill, string text, Color c, bool isUnderSiege)
+        {
+            if (pill == null) return;
+            if (string.IsNullOrEmpty(text))
+            {
+                pill.style.display = DisplayStyle.None;
+                return;
+            }
+            float pulse = isUnderSiege ? (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.5f)) : 0f;
+            Color textCol = isUnderSiege ? Color.Lerp(new Color(1.00f, 0.72f, 0.74f), Color.white, pulse) : c;
+            Color bgCol = isUnderSiege
+                ? Color.Lerp(new Color(0.36f, 0.04f, 0.06f, 0.94f), new Color(0.62f, 0.07f, 0.10f, 0.98f), pulse)
+                : new Color(c.r * 0.20f, c.g * 0.18f, c.b * 0.18f, 0.92f);
+            Color rimCol = isUnderSiege
+                ? Color.Lerp(new Color(0.92f, 0.20f, 0.24f, 0.80f), new Color(1.00f, 0.36f, 0.38f, 1.00f), pulse)
+                : new Color(c.r, c.g, c.b, 0.65f);
+
+            pill.text = text;
+            pill.style.color = textCol;
+            pill.style.backgroundColor = bgCol;
+            SetBorder(pill, 1f, rimCol);
+            pill.style.display = DisplayStyle.Flex;
+        }
 
         /// <summary>Nome de exibição do Atlas (ex.: planet_oceania -> "Vael-Mora" + "CAP. II").</summary>
         private static string AtlasDisplayName(CelestialBodyPhysicsState body, bool en, out string chapter)
@@ -77,6 +206,7 @@ namespace PlanetDiscover.Presentation.UI
             _blackHoleRadarRows.Clear();
             _blackHoleRadarEtaLbls.Clear();
             _radarEnemyLbls.Clear();
+            _radarConquestLbls.Clear();
             _radarEtaLbls.Clear();
             _atlasRows.Clear();
 
@@ -764,7 +894,41 @@ namespace PlanetDiscover.Presentation.UI
             if (isFirstBase) sub = string.IsNullOrEmpty(sub) ? (en ? "Your 1st base" : "Sua 1ª base") : sub + (en ? " · 1st base" : " · 1ª base");
             else if (recommendedFirst) sub = string.IsNullOrEmpty(sub) ? (en ? "Recommended 1st base" : "1ª base recomendada") : sub + (en ? " · 1st base" : " · 1ª base");
             else if (conquered) sub = string.IsNullOrEmpty(sub) ? (en ? "Your colony" : "Sua colônia") : sub + (en ? " · colony" : " · colônia");
-            if (!string.IsNullOrEmpty(sub)) col.Add(AtlasSubLabel(sub, new Color(0.62f, 0.78f, 0.95f)));
+
+            var subRow = new VisualElement();
+            subRow.pickingMode = PickingMode.Ignore;
+            subRow.style.flexDirection = FlexDirection.Row;
+            subRow.style.alignItems = Align.Center;
+            subRow.style.minWidth = 0;
+            if (!string.IsNullOrEmpty(sub))
+            {
+                var subLbl = AtlasSubLabel(sub, new Color(0.62f, 0.78f, 0.95f));
+                subLbl.style.flexGrow = 1;
+                subRow.Add(subLbl);
+            }
+
+            var conquestPill = new Label("");
+            conquestPill.pickingMode = PickingMode.Ignore;
+            conquestPill.style.fontSize = 8f;
+            conquestPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            conquestPill.style.paddingLeft = 4; conquestPill.style.paddingRight = 4;
+            conquestPill.style.paddingTop = 0; conquestPill.style.paddingBottom = 0;
+            conquestPill.style.marginLeft = 4; conquestPill.style.marginRight = 0;
+            conquestPill.style.marginTop = 1; conquestPill.style.marginBottom = 0;
+            conquestPill.style.height = 14; conquestPill.style.flexShrink = 0;
+            conquestPill.style.maxWidth = 108;
+            conquestPill.style.overflow = Overflow.Hidden;
+            conquestPill.style.textOverflow = TextOverflow.Ellipsis;
+            conquestPill.style.whiteSpace = WhiteSpace.NoWrap;
+            conquestPill.style.unityTextAlign = TextAnchor.MiddleCenter;
+            SetRadius(conquestPill, 4);
+            conquestPill.style.display = DisplayStyle.None;
+            var initRec = _session?.PlanetConquest?.GetRecord(bodyId);
+            bool initSiege = _session?.PlanetConquest != null && _session.PlanetConquest.IsPlanetUnderSiege(bodyId);
+            if (TryResolveConquestBadge(initRec, initSiege, recommendedFirst, compact: true, out string initText, out Color initCol))
+                ApplyConquestPillStyle(conquestPill, initText, initCol, initSiege);
+            subRow.Add(conquestPill);
+            col.Add(subRow);
             rowBtn.Add(col);
 
             var distCol = new VisualElement();
@@ -792,6 +956,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _radarRows[bodyId] = (rowBtn, nameLbl, distLbl);
             _radarEnemyLbls[bodyId] = enemy;
+            _radarConquestLbls[bodyId] = conquestPill;
             _radarEtaLbls[bodyId] = etaLbl;
             return rowBtn;
         }
@@ -925,6 +1090,8 @@ namespace PlanetDiscover.Presentation.UI
             bool hasUss = _starAtlasModalStyleSheet != null;
             float cruiseV = Mathf.Max(1f, pw.Ship.MaxNormalSpeed * Mathf.Max(0.15f, pw.Ship.SpeedLimiterRatio));
 
+            var conquestMgr = _session?.PlanetConquest;
+            bool hasFirstBaseMgr = conquestMgr != null && conquestMgr.HasFirstBase;
             for (int i = 0; i < pw.Bodies.Count; i++)
             {
                 var b = pw.Bodies[i];
@@ -944,6 +1111,16 @@ namespace PlanetDiscover.Presentation.UI
                         enemyLbl.text = en
                             ? (n == 1 ? "1 hostile" : $"{n} hostiles")
                             : (n == 1 ? "1 hostil" : $"{n} hostis");
+                }
+                if (_radarConquestLbls.TryGetValue(b.BodyId, out var conquestLbl))
+                {
+                    var rec = conquestMgr?.GetRecord(b.BodyId);
+                    bool underSiege = conquestMgr != null && conquestMgr.IsPlanetUnderSiege(b.BodyId);
+                    bool recFirst = !hasFirstBaseMgr && string.Equals(b.BodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
+                    if (TryResolveConquestBadge(rec, underSiege, recFirst, compact: true, out string cText, out Color cCol))
+                        ApplyConquestPillStyle(conquestLbl, cText, cCol, underSiege);
+                    else
+                        conquestLbl.style.display = DisplayStyle.None;
                 }
 
                 bool selected = string.Equals(b.BodyId, selId, StringComparison.OrdinalIgnoreCase);
@@ -1116,6 +1293,59 @@ namespace PlanetDiscover.Presentation.UI
             AddAtlasChip(chips, en ? "EXPLORE" : "EXPLORAÇÃO", StarMapFilter.Exploration);
             AddAtlasChip(chips, en ? "MY BASES" : "MINHAS BASES", StarMapFilter.MyBases);
             RefreshAtlasChips();
+
+            // Acesso rapido a Fortaleza Imperial Arconde (Scene_ArchonBase) com icone PNG real (zero emoji)
+            _atlasArchonBaseBtn = new Button { name = "StarAtlasArchonBaseBtn", focusable = false };
+            _atlasArchonBaseBtn.AddToClassList("pd-has-art-bg");
+            UIInputBlocker.AllowFreeCursorModifierClicks(_atlasArchonBaseBtn);
+            _atlasArchonBaseBtn.style.flexDirection = FlexDirection.Row;
+            _atlasArchonBaseBtn.style.alignItems = Align.Center;
+            _atlasArchonBaseBtn.style.justifyContent = Justify.Center;
+            _atlasArchonBaseBtn.style.height = 26;
+            _atlasArchonBaseBtn.style.flexShrink = 0;
+            _atlasArchonBaseBtn.style.marginTop = 0;
+            _atlasArchonBaseBtn.style.marginBottom = 7;
+            _atlasArchonBaseBtn.style.marginLeft = 0;
+            _atlasArchonBaseBtn.style.marginRight = 0;
+            _atlasArchonBaseBtn.style.paddingLeft = 10;
+            _atlasArchonBaseBtn.style.paddingRight = 10;
+            _atlasArchonBaseBtn.style.paddingTop = 0;
+            _atlasArchonBaseBtn.style.paddingBottom = 0;
+            _atlasArchonBaseBtn.style.backgroundColor = new Color(0.14f, 0.03f, 0.05f, 0.94f);
+            SetBorder(_atlasArchonBaseBtn, 1f, new Color(0.92f, 0.34f, 0.36f, 0.72f));
+            SetRadius(_atlasArchonBaseBtn, 6);
+            var archonIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/SpaceCombat/Icons/icon_faction_archon", 14f, "atlas_archon_icon");
+            if (archonIcon != null)
+            {
+                archonIcon.style.marginRight = 6;
+                archonIcon.style.flexShrink = 0;
+                _atlasArchonBaseBtn.Add(archonIcon);
+            }
+            string archonLabel = ConquestLocalization.T("conquest.archon_fortress", "Fortaleza Arconde", "Archon Fortress");
+            _atlasArchonBaseBtnLbl = new Label(archonLabel);
+            _atlasArchonBaseBtnLbl.pickingMode = PickingMode.Ignore;
+            _atlasArchonBaseBtnLbl.style.fontSize = 10f;
+            _atlasArchonBaseBtnLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _atlasArchonBaseBtnLbl.style.color = new Color(1.00f, 0.80f, 0.78f);
+            _atlasArchonBaseBtnLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            _atlasArchonBaseBtnLbl.style.paddingLeft = 0; _atlasArchonBaseBtnLbl.style.paddingRight = 0;
+            _atlasArchonBaseBtnLbl.style.marginLeft = 0; _atlasArchonBaseBtnLbl.style.marginRight = 0;
+            _atlasArchonBaseBtn.Add(_atlasArchonBaseBtnLbl);
+            _atlasArchonBaseBtn.tooltip = ConquestLocalization.T("modal.visit_archon_base", "Visitar Base Arconde", "Visit Archon Base");
+            _atlasArchonBaseBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                if (!SquadBattleLauncher.LaunchArchonBase())
+                {
+                    string title = ConquestLocalization.T("conquest.archon_fortress", "Fortaleza Arconde", "Archon Fortress");
+                    string msg = ConquestLocalization.T("err.invalid_target", "Alvo indisponível no momento.", "Target unavailable right now.");
+                    if (_flightCtrl != null)
+                        _flightCtrl.PushCommanderRadio(title, msg, "#FF6E76", 4.5f);
+                    else
+                        Debug.LogWarning($"[StarAtlas] {title}: {msg}");
+                }
+            };
+            side.Add(_atlasArchonBaseBtn);
 
             // Painel do planeta selecionado com borda dourada fina e limpa (sem sobreposição de 9-slice)
             _atlasDetails = new VisualElement { name = "StarAtlasDetails" };
@@ -1414,6 +1644,13 @@ namespace PlanetDiscover.Presentation.UI
             bool langChanged = activeLang != _atlasDetailsLang;
             if (!langChanged && _atlasDetailsTick < 0.16f && string.Equals(selId, _atlasDetailsId, StringComparison.OrdinalIgnoreCase)) return;
             _atlasDetailsTick = 0f;
+            if (langChanged)
+            {
+                if (_atlasArchonBaseBtnLbl != null)
+                    _atlasArchonBaseBtnLbl.text = ConquestLocalization.T("conquest.archon_fortress", "Fortaleza Arconde", "Archon Fortress");
+                if (_atlasArchonBaseBtn != null)
+                    _atlasArchonBaseBtn.tooltip = ConquestLocalization.T("modal.visit_archon_base", "Visitar Base Arconde", "Visit Archon Base");
+            }
 
             var body = pw.GetBody(selId);
             bool en = AtlasEnglish;
@@ -1556,6 +1793,8 @@ namespace PlanetDiscover.Presentation.UI
             var rec = conquest?.GetRecord(body.BodyId);
             bool conquered = rec != null && rec.IsConquered;
             bool firstBase = conquest != null && conquest.HasFirstBase && string.Equals(conquest.FirstBasePlanetId, body.BodyId, StringComparison.OrdinalIgnoreCase);
+            bool recommendedFirst = (conquest == null || !conquest.HasFirstBase) && string.Equals(body.BodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
+            bool underSiege = conquest != null && conquest.IsPlanetUnderSiege(body.BodyId);
             int enemies = _flightCtrl != null ? _flightCtrl.CountAliveEnemiesNearPlanet(body.BodyId) : 0;
             bool canEnter = _flightCtrl != null && _flightCtrl.CanEnterPlanetNow(body.BodyId, out _);
 
@@ -1567,19 +1806,40 @@ namespace PlanetDiscover.Presentation.UI
                     _atlasDetailsImg.style.backgroundImage = new StyleBackground(tex);
                     _atlasDetailsImg.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Cover));
                 }
-                Color sc = SectionColor(e.Section);
+                Color sc = underSiege ? ConquestSiegeCol : SectionColor(e.Section);
                 SetBorder(_atlasDetailsImg, 2f, new Color(sc.r, sc.g, sc.b, 0.9f));
+            }
+            else if (underSiege)
+            {
+                float sp = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.5f);
+                SetBorder(_atlasDetailsImg, 2f, Color.Lerp(new Color(0.84f, 0.14f, 0.18f, 0.85f), new Color(1.00f, 0.30f, 0.34f, 1.00f), sp));
             }
 
             string badge = e.Section == StarMapSection.Story ? e.ChapterLabel
                 : e.Section == StarMapSection.Secret ? (en ? "SECRET" : "SECRETO") : (en ? "EXPLORATION" : "EXPLORAÇÃO");
             Color bc = SectionColor(e.Section);
+            if ((underSiege || conquered || (rec != null && rec.Stage != PlanetConquestStage.Unexplored && rec.Stage != PlanetConquestStage.OrbitalContested))
+                && TryResolveConquestBadge(rec, underSiege, recommendedFirst, compact: false, out string stageBadgeText, out Color stageBadgeCol))
+            {
+                badge = stageBadgeText;
+                bc = stageBadgeCol;
+            }
             _atlasDetailsBadge.text = badge;
             _atlasDetailsBadge.style.width = StyleKeyword.Auto;
             _atlasDetailsBadge.style.minWidth = 54;
-            _atlasDetailsBadge.style.color = bc;
-            _atlasDetailsBadge.style.backgroundColor = new Color(bc.r * 0.22f, bc.g * 0.18f, bc.b * 0.10f, 0.9f);
-            SetBorder(_atlasDetailsBadge, 1f, new Color(bc.r, bc.g, bc.b, 0.85f));
+            if (underSiege)
+            {
+                float sp = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.5f);
+                _atlasDetailsBadge.style.color = Color.Lerp(new Color(1.00f, 0.78f, 0.80f), Color.white, sp);
+                _atlasDetailsBadge.style.backgroundColor = Color.Lerp(new Color(0.40f, 0.04f, 0.06f, 0.95f), new Color(0.68f, 0.08f, 0.10f, 0.98f), sp);
+                SetBorder(_atlasDetailsBadge, 1f, Color.Lerp(new Color(0.92f, 0.20f, 0.24f, 0.88f), new Color(1.00f, 0.36f, 0.38f, 1.00f), sp));
+            }
+            else
+            {
+                _atlasDetailsBadge.style.color = bc;
+                _atlasDetailsBadge.style.backgroundColor = new Color(bc.r * 0.22f, bc.g * 0.18f, bc.b * 0.10f, 0.9f);
+                SetBorder(_atlasDetailsBadge, 1f, new Color(bc.r, bc.g, bc.b, 0.85f));
+            }
             _atlasDetailsName.text = e.DisplayName;
             string kind = node != null ? BiomeText(node.Biome, en) : GravityClassText(body.GravityClass, en);
             _atlasDetailsSub.text = string.IsNullOrEmpty(e.Subtitle) ? kind : $"{e.Subtitle} · {kind}";
@@ -1594,9 +1854,12 @@ namespace PlanetDiscover.Presentation.UI
                     : (enemies == 1 ? "<color=#FF7A82>1 nave em órbita</color>" : $"<color=#FF7A82>{enemies} naves em órbita</color>"))
                 : (en ? "<color=#7CF0C8>orbit clear</color>" : "<color=#7CF0C8>órbita limpa</color>");
             SetDetailRow(ref idx, en ? "Threat" : "Ameaça", $"{threat} · {ships}");
-            string owner = firstBase ? (en ? "<color=#FFD866>Your 1st base</color>" : "<color=#FFD866>Sua 1ª base</color>")
-                : conquered ? (en ? "<color=#7CF0E0>Your colony</color>" : "<color=#7CF0E0>Sua colônia</color>")
-                : node != null ? FactionText(node.ControllingFaction, en) : (en ? "Free territory" : "Território livre");
+            string stageText = FormatConquestStageDetails(rec, underSiege, recommendedFirst);
+            string owner = !string.IsNullOrEmpty(stageText)
+                ? stageText
+                : (firstBase ? (en ? "<color=#FFD866>Your 1st base</color>" : "<color=#FFD866>Sua 1ª base</color>")
+                    : conquered ? (en ? "<color=#7CF0E0>Your colony</color>" : "<color=#7CF0E0>Sua colônia</color>")
+                    : node != null ? FactionText(node.ControllingFaction, en) : (en ? "Free territory" : "Território livre"));
             SetDetailRow(ref idx, en ? "Control" : "Domínio", owner);
             SetDetailRow(ref idx, en ? "Distance" : "Distância", $"{UniverseStarMapRules.FormatDistance(alt, en)} · ETA {FormatEtaSafe(etaSec)}");
             SetDetailRow(ref idx, en ? "Physics" : "Física", physSummary);

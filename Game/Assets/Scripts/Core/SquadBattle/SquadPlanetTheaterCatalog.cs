@@ -211,7 +211,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 case PlanetBiome.Volcanic: return SquadBiomeHazardKind.MagmaPulse;
                 case PlanetBiome.Oceanic: return SquadBiomeHazardKind.IonicTide;
-                case PlanetBiome.Arid: return SquadBiomeHazardKind.SporeStorm;
+                case PlanetBiome.Arid: return SquadBiomeHazardKind.MagmaPulse;
                 case PlanetBiome.Crystalline: return SquadBiomeHazardKind.AetherFissure;
                 default: return SquadBiomeHazardKind.None;
             }
@@ -519,7 +519,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Biome = PlanetBiome.Arid,
                 DangerLevel = 3,
                 Rarity = PlanetRarity.Legendary,
-                HazardKind = SquadBiomeHazardKind.SporeStorm,
+                HazardKind = SquadBiomeHazardKind.MagmaPulse,
                 HazardIntervalSeconds = 20f,
                 HazardRadius = 9.2f,
                 HazardDamage = 90,
@@ -532,8 +532,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 ArchonAiMultiplier = 1.28f,
                 DefendingGeneralIds = new[] { "gen_archon_morthael", "gen_archon_vorath" },
                 RelayNamesPt = new[] { "Relé do Oásis Alto", "Relé do Oásis Baixo" },
-                DescriptionPt = "Cânions desérticos com rotas largas e tempestades de esporos que drenam energia e mana.",
-                DescriptionEn = "Desert canyons with wide lanes and spore storms that drain vitality and mana."
+                DescriptionPt = "Cânions desérticos com rotas largas e pulsos de magma que castigam formações compactas.",
+                DescriptionEn = "Desert canyons with wide lanes and magma pulses that punish tight formations."
             });
 
             Register(new SquadPlanetTheaterSpec
@@ -713,7 +713,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 ("cosmos_planet_21", "Escarpa Carmesim",   PlanetBiome.Arid,        2, PlanetRarity.Common,    SquadTheaterLayoutKind.CanyonDunas,        SquadBiomeHazardKind.MagmaPulse,    new[] { "creep_miragem_peao", "creep_miragem_tripode", "creep_ferrum_sapo", "creep_ferrum_espreitador" }, "creep_escorp_carm"),
                 ("cosmos_planet_22", "Aurelia Nova",       PlanetBiome.Crystalline, 3, PlanetRarity.Rare,      SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.IonicTide,     new[] { "creep_nozero_anemona", "creep_nozero_sentinela", "creep_nozero_orbe", "creep_sm_bird" }, "creep_nozero_rei_coruja"),
                 ("cosmos_planet_23", "Bastião de Quartzo", PlanetBiome.Crystalline, 3, PlanetRarity.Rare,      SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.AetherFissure, new[] { "creep_calice", "creep_nozero_anemona", "creep_pangolim", "creep_nozero_sentinela" }, "creep_nozero_rei_coruja"),
-                ("cosmos_planet_24", "Horizonte Cinza",    PlanetBiome.Arid,        4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.SporeStorm,    new[] { "creep_eclipse_turibulo", "creep_eclipse_coluna", "creep_miragem_fole", "creep_khardun_cavaleiro" }, "creep_cosmo_hierof"),
+                ("cosmos_planet_24", "Horizonte Cinza",    PlanetBiome.Arid,        4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.MagmaPulse,    new[] { "creep_eclipse_turibulo", "creep_eclipse_coluna", "creep_miragem_fole", "creep_khardun_cavaleiro" }, "creep_cosmo_hierof"),
                 ("cosmos_planet_25", "Trono das Estrelas", PlanetBiome.Crystalline, 4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.AetherFissure, new[] { "creep_sm_bird", "creep_sm_jelly", "creep_sm_whale", "creep_cosmo_hierof" }, "creep_cosmo_dragon"),
                 ("cosmos_planet_jupiter", "Júpiter Titã",  PlanetBiome.Oceanic,     4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.IonicTide,     new[] { "creep_nevoa_quilha", "creep_nevoa_vela", "creep_sm_whale", "creep_cosmo_leviata" }, "creep_cosmo_dragon")
             };

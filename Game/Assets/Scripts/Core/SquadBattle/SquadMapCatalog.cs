@@ -545,7 +545,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 new[] { new Vec2(ws * 0.24f, ws * 0.56f), new Vec2(ws * 0.30f, ws * 0.44f) },
                 new[] { new Vec2(ws * 0.38f, ws * 0.68f), new Vec2(ws * 0.48f, ws * 0.62f) },
                 new[] { new Vec2(ws * 0.56f, ws * 0.24f), new Vec2(ws * 0.44f, ws * 0.30f) },
-                new[] { new Vec2(ws * 0.36f, ws * 0.34f), new Vec2(ws * 0.42f, ws * 0.40f) },
+                new[] { new Vec2(ws * 0.40f, ws * 0.31f), new Vec2(ws * 0.46f, ws * 0.37f) },
             };
             foreach (var seg in prisms)
             {
@@ -571,8 +571,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 AddRidge(sim, m, seg[0], seg[1]);
                 AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
             }
-            AddRock(sim, m, new Vec2(ws * 0.36f, ws * 0.36f), 2.1f);
-            AddRock(sim, m, Mirror(m, new Vec2(ws * 0.36f, ws * 0.36f)), 2.1f);
+            AddRock(sim, m, new Vec2(ws * 0.40f, ws * 0.30f), 2.1f);
+            AddRock(sim, m, Mirror(m, new Vec2(ws * 0.40f, ws * 0.30f)), 2.1f);
             return new Vec2(ws * 0.24f, ws * 0.76f);
         }
 
@@ -679,10 +679,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 basePos = main != null ? main.Pos : sim.Grid.SnapBuildingCenter(start, 4);
                 sim.PlaceBuilding(SquadCatalog.ExpBarracks, SquadFaction.Expedition, start + new Vec2(12f, 2f), complete: true);
                 sim.PlaceBuilding(SquadConquestCatalog.ExpMonsterDen, SquadFaction.Expedition, start + new Vec2(2f, 12f), complete: true);
-                sim.PlaceBuilding(SquadConquestCatalog.ExpShipHangar, SquadFaction.Expedition, start + new Vec2(-8f, 12f), complete: true);
+                sim.PlaceBuilding(SquadConquestCatalog.ExpShipHangar, SquadFaction.Expedition, start + new Vec2(-5f, 13f), complete: true);
                 sim.PlaceBuilding(SquadConquestCatalog.ExpMineRefinery, SquadFaction.Expedition, start + new Vec2(12f, -8f), complete: true);
-                sim.PlaceBuilding(SquadCatalog.ExpSupply, SquadFaction.Expedition, start + new Vec2(-10f, -2f), complete: true);
-                sim.PlaceBuilding(SquadCatalog.ExpForge, SquadFaction.Expedition, start + new Vec2(2f, -12f), complete: true);
+                sim.PlaceBuilding(SquadCatalog.ExpSupply, SquadFaction.Expedition, start + new Vec2(-10f, 20f), complete: true);
+                sim.PlaceBuilding(SquadCatalog.ExpForge, SquadFaction.Expedition, start + new Vec2(19f, -7f), complete: true);
+                sim.PlaceBuilding(SquadCatalog.ExpSanctum, SquadFaction.Expedition, start + new Vec2(17f, -17f), complete: true);
 
                 // Decoracao modular ANU (piso, portao, muralhas, estatuas, braseiros, estandartes)
                 m.Decor.Add(new SquadDecor { Kind = "floor_tile", Pos = start, Scale = 1.4f, YawDeg = 0f });
@@ -766,11 +767,11 @@ namespace PlanetDiscover.Core.SquadBattle
             Vec2 basePos = main != null ? main.Pos : sim.Grid.SnapBuildingCenter(start, mainFootprint);
             sim.PlaceBuilding(SquadCatalog.VoidBarracks, SquadFaction.Void, start + new Vec2(-12f, -2f), complete: true);
             sim.PlaceBuilding(SquadConquestCatalog.VoidMonsterPit, SquadFaction.Void, start + new Vec2(-2f, -12f), complete: true);
-            sim.PlaceBuilding(SquadConquestCatalog.VoidShipyard, SquadFaction.Void, start + new Vec2(8f, -12f), complete: true);
+            sim.PlaceBuilding(SquadConquestCatalog.VoidShipyard, SquadFaction.Void, start + new Vec2(5f, -13f), complete: true);
             sim.PlaceBuilding(SquadConquestCatalog.VoidMineExtractor, SquadFaction.Void, start + new Vec2(-12f, 8f), complete: true);
-            sim.PlaceBuilding(SquadCatalog.VoidSupply, SquadFaction.Void, start + new Vec2(10f, 2f), complete: true);
-            sim.PlaceBuilding(SquadCatalog.VoidForge, SquadFaction.Void, start + new Vec2(-2f, 12f), complete: true);
-            sim.PlaceBuilding(SquadCatalog.VoidSanctum, SquadFaction.Void, start + new Vec2(-14f, 16f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.VoidSupply, SquadFaction.Void, start + new Vec2(10f, -20f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.VoidForge, SquadFaction.Void, start + new Vec2(-19f, 7f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.VoidSanctum, SquadFaction.Void, start + new Vec2(-17f, 17f), complete: true);
 
             // Decoracao modular Arconde (piso, portao, muralhas, estatuas, braseiros, estandartes)
             m.Decor.Add(new SquadDecor { Kind = "floor_tile", Pos = start, Scale = 1.4f, YawDeg = 180f });

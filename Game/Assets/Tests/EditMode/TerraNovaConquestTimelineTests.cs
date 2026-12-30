@@ -239,15 +239,26 @@ namespace PlanetDiscover.Tests.EditMode
 
             int minersBefore = sim.TerraNovaTutorial.MinersBuilt;
             Assert.IsTrue(sim.TryQuickTrainMinerRobot(SquadFaction.Expedition, out _));
+            Assert.AreEqual(minersBefore, sim.TerraNovaTutorial.MinersBuilt,
+                "Enfileirar minerador nao deve completar o tutorial antes de terminar o treino.");
+            for (int t = 0; t < 400 && sim.TerraNovaTutorial.MinersBuilt < minersBefore + 1; t++)
+                sim.Tick(0.1f);
             Assert.AreEqual(minersBefore + 1, sim.TerraNovaTutorial.MinersBuilt,
-                "TryQuickTrainMinerRobot nao pode notificar o tutorial em duplicidade.");
+                "TryQuickTrainMinerRobot deve notificar o tutorial exatamente uma vez ao concluir.");
 
             int soldiersBefore = sim.TerraNovaTutorial.SoldiersTrained;
             Assert.IsTrue(sim.TryQuickTrainSoldier(SquadFaction.Expedition, out _));
+            Assert.AreEqual(soldiersBefore, sim.TerraNovaTutorial.SoldiersTrained,
+                "Enfileirar soldado nao deve completar o tutorial antes de terminar o treino.");
+            for (int t = 0; t < 400 && sim.TerraNovaTutorial.SoldiersTrained < soldiersBefore + 1; t++)
+                sim.Tick(0.1f);
             Assert.AreEqual(soldiersBefore + 1, sim.TerraNovaTutorial.SoldiersTrained,
-                "TryQuickTrainSoldier nao pode notificar o tutorial em duplicidade.");
+                "TryQuickTrainSoldier deve notificar o tutorial exatamente uma vez ao concluir.");
 
             // 4) ShouldHoldEnemyWaves segura ondas automaticas de AMBAS as faccoes (Void e Expedition)
+            sim.TerraNovaTutorial = new TerraNovaRtsTutorialState();
+            sim.TerraNovaTutorial.NotifyBaseEstablished();
+            Assert.IsTrue(sim.TerraNovaTutorial.ShouldHoldEnemyWaves);
             sim.Player(SquadFaction.Expedition).WaveConfig.AutoWavesEnabled = true;
             sim.Player(SquadFaction.Expedition).WaveConfig.WaveTimer = 0.05f;
             sim.Player(SquadFaction.Void).WaveConfig.AutoWavesEnabled = true;

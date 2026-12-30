@@ -395,7 +395,8 @@ namespace PlanetDiscover.Presentation
             }
 
             if (_session?.PlanetConquest != null && _session.Galaxy != null)
-                _session.PlanetConquest.MarkOrbitalPhaseCleared(guard.PlanetId, _session.Galaxy, out _);
+                _session.ClearOrbitalConquestHook(guard.PlanetId);
+            RefreshConquestRings();
 
             if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(guard.PlanetId))
             {

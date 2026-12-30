@@ -1558,7 +1558,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 PreferredTargetTags = SquadUnitTags.Massive | SquadUnitTags.Mechanical,
                 UnitAbilities = new[]
                 {
-                    MakeAb("anu_kdz_emp_detonate", "Detonacao EMP Kamikaze", SquadAbilityKind.SuicideDetonate, 135, 1f, 1.6f, radius: 2.8f, mana: 0, duration: 1.5f, effectValue: 1.5f, priority: 4, bonusVsTags: SquadUnitTags.Massive | SquadUnitTags.Mechanical),
+                    MakeAb("anu_kdz_emp_detonate", "Detonacao EMP Kamikaze", SquadAbilityKind.SuicideDetonate, 135, 1f, 1.6f, radius: 2.8f, mana: 0, duration: 1.5f, effectValue: 120f, priority: 4, bonusVsTags: SquadUnitTags.Massive | SquadUnitTags.Mechanical),
                     MakeAb("anu_kdz_emp_stun", "Pulso Atordoante EMP", SquadAbilityKind.Stun, 45, 6f, 2.4f, mana: 0, duration: 1.5f, priority: 2)
                 }
             });
@@ -1617,9 +1617,9 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             if (allUnits.TryGetValue(SquadCatalog.VoidWorker, out var voidDrone))
             {
-                voidDrone.AltitudeLayer = G;
+                voidDrone.AltitudeLayer = A;
                 voidDrone.FlightAltitude = 2.6f;
-                voidDrone.IsFlying = false;
+                voidDrone.IsFlying = true;
                 voidDrone.TargetLayers = G;
             }
 
