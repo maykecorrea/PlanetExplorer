@@ -184,8 +184,8 @@ namespace PlanetDiscover.Presentation.UI
             UIInputBlocker.SetModalOpen(InputGateOwner, true);
             _ownsInputGate = true;
             GameCursorTheme.SetUiPointerRequired(InputGateOwner, true);
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            UnityEngine.Cursor.lockState = CursorLockMode.None;
+            UnityEngine.Cursor.visible = true;
 
             // Nao aciona InvulnerabilityGuard aqui: SpaceFlightWorld3DController ja controla o estado morto,
             // evitando sobrepor o selo de invulnerabilidade sobre o titulo "NAVE DESTRUIDA".

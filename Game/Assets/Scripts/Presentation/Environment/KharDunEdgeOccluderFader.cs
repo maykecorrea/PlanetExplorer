@@ -51,7 +51,7 @@ namespace PlanetDiscover.Presentation
         private static readonly List<KharDunEdgeOccluderFader> ActiveFaders = new List<KharDunEdgeOccluderFader>(4);
         private static readonly RaycastHit[] CastHits = new RaycastHit[128];
         private static readonly Collider[] OverlapHits = new Collider[64];
-        private static readonly System.Comparison<RaycastHit> DistanceComparer = (a, b) => a.distance.CompareTo(b.distance);
+        private static readonly IComparer<RaycastHit> DistanceComparer = Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
 
         private void Awake()
         {

@@ -1433,7 +1433,7 @@ namespace PlanetDiscover.Presentation.Dream
                     var itemDef = PlanetDiscover.Core.Items.ItemCatalog.Get(rw.ItemId);
                     itemDisplay = itemDef != null
                         ? PlanetDiscover.Core.Localization.HistoricalInventoryLocalization.GetItemName(itemDef, GameSettingsManager.CurrentLanguage)
-                        : PlanetDiscover.Core.Localization.GroundLootLocalizationCatalog.TranslateItemNameReadOnly(rw.ItemId, GameSettingsManager.CurrentLanguage);
+                        : PlanetDiscover.Core.GroundLootLocalizationCatalog.TranslateItemNameReadOnly(rw.ItemId, GameSettingsManager.CurrentLanguage);
                 }
                 string item = string.IsNullOrEmpty(itemDisplay) ? "" : $" · {rw.ItemCount}× {itemDisplay}";
                 _hud?.Toast($"{name}: +{rw.Gold} {(_pt ? "Soberanos" : "Sovereigns")} · +{rw.CrystalDust} {(_pt ? "Pó de Estrela" : "Star Dust")}{item}", 4f);

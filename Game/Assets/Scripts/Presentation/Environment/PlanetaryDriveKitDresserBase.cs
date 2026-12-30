@@ -603,7 +603,7 @@ namespace PlanetDiscover.Presentation.Environment
                     int effClampKey = -1;
                     float effClamp = -1f;
 
-                    if (s_variantOrigins.TryGetValue(current.GetInstanceID(), out MaterialVariantOrigin origin) && origin.Source != null)
+                    if (s_variantOrigins.TryGetValue(Unity67IdCompat.LegacyInstanceId(current), out MaterialVariantOrigin origin) && origin.Source != null)
                     {
                         rootSrc = origin.Source;
                         effTintKey = origin.TintKey;
@@ -640,7 +640,7 @@ namespace PlanetDiscover.Presentation.Environment
                     if (effTintKey == 0 && effClampKey < 0)
                         continue;
 
-                    var key = new MaterialVariantKey(rootSrc.GetInstanceID(), effTintKey, effClampKey);
+                    var key = new MaterialVariantKey(Unity67IdCompat.LegacyInstanceId(rootSrc), effTintKey, effClampKey);
                     Material variant = GetOrCreateVariantMaterial(rootSrc, key, effTint, effClamp);
                     if (variant == current)
                         continue;
@@ -703,7 +703,7 @@ namespace PlanetDiscover.Presentation.Environment
             }
 
             s_variantMatCache[key] = inst;
-            s_variantOrigins[inst.GetInstanceID()] = new MaterialVariantOrigin(rootSrc, key.TintKey, key.ClampKey, effTint, effClamp);
+            s_variantOrigins[Unity67IdCompat.LegacyInstanceId(inst)] = new MaterialVariantOrigin(rootSrc, key.TintKey, key.ClampKey, effTint, effClamp);
             return inst;
         }
 

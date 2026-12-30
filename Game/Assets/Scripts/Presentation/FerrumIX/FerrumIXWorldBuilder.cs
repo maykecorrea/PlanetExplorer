@@ -751,7 +751,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 new Vector3(204f, FerrumIXTerrainSculptRules.SampleTerrainSculptedY(204f, 366f) + 6.5f, 366f),
                 new Vector3(288f, FerrumIXTerrainSculptRules.SampleTerrainSculptedY(288f, 368f) + 7.5f, 368f),
                 new Vector3(386f, FerrumIXTerrainSculptRules.SampleTerrainSculptedY(386f, 328f) + 7.0f, 328f),
-                new Vector3(404f, FerrumIXTerrainSculptedY(404f, 232f) + 7.2f, 232f),
+                new Vector3(404f, FerrumIXTerrainSculptRules.SampleTerrainSculptedY(404f, 232f) + 7.2f, 232f),
             };
             for (int i = 0; i < steamVents.Length; i++)
             {

@@ -210,6 +210,12 @@ namespace PlanetDiscover.Presentation.Combat
         public int BossCount => _bosses.Count;
         public bool IsInitialized => _initialized && !_disposed;
 
+        /// <summary>
+        /// Disparado uma unica vez ao entrar em estado de morte para um Drive Boss
+        /// (apos marcar estado morto, desativar colisor, iniciar animacao e anuncio de derrota).
+        /// </summary>
+        public event Action<string, DriveBossDef, Vector3> OnBossDefeated;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticsOnDomainReload()
         {
@@ -405,6 +411,24 @@ namespace PlanetDiscover.Presentation.Combat
                 && boss.Alive
                 && !boss.IsDying
                 && !boss.IsRespawning;
+        }
+
+        /// <summary>
+        /// Consulta o HP atual e maximo do Drive Boss indicado. Retorna true com hp=0
+        /// quando o chefe esta morto, morrendo ou em respawn; false se desconhecido ou inativo.
+        /// </summary>
+        public bool TryGetBossHp(string bossId, out float hp, out float maxHp)
+        {
+            hp = 0f;
+            maxHp = 0f;
+            if (!_initialized || _disposed || string.IsNullOrWhiteSpace(bossId))
+                return false;
+            if (!_bossById.TryGetValue(bossId.Trim(), out BossRuntime boss) || boss == null)
+                return false;
+
+            hp = (boss.Alive && !boss.IsDying && !boss.IsRespawning) ? Mathf.Max(0f, boss.CurrentHp) : 0f;
+            maxHp = Mathf.Max(0f, boss.MaxHp);
+            return true;
         }
 
         /// <summary>
@@ -1360,6 +1384,11 @@ namespace PlanetDiscover.Presentation.Combat
                 boss.SecondaryHexSafe(),
                 AnnouncementDeathDurationSec,
                 isUltStyle: true);
+
+            OnBossDefeated?.Invoke(
+                boss.BossId,
+                boss.Def,
+                boss.Root != null ? boss.Root.position : boss.AnchorPos);
         }
 
         private void TickDyingBoss(BossRuntime boss, float dt)
@@ -2509,6 +2538,7 @@ namespace PlanetDiscover.Presentation.Combat
         {
             if (_disposed) return;
             _disposed = true;
+            OnBossDefeated = null;
 
             if (ActiveDirectors.TryGetValue(_phaseId, out DriveBossRuntimeDirector current)
                 && ReferenceEquals(current, this))

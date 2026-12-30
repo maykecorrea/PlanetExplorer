@@ -884,5 +884,7 @@ namespace PlanetDiscover.Presentation
         {
             return new CosmicVec3(v.x, v.y, v.z);
         }
+
+        private static bool IsPortugueseLanguage() => PlanetDiscover.Core.LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
     }
 }

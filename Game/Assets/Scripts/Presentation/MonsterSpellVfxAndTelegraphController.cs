@@ -54,7 +54,7 @@ namespace PlanetDiscover.Presentation
             {
                 unchecked
                 {
-                    return ((Shader != null ? Shader.GetInstanceID() : 0) * 397) ^ (int)Variant;
+                    return ((Shader != null ? Unity67IdCompat.LegacyInstanceId(Shader) : 0) * 397) ^ (int)Variant;
                 }
             }
         }

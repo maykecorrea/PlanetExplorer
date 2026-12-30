@@ -113,7 +113,7 @@ namespace PlanetDiscover.Presentation
                     var f = _cosmicFreighters[i];
                     if (f != null && f.Alive)
                     {
-                        sum += f.Root != null ? f.Root.localPosition : f.LocalPos;
+                        sum += f.Root != null ? f.Root.transform.localPosition : f.LocalPos;
                         alive++;
                     }
                 }
