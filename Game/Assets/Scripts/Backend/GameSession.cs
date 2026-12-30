@@ -145,6 +145,11 @@ namespace PlanetDiscover.Backend
         public event Action<ColonyFoundingReward> OnPlanetConquestCompleted;
         public event Action<string, PlanetConquestStage> OnPlanetConquestStageChanged;
         public bool LastConquestWasRepeatSkirmish { get; private set; }
+        /// <summary>ID do General Arconde recém-derrotado na última vitória de conquista (vazio se já estava derrotado ou nenhum).</summary>
+        public string LastConquestDefeatedNewGeneralId { get; private set; } = string.Empty;
+        private string _activeHarvesterPlanetId;
+        private float _activeHarvesterSuppressionSeconds;
+        private bool _realtimeMiningDeliveredThisDay;
         public bool IsPlanetaryBaseUnlocked => Journey != null && Journey.IsPlanetaryBaseUnlocked;
         public bool CanAccessPlanetaryBase(bool devModeOverride = false) => IsPlanetaryBaseUnlocked || devModeOverride;
         public PlanetConquestRecord ActivePlanetConquestRecord =>
@@ -1790,6 +1795,64 @@ namespace PlanetDiscover.Backend
             OnCheckpointSaveAttempted?.Invoke(bannerOrError, true);
             OnStateChanged?.Invoke();
             return true;
+        }
+
+        /// <summary>
+        /// Persiste diretamente o progresso da campanha ativa no slot manual preferencial e no checkpoint automático
+        /// da campanha (<c>cp_&lt;campaignId&gt;</c>), sem exigir modo <see cref="GameModeState.FarmAndExplore"/>
+        /// nem proximidade de um Disco de Checkpoint (ideal para Nave-Mãe, Base Arconde, Planetas Secretos e pós-RTS).
+        /// </summary>
+        public bool SaveActiveCampaignDirect()
+        {
+            if (PlanetDiscover.Core.Dream.DreamWorldState.IsDreaming)
+                return false;
+
+            LiveWorldPoseSync?.Invoke(this);
+            if (CurrentMode == GameModeState.SpaceFlight3D)
+                LiveSpaceFlightPoseSync?.Invoke(this);
+
+            SessionUnconsolidatedXpRules.ConsolidateSquad(PlayerSquad, ReserveSquad);
+            string campaignId = EnsureCampaignId();
+            var repo = EnsureSaveRepository();
+            if (repo == null)
+                return false;
+
+            bool savedManual = false;
+            bool savedAutoCheckpoint = false;
+            int prevActiveSlot = ActiveSaveSlot;
+            int prevCheckpointSlot = LastCheckpointSaveSlot;
+            int targetSlot = ResolvePreferredManualSaveSlotForCampaign(repo, campaignId);
+            if (targetSlot >= 1)
+            {
+                ActiveSaveSlot = targetSlot;
+                LastCheckpointSaveSlot = targetSlot;
+                try
+                {
+                    savedManual = repo.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel);
+                    if (!savedManual)
+                    {
+                        ActiveSaveSlot = prevActiveSlot;
+                        LastCheckpointSaveSlot = prevCheckpointSlot;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ActiveSaveSlot = prevActiveSlot;
+                    LastCheckpointSaveSlot = prevCheckpointSlot;
+                    UnityEngine.Debug.LogWarning($"[SaveActiveCampaignDirect] Falha ao gravar slot {targetSlot}: {ex.Message}");
+                }
+            }
+
+            try
+            {
+                savedAutoCheckpoint = repo.SaveCampaignAutoCheckpoint(this, CurrentSaveLocationLabel);
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogWarning("[SaveActiveCampaignDirect] Falha ao gravar auto-checkpoint: " + ex.Message);
+            }
+
+            return savedManual || savedAutoCheckpoint;
         }
 
         /// <summary>Esquece o snapshot de rewind (após carregar um save): a morte cai no recuo sem snapshot (HP/MP cheios).</summary>
@@ -5635,6 +5698,25 @@ namespace PlanetDiscover.Backend
         // CONQUISTA DE PLANETAS (F1 -> NAVE-MÃE -> 1ª BASE TERRA NOVA -> COLÔNIAS)
         // =========================================================================
 
+        private static bool IsNonRtsConquestPlanet(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            return SecretPlanetSceneCatalog.TryGetByPlanetId(planetId.Trim(), out var spec)
+                && !spec.SupportsPlanetaryConquestRts;
+        }
+
+        private PlanetNode ResolveAndRegisterConquestPlanet(string planetId)
+        {
+            if (Galaxy == null || string.IsNullOrWhiteSpace(planetId)) return null;
+            var target = Galaxy.GetPlanetOrSecret(planetId.Trim());
+            if (target == null) return null;
+            if (StarGalaxySystem.IsSecretCampaignPlanetId(target.PlanetId))
+                target = Galaxy.EnsureSecretCampaignPlanetRegistered(target.PlanetId) ?? target;
+            if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(target.PlanetId))
+                target = Galaxy.EnsureExtraConquestPlanetRegistered(target.PlanetId) ?? target;
+            return target;
+        }
+
         /// <summary>
         /// Inicia ou retoma a operação de conquista de um planeta saindo da Ponte da Nave-Mãe.
         /// Não altera nem dispara o sistema de combate espacial — se o planeta ainda está em
@@ -5651,11 +5733,14 @@ namespace PlanetDiscover.Backend
                 ? PlanetConquestManager.RecommendedFirstBasePlanetId
                 : planetId.Trim();
 
-            var target = Galaxy.GetPlanet(targetId);
+            if (IsNonRtsConquestPlanet(targetId))
+                return ActionResult.Fail($"O planeta '{targetId}' não suporta conquista planetária RTS.");
+
+            var target = ResolveAndRegisterConquestPlanet(targetId);
             if (target == null)
                 return ActionResult.Fail($"Planeta '{targetId}' não encontrado na galáxia.");
 
-            int heroLv = (PlayerSquad != null && PlayerSquad.Count > 0) ? PlayerSquad[0].Level : 1;
+            int heroLv = ResolvePrimaryHeroLevelForConquest();
             if (!PlanetConquest.BeginConquestOperation(target, heroLv, devOverride, out var stage, out string opMsg))
                 return ActionResult.Fail(opMsg);
 
@@ -5669,6 +5754,7 @@ namespace PlanetDiscover.Backend
             if (stage == PlanetConquestStage.OrbitalContested && devOverride)
             {
                 PlanetConquest.MarkOrbitalPhaseCleared(target.PlanetId, Galaxy, out _);
+                TrySyncClearOrbitWithBackend(target.PlanetId);
                 stage = PlanetConquestStage.ReadyForMothershipLanding;
             }
 
@@ -5727,8 +5813,17 @@ namespace PlanetDiscover.Backend
         /// se transforma no Quartel General Central (`base_hub`).
         /// </summary>
         public ActionResult CompleteMothershipLandingConquest(int tileX, int tileZ)
+            => CompleteMothershipLandingConquest(tileX, tileZ, explicitPlanetId: null, syncWithBackend: true);
+
+        /// <summary>
+        /// Overload explícito para fundar/reposicionar a colônia de um planeta específico sem mutar o
+        /// <see cref="ActivePlanet"/> incorreto; persiste a origem real do QG em <c>LandingTileX/Z</c> antes da sincronização.
+        /// </summary>
+        public ActionResult CompleteMothershipLandingConquest(int tileX, int tileZ, string explicitPlanetId, bool syncWithBackend = true)
         {
-            var planet = ActivePlanet;
+            var planet = !string.IsNullOrWhiteSpace(explicitPlanetId)
+                ? ResolveAndRegisterConquestPlanet(explicitPlanetId)
+                : ActivePlanet;
             if (planet == null)
                 return ActionResult.Fail("Nenhum planeta ativo para pousar a Nave-Mãe.");
 
@@ -5736,8 +5831,14 @@ namespace PlanetDiscover.Backend
             if (!PlanetConquest.CompleteMothershipLanding(planet, tileX, tileZ, out var reward, out string msg))
                 return ActionResult.Fail(msg);
 
-            // A Nave-Mãe pousada vira o Quartel General: único prédio que não sai do Modo Construção.
-            EnsureHeadquartersAtLanding(tileX, tileZ);
+            // A Nave-Mãe pousada vira o Quartel General: resolve a origem real fora da fazenda e grava em LandingTileX/Z.
+            var resolvedOrigin = EnsureHeadquartersAtLandingForPlanet(planet, tileX, tileZ);
+            var rec = PlanetConquest.GetRecord(planet.PlanetId);
+            if (rec != null)
+            {
+                rec.LandingTileX = resolvedOrigin.X;
+                rec.LandingTileZ = resolvedOrigin.Z;
+            }
 
             // Garante os 3 coletores iniciais estilo Warcraft (Rover Aranha, Drone, Golem) operando na nova base!
             ResourceMine?.EnsureStarterHarvestersForBase(planet.PlanetId);
@@ -5761,6 +5862,9 @@ namespace PlanetDiscover.Backend
                 OnPlanetConquestCompleted?.Invoke(reward);
             }
 
+            if (syncWithBackend)
+                TrySyncFoundColonyWithBackend(planet.PlanetId, resolvedOrigin.X, resolvedOrigin.Z);
+
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
         }
@@ -5779,11 +5883,14 @@ namespace PlanetDiscover.Backend
                 ? (ActivePlanet != null ? ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId)
                 : planetId.Trim();
 
-            var target = Galaxy.GetPlanetOrSecret(targetId);
+            if (IsNonRtsConquestPlanet(targetId))
+                return ActionResult.Fail($"O planeta '{targetId}' não suporta conquista planetária RTS.");
+
+            var target = ResolveAndRegisterConquestPlanet(targetId);
             if (target == null)
                 return ActionResult.Fail($"Planeta '{targetId}' não encontrado na galáxia.");
 
-            int heroLv = (PlayerSquad != null && PlayerSquad.Count > 0) ? PlayerSquad[0].Level : 1;
+            int heroLv = ResolvePrimaryHeroLevelForConquest();
             if (!PlanetConquest.BeginGroundConquestBattle(target, heroLv, devOverride, out string msg))
                 return ActionResult.Fail(msg);
 
@@ -5796,7 +5903,7 @@ namespace PlanetDiscover.Backend
         /// <summary>
         /// Conclui a Batalha de Conquista Planetária (Modo StarCraft).
         /// Em caso de vitória, entrega espólios de guerra (fórmula única oficial espelhada em Server/planet_conquest.mjs),
-        /// limita vitórias repetidas em planetas já conquistados a uma escaramuça reduzida (20% com teto),
+        /// limita vitórias repetidas em planetas já conquistados ou já vencidos a uma escaramuça reduzida (20% com teto),
         /// e (com autoFoundBase=true) pousa direto no MODO BASE com QG e coletores Warcraft ativos.
         /// </summary>
         public ActionResult CompletePlanetaryConquestBattle(
@@ -5808,6 +5915,7 @@ namespace PlanetDiscover.Backend
             bool autoFoundBase = true)
         {
             LastConquestWasRepeatSkirmish = false;
+            LastConquestDefeatedNewGeneralId = string.Empty;
             if (Galaxy == null)
                 return ActionResult.Fail("Sistema estelar indisponível.");
 
@@ -5815,6 +5923,9 @@ namespace PlanetDiscover.Backend
             string targetId = string.IsNullOrWhiteSpace(planetId)
                 ? (ActivePlanet != null ? ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId)
                 : planetId.Trim();
+
+            if (IsNonRtsConquestPlanet(targetId))
+                return ActionResult.Fail($"O planeta '{targetId}' não suporta conquista planetária RTS.");
 
             var target = Galaxy.GetPlanetOrSecret(targetId);
             if (target == null)
@@ -5831,22 +5942,27 @@ namespace PlanetDiscover.Backend
 
             if (StarGalaxySystem.IsSecretCampaignPlanetId(target.PlanetId))
                 Galaxy.EnsureSecretCampaignPlanetRegistered(target.PlanetId);
+            if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(target.PlanetId))
+                Galaxy.EnsureExtraConquestPlanetRegistered(target.PlanetId);
 
-            // Captura antes de marcar como conquistado para impedir farm infinito da recompensa cheia.
+            // Captura antes de marcar como conquistado para impedir farm infinito da recompensa cheia (inclusive em callers isolados antes da fundação).
             var preRecord = PlanetConquest.GetRecord(target.PlanetId);
             bool wasAlreadyConquered = preRecord != null && preRecord.IsConquered;
+            bool wasAlreadyWon = wasAlreadyConquered || (preRecord != null && (preRecord.GroundBattleWon || preRecord.GroundBattlesWonCount > 0));
 
             if (!PlanetConquest.MarkGroundConquestBattleWon(target, out string winMsg))
                 return ActionResult.Fail(winMsg);
 
             LastConquestWasRepeatSkirmish = wasAlreadyConquered;
+            if (wasAlreadyWon)
+                LastConquestWasRepeatSkirmish = true;
 
             int met;
             int min;
             int org;
             int sob;
             int dust;
-            if (wasAlreadyConquered)
+            if (wasAlreadyWon)
             {
                 var skirmish = PlanetConquestManager.ComputeRepeatSkirmishRewards(
                     target.Rarity, target.DangerLevel, bonusMetals, bonusMinerals, bonusOrganic);
@@ -5855,7 +5971,9 @@ namespace PlanetDiscover.Backend
                 org = skirmish.Organic;
                 sob = skirmish.Sovereigns;
                 dust = skirmish.CrystalDust;
-                winMsg = $"Escaramuça vencida em {target.Name} (planeta já conquistado — recompensa reduzida).";
+                winMsg = wasAlreadyConquered
+                    ? $"Escaramuça vencida em {target.Name} (planeta já conquistado — recompensa reduzida)."
+                    : $"Escaramuça vencida em {target.Name} (vitória terrestre já registrada — recompensa reduzida).";
             }
             else
             {
@@ -5872,7 +5990,7 @@ namespace PlanetDiscover.Backend
             ResourceMine.AddResource(PlanetResourceType.Metals, met, Inventory);
             ResourceMine.AddResource(PlanetResourceType.Minerals, min, Inventory);
             ResourceMine.AddResource(PlanetResourceType.OrganicMatter, org, Inventory);
-            if (wasAlreadyConquered)
+            if (wasAlreadyWon)
             {
                 Log($"[CONQUISTA PLANETÁRIA - ESCARAMUÇA] Vitória repetida em {target.Name} (20% cap): +{sob:N0} SOB, +{met} Metais, +{min} Minerais, +{org} Orgânicos, +{dust} Pó de Estrela!");
             }
@@ -5884,19 +6002,29 @@ namespace PlanetDiscover.Backend
             var rec = PlanetConquest.GetOrCreateRecord(target);
             if (rec != null && !string.IsNullOrWhiteSpace(rec.DefendingArchonGeneralId))
             {
+                string generalId = rec.DefendingArchonGeneralId.Trim();
                 if (DefeatedArchonGeneralIds == null)
                     DefeatedArchonGeneralIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                DefeatedArchonGeneralIds.Add(rec.DefendingArchonGeneralId.Trim());
+                if (DefeatedArchonGeneralIds.Add(generalId))
+                    LastConquestDefeatedNewGeneralId = generalId;
             }
             NotifyConquestDailyProgress(true);
 
             if (autoFoundBase)
             {
-                // Desce para a superfície do planeta e entra imediatamente no Modo Base (QG + Coletores Warcraft)
-                StartPlanetConquestFromMotherShip(target.PlanetId, devOverride: true);
+                // Desce para a superfície do planeta e entra imediatamente no Modo Base (QG + Coletores Warcraft).
+                // Não sincroniza FoundColony aqui para evitar corrida HTTP 409 antes do ReportBattle do SquadBattleLauncher.
+                var startRes = StartPlanetConquestFromMotherShip(target.PlanetId, devOverride: true);
+                if (!startRes.Ok)
+                {
+                    Log($"[CONQUISTA PLANETÁRIA] Não foi possível pousar em {target.Name} para fundar base: {startRes.Message}");
+                    OnPlanetConquestStageChanged?.Invoke(target.PlanetId, rec.Stage);
+                    NotifyStateChanged();
+                    return ActionResult.Success(winMsg);
+                }
                 if (!rec.IsConquered)
                 {
-                    CompleteMothershipLandingConquest(rec.LandingTileX, rec.LandingTileZ);
+                    CompleteMothershipLandingConquest(rec.LandingTileX, rec.LandingTileZ, target.PlanetId, syncWithBackend: false);
                 }
                 else
                 {
@@ -5922,6 +6050,54 @@ namespace PlanetDiscover.Backend
             DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.WinTacticalBattles, 1);
         }
 
+        private bool CanInventoryAcceptResource(PlanetResourceType type, int amount)
+        {
+            if (Inventory == null || Inventory.InfiniteBackpack || amount <= 0) return true;
+            Inventory.EnsureGridSynchronized();
+            string itemId = ResourceMineSystem.GetResourceItemId(type);
+            var def = ItemCatalog.Get(itemId);
+            if (def == null) return false;
+
+            float addWeight = Math.Max(0f, def.Weight) * amount;
+            if (Inventory.CurrentWeight + addWeight > Inventory.MaxWeight + 0.0001f)
+                return false;
+
+            int maxStack = Math.Max(1, def.MaxStack);
+            int mergeRoom = 0;
+            if (Inventory.Stacks != null)
+            {
+                for (int i = 0; i < Inventory.Stacks.Count; i++)
+                {
+                    var st = Inventory.Stacks[i];
+                    if (st != null && st.ItemId == itemId && st.Quality == ItemQuality.Normal && st.Quantity < maxStack)
+                    {
+                        mergeRoom += (maxStack - st.Quantity);
+                        if (mergeRoom >= amount) return true;
+                    }
+                }
+            }
+
+            int remaining = amount - mergeRoom;
+            if (remaining <= 0) return true;
+            int stacksNeeded = (remaining + maxStack - 1) / maxStack;
+            int stackCount = Inventory.Stacks != null ? Inventory.Stacks.Count : 0;
+            if (stackCount + stacksNeeded > Inventory.MaxSlots)
+                return false;
+
+            int gw = Math.Max(1, def.GridWidth);
+            int gh = Math.Max(1, def.GridHeight);
+            return stacksNeeded == 1
+                ? Inventory.TryFindOpenCell(gw, gh, out _, out _)
+                : Inventory.CurrentWeight + addWeight <= Inventory.MaxWeight + 0.0001f;
+        }
+
+        private bool CanInventoryAcceptAnyMiningResource()
+        {
+            return CanInventoryAcceptResource(PlanetResourceType.Metals, 1)
+                || CanInventoryAcceptResource(PlanetResourceType.Minerals, 1)
+                || CanInventoryAcceptResource(PlanetResourceType.OrganicMatter, 1);
+        }
+
         /// <summary>
         /// Chamado pelo controlador visual dos bots coletores estilo Warcraft na superfície quando um bot
         /// conclui a viagem jazida -> Mina/Base e deposita a carga real no estoque do jogador!
@@ -5931,26 +6107,53 @@ namespace PlanetDiscover.Backend
             var planet = ActivePlanet;
             if (planet == null || ResourceMine == null) return 0;
             if (PlanetConquest != null && !PlanetConquest.IsPlanetConquered(planet.PlanetId)) return 0;
+            var mine = ResourceMine.GetOrCreateMine(planet.PlanetId);
+            int mineLevel = mine != null ? Math.Max(1, mine.MineLevel) : 1;
+            int scaled = Math.Max(1, baseAmount + Math.Max(0, mineLevel - 1));
+            if (!CanInventoryAcceptResource(type, scaled))
+                return 0;
+
             int deposited = ResourceMine.RecordHarvesterDelivery(planet.PlanetId, type, baseAmount, Inventory);
             if (deposited > 0)
             {
+                _activeHarvesterPlanetId = planet.PlanetId;
+                _activeHarvesterSuppressionSeconds = 90f;
+                _realtimeMiningDeliveredThisDay = true;
                 OnStateChanged?.Invoke();
             }
             return deposited;
         }
 
-        private void TickBackgroundColonies(float deltaSeconds)
+        public void TickBackgroundColonies(float deltaSeconds)
         {
             if (deltaSeconds <= 0f) return;
 
-            // 1. Mineração em tempo real apenas em planetas conquistados (ou legado já desbloqueados)
-            Func<string, bool> conqueredFilter = pid =>
-                PlanetConquest == null || PlanetConquest.IsPlanetConquered(pid);
-            int mined = ResourceMine.TickMining(Galaxy, Inventory, deltaSeconds, out string mineLog, HeroHarvestSpeedMultiplier, conqueredFilter);
-            if (mined > 0)
+            if (_activeHarvesterSuppressionSeconds > 0f)
             {
-                if (!string.IsNullOrEmpty(mineLog)) Log(mineLog);
-                OnStateChanged?.Invoke();
+                _activeHarvesterSuppressionSeconds = Math.Max(0f, _activeHarvesterSuppressionSeconds - deltaSeconds);
+                if (_activeHarvesterSuppressionSeconds <= 0f)
+                    _activeHarvesterPlanetId = null;
+            }
+
+            // 1. Mineração em tempo real apenas em planetas conquistados sem coletores físicos ativos e com espaço na mochila
+            if (ResourceMine != null && CanInventoryAcceptAnyMiningResource())
+            {
+                Func<string, bool> conqueredFilter = pid =>
+                {
+                    if (PlanetConquest != null && !PlanetConquest.IsPlanetConquered(pid)) return false;
+                    if (_activeHarvesterSuppressionSeconds > 0f
+                        && !string.IsNullOrEmpty(_activeHarvesterPlanetId)
+                        && string.Equals(pid, _activeHarvesterPlanetId, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    return true;
+                };
+                int mined = ResourceMine.TickMining(Galaxy, Inventory, deltaSeconds, out string mineLog, HeroHarvestSpeedMultiplier, conqueredFilter);
+                if (mined > 0)
+                {
+                    _realtimeMiningDeliveredThisDay = true;
+                    if (!string.IsNullOrEmpty(mineLog)) Log(mineLog);
+                    OnStateChanged?.Invoke();
+                }
             }
 
             // 2. Quartel & Fábrica de Tropas (fila em tempo real)
@@ -5981,7 +6184,15 @@ namespace PlanetDiscover.Backend
             bool terraNovaTickedByColony = false;
             if (PlanetConquest != null)
             {
-                if (PlanetConquest.TickColonyProduction(deltaSeconds, Galaxy) > 0)
+                Func<string, float> mitigationProvider = pid =>
+                {
+                    if (BarracksAndFleet == null || string.IsNullOrWhiteSpace(pid)) return 0f;
+                    WorldGrid3D colonyGrid = null;
+                    if (PlanetGrids != null)
+                        PlanetGrids.TryGetValue(pid, out colonyGrid);
+                    return BarracksAndFleet.ComputeColonySiegeMitigation(pid, PlayerSquad, colonyGrid);
+                };
+                if (PlanetConquest.TickColonyProduction(deltaSeconds, Galaxy, mitigationProvider) > 0)
                 {
                     OnStateChanged?.Invoke();
                 }
@@ -5999,12 +6210,32 @@ namespace PlanetDiscover.Backend
 
         private void EnsureHeadquartersAtLanding(int tileX, int tileZ)
         {
-            var grid = ActiveGrid;
+            EnsureHeadquartersAtLandingForPlanet(ActivePlanet, tileX, tileZ);
+        }
+
+        private TileCoord EnsureHeadquartersAtLandingForPlanet(PlanetNode planet, int tileX, int tileZ)
+        {
+            var grid = planet != null ? GetOrCreateGrid(planet) : ActiveGrid;
+            if (grid == null) return new TileCoord(tileX, tileZ);
             var fp = BaseFootprintGrid.FromWorldGrid(grid, BaseBuildZone.Expanded);
-            if (fp.HasHeadquarters) return;
-            if (!BaseBuildingCatalog.TryGet(BaseBuildingCatalog.HeadquartersId, out var hq)) return;
+            if (fp.HasHeadquarters)
+            {
+                for (int i = 0; i < fp.Buildings.Count; i++)
+                {
+                    var b = fp.Buildings[i];
+                    if (string.Equals(b.BuildingId, BaseBuildingCatalog.HeadquartersId, StringComparison.OrdinalIgnoreCase))
+                        return new TileCoord(b.OriginX, b.OriginZ);
+                }
+                return new TileCoord(tileX, tileZ);
+            }
+            if (!BaseBuildingCatalog.TryGet(BaseBuildingCatalog.HeadquartersId, out var hq))
+                return new TileCoord(tileX, tileZ);
             if (BasePlacementRules.TryFindHeadquartersOrigin(fp, tileX, tileZ, out var origin))
+            {
                 grid.PlaceStructure(hq.Id, origin.X, origin.Z, hq.Width, hq.Depth, true);
+                return origin;
+            }
+            return new TileCoord(tileX, tileZ);
         }
 
         // =========================================================================
@@ -6043,7 +6274,7 @@ namespace PlanetDiscover.Backend
 
             var c = def.Cost;
             PlanetConquestManager.Spend(Inventory, ResourceMine, c.Sovereigns, c.Metals, c.Minerals, 0);
-            if (!ActiveGrid.PlaceStructure(def.Id, ev.OriginX, ev.OriginZ, ev.Width, ev.Depth, true, false, ev.RotationQuarterTurns))
+            if (!ActiveGrid.PlaceStructure(def.Id, ev.OriginX, ev.OriginZ, ev.Width, ev.Depth, true, def.CanPlaceOnWater, ev.RotationQuarterTurns))
             {
                 // Nunca deveria acontecer (já validado); devolve o custo para não punir o jogador.
                 Inventory.Gold += c.Sovereigns;
@@ -6107,17 +6338,19 @@ namespace PlanetDiscover.Backend
             if (!ev.IsValid)
                 return ActionResult.Fail(ev.Message);
 
+            BaseBuildingCatalog.TryGet(existing.BuildingId, out var def);
+            bool allowWater = def != null && def.CanPlaceOnWater;
+
             if (!ActiveGrid.RemoveStructure(existing.OriginX, existing.OriginZ))
                 return ActionResult.Fail("Não foi possível levantar a estrutura atual.");
 
-            if (!ActiveGrid.PlaceStructure(existing.BuildingId, ev.OriginX, ev.OriginZ, ev.Width, ev.Depth, true, false, ev.RotationQuarterTurns))
+            if (!ActiveGrid.PlaceStructure(existing.BuildingId, ev.OriginX, ev.OriginZ, ev.Width, ev.Depth, true, allowWater, ev.RotationQuarterTurns))
             {
                 // Rollback garantido para a posição anterior
-                ActiveGrid.PlaceStructure(existing.BuildingId, existing.OriginX, existing.OriginZ, existing.Width, existing.Depth, true, false, existing.RotationQuarterTurns);
+                ActiveGrid.PlaceStructure(existing.BuildingId, existing.OriginX, existing.OriginZ, existing.Width, existing.Depth, true, allowWater, existing.RotationQuarterTurns);
                 return ActionResult.Fail("Não foi possível realocar o prédio nesta posição.");
             }
 
-            BaseBuildingCatalog.TryGet(existing.BuildingId, out var def);
             string name = def != null ? def.NamePt : existing.BuildingId;
             string msg = $"{name} realocado para ({ev.OriginX}, {ev.OriginZ}) · {ev.RotationQuarterTurns * 90}°.";
             Log("[Base] " + msg);
@@ -6192,7 +6425,10 @@ namespace PlanetDiscover.Backend
             if (PlanetConquest == null)
                 return ActionResult.Fail("Sistema de conquista indisponível.");
 
-            // Snapshot pré-débito para o servidor validar affordance real no upgrade-colony.
+            // Snapshot pré-débito para o servidor validar affordance e permitir rollback em rejeição HTTP 4xx definitiva.
+            var rec = PlanetConquest.GetRecord(planetId);
+            int prevColonyLevel = rec != null ? rec.ColonyLevel : 1;
+            var expectedCost = PlanetConquestManager.GetColonyUpgradeCost(prevColonyLevel);
             var preSpendWallet = new ConquestWalletDto
             {
                 sovereigns = Inventory != null ? Math.Max(0, Inventory.Gold) : 0,
@@ -6205,7 +6441,43 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Fail(msg ?? "Não foi possível evoluir a colônia.");
 
             Log(msg);
-            TrySyncUpgradeColonyWithBackend(planetId, preSpendWallet);
+            TrySyncUpgradeColonyWithBackend(planetId, preSpendWallet, res =>
+            {
+                if (res == null) return;
+                if (res.Ok && res.Body != null)
+                {
+                    var currentRec = PlanetConquest != null ? PlanetConquest.GetRecord(planetId) : null;
+                    int serverLv = res.Body.record != null && res.Body.record.colonyLevel > 0
+                        ? res.Body.record.colonyLevel
+                        : res.Body.colonyLevel;
+                    if (currentRec != null && serverLv > 0 && currentRec.ColonyLevel != serverLv)
+                    {
+                        currentRec.ColonyLevel = Math.Max(1, serverLv);
+                        OnStateChanged?.Invoke();
+                    }
+                    return;
+                }
+
+                // Rejeição definitiva do servidor (4xx exceto timeout/rate-limit): reverte upgrade local e reembolsa custo.
+                bool definitiveRejection = res.Status >= 400 && res.Status < 500 && res.Status != 408 && res.Status != 429;
+                if (!definitiveRejection) return;
+
+                var rollbackRec = PlanetConquest != null ? PlanetConquest.GetRecord(planetId) : null;
+                if (rollbackRec != null && rollbackRec.ColonyLevel == prevColonyLevel + 1)
+                {
+                    rollbackRec.ColonyLevel = prevColonyLevel;
+                    if (Inventory != null) Inventory.Gold += expectedCost.sovereigns;
+                    if (ResourceMine != null)
+                    {
+                        ResourceMine.AddResource(PlanetResourceType.Metals, expectedCost.metals, Inventory);
+                        ResourceMine.AddResource(PlanetResourceType.Minerals, expectedCost.minerals, Inventory);
+                        ResourceMine.AddResource(PlanetResourceType.OrganicMatter, expectedCost.organic, Inventory);
+                    }
+                    string err = res.Body?.error ?? res.Body?.code ?? $"HTTP {res.Status}";
+                    Log($"[PlanetConquest] Upgrade da colônia revertido após recusa do servidor ({err}).");
+                    OnStateChanged?.Invoke();
+                }
+            });
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
         }
@@ -6228,9 +6500,10 @@ namespace PlanetDiscover.Backend
                 string baseUrl = !string.IsNullOrWhiteSpace(backend.ActiveApiBaseUrl)
                     ? backend.ActiveApiBaseUrl
                     : BackendEndpointConfig.ResolveApiBaseUrl();
-                client = (_planetConquestApi != null && string.Equals(_planetConquestApi.BaseUrl, baseUrl.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
-                    ? _planetConquestApi
-                    : new PlanetConquestApiClient(baseUrl);
+                string cleanBaseUrl = baseUrl.Trim().TrimEnd('/');
+                if (_planetConquestApi == null || !string.Equals(_planetConquestApi.BaseUrl, cleanBaseUrl, StringComparison.OrdinalIgnoreCase))
+                    _planetConquestApi = new PlanetConquestApiClient(baseUrl);
+                client = _planetConquestApi;
                 return true;
             }
             catch (Exception ex)
@@ -6252,6 +6525,13 @@ namespace PlanetDiscover.Backend
             return lv;
         }
 
+        private static void EnqueueTransientConquestOp(PlanetConquestApiClient client, string accountId, ConquestPendingOpDto op)
+        {
+            if (client == null || op == null) return;
+            if (client.EnqueuePendingOp(op))
+                client.SavePendingOpsToPlayerPrefs(accountId);
+        }
+
         public bool TrySyncClearOrbitWithBackend(string planetId, Action<VpsResult<ConquestClearOrbitResponseDto>> cb = null)
         {
             if (string.IsNullOrWhiteSpace(planetId)) return false;
@@ -6266,6 +6546,8 @@ namespace PlanetDiscover.Backend
                     {
                         string err = res?.Body?.error ?? res?.Body?.code ?? (res != null ? $"HTTP {res.Status}" : "sem resposta");
                         UnityEngine.Debug.LogWarning($"[PlanetConquest] ClearOrbit ({cleanPlanet}) falhou: {err}");
+                        if (res == null || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                            EnqueueTransientConquestOp(client, accountId, PlanetConquestApiClient.CreateClearOrbitPendingOp(accountId, cleanPlanet, heroLevel));
                     }
                     cb?.Invoke(res);
                 });
@@ -6274,6 +6556,53 @@ namespace PlanetDiscover.Backend
             catch (Exception ex)
             {
                 UnityEngine.Debug.LogWarning("[PlanetConquest] ClearOrbit offline-safe ignorado: " + ex.Message);
+                return false;
+            }
+        }
+
+        public bool TrySyncFoundColonyWithBackend(string planetId, int tileX, int tileZ, Action<VpsResult<ConquestFoundColonyResponseDto>> cb = null)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            try
+            {
+                if (!TryResolveConquestBackend(out var client, out string token, out string accountId)) return false;
+                string cleanPlanet = planetId.Trim();
+                client.FoundColony(token, accountId, cleanPlanet, tileX, tileZ, blocking: false, res =>
+                {
+                    if (res == null || !res.Ok)
+                    {
+                        string err = res?.Body?.error ?? res?.Body?.code ?? (res != null ? $"HTTP {res.Status}" : "sem resposta");
+                        UnityEngine.Debug.LogWarning($"[PlanetConquest] FoundColony ({cleanPlanet}) falhou: {err}");
+                        if (res == null || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                        {
+                            EnqueueTransientConquestOp(client, accountId, PlanetConquestApiClient.CreateFoundColonyPendingOp(
+                                new ConquestFoundColonyBody
+                                {
+                                    accountId = accountId,
+                                    planetId = cleanPlanet,
+                                    tileX = tileX,
+                                    tileZ = tileZ
+                                }));
+                        }
+                    }
+                    else if (res.Body != null && res.Body.record != null && PlanetConquest != null)
+                    {
+                        var rec = PlanetConquest.GetRecord(cleanPlanet);
+                        if (rec != null)
+                        {
+                            rec.LandingTileX = res.Body.record.landingTileX;
+                            rec.LandingTileZ = res.Body.record.landingTileZ;
+                            if (res.Body.record.colonyLevel > 0)
+                                rec.ColonyLevel = Math.Max(rec.ColonyLevel, res.Body.record.colonyLevel);
+                        }
+                    }
+                    cb?.Invoke(res);
+                });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogWarning("[PlanetConquest] FoundColony offline-safe ignorado: " + ex.Message);
                 return false;
             }
         }
@@ -6291,6 +6620,16 @@ namespace PlanetDiscover.Backend
                     {
                         string err = res?.Body?.error ?? res?.Body?.code ?? (res != null ? $"HTTP {res.Status}" : "sem resposta");
                         UnityEngine.Debug.LogWarning($"[PlanetConquest] UpgradeColony ({cleanPlanet}) falhou: {err}");
+                        if (res == null || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                        {
+                            EnqueueTransientConquestOp(client, accountId, PlanetConquestApiClient.CreateUpgradeColonyPendingOp(
+                                new ConquestUpgradeColonyBody
+                                {
+                                    accountId = accountId,
+                                    planetId = cleanPlanet,
+                                    wallet = wallet
+                                }));
+                        }
                     }
                     cb?.Invoke(res);
                 });
@@ -6315,6 +6654,8 @@ namespace PlanetDiscover.Backend
                     {
                         string err = res?.Body?.error ?? res?.Body?.code ?? (res != null ? $"HTTP {res.Status}" : "sem resposta");
                         UnityEngine.Debug.LogWarning("[PlanetConquest] CollectTributes falhou: " + err);
+                        if (res == null || PlanetConquestApiClient.IsTransientHttpStatus(res.Status))
+                            EnqueueTransientConquestOp(client, accountId, PlanetConquestApiClient.CreateCollectTributesPendingOp(accountId, cleanPlanet));
                     }
                     cb?.Invoke(res);
                 });
@@ -6374,8 +6715,8 @@ namespace PlanetDiscover.Backend
             if (Galaxy == null) return ActionResult.Fail("Sistema estelar indisponível.");
             string id = TerraNovaOrbitalEntryRules.TerraNovaPlanetId;
             PlanetConquest?.EnsureInitializedForGalaxy(Galaxy);
-            if (TerraNovaFlowRules.ShouldClearOrbitBeforeLanding(id, true))
-                PlanetConquest?.MarkOrbitalPhaseCleared(id, Galaxy, out _);
+            if (PlanetConquest != null && TerraNovaFlowRules.ShouldClearOrbitBeforeLanding(id, true))
+                ClearOrbitalConquestHook(id);
             var rec = PlanetConquest?.GetRecord(id);
             if (rec != null && TerraNovaFlowRules.MustLaunchConquestBattleFirst(id, rec.GroundBattleWon, rec.IsConquered))
             {
@@ -8692,7 +9033,10 @@ namespace PlanetDiscover.Backend
                 Rng,
                 Events.CurrentEvent?.EventType == SpecialEventType.BioBloom ? 1.5f : 1.0f);
 
-            int minedCount = ResourceMine.AdvanceDay(Galaxy, Inventory, HeroHarvestSpeedMultiplier);
+            int minedCount = (_realtimeMiningDeliveredThisDay || !CanInventoryAcceptAnyMiningResource())
+                ? 0
+                : ResourceMine.AdvanceDay(Galaxy, Inventory, HeroHarvestSpeedMultiplier);
+            _realtimeMiningDeliveredThisDay = false;
 
             // 1. Consumo Diário de Comida das Tropas (+Tropas = +Comida por Dia)
             string foodLog = BarracksAndFleet.ConsumeDailyTroopFood(PlayerSquad, Inventory, ResourceMine);
@@ -8703,7 +9047,7 @@ namespace PlanetDiscover.Backend
             foreach (var gl in studyGradLogs) Log(gl);
 
             // 3. Defesa de Planetas Sem Escudo ("coloca tropas ou perde!")
-            var defLogs = BarracksAndFleet.EvaluatePlanetaryDefenseWithoutShields(Galaxy, ResourceMine, Inventory, PlayerSquad);
+            var defLogs = BarracksAndFleet.EvaluatePlanetaryDefenseWithoutShields(Galaxy, ResourceMine, Inventory, PlayerSquad, PlanetGrids);
             foreach (var dl in defLogs) Log(dl);
 
             // 4. Embaixada & Radar Galáctico gera reputação diplomática contínua
@@ -9056,7 +9400,10 @@ namespace PlanetDiscover.Backend
                 if (target != null)
                 {
                     target.OrbitalDefenseCleared = true;
-                    PlanetConquest?.MarkOrbitalPhaseCleared(target.PlanetId, Galaxy, out _);
+                    if (PlanetConquest != null)
+                        ClearOrbitalConquestHook(target.PlanetId);
+                    else
+                        TrySyncClearOrbitWithBackend(target.PlanetId);
                     int bonusCoreGold = ActiveOrbitalBattle.BonusQuantumCoresEarned * 90;
                     int goldReward = 140 + ActiveOrbitalBattle.EnemiesDestroyed * 75 + bonusCoreGold;
                     int salvageMetals = 4 + ActiveOrbitalBattle.EnemiesDestroyed * 2;
@@ -9110,7 +9457,7 @@ namespace PlanetDiscover.Backend
             if (Hangar == null)
                 return ActionResult.Fail("Hangar indisponível.");
             string planetId = ResolveHangarRepairPlanetId();
-            if (!Hangar.RepairFlagshipHull(planetId, ResourceMine, Inventory, out string msg))
+            if (!Hangar.RepairFlagshipHull(planetId, ResourceMine, Inventory, out string msg, PlanetConquest))
                 return ActionResult.Fail(msg ?? "Não foi possível reparar a Nave-Mãe.");
             TryAutoPersistActiveCampaignSlot();
             Log(msg);
@@ -9123,7 +9470,7 @@ namespace PlanetDiscover.Backend
             if (Hangar == null)
                 return ActionResult.Fail("Hangar indisponível.");
             string planetId = ResolveHangarRepairPlanetId();
-            if (!Hangar.RepairCombatShip(shipId, planetId, ResourceMine, Inventory, out string msg))
+            if (!Hangar.RepairCombatShip(shipId, planetId, ResourceMine, Inventory, out string msg, PlanetConquest))
                 return ActionResult.Fail(msg ?? "Não foi possível reparar a nave.");
             TryAutoPersistActiveCampaignSlot();
             Log(msg);
@@ -9136,7 +9483,7 @@ namespace PlanetDiscover.Backend
             if (Hangar == null)
                 return ActionResult.Fail("Hangar indisponível.");
             string planetId = ResolveHangarRepairPlanetId();
-            if (!Hangar.RepairEntireFleet(planetId, ResourceMine, Inventory, out string msg))
+            if (!Hangar.RepairEntireFleet(planetId, ResourceMine, Inventory, out string msg, PlanetConquest))
                 return ActionResult.Fail(msg ?? "Não foi possível reparar a frota.");
             TryAutoPersistActiveCampaignSlot();
             Log(msg);
@@ -9263,7 +9610,7 @@ namespace PlanetDiscover.Backend
         // --- Hangar, Upgrades/Equipamentos de Nave & Combate Orbital Autônomo (Marechal) ---
         public ActionResult QueueBuildCombatShipInHangar(CombatShipRole role)
         {
-            bool ok = Hangar.QueueBuildCombatShip(role, ActivePlanet.PlanetId, ResourceMine, Inventory, out string msg);
+            bool ok = Hangar.QueueBuildCombatShip(role, ActivePlanet.PlanetId, ResourceMine, Inventory, out string msg, PlanetConquest);
             if (!ok) return ActionResult.Fail(msg);
             Log(msg);
             OnStateChanged?.Invoke();
@@ -9272,7 +9619,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult UpgradeHangarShip(string shipId)
         {
-            bool ok = Hangar.UpgradeShip(shipId, ActivePlanet.PlanetId, ResourceMine, Inventory, out string msg);
+            bool ok = Hangar.UpgradeShip(shipId, ActivePlanet.PlanetId, ResourceMine, Inventory, out string msg, PlanetConquest);
             if (!ok) return ActionResult.Fail(msg);
             Log(msg);
             OnStateChanged?.Invoke();
@@ -9281,7 +9628,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult UpgradeHangarFloor()
         {
-            bool ok = Hangar.UpgradeHangarFloor(ActivePlanet.PlanetId, ResourceMine, Inventory, out string msg);
+            bool ok = Hangar.UpgradeHangarFloor(ActivePlanet.PlanetId, ResourceMine, Inventory, out string msg, PlanetConquest);
             if (!ok) return ActionResult.Fail(msg);
             Log(msg);
             OnStateChanged?.Invoke();
@@ -9679,7 +10026,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult QueueTroopInBarracks(TroopOriginKind kind)
         {
-            bool ok = BarracksAndFleet.QueueTroopProduction(kind, ActivePlanet.PlanetId, ResourceMine, Inventory, Rng, out string msg);
+            bool ok = BarracksAndFleet.QueueTroopProduction(kind, ActivePlanet.PlanetId, ResourceMine, Inventory, Rng, out string msg, PlanetConquest);
             if (ok)
             {
                 Log(msg);
@@ -9705,7 +10052,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult BuildStarshipInDock(StarshipClass shipClass)
         {
-            bool ok = BarracksAndFleet.BuildStarship(shipClass, ActivePlanet.PlanetId, ResourceMine, Inventory, out string msg, Upgrades.WarpDockLevel);
+            bool ok = BarracksAndFleet.BuildStarship(shipClass, ActivePlanet.PlanetId, ResourceMine, Inventory, out string msg, Upgrades.WarpDockLevel, PlanetConquest);
             if (ok)
             {
                 Log(msg);

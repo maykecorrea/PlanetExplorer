@@ -233,6 +233,7 @@ namespace PlanetDiscover.Presentation.Audio
         private float _fadeStartGainB;
         private float _fadeStartGainVideo;
         private bool _bgmSuspended;
+        private bool _rtsBgmSuspended;
         private bool _playerPaused;
         private bool _shuffleEnabled;
         private readonly Dictionary<GameBgmTrack, AudioClip> _bgmCache = new Dictionary<GameBgmTrack, AudioClip>();
@@ -253,8 +254,10 @@ namespace PlanetDiscover.Presentation.Audio
         public Texture CurrentVideoTexture => _playingVideoBgm ? _bgmVideoRt : null;
         public float CurrentVideoAspect => _currentVideoAspect;
         public bool IsInitialized { get; private set; }
-        public bool IsBgmSuspended => _bgmSuspended;
-        public bool HasActiveAudioOrVideoBgm => CurrentBgm != GameBgmTrack.None && !_bgmSuspended && !_playerPaused && GameSettingsManager.MusicVolume > 0.001f;
+        private bool IsAnyBgmSuspended => _bgmSuspended || _rtsBgmSuspended;
+        public bool IsBgmSuspended => IsAnyBgmSuspended;
+        public bool IsRtsBgmSuspended => _rtsBgmSuspended;
+        public bool HasActiveAudioOrVideoBgm => CurrentBgm != GameBgmTrack.None && !IsAnyBgmSuspended && !_playerPaused && GameSettingsManager.MusicVolume > 0.001f;
         public AudioSource ActiveBgmSource => _playingVideoBgm ? _bgmVideoAudioSource : (_usingSourceA ? _bgmSourceA : _bgmSourceB);
 
         public event Action OnTrackChanged;
@@ -490,7 +493,7 @@ namespace PlanetDiscover.Presentation.Audio
                 _currentVideoAspect = Mathf.Clamp((float)vp.width / vp.height, 0.5f, 2.5f);
             if (!_playingVideoBgm) return;
             vp.Play();
-            if (_bgmSuspended || _playerPaused)
+            if (IsAnyBgmSuspended || _playerPaused)
             {
                 vp.Pause();
                 if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.Pause();
@@ -501,7 +504,7 @@ namespace PlanetDiscover.Presentation.Audio
 
         private void OnBgmVideoLoopPointReached(VideoPlayer vp)
         {
-            if (!_playingVideoBgm || _bgmSuspended || _playerPaused) return;
+            if (!_playingVideoBgm || IsAnyBgmSuspended || _playerPaused) return;
             if (IsManualTrackOverrideActive)
             {
                 NextPlayerTrack();
@@ -563,6 +566,29 @@ namespace PlanetDiscover.Presentation.Audio
             ApplyPlaybackPauseState();
         }
 
+        /// <summary>
+        /// Suspende ou retoma o BGM exclusivamente para o modo RTS, pausando explicitamente `_bgmVideoPlayer`
+        /// além de `_bgmVideoAudioSource` para impedir decodificação silenciosa em segundo plano e dessincronização ao sair.
+        /// </summary>
+        public void SetRtsBgmSuspended(bool suspended)
+        {
+            if (_rtsBgmSuspended == suspended) return;
+            _rtsBgmSuspended = suspended;
+            if (suspended)
+            {
+                if (_bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || (_videoPrepared && !_bgmVideoPlayer.isPaused)))
+                    _bgmVideoPlayer.Pause();
+                if (_bgmVideoAudioSource != null)
+                {
+                    _bgmVideoAudioSource.volume = 0f;
+                    if (_bgmVideoAudioSource.isPlaying) _bgmVideoAudioSource.Pause();
+                }
+            }
+            if (!IsInitialized) return;
+
+            ApplyPlaybackPauseState();
+        }
+
         public void TogglePlayerPause()
         {
             EnsureInitialized();
@@ -582,22 +608,24 @@ namespace PlanetDiscover.Presentation.Audio
 
         private void ApplyPlaybackPauseState()
         {
-            bool shouldSilence = _bgmSuspended || _playerPaused;
+            bool shouldSilence = IsAnyBgmSuspended || _playerPaused;
             if (shouldSilence)
             {
                 if (_bgmSourceA != null) { _bgmSourceA.volume = 0f; if (_bgmSourceA.isPlaying) _bgmSourceA.Pause(); }
                 if (_bgmSourceB != null) { _bgmSourceB.volume = 0f; if (_bgmSourceB.isPlaying) _bgmSourceB.Pause(); }
                 if (_bgmVideoAudioSource != null) { _bgmVideoAudioSource.volume = 0f; if (_bgmVideoAudioSource.isPlaying) _bgmVideoAudioSource.Pause(); }
-                if (_bgmVideoPlayer != null && _bgmVideoPlayer.isPlaying) _bgmVideoPlayer.Pause();
+                if (_bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || (_videoPrepared && !_bgmVideoPlayer.isPaused)))
+                    _bgmVideoPlayer.Pause();
             }
             else
             {
                 if (_playingVideoBgm)
                 {
-                    if (_bgmVideoPlayer != null && _videoPrepared && Application.isPlaying && !_bgmVideoPlayer.isPlaying)
-                        _bgmVideoPlayer.Play();
+                    // Retoma AudioSource antes do VideoPlayer para manter o relógio A/V sincronizado.
                     if (_bgmVideoAudioSource != null && Application.isPlaying && !_bgmVideoAudioSource.isPlaying)
                         _bgmVideoAudioSource.UnPause();
+                    if (_bgmVideoPlayer != null && _videoPrepared && Application.isPlaying && !_bgmVideoPlayer.isPlaying)
+                        _bgmVideoPlayer.Play();
                     if ((_crossfadeProgress < 1f || _waitingVideoPrepareForCrossfade) && Application.isPlaying)
                     {
                         if (_bgmSourceA != null && _bgmSourceA.clip != null && _fadeStartGainA > 0.001f && !_bgmSourceA.isPlaying)
@@ -625,10 +653,10 @@ namespace PlanetDiscover.Presentation.Audio
                             fading.UnPause();
                         if (_fadingOutVideoToClip)
                         {
-                            if (_bgmVideoPlayer != null && _videoPrepared && !_bgmVideoPlayer.isPlaying)
-                                _bgmVideoPlayer.Play();
                             if (_bgmVideoAudioSource != null && !_bgmVideoAudioSource.isPlaying)
                                 _bgmVideoAudioSource.UnPause();
+                            if (_bgmVideoPlayer != null && _videoPrepared && !_bgmVideoPlayer.isPlaying)
+                                _bgmVideoPlayer.Play();
                         }
                     }
                 }
@@ -654,7 +682,7 @@ namespace PlanetDiscover.Presentation.Audio
 
         public void SyncVolumes()
         {
-            float mVol = (_bgmSuspended || _playerPaused) ? 0f : GameSettingsManager.MusicVolume;
+            float mVol = (IsAnyBgmSuspended || _playerPaused) ? 0f : GameSettingsManager.MusicVolume;
             float sVol = GameSettingsManager.SfxVolume;
             if (_sfxSource != null) _sfxSource.volume = sVol;
 
@@ -853,13 +881,13 @@ namespace PlanetDiscover.Presentation.Audio
             {
                 if (!Application.isPlaying)
                     return;
-                if (_playingVideoBgm && _bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || !_videoPrepared || _bgmSuspended || _playerPaused))
+                if (_playingVideoBgm && _bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || !_videoPrepared || IsAnyBgmSuspended || _playerPaused))
                     return;
                 AudioSource currentActive = _usingSourceA ? _bgmSourceA : _bgmSourceB;
                 bool clipStillStarting = currentActive != null && currentActive.clip != null &&
                     (currentActive.clip.loadState == AudioDataLoadState.Loading ||
                      (Time.unscaledTime - _audioClipTrackStartRealtime) < 1.5f);
-                if (!_playingVideoBgm && ((currentActive != null && currentActive.isPlaying) || clipStillStarting || _bgmSuspended || _playerPaused))
+                if (!_playingVideoBgm && ((currentActive != null && currentActive.isPlaying) || clipStillStarting || IsAnyBgmSuspended || _playerPaused))
                     return;
             }
 
@@ -1169,10 +1197,10 @@ namespace PlanetDiscover.Presentation.Audio
 
             if (!forceRestartIfSame && string.Equals(CurrentEntryId, entryId, StringComparison.OrdinalIgnoreCase))
             {
-                if (_playingVideoBgm && hasVideoFile && _bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || !_videoPrepared || _bgmSuspended || _playerPaused))
+                if (_playingVideoBgm && hasVideoFile && _bgmVideoPlayer != null && (_bgmVideoPlayer.isPlaying || !_videoPrepared || IsAnyBgmSuspended || _playerPaused))
                     return;
                 AudioSource currentActive = _usingSourceA ? _bgmSourceA : _bgmSourceB;
-                if (!_playingVideoBgm && !hasVideoFile && ((currentActive != null && currentActive.isPlaying) || _bgmSuspended || _playerPaused))
+                if (!_playingVideoBgm && !hasVideoFile && ((currentActive != null && currentActive.isPlaying) || IsAnyBgmSuspended || _playerPaused))
                     return;
             }
 
@@ -1226,7 +1254,7 @@ namespace PlanetDiscover.Presentation.Audio
                 _playingVideoBgm = true;
                 _waitingVideoPrepareForCrossfade = false;
                 if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.mute = false;
-                if (_bgmSuspended || _playerPaused)
+                if (IsAnyBgmSuspended || _playerPaused)
                 {
                     _bgmVideoPlayer.Pause();
                     if (_bgmVideoAudioSource != null) _bgmVideoAudioSource.Pause();
@@ -1265,7 +1293,7 @@ namespace PlanetDiscover.Presentation.Audio
                 _fadeStartGainVideo = 1f;
                 if (_bgmSourceA != null) { _bgmSourceA.volume = 0f; _bgmSourceA.Stop(); }
                 if (_bgmSourceB != null) { _bgmSourceB.volume = 0f; _bgmSourceB.Stop(); }
-                _bgmVideoAudioSource.volume = (_bgmSuspended || _playerPaused) ? 0f : GameSettingsManager.MusicVolume;
+                _bgmVideoAudioSource.volume = (IsAnyBgmSuspended || _playerPaused) ? 0f : GameSettingsManager.MusicVolume;
             }
             else
             {
@@ -1305,7 +1333,7 @@ namespace PlanetDiscover.Presentation.Audio
                 resumed.loop = shouldLoop;
                 resumed.mute = false;
                 _audioClipPlaybackStarted = true;
-                if (_bgmSuspended || _playerPaused) resumed.Pause();
+                if (IsAnyBgmSuspended || _playerPaused) resumed.Pause();
                 _crossfadeProgress = 0f;
                 SyncVolumes();
                 return;
@@ -1346,7 +1374,7 @@ namespace PlanetDiscover.Presentation.Audio
             {
                 next.Play();
                 _audioClipPlaybackStarted = true;
-                if (_bgmSuspended || _playerPaused) next.Pause();
+                if (IsAnyBgmSuspended || _playerPaused) next.Pause();
             }
 
             if (immediate || !Application.isPlaying)
@@ -1666,7 +1694,7 @@ namespace PlanetDiscover.Presentation.Audio
 
             if (_crossfadeProgress < 1f)
             {
-                if (_bgmSuspended || _playerPaused) return;
+                if (IsAnyBgmSuspended || _playerPaused) return;
                 if (_waitingVideoPrepareForCrossfade)
                 {
                     if (_videoPrepared)
@@ -1703,7 +1731,7 @@ namespace PlanetDiscover.Presentation.Audio
 
             // Auto-rotação randomizada (Shuffle-Bag) quando uma faixa OGG de múltiplas versões termina naturalmente
             if (!_playingVideoBgm && _audioClipPlaybackStarted && Application.isPlaying &&
-                !_bgmSuspended && !_playerPaused && CurrentBgm != GameBgmTrack.None &&
+                !IsAnyBgmSuspended && !_playerPaused && CurrentBgm != GameBgmTrack.None &&
                 (Time.unscaledTime - _audioClipTrackStartRealtime) >= 1.5f)
             {
                 AudioSource active = _usingSourceA ? _bgmSourceA : _bgmSourceB;

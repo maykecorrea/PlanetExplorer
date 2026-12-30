@@ -62,6 +62,7 @@ namespace PlanetDiscover.Core.SquadBattle
             int totalRaw = Math.Max(0, raw);
             if (bonusDmg > 0 && bonusVsTags != SquadUnitTags.None && (targetTags & bonusVsTags) != 0)
                 totalRaw += bonusDmg;
+            if (totalRaw <= 0) return 0;
 
             float mult = TypeMultiplier(atk, armType);
             if (atk == SquadAttackType.Spell)
@@ -146,6 +147,104 @@ namespace PlanetDiscover.Core.SquadBattle
             return BuildFromParty(memberId, faction, protagonistName, skillProvider, leaderModelPathOverride: null);
         }
 
+        /// <summary>Resolve o caminho Resources/ da arte de retrato de herói (evita quadrado preto na HUD RTS).</summary>
+        public static string ResolveHeroPortraitPath(string heroId, string classId = null, bool leaderIsFemale = false)
+        {
+            const string prefix = "Textures/UI/Professions/Cards/";
+            string id = (heroId ?? "").Trim().ToLowerInvariant();
+            switch (id)
+            {
+                case "party_leader":
+                    return prefix + (leaderIsFemale ? "card_hero_aelira" : "card_hero_kael");
+                case "party_kael":
+                case "kael":
+                case "hero_kael":
+                    return prefix + "card_hero_kael";
+                case "party_aelira":
+                case "aelira":
+                case "hero_aelira":
+                    return prefix + "card_hero_aelira";
+                case "party_valerius":
+                case "valerius":
+                case "valerius_korr":
+                    return prefix + "card_hero_valerius_korr";
+                case "party_angelica":
+                case "angelica":
+                case "angelica_solis":
+                    return prefix + "card_hero_angelica_solis";
+                case "party_kieran":
+                case "kieran":
+                case "kieran_ashvale":
+                    return prefix + "card_hero_kieran_ashvale";
+                case "party_rhea":
+                case "rhea":
+                case "rhea_voss":
+                    return prefix + "card_hero_rhea_voss";
+                case "party_cibermonge":
+                case "cibermonge":
+                    return prefix + "card_cibermonge";
+                case "party_dante":
+                case "dante":
+                case "dante_ferros":
+                    return prefix + "card_hero_dante_ferros";
+                case "party_lucien":
+                case "lucien":
+                case "lucien_vey":
+                    return prefix + "card_hero_lucien_vey";
+                case "party_nyra":
+                case "nyra":
+                case "nyra_astria":
+                    return prefix + "card_hero_nyra_astria";
+                case "party_selene":
+                case "selene":
+                case "selene_vaelor":
+                    return prefix + "card_hero_selene_vaelor";
+                case "party_noxian":
+                case "noxian":
+                case "noxian_vaelor":
+                    return prefix + "card_hero_noxian_vaelor";
+                case "party_darian":
+                case "darian":
+                case "darian_locke":
+                    return prefix + "card_hero_darian_locke";
+                case "cavaleiro_vazio":
+                    return prefix + "card_cavaleiro_vazio";
+                case "arconte_eter":
+                    return prefix + "card_hero_arconte_eter";
+            }
+
+            string cls = (classId ?? "").Trim().ToLowerInvariant();
+            switch (cls)
+            {
+                case "inquisidor_psionico":
+                    return prefix + "card_hero_lucien_vey";
+                case "gemea_celeste":
+                    return prefix + "card_hero_selene_vaelor";
+                case "gemeo_abissal":
+                    return prefix + "card_hero_noxian_vaelor";
+                case "grao_arquiteto_lamina":
+                    return prefix + "card_hero_valerius_korr";
+                case "paladina_solar":
+                    return prefix + "card_hero_angelica_solis";
+                case "mercenario_dimensional":
+                    return prefix + "card_hero_kieran_ashvale";
+                case "quebradora_sistemas":
+                    return prefix + "card_hero_rhea_voss";
+                case "cibermonge":
+                    return prefix + "card_cibermonge";
+                case "engenheiro_balistico":
+                    return prefix + "card_hero_dante_ferros";
+                case "hibrida_draconica":
+                    return prefix + "card_hero_nyra_astria";
+                case "corsario_estelar":
+                    return prefix + "card_hero_darian_locke";
+                case "cavaleiro_vazio":
+                    return prefix + "card_cavaleiro_vazio";
+            }
+
+            return null;
+        }
+
         public static SquadHeroDef BuildFromParty(string memberId, SquadFaction faction, string protagonistName,
             Func<string, int, List<ClassSkillBarSlotData>> skillProvider, string leaderModelPathOverride)
         {
@@ -154,15 +253,18 @@ namespace PlanetDiscover.Core.SquadBattle
             string classId = spec.IsLeader ? ClassSkillBarAndCooldownSystem.ProtagonistClassId : spec.ArcanaClassId;
             string name = HeroDisplayName(spec, protagonistName);
             string modelPath = spec.ModelResourcePath;
+            bool leaderIsFemale = false;
             if (spec.IsLeader)
             {
                 if (!string.IsNullOrWhiteSpace(leaderModelPathOverride))
                 {
                     modelPath = leaderModelPathOverride;
+                    leaderIsFemale = leaderModelPathOverride.IndexOf("Female", StringComparison.OrdinalIgnoreCase) >= 0;
                 }
                 else
                 {
-                    modelPath = PlanetDiscover.Core.Story.CharacterPortraitCatalog.ActiveHeroIsFemale
+                    leaderIsFemale = PlanetDiscover.Core.Story.CharacterPortraitCatalog.ActiveHeroIsFemale;
+                    modelPath = leaderIsFemale
                         ? "Models/Characters/Hero_Female_Base"
                         : (!string.IsNullOrWhiteSpace(spec.ModelResourcePath) ? spec.ModelResourcePath : "Models/Characters/Hero_Male_Base");
                 }
@@ -170,6 +272,15 @@ namespace PlanetDiscover.Core.SquadBattle
             var hero = BuildHero(memberId, name, classId, faction, spec.IsRanged, spec.AttackRange, spec.BaseMaxHp, spec.BaseMaxMp,
                 spec.WeaponDamage, spec.IsRanged ? spec.Int : spec.Str, spec.Defense, spec.WeaponDelay,
                 modelPath, skillProvider);
+            if (spec.IsLeader && hero != null)
+            {
+                string leaderPortrait = ResolveHeroPortraitPath(memberId, classId, leaderIsFemale);
+                if (!string.IsNullOrEmpty(leaderPortrait))
+                {
+                    hero.PortraitPath = leaderPortrait;
+                    if (hero.Body != null) hero.Body.PortraitPath = leaderPortrait;
+                }
+            }
             return hero;
         }
 
@@ -177,6 +288,10 @@ namespace PlanetDiscover.Core.SquadBattle
             int baseHp, int baseMp, int weaponDamage, int mainStat, int defense, int weaponDelay, string modelPath,
             Func<string, int, List<ClassSkillBarSlotData>> skillProvider = null)
         {
+            bool inferredFemale = string.Equals(heroId, "party_leader", StringComparison.OrdinalIgnoreCase)
+                && ((!string.IsNullOrWhiteSpace(modelPath) && modelPath.IndexOf("Female", StringComparison.OrdinalIgnoreCase) >= 0)
+                    || (string.IsNullOrWhiteSpace(modelPath) && PlanetDiscover.Core.Story.CharacterPortraitCatalog.ActiveHeroIsFemale));
+            string portraitPath = ResolveHeroPortraitPath(heroId, classId, inferredFemale);
             var body = new SquadUnitDef
             {
                 Id = "hero_" + heroId,
@@ -202,11 +317,12 @@ namespace PlanetDiscover.Core.SquadBattle
                 ModelPath = modelPath,
                 ModelHeight = 1.85f,
                 IconKey = "squad_hero_" + heroId,
+                PortraitPath = portraitPath,
                 XpValue = 100,
                 BountyMinerals = 60,
                 Tags = SquadUnitTags.Heroic,
             };
-            var hero = new SquadHeroDef { HeroId = heroId, NamePt = name, ClassId = classId, Faction = faction, Body = body };
+            var hero = new SquadHeroDef { HeroId = heroId, NamePt = name, ClassId = classId, PortraitPath = portraitPath, Faction = faction, Body = body };
             List<ClassSkillBarSlotData> slots = null;
             try
             {

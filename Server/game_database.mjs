@@ -777,6 +777,10 @@ export function createCompleteGameDatabase(initialVault = null) {
       return { ok: true, cosmic4LayersAndPlanets: next };
     },
 
+    // @deprecated LEGACY-ONLY: CRUD do cofre JSON em memória (não usado por /api/conquest/*).
+    // A fonte autoritativa de conquista planetária é SQLite via Server/planet_conquest.mjs
+    // (player_planet_conquests, conquest_battle_sessions, conquest_defeat_cooldowns).
+    // Mantido apenas para compatibilidade com testes legados; não adicionar novas chamadas.
     listPlanetConquests(accountId) {
       if (!accountId) return [];
       return Object.values(db.playerPlanetConquests[accountId] || {});

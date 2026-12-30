@@ -5,6 +5,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.ArchonBase;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.Story;
@@ -183,6 +184,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
         public Transform HeroTransform => _heroActor;
         public int LoadedDropInCount { get; private set; }
         public int LoadedFallbackCount { get; private set; }
+        public int LoadedScenicPropCount { get; private set; }
         public int LoadedProceduralFallbackCount { get; private set; }
         public string CurrentDistrictBanner { get; private set; } = "FORTALEZA IMPERIAL ARCONDE";
 
@@ -200,6 +202,9 @@ namespace PlanetDiscover.Presentation.ArchonBase
         private readonly List<(Transform Tr, Vector3 Center, float Radius, float HoverHeight, float Speed, float Phase)> _dronePatrols =
             new List<(Transform, Vector3, float, float, float, float)>();
         private readonly Dictionary<string, bool> _manifestLoadStatus = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<(string Path, bool Exists)> _cachedManifestEntries = new List<(string, bool)>();
+        private bool _manifestCacheBuilt;
+        private int _cachedManifestOkCount;
 
         private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
         private Transform _heroActor;
@@ -241,9 +246,17 @@ namespace PlanetDiscover.Presentation.ArchonBase
         private IReadOnlyList<ArchonBaseGeneralSpec> _generals;
         private IReadOnlyList<PlanetaryHabitatDef> _habitats;
 
+        private enum ArchonColliderMode
+        {
+            DefaultBox = 0,
+            ArchwayPillars = 1,
+            MeshBoundsBox = 2
+        }
+
         private sealed class WarCouncilCardRef
         {
             public Image CardBg;
+            public Image SelectionAccent;
             public Image PortraitImg;
             public Text NameTxt;
             public Text RoleTxt;
@@ -325,7 +338,11 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 _ambienceSuspended = false;
             }
 
-            InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "ArchonBase");
+            int invalidInteractables = InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "ArchonBase");
+            if (invalidInteractables > 0)
+            {
+                Debug.LogError($"{InteractableVisualGuard.LogTag} ArchonBase iniciou com {invalidInteractables} interagível(is) sem visual 3D válido.");
+            }
             ShowToast(
                 ConquestLocalization.Format(
                     "archon.welcome_toast",
@@ -688,6 +705,9 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 }
 
                 float y = ArchonBaseWorldData.SampleTerrainVisualY(st.PosX, st.PosZ);
+                var colliderMode = st.Kind == ArchonBaseInteractKind.CitadelPortal
+                    ? ArchonColliderMode.ArchwayPillars
+                    : ArchonColliderMode.DefaultBox;
                 var go = SpawnPlugAndPlayModel(
                     host.transform,
                     "Interactable_" + st.StationId,
@@ -700,7 +720,9 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     st.SolidCollider,
                     isInteractable: true,
                     applyObsidianTintOnFallback: st.Kind == ArchonBaseInteractKind.CitadelPortal || st.Kind == ArchonBaseInteractKind.WarTable,
-                    out _);
+                    out _,
+                    countAsFallback: true,
+                    colliderMode: colliderMode);
 
                 AddStation(go, st.Kind, st.RefId, st.DisplayNamePt, st.DisplayNameEn, st.DescriptionPt, st.DescriptionEn, st.SearchRadiusMeters);
                 AddPointLight(
@@ -722,6 +744,8 @@ namespace PlanetDiscover.Presentation.ArchonBase
             for (int i = 0; i < props.Count; i++)
             {
                 var sp = props[i];
+                bool isStraightWall = !string.IsNullOrEmpty(sp.ResourcePath)
+                    && sp.ResourcePath.IndexOf("archon_wall_straight", StringComparison.OrdinalIgnoreCase) >= 0;
                 var go = SpawnPlugAndPlayModel(
                     host.transform,
                     sp.SlotId,
@@ -734,7 +758,9 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     sp.SolidCollider,
                     isInteractable: false,
                     applyObsidianTintOnFallback: sp.ApplyObsidianTint,
-                    out _);
+                    out _,
+                    countAsFallback: false,
+                    colliderMode: isStraightWall ? ArchonColliderMode.MeshBoundsBox : ArchonColliderMode.DefaultBox);
 
                 if (sp.IsFloatingShip)
                     _floatingShips.Add((go.transform, go.transform.position, i * 1.13f, 1.35f, 0.55f + (i % 3) * 0.14f));
@@ -980,7 +1006,8 @@ namespace PlanetDiscover.Presentation.ArchonBase
             var go = SpawnPlugAndPlayModel(
                 parent, name, null, path, null,
                 new Vector3(center.x + radius, cy, center.z),
-                0f, height, solidCollider: false, isInteractable: false, applyObsidianTintOnFallback: false, out _);
+                0f, height, solidCollider: false, isInteractable: false, applyObsidianTintOnFallback: false, out _,
+                countAsFallback: false);
             _patrolSentinels.Add((go.transform, center, radius, speed, phase));
         }
 
@@ -1057,7 +1084,9 @@ namespace PlanetDiscover.Presentation.ArchonBase
             bool solidCollider,
             bool isInteractable,
             bool applyObsidianTintOnFallback,
-            out bool usedDropIn)
+            out bool usedDropIn,
+            bool countAsFallback = true,
+            ArchonColliderMode colliderMode = ArchonColliderMode.DefaultBox)
         {
             usedDropIn = false;
             var root = new GameObject(name);
@@ -1079,13 +1108,21 @@ namespace PlanetDiscover.Presentation.ArchonBase
             if (prefab == null && !string.IsNullOrEmpty(fallbackPath))
             {
                 prefab = Resources.Load<GameObject>(fallbackPath);
-                if (prefab != null) LoadedFallbackCount++;
+                if (prefab != null)
+                {
+                    if (countAsFallback) LoadedFallbackCount++;
+                    else LoadedScenicPropCount++;
+                }
             }
 
             if (prefab == null && !string.IsNullOrEmpty(secondaryFallbackPath))
             {
                 prefab = Resources.Load<GameObject>(secondaryFallbackPath);
-                if (prefab != null) LoadedFallbackCount++;
+                if (prefab != null)
+                {
+                    if (countAsFallback) LoadedFallbackCount++;
+                    else LoadedScenicPropCount++;
+                }
             }
 
             if (prefab != null)
@@ -1109,17 +1146,126 @@ namespace PlanetDiscover.Presentation.ArchonBase
 
             if (solidCollider)
             {
-                var col = root.AddComponent<BoxCollider>();
-                float width = Mathf.Clamp(targetHeight * 0.65f, 1.2f, 18f);
-                col.center = new Vector3(0f, targetHeight * 0.5f, 0f);
-                col.size = new Vector3(width, Mathf.Max(1.4f, targetHeight), width);
+                if (colliderMode == ArchonColliderMode.ArchwayPillars)
+                {
+                    AddArchwayPillarColliders(root, targetHeight);
+                }
+                else if (colliderMode == ArchonColliderMode.MeshBoundsBox && TryComputeLocalBounds(root, out var lb))
+                {
+                    var col = root.AddComponent<BoxCollider>();
+                    col.center = lb.center;
+                    col.size = new Vector3(
+                        Mathf.Clamp(lb.size.x, 0.8f, 36f),
+                        Mathf.Clamp(lb.size.y, 1.4f, 40f),
+                        Mathf.Clamp(lb.size.z, 0.8f, 36f));
+                }
+                else
+                {
+                    var col = root.AddComponent<BoxCollider>();
+                    float width = Mathf.Clamp(targetHeight * 0.65f, 1.2f, 18f);
+                    col.center = new Vector3(0f, targetHeight * 0.5f, 0f);
+                    col.size = new Vector3(width, Mathf.Max(1.4f, targetHeight), width);
+                }
             }
 
             return root;
         }
 
+        private static void AddArchwayPillarColliders(GameObject root, float targetHeight)
+        {
+            if (TryComputeLocalBounds(root, out var lb))
+            {
+                bool wideAlongX = lb.size.x >= lb.size.z;
+                float span = wideAlongX ? lb.size.x : lb.size.z;
+                float depth = wideAlongX ? lb.size.z : lb.size.x;
+                float halfSpan = Mathf.Clamp(span * 0.36f, 2.2f, 6.0f);
+                float pillarW = Mathf.Clamp(Mathf.Min(span * 0.14f, halfSpan * 0.65f), 0.9f, 2.2f);
+                float pillarD = Mathf.Clamp(depth * 0.72f, 1.0f, 3.2f);
+                float h = Mathf.Clamp(lb.size.y * 0.90f, 2.2f, Mathf.Max(2.2f, targetHeight));
+                float cy = lb.min.y + h * 0.5f;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var pillar = root.AddComponent<BoxCollider>();
+                    if (wideAlongX)
+                    {
+                        pillar.size = new Vector3(pillarW, h, pillarD);
+                        pillar.center = new Vector3(lb.center.x + side * halfSpan, cy, lb.center.z);
+                    }
+                    else
+                    {
+                        pillar.size = new Vector3(pillarD, h, pillarW);
+                        pillar.center = new Vector3(lb.center.x, cy, lb.center.z + side * halfSpan);
+                    }
+                }
+            }
+            else
+            {
+                float halfSpan = Mathf.Clamp(targetHeight * 0.34f, 2.2f, 4.2f);
+                float pillarW = 0.95f;
+                float h = Mathf.Max(2.2f, targetHeight * 0.88f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var pillar = root.AddComponent<BoxCollider>();
+                    pillar.size = new Vector3(pillarW, h, pillarW * 1.15f);
+                    pillar.center = new Vector3(side * halfSpan, h * 0.5f, 0f);
+                }
+            }
+        }
+
+        private static bool TryComputeLocalBounds(GameObject root, out Bounds localBounds)
+        {
+            localBounds = default;
+            if (root == null) return false;
+            bool has = false;
+            Matrix4x4 worldToRoot = root.transform.worldToLocalMatrix;
+
+            void EncapsulateMeshBounds(Transform tr, Bounds meshBounds)
+            {
+                Matrix4x4 toRoot = worldToRoot * tr.localToWorldMatrix;
+                Vector3 min = meshBounds.min;
+                Vector3 max = meshBounds.max;
+                for (int ix = 0; ix < 2; ix++)
+                {
+                    float x = ix == 0 ? min.x : max.x;
+                    for (int iy = 0; iy < 2; iy++)
+                    {
+                        float y = iy == 0 ? min.y : max.y;
+                        for (int iz = 0; iz < 2; iz++)
+                        {
+                            float z = iz == 0 ? min.z : max.z;
+                            Vector3 pt = toRoot.MultiplyPoint3x4(new Vector3(x, y, z));
+                            if (!has) { localBounds = new Bounds(pt, Vector3.zero); has = true; }
+                            else localBounds.Encapsulate(pt);
+                        }
+                    }
+                }
+            }
+
+            var meshFilters = root.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < meshFilters.Length; i++)
+            {
+                var mf = meshFilters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr == null || !mr.enabled) continue;
+                EncapsulateMeshBounds(mf.transform, mf.sharedMesh.bounds);
+            }
+
+            var skinned = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                var smr = skinned[i];
+                if (smr == null || !smr.enabled || smr.sharedMesh == null) continue;
+                EncapsulateMeshBounds(smr.transform, smr.sharedMesh.bounds);
+            }
+
+            return has && localBounds.size.sqrMagnitude >= 1e-6f;
+        }
+
         private void SanitizeAndTintMaterials(GameObject inst, string label, bool applyObsidianTint)
         {
+            AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, string.IsNullOrEmpty(label) ? "ArchonBase" : label);
+
             var fallbackObsidian = GetOrCreateMaterial(
                 "ArchonObsidianFallback",
                 new Color(0.16f, 0.12f, 0.20f, 1f),
@@ -1177,9 +1323,6 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 }
                 if (dirty) ren.sharedMaterials = mats;
             }
-
-            if (!applyObsidianTint)
-                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, string.IsNullOrEmpty(label) ? "ArchonBase" : label);
         }
 
         private static void NormalizeAndGround(GameObject inst, float targetHeight, bool isInteractable)
@@ -1333,6 +1476,9 @@ namespace PlanetDiscover.Presentation.ArchonBase
             _runtimeMaterials.Clear();
             _tintedMatCache.Clear();
             _buildingObjects.Clear();
+            _cachedManifestEntries.Clear();
+            _manifestCacheBuilt = false;
+            _cachedManifestOkCount = 0;
             foreach (var mat in _matCache.Values)
                 DestroySafe(mat);
             _matCache.Clear();
@@ -1598,6 +1744,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 if (string.Equals(_generals[i].GeneralId, generalId, StringComparison.OrdinalIgnoreCase))
                 {
                     _selectedGeneral = _generals[i];
+                    if (_warCouncilOpen) RefreshWarCouncilGeneralCards();
                     RefreshWarCouncilSelectionLabel();
                     return;
                 }
@@ -1612,7 +1759,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             CloseWarCouncilModal();
             CloseModal();
             bool en = IsEnglishFallback;
-            SquadBattleLauncher.LaunchPlanetaryConquest(
+            bool launched = SquadBattleLauncher.LaunchPlanetaryConquest(
                 _session,
                 gen.TargetPlanetId,
                 GetTargetPlanetName(gen, en),
@@ -1622,7 +1769,11 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 {
                     if (victory && _session != null)
                     {
-                        bool newlyDefeated = _session.MarkArchonGeneralDefeated(gen.GeneralId);
+                        string lastNewGenId = _session.LastConquestDefeatedNewGeneralId;
+                        bool newlyFromConquest = !string.IsNullOrEmpty(lastNewGenId)
+                            && string.Equals(lastNewGenId, gen.GeneralId, StringComparison.OrdinalIgnoreCase);
+                        bool markedNow = _session.MarkArchonGeneralDefeated(gen.GeneralId);
+                        bool newlyDefeated = newlyFromConquest || markedNow;
                         if (newlyDefeated)
                         {
                             int tier = Mathf.Max(1, gen.MinPlanetTier);
@@ -1651,12 +1802,23 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 },
                 onSaveGame: SaveArchonSession,
                 onShowToast: (msg, _, dur) => ShowToast(msg, dur));
+
+            if (!launched)
+            {
+                ShowToast(
+                    ConquestLocalization.T(
+                        "archon.launch_failed",
+                        "Não foi possível iniciar a Conquista Planetária RTS agora.",
+                        "Could not launch Planetary Conquest RTS right now."),
+                    4.5f);
+            }
         }
 
         private void SaveArchonSession()
         {
             if (_session == null) return;
-            _session.TrySaveAtCheckpoint(out _, out _);
+            if (!_session.SaveActiveCampaignDirect())
+                Debug.LogWarning("[ArchonBase] SaveActiveCampaignDirect retornou false ao salvar a sessão.");
         }
 
         private static string GetGeneralDisplayName(ArchonBaseGeneralSpec gen)
@@ -1675,6 +1837,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             {
                 _session.EnterMotherShipDeck(MotherShipDeckLevel.Level1_Cockpit);
                 KharDunSceneRuntimeController.SharedPhase1Session = _session;
+                SaveArchonSession();
             }
             if (!MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", _session))
                 SceneManager.LoadScene("Scene_MotherShip_Base", LoadSceneMode.Single);
@@ -1890,12 +2053,14 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 }
             }
 
+            int malakorTier = malakor != null ? Mathf.Max(1, malakor.MinPlanetTier) : 4;
             var info = CreateUiText("Info", prt, _hudFont, 15, TextAnchor.UpperLeft,
                 new Color(0.98f, 0.86f, 0.88f), new Vector2(128f, 18f), new Vector2(490f, 210f));
-            info.text = ConquestLocalization.T(
+            info.text = ConquestLocalization.Format(
                 "archon.portal_warning",
-                "ATENÇÃO: Atravessar o Portal da Cidadela inicia uma Batalha RTS Tier 5 imediata contra o Avatar de Malakor e toda a Armada Imperial Arconde.\n\nDomine as camadas Solo/Aérea/Cósmica, Detectores contra Furtivos e eficiência de Upkeep.",
-                "WARNING: Entering the Citadel Portal initiates an immediate Tier 5 Planetary Conquest RTS battle against the Avatar of Malakor and his full Imperial Armada.\n\nEnsure your forces master Ground, Air & Cosmic altitude layers, Detectors vs Cloaked units, and Upkeep efficiency.");
+                "ATENÇÃO: Atravessar o Portal da Cidadela inicia uma Batalha RTS Tier {0} imediata contra o Avatar de Malakor e toda a Armada Imperial Arconde.\n\nDomine as camadas Solo/Aérea/Cósmica, Detectores contra Furtivos e eficiência de Upkeep.",
+                "WARNING: Entering the Citadel Portal initiates an immediate Tier {0} Planetary Conquest RTS battle against the Avatar of Malakor and his full Imperial Armada.\n\nEnsure your forces master Ground, Air & Cosmic altitude layers, Detectors vs Cloaked units, and Upkeep efficiency.",
+                malakorTier);
 
             string challengeLbl = ConquestLocalization.T("archon.challenge", "Desafiar", "Challenge").ToUpperInvariant();
             CreateIconModalButton("BtnChallengeMalakor", prt, new Vector2(-150f, -206f), new Vector2(310f, 48f),
@@ -1906,52 +2071,167 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 ConquestLocalization.T("archon.view_dossier", "VER DOSSIÊ", "VIEW DOSSIER"), () => { CloseModal(); OpenGeneralDossierModal(malakor); });
         }
 
-        private void OpenDarkExtractorManifestModal()
+        private void EnsureManifestCache()
         {
-            var prt = CreateDedicatedArchonModalShell(
-                "ArchonDarkExtractorModal",
-                BgArchonExtractorPath,
-                IconArchonExtractorPath,
-                ConquestLocalization.T("archon.dark_extractor", "EXTRATOR SOMBRIO", "DARK EXTRACTOR").ToUpperInvariant() + " - 50 ASSETS",
-                ConquestLocalization.T(
-                    "archon.extractor_subtitle",
-                    "Status ao vivo de Models/ArchonBase/ + Models/SquadBattle/Base/ + 6 Generais",
-                    "Live status of Models/ArchonBase/ + Models/SquadBattle/Base/ + 6 Generals"),
-                1140f, 680f);
-
-            int okCount = 0;
-            var sb = new StringBuilder();
+            if (_manifestCacheBuilt) return;
+            _cachedManifestEntries.Clear();
+            _cachedManifestOkCount = 0;
             for (int i = 0; i < AllFiftyDriveFbxPaths.Length; i++)
             {
                 string path = AllFiftyDriveFbxPaths[i];
                 bool exists = Resources.Load<GameObject>(path) != null;
-                if (exists) okCount++;
-                sb.Append(exists ? "[OK] " : "[FB] ");
-                sb.AppendLine(path);
+                if (exists) _cachedManifestOkCount++;
+                _cachedManifestEntries.Add((path, exists));
             }
-            sb.AppendLine();
-            sb.AppendLine(ConquestLocalization.T("archon.extractor_generals_hdr", "--- 6 GENERAIS ARCONDES ---", "--- 6 ARCHON GENERALS ---"));
-            int genOk = 0;
-            if (_generals != null)
+            _manifestCacheBuilt = true;
+        }
+
+        private void OpenDarkExtractorManifestModal()
+        {
+            bool isDev = DevModeController.IsDevModeEnabled;
+            string title = ConquestLocalization.T("archon.dark_extractor", "EXTRATOR SOMBRIO", "DARK EXTRACTOR").ToUpperInvariant();
+            string subtitle;
+            if (isDev)
             {
-                for (int i = 0; i < _generals.Count; i++)
+                title += " - 50 ASSETS [DEV]";
+                subtitle = ConquestLocalization.T(
+                    "archon.extractor_subtitle",
+                    "Status ao vivo de Models/ArchonBase/ + Models/SquadBattle/Base/ + 6 Generais",
+                    "Live status of Models/ArchonBase/ + Models/SquadBattle/Base/ + 6 Generals");
+            }
+            else
+            {
+                subtitle = ConquestLocalization.T(
+                    "archon.extractor_player_subtitle",
+                    "Telemetria ao vivo da extração Arconde e recursos coloniais",
+                    "Live Archon extraction and colony resource telemetry");
+            }
+
+            var prt = CreateDedicatedArchonModalShell(
+                "ArchonDarkExtractorModal",
+                BgArchonExtractorPath,
+                IconArchonExtractorPath,
+                title,
+                subtitle,
+                1140f, 680f);
+
+            var sb = new StringBuilder();
+            int lineCount = 0;
+            string summaryText;
+
+            if (isDev)
+            {
+                EnsureManifestCache();
+                sb.AppendLine(ConquestLocalization.T("archon.extractor_dev_manifest_hdr", "--- DEV: MANIFESTO 50 ASSETS ---", "--- DEV: 50 ASSET MANIFEST ---"));
+                lineCount++;
+                for (int i = 0; i < _cachedManifestEntries.Count; i++)
                 {
-                    bool hasDrop = _manifestLoadStatus.TryGetValue(_generals[i].GeneralId, out bool d) && d;
-                    if (hasDrop) genOk++;
-                    sb.AppendLine($"{(hasDrop ? "[OK]" : "[FB]")} {_generals[i].PrimaryModelResourcePath}");
+                    var entry = _cachedManifestEntries[i];
+                    sb.Append(entry.Exists ? "[OK] " : "[FB] ");
+                    sb.AppendLine(entry.Path);
+                    lineCount++;
                 }
+                sb.AppendLine();
+                sb.AppendLine(ConquestLocalization.T("archon.extractor_generals_hdr", "--- 6 GENERAIS ARCONDES ---", "--- 6 ARCHON GENERALS ---"));
+                lineCount += 2;
+                int genOk = 0;
+                if (_generals != null)
+                {
+                    for (int i = 0; i < _generals.Count; i++)
+                    {
+                        bool hasDrop = _manifestLoadStatus.TryGetValue(_generals[i].GeneralId, out bool d) && d;
+                        if (hasDrop) genOk++;
+                        sb.AppendLine($"{(hasDrop ? "[OK]" : "[FB]")} {_generals[i].PrimaryModelResourcePath}");
+                        lineCount++;
+                    }
+                }
+
+                summaryText = ConquestLocalization.Format(
+                    "archon.extractor_summary_fmt",
+                    "FBXs Drive Carregados: {0}/{1}  |  Generais Drop-In: {2}/6  |  Fallbacks Ativos: {3}",
+                    "Drive FBXs Loaded: {0}/{1}  |  Generals Drop-In: {2}/6  |  Fallbacks Active: {3}",
+                    _cachedManifestOkCount, AllFiftyDriveFbxPaths.Length, genOk, LoadedFallbackCount)
+                    + $"  |  Scenic: {LoadedScenicPropCount}";
+            }
+            else
+            {
+                int conqueredCount = 0;
+                int activeSiegesCount = 0;
+                int defeatedCount = 0;
+                if (_session?.PlanetConquest != null)
+                {
+                    var recs = _session.PlanetConquest.Records;
+                    if (recs != null)
+                    {
+                        for (int i = 0; i < recs.Count; i++)
+                            if (recs[i] != null && recs[i].IsConquered) conqueredCount++;
+                    }
+                    var sieges = _session.PlanetConquest.ActiveSieges;
+                    if (sieges != null)
+                    {
+                        for (int i = 0; i < sieges.Count; i++)
+                            if (sieges[i] != null && sieges[i].Active) activeSiegesCount++;
+                    }
+                }
+                if (_generals != null && _session != null)
+                {
+                    for (int i = 0; i < _generals.Count; i++)
+                        if (_session.IsArchonGeneralDefeated(_generals[i].GeneralId)) defeatedCount++;
+                }
+
+                var pending = _session?.PlanetConquest != null ? _session.PlanetConquest.GetTotalPendingTributes() : new ColonyTributeSummary();
+                int sov = _session?.Inventory != null ? _session.Inventory.Gold : 0;
+                int dust = _session != null ? _session.CrystalDust : 0;
+                int metals = _session?.ResourceMine != null ? _session.ResourceMine.Metals : 0;
+                int minerals = _session?.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
+                int organic = _session?.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
+                bool en = IsEnglishFallback;
+
+                summaryText = ConquestLocalization.Format(
+                    "archon.extractor_telemetry_summary_fmt",
+                    "Colônias: {0}  |  Cercos Ativos: {1}  |  Generais Derrotados: {2}/6",
+                    "Colonies: {0}  |  Active Sieges: {1}  |  Generals Defeated: {2}/6",
+                    conqueredCount, activeSiegesCount, defeatedCount);
+
+                sb.AppendLine(ConquestLocalization.T("archon.extractor_telemetry_hdr", "--- TELEMETRIA DE EXTRAÇÃO ---", "--- EXTRACTION TELEMETRY ---"));
+                sb.AppendLine();
+                sb.AppendLine(en
+                    ? $"Empire Stock:  SOB {sov}  |  Crystal Dust {dust}  |  Metals {metals}  |  Minerals {minerals}  |  Organic {organic}"
+                    : $"Estoque Imperial:  SOB {sov}  |  Pó de Cristal {dust}  |  Metais {metals}  |  Minerais {minerals}  |  Orgânica {organic}");
+                sb.AppendLine(en
+                    ? $"Pending Colony Tributes ({pending.PlanetsCollected}):  SOB +{pending.Sovereigns}  |  Metals +{pending.Metals}  |  Minerals +{pending.Minerals}  |  Organic +{pending.Organic}"
+                    : $"Tributos Coloniais Pendentes ({pending.PlanetsCollected}):  SOB +{pending.Sovereigns}  |  Metais +{pending.Metals}  |  Minerais +{pending.Minerals}  |  Orgânica +{pending.Organic}");
+                if (_session?.PlanetConquest != null && _session.PlanetConquest.TerraNovaConquered)
+                {
+                    var pc = _session.PlanetConquest;
+                    sb.AppendLine(en
+                        ? $"Terra Nova Passive Rate:  Minerals +{pc.TerraNovaMineralsPerHour:0}/h  |  Organic +{pc.TerraNovaOrganicPerHour:0}/h"
+                        : $"Taxa Passiva de Terra Nova:  Minerais +{pc.TerraNovaMineralsPerHour:0}/h  |  Orgânica +{pc.TerraNovaOrganicPerHour:0}/h");
+                    sb.AppendLine(en
+                        ? $"Terra Nova Total Credited:  Minerals {pc.TerraNovaTotalPassiveMineralsCredited}  |  Organic {pc.TerraNovaTotalPassiveOrganicCredited}"
+                        : $"Total Creditado (Terra Nova):  Minerais {pc.TerraNovaTotalPassiveMineralsCredited}  |  Orgânica {pc.TerraNovaTotalPassiveOrganicCredited}");
+                }
+                sb.AppendLine();
+                sb.AppendLine(ConquestLocalization.T("archon.extractor_generals_hdr", "--- 6 GENERAIS ARCONDES ---", "--- 6 ARCHON GENERALS ---"));
+                string defeatedLbl = ConquestLocalization.T("archon.defeated", "Derrotado", "Defeated").ToUpperInvariant();
+                string aliveLbl = ConquestLocalization.T("archon.alive", "Ativo", "Active").ToUpperInvariant();
+                if (_generals != null)
+                {
+                    for (int i = 0; i < _generals.Count; i++)
+                    {
+                        var g = _generals[i];
+                        bool def = _session != null && _session.IsArchonGeneralDefeated(g.GeneralId);
+                        sb.AppendLine($"- {GetGeneralDisplayName(g)} ({GetTargetPlanetName(g, en)}, T{g.MinPlanetTier}): {(def ? defeatedLbl : aliveLbl)}");
+                    }
+                }
+                lineCount = 18;
             }
 
             var summary = CreateUiText("Summary", prt, _hudFont, 15, TextAnchor.MiddleCenter,
                 new Color(0.75f, 1f, 0.84f), new Vector2(0f, 224f), new Vector2(960f, 28f));
             summary.fontStyle = FontStyle.Bold;
-            summary.text = ConquestLocalization.Format(
-                "archon.extractor_summary_fmt",
-                "FBXs Drive Carregados: {0}/{1}  |  Generais Drop-In: {2}/6  |  Fallbacks Ativos: {3}",
-                "Drive FBXs Loaded: {0}/{1}  |  Generals Drop-In: {2}/6  |  Fallbacks Active: {3}",
-                okCount, AllFiftyDriveFbxPaths.Length, genOk, LoadedFallbackCount);
+            summary.text = summaryText;
 
-            // ScrollView listando TODOS os 50 assets + 6 generais
             var scrollGo = new GameObject("AssetScroll", typeof(RectTransform), typeof(Image), typeof(ScrollRect), typeof(RectMask2D));
             scrollGo.transform.SetParent(prt, false);
             var srt = scrollGo.GetComponent<RectTransform>();
@@ -1965,10 +2245,10 @@ namespace PlanetDiscover.Presentation.ArchonBase
             crt.anchorMin = new Vector2(0f, 1f); crt.anchorMax = new Vector2(1f, 1f);
             crt.pivot = new Vector2(0.5f, 1f);
             crt.anchoredPosition = Vector2.zero;
-            float contentH = (AllFiftyDriveFbxPaths.Length + 10) * 18.5f;
+            float contentH = Mathf.Max(390f, (lineCount + 4) * (isDev ? 18.5f : 22f));
             crt.sizeDelta = new Vector2(0f, contentH);
 
-            var listTxt = CreateUiText("AssetListText", contentGo.transform, _hudFont, 12, TextAnchor.UpperLeft,
+            var listTxt = CreateUiText("AssetListText", contentGo.transform, _hudFont, isDev ? 12 : 14, TextAnchor.UpperLeft,
                 new Color(0.88f, 0.90f, 0.96f), Vector2.zero, new Vector2(980f, contentH));
             listTxt.rectTransform.anchorMin = new Vector2(0f, 1f);
             listTxt.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -2164,12 +2444,32 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 var c = _warCouncilCards[i];
                 if (c == null || c.Spec == null) continue;
                 bool defeated = _session != null && _session.IsArchonGeneralDefeated(c.Spec.GeneralId);
+                bool selected = _selectedGeneral != null
+                    && string.Equals(_selectedGeneral.GeneralId, c.Spec.GeneralId, StringComparison.OrdinalIgnoreCase);
                 if (c.CardBg != null)
-                    c.CardBg.color = defeated ? new Color(0.08f, 0.20f, 0.14f, 0.94f) : new Color(0.11f, 0.05f, 0.11f, 0.94f);
+                {
+                    if (selected)
+                    {
+                        c.CardBg.color = defeated
+                            ? new Color(0.16f, 0.34f, 0.24f, 0.98f)
+                            : new Color(0.28f, 0.09f, 0.16f, 0.98f);
+                    }
+                    else
+                    {
+                        c.CardBg.color = defeated
+                            ? new Color(0.08f, 0.20f, 0.14f, 0.94f)
+                            : new Color(0.11f, 0.05f, 0.11f, 0.94f);
+                    }
+                }
+                if (c.SelectionAccent != null)
+                    c.SelectionAccent.gameObject.SetActive(selected);
                 if (c.PortraitImg != null && c.PortraitImg.sprite != null)
                     c.PortraitImg.color = defeated ? new Color(0.62f, 0.85f, 0.68f, 0.85f) : Color.white;
                 if (c.NameTxt != null)
+                {
                     c.NameTxt.text = GetGeneralDisplayName(c.Spec);
+                    c.NameTxt.color = selected ? new Color(1.00f, 0.94f, 0.66f) : new Color(1.00f, 0.84f, 0.54f);
+                }
                 if (c.RoleTxt != null)
                 {
                     c.RoleTxt.color = defeated ? new Color(0.45f, 1f, 0.68f) : new Color(0.90f, 0.72f, 0.74f);
@@ -2215,7 +2515,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
             if (_btnWarCouncilLbl != null)
                 _btnWarCouncilLbl.text = ConquestLocalization.T("archon.war_council", "Conselho de Guerra", "War Council").ToUpperInvariant() + " / RTS";
             if (_btnReturnShipLbl != null)
-                _btnReturnShipLbl.text = ConquestLocalization.T("archon.return", "Voltar à Nave-Mãe", "Return to Ship").ToUpperInvariant();
+                _btnReturnShipLbl.text = ConquestLocalization.T("archon.return", "Retornar à Nave-Mãe", "Return to Mothership").ToUpperInvariant();
             UpdateZoneBanner();
         }
 
@@ -2244,6 +2544,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
         internal void CollectMinimapMarkers(List<KharDunHudMinimap.Marker> into)
         {
             if (into == null) return;
+            bool dockMarkerAdded = false;
             for (int i = 0; i < _interactables.Count; i++)
             {
                 var st = _interactables[i];
@@ -2255,7 +2556,11 @@ namespace PlanetDiscover.Presentation.ArchonBase
                         into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = "RTS", AlwaysVisible = true });
                         break;
                     case ArchonBaseInteractKind.StarshipDock:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = ConquestLocalization.T("archon.dock_short", "NAVE", "SHIP"), AlwaysVisible = true });
+                        if (!dockMarkerAdded)
+                        {
+                            dockMarkerAdded = true;
+                            into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = ConquestLocalization.T("archon.dock_short", "NAVE", "SHIP"), AlwaysVisible = true });
+                        }
                         break;
                     case ArchonBaseInteractKind.DarkExtractor:
                         into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = p.x, WorldZ = p.z, Label = ConquestLocalization.T("archon.dark_extractor", "EXTRATOR", "EXTRACTOR").ToUpperInvariant(), AlwaysVisible = true });
@@ -2318,7 +2623,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 IconArchonCitadelPath, ConquestLocalization.T("archon.war_council", "Conselho de Guerra", "War Council").ToUpperInvariant() + " / RTS",
                 new Color(0.58f, 0.12f, 0.18f, 0.94f), OpenWarCouncilModal);
             _btnReturnShipLbl = CreateHudActionButton("BtnReturnShip", canvasGo.transform, new Vector2(148f, -78f), new Vector2(246f, 42f),
-                IconArchonDockPath, ConquestLocalization.T("archon.return", "Voltar à Nave-Mãe", "Return to Ship").ToUpperInvariant(),
+                IconArchonDockPath, ConquestLocalization.T("archon.return", "Retornar à Nave-Mãe", "Return to Mothership").ToUpperInvariant(),
                 new Color(0.14f, 0.22f, 0.34f, 0.92f), ReturnToMotherShip);
 
             // Toast transitorio
@@ -2441,12 +2746,30 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     crt.anchoredPosition = new Vector2(cx, cy);
                     crt.sizeDelta = new Vector2(346f, 194f);
                     var cardBg = card.GetComponent<Image>();
-                    cardBg.color = defeated ? new Color(0.08f, 0.20f, 0.14f, 0.94f) : new Color(0.11f, 0.05f, 0.11f, 0.94f);
+                    bool isSelected = _selectedGeneral != null
+                        && string.Equals(_selectedGeneral.GeneralId, gen.GeneralId, StringComparison.OrdinalIgnoreCase);
+                    cardBg.color = isSelected
+                        ? (defeated ? new Color(0.16f, 0.34f, 0.24f, 0.98f) : new Color(0.28f, 0.09f, 0.16f, 0.98f))
+                        : (defeated ? new Color(0.08f, 0.20f, 0.14f, 0.94f) : new Color(0.11f, 0.05f, 0.11f, 0.94f));
+
+                    var accentGo = new GameObject("SelectionAccent", typeof(RectTransform), typeof(Image));
+                    accentGo.transform.SetParent(panel.transform, false);
+                    accentGo.transform.SetSiblingIndex(card.transform.GetSiblingIndex());
+                    var accRt = accentGo.GetComponent<RectTransform>();
+                    accRt.anchorMin = accRt.anchorMax = new Vector2(0.5f, 0.5f);
+                    accRt.anchoredPosition = new Vector2(cx, cy);
+                    accRt.sizeDelta = new Vector2(354f, 202f);
+                    var selectionAccent = accentGo.GetComponent<Image>();
+                    selectionAccent.color = new Color(1.00f, 0.80f, 0.32f, 0.92f);
+                    selectionAccent.raycastTarget = false;
+                    accentGo.SetActive(isSelected);
+
                     ApplySlicedFrameOverlay(card.transform, FrameGeneralCardPath, 42f, 0f, FrameCardSlotFallbackPath);
                     var captured = gen;
                     card.GetComponent<Button>().onClick.AddListener(() =>
                     {
                         _selectedGeneral = captured;
+                        RefreshWarCouncilGeneralCards();
                         RefreshWarCouncilSelectionLabel();
                     });
 
@@ -2468,7 +2791,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                         portImg.color = new Color(0.45f, 0.12f, 0.18f, 1f);
 
                     var nameLbl = CreateUiText("Name", card.transform, _hudFont, 15, TextAnchor.UpperLeft,
-                        new Color(1.00f, 0.84f, 0.54f), new Vector2(60f, 62f), new Vector2(198f, 28f));
+                        isSelected ? new Color(1.00f, 0.94f, 0.66f) : new Color(1.00f, 0.84f, 0.54f), new Vector2(60f, 62f), new Vector2(198f, 28f));
                     nameLbl.fontStyle = FontStyle.Bold;
                     nameLbl.text = GetGeneralDisplayName(gen);
 
@@ -2485,6 +2808,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                     _warCouncilCards.Add(new WarCouncilCardRef
                     {
                         CardBg = cardBg,
+                        SelectionAccent = selectionAccent,
                         PortraitImg = portImg,
                         NameTxt = nameLbl,
                         RoleTxt = roleLbl,
@@ -2500,7 +2824,7 @@ namespace PlanetDiscover.Presentation.ArchonBase
                 ConquestLocalization.T("archon.launch_selected", "LANÇAR CONQUISTA RTS", "LAUNCH SELECTED CONQUEST"), () => LaunchConquestAgainstGeneral(_selectedGeneral));
             CreateIconModalButton("BtnBackShip", panel.transform, new Vector2(88f, -298f), new Vector2(288f, 46f),
                 new Color(0.16f, 0.26f, 0.42f, 0.96f), IconArchonDockPath,
-                ConquestLocalization.T("archon.return", "VOLTAR À NAVE-MÃE", "RETURN TO MOTHERSHIP").ToUpperInvariant(), ReturnToMotherShip);
+                ConquestLocalization.T("archon.return", "RETORNAR À NAVE-MÃE", "RETURN TO MOTHERSHIP").ToUpperInvariant(), ReturnToMotherShip);
             CreateIconModalButton("BtnCloseModal", panel.transform, new Vector2(382f, -298f), new Vector2(204f, 46f),
                 new Color(0.22f, 0.20f, 0.26f, 0.96f), IconPcClosePath,
                 ConquestLocalization.T("modal.close", "FECHAR", "CLOSE").ToUpperInvariant() + " [ESC]", CloseWarCouncilModal);
@@ -2695,10 +3019,10 @@ namespace PlanetDiscover.Presentation.ArchonBase
             if (!en) return gen.TargetPlanetNamePt;
             switch (gen.TargetPlanetId)
             {
-                case "planet_terra_verde": return "Green Earth";
-                case "planet_oceania": return "Oceania";
+                case "planet_terra_verde": return "Terra Nova";
+                case "planet_oceania": return "Oceania Prime";
                 case "planet_ferrum": return "Ferrum-IX";
-                case "planet_cristal": return "Crystal";
+                case "planet_cristal": return "Aetherion";
                 case "planet_vyr": return "Vyr Jungle";
                 case "planet_anu_core": return "Heart of ANU";
                 default: return gen.TargetPlanetNamePt;

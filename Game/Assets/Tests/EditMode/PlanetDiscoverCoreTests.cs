@@ -810,6 +810,7 @@ namespace PlanetDiscover.Tests
 
             // Volta para Base Principal (Terra Nova), gasta mana e dorme lá -> 100% MP restaurado!
             hero.CurrentMp = 5;
+            session.Galaxy.GetPlanet("planet_terra_verde").OrbitalDefenseCleared = true;
             Assert.IsTrue(session.TravelToPlanet("planet_terra_verde").Ok);
             Assert.IsTrue(session.SleepAndAdvanceDay().Ok);
             Assert.AreEqual(hero.MaxMp, hero.CurrentMp);

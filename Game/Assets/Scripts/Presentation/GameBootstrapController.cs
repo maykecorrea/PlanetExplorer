@@ -11,6 +11,7 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Mounts;
 using PlanetDiscover.Core.PvP;
 using PlanetDiscover.Core.Quests;
+using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.TimeEvents;
 using PlanetDiscover.Core.World;
@@ -463,7 +464,8 @@ namespace PlanetDiscover.Presentation
                 onCollectTributes: CollectActivePlanetColonyTributes,
                 onUpgradeColony: UpgradeActivePlanetColony,
                 onReturnToMotherShip: ReturnToMotherShipScene,
-                onLaunchConquestBattle: () => OpenPlanetaryConquestBriefing(Session?.ActivePlanet?.PlanetId));
+                onLaunchConquestBattle: () => OpenPlanetaryConquestBriefing(Session?.ActivePlanet?.PlanetId),
+                onDefendSiege: DefendActivePlanetColonySiege);
 
             if (_surfaceRenderer?.MothershipController != null)
                 _surfaceRenderer.MothershipController.OnLandingMetamorphosisCompleted += HandleMothershipLandingMetamorphosisCompleted;
@@ -580,6 +582,7 @@ namespace PlanetDiscover.Presentation
                         _hud?.SetGameplayHudVisible(false);
                         _surfaceRenderer?.SetWorldVisible(false);
                         _conquestHud?.SetVisible(false);
+                        PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.TryRefreshConquestStateFromBackend(Session);
                         if (skipSpaceFlightLaunchVideo)
                         {
                             _pendingSpaceFlightLaunchVideo = false;
@@ -1428,7 +1431,7 @@ namespace PlanetDiscover.Presentation
                     _isHeroCrouching = false;
                     int hitStep = _surfaceRenderer.LiveHeroAnimator.TriggerWeaponComboAttack();
                     if (hitStep > 0)
-                        ExclusiveUI?.Feedback?.ShowToast($"✦ COMBO {hitStep}/3 ({_surfaceRenderer.LiveHeroAnimator.ActiveWeaponStyle})", CombatFeedbackStyle.AchievementToast);
+                        ExclusiveUI?.Feedback?.ShowToast($"COMBO {hitStep}/3 ({_surfaceRenderer.LiveHeroAnimator.ActiveWeaponStyle})", CombatFeedbackStyle.AchievementToast);
                 }
                 if (!gameplayBlocked && GameInputBindings.WasPressed(GameInputAction.ShipLanding) && _surfaceRenderer != null && _surfaceRenderer.MothershipController != null)
                 {
@@ -2972,15 +2975,19 @@ namespace PlanetDiscover.Presentation
             string targetId = string.IsNullOrWhiteSpace(planetId)
                 ? (Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId)
                 : planetId;
-            var planet = Session.Galaxy.GetPlanet(targetId) ?? Session.ActivePlanet;
+            if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(targetId))
+                Session.Galaxy.EnsureExtraConquestPlanetRegistered(targetId);
+            var planet = Session.Galaxy.GetPlanetOrSecret(targetId) ?? Session.ActivePlanet;
             if (planet == null) return;
 
             var modal = PlanetDiscover.Presentation.UI.PlanetaryConquest.PlanetaryConquestBriefingModalView.GetOrCreate(transform);
             modal.Show(Session, planet, (pid, diff) =>
             {
-                var p = Session.Galaxy.GetPlanet(pid) ?? planet;
+                if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(pid))
+                    Session.Galaxy.EnsureExtraConquestPlanetRegistered(pid);
+                var p = Session.Galaxy.GetPlanetOrSecret(pid) ?? planet;
                 int tier = p != null ? Mathf.Max(1, p.DangerLevel) : 1;
-                string pName = p != null ? p.Name : "Planeta Hostil";
+                string pName = p != null ? p.Name : ConquestLocalization.T("conquest.hostile_planet", "Planeta Hostil", "Hostile Planet");
                 SyncHeroMountRig(false);
                 PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.LaunchPlanetaryConquest(pid, pName, tier, diff);
             });
@@ -2996,8 +3003,14 @@ namespace PlanetDiscover.Presentation
             {
                 if (_surfaceRenderer?.MothershipController != null)
                     _surfaceRenderer.MothershipController.ConfigureConquestMode(planetAlreadyConquered: true);
+                string colonyName = Session.ActivePlanet?.Name
+                    ?? ConquestLocalization.T("conquest.your_colony", "sua Colônia", "your Colony");
                 ExclusiveUI?.Feedback?.ShowToast(
-                    $"✦ CONQUISTA PLANETÁRIA CONCLUÍDA! Modo Base & Coletores Warcraft liberados em {Session.ActivePlanet?.Name ?? "sua Colônia"}!",
+                    ConquestLocalization.Format(
+                        "conquest.victory_base_unlocked",
+                        "CONQUISTA PLANETÁRIA CONCLUÍDA! Modo Base & Coletores Warcraft liberados em {0}!",
+                        "PLANETARY CONQUEST COMPLETE! Base Mode & Warcraft Harvesters unlocked on {0}!",
+                        colonyName),
                     CombatFeedbackStyle.AchievementToast);
             }
             _dirtyVisual = true;
@@ -5104,6 +5117,67 @@ namespace PlanetDiscover.Presentation
             _conquestHud?.RefreshNow(force: true);
         }
 
+        public void DefendActivePlanetColonySiege()
+        {
+            if (Session == null || Session.PlanetConquest == null) return;
+            string targetId = Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : null;
+            if (string.IsNullOrWhiteSpace(targetId) || !Session.PlanetConquest.IsPlanetUnderSiege(targetId))
+            {
+                targetId = null;
+                if (Session.PlanetConquest.ActiveSieges != null)
+                {
+                    for (int i = 0; i < Session.PlanetConquest.ActiveSieges.Count; i++)
+                    {
+                        var siege = Session.PlanetConquest.ActiveSieges[i];
+                        if (siege != null && siege.Active && !string.IsNullOrWhiteSpace(siege.PlanetId))
+                        {
+                            targetId = siege.PlanetId;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(targetId))
+            {
+                ExclusiveUI?.Feedback?.ShowToast(
+                    ConquestLocalization.T(
+                        "conquest.no_active_siege",
+                        "Nenhum cerco ativo no momento.",
+                        "No active siege at the moment."),
+                    CombatFeedbackStyle.NormalDamage);
+                OpenPlanetaryConquestBriefing(Session.ActivePlanet?.PlanetId);
+                return;
+            }
+
+            if (Session.Galaxy != null && StarGalaxySystem.IsExtraCosmosConquestPlanetId(targetId))
+                Session.Galaxy.EnsureExtraConquestPlanetRegistered(targetId);
+            var planet = Session.Galaxy != null ? Session.Galaxy.GetPlanetOrSecret(targetId) : Session.ActivePlanet;
+            int tier = planet != null ? Mathf.Max(1, planet.DangerLevel) : 1;
+            string pName = planet != null && !string.IsNullOrWhiteSpace(planet.Name) ? planet.Name : targetId;
+            SyncHeroMountRig(false);
+            bool launched = PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.LaunchPlanetaryConquest(
+                targetId,
+                pName,
+                tier,
+                PlanetDiscover.Core.SquadBattle.SquadAiDifficulty.Normal,
+                onComplete: _ =>
+                {
+                    _dirtyVisual = true;
+                    _conquestHud?.RefreshNow(force: true);
+                    _hud?.RefreshAll();
+                });
+            if (!launched)
+            {
+                ExclusiveUI?.Feedback?.ShowToast(
+                    ConquestLocalization.T(
+                        "conquest.siege_launch_failed",
+                        "Não foi possível iniciar a defesa do cerco agora.",
+                        "Could not launch siege defense right now."),
+                    CombatFeedbackStyle.NormalDamage);
+            }
+        }
+
         public void ReturnToMotherShipScene()
         {
             bool comingFromSurface = Session != null && Session.CurrentMode != GameModeState.SpaceFlight3D;
@@ -5280,6 +5354,8 @@ namespace PlanetDiscover.Presentation
                 ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
                 return;
             }
+
+            PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.TryRefreshConquestStateFromBackend(Session);
 
             if (alreadyInSpace)
             {
@@ -5550,8 +5626,12 @@ namespace PlanetDiscover.Presentation
                         if (Session == null) return;
                         if (Session.CurrentMode == GameModeState.SpaceFlight3D)
                         {
+                            _surfaceRenderer?.SetWorldVisible(false);
+                            _hud?.SetGameplayHudVisible(false);
+                            _conquestHud?.SetVisible(false);
                             _dirtyVisual = true;
                             RefreshVisualsNow();
+                            _hud?.RefreshAll();
                             return;
                         }
                         EnsureHeroOnWalkableSurfaceTile();
@@ -5639,19 +5719,32 @@ namespace PlanetDiscover.Presentation
                                 if (!won) return;
                                 completedSynchronouslyWithVictory = true;
                             }
-                            if (won && Session != null && !Session.IsActivePlanetConquered)
+                            if (Session != null && !Session.IsActivePlanetConquered)
                             {
                                 Session.CurrentMode = GameModeState.SpaceFlight3D;
                                 Session.CurrentSaveLocationLabel = !string.IsNullOrWhiteSpace(prevSaveLocationLabel)
                                     ? prevSaveLocationLabel
                                     : "Mapa Espacial 3D — Sistema Hélios-ANU";
-                                var lang = Session.ActiveLanguage;
-                                string returnMsg = LocalizationCatalog.T(
-                                    $"Vitória em {tnName}! Retornando ao Mapa Estelar.",
-                                    $"Victory on {tnName}! Returning to the Star Map.",
-                                    lang);
-                                ExclusiveUI?.Feedback?.ShowToast(returnMsg, CombatFeedbackStyle.AchievementToast);
-                                Session.Log("[Conquista] " + returnMsg);
+                                if (won)
+                                {
+                                    string returnMsg = ConquestLocalization.Format(
+                                        "conquest.victory_return_star_map",
+                                        "Vitória em {0}! Retornando ao Mapa Estelar.",
+                                        "Victory on {0}! Returning to the Star Map.",
+                                        tnName);
+                                    ExclusiveUI?.Feedback?.ShowToast(returnMsg, CombatFeedbackStyle.AchievementToast);
+                                    Session.Log("[Conquista] " + returnMsg);
+                                }
+                                else
+                                {
+                                    string defeatMsg = ConquestLocalization.Format(
+                                        "conquest.defeat_return_space",
+                                        "Conquista de {0} não concluída. Retornando ao Voo Espacial 3D.",
+                                        "Conquest of {0} not completed. Returning to 3D Space Flight.",
+                                        tnName);
+                                    ExclusiveUI?.Feedback?.ShowToast(defeatMsg, CombatFeedbackStyle.NormalDamage);
+                                    Session.Log("[Conquista] " + defeatMsg);
+                                }
                             }
                             ApplyTerraNovaSurfaceVisuals(allowFirstEntryAutoSave: won && Session != null && Session.IsActivePlanetConquered);
                         });

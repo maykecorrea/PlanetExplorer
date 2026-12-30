@@ -23,7 +23,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     {
                         anu + new Vec2(4f, 18f),
                         new Vec2(28f, size * 0.50f),
-                        new Vec2(32f, size - 32f),
+                        new Vec2(19f, size - 19f),
                         new Vec2(size * 0.50f, size - 28f),
                         archon
                     };
@@ -33,27 +33,46 @@ namespace PlanetDiscover.Core.SquadBattle
                     {
                         anu + new Vec2(18f, 4f),
                         new Vec2(size * 0.50f, 28f),
-                        new Vec2(size - 32f, 32f),
+                        new Vec2(size - 19f, 19f),
                         new Vec2(size - 28f, size * 0.50f),
                         archon
                     };
                     break;
                 default: // Mid
-                    route = new[]
+                    if (map != null && string.Equals(map.Id, SquadMapCatalog.AuroraRiftId, StringComparison.Ordinal))
                     {
-                        anu + new Vec2(14f, 14f),
-                        new Vec2(size * 0.36f, size * 0.36f),
-                        new Vec2(size * 0.50f, size * 0.50f),
-                        new Vec2(size * 0.64f, size * 0.64f),
-                        archon
-                    };
+                        // Desvia das rochas (44,44)/(124,124) e cordilheiras (60,58)/(108,110) com folga >= 5m
+                        route = new[]
+                        {
+                            anu + new Vec2(9f, 21f),
+                            new Vec2(size * 0.34f, size * 0.41f),
+                            new Vec2(size * 0.50f, size * 0.50f),
+                            new Vec2(size * 0.66f, size * 0.59f),
+                            archon - new Vec2(9f, 21f),
+                            archon
+                        };
+                    }
+                    else
+                    {
+                        route = new[]
+                        {
+                            anu + new Vec2(14f, 14f),
+                            new Vec2(size * 0.36f, size * 0.36f),
+                            new Vec2(size * 0.50f, size * 0.50f),
+                            new Vec2(size * 0.64f, size * 0.64f),
+                            archon
+                        };
+                    }
                     break;
             }
 
             if (faction == SquadFaction.Void)
             {
-                Array.Reverse(route);
-                route[route.Length - 1] = anu;
+                var reversed = new Vec2[route.Length];
+                for (int i = 0; i < route.Length - 1; i++)
+                    reversed[i] = route[route.Length - 2 - i];
+                reversed[reversed.Length - 1] = anu;
+                route = reversed;
             }
             return route;
         }
@@ -92,7 +111,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 var fac = (SquadFaction)f;
                 var p = sim.Player(fac);
                 if (p.Defeated || !p.WaveConfig.AutoWavesEnabled) continue;
-                if (sim.TerraNovaTutorial != null && sim.TerraNovaTutorial.ShouldHoldEnemyWaves) continue;
+                // Apenas ondas Arconde (Void) ficam pausadas durante os Passos 1-3 do tutorial
+                if (fac == SquadFaction.Void && sim.TerraNovaTutorial != null && sim.TerraNovaTutorial.ShouldHoldEnemyWaves) continue;
 
                 p.WaveConfig.WaveTimer -= dt;
                 if (p.WaveConfig.WaveTimer > 0f) continue;
@@ -242,7 +262,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 foreach (var id in preferred)
                 {
                     var d = SquadCatalog.Unit(id);
-                    if (d != null && d.Faction == faction && d.RequiredStructureLevel <= structureLevel)
+                    if (d != null && d.Faction == faction && SquadStructureUpgradeRules.RequiredBuildingLevelForUnit(d) <= structureLevel)
                         validPreferred.Add(id);
                 }
             }
@@ -253,7 +273,7 @@ namespace PlanetDiscover.Core.SquadBattle
             var pool = new List<SquadUnitDef>();
             foreach (var d in SquadCatalog.AllUnits)
             {
-                if (d.Faction == faction && d.Branch == branch && d.RequiredStructureLevel <= structureLevel)
+                if (d.Faction == faction && d.Branch == branch && SquadStructureUpgradeRules.RequiredBuildingLevelForUnit(d) <= structureLevel)
                     pool.Add(d);
             }
             if (pool.Count == 0) return null;
@@ -314,7 +334,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 pool = presetPool;
 
             // Privilegia unidades de tier próximo ao nível atual da estrutura
-            var topTier = pool.FindAll(u => u.RequiredStructureLevel >= Math.Max(1, structureLevel - 1));
+            var topTier = pool.FindAll(u => SquadStructureUpgradeRules.RequiredBuildingLevelForUnit(u) >= Math.Max(1, structureLevel - 1));
             var chosenPool = topTier.Count > 0 ? topTier : pool;
             return chosenPool[Math.Abs(selector) % chosenPool.Count].Id;
         }

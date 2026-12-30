@@ -162,7 +162,16 @@ namespace PlanetDiscover.Core.SquadBattle
         public static bool IsConquerablePlanetId(string planetId)
         {
             if (string.IsNullOrWhiteSpace(planetId)) return false;
-            return !string.Equals(planetId, OriginPlanetKharDun, StringComparison.OrdinalIgnoreCase);
+            string clean = planetId.Trim();
+            if (string.Equals(clean, OriginPlanetKharDun, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (string.Equals(clean, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (SecretPlanetSceneCatalog.TryGetByPlanetId(clean, out var secretSpec) && !secretSpec.SupportsPlanetaryConquestRts)
+                return false;
+            if (StarGalaxySystem.IsStoryWaypointPlanetId(clean))
+                return false;
+            return true;
         }
 
         public static IReadOnlyList<SquadPlanetTheaterSpec> GetAllMappedCampaignTheaters()
@@ -697,25 +706,183 @@ namespace PlanetDiscover.Core.SquadBattle
             });
         }
 
+        private static SquadTheaterPalette Pal(
+            float gr, float gg, float gb,
+            float gar, float gag, float gab,
+            float fr, float fg, float fb,
+            float lr, float lg, float lb,
+            float rr, float rg, float rb,
+            float cr, float cg, float cb)
+        {
+            return new SquadTheaterPalette
+            {
+                Ground = new SquadRgbFloat(gr, gg, gb),
+                GroundAlt = new SquadRgbFloat(gar, gag, gab),
+                Fog = new SquadRgbFloat(fr, fg, fb),
+                Light = new SquadRgbFloat(lr, lg, lb),
+                Rock = new SquadRgbFloat(rr, rg, rb),
+                Crystal = new SquadRgbFloat(cr, cg, cb)
+            };
+        }
+
         private static void RegisterCosmosExtraTheaters()
         {
-            var extras = new (string Id, string Name, PlanetBiome Biome, int Danger, PlanetRarity Rarity, SquadTheaterLayoutKind Layout, SquadBiomeHazardKind Hazard, string[] Pool, string Boss)[]
+            var extras = new (
+                string Id, string Name, PlanetBiome Biome, int Danger, PlanetRarity Rarity,
+                SquadTheaterLayoutKind Layout, SquadBiomeHazardKind Hazard,
+                string[] Pool, string Boss, string[] Generals, string[] Relays,
+                SquadTheaterPalette Palette, string DescPt, string DescEn,
+                int StartMin, int StartMet, int StartOrg, float AiMult)[]
             {
-                ("cosmos_planet_12", "Vespera Prime",      PlanetBiome.Temperate,   1, PlanetRarity.Common,    SquadTheaterLayoutKind.FendaDeAurora,      SquadBiomeHazardKind.None,          new[] { "creep_sapo", "creep_trilobita", "creep_khardun_sapo", "creep_guaxinim" }, "creep_dragao"),
-                ("cosmos_planet_13", "Kaelor Abissal",     PlanetBiome.Oceanic,     3, PlanetRarity.Rare,      SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.IonicTide,     new[] { "creep_nevoa_boia", "creep_nevoa_sifao", "creep_nevoa_vela", "creep_nevoa_quilha" }, "creep_cosmo_leviata"),
-                ("cosmos_planet_14", "Orbe de Obsidiana",  PlanetBiome.Volcanic,    3, PlanetRarity.Rare,      SquadTheaterLayoutKind.CaldeiraVulcanica,  SquadBiomeHazardKind.MagmaPulse,    new[] { "creep_cao", "creep_escorp_carm", "creep_devorador_fauces", "creep_khardun_juggernaut" }, "creep_cosmo_hierof"),
-                ("cosmos_planet_15", "Zefíria IV",         PlanetBiome.Temperate,   2, PlanetRarity.Rare,      SquadTheaterLayoutKind.CanyonDunas,        SquadBiomeHazardKind.SporeStorm,    new[] { "creep_vael_arac_osseo", "creep_khardun_golem", "creep_pangolim", "creep_goblin" }, "creep_vael_serpente"),
-                ("cosmos_planet_16", "Cinturão de Ágata",  PlanetBiome.Crystalline, 2, PlanetRarity.Common,    SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.AetherFissure, new[] { "creep_fenda_mola", "creep_fenda_quilha", "creep_khardun_besouro", "creep_farol" }, "creep_wyvern"),
-                ("cosmos_planet_17", "Nébula Draconis",    PlanetBiome.Volcanic,    4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.MagmaPulse,    new[] { "creep_wyvern", "creep_dragao_3cab", "creep_sm_obsidian_drake", "creep_sm_sakura_drake" }, "creep_cosmo_dragon"),
-                ("cosmos_planet_18", "Tálassa Gelada",     PlanetBiome.Oceanic,     3, PlanetRarity.Rare,      SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.IonicTide,     new[] { "creep_nevoa_boia", "creep_eclipse_estalagmite", "creep_nevoa_vela", "creep_nevoa_quilha" }, "creep_cosmo_leviata"),
-                ("cosmos_planet_19", "Forja de Éter",      PlanetBiome.Volcanic,    3, PlanetRarity.Rare,      SquadTheaterLayoutKind.CaldeiraVulcanica,  SquadBiomeHazardKind.AetherFissure, new[] { "creep_ferrum_tardigrado", "creep_khardun_juggernaut", "creep_nozero_sentinela", "creep_goblin" }, "creep_dragao_3cab"),
-                ("cosmos_planet_20", "Santuário de Jade",  PlanetBiome.Temperate,   2, PlanetRarity.Rare,      SquadTheaterLayoutKind.FendaDeAurora,      SquadBiomeHazardKind.SporeStorm,    new[] { "creep_vyr_favo", "creep_vyr_bexiga", "creep_vael_arac_veneno", "creep_khardun_golem" }, "creep_hidra_orq"),
-                ("cosmos_planet_21", "Escarpa Carmesim",   PlanetBiome.Arid,        2, PlanetRarity.Common,    SquadTheaterLayoutKind.CanyonDunas,        SquadBiomeHazardKind.MagmaPulse,    new[] { "creep_miragem_peao", "creep_miragem_tripode", "creep_ferrum_sapo", "creep_ferrum_espreitador" }, "creep_escorp_carm"),
-                ("cosmos_planet_22", "Aurelia Nova",       PlanetBiome.Crystalline, 3, PlanetRarity.Rare,      SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.IonicTide,     new[] { "creep_nozero_anemona", "creep_nozero_sentinela", "creep_nozero_orbe", "creep_sm_bird" }, "creep_nozero_rei_coruja"),
-                ("cosmos_planet_23", "Bastião de Quartzo", PlanetBiome.Crystalline, 3, PlanetRarity.Rare,      SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.AetherFissure, new[] { "creep_calice", "creep_nozero_anemona", "creep_pangolim", "creep_nozero_sentinela" }, "creep_nozero_rei_coruja"),
-                ("cosmos_planet_24", "Horizonte Cinza",    PlanetBiome.Arid,        4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.MagmaPulse,    new[] { "creep_eclipse_turibulo", "creep_eclipse_coluna", "creep_miragem_fole", "creep_khardun_cavaleiro" }, "creep_cosmo_hierof"),
-                ("cosmos_planet_25", "Trono das Estrelas", PlanetBiome.Crystalline, 4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.AetherFissure, new[] { "creep_sm_bird", "creep_sm_jelly", "creep_sm_whale", "creep_cosmo_hierof" }, "creep_cosmo_dragon"),
-                ("cosmos_planet_jupiter", "Júpiter Titã",  PlanetBiome.Oceanic,     4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.IonicTide,     new[] { "creep_nevoa_quilha", "creep_nevoa_vela", "creep_sm_whale", "creep_cosmo_leviata" }, "creep_cosmo_dragon")
+                ("cosmos_planet_12", "Vespera Prime", PlanetBiome.Temperate, 1, PlanetRarity.Common,
+                    SquadTheaterLayoutKind.FendaDeAurora, SquadBiomeHazardKind.None,
+                    new[] { "creep_sapo", "creep_trilobita", "creep_khardun_sapo", "creep_guaxinim" },
+                    "creep_vyr_altar", new[] { "gen_archon_vorath" },
+                    new[] { "Relé do Prado Alba", "Relé da Torre Véspera" },
+                    Pal(0.24f,0.38f,0.23f, 0.34f,0.46f,0.28f, 0.28f,0.40f,0.34f, 0.98f,0.94f,0.82f, 0.38f,0.39f,0.34f, 0.42f,0.92f,0.70f),
+                    "Mundo crepuscular de prados férteis e ruínas antigas da União Terrana. Primeiro posto avançado fora da campanha principal.",
+                    "Twilight frontier of fertile meadows and old Terran Union ruins. First outpost theater beyond the main campaign.",
+                    650, 320, 140, 0.95f),
+
+                ("cosmos_planet_13", "Kaelor Abissal", PlanetBiome.Oceanic, 3, PlanetRarity.Rare,
+                    SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.IonicTide,
+                    new[] { "creep_nevoa_boia", "creep_nevoa_sifao", "creep_nevoa_vela", "creep_nevoa_quilha" },
+                    "creep_nevoa_quilha", new[] { "gen_archon_nyxara", "gen_archon_kralox" },
+                    new[] { "Relé do Farol Kaelor", "Relé da Fossa Coral" },
+                    Pal(0.08f,0.22f,0.32f, 0.14f,0.36f,0.45f, 0.06f,0.18f,0.30f, 0.72f,0.90f,1.00f, 0.18f,0.27f,0.34f, 0.18f,0.92f,0.88f),
+                    "Arquipélago submerso cortado por correntes salinas e fossas bioluminescentes sob comando conjunto de Nyxara e Kralox.",
+                    "Submerged archipelago swept by briny currents and bioluminescent trenches defended by Nyxara and Kralox.",
+                    710, 350, 165, 1.24f),
+
+                ("cosmos_planet_14", "Orbe de Obsidiana", PlanetBiome.Volcanic, 3, PlanetRarity.Rare,
+                    SquadTheaterLayoutKind.CaldeiraVulcanica, SquadBiomeHazardKind.MagmaPulse,
+                    new[] { "creep_cao", "creep_escorp_carm", "creep_devorador_fauces", "creep_khardun_juggernaut" },
+                    "creep_ferrum_leviata", new[] { "gen_archon_kralox", "gen_archon_morthael" },
+                    new[] { "Relé da Crosta Vítrea", "Relé do Cone Basalto" },
+                    Pal(0.16f,0.12f,0.13f, 0.30f,0.14f,0.11f, 0.22f,0.09f,0.09f, 1.00f,0.68f,0.42f, 0.14f,0.12f,0.15f, 1.00f,0.34f,0.18f),
+                    "Esfera secreta de vidro vulcânico negro onde caldeiras instáveis guardam ligas raras e um Leviatã de ferro fundido.",
+                    "Secret sphere of black volcanic glass where unstable calderas shield rare alloys and a molten iron Leviathan.",
+                    720, 410, 130, 1.26f),
+
+                ("cosmos_planet_15", "Zefíria IV", PlanetBiome.Temperate, 2, PlanetRarity.Rare,
+                    SquadTheaterLayoutKind.CanyonDunas, SquadBiomeHazardKind.SporeStorm,
+                    new[] { "creep_vael_arac_osseo", "creep_khardun_golem", "creep_pangolim", "creep_goblin" },
+                    "creep_vael_serpente", new[] { "gen_archon_zephyra" },
+                    new[] { "Relé da Brisa Alta", "Relé do Vale Zéfiro" },
+                    Pal(0.36f,0.40f,0.26f, 0.48f,0.44f,0.28f, 0.34f,0.41f,0.33f, 0.96f,0.95f,0.78f, 0.36f,0.33f,0.26f, 0.54f,0.94f,0.64f),
+                    "Desfiladeiros varridos por ventos secos e nuvens de esporos nômades. Zephyra espreita os flancos elevados.",
+                    "Windswept highland canyons drifting with nomadic spore clouds. Zephyra stalks the exposed ridges.",
+                    680, 340, 155, 1.12f),
+
+                ("cosmos_planet_16", "Cinturão de Ágata", PlanetBiome.Crystalline, 2, PlanetRarity.Common,
+                    SquadTheaterLayoutKind.LabirintoPrismas, SquadBiomeHazardKind.AetherFissure,
+                    new[] { "creep_fenda_mola", "creep_fenda_quilha", "creep_khardun_besouro", "creep_farol" },
+                    "creep_wyvern", new[] { "gen_archon_vorath" },
+                    new[] { "Relé do Veio Ágata", "Relé da Geoda Central" },
+                    Pal(0.22f,0.18f,0.28f, 0.36f,0.26f,0.40f, 0.24f,0.17f,0.30f, 0.92f,0.84f,0.96f, 0.38f,0.30f,0.44f, 0.96f,0.62f,0.82f),
+                    "Colônia mineradora em meio a geodas bandadas de ágata e fendas cristalinas patrulhadas pela vanguarda de Vorath.",
+                    "Mining colony threaded through banded agate geodes and crystal rifts patrolled by Vorath's vanguard.",
+                    690, 330, 125, 1.08f),
+
+                ("cosmos_planet_17", "Nébula Draconis", PlanetBiome.Volcanic, 4, PlanetRarity.Legendary,
+                    SquadTheaterLayoutKind.CidadelaEclipse, SquadBiomeHazardKind.MagmaPulse,
+                    new[] { "creep_wyvern", "creep_dragao_3cab", "creep_sm_obsidian_drake", "creep_sm_sakura_drake" },
+                    "creep_sm_obsidian_drake", new[] { "gen_archon_malakor_avatar", "gen_archon_kralox" },
+                    new[] { "Relé das Cinzas Rubras", "Relé da Coroa Draconis" },
+                    Pal(0.21f,0.11f,0.15f, 0.38f,0.16f,0.18f, 0.26f,0.10f,0.16f, 1.00f,0.74f,0.58f, 0.22f,0.14f,0.20f, 1.00f,0.42f,0.32f),
+                    "Santuário vulcânico oculto onde dracos estelares aninham sob o olhar implacável do Avatar de Malakor e Kralox.",
+                    "Hidden volcanic sanctuary where star-drakes roost beneath the relentless watch of Malakor's Avatar and Kralox.",
+                    820, 460, 175, 1.46f),
+
+                ("cosmos_planet_18", "Tálassa Gelada", PlanetBiome.Oceanic, 3, PlanetRarity.Rare,
+                    SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.IonicTide,
+                    new[] { "creep_nevoa_boia", "creep_eclipse_estalagmite", "creep_nevoa_vela", "creep_nevoa_quilha" },
+                    "creep_cosmo_leviata", new[] { "gen_archon_nyxara", "gen_archon_zephyra" },
+                    new[] { "Relé do Glaciar Boreal", "Relé da Plataforma Tálassa" },
+                    Pal(0.14f,0.29f,0.38f, 0.24f,0.46f,0.56f, 0.16f,0.30f,0.42f, 0.86f,0.96f,1.00f, 0.30f,0.40f,0.48f, 0.44f,0.94f,1.00f),
+                    "Mares glaciais quebrados por icebergs condutores que amplificam Marés Iônicas ao redor de um Leviatã Cósmico.",
+                    "Glacial seas fractured by conductive icebergs that amplify Ionic Tides around a Cosmic Leviathan.",
+                    715, 360, 160, 1.25f),
+
+                ("cosmos_planet_19", "Forja de Éter", PlanetBiome.Volcanic, 3, PlanetRarity.Rare,
+                    SquadTheaterLayoutKind.CaldeiraVulcanica, SquadBiomeHazardKind.AetherFissure,
+                    new[] { "creep_ferrum_tardigrado", "creep_khardun_juggernaut", "creep_nozero_sentinela", "creep_goblin" },
+                    "creep_dragao_3cab", new[] { "gen_archon_kralox", "gen_archon_vorath" },
+                    new[] { "Relé do Cadinho Sul", "Relé da Turbina Etérea" },
+                    Pal(0.22f,0.16f,0.22f, 0.40f,0.22f,0.18f, 0.19f,0.13f,0.24f, 1.00f,0.80f,0.54f, 0.26f,0.22f,0.28f, 0.28f,0.88f,1.00f),
+                    "Terraço secreto de fundição estelar onde lava fervente encontra condutores de éter guardados por um Dragão Tricéfalo.",
+                    "Secret star-smelting terrace where molten iron collides with aether conduits guarded by a three-headed dragon.",
+                    735, 420, 135, 1.28f),
+
+                ("cosmos_planet_20", "Santuário de Jade", PlanetBiome.Temperate, 2, PlanetRarity.Rare,
+                    SquadTheaterLayoutKind.FendaDeAurora, SquadBiomeHazardKind.SporeStorm,
+                    new[] { "creep_vyr_favo", "creep_vyr_bexiga", "creep_vael_arac_veneno", "creep_khardun_golem" },
+                    "creep_hidra_orq", new[] { "gen_archon_morthael" },
+                    new[] { "Relé do Lótus Esmeralda", "Relé do Bosque de Jade" },
+                    Pal(0.12f,0.34f,0.22f, 0.20f,0.48f,0.30f, 0.12f,0.32f,0.24f, 0.88f,1.00f,0.84f, 0.22f,0.34f,0.26f, 0.34f,0.96f,0.62f),
+                    "Bosque sagrado de folhagem esmeralda tomado por esporos curativos corrompidos pelos rituais de Morthael.",
+                    "Sacred emerald grove choked with healing spores twisted by Morthael's entropic rites.",
+                    685, 330, 185, 1.14f),
+
+                ("cosmos_planet_21", "Escarpa Carmesim", PlanetBiome.Arid, 2, PlanetRarity.Common,
+                    SquadTheaterLayoutKind.CanyonDunas, SquadBiomeHazardKind.MagmaPulse,
+                    new[] { "creep_miragem_peao", "creep_miragem_tripode", "creep_ferrum_sapo", "creep_ferrum_espreitador" },
+                    "creep_escorp_carm", new[] { "gen_archon_kralox" },
+                    new[] { "Relé da Mesa Vermelha", "Relé do Passo Escarpa" },
+                    Pal(0.54f,0.26f,0.18f, 0.44f,0.20f,0.14f, 0.48f,0.24f,0.17f, 1.00f,0.84f,0.64f, 0.39f,0.19f,0.15f, 1.00f,0.52f,0.24f),
+                    "Planaltos de arenito ferruginoso cortados por ravinas quentes e ninhos do temido Escorpião Carmesim.",
+                    "Iron-red sandstone plateaus sliced by scorching ravines and nests of the Crimson Scorpion.",
+                    670, 365, 120, 1.10f),
+
+                ("cosmos_planet_22", "Aurelia Nova", PlanetBiome.Crystalline, 3, PlanetRarity.Rare,
+                    SquadTheaterLayoutKind.LabirintoPrismas, SquadBiomeHazardKind.IonicTide,
+                    new[] { "creep_nozero_anemona", "creep_nozero_sentinela", "creep_nozero_orbe", "creep_sm_bird" },
+                    "creep_sm_sakura_drake", new[] { "gen_archon_zephyra", "gen_archon_morthael" },
+                    new[] { "Relé do Coro Aurélio", "Relé da Agulha Solar" },
+                    Pal(0.24f,0.22f,0.34f, 0.38f,0.30f,0.44f, 0.22f,0.19f,0.32f, 1.00f,0.92f,0.74f, 0.36f,0.32f,0.42f, 1.00f,0.78f,0.36f),
+                    "Cidadela de quartzo dourado banhada por tempestades iônicas orbitais e sobrevoada pelo Draco de Pétalas Estelares.",
+                    "Golden quartz citadel bathed in orbital ionic storms and patrolled by the Starlight Petal Drake.",
+                    725, 375, 145, 1.27f),
+
+                ("cosmos_planet_23", "Bastião de Quartzo", PlanetBiome.Crystalline, 3, PlanetRarity.Rare,
+                    SquadTheaterLayoutKind.LabirintoPrismas, SquadBiomeHazardKind.AetherFissure,
+                    new[] { "creep_calice", "creep_nozero_anemona", "creep_pangolim", "creep_nozero_sentinela" },
+                    "creep_nozero_rei_coruja", new[] { "gen_archon_zephyra", "gen_archon_vorath" },
+                    new[] { "Relé da Muralha Quartzo", "Relé do Baluarte Opala" },
+                    Pal(0.20f,0.23f,0.32f, 0.31f,0.35f,0.48f, 0.18f,0.21f,0.34f, 0.90f,0.94f,1.00f, 0.35f,0.38f,0.46f, 0.68f,0.92f,1.00f),
+                    "Fortaleza prismática do Conclave onde pilares de opala amplificam descargas de éter sob guarda do Rei Coruja.",
+                    "Prismatic Conclave fortress where opal pillars amplify aether discharges beneath the Owl King's gaze.",
+                    730, 385, 140, 1.29f),
+
+                ("cosmos_planet_24", "Horizonte Cinza", PlanetBiome.Arid, 4, PlanetRarity.Legendary,
+                    SquadTheaterLayoutKind.CidadelaEclipse, SquadBiomeHazardKind.MagmaPulse,
+                    new[] { "creep_eclipse_turibulo", "creep_eclipse_estalagmite", "creep_miragem_fole", "creep_khardun_cavaleiro" },
+                    "creep_khardun_colosso", new[] { "gen_archon_morthael", "gen_archon_kralox" },
+                    new[] { "Relé da Duna Cinza", "Relé do Monólito Oeste" },
+                    Pal(0.26f,0.24f,0.24f, 0.36f,0.32f,0.30f, 0.24f,0.22f,0.24f, 0.92f,0.88f,0.80f, 0.32f,0.30f,0.32f, 0.88f,0.68f,0.42f),
+                    "Deserto de cinzas estéreis varrido por pulsos telúricos onde Morthael e Kralox blindaram um Colosso Subterrâneo.",
+                    "Ash-choked frontier desert shaken by seismic pulses where Morthael and Kralox entrench a Subterranean Colossus.",
+                    810, 450, 175, 1.44f),
+
+                ("cosmos_planet_25", "Trono das Estrelas", PlanetBiome.Crystalline, 4, PlanetRarity.Legendary,
+                    SquadTheaterLayoutKind.CidadelaEclipse, SquadBiomeHazardKind.AetherFissure,
+                    new[] { "creep_sm_bird", "creep_sm_jelly", "creep_sm_whale", "creep_cosmo_hierof" },
+                    "creep_cosmo_hierof", new[] { "gen_archon_malakor_avatar", "gen_archon_zephyra" },
+                    new[] { "Relé Zodiacal Leste", "Relé Zodiacal Oeste" },
+                    Pal(0.14f,0.16f,0.28f, 0.24f,0.28f,0.44f, 0.10f,0.12f,0.24f, 0.94f,0.92f,1.00f, 0.22f,0.24f,0.38f, 0.56f,0.90f,1.00f),
+                    "Cidadela celestial secreta suspensa entre constelações antigas. O Hierofante do Vazio protege o trono de Malakor.",
+                    "Secret celestial citadel suspended among ancient constellations. The Void Hierophant shields Malakor's throne.",
+                    850, 480, 190, 1.48f),
+
+                ("cosmos_planet_jupiter", "Júpiter Titã", PlanetBiome.Oceanic, 4, PlanetRarity.Legendary,
+                    SquadTheaterLayoutKind.CidadelaEclipse, SquadBiomeHazardKind.IonicTide,
+                    new[] { "creep_nevoa_quilha", "creep_nevoa_vela", "creep_sm_whale", "creep_cosmo_leviata" },
+                    "creep_sm_whale", new[] { "gen_archon_malakor_avatar", "gen_archon_nyxara" },
+                    new[] { "Relé da Grande Tempestade", "Relé da Órbita Titã" },
+                    Pal(0.28f,0.20f,0.16f, 0.42f,0.30f,0.22f, 0.22f,0.16f,0.15f, 1.00f,0.88f,0.72f, 0.34f,0.24f,0.20f, 0.52f,0.84f,1.00f),
+                    "Plataformas de combate acima das faixas ciclônicas do gigante gasoso. Apenas frotas reforçadas rompem o bloqueio final.",
+                    "Orbital battle platforms above the gas giant's cyclonic bands. Only hardened fleets break the final blockade.",
+                    860, 490, 195, 1.52f),
             };
 
             for (int i = 0; i < extras.Length; i++)
@@ -725,11 +892,17 @@ namespace PlanetDiscover.Core.SquadBattle
                 spec.LayoutKind = ex.Layout;
                 spec.HazardKind = ex.Hazard;
                 spec.HazardIntervalSeconds = ex.Hazard == SquadBiomeHazardKind.None ? 0f : Math.Max(16f, 25f - ex.Danger * 2f);
-                spec.Palette = GetPaletteForLayout(ex.Layout);
+                spec.Palette = ex.Palette;
                 spec.CreepPool = ex.Pool;
                 spec.BossCreepId = ex.Boss;
-                spec.DescriptionPt = $"Teatro extra do Cosmos: {ex.Name} ({ex.Layout}). Controle os 2 Relés Táticos para dominar o setor.";
-                spec.DescriptionEn = $"Extra Cosmos theater: {ex.Name} ({ex.Layout}). Capture both Tactical Relays to dominate the sector.";
+                spec.DefendingGeneralIds = ex.Generals;
+                spec.RelayNamesPt = ex.Relays;
+                spec.StartMinerals = ex.StartMin;
+                spec.StartMetals = ex.StartMet;
+                spec.StartOrganic = ex.StartOrg;
+                spec.ArchonAiMultiplier = ex.AiMult;
+                spec.DescriptionPt = ex.DescPt;
+                spec.DescriptionEn = ex.DescEn;
                 Register(spec);
             }
         }

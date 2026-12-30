@@ -281,12 +281,20 @@ test('Planet Conquest: clear-orbit valida heroLevel, report-battle exige nivel/o
       planetId: 'planet_terra_verde',
       heroLevel: 1,
     })).status, 200);
+    const sb = await reqJson(baseUrl, 'POST', '/api/conquest/start-battle', p1.token, {
+      accountId: p1.accountId,
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    });
+    assert.equal(sb.status, 200);
+    fakeNowMs += 30 * 1000;
     assert.equal((await reqJson(baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
       accountId: p1.accountId,
       planetId: 'planet_terra_verde',
       won: true,
       heroLevel: 1,
       durationSeconds: 30,
+      battleId: sb.body.battleId,
     })).status, 200);
     assert.equal((await reqJson(baseUrl, 'POST', '/api/conquest/found-colony', p1.token, {
       accountId: p1.accountId,

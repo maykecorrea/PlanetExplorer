@@ -668,39 +668,50 @@
 
 .tn-build-dock {
     position: absolute;
-    bottom: 136px;
+    bottom: 204px;
     left: 0;
     right: 0;
+    padding-left: 16px;
+    padding-right: 16px;
     align-items: center;
 }
 
 .tn-build-panel {
-    min-width: 900px;
-    max-width: 1120px;
-    padding: 13px 18px 12px 18px;
-    background-color: rgba(0, 0, 0, 0.95);
+    max-width: 96%;
+    padding: 11px 16px 10px 16px;
+    background-color: rgba(5, 5, 6, 0.96);
     border-width: 1.5px;
-    border-color: rgba(36, 229, 210, 0.82);
-    border-top-color: rgba(130, 252, 242, 0.95);
-    border-bottom-color: rgba(244, 200, 78, 0.55);
-    border-radius: 14px;
+    border-color: rgba(36, 229, 210, 0.80);
+    border-top-color: rgba(130, 252, 242, 0.96);
+    border-bottom-color: rgba(244, 200, 78, 0.62);
+    border-radius: 12px;
+}
+
+.tn-build-panel--main {
+    min-width: 720px;
+    width: 1020px;
+    max-width: 96%;
 }
 
 .tn-build-panel--move {
     border-color: rgba(74, 196, 255, 0.90);
     border-top-color: rgba(154, 226, 255, 0.98);
+    border-bottom-color: rgba(36, 229, 210, 0.52);
 }
 
 .tn-build-panel--demolish {
-    border-color: rgba(245, 92, 104, 0.88);
-    border-top-color: rgba(255, 144, 152, 0.96);
+    background-color: rgba(10, 4, 6, 0.97);
+    border-color: rgba(245, 92, 104, 0.92);
+    border-top-color: rgba(255, 148, 156, 0.98);
+    border-bottom-color: rgba(244, 200, 78, 0.45);
 }
 
 .tn-build-header {
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    padding-bottom: 9px;
+    padding-bottom: 8px;
     border-bottom-width: 1px;
     border-bottom-color: rgba(36, 229, 210, 0.28);
 }
@@ -965,4 +976,203 @@
     font-size: 10.5px;
     color: rgb(146, 188, 218);
     -unity-text-align: middle-center;
+}
+
+/* Paginação com keycaps PNG */
+.tn-page-bar {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 10px;
+}
+
+.tn-page-btn {
+    width: 28px;
+    height: 24px;
+    padding: 2px;
+    margin: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(11, 11, 12, 0.94);
+    border-width: 1px;
+    border-color: rgba(36, 229, 210, 0.48);
+    border-radius: 5px;
+}
+
+.tn-page-btn:hover {
+    background-color: rgba(24, 24, 26, 0.98);
+    border-color: rgba(130, 252, 242, 0.92);
+}
+
+.tn-page-btn:disabled {
+    opacity: 0.40;
+}
+
+.tn-page-icon {
+    width: 16px;
+    height: 16px;
+}
+
+.tn-page-label {
+    margin-left: 6px;
+    margin-right: 6px;
+    min-width: 28px;
+    -unity-text-align: middle-center;
+}
+
+/* Faixa inline de evolução do módulo (BaseUpgradeManager) */
+.tn-build-module-row {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top-width: 1px;
+    border-top-color: rgba(244, 200, 78, 0.24);
+}
+
+.tn-build-module-info {
+    flex-direction: column;
+    flex-shrink: 1;
+    margin-right: 10px;
+}
+
+.tn-build-module-name {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(252, 220, 124);
+}
+
+.tn-build-module-cost {
+    font-size: 10px;
+    color: rgb(166, 218, 232);
+}
+
+.tn-build-module-btn {
+    height: 25px;
+    padding: 0 10px;
+    margin-left: 0;
+    font-size: 10.5px;
+}
+
+/* Modal de confirmação de demolição */
+.tn-build-demolish-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(2, 1, 3, 0.80);
+    align-items: center;
+    justify-content: center;
+}
+
+.tn-build-demolish-card {
+    min-width: 440px;
+    max-width: 540px;
+    align-items: center;
+}
+
+.tn-build-demolish-head {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.tn-build-demolish-meta {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: rgb(252, 218, 122);
+    margin-bottom: 6px;
+    -unity-text-align: middle-center;
+}
+
+.tn-build-demolish-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 8px;
+}
+
+/* Tutorial de 5 passos do Modo Base (Obsidiana #040508 + Ouro ANU + Ciano) */
+.tn-build-tut-card {
+    width: 680px;
+    max-width: 94%;
+    margin-bottom: 8px;
+    padding: 10px 14px;
+    background-color: rgba(5, 5, 6, 0.96);
+    border-width: 1.5px;
+    border-color: rgba(244, 200, 78, 0.72);
+    border-top-color: rgba(130, 252, 242, 0.90);
+    border-radius: 10px;
+}
+
+.tn-build-tut-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+
+.tn-build-tut-head-left {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 1;
+}
+
+.tn-build-tut-step {
+    padding: 1px 7px;
+    margin-right: 8px;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: rgb(255, 224, 114);
+    background-color: rgba(48, 36, 10, 0.92);
+    border-width: 1px;
+    border-color: rgba(244, 200, 78, 0.68);
+    border-radius: 4px;
+}
+
+.tn-build-tut-title {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: rgb(232, 250, 255);
+}
+
+.tn-build-tut-body {
+    font-size: 11px;
+    color: rgb(192, 224, 238);
+    white-space: normal;
+    margin-top: 2px;
+    margin-bottom: 8px;
+}
+
+.tn-build-tut-actions {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.tn-build-tut-nav {
+    flex-direction: row;
+    align-items: center;
+}
+
+.tn-build-tut-btn {
+    height: 24px;
+    padding: 0 10px;
+    margin-left: 6px;
+    margin-right: 0;
+    font-size: 10px;
+}
+
+.tn-build-tut-btn--skip {
+    margin-left: 0;
+}
+
+.tn-build-help-btn {
+    height: 29px;
+    padding: 0 9px;
+    margin-left: 0;
+    margin-right: 6px;
 }

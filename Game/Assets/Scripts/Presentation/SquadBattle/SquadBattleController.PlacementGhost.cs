@@ -38,7 +38,6 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Material _targetReticleMat, _targetReticleInnerMat;
         private float _ghostAnimTime;
         private readonly List<LineRenderer> _resourceLinkLines = new List<LineRenderer>();
-        private readonly List<GameObject> _shiftQueueMarkers = new List<GameObject>();
         private LineRenderer _rallyBeam;
 
         private void EnsureGhostMaterials()
@@ -346,33 +345,104 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         // ── Marcadores numerados 3D para fila Shift de obras pendentes ──────
 
-        private void RefreshQueuedBuildMarkers()
+        private sealed class ShiftMarkerView
+        {
+            public GameObject Root;
+            public Transform Pad;
+            public Transform LabelTr;
+            public TextMesh Label;
+        }
+
+        private readonly List<ShiftMarkerView> _shiftQueueMarkerViews = new List<ShiftMarkerView>();
+        private readonly List<(Vec2 pos, int fp, int index)> _pendingBuildScratch = new List<(Vec2, int, int)>();
+        private bool _queuedBuildMarkersDirty = true;
+        private int _lastQueuedBuildSignature = int.MinValue;
+        private float _queuedBuildCheckTimer;
+
+        private void MarkQueuedBuildMarkersDirty()
+        {
+            _queuedBuildMarkersDirty = true;
+        }
+
+        private int ComputeQueuedBuildSignature()
+        {
+            if (Sim == null || Sim.Entities == null) return 0;
+            unchecked
+            {
+                int hash = 17;
+                for (int i = 0; i < Sim.Entities.Count; i++)
+                {
+                    var e = Sim.Entities[i];
+                    if (e == null || !e.Alive || e.Faction != Human || !e.IsWorker) continue;
+                    if (e.Order.Type == SquadOrderType.Build)
+                    {
+                        hash = hash * 31 + e.Id;
+                        hash = hash * 31 + Mathf.RoundToInt(e.Order.Point.X * 10f);
+                        hash = hash * 31 + Mathf.RoundToInt(e.Order.Point.Z * 10f);
+                        hash = hash * 31 + (e.Order.BuildingId != null ? e.Order.BuildingId.GetHashCode() : 0);
+                    }
+                    for (int qi = 0; qi < e.Queue.Count; qi++)
+                    {
+                        var q = e.Queue[qi];
+                        if (q.Type != SquadOrderType.Build) continue;
+                        hash = hash * 31 + e.Id + qi * 13;
+                        hash = hash * 31 + Mathf.RoundToInt(q.Point.X * 10f);
+                        hash = hash * 31 + Mathf.RoundToInt(q.Point.Z * 10f);
+                        hash = hash * 31 + (q.BuildingId != null ? q.BuildingId.GetHashCode() : 0);
+                    }
+                }
+                return hash;
+            }
+        }
+
+        private void RefreshQueuedBuildMarkers(bool force = false)
         {
             if (Sim == null || _world == null) return;
-            EnsureGhostMaterials();
 
-            var pending = new List<(Vec2 pos, int fp, int index)>();
-            int idx = 1;
-            foreach (var e in Sim.Entities)
+            if (!force && !_queuedBuildMarkersDirty)
             {
-                if (!e.Alive || e.Faction != Human || !e.IsWorker) continue;
+                _queuedBuildCheckTimer -= Time.unscaledDeltaTime;
+                if (_queuedBuildCheckTimer > 0f)
+                {
+                    UpdateShiftMarkerBillboards();
+                    return;
+                }
+            }
+            _queuedBuildCheckTimer = 0.2f;
+
+            int sig = ComputeQueuedBuildSignature();
+            if (!force && !_queuedBuildMarkersDirty && sig == _lastQueuedBuildSignature)
+            {
+                UpdateShiftMarkerBillboards();
+                return;
+            }
+            _queuedBuildMarkersDirty = false;
+            _lastQueuedBuildSignature = sig;
+
+            EnsureGhostMaterials();
+            _pendingBuildScratch.Clear();
+            int idx = 1;
+            for (int i = 0; i < Sim.Entities.Count; i++)
+            {
+                var e = Sim.Entities[i];
+                if (e == null || !e.Alive || e.Faction != Human || !e.IsWorker) continue;
                 if (e.Order.Type == SquadOrderType.Build)
                 {
                     var def = SquadCatalog.Building(e.Order.BuildingId);
-                    pending.Add((e.Order.Point, def != null ? def.FootprintTiles : 2, idx++));
+                    _pendingBuildScratch.Add((e.Order.Point, def != null ? def.FootprintTiles : 2, idx++));
                 }
                 for (int qi = 0; qi < e.Queue.Count; qi++)
                 {
                     var q = e.Queue[qi];
                     if (q.Type != SquadOrderType.Build) continue;
                     var def = SquadCatalog.Building(q.BuildingId);
-                    pending.Add((q.Point, def != null ? def.FootprintTiles : 2, idx++));
+                    _pendingBuildScratch.Add((q.Point, def != null ? def.FootprintTiles : 2, idx++));
                 }
             }
 
-            while (_shiftQueueMarkers.Count < pending.Count)
+            while (_shiftQueueMarkerViews.Count < _pendingBuildScratch.Count)
             {
-                var root = new GameObject("ShiftBuildMarker_" + _shiftQueueMarkers.Count);
+                var root = new GameObject("ShiftBuildMarker_" + _shiftQueueMarkerViews.Count);
                 root.transform.SetParent(_world, false);
                 var pad = SquadVisualKit.GroundQuad("Pad", root.transform, 1f, _shiftMarkerMat, 0.09f);
                 var lblGo = new GameObject("NumLabel");
@@ -385,32 +455,45 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 tm.characterSize = 0.22f;
                 tm.color = new Color(0.95f, 0.98f, 1f, 1f);
                 SetLayerRecursive(root, WorldLayer);
-                _shiftQueueMarkers.Add(root);
+                _shiftQueueMarkerViews.Add(new ShiftMarkerView
+                {
+                    Root = root,
+                    Pad = pad.transform,
+                    LabelTr = lblGo.transform,
+                    Label = tm
+                });
             }
 
-            for (int i = 0; i < _shiftQueueMarkers.Count; i++)
+            Quaternion camRot = (_cam != null && _cam.Cam != null) ? _cam.Cam.transform.rotation : Quaternion.identity;
+            for (int i = 0; i < _shiftQueueMarkerViews.Count; i++)
             {
-                var m = _shiftQueueMarkers[i];
-                if (m == null) continue;
-                bool active = i < pending.Count;
-                if (m.activeSelf != active) m.SetActive(active);
+                var mv = _shiftQueueMarkerViews[i];
+                if (mv == null || mv.Root == null) continue;
+                bool active = i < _pendingBuildScratch.Count;
+                if (mv.Root.activeSelf != active) mv.Root.SetActive(active);
                 if (!active) continue;
-                var item = pending[i];
-                m.transform.position = new Vector3(item.pos.X, 0f, item.pos.Z);
-                var padT = m.transform.Find("Pad");
-                if (padT != null)
+                var item = _pendingBuildScratch[i];
+                mv.Root.transform.position = new Vector3(item.pos.X, 0f, item.pos.Z);
+                if (mv.Pad != null)
                 {
                     float sz = item.fp * SquadGrid.TileSize * 0.96f;
-                    padT.localScale = new Vector3(sz, sz, 1f);
+                    mv.Pad.localScale = new Vector3(sz, sz, 1f);
                 }
-                var lblT = m.transform.Find("NumLabel");
-                if (lblT != null)
-                {
-                    var tm = lblT.GetComponent<TextMesh>();
-                    if (tm != null) tm.text = item.index.ToString();
-                    if (_cam != null && _cam.Cam != null)
-                        lblT.rotation = _cam.Cam.transform.rotation;
-                }
+                if (mv.Label != null) mv.Label.text = item.index.ToString();
+                if (mv.LabelTr != null && _cam != null && _cam.Cam != null)
+                    mv.LabelTr.rotation = camRot;
+            }
+        }
+
+        private void UpdateShiftMarkerBillboards()
+        {
+            if (_cam == null || _cam.Cam == null || _shiftQueueMarkerViews.Count == 0) return;
+            Quaternion camRot = _cam.Cam.transform.rotation;
+            for (int i = 0; i < _shiftQueueMarkerViews.Count; i++)
+            {
+                var mv = _shiftQueueMarkerViews[i];
+                if (mv != null && mv.Root != null && mv.Root.activeSelf && mv.LabelTr != null)
+                    mv.LabelTr.rotation = camRot;
             }
         }
 
@@ -420,14 +503,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (Sim == null || _world == null || ActiveSelection == null)
             {
-                if (_rallyBeam != null) _rallyBeam.gameObject.SetActive(false);
+                if (_rallyBeam != null && _rallyBeam.gameObject.activeSelf) _rallyBeam.gameObject.SetActive(false);
                 return;
             }
             var prim = ActiveSelection.Primary(Sim, _subgroup);
             bool show = prim != null && prim.Alive && prim.IsBuilding && prim.Faction == Human && prim.HasRally && prim.Building.Trains.Length > 0;
             if (!show)
             {
-                if (_rallyBeam != null) _rallyBeam.gameObject.SetActive(false);
+                if (_rallyBeam != null && _rallyBeam.gameObject.activeSelf) _rallyBeam.gameObject.SetActive(false);
                 return;
             }
             EnsureGhostMaterials();
@@ -436,7 +519,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var go = new GameObject("RallyPointBeam");
                 go.transform.SetParent(_world, false);
                 _rallyBeam = go.AddComponent<LineRenderer>();
-                _rallyBeam.positionCount = 8;
+                _rallyBeam.positionCount = 12;
                 _rallyBeam.startWidth = 0.24f;
                 _rallyBeam.endWidth = 0.14f;
                 _rallyBeam.useWorldSpace = true;
@@ -447,17 +530,39 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _rallyBeam.endColor = new Color(1f, 0.86f, 0.34f, 0.95f);
                 SetLayerRecursive(go, WorldLayer);
             }
-            _rallyBeam.gameObject.SetActive(true);
+            if (!_rallyBeam.gameObject.activeSelf) _rallyBeam.gameObject.SetActive(true);
             Vector3 from = new Vector3(prim.Pos.X, 1.3f, prim.Pos.Z);
             Vector3 to = new Vector3(prim.RallyPoint.X, 0.55f, prim.RallyPoint.Z);
             float dist = Vector3.Distance(from, to);
-            float arcH = Mathf.Clamp(dist * 0.12f, 0.8f, 3.8f);
-            for (int i = 0; i < 8; i++)
+            float pulse = 0.5f + 0.5f * Mathf.Sin(_ghostAnimTime * 4.5f);
+            float arcH = Mathf.Clamp(dist * 0.12f, 0.8f, 3.8f) + pulse * 0.22f;
+            float phase = _ghostAnimTime * 2.2f;
+            int segs = _rallyBeam.positionCount;
+            for (int i = 0; i < segs; i++)
             {
-                float t = i / 7f;
+                float t = i / (float)(segs - 1);
                 Vector3 pt = Vector3.Lerp(from, to, t);
-                pt.y += Mathf.Sin(t * Mathf.PI) * arcH;
+                float ripple = Mathf.Sin((t * 3f - phase) * Mathf.PI) * 0.12f * Mathf.Sin(t * Mathf.PI);
+                pt.y += Mathf.Sin(t * Mathf.PI) * arcH + ripple;
                 _rallyBeam.SetPosition(i, pt);
+            }
+            float wPulse = 0.88f + 0.22f * pulse;
+            _rallyBeam.startWidth = 0.24f * wPulse;
+            _rallyBeam.endWidth = 0.14f * (1.15f - 0.18f * pulse);
+            if (_rallyBeamMat != null)
+            {
+                Color beamCol = new Color(
+                    Mathf.Lerp(0.85f, 1.0f, pulse),
+                    Mathf.Lerp(0.76f, 0.92f, pulse),
+                    Mathf.Lerp(0.28f, 0.55f, pulse),
+                    Mathf.Lerp(0.68f, 0.96f, pulse));
+                if (_rallyBeamMat.HasProperty("_BaseColor")) _rallyBeamMat.SetColor("_BaseColor", beamCol);
+                _rallyBeamMat.color = beamCol;
+            }
+            if (_rallyMarker != null && _rallyMarker.activeSelf)
+            {
+                _rallyMarker.transform.rotation = Quaternion.Euler(0f, _ghostAnimTime * 68f, 0f);
+                _rallyMarker.transform.position = new Vector3(prim.RallyPoint.X, 0.08f * pulse, prim.RallyPoint.Z);
             }
         }
 
@@ -594,8 +699,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             DestroyGhost();
             DestroyTargetReticle();
-            foreach (var m in _shiftQueueMarkers) if (m != null) SquadVisualKit.SafeDestroy(m);
-            _shiftQueueMarkers.Clear();
+            for (int i = 0; i < _shiftQueueMarkerViews.Count; i++)
+            {
+                var mv = _shiftQueueMarkerViews[i];
+                if (mv != null && mv.Root != null) SquadVisualKit.SafeDestroy(mv.Root);
+            }
+            _shiftQueueMarkerViews.Clear();
+            _pendingBuildScratch.Clear();
+            _queuedBuildMarkersDirty = true;
+            _lastQueuedBuildSignature = int.MinValue;
             if (_rallyBeam != null) { SquadVisualKit.SafeDestroy(_rallyBeam.gameObject); _rallyBeam = null; }
 
             DestroyOwnedMat(ref _ghostOkMat);

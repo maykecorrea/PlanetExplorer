@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.SquadBattle;
 
 namespace PlanetDiscover.Core.Cosmos
 {
@@ -45,6 +47,14 @@ namespace PlanetDiscover.Core.Cosmos
         public int AccumulatedMinerals;
         public int AccumulatedOrganic;
 
+        // Controle de cerco e telemetria hidratada do servidor
+        public int SiegeStrength;
+        public string SiegeExpiresAtIso = "";
+        public string SiegeLastResolvedAtIso = "";
+        public int TotalBattlesFought;
+        public int TotalCreepsKilled;
+        public int TotalGeneralsDefeated;
+
         public bool IsConquered => Stage == PlanetConquestStage.Conquered;
         public bool IsFirstBase => IsConquered && ConqueredOrder == 1;
         public int TotalPendingResources => AccumulatedMetals + AccumulatedMinerals + AccumulatedOrganic;
@@ -82,13 +92,72 @@ namespace PlanetDiscover.Core.Cosmos
     {
         public string PlanetId = "";
         public string PlanetName = "";
+        public string SiegeId = "";
         public int ColonyLevel = 1;
+        public int SiegeStrength = 1;
         public string AttackerGeneralId = "";
         public string TriggeredTimestampIso = "";
+        public string ExpiresAtIso = "";
+        public string SiegeLastResolvedAtIso = "";
         public float TributePenaltyFactor = PlanetConquestManager.SiegeTributeMultiplier;
         public PlanetRarity PlanetRarity = PlanetRarity.Common;
         public int PlanetDangerLevel = 1;
         public bool Active = true;
+    }
+
+    [Serializable]
+    public sealed class ConquestServerRecordSnapshot
+    {
+        public string PlanetId = "";
+        public int Stage;
+        public bool OrbitCleared;
+        public bool GroundBattleWon;
+        public int GroundBattlesWonCount;
+        public bool MothershipLanded;
+        public int LandingTileX = 9;
+        public int LandingTileZ = -2;
+        public int ConqueredOrder;
+        public string ConqueredTimestampIso = "";
+        public int ColonyLevel = 1;
+        public int PendingSovereigns;
+        public int PendingMetals;
+        public int PendingMinerals;
+        public int PendingOrganic;
+        public int AccumulatedSovereigns;
+        public int AccumulatedMetals;
+        public int AccumulatedMinerals;
+        public int AccumulatedOrganic;
+        public bool SiegeActive;
+        public int SiegeStrength;
+        public string SiegeStartedAtIso = "";
+        public string SiegeExpiresAtIso = "";
+        public string SiegeLastResolvedAtIso = "";
+        public int TotalBattlesFought;
+        public int TotalCreepsKilled;
+        public int TotalGeneralsDefeated;
+    }
+
+    [Serializable]
+    public sealed class ConquestServerSiegeSnapshot
+    {
+        public string PlanetId = "";
+        public string PlanetName = "";
+        public string SiegeId = "";
+        public bool Active = true;
+        public int ColonyLevel = 1;
+        public int SiegeStrength = 1;
+        public string StartedAtIso = "";
+        public string ExpiresAtIso = "";
+        public string SiegeLastResolvedAtIso = "";
+    }
+
+    [Serializable]
+    public sealed class ConquestServerStateSnapshot
+    {
+        public string FirstBasePlanetId = "";
+        public int TotalConquered;
+        public List<ConquestServerRecordSnapshot> Records = new List<ConquestServerRecordSnapshot>();
+        public List<ConquestServerSiegeSnapshot> ActiveSieges = new List<ConquestServerSiegeSnapshot>();
     }
 
     [Serializable]
@@ -139,9 +208,13 @@ namespace PlanetDiscover.Core.Cosmos
         public const string RecommendedFirstBasePlanetId = "planet_terra_verde";
         public const string Chapter01OriginPlanetId = "planet_khardun";
         public const float ProductionCycleSeconds = 60f;
+        public const int MaxAccumulatedCycles = 12;
         public const int MaxColonyLevel = 5;
         public const int MinColonyLevelForSiege = 2;
+        public const int DefaultSiegeDurationSeconds = 1800;
+        public const int DefaultSiegeCooldownSeconds = 1800;
         public const float SiegeTributeMultiplier = 0.5f;
+        public const float MaxDefenseSiegeMitigation = 0.60f;
         public const float PassiveProductionBonusPerColony = 0.04f;
         public const float WarpFuelDiscountPctPerColony = 5f;
         public const float MaxWarpFuelDiscountPct = 25f;
@@ -277,11 +350,34 @@ namespace PlanetDiscover.Core.Cosmos
             return null;
         }
 
+        private static bool IsBlockedBySecretNonRtsSpec(string planetId)
+        {
+            return !string.IsNullOrWhiteSpace(planetId)
+                && SecretPlanetSceneCatalog.TryGetByPlanetId(planetId.Trim(), out var spec)
+                && !spec.SupportsPlanetaryConquestRts;
+        }
+
+        private static string ResolvePrimaryDefendingGeneralId(PlanetNode planet)
+        {
+            if (planet == null || string.IsNullOrWhiteSpace(planet.PlanetId)) return "";
+            if (string.Equals(planet.PlanetId, Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase)) return "";
+            if (IsBlockedBySecretNonRtsSpec(planet.PlanetId)) return "";
+            var generals = SquadConquestCatalog.GetDefendingGeneralsForPlanet(planet.PlanetId, Math.Max(1, planet.DangerLevel));
+            return (generals != null && generals.Count > 0 && generals[0] != null)
+                ? (generals[0].GeneralId ?? "")
+                : "";
+        }
+
         public PlanetConquestRecord GetOrCreateRecord(PlanetNode planet)
         {
             if (planet == null || string.IsNullOrWhiteSpace(planet.PlanetId)) return null;
             var existing = GetRecord(planet.PlanetId);
-            if (existing != null) return existing;
+            if (existing != null)
+            {
+                if (string.IsNullOrEmpty(existing.DefendingArchonGeneralId))
+                    existing.DefendingArchonGeneralId = ResolvePrimaryDefendingGeneralId(planet);
+                return existing;
+            }
 
             bool isOriginKharDun = string.Equals(planet.PlanetId, Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
             bool isRecommendedFirstBase = string.Equals(planet.PlanetId, RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
@@ -301,6 +397,7 @@ namespace PlanetDiscover.Core.Cosmos
                 Stage = initialStage,
                 OrbitCleared = orbitCleared,
                 GroundBattleWon = false,
+                DefendingArchonGeneralId = ResolvePrimaryDefendingGeneralId(planet),
                 MothershipLanded = false,
                 LandingTileX = 9,
                 LandingTileZ = -2,
@@ -323,8 +420,8 @@ namespace PlanetDiscover.Core.Cosmos
         /// </summary>
         public void SyncExternalConqueredPlanet(string planetId, StarGalaxySystem galaxy)
         {
-            if (string.IsNullOrWhiteSpace(planetId)) return;
-            var planet = galaxy != null ? galaxy.GetPlanet(planetId) : null;
+            if (string.IsNullOrWhiteSpace(planetId) || IsBlockedBySecretNonRtsSpec(planetId)) return;
+            var planet = galaxy != null ? galaxy.GetPlanetOrSecret(planetId) : null;
             var rec = planet != null ? GetOrCreateRecord(planet) : GetRecord(planetId);
             if (rec == null)
             {
@@ -370,6 +467,12 @@ namespace PlanetDiscover.Core.Cosmos
             if (string.Equals(planet.PlanetId, Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase))
             {
                 reason = "Khar-Dûn é o planeta de origem da Fase 1 e não pode ser colonizado como Base Planetária.";
+                return false;
+            }
+
+            if (IsBlockedBySecretNonRtsSpec(planet.PlanetId))
+            {
+                reason = $"{planet.Name} é um santuário secreto e não suporta conquista planetária RTS.";
                 return false;
             }
 
@@ -439,6 +542,11 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = "Khar-Dûn é o planeta de origem da campanha e não usa batalha de conquista.";
                 return false;
             }
+            if (IsBlockedBySecretNonRtsSpec(planet.PlanetId))
+            {
+                reason = $"{planet.Name} é um santuário secreto e não suporta batalha de conquista RTS.";
+                return false;
+            }
             if (!devOverride && heroLevel < planet.RequiredMinLevel)
             {
                 reason = $"BLOQUEADO POR NÍVEL: {planet.Name} exige Herói Nível {planet.RequiredMinLevel} (atual: Nv. {heroLevel}).";
@@ -476,6 +584,11 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = "Planeta inválido.";
                 return false;
             }
+            if (IsBlockedBySecretNonRtsSpec(planet.PlanetId))
+            {
+                reason = $"{planet.Name} é um santuário secreto e não suporta batalha de conquista RTS.";
+                return false;
+            }
             var rec = GetOrCreateRecord(planet);
             rec.OrbitCleared = true;
             rec.GroundBattleWon = true;
@@ -500,8 +613,13 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = "Planeta inválido.";
                 return false;
             }
+            if (IsBlockedBySecretNonRtsSpec(planetId))
+            {
+                reason = "Este planeta secreto é um santuário e não suporta conquista planetária RTS.";
+                return false;
+            }
 
-            var planet = galaxy != null ? galaxy.GetPlanet(planetId) : null;
+            var planet = galaxy != null ? galaxy.GetPlanetOrSecret(planetId) : null;
             var rec = planet != null ? GetOrCreateRecord(planet) : GetRecord(planetId);
             if (rec == null)
             {
@@ -537,6 +655,11 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = "Planeta inválido para fundação da base.";
                 return false;
             }
+            if (IsBlockedBySecretNonRtsSpec(planet.PlanetId))
+            {
+                reason = $"{planet.Name} é um santuário secreto e não pode ser colonizado como Base Planetária.";
+                return false;
+            }
 
             var rec = GetOrCreateRecord(planet);
             if (rec.IsConquered)
@@ -546,7 +669,7 @@ namespace PlanetDiscover.Core.Cosmos
                 rec.LandingTileZ = tileZ;
                 rec.MothershipLanded = true;
                 reason = $"Quartel General reposicionado em {planet.Name} ({tileX}, {tileZ}).";
-                return false;
+                return true;
             }
 
             bool ready = rec.GroundBattleWon
@@ -678,6 +801,70 @@ namespace PlanetDiscover.Core.Cosmos
             };
         }
 
+        private static bool TryParseUtcIso(string iso, out DateTime utcResult)
+        {
+            utcResult = default;
+            if (string.IsNullOrWhiteSpace(iso)) return false;
+            return DateTime.TryParse(
+                iso.Trim(),
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                out utcResult);
+        }
+
+        public static bool IsSiegeExpired(ColonySiegeAlert siege, DateTime utcNow)
+        {
+            if (siege == null || !siege.Active) return false;
+            if (!TryParseUtcIso(siege.ExpiresAtIso, out var expiresUtc)) return false;
+            return utcNow >= expiresUtc;
+        }
+
+        public bool IsColonySiegeOnCooldown(string planetId, DateTime utcNow, int cooldownSeconds = DefaultSiegeCooldownSeconds)
+        {
+            if (cooldownSeconds <= 0) return false;
+            var rec = GetRecord(planetId);
+            if (rec == null || !TryParseUtcIso(rec.SiegeLastResolvedAtIso, out var lastResolvedUtc))
+                return false;
+            return (utcNow - lastResolvedUtc).TotalSeconds < cooldownSeconds;
+        }
+
+        /// <summary>
+        /// Limpa cercos expirados (sem remover colônia), carimbando <see cref="PlanetConquestRecord.SiegeLastResolvedAtIso"/>
+        /// para respeitar o cooldown pós-cerco.
+        /// </summary>
+        public List<string> ClearExpiredSieges(DateTime? utcNow = null)
+        {
+            var expired = new List<string>();
+            if (ActiveSieges == null || ActiveSieges.Count == 0) return expired;
+
+            var nowUtc = utcNow.HasValue ? utcNow.Value.ToUniversalTime() : DateTime.UtcNow;
+            string nowIso = nowUtc.ToString("O");
+
+            for (int i = ActiveSieges.Count - 1; i >= 0; i--)
+            {
+                var siege = ActiveSieges[i];
+                if (siege == null || !siege.Active)
+                {
+                    ActiveSieges.RemoveAt(i);
+                    continue;
+                }
+                if (!IsSiegeExpired(siege, nowUtc)) continue;
+
+                siege.Active = false;
+                siege.SiegeLastResolvedAtIso = nowIso;
+                var rec = GetRecord(siege.PlanetId);
+                if (rec != null)
+                {
+                    rec.SiegeStrength = 0;
+                    rec.SiegeExpiresAtIso = "";
+                    rec.SiegeLastResolvedAtIso = nowIso;
+                }
+                expired.Add(siege.PlanetId);
+                ActiveSieges.RemoveAt(i);
+            }
+            return expired;
+        }
+
         public ColonySiegeAlert GetActiveSiege(string planetId)
         {
             if (ActiveSieges == null || string.IsNullOrWhiteSpace(planetId)) return null;
@@ -693,17 +880,58 @@ namespace PlanetDiscover.Core.Cosmos
         public bool IsPlanetUnderSiege(string planetId) => GetActiveSiege(planetId) != null;
 
         /// <summary>
+        /// Calcula o multiplicador efetivo de tributo da colônia considerando cerco ativo e
+        /// mitigação defensiva opcional (fortificações da base / guarnição, de 0 até <see cref="MaxDefenseSiegeMitigation"/>).
+        /// </summary>
+        public float EvaluateColonySiegePenalty(string planetId, float fortificationMitigation = 0f)
+        {
+            if (!IsPlanetUnderSiege(planetId)) return 1f;
+            float clampedMitigation = float.IsNaN(fortificationMitigation) || float.IsInfinity(fortificationMitigation)
+                ? 0f
+                : Math.Max(0f, Math.Min(MaxDefenseSiegeMitigation, fortificationMitigation));
+            float basePenalty = 1f - SiegeTributeMultiplier;
+            float effectivePenalty = basePenalty * (1f - clampedMitigation);
+            return Math.Max(SiegeTributeMultiplier, Math.Min(1f, 1f - effectivePenalty));
+        }
+
+        /// <summary>
         /// Verifica se há cerco ativo ou dispara um novo alerta de cerco em colônias conquistadas de Nv. 2+.
-        /// Enquanto cercada, o tributo cai pela metade (50%), mas a base NUNCA é deletada ou destruída.
+        /// Enquanto cercada, o tributo cai pela metade (50%, mitigável por defesas), mas a base NUNCA é deletada ou destruída.
         /// </summary>
         public bool TriggerOrCheckColonySiege(string planetId, StarGalaxySystem galaxy, out ColonySiegeAlert alert)
+            => TriggerOrCheckColonySiege(
+                planetId,
+                galaxy,
+                DateTime.UtcNow,
+                DefaultSiegeDurationSeconds,
+                DefaultSiegeCooldownSeconds,
+                siegeStrengthOverride: 0,
+                out alert);
+
+        public bool TriggerOrCheckColonySiege(
+            string planetId,
+            StarGalaxySystem galaxy,
+            DateTime utcNow,
+            int durationSeconds,
+            int cooldownSeconds,
+            int siegeStrengthOverride,
+            out ColonySiegeAlert alert)
         {
             if (ActiveSieges == null) ActiveSieges = new List<ColonySiegeAlert>();
+            var nowUtc = utcNow.ToUniversalTime();
+            ClearExpiredSieges(nowUtc);
+
             alert = GetActiveSiege(planetId);
             if (alert != null) return true;
 
+            if (IsBlockedBySecretNonRtsSpec(planetId))
+                return false;
+
             var rec = GetRecord(planetId);
             if (rec == null || !rec.IsConquered || rec.ColonyLevel < MinColonyLevelForSiege)
+                return false;
+
+            if (IsColonySiegeOnCooldown(rec.PlanetId, nowUtc, cooldownSeconds))
                 return false;
 
             var planet = galaxy != null ? galaxy.GetPlanetOrSecret(planetId) : null;
@@ -712,19 +940,67 @@ namespace PlanetDiscover.Core.Cosmos
                 ? rec.DefendingArchonGeneralId
                 : (rec.ColonyLevel >= 4 ? "gen_archon_nyxara" : "gen_archon_vorath");
 
+            int safeDuration = Math.Max(60, Math.Min(7 * 24 * 3600, durationSeconds > 0 ? durationSeconds : DefaultSiegeDurationSeconds));
+            int strength = siegeStrengthOverride > 0
+                ? Math.Max(1, Math.Min(5, siegeStrengthOverride))
+                : Math.Max(1, Math.Min(5, rec.ColonyLevel));
+            string nowIso = nowUtc.ToString("O");
+            string expiresIso = nowUtc.AddSeconds(safeDuration).ToString("O");
+
             alert = new ColonySiegeAlert
             {
                 PlanetId = rec.PlanetId,
                 PlanetName = pName,
+                SiegeId = $"siege_{rec.PlanetId}",
                 ColonyLevel = rec.ColonyLevel,
+                SiegeStrength = strength,
                 AttackerGeneralId = attackerId,
-                TriggeredTimestampIso = DateTime.UtcNow.ToString("O"),
+                TriggeredTimestampIso = nowIso,
+                ExpiresAtIso = expiresIso,
+                SiegeLastResolvedAtIso = rec.SiegeLastResolvedAtIso ?? "",
                 TributePenaltyFactor = SiegeTributeMultiplier,
                 PlanetRarity = planet != null ? planet.Rarity : PlanetRarity.Common,
                 PlanetDangerLevel = planet != null ? Math.Max(1, planet.DangerLevel) : 1,
                 Active = true
             };
+            rec.SiegeStrength = strength;
+            rec.SiegeExpiresAtIso = expiresIso;
             ActiveSieges.Add(alert);
+            return true;
+        }
+
+        /// <summary>
+        /// Encerra o cerco da colônia após derrota defensiva (sem apagar a colônia), em paridade com
+        /// <c>resolveSiege(won: false)</c> em <c>Server/planet_conquest.mjs</c>.
+        /// </summary>
+        public bool ResolveColonySiegeDefeat(string planetId, out string reason)
+            => ResolveColonySiegeDefeat(planetId, DateTime.UtcNow, out reason);
+
+        public bool ResolveColonySiegeDefeat(string planetId, DateTime utcNow, out string reason)
+        {
+            var siege = GetActiveSiege(planetId);
+            if (siege == null)
+            {
+                reason = "Nenhum cerco ativo nesta colônia.";
+                return false;
+            }
+
+            string nowIso = utcNow.ToUniversalTime().ToString("O");
+            string pName = !string.IsNullOrWhiteSpace(siege.PlanetName) ? siege.PlanetName : planetId;
+
+            siege.Active = false;
+            siege.SiegeLastResolvedAtIso = nowIso;
+            ActiveSieges.Remove(siege);
+
+            var rec = GetRecord(siege.PlanetId);
+            if (rec != null)
+            {
+                rec.SiegeStrength = 0;
+                rec.SiegeExpiresAtIso = "";
+                rec.SiegeLastResolvedAtIso = nowIso;
+            }
+
+            reason = $"Defesa de {pName} falhou; cerco encerrado e colônia mantida intacta.";
             return true;
         }
 
@@ -745,10 +1021,36 @@ namespace PlanetDiscover.Core.Cosmos
                 return false;
             }
 
+            var nowUtc = DateTime.UtcNow;
+            string nowIso = nowUtc.ToString("O");
+            var rec = GetRecord(siege.PlanetId);
+
+            if (IsSiegeExpired(siege, nowUtc))
+            {
+                siege.Active = false;
+                siege.SiegeLastResolvedAtIso = nowIso;
+                ActiveSieges.Remove(siege);
+                if (rec != null)
+                {
+                    rec.SiegeStrength = 0;
+                    rec.SiegeExpiresAtIso = "";
+                    rec.SiegeLastResolvedAtIso = nowIso;
+                }
+                reason = "O cerco expirou antes da resolução.";
+                return false;
+            }
+
             siege.Active = false;
+            siege.SiegeLastResolvedAtIso = nowIso;
             ActiveSieges.Remove(siege);
 
-            var rec = GetRecord(planetId);
+            if (rec != null)
+            {
+                rec.SiegeStrength = 0;
+                rec.SiegeExpiresAtIso = "";
+                rec.SiegeLastResolvedAtIso = nowIso;
+            }
+
             int lv = rec != null ? Math.Max(1, rec.ColonyLevel) : Math.Max(1, siege.ColonyLevel);
             string pName = !string.IsNullOrWhiteSpace(siege.PlanetName) ? siege.PlanetName : planetId;
 
@@ -781,12 +1083,203 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
+        /// Hidrata o estado local de conquistas, tributos pendentes e cercos ativos a partir de um snapshot
+        /// autoritativo do servidor (<c>/api/conquest/*</c>), sem acoplar <c>Core</c> à camada <c>Backend</c>.
+        /// </summary>
+        public int ApplyServerState(ConquestServerStateSnapshot serverState, StarGalaxySystem galaxy = null)
+        {
+            if (serverState == null) return 0;
+            if (Records == null) Records = new List<PlanetConquestRecord>();
+            if (ActiveSieges == null) ActiveSieges = new List<ColonySiegeAlert>();
+
+            if (!string.IsNullOrWhiteSpace(serverState.FirstBasePlanetId))
+                FirstBasePlanetId = serverState.FirstBasePlanetId.Trim();
+
+            var nowUtc = DateTime.UtcNow;
+            int updatedCount = 0;
+
+            if (serverState.Records != null)
+            {
+                for (int i = 0; i < serverState.Records.Count; i++)
+                {
+                    var sr = serverState.Records[i];
+                    if (sr == null || string.IsNullOrWhiteSpace(sr.PlanetId)) continue;
+                    string pid = sr.PlanetId.Trim();
+                    if (IsBlockedBySecretNonRtsSpec(pid)) continue;
+
+                    var planet = galaxy != null ? galaxy.GetPlanetOrSecret(pid) : null;
+                    var rec = planet != null ? GetOrCreateRecord(planet) : GetRecord(pid);
+                    if (rec == null)
+                    {
+                        rec = new PlanetConquestRecord { PlanetId = pid };
+                        Records.Add(rec);
+                    }
+
+                    int stageValue = sr.Stage;
+                    if (stageValue == RetiredGuardianStageValue)
+                    {
+                        rec.Stage = PlanetConquestStage.ReadyForMothershipLanding;
+                        rec.OrbitCleared = true;
+                    }
+                    else if (Enum.IsDefined(typeof(PlanetConquestStage), stageValue))
+                    {
+                        rec.Stage = (PlanetConquestStage)stageValue;
+                        rec.OrbitCleared = sr.OrbitCleared;
+                    }
+                    else
+                    {
+                        rec.OrbitCleared = sr.OrbitCleared;
+                    }
+
+                    rec.GroundBattleWon = sr.GroundBattleWon;
+                    rec.GroundBattlesWonCount = Math.Max(0, sr.GroundBattlesWonCount);
+                    rec.MothershipLanded = sr.MothershipLanded;
+
+                    if (sr.MothershipLanded || rec.IsConquered || sr.LandingTileX != 0 || sr.LandingTileZ != 0)
+                    {
+                        rec.LandingTileX = sr.LandingTileX;
+                        rec.LandingTileZ = sr.LandingTileZ;
+                    }
+
+                    rec.ConqueredOrder = Math.Max(0, sr.ConqueredOrder);
+                    if (!string.IsNullOrEmpty(sr.ConqueredTimestampIso))
+                        rec.ConqueredTimestampIso = sr.ConqueredTimestampIso;
+
+                    rec.ColonyLevel = Math.Max(1, Math.Min(MaxColonyLevel, sr.ColonyLevel));
+                    rec.AccumulatedSovereigns = Math.Max(0, Math.Max(sr.PendingSovereigns, sr.AccumulatedSovereigns));
+                    rec.AccumulatedMetals = Math.Max(0, Math.Max(sr.PendingMetals, sr.AccumulatedMetals));
+                    rec.AccumulatedMinerals = Math.Max(0, Math.Max(sr.PendingMinerals, sr.AccumulatedMinerals));
+                    rec.AccumulatedOrganic = Math.Max(0, Math.Max(sr.PendingOrganic, sr.AccumulatedOrganic));
+                    rec.SiegeStrength = sr.SiegeActive ? Math.Max(1, Math.Min(5, sr.SiegeStrength)) : 0;
+                    rec.SiegeExpiresAtIso = sr.SiegeActive ? (sr.SiegeExpiresAtIso ?? "") : "";
+                    if (!string.IsNullOrEmpty(sr.SiegeLastResolvedAtIso))
+                        rec.SiegeLastResolvedAtIso = sr.SiegeLastResolvedAtIso;
+                    rec.TotalBattlesFought = Math.Max(0, sr.TotalBattlesFought);
+                    rec.TotalCreepsKilled = Math.Max(0, sr.TotalCreepsKilled);
+                    rec.TotalGeneralsDefeated = Math.Max(0, sr.TotalGeneralsDefeated);
+
+                    if (planet != null)
+                    {
+                        if (rec.OrbitCleared)
+                            planet.OrbitalDefenseCleared = true;
+                        if (string.IsNullOrEmpty(rec.DefendingArchonGeneralId))
+                            rec.DefendingArchonGeneralId = ResolvePrimaryDefendingGeneralId(planet);
+                    }
+
+                    if (rec.IsConquered && TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(rec.PlanetId))
+                        TerraNovaConquered = true;
+
+                    updatedCount++;
+                }
+            }
+
+            ActiveSieges.Clear();
+            if (serverState.ActiveSieges != null && serverState.ActiveSieges.Count > 0)
+            {
+                for (int i = 0; i < serverState.ActiveSieges.Count; i++)
+                {
+                    var ss = serverState.ActiveSieges[i];
+                    if (ss == null || !ss.Active || string.IsNullOrWhiteSpace(ss.PlanetId)) continue;
+                    string pid = ss.PlanetId.Trim();
+                    if (IsBlockedBySecretNonRtsSpec(pid)) continue;
+
+                    var planet = galaxy != null ? galaxy.GetPlanetOrSecret(pid) : null;
+                    var rec = GetRecord(pid);
+                    var alert = new ColonySiegeAlert
+                    {
+                        PlanetId = pid,
+                        PlanetName = !string.IsNullOrWhiteSpace(ss.PlanetName) ? ss.PlanetName : (planet != null ? planet.Name : pid),
+                        SiegeId = !string.IsNullOrWhiteSpace(ss.SiegeId) ? ss.SiegeId : $"siege_{pid}",
+                        ColonyLevel = Math.Max(1, ss.ColonyLevel > 0 ? ss.ColonyLevel : (rec != null ? rec.ColonyLevel : 1)),
+                        SiegeStrength = Math.Max(1, Math.Min(5, ss.SiegeStrength)),
+                        AttackerGeneralId = rec != null && !string.IsNullOrEmpty(rec.DefendingArchonGeneralId)
+                            ? rec.DefendingArchonGeneralId
+                            : ((rec != null && rec.ColonyLevel >= 4) ? "gen_archon_nyxara" : "gen_archon_vorath"),
+                        TriggeredTimestampIso = ss.StartedAtIso ?? "",
+                        ExpiresAtIso = ss.ExpiresAtIso ?? "",
+                        SiegeLastResolvedAtIso = !string.IsNullOrEmpty(ss.SiegeLastResolvedAtIso)
+                            ? ss.SiegeLastResolvedAtIso
+                            : (rec != null ? (rec.SiegeLastResolvedAtIso ?? "") : ""),
+                        TributePenaltyFactor = SiegeTributeMultiplier,
+                        PlanetRarity = planet != null ? planet.Rarity : PlanetRarity.Common,
+                        PlanetDangerLevel = planet != null ? Math.Max(1, planet.DangerLevel) : 1,
+                        Active = true
+                    };
+                    if (!IsSiegeExpired(alert, nowUtc))
+                    {
+                        ActiveSieges.Add(alert);
+                        if (rec != null)
+                        {
+                            rec.SiegeStrength = alert.SiegeStrength;
+                            rec.SiegeExpiresAtIso = alert.ExpiresAtIso;
+                        }
+                    }
+                }
+            }
+            else if (serverState.Records != null)
+            {
+                for (int i = 0; i < serverState.Records.Count; i++)
+                {
+                    var sr = serverState.Records[i];
+                    if (sr == null || !sr.SiegeActive || string.IsNullOrWhiteSpace(sr.PlanetId)) continue;
+                    string pid = sr.PlanetId.Trim();
+                    if (IsBlockedBySecretNonRtsSpec(pid)) continue;
+                    var planet = galaxy != null ? galaxy.GetPlanetOrSecret(pid) : null;
+                    var rec = GetRecord(pid);
+                    var alert = new ColonySiegeAlert
+                    {
+                        PlanetId = pid,
+                        PlanetName = planet != null ? planet.Name : pid,
+                        SiegeId = $"siege_{pid}",
+                        ColonyLevel = Math.Max(1, sr.ColonyLevel),
+                        SiegeStrength = Math.Max(1, Math.Min(5, sr.SiegeStrength)),
+                        AttackerGeneralId = rec != null && !string.IsNullOrEmpty(rec.DefendingArchonGeneralId)
+                            ? rec.DefendingArchonGeneralId
+                            : (sr.ColonyLevel >= 4 ? "gen_archon_nyxara" : "gen_archon_vorath"),
+                        TriggeredTimestampIso = sr.SiegeStartedAtIso ?? "",
+                        ExpiresAtIso = sr.SiegeExpiresAtIso ?? "",
+                        SiegeLastResolvedAtIso = sr.SiegeLastResolvedAtIso ?? "",
+                        TributePenaltyFactor = SiegeTributeMultiplier,
+                        PlanetRarity = planet != null ? planet.Rarity : PlanetRarity.Common,
+                        PlanetDangerLevel = planet != null ? Math.Max(1, planet.DangerLevel) : 1,
+                        Active = true
+                    };
+                    if (!IsSiegeExpired(alert, nowUtc))
+                        ActiveSieges.Add(alert);
+                }
+            }
+
+            if (string.IsNullOrEmpty(FirstBasePlanetId))
+            {
+                for (int i = 0; i < Records.Count; i++)
+                {
+                    var r = Records[i];
+                    if (r != null && r.IsConquered && r.ConqueredOrder == 1)
+                    {
+                        FirstBasePlanetId = r.PlanetId;
+                        break;
+                    }
+                }
+            }
+
+            ClearExpiredSieges(nowUtc);
+            return updatedCount;
+        }
+
+        /// <summary>
         /// Acumula produção passiva em tempo real em todos os planetas conquistados.
-        /// Aplica o bônus galáctico (+4%/colônia) e a penalidade de 50% caso a colônia esteja sob cerco.
+        /// Aplica o bônus galáctico (+4%/colônia) e a penalidade de 50% caso a colônia esteja sob cerco
+        /// (mitigável por fortificações/guarnição via <paramref name="fortificationMitigationProvider"/>).
         /// Marca <see cref="LastTickCoveredTerraNovaColony"/> quando Terra Nova conquistada foi processada neste tick.
         /// Retorna quantos ciclos foram fechados neste tick.
         /// </summary>
         public int TickColonyProduction(float deltaSeconds, StarGalaxySystem galaxy)
+            => TickColonyProduction(deltaSeconds, galaxy, fortificationMitigationProvider: null);
+
+        public int TickColonyProduction(
+            float deltaSeconds,
+            StarGalaxySystem galaxy,
+            Func<string, float> fortificationMitigationProvider)
         {
             LastTickCoveredTerraNovaColony = false;
             if (deltaSeconds <= 0f || Records == null || galaxy == null) return 0;
@@ -805,17 +1298,21 @@ namespace PlanetDiscover.Core.Cosmos
                 while (rec.ProductionTimerSeconds >= ProductionCycleSeconds)
                 {
                     rec.ProductionTimerSeconds -= ProductionCycleSeconds;
-                    var planet = galaxy.GetPlanet(rec.PlanetId);
+                    var planet = galaxy.GetPlanetOrSecret(rec.PlanetId);
                     var (rawSov, rawMet, rawMin, rawOrg) = ComputeCycleYield(planet, rec.ColonyLevel);
-                    float mult = galacticMult * (IsPlanetUnderSiege(rec.PlanetId) ? SiegeTributeMultiplier : 1f);
+                    float mitigation = fortificationMitigationProvider != null && IsPlanetUnderSiege(rec.PlanetId)
+                        ? fortificationMitigationProvider(rec.PlanetId)
+                        : 0f;
+                    float siegeFactor = EvaluateColonySiegePenalty(rec.PlanetId, mitigation);
+                    float mult = galacticMult * siegeFactor;
 
                     int sov = rawSov > 0 ? Math.Max(1, (int)Math.Round(rawSov * mult)) : 0;
                     int met = rawMet > 0 ? Math.Max(1, (int)Math.Round(rawMet * mult)) : 0;
                     int min = rawMin > 0 ? Math.Max(1, (int)Math.Round(rawMin * mult)) : 0;
                     int org = rawOrg > 0 ? Math.Max(1, (int)Math.Round(rawOrg * mult)) : 0;
 
-                    // Teto de armazenamento por colônia (até 12 ciclos acumulados sobre a produção base)
-                    int capMult = 12;
+                    // Teto de armazenamento por colônia (paridade 1:1 com MAX_ACCUMULATED_CYCLES = 12 no servidor)
+                    int capMult = MaxAccumulatedCycles;
                     int sovCap = Math.Max(sov, (int)Math.Round(rawSov * galacticMult)) * capMult;
                     int metCap = Math.Max(20, (int)Math.Round(rawMet * galacticMult) * capMult);
                     int minCap = Math.Max(20, (int)Math.Round(rawMin * galacticMult) * capMult);
@@ -828,6 +1325,9 @@ namespace PlanetDiscover.Core.Cosmos
                     cyclesCompleted++;
                 }
             }
+
+            // Liquida ciclos do período cercado ANTES de remover cercos expirados (evita apagar penalidade retroativamente).
+            ClearExpiredSieges(DateTime.UtcNow);
             return cyclesCompleted;
         }
 

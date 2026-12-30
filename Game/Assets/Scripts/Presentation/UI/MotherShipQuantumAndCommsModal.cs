@@ -613,7 +613,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!res.Ok && _session.IsInsideMotherShip && _session.Hangar != null)
             {
                 string planetId = _session.ActivePlanet != null ? _session.ActivePlanet.PlanetId : BarracksAndFleetSystem.MainBasePlanetId;
-                if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(planetId))
+                if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(planetId, _session.PlanetConquest))
                 {
                     if (_session.Hangar.RepairFlagshipHull(BarracksAndFleetSystem.MainBasePlanetId, _session.ResourceMine, _session.Inventory, out string msMsg))
                     {
@@ -644,7 +644,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!res.Ok && _session.IsInsideMotherShip && _session.Hangar != null)
             {
                 string planetId = _session.ActivePlanet != null ? _session.ActivePlanet.PlanetId : BarracksAndFleetSystem.MainBasePlanetId;
-                if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(planetId))
+                if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(planetId, _session.PlanetConquest))
                 {
                     if (_session.Hangar.RepairEntireFleet(BarracksAndFleetSystem.MainBasePlanetId, _session.ResourceMine, _session.Inventory, out string msMsg))
                     {

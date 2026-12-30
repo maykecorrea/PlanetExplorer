@@ -297,11 +297,26 @@ test('Anti-cheat: completeBounty usa tempo real, planet_conquest cruza saves e e
     assert.equal(spoofOrbit.body.code, 'level_required');
 
     await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, { planetId: 'planet_terra_verde', heroLevel: 10 });
+    const missingNonce = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      heroLevel: 10,
+      durationSeconds: 60,
+    });
+    assert.equal(missingNonce.status, 422);
+    assert.equal(missingNonce.body.code, 'battle_id_required');
+
+    const startRes = await reqJson(srv.baseUrl, 'POST', '/api/conquest/start-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      heroLevel: 10,
+    });
+    assert.equal(startRes.status, 200);
     const fastWin = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
       planetId: 'planet_terra_verde',
       won: true,
       heroLevel: 10,
-      durationSeconds: 0,
+      battleId: startRes.body.battleId,
+      durationSeconds: 999,
     });
     assert.equal(fastWin.status, 422);
     assert.equal(fastWin.body.code, 'battle_too_fast');

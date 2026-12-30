@@ -293,7 +293,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNull(galaxy.GetPlanet("cosmos_planet_secret_99"), "Reset deve remover planetas secretos cosmos_planet_*.");
             Assert.AreEqual(new StarshipState().Fuel, galaxy.Ship.Fuel);
             Assert.AreEqual(1, galaxy.Ship.EngineConfig.FuelTankLevel);
-            Assert.IsTrue(galaxy.GetPlanet("planet_terra_verde").OrbitalDefenseCleared);
+            Assert.IsFalse(galaxy.GetPlanet("planet_terra_verde").OrbitalDefenseCleared);
         }
 
         [Test]

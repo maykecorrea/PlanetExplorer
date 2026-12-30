@@ -313,7 +313,7 @@ namespace PlanetDiscover.Core.ArchonBase
                     DisplayNameEn = "Archon War Obelisk",
                     DescriptionPt = "Monolito de comando astral que canaliza relampagos e rituais de cerco.",
                     DescriptionEn = "Astral command monolith channeling siege lightning and war rituals.",
-                    StructureBranch = SquadStructureBranch.None,
+                    StructureBranch = SquadStructureBranch.GroundBarracks,
                     PrimaryModelResourcePath = "Models/ArchonBase/" + KeyWarObelisk,
                     FallbackModelResourcePath = "Models/TerraNova/tn_rts_ascension_pillar",
                     ArchitecturalFallbackPath = "Models/AureaNexo/Buildings/building_prismatic_exchange_spire",
@@ -429,12 +429,12 @@ namespace PlanetDiscover.Core.ArchonBase
 
             return new[]
             {
-                Build("gen_archon_vorath", "Lord Vorath", "planet_terra_verde", "Terra Verde", -22f, 16f, 155f, 2.75f),
-                Build("gen_archon_nyxara", "Archduchess Nyxara", "planet_oceania", "Oceania", 22f, 16f, -155f, 2.45f),
+                Build("gen_archon_vorath", "Lord Vorath", "planet_terra_verde", "Terra Nova", -22f, 16f, 155f, 2.75f),
+                Build("gen_archon_nyxara", "Archduchess Nyxara", "planet_oceania", "Oceania Prime", 22f, 16f, -155f, 2.45f),
                 Build("gen_archon_kralox", "Marshal Kralox", "planet_ferrum", "Ferrum-IX", -32f, 36f, 132f, 3.05f),
-                Build("gen_archon_zephyra", "Inquisitor Zephyra", "planet_cristal", "Cristal", 32f, 36f, -132f, 2.55f),
+                Build("gen_archon_zephyra", "Inquisitor Zephyra", "planet_cristal", "Aetherion", 32f, 36f, -132f, 2.55f),
                 Build("gen_archon_morthael", "High Priest Morthael", "planet_vyr", "Selva de Vyr", -18f, 54f, 165f, 2.65f),
-                Build("gen_archon_malakor_avatar", "Avatar of Malakor", "planet_anu_core", "Coracao de ANU", 18f, 54f, -165f, 3.25f)
+                Build("gen_archon_malakor_avatar", "Avatar of Malakor", "planet_anu_core", "Coração de ANU", 18f, 54f, -165f, 3.25f)
             };
         }
 
@@ -484,6 +484,21 @@ namespace PlanetDiscover.Core.ArchonBase
                     FallbackModelResourcePath = "Models/AureaNexo/Tech/tech_astral_fast_travel_beacon",
                     PosX = 136f, PosZ = -45f, YawDegrees = -90f,
                     TargetHeightMeters = 4.8f, SearchRadiusMeters = 6.0f, SolidCollider = true
+                },
+                new ArchonBaseInteractableSpec
+                {
+                    StationId = "starship_dock_building",
+                    Kind = ArchonBaseInteractKind.StarshipDock,
+                    RefId = SquadConquestCatalog.VoidShipyard,
+                    DisplayNamePt = "Doca Orbital Arconde",
+                    DisplayNameEn = "Archon Orbital Shipyard",
+                    DescriptionPt = "Plataforma de lancamento da armada Arconde e embarque direto para a Nave-Mae.",
+                    DescriptionEn = "Archon armada launch dock and direct boarding access to the Mothership.",
+                    PrimaryModelResourcePath = "Models/ArchonBase/" + KeyStarshipDock,
+                    FallbackModelResourcePath = "Models/TerraNova/tn_base_pad",
+                    AttachToBuildingAssetKey = KeyStarshipDock,
+                    PosX = StarshipDockX, PosZ = StarshipDockZ, YawDegrees = -90f,
+                    TargetHeightMeters = 12.5f, SearchRadiusMeters = 12.0f, SolidCollider = false
                 },
                 new ArchonBaseInteractableSpec
                 {

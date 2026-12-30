@@ -205,17 +205,35 @@ export function isTileRevealed(buildings, x, z) {
   return false;
 }
 
+function parseSourceOrigin(sourceOriginX, sourceOriginZ) {
+  const hasX = sourceOriginX !== undefined && sourceOriginX !== null;
+  const hasZ = sourceOriginZ !== undefined && sourceOriginZ !== null;
+  if (!hasX && !hasZ) return { ok: true, hasSourceOrigin: false, x: 0, z: 0 };
+  if (hasX !== hasZ) return { ok: false, code: 'InvalidSourceOrigin', message: 'Informe sourceOriginX e sourceOriginZ juntos.' };
+  if (typeof sourceOriginX === 'boolean' || typeof sourceOriginZ === 'boolean') {
+    return { ok: false, code: 'InvalidSourceOrigin', message: 'sourceOriginX/sourceOriginZ inválidos.' };
+  }
+  const nx = Number(sourceOriginX);
+  const nz = Number(sourceOriginZ);
+  if (!Number.isFinite(nx) || !Number.isFinite(nz)) {
+    return { ok: false, code: 'InvalidSourceOrigin', message: 'sourceOriginX/sourceOriginZ devem ser números finitos.' };
+  }
+  return { ok: true, hasSourceOrigin: true, x: Math.trunc(nx), z: Math.trunc(nz) };
+}
+
 export function evaluateBaseAction({
   action = 'place',
   buildingId,
   originX = 0,
   originZ = 0,
+  sourceOriginX = undefined,
+  sourceOriginZ = undefined,
   rotationQuarterTurns = 0,
   colonyFounded = true,
   buildings = [],
   blockedTiles = [],
   wallet = null,
-  zone = DEFAULT_BUILD_ZONE,
+  zone = EXPANDED_BUILD_ZONE,
   farmZone = TERRA_NOVA_FARM_ZONE,
 }) {
   const def = getBuildingDef(buildingId);
@@ -238,34 +256,68 @@ export function evaluateBaseAction({
         message: 'O Quartel General é o núcleo da colônia e não pode ser demolido.',
       };
     }
-    const existing = normalizedBuildings.find((b) => b.buildingId === def.id);
-    if (!existing) {
-      return { ok: false, code: 'NotBuilt', message: `${def.namePt} não está construído nesta base.` };
+    const src = parseSourceOrigin(sourceOriginX, sourceOriginZ);
+    if (!src.ok) {
+      return { ok: false, code: src.code, message: src.message };
     }
+    const targetIndex = normalizedBuildings.findIndex(
+      (b) => b.buildingId === def.id && (!src.hasSourceOrigin || (b.originX === src.x && b.originZ === src.z))
+    );
+    if (targetIndex === -1) {
+      return {
+        ok: false,
+        code: 'NotBuilt',
+        message: src.hasSourceOrigin
+          ? `${def.namePt} não encontrado em (${src.x}, ${src.z}).`
+          : `${def.namePt} não está construído nesta base.`,
+      };
+    }
+    const existing = normalizedBuildings[targetIndex];
     const refund = computeDemolishRefund(def);
     return {
       ok: true,
       code: 'None',
       buildingId: def.id,
+      targetIndex,
+      sourceOriginX: existing.originX,
+      sourceOriginZ: existing.originZ,
       refund,
       message: `${def.namePt} pronto para demolição (reembolso de 50%).`,
     };
   }
 
   const isMove = action === 'move';
-  if (isMove && def.isHeadquarters) {
-    return {
-      ok: false,
-      code: 'HeadquartersProtected',
-      message: 'O Quartel General é fixo no ponto de pouso da Nave-Mãe.',
-    };
-  }
-  if (isMove && !normalizedBuildings.some((b) => b.buildingId === def.id)) {
-    return { ok: false, code: 'NotBuilt', message: `${def.namePt} ainda não foi construído nesta base.` };
+  let targetIndex = -1;
+  let targetBuilding = null;
+  if (isMove) {
+    if (def.isHeadquarters) {
+      return {
+        ok: false,
+        code: 'HeadquartersProtected',
+        message: 'O Quartel General é fixo no ponto de pouso da Nave-Mãe.',
+      };
+    }
+    const src = parseSourceOrigin(sourceOriginX, sourceOriginZ);
+    if (!src.ok) {
+      return { ok: false, code: src.code, message: src.message };
+    }
+    targetIndex = normalizedBuildings.findIndex(
+      (b) => b.buildingId === def.id && (!src.hasSourceOrigin || (b.originX === src.x && b.originZ === src.z))
+    );
+    if (targetIndex === -1) {
+      return {
+        ok: false,
+        code: 'NotBuilt',
+        message: src.hasSourceOrigin
+          ? `${def.namePt} não encontrado em (${src.x}, ${src.z}).`
+          : `${def.namePt} ainda não foi construído nesta base.`,
+      };
+    }
+    targetBuilding = normalizedBuildings[targetIndex];
   }
 
   const activeBuildings = isMove
-    ? normalizedBuildings.filter((b) => b.buildingId !== def.id)
+    ? normalizedBuildings.filter((_, idx) => idx !== targetIndex)
     : normalizedBuildings;
 
   const occupied = new Set();
@@ -312,6 +364,29 @@ export function evaluateBaseAction({
     failure = 'CannotAfford';
   }
 
+  // Paridade com BasePlacementRules.cs:513-532:
+  // se falhou apenas por NotRevealed porque o próprio prédio estava revelando a borda ao girar/mover no local,
+  // valida se todos os tiles do destino eram construíveis e já estavam revelados na grade original (antes da remoção).
+  if (isMove && failure === 'NotRevealed') {
+    let allRevealedBefore = true;
+    for (const t of tiles) {
+      if (
+        !isInZone(zone, t.x, t.z) ||
+        isInFarmZone(farmZone, t.x, t.z) ||
+        blocked.has(tileKey(t.x, t.z)) ||
+        occupied.has(tileKey(t.x, t.z)) ||
+        !isTileRevealed(normalizedBuildings, t.x, t.z)
+      ) {
+        allRevealedBefore = false;
+        break;
+      }
+    }
+    if (allRevealedBefore) {
+      failure = 'None';
+      for (const t of tiles) t.valid = true;
+    }
+  }
+
   const messages = {
     None: isMove
       ? `${def.namePt}: posição livre. Clique para realocar gratuitamente.`
@@ -330,6 +405,7 @@ export function evaluateBaseAction({
     ok: failure === 'None',
     code: failure,
     buildingId: def.id,
+    ...(isMove && targetBuilding ? { targetIndex, sourceOriginX: targetBuilding.originX, sourceOriginZ: targetBuilding.originZ } : {}),
     originX: ox,
     originZ: oz,
     width,
@@ -380,7 +456,7 @@ export function simulateBaseAction(input) {
   }
 
   if (action === 'move') {
-    const nextBuildings = buildings.filter((b) => b.buildingId !== def.id);
+    const nextBuildings = buildings.filter((_, idx) => idx !== evalRes.targetIndex);
     nextBuildings.push({
       buildingId: def.id,
       originX: evalRes.originX,
@@ -402,7 +478,7 @@ export function simulateBaseAction(input) {
     wallet.sovereigns += refund.sovereigns;
     wallet.metals += refund.metals;
     wallet.minerals += refund.minerals;
-    const nextBuildings = buildings.filter((b) => b.buildingId !== def.id);
+    const nextBuildings = buildings.filter((_, idx) => idx !== evalRes.targetIndex);
     return {
       ...evalRes,
       buildings: nextBuildings,
@@ -420,10 +496,12 @@ export function getPublicBaseCatalogSummary() {
     planetId: 'planet_terra_verde',
     headquartersId: HEADQUARTERS_ID,
     demolishRefundRatio: DEMOLISH_REFUND_RATIO,
-    buildZone: DEFAULT_BUILD_ZONE,
+    buildZone: EXPANDED_BUILD_ZONE,
+    legacyBuildZone: DEFAULT_BUILD_ZONE,
     farmZone: TERRA_NOVA_FARM_ZONE,
-    totalBuildings: BASE_BUILDING_CATALOG.length,
-    paletteCount: BASE_BUILDING_CATALOG.filter((b) => !b.isHeadquarters).length,
-    buildings: BASE_BUILDING_CATALOG,
+    totalBuildings: EXPANDED_BASE_BUILDING_CATALOG.length,
+    coreBuildingsCount: BASE_BUILDING_CATALOG.length,
+    paletteCount: EXPANDED_BASE_BUILDING_CATALOG.filter((b) => !b.isHeadquarters).length,
+    buildings: EXPANDED_BASE_BUILDING_CATALOG,
   };
 }

@@ -270,7 +270,7 @@ namespace PlanetDiscover.Tests
         // ------------------------------------------------------------------
         // 3. CompletePlanetaryConquestBattle: anti-farm + isolamento autoFoundBase: false
         //    (pure-Core via PlanetConquestManager + guarda de codigo em GameSession.cs
-        //     para manter o arquivo executavel pelo run_core_editmode.py sem Backend)
+        //     para manter o arquivo executavel pelo tools/e2e_suite/engines/csharp_engine.py sem Backend)
         // ------------------------------------------------------------------
 
         [Test]
@@ -671,7 +671,7 @@ namespace PlanetDiscover.Tests
 
             string serverMain = ReadRepoFile("Server/server.mjs");
             Assert.IsTrue(serverMain.Contains("createPlanetConquestHttpHandler")
-                && serverMain.Contains("pathname.startsWith('/api/conquest')"),
+                && (serverMain.Contains("pathname.startsWith('/api/conquest')") || serverMain.Contains("pathname.startsWith('/api/conquest/')")),
                 "Server/server.mjs deve montar planetConquestHandler em /api/conquest.");
         }
 

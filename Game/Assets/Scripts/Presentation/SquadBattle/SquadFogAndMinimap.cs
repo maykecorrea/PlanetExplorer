@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.SquadBattle;
 using UnityEngine;
@@ -5,25 +6,51 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.SquadBattle
 {
     /// <summary>
-    /// Névoa de guerra no mundo (quad translúcido com bordas suaves e transição animada) + pintura do minimapa
-    /// (terreno, névoa, recursos, unidades/construções por facção, trapézio da câmera e pings de alerta).
+    /// Névoa de guerra no mundo (camada baixa alinhada ao terreno + véu suave superior para minimizar corte seco
+    /// em estruturas altas) + pintura do minimapa com dirty-check/throttle, drag-latch e ping manual (Alt+Clique).
     /// </summary>
     public sealed class SquadFogAndMinimap
     {
         public Texture2D FogTexture { get; private set; }
         public Texture2D MinimapTexture { get; private set; }
+        public bool IsDragging { get; private set; }
+        public float FogHeight { get; private set; } = DefaultFogHeight;
+        public float ExploredAlpha { get; set; } = 0.46f;
+        public float UnexploredAlpha { get; set; } = 0.88f;
+
+        /// <summary>Hook disparado ao solicitar ping manual (ex.: Alt+Clique no minimapa) para tocar SFX.</summary>
+        public Action<Vector2> OnManualPingSfx;
+        public event Action<Vector2> OnPingSoundRequested;
+
+        private const float DefaultFogHeight = 0.18f;
+        private const float DefaultVeilHeight = 2.4f;
+        private const float MinimapMinInterval = 0.09f;
+        private const float ManualPingCooldown = 0.25f;
+
         private readonly SquadBattleSim _sim;
         private readonly SquadFaction _viewer;
         private readonly int _w, _h;
         private readonly float[] _alpha;
         private readonly Color32[] _fogPx;
+        private readonly Color32[] _veilPx;
         private readonly Color32[] _terrainMini;
         private readonly Color32[] _miniPx;
         private readonly int _miniSize;
+        private readonly Vector3[] _frustumBuf = new Vector3[4];
         private GameObject _quad;
         private Material _fogMat;
+        private GameObject _veilQuad;
+        private Material _veilMat;
+        private Texture2D _veilTex;
         private readonly List<(Vector2 pos, float t, Color32 col)> _pings = new List<(Vector2, float, Color32)>();
         private readonly HashSet<int> _exploredResources = new HashSet<int>();
+        private bool _fogDirty = true;
+        private bool _minimapDirty = true;
+        private int _fogVersion;
+        private int _lastMiniFogVersion = -1;
+        private float _lastMiniUpdateTime = float.NegativeInfinity;
+        private float _lastManualPingTime = float.NegativeInfinity;
+        private int _lastMiniStateHash;
 
         private static readonly Color32 OrganicNodeColor = new Color32(62, 232, 118, 255);
         private static readonly Color32 AllyGroundColor = new Color32(80, 255, 120, 255);
@@ -35,6 +62,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static readonly Color32 EnemyCosmicColor = new Color32(236, 94, 255, 255);
         private static readonly Color32 NeutralColor32 = new Color32(255, 210, 60, 255);
         private static readonly Color32 DetectorRingColor = new Color32(64, 235, 255, 255);
+        private static readonly Color32 ManualPingColor = new Color32(88, 224, 255, 255);
 
         public SquadFogAndMinimap(SquadBattleSim sim, SquadFaction viewer, Texture2D groundTexture, Transform parent, int miniSize = 168)
         {
@@ -43,7 +71,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _alpha = new float[_w * _h];
             for (int i = 0; i < _alpha.Length; i++) _alpha[i] = 1f;
             _fogPx = new Color32[_w * _h];
+            _veilPx = new Color32[_w * _h];
             FogTexture = new Texture2D(_w, _h, TextureFormat.RGBA32, false) { name = "SquadFog", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            _veilTex = new Texture2D(_w, _h, TextureFormat.RGBA32, false) { name = "SquadFogVeil", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             _miniSize = miniSize;
             MinimapTexture = new Texture2D(miniSize, miniSize, TextureFormat.RGBA32, false) { name = "SquadMinimap", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             _terrainMini = new Color32[miniSize * miniSize];
@@ -64,10 +94,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _quad = SquadVisualKit.CreateQuadObject(
                 "FogOfWar",
                 parent,
-                new Vector3(size * 0.5f, 0.35f, size * 0.5f),
+                new Vector3(size * 0.5f, FogHeight, size * 0.5f),
                 Quaternion.Euler(90f, 0f, 0f),
                 new Vector3(size, size, 1f),
                 _fogMat,
+                castShadows: false,
+                receiveShadows: false);
+            _veilMat = SquadVisualKit.CreateOwnedTransparent(Color.white, _veilTex, false, 11);
+            _veilQuad = SquadVisualKit.CreateQuadObject(
+                "FogOfWarVeil",
+                parent,
+                new Vector3(size * 0.5f, DefaultVeilHeight, size * 0.5f),
+                Quaternion.Euler(90f, 0f, 0f),
+                new Vector3(size, size, 1f),
+                _veilMat,
                 castShadows: false,
                 receiveShadows: false);
             UpdateFog(10f);
@@ -75,6 +115,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void Dispose()
         {
+            IsDragging = false;
+            if (_veilQuad != null)
+            {
+                SquadVisualKit.SafeDestroy(_veilQuad);
+                _veilQuad = null;
+            }
+            if (_veilMat != null)
+            {
+                SquadVisualKit.SafeDestroy(_veilMat);
+                _veilMat = null;
+            }
+            if (_veilTex != null)
+            {
+                SquadVisualKit.SafeDestroy(_veilTex);
+                _veilTex = null;
+            }
             if (_quad != null)
             {
                 SquadVisualKit.SafeDestroy(_quad);
@@ -97,29 +153,136 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
-        public void SetFogVisible(bool on) { if (_quad != null) _quad.SetActive(on); }
+        public void SetFogVisible(bool on)
+        {
+            if (_quad != null) _quad.SetActive(on);
+            if (_veilQuad != null) _veilQuad.SetActive(on);
+        }
 
-        /// <summary>Transição suave (inexplorado 92% preto, explorado 55%, visível 0%).</summary>
+        /// <summary>Ajusta a altura base da camada de névoa e do véu superior suave.</summary>
+        public void SetFogHeight(float baseHeight, float veilOffset = 2.2f)
+        {
+            FogHeight = Mathf.Clamp(baseHeight, 0.06f, 2.5f);
+            float veilY = Mathf.Clamp(FogHeight + Mathf.Max(0.4f, veilOffset), 0.5f, 6f);
+            if (_quad != null)
+            {
+                var p = _quad.transform.localPosition;
+                _quad.transform.localPosition = new Vector3(p.x, FogHeight, p.z);
+            }
+            if (_veilQuad != null)
+            {
+                var p = _veilQuad.transform.localPosition;
+                _veilQuad.transform.localPosition = new Vector3(p.x, veilY, p.z);
+            }
+        }
+
+        public bool IsWorldVisible(Vector3 worldPos)
+        {
+            if (_sim == null || !_sim.FogEnabled) return true;
+            return _sim.IsTileVisible(_viewer, _sim.Grid.TileX(worldPos.x), _sim.Grid.TileZ(worldPos.z));
+        }
+
+        public void BeginDrag() { IsDragging = true; }
+        public void EndDrag() { IsDragging = false; }
+
+        public bool BeginDragIfInside(RectTransform minimapRect, Vector2 screenPos, Camera uiCamera = null)
+        {
+            if (minimapRect == null || !RectTransformUtility.RectangleContainsScreenPoint(minimapRect, screenPos, uiCamera))
+                return false;
+            IsDragging = true;
+            return true;
+        }
+
+        /// <summary>Converte ponto de tela em XZ do mundo. Quando IsDragging está ativo, continua preso às bordas mesmo fora do MinimapRect.</summary>
+        public bool TryGetWorldPointFromMinimap(RectTransform minimapRect, Vector2 screenPos, out Vector3 worldPos, Camera uiCamera = null, bool clampWhenDragging = true)
+        {
+            worldPos = Vector3.zero;
+            if (minimapRect == null) return false;
+            bool inside = RectTransformUtility.RectangleContainsScreenPoint(minimapRect, screenPos, uiCamera);
+            if (!inside && !(IsDragging && clampWhenDragging)) return false;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(minimapRect, screenPos, uiCamera, out Vector2 local))
+                return false;
+            var r = minimapRect.rect;
+            if (r.width <= 0.001f || r.height <= 0.001f) return false;
+            float u = Mathf.Clamp01((local.x - r.xMin) / r.width);
+            float v = Mathf.Clamp01((local.y - r.yMin) / r.height);
+            float size = _sim.Grid.WorldWidth;
+            worldPos = new Vector3(u * size, 0f, v * size);
+            return true;
+        }
+
+        public void MarkMinimapDirty() { _minimapDirty = true; }
+
+        /// <summary>Transição suave (inexplorado suave com véu superior, explorado translúcido, visível 0%) com dirty-check para evitar uploads GPU redundantes.</summary>
         public void UpdateFog(float dt)
         {
             var raw = _sim.Fog.Raw(_viewer);
             float k = Mathf.Clamp01(dt * 6f);
+            float expA = Mathf.Clamp01(ExploredAlpha);
+            float unexpA = Mathf.Clamp01(UnexploredAlpha);
+            bool dirty = _fogDirty;
+
             for (int i = 0; i < raw.Length; i++)
             {
-                float target = !_sim.FogEnabled ? 0f : raw[i] == SquadFog.Visible ? 0f : raw[i] == SquadFog.Explored ? 0.55f : 0.93f;
-                _alpha[i] = Mathf.Lerp(_alpha[i], target, k);
-                _fogPx[i] = new Color32(4, 6, 12, (byte)(_alpha[i] * 255f));
+                float target = !_sim.FogEnabled ? 0f : raw[i] == SquadFog.Visible ? 0f : raw[i] == SquadFog.Explored ? expA : unexpA;
+                float prev = _alpha[i];
+                float next = Mathf.Abs(prev - target) <= 0.002f ? target : Mathf.Lerp(prev, target, k);
+                _alpha[i] = next;
+
+                byte baseAlphaByte = (byte)Mathf.Clamp(Mathf.RoundToInt(next * 255f), 0, 255);
+                // Véu superior atua apenas nas regiões profundamente inexploradas, suavizando transições em objetos altos.
+                float veilNorm = unexpA > 0.01f ? Mathf.Clamp01((next - expA) / Mathf.Max(0.01f, unexpA - expA)) : 0f;
+                byte veilAlphaByte = (byte)Mathf.Clamp(Mathf.RoundToInt(veilNorm * veilNorm * 78f), 0, 255);
+
+                if (_fogPx[i].a != baseAlphaByte || _veilPx[i].a != veilAlphaByte)
+                {
+                    _fogPx[i] = new Color32(6, 9, 18, baseAlphaByte);
+                    _veilPx[i] = new Color32(8, 12, 24, veilAlphaByte);
+                    dirty = true;
+                }
             }
-            FogTexture.SetPixels32(_fogPx);
-            FogTexture.Apply(false);
+
+            if (!dirty) return;
+            _fogDirty = false;
+            _fogVersion++;
+            if (FogTexture != null)
+            {
+                FogTexture.SetPixels32(_fogPx);
+                FogTexture.Apply(false);
+            }
+            if (_veilTex != null)
+            {
+                _veilTex.SetPixels32(_veilPx);
+                _veilTex.Apply(false);
+            }
         }
 
-        public void Ping(Vector2 worldXZ) => Ping(worldXZ, new Color(1f, 0.27f, 0.27f, 1f));
+        public void Ping(Vector2 worldXZ) => Ping(worldXZ, new Color(1f, 0.27f, 0.27f, 1f), false);
 
-        public void Ping(Vector2 worldXZ, Color color)
+        public void Ping(Vector2 worldXZ, Color color) => Ping(worldXZ, color, false);
+
+        public void Ping(Vector2 worldXZ, Color color, bool invokeSfx)
         {
             color.a = 1f;
             _pings.Add((worldXZ, Time.unscaledTime, (Color32)color));
+            _minimapDirty = true;
+            if (invokeSfx)
+            {
+                OnManualPingSfx?.Invoke(worldXZ);
+                OnPingSoundRequested?.Invoke(worldXZ);
+            }
+        }
+
+        /// <summary>Suporte a ping manual via Alt+Clique no minimapa com throttle anti-spam e disparo de hook SFX.</summary>
+        public bool TryManualPing(Vector2 worldXZ, bool altHeld)
+        {
+            if (!altHeld) return false;
+            float now = Time.unscaledTime;
+            if (now >= _lastManualPingTime && (now - _lastManualPingTime) < ManualPingCooldown)
+                return false;
+            _lastManualPingTime = now;
+            Ping(worldXZ, ManualPingColor, invokeSfx: true);
+            return true;
         }
 
         private static Color32 CreepCampColor(int level)
@@ -130,20 +293,78 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return new Color32(96, 238, 118, 255);                 // Verde
         }
 
+        private int ComputeMinimapStateHash(SquadRtsCamera cam, ICollection<int> selected, bool pulseReveal)
+        {
+            unchecked
+            {
+                int h = 17;
+                h = h * 31 + _fogVersion;
+                h = h * 31 + (_sim.FogEnabled ? 1 : 0);
+                h = h * 31 + (_sim.Entities != null ? _sim.Entities.Count : 0);
+                h = h * 31 + (pulseReveal ? 1 : 0);
+                if (cam != null)
+                {
+                    h = h * 31 + Mathf.RoundToInt(cam.Focus.x * 2f);
+                    h = h * 31 + Mathf.RoundToInt(cam.Focus.z * 2f);
+                    h = h * 31 + Mathf.RoundToInt(cam.Zoom * 100f);
+                    h = h * 31 + Mathf.RoundToInt(cam.Yaw * 2f);
+                }
+                if (selected != null)
+                {
+                    h = h * 31 + selected.Count;
+                    int selXor = 0;
+                    foreach (int id in selected) selXor ^= (id * 397);
+                    h = h * 31 + selXor;
+                }
+                if (_pings.Count > 0)
+                {
+                    h = h * 31 + _pings.Count;
+                    h = h * 31 + Mathf.FloorToInt(Time.unscaledTime * 15f);
+                }
+                return h;
+            }
+        }
+
         public void UpdateMinimap(SquadRtsCamera cam, ICollection<int> selected)
         {
+            if (MinimapTexture == null) return;
+            bool pulseReveal = Mathf.Sin(Time.unscaledTime * 8f) > 0f;
+            float now = Time.unscaledTime;
+            int stateHash = ComputeMinimapStateHash(cam, selected, pulseReveal);
+            bool urgentChange = _minimapDirty || _fogVersion != _lastMiniFogVersion || _pings.Count > 0;
+            if (!urgentChange)
+            {
+                if (stateHash == _lastMiniStateHash && (now - _lastMiniUpdateTime) < 0.28f)
+                    return;
+                if ((now - _lastMiniUpdateTime) < MinimapMinInterval)
+                    return;
+            }
+            _minimapDirty = false;
+            _lastMiniFogVersion = _fogVersion;
+            _lastMiniStateHash = stateHash;
+            _lastMiniUpdateTime = now;
+
             int n = _miniSize;
             float world = _sim.Grid.WorldWidth;
             var raw = _sim.Fog.Raw(_viewer);
             for (int y = 0; y < n; y++)
+            {
+                int tz = y * _h / n;
+                int fogRow = tz * _w;
+                int miniRow = y * n;
                 for (int x = 0; x < n; x++)
                 {
-                    int tx = x * _w / n, tz = y * _h / n;
-                    byte f = _sim.FogEnabled ? raw[tz * _w + tx] : SquadFog.Visible;
-                    var c = _terrainMini[y * n + x];
-                    float m = f == SquadFog.Visible ? 1f : f == SquadFog.Explored ? 0.5f : 0.12f;
-                    _miniPx[y * n + x] = new Color32((byte)(c.r * m), (byte)(c.g * m), (byte)(c.b * m), 255);
+                    int tx = x * _w / n;
+                    byte f = _sim.FogEnabled ? raw[fogRow + tx] : SquadFog.Visible;
+                    var c = _terrainMini[miniRow + x];
+                    int mByte = f == SquadFog.Visible ? 256 : f == SquadFog.Explored ? 128 : 31;
+                    _miniPx[miniRow + x] = new Color32(
+                        (byte)((c.r * mByte) >> 8),
+                        (byte)((c.g * mByte) >> 8),
+                        (byte)((c.b * mByte) >> 8),
+                        255);
                 }
+            }
 
             // Aneis de alcance de Detector aliados (antes dos pontos das unidades para nao cobri-los)
             foreach (var e in _sim.Entities)
@@ -196,7 +417,6 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
             }
 
-            bool pulseReveal = Mathf.Sin(Time.unscaledTime * 8f) > 0f;
             foreach (var e in _sim.Entities)
             {
                 if (!e.Alive)
@@ -301,10 +521,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             if (cam != null)
             {
-                var fr = cam.GroundFrustum();
+                cam.GetGroundFrustum(_frustumBuf);
                 for (int i = 0; i < 4; i++)
                 {
-                    var a = fr[i]; var b = fr[(i + 1) % 4];
+                    var a = _frustumBuf[i]; var b = _frustumBuf[(i + 1) % 4];
                     DrawLine(a.x / world * n, a.z / world * n, b.x / world * n, b.z / world * n, new Color32(255, 255, 255, 255));
                 }
             }

@@ -82,7 +82,8 @@ namespace PlanetDiscover.Core.SquadBattle
             float radius = 0f, int mana = 25, float duration = 0f, float effectValue = 0f,
             int minEnemies = 1, float hpThreshold = 0.68f, float manaReserve = 0f, int priority = 0,
             SquadUnitTags targetTags = SquadUnitTags.None, SquadUnitTags bonusVsTags = SquadUnitTags.None,
-            string summonUnitId = null, int summonCount = 1, bool isAura = false, bool isUlt = false)
+            string summonUnitId = null, int summonCount = 1, bool isAura = false, bool isUlt = false,
+            SquadSuicideEffectFlags suicideEffects = SquadSuicideEffectFlags.None)
         {
             return new SquadAbilityDef
             {
@@ -108,6 +109,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 SummonUnitId = summonUnitId,
                 SummonCount = summonCount,
                 IsAura = isAura,
+                SuicideEffects = suicideEffects,
                 RequiredHeroLevel = 1,
                 IsUltimate = isUlt
             };
@@ -192,7 +194,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 Id = "arc_inf_acolyte", NamePt = "Flagelador Carmesim",
                 DescriptionPt = "T1 Arconde - Infantaria fanatica de enxame. Sacrifica vida com Frenesi para acelerar ataques.",
-                Faction = SquadFaction.Void, Role = SquadUnitRole.Melee, Branch = SquadTroopBranch.GroundClass, Hotkey = "F",
+                Faction = SquadFaction.Void, Role = SquadUnitRole.Melee, Branch = SquadTroopBranch.GroundClass, Hotkey = "A",
                 MaxHp = 280, MaxMana = 60, HpRegen = 0.6f, ManaRegen = 2.0f, Armor = 1, ArmorType = SquadArmorType.Light,
                 Damage = 13, DamageSpread = 2, AttackType = SquadAttackType.Normal, AttackRange = 1.6f, AttackCooldown = 1.05f,
                 MoveSpeed = 5.0f, SightRange = 11f, Radius = 0.52f, Supply = 1, CostMinerals = 65, CostMetals = 0, TrainSeconds = 11f,
@@ -238,7 +240,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 Id = "arc_inf_stalker", NamePt = "Ceifador do Eclipse",
                 DescriptionPt = "T3 Arconde - Assassino furtivo com salto sombrio e silencio contra conjuradores.",
-                Faction = SquadFaction.Void, Role = SquadUnitRole.Elite, Branch = SquadTroopBranch.GroundClass, Hotkey = "K",
+                Faction = SquadFaction.Void, Role = SquadUnitRole.Elite, Branch = SquadTroopBranch.GroundClass, Hotkey = "E",
                 MaxHp = 430, MaxMana = 130, HpRegen = 0.8f, ManaRegen = 3.2f, Armor = 2, ArmorType = SquadArmorType.Light,
                 Damage = 31, DamageSpread = 5, AttackType = SquadAttackType.Pierce, AttackRange = 1.8f, AttackCooldown = 1.0f,
                 MoveSpeed = 5.4f, SightRange = 12f, Radius = 0.56f, Supply = 3, CostMinerals = 190, CostMetals = 85, TrainSeconds = 24f,
@@ -343,7 +345,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 PreferredTargetTags = SquadUnitTags.Structure | SquadUnitTags.LightTag,
                 UnitAbilities = new[]
                 {
-                    MakeAb("arc_vol_detonate", "Detonacao Esporo-Acida", SquadAbilityKind.SuicideDetonate, 115, 1f, 1.6f, radius: 3.4f, mana: 0, effectValue: 3f, priority: 4),
+                    MakeAb("arc_vol_detonate", "Detonacao Esporo-Acida", SquadAbilityKind.SuicideDetonate, 115, 1f, 1.6f, radius: 3.4f, mana: 0, effectValue: 3f, priority: 4, suicideEffects: SquadSuicideEffectFlags.AcidShred),
                     MakeAb("arc_vol_shred", "Corrosao Inicial", SquadAbilityKind.ArmorShred, 20, 6f, 2.4f, mana: 0, duration: 5f, effectValue: 3f, priority: 2)
                 }
             });
@@ -408,7 +410,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 PreferredTargetTags = SquadUnitTags.Massive | SquadUnitTags.ArmoredTag,
                 UnitAbilities = new[]
                 {
-                    MakeAb("arc_scg_detonate", "Ruptura Anti-Aerea", SquadAbilityKind.SuicideDetonate, 150, 1f, 1.6f, radius: 2.6f, mana: 0, effectValue: 3f, priority: 4),
+                    MakeAb("arc_scg_detonate", "Ruptura Anti-Aerea", SquadAbilityKind.SuicideDetonate, 150, 1f, 1.6f, radius: 2.6f, mana: 0, effectValue: 3f, priority: 4, suicideEffects: SquadSuicideEffectFlags.AcidShred),
                     MakeAb("arc_scg_shred", "Estilhaco Corrosivo", SquadAbilityKind.ArmorShred, 22, 6f, 2.2f, mana: 0, duration: 5f, effectValue: 3f, priority: 2)
                 }
             });
@@ -476,7 +478,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.Massive | SquadUnitTags.ArmoredTag | SquadUnitTags.Detector,
                 UnitAbilities = new[]
                 {
-                    MakeAb("arc_car_launch", "Lancar Enxameadores", SquadAbilityKind.Summon, 0, 18f, 6.0f, mana: 45, duration: 20f, summonUnitId: "sum_void_mite", summonCount: 2, priority: 2),
+                    MakeAb("arc_car_launch", "Lancar Enxameadores", SquadAbilityKind.Summon, 0, 24f, 6.0f, mana: 45, duration: 18f, summonUnitId: "sum_void_mite", summonCount: 2, priority: 2),
                     MakeAb("arc_car_reveal", "Varredura Abissal", SquadAbilityKind.Reveal, 0, 14f, 14.0f, radius: 10.0f, mana: 30, duration: 8f, priority: 3, targetTags: SquadUnitTags.Cloaked)
                 }
             });
@@ -550,7 +552,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 PreferredTargetTags = SquadUnitTags.Psionic | SquadUnitTags.Mechanical,
                 UnitAbilities = new[]
                 {
-                    MakeAb("anu_spk_detonate", "Sobrecarga EMP", SquadAbilityKind.SuicideDetonate, 110, 1f, 1.6f, radius: 3.2f, mana: 0, effectValue: 60f, priority: 4),
+                    MakeAb("anu_spk_detonate", "Sobrecarga EMP", SquadAbilityKind.SuicideDetonate, 110, 1f, 1.6f, radius: 3.2f, mana: 0, effectValue: 60f, priority: 4, suicideEffects: SquadSuicideEffectFlags.Emp | SquadSuicideEffectFlags.Stun),
                     MakeAb("anu_spk_burn", "Descarga Ionica", SquadAbilityKind.ManaBurn, 60, 8f, 3.5f, mana: 15, effectValue: 60f, priority: 2, targetTags: SquadUnitTags.Psionic)
                 }
             });
@@ -595,7 +597,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Tags = SquadUnitTags.Mechanical | SquadUnitTags.Massive | SquadUnitTags.ArmoredTag | SquadUnitTags.Detector,
                 UnitAbilities = new[]
                 {
-                    MakeAb("anu_car_launch", "Lancar Drones", SquadAbilityKind.Summon, 0, 18f, 6.0f, mana: 45, duration: 20f, summonUnitId: "sum_interceptor_drone", summonCount: 2, priority: 2),
+                    MakeAb("anu_car_launch", "Lancar Drones", SquadAbilityKind.Summon, 0, 24f, 6.0f, mana: 45, duration: 18f, summonUnitId: "sum_interceptor_drone", summonCount: 2, priority: 2),
                     MakeAb("anu_car_shield", "Escudo de Frota", SquadAbilityKind.Shield, 180, 13f, 9.0f, radius: 6.5f, mana: 35, duration: 8f, hpThreshold: 0.72f, priority: 3)
                 }
             });
@@ -1558,7 +1560,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 PreferredTargetTags = SquadUnitTags.Massive | SquadUnitTags.Mechanical,
                 UnitAbilities = new[]
                 {
-                    MakeAb("anu_kdz_emp_detonate", "Detonacao EMP Kamikaze", SquadAbilityKind.SuicideDetonate, 135, 1f, 1.6f, radius: 2.8f, mana: 0, duration: 1.5f, effectValue: 120f, priority: 4, bonusVsTags: SquadUnitTags.Massive | SquadUnitTags.Mechanical),
+                    MakeAb("anu_kdz_emp_detonate", "Detonacao EMP Kamikaze", SquadAbilityKind.SuicideDetonate, 135, 1f, 1.6f, radius: 2.8f, mana: 0, duration: 1.5f, effectValue: 120f, priority: 4, bonusVsTags: SquadUnitTags.Massive | SquadUnitTags.Mechanical, suicideEffects: SquadSuicideEffectFlags.Emp | SquadSuicideEffectFlags.Stun),
                     MakeAb("anu_kdz_emp_stun", "Pulso Atordoante EMP", SquadAbilityKind.Stun, 45, 6f, 2.4f, mana: 0, duration: 1.5f, priority: 2)
                 }
             });
