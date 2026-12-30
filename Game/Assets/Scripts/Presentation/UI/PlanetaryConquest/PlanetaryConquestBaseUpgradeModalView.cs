@@ -71,8 +71,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private static string Loc(string key, string pt, string en)
         {
             var lang = ActiveLang;
-            if (lang == GameLanguage.BR)
-                return pt ?? en ?? string.Empty;
             if (!string.IsNullOrEmpty(key))
             {
                 string fromCat = ConquestLocalization.Get(lang, key, null, null);
@@ -85,8 +83,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private static string LocFmt(string key, string ptFmt, string enFmt, params object[] args)
         {
             var lang = ActiveLang;
-            if (lang == GameLanguage.BR)
-                return SafeFormat(ptFmt ?? enFmt ?? string.Empty, args);
             if (!string.IsNullOrEmpty(key))
             {
                 string fromCat = ConquestLocalization.Get(lang, key, null, null);
@@ -101,8 +97,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             if (string.IsNullOrEmpty(pt))
                 return string.Empty;
             var lang = ActiveLang;
-            if (lang == GameLanguage.BR)
-                return pt;
             if (!string.IsNullOrEmpty(key))
             {
                 string fromCat = ConquestLocalization.Get(lang, key, null, null);
@@ -282,6 +276,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             if (ps == null)
             {
                 ps = ScriptableObject.CreateInstance<PanelSettings>();
+                var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                if (defaultTheme != null)
+                    ps.themeStyleSheet = defaultTheme;
                 ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
                 ps.referenceResolution = new Vector2Int(1920, 1080);
                 ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
@@ -1828,7 +1825,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 : pct >= 65
                     ? Loc("pc.upkeep_low", "BAIXO", "LOW")
                     : Loc("pc.upkeep_high", "ALTO", "HIGH");
-            return $"Upkeep: {pct}% ({band})";
+            return LocFmt("pc.upkeep_pill_fmt", "Upkeep: {0}% ({1})", "Upkeep: {0}% ({1})", pct, band);
         }
 
         private static void AddCardSlotFrame(VisualElement card, bool isArchon)
@@ -2066,8 +2063,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         private static string FormatCommandResult(SquadCommandResult r)
         {
-            if (ActiveLang == GameLanguage.BR)
-                return SquadCommandResultText.Pt(r);
             switch (r)
             {
                 case SquadCommandResult.NotEnoughMinerals:
@@ -2093,8 +2088,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         private static string FormatAttackCounterSummary(SquadAttackType atk)
         {
-            if (ActiveLang == GameLanguage.BR)
-                return SquadTechTreeAndCounterRules.AttackCounterSummaryPt(atk);
             switch (atk)
             {
                 case SquadAttackType.Normal:
@@ -2132,8 +2125,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         private static string FormatArmorStrengthSummary(SquadArmorType arm)
         {
-            if (ActiveLang == GameLanguage.BR)
-                return SquadTechTreeAndCounterRules.ArmorStrengthSummaryPt(arm);
             switch (arm)
             {
                 case SquadArmorType.Light:
@@ -2171,8 +2162,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         private static string FormatWavePresetLabel(SquadWavePreset preset)
         {
-            if (ActiveLang == GameLanguage.BR)
-                return SquadTechTreeAndCounterRules.WavePresetLabelPt(preset);
             switch (preset)
             {
                 case SquadWavePreset.Rush: return Loc("pc.preset_rush", "Rush Rápido", "Fast Rush");

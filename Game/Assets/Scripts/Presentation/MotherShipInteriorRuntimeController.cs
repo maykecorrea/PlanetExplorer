@@ -464,6 +464,8 @@ namespace PlanetDiscover.Presentation
                     radio?.SetDiscreetModalMode(false);
                     radio?.SetExternalSuppressed(false);
                 }
+
+                SquadBattleLauncher.TryRefreshConquestStateFromBackend(_session);
             }
         }
 
@@ -857,8 +859,8 @@ namespace PlanetDiscover.Presentation
         private void Update()
         {
             DesktopInputRouter.PollActiveDeviceAndRumble();
-            if (_session?.PlanetConquest != null && _session.Galaxy != null)
-                _session.PlanetConquest.TickColonyProduction(Time.deltaTime, _session.Galaxy);
+            if (_session != null && _session.Galaxy != null)
+                _session.TickBackgroundColonies(Time.deltaTime);
 
             TickMotherShipCosmicTimeAndSurvival(Time.deltaTime);
 
@@ -2639,6 +2641,8 @@ namespace PlanetDiscover.Presentation
             _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
 
+            if (StarGalaxySystem.IsExtraCosmosConquestPlanetId(planetId))
+                _session.Galaxy?.EnsureExtraConquestPlanetRegistered(planetId);
             _session.PlanetConquest?.EnsureInitializedForGalaxy(_session.Galaxy);
             bool isUnderSiege = _session.PlanetConquest != null && _session.PlanetConquest.IsPlanetUnderSiege(planetId);
             if (!isUnderSiege && IsQuickConquestDisabledBySecretCatalog(planetId))
@@ -2681,6 +2685,7 @@ namespace PlanetDiscover.Presentation
                     onComplete: won =>
                     {
                         if (this == null || _session == null) return;
+                        _session.RestoreIsInsideMotherShip(true);
                         KharDunSceneRuntimeController.SharedPhase1Session = _session;
                         if (won)
                         {
@@ -2706,8 +2711,9 @@ namespace PlanetDiscover.Presentation
                         }
                     },
                     onRefreshAfterConquest: _ => { },
-                    onSaveGame: null,
-                    onShowToast: (msg, style, dur) => { if (this != null) ShowToast(msg); });
+                    onSaveGame: () => _session?.SaveActiveCampaignDirect(),
+                    onShowToast: (msg, style, dur) => { if (this != null) ShowToast(msg); },
+                    allowAutoFoundBase: false);
 
                 if (launched && _starMapOverlay != null)
                     _starMapOverlay.SetActive(false);
@@ -2736,8 +2742,12 @@ namespace PlanetDiscover.Presentation
                         : (!string.IsNullOrWhiteSpace(planetName) ? planetName : "Terra Nova");
                     int tnTier = terraNovaNode != null ? Math.Max(1, terraNovaNode.DangerLevel) : 1;
 
-                    ShowToast($"Iniciando Conquista Planetária RTS em {tnName}...");
-                    SquadBattleLauncher.LaunchPlanetaryConquest(
+                    ShowToast(ConquestLocalization.Format(
+                        "conquest.launching_rts",
+                        "Iniciando Conquista Planetária RTS em {0}...",
+                        "Launching Planetary Conquest RTS on {0}...",
+                        tnName));
+                    bool tnLaunched = SquadBattleLauncher.LaunchPlanetaryConquest(
                         _session,
                         terraNovaId,
                         tnName,
@@ -2767,16 +2777,28 @@ namespace PlanetDiscover.Presentation
                             }
                             else if (won)
                             {
-                                ShowToast($"Vitória em {tnName}! Retornando à Nave-Mãe.");
+                                _session.RestoreIsInsideMotherShip(true);
+                                ShowToast(ConquestLocalization.Format(
+                                    "conquest.victory_return_ship",
+                                    "Vitória em {0}! Retornando à Nave-Mãe.",
+                                    "Victory on {0}! Returning to the MotherShip.",
+                                    tnName));
                             }
                             else
                             {
-                                ShowToast($"Conquista de {tnName} não concluída. Reorganize sua frota e tente novamente.");
+                                _session.RestoreIsInsideMotherShip(true);
+                                ShowToast(ConquestLocalization.Format(
+                                    "conquest.not_completed_retry",
+                                    "Conquista de {0} não concluída. Reorganize sua frota e tente novamente.",
+                                    "Conquest of {0} not completed. Regroup your fleet and try again.",
+                                    tnName));
                             }
                         },
                         onRefreshAfterConquest: _ => { },
-                        onSaveGame: null,
+                        onSaveGame: () => _session?.SaveActiveCampaignDirect(),
                         onShowToast: (msg, style, dur) => { if (this != null) ShowToast(msg); });
+                    if (!tnLaunched && _starMapOverlay != null)
+                        _starMapOverlay.SetActive(true);
                     return;
                 }
             }
@@ -2790,7 +2812,11 @@ namespace PlanetDiscover.Presentation
             GameBootstrapController.PendingCrossSceneConquestPlanetId = planetId;
             if (_starMapOverlay != null)
                 _starMapOverlay.SetActive(false);
-            ShowToast($"Preparando Conquista Planetária RTS em {planetName}...");
+            ShowToast(ConquestLocalization.Format(
+                "conquest.preparing_rts",
+                "Preparando Conquista Planetária RTS em {0}...",
+                "Preparing Planetary Conquest RTS on {0}...",
+                !string.IsNullOrWhiteSpace(planetName) ? planetName : planetId));
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
             {
                 if (!MapTransitionLoadingController.TransitionToScene("PlanetDiscover", planetId, _session))
@@ -2997,8 +3023,24 @@ namespace PlanetDiscover.Presentation
 
             string extraSiegesSuffix = activeSieges.Count > 1 ? $" (+{activeSieges.Count - 1})" : string.Empty;
             string empireText = hasSiege
-                ? $"ALERTA DE CERCO ARCONDE em {activeSieges[0].PlanetName}{extraSiegesSuffix} (Tributo -50%) · Colônias: {empireBonuses.ConqueredColonyCount} · Prod. +{empireBonuses.PassiveProductionBonusPct:0}% · Warp -{empireBonuses.WarpFuelDiscountPct:0}% · RTS +{empireBonuses.InitialRtsSupplyBonus} Supr."
-                : $"IMPÉRIO GALÁCTICO · Colônias: {empireBonuses.ConqueredColonyCount} · Prod. Passiva: +{empireBonuses.PassiveProductionBonusPct:0}% · Combustível Warp: -{empireBonuses.WarpFuelDiscountPct:0}% · Supr. RTS Inicial: +{empireBonuses.InitialRtsSupplyBonus}";
+                ? ConquestLocalization.Format(
+                    "conquest.empire_siege_bar",
+                    "ALERTA DE CERCO ARCONDE em {0}{1} (Tributo -50%) · Colônias: {2} · Prod. +{3:0}% · Warp -{4:0}% · RTS +{5} Supr.",
+                    "ARCHON SIEGE ALERT on {0}{1} (Tribute -50%) · Colonies: {2} · Prod. +{3:0}% · Warp -{4:0}% · RTS +{5} Supply",
+                    activeSieges[0].PlanetName,
+                    extraSiegesSuffix,
+                    empireBonuses.ConqueredColonyCount,
+                    empireBonuses.PassiveProductionBonusPct,
+                    empireBonuses.WarpFuelDiscountPct,
+                    empireBonuses.InitialRtsSupplyBonus)
+                : ConquestLocalization.Format(
+                    "conquest.empire_summary_bar",
+                    "IMPÉRIO GALÁCTICO · Colônias: {0} · Prod. Passiva: +{1:0}% · Combustível Warp: -{2:0}% · Supr. RTS Inicial: +{3}",
+                    "GALACTIC EMPIRE · Colonies: {0} · Passive Prod.: +{1:0}% · Warp Fuel: -{2:0}% · Starting RTS Supply: +{3}",
+                    empireBonuses.ConqueredColonyCount,
+                    empireBonuses.PassiveProductionBonusPct,
+                    empireBonuses.WarpFuelDiscountPct,
+                    empireBonuses.InitialRtsSupplyBonus);
             var empireLbl = CreateText(empireGo.transform, "EmpireLbl", empireText,
                 font, 11,
                 hasSiege ? new Color(1.00f, 0.84f, 0.72f) : new Color(0.80f, 0.94f, 1.00f),
@@ -3010,10 +3052,11 @@ namespace PlanetDiscover.Presentation
 
             // Atalhos rápidos de Conquista Planetária RTS:
             // 1) Planetas sob cerco (sempre primeiro, nunca ocultos)
-            // 2) Planetas base da campanha + mundos secretos (cosmos_planet_14/17/19/25) em grade rolável 3 colunas
+            // 2) Planetas base da campanha + 11 cosmos_planet_* extras + 4 mundos secretos em grade rolável 3 colunas
             var seenQuickIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var quickEntries = new List<QuickConquestEntry>();
             var eligibleBase = new List<QuickConquestEntry>();
+            var eligibleExtra = new List<QuickConquestEntry>();
             var eligibleSecret = new List<QuickConquestEntry>();
 
             if (conquestMgr != null)
@@ -3078,6 +3121,42 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
+                // 11 mundos extras não-secretos do Cosmos (consulta read-only via GetPlanetOrSecret / GetRecord para não alterar Galaxy.Planets)
+                for (int i = 0; i < StarGalaxySystem.ExtraCosmosConquestPlanetIds.Length; i++)
+                {
+                    string extraId = StarGalaxySystem.ExtraCosmosConquestPlanetIds[i];
+                    if (string.IsNullOrWhiteSpace(extraId) || seenQuickIds.Contains(extraId) || IsQuickConquestDisabledBySecretCatalog(extraId)) continue;
+                    var p = _session.Galaxy?.GetPlanetOrSecret(extraId);
+                    if (p == null || string.IsNullOrWhiteSpace(p.PlanetId)) continue;
+                    string pName = string.IsNullOrWhiteSpace(p.Name) ? p.PlanetId : p.Name;
+                    if (conquestMgr.IsPlanetUnderSiege(p.PlanetId))
+                    {
+                        seenQuickIds.Add(p.PlanetId);
+                        quickEntries.Add(new QuickConquestEntry
+                        {
+                            PlanetId = p.PlanetId,
+                            PlanetName = pName,
+                            IsSiege = true,
+                            IsSecret = false
+                        });
+                        continue;
+                    }
+                    if (!SquadPlanetTheaterCatalog.IsConquerablePlanetId(p.PlanetId)) continue;
+                    var rec = conquestMgr.GetRecord(p.PlanetId);
+                    if (rec != null && rec.IsConquered) continue;
+                    bool orbitCleared = (rec != null && rec.OrbitCleared) || p.OrbitalDefenseCleared || DevModeController.IsDevModeEnabled;
+                    if (orbitCleared)
+                    {
+                        eligibleExtra.Add(new QuickConquestEntry
+                        {
+                            PlanetId = p.PlanetId,
+                            PlanetName = pName,
+                            IsSiege = false,
+                            IsSecret = false
+                        });
+                    }
+                }
+
                 // Mundos secretos conquistáveis (consulta read-only via GetPlanetOrSecret / GetRecord para não alterar Galaxy.Planets)
                 for (int i = 0; i < SecretQuickConquestPlanetIds.Length; i++)
                 {
@@ -3114,12 +3193,13 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                // Intercala para garantir que cercos, campanha base e mundos secretos apareçam logo nas 6 posições visíveis
+                // Intercala para garantir que cercos, campanha base, cosmos_planet_* e mundos secretos apareçam logo nas 6 posições visíveis
                 const int visibleSlots = 6;
-                int maxTotalEntries = Math.Max(14, quickEntries.Count);
+                int maxTotalEntries = Math.Max(26, quickEntries.Count);
                 int secretReserve = Math.Min(2, eligibleSecret.Count);
                 int firstBatchBase = Math.Max(0, visibleSlots - quickEntries.Count - secretReserve);
                 int baseIdx = 0;
+                int extraIdx = 0;
                 int secretIdx = 0;
 
                 while (baseIdx < eligibleBase.Count && baseIdx < firstBatchBase && quickEntries.Count < maxTotalEntries)
@@ -3135,6 +3215,11 @@ namespace PlanetDiscover.Presentation
                 while (baseIdx < eligibleBase.Count && quickEntries.Count < maxTotalEntries)
                 {
                     var e = eligibleBase[baseIdx++];
+                    if (seenQuickIds.Add(e.PlanetId)) quickEntries.Add(e);
+                }
+                while (extraIdx < eligibleExtra.Count && quickEntries.Count < maxTotalEntries)
+                {
+                    var e = eligibleExtra[extraIdx++];
                     if (seenQuickIds.Add(e.PlanetId)) quickEntries.Add(e);
                 }
                 while (secretIdx < eligibleSecret.Count && quickEntries.Count < maxTotalEntries)
@@ -3255,7 +3340,11 @@ namespace PlanetDiscover.Presentation
                         ? $"[{underSiegeTag}] {upperName}"
                         : (entry.IsSecret
                             ? $"[{secretTag}] {upperName}"
-                            : $"CONQUISTA RTS: {upperName}");
+                            : ConquestLocalization.Format(
+                                "conquest.quick_rts_label",
+                                "CONQUISTA RTS: {0}",
+                                "RTS CONQUEST: {0}",
+                                upperName));
                     Color bgCol = entry.IsSiege
                         ? new Color(0.56f, 0.11f, 0.11f, 0.98f)
                         : (entry.IsSecret
@@ -3285,7 +3374,10 @@ namespace PlanetDiscover.Presentation
             else
             {
                 var hintTxt = CreateText(_starMapListRoot, "SpaceFlightHint",
-                    "Aproxime-se de qualquer planeta com a Nave-Mãe no Espaço 3D para limpar a órbita e liberar a Conquista Planetária RTS.",
+                    ConquestLocalization.T(
+                        "conquest.quick_empty_hint",
+                        "Aproxime-se de qualquer planeta com a Nave-Mãe no Espaço 3D para limpar a órbita e liberar a Conquista Planetária RTS.",
+                        "Approach any planet with the MotherShip in 3D Space to clear its orbit and unlock Planetary Conquest RTS."),
                     font, 11, new Color(0.56f, 0.76f, 0.90f, 0.92f), new Vector2(0f, -240f), new Vector2(832f, 34f));
                 hintTxt.fontStyle = FontStyle.Normal;
                 hintTxt.raycastTarget = false;

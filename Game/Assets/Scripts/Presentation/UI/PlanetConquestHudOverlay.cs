@@ -32,6 +32,7 @@ namespace PlanetDiscover.Presentation.UI
         private const string IconUpgrade = "Textures/UI/PlanetaryConquest/Icons/icon_pc_upgrade";
         private const string IconMetal = "Textures/UI/PlanetaryConquest/Icons/icon_pc_metal";
         private const string IconCrystal = "Textures/UI/PlanetaryConquest/Icons/icon_pc_crystal";
+        private const string IconOrganic = "Textures/UI/PlanetaryConquest/Icons/icon_pc_organic";
         private const string IconWarning = "Textures/UI/PlanetaryConquest/Icons/icon_pc_warning";
         private const string IconCheck = "Textures/UI/PlanetaryConquest/Icons/icon_pc_check";
         private const string IconCancel = "Textures/UI/PlanetaryConquest/Icons/icon_pc_cancel";
@@ -67,6 +68,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _resSobValue;
         private Label _resMetValue;
         private Label _resMinValue;
+        private Label _resOrgValue;
 
         private Button _buildModeBtn;
         private Button _primaryActionBtn;
@@ -185,8 +187,6 @@ namespace PlanetDiscover.Presentation.UI
         private static string Loc(string key, string pt, string en)
         {
             var lang = ActiveLang;
-            if (lang == GameLanguage.BR)
-                return pt ?? en ?? string.Empty;
             if (!string.IsNullOrEmpty(key))
             {
                 string fromCat = ConquestLocalization.Get(lang, key, null, null);
@@ -199,8 +199,6 @@ namespace PlanetDiscover.Presentation.UI
         private static string LocFmt(string key, string ptFmt, string enFmt, params object[] args)
         {
             var lang = ActiveLang;
-            if (lang == GameLanguage.BR)
-                return SafeFormat(ptFmt ?? enFmt ?? string.Empty, args);
             if (!string.IsNullOrEmpty(key))
             {
                 string fromCat = ConquestLocalization.Get(lang, key, null, null);
@@ -220,8 +218,6 @@ namespace PlanetDiscover.Presentation.UI
 
         private static string LocStageLabel(PlanetConquestStage stage)
         {
-            if (ActiveLang == GameLanguage.BR)
-                return PlanetConquestManager.GetStageLabel(stage);
             switch (stage)
             {
                 case PlanetConquestStage.OrbitalContested:
@@ -239,8 +235,6 @@ namespace PlanetDiscover.Presentation.UI
 
         private static string LocNextObjective(PlanetNode planet, PlanetConquestRecord record)
         {
-            if (ActiveLang == GameLanguage.BR)
-                return PlanetConquestManager.GetNextObjectiveText(planet, record);
             string name = planet != null ? planet.Name : (record != null ? record.PlanetId : Loc("conquest.planet_fallback", "Planeta", "Planet"));
             if (record == null)
                 return LocFmt("conquest.obj_select",
@@ -304,12 +298,15 @@ namespace PlanetDiscover.Presentation.UI
             string sobLbl = Loc("res.sovereigns", "SOB", "SOB");
             string metLbl = Loc("res.metals", "Metal", "Metals");
             string minLbl = Loc("res.minerals", "Cristal", "Minerals");
+            string orgLbl = Loc("res.organic", "Orgânico", "Organic");
             string dustLbl = Loc("conquest.star_dust", "Pó de Estrela", "Star Dust");
 
             _victoryRewardsList.Clear();
             AddRewardChip(IconSob, $"+{reward.Sovereigns:N0} {sobLbl}", new Color(1.00f, 0.84f, 0.34f));
             AddRewardChip(IconMetal, $"+{reward.Metals} {metLbl}", new Color(0.76f, 0.88f, 1.00f));
             AddRewardChip(IconCrystal, $"+{reward.Minerals} {minLbl}", new Color(0.45f, 0.94f, 1.00f));
+            if (reward.Organic > 0)
+                AddRewardChip(IconOrganic, $"+{reward.Organic} {orgLbl}", new Color(0.45f, 0.96f, 0.66f));
             AddRewardChip(IconStar, $"+{reward.CrystalDust} {dustLbl}", new Color(0.84f, 0.56f, 1.00f));
 
             _victoryTimer = 0f;
@@ -339,18 +336,32 @@ namespace PlanetDiscover.Presentation.UI
             bool isLandingFx = msStage == MothershipConquestStage.DescendingTouchdown ||
                                msStage == MothershipConquestStage.SmokeLightningMetamorphosis;
 
-            int builtCount = 0;
-            int totalPalette = BaseBuildingCatalog.Palette().Count;
+            int coreBuilt = 0;
+            int coreMax = BaseBuildingCatalog.Palette().Count;
+            int defBuilt = 0;
+            int defMax = 0;
             if (rec.IsConquered)
             {
                 var fp = _session.GetActiveBaseFootprint();
                 foreach (var def in BaseBuildingCatalog.Palette())
-                    if (fp.CountOf(def.Id) > 0) builtCount++;
+                    if (fp.CountOf(def.Id) > 0) coreBuilt++;
+                foreach (var def in BaseBuildingCatalog.ExpandedDefenses)
+                {
+                    int cap = Math.Max(1, def.MaxCount);
+                    defMax += cap;
+                    defBuilt += Math.Min(cap, fp.CountOf(def.Id));
+                }
+            }
+            else
+            {
+                foreach (var def in BaseBuildingCatalog.ExpandedDefenses)
+                    defMax += Math.Max(1, def.MaxCount);
             }
 
             int gold = _session.Inventory != null ? _session.Inventory.Gold : 0;
             int metals = _session.ResourceMine != null ? _session.ResourceMine.Metals : 0;
             int minerals = _session.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
+            int organic = _session.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
 
             var activeSiege = _session.PlanetConquest != null ? _session.PlanetConquest.GetActiveSiege(planet.PlanetId) : null;
             bool isUnderSiege = activeSiege != null && activeSiege.Active;
@@ -362,13 +373,15 @@ namespace PlanetDiscover.Presentation.UI
 
             bool hasFirstBase = _session.PlanetConquest != null && _session.PlanetConquest.HasFirstBase;
             bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planet.PlanetId);
-            bool showTerraNovaPassive = isTerraNova && _session.PlanetConquest != null && _session.PlanetConquest.TerraNovaConquered;
-            int tnPassMin = showTerraNovaPassive ? _session.PlanetConquest.TerraNovaTotalPassiveMineralsCredited : 0;
+            bool colonyHandlesTerraNova = isTerraNova && rec.IsConquered;
+            bool showLegacyTnPassive = isTerraNova && !colonyHandlesTerraNova && _session.PlanetConquest != null && _session.PlanetConquest.TerraNovaConquered;
+            int tnPassMin = isTerraNova && _session.PlanetConquest != null ? _session.PlanetConquest.TerraNovaTotalPassiveMineralsCredited : 0;
+            int tnPassOrg = isTerraNova && _session.PlanetConquest != null ? _session.PlanetConquest.TerraNovaTotalPassiveOrganicCredited : 0;
             var lang = ActiveLang;
             string sig = $"{lang}|{planet.PlanetId}|{rec.Stage}|{rec.GroundBattleWon}|{rec.ColonyLevel}|{rec.AccumulatedSovereigns}|" +
                          $"{rec.TotalPendingResources}|{isHovering}|{isLandingFx}|{hasFirstBase}|" +
-                         $"{isTerraNova}|{showTerraNovaPassive}|{tnPassMin}|" +
-                         $"{builtCount}/{totalPalette}|{gold}|{metals}|{minerals}|" +
+                         $"{isTerraNova}|{showLegacyTnPassive}|{tnPassMin}|{tnPassOrg}|" +
+                         $"{coreBuilt}/{coreMax}|{defBuilt}/{defMax}|{gold}|{metals}|{minerals}|{organic}|" +
                          $"{isUnderSiege}|{colonyCount}|{prodPct:0}|{warpPct:0}|{bonusSup}";
             if (!force && sig == _lastSignature) return;
             _lastSignature = sig;
@@ -431,6 +444,7 @@ namespace PlanetDiscover.Presentation.UI
                 _stepperRow.style.display = DisplayStyle.Flex;
                 _colonyMetaRow.style.display = DisplayStyle.None;
                 _buildModeBtn.style.display = DisplayStyle.None;
+                _trackerObjective.tooltip = "";
 
                 UpdateStepVisual(0, Loc("conquest.step_orbit", "1. ÓRBITA 3D", "1. 3D ORBIT"), rec.OrbitCleared, rec.Stage == PlanetConquestStage.OrbitalContested);
                 UpdateStepVisual(1, Loc("conquest.step_rts", "2. CONQUISTA (RTS)", "2. CONQUEST (RTS)"), rec.GroundBattleWon, rec.Stage == PlanetConquestStage.GroundConquestBattle || (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding && !rec.GroundBattleWon));
@@ -487,7 +501,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                var (sovCycle, metCycle, minCycle, _) = PlanetConquestManager.ComputeCycleYield(planet, rec.ColonyLevel);
+                var (sovCycle, metCycle, minCycle, orgCycle) = PlanetConquestManager.ComputeCycleYield(planet, rec.ColonyLevel);
                 _trackerTag.text = rec.IsFirstBase
                     ? Loc("conquest.tag_first_active", "1ª BASE OFICIAL · COLÔNIA ATIVA", "1ST OFFICIAL BASE · ACTIVE COLONY")
                     : LocFmt("conquest.tag_colony_active", "COLÔNIA #{0} · ATIVA", "COLONY #{0} · ACTIVE", rec.ConqueredOrder);
@@ -500,11 +514,13 @@ namespace PlanetDiscover.Presentation.UI
 
                 _buildModeBtn.style.display = _onOpenBuildMode != null ? DisplayStyle.Flex : DisplayStyle.None;
 
-                bool baseComplete = builtCount >= totalPalette;
-                float pct = totalPalette > 0 ? Mathf.Clamp01(builtCount / (float)totalPalette) * 100f : 100f;
+                bool baseComplete = coreBuilt >= coreMax;
+                float pct = coreMax > 0 ? Mathf.Clamp01(coreBuilt / (float)coreMax) * 100f : 100f;
+                string coreLbl = Loc("conquest.core_short", "NÚCLEO", "CORE").ToUpperInvariant();
+                string defLbl = Loc("conquest.defenses_short", "DEF", "DEF").ToUpperInvariant();
                 _buildingsProgressLabel.text = baseComplete
-                    ? LocFmt("conquest.base_complete", "BASE COMPLETA ({0}/{1})", "BASE COMPLETE ({0}/{1})", builtCount, totalPalette)
-                    : $"{Loc("hud.buildings", "ESTRUTURAS", "BUILDINGS").ToUpperInvariant()} {builtCount}/{totalPalette}";
+                    ? $"{LocFmt("conquest.base_complete", "BASE COMPLETA ({0}/{1})", "BASE COMPLETE ({0}/{1})", coreBuilt, coreMax)} · {defLbl} {defBuilt}/{defMax}"
+                    : $"{coreLbl} {coreBuilt}/{coreMax} · {defLbl} {defBuilt}/{defMax}";
                 if (_buildingsCompleteIcon != null)
                     _buildingsCompleteIcon.style.display = baseComplete ? DisplayStyle.Flex : DisplayStyle.None;
                 _buildingsProgressFill.style.width = Length.Percent(pct);
@@ -512,17 +528,24 @@ namespace PlanetDiscover.Presentation.UI
                 string sobLbl = Loc("res.sovereigns", "SOB", "SOB");
                 string metLbl = Loc("res.metals", "Metal", "Metals");
                 string minLbl = Loc("res.minerals", "Cristal", "Minerals");
+                string orgLbl = Loc("res.organic", "Orgânico", "Organic");
 
                 _resSobValue.text = $"{gold:N0} {sobLbl}";
                 _resMetValue.text = $"{metals} {metLbl}";
                 _resMinValue.text = $"{minerals} {minLbl}";
+                if (_resOrgValue != null)
+                    _resOrgValue.text = $"{organic} {orgLbl}";
 
                 if (rec.HasPendingTribute)
                 {
-                    _trackerObjective.text = LocFmt("conquest.tributes_ready",
+                    string tribTxt = LocFmt("conquest.tributes_ready",
                         "Tributos prontos: +{0:N0} SOB · +{1} Metal · +{2} Cristal",
                         "Tributes ready: +{0:N0} SOB · +{1} Metals · +{2} Minerals",
                         rec.AccumulatedSovereigns, rec.AccumulatedMetals, rec.AccumulatedMinerals);
+                    if (rec.AccumulatedOrganic > 0)
+                        tribTxt += $" · +{rec.AccumulatedOrganic} {orgLbl}";
+                    _trackerObjective.text = tribTxt;
+                    _trackerObjective.tooltip = Loc("conquest.tributes", "Tributos", "Tributes");
                     ConfigureButton(_primaryActionBtn, true, IconSob,
                         $"{Loc("conquest.collect", "COLETAR", "COLLECT").ToUpperInvariant()} (+{rec.AccumulatedSovereigns:N0})",
                         "tn-btn--emerald", _onCollectTributes);
@@ -530,21 +553,36 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
-                    string tnPassiveStr = "";
-                    if (showTerraNovaPassive)
+                    string suffix = $" · +{orgCycle} {orgLbl}";
+                    if (showLegacyTnPassive)
                     {
                         string totalSuffix = tnPassMin > 0
                             ? LocFmt("conquest.tn_passive_total", " (total +{0} Cristal)", " (total +{0} Minerals)", tnPassMin)
                             : "";
-                        tnPassiveStr = LocFmt("conquest.tn_passive_fmt",
+                        suffix += LocFmt("conquest.tn_passive_fmt",
                             "  ·  Terra Nova: +{0:0} Cristal/h{1}",
                             "  ·  Terra Nova: +{0:0} Minerals/h{1}",
                             _session.PlanetConquest.TerraNovaMineralsPerHour, totalSuffix);
                     }
+                    else
+                    {
+                        string srcLabel = isUnderSiege
+                            ? Loc("conquest.income_src_siege", "Tributos 60s (-50% cerco)", "Tributes 60s (-50% siege)")
+                            : Loc("conquest.income_src_tributes", "Tributos 60s", "Tributes 60s");
+                        suffix += $" · {srcLabel}";
+                    }
                     _trackerObjective.text = LocFmt("conquest.cycle_fmt",
                         "Ciclo: +{0} SOB · +{1} Metal · +{2} Cristal{3}",
                         "Cycle: +{0} SOB · +{1} Metals · +{2} Minerals{3}",
-                        sovCycle, metCycle, minCycle, tnPassiveStr);
+                        sovCycle, metCycle, minCycle, suffix);
+                    _trackerObjective.tooltip = tnPassMin > 0 || tnPassOrg > 0
+                        ? LocFmt("conquest.cycle_tooltip_legacy",
+                            "Fonte ativa: Tributos de Colônia (60s). Histórico legado: +{0} Cristal / +{1} Orgânico.",
+                            "Active source: Colony Tributes (60s). Legacy credited: +{0} Minerals / +{1} Organic.",
+                            tnPassMin, tnPassOrg)
+                        : Loc("conquest.colony_active",
+                            "Colônia ativa gerando recursos e SOB automaticamente.",
+                            "Active colony generating resources and SOB automatically.");
                     ConfigureButton(_primaryActionBtn, false, null, "", null, null);
                 }
 
@@ -781,7 +819,7 @@ namespace PlanetDiscover.Presentation.UI
             progWrap.pickingMode = PickingMode.Ignore;
             progWrap.AddToClassList("tn-progress-wrap");
 
-            _buildingsProgressLabel = new Label($"{Loc("hud.buildings", "ESTRUTURAS", "BUILDINGS").ToUpperInvariant()} 0/6");
+            _buildingsProgressLabel = new Label($"{Loc("conquest.core_short", "NÚCLEO", "CORE").ToUpperInvariant()} 0/6 · {Loc("conquest.defenses_short", "DEF", "DEF").ToUpperInvariant()} 0/54");
             _buildingsProgressLabel.pickingMode = PickingMode.Ignore;
             _buildingsProgressLabel.AddToClassList("tn-progress-label");
             progWrap.Add(_buildingsProgressLabel);
@@ -809,7 +847,8 @@ namespace PlanetDiscover.Presentation.UI
             resStrip.AddToClassList("tn-resource-strip");
             resStrip.Add(CreateResIconChip(IconSob, $"0 {Loc("res.sovereigns", "SOB", "SOB")}", "tn-res-chip-item--sob", out _resSobValue));
             resStrip.Add(CreateResIconChip(IconMetal, $"0 {Loc("res.metals", "Metal", "Metals")}", "tn-res-chip-item--met", out _resMetValue));
-            resStrip.Add(CreateResIconChip(IconCrystal, $"0 {Loc("res.minerals", "Cristal", "Minerals")}", "tn-res-chip-item--min", out _resMinValue, isLast: true));
+            resStrip.Add(CreateResIconChip(IconCrystal, $"0 {Loc("res.minerals", "Cristal", "Minerals")}", "tn-res-chip-item--min", out _resMinValue));
+            resStrip.Add(CreateResIconChip(IconOrganic, $"0 {Loc("res.organic", "Orgânico", "Organic")}", "tn-res-chip-item--org", out _resOrgValue, isLast: true));
             _colonyMetaRow.Add(resStrip);
             trackerInner.Add(_colonyMetaRow);
 

@@ -107,7 +107,7 @@ namespace PlanetDiscover.Core.World
                 var cell = PeekTile(p.X, p.Z);
                 if (cell.Structure != null) return false;
                 if (!overridesGroundWalkable && !cell.IsWalkable()) return false;
-                if (overridesGroundWalkable && cell.Ground != GroundType.Water) return false;
+                if (overridesGroundWalkable && cell.Ground != GroundType.Water && !cell.IsWalkable()) return false;
             }
 
             foreach (var p in footprint)

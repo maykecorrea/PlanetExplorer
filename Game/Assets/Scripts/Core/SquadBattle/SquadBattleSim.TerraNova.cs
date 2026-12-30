@@ -425,10 +425,131 @@ namespace PlanetDiscover.Core.SquadBattle
         }
 
         /// <summary>
-        /// Botão Rápido: evolui as Torres de Defesa da Base.
+        /// Retorna todas as estruturas de produção de tropas (Quartel, Covil de Monstros e Hangar de Naves).
+        /// </summary>
+        public List<SquadEntity> GetAllProductionBuildings(SquadFaction faction, bool completedOnly = false)
+        {
+            var list = new List<SquadEntity>();
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var e = Entities[i];
+                if (!e.Alive || e.Faction != faction || !e.IsBuilding || e.Building == null) continue;
+                if (completedOnly && e.UnderConstruction) continue;
+                var br = e.Building.StructureBranch;
+                if (br == SquadStructureBranch.GroundBarracks
+                    || br == SquadStructureBranch.MonsterDen
+                    || br == SquadStructureBranch.ShipHangar)
+                {
+                    list.Add(e);
+                }
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Botão Rápido: constrói uma Torre de Defesa se não houver nenhuma; caso já exista, evolui as Torres.
         /// </summary>
         public bool TryQuickBuildDefenseTower(SquadFaction faction, out string feedback)
         {
+            string towerId = SquadCatalog.TowerOf(faction);
+            SquadEntity anyTower = null;
+            bool hasCompletedTower = false;
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var e = Entities[i];
+                if (!e.Alive || e.Faction != faction || !e.IsBuilding) continue;
+                if (e.DefId != towerId && (e.Building == null || e.Building.StructureBranch != SquadStructureBranch.Tower)) continue;
+                if (anyTower == null) anyTower = e;
+                if (!e.UnderConstruction) { hasCompletedTower = true; break; }
+            }
+
+            if (!hasCompletedTower && anyTower == null)
+            {
+                var def = SquadCatalog.Building(towerId);
+                if (def == null)
+                {
+                    feedback = LocalizationCatalog.T(
+                        "Definição de Torre de Defesa não encontrada.",
+                        "Defense Tower definition not found.");
+                    return false;
+                }
+                var p = Player(faction);
+                if (!HasCompleted(faction, def.RequiresBuilding))
+                {
+                    feedback = LocalizeCommandResult(SquadCommandResult.MissingRequirement);
+                    return false;
+                }
+                if (p.Minerals < def.CostMinerals)
+                {
+                    feedback = LocalizeCommandResult(SquadCommandResult.NotEnoughMinerals);
+                    return false;
+                }
+                if (p.Metals < def.CostMetals)
+                {
+                    feedback = LocalizeCommandResult(SquadCommandResult.NotEnoughMetals);
+                    return false;
+                }
+
+                var myBase = GetMainBase(faction);
+                Vec2 anchor = myBase != null ? myBase.Pos : ResolveInitialBaseAnchor(faction);
+                Vec2 center = new Vec2(Grid.WorldWidth * 0.5f, Grid.WorldHeight * 0.5f);
+                Vec2 toCenter = (center - anchor).Normalized;
+                if (toCenter.SqrLength < 0.01f)
+                    toCenter = faction == SquadFaction.Void ? new Vec2(-0.707f, -0.707f) : new Vec2(0.707f, 0.707f);
+                Vec2 desired = anchor + toCenter * 10f;
+
+                if (!SquadPlacementRules.TryFindNearestValid(this, faction, towerId, desired, 16, out Vec2 buildPos))
+                {
+                    var eval = SquadPlacementRules.Evaluate(this, faction, towerId, desired);
+                    feedback = LocalizePlacementFail(eval.OverallReason);
+                    return false;
+                }
+
+                var builder = FindBestBuilderWorker(faction, buildPos);
+                if (builder != null)
+                {
+                    var buildRes = OrderBuild(builder, towerId, buildPos, queue: false);
+                    if (buildRes == SquadCommandResult.Ok)
+                    {
+                        feedback = LocalizationCatalog.T(
+                            "Coletor enviado para construir Torre de Defesa!",
+                            "Collector dispatched to build a Defense Tower!");
+                        return true;
+                    }
+                    feedback = LocalizeCommandResult(buildRes);
+                    return false;
+                }
+
+                p.Minerals -= def.CostMinerals;
+                p.Metals -= def.CostMetals;
+                var placed = PlaceBuilding(towerId, faction, buildPos, complete: false);
+                if (placed == null)
+                {
+                    p.Minerals += def.CostMinerals;
+                    p.Metals += def.CostMetals;
+                    feedback = LocalizeCommandResult(SquadCommandResult.InvalidPlacement);
+                    return false;
+                }
+                feedback = LocalizationCatalog.T(
+                    "Fundação de Torre de Defesa posicionada!",
+                    "Defense Tower foundation placed!");
+                return true;
+            }
+
+            if (!hasCompletedTower && anyTower != null)
+            {
+                int pct = (int)Math.Round(Math.Max(0f, Math.Min(1f, anyTower.BuildProgress)) * 100f);
+                if (!HasWorkerBuildingOrRepairing(faction, anyTower))
+                {
+                    var helper = FindBestBuilderWorker(faction, anyTower.Pos);
+                    if (helper != null) OrderRepair(new[] { helper.Id }, anyTower.Id, queue: false);
+                }
+                feedback = LocalizationCatalog.T(
+                    $"Torre de Defesa em construção ({pct}%).",
+                    $"Defense Tower under construction ({pct}%).");
+                return false;
+            }
+
             var res = TryUpgradeStructure(faction, SquadStructureBranch.Tower);
             if (res == SquadCommandResult.Ok)
             {
@@ -468,15 +589,17 @@ namespace PlanetDiscover.Core.SquadBattle
             var enemyBase = GetEnemyMainBase(faction);
             Vec2 targetPos = enemyBase != null
                 ? enemyBase.Pos
-                : (ActiveMap != null ? ActiveMap.VoidStart : new Vec2(138f, 138f));
+                : (ActiveMap != null
+                    ? (faction == SquadFaction.Expedition ? ActiveMap.VoidStart : ActiveMap.ExpeditionStart)
+                    : (faction == SquadFaction.Expedition ? new Vec2(Grid.WorldWidth - 20f, Grid.WorldHeight - 20f) : new Vec2(20f, 20f)));
 
             var troops = GetBaseCombatTroopIds(faction);
             if (troops.Count > 0)
                 IssueGroupOrder(troops, SquadOrder.AttackMove(targetPos), queue: false);
 
-            var allBarracks = GetAllBarracks(faction, completedOnly: false);
-            for (int i = 0; i < allBarracks.Count; i++)
-                SetRally(allBarracks[i], targetPos, enemyBase != null ? enemyBase.Id : 0);
+            var allProd = GetAllProductionBuildings(faction, completedOnly: false);
+            for (int i = 0; i < allProd.Count; i++)
+                SetRally(allProd[i], targetPos, enemyBase != null ? enemyBase.Id : 0);
 
             TerraNovaTutorial?.NotifyAttackCommandIssued();
             Alert(faction, troops.Count > 0
@@ -495,17 +618,24 @@ namespace PlanetDiscover.Core.SquadBattle
         public int CommandBaseTroopsDefendBase(SquadFaction faction)
         {
             var myBase = GetMainBase(faction);
-            Vec2 defendPos = myBase != null
-                ? myBase.Pos + new Vec2(10f, 10f)
-                : (ActiveMap != null ? ActiveMap.ExpeditionStart + new Vec2(10f, 10f) : new Vec2(40f, 40f));
+            Vec2 anchor = myBase != null
+                ? myBase.Pos
+                : (ActiveMap != null
+                    ? (faction == SquadFaction.Void ? ActiveMap.VoidStart : ActiveMap.ExpeditionStart)
+                    : new Vec2(40f, 40f));
+            Vec2 center = new Vec2(Grid.WorldWidth * 0.5f, Grid.WorldHeight * 0.5f);
+            Vec2 toCenter = (center - anchor).Normalized;
+            if (toCenter.SqrLength < 0.01f)
+                toCenter = faction == SquadFaction.Void ? new Vec2(-0.707f, -0.707f) : new Vec2(0.707f, 0.707f);
+            Vec2 defendPos = anchor + toCenter * 10f;
 
             var troops = GetBaseCombatTroopIds(faction);
             if (troops.Count > 0)
                 IssueGroupOrder(troops, SquadOrder.AttackMove(defendPos), queue: false);
 
-            var allBarracks = GetAllBarracks(faction, completedOnly: false);
-            for (int i = 0; i < allBarracks.Count; i++)
-                SetRally(allBarracks[i], defendPos, 0);
+            var allProd = GetAllProductionBuildings(faction, completedOnly: false);
+            for (int i = 0; i < allProd.Count; i++)
+                SetRally(allProd[i], defendPos, 0);
 
             Alert(faction, troops.Count > 0
                 ? LocalizationCatalog.T(
@@ -535,9 +665,9 @@ namespace PlanetDiscover.Core.SquadBattle
             if (troops.Count > 0)
                 IssueGroupOrder(troops, SquadOrder.AttackMove(hero.Pos), queue: false);
 
-            var allBarracks = GetAllBarracks(faction, completedOnly: false);
-            for (int i = 0; i < allBarracks.Count; i++)
-                SetRally(allBarracks[i], hero.Pos, hero.Id);
+            var allProd = GetAllProductionBuildings(faction, completedOnly: false);
+            for (int i = 0; i < allProd.Count; i++)
+                SetRally(allProd[i], hero.Pos, hero.Id);
 
             Alert(faction, troops.Count > 0
                 ? LocalizationCatalog.T(
@@ -710,18 +840,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private bool CanStandWithClearance(Vec2 center, float radius)
         {
-            if (!Grid.IsWalkableWorld(center)) return false;
-            float r = Math.Max(0.15f, radius);
-            float d = r * 0.70710678f;
-            if (!Grid.IsWalkableWorld(new Vec2(center.X + r, center.Z))) return false;
-            if (!Grid.IsWalkableWorld(new Vec2(center.X - r, center.Z))) return false;
-            if (!Grid.IsWalkableWorld(new Vec2(center.X, center.Z + r))) return false;
-            if (!Grid.IsWalkableWorld(new Vec2(center.X, center.Z - r))) return false;
-            if (!Grid.IsWalkableWorld(new Vec2(center.X + d, center.Z + d))) return false;
-            if (!Grid.IsWalkableWorld(new Vec2(center.X - d, center.Z + d))) return false;
-            if (!Grid.IsWalkableWorld(new Vec2(center.X + d, center.Z - d))) return false;
-            if (!Grid.IsWalkableWorld(new Vec2(center.X - d, center.Z - d))) return false;
-            return true;
+            return Grid.IsCircleWalkable(center, radius);
         }
 
         private static void CancelOrdersForManualMove(SquadEntity h)

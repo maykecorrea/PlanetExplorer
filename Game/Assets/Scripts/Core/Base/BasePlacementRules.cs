@@ -53,6 +53,7 @@ namespace PlanetDiscover.Core.Base
     public sealed class BaseFootprintGrid
     {
         private readonly HashSet<long> _blockedGround = new HashSet<long>();
+        private readonly HashSet<long> _waterGround = new HashSet<long>();
         private readonly HashSet<long> _occupied = new HashSet<long>();
         private readonly List<PlacedBaseBuilding> _buildings = new List<PlacedBaseBuilding>();
 
@@ -67,7 +68,26 @@ namespace PlanetDiscover.Core.Base
         private static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
 
         public void MarkGroundBlocked(int x, int z) => _blockedGround.Add(Key(x, z));
+
+        /// <summary>Marca um tile como água construível apenas por estruturas com <see cref="BaseBuildingDefinition.CanPlaceOnWater"/>.</summary>
+        public void MarkWaterGround(int x, int z)
+        {
+            long k = Key(x, z);
+            _blockedGround.Add(k);
+            _waterGround.Add(k);
+        }
+
+        public bool IsWaterGround(int x, int z) => Zone.Contains(x, z) && _waterGround.Contains(Key(x, z));
         public bool IsGroundBuildable(int x, int z) => Zone.Contains(x, z) && !_blockedGround.Contains(Key(x, z));
+
+        public bool IsAdjacentToBuildableLand(int x, int z)
+        {
+            return IsGroundBuildable(x - 1, z)
+                || IsGroundBuildable(x + 1, z)
+                || IsGroundBuildable(x, z - 1)
+                || IsGroundBuildable(x, z + 1);
+        }
+
         public bool IsOccupied(int x, int z) => _occupied.Contains(Key(x, z));
         public void MarkOccupied(int x, int z) => _occupied.Add(Key(x, z));
 
@@ -90,8 +110,8 @@ namespace PlanetDiscover.Core.Base
         public bool HasHeadquarters => CountOf(BaseBuildingCatalog.HeadquartersId) > 0;
 
         /// <summary>
-        /// Lê a zona da base do mundo real: água/lava, fazenda, plantações e nós de recurso bloqueiam o chão;
-        /// estruturas ocupam; prédios do catálogo viram <see cref="PlacedBaseBuilding"/>.
+        /// Lê a zona da base do mundo real: água/lava, fazenda, plantações e nós de recurso bloqueiam o chão
+        /// (tiles de água livres ficam também marcados para pontes ancoradas); estruturas ocupam; prédios do catálogo viram <see cref="PlacedBaseBuilding"/>.
         /// </summary>
         public static BaseFootprintGrid FromWorldGrid(WorldGrid3D grid, BaseBuildZone zone)
         {
@@ -102,11 +122,14 @@ namespace PlanetDiscover.Core.Base
                 for (int x = fp.Zone.MinX; x <= fp.Zone.MaxX; x++)
                 {
                     var cell = grid.PeekTile(x, z);
-                    bool badGround = cell.Ground == GroundType.Water || cell.Ground == GroundType.LavaCrust
-                                     || cell.IsFarmZone
-                                     || (cell.Crop != null && cell.Crop.HasSeed)
-                                     || cell.ResourceNode != ResourceNodeType.None;
-                    if (badGround) fp.MarkGroundBlocked(x, z);
+                    bool nonWaterBlocker = cell.Ground == GroundType.LavaCrust
+                                           || cell.IsFarmZone
+                                           || (cell.Crop != null && cell.Crop.HasSeed)
+                                           || cell.ResourceNode != ResourceNodeType.None;
+                    if (cell.Ground == GroundType.Water && !nonWaterBlocker)
+                        fp.MarkWaterGround(x, z);
+                    else if (nonWaterBlocker || cell.Ground == GroundType.Water)
+                        fp.MarkGroundBlocked(x, z);
 
                     var st = cell.Structure;
                     if (st == null) continue;
@@ -182,6 +205,53 @@ namespace PlanetDiscover.Core.Base
             return new TileCoord(cursorX - (width - 1) / 2, cursorZ - (depth - 1) / 2);
         }
 
+        public const int DefaultRevealRadiusTiles = 4;
+
+        /// <summary>Raio total de visão em tiles (mesma fórmula do anel holográfico e da névoa da base).</summary>
+        public static float ComputeTotalRevealRadiusTiles(int revealRadiusTiles, int width, int depth)
+        {
+            int baseRadius = revealRadiusTiles > 0 ? revealRadiusTiles : DefaultRevealRadiusTiles;
+            return baseRadius + Math.Max(Math.Max(1, width), Math.Max(1, depth)) * 0.5f;
+        }
+
+        public static float ComputeTotalRevealRadiusTiles(BaseBuildingDefinition def, int rotationQuarterTurns = 0)
+        {
+            if (def == null) return ComputeTotalRevealRadiusTiles(DefaultRevealRadiusTiles, 1, 1);
+            RotatedSize(def, rotationQuarterTurns, out int w, out int d);
+            return ComputeTotalRevealRadiusTiles(def.RevealRadiusTiles, w, d);
+        }
+
+        /// <summary>Raio total de visão em metros (ex.: para desenhar o anel de <c>RevealRadiusTiles</c>).</summary>
+        public static float ComputeTotalRevealRadiusMeters(int revealRadiusTiles, int width, int depth, float tileScaleMeters)
+        {
+            return ComputeTotalRevealRadiusTiles(revealRadiusTiles, width, depth) * tileScaleMeters;
+        }
+
+        public static float ComputeTotalRevealRadiusMeters(BaseBuildingDefinition def, int rotationQuarterTurns, float tileScaleMeters)
+        {
+            return ComputeTotalRevealRadiusTiles(def, rotationQuarterTurns) * tileScaleMeters;
+        }
+
+        private static bool CanTileHostBuilding(BaseFootprintGrid grid, BaseBuildingDefinition def, int x, int z)
+        {
+            if (grid.IsGroundBuildable(x, z)) return true;
+            return def != null && def.CanPlaceOnWater && grid.IsWaterGround(x, z);
+        }
+
+        private static bool HasLandAnchorForBridge(BaseFootprintGrid grid, int originX, int originZ, int width, int depth)
+        {
+            for (int dz = 0; dz < depth; dz++)
+            {
+                for (int dx = 0; dx < width; dx++)
+                {
+                    int x = originX + dx, z = originZ + dz;
+                    if (grid.IsGroundBuildable(x, z) || grid.IsAdjacentToBuildableLand(x, z))
+                        return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>Tile revelado = dentro do raio de visão do QG ou de algum prédio já erguido (névoa da base).</summary>
         public static bool IsRevealed(BaseFootprintGrid grid, int x, int z)
         {
@@ -190,10 +260,10 @@ namespace PlanetDiscover.Core.Base
             for (int i = 0; i < list.Count; i++)
             {
                 var b = list[i];
-                int radius = BaseBuildingCatalog.TryGet(b.BuildingId, out var def) ? def.RevealRadiusTiles : 4;
+                int radius = BaseBuildingCatalog.TryGet(b.BuildingId, out var def) ? def.RevealRadiusTiles : DefaultRevealRadiusTiles;
                 float dx = x - b.CenterX;
                 float dz = z - b.CenterZ;
-                float r = radius + Math.Max(b.Width, b.Depth) * 0.5f;
+                float r = ComputeTotalRevealRadiusTiles(radius, b.Width, b.Depth);
                 if (dx * dx + dz * dz <= r * r) return true;
             }
             return false;
@@ -217,13 +287,19 @@ namespace PlanetDiscover.Core.Base
             if (def == null || grid == null)
             {
                 ev.Failure = BasePlacementFailure.UnknownBuilding;
-                ev.Message = "Prédio desconhecido.";
+                ev.Message = DescribeFailure(ev.Failure, def);
                 return ev;
             }
 
             RotatedSize(def, ev.RotationQuarterTurns, out ev.Width, out ev.Depth);
 
             bool headquarters = def.IsHeadquarters;
+            bool touchesWater = false;
+            for (int dz = 0; dz < ev.Depth && !touchesWater; dz++)
+                for (int dx = 0; dx < ev.Width; dx++)
+                    if (grid.IsWaterGround(originX + dx, originZ + dz)) { touchesWater = true; break; }
+            bool bridgeWaterAnchored = !touchesWater || !def.CanPlaceOnWater || HasLandAnchorForBridge(grid, originX, originZ, ev.Width, ev.Depth);
+
             BasePlacementFailure tileFailure = BasePlacementFailure.None;
             for (int dz = 0; dz < ev.Depth; dz++)
             {
@@ -232,7 +308,8 @@ namespace PlanetDiscover.Core.Base
                     int x = originX + dx, z = originZ + dz;
                     BasePlacementFailure f = BasePlacementFailure.None;
                     if (!grid.Zone.Contains(x, z)) f = BasePlacementFailure.OutOfZone;
-                    else if (!grid.IsGroundBuildable(x, z)) f = BasePlacementFailure.BlockedGround;
+                    else if (!CanTileHostBuilding(grid, def, x, z)) f = BasePlacementFailure.BlockedGround;
+                    else if (def.CanPlaceOnWater && !bridgeWaterAnchored && grid.IsWaterGround(x, z)) f = BasePlacementFailure.BlockedGround;
                     else if (grid.IsOccupied(x, z)) f = BasePlacementFailure.Overlap;
                     else if (!headquarters && !IsRevealed(grid, x, z)) f = BasePlacementFailure.NotRevealed;
                     ev.Tiles.Add(new TileCoord(x, z));
@@ -253,9 +330,51 @@ namespace PlanetDiscover.Core.Base
             return ev;
         }
 
+        public static string GetFailureLocalizationKey(BasePlacementFailure f)
+        {
+            switch (f)
+            {
+                case BasePlacementFailure.None: return "base_build.err.none";
+                case BasePlacementFailure.ColonyNotFounded: return "base_build.err.colony_not_founded";
+                case BasePlacementFailure.HeadquartersMissing: return "base_build.err.hq_missing";
+                case BasePlacementFailure.LimitReached: return "base_build.err.limit_reached";
+                case BasePlacementFailure.OutOfZone: return "base_build.err.out_of_zone";
+                case BasePlacementFailure.NotRevealed: return "base_build.err.not_revealed";
+                case BasePlacementFailure.BlockedGround: return "base_build.err.blocked_ground";
+                case BasePlacementFailure.Overlap: return "base_build.err.overlap";
+                case BasePlacementFailure.CannotAfford: return "base_build.err.cannot_afford";
+                default: return "base_build.err.unknown";
+            }
+        }
+
         public static string DescribeFailure(BasePlacementFailure f, BaseBuildingDefinition def)
         {
-            string name = def != null ? def.NamePt : "Prédio";
+            return DescribeFailure(f, def, preferPortuguese: true);
+        }
+
+        public static string DescribeFailure(BasePlacementFailure f, BaseBuildingDefinition def, bool preferPortuguese)
+        {
+            string name = def != null ? (preferPortuguese ? def.NamePt : def.NameEn) : (preferPortuguese ? "Prédio" : "Building");
+            if (!preferPortuguese)
+            {
+                switch (f)
+                {
+                    case BasePlacementFailure.None: return $"{name}: valid spot. Click to build.";
+                    case BasePlacementFailure.ColonyNotFounded: return "Land the Mothership and found the colony before building.";
+                    case BasePlacementFailure.HeadquartersMissing: return "The base requires a Headquarters to build.";
+                    case BasePlacementFailure.LimitReached:
+                        return def != null && def.MaxCount > 1
+                            ? $"Limit reached for {name} ({def.MaxCount}/{def.MaxCount})."
+                            : $"{name} is already built in this base.";
+                    case BasePlacementFailure.OutOfZone: return "Outside the buildable base zone.";
+                    case BasePlacementFailure.NotRevealed: return "Unrevealed ground: build near the HQ or another building.";
+                    case BasePlacementFailure.BlockedGround: return "Invalid ground (water, farm, crop, or resource node).";
+                    case BasePlacementFailure.Overlap: return "Overlaps another structure.";
+                    case BasePlacementFailure.CannotAfford: return $"Insufficient resources: {BaseBuildingCatalog.FormatCost(def.Cost)}.";
+                    default: return "Unknown building.";
+                }
+            }
+
             switch (f)
             {
                 case BasePlacementFailure.None: return $"{name}: posição livre. Clique para construir.";
@@ -512,11 +631,15 @@ namespace PlanetDiscover.Core.Base
             // verifica se todos os tiles já estavam revelados na grade original (com o prédio antes da remoção).
             if (!ev.IsValid && ev.Failure == BasePlacementFailure.NotRevealed)
             {
-                bool allRevealedBefore = true;
+                bool touchesWater = false;
                 for (int i = 0; i < ev.Tiles.Count; i++)
+                    if (withoutSelf.IsWaterGround(ev.Tiles[i].X, ev.Tiles[i].Z)) { touchesWater = true; break; }
+                bool waterOk = !touchesWater || !def.CanPlaceOnWater || HasLandAnchorForBridge(withoutSelf, ev.OriginX, ev.OriginZ, ev.Width, ev.Depth);
+                bool allRevealedBefore = waterOk;
+                for (int i = 0; allRevealedBefore && i < ev.Tiles.Count; i++)
                 {
                     var t = ev.Tiles[i];
-                    if (!withoutSelf.Zone.Contains(t.X, t.Z) || !withoutSelf.IsGroundBuildable(t.X, t.Z)
+                    if (!withoutSelf.Zone.Contains(t.X, t.Z) || !CanTileHostBuilding(withoutSelf, def, t.X, t.Z)
                         || withoutSelf.IsOccupied(t.X, t.Z) || !IsRevealed(grid, t.X, t.Z))
                     {
                         allRevealedBefore = false;

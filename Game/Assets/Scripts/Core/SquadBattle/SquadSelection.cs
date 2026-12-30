@@ -120,10 +120,10 @@ namespace PlanetDiscover.Core.SquadBattle
         public void AssignGroup(int index, SquadBattleSim sim = null) { var g = _groups[Clamp(index)]; g.Clear(); g.AddRange(OwnedOnly(Selected, sim)); Changed(); }
         public void AddToGroup(int index, SquadBattleSim sim = null) { var g = _groups[Clamp(index)]; foreach (var id in OwnedOnly(Selected, sim)) if (!g.Contains(id)) g.Add(id); Changed(); }
 
-        private List<int> _ownedScratch = new List<int>();
+        private readonly List<int> _ownedScratch = new List<int>();
         private List<int> OwnedOnly(List<int> ids, SquadBattleSim sim)
         {
-            _ownedScratch = new List<int>();
+            _ownedScratch.Clear();
             foreach (var id in ids)
             {
                 if (sim != null)
@@ -161,7 +161,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 var first = sim.GetAlive(Selected[0]);
                 if (first != null && first.Faction != Owner && !sim.IsVisibleTo(Owner, first)) Selected.Clear();
             }
-            for (int i = 0; i < 10; i++) _groups[i].RemoveAll(id => { var e = sim.Get(id); return e == null || (!e.Alive && !e.IsHero); });
+            for (int i = 0; i < 10; i++) _groups[i].RemoveAll(id => { var e = sim.Get(id); return e == null || e.Faction != Owner || (!e.Alive && !e.IsHero); });
             if (before != Selected.Count) Changed();
         }
 
@@ -234,7 +234,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 }
                 if (clicked != null && clicked.IsResource && e.IsWorker) { sim.IssueOrder(e, SquadOrder.Gather(clicked.Id), queue); result = SquadOrderType.Gather; continue; }
                 if (clicked != null && clicked.IsBuilding && clicked.Faction == owner && e.IsWorker && e.Carry > 0 && clicked.Building.IsDropoff) { sim.IssueOrder(e, SquadOrder.Return(), queue); result = SquadOrderType.ReturnCargo; continue; }
-                if (clicked != null && clicked.IsBuilding && clicked.Faction == owner && e.IsWorker && e.Carry == 0 && clicked.Building != null && (clicked.UnderConstruction || clicked.Hp < clicked.MaxHp - 0.01f)) { sim.IssueOrder(e, SquadOrder.Repair(clicked.Id), queue); result = SquadOrderType.Repair; continue; }
+                if (clicked != null && clicked.IsBuilding && clicked.Faction == owner && e.IsWorker && (!clicked.Building.IsDropoff || e.Carry == 0) && clicked.Building != null && (clicked.UnderConstruction || clicked.Hp < clicked.MaxHp - 0.01f)) { sim.IssueOrder(e, SquadOrder.Repair(clicked.Id), queue); result = SquadOrderType.Repair; continue; }
                 if (clicked != null && !clicked.IsResource && SquadBattleSim.AreEnemies(owner, clicked.Faction))
                 {
                     if (sim.CanHitDomain(e, clicked))

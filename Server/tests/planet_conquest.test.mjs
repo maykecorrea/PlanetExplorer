@@ -1,40 +1,66 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createAccountHttpHandler, createAccountStore, openAccountDatabase } from '../account_store.mjs';
 import { createCompleteGameDatabase } from '../game_database.mjs';
 import {
+  BATTLE_NONCE_TTL_MS,
   CONQUEST_STAGE,
   DEFEAT_REWARD_COOLDOWN_MS,
+  MAX_ACCUMULATED_CYCLES,
   MAX_COLONY_LEVEL,
+  MIN_BATTLE_DURATION_SECONDS,
   MIN_COLONY_LEVEL_FOR_SIEGE,
   MIN_DEFEAT_REWARD_SECONDS,
   OPEN_WORLD_HALF_TILES,
   PLANET_CONQUEST_CATALOG,
   REPEAT_WIN_REWARD_CAP,
   REPEAT_WIN_REWARD_MULTIPLIER,
+  SIEGE_COOLDOWN_MS,
   SIEGE_TRIBUTE_MULTIPLIER,
   computeBattleRewards,
   computeColonyUpgradeCost,
   computeCycleYield,
   computeGalacticBonuses,
+  computeSiegeVictoryRewards,
   createPlanetConquestHttpHandler,
   createPlanetConquestStore,
   ensurePlanetConquestSchema,
   getConquestPlanetDef,
 } from '../planet_conquest.mjs';
+import {
+  createStoryProgressionHttpHandler,
+  createStoryProgressionStore,
+} from '../story_progression.mjs';
 import { createMatchApp, createPvPServerState } from '../server.mjs';
 
-async function startConquestTestServer() {
-  let fakeNowMs = Date.parse('2026-12-25T12:00:00Z');
-  const db = openAccountDatabase(':memory:');
+const TEST_INTERNAL_KEY = 'test-conquest-internal-key-2026';
+
+async function startConquestTestServer(opts = {}) {
+  let fakeNowMs = opts.initialNowMs ?? Date.parse('2026-12-25T12:00:00Z');
+  const dbPath = opts.dbPath || ':memory:';
+  const db = openAccountDatabase(dbPath);
+  const noLimit = { hit: () => ({ allowed: true }), peek: () => ({ allowed: true }), reset: () => {} };
   const accountStore = createAccountStore(db);
-  const conquestStore = createPlanetConquestStore(db, { now: () => fakeNowMs });
-  const accountHandler = createAccountHttpHandler(accountStore);
+  const conquestStore = createPlanetConquestStore(db, {
+    now: () => fakeNowMs,
+    ...(opts.storeOptions || {}),
+  });
+  const storyStore = createStoryProgressionStore(db, {
+    now: () => fakeNowMs,
+    planetConquestStore: conquestStore,
+  });
+  const accountHandler = createAccountHttpHandler(accountStore, { limiter: noLimit });
+  const storyProgressionHandler = createStoryProgressionHttpHandler(accountStore, storyStore, { limiter: noLimit });
   const planetConquestHandler = createPlanetConquestHttpHandler(accountStore, conquestStore, {
-    limiter: { hit: () => ({ allowed: true }) },
+    limiter: noLimit,
+    internalKey: opts.internalKey !== undefined ? opts.internalKey : TEST_INTERNAL_KEY,
   });
   const app = createMatchApp(createPvPServerState(), async () => {}, {
     accountHandler,
+    storyProgressionHandler,
     planetConquestHandler,
     accountStore,
   });
@@ -45,23 +71,48 @@ async function startConquestTestServer() {
   return {
     baseUrl,
     db,
+    accountStore,
     conquestStore,
+    storyStore,
+    getNowMs: () => fakeNowMs,
     advanceSeconds: (sec) => { fakeNowMs += Math.round(sec * 1000); },
-    close: () => new Promise((resolve) => app.close(() => { db.close(); resolve(); })),
+    close: () => new Promise((resolve) => {
+      app.closeAllConnections?.();
+      app.close(() => { db.close(); resolve(); });
+    }),
   };
 }
 
-async function reqJson(baseUrl, method, path, token = null, body = null) {
-  const headers = { Accept: 'application/json' };
+async function reqJson(baseUrl, method, urlPath, token = null, body = null, extraHeaders = {}) {
+  const headers = { Accept: 'application/json', ...extraHeaders };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== null) headers['Content-Type'] = 'application/json';
-  const res = await fetch(baseUrl + path, {
+  const res = await fetch(baseUrl + urlPath, {
     method,
     headers,
     body: body !== null ? JSON.stringify(body) : undefined,
   });
   const json = await res.json();
-  return { status: res.status, body: json };
+  return { status: res.status, body: json, headers: res.headers };
+}
+
+async function reqRaw(baseUrl, method, urlPath, token = null, rawBody = undefined, extraHeaders = {}) {
+  const headers = { Accept: 'application/json', ...extraHeaders };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (rawBody !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(baseUrl + urlPath, {
+    method,
+    headers,
+    body: rawBody,
+  });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  return { status: res.status, body: json, text, headers: res.headers };
 }
 
 async function registerPlayer(baseUrl, username, email) {
@@ -76,7 +127,45 @@ async function registerPlayer(baseUrl, username, email) {
   return { accountId: r.body.account.accountId, token: r.body.token };
 }
 
-test('Planet Conquest unit: fórmulas de rendimento, custo de upgrade e recompensas de batalha', () => {
+async function startBattleNonce(baseUrl, token, planetId, heroLevel = 1, kind = undefined) {
+  const body = { planetId, heroLevel };
+  if (kind !== undefined) body.kind = kind;
+  const r = await reqJson(baseUrl, 'POST', '/api/conquest/start-battle', token, body);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return r.body;
+}
+
+async function startSiegeNonce(baseUrl, token, planetId) {
+  const r = await reqJson(baseUrl, 'POST', '/api/conquest/start-siege-battle', token, { planetId });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.kind, 'siege');
+  return r.body;
+}
+
+async function conquerPlanet(srv, token, planetId, { heroLevel = 1, clearOrbitFirst = true, tileX = 9, tileZ = -2 } = {}) {
+  if (clearOrbitFirst) {
+    const clr = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', token, { planetId, heroLevel });
+    assert.equal(clr.status, 200, JSON.stringify(clr.body));
+  }
+  const sb = await startBattleNonce(srv.baseUrl, token, planetId, heroLevel);
+  srv.advanceSeconds(30);
+  const rep = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', token, {
+    planetId,
+    won: true,
+    heroLevel,
+    battleId: sb.battleId,
+  });
+  assert.equal(rep.status, 200, JSON.stringify(rep.body));
+  const fnd = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', token, {
+    planetId,
+    tileX,
+    tileZ,
+  });
+  assert.equal(fnd.status, 200, JSON.stringify(fnd.body));
+  return fnd.body;
+}
+
+test('Planet Conquest unit: fórmulas de rendimento, custo de upgrade, recompensas de batalha e cerco escalado', () => {
   const terra = getConquestPlanetDef('planet_terra_verde');
   assert.ok(terra);
   assert.equal(terra.defaultOrbitCleared, false);
@@ -98,7 +187,28 @@ test('Planet Conquest unit: fórmulas de rendimento, custo de upgrade e recompen
   assert.ok(winRew.sovereigns > loseRew.sovereigns);
   assert.ok(winRew.crystalDust > loseRew.crystalDust);
 
-  // CRUD em game_database.mjs
+  // Repeat-win constants (alinhados ao contrato endurecido)
+  assert.equal(REPEAT_WIN_REWARD_MULTIPLIER, 0.20);
+  assert.deepEqual(REPEAT_WIN_REWARD_CAP, {
+    sovereigns: 150,
+    metals: 12,
+    minerals: 12,
+    organic: 10,
+    crystalDust: 25,
+  });
+
+  // Escala de recompensa de vitória em cerco (piso legado em Common/D1/str=1, escala por raridade/danger/strength)
+  const sCommon1 = computeSiegeVictoryRewards(terra, 5, 1);
+  assert.deepEqual(sCommon1, { sovereigns: 960, crystalDust: 135, metals: 26, minerals: 26, organic: 19 });
+  const sCommon3 = computeSiegeVictoryRewards(terra, 5, 3);
+  assert.equal(sCommon3.sovereigns, Math.round(960 * 1.2));
+  assert.ok(sCommon3.crystalDust > sCommon1.crystalDust);
+  assert.ok(sCommon3.metals > sCommon1.metals);
+  const leg = getConquestPlanetDef('cosmos_planet_17');
+  const sLeg5 = computeSiegeVictoryRewards(leg, 5, 5);
+  assert.ok(sLeg5.sovereigns > sCommon3.sovereigns);
+
+  // CRUD legado em game_database.mjs
   const gameDb = createCompleteGameDatabase();
   const up = gameDb.upsertPlanetConquest('acc_test', 'planet_oceania', { stage: 4, colonyLevel: 2 });
   assert.equal(up.ok, true);
@@ -108,12 +218,13 @@ test('Planet Conquest unit: fórmulas de rendimento, custo de upgrade e recompen
   assert.equal(gameDb.listPlanetConquests('acc_test').length, 0);
 });
 
-test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha, fundação, upgrade Nv.5, tributos anti-replay e cerco não-destrutivo', async () => {
+test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha com nonce, fundação, upgrade Nv.5, tributos anti-replay e cerco não-destrutivo', async () => {
   const srv = await startConquestTestServer();
   try {
     // 1. Auth 401
     assert.equal((await reqJson(srv.baseUrl, 'GET', '/api/conquest/state')).status, 401);
     assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', null, { planetId: 'planet_oceania' })).status, 401);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/start-siege-battle', null, { planetId: 'planet_terra_verde' })).status, 401);
 
     const p1 = await registerPlayer(srv.baseUrl, 'Conqueror1', 'conq1@planetdiscover.test');
     const p2 = await registerPlayer(srv.baseUrl, 'Conqueror2', 'conq2@planetdiscover.test');
@@ -194,12 +305,24 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha, fundação,
     assert.equal(clearTerra.status, 200);
     assert.equal(clearTerra.body.orbitCleared, true);
 
-    // Vitória em Terra Nova com órbita limpa no DB -> groundBattleWon + recompensas autoritativas
-    const battleOk = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
+    // Sem battleId -> 422 battle_id_required
+    const noNonce = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
       accountId: p1.accountId,
       planetId: 'planet_terra_verde',
       won: true,
       durationSeconds: 210,
+    });
+    assert.equal(noNonce.status, 422);
+    assert.equal(noNonce.body.code, 'battle_id_required');
+
+    // Vitória em Terra Nova com start-battle + battleId + órbita limpa no DB -> groundBattleWon + recompensas autoritativas
+    const sbTerra = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(210);
+    const battleOk = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
+      accountId: p1.accountId,
+      planetId: 'planet_terra_verde',
+      won: true,
+      battleId: sbTerra.battleId,
       troopsTrained: 15,
       creepsKilled: 30,
       relaysCaptured: 2,
@@ -208,6 +331,8 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha, fundação,
     assert.equal(battleOk.status, 200);
     assert.equal(battleOk.body.ok, true);
     assert.equal(battleOk.body.groundBattleWon, true);
+    assert.equal(battleOk.body.durationSeconds, 210);
+    assert.equal(battleOk.body.hasReward, true);
     assert.ok(battleOk.body.rewards.sovereigns > 0);
     assert.ok(battleOk.body.rewards.metals > 0);
     assert.ok(battleOk.body.rewards.minerals > 0);
@@ -224,12 +349,13 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha, fundação,
     assert.equal(found1.status, 200);
     assert.equal(found1.body.alreadyConquered, false);
     assert.equal(found1.body.colonyLevel, 1);
+    assert.equal(found1.body.hasReward, true);
     assert.equal(found1.body.reward.isFirstBase, true);
     assert.equal(found1.body.state.firstBasePlanetId, 'planet_terra_verde');
     assert.equal(found1.body.state.totalConquered, 1);
     assert.ok(found1.body.state.galacticBonuses.xpBonusPercent > 0);
 
-    // Anti-dupe na fundação: reposiciona QG sem pagar recompensa novamente
+    // Anti-dupe na fundação: sem allowRelocate não paga recompensa novamente nem reloca
     const dupFound = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p1.token, {
       accountId: p1.accountId,
       planetId: 'planet_terra_verde',
@@ -238,6 +364,7 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha, fundação,
     });
     assert.equal(dupFound.status, 200);
     assert.equal(dupFound.body.alreadyConquered, true);
+    assert.equal(dupFound.body.hasReward, false);
     assert.equal(dupFound.body.reward, null);
     assert.deepEqual(dupFound.body.rewards, { sovereigns: 0, metals: 0, minerals: 0, organic: 0, crystalDust: 0 });
 
@@ -263,6 +390,7 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha, fundação,
       assert.equal(up.status, 200);
       assert.equal(up.body.colonyLevel, targetLv);
       assert.equal(up.body.cost.organic, 0);
+      assert.equal(up.body.hasNextUpgradeCost, targetLv < MAX_COLONY_LEVEL);
     }
     const overMax = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p1.token, {
       accountId: p1.accountId,
@@ -282,7 +410,7 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha, fundação,
     srv.advanceSeconds(180);
     const col1 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p1.token, {
       accountId: p1.accountId,
-      planetId: null, // coleta todas as colônias
+      planetId: null,
     });
     assert.equal(col1.status, 200);
     assert.equal(col1.body.collected.planetsCollected, 1);
@@ -294,43 +422,87 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha, fundação,
     assert.equal(colReplay.status, 200);
     assert.equal(colReplay.body.collected.sovereigns, 0);
 
-    // Cerco: vitória concede Soberanos + crystalDust e limpa cerco
+    // Cerco: start-siege-battle exige cerco ativo; vitória exige nonce e paga recompensa escalada por strength=3
+    const noActiveSiegeNonce = await reqJson(srv.baseUrl, 'POST', '/api/conquest/start-siege-battle', p1.token, {
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(noActiveSiegeNonce.status, 409);
+    assert.equal(noActiveSiegeNonce.body.code, 'siege_not_active');
+
     const trg1 = srv.conquestStore.triggerSiege(p1.accountId, 'planet_terra_verde', 3);
     assert.equal(trg1.status, 200);
+    const expectedSiegeRew = computeSiegeVictoryRewards(getConquestPlanetDef('planet_terra_verde'), MAX_COLONY_LEVEL, 3);
     const stSiege = await reqJson(srv.baseUrl, 'GET', `/api/conquest/state?accountId=${p1.accountId}`, p1.token);
     assert.equal(stSiege.body.state.activeSieges.length, 1);
+    assert.equal(stSiege.body.state.activeSieges[0].rewardSovereigns, expectedSiegeRew.sovereigns);
+    assert.equal(stSiege.body.state.activeSieges[0].rewardCrystalDust, expectedSiegeRew.crystalDust);
 
-    const resWin = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p1.token, {
+    // resolve-siege sem battleId -> 422 battle_id_required
+    const resMissingNonce = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p1.token, {
       accountId: p1.accountId,
       planetId: 'planet_terra_verde',
       won: true,
     });
+    assert.equal(resMissingNonce.status, 422);
+    assert.equal(resMissingNonce.body.code, 'battle_id_required');
+
+    // start-siege-battle + fast win -> 422 battle_too_fast; após 20s -> 200 com recompensa escalada
+    const siegeSession = await startSiegeNonce(srv.baseUrl, p1.token, 'planet_terra_verde');
+    const resFast = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p1.token, {
+      accountId: p1.accountId,
+      planetId: 'planet_terra_verde',
+      won: true,
+      battleId: siegeSession.battleId,
+    });
+    assert.equal(resFast.status, 422);
+    assert.equal(resFast.body.code, 'battle_too_fast');
+
+    srv.advanceSeconds(20);
+    const resWin = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p1.token, {
+      accountId: p1.accountId,
+      planetId: 'planet_terra_verde',
+      won: true,
+      battleId: siegeSession.battleId,
+    });
     assert.equal(resWin.status, 200);
     assert.equal(resWin.body.siegeCleared, true);
     assert.equal(resWin.body.colonyRetained, true);
-    assert.ok(resWin.body.rewards.sovereigns > 0);
-    assert.ok(resWin.body.rewards.crystalDust > 0);
+    assert.equal(resWin.body.hasReward, true);
+    assert.deepEqual(resWin.body.rewards, expectedSiegeRew);
     assert.equal(resWin.body.state.activeSieges.length, 0);
+    assert.ok(resWin.body.record.siegeLastResolvedAtIso);
 
     // Anti-replay de recompensa de cerco
     const resReplay = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p1.token, {
       accountId: p1.accountId,
       planetId: 'planet_terra_verde',
       won: true,
+      battleId: siegeSession.battleId,
     });
     assert.equal(resReplay.status, 200);
     assert.equal(resReplay.body.alreadyResolved, true);
+    assert.equal(resReplay.body.hasReward, false);
     assert.equal(resReplay.body.rewards.sovereigns, 0);
 
-    // Derrota no cerco NUNCA deleta ou rebaixa a colônia
-    srv.conquestStore.triggerSiege(p1.accountId, 'planet_terra_verde', 2);
+    // Cooldown imediato de cerco -> 429; após SIEGE_COOLDOWN_MS permite novo cerco; derrota NUNCA deleta ou rebaixa a colônia
+    const trgCd = srv.conquestStore.triggerSiege(p1.accountId, 'planet_terra_verde', 2);
+    assert.equal(trgCd.status, 429);
+    assert.equal(trgCd.body.code, 'siege_cooldown');
+
+    srv.advanceSeconds(SIEGE_COOLDOWN_MS / 1000 + 1);
+    const trg2 = srv.conquestStore.triggerSiege(p1.accountId, 'planet_terra_verde', 2);
+    assert.equal(trg2.status, 200);
+    const siegeLossSession = await startSiegeNonce(srv.baseUrl, p1.token, 'planet_terra_verde');
+    srv.advanceSeconds(20);
     const resLoss = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p1.token, {
       accountId: p1.accountId,
       planetId: 'planet_terra_verde',
       won: false,
+      battleId: siegeLossSession.battleId,
     });
     assert.equal(resLoss.status, 200);
     assert.equal(resLoss.body.colonyRetained, true);
+    assert.equal(resLoss.body.hasReward, false);
     assert.equal(resLoss.body.rewards.sovereigns, 0);
     assert.equal(resLoss.body.rewards.crystalDust, 0);
     assert.equal(resLoss.body.state.totalConquered, 1);
@@ -346,7 +518,6 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b�
   assert.equal(MIN_COLONY_LEVEL_FOR_SIEGE, 2);
   assert.equal(SIEGE_TRIBUTE_MULTIPLIER, 0.5);
 
-  // Matemática alinhada com PlanetConquestSystem.cs:625-639
   const b0 = computeGalacticBonuses([]);
   assert.equal(b0.conqueredColonyCount, 0);
   assert.equal(b0.passiveProductionBonusPct, 0);
@@ -366,7 +537,6 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b�
   assert.equal(b2.warpFuelCostMultiplier, 0.9);
   assert.equal(b2.initialRtsSupplyBonus, 4);
 
-  // Cap de -25% no desconto de combustível warp com 7 colônias
   const sevenRows = [
     'planet_terra_verde', 'planet_oceania', 'planet_cristal',
     'planet_vulcan', 'planet_duna', 'planet_ferrum', 'planet_vyr',
@@ -381,33 +551,11 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b�
   try {
     const p = await registerPlayer(srv.baseUrl, 'SiegeCheck', 'siegecheck@planetdiscover.test');
 
-    // Conquista Terra Nova (Nv. 1): limpa órbita no DB antes da batalha terrestre
-    const clr = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, {
-      accountId: p.accountId,
-      planetId: 'planet_terra_verde',
-      heroLevel: 1,
-    });
-    assert.equal(clr.status, 200);
-    const bat = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
-      accountId: p.accountId,
-      planetId: 'planet_terra_verde',
-      won: true,
-      durationSeconds: 30,
-    });
-    assert.equal(bat.status, 200);
-    const fnd = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p.token, {
-      accountId: p.accountId,
-      planetId: 'planet_terra_verde',
-      tileX: 5,
-      tileZ: 5,
-    });
-    assert.equal(fnd.status, 200);
-    assert.equal(fnd.body.colonyLevel, 1);
-
-    // Verifica bônus galácticos via HTTP
-    assert.equal(fnd.body.state.galacticBonuses.passiveProductionBonusPct, 4);
-    assert.equal(fnd.body.state.galacticBonuses.warpFuelDiscountPct, 5);
-    assert.equal(fnd.body.state.galacticBonuses.initialRtsSupplyBonus, 2);
+    const fnd = await conquerPlanet(srv, p.token, 'planet_terra_verde', { heroLevel: 1, tileX: 5, tileZ: 5 });
+    assert.equal(fnd.colonyLevel, 1);
+    assert.equal(fnd.state.galacticBonuses.passiveProductionBonusPct, 4);
+    assert.equal(fnd.state.galacticBonuses.warpFuelDiscountPct, 5);
+    assert.equal(fnd.state.galacticBonuses.initialRtsSupplyBonus, 2);
 
     // Cerco em colônia Nv. 1 deve ser REJEITADO
     const siegeLv1 = srv.conquestStore.triggerSiege(p.accountId, 'planet_terra_verde', 1);
@@ -427,7 +575,6 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b�
     assert.equal(siegeLv2.status, 200);
     assert.equal(siegeLv2.body.siegeActive, true);
 
-    // Avança 2 ciclos sob cerco e verifica penalidade de -50% com bônus galáctico (1.04×)
     const gMult = 1.04;
     const baseYield = computeCycleYield(getConquestPlanetDef('planet_terra_verde'), 2);
     const expectedCycleSov = Math.max(1, Math.round(baseYield.sovereigns * gMult * SIEGE_TRIBUTE_MULTIPLIER));
@@ -447,13 +594,17 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b�
     assert.equal(colSiege.body.collected.organic, expectedCycleOrg * 2);
     assert.ok(colSiege.body.collected.sovereigns < Math.round(baseYield.sovereigns * gMult) * 2);
 
-    // Resolve cerco e confirma volta a 100% (* galacticMult) no próximo ciclo
+    // Resolve cerco com nonce de cerco e confirma volta a 100% (* galacticMult) no próximo ciclo
+    const sbSiege = await startSiegeNonce(srv.baseUrl, p.token, 'planet_terra_verde');
+    srv.advanceSeconds(20);
     const clear = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p.token, {
       accountId: p.accountId,
       planetId: 'planet_terra_verde',
       won: true,
+      battleId: sbSiege.battleId,
     });
     assert.equal(clear.status, 200);
+    assert.equal(clear.body.siegeCleared, true);
 
     srv.advanceSeconds(60);
     const colFull = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, {
@@ -467,10 +618,49 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b�
   }
 });
 
-test('Planet Conquest catalog parity: 26 conquistáveis, 11 extras cosmos_planet_*, planet_secret_aether Nv.1 e schema FK/index', () => {
+test('Planet Conquest catalog parity: 26 conquistáveis, core 11 biome, cosmos_planet_17/19, planet_secret_aether e schema', () => {
   const conquerable = PLANET_CONQUEST_CATALOG.filter((p) => !p.isOrigin);
   assert.equal(PLANET_CONQUEST_CATALOG.length, 27);
   assert.equal(conquerable.length, 26);
+
+  // Core 11 planetas possuem biome preenchido e defaultOrbitCleared correto
+  const core11Biomes = {
+    planet_terra_verde: ['Temperate', false],
+    planet_oceania: ['Oceanic', false],
+    planet_cristal: ['Crystalline', false],
+    planet_vulcan: ['Volcanic', false],
+    planet_duna: ['Arid', false],
+    planet_khardun: ['Arid', true],
+    planet_ferrum: ['Volcanic', false],
+    planet_vyr: ['Temperate', false],
+    planet_fenda: ['Crystalline', false],
+    planet_eclipse: ['Arid', false],
+    planet_anu_core: ['Crystalline', false],
+  };
+  for (const [id, [biome, defaultOrbit]] of Object.entries(core11Biomes)) {
+    const def = getConquestPlanetDef(id);
+    assert.ok(def, `Missing core planet ${id}`);
+    assert.equal(def.biome, biome, `${id} biome mismatch`);
+    assert.equal(def.defaultOrbitCleared, defaultOrbit, `${id} defaultOrbitCleared mismatch`);
+    assert.equal(def.supportsRts, true, `${id} should support RTS`);
+  }
+
+  // Secretos alinhados: cosmos_planet_17 (Volcanic) e cosmos_planet_19 (Danger 3 / Rare) + progressão monotônica
+  const p14 = getConquestPlanetDef('cosmos_planet_14');
+  const p17 = getConquestPlanetDef('cosmos_planet_17');
+  const p19 = getConquestPlanetDef('cosmos_planet_19');
+  const p25 = getConquestPlanetDef('cosmos_planet_25');
+  assert.equal(p14.requiredMinLevel, 24);
+  assert.equal(p19.biome, 'Volcanic');
+  assert.equal(p19.dangerLevel, 3);
+  assert.equal(p19.rarity, 'Rare');
+  assert.equal(p19.requiredMinLevel, 30);
+  assert.equal(p17.biome, 'Volcanic');
+  assert.equal(p17.dangerLevel, 4);
+  assert.equal(p17.rarity, 'Legendary');
+  assert.equal(p17.requiredMinLevel, 38);
+  assert.equal(p25.requiredMinLevel, 46);
+  assert.ok(p14.requiredMinLevel < p19.requiredMinLevel && p19.requiredMinLevel < p17.requiredMinLevel && p17.requiredMinLevel < p25.requiredMinLevel);
 
   const expectedExtras = [
     ['cosmos_planet_12', 'Vespera Prime', 'Temperate', 1, 'Common'],
@@ -495,12 +685,14 @@ test('Planet Conquest catalog parity: 26 conquistáveis, 11 extras cosmos_planet
     assert.equal(def.rarity, rarity);
     assert.equal(def.isOrigin, false);
     assert.equal(def.isSecret, false);
+    assert.equal(def.supportsRts, true);
   }
 
   const secretAether = getConquestPlanetDef('planet_secret_aether');
   assert.ok(secretAether);
   assert.equal(secretAether.isSecret, true);
   assert.equal(secretAether.requiredMinLevel, 1);
+  assert.equal(secretAether.supportsRts, false);
 
   const db = openAccountDatabase(':memory:');
   try {
@@ -508,17 +700,25 @@ test('Planet Conquest catalog parity: 26 conquistáveis, 11 extras cosmos_planet
     ensurePlanetConquestSchema(db);
     const fks = db.prepare("PRAGMA foreign_key_list('player_planet_conquests')").all();
     assert.ok(fks.some((fk) => fk.table === 'accounts' && fk.from === 'account_id' && fk.to === 'id' && fk.on_delete === 'CASCADE'));
-    const idx = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_planet_conquests_acc_stage'").get();
-    assert.equal(idx?.name, 'idx_planet_conquests_acc_stage');
+    const indexes = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((r) => r.name);
+    assert.ok(indexes.includes('idx_planet_conquests_acc_stage'));
+    assert.ok(indexes.includes('idx_planet_conquests_siege_exp'));
+    assert.ok(indexes.includes('idx_conquest_battle_sessions_acc'));
+    assert.ok(indexes.includes('idx_conquest_battle_sessions_exp'));
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name);
+    assert.ok(tables.includes('conquest_battle_sessions'));
+    assert.ok(tables.includes('conquest_defeat_cooldowns'));
   } finally {
     db.close();
   }
 });
 
-test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger-siege HTTP & expiração, start-battle nonce e anti-farm', async () => {
+test('Planet Conquest hardening: tileX/tileZ, trigger-siege interno/dev/cooldown/expiração, nonces e anti-farm 0.20', async () => {
   const srv = await startConquestTestServer();
+  const prevDev = process.env.PD_ENABLE_DEV_ROUTES;
+  delete process.env.PD_ENABLE_DEV_ROUTES;
   try {
-    // Rotas novas exigem auth 401
+    // Rotas protegidas exigem auth 401
     assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', null, { planetId: 'planet_terra_verde' })).status, 401);
     assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/start-battle', null, { planetId: 'planet_terra_verde' })).status, 401);
 
@@ -540,20 +740,17 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
       heroLevel: 1,
     })).status, 200);
 
-    const sb = await reqJson(srv.baseUrl, 'POST', '/api/conquest/start-battle', p1.token, {
-      planetId: 'planet_terra_verde',
-      heroLevel: 1,
-    });
-    assert.equal(sb.status, 200);
-    assert.match(sb.body.battleId, /^btl_[0-9a-f]{24}$/);
-    assert.ok(Number.isFinite(sb.body.startedAtMs));
+    const sb = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    assert.match(sb.battleId, /^btl_[0-9a-f]{24}$/);
+    assert.ok(Number.isFinite(sb.startedAtMs));
+    assert.equal(sb.minDurationSeconds, MIN_BATTLE_DURATION_SECONDS);
 
-    // report-battle com battleId rejeita planeta errado / conta errada / desconhecido / rápido demais no relógio server
+    // report-battle com battleId rejeita conta errada / planeta errado / desconhecido / rápido demais no relógio server
     const wrongAcc = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p2.token, {
       planetId: 'planet_terra_verde',
       won: true,
       heroLevel: 1,
-      battleId: sb.body.battleId,
+      battleId: sb.battleId,
       durationSeconds: 999,
     });
     assert.equal(wrongAcc.status, 403);
@@ -563,7 +760,7 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
       planetId: 'cosmos_planet_12',
       won: true,
       heroLevel: 15,
-      battleId: sb.body.battleId,
+      battleId: sb.battleId,
       durationSeconds: 999,
     });
     assert.equal(wrongPlanet.status, 409);
@@ -584,7 +781,7 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
       planetId: 'planet_terra_verde',
       won: true,
       heroLevel: 1,
-      battleId: sb.body.battleId,
+      battleId: sb.battleId,
       durationSeconds: 999,
     });
     assert.equal(tooFastNonce.status, 422);
@@ -596,7 +793,7 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
       planetId: 'planet_terra_verde',
       won: true,
       heroLevel: 1,
-      battleId: sb.body.battleId,
+      battleId: sb.battleId,
       creepsKilled: 20,
       relaysCaptured: 2,
       generalsDefeated: 1,
@@ -604,20 +801,33 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
     });
     assert.equal(firstWin.status, 200);
     assert.equal(firstWin.body.alreadyConquered, false);
+    assert.equal(firstWin.body.wasAlreadyConquered, false);
     assert.equal(firstWin.body.repeatVictory, false);
-    assert.equal(firstWin.body.battleId, sb.body.battleId);
+    assert.equal(firstWin.body.battleId, sb.battleId);
     assert.equal(firstWin.body.durationSeconds, 20);
 
     const replayNonce = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
       planetId: 'planet_terra_verde',
       won: true,
       heroLevel: 1,
-      battleId: sb.body.battleId,
+      battleId: sb.battleId,
     });
     assert.equal(replayNonce.status, 409);
     assert.equal(replayNonce.body.code, 'battle_already_reported');
 
-    // Validação estrita tileX/tileZ (NaN/Infinity/lixo rejeitados; fora de [-312,312] clampados)
+    // Expiração TTL de nonce (2h)
+    const expNonce = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(BATTLE_NONCE_TTL_MS / 1000 + 5);
+    const expiredRep = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      heroLevel: 1,
+      battleId: expNonce.battleId,
+    });
+    assert.equal(expiredRep.status, 404);
+    assert.equal(expiredRep.body.code, 'battle_not_found');
+
+    // Validação estrita tileX/tileZ
     const badDirect = srv.conquestStore.foundColony(p1.accountId, {
       planetId: 'planet_terra_verde',
       tileX: NaN,
@@ -646,7 +856,6 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
     assert.equal(foundedClamped.body.tileX, OPEN_WORLD_HALF_TILES);
     assert.equal(foundedClamped.body.tileZ, -OPEN_WORLD_HALF_TILES);
 
-    // Sem allowRelocate: true -> NÃO reloca QG silenciosamente
     const noRelocate = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p1.token, {
       planetId: 'planet_terra_verde',
       tileX: 12,
@@ -658,7 +867,6 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
     assert.equal(noRelocate.body.tileX, OPEN_WORLD_HALF_TILES);
     assert.equal(noRelocate.body.tileZ, -OPEN_WORLD_HALF_TILES);
 
-    // Com allowRelocate: true -> reloca QG sem duplicar recompensa
     const yesRelocate = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p1.token, {
       planetId: 'planet_terra_verde',
       tileX: 12,
@@ -672,18 +880,20 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
     assert.equal(yesRelocate.body.tileZ, -15);
     assert.equal(yesRelocate.body.reward, null);
 
-    // Anti-farm: re-vencer planeta já conquistado retorna alreadyConquered: true e payout reduzido (25% capped)
+    // Anti-farm: re-vencer planeta já conquistado exige nonce e paga 0.20 capped em {150, 12, 12, 10, 25}
     const fullWinEst = computeBattleRewards(getConquestPlanetDef('planet_terra_verde'), true, {
       creepsKilled: 200,
       relaysCaptured: 10,
       generalsDefeated: 5,
       troopsTrained: 100,
     });
+    const sbRepeat = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(120);
     const repeatWin = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
       planetId: 'planet_terra_verde',
       won: true,
       heroLevel: 1,
-      durationSeconds: 120,
+      battleId: sbRepeat.battleId,
       creepsKilled: 200,
       relaysCaptured: 10,
       generalsDefeated: 5,
@@ -692,62 +902,106 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
     assert.equal(repeatWin.status, 200);
     assert.equal(repeatWin.body.alreadyConquered, true);
     assert.equal(repeatWin.body.repeatVictory, true);
-    assert.equal(repeatWin.body.rewards.sovereigns, Math.min(REPEAT_WIN_REWARD_CAP.sovereigns, Math.round(fullWinEst.sovereigns * REPEAT_WIN_REWARD_MULTIPLIER)));
+    assert.deepEqual(repeatWin.body.rewards, {
+      sovereigns: Math.min(REPEAT_WIN_REWARD_CAP.sovereigns, Math.max(20, Math.round(fullWinEst.sovereigns * REPEAT_WIN_REWARD_MULTIPLIER))),
+      metals: Math.min(REPEAT_WIN_REWARD_CAP.metals, Math.max(1, Math.round(fullWinEst.metals * REPEAT_WIN_REWARD_MULTIPLIER))),
+      minerals: Math.min(REPEAT_WIN_REWARD_CAP.minerals, Math.max(1, Math.round(fullWinEst.minerals * REPEAT_WIN_REWARD_MULTIPLIER))),
+      organic: Math.min(REPEAT_WIN_REWARD_CAP.organic, Math.max(1, Math.round(fullWinEst.organic * REPEAT_WIN_REWARD_MULTIPLIER))),
+      crystalDust: Math.min(REPEAT_WIN_REWARD_CAP.crystalDust, Math.max(5, Math.round(fullWinEst.crystalDust * REPEAT_WIN_REWARD_MULTIPLIER))),
+    });
+    assert.deepEqual(repeatWin.body.rewards, {
+      sovereigns: 150,
+      metals: 12,
+      minerals: 12,
+      organic: 4, // (6 + 1*4 + 100/10) * 0.20 = 4 (abaixo do teto 10)
+      crystalDust: 25,
+    });
+    assert.ok(repeatWin.body.rewards.organic <= REPEAT_WIN_REWARD_CAP.organic);
     assert.ok(repeatWin.body.rewards.sovereigns < fullWinEst.sovereigns);
-    assert.ok(repeatWin.body.rewards.crystalDust <= REPEAT_WIN_REWARD_CAP.crystalDust);
 
-    // Anti-farm: derrota rápida (<15s) paga 0; derrota válida paga; cooldown 30s suprime spam seguinte; após cooldown volta a pagar
+    // Anti-farm derrota: <15s paga 0; >=15s paga; cooldown 30s suprime spam seguinte; após cooldown volta a pagar
+    const sbSpam = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(MIN_DEFEAT_REWARD_SECONDS - 1);
     const spamDefeat = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
       planetId: 'planet_terra_verde',
       won: false,
       heroLevel: 1,
-      durationSeconds: MIN_DEFEAT_REWARD_SECONDS - 1,
+      battleId: sbSpam.battleId,
       creepsKilled: 10,
     });
     assert.equal(spamDefeat.status, 200);
     assert.equal(spamDefeat.body.defeatRewardSuppressed, true);
+    assert.equal(spamDefeat.body.hasReward, false);
     assert.deepEqual(spamDefeat.body.rewards, { sovereigns: 0, metals: 0, minerals: 0, organic: 0, crystalDust: 0 });
 
+    const sbValidDefeat = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(MIN_DEFEAT_REWARD_SECONDS);
     const validDefeat = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
       planetId: 'planet_terra_verde',
       won: false,
       heroLevel: 1,
-      durationSeconds: MIN_DEFEAT_REWARD_SECONDS,
+      battleId: sbValidDefeat.battleId,
       creepsKilled: 10,
     });
     assert.equal(validDefeat.status, 200);
     assert.equal(validDefeat.body.defeatRewardSuppressed, false);
+    assert.equal(validDefeat.body.hasReward, true);
     assert.ok(validDefeat.body.rewards.sovereigns > 0);
 
+    // Dentro do cooldown de 30s (duração >= 15s, porém elapsed desde última recompensa = 15s < 30s)
+    const sbCdDefeat = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(MIN_DEFEAT_REWARD_SECONDS);
     const cdDefeat = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
       planetId: 'planet_terra_verde',
       won: false,
       heroLevel: 1,
-      durationSeconds: 30,
+      battleId: sbCdDefeat.battleId,
       creepsKilled: 10,
     });
     assert.equal(cdDefeat.status, 200);
     assert.equal(cdDefeat.body.defeatRewardSuppressed, true);
     assert.equal(cdDefeat.body.rewards.sovereigns, 0);
 
+    // Avança além dos 30s de cooldown -> volta a pagar
     srv.advanceSeconds(DEFEAT_REWARD_COOLDOWN_MS / 1000 + 1);
+    const sbAfterCd = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    srv.advanceSeconds(30);
     const afterCdDefeat = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
       planetId: 'planet_terra_verde',
       won: false,
       heroLevel: 1,
-      durationSeconds: 30,
+      battleId: sbAfterCd.battleId,
       creepsKilled: 10,
     });
     assert.equal(afterCdDefeat.status, 200);
     assert.equal(afterCdDefeat.body.defeatRewardSuppressed, false);
     assert.ok(afterCdDefeat.body.rewards.sovereigns > 0);
 
-    // POST /api/conquest/trigger-siege: Nv.1 bloqueado -> evolui Nv.2 -> aceita -> duplo trigger 409 -> expiração automática em state & resolve-siege
-    const trgLow = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', p1.token, {
+    // POST /api/conquest/trigger-siege: bloqueado (403) sem x-internal-key / PD_ENABLE_DEV_ROUTES
+    const trgNoKey = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', p1.token, {
       planetId: 'planet_terra_verde',
       strength: 2,
       durationSeconds: 120,
     });
+    assert.equal(trgNoKey.status, 403);
+    assert.equal(trgNoKey.body.code, 'forbidden_internal_route');
+
+    const trgWrongKey = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', p1.token, {
+      planetId: 'planet_terra_verde',
+      strength: 2,
+      durationSeconds: 120,
+    }, { 'x-internal-key': 'wrong-key' });
+    assert.equal(trgWrongKey.status, 403);
+    assert.equal(trgWrongKey.body.code, 'forbidden_internal_route');
+
+    const internalHdr = { 'x-internal-key': TEST_INTERNAL_KEY };
+
+    // Com x-internal-key válido: Nv.1 bloqueado -> evolui Nv.2 -> aceita -> duplo trigger 409
+    const trgLow = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', p1.token, {
+      planetId: 'planet_terra_verde',
+      strength: 2,
+      durationSeconds: 120,
+    }, internalHdr);
     assert.equal(trgLow.status, 409);
     assert.equal(trgLow.body.code, 'colony_level_too_low');
 
@@ -760,7 +1014,7 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
       planetId: 'planet_terra_verde',
       strength: 2,
       durationSeconds: 120,
-    });
+    }, internalHdr);
     assert.equal(trgOk.status, 200);
     assert.equal(trgOk.body.siegeActive, true);
     assert.ok(trgOk.body.startedAtIso);
@@ -768,9 +1022,27 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
     const trgDup = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', p1.token, {
       planetId: 'planet_terra_verde',
       strength: 4,
-    });
+    }, internalHdr);
     assert.equal(trgDup.status, 409);
     assert.equal(trgDup.body.code, 'siege_already_active');
+
+    // Nonce de ground não pode ser usado em resolve-siege (409 battle_kind_mismatch) e vice-versa
+    const groundNonceForSiege = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    const siegeNonceForGround = await startSiegeNonce(srv.baseUrl, p1.token, 'planet_terra_verde');
+    const wrongKindSiege = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p1.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      battleId: groundNonceForSiege.battleId,
+    });
+    assert.equal(wrongKindSiege.status, 409);
+    assert.equal(wrongKindSiege.body.code, 'battle_kind_mismatch');
+    const wrongKindGround = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      battleId: siegeNonceForGround.battleId,
+    });
+    assert.equal(wrongKindGround.status, 409);
+    assert.equal(wrongKindGround.body.code, 'battle_kind_mismatch');
 
     // Expira via GET /api/conquest/state
     srv.advanceSeconds(121);
@@ -780,13 +1052,27 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
     assert.deepEqual(stExpired.body.expiredSiegePlanetIds, ['planet_terra_verde']);
     assert.equal(stExpired.body.state.activeSieges.length, 0);
 
-    // Trigger novamente (agora livre!) e expira via POST /api/conquest/resolve-siege
+    // Re-trigger imediato após expiração -> 429 siege_cooldown
+    const trgImmediate = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', p1.token, {
+      planetId: 'planet_terra_verde',
+      strength: 3,
+      durationSeconds: 60,
+    }, internalHdr);
+    assert.equal(trgImmediate.status, 429);
+    assert.equal(trgImmediate.body.code, 'siege_cooldown');
+    assert.ok(trgImmediate.body.retryAfterSec > 0);
+
+    // Avança além do cooldown e testa PD_ENABLE_DEV_ROUTES=1 liberando trigger-siege sem x-internal-key
+    srv.advanceSeconds(SIEGE_COOLDOWN_MS / 1000 + 1);
+    process.env.PD_ENABLE_DEV_ROUTES = '1';
     const trg2 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', p1.token, {
       planetId: 'planet_terra_verde',
       strength: 3,
       durationSeconds: 60,
     });
+    delete process.env.PD_ENABLE_DEV_ROUTES;
     assert.equal(trg2.status, 200);
+
     srv.advanceSeconds(61);
     const resExpired = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p1.token, {
       planetId: 'planet_terra_verde',
@@ -798,6 +1084,476 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
     assert.equal(resExpired.body.colonyRetained, true);
     assert.equal(resExpired.body.rewards.sovereigns, 0);
     assert.equal(resExpired.body.state.activeSieges.length, 0);
+  } finally {
+    if (prevDev === undefined) delete process.env.PD_ENABLE_DEV_ROUTES;
+    else process.env.PD_ENABLE_DEV_ROUTES = prevDev;
+    await srv.close();
+  }
+});
+
+test('Planet Conquest concurrency: resolve-siege concorrente tem vencedor único e sem double payout', async () => {
+  const srv = await startConquestTestServer();
+  try {
+    const p = await registerPlayer(srv.baseUrl, 'RaceHero', 'race@planetdiscover.test');
+    await conquerPlanet(srv, p.token, 'planet_terra_verde', { heroLevel: 1 });
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+    })).status, 200);
+
+    const trg = srv.conquestStore.triggerSiege(p.accountId, 'planet_terra_verde', 4, 600);
+    assert.equal(trg.status, 200);
+
+    // Duas sessões válidas de defesa de cerco disparadas em paralelo
+    const s1 = await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1, 'siege');
+    const s2 = await startSiegeNonce(srv.baseUrl, p.token, 'planet_terra_verde');
+    srv.advanceSeconds(20);
+
+    const [r1, r2] = await Promise.all([
+      reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p.token, {
+        planetId: 'planet_terra_verde',
+        won: true,
+        battleId: s1.battleId,
+      }),
+      reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p.token, {
+        planetId: 'planet_terra_verde',
+        won: true,
+        battleId: s2.battleId,
+      }),
+    ]);
+
+    assert.equal(r1.status, 200);
+    assert.equal(r2.status, 200);
+    const winners = [r1.body, r2.body].filter((b) => b.siegeCleared === true);
+    const replays = [r1.body, r2.body].filter((b) => b.alreadyResolved === true);
+    assert.equal(winners.length, 1, 'Exatamente um resolve-siege deve vencer a corrida');
+    assert.equal(replays.length, 1, 'O segundo resolve-siege deve retornar alreadyResolved');
+    assert.equal(winners[0].hasReward, true);
+    assert.deepEqual(
+      winners[0].rewards,
+      computeSiegeVictoryRewards(getConquestPlanetDef('planet_terra_verde'), 2, 4),
+    );
+    assert.equal(replays[0].hasReward, false);
+    assert.equal(replays[0].rewards.sovereigns, 0);
+
+    // kind inválido em start-battle -> 422 invalid_battle_kind
+    const badKind = await reqJson(srv.baseUrl, 'POST', '/api/conquest/start-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      kind: 'orbital',
+    });
+    assert.equal(badKind.status, 422);
+    assert.equal(badKind.body.code, 'invalid_battle_kind');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Planet Conquest SQLite restart: persiste nonces conquest_battle_sessions e cooldowns conquest_defeat_cooldowns', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-conquest-restart-'));
+  const dbPath = path.join(tmpDir, 'conquest.sqlite');
+  let clockMs = Date.parse('2026-12-26T10:00:00Z');
+
+  let srv1;
+  let srv2;
+  try {
+    srv1 = await startConquestTestServer({ dbPath, initialNowMs: clockMs });
+    const p = await registerPlayer(srv1.baseUrl, 'PersistUser', 'persist@planetdiscover.test');
+    assert.equal((await reqJson(srv1.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, {
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    })).status, 200);
+
+    // Cria nonce de batalha que ficará aberto antes do restart
+    const openSession = await startBattleNonce(srv1.baseUrl, p.token, 'planet_terra_verde', 1);
+
+    // Registra derrota válida para persistir cooldown de derrota em SQLite
+    const defSession = await startBattleNonce(srv1.baseUrl, p.token, 'planet_terra_verde', 1);
+    srv1.advanceSeconds(MIN_DEFEAT_REWARD_SECONDS);
+    const defRes = await reqJson(srv1.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: false,
+      battleId: defSession.battleId,
+      creepsKilled: 8,
+    });
+    assert.equal(defRes.status, 200);
+    assert.equal(defRes.body.defeatRewardSuppressed, false);
+    assert.ok(defRes.body.rewards.sovereigns > 0);
+
+    clockMs = srv1.getNowMs();
+    await srv1.close();
+    srv1 = null;
+
+    // Reabre o MESMO arquivo SQLite em nova instância do servidor
+    srv2 = await startConquestTestServer({ dbPath, initialNowMs: clockMs });
+
+    // 1. Cooldown de derrota sobreviveu ao restart (derrota de 15s dentro da janela de 30s -> suprimida!)
+    const defSession2 = await startBattleNonce(srv2.baseUrl, p.token, 'planet_terra_verde', 1);
+    srv2.advanceSeconds(MIN_DEFEAT_REWARD_SECONDS);
+    const defSuppressed = await reqJson(srv2.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: false,
+      battleId: defSession2.battleId,
+      creepsKilled: 8,
+    });
+    assert.equal(defSuppressed.status, 200);
+    assert.equal(defSuppressed.body.defeatRewardSuppressed, true);
+    assert.equal(defSuppressed.body.rewards.sovereigns, 0);
+
+    // 2. Nonce aberto antes do restart continua válido e respeita anti-replay após consumo
+    const winAfterRestart = await reqJson(srv2.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      battleId: openSession.battleId,
+    });
+    assert.equal(winAfterRestart.status, 200);
+    assert.equal(winAfterRestart.body.battleId, openSession.battleId);
+    assert.equal(winAfterRestart.body.durationSeconds, 30);
+
+    const replayAfterRestart = await reqJson(srv2.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      battleId: openSession.battleId,
+    });
+    assert.equal(replayAfterRestart.status, 409);
+    assert.equal(replayAfterRestart.body.code, 'battle_already_reported');
+  } finally {
+    if (srv1) await srv1.close();
+    if (srv2) await srv2.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Planet Conquest /api/story/reset limpa conquest_battle_sessions e conquest_defeat_cooldowns apenas da conta', async () => {
+  const srv = await startConquestTestServer();
+  try {
+    const p1 = await registerPlayer(srv.baseUrl, 'ResetOne', 'reset1@planetdiscover.test');
+    const p2 = await registerPlayer(srv.baseUrl, 'ResetTwo', 'reset2@planetdiscover.test');
+
+    for (const p of [p1, p2]) {
+      assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, {
+        planetId: 'planet_terra_verde',
+        heroLevel: 1,
+      })).status, 200);
+      const sbDef = await startBattleNonce(srv.baseUrl, p.token, 'planet_terra_verde', 1);
+      srv.advanceSeconds(MIN_DEFEAT_REWARD_SECONDS);
+      const d = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+        planetId: 'planet_terra_verde',
+        won: false,
+        battleId: sbDef.battleId,
+      });
+      assert.equal(d.status, 200);
+    }
+    const p1Open = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    const p2Open = await startBattleNonce(srv.baseUrl, p2.token, 'planet_terra_verde', 1);
+
+    assert.ok(srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_battle_sessions WHERE account_id = ?').get(p1.accountId).c >= 1);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_defeat_cooldowns WHERE account_id = ?').get(p1.accountId).c, 1);
+
+    const reset = await reqJson(srv.baseUrl, 'POST', '/api/story/reset', p1.token);
+    assert.equal(reset.status, 200);
+    assert.equal(reset.body.reset, true);
+    assert.ok(reset.body.clearedTables.includes('player_planet_conquests'));
+    assert.ok(reset.body.clearedTables.includes('conquest_battle_sessions'));
+    assert.ok(reset.body.clearedTables.includes('conquest_defeat_cooldowns'));
+
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS c FROM player_planet_conquests WHERE account_id = ?').get(p1.accountId).c, 0);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_battle_sessions WHERE account_id = ?').get(p1.accountId).c, 0);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_defeat_cooldowns WHERE account_id = ?').get(p1.accountId).c, 0);
+
+    // Nonce antigo de p1 passa a retornar 404
+    const stale = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
+      planetId: 'planet_terra_verde',
+      won: true,
+      battleId: p1Open.battleId,
+    });
+    assert.equal(stale.status, 404);
+    assert.equal(stale.body.code, 'battle_not_found');
+
+    // Conta p2 permanece intacta
+    assert.ok(srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_battle_sessions WHERE battle_id = ?').get(p2Open.battleId).c === 1);
+    assert.equal(srv.db.prepare('SELECT COUNT(*) AS c FROM conquest_defeat_cooldowns WHERE account_id = ?').get(p2.accountId).c, 1);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Planet Conquest clearOrbit origin lock, heroLevel omitido -> 1, e planet_secret_aether 422 rts_not_supported', async () => {
+  const srv = await startConquestTestServer();
+  try {
+    const p = await registerPlayer(srv.baseUrl, 'OriginCheck', 'origin@planetdiscover.test');
+
+    // Khar-Dûn bloqueado em clear-orbit (422)
+    const originClr = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, {
+      planetId: 'planet_khardun',
+      heroLevel: 50,
+    });
+    assert.equal(originClr.status, 422);
+    assert.equal(originClr.body.code, 'origin_planet_locked');
+
+    // heroLevel omitido ou null -> default 1 (bloqueado em cosmos_planet_12 que exige Nv.10; permitido em Terra Nova Nv.1)
+    const omitLvl = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, {
+      planetId: 'cosmos_planet_12',
+    });
+    assert.equal(omitLvl.status, 403);
+    assert.equal(omitLvl.body.code, 'level_required');
+
+    const nullLvl = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, {
+      planetId: 'cosmos_planet_12',
+      heroLevel: null,
+    });
+    assert.equal(nullLvl.status, 403);
+    assert.equal(nullLvl.body.code, 'level_required');
+
+    const terraDefaultLvl = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, {
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(terraDefaultLvl.status, 200);
+    assert.equal(terraDefaultLvl.body.orbitCleared, true);
+
+    // planet_secret_aether não suporta RTS -> 422 rts_not_supported em start-battle e report-battle
+    const aetherStart = await reqJson(srv.baseUrl, 'POST', '/api/conquest/start-battle', p.token, {
+      planetId: 'planet_secret_aether',
+      heroLevel: 99,
+    });
+    assert.equal(aetherStart.status, 422);
+    assert.equal(aetherStart.body.code, 'rts_not_supported');
+
+    const aetherReport = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
+      planetId: 'planet_secret_aether',
+      won: true,
+      heroLevel: 99,
+      battleId: 'btl_should_fail_rts_first',
+    });
+    assert.equal(aetherReport.status, 422);
+    assert.equal(aetherReport.body.code, 'rts_not_supported');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Planet Conquest cap 12 ciclos (upgradeColony), liquidação retroativa 0.5x de cerco expirado e backfill de timestamp zero', async () => {
+  const srv = await startConquestTestServer();
+  try {
+    const p = await registerPlayer(srv.baseUrl, 'CapSiegeUser', 'capsiege@planetdiscover.test');
+    await conquerPlanet(srv, p.token, 'planet_terra_verde', { heroLevel: 1 });
+
+    const terra = getConquestPlanetDef('planet_terra_verde');
+    const gMult = 1.04;
+    const lv1Yield = computeCycleYield(terra, 1);
+    const lv2Yield = computeCycleYield(terra, 2);
+    const lv1CapSov = Math.round(lv1Yield.sovereigns * gMult) * MAX_ACCUMULATED_CYCLES;
+    const lv2CapSov = Math.round(lv2Yield.sovereigns * gMult) * MAX_ACCUMULATED_CYCLES;
+
+    // Bypass de 24 ciclos bloqueado: 20 min em Nv.1 -> upgrade Nv.2 (cap 12) -> +20 min em Nv.2 -> collect (cap 12, nunca 24!)
+    srv.advanceSeconds(20 * 60);
+    const up2 = await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p.token, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+    });
+    assert.equal(up2.status, 200);
+    assert.equal(up2.body.colonyLevel, 2);
+    assert.equal(up2.body.record.accumulatedSovereigns, lv1CapSov);
+
+    srv.advanceSeconds(20 * 60);
+    const colCapped = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, {
+      accountId: p.accountId,
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(colCapped.status, 200);
+    assert.equal(colCapped.body.collected.sovereigns, lv2CapSov);
+    assert.equal(colCapped.body.collected.metals, Math.max(20, Math.round(lv2Yield.metals * gMult) * MAX_ACCUMULATED_CYCLES));
+    assert.equal(colCapped.body.collected.minerals, Math.max(20, Math.round(lv2Yield.minerals * gMult) * MAX_ACCUMULATED_CYCLES));
+    assert.equal(colCapped.body.collected.organic, Math.max(20, Math.round(lv2Yield.organic * gMult) * MAX_ACCUMULATED_CYCLES));
+
+    // Liquidação retroativa de cerco expirado: 2 ciclos pré-cerco (1.0x) + 3 ciclos sob cerco (0.5x)
+    srv.advanceSeconds(120);
+    const trg = srv.conquestStore.triggerSiege(p.accountId, 'planet_terra_verde', 2, 180);
+    assert.equal(trg.status, 200);
+    srv.advanceSeconds(181);
+    const expectedExpireIso = new Date(srv.getNowMs()).toISOString();
+
+    const colRetro = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, {
+      accountId: p.accountId,
+      planetId: 'planet_terra_verde',
+    });
+    assert.equal(colRetro.status, 200);
+
+    const fullSov = Math.round(lv2Yield.sovereigns * gMult);
+    const siegeSov = Math.max(1, Math.round(lv2Yield.sovereigns * gMult * SIEGE_TRIBUTE_MULTIPLIER));
+    const fullMet = Math.round(lv2Yield.metals * gMult);
+    const siegeMet = Math.max(1, Math.round(lv2Yield.metals * gMult * SIEGE_TRIBUTE_MULTIPLIER));
+    const fullMin = Math.round(lv2Yield.minerals * gMult);
+    const siegeMin = Math.max(1, Math.round(lv2Yield.minerals * gMult * SIEGE_TRIBUTE_MULTIPLIER));
+    const fullOrg = Math.round(lv2Yield.organic * gMult);
+    const siegeOrg = Math.max(1, Math.round(lv2Yield.organic * gMult * SIEGE_TRIBUTE_MULTIPLIER));
+
+    assert.equal(colRetro.body.collected.sovereigns, 2 * fullSov + 3 * siegeSov);
+    assert.equal(colRetro.body.collected.metals, 2 * fullMet + 3 * siegeMet);
+    assert.equal(colRetro.body.collected.minerals, 2 * fullMin + 3 * siegeMin);
+    assert.equal(colRetro.body.collected.organic, 2 * fullOrg + 3 * siegeOrg);
+    assert.ok(colRetro.body.collected.sovereigns < 5 * fullSov);
+
+    const rawRow = srv.db.prepare(
+      'SELECT siege_active, siege_started_at_iso, siege_expires_at_iso, siege_last_resolved_at_iso FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?',
+    ).get(p.accountId, 'planet_terra_verde');
+    assert.equal(rawRow.siege_active, 0);
+    assert.equal(rawRow.siege_started_at_iso, '');
+    assert.equal(rawRow.siege_expires_at_iso, '');
+    assert.equal(rawRow.siege_last_resolved_at_iso, expectedExpireIso);
+
+    const rec = colRetro.body.state.records.find((r) => r.planetId === 'planet_terra_verde');
+    assert.equal(rec.siegeLastResolvedAtIso, expectedExpireIso);
+    assert.equal(rec.siege_last_resolved_at_iso, expectedExpireIso);
+
+    // Backfill de production_last_collected_ms = 0 em colônia conquistada
+    srv.db.prepare(
+      'UPDATE player_planet_conquests SET production_last_collected_ms = 0 WHERE account_id = ? AND planet_id = ?',
+    ).run(p.accountId, 'planet_terra_verde');
+    const stBackfill = await reqJson(srv.baseUrl, 'GET', `/api/conquest/state?accountId=${p.accountId}`, p.token);
+    assert.equal(stBackfill.status, 200);
+    const backfilledRow = srv.db.prepare(
+      'SELECT production_last_collected_ms FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?',
+    ).get(p.accountId, 'planet_terra_verde');
+    assert.equal(backfilledRow.production_last_collected_ms, srv.getNowMs());
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Planet Conquest HTTP hardening: JSON inválido/null/array/primitivo, boundary /api/conquestfoo, 405, invalid strength/duration, spoofing em todas POST e sweepExpiredSieges', async () => {
+  const srv = await startConquestTestServer();
+  const internalHdr = { 'x-internal-key': TEST_INTERNAL_KEY };
+  try {
+    const p1 = await registerPlayer(srv.baseUrl, 'SecHero1', 'sec1@planetdiscover.test');
+    const p2 = await registerPlayer(srv.baseUrl, 'SecHero2', 'sec2@planetdiscover.test');
+
+    // Boundary /api/conquestfoo não é interceptado pelo handler de conquista (retorna 404 genérico, não 401)
+    const boundary = await reqRaw(srv.baseUrl, 'GET', '/api/conquestfoo');
+    assert.equal(boundary.status, 404);
+    assert.notEqual(boundary.body?.code, 'unauthorized');
+
+    // Rota desconhecida dentro de /api/conquest/* com auth válida -> 404 not_found
+    const unknownRoute = await reqJson(srv.baseUrl, 'GET', '/api/conquest/unknown-endpoint', p1.token);
+    assert.equal(unknownRoute.status, 404);
+    assert.equal(unknownRoute.body.code, 'not_found');
+
+    // 405 method_not_allowed com header Allow
+    const wrongStateMethod = await reqJson(srv.baseUrl, 'POST', '/api/conquest/state', p1.token, {});
+    assert.equal(wrongStateMethod.status, 405);
+    assert.equal(wrongStateMethod.body.code, 'method_not_allowed');
+    assert.equal(wrongStateMethod.headers.get('allow'), 'GET');
+
+    const postRoutes = [
+      '/api/conquest/clear-orbit',
+      '/api/conquest/start-battle',
+      '/api/conquest/start-siege-battle',
+      '/api/conquest/report-battle',
+      '/api/conquest/found-colony',
+      '/api/conquest/upgrade-colony',
+      '/api/conquest/collect-tributes',
+      '/api/conquest/trigger-siege',
+      '/api/conquest/resolve-siege',
+    ];
+    for (const route of postRoutes) {
+      const m405 = await reqJson(srv.baseUrl, 'GET', route, p1.token);
+      assert.equal(m405.status, 405, `Expected 405 on GET ${route}`);
+      assert.equal(m405.body.code, 'method_not_allowed');
+      assert.equal(m405.headers.get('allow'), 'POST');
+    }
+
+    // JSON malformado / null / array / primitivos -> 400
+    for (const [raw, expectedCode] of [
+      ['{broken', 'invalid_json'],
+      ['null', 'invalid_body'],
+      ['[1,2,3]', 'invalid_body'],
+      ['"just a string"', 'invalid_body'],
+      ['42', 'invalid_body'],
+      ['true', 'invalid_body'],
+    ]) {
+      const bad = await reqRaw(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p1.token, raw);
+      assert.equal(bad.status, 400, `raw=${raw}`);
+      assert.equal(bad.body.code, expectedCode, `raw=${raw}`);
+    }
+
+    // Cross-account spoofing em TODAS as 9 rotas POST -> 403 account_mismatch
+    for (const route of postRoutes) {
+      const headers = route === '/api/conquest/trigger-siege' ? internalHdr : {};
+      const spoof = await reqJson(srv.baseUrl, 'POST', route, p1.token, {
+        accountId: p2.accountId,
+        planetId: 'planet_terra_verde',
+      }, headers);
+      assert.equal(spoof.status, 403, `Expected 403 spoof on ${route}`);
+      assert.equal(spoof.body.code, 'account_mismatch', route);
+    }
+
+    // Planeta desconhecido -> 404 planet_not_found
+    for (const route of [
+      '/api/conquest/clear-orbit',
+      '/api/conquest/start-battle',
+      '/api/conquest/start-siege-battle',
+      '/api/conquest/report-battle',
+      '/api/conquest/found-colony',
+      '/api/conquest/upgrade-colony',
+      '/api/conquest/collect-tributes',
+      '/api/conquest/trigger-siege',
+      '/api/conquest/resolve-siege',
+    ]) {
+      const headers = route === '/api/conquest/trigger-siege' ? internalHdr : {};
+      const nf = await reqJson(srv.baseUrl, 'POST', route, p1.token, { planetId: 'planet_does_not_exist' }, headers);
+      assert.equal(nf.status, 404, `Expected 404 on ${route}`);
+      assert.equal(nf.body.code, 'planet_not_found', route);
+    }
+
+    // trigger-siege: strength e durationSeconds inválidos -> 422
+    for (const badStrength of [0, 6, -1, 2.5, 'abc', true]) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', p1.token, {
+        planetId: 'planet_terra_verde',
+        strength: badStrength,
+        durationSeconds: 120,
+      }, internalHdr);
+      assert.equal(r.status, 422, `strength=${String(badStrength)}`);
+      assert.equal(r.body.code, 'invalid_siege_strength');
+    }
+    for (const badDur of [59, 604801, 0, -10, 'abc', true]) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/conquest/trigger-siege', p1.token, {
+        planetId: 'planet_terra_verde',
+        strength: 2,
+        durationSeconds: badDur,
+      }, internalHdr);
+      assert.equal(r.status, 422, `duration=${String(badDur)}`);
+      assert.equal(r.body.code, 'invalid_siege_duration');
+    }
+
+    // sweepExpiredSieges(): liquida cercos expirados com 0.5x, limpa timestamps e poda nonces expirados
+    await conquerPlanet(srv, p1.token, 'planet_terra_verde', { heroLevel: 1 });
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/conquest/upgrade-colony', p1.token, {
+      planetId: 'planet_terra_verde',
+      wallet: { sovereigns: 5000, metals: 500, minerals: 500 },
+    })).status, 200);
+    const staleNonce = await startBattleNonce(srv.baseUrl, p1.token, 'planet_terra_verde', 1);
+    const trg = srv.conquestStore.triggerSiege(p1.accountId, 'planet_terra_verde', 2, 60);
+    assert.equal(trg.status, 200);
+
+    // Avança 2h+1s (expira cerco E nonce)
+    srv.advanceSeconds(BATTLE_NONCE_TTL_MS / 1000 + 1);
+    const swept = srv.conquestStore.sweepExpiredSieges();
+    assert.equal(swept.clearedCount, 1);
+    assert.deepEqual(swept.expired, [{ accountId: p1.accountId, planetId: 'planet_terra_verde' }]);
+
+    const sweptAgain = srv.conquestStore.sweepExpiredSieges();
+    assert.equal(sweptAgain.clearedCount, 0);
+
+    const rowAfterSweep = srv.db.prepare(
+      'SELECT siege_active, siege_expires_at_iso, siege_last_resolved_at_iso FROM player_planet_conquests WHERE account_id = ? AND planet_id = ?',
+    ).get(p1.accountId, 'planet_terra_verde');
+    assert.equal(rowAfterSweep.siege_active, 0);
+    assert.equal(rowAfterSweep.siege_expires_at_iso, '');
+    assert.ok(rowAfterSweep.siege_last_resolved_at_iso);
+
+    const nonceAfterSweep = srv.db.prepare(
+      'SELECT 1 FROM conquest_battle_sessions WHERE battle_id = ?',
+    ).get(staleNonce.battleId);
+    assert.equal(nonceAfterSweep, undefined);
   } finally {
     await srv.close();
   }

@@ -114,6 +114,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             public int RelayId;
             public GameObject Root;
             public MeshRenderer[] PillarRenderers;
+            public int[][] GlowSlotIndices;
             public MeshRenderer RingRenderer;
             public MeshRenderer ProgressRenderer;
             public Transform ProgressTransform;
@@ -136,6 +137,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Texture2D _groundNormalTex;
         private bool _ownsGroundTex;
         private Material _groundMat;
+        private Material _ambientParticleMat;
         private Material _ownedSkyboxMat;
         private Material _prevSkyboxMat;
         private bool _hadPrevSkybox;
@@ -149,7 +151,27 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly List<SquadEntityView> _dying = new List<SquadEntityView>();
         private readonly List<(GameObject go, int tx, int tz)> _decor = new List<(GameObject, int, int)>();
         private readonly List<FxItem> _fx = new List<FxItem>();
+        private readonly Stack<GameObject> _boltPool = new Stack<GameObject>();
+        private readonly Stack<GameObject> _burstPool = new Stack<GameObject>();
+        private readonly Stack<GameObject> _ringPool = new Stack<GameObject>();
+        private Material _sharedBoltMat;
+        private Material _sharedBurstMat;
+        private Material _sharedRingMat;
         private readonly List<RelayVisual> _relayVisuals = new List<RelayVisual>();
+        private static readonly Dictionary<string, Texture2D> _portraitCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<SquadHeroCardData> _heroCardsScratch = new List<SquadHeroCardData>(5);
+        private readonly List<int> _selIdsScratch = new List<int>(32);
+        private readonly List<(int, string, float, bool)> _selMultiScratch = new List<(int, string, float, bool)>(32);
+        private readonly List<SquadEntity> _selEntsScratch = new List<SquadEntity>(32);
+        private readonly List<(string, float)> _selQueueScratch = new List<(string, float)>(8);
+        private List<SquadGlobalQueueItem> _cachedGlobalQueue;
+        private int _cachedArmyCount;
+        private int _peakSupplyUsed;
+        private int _structuresBuilt;
+        private GameObject _settingsSliderPanel;
+        private UnityEngine.UI.Slider _musicSlider;
+        private UnityEngine.UI.Slider _ambientSlider;
+        private UnityEngine.UI.Slider _sfxSlider;
         private GameObject _hazardTelegraphGo;
         private MeshRenderer _hazardTelegraphRenderer;
         private Material _hazardTelegraphMat;
@@ -171,6 +193,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             public Action OnExpire;
             public Vector3 A, B;
             public Color Color;
+            public float Size;
+            public FxPoolKind PoolKind;
+            public bool HeavyImpact;
         }
 
         public void Init(IList<string> partyIds, string protagonistName, SquadAiDifficulty difficulty)
@@ -363,7 +388,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_audio != null)
             {
                 _audio.Muted = _audioMuted;
-                _audio.StartBattleAmbience(false);
+                _audio.StartBattleAmbience(Sim.ActiveTheater, isArchonBase: false);
             }
 
             BuildWorld();
@@ -376,6 +401,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _cam.SetSkyboxMode(_hasBiomeSkybox);
             _cam.EdgePanEnabled = _edgePanEnabled;
             _cam.PanSpeedMultiplier = _camSpeedMultiplier;
+            _cam.OnBookmarkChanged += OnCameraBookmarkChanged;
+            _audio?.SetListenerFocusProvider(() => _cam != null ? (Vector3?)_cam.Focus : null);
             SquadRtsCamera.CreatePostVolume(transform, Sim.ActiveTheater);
             EnsureEventSystem();
             _hud = SquadHud.Create(transform);
@@ -449,6 +476,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _hud.OnOrbitalStrikeClicked = BeginOrbitalStrikeMode;
             _hud.OnAttackMoveClicked = BeginAttackMoveMode;
             _hud.OnControlGroupClicked = RecallControlGroup;
+            _hud.OnUnderAttackJumpClicked = CycleUnderAttackAlert;
+            MarkQueuedBuildMarkersDirty();
             _hud.PushAlert(introAlert);
             _hud.PushAlert(ConquestLocalization.T("ctrl.shortcuts_banner",
                 "Atalhos: [V] WASD+Câmera | [G] Defesa | [Y] Seguir | [Z] Exército | [.] Ocioso | [B] Construir | [O] Orbital | [F1-F5] Heróis | [0-9] Grupos",
@@ -458,6 +487,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SetLayerRecursive(gameObject, WorldLayer, includeUi: false);
             if (Application.isPlaying)
                 InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "SquadBattleController.Conquest");
+        }
+
+        private void OnCameraBookmarkChanged(int slot, bool saved)
+        {
+            _audio?.PlayUiClick();
+            if (saved && _hud != null)
+            {
+                bool isPt = ConquestLocalization.CurrentLanguage == GameLanguage.BR || ConquestLocalization.CurrentLanguage == GameLanguage.PT;
+                _hud.SetCenterHint(isPt
+                    ? $"Câmera [{slot + 1}] salva (F{6 + slot})."
+                    : $"Camera [{slot + 1}] saved (F{6 + slot}).");
+            }
         }
 
         private Vector3? GetFollowHeroWorldPosition()
@@ -575,6 +616,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void CleanupCurrentMatch()
         {
             _audio?.StopAmbience();
+            _audio?.SetListenerFocusProvider(null);
+            if (_settingsSliderPanel != null)
+            {
+                SquadVisualKit.SafeDestroy(_settingsSliderPanel);
+                _settingsSliderPanel = null;
+                _musicSlider = null;
+                _ambientSlider = null;
+                _sfxSlider = null;
+            }
             if (_conquestModal != null)
             {
                 if (_conquestModal.IsOpen) _conquestModal.Close();
@@ -591,6 +641,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _terraNovaHud = null;
             if (_cam != null)
             {
+                _cam.OnBookmarkChanged -= OnCameraBookmarkChanged;
                 SquadVisualKit.SafeDestroy(_cam.gameObject);
                 _cam = null;
             }
@@ -598,6 +649,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (postVol != null) SquadVisualKit.SafeDestroy(postVol.gameObject);
             if (_fog != null)
             {
+                _fog.OnPingSoundRequested -= HandleMinimapPingSound;
                 _fog.Dispose();
                 _fog = null;
             }
@@ -605,6 +657,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 SquadVisualKit.SafeDestroy(_groundMat);
                 _groundMat = null;
+            }
+            if (_ambientParticleMat != null)
+            {
+                SquadVisualKit.SafeDestroy(_ambientParticleMat);
+                _ambientParticleMat = null;
             }
             foreach (var rv in _relayVisuals)
             {
@@ -645,7 +702,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _decor.Clear();
             _placedDecor.Clear();
             _fx.Clear();
+            ClearFxPools();
             _rallyMarker = null;
+            _cachedGlobalQueue = null;
+            _cachedArmyCount = 0;
+            _peakSupplyUsed = 0;
+            _structuresBuilt = 0;
             if (_floatingRoot != null)
             {
                 SquadVisualKit.SafeDestroy(_floatingRoot.gameObject);
@@ -668,6 +730,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (Active == this) Active = null;
             CleanupCurrentMatch();
+            _portraitCache.Clear();
+            SquadEntityView.ClearStaticCaches();
+            SquadVisualKit.ClearStaticCaches();
         }
 
         private static void EnsureEventSystem()
@@ -1033,16 +1098,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var layoutKind = theater != null ? theater.LayoutKind : SquadTheaterLayoutKind.FendaDeAurora;
             var biome = theater != null ? theater.Biome : PlanetBiome.Temperate;
 
-            // Terreno esculpido: textura dedicada se existir, senão procedural multi-tom guiada pela paleta e relés reais + normal map
-            var custom = Resources.Load<Texture2D>("Textures/SquadBattle/Ground_FendaDeAurora");
-            _groundTex = BuildGroundTextureSafe(custom, out _ownsGroundTex);
+            // Terreno esculpido: geração procedural multi-tom guiada pela paleta e relés reais + normal map
+            _groundTex = BuildGroundTextureSafe(null, out _ownsGroundTex);
             if (_groundNormalTex != null) SquadVisualKit.SafeDestroy(_groundNormalTex);
-            _groundNormalTex = custom == null ? SquadVisualKit.BuildGroundNormalMap(Sim, ActiveMap, 512, 2.35f) : null;
+            _groundNormalTex = SquadVisualKit.BuildGroundNormalMap(Sim, ActiveMap, 512, 2.35f);
 
             _groundMat = new Material(SquadVisualKit.LitShader) { name = "SquadGround" };
-            var groundTexToUse = custom != null ? custom : _groundTex;
-            _groundMat.SetTexture("_BaseMap", groundTexToUse);
-            _groundMat.mainTexture = groundTexToUse;
+            _groundMat.SetTexture("_BaseMap", _groundTex);
+            _groundMat.mainTexture = _groundTex;
             if (_groundNormalTex != null && _groundMat.HasProperty("_BumpMap"))
             {
                 _groundMat.SetTexture("_BumpMap", _groundNormalTex);
@@ -1050,10 +1113,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _groundMat.EnableKeyword("_NORMALMAP");
             }
             // Textura procedural já aplica a paleta completa do bioma (evita lavar/escurecer duplamente)
-            Color groundTint = (custom != null && palette != null)
-                ? Color.Lerp(Color.white, ToColor(palette.Ground) * 1.65f, 0.52f)
-                : Color.white;
-            groundTint.a = 1f;
+            Color groundTint = Color.white;
             _groundMat.SetColor("_BaseColor", groundTint);
             float groundSmooth = (layoutKind == SquadTheaterLayoutKind.ArquipelagoAbissal || layoutKind == SquadTheaterLayoutKind.LabirintoPrismas)
                 ? 0.24f
@@ -1265,7 +1325,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             BuildRelayVisuals();
             BuildBiomeHazardTelegraphVisual();
 
-            _fog = new SquadFogAndMinimap(Sim, Human, custom != null && custom.isReadable ? custom : _groundTex, _world);
+            _fog = new SquadFogAndMinimap(Sim, Human, _groundTex, _world);
+            _fog.OnPingSoundRequested += HandleMinimapPingSound;
+            SpawnBiomeAmbientParticles(layoutKind, biome, palette, size);
             if (!_markerPrefabLoaded)
             {
                 _cachedMarkerPrefab = Resources.Load<GameObject>(TnRtsCommandMarkerPath);
@@ -1285,6 +1347,100 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             SetLayerRecursive(_rallyMarker, WorldLayer);
             _rallyMarker.SetActive(false);
+        }
+
+        private void HandleMinimapPingSound(Vector2 worldXZ)
+        {
+            _audio?.PlayMinimapPing();
+        }
+
+        private void SpawnBiomeAmbientParticles(SquadTheaterLayoutKind layout, PlanetBiome biome, SquadTheaterPalette palette, float worldSize)
+        {
+            if (_world == null) return;
+            var go = new GameObject("BiomeAmbientParticles");
+            go.transform.SetParent(_world, false);
+            go.transform.position = new Vector3(worldSize * 0.5f, 4.5f, worldSize * 0.5f);
+
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.useUnscaledTime = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 120;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(6f, 11f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.68f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.25f, 0.85f);
+
+            Color tint;
+            float vy = 0.25f;
+            switch (layout)
+            {
+                case SquadTheaterLayoutKind.CaldeiraVulcanica:
+                    tint = new Color(1f, 0.45f, 0.16f, 0.55f);
+                    vy = 0.75f;
+                    break;
+                case SquadTheaterLayoutKind.ArquipelagoAbissal:
+                    tint = new Color(0.45f, 0.88f, 1f, 0.40f);
+                    vy = 0.18f;
+                    break;
+                case SquadTheaterLayoutKind.LabirintoPrismas:
+                    tint = new Color(0.76f, 0.92f, 1f, 0.50f);
+                    vy = 0.10f;
+                    break;
+                case SquadTheaterLayoutKind.CanyonDunas:
+                    tint = new Color(0.95f, 0.76f, 0.48f, 0.42f);
+                    vy = -0.05f;
+                    break;
+                case SquadTheaterLayoutKind.CidadelaEclipse:
+                    tint = new Color(0.92f, 0.28f, 0.52f, 0.48f);
+                    vy = 0.45f;
+                    break;
+                default:
+                    if (biome == PlanetBiome.Volcanic) { tint = new Color(1f, 0.45f, 0.16f, 0.55f); vy = 0.75f; }
+                    else if (biome == PlanetBiome.Oceanic) { tint = new Color(0.45f, 0.88f, 1f, 0.40f); vy = 0.18f; }
+                    else if (biome == PlanetBiome.Crystalline) { tint = new Color(0.76f, 0.92f, 1f, 0.50f); vy = 0.10f; }
+                    else if (biome == PlanetBiome.Arid) { tint = new Color(0.95f, 0.76f, 0.48f, 0.42f); vy = -0.05f; }
+                    else
+                    {
+                        Color crys = palette != null ? ToColor(palette.Crystal, 0.48f) : new Color(0.48f, 0.95f, 0.78f, 0.48f);
+                        tint = crys;
+                    }
+                    break;
+            }
+            main.startColor = tint;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 14f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(worldSize * 0.88f, 7f, worldSize * 0.88f);
+
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.x = new ParticleSystem.MinMaxCurve(-0.35f, 0.55f);
+            vel.y = new ParticleSystem.MinMaxCurve(vy * 0.5f, vy * 1.4f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.35f, 0.55f);
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.25f), new GradientAlphaKey(1f, 0.75f), new GradientAlphaKey(0f, 1f) });
+            colOverLife.color = grad;
+
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                _ambientParticleMat = SquadVisualKit.CreateOwnedTransparent(Color.white, SquadVisualKit.GlowTexture, true, 12);
+                psr.sharedMaterial = _ambientParticleMat;
+                psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                psr.receiveShadows = false;
+            }
+            SetLayerRecursive(go, WorldLayer);
+            ps.Play();
         }
 
         private void SpawnPerimeterBorderCliffs(Dictionary<string, GameObject> prefabCache, BiomeEnvironmentKitPaths envKit, System.Random rng, float world)
@@ -1480,7 +1636,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void TrySpawnAnuPerimeterProps()
         {
-            if (_anuPerimeterPropsSpawned || ActiveMap == null || !HasBuiltPrimaryCitadel(SquadFaction.Expedition))
+            if (_anuPerimeterPropsSpawned || ActiveMap == null || !HasBuiltPrimaryCitadel(Human))
                 return;
             _anuPerimeterPropsSpawned = true;
 
@@ -1576,7 +1732,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 root.transform.position = ToWorld(r.Pos);
 
                 Color neutralCol = new Color(1f, 0.82f, 0.28f, 1f);
-                var pillarMat = new Material(SquadVisualKit.Lit(neutralCol, 0.25f, 0.85f, neutralCol * 1.4f)) { name = $"RelayPillar_{r.Id}" };
+                bool preserveMaterials = pillarPrefab != null || crystalPrefab != null;
+                Material pillarMat = preserveMaterials ? null : new Material(SquadVisualKit.Lit(neutralCol, 0.25f, 0.85f, neutralCol * 1.4f)) { name = $"RelayPillar_{r.Id}" };
                 GameObject pillarGo;
                 if (pillarPrefab != null)
                 {
@@ -1597,7 +1754,6 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     pillarGo = SquadVisualKit.CreateFallbackMeshObject("RelayCore", root.transform, Vector3.zero, new Vector3(1.1f, 3.8f, 1.1f), pillarMat);
                 }
 
-                bool preserveMaterials = pillarPrefab != null || crystalPrefab != null;
                 if (!preserveMaterials)
                 {
                     var renderersFb = pillarGo.GetComponentsInChildren<MeshRenderer>(true);
@@ -1611,6 +1767,29 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                 }
                 var renderers = pillarGo.GetComponentsInChildren<MeshRenderer>(true);
+                int[][] glowSlots = new int[renderers.Length][];
+                if (preserveMaterials)
+                {
+                    var slotBuf = new List<int>(4);
+                    for (int ri = 0; ri < renderers.Length; ri++)
+                    {
+                        slotBuf.Clear();
+                        var mr = renderers[ri];
+                        var sharedMats = mr != null ? mr.sharedMaterials : null;
+                        if (sharedMats != null)
+                        {
+                            for (int si = 0; si < sharedMats.Length; si++)
+                            {
+                                var sm = sharedMats[si];
+                                if (sm == null || string.IsNullOrEmpty(sm.name)) continue;
+                                string nm = sm.name.ToLowerInvariant();
+                                if (nm.Contains("glow") || nm.Contains("emis") || nm.Contains("crystal") || nm.Contains("energy") || nm.Contains("core") || nm.Contains("light") || nm.Contains("neon"))
+                                    slotBuf.Add(si);
+                            }
+                        }
+                        glowSlots[ri] = slotBuf.Count > 0 ? slotBuf.ToArray() : Array.Empty<int>();
+                    }
+                }
 
                 float diameter = Mathf.Max(4f, r.CaptureRadius * 2f);
                 var ringMat = SquadVisualKit.CreateOwnedTransparent(new Color(neutralCol.r, neutralCol.g, neutralCol.b, 0.65f), SquadVisualKit.RingTexture, true, 12);
@@ -1626,6 +1805,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     RelayId = r.Id,
                     Root = root,
                     PillarRenderers = renderers,
+                    GlowSlotIndices = glowSlots,
                     RingRenderer = ringGo.GetComponent<MeshRenderer>(),
                     ProgressRenderer = progGo.GetComponent<MeshRenderer>(),
                     ProgressTransform = progGo.transform,
@@ -1673,27 +1853,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     if (rv.RelayMpb == null) rv.RelayMpb = new MaterialPropertyBlock();
                     Color emis = targetCol * (relay.Contested ? 0.85f : 0.45f);
+                    Color slotEmis = targetCol * (relay.Contested ? 2.2f : 1.35f);
                     for (int ri = 0; ri < rv.PillarRenderers.Length; ri++)
                     {
                         var mr = rv.PillarRenderers[ri];
                         if (mr == null) continue;
-                        var sharedMats = mr.sharedMaterials;
-                        if (sharedMats == null) continue;
-                        bool foundGlowSlot = false;
-                        for (int si = 0; si < sharedMats.Length; si++)
+                        var slots = rv.GlowSlotIndices != null && ri < rv.GlowSlotIndices.Length ? rv.GlowSlotIndices[ri] : null;
+                        if (slots != null && slots.Length > 0)
                         {
-                            var sm = sharedMats[si];
-                            if (sm == null || string.IsNullOrEmpty(sm.name)) continue;
-                            string nm = sm.name.ToLowerInvariant();
-                            if (nm.Contains("glow") || nm.Contains("emis") || nm.Contains("crystal") || nm.Contains("energy") || nm.Contains("core") || nm.Contains("light") || nm.Contains("neon"))
+                            for (int gi = 0; gi < slots.Length; gi++)
                             {
+                                int si = slots[gi];
                                 mr.GetPropertyBlock(rv.RelayMpb, si);
-                                rv.RelayMpb.SetColor("_EmissionColor", targetCol * (relay.Contested ? 2.2f : 1.35f));
+                                rv.RelayMpb.SetColor("_EmissionColor", slotEmis);
                                 mr.SetPropertyBlock(rv.RelayMpb, si);
-                                foundGlowSlot = true;
                             }
                         }
-                        if (!foundGlowSlot)
+                        else
                         {
                             mr.GetPropertyBlock(rv.RelayMpb);
                             rv.RelayMpb.SetColor("_EmissionColor", emis);
@@ -1932,21 +2108,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _cam.FreeHeroMoveActive = _heroFreeMoveEnabled;
             _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !AnyModalOpen && !IsExternalModalOpen(), _heroFreeMoveEnabled);
             RefreshHud(dt);
+            if (_settingsSliderPanel != null && _settingsSliderPanel.activeSelf && (_hud == null || !_hud.ModalOpen))
+                HideSettingsSliderPanel();
             _conquestModalWasOpen = _conquestModal != null && _conquestModal.IsOpen;
+        }
+
+        private bool IsWorldPointVisibleInFog(Vec2 pt)
+        {
+            return Sim == null || !Sim.FogEnabled || Sim.IsTileVisible(Human, Sim.Grid.TileX(pt.X), Sim.Grid.TileZ(pt.Z));
         }
 
         private void HandleTacticalEvent(SquadTacticalEvent ev)
         {
             var at = ToWorld(ev.Point);
+            bool seen = ev.Faction == Human || IsWorldPointVisibleInFog(ev.Point);
             switch (ev.Type)
             {
                 case SquadTacticalEventType.RelayCaptured:
                 {
                     Color col = ev.Faction == Human ? new Color(0.28f, 1f, 0.72f) : new Color(1f, 0.24f, 0.36f);
-                    SpawnPillar(at, col);
-                    SpawnRing(at, col, Mathf.Max(6f, ev.Radius * 1.4f), 0.9f);
+                    if (seen)
+                    {
+                        SpawnPillar(at, col);
+                        SpawnRing(at, col, Mathf.Max(6f, ev.Radius * 1.4f), 0.9f);
+                    }
                     _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), col);
-                    if (ev.Faction == Human) _audio?.PlayBuildComplete();
+                    if (ev.Faction == Human) _audio?.PlayStructureUpgraded();
                     else _audio?.PlayWarningHorn();
                     _lastAlertPos = at;
                     break;
@@ -1954,15 +2141,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadTacticalEventType.RelayNeutralized:
                 {
                     Color col = new Color(1f, 0.84f, 0.30f);
-                    SpawnRing(at, col, Mathf.Max(5f, ev.Radius), 0.75f);
+                    if (seen) SpawnRing(at, col, Mathf.Max(5f, ev.Radius), 0.75f);
                     _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), col);
                     break;
                 }
                 case SquadTacticalEventType.OrbitalStrikeTelegraph:
                 {
                     Color col = ev.Faction == Human ? new Color(0.35f, 0.96f, 1f) : new Color(1f, 0.32f, 0.42f);
-                    SpawnRing(at, col, Mathf.Max(6f, ev.Radius * 2f), SquadBattleSim.OrbitalStrikeTelegraphSeconds);
-                    SpawnPillar(at, col);
+                    if (seen)
+                    {
+                        SpawnRing(at, col, Mathf.Max(6f, ev.Radius * 2f), SquadBattleSim.OrbitalStrikeTelegraphSeconds);
+                        SpawnPillar(at, col);
+                    }
                     _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), col);
                     if (ev.Faction != Human) _audio?.PlayWarningHorn();
                     _lastAlertPos = at;
@@ -1974,11 +2164,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadTacticalEventType.OrbitalStrikeImpact:
                 {
                     Color col = ev.Faction == Human ? new Color(0.45f, 0.96f, 1f) : new Color(1f, 0.30f, 0.28f);
-                    SpawnPillar(at, Color.white);
-                    SpawnRing(at, col, Mathf.Max(10f, ev.Radius * 2.4f), 1.0f);
-                    SpawnBurst(at + Vector3.up * 2.5f, col, Mathf.Max(8f, ev.Radius * 1.4f), 0.95f);
-                    _audio?.PlayExplosion(true);
-                    _cam?.TriggerShake(0.65f, 0.45f);
+                    if (seen)
+                    {
+                        SpawnPillar(at, Color.white);
+                        SpawnRing(at, col, Mathf.Max(10f, ev.Radius * 2.4f), 1.0f);
+                        SpawnBurst(at + Vector3.up * 2.5f, col, Mathf.Max(8f, ev.Radius * 1.4f), 0.95f);
+                        _audio?.PlayExplosionAt(at, true);
+                        _cam?.TriggerShake(0.65f, 0.45f);
+                    }
                     break;
                 }
                 case SquadTacticalEventType.BiomeHazardTelegraph:
@@ -1992,11 +2185,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadTacticalEventType.BiomeHazardStrike:
                 {
                     Color hc = HazardColor(ev.HazardKind);
-                    SpawnPillar(at, hc);
-                    SpawnRing(at, hc, Mathf.Max(7f, ev.Radius * 2.1f), 0.85f);
-                    SpawnBurst(at + Vector3.up * 1.8f, hc, Mathf.Max(5f, ev.Radius * 1.1f), 0.75f);
-                    _audio?.PlayExplosion(false);
-                    _cam?.TriggerShake(0.32f, 0.25f);
+                    if (IsWorldPointVisibleInFog(ev.Point))
+                    {
+                        SpawnPillar(at, hc);
+                        SpawnRing(at, hc, Mathf.Max(7f, ev.Radius * 2.1f), 0.85f);
+                        SpawnBurst(at + Vector3.up * 1.8f, hc, Mathf.Max(5f, ev.Radius * 1.1f), 0.75f);
+                        _audio?.PlayExplosionAt(at, false);
+                        _cam?.TriggerShake(0.32f, 0.25f);
+                    }
                     break;
                 }
             }
@@ -2077,31 +2273,39 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadEventType.Died:
                 {
                     var e = Sim.Get(ev.SourceId);
+                    bool wasCancelledBuild = ev.Amount == -1;
                     bool wasResource = e == null && ev.Faction == SquadFaction.Neutral && _views.TryGetValue(ev.SourceId, out var rv) && rv.Kind == SquadEntityKind.Resource;
-                    bool tileSeen = !Sim.FogEnabled || Sim.IsTileVisible(Human, Sim.Grid.TileX(ev.Point.X), Sim.Grid.TileZ(ev.Point.Z));
+                    bool tileSeen = IsWorldPointVisibleInFog(ev.Point);
                     bool seenDeath = ev.Faction == Human
                         || (tileSeen && (e == null || Sim.IsVisibleTo(Human, e)));
                     Vector3 deathPos = _views.TryGetValue(ev.SourceId, out var dv) && dv != null ? dv.CenterPosition : ToWorld(ev.Point) + Vector3.up * 1.5f;
-                    if (seenDeath && !wasResource && dv != null)
+                    if (seenDeath && !wasResource && !wasCancelledBuild && dv != null)
                     {
                         if (dv.Kind == SquadEntityKind.Building)
                         {
                             SpawnBurst(deathPos, new Color(1f, 0.55f, 0.2f), 6f, 0.9f);
-                            _audio?.PlayExplosion(true);
+                            _audio?.PlayExplosionAt(deathPos, true);
                             bool isCitadel = e != null && e.IsPrimaryCitadel;
                             _cam?.TriggerShake(isCitadel ? 0.95f : 0.35f, isCitadel ? 0.70f : 0.25f);
                         }
                         else if (dv.FlightAltitude > 2f)
                         {
                             SpawnBurst(deathPos, new Color(1f, 0.62f, 0.26f), 4.2f, 0.65f);
-                            _audio?.PlayExplosion(true);
+                            _audio?.PlayExplosionAt(deathPos, true);
+                        }
+                        else
+                        {
+                            bool largeOrMech = e != null && e.Unit != null && ((e.Unit.Tags & (SquadUnitTags.Mechanical | SquadUnitTags.Massive)) != 0 || e.Unit.Level >= 4);
+                            SpawnBurst(deathPos, new Color(0.95f, 0.42f, 0.30f), largeOrMech ? 2.4f : 1.5f, 0.36f);
+                            _audio?.PlayUnitDeathAt(deathPos, largeOrMech);
                         }
                         if (ev.Faction != Human && e != null && e.Unit != null && e.Unit.BountyMinerals > 0)
                         {
                             SpawnFloatingPopup(deathPos + Vector3.up * 0.8f, FormatSignedInt(e.Unit.BountyMinerals, true), new Color(1f, 0.86f, 0.30f), 1.05f, 0.14f);
                         }
                     }
-                    RemoveView(ev.SourceId, !wasResource);
+                    RemoveView(ev.SourceId, !wasResource && !wasCancelledBuild);
+                    if (wasCancelledBuild) MarkQueuedBuildMarkersDirty();
                     if (e != null && e.IsHero && e.Faction == Human)
                     {
                         _audio?.PlayWarningHorn();
@@ -2115,7 +2319,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadEventType.Hit:
                 {
                     var victim = Sim.GetAlive(ev.TargetId) ?? Sim.Get(ev.TargetId);
-                    bool hitTileSeen = !Sim.FogEnabled || Sim.IsTileVisible(Human, Sim.Grid.TileX(ev.Point.X), Sim.Grid.TileZ(ev.Point.Z));
+                    bool hitTileSeen = IsWorldPointVisibleInFog(ev.Point);
                     bool seenHit = victim != null
                         ? (victim.Faction == Human || (hitTileSeen && Sim.IsVisibleTo(Human, victim)))
                         : hitTileSeen;
@@ -2126,14 +2330,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         if (seenHit && ev.Amount > 0)
                         {
                             bool heavy = ev.Amount >= 28 || (attacker != null && (attacker.IsHero || attacker.IsBuilding));
-                            _audio?.PlayHit(heavy);
+                            _audio?.PlayHitAt(hv.CenterPosition, heavy);
                             Color dmgCol = victim.Faction == Human ? new Color(1f, 0.38f, 0.34f) : (heavy ? new Color(1f, 0.82f, 0.30f) : new Color(0.96f, 0.96f, 0.92f));
                             SpawnFloatingPopup(hv.TopPosition + Vector3.up * 0.35f, FormatSignedInt(ev.Amount, false), dmgCol, 0.72f, heavy ? 0.135f : 0.105f);
                         }
                     }
                     else if (seenHit && ev.Amount > 0)
                     {
-                        _audio?.PlayHit(ev.Amount >= 28);
+                        _audio?.PlayHitAt(ToWorld(ev.Point), ev.Amount >= 28);
                     }
                     break;
                 }
@@ -2155,7 +2359,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     var src = Sim.Get(ev.SourceId);
                     if (src == null) break;
                     if (_views.TryGetValue(src.Id, out var sv) && src.IsUnitLike) sv.TriggerAttack(src);
-                    bool seen = Sim.IsVisibleTo(Human, src) || Sim.IsTileVisible(Human, Sim.Grid.TileX(ev.Point.X), Sim.Grid.TileZ(ev.Point.Z));
+                    bool seen = Sim.IsVisibleTo(Human, src) || IsWorldPointVisibleInFog(ev.Point);
                     if (!seen) break;
                     var from = sv != null ? sv.CenterPosition : ResolveEntityCenter(src.Id, src.Pos, src.IsBuilding ? src.Building.ModelHeight * 0.85f : 1.2f);
                     if (src.IsBuilding && sv != null) from = sv.transform.position + Vector3.up * (src.Building.ModelHeight * 0.88f);
@@ -2173,12 +2377,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     {
                         if (ev.AbilityKind == SquadAbilityKind.SuicideDetonate)
                         {
-                            bool seenBlast = ev.Faction == Human || !Sim.FogEnabled || Sim.IsTileVisible(Human, Sim.Grid.TileX(ev.Point.X), Sim.Grid.TileZ(ev.Point.Z));
+                            bool seenBlast = ev.Faction == Human || IsWorldPointVisibleInFog(ev.Point);
                             if (seenBlast)
                             {
                                 var blastGround = ToWorld(ev.Point);
                                 var blastCenter = blastGround + Vector3.up * 1.1f;
                                 SpawnAbilityKindVfx(null, SquadAbilityKind.SuicideDetonate, 3.0f, blastGround, blastCenter, blastGround, blastCenter);
+                                _audio?.PlayAbilityCastAt(SquadAbilityKind.SuicideDetonate, blastCenter);
                             }
                         }
                         break;
@@ -2188,16 +2393,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     var srcCenter = ResolveEntityCenter(src.Id, src.Pos, 1.4f);
                     var targetCenter = ResolveEntityCenter(ev.TargetId, ev.Point, 1.2f);
                     if (_views.TryGetValue(src.Id, out var cv)) cv.TriggerCast(ev.Text, targetCenter);
-                    if (!Sim.IsVisibleTo(Human, src)) break;
+                    if (!Sim.IsVisibleTo(Human, src) && !IsWorldPointVisibleInFog(ev.Point)) break;
                     if (ev.Amount < 0)
                     {
                         SpawnAbilityKindVfx(src, ev.AbilityKind, 3.0f, srcPos, srcCenter, atGround, targetCenter);
+                        _audio?.PlayAbilityCastAt(ev.AbilityKind, targetCenter);
                         break;
                     }
                     SquadAbilityDef a = Sim.GetAbilityAtSlot(src, ev.Amount);
                     SquadAbilityKind kind = a != null ? a.Kind : ev.AbilityKind;
                     float radius = a != null ? a.Radius : 2.8f;
                     SpawnAbilityKindVfx(src, kind, radius, srcPos, srcCenter, atGround, targetCenter);
+                    _audio?.PlayAbilityCastAt(kind, targetCenter);
                     if (kind == SquadAbilityKind.Heal && a != null && a.Power > 0)
                         SpawnFloatingPopup(targetCenter + Vector3.up * 1.2f, FormatSignedInt(a.Power, true), new Color(0.36f, 1.0f, 0.56f), 0.90f, 0.13f);
                     if (a != null && src.IsHero && src.Faction == Human) _hud.PushAlert(src.NamePt + ": " + a.NamePt, new Color(0.85f, 0.9f, 1f));
@@ -2207,10 +2414,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     var h = Sim.Get(ev.SourceId);
                     if (h == null) break;
-                    SpawnPillar(ToWorld(h.Pos), new Color(1f, 0.85f, 0.35f));
+                    bool seenLvl = h.Faction == Human || IsWorldPointVisibleInFog(h.Pos);
+                    if (seenLvl) SpawnPillar(ToWorld(h.Pos), new Color(1f, 0.85f, 0.35f));
                     if (h.Faction == Human)
                     {
-                        _audio?.PlayBuildComplete();
+                        _audio?.PlayLevelUp();
                         string unlock = "";
                         if (h.Hero != null) foreach (var ab in h.Hero.Abilities) if (ab.RequiredHeroLevel == ev.Amount) unlock = "  " + ConquestLocalization.Format("evt.new_ability", "Nova habilidade: {0}!", "New ability: {0}!", ab.NamePt);
                         _hud.PushAlert(ConquestLocalization.Format("evt.hero_level_up", "{0} alcançou o nível {1}!", "{0} reached level {1}!", h.NamePt, ev.Amount) + unlock, new Color(1f, 0.85f, 0.35f));
@@ -2218,10 +2426,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     break;
                 }
                 case SquadEventType.StructureUpgraded:
-                    SpawnPillar(ToWorld(ev.Point), ev.Faction == Human ? new Color(1f, 0.86f, 0.32f) : new Color(0.95f, 0.25f, 0.55f));
+                    if (ev.Faction == Human || IsWorldPointVisibleInFog(ev.Point))
+                        SpawnPillar(ToWorld(ev.Point), ev.Faction == Human ? new Color(1f, 0.86f, 0.32f) : new Color(0.95f, 0.25f, 0.55f));
                     if (ev.Faction == Human)
                     {
-                        _audio?.PlayBuildComplete();
+                        _audio?.PlayStructureUpgraded();
                         _hud.PushAlert(ConquestLocalization.T("cmd.upgrade", "UPGRADE", "UPGRADE").ToUpperInvariant() + ": " + ev.Text, new Color(1f, 0.88f, 0.42f));
                     }
                     break;
@@ -2229,12 +2438,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (ev.Faction == Human) _hud.PushAlert("" + ev.Text, new Color(0.55f, 0.96f, 1f));
                     break;
                 case SquadEventType.BuildingPlaced:
-                    if (ev.Faction == Human) _audio?.PlayBuildPlaced();
+                    if (ev.Faction == Human) { _audio?.PlayBuildPlaced(); MarkQueuedBuildMarkersDirty(); }
                     break;
                 case SquadEventType.BuildingComplete:
                     TrySpawnAnuPerimeterProps();
                     if (ev.Faction == Human)
                     {
+                        _structuresBuilt++;
+                        MarkQueuedBuildMarkersDirty();
                         _audio?.PlayBuildComplete();
                         _hud.PushAlert(ConquestLocalization.Format("evt.building_complete", "Construção concluída: {0}", "Construction complete: {0}", ev.Text), new Color(0.6f, 1f, 0.75f));
                     }
@@ -2245,7 +2456,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadEventType.ResearchComplete:
                     if (ev.Faction == Human)
                     {
-                        _audio?.PlayBuildComplete();
+                        _audio?.PlayResearchComplete();
                         _hud.PushAlert(ConquestLocalization.Format("evt.research_complete", "Pesquisa concluída: {0} (nível {1})", "Research complete: {0} (level {1})", ev.Text, ev.Amount), new Color(0.6f, 0.9f, 1f));
                     }
                     break;
@@ -2266,14 +2477,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     EnsureView(Sim.Get(ev.SourceId));
                     if (ev.Faction == Human)
                     {
-                        _audio?.PlayUnitReady();
+                        _audio?.PlayHeroRevived();
                         _hud.PushAlert(ConquestLocalization.Format("evt.hero_revived", "{0} voltou ao campo de batalha!", "{0} returned to the battlefield!", ev.Text), new Color(1f, 0.85f, 0.35f));
                     }
                     break;
                 case SquadEventType.Victory:
                 case SquadEventType.Defeat:
-                    ShowEndScreen(ev.Type == SquadEventType.Victory);
+                {
+                    bool isDraw = Sim.Winner == SquadFaction.Neutral || string.Equals(ev.Text, "draw", StringComparison.OrdinalIgnoreCase);
+                    ShowEndScreen(!isDraw && ev.Type == SquadEventType.Victory);
                     break;
+                }
             }
         }
 
@@ -2285,7 +2499,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadAbilityKind.AreaDamage:
                     SpawnRing(atGround, new Color(1f, 0.55f, 0.25f), r, 0.6f);
                     SpawnBurst(targetCenter, new Color(1f, 0.7f, 0.3f), Mathf.Max(2.0f, radius * 1.1f), 0.55f);
-                    _audio?.PlayExplosion(false);
+                    _audio?.PlayExplosionAt(targetCenter, false);
                     break;
                 case SquadAbilityKind.Heal:
                     SpawnRing(atGround, new Color(0.35f, 1f, 0.55f), Mathf.Max(2.6f, r), 0.8f);
@@ -2334,7 +2548,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     SpawnBurst(srcCenter, new Color(1f, 0.46f, 0.14f), blast, 0.85f);
                     SpawnBurst(srcCenter + Vector3.up * 0.8f, new Color(1f, 0.90f, 0.42f), blast * 0.65f, 0.55f);
                     SpawnRing(srcPos, new Color(1f, 0.28f, 0.12f), blast * 1.65f, 0.95f);
-                    _audio?.PlayExplosion(true);
+                    _audio?.PlayExplosionAt(srcCenter, true);
                     _cam?.TriggerShake(0.40f, 0.30f);
                     break;
                 }
@@ -2389,14 +2603,44 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private static Vector3 ToWorld(Vec2 p) => new Vector3(p.X, 0f, p.Z);
 
-        // Efeitos leves (tempo não escalado, MaterialPropertyBlock zero-leak e OnExpire garantido)
-        private FxItem AddFx(GameObject go, float life, Action<FxItem, float> tick, Action onExpire = null)
+        private enum FxPoolKind { None, Projectile, Burst, Ring }
+
+        private FxItem AddFx(GameObject go, float life, Action<FxItem, float> tick, Action onExpire = null, FxPoolKind poolKind = FxPoolKind.None)
         {
             SetLayerRecursive(go, WorldLayer);
             go.transform.SetParent(_fxRoot, true);
-            var f = new FxItem { Go = go, Renderer = go.GetComponentInChildren<MeshRenderer>(), Life = life, Tick = tick, OnExpire = onExpire };
+            var f = new FxItem { Go = go, Renderer = go.GetComponentInChildren<MeshRenderer>(), Life = life, Tick = tick, OnExpire = onExpire, PoolKind = poolKind };
             _fx.Add(f);
             return f;
+        }
+
+        private void ReturnFxToPool(FxItem f)
+        {
+            if (f.Go == null) return;
+            f.Go.SetActive(false);
+            switch (f.PoolKind)
+            {
+                case FxPoolKind.Projectile:
+                    if (_boltPool.Count < 48) { _boltPool.Push(f.Go); return; }
+                    break;
+                case FxPoolKind.Burst:
+                    if (_burstPool.Count < 48) { _burstPool.Push(f.Go); return; }
+                    break;
+                case FxPoolKind.Ring:
+                    if (_ringPool.Count < 48) { _ringPool.Push(f.Go); return; }
+                    break;
+            }
+            Destroy(f.Go);
+        }
+
+        private void ClearFxPools()
+        {
+            while (_boltPool.Count > 0) { var g = _boltPool.Pop(); if (g != null) SquadVisualKit.SafeDestroy(g); }
+            while (_burstPool.Count > 0) { var g = _burstPool.Pop(); if (g != null) SquadVisualKit.SafeDestroy(g); }
+            while (_ringPool.Count > 0) { var g = _ringPool.Pop(); if (g != null) SquadVisualKit.SafeDestroy(g); }
+            if (_sharedBoltMat != null) { SquadVisualKit.SafeDestroy(_sharedBoltMat); _sharedBoltMat = null; }
+            _sharedBurstMat = null;
+            _sharedRingMat = null;
         }
 
         private void EnsureFloatingPopupPool()
@@ -2439,6 +2683,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void SpawnFloatingPopup(Vector3 worldPos, string text, Color color, float life = 0.8f, float charSize = 0.12f)
         {
             if (string.IsNullOrEmpty(text)) return;
+            if (Sim != null && Sim.FogEnabled && !Sim.IsTileVisible(Human, Sim.Grid.TileX(worldPos.x), Sim.Grid.TileZ(worldPos.z)))
+                return;
             if (!_floatingInitialized) EnsureFloatingPopupPool();
             if (!_floatingInitialized) return;
 
@@ -2499,13 +2745,41 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (f.Go == null || f.T >= f.Life)
                 {
                     var expireCb = f.OnExpire;
+                    bool spawnHeavyImpact = f.PoolKind == FxPoolKind.Projectile && f.HeavyImpact;
+                    Vector3 impactPos = f.B;
+                    Color impactColor = new Color(f.Color.r, f.Color.g, f.Color.b, 1f);
                     f.OnExpire = null;
-                    if (f.Go != null) Destroy(f.Go);
+                    if (f.Go != null) ReturnFxToPool(f);
                     _fx.RemoveAt(i);
+                    if (spawnHeavyImpact) SpawnBurst(impactPos, impactColor, 2.5f, 0.45f);
                     expireCb?.Invoke();
                     continue;
                 }
-                f.Tick?.Invoke(f, Mathf.Clamp01(f.T / Mathf.Max(0.001f, f.Life)));
+                float t = Mathf.Clamp01(f.T / Mathf.Max(0.001f, f.Life));
+                if (f.Tick != null)
+                {
+                    f.Tick(f, t);
+                }
+                else if (f.PoolKind == FxPoolKind.Projectile)
+                {
+                    var p = Vector3.Lerp(f.A, f.B, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * (f.HeavyImpact ? 2.5f : 0.3f);
+                    Vector3 delta = f.B - f.A;
+                    if (delta.sqrMagnitude >= 0.0001f) f.Go.transform.LookAt(p + delta);
+                    f.Go.transform.position = p;
+                }
+                else if (f.PoolKind == FxPoolKind.Burst)
+                {
+                    if (_cam != null) f.Go.transform.rotation = _cam.transform.rotation;
+                    float k = f.Size * (0.4f + t * 0.9f);
+                    f.Go.transform.localScale = new Vector3(k, k, k);
+                    ApplyFxAlpha(f.Renderer, f.Color, 0.9f * (1f - t));
+                }
+                else if (f.PoolKind == FxPoolKind.Ring)
+                {
+                    float k = f.Size * Mathf.Lerp(0.3f, 1f, Mathf.Sqrt(t));
+                    f.Go.transform.localScale = new Vector3(k, 1f, k);
+                    ApplyFxAlpha(f.Renderer, f.Color, 1f - t);
+                }
             }
         }
 
@@ -2520,6 +2794,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
             mr.SetPropertyBlock(_fxMpb);
         }
 
+        private void ApplyBoltColor(GameObject go, Color c)
+        {
+            if (go == null) return;
+            if (_fxMpb == null) _fxMpb = new MaterialPropertyBlock();
+            _fxMpb.SetColor("_BaseColor", c);
+            _fxMpb.SetColor("_Color", c);
+            _fxMpb.SetColor("_EmissionColor", c * 4f);
+            var mr = go.GetComponentInChildren<MeshRenderer>();
+            if (mr != null) mr.SetPropertyBlock(_fxMpb);
+        }
+
         private void SpawnProjectile(Vector3 from, Vector3 to, Color c, bool heavy)
         {
             if (!_boltPrefabLoaded)
@@ -2527,73 +2812,115 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _cachedBoltPrefab = Resources.Load<GameObject>(TnRtsEnergyBoltPath);
                 _boltPrefabLoaded = true;
             }
-            var boltPrefab = _cachedBoltPrefab;
-            GameObject go;
+            if (_sharedBoltMat == null)
+            {
+                _sharedBoltMat = new Material(SquadVisualKit.Lit(Color.white, 0f, 0.9f, Color.white)) { name = "SquadPooledBolt" };
+            }
+            GameObject go = null;
+            while (_boltPool.Count > 0 && go == null) go = _boltPool.Pop();
             float s = heavy ? 1.55f : 0.75f;
-            if (boltPrefab != null)
+            if (go == null)
             {
-                go = Instantiate(boltPrefab);
-                go.name = "RtsEnergyBolt";
-                foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
-                go.transform.position = from;
-                go.transform.localScale = Vector3.one * s;
-                var projMat = SquadVisualKit.Lit(c, 0f, 0.9f, c * 4f);
-                foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true))
+                var boltPrefab = _cachedBoltPrefab;
+                if (boltPrefab != null)
                 {
-                    if (r == null) continue;
-                    int slotCount = Math.Max(1, r.sharedMaterials != null ? r.sharedMaterials.Length : 1);
-                    var mats = new Material[slotCount];
-                    for (int mi = 0; mi < slotCount; mi++) mats[mi] = projMat;
-                    r.sharedMaterials = mats;
-                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    go = Instantiate(boltPrefab, _fxRoot);
+                    go.name = "RtsEnergyBolt";
+                    foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                    foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (r == null) continue;
+                        int slotCount = Math.Max(1, r.sharedMaterials != null ? r.sharedMaterials.Length : 1);
+                        var mats = new Material[slotCount];
+                        for (int mi = 0; mi < slotCount; mi++) mats[mi] = _sharedBoltMat;
+                        r.sharedMaterials = mats;
+                        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
                 }
+                else
+                {
+                    go = SquadVisualKit.CreateFallbackMeshObject("RtsEnergyBolt", _fxRoot, from, new Vector3(0.28f, 0.28f, 0.95f), _sharedBoltMat);
+                    go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+                SetLayerRecursive(go, WorldLayer);
             }
-            else
-            {
-                go = SquadVisualKit.CreateFallbackMeshObject("RtsEnergyBolt", _fxRoot, from, new Vector3(0.28f * s, 0.28f * s, 0.95f * s), SquadVisualKit.Lit(c, 0f, 0.9f, c * 4f));
-                go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
+            go.transform.position = from;
+            go.transform.localScale = Vector3.one * s;
+            ApplyBoltColor(go, c);
+            go.SetActive(true);
             float life = Mathf.Clamp(Vector3.Distance(from, to) / (heavy ? 18f : 40f), 0.08f, 0.6f);
-            Action onImpact = heavy ? () => SpawnBurst(to, c, 2.5f, 0.45f) : (Action)null;
-            var f = AddFx(go, life, (fx, t) =>
+            var f = new FxItem
             {
-                var p = Vector3.Lerp(fx.A, fx.B, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * (fx.Color.a > 0.9f ? 2.5f : 0.3f);
-                Vector3 delta = fx.B - fx.A;
-                if (delta.sqrMagnitude >= 0.0001f)
-                    fx.Go.transform.LookAt(p + delta);
-                fx.Go.transform.position = p;
-            }, onImpact);
-            f.A = from; f.B = to; f.Color = new Color(c.r, c.g, c.b, heavy ? 1f : 0.5f);
+                Go = go,
+                Renderer = go.GetComponentInChildren<MeshRenderer>(),
+                Life = life,
+                A = from,
+                B = to,
+                Color = new Color(c.r, c.g, c.b, 1f),
+                PoolKind = FxPoolKind.Projectile,
+                HeavyImpact = heavy
+            };
+            _fx.Add(f);
         }
 
         private void SpawnBurst(Vector3 at, Color c, float size, float life)
         {
-            var go = new GameObject("Burst");
-            go.transform.position = at;
-            var q = SquadVisualKit.GroundQuad("Flash", go.transform, 1f, SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 0.9f), SquadVisualKit.GlowTexture, true, 20), 0f);
-            q.transform.localRotation = Quaternion.identity;
-            var f = AddFx(go, life, (fx, t) =>
+            if (_sharedBurstMat == null)
+                _sharedBurstMat = SquadVisualKit.Transparent(Color.white, SquadVisualKit.GlowTexture, true, 20);
+            GameObject go = null;
+            while (_burstPool.Count > 0 && go == null) go = _burstPool.Pop();
+            if (go == null)
             {
-                if (_cam != null) fx.Go.transform.rotation = _cam.transform.rotation;
-                float k = size * (0.4f + t * 0.9f);
-                fx.Go.transform.localScale = new Vector3(k, k, k);
-                ApplyFxAlpha(fx.Renderer, fx.Color, 0.9f * (1f - t));
+                go = new GameObject("Burst");
+                go.transform.SetParent(_fxRoot, false);
+                var q = SquadVisualKit.GroundQuad("Flash", go.transform, 1f, _sharedBurstMat, 0f);
+                q.transform.localRotation = Quaternion.identity;
+                SetLayerRecursive(go, WorldLayer);
+            }
+            go.transform.position = at;
+            go.transform.localScale = Vector3.one * (size * 0.4f);
+            if (_cam != null) go.transform.rotation = _cam.transform.rotation;
+            go.SetActive(true);
+            var mr = go.GetComponentInChildren<MeshRenderer>();
+            ApplyFxAlpha(mr, c, 0.9f);
+            _fx.Add(new FxItem
+            {
+                Go = go,
+                Renderer = mr,
+                Life = life,
+                Color = c,
+                Size = size,
+                PoolKind = FxPoolKind.Burst
             });
-            f.Color = c;
         }
 
         private void SpawnRing(Vector3 at, Color c, float size, float life)
         {
-            var go = new GameObject("Ring");
-            go.transform.position = at + Vector3.up * 0.06f;
-            SquadVisualKit.GroundQuad("R", go.transform, 1f, SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 1f), SquadVisualKit.RingTexture, true, 20), 0f);
-            var f = AddFx(go, life, (fx, t) =>
+            if (_sharedRingMat == null)
+                _sharedRingMat = SquadVisualKit.Transparent(Color.white, SquadVisualKit.RingTexture, true, 20);
+            GameObject go = null;
+            while (_ringPool.Count > 0 && go == null) go = _ringPool.Pop();
+            if (go == null)
             {
-                float k = size * Mathf.Lerp(0.3f, 1f, Mathf.Sqrt(t));
-                fx.Go.transform.localScale = new Vector3(k, 1f, k);
-                ApplyFxAlpha(fx.Renderer, fx.Color, 1f - t);
+                go = new GameObject("Ring");
+                go.transform.SetParent(_fxRoot, false);
+                SquadVisualKit.GroundQuad("R", go.transform, 1f, _sharedRingMat, 0f);
+                SetLayerRecursive(go, WorldLayer);
+            }
+            go.transform.position = at + Vector3.up * 0.06f;
+            go.transform.localScale = new Vector3(size * 0.3f, 1f, size * 0.3f);
+            go.SetActive(true);
+            var mr = go.GetComponentInChildren<MeshRenderer>();
+            ApplyFxAlpha(mr, c, 1f);
+            _fx.Add(new FxItem
+            {
+                Go = go,
+                Renderer = mr,
+                Life = life,
+                Color = c,
+                Size = size,
+                PoolKind = FxPoolKind.Ring
             });
-            f.Color = c;
         }
 
         private void SpawnPillar(Vector3 at, Color c)
@@ -2737,12 +3064,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void RefreshHud(float dt)
         {
             var p = Sim.Player(Human);
+            if (p.SupplyUsed > _peakSupplyUsed) _peakSupplyUsed = p.SupplyUsed;
             int idle = 0;
-            foreach (var e in Sim.Entities) if (e.Faction == Human && e.IsWorker && e.Order.Type == SquadOrderType.None) idle++;
-            int armyCount = SquadTechTreeAndCounterRules.GetAllCombatUnitIds(Sim, Human).Count;
+            for (int i = 0; i < Sim.Entities.Count; i++)
+            {
+                var e = Sim.Entities[i];
+                if (e != null && e.Faction == Human && e.IsWorker && e.Order.Type == SquadOrderType.None) idle++;
+            }
+
+            _panelTimer -= dt;
+            bool refreshPanels = _panelTimer <= 0f || _lastSelectionVersion != ActiveSelection.Version;
+            if (refreshPanels)
+            {
+                var armyList = SquadTechTreeAndCounterRules.GetAllCombatUnitIds(Sim, Human);
+                _cachedArmyCount = armyList != null ? armyList.Count : 0;
+                _cachedGlobalQueue = SquadTechTreeAndCounterRules.BuildGlobalProductionQueue(Sim, Human);
+            }
+
             float upkeepMul = SquadCombatRules.UpkeepMultiplier(p.SupplyUsed, Sim.UpkeepEnabled);
-            string upkeepBand = !Sim.UpkeepEnabled ? "0-50" : (p.SupplyUsed <= 50 ? "0-50" : (p.SupplyUsed <= 80 ? "51-80" : "81+"));
-            _hud.SetResources(p.Minerals, p.Metals, p.Organic, p.SupplyUsed, p.SupplyCap, Sim.Time, idle, armyCount, upkeepMul, upkeepBand);
+            // Passa "" para que SquadHud preserve o badge localizado (NONE/LIVRE/LOW/BAIXO/HIGH/ALTO) nos 7 idiomas
+            _hud.SetResources(p.Minerals, p.Metals, p.Organic, p.SupplyUsed, p.SupplyCap, Sim.Time, idle, _cachedArmyCount, upkeepMul, "");
 
             string laneStr = p.WaveConfig.FocusLane == SquadLaneId.All
                 ? ConquestLocalization.T("ctrl.lane_all", "3 Rotas", "3 Lanes")
@@ -2753,7 +3094,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         : ConquestLocalization.T("ctrl.lane_mid", "Meio", "Mid");
             _hud.SetWaveStatus(p.WaveConfig.AutoWavesEnabled, p.WaveConfig.WavesDispatched + 1, p.WaveConfig.WaveTimer, laneStr);
             _hud.SetTacticalStatus(Sim, Human, ActiveSelection, IsAttackMoveModeActive, IsOrbitalStrikeModeActive);
-            _hud.SetGlobalProductionQueue(SquadTechTreeAndCounterRules.BuildGlobalProductionQueue(Sim, Human));
+            if (refreshPanels && _cachedGlobalQueue != null)
+                _hud.SetGlobalProductionQueue(_cachedGlobalQueue);
             if (_terraNovaHud != null)
             {
                 bool anyGuard = false;
@@ -2772,9 +3114,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // Barras de vida flutuantes
             _hud.BeginBars();
             bool showAll = UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.altKey.isPressed;
-            foreach (var e in Sim.Entities)
+            for (int i = 0; i < Sim.Entities.Count; i++)
             {
-                if (e.IsResource || !e.Alive) continue;
+                var e = Sim.Entities[i];
+                if (e == null || e.IsResource || !e.Alive) continue;
                 bool sel = ActiveSelection.Selected.Contains(e.Id);
                 if (!showAll && !sel && e.Hp >= e.MaxHp - 0.5f && !e.IsHero && !(e.IsBuilding && e.UnderConstruction)) continue;
                 if (!Sim.IsVisibleTo(Human, e) || !_views.TryGetValue(e.Id, out var v)) continue;
@@ -2788,8 +3131,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             _hud.EndBars();
 
-            _panelTimer -= dt;
-            if (_panelTimer <= 0f || _lastSelectionVersion != ActiveSelection.Version)
+            if (refreshPanels)
             {
                 _panelTimer = 0.12f;
                 _lastSelectionVersion = ActiveSelection.Version;
@@ -2813,8 +3155,46 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             var prim = ActiveSelection.Primary(Sim, _subgroup);
             bool show = prim != null && prim.IsBuilding && prim.Faction == Human && prim.HasRally && prim.Building.Trains.Length > 0;
-            _rallyMarker.SetActive(show);
-            if (show) _rallyMarker.transform.position = ToWorld(prim.RallyPoint);
+            if (_rallyMarker != null)
+            {
+                _rallyMarker.SetActive(show);
+                if (show) _rallyMarker.transform.position = ToWorld(prim.RallyPoint);
+            }
+        }
+
+        private static Texture2D LoadPortraitCached(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (_portraitCache.TryGetValue(resourcePath, out var cached) && (ReferenceEquals(cached, null) || cached != null))
+                return cached;
+            var loaded = Resources.Load<Texture2D>(resourcePath);
+            _portraitCache[resourcePath] = loaded;
+            return loaded;
+        }
+
+        private static string ResolvePartyHeroCardPath(string heroId)
+        {
+            if (string.IsNullOrEmpty(heroId)) return null;
+            const string prefix = "Textures/UI/Professions/Cards/";
+            switch (heroId.ToLowerInvariant())
+            {
+                case "party_leader":
+                    return prefix + (PlanetDiscover.Core.Story.CharacterPortraitCatalog.ActiveHeroIsFemale ? "card_hero_aelira" : "card_hero_kael");
+                case "party_kael": return prefix + "card_hero_kael";
+                case "party_aelira": return prefix + "card_hero_aelira";
+                case "party_lucien": return prefix + "card_hero_lucien_vey";
+                case "party_selene": return prefix + "card_hero_selene_vaelor";
+                case "party_noxian": return prefix + "card_hero_noxian_vaelor";
+                case "party_valerius": return prefix + "card_hero_valerius_korr";
+                case "party_rhea": return prefix + "card_hero_rhea_voss";
+                case "party_angelica": return prefix + "card_hero_angelica_solis";
+                case "party_dante": return prefix + "card_hero_dante_ferros";
+                case "party_nyra": return prefix + "card_hero_nyra_astria";
+                case "party_kieran": return prefix + "card_hero_kieran_ashvale";
+                case "party_darian": return prefix + "card_hero_darian_locke";
+                case "party_cibermonge": return prefix + "card_cibermonge";
+                default: return null;
+            }
         }
 
         private static Texture2D ResolveEntityPortrait(SquadEntity en)
@@ -2822,37 +3202,49 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (en == null) return null;
             if (en.Unit != null && !string.IsNullOrEmpty(en.Unit.PortraitPath))
             {
-                var p = Resources.Load<Texture2D>(en.Unit.PortraitPath);
+                var p = LoadPortraitCached(en.Unit.PortraitPath);
                 if (p != null) return p;
             }
             if (en.IsHero && en.Hero != null)
             {
-                string[] heroPaths =
+                string mapped = ResolvePartyHeroCardPath(en.Hero.HeroId);
+                if (!string.IsNullOrEmpty(mapped))
                 {
-                    "Textures/UI/Professions/Cards/card_hero_" + en.Hero.HeroId,
-                    "Textures/UI/Professions/Cards/card_" + en.Hero.ClassId,
-                    "Textures/UI/PlanetaryConquest/Generals/" + en.Hero.HeroId,
-                    "Textures/UI/PlanetaryConquest/Generals/gen_archon_" + en.Hero.HeroId
-                };
-                for (int i = 0; i < heroPaths.Length; i++)
-                {
-                    var p = Resources.Load<Texture2D>(heroPaths[i]);
-                    if (p != null) return p;
+                    var mp = LoadPortraitCached(mapped);
+                    if (mp != null) return mp;
                 }
+                string p1 = "Textures/UI/Professions/Cards/card_hero_" + en.Hero.HeroId;
+                var t = LoadPortraitCached(p1);
+                if (t != null) return t;
+                string p2 = "Textures/UI/Professions/Cards/card_" + en.Hero.ClassId;
+                t = LoadPortraitCached(p2);
+                if (t != null) return t;
+                string p3 = "Textures/UI/PlanetaryConquest/Generals/" + en.Hero.HeroId;
+                t = LoadPortraitCached(p3);
+                if (t != null) return t;
+                string p4 = "Textures/UI/PlanetaryConquest/Generals/gen_archon_" + en.Hero.HeroId;
+                t = LoadPortraitCached(p4);
+                if (t != null) return t;
             }
             if (en.Building != null && !string.IsNullOrEmpty(en.Building.ThumbnailPath))
             {
-                var p = Resources.Load<Texture2D>(en.Building.ThumbnailPath);
+                var p = LoadPortraitCached(en.Building.ThumbnailPath);
                 if (p != null) return p;
             }
             if (en.Unit != null && !string.IsNullOrEmpty(en.Unit.IconKey))
             {
+                if (_portraitCache.TryGetValue("icon:" + en.Unit.IconKey, out var cachedIcon) && cachedIcon != null)
+                    return cachedIcon;
                 var p = SquadVisualKit.LoadIcon(en.Unit.IconKey);
+                _portraitCache["icon:" + en.Unit.IconKey] = p;
                 if (p != null) return p;
             }
             if (en.Building != null && !string.IsNullOrEmpty(en.Building.IconKey))
             {
+                if (_portraitCache.TryGetValue("icon:" + en.Building.IconKey, out var cachedIcon) && cachedIcon != null)
+                    return cachedIcon;
                 var p = SquadVisualKit.LoadIcon(en.Building.IconKey);
+                _portraitCache["icon:" + en.Building.IconKey] = p;
                 if (p != null) return p;
             }
             return null;
@@ -2860,7 +3252,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void RefreshHeroCards()
         {
-            var cards = new List<SquadHeroCardData>();
+            _heroCardsScratch.Clear();
             foreach (var id in ActiveHeroIds)
             {
                 var h = Sim.Get(id);
@@ -2868,7 +3260,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 int lvl = h.Level;
                 int cur = SquadCombatRules.HeroXpThresholds[Mathf.Clamp(lvl - 1, 0, 9)];
                 int next = lvl >= SquadCombatRules.MaxHeroLevel ? cur : SquadCombatRules.HeroXpThresholds[lvl];
-                cards.Add(new SquadHeroCardData
+                _heroCardsScratch.Add(new SquadHeroCardData
                 {
                     EntityId = id, Name = h.NamePt, Level = lvl, Hp01 = h.Hp01, Mp01 = h.MaxMana > 0 ? h.Mana / h.MaxMana : 0f,
                     Xp01 = next > cur ? (h.Xp - cur) / (float)(next - cur) : 1f, Dead = h.HeroDead, ReviveSeconds = h.ReviveTimer,
@@ -2876,7 +3268,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     Portrait = ResolveEntityPortrait(h),
                 });
             }
-            _hud.SetHeroCards(cards);
+            _hud.SetHeroCards(_heroCardsScratch);
         }
 
         private static string AttackTypePt(SquadAttackType t)
@@ -2924,27 +3316,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void RefreshSelectionPanel()
         {
             var sel = ActiveSelection;
-            var ids = new List<int>();
-            foreach (var id in sel.Selected) if (Sim.GetAlive(id) != null) ids.Add(id);
-            if (ids.Count == 0) { _hud.SetSelectionBadges(SquadAltitudeLayer.None, SquadUnitTags.None, SquadAttackType.Normal, SquadArmorType.Medium); _hud.ShowNothing(); return; }
-            if (ids.Count > 1)
+            _selIdsScratch.Clear();
+            foreach (var id in sel.Selected) if (Sim.GetAlive(id) != null) _selIdsScratch.Add(id);
+            if (_selIdsScratch.Count == 0) { _hud.SetSelectionBadges(SquadAltitudeLayer.None, SquadUnitTags.None, SquadAttackType.Normal, SquadArmorType.Medium); _hud.ShowNothing(); return; }
+            if (_selIdsScratch.Count > 1)
             {
-                var items = new List<(int, string, float, bool)>();
+                _selMultiScratch.Clear();
+                _selEntsScratch.Clear();
                 var prim = sel.Primary(Sim, _subgroup);
-                var ents = new List<SquadEntity>();
-                foreach (var id in ids) ents.Add(Sim.Get(id));
-                ents.Sort((a, b) => SquadSelection.SortKey(a).CompareTo(SquadSelection.SortKey(b)));
-                foreach (var e in ents) items.Add((e.Id, e.IsHero ? e.NamePt + "\n" + ConquestLocalization.Format("hud.level_fmt", "Nv.{0}", "Lv.{0}", e.Level) : e.NamePt, e.Hp01, prim != null && e.RoleKey == prim.RoleKey));
+                for (int i = 0; i < _selIdsScratch.Count; i++) _selEntsScratch.Add(Sim.Get(_selIdsScratch[i]));
+                _selEntsScratch.Sort((a, b) => SquadSelection.SortKey(a).CompareTo(SquadSelection.SortKey(b)));
+                for (int i = 0; i < _selEntsScratch.Count; i++)
+                {
+                    var e = _selEntsScratch[i];
+                    _selMultiScratch.Add((e.Id, e.IsHero ? e.NamePt + "\n" + ConquestLocalization.Format("hud.level_fmt", "Nv.{0}", "Lv.{0}", e.Level) : e.NamePt, e.Hp01, prim != null && e.RoleKey == prim.RoleKey));
+                }
                 if (prim != null && prim.Unit != null)
                     _hud.SetSelectionBadges(prim.EffectiveAltitudeLayer, prim.Tags, prim.Unit.AttackType, prim.Unit.ArmorType);
                 else if (prim != null && prim.IsBuilding)
                     _hud.SetSelectionBadges(SquadAltitudeLayer.Ground, SquadUnitTags.Structure, SquadAttackType.Normal, SquadArmorType.Fortified);
                 else
                     _hud.SetSelectionBadges(SquadAltitudeLayer.None, SquadUnitTags.None, SquadAttackType.Normal, SquadArmorType.Medium);
-                _hud.ShowMulti(items);
+                _hud.ShowMulti(_selMultiScratch);
                 return;
             }
-            var en = Sim.Get(ids[0]);
+            var en = Sim.Get(_selIdsScratch[0]);
             Texture portrait = ResolveEntityPortrait(en);
 
             string shieldTxt = en.ShieldHp > 0f ? "   " + ConquestLocalization.T("sel.shield", "Escudo", "Shield") + " " + Mathf.CeilToInt(en.ShieldHp) : "";
@@ -2953,7 +3349,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 : ConquestLocalization.T("hud.hp", "Vida", "HP") + " " + Mathf.CeilToInt(en.Hp) + " / " + Mathf.CeilToInt(en.MaxHp) + shieldTxt
                   + (en.MaxMana > 0 ? "   " + ConquestLocalization.T("hud.mp", "Mana", "MP") + " " + Mathf.FloorToInt(en.Mana) + " / " + Mathf.FloorToInt(en.MaxMana) : "");
             string stats;
-            var queue = new List<(string, float)>();
+            _selQueueScratch.Clear();
             float xp01 = -1f;
             if (en.IsResource)
             {
@@ -2982,15 +3378,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 foreach (var item in en.Production)
                 {
                     string nm = item.IsUpgrade ? (SquadCatalog.Upgrade(item.Id)?.NamePt ?? item.Id) : (SquadCatalog.Unit(item.Id)?.NamePt ?? item.Id);
-                    queue.Add((nm, item.Progress01));
+                    _selQueueScratch.Add((nm, item.Progress01));
                 }
             }
             else
             {
                 var u = en.Unit;
                 _hud.SetSelectionBadges(en.EffectiveAltitudeLayer, en.Tags, u.AttackType, u.ArmorType);
-                string atkHint = SquadTechTreeAndCounterRules.AttackCounterSummaryPt(u.AttackType);
-                string armHint = SquadTechTreeAndCounterRules.ArmorStrengthSummaryPt(u.ArmorType);
+                string atkHint = LocalizedAttackCounterSummary(u.AttackType);
+                string armHint = LocalizedArmorStrengthSummary(u.ArmorType);
                 string layerTxt = AltitudeLayerPt(en.EffectiveAltitudeLayer);
                 string tagsExtra = "";
                 if (u.IsDetector || (en.Tags & SquadUnitTags.Detector) != 0) tagsExtra += "   " + ConquestLocalization.T("tag.detector", "DETECTOR", "DETECTOR");
@@ -3026,7 +3422,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     ? "  (" + ConquestLocalization.T("sel.neutral", "neutro", "neutral") + ")"
                     : "  (" + ConquestLocalization.T("sel.archon", "Arconde", "Archon") + ")";
             _hud.ShowSingle(title, Initials(en.NamePt), portrait, en.IsResource ? (en.ResourceMax > 0 ? en.ResourceAmount / (float)en.ResourceMax : 0f) : en.Hp01, hpText,
-                en.MaxMana > 0 ? en.Mana / en.MaxMana : -1f, xp01, stats, en.Faction == Human ? queue : null);
+                en.MaxMana > 0 ? en.Mana / en.MaxMana : -1f, xp01, stats, en.Faction == Human ? _selQueueScratch : null);
         }
 
         // ── Fim de jogo (Vitória / Derrota RTS com SquadMatchReport) ─
@@ -3035,10 +3431,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_ended) return;
             _ended = true;
+            HideSettingsSliderPanel();
+            _fog?.EndDrag();
             if (_conquestModal != null && _conquestModal.IsOpen) _conquestModal.Close();
+
+            bool isDraw = Sim.Winner == SquadFaction.Neutral;
             if (victory) _audio?.PlayVictory();
             else _audio?.PlayDefeat();
 
+            var p = Sim.Player(Human);
             var report = Sim.BuildMatchReport(Human);
             int metals = report.RewardMetals;
             int minerals = report.RewardMinerals;
@@ -3048,7 +3449,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 ? report.PlanetNamePt
                 : (string.IsNullOrEmpty(Sim.TargetPlanetName) ? "Fenda de Aurora" : Sim.TargetPlanetName);
 
-            string headline = _isSiegeDefense
+            bool isPt = ConquestLocalization.CurrentLanguage == GameLanguage.BR || ConquestLocalization.CurrentLanguage == GameLanguage.PT;
+            string headline = isDraw
+                ? (isPt ? "EMPATE! Ambas as cidadelas caíram simultaneamente." : "DRAW! Both citadels fell simultaneously.")
+                : _isSiegeDefense
                 ? (victory
                     ? ConquestLocalization.Format("end.siege_won", "CERCO ARCONDE EXPULSO EM {0}! Tributos restaurados para 100%.", "ARCHON SIEGE REPELLED ON {0}! Tributes restored to 100%.", pName.ToUpperInvariant())
                     : ConquestLocalization.Format("end.siege_lost", "As forças Arcondes mantêm o cerco em {0}. Reorganize sua defesa e tente novamente.", "Archon forces hold the siege on {0}. Regroup and try again.", pName))
@@ -3064,19 +3468,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     ? ConquestLocalization.T("modal.victory_subtitle", "A Cidadela Arconde caiu. Este setor pertence à ANU.", "The Archon Citadel has fallen. This sector belongs to ANU.")
                     : ConquestLocalization.T("modal.defeat_subtitle", "Seu centro de comando foi destruído. Reagrupe e ataque novamente.", "Your command center was destroyed. Regroup and strike again."));
 
-            string passiveNote = (Sim.IsTerraNovaMode && victory && !_isSiegeDefense)
-                ? "\n<color=#52f295>" + ConquestLocalization.T("conquest.passive_income", "Renda Passiva", "Passive Income") + ":</color>  +120 " + ConquestLocalization.T("res.minerals", "Minerais", "Minerals") + "/h  |  +80 " + ConquestLocalization.T("res.organic", "Orgânico", "Organic") + "/h"
+            string passiveNote = (Sim.IsTerraNovaMode && victory && !_isSiegeDefense && !isDraw)
+                ? "\n<color=#52f295>" + ConquestLocalization.T("conquest.passive_income", "Renda Passiva", "Passive Income") + ":</color> "
+                  + (isPt ? "Tributos coloniais ativos (consulte o painel da Colônia)." : "Colony tributes active (check Colony panel).")
                 : "";
+
+            int peakSup = Mathf.Max(_peakSupplyUsed, p.SupplyUsed);
+            string econRow = isPt
+                ? $"Economia: +{p.MineralsGathered} {ConquestLocalization.T("res.minerals", "Minerais", "Minerals")}   +{p.MetalsGathered} {ConquestLocalization.T("res.metals", "Metais", "Metals")}   +{p.OrganicGathered} {ConquestLocalization.T("res.organic", "Orgânico", "Organic")}"
+                : $"Economy: +{p.MineralsGathered} {ConquestLocalization.T("res.minerals", "Minerais", "Minerals")}   +{p.MetalsGathered} {ConquestLocalization.T("res.metals", "Metais", "Metals")}   +{p.OrganicGathered} {ConquestLocalization.T("res.organic", "Orgânico", "Organic")}";
+            string macroRow = isPt
+                ? $"Estruturas construídas: {_structuresBuilt}   Supr. máx.: {peakSup}   Ondas: {p.WaveConfig.WavesDispatched}"
+                : $"Structures built: {_structuresBuilt}   Peak supply: {peakSup}   Waves: {p.WaveConfig.WavesDispatched}";
 
             string body = headline +
                 $"\n\n{ConquestLocalization.T("modal.duration", "Duração", "Duration")}: {s / 60} min {s % 60:00} s" +
                 "\n" + ConquestLocalization.Format("end.stats_row1", "Tropas treinadas: {0}   Inimigos derrotados: {1}   Perdas: {2}", "Troops trained: {0}   Kills: {1}   Losses: {2}", report.TroopsTrained, report.Kills, report.Losses) +
                 "\n" + ConquestLocalization.Format("end.stats_row2", "Creeps eliminados: {0}   Generais Arcondes: {1}", "Creeps killed: {0}   Archon Generals: {1}", report.CreepsKilled, report.GeneralsDefeated) +
                 "\n" + ConquestLocalization.Format("end.stats_row3", "Relés capturados: {0}   Relés mantidos no fim: {1}", "Relays captured: {0}   Relays held at end: {1}", report.RelaysCaptured, report.RelaysHeldAtEnd) +
+                "\n" + econRow +
+                "\n" + macroRow +
                 $"\n\n<color=#ffd77a>{ConquestLocalization.T("modal.rewards", "Recompensas", "Rewards")}:</color>  +{report.RewardSovereigns} {ConquestLocalization.T("res.sovereigns", "SOB", "SOB")}   +{metals} {ConquestLocalization.T("res.metals", "Metais", "Metals")}   +{minerals} {ConquestLocalization.T("res.minerals", "Minerais", "Minerals")}   +{organic} {ConquestLocalization.T("res.organic", "Orgânico", "Organic")}   +{report.RewardCrystalDust} " + ConquestLocalization.T("res.dust", "Pó", "Dust") +
                 passiveNote;
 
-            string modalTitle = _isSiegeDefense
+            string modalTitle = isDraw
+                ? (isPt ? "EMPATE" : "DRAW")
+                : _isSiegeDefense
                 ? (victory ? ConquestLocalization.T("end.colony_defended", "COLÔNIA DEFENDIDA", "COLONY DEFENDED") : ConquestLocalization.T("modal.under_siege", "SOB CERCO", "UNDER SIEGE").ToUpperInvariant())
                 : (victory ? ConquestLocalization.T("modal.victory", "VITÓRIA", "VICTORY") : ConquestLocalization.T("modal.defeat", "DERROTA", "DEFEAT"));
             string bgPath = victory
@@ -3086,13 +3503,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 ? "Textures/UI/PlanetaryConquest/frame_conquest_modal_anu"
                 : "Textures/UI/PlanetaryConquest/frame_conquest_modal_archon";
 
-            if (victory && Sim.IsPlanetaryConquestMode && !_isSiegeDefense)
+            bool canAutoFound = SquadBattleLauncher.CanAutoFoundBase;
+            if (victory && !isDraw && Sim.IsPlanetaryConquestMode && !_isSiegeDefense)
             {
-                _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
-                    (ConquestLocalization.T("end.start_colonization", "INICIAR COLONIZAÇÃO", "START COLONIZATION"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: true)),
-                    (ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: false)));
+                if (canAutoFound)
+                {
+                    _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
+                        (ConquestLocalization.T("end.start_colonization", "INICIAR COLONIZAÇÃO", "START COLONIZATION"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: true)),
+                        (ConquestLocalization.T("modal.rematch", "Revanche", "Rematch"), RequestRematch),
+                        (ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: false)));
+                }
+                else
+                {
+                    _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
+                        (ConquestLocalization.T("modal.rematch", "Revanche", "Rematch"), RequestRematch),
+                        (ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: false)));
+                }
             }
-            else if (!victory)
+            else if (!victory || isDraw)
             {
                 _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
                     (ConquestLocalization.T("modal.rematch", "Revanche", "Rematch"), RequestRematch),
@@ -3101,8 +3529,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
             else
             {
                 _hud.ShowModalThemed(modalTitle, body, bgPath, framePath,
+                    (ConquestLocalization.T("modal.rematch", "Revanche", "Rematch"), RequestRematch),
                     (ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"), () => SquadBattleLauncher.Exit(true, metals, minerals, organic, victory, report)));
             }
+        }
+
+        private void ReplayTutorial()
+        {
+            if (Sim?.TerraNovaTutorial == null) return;
+            _audio?.PlayUiClick();
+            HideSettingsSliderPanel();
+            if (_hud != null && _hud.ModalOpen) _hud.HideModal();
+            Sim.TerraNovaTutorial.ResetForReplay();
+            _hud?.PushAlert(ConquestLocalization.T("tn.objective_prefix", "[OBJETIVO] ", "[OBJECTIVE] ") + Sim.TerraNovaTutorial.StepTitle, new Color(1f, 0.88f, 0.45f));
+            _panelTimer = 0f;
         }
 
         private void BindTerraNovaOverlay()
@@ -3126,6 +3566,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                 };
             }
+            _terraNovaHud.OnReplayTutorial = ReplayTutorial;
             _terraNovaHud.OnEstablishOrUpgradeBase = () =>
             {
                 bool ok = Sim.TryQuickEstablishOrUpgradeBase(Human, out string msg);
@@ -3138,14 +3579,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _terraNovaHud.OnTrainMinerRobot = () =>
             {
                 bool ok = Sim.TryQuickTrainMinerRobot(Human, out string msg);
-                if (ok) _audio?.PlayOrderAck(); else _audio?.PlayError();
+                if (ok) _audio?.PlayOrderAck(SquadOrderSfxKind.Build); else _audio?.PlayError();
                 _hud.PushAlert(msg, ok ? new Color(0.45f, 1f, 0.78f) : new Color(1f, 0.55f, 0.45f));
                 _panelTimer = 0f;
             };
             _terraNovaHud.OnTrainSoldier = () =>
             {
                 bool ok = Sim.TryQuickTrainSoldier(Human, out string msg);
-                if (ok) _audio?.PlayOrderAck(); else _audio?.PlayError();
+                if (ok) _audio?.PlayOrderAck(SquadOrderSfxKind.Build); else _audio?.PlayError();
                 _hud.PushAlert(msg, ok ? new Color(0.55f, 0.90f, 1f) : new Color(1f, 0.55f, 0.45f));
                 _panelTimer = 0f;
             };
@@ -3158,14 +3599,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             };
             _terraNovaHud.OnTroopsAttackEnemyBase = () =>
             {
-                _audio?.PlayOrderAck();
+                _audio?.PlayOrderAck(SquadOrderSfxKind.Attack);
                 Sim.CommandBaseTroopsAttackEnemyBase(Human);
                 var eb = Sim.GetEnemyMainBase(Human);
                 if (eb != null) SpawnOrderMarker(ToWorld(eb.Pos), new Color(1f, 0.3f, 0.3f));
             };
             _terraNovaHud.OnTroopsDefendBase = () =>
             {
-                _audio?.PlayOrderAck();
+                _audio?.PlayOrderAck(SquadOrderSfxKind.Hold);
                 Sim.CommandBaseTroopsDefendBase(Human);
                 var mb = Sim.GetMainBase(Human);
                 if (mb != null) SpawnOrderMarker(ToWorld(mb.Pos + new Vec2(10f, 10f)), new Color(0.45f, 0.85f, 1f));
@@ -3202,7 +3643,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         if (e.Alive && e.IsHero && e.Faction == Human) { targetHero = e; break; }
                     }
                 }
-                _audio?.PlayOrderAck();
+                _audio?.PlayOrderAck(SquadOrderSfxKind.Move);
                 int leadId = targetHero != null ? targetHero.Id : 0;
                 Sim.CommandBaseTroopsFollowHero(Human, leadId);
                 if (targetHero != null) SpawnOrderMarker(ToWorld(targetHero.Pos), new Color(0.88f, 0.65f, 1f));
@@ -3225,9 +3666,165 @@ namespace PlanetDiscover.Presentation.SquadBattle
             };
         }
 
+        private void HideSettingsSliderPanel()
+        {
+            if (_settingsSliderPanel != null)
+            {
+                _settingsSliderPanel.SetActive(false);
+            }
+        }
+
+        private void ShowSettingsSliderPanel()
+        {
+            if (_hud == null || _hud.Root == null) return;
+            if (_settingsSliderPanel == null)
+            {
+                var panel = new GameObject("RtsPauseVolumeSliders", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                panel.transform.SetParent(_hud.Root, false);
+                var prt = panel.GetComponent<RectTransform>();
+                prt.anchorMin = new Vector2(0.5f, 0.5f);
+                prt.anchorMax = new Vector2(0.5f, 0.5f);
+                prt.pivot = new Vector2(0.5f, 0.5f);
+                prt.anchoredPosition = new Vector2(0f, -20f);
+                prt.sizeDelta = new Vector2(540f, 168f);
+                var pImg = panel.GetComponent<UnityEngine.UI.Image>();
+                pImg.color = new Color(0.03f, 0.03f, 0.05f, 0.90f);
+                var pOut = panel.AddComponent<UnityEngine.UI.Outline>();
+                pOut.effectColor = new Color(0.36f, 0.78f, 0.96f, 0.45f);
+
+                bool isPt = ConquestLocalization.CurrentLanguage == GameLanguage.BR || ConquestLocalization.CurrentLanguage == GameLanguage.PT;
+                _musicSlider = CreateSettingsSliderRow(panel.transform, 1f, isPt ? "Música" : "Music", 48f, val =>
+                {
+                    GameSettingsManager.SetMusicVolume(val);
+                    _audio?.SetMusicVolume(val);
+                });
+                _ambientSlider = CreateSettingsSliderRow(panel.transform, 1f, isPt ? "Ambiente" : "Ambient", 0f, val =>
+                {
+                    GameSettingsManager.SetAmbientVolume(val);
+                    _audio?.SetAmbientVolume(val);
+                });
+                _sfxSlider = CreateSettingsSliderRow(panel.transform, 1f, "SFX", -48f, val =>
+                {
+                    GameSettingsManager.SetSfxVolume(val);
+                    _audio?.SetSfxVolume(val);
+                });
+                _settingsSliderPanel = panel;
+            }
+
+            if (_musicSlider != null) _musicSlider.SetValueWithoutNotify(GameSettingsManager.MusicVolume);
+            if (_ambientSlider != null) _ambientSlider.SetValueWithoutNotify(GameSettingsManager.AmbientVolume);
+            if (_sfxSlider != null) _sfxSlider.SetValueWithoutNotify(GameSettingsManager.SfxVolume);
+            _settingsSliderPanel.transform.SetAsLastSibling();
+            _settingsSliderPanel.SetActive(true);
+        }
+
+        private static UnityEngine.UI.Slider CreateSettingsSliderRow(Transform parent, float initialVal, string labelText, float yPos, Action<float> onChanged)
+        {
+            var row = new GameObject("SliderRow_" + labelText, typeof(RectTransform));
+            row.transform.SetParent(parent, false);
+            var rrt = row.GetComponent<RectTransform>();
+            rrt.anchorMin = new Vector2(0.5f, 0.5f);
+            rrt.anchorMax = new Vector2(0.5f, 0.5f);
+            rrt.pivot = new Vector2(0.5f, 0.5f);
+            rrt.anchoredPosition = new Vector2(0f, yPos);
+            rrt.sizeDelta = new Vector2(490f, 36f);
+
+            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf") ?? Resources.GetBuiltinResource<Font>("Arial.ttf");
+            var lblGo = new GameObject("Label", typeof(RectTransform), typeof(UnityEngine.UI.Text));
+            lblGo.transform.SetParent(row.transform, false);
+            var lrt = lblGo.GetComponent<RectTransform>();
+            lrt.anchorMin = new Vector2(0f, 0.5f);
+            lrt.anchorMax = new Vector2(0f, 0.5f);
+            lrt.pivot = new Vector2(0f, 0.5f);
+            lrt.anchoredPosition = new Vector2(0f, 0f);
+            lrt.sizeDelta = new Vector2(110f, 30f);
+            var lbl = lblGo.GetComponent<UnityEngine.UI.Text>();
+            lbl.text = labelText;
+            lbl.font = font;
+            lbl.fontSize = 16;
+            lbl.color = new Color(0.92f, 0.95f, 1f, 1f);
+            lbl.alignment = TextAnchor.MiddleLeft;
+
+            var valGo = new GameObject("Value", typeof(RectTransform), typeof(UnityEngine.UI.Text));
+            valGo.transform.SetParent(row.transform, false);
+            var vrt = valGo.GetComponent<RectTransform>();
+            vrt.anchorMin = new Vector2(1f, 0.5f);
+            vrt.anchorMax = new Vector2(1f, 0.5f);
+            vrt.pivot = new Vector2(1f, 0.5f);
+            vrt.anchoredPosition = new Vector2(0f, 0f);
+            vrt.sizeDelta = new Vector2(56f, 30f);
+            var valTxt = valGo.GetComponent<UnityEngine.UI.Text>();
+            valTxt.text = Mathf.RoundToInt(initialVal * 100f) + "%";
+            valTxt.font = font;
+            valTxt.fontSize = 15;
+            valTxt.color = new Color(1f, 0.86f, 0.42f, 1f);
+            valTxt.alignment = TextAnchor.MiddleRight;
+
+            var sliderGo = new GameObject("Slider", typeof(RectTransform), typeof(UnityEngine.UI.Slider));
+            sliderGo.transform.SetParent(row.transform, false);
+            var srt = sliderGo.GetComponent<RectTransform>();
+            srt.anchorMin = new Vector2(0.5f, 0.5f);
+            srt.anchorMax = new Vector2(0.5f, 0.5f);
+            srt.pivot = new Vector2(0.5f, 0.5f);
+            srt.anchoredPosition = new Vector2(22f, 0f);
+            srt.sizeDelta = new Vector2(290f, 24f);
+
+            var bgGo = new GameObject("Background", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            bgGo.transform.SetParent(sliderGo.transform, false);
+            var bgrt = bgGo.GetComponent<RectTransform>();
+            bgrt.anchorMin = new Vector2(0f, 0.35f);
+            bgrt.anchorMax = new Vector2(1f, 0.65f);
+            bgrt.offsetMin = Vector2.zero;
+            bgrt.offsetMax = Vector2.zero;
+            bgGo.GetComponent<UnityEngine.UI.Image>().color = new Color(0.18f, 0.22f, 0.28f, 1f);
+
+            var fillArea = new GameObject("FillArea", typeof(RectTransform));
+            fillArea.transform.SetParent(sliderGo.transform, false);
+            var fart = fillArea.GetComponent<RectTransform>();
+            fart.anchorMin = new Vector2(0f, 0.35f);
+            fart.anchorMax = new Vector2(1f, 0.65f);
+            fart.offsetMin = Vector2.zero;
+            fart.offsetMax = Vector2.zero;
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            fillGo.transform.SetParent(fillArea.transform, false);
+            var flrt = fillGo.GetComponent<RectTransform>();
+            flrt.offsetMin = Vector2.zero;
+            flrt.offsetMax = Vector2.zero;
+            fillGo.GetComponent<UnityEngine.UI.Image>().color = new Color(0.28f, 0.88f, 1f, 1f);
+
+            var handleArea = new GameObject("HandleArea", typeof(RectTransform));
+            handleArea.transform.SetParent(sliderGo.transform, false);
+            var hart = handleArea.GetComponent<RectTransform>();
+            hart.anchorMin = Vector2.zero;
+            hart.anchorMax = Vector2.one;
+            hart.offsetMin = Vector2.zero;
+            hart.offsetMax = Vector2.zero;
+
+            var handleGo = new GameObject("Handle", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            handleGo.transform.SetParent(handleArea.transform, false);
+            var hdrt = handleGo.GetComponent<RectTransform>();
+            hdrt.sizeDelta = new Vector2(18f, 22f);
+            handleGo.GetComponent<UnityEngine.UI.Image>().color = new Color(1f, 0.86f, 0.42f, 1f);
+
+            var slider = sliderGo.GetComponent<UnityEngine.UI.Slider>();
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.fillRect = flrt;
+            slider.handleRect = hdrt;
+            slider.targetGraphic = handleGo.GetComponent<UnityEngine.UI.Image>();
+            slider.onValueChanged.AddListener(v =>
+            {
+                valTxt.text = Mathf.RoundToInt(v * 100f) + "%";
+                onChanged?.Invoke(v);
+            });
+            return slider;
+        }
+
         private void OpenPauseMenu()
         {
             if (_ended) return;
+            HideSettingsSliderPanel();
             if (_conquestModal != null && _conquestModal.IsOpen) { _conquestModal.Close(); return; }
             if (_hud.ModalOpen) { _hud.HideModal(); return; }
             _audio?.PlayUiClick();
@@ -3237,13 +3834,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
             string desc = mapLabel + "\n\n" + ConquestLocalization.T("ctrl.pause_desc",
                 "Destrua a Cidadela Arconde usando suas 22 Classes, Heróis Únicos, Monstros, Naves Aéreas, Torres Evoluíveis e Coletores.",
                 "Destroy the Archon Citadel using your 22 Classes, Unique Heroes, Monsters, Air Ships, Upgradeable Towers and Workers.");
+            var buttons = new List<(string label, Action onClick)>
+            {
+                (ConquestLocalization.T("modal.resume", "Continuar", "Resume"), () => { _audio?.PlayUiClick(); HideSettingsSliderPanel(); _hud.HideModal(); }),
+                (ConquestLocalization.T("modal.settings", "Configurações", "Settings"), OpenPauseSettingsMenu),
+                (ConquestLocalization.T("ctrl.controls_btn", "Controles", "Controls"), ShowHelp)
+            };
+            if (Sim.TerraNovaTutorial != null)
+            {
+                bool isPt = ConquestLocalization.CurrentLanguage == GameLanguage.BR || ConquestLocalization.CurrentLanguage == GameLanguage.PT;
+                buttons.Add((isPt ? "Replay Tutorial" : "Replay Tutorial", ReplayTutorial));
+            }
+            buttons.Add((ConquestLocalization.T("modal.surrender", "Render-se", "Surrender"), OpenConfirmSurrenderModal));
             _hud.ShowModal(
                 ConquestLocalization.T("modal.pause", "PAUSADO", "PAUSED"),
                 desc,
-                (ConquestLocalization.T("modal.resume", "Continuar", "Resume"), () => { _audio?.PlayUiClick(); _hud.HideModal(); }),
-                (ConquestLocalization.T("modal.settings", "Configurações", "Settings"), OpenPauseSettingsMenu),
-                (ConquestLocalization.T("ctrl.controls_btn", "Controles", "Controls"), ShowHelp),
-                (ConquestLocalization.T("modal.surrender", "Render-se", "Surrender"), OpenConfirmSurrenderModal));
+                buttons.ToArray());
         }
 
         private void OpenPauseSettingsMenu()
@@ -3286,23 +3892,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     OpenPauseSettingsMenu();
                 }),
                 (ConquestLocalization.T("cmd.back", "Voltar", "Back"), OpenPauseMenuFromHelp));
+            ShowSettingsSliderPanel();
         }
 
         private void OpenConfirmSurrenderModal()
         {
             if (_ended) return;
+            HideSettingsSliderPanel();
             _audio?.PlayUiClick();
             _hud.ShowModal(
                 ConquestLocalization.T("modal.surrender_confirm_title", "Confirmar Rendição", "Confirm Surrender"),
                 ConquestLocalization.T("modal.surrender_confirm_body",
                     "Tem certeza de que deseja abandonar esta batalha? O progresso desta partida será perdido.",
                     "Are you sure you want to abandon this battle? Progress in this match will be lost."),
-                (ConquestLocalization.T("modal.confirm", "Confirmar", "Confirm"), () => SquadBattleLauncher.Exit(false, 0, 0, 0, false)),
+                (ConquestLocalization.T("modal.confirm", "Confirmar", "Confirm"), () =>
+                {
+                    _hud.HideModal();
+                    if (Sim == null || !Sim.Surrender(Human))
+                        SquadBattleLauncher.Exit(false, 0, 0, 0, false);
+                }),
                 (ConquestLocalization.T("cmd.back", "Voltar", "Back"), OpenPauseMenuFromHelp));
         }
 
         private void ShowHelp()
         {
+            HideSettingsSliderPanel();
             _audio?.PlayUiClick();
             _hud.ShowModal(
                 ConquestLocalization.T("ctrl.help_title", "CONTROLES - CONQUISTA PLANETÁRIA", "CONTROLS - PLANETARY CONQUEST"),
@@ -3310,22 +3924,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     "[V] Movimento Livre + Câmera no Herói  |  WASD: mover herói selecionado\n" +
                     "[G] Postura Defensiva do Herói (+45% DR)  |  [Y] Câmera seguir/livre\n" +
                     "Skills do Herói: Q / E / R / F (com [V] ativo) ou Alt+1..4 (sempre)  |  Q/W/E/R clássico\n" +
-                    "Câmera: Setas / Bordas / Botão do meio  |  Alt+Roda gira  |  Alt+R / Home reseta\n" +
+                    "Câmera: Setas / Bordas / Botão do meio  |  Alt+Roda gira  |  Alt+R / Home reseta  |  Ctrl+F6..F9 salva  |  F6..F9 pula\n" +
                     "[U] Upgrades (Nv.1-5)  |  [T] Classes  |  [N] Monstros/Naves  |  [I] Arconde  |  [K] Tech  |  [L] Bestiário\n" +
-                    "[Z] Exército  |  [.] Ocioso  |  [B] Construir/Fechar  |  [E] Coletar (coletor)  |  [R] Reparar  |  [J] Encontro\n" +
-                    "[O] Ataque Orbital  |  [A] Atacar-Mover (clássico)  |  [Space] Alertas/Herói/Base  |  Shift: enfileirar\n" +
+                    "[Z] Exército  |  [.] Ocioso  |  [B] Construir/Fechar  |  [E] Coletar (coletor)  |  [R] Reparar  |  [J] Encontro/Parar\n" +
+                    "[O] Ataque Orbital  |  [A] Atacar-Mover (clássico) / [X] (livre)  |  [Space] Alertas/Herói/Base  |  Alt+Clique: ping minimapa\n" +
                     "Campeões: F1..F5 (2x centraliza)  |  Ctrl+0..9 grupos  |  Alt: barras HP  |  Esc: pausa",
                     "[V] Free-Move + Camera Follow  |  WASD: move selected hero\n" +
                     "[G] Hero Guard Stance (+45% DR)  |  [Y] Toggle Camera Follow\n" +
                     "Hero Skills: Q / E / R / F ([V] ON) or Alt+1..4 (always)  |  Q/W/E/R classic\n" +
-                    "Camera: Arrows / Edges / MMB drag  |  Alt+Scroll yaw  |  Alt+R / Home reset yaw\n" +
+                    "Camera: Arrows / Edges / MMB drag  |  Alt+Scroll yaw  |  Alt+R / Home reset yaw  |  Ctrl+F6..F9 save  |  F6..F9 jump\n" +
                     "[U] Upgrades (Lv.1-5)  |  [T] Classes  |  [N] Monsters/Ships  |  [I] Archon  |  [K] Tech  |  [L] Bestiary\n" +
-                    "[Z] Army  |  [.] Idle  |  [B] Build/Toggle  |  [E] Gather (worker)  |  [R] Repair  |  [J] Rally\n" +
-                    "[O] Orbital Strike  |  [A] Attack-Move (classic)  |  [Space] Alerts/Hero/Base  |  Shift: queue\n" +
+                    "[Z] Army  |  [.] Idle  |  [B] Build/Toggle  |  [E] Gather (worker)  |  [R] Repair  |  [J] Rally/Stop\n" +
+                    "[O] Orbital Strike  |  [A] Attack-Move (classic) / [X] (free-move)  |  [Space] Alerts/Hero/Base  |  Alt+Click: minimap ping\n" +
                     "Heroes: F1..F5 (2x center)  |  Ctrl+0..9 groups  |  Alt: HP bars  |  Esc: pause"),
                 (ConquestLocalization.T("cmd.back", "Voltar", "Back"), OpenPauseMenuFromHelp));
         }
 
-        private void OpenPauseMenuFromHelp() { _audio?.PlayUiClick(); _hud.HideModal(); OpenPauseMenu(); }
+        private void OpenPauseMenuFromHelp() { HideSettingsSliderPanel(); _audio?.PlayUiClick(); _hud.HideModal(); OpenPauseMenu(); }
     }
 }

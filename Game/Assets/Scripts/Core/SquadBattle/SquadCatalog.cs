@@ -92,12 +92,12 @@ namespace PlanetDiscover.Core.SquadBattle
                 IconKey = "Textures/UI/Professions/Cards/card_luminar", PortraitPath = "Textures/UI/Professions/Cards/card_luminar", XpValue = 35, BountyMinerals = 15,
                 HealPower = 28, HealCooldown = 2.5f, HealManaCost = 6 });
             AddUnit(new SquadUnitDef { Id = ExpSiege, NamePt = "Lançador Orbital", DescriptionPt = "Artilharia de cerco: dano em área devastador contra construções.", Faction = SquadFaction.Expedition, Role = SquadUnitRole.Siege, Hotkey = "O",
-                MaxHp = 380, Armor = 1, ArmorType = SquadArmorType.Heavy, Damage = 55, DamageSpread = 8, AttackType = SquadAttackType.Siege, AttackRange = 13f, AttackCooldown = 3.4f, SplashRadius = 2.6f, MoveSpeed = 3.5f, SightRange = 13f, Radius = 0.7f,
-                Supply = 3, CostMinerals = 200, CostMetals = 100, TrainSeconds = 32f, ModelPath = "Models/Characters/Classes/Class_07_LancadorOrbital",
+                MaxHp = 410, Armor = 1, ArmorType = SquadArmorType.Heavy, Damage = 55, DamageSpread = 8, AttackType = SquadAttackType.Siege, AttackRange = 13f, AttackCooldown = 3.4f, SplashRadius = 2.6f, MoveSpeed = 3.5f, SightRange = 13f, Radius = 0.7f,
+                Supply = 3, CostMinerals = 165, CostMetals = 70, TrainSeconds = 32f, ModelPath = "Models/Characters/Classes/Class_07_LancadorOrbital",
                 IconKey = "Textures/UI/Professions/Cards/card_lancador_orbital", PortraitPath = "Textures/UI/Professions/Cards/card_lancador_orbital", XpValue = 45, BountyMinerals = 22 });
 
             AddBuilding(new SquadBuildingDef { Id = ExpMain, NamePt = "Bastião ANU", DescriptionPt = "Centro de comando: treina coletores, recebe recursos e revive campeões.", Faction = SquadFaction.Expedition, Hotkey = "B",
-                MaxHp = 2400, Armor = 5, FootprintTiles = 4, CostMinerals = 400, BuildSeconds = 70f, SupplyProvided = 12, IsMain = true, IsDropoff = true, RevivesHeroes = true,
+                MaxHp = 2400, Armor = 5, FootprintTiles = 4, CostMinerals = 400, BuildSeconds = 18f, SupplyProvided = 12, IsMain = true, IsDropoff = true, RevivesHeroes = true,
                 Trains = new[] { ExpWorker }, SightRange = 14f, ModelHeight = 9f,
                 IconKey = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel", ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel", XpValue = 200 });
             AddBuilding(new SquadBuildingDef { Id = ExpSupply, NamePt = "Silo de Suprimentos", DescriptionPt = "+8 de suprimento.", Faction = SquadFaction.Expedition, Hotkey = "S",
@@ -153,7 +153,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 IconKey = "Textures/UI/Professions/Cards/card_arcanista_plasma", PortraitPath = "Textures/UI/Professions/Cards/card_arcanista_plasma", XpValue = 45, BountyMinerals = 22 });
 
             AddBuilding(new SquadBuildingDef { Id = VoidMain, NamePt = "Núcleo do Vazio", DescriptionPt = "Coração Arconde: treina drones e revive os Generais.", Faction = SquadFaction.Void, Hotkey = "N",
-                MaxHp = 2400, Armor = 5, FootprintTiles = 4, CostMinerals = 400, BuildSeconds = 70f, SupplyProvided = 12, IsMain = true, IsDropoff = true, RevivesHeroes = true,
+                MaxHp = 2400, Armor = 5, FootprintTiles = 4, CostMinerals = 400, BuildSeconds = 18f, SupplyProvided = 12, IsMain = true, IsDropoff = true, RevivesHeroes = true,
                 Trains = new[] { VoidWorker }, SightRange = 14f, ModelHeight = 9f,
                 IconKey = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel", ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel", XpValue = 200 });
             AddBuilding(new SquadBuildingDef { Id = VoidSupply, NamePt = "Pilar de Sombra", DescriptionPt = "+8 de suprimento.", Faction = SquadFaction.Void, Hotkey = "P",

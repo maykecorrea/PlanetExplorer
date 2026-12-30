@@ -1191,7 +1191,7 @@ namespace PlanetDiscover.Presentation
                         new Color(0.20f, 0.48f, 0.32f), () => _ctrl.RecruitMiner(MinerKind.Being));
                     CreateButton(_drawerContent, mine.MineLevel >= 5
                         ? $"Mina de {activePlanet.Name} no Nível Máximo [Nv.5/5]"
-                        : $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] → {upgSob:N0} SOB + {upgMet}M/{upgMin}Min",
+                        : $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] -> {upgSob:N0} SOB + {upgMet}M/{upgMin}Min",
                         new Color(0.44f, 0.34f, 0.18f), () => _ctrl.UpgradePlanetMine());
                     CreateButton(_drawerContent, "Minerar Manualmente na Mina Agora (-2 Energia)",
                         new Color(0.36f, 0.28f, 0.46f), () => _ctrl.MineDirectlyNow());
@@ -1201,7 +1201,7 @@ namespace PlanetDiscover.Presentation
                         AddDrawerLabel($"  • {w.Name} ({(w.Kind == MinerKind.Robot ? "Robô Coletor" : "Golem Bio")}) · Eficiência {(int)(w.Efficiency * 100)}%");
                     }
 
-                    AddDrawerLabel("─── Guerra de Conquista & Módulos da Base ───");
+                    AddDrawerLabel("--- Guerra de Conquista & Módulos da Base ---");
                     CreateButton(_drawerContent, "Conquista Planetária (Modo StarCraft: Base ANU vs Base Arconde)",
                         new Color(0.56f, 0.22f, 0.18f), () => _ctrl.OpenPlanetaryConquestBriefing(activePlanet.PlanetId));
                     CreateButton(_drawerContent, "Cozinha da Base (Cozinhar Alimentos & Banquetes Especiais)",
@@ -1217,7 +1217,7 @@ namespace PlanetDiscover.Presentation
                         var def = kv.Value;
                         int lv = s.Upgrades.GetLevel(mod);
                         var (gold, met, _, min) = s.Upgrades.GetNextUpgradeCost(mod);
-                        CreateButton(_drawerContent, $"{def.Name} [Nv.{lv}/{def.MaxLevel}] → {gold:N0} SOB + {met}M/{min}Min",
+                        CreateButton(_drawerContent, $"{def.Name} [Nv.{lv}/{def.MaxLevel}] -> {gold:N0} SOB + {met}M/{min}Min",
                             new Color(0.24f, 0.34f, 0.44f), () => _ctrl.UpgradeBase(mod));
                     }
                     break;
@@ -1229,7 +1229,7 @@ namespace PlanetDiscover.Presentation
                     string facLabel = TradeDiplomacyEngine.GetFactionDisplayName(planet.ControllingFaction);
                     string dipLabel = TradeDiplomacyEngine.GetDiplomaticTierLabel(s.Trade.GetDiplomaticTier(planet.ControllingFaction));
                     _drawerTitle.text = $"Mercado: {planet.Name} · {facLabel} (Rep {standing.Reputation} · {dipLabel})";
-                    CreateButton(_drawerContent, $"Presente Diplomático (50 SOB → +2 Rep {facLabel})",
+                    CreateButton(_drawerContent, $"Presente Diplomático (50 SOB -> +2 Rep {facLabel})",
                         new Color(0.32f, 0.24f, 0.44f), () => _ctrl.SendDiplomaticGift());
                     if (!standing.HasTradePact)
                     {
@@ -1237,7 +1237,7 @@ namespace PlanetDiscover.Presentation
                             new Color(0.48f, 0.36f, 0.14f), () => _ctrl.SignFactionTradePact(planet.ControllingFaction));
                     }
 
-                    AddDrawerLabel("─── Comprar Sementes, Poções de Buff & Suprimentos ───");
+                    AddDrawerLabel("--- Comprar Sementes, Poções de Buff & Suprimentos ---");
                     string[] shopIds =
                     {
                         "seed_turnip", "seed_moonwheat", "seed_solarpepper", "seed_crystalberry",
@@ -1253,10 +1253,10 @@ namespace PlanetDiscover.Presentation
                             new Color(0.18f, 0.38f, 0.28f), () => _ctrl.BuyMarketItem(itemId));
                     }
 
-                    AddDrawerLabel("─── Vender Colheitas / Produtos / Minérios ───");
+                    AddDrawerLabel("--- Vender Colheitas / Produtos / Minérios ---");
                     AppendMarketSellButtons(s.Inventory, planet);
 
-                    AddDrawerLabel("─── Contratos Comerciais Interplanetários ───");
+                    AddDrawerLabel("--- Contratos Comerciais Interplanetários ---");
                     foreach (var c in s.Trade.ActiveContracts)
                     {
                         if (c.Completed) continue;
@@ -1758,7 +1758,7 @@ namespace PlanetDiscover.Presentation
             txt.horizontalOverflow = HorizontalWrapMode.Wrap;
             txt.verticalOverflow = VerticalWrapMode.Overflow;
             txt.raycastTarget = false;
-            if (text != null && (text.StartsWith("═") || text.StartsWith("─")))
+            if (text != null && (text.StartsWith("═") || text.StartsWith("─") || text.StartsWith("---")))
             {
                 txt.color = new Color(0.98f, 0.82f, 0.48f);
                 txt.fontStyle = FontStyle.Bold;

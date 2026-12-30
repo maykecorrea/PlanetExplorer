@@ -8,9 +8,11 @@ using UnityEngine.Rendering.Universal;
 namespace PlanetDiscover.Presentation.SquadBattle
 {
     /// <summary>
-    /// Câmera RTS: pan por setas/bordas da tela/arrastar com botão do meio (WASD fica para movimento livre do herói
-    /// quando [V] está ativo), zoom suave na roda (com inclinação estilo WC3), Alt+roda gira, Alt+R/Home restaura Yaw,
-    /// limites do mapa, acompanhamento suave do herói ([Y]/[V]) e foco em pontos (F1-F3, grupos, alertas, minimapa).
+    /// Câmera RTS: pan por setas/bordas da tela/arrastar com botão do meio (WASD e Q/E ficam 100% livres para
+    /// habilidades/comandos RTS no modo Clássico e para movimento livre do herói quando [V] está ativo),
+    /// zoom suave na roda (com inclinação estilo WC3), Alt+roda ou [/] giram o Yaw, Alt+R/Home restaura Yaw,
+    /// marcadores de câmera em Ctrl+F6..F9 (salvar) e F6..F9 (ir — sem conflito com heróis F1..F5, menu F10 ou ajuda F11),
+    /// limites do mapa compensados pelo Yaw, acompanhamento suave do herói ([Y]/[V]) e foco em pontos (F1-F5, grupos, alertas, minimapa).
     /// </summary>
     public sealed class SquadRtsCamera : MonoBehaviour
     {
@@ -25,6 +27,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public bool FreeHeroMoveActive { get; set; }
         public bool FollowHero { get; private set; }
 
+        public const int BookmarkSlotCount = 4;
+        public event Action<int, bool> OnBookmarkChanged;
+
         private float _targetZoom = 0.45f;
         private Vector3 _focusVelocity;
         private Vector3? _flyTo;
@@ -36,10 +41,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private float _shakeDuration;
         private float _shakeTimer;
         private Vector3 _shakeOffset;
+        private readonly Vector3[] _bookmarkFocus = new Vector3[BookmarkSlotCount];
+        private readonly float[] _bookmarkYaw = new float[BookmarkSlotCount];
+        private readonly float[] _bookmarkZoom = new float[BookmarkSlotCount];
+        private readonly bool[] _bookmarkSet = new bool[BookmarkSlotCount];
+        private readonly Vector2[] _frustumScreenCorners = new Vector2[4];
 
         public const float DefaultYaw = 45f;
         public const float MinDist = 26f, MaxDist = 72f;
         public const float MinCameraHeight = 20.5f;
+        private const float BaseClampMargin = 8f;
+        private const float ForwardPerspectiveBias = 5f;
+        private const float MinAbsoluteClampPad = 2f;
 
         public static SquadRtsCamera Create(Transform parent, Vector3 focus, float mapSize)
         {
@@ -60,6 +73,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             rig.Cam = cam;
             rig.Focus = focus;
             rig.MapSize = mapSize;
+            rig.ClampFocusToMap();
             rig.Apply();
             return rig;
         }
@@ -107,6 +121,50 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _yawVelocity = 0f;
         }
 
+        /// <summary>Salva posição, Yaw e Zoom atuais no slot (0..3 -> Ctrl+F6..F9).</summary>
+        public void SaveBookmark(int slot)
+        {
+            if (slot < 0 || slot >= BookmarkSlotCount) return;
+            _bookmarkFocus[slot] = new Vector3(Focus.x, 0f, Focus.z);
+            _bookmarkYaw[slot] = Yaw;
+            _bookmarkZoom[slot] = _targetZoom;
+            _bookmarkSet[slot] = true;
+            OnBookmarkChanged?.Invoke(slot, true);
+        }
+
+        /// <summary>Retorna true se o marcador de câmera estiver salvo no slot informado (0..3).</summary>
+        public bool HasBookmark(int slot) => slot >= 0 && slot < BookmarkSlotCount && _bookmarkSet[slot];
+
+        /// <summary>Move a câmera para o marcador salvo (0..3 -> F6..F9). Retorna false se vazio.</summary>
+        public bool RecallBookmark(int slot, bool instant = true)
+        {
+            if (!HasBookmark(slot)) return false;
+            FollowHero = false;
+            Yaw = _bookmarkYaw[slot];
+            _yawVelocity = 0f;
+            _targetZoom = Mathf.Clamp01(_bookmarkZoom[slot]);
+            if (instant)
+            {
+                _flyTo = null;
+                Zoom = _targetZoom;
+                Focus = _bookmarkFocus[slot];
+                ClampFocusToMap();
+                Apply();
+            }
+            else
+            {
+                _flyTo = _bookmarkFocus[slot];
+            }
+            OnBookmarkChanged?.Invoke(slot, false);
+            return true;
+        }
+
+        public void ClearBookmarks()
+        {
+            for (int i = 0; i < BookmarkSlotCount; i++)
+                _bookmarkSet[i] = false;
+        }
+
         public void TriggerShake(float intensity, float durationSeconds)
         {
             if (intensity <= 0f || durationSeconds <= 0f) return;
@@ -128,7 +186,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
         }
 
         public void FlyTo(Vector3 p) { FollowHero = false; _flyTo = new Vector3(p.x, 0f, p.z); }
-        public void JumpTo(Vector3 p) { FollowHero = false; _flyTo = null; Focus = new Vector3(p.x, 0f, p.z); Apply(); }
+
+        public void JumpTo(Vector3 p)
+        {
+            FollowHero = false;
+            _flyTo = null;
+            Focus = new Vector3(p.x, 0f, p.z);
+            ClampFocusToMap();
+            Apply();
+        }
 
         public void Tick(float dt, bool pointerOverUi, bool allowKeys)
         {
@@ -140,32 +206,43 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var kb = Keyboard.current; var mouse = Mouse.current;
             bool allowInput = allowKeys && !SquadBattleController.IsExternalModalOpen();
             bool allowPan = allowInput && !pointerOverUi;
-            bool heroFree = freeHeroMove || FreeHeroMoveActive || FollowHero;
+            // FollowHero é desacoplado de freeHeroMove: [Y] apenas acompanha suavemente e cede ao pan/arraste manual.
+            bool _unusedFreeHero = freeHeroMove || FreeHeroMoveActive;
+            _ = _unusedFreeHero;
             Vector3 move = Vector3.zero;
             float targetYawSpeed = 0f;
             if (allowInput && kb != null)
             {
-                if (kb.upArrowKey.isPressed) move.z += 1f;
-                if (kb.downArrowKey.isPressed) move.z -= 1f;
-                if (kb.leftArrowKey.isPressed) move.x -= 1f;
-                if (kb.rightArrowKey.isPressed) move.x += 1f;
+                bool ctrl = kb.ctrlKey.isPressed;
+                bool alt = kb.altKey.isPressed;
+                bool shift = kb.shiftKey.isPressed;
 
-                // WASD camera pan and Q/E smooth yaw orbit when free-hero movement is OFF.
-                bool noMod = !kb.ctrlKey.isPressed && !kb.altKey.isPressed;
-                if (!heroFree && noMod)
+                // Pan por setas (nunca colide com WASD/Q/E/A/S/D de comandos e habilidades RTS).
+                if (!ctrl && !alt)
                 {
-                    if (kb.wKey.isPressed) move.z += 1f;
-                    if (kb.sKey.isPressed) move.z -= 1f;
-                    if (kb.aKey.isPressed) move.x -= 1f;
-                    if (kb.dKey.isPressed) move.x += 1f;
-                    if (kb.qKey.isPressed) targetYawSpeed -= 65f;
-                    if (kb.eKey.isPressed) targetYawSpeed += 65f;
+                    if (kb.upArrowKey.isPressed) move.z += 1f;
+                    if (kb.downArrowKey.isPressed) move.z -= 1f;
+                    if (kb.leftArrowKey.isPressed) move.x -= 1f;
+                    if (kb.rightArrowKey.isPressed) move.x += 1f;
+
+                    // Orbita suave de Yaw em teclas dedicadas livres ([ e ]) além de Alt+Scroll.
+                    if (kb.leftBracketKey.isPressed) targetYawSpeed -= 65f;
+                    if (kb.rightBracketKey.isPressed) targetYawSpeed += 65f;
                 }
 
-                if (kb.homeKey.wasPressedThisFrame || (kb.altKey.isPressed && kb.rKey.wasPressedThisFrame))
+                if (kb.homeKey.wasPressedThisFrame || (alt && kb.rKey.wasPressedThisFrame))
                 {
                     Yaw = DefaultYaw;
                     _yawVelocity = 0f;
+                }
+
+                // Marcadores de câmera em F6..F9 (Ctrl+F6..F9 salva; F6..F9 pula — zero choque com F1..F5 dos heróis).
+                for (int i = 0; i < BookmarkSlotCount; i++)
+                {
+                    Key bk = Key.F6 + i;
+                    if (!kb[bk].wasPressedThisFrame) continue;
+                    if (ctrl && !alt) SaveBookmark(i);
+                    else if (!ctrl && !alt && !shift) RecallBookmark(i, instant: true);
                 }
             }
             _yawVelocity = Mathf.Lerp(_yawVelocity, targetYawSpeed, 1f - Mathf.Exp(-Mathf.Max(0f, dt) * 12f));
@@ -177,7 +254,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var mp = mouse.position.ReadValue();
                 if (mp.x >= 0f && mp.y >= 0f && mp.x <= Screen.width && mp.y <= Screen.height)
                 {
-                    const float edge = 6f;
+                    float edge = Mathf.Clamp(Screen.height * 0.012f, 6f, 24f);
                     if (mp.x <= edge) move.x -= 1f; else if (mp.x >= Screen.width - edge) move.x += 1f;
                     if (mp.y <= edge) move.z -= 1f; else if (mp.y >= Screen.height - edge) move.z += 1f;
                 }
@@ -256,9 +333,25 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _shakeOffset = Vector3.zero;
             }
             Zoom = Mathf.Lerp(Zoom, _targetZoom, 1f - Mathf.Exp(-dt * 10f));
-            Focus.x = Mathf.Clamp(Focus.x, 8f, MapSize - 8f);
-            Focus.z = Mathf.Clamp(Focus.z, 4f, MapSize - 14f);
+            ClampFocusToMap();
             Apply();
+        }
+
+        private void ClampFocusToMap()
+        {
+            float yawRad = Yaw * Mathf.Deg2Rad;
+            float fwdX = Mathf.Sin(yawRad);
+            float fwdZ = Mathf.Cos(yawRad);
+            float biasX = fwdX * ForwardPerspectiveBias;
+            float biasZ = fwdZ * ForwardPerspectiveBias;
+            float halfMap = MapSize * 0.5f;
+            float maxBound = Mathf.Max(halfMap, MapSize - MinAbsoluteClampPad);
+            float minX = Mathf.Clamp(BaseClampMargin - biasX, MinAbsoluteClampPad, halfMap);
+            float maxX = Mathf.Clamp(MapSize - BaseClampMargin - biasX, halfMap, maxBound);
+            float minZ = Mathf.Clamp(BaseClampMargin - biasZ, MinAbsoluteClampPad, halfMap);
+            float maxZ = Mathf.Clamp(MapSize - BaseClampMargin - biasZ, halfMap, maxBound);
+            Focus.x = Mathf.Clamp(Focus.x, minX, maxX);
+            Focus.z = Mathf.Clamp(Focus.z, minZ, maxZ);
         }
 
         public void Apply()
@@ -284,24 +377,35 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return true;
         }
 
+        /// <summary>Preenche os quatro cantos da tela projetados no chão sem alocar arrays.</summary>
+        public void GetGroundFrustum(Vector3[] outCorners)
+        {
+            if (outCorners == null || outCorners.Length < 4) return;
+            if (Cam == null)
+            {
+                for (int i = 0; i < 4; i++) outCorners[i] = Focus;
+                return;
+            }
+            _frustumScreenCorners[0] = new Vector2(0f, 0f);
+            _frustumScreenCorners[1] = new Vector2(Screen.width, 0f);
+            _frustumScreenCorners[2] = new Vector2(Screen.width, Screen.height);
+            _frustumScreenCorners[3] = new Vector2(0f, Screen.height);
+            for (int i = 0; i < 4; i++)
+            {
+                if (!ScreenToGround(_frustumScreenCorners[i], out outCorners[i]))
+                {
+                    var ray = Cam.ScreenPointToRay(_frustumScreenCorners[i]);
+                    outCorners[i] = ray.origin + ray.direction * 200f;
+                    outCorners[i].y = 0f;
+                }
+            }
+        }
+
         /// <summary>Quatro cantos da tela projetados no chão (trapézio da câmera no minimapa).</summary>
         public Vector3[] GroundFrustum()
         {
             var pts = new Vector3[4];
-            if (Cam == null)
-            {
-                for (int i = 0; i < 4; i++) pts[i] = Focus;
-                return pts;
-            }
-            var corners = new[] { new Vector2(0, 0), new Vector2(Screen.width, 0), new Vector2(Screen.width, Screen.height), new Vector2(0, Screen.height) };
-            for (int i = 0; i < 4; i++)
-            {
-                if (!ScreenToGround(corners[i], out pts[i]))
-                {
-                    var ray = Cam.ScreenPointToRay(corners[i]);
-                    pts[i] = ray.origin + ray.direction * 200f; pts[i].y = 0f;
-                }
-            }
+            GetGroundFrustum(pts);
             return pts;
         }
 

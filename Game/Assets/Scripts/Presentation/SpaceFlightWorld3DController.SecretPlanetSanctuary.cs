@@ -961,6 +961,8 @@ namespace PlanetDiscover.Presentation
                 }
 
                 _session.NotifyStateChanged();
+                if (newlyClaimedRelic || newlyUnlockedClass)
+                    _session.SaveActiveCampaignDirect();
             }
 
             bool newlyGranted = newlyUnlockedClass || newlyClaimedRelic;
@@ -1016,7 +1018,10 @@ namespace PlanetDiscover.Presentation
                 SecretSanctuaryGuardianDefeated = true;
                 bool firstDefeat = _session == null || _session.MarkSecretPlanetGuardianDefeated(SecretPlanetBiomeRegistry.SecretPlanetId);
                 if (firstDefeat)
+                {
                     GrantSanctuaryGuardianRewards();
+                    _session?.SaveActiveCampaignDirect();
+                }
                 if (_secretSanctuaryGuardianGo != null)
                     _secretSanctuaryGuardianGo.transform.localScale = Vector3.one * 0.72f;
 

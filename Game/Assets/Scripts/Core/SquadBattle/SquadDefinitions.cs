@@ -239,6 +239,16 @@ namespace PlanetDiscover.Core.SquadBattle
         public int CostMetalsAt(int nextLevel) => CostMetals + CostStepPerLevel * Math.Max(0, nextLevel - 1);
     }
 
+    /// <summary>Efeitos explícitos de habilidades SuicideDetonate (substitui heurísticas por substring).</summary>
+    [Flags]
+    public enum SquadSuicideEffectFlags
+    {
+        None = 0,
+        Emp = 1 << 0,
+        AcidShred = 1 << 1,
+        Stun = 1 << 2,
+    }
+
     /// <summary>Habilidade de campeão ou tropa: nasce de uma skill real do jogo (22 Classes, Únicas, Monstros ou Naves).</summary>
     public sealed class SquadAbilityDef
     {
@@ -266,6 +276,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public int SummonCount = 1;
         public bool IsAura;
         public SquadUnitTags BonusVsTags = SquadUnitTags.None;
+        public SquadSuicideEffectFlags SuicideEffects = SquadSuicideEffectFlags.None;
         public bool NeedsTarget =>
             Kind == SquadAbilityKind.Damage || Kind == SquadAbilityKind.Stun
             || Kind == SquadAbilityKind.Slow || Kind == SquadAbilityKind.ArmorShred
@@ -274,7 +285,7 @@ namespace PlanetDiscover.Core.SquadBattle
             || Kind == SquadAbilityKind.PoisonDoT || Kind == SquadAbilityKind.GravityPull;
         public bool NeedsPoint =>
             Kind == SquadAbilityKind.AreaDamage || Kind == SquadAbilityKind.Reveal
-            || Kind == SquadAbilityKind.Dispel;
+            || Kind == SquadAbilityKind.Dispel || Kind == SquadAbilityKind.Summon;
     }
 
     public sealed class SquadHeroDef

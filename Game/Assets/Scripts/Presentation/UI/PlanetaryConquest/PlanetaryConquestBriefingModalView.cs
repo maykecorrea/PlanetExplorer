@@ -24,14 +24,18 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         public const string StylesheetPath = "UI/PlanetaryConquestModals";
         private const string IconStarPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_star";
         private const string IconClosePath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_close";
+        private const string IconSobPath = "Textures/UI/GemSanctuary/icon_sob";
+        private const string IconMetalPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_metal";
+        private const string IconCrystalPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_crystal";
+        private const string IconOrganicPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_organic";
+        private const string IconDustPath = "Textures/UI/GemSanctuary/icon_stardust";
+        private const string IconPlanetFallbackPath = "Textures/UI/AureaNexo/icon_aurea_planet_hub";
 
         private static GameLanguage ActiveLang => LocalizationCatalog.ActiveLanguage;
 
         private static string Loc(string key, string pt, string en)
         {
             var lang = ActiveLang;
-            if (lang == GameLanguage.BR)
-                return pt ?? en ?? string.Empty;
             if (!string.IsNullOrEmpty(key))
             {
                 string fromCat = ConquestLocalization.Get(lang, key, null, null);
@@ -44,8 +48,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private static string LocFmt(string key, string ptFmt, string enFmt, params object[] args)
         {
             var lang = ActiveLang;
-            if (lang == GameLanguage.BR)
-                return SafeFormat(ptFmt ?? enFmt ?? string.Empty, args);
             if (!string.IsNullOrEmpty(key))
             {
                 string fromCat = ConquestLocalization.Get(lang, key, null, null);
@@ -60,8 +62,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             if (string.IsNullOrEmpty(pt))
                 return string.Empty;
             var lang = ActiveLang;
-            if (lang == GameLanguage.BR || lang == GameLanguage.PT)
-                return pt;
             if (!string.IsNullOrEmpty(key))
             {
                 string fromCat = ConquestLocalization.Get(lang, key, null, null);
@@ -160,6 +160,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             if (ps == null)
             {
                 ps = ScriptableObject.CreateInstance<PanelSettings>();
+                var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                if (defaultTheme != null)
+                    ps.themeStyleSheet = defaultTheme;
                 ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
                 ps.referenceResolution = new Vector2Int(1920, 1080);
                 ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
@@ -276,10 +279,30 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             else closeBtn.text = "X";
             header.Add(closeBtn);
 
-            // Faixa tática do teatro (100% USS)
+            // Faixa tática do teatro com preview real do planeta (100% USS)
             var intelBar = new VisualElement();
             intelBar.AddToClassList("pc-intel-bar");
             shell.Add(intelBar);
+
+            var previewWrap = new VisualElement();
+            previewWrap.AddToClassList("pc-planet-preview-wrap");
+            var previewImg = new VisualElement();
+            previewImg.AddToClassList("pc-planet-preview-img");
+            Texture2D planetTex = ResolvePlanetPreviewTexture(_session, _planet, planetId);
+            if (planetTex != null)
+            {
+                previewImg.style.backgroundImage = new StyleBackground(planetTex);
+            }
+            else
+            {
+                var fbTex = Resources.Load<Texture2D>(IconPlanetFallbackPath);
+                if (fbTex != null) previewImg.style.backgroundImage = new StyleBackground(fbTex);
+            }
+            previewWrap.Add(previewImg);
+            var tierBadge = new Label(LocFmt("hud.tier_fmt", "TIER {0}", "TIER {0}", tier).ToUpperInvariant());
+            tierBadge.AddToClassList("pc-planet-preview-tier");
+            previewWrap.Add(tierBadge);
+            intelBar.Add(previewWrap);
 
             var theaterInfoCol = new VisualElement();
             theaterInfoCol.AddToClassList("pc-intel-left");
@@ -332,6 +355,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 prodPct, warpPct, bonusSup));
             empireVals.AddToClassList("pc-intel-empire-vals");
             empireCol.Add(empireVals);
+
+            // Faixa de Recompensas Esperadas da Conquista (SOB / Metal / Cristal / Orgânico / Pó de Estrela / Bônus de Colônia)
+            shell.Add(BuildExpectedRewardsPanel(planetId, tier, underSiege));
 
             // 2 Columns: Base ANU vs Base Arconde
             var cols = new VisualElement();
@@ -611,6 +637,157 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         {
             var icon = CosmicUi.CreateInlineImageIcon(resourcePath, sizePx, "pc_inline_icon");
             if (icon != null) parent.Add(icon);
+        }
+
+        private static Texture2D ResolvePlanetPreviewTexture(GameSession session, PlanetNode planet, string planetId)
+        {
+            string id = !string.IsNullOrEmpty(planetId) ? planetId : (planet != null ? planet.PlanetId : string.Empty);
+            if (string.Equals(id, "planet_secret_aether", StringComparison.OrdinalIgnoreCase))
+                return Resources.Load<Texture2D>("Textures/Planets/SecretPlanet/secret_planet_plasma_core");
+
+            int visualIdx = 0;
+            if (!string.IsNullOrEmpty(id))
+            {
+                if (string.Equals(id, "planet_confederado_galactico", StringComparison.OrdinalIgnoreCase))
+                {
+                    visualIdx = 27;
+                }
+                else if (string.Equals(id, "cosmos_planet_jupiter", StringComparison.OrdinalIgnoreCase))
+                {
+                    visualIdx = 26;
+                }
+                else if (id.StartsWith("cosmos_planet_", StringComparison.OrdinalIgnoreCase) &&
+                         int.TryParse(id.Substring("cosmos_planet_".Length), out int parsedIdx))
+                {
+                    visualIdx = parsedIdx;
+                }
+                else if (session != null && session.Galaxy != null && session.Galaxy.Planets != null)
+                {
+                    for (int i = 0; i < session.Galaxy.Planets.Count; i++)
+                    {
+                        var node = session.Galaxy.Planets[i];
+                        if (node != null && string.Equals(node.PlanetId, id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            visualIdx = i + 1;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (visualIdx <= 0 && TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(id))
+                visualIdx = 1;
+
+            if (visualIdx > 0)
+            {
+                var tex = SpaceUniverseStarMapView.LoadPlanetTexture(visualIdx);
+                if (tex != null) return tex;
+            }
+            return Resources.Load<Texture2D>(IconPlanetFallbackPath);
+        }
+
+        private VisualElement BuildExpectedRewardsPanel(string planetId, int tier, bool underSiege)
+        {
+            var strip = new VisualElement();
+            strip.AddToClassList("pc-rewards-strip");
+
+            var rec = _session != null && _session.PlanetConquest != null
+                ? _session.PlanetConquest.GetRecord(planetId)
+                : null;
+            bool isConquered = rec != null && rec.IsConquered;
+            bool alreadyWon = rec != null && (rec.GroundBattleWon || rec.GroundBattlesWonCount > 0);
+            var rarity = _planet != null ? _planet.Rarity : PlanetRarity.Common;
+
+            int expSov;
+            int expMet;
+            int expMin;
+            int expOrg;
+            int expDust;
+            string modeSub;
+            string colonyBonusText;
+
+            if (underSiege)
+            {
+                int colLv = rec != null ? Mathf.Max(1, rec.ColonyLevel) : 1;
+                int rarityMult = rarity == PlanetRarity.Legendary ? 3 : rarity == PlanetRarity.Rare ? 2 : 1;
+                float scale = 1f + (rarityMult - 1) * 0.35f + (Mathf.Max(1, tier) - 1) * 0.15f;
+                expSov = Mathf.Max(260 + colLv * 140, Mathf.RoundToInt((260 + colLv * 140) * scale));
+                expDust = Mathf.Max(35 + colLv * 20, Mathf.RoundToInt((35 + colLv * 20) * scale));
+                expMet = Mathf.Max(6 + colLv * 4, Mathf.RoundToInt((6 + colLv * 4) * scale));
+                expMin = Mathf.Max(6 + colLv * 4, Mathf.RoundToInt((6 + colLv * 4) * scale));
+                expOrg = Mathf.Max(4 + colLv * 3, Mathf.RoundToInt((4 + colLv * 3) * scale));
+                modeSub = Loc("briefing.rewards_sub_siege", "Defesa de cerco (tributos restaurados)", "Siege defense (tributes restored)");
+                colonyBonusText = Loc("briefing.rewards_colony_restore", "100% Tributos", "100% Tributes");
+            }
+            else if (alreadyWon)
+            {
+                var rep = PlanetConquestManager.ComputeRepeatSkirmishRewards(rarity, tier);
+                expSov = rep.Sovereigns;
+                expMet = rep.Metals;
+                expMin = rep.Minerals;
+                expOrg = rep.Organic;
+                expDust = rep.CrystalDust;
+                modeSub = Loc("briefing.rewards_sub_repeat", "Escaramuça repetida (20%)", "Repeat skirmish (20%)");
+                var (cSov, _, _, _) = PlanetConquestManager.ComputeCycleYield(_planet, rec != null ? rec.ColonyLevel : 1);
+                colonyBonusText = isConquered
+                    ? LocFmt("briefing.rewards_colony_cycle", "+{0} SOB/60s", "+{0} SOB/60s", cSov)
+                    : Loc("briefing.rewards_colony_unlock", "+Colônia", "+Colony");
+            }
+            else
+            {
+                var bat = PlanetConquestManager.ComputeBattleRewards(rarity, tier, won: true);
+                bool isFirst = _session == null || _session.PlanetConquest == null || !_session.PlanetConquest.HasFirstBase;
+                int rarityBonus = rarity == PlanetRarity.Legendary ? 3 : rarity == PlanetRarity.Rare ? 2 : 1;
+                int fSov = (isFirst ? 500 : 350) + rarityBonus * 220 + Mathf.Max(1, tier) * 90;
+                int fMet = 16 + rarityBonus * 10;
+                int fMin = 14 + rarityBonus * 8;
+                int fOrg = 12 + rarityBonus * 8;
+                int fDust = 45 + rarityBonus * 30;
+                expSov = bat.Sovereigns + fSov;
+                expMet = bat.Metals + fMet;
+                expMin = bat.Minerals + fMin;
+                expOrg = bat.Organic + fOrg;
+                expDust = bat.CrystalDust + fDust;
+                var (cSov, _, _, _) = PlanetConquestManager.ComputeCycleYield(_planet, 1);
+                modeSub = isFirst
+                    ? Loc("briefing.rewards_sub_first", "Batalha + 1a Fundação da Base", "Battle + 1st Base Founding")
+                    : Loc("briefing.rewards_sub_conquest", "Batalha + Fundação da Colônia", "Battle + Colony Founding");
+                colonyBonusText = LocFmt("briefing.rewards_colony_empire", "+4% prod · +{0} SOB/60s", "+4% prod · +{0} SOB/60s", cSov);
+            }
+
+            var header = new VisualElement();
+            header.AddToClassList("pc-rewards-header");
+            var title = new Label(Loc("briefing.rewards_title", "RECOMPENSAS ESPERADAS", "EXPECTED REWARDS"));
+            title.AddToClassList("pc-rewards-title");
+            header.Add(title);
+            var sub = new Label(modeSub);
+            sub.AddToClassList("pc-rewards-sub");
+            header.Add(sub);
+            strip.Add(header);
+
+            var chips = new VisualElement();
+            chips.AddToClassList("pc-rewards-chips");
+            AddRewardStripChip(chips, IconSobPath, $"+{expSov:N0} {Loc("res.sovereigns", "SOB", "SOB")}", "pc-reward-chip--sob");
+            AddRewardStripChip(chips, IconMetalPath, $"+{expMet} {Loc("res.metals", "Metal", "Metals")}", "pc-reward-chip--metal");
+            AddRewardStripChip(chips, IconCrystalPath, $"+{expMin} {Loc("res.minerals", "Cristal", "Minerals")}", "pc-reward-chip--crystal");
+            AddRewardStripChip(chips, IconOrganicPath, $"+{expOrg} {Loc("res.organic", "Orgânico", "Organic")}", "pc-reward-chip--organic");
+            AddRewardStripChip(chips, IconDustPath, $"+{expDust} {Loc("conquest.star_dust", "Pó de Estrela", "Star Dust")}", "pc-reward-chip--dust");
+            AddRewardStripChip(chips, IconStarPath, colonyBonusText, "pc-reward-chip--colony");
+            strip.Add(chips);
+
+            return strip;
+        }
+
+        private static void AddRewardStripChip(VisualElement parent, string iconPath, string text, string modifierClass)
+        {
+            var chip = new VisualElement();
+            chip.AddToClassList("pc-reward-chip");
+            if (!string.IsNullOrEmpty(modifierClass)) chip.AddToClassList(modifierClass);
+            AddPngIcon(chip, iconPath, 13f);
+            var lbl = new Label(text);
+            lbl.AddToClassList("pc-reward-chip-text");
+            chip.Add(lbl);
+            parent.Add(chip);
         }
 
         private static void AddModuleSummaryRow(VisualElement parent, string thumbPath, string title, string desc, bool isArchon = false)

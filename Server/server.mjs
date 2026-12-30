@@ -200,7 +200,7 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
         if (handled) return;
       }
 
-      if (planetConquestHandler && pathname.startsWith('/api/conquest')) {
+      if (planetConquestHandler && (pathname === '/api/conquest' || pathname.startsWith('/api/conquest/'))) {
         const handled = await planetConquestHandler(req, res, pathname, url);
         if (handled) return;
       }
@@ -717,10 +717,11 @@ async function startStandalone() {
   const groundDropsHandler = createGroundDropsHttpHandler(accountStore, groundDropsStore, { trustProxy });
   const spaceMissionsStore = createSpaceMissionsStore(accountsDb);
   const spaceMissionsHandler = createSpaceMissionsHttpHandler(accountStore, spaceMissionsStore, { trustProxy });
-  const storyProgressionStore = createStoryProgressionStore(accountsDb, { spaceMissionsStore });
-  const storyProgressionHandler = createStoryProgressionHttpHandler(accountStore, storyProgressionStore, { trustProxy });
   const planetConquestStore = createPlanetConquestStore(accountsDb);
-  const planetConquestHandler = createPlanetConquestHttpHandler(accountStore, planetConquestStore, { trustProxy });
+  setInterval(() => { try { planetConquestStore.sweepExpiredSieges(); } catch { /* ignore */ } }, 60 * 1000).unref();
+  const planetConquestHandler = createPlanetConquestHttpHandler(accountStore, planetConquestStore);
+  const storyProgressionStore = createStoryProgressionStore(accountsDb, { spaceMissionsStore, planetConquestStore });
+  const storyProgressionHandler = createStoryProgressionHttpHandler(accountStore, storyProgressionStore, { trustProxy });
 
   const server = createMatchApp(state, persist, {
     accountHandler,

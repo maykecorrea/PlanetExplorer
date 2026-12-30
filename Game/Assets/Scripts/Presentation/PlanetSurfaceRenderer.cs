@@ -105,6 +105,7 @@ namespace PlanetDiscover.Presentation
         private Mesh _whiteboxGridMesh;
 
         private readonly Dictionary<TileCoord, GameObject> _tileBlocks = new Dictionary<TileCoord, GameObject>();
+        private readonly Dictionary<TileCoord, GameObject> _baseZonePickColliders = new Dictionary<TileCoord, GameObject>();
         private readonly List<GameObject> _dynamicObjects = new List<GameObject>();
         private readonly List<GameObject> _highlightQuads = new List<GameObject>();
         private GameObject _hoverCursor;
@@ -624,6 +625,8 @@ namespace PlanetDiscover.Presentation
             {
                 foreach (var kv in _tileBlocks)
                     kv.Value.SetActive(false);
+                foreach (var kv in _baseZonePickColliders)
+                    if (kv.Value != null) kv.Value.SetActive(false);
                 if (_hangarController != null) _hangarController.SetVisible(false);
                 if (_mothershipController != null)
                 {
@@ -685,63 +688,9 @@ namespace PlanetDiscover.Presentation
                         else if (cell.Structure != null)
                         {
                             var origin = new TileCoord(cell.Structure.OriginX, cell.Structure.OriginZ);
-                            if (!drawnStructures.Contains(origin))
+                            if (drawnStructures.Add(origin))
                             {
-                                drawnStructures.Add(origin);
-                                float cx = origin.X + (cell.Structure.Width - 1) * 0.5f;
-                                float cz = origin.Z + (cell.Structure.Height - 1) * 0.5f;
-                                float originY = GetWorldSurfaceY(grid, origin.X, origin.Z);
-
-                                if (cell.Structure.BuildingId == "bridge")
-                                {
-                                    SpawnColonialBridge(grid, origin, cell.Structure, cx, cz, originY);
-                                }
-                                else
-                                {
-                                    // Prédios da base vêm do catálogo único do Modo Construção (modelo, escala e rotação salvos na grade)
-                                    bool isBaseBuilding = BaseBuildingCatalog.TryGet(cell.Structure.BuildingId, out var baseDef);
-                                    bool isInteractiveBuilding = isBaseBuilding
-                                        || string.Equals(cell.Structure.BuildingId, "kitchen_building", StringComparison.OrdinalIgnoreCase);
-                                    string fallbackStructPath = null;
-                                    string modelResourcePath = isBaseBuilding
-                                        ? baseDef.ModelResourcePath
-                                        : ResolveStructureModelPath(cell.Structure.BuildingId, grid.Biome, origin.X, origin.Z, out fallbackStructPath);
-                                    var tex = _art.GetStructureOrResourceTexture(cell.Structure.BuildingId);
-                                    float scale = isBaseBuilding
-                                        ? baseDef.ModelScale
-                                        : Mathf.Max(cell.Structure.Width, cell.Structure.Height) * 1.45f;
-                                    Vector3 structWorldPos = TileToWorldPos(cx, cz, originY + 0.015f);
-                                    var spawned = SpawnModelOrBillboard($"Struct_{cell.Structure.BuildingId}", modelResourcePath, tex, structWorldPos, scale, fallbackStructPath);
-                                    if (spawned != null && cell.Structure.RotationQuarterTurns != 0)
-                                        spawned.transform.rotation = Quaternion.Euler(0f, 90f * cell.Structure.RotationQuarterTurns, 0f) * spawned.transform.rotation;
-                                    if (spawned != null && isInteractiveBuilding)
-                                    {
-                                        SanitizeRendererMaterials(spawned);
-                                        ClampHorizontalBounds(spawned, 23.5f);
-                                        var interactable = spawned.GetComponent<TerraNovaBuildingInteractable>()
-                                                           ?? spawned.AddComponent<TerraNovaBuildingInteractable>();
-                                        interactable.BuildingId = cell.Structure.BuildingId;
-                                        interactable.SearchRadiusMeters = 3.2f;
-                                    }
-                                    if (cell.Structure.BuildingId == "hangar_building" && spawned != null && _hangarController != null)
-                                    {
-                                        _hangarController.BindHangarInstance(spawned, structWorldPos);
-                                    }
-                                    else if (cell.Structure.BuildingId == "base_hub" && spawned != null && _mothershipController != null)
-                                    {
-                                        _mothershipController.BindBaseHubInstance(spawned, TileToWorldPos(cx, cz, originY));
-                                    }
-                                    else if (cell.Structure.BuildingId == "planetary_mine" && spawned != null && _mothershipController != null)
-                                    {
-                                        var mineMotion = spawned.GetComponent<BaseBuildingMotionAndPileController>();
-                                        if (mineMotion != null)
-                                        {
-                                            mineMotion.SetPersistenceKey($"{session.ActivePlanet.PlanetId}:planetary_mine");
-                                            mineMotion.BindSubMeshes();
-                                        }
-                                        _mothershipController.BindMinePosition(TileToWorldPos(cx, cz, originY), mineMotion);
-                                    }
-                                }
+                                SpawnGridStructure(session, grid, cell.Structure, origin);
                             }
                         }
                     }
@@ -751,6 +700,45 @@ namespace PlanetDiscover.Presentation
                                     && !session.IsInChapter01KharDun
                                     && session.ActivePlanet != null
                                     && !string.Equals(session.ActivePlanet.PlanetId, PlanetDiscover.Core.Cosmos.PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
+
+                if (isColonySurface)
+                {
+                    bool needOuterPickColliders = session.CurrentMode == GameModeState.FarmAndExplore;
+                    var zone = BaseBuildZone.Expanded;
+                    for (int z = zone.MinZ; z <= zone.MaxZ; z++)
+                    {
+                        for (int x = zone.MinX; x <= zone.MaxX; x++)
+                        {
+                            var coord = new TileCoord(x, z);
+                            bool inView = needed.Contains(coord);
+                            if (inView)
+                            {
+                                if (_baseZonePickColliders.TryGetValue(coord, out var existingPick) && existingPick != null)
+                                    existingPick.SetActive(false);
+                                continue;
+                            }
+
+                            if (needOuterPickColliders)
+                                UpdateOrCreateBaseZonePickCollider(grid, coord);
+                            else if (_baseZonePickColliders.TryGetValue(coord, out var existingPick) && existingPick != null)
+                                existingPick.SetActive(false);
+
+                            var cell = grid.PeekTile(x, z);
+                            var st = cell.Structure;
+                            if (st != null && st.Kind == StructureKind.Anchor && BaseBuildingCatalog.TryGet(st.BuildingId, out _))
+                            {
+                                var origin = new TileCoord(st.OriginX, st.OriginZ);
+                                if (drawnStructures.Add(origin))
+                                    SpawnGridStructure(session, grid, st, origin);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (var kv in _baseZonePickColliders)
+                        if (kv.Value != null) kv.Value.SetActive(false);
+                }
 
                 bool isColonizedPlanet = session.ActivePlanet.PlanetId == "planet_terra_verde"
                     || session.ActivePlanet.IsColonized
@@ -1950,6 +1938,91 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void SpawnGridStructure(GameSession session, WorldGrid3D grid, StructureOccupancy structure, TileCoord origin)
+        {
+            if (structure == null) return;
+            float cx = origin.X + (structure.Width - 1) * 0.5f;
+            float cz = origin.Z + (structure.Height - 1) * 0.5f;
+            float originY = GetWorldSurfaceY(grid, origin.X, origin.Z);
+
+            if (structure.BuildingId == "bridge")
+            {
+                SpawnColonialBridge(grid, origin, structure, cx, cz, originY);
+                return;
+            }
+
+            // Prédios da base vêm do catálogo único do Modo Construção (modelo, escala e rotação salvos na grade)
+            bool isBaseBuilding = BaseBuildingCatalog.TryGet(structure.BuildingId, out var baseDef);
+            bool isInteractiveBuilding = isBaseBuilding
+                || string.Equals(structure.BuildingId, "kitchen_building", StringComparison.OrdinalIgnoreCase);
+            string fallbackStructPath = null;
+            string modelResourcePath = isBaseBuilding
+                ? baseDef.ModelResourcePath
+                : ResolveStructureModelPath(structure.BuildingId, grid.Biome, origin.X, origin.Z, out fallbackStructPath);
+            var tex = _art.GetStructureOrResourceTexture(structure.BuildingId);
+            float scale = isBaseBuilding
+                ? baseDef.ModelScale
+                : Mathf.Max(structure.Width, structure.Height) * 1.45f;
+            Vector3 structWorldPos = TileToWorldPos(cx, cz, originY + 0.015f);
+            var spawned = SpawnModelOrBillboard($"Struct_{structure.BuildingId}", modelResourcePath, tex, structWorldPos, scale, fallbackStructPath);
+            if (spawned != null && structure.RotationQuarterTurns != 0)
+                spawned.transform.rotation = Quaternion.Euler(0f, 90f * structure.RotationQuarterTurns, 0f) * spawned.transform.rotation;
+            if (spawned != null && isInteractiveBuilding)
+            {
+                SanitizeRendererMaterials(spawned);
+                ClampHorizontalBounds(spawned, 23.5f);
+                var interactable = spawned.GetComponent<TerraNovaBuildingInteractable>()
+                                   ?? spawned.AddComponent<TerraNovaBuildingInteractable>();
+                interactable.BuildingId = structure.BuildingId;
+                interactable.SearchRadiusMeters = 3.2f;
+            }
+            if (structure.BuildingId == "hangar_building" && spawned != null && _hangarController != null)
+            {
+                _hangarController.BindHangarInstance(spawned, structWorldPos);
+            }
+            else if (structure.BuildingId == "base_hub" && spawned != null && _mothershipController != null)
+            {
+                _mothershipController.BindBaseHubInstance(spawned, TileToWorldPos(cx, cz, originY));
+            }
+            else if (structure.BuildingId == "planetary_mine" && spawned != null && _mothershipController != null)
+            {
+                var mineMotion = spawned.GetComponent<BaseBuildingMotionAndPileController>();
+                if (mineMotion != null)
+                {
+                    string planetKey = session?.ActivePlanet?.PlanetId ?? "unknown";
+                    mineMotion.SetPersistenceKey($"{planetKey}:planetary_mine");
+                    mineMotion.BindSubMeshes();
+                }
+                _mothershipController.BindMinePosition(TileToWorldPos(cx, cz, originY), mineMotion);
+            }
+        }
+
+        private void UpdateOrCreateBaseZonePickCollider(WorldGrid3D grid, TileCoord coord)
+        {
+            float h = GetWorldSurfaceY(grid, coord.X, coord.Z);
+            if (!_baseZonePickColliders.TryGetValue(coord, out var pickGo) || pickGo == null)
+            {
+                pickGo = new GameObject($"BasePickTile_{coord.X}_{coord.Z}");
+                pickGo.transform.SetParent(_worldRoot, false);
+                var col = pickGo.AddComponent<BoxCollider>();
+                col.isTrigger = false;
+                var tag = pickGo.AddComponent<TileColliderTag>();
+                tag.Tx = coord.X;
+                tag.Tz = coord.Z;
+                _baseZonePickColliders[coord] = pickGo;
+            }
+
+            pickGo.SetActive(true);
+            pickGo.transform.position = TileToWorldPos(coord.X, coord.Z, 0f);
+            pickGo.transform.localScale = Vector3.one;
+            var boxCol = pickGo.GetComponent<BoxCollider>();
+            if (boxCol != null)
+            {
+                boxCol.size = new Vector3(1.004f * TileScale, h, 1.004f * TileScale);
+                boxCol.center = new Vector3(0f, h * 0.5f, 0f);
+            }
+        }
+
         private void UpdateOrCreateTileBlock(WorldGrid3D grid, TileCoord coord)
         {
             var cell = grid.PeekTile(coord.X, coord.Z);
@@ -2228,7 +2301,7 @@ namespace PlanetDiscover.Presentation
                 var prof = MonsterBattleCatalog.Get(c.MonsterProfileId);
                 if (prof != null && !string.IsNullOrEmpty(prof.ModelResourcePath))
                     return prof.ModelResourcePath;
-                return "Models/unit_boss";
+                return "Models/Monsters/monster_abyssal_paladin";
             }
             if (session != null)
             {

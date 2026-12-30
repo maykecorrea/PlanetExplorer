@@ -14,11 +14,59 @@ namespace PlanetDiscover.Core.Base
         PlanetaryShield = 5
     }
 
+    /// <summary>Contagem unificada de progresso da colônia (prédios nucleares vs. defesas/fortificações Drive).</summary>
+    public readonly struct ColonyBuildProgress
+    {
+        public readonly int CoreBuilt;
+        public readonly int CoreMax;
+        public readonly int DefensesBuilt;
+        public readonly int DefensesMax;
+        public readonly int UniqueBuilt;
+        public readonly int UniqueMax;
+        public readonly int UniqueDefensesBuilt;
+        public readonly int UniqueDefensesMax;
+
+        public bool IsCoreComplete => CoreMax > 0 && CoreBuilt >= CoreMax;
+        public int TotalBuilt => CoreBuilt + DefensesBuilt;
+        public int TotalMax => CoreMax + DefensesMax;
+
+        public ColonyBuildProgress(
+            int coreBuilt,
+            int coreMax,
+            int defensesBuilt,
+            int defensesMax,
+            int uniqueBuilt,
+            int uniqueMax,
+            int uniqueDefensesBuilt,
+            int uniqueDefensesMax)
+        {
+            CoreBuilt = coreBuilt;
+            CoreMax = coreMax;
+            DefensesBuilt = defensesBuilt;
+            DefensesMax = defensesMax;
+            UniqueBuilt = uniqueBuilt;
+            UniqueMax = uniqueMax;
+            UniqueDefensesBuilt = uniqueDefensesBuilt;
+            UniqueDefensesMax = uniqueDefensesMax;
+        }
+
+        public string FormatSummary(bool preferPortuguese = false)
+        {
+            return preferPortuguese
+                ? $"Núcleo {CoreBuilt}/{CoreMax} · Defesas {DefensesBuilt}/{DefensesMax} · Tipos {UniqueBuilt}/{UniqueMax}"
+                : $"Core {CoreBuilt}/{CoreMax} · Defenses {DefensesBuilt}/{DefensesMax} · Unique {UniqueBuilt}/{UniqueMax}";
+        }
+    }
+
     public class BaseModuleDefinition
     {
         public BaseModuleType Module;
         public string Name;
         public string Summary;
+        public string NameEn;
+        public string SummaryEn;
+        public string NameLocKey;
+        public string SummaryLocKey;
         public int MaxLevel = 5;
         public int BaseGoldCost;
         public int BaseMetalsCost;
@@ -49,6 +97,10 @@ namespace PlanetDiscover.Core.Base
                     Module = BaseModuleType.Silo,
                     Name = "Silo & Hangar de Carga",
                     Summary = "Aumenta em +12 os slots do inventário por nível.",
+                    NameEn = "Cargo Silo & Bay",
+                    SummaryEn = "Increases inventory capacity by +12 slots per level.",
+                    NameLocKey = "base_build.mod.silo.name",
+                    SummaryLocKey = "base_build.mod.silo.summary",
                     BaseGoldCost = 280,
                     BaseMetalsCost = 8,
                     BaseOrganicCost = 0,
@@ -59,6 +111,10 @@ namespace PlanetDiscover.Core.Base
                     Module = BaseModuleType.Barn,
                     Name = "Celeiro Automatizado",
                     Summary = "Aumenta limite de animais (+2/nível) e ativa alimentador automático no Nv.2.",
+                    NameEn = "Automated Barn",
+                    SummaryEn = "Raises livestock cap (+2/level) and unlocks auto-feeder at Lv.2.",
+                    NameLocKey = "base_build.mod.barn.name",
+                    SummaryLocKey = "base_build.mod.barn.summary",
                     BaseGoldCost = 320,
                     BaseMetalsCost = 6,
                     BaseOrganicCost = 0,
@@ -69,6 +125,10 @@ namespace PlanetDiscover.Core.Base
                     Module = BaseModuleType.Greenhouse,
                     Name = "Estufa Climática",
                     Summary = "Nv.1 ignora estação; Nv.2 ativa irrigadores automáticos na fazenda.",
+                    NameEn = "Climate Greenhouse",
+                    SummaryEn = "Lv.1 ignores seasons; Lv.2 enables automatic farm sprinklers.",
+                    NameLocKey = "base_build.mod.greenhouse.name",
+                    SummaryLocKey = "base_build.mod.greenhouse.summary",
                     BaseGoldCost = 380,
                     BaseMetalsCost = 5,
                     BaseOrganicCost = 0,
@@ -79,6 +139,10 @@ namespace PlanetDiscover.Core.Base
                     Module = BaseModuleType.ArmoryLab,
                     Name = "Forja & Lab Bio-Tático",
                     Summary = "Desbloqueia receitas raras e concede +2 ATK/MAG por nível ao esquadrão.",
+                    NameEn = "Forge & Bio-Tactical Lab",
+                    SummaryEn = "Unlocks rare recipes and grants +2 ATK/MAG per level to the squad.",
+                    NameLocKey = "base_build.mod.armory_lab.name",
+                    SummaryLocKey = "base_build.mod.armory_lab.summary",
                     BaseGoldCost = 400,
                     BaseMetalsCost = 10,
                     BaseOrganicCost = 0,
@@ -89,6 +153,10 @@ namespace PlanetDiscover.Core.Base
                     Module = BaseModuleType.WarpDock,
                     Name = "Doca Espacial & Comando de Frota",
                     Summary = "Constrói Naves Mãe, Transporte de Guerreiros e Naves de Recursos; amplia alcance de dobra.",
+                    NameEn = "Space Dock & Fleet Command",
+                    SummaryEn = "Builds Motherships, Troop Transports and Freighters; extends warp range.",
+                    NameLocKey = "base_build.mod.warp_dock.name",
+                    SummaryLocKey = "base_build.mod.warp_dock.summary",
                     BaseGoldCost = 500,
                     BaseMetalsCost = 14,
                     BaseOrganicCost = 0,
@@ -99,6 +167,10 @@ namespace PlanetDiscover.Core.Base
                     Module = BaseModuleType.PlanetaryShield,
                     Name = "Embaixada & Radar Galáctico",
                     Summary = "Diplomacia contínua com facções (+Reputação diária) e alerta de invasões nos planetas.",
+                    NameEn = "Embassy & Galactic Radar",
+                    SummaryEn = "Ongoing faction diplomacy (+daily Reputation) and planetary invasion alerts.",
+                    NameLocKey = "base_build.mod.planetary_shield.name",
+                    SummaryLocKey = "base_build.mod.planetary_shield.summary",
                     BaseGoldCost = 450,
                     BaseMetalsCost = 8,
                     BaseOrganicCost = 0,
@@ -246,6 +318,87 @@ namespace PlanetDiscover.Core.Base
                 default:
                     return false;
             }
+        }
+
+        public static string GetModuleNameLocKey(BaseModuleType module)
+        {
+            return Catalog.TryGetValue(module, out var def) && !string.IsNullOrEmpty(def.NameLocKey)
+                ? def.NameLocKey
+                : $"base_build.mod.{module.ToString().ToLowerInvariant()}.name";
+        }
+
+        public static string GetModuleSummaryLocKey(BaseModuleType module)
+        {
+            return Catalog.TryGetValue(module, out var def) && !string.IsNullOrEmpty(def.SummaryLocKey)
+                ? def.SummaryLocKey
+                : $"base_build.mod.{module.ToString().ToLowerInvariant()}.summary";
+        }
+
+        public static string GetModuleDisplayName(BaseModuleType module, bool preferPortuguese)
+        {
+            if (!Catalog.TryGetValue(module, out var def)) return module.ToString();
+            if (preferPortuguese) return def.Name;
+            return !string.IsNullOrEmpty(def.NameEn) ? def.NameEn : def.Name;
+        }
+
+        public static string GetModuleSummary(BaseModuleType module, bool preferPortuguese)
+        {
+            if (!Catalog.TryGetValue(module, out var def)) return string.Empty;
+            if (preferPortuguese) return def.Summary;
+            return !string.IsNullOrEmpty(def.SummaryEn) ? def.SummaryEn : def.Summary;
+        }
+
+        /// <summary>
+        /// Fonte única de progresso de construção da colônia (usada por <c>BaseBuildModeController</c>
+        /// e <c>PlanetConquestHudOverlay</c> para nunca exibirem totais contraditórios).
+        /// </summary>
+        public static ColonyBuildProgress ComputeColonyBuildProgress(BaseFootprintGrid footprint)
+        {
+            var corePalette = BaseBuildingCatalog.Palette();
+            var defenses = BaseBuildingCatalog.ExpandedDefenses;
+
+            int coreBuilt = 0;
+            int coreMax = 0;
+            int defensesBuilt = 0;
+            int defensesMax = 0;
+            int uniqueBuilt = 0;
+            int uniqueDefensesBuilt = 0;
+
+            for (int i = 0; i < corePalette.Count; i++)
+            {
+                var def = corePalette[i];
+                int cap = Math.Max(1, def.MaxCount);
+                coreMax += cap;
+                if (footprint == null) continue;
+                int count = Math.Min(cap, footprint.CountOf(def.Id));
+                coreBuilt += count;
+                if (count > 0) uniqueBuilt++;
+            }
+
+            for (int i = 0; i < defenses.Count; i++)
+            {
+                var def = defenses[i];
+                int cap = Math.Max(1, def.MaxCount);
+                defensesMax += cap;
+                if (footprint == null) continue;
+                int count = Math.Min(cap, footprint.CountOf(def.Id));
+                defensesBuilt += count;
+                if (count > 0)
+                {
+                    uniqueBuilt++;
+                    uniqueDefensesBuilt++;
+                }
+            }
+
+            return new ColonyBuildProgress(
+                coreBuilt,
+                coreMax,
+                defensesBuilt,
+                defensesMax,
+                uniqueBuilt,
+                corePalette.Count + defenses.Count,
+                uniqueDefensesBuilt,
+                defenses.Count);
         }
 
         public static string GetPrimaryBuildingIdForModule(BaseModuleType module)

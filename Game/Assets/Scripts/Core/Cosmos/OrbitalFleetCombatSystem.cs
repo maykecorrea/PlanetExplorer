@@ -2093,11 +2093,11 @@ namespace PlanetDiscover.Core.Cosmos
         public bool RepairFlagshipHull(ResourceMineSystem resources, InventorySystem inv, out string reason)
             => RepairFlagshipHull(BarracksAndFleetSystem.MainBasePlanetId, resources, inv, out reason);
 
-        public bool RepairFlagshipHull(string currentPlanetId, ResourceMineSystem resources, InventorySystem inv, out string reason)
+        public bool RepairFlagshipHull(string currentPlanetId, ResourceMineSystem resources, InventorySystem inv, out string reason, PlanetConquestManager conquest = null)
         {
-            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId))
+            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId, conquest))
             {
-                reason = "Reparo de naves e da Nave-Mãe só pode ser feito no Hangar do Planeta Base (Terra Nova)!";
+                reason = "Reparo de naves e da Nave-Mãe só pode ser feito no Hangar da Base Principal ou de uma colônia conquistada!";
                 return false;
             }
             if (FlagshipStructuralDamagePercent <= 0)
@@ -2176,11 +2176,11 @@ namespace PlanetDiscover.Core.Cosmos
         /// Repara uma nave sobrevivente danificada da frota no Hangar do Planeta Base.
         /// Nunca revive naves destruídas (Permadeath).
         /// </summary>
-        public bool RepairCombatShip(string shipId, string currentPlanetId, ResourceMineSystem resources, InventorySystem inv, out string reason)
+        public bool RepairCombatShip(string shipId, string currentPlanetId, ResourceMineSystem resources, InventorySystem inv, out string reason, PlanetConquestManager conquest = null)
         {
-            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId))
+            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId, conquest))
             {
-                reason = "Reparo de frota só pode ser feito no Hangar do Planeta Base (Terra Nova)!";
+                reason = "Reparo de frota só pode ser feito no Hangar da Base Principal ou de uma colônia conquistada!";
                 return false;
             }
 
@@ -2214,11 +2214,11 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>
         /// Repara de uma vez a Nave-Mãe e todas as naves sobreviventes danificadas no Hangar do Planeta Base.
         /// </summary>
-        public bool RepairEntireFleet(string currentPlanetId, ResourceMineSystem resources, InventorySystem inv, out string reason)
+        public bool RepairEntireFleet(string currentPlanetId, ResourceMineSystem resources, InventorySystem inv, out string reason, PlanetConquestManager conquest = null)
         {
-            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId))
+            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId, conquest))
             {
-                reason = "Reparo da frota só pode ser feito no Hangar do Planeta Base (Terra Nova)!";
+                reason = "Reparo da frota só pode ser feito no Hangar da Base Principal ou de uma colônia conquistada!";
                 return false;
             }
 
@@ -2332,11 +2332,11 @@ namespace PlanetDiscover.Core.Cosmos
             }
         }
 
-        public bool UpgradeHangarFloor(string currentPlanetId, ResourceMineSystem resources, InventorySystem inv, out string reason)
+        public bool UpgradeHangarFloor(string currentPlanetId, ResourceMineSystem resources, InventorySystem inv, out string reason, PlanetConquestManager conquest = null)
         {
-            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId))
+            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId, conquest))
             {
-                reason = "O Hangar só pode ser evoluído na Base Principal (Terra Nova)!";
+                reason = "O Hangar só pode ser evoluído na Base Principal ou em uma colônia conquistada!";
                 return false;
             }
             if (HangarLevel >= 3)
@@ -2387,11 +2387,12 @@ namespace PlanetDiscover.Core.Cosmos
             string currentPlanetId,
             ResourceMineSystem resources,
             InventorySystem inv,
-            out string reason)
+            out string reason,
+            PlanetConquestManager conquest = null)
         {
-            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId))
+            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId, conquest))
             {
-                reason = "O Hangar de Construção e Upgrade de Naves funciona apenas na Base Principal (Terra Nova)!";
+                reason = "O Hangar de Construção e Upgrade de Naves funciona apenas na Base Principal ou em uma colônia conquistada!";
                 return false;
             }
 
@@ -2488,11 +2489,12 @@ namespace PlanetDiscover.Core.Cosmos
             string currentPlanetId,
             ResourceMineSystem resources,
             InventorySystem inv,
-            out string reason)
+            out string reason,
+            PlanetConquestManager conquest = null)
         {
-            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId))
+            if (!BarracksAndFleetSystem.CanConstructBuildingsOnPlanet(currentPlanetId, conquest))
             {
-                reason = "Upgrades de Nave só podem ser feitos no Hangar da Base Principal (Terra Nova)!";
+                reason = "Upgrades de Nave só podem ser feitos no Hangar da Base Principal ou de uma colônia conquistada!";
                 return false;
             }
 

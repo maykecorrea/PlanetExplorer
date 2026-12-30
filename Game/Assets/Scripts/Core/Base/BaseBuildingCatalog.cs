@@ -43,6 +43,11 @@ namespace PlanetDiscover.Core.Base
         /// <summary>Raio (tiles, a partir do centro do prédio) de terreno revelado para novas construções.</summary>
         public int RevealRadiusTiles = 6;
         public bool IsHeadquarters;
+        /// <summary>Permite posicionamento sobre tiles de água (<c>GroundType.Water</c>) quando ancorado em terra adjacente (ex.: pontes).</summary>
+        public bool CanPlaceOnWater;
+
+        public string NameLocKey => BaseBuildingCatalog.GetNameLocalizationKey(Id);
+        public string RoleLocKey => BaseBuildingCatalog.GetRoleLocalizationKey(Id);
     }
 
     /// <summary>
@@ -58,6 +63,7 @@ namespace PlanetDiscover.Core.Base
         public const string RtsBaseModelFolder = "Models/SquadBattle/Base/";
         public const string RtsBasePropsModelFolder = "Models/SquadBattle/Base/Props/";
         public const string RtsModuleIconFolder = "Textures/UI/PlanetaryConquest/Modules/";
+        public const string ShipPartsIconFolder = "Textures/UI/Hangar/ShipParts/";
 
         private static readonly List<BaseBuildingDefinition> _all = new List<BaseBuildingDefinition>
         {
@@ -128,7 +134,7 @@ namespace PlanetDiscover.Core.Base
                 RolePt = "Defesa automática antiaérea e terrestre da colônia.", RoleEn = "Automated colony ground and air defense.",
                 Width = 1, Depth = 1, Cost = new BaseBuildCost(220, 8, 6, 0), MaxCount = 8,
                 ModelResourcePath = RtsBaseModelFolder + "anu_defense_turret", ModelScale = 1.0f,
-                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_tower_upgrade", RevealRadiusTiles = 8
+                ThumbnailResourcePath = ShipPartsIconFolder + "ship_part_plasma_laser_turret", RevealRadiusTiles = 8
             },
             new BaseBuildingDefinition
             {
@@ -136,7 +142,7 @@ namespace PlanetDiscover.Core.Base
                 RolePt = "Segmento de muralha fortificada para fechar perímetros.", RoleEn = "Fortified wall segment to seal perimeters.",
                 Width = 2, Depth = 1, Cost = new BaseBuildCost(90, 4, 2, 0), MaxCount = 24,
                 ModelResourcePath = RtsBasePropsModelFolder + "anu_wall_straight", ModelScale = 1.0f,
-                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_citadel", RevealRadiusTiles = 4
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_supply_pylon", RevealRadiusTiles = 4
             },
             new BaseBuildingDefinition
             {
@@ -149,10 +155,11 @@ namespace PlanetDiscover.Core.Base
             new BaseBuildingDefinition
             {
                 Id = "anu_bridge", NamePt = "Ponte Modular ANU", NameEn = "ANU Modular Bridge",
-                RolePt = "Passarela estrutural entre platôs e defesas.", RoleEn = "Structural walkway spanning plateaus and defenses.",
+                RolePt = "Passarela estrutural entre platôs, águas e defesas.", RoleEn = "Structural walkway spanning plateaus, water and defenses.",
                 Width = 3, Depth = 1, Cost = new BaseBuildCost(140, 6, 4, 0), MaxCount = 8,
                 ModelResourcePath = RtsBasePropsModelFolder + "anu_bridge", ModelScale = 1.0f,
-                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_harvester_mine", RevealRadiusTiles = 4
+                ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_forge", RevealRadiusTiles = 4,
+                CanPlaceOnWater = true
             },
             new BaseBuildingDefinition
             {
@@ -233,6 +240,34 @@ namespace PlanetDiscover.Core.Base
                 }
             }
             return false;
+        }
+
+        public static string GetNameLocalizationKey(string id)
+        {
+            return string.IsNullOrWhiteSpace(id)
+                ? "base_build.bldg.unknown.name"
+                : $"base_build.bldg.{id.Trim().ToLowerInvariant()}.name";
+        }
+
+        public static string GetRoleLocalizationKey(string id)
+        {
+            return string.IsNullOrWhiteSpace(id)
+                ? "base_build.bldg.unknown.role"
+                : $"base_build.bldg.{id.Trim().ToLowerInvariant()}.role";
+        }
+
+        public static string GetDisplayName(BaseBuildingDefinition def, bool preferPortuguese)
+        {
+            if (def == null) return preferPortuguese ? "Prédio" : "Building";
+            if (preferPortuguese) return !string.IsNullOrEmpty(def.NamePt) ? def.NamePt : def.NameEn;
+            return !string.IsNullOrEmpty(def.NameEn) ? def.NameEn : def.NamePt;
+        }
+
+        public static string GetDisplayRole(BaseBuildingDefinition def, bool preferPortuguese)
+        {
+            if (def == null) return string.Empty;
+            if (preferPortuguese) return !string.IsNullOrEmpty(def.RolePt) ? def.RolePt : def.RoleEn;
+            return !string.IsNullOrEmpty(def.RoleEn) ? def.RoleEn : def.RolePt;
         }
 
         public static string FormatCost(BaseBuildCost c)

@@ -98,7 +98,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         public WalkGridNavGraph Nav => _nav;
         public string ZoneTitle => _ctrl != null && _ctrl.CurrentSpec != null
             ? _ctrl.GetLocalizedPlanetName()
-            : ConquestLocalization.T(string.Empty, "PLANETA SECRETO", "SECRET PLANET");
+            : ConquestLocalization.T("secret.planet_generic_upper", "PLANETA SECRETO", "SECRET PLANET");
         public bool IsCave => false;
         public Transform Hero => _ctrl != null ? _ctrl.HeroTransform : null;
         public Transform Partner => null;
@@ -135,10 +135,15 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private const float StrikeMaxRangeMeters = 16.0f;
         private const float BurstMaxRangeMeters = 20.0f;
+        private const float AltarMaxRangeMeters = 8.5f;
         private const float GuardianAggroRadiusMeters = 22.0f;
         private const float GuardianPulseHitRadiusMeters = 8.0f;
         private const float GuardianTelegraphDurationSec = 1.15f;
         private const float GuardianAttackIntervalSec = 4.2f;
+        private const float AegisCooldownSec = 5.5f;
+        private const float AegisBuffDurationSec = 2.2f;
+        private const float ActiveCombatWindowSec = 10.0f;
+        private const float DefeatRecoveryInvulnSec = 3.0f;
 
         [Header("Configuração da Cena")]
         public string DefaultPlanetId = SecretPlanetSceneCatalog.SanctuaryPlanetId;
@@ -204,6 +209,19 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private KharDunHudMinimap _minimap;
         private SecretPlanetMinimapSceneSource _minimapSource;
 
+        private sealed class ActiveCastVfx
+        {
+            public GameObject Go;
+            public Material Mat;
+            public float Elapsed;
+            public float Duration;
+            public Vector3 StartScale;
+            public Vector3 EndScale;
+            public float SpinDegPerSec;
+            public Color BaseColor;
+            public float RiseSpeedY;
+        }
+
         // Estado de combate contra o Guardião
         private float _sceneClock;
         private float _strikeCd;
@@ -213,14 +231,30 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private float _guardianAttackTimer = 3.8f;
         private float _guardianTelegraphTimer;
         private float _guardianHitFlashTimer;
+        private float _lastCombatTime = -999f;
+        private float _recoveryInvulnTimer;
         private int _guardianAtk;
         private int _guardianLevel;
         private bool _guardianRewardsGranted;
         private bool _conquestLaunched;
         private bool _conquestVictoryShown;
         private GameLanguage _lastRenderedLang = GameLanguage.BR;
-        private string _statusLinePt = "";
-        private string _statusLineEn = "";
+        private string _statusKey = "secret.status_guarding_fmt";
+        private object[] _statusArgs = Array.Empty<object>();
+        private string _statusFallbackPt = "";
+        private string _statusFallbackEn = "";
+
+        // VFX procedurais aditivos das habilidades do jogador
+        private readonly List<ActiveCastVfx> _activeCastVfx = new List<ActiveCastVfx>();
+        private GameObject _aegisShieldGo;
+        private Material _aegisShieldDomeMat;
+        private Material _aegisShieldRingMat;
+        private Transform _aegisShieldRingTransform;
+        private Texture2D _castRingTex;
+        private Texture2D _castArcTex;
+        private Mesh _castArcMesh;
+        private Mesh _castPillarMesh;
+        private Mesh _castDomeMesh;
 
         // HUD uGUI cósmico zero-emoji
         private Canvas _hudCanvas;
@@ -264,24 +298,79 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 && _session.PlanetConquest.IsPlanetConquered(CurrentSpec.PlanetId);
         }
 
+        private string ResolvePlanetSlug()
+        {
+            switch (CurrentSpec?.PlanetId)
+            {
+                case "planet_secret_aether": return "aether";
+                case "cosmos_planet_14": return "obsidian";
+                case "cosmos_planet_17": return "draconic";
+                case "cosmos_planet_19": return "forge";
+                case "cosmos_planet_25": return "throne";
+                default: return string.Empty;
+            }
+        }
+
+        private string GetLocalizedPlanetField(string fieldSuffix, string fallbackPt, string fallbackEn, string fallbackKey)
+        {
+            string slug = ResolvePlanetSlug();
+            if (string.IsNullOrEmpty(slug))
+                return ConquestLocalization.T(fallbackKey, fallbackPt, fallbackEn);
+            return ConquestLocalization.T($"secret.planet.{slug}.{fieldSuffix}", fallbackPt, fallbackEn);
+        }
+
+        private void SetStatus(string key, string fallbackPt, string fallbackEn, params object[] args)
+        {
+            _statusKey = key;
+            _statusFallbackPt = fallbackPt ?? string.Empty;
+            _statusFallbackEn = fallbackEn ?? string.Empty;
+            _statusArgs = args ?? Array.Empty<object>();
+        }
+
+        private string ResolveStatusText()
+        {
+            if (string.IsNullOrEmpty(_statusKey))
+                return string.Empty;
+            return ConquestLocalization.Format(_statusKey, _statusFallbackPt, _statusFallbackEn, _statusArgs);
+        }
+
         internal string GetLocalizedPlanetName()
         {
             if (CurrentSpec == null)
-                return ConquestLocalization.T(string.Empty, "Planeta Secreto", "Secret Planet");
-            return ConquestLocalization.T(string.Empty, CurrentSpec.DisplayNamePt, CurrentSpec.DisplayNameEn);
+                return ConquestLocalization.T("secret.planet_generic", "Planeta Secreto", "Secret Planet");
+            return GetLocalizedPlanetField("name", CurrentSpec.DisplayNamePt, CurrentSpec.DisplayNameEn, "secret.planet_generic");
         }
 
         private string GetLocalizedPlanetSubtitle()
         {
             if (CurrentSpec == null) return string.Empty;
-            return ConquestLocalization.T(string.Empty, CurrentSpec.SubtitlePt, CurrentSpec.SubtitleEn);
+            return GetLocalizedPlanetField("subtitle", CurrentSpec.SubtitlePt, CurrentSpec.SubtitleEn, "secret.planet_generic");
         }
 
         private string GetLocalizedGuardianName()
         {
             if (CurrentSpec == null)
                 return ConquestLocalization.T("secret.guardian", "Guardião", "Guardian");
-            return ConquestLocalization.T(string.Empty, CurrentSpec.GuardianNamePt, CurrentSpec.GuardianNameEn);
+            return GetLocalizedPlanetField("guardian", CurrentSpec.GuardianNamePt, CurrentSpec.GuardianNameEn, "secret.guardian");
+        }
+
+        private string GetLocalizedAltarTitle()
+        {
+            if (CurrentSpec == null)
+                return ConquestLocalization.T("secret.altar_interact", "Examinar Altar", "Inspect Altar");
+            return GetLocalizedPlanetField("altar_title", CurrentSpec.AltarTitlePt, CurrentSpec.AltarTitleEn, "secret.altar_interact");
+        }
+
+        private string GetLocalizedAltarDescription()
+        {
+            if (CurrentSpec == null) return string.Empty;
+            return GetLocalizedPlanetField("altar_desc", CurrentSpec.AltarDescriptionPt, CurrentSpec.AltarDescriptionEn, "secret.altar_interact");
+        }
+
+        private string GetLocalizedRewardTitle()
+        {
+            if (CurrentSpec == null) return string.Empty;
+            return GetLocalizedPlanetField("reward_title", CurrentSpec.RewardTitlePt, CurrentSpec.RewardTitleEn, "secret.relic_claimed");
         }
 
         private void BuildConquestGateLabels(bool conquered, out string pt, out string en)
@@ -309,6 +398,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (inter == null) return string.Empty;
             switch (inter.Kind)
             {
+                case SecretPlanetInteractKind.Altar:
+                    return GetLocalizedAltarTitle();
+                case SecretPlanetInteractKind.Guardian:
+                    return GetLocalizedGuardianName();
                 case SecretPlanetInteractKind.OrbitalPortal:
                     return $"{ConquestLocalization.T("secret.orbital_portal", "Portal Orbital", "Orbital Portal")} ({ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map")})";
                 case SecretPlanetInteractKind.ConquestGate:
@@ -319,12 +412,12 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     {
                         string conq = ConquestLocalization.T("modal.conquered", "CONQUISTADO", "CONQUERED");
                         string rem = ConquestLocalization.T("modal.rematch", "Revanche", "Rematch");
-                        return $"{gate} [{conq} / {rem}]: {planetName}";
+                        return ConquestLocalization.Format("secret.gate_conquered_fmt", "{0} [{1} / {2}]: {3}", "{0} [{1} / {2}]: {3}", gate, conq, rem, planetName);
                     }
-                    return $"{gate}: {planetName}";
+                    return ConquestLocalization.Format("secret.gate_fmt", "{0}: {1}", "{0}: {1}", gate, planetName);
                 }
                 default:
-                    return ConquestLocalization.T(string.Empty, inter.DisplayNamePt, inter.DisplayNameEn);
+                    return ConquestLocalization.T("secret.planet_generic", inter.DisplayNamePt, inter.DisplayNameEn);
             }
         }
 
@@ -351,7 +444,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 if (_conquestBtnTxt != null)
                 {
                     _conquestBtnTxt.text = conquered
-                        ? $"{ConquestLocalization.T("modal.conquered", "CONQUISTADO", "CONQUERED")} (RTS)"
+                        ? $"{ConquestLocalization.T("modal.conquered", "CONQUISTADO", "CONQUERED")} ({ConquestLocalization.T("secret.rts_label", "RTS", "RTS")})"
                         : ConquestLocalization.T("secret.enter_rts", "Entrar em Batalha RTS", "Enter RTS Battle");
                 }
                 if (_conquestBtnBgImg != null)
@@ -384,7 +477,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (_returnSpaceBtnTxt != null)
                 _returnSpaceBtnTxt.text = ConquestLocalization.T("secret.orbital_portal", "Portal Orbital", "Orbital Portal");
             if (_professionsBtnTxt != null)
-                _professionsBtnTxt.text = ConquestLocalization.T(string.Empty, "Profissões", "Professions");
+                _professionsBtnTxt.text = ConquestLocalization.T("secret.professions", "Profissões", "Professions");
         }
 
         private bool IsUiBlockingMovement =>
@@ -427,7 +520,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _session.CurrentSaveSceneName = CurrentSpec.SceneName;
             _session.CurrentSaveLocationLabel = CurrentSpec.LocationLabelPt;
             _session.Galaxy?.GetPlanetOrSecret(CurrentSpec.PlanetId);
-            StarMapSecretDiscovery.MarkDiscovered(CurrentSpec.PlanetId, _session);
+            if (_session.MarkStarMapSecretDiscovered(CurrentSpec.PlanetId) && Application.isPlaying)
+                _session.SaveActiveCampaignDirect();
 
             ResetEncounterState();
             BuildSecretPlanetWorld();
@@ -499,6 +593,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _guardianAttackTimer = 3.8f;
             _guardianTelegraphTimer = 0f;
             _guardianHitFlashTimer = 0f;
+            _lastCombatTime = -999f;
+            _recoveryInvulnTimer = 0f;
             _guardianRewardsGranted = false;
             _conquestLaunched = false;
             _conquestVictoryShown = false;
@@ -507,15 +603,13 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _guardianLevel = Mathf.Clamp(Mathf.Max(CurrentSpec.GuardianRecommendedLevel, heroLevel + 2), 1, 105);
             var snap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(_guardianLevel, MonsterCombatRank.UniqueBoss);
 
-            bool classAlreadyUnlocked = !string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId)
-                && _session?.SideQuests != null
-                && _session.SideQuests.IsClassUnlocked(CurrentSpec.UnlocksArcanaClassId);
             bool relicAlreadyClaimed = _session != null && _session.HasClaimedSecretPlanetRelic(CurrentSpec.PlanetId);
             bool guardianAlreadyDefeated = _session != null && _session.IsSecretPlanetGuardianDefeated(CurrentSpec.PlanetId);
 
-            AltarClaimed = classAlreadyUnlocked || relicAlreadyClaimed;
-            GuardianDefeated = AltarClaimed || guardianAlreadyDefeated;
-            _guardianRewardsGranted = guardianAlreadyDefeated || AltarClaimed;
+            // Não usar classAlreadyUnlocked para pular o Guardião ou marcar a relíquia como reivindicada (evita exploit de skip/loot).
+            AltarClaimed = relicAlreadyClaimed;
+            GuardianDefeated = guardianAlreadyDefeated || relicAlreadyClaimed;
+            _guardianRewardsGranted = guardianAlreadyDefeated || relicAlreadyClaimed;
             GuardianMaxHp = Mathf.Max(Mathf.RoundToInt(CurrentSpec.GuardianMaxHpBase * ProgressionBalanceCurve.MonsterHpScaleMultiplier), snap.MaxHp);
             GuardianHp = GuardianDefeated ? 0 : GuardianMaxHp;
             _guardianAtk = Mathf.Max(CurrentSpec.GuardianAtkBase, snap.Atk);
@@ -523,15 +617,22 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             HeroMaxResonance = Mathf.Max(180, 140 + heroLevel * 12);
             HeroResonance = HeroMaxResonance;
 
+            string guardianName = GetLocalizedGuardianName();
             if (GuardianDefeated)
             {
-                _statusLinePt = $"{CurrentSpec.GuardianNamePt} pacificado. O altar está disponível [F].";
-                _statusLineEn = $"{CurrentSpec.GuardianNameEn} pacified. The altar is ready [F].";
+                SetStatus(
+                    "secret.status_pacified_fmt",
+                    "{0} pacificado. O altar está disponível [F].",
+                    "{0} pacified. The altar is ready [F].",
+                    guardianName);
             }
             else
             {
-                _statusLinePt = $"{CurrentSpec.GuardianNamePt} protege o altar. Use [ESPAÇO] Golpe, [E] Pulso e [Q] Égide.";
-                _statusLineEn = $"{CurrentSpec.GuardianNameEn} guards the altar. Use [SPACE] Strike, [E] Burst, and [Q] Aegis.";
+                SetStatus(
+                    "secret.status_guarding_fmt",
+                    "{0} protege o altar. Use [ESPAÇO] Golpe, [E] Pulso e [Q] Égide.",
+                    "{0} guards the altar. Use [SPACE] Strike, [E] Burst, and [Q] Aegis.",
+                    guardianName);
             }
         }
 
@@ -1823,12 +1924,15 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
             TickToast(dt);
             TickAmbientAnimations(dt);
+            TickCastVfx(dt);
             TickGuardianCombat(dt);
 
             var kb = Keyboard.current;
             bool gameplayKeysBlocked = UIInputBlocker.AreGameplayKeysBlocked || GameInputBindings.IsTextInputFocused();
             if (!IsUiBlockingMovement)
             {
+                if (!gameplayKeysBlocked && GameInputBindings.WasPressed(GameInputAction.Map))
+                    _minimap?.ToggleExpanded();
                 TickCameraOrbitInput();
                 TickLocomotion(dt);
                 TickInteraction(dt, gameplayKeysBlocked ? null : kb);
@@ -1872,6 +1976,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (_guardCd > 0f) _guardCd = Mathf.Max(0f, _guardCd - dt);
             if (_guardBuffTimer > 0f) _guardBuffTimer = Mathf.Max(0f, _guardBuffTimer - dt);
             if (_guardianHitFlashTimer > 0f) _guardianHitFlashTimer = Mathf.Max(0f, _guardianHitFlashTimer - dt);
+            if (_recoveryInvulnTimer > 0f) _recoveryInvulnTimer = Mathf.Max(0f, _recoveryInvulnTimer - dt);
 
             if (_guardianGo != null && !GuardianDefeated)
             {
@@ -1957,28 +2062,32 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
                 // Só inicia ataque quando o herói entra na arena; dano ocorre exatamente dentro do raio visual do anel!
                 float heroDist = _heroActor != null ? Vector3.Distance(_heroActor.position, _guardianGo.transform.position) : 99f;
-                if (InvulnerabilityGuard.IsInvulnerable)
+                if (InvulnerabilityGuard.IsInvulnerable || _recoveryInvulnTimer > 0f)
                 {
                     if (_guardianTelegraphTimer > 0f)
                     {
                         _guardianTelegraphTimer = 0f;
                         _guardianAttackTimer = GuardianAttackIntervalSec;
-                        if (!string.IsNullOrEmpty(_statusLinePt) && _statusLinePt.StartsWith("ALERTA:", StringComparison.Ordinal))
+                        if (string.Equals(_statusKey, "secret.status_alert_fmt", StringComparison.Ordinal))
                         {
-                            _statusLinePt = $"{CurrentSpec.GuardianNamePt} protege o altar. Use [ESPAÇO] Golpe, [E] Pulso e [Q] Égide.";
-                            _statusLineEn = $"{CurrentSpec.GuardianNameEn} guards the altar. Use [SPACE] Strike, [E] Burst, and [Q] Aegis.";
+                            SetStatus(
+                                "secret.status_guarding_fmt",
+                                "{0} protege o altar. Use [ESPAÇO] Golpe, [E] Pulso e [Q] Égide.",
+                                "{0} guards the altar. Use [SPACE] Strike, [E] Burst, and [Q] Aegis.",
+                                GetLocalizedGuardianName());
                         }
                     }
                 }
                 else if (!IsUiBlockingMovement)
                 {
-                    ResolveGuardianSkillName(out string skillPt, out string skillEn);
+                    string activeSkill = GetLocalizedGuardianSkillName();
                     if (_guardianTelegraphTimer > 0f)
                     {
                         _guardianTelegraphTimer -= dt;
                         if (_guardianTelegraphTimer <= 0f)
                         {
                             _guardianTelegraphTimer = 0f;
+                            _lastCombatTime = _sceneClock;
                             if (heroDist <= GuardianPulseHitRadiusMeters)
                             {
                                 float mult = _guardBuffTimer > 0f ? 0.25f : 1.0f;
@@ -1986,20 +2095,23 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                                 HeroResonance = Mathf.Max(0, HeroResonance - dmg);
                                 if (HeroResonance <= 0)
                                 {
-                                    HeroResonance = Mathf.Max(40, HeroMaxResonance / 2);
-                                    _statusLinePt = "Ressonância restaurada pelo núcleo! Saia do anel ou use [Q] Égide.";
-                                    _statusLineEn = "Resonance stabilized by the core! Exit the ring or raise [Q] Aegis.";
+                                    HandleHeroDefeatReset();
+                                    return;
                                 }
-                                else
-                                {
-                                    _statusLinePt = $"{skillPt} atingiu você ({dmg} dano)!";
-                                    _statusLineEn = $"{skillEn} hit you ({dmg} damage)!";
-                                }
+                                SetStatus(
+                                    "secret.status_hit_fmt",
+                                    "{0} atingiu você ({1} dano)!",
+                                    "{0} hit you ({1} damage)!",
+                                    activeSkill,
+                                    dmg);
                             }
                             else
                             {
-                                _statusLinePt = $"Esquiva! Você saiu do raio de {skillPt}.";
-                                _statusLineEn = $"Dodged! You exited {skillEn} radius.";
+                                SetStatus(
+                                    "secret.status_dodged_fmt",
+                                    "Esquiva! Você saiu do raio de {0}.",
+                                    "Dodged! You exited {0} radius.",
+                                    activeSkill);
                             }
                             _guardianAttackTimer = GuardianAttackIntervalSec;
                         }
@@ -2010,12 +2122,70 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                         if (_guardianAttackTimer <= 0f)
                         {
                             _guardianTelegraphTimer = GuardianTelegraphDurationSec;
-                            _statusLinePt = $"ALERTA: {skillPt}! Saia do anel ou use [Q] / [E]!";
-                            _statusLineEn = $"ALERT: {skillEn}! Exit the ring or use [Q] / [E]!";
+                            _lastCombatTime = _sceneClock;
+                            SetStatus(
+                                "secret.status_alert_fmt",
+                                "ALERTA: {0}! Saia do anel ou use [Q] / [E]!",
+                                "ALERT: {0}! Exit the ring or use [Q] / [E]!",
+                                activeSkill);
                         }
                     }
                 }
             }
+        }
+
+        private void HandleHeroDefeatReset()
+        {
+            if (CurrentSpec == null) return;
+
+            // Derrota real: reseta o Guardião, recua o herói à entrada e concede breve janela de recuperação/invulnerabilidade.
+            GuardianHp = GuardianMaxHp;
+            HeroResonance = HeroMaxResonance;
+            _strikeCd = 0f;
+            _burstCd = 0f;
+            _guardCd = 0f;
+            _guardBuffTimer = 0f;
+            _guardianTelegraphTimer = 0f;
+            _guardianHitFlashTimer = 0f;
+            _guardianAttackTimer = GuardianAttackIntervalSec;
+            _lastCombatTime = -999f;
+            _recoveryInvulnTimer = DefeatRecoveryInvulnSec;
+
+            if (_guardianTelegraphRingGo != null) _guardianTelegraphRingGo.SetActive(false);
+            if (_guardianTelegraphFillGo != null) _guardianTelegraphFillGo.SetActive(false);
+            if (_guardianHitRingGo != null) _guardianHitRingGo.SetActive(false);
+            if (_guardianGo != null)
+            {
+                float guardianY = SecretPlanetSceneCatalog.SampleFloorY(CurrentSpec, CurrentSpec.GuardianX, CurrentSpec.GuardianZ);
+                _guardianGo.transform.position = new Vector3(CurrentSpec.GuardianX, guardianY, CurrentSpec.GuardianZ);
+                _guardianGo.transform.localScale = Vector3.one;
+            }
+
+            if (_heroActor != null)
+            {
+                float sy = SecretPlanetSceneCatalog.SampleFloorY(CurrentSpec, CurrentSpec.SpawnX, CurrentSpec.SpawnZ);
+                _floorY = sy;
+                float footOff = _heroRig != null ? _heroRig.FootOffsetY : 0f;
+                _heroActor.position = new Vector3(CurrentSpec.SpawnX, sy + footOff, CurrentSpec.SpawnZ);
+                if (_guardianGo != null)
+                {
+                    Vector3 toward = _guardianGo.transform.position - _heroActor.position;
+                    toward.y = 0f;
+                    if (toward.sqrMagnitude > 0.01f)
+                        _heroActor.rotation = Quaternion.LookRotation(toward.normalized, Vector3.up);
+                }
+            }
+
+            SetStatus(
+                "secret.status_recovery_invuln",
+                "Recuperando na entrada. Aproxime-se quando pronto.",
+                "Recovering at the entrance. Approach when ready.");
+            ShowToast(ConquestLocalization.T(
+                "secret.status_defeated_reset",
+                "Ressonância esgotada! Repelido para a entrada; o Guardião se recuperou.",
+                "Resonance depleted! Repelled to the entrance; the Guardian recovered."), 4.2f);
+            GameAudioManager.Instance?.PlaySfx(GameSfxKind.TimeLoopRewind, 0.85f);
+            _minimap?.InvalidateLandmarks();
         }
 
         private void TickCameraOrbitInput()
@@ -2036,7 +2206,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
             else _orbitDragging = false;
 
-            if (!UIInputBlocker.IsWorldPointerBlocked)
+            if (!KharDunHudMinimap.PointerCapturesScroll && !UIInputBlocker.IsWorldPointerBlocked)
             {
                 float s = mouse.scroll.ReadValue().y;
                 if (Mathf.Abs(s) > 0.01f)
@@ -2170,29 +2340,34 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         // =========================================================================
         public bool PerformStrike()
         {
-            if (CurrentSpec == null || GuardianDefeated || _strikeCd > 0f) return false;
+            if (CurrentSpec == null || GuardianDefeated || IsUiBlockingMovement || _strikeCd > 0f) return false;
             if (!IsHeroWithinGuardianRange(StrikeMaxRangeMeters))
             {
-                ShowToast(ConquestLocalization.T(
-                    string.Empty,
-                    $"Aproxime-se de {CurrentSpec.GuardianNamePt} para golpear (<= {StrikeMaxRangeMeters:0}m).",
-                    $"Move closer to {CurrentSpec.GuardianNameEn} to strike (<= {StrikeMaxRangeMeters:0}m)."), 2.2f);
+                ShowToast(ConquestLocalization.Format(
+                    "secret.move_closer_strike_fmt",
+                    "Aproxime-se de {0} para golpear (<= {1}m).",
+                    "Move closer to {0} to strike (<= {1}m).",
+                    GetLocalizedGuardianName(),
+                    StrikeMaxRangeMeters.ToString("0")), 2.2f);
                 return false;
             }
             _strikeCd = 0.85f;
+            SpawnStrikeSlashVfx();
             ApplyDamageToGuardian(ComputeHeroDamage(1.0f), false, false);
             return true;
         }
 
         public bool PerformResonanceBurst()
         {
-            if (CurrentSpec == null || GuardianDefeated || _burstCd > 0f) return false;
+            if (CurrentSpec == null || GuardianDefeated || IsUiBlockingMovement || _burstCd > 0f) return false;
             if (!IsHeroWithinGuardianRange(BurstMaxRangeMeters))
             {
-                ShowToast(ConquestLocalization.T(
-                    string.Empty,
-                    $"Aproxime-se de {CurrentSpec.GuardianNamePt} para usar Pulso (<= {BurstMaxRangeMeters:0}m).",
-                    $"Move closer to {CurrentSpec.GuardianNameEn} for Resonance Burst (<= {BurstMaxRangeMeters:0}m)."), 2.2f);
+                ShowToast(ConquestLocalization.Format(
+                    "secret.move_closer_burst_fmt",
+                    "Aproxime-se de {0} para usar Pulso (<= {1}m).",
+                    "Move closer to {0} for Resonance Burst (<= {1}m).",
+                    GetLocalizedGuardianName(),
+                    BurstMaxRangeMeters.ToString("0")), 2.2f);
                 return false;
             }
             _burstCd = 3.8f;
@@ -2202,25 +2377,57 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 _guardianTelegraphTimer = 0f;
                 _guardianAttackTimer = GuardianAttackIntervalSec;
             }
+            SpawnResonanceBurstVfx(interrupted);
             ApplyDamageToGuardian(ComputeHeroDamage(2.35f), true, interrupted);
             return true;
         }
 
         private bool IsHeroWithinGuardianRange(float maxDist)
         {
-            if (_heroActor == null || _guardianGo == null) return true;
+            // Fail-closed: sem ator ou sem Guardião válido, nunca liberar ação de combate à distância.
+            if (_heroActor == null || _guardianGo == null) return false;
             return Vector3.Distance(_heroActor.position, _guardianGo.transform.position) <= maxDist;
+        }
+
+        private bool IsHeroWithinAltarRange(float maxDist)
+        {
+            if (_heroActor == null || _altarGo == null) return false;
+            return Vector3.Distance(_heroActor.position, _altarGo.transform.position) <= maxDist;
         }
 
         public bool PerformAegisGuard()
         {
-            if (CurrentSpec == null || GuardianDefeated || _guardCd > 0f) return false;
-            _guardCd = 3.4f;
-            _guardBuffTimer = 2.2f;
-            int heal = Mathf.Max(18, HeroMaxResonance / 8);
-            HeroResonance = Mathf.Min(HeroMaxResonance, HeroResonance + heal);
-            _statusLinePt = $"Égide ativada (-75% dano por 2.2s | +{heal} Ressonância).";
-            _statusLineEn = $"Aegis raised (-75% damage for 2.2s | +{heal} Resonance).";
+            if (CurrentSpec == null || GuardianDefeated || IsUiBlockingMovement || _guardCd > 0f) return false;
+            _guardCd = AegisCooldownSec;
+            _guardBuffTimer = AegisBuffDurationSec;
+
+            // Cura somente em combate ativo (Guardião telegrafando, danificado ou engajado recentemente).
+            bool inActiveCombat = _guardianTelegraphTimer > 0f
+                || GuardianHp < GuardianMaxHp
+                || (_sceneClock - _lastCombatTime) <= ActiveCombatWindowSec;
+            int heal = 0;
+            if (inActiveCombat && HeroResonance < HeroMaxResonance)
+            {
+                heal = Mathf.Max(18, HeroMaxResonance / 8);
+                HeroResonance = Mathf.Min(HeroMaxResonance, HeroResonance + heal);
+            }
+
+            if (heal > 0)
+            {
+                SetStatus(
+                    "secret.status_aegis_heal_fmt",
+                    "Égide ativada (-75% dano por 2.2s | +{0} Ressonância).",
+                    "Aegis raised (-75% damage for 2.2s | +{0} Resonance).",
+                    heal);
+            }
+            else
+            {
+                SetStatus(
+                    "secret.status_aegis_shield",
+                    "Égide ativada (-75% dano por 2.2s).",
+                    "Aegis raised (-75% damage for 2.2s).");
+            }
+            EnsureAegisShieldVfx();
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.MagicCast, 0.8f);
             return true;
         }
@@ -2235,6 +2442,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         private void ApplyDamageToGuardian(int dmg, bool isBurst, bool interrupted)
         {
+            _lastCombatTime = _sceneClock;
             GuardianHp = Mathf.Max(0, GuardianHp - Mathf.Max(1, dmg));
             _guardianHitFlashTimer = 0.28f;
             GameAudioManager.Instance?.PlaySfx(isBurst ? GameSfxKind.SkillchainBurst : GameSfxKind.SwordSlash, 0.9f);
@@ -2243,39 +2451,57 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (GuardianHp > 0)
                 MysticAudioRuntimeService.PlayMonster(guardianSfxId, PlanetDiscover.Core.Audio.MysticMonsterAction.Hurt, guardianPos, 0.85f);
 
+            string guardianName = GetLocalizedGuardianName();
             if (GuardianHp <= 0)
             {
                 GuardianDefeated = true;
                 RemoveGuardianInteractable();
+                _minimap?.InvalidateLandmarks();
                 MysticAudioRuntimeService.PlayMonster(guardianSfxId, PlanetDiscover.Core.Audio.MysticMonsterAction.Death, guardianPos, 1.0f);
                 bool firstDefeat = _session == null || _session.MarkSecretPlanetGuardianDefeated(CurrentSpec.PlanetId);
                 if (firstDefeat)
                 {
                     GrantGuardianRewards();
-                    _session?.TrySaveAtCheckpoint(out _, out _);
+                    _session?.SaveActiveCampaignDirect();
                 }
                 if (_guardianTelegraphRingGo != null) _guardianTelegraphRingGo.SetActive(false);
                 if (_guardianTelegraphFillGo != null) _guardianTelegraphFillGo.SetActive(false);
                 if (_guardianHitRingGo != null) _guardianHitRingGo.SetActive(false);
                 if (_guardianGo != null)
                     _guardianGo.transform.localScale = Vector3.one * 0.72f;
-                _statusLinePt = $"{CurrentSpec.GuardianNamePt} derrotado! Interaja com {CurrentSpec.AltarTitlePt} [F].";
-                _statusLineEn = $"{CurrentSpec.GuardianNameEn} defeated! Interact with {CurrentSpec.AltarTitleEn} [F].";
-                ShowToast(ConquestLocalization.T(string.Empty, _statusLinePt, _statusLineEn), 4.4f);
+                SetStatus(
+                    "secret.status_guardian_defeated_fmt",
+                    "{0} derrotado! Interaja com {1} [F].",
+                    "{0} defeated! Interact with {1} [F].",
+                    guardianName,
+                    GetLocalizedAltarTitle());
+                ShowToast(ResolveStatusText(), 4.4f);
             }
             else if (interrupted)
             {
-                _statusLinePt = $"Ressonância interrompeu o pulso! (-{dmg} HP)";
-                _statusLineEn = $"Resonance Burst interrupted the surge! (-{dmg} HP)";
+                SetStatus(
+                    "secret.status_interrupted_fmt",
+                    "Ressonância interrompeu o pulso! (-{0} HP)",
+                    "Resonance Burst interrupted the surge! (-{0} HP)",
+                    dmg);
+            }
+            else if (isBurst)
+            {
+                SetStatus(
+                    "secret.status_burst_hit_fmt",
+                    "Ressonância Cósmica atingiu {0}: -{1} HP.",
+                    "Cosmic Resonance hit {0}: -{1} HP.",
+                    guardianName,
+                    dmg);
             }
             else
             {
-                _statusLinePt = isBurst
-                    ? $"Ressonância Cósmica atingiu {CurrentSpec.GuardianNamePt}: -{dmg} HP."
-                    : $"Golpe atingiu {CurrentSpec.GuardianNamePt}: -{dmg} HP.";
-                _statusLineEn = isBurst
-                    ? $"Cosmic Resonance hit {CurrentSpec.GuardianNameEn}: -{dmg} HP."
-                    : $"Strike hit {CurrentSpec.GuardianNameEn}: -{dmg} HP.";
+                SetStatus(
+                    "secret.status_strike_hit_fmt",
+                    "Golpe atingiu {0}: -{1} HP.",
+                    "Strike hit {0}: -{1} HP.",
+                    guardianName,
+                    dmg);
             }
         }
 
@@ -2321,23 +2547,38 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
         public bool TryAttuneAltar()
         {
-            if (CurrentSpec == null) return false;
+            if (CurrentSpec == null || IsUiBlockingMovement) return false;
             if (!GuardianDefeated)
             {
-                string blockMsg = ConquestLocalization.T(
-                    string.Empty,
-                    $"{CurrentSpec.GuardianNamePt} bloqueia o altar. Derrote o Guardião primeiro.",
-                    $"{CurrentSpec.GuardianNameEn} blocks the altar. Defeat the Guardian first.");
+                string blockMsg = ConquestLocalization.Format(
+                    "secret.guardian_blocks_altar_fmt",
+                    "{0} bloqueia o altar. Derrote o Guardião primeiro.",
+                    "{0} blocks the altar. Defeat the Guardian first.",
+                    GetLocalizedGuardianName());
                 ShowToast(blockMsg, 3.6f);
+                return false;
+            }
+            if (!IsHeroWithinAltarRange(AltarMaxRangeMeters))
+            {
+                ShowToast(ConquestLocalization.Format(
+                    "secret.move_closer_altar_fmt",
+                    "Aproxime-se do altar para sintonizar (<= {0}m).",
+                    "Move closer to the altar to attune (<= {0}m).",
+                    AltarMaxRangeMeters.ToString("0")), 2.6f);
                 return false;
             }
 
             bool wasClaimed = AltarClaimed;
-            bool newlyGranted = false;
+            bool classAlreadyUnlocked = false;
+            bool newlyUnlockedClass = false;
+            bool newlyClaimedRelic = false;
             if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId) && _session != null)
             {
                 if (_session.SideQuests != null)
-                    newlyGranted = _session.SideQuests.UnlockClass(CurrentSpec.UnlocksArcanaClassId);
+                {
+                    classAlreadyUnlocked = _session.SideQuests.IsClassUnlocked(CurrentSpec.UnlocksArcanaClassId);
+                    newlyUnlockedClass = _session.SideQuests.UnlockClass(CurrentSpec.UnlocksArcanaClassId);
+                }
 
                 // Desbloqueia o Job core real da classe arcana em TODOS os herois elegiveis (party + reserva!)
                 var arcanaDef = AetherChroniclesCatalog.GetClass(CurrentSpec.UnlocksArcanaClassId)
@@ -2359,36 +2600,49 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
             if (_session != null && !_session.HasClaimedSecretPlanetRelic(CurrentSpec.PlanetId))
             {
-                _session.MarkSecretPlanetRelicClaimed(CurrentSpec.PlanetId);
-                newlyGranted = true;
-                if (_session.Inventory != null)
-                    _session.Inventory.Gold += CurrentSpec.RewardSovereigns;
-                _session.CrystalDust += CurrentSpec.RewardCrystalDust;
-                if (_session.ResourceMine != null)
+                newlyClaimedRelic = _session.MarkSecretPlanetRelicClaimed(CurrentSpec.PlanetId);
+                if (newlyClaimedRelic)
                 {
-                    _session.ResourceMine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, CurrentSpec.RewardMetals, _session.Inventory);
-                    _session.ResourceMine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, CurrentSpec.RewardMinerals, _session.Inventory);
-                    _session.ResourceMine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, CurrentSpec.RewardOrganicMatter, _session.Inventory);
+                    if (_session.Inventory != null)
+                        _session.Inventory.Gold += CurrentSpec.RewardSovereigns;
+                    _session.CrystalDust += CurrentSpec.RewardCrystalDust;
+                    if (_session.ResourceMine != null)
+                    {
+                        _session.ResourceMine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, CurrentSpec.RewardMetals, _session.Inventory);
+                        _session.ResourceMine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, CurrentSpec.RewardMinerals, _session.Inventory);
+                        _session.ResourceMine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, CurrentSpec.RewardOrganicMatter, _session.Inventory);
+                    }
                 }
             }
 
+            bool newlyGranted = newlyClaimedRelic || newlyUnlockedClass;
             AltarClaimed = true;
             _session?.NotifyStateChanged();
             if (newlyGranted || !wasClaimed)
-                _session?.TrySaveAtCheckpoint(out _, out _);
+                _session?.SaveActiveCampaignDirect();
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.LevelUp, 1.0f);
 
-            string title = ConquestLocalization.T(string.Empty, CurrentSpec.AltarTitlePt, CurrentSpec.AltarTitleEn);
-            string desc = ConquestLocalization.T(string.Empty, CurrentSpec.AltarDescriptionPt, CurrentSpec.AltarDescriptionEn);
-            string reward = ConquestLocalization.T(string.Empty, CurrentSpec.RewardTitlePt, CurrentSpec.RewardTitleEn);
+            string title = GetLocalizedAltarTitle();
+            string desc = GetLocalizedAltarDescription();
+            string reward = GetLocalizedRewardTitle();
             string header = newlyGranted
-                ? ConquestLocalization.Format(string.Empty, "Recompensa Desbloqueada: {0}", "Reward Claimed: {0}", reward)
+                ? ConquestLocalization.Format("secret.reward_unlocked_fmt", "Recompensa Desbloqueada: {0}", "Reward Claimed: {0}", reward)
                 : $"{ConquestLocalization.T("secret.relic_claimed", "Relíquia Reivindicada", "Relic Claimed")}: {reward}";
+            if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId))
+            {
+                string classNote = newlyUnlockedClass
+                    ? ConquestLocalization.T("secret.class_unlocked_now", "Classe secreta desbloqueada! Disponível em Profissões.", "Secret class unlocked! Available in Professions.")
+                    : (classAlreadyUnlocked
+                        ? ConquestLocalization.T("secret.class_already_unlocked", "Classe secreta já desbloqueada para o seu grupo.", "Secret class already unlocked for your party.")
+                        : string.Empty);
+                if (!string.IsNullOrEmpty(classNote))
+                    header = $"{header}\n{classNote}";
+            }
 
             var buttons = new List<(string Label, string IconPath, Action OnClick)>();
             if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId))
             {
-                buttons.Add((ConquestLocalization.T(string.Empty, "Abrir Profissões", "Open Professions"), AltarIconPath, () =>
+                buttons.Add((ConquestLocalization.T("secret.open_professions", "Abrir Profissões", "Open Professions"), AltarIconPath, () =>
                 {
                     CloseModal();
                     _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions);
@@ -2420,7 +2674,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (CurrentSpec == null || !CurrentSpec.SupportsPlanetaryConquestRts)
             {
                 ShowToast(ConquestLocalization.T(
-                    string.Empty,
+                    "secret.no_rts_theater",
                     "Este santuário secreto não possui teatro de Conquista RTS.",
                     "This secret sanctuary is not a planetary RTS conquest theater."), 3.2f);
                 return;
@@ -2455,7 +2709,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                         _minimap?.InvalidateLandmarks();
                         RefreshHud(0f);
                         ShowToast(ConquestLocalization.T(
-                            string.Empty,
+                            "secret.returned_from_conquest",
                             "Retornou da Conquista Planetária.",
                             "Returned from planetary conquest."), 4.0f);
                     }
@@ -2503,7 +2757,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 switch (st.Kind)
                 {
                     case SecretPlanetInteractKind.Altar:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = p.x, WorldZ = p.z, Label = "ALTAR", AlwaysVisible = true });
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = p.x, WorldZ = p.z, Label = ConquestLocalization.T("secret.altar_label", "ALTAR", "ALTAR"), AlwaysVisible = true });
                         break;
                     case SecretPlanetInteractKind.Guardian:
                         if (!GuardianDefeated)
@@ -2518,7 +2772,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                             Kind = conquered ? KharDunHudMinimap.MarkerKind.Base : KharDunHudMinimap.MarkerKind.Mission,
                             WorldX = p.x,
                             WorldZ = p.z,
-                            Label = conquered ? ConquestLocalization.T("modal.conquered", "CONQUISTADO", "CONQUERED") : "RTS",
+                            Label = conquered ? ConquestLocalization.T("modal.conquered", "CONQUISTADO", "CONQUERED") : ConquestLocalization.T("secret.rts_label", "RTS", "RTS"),
                             AlwaysVisible = true
                         });
                         break;
@@ -2606,11 +2860,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 new Color(0.92f, 0.94f, 0.98f), new Vector2(0f, -32f), new Vector2(448f, 18f));
 
             _strikeBtn = CreateIconButton(_guardianPanelGo.transform, "BtnStrike", StrikeIconPath, FallbackStrikeIconPath,
-                ConquestLocalization.T(string.Empty, "[ESP] Golpe", "[SPC] Strike"), new Vector2(-153f, -61f), new Vector2(142f, 32f), () => PerformStrike(), out _strikeBtnTxt);
+                ConquestLocalization.T("secret.btn_strike", "[ESP] Golpe", "[SPC] Strike"), new Vector2(-153f, -61f), new Vector2(142f, 32f), () => PerformStrike(), out _strikeBtnTxt);
             _burstBtn = CreateIconButton(_guardianPanelGo.transform, "BtnBurst", BurstIconPath, FallbackSpinIconPath,
-                ConquestLocalization.T(string.Empty, "[E] Pulso", "[E] Burst"), new Vector2(0f, -61f), new Vector2(142f, 32f), () => PerformResonanceBurst(), out _burstBtnTxt);
+                ConquestLocalization.T("secret.btn_burst", "[E] Pulso", "[E] Burst"), new Vector2(0f, -61f), new Vector2(142f, 32f), () => PerformResonanceBurst(), out _burstBtnTxt);
             _guardBtn = CreateIconButton(_guardianPanelGo.transform, "BtnGuard", AegisIconPath, FallbackReturnIconPath,
-                ConquestLocalization.T(string.Empty, "[Q] Égide", "[Q] Aegis"), new Vector2(153f, -61f), new Vector2(142f, 32f), () => PerformAegisGuard(), out _guardBtnTxt);
+                ConquestLocalization.T("secret.btn_aegis", "[Q] Égide", "[Q] Aegis"), new Vector2(153f, -61f), new Vector2(142f, 32f), () => PerformAegisGuard(), out _guardBtnTxt);
 
             // Barra inferior esquerda de navegação/portais com ícones PNG dedicados
             var navBar = new GameObject("SecretPlanetNavBar", typeof(RectTransform));
@@ -2638,7 +2892,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             else if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId))
             {
                 _professionsBtn = CreateIconButton(navBar.transform, "BtnProfessions", ProfessionsIconPath, AltarIconPath,
-                    ConquestLocalization.T(string.Empty, "Profissões", "Professions"),
+                    ConquestLocalization.T("secret.professions", "Profissões", "Professions"),
                     new Vector2(108f, 0f), new Vector2(198f, 42f), () => _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions), out _professionsBtnTxt);
             }
 
@@ -2688,17 +2942,17 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
             float resFrac = HeroMaxResonance > 0 ? Mathf.Clamp01(HeroResonance / (float)HeroMaxResonance) : 0f;
             if (_heroResonanceFill != null) _heroResonanceFill.fillAmount = resFrac;
-            if (_heroResonanceText != null) _heroResonanceText.text = ConquestLocalization.T(string.Empty, $"Ressonância {HeroResonance}/{HeroMaxResonance}", $"Resonance {HeroResonance}/{HeroMaxResonance}");
+            if (_heroResonanceText != null)
+                _heroResonanceText.text = ConquestLocalization.Format("secret.resonance_fmt", "Ressonância {0}/{1}", "Resonance {0}/{1}", HeroResonance, HeroMaxResonance);
 
-            ResolveGuardianSkillName(out string skillPt, out string skillEn);
-            string activeSkill = ConquestLocalization.T(string.Empty, skillPt, skillEn);
+            string activeSkill = GetLocalizedGuardianSkillName();
             if (_guardianTelegraphBarFill != null && _guardianTelegraphText != null)
             {
                 if (GuardianDefeated)
                 {
                     _guardianTelegraphBarFill.fillAmount = 1f;
                     _guardianTelegraphBarFill.color = new Color(0.18f, 0.62f, 0.42f, 0.92f);
-                    _guardianTelegraphText.text = ConquestLocalization.T(string.Empty, "PACIFICADO - ALTAR PRONTO [F]", "PACIFIED - ALTAR READY [F]");
+                    _guardianTelegraphText.text = ConquestLocalization.T("secret.pacified_altar_ready", "PACIFICADO - ALTAR PRONTO [F]", "PACIFIED - ALTAR READY [F]");
                 }
                 else if (_guardianTelegraphTimer > 0f)
                 {
@@ -2706,44 +2960,49 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     float flash = 0.78f + 0.22f * Mathf.Abs(Mathf.Sin(_sceneClock * 14f));
                     _guardianTelegraphBarFill.fillAmount = prog;
                     _guardianTelegraphBarFill.color = new Color(1.0f, 0.24f * flash, 0.14f, 0.98f);
-                    _guardianTelegraphText.text = ConquestLocalization.T(
-                        string.Empty,
-                        $"ATAQUE: {activeSkill} ({_guardianTelegraphTimer:0.0}s) - [Q]/[E]",
-                        $"CAST: {activeSkill} ({_guardianTelegraphTimer:0.0}s) - [Q]/[E]");
+                    _guardianTelegraphText.text = ConquestLocalization.Format(
+                        "secret.cast_alert_fmt",
+                        "ATAQUE: {0} ({1}s) - [Q]/[E]",
+                        "CAST: {0} ({1}s) - [Q]/[E]",
+                        activeSkill,
+                        _guardianTelegraphTimer.ToString("0.0"));
                 }
                 else
                 {
                     float readyFrac = 1f - Mathf.Clamp01(_guardianAttackTimer / GuardianAttackIntervalSec);
                     _guardianTelegraphBarFill.fillAmount = readyFrac;
                     _guardianTelegraphBarFill.color = new Color(0.46f, 0.26f, 0.56f, 0.85f);
-                    _guardianTelegraphText.text = ConquestLocalization.T(
-                        string.Empty,
-                        $"Técnica: {activeSkill} ({Mathf.Max(0f, _guardianAttackTimer):0.0}s)",
-                        $"Skill: {activeSkill} ({Mathf.Max(0f, _guardianAttackTimer):0.0}s)");
+                    _guardianTelegraphText.text = ConquestLocalization.Format(
+                        "secret.skill_cooldown_fmt",
+                        "Técnica: {0} ({1}s)",
+                        "Skill: {0} ({1}s)",
+                        activeSkill,
+                        Mathf.Max(0f, _guardianAttackTimer).ToString("0.0"));
                 }
             }
 
             if (_guardianPortraitImg != null)
                 _guardianPortraitImg.color = GuardianDefeated ? new Color(0.62f, 0.85f, 0.70f, 0.85f) : Color.white;
 
-            if (_combatStatusText != null) _combatStatusText.text = ConquestLocalization.T(string.Empty, _statusLinePt, _statusLineEn);
+            if (_combatStatusText != null) _combatStatusText.text = ResolveStatusText();
 
-            if (_strikeBtn != null) _strikeBtn.interactable = !GuardianDefeated && _strikeCd <= 0f;
-            if (_burstBtn != null) _burstBtn.interactable = !GuardianDefeated && _burstCd <= 0f;
-            if (_guardBtn != null) _guardBtn.interactable = !GuardianDefeated && _guardCd <= 0f;
+            bool canAct = !GuardianDefeated && !IsUiBlockingMovement;
+            if (_strikeBtn != null) _strikeBtn.interactable = canAct && _strikeCd <= 0f;
+            if (_burstBtn != null) _burstBtn.interactable = canAct && _burstCd <= 0f;
+            if (_guardBtn != null) _guardBtn.interactable = canAct && _guardCd <= 0f;
 
             if (_strikeBtnTxt != null)
                 _strikeBtnTxt.text = _strikeCd > 0f
-                    ? $"{ConquestLocalization.T(string.Empty, "Golpe", "Strike")} ({_strikeCd:0.0}s)"
-                    : ConquestLocalization.T(string.Empty, "[ESP] Golpe", "[SPC] Strike");
+                    ? $"{ConquestLocalization.T("secret.btn_strike_name", "Golpe", "Strike")} ({_strikeCd:0.0}s)"
+                    : ConquestLocalization.T("secret.btn_strike", "[ESP] Golpe", "[SPC] Strike");
             if (_burstBtnTxt != null)
                 _burstBtnTxt.text = _burstCd > 0f
-                    ? $"{ConquestLocalization.T(string.Empty, "Pulso", "Burst")} ({_burstCd:0.0}s)"
-                    : ConquestLocalization.T(string.Empty, "[E] Pulso", "[E] Burst");
+                    ? $"{ConquestLocalization.T("secret.btn_burst_name", "Pulso", "Burst")} ({_burstCd:0.0}s)"
+                    : ConquestLocalization.T("secret.btn_burst", "[E] Pulso", "[E] Burst");
             if (_guardBtnTxt != null)
                 _guardBtnTxt.text = _guardCd > 0f
-                    ? $"{ConquestLocalization.T(string.Empty, "Égide", "Aegis")} ({_guardCd:0.0}s)"
-                    : ConquestLocalization.T(string.Empty, "[Q] Égide", "[Q] Aegis");
+                    ? $"{ConquestLocalization.T("secret.btn_aegis_name", "Égide", "Aegis")} ({_guardCd:0.0}s)"
+                    : ConquestLocalization.T("secret.btn_aegis", "[Q] Égide", "[Q] Aegis");
         }
 
         private Image CreateBar(Transform parent, string name, Vector2 pos, Vector2 size, Color bgCol, Color fillCol, out Text label)
@@ -2820,34 +3079,22 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             return btn;
         }
 
-        private void ResolveGuardianSkillName(out string pt, out string en)
+        private string GetLocalizedGuardianSkillName()
         {
             switch (CurrentSpec?.PlanetId)
             {
                 case "planet_secret_aether":
-                    pt = "Pulso de Éter Rupturado";
-                    en = "Shattered Aether Pulse";
-                    break;
+                    return ConquestLocalization.T("secret.skill.aether", "Pulso de Éter Rupturado", "Shattered Aether Pulse");
                 case "cosmos_planet_14":
-                    pt = "Erupção de Basalto Magmático";
-                    en = "Magma Basalt Eruption";
-                    break;
+                    return ConquestLocalization.T("secret.skill.obsidian", "Erupção de Basalto Magmático", "Magma Basalt Eruption");
                 case "cosmos_planet_17":
-                    pt = "Sopro de Cristal Dracônico";
-                    en = "Draconic Crystal Breath";
-                    break;
+                    return ConquestLocalization.T("secret.skill.draconic", "Sopro de Cristal Dracônico", "Draconic Crystal Breath");
                 case "cosmos_planet_19":
-                    pt = "Sobrecarga da Forja Etérea";
-                    en = "Ether Forge Overload";
-                    break;
+                    return ConquestLocalization.T("secret.skill.forge", "Sobrecarga da Forja Etérea", "Ether Forge Overload");
                 case "cosmos_planet_25":
-                    pt = "Julgamento do Trono Estelar";
-                    en = "Star Throne Judgment";
-                    break;
+                    return ConquestLocalization.T("secret.skill.throne", "Julgamento do Trono Estelar", "Star Throne Judgment");
                 default:
-                    pt = "Pulso de Ressonância";
-                    en = "Resonance Pulse";
-                    break;
+                    return ConquestLocalization.T("secret.skill.default", "Pulso de Ressonância", "Resonance Pulse");
             }
         }
 
@@ -3133,8 +3380,327 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             return t;
         }
 
+        private void EnsureCastVfxAssets()
+        {
+            if (_castRingTex == null)
+                _castRingTex = CreateRadialRingTexture("HeroCastRingTex", rimStart: 0.78f, rimAlpha: 1.0f, fillAlpha: 0.10f);
+            if (_castArcTex == null)
+                _castArcTex = CreateSlashArcTexture("HeroStrikeArcTex");
+            if (_castArcMesh == null)
+                _castArcMesh = BuildHorizontalQuadMesh("HeroCastQuadMesh");
+            if (_castPillarMesh == null)
+            {
+                _castPillarMesh = SecretPlanetMaterialFactory.BuildOpenCylinderRibbonMesh(radius: 1.0f, height: 1.0f, segments: 24);
+                _runtimeMeshes.Add(_castPillarMesh);
+            }
+            if (_castDomeMesh == null)
+                _castDomeMesh = BuildSkySphereMesh("HeroAegisDomeMesh", 1.55f, 24, 14);
+        }
+
+        private Material CreateAdditiveUnlitMaterial(string name, Color baseColor, Texture2D tex)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
+                         ?? Shader.Find("Sprites/Default")
+                         ?? Shader.Find("Unlit/Transparent");
+            var mat = new Material(shader) { name = name, hideFlags = HideFlags.DontSave };
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseColor);
+            mat.color = baseColor;
+            if (tex != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+                mat.mainTexture = tex;
+            }
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)BlendMode.One);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", (float)CullMode.Off);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)RenderQueue.Transparent + 2;
+            _runtimeMaterials.Add(mat);
+            return mat;
+        }
+
+        private Texture2D CreateSlashArcTexture(string name)
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = name,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.DontSave
+            };
+            var pixels = new Color32[size * size];
+            float invHalf = 2f / size;
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) * invHalf - 1f;
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) * invHalf - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float a = 0f;
+                    if (r >= 0.42f && r <= 0.98f && ny > -0.10f)
+                    {
+                        float ang = Mathf.Atan2(ny, nx);
+                        float arcSpan = Mathf.Clamp01(1f - Mathf.Abs(ang - Mathf.PI * 0.5f) / (Mathf.PI * 0.48f));
+                        float bandCenter = 0.78f;
+                        float bandHalfW = 0.14f + 0.08f * arcSpan;
+                        float band = Mathf.Clamp01(1f - Mathf.Abs(r - bandCenter) / bandHalfW);
+                        float core = Mathf.Pow(band, 1.4f);
+                        a = core * Mathf.Pow(arcSpan, 0.75f);
+                    }
+                    byte ab = (byte)Mathf.RoundToInt(Mathf.Clamp01(a) * 255f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, ab);
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            _runtimeTextures.Add(tex);
+            return tex;
+        }
+
+        private void SpawnCastVfxItem(
+            string name,
+            Mesh mesh,
+            Texture2D tex,
+            Color baseColor,
+            Vector3 worldPos,
+            Quaternion worldRot,
+            Vector3 startScale,
+            Vector3 endScale,
+            float duration,
+            float spinDegPerSec = 0f,
+            float riseSpeedY = 0f)
+        {
+            if (_worldRoot == null || mesh == null) return;
+            var mat = CreateAdditiveUnlitMaterial(name + "_Mat", baseColor, tex);
+            var go = CreateMeshObject(name, _worldRoot.transform, mesh, mat);
+            go.transform.position = worldPos;
+            go.transform.rotation = worldRot;
+            go.transform.localScale = startScale;
+            _activeCastVfx.Add(new ActiveCastVfx
+            {
+                Go = go,
+                Mat = mat,
+                Elapsed = 0f,
+                Duration = Mathf.Max(0.08f, duration),
+                StartScale = startScale,
+                EndScale = endScale,
+                SpinDegPerSec = spinDegPerSec,
+                BaseColor = baseColor,
+                RiseSpeedY = riseSpeedY
+            });
+        }
+
+        private void SpawnStrikeSlashVfx()
+        {
+            if (_heroActor == null) return;
+            EnsureCastVfxAssets();
+
+            Vector3 dir = _heroActor.forward;
+            if (_guardianGo != null)
+            {
+                Vector3 toG = _guardianGo.transform.position - _heroActor.position;
+                toG.y = 0f;
+                if (toG.sqrMagnitude > 0.01f)
+                    dir = toG.normalized;
+            }
+            Quaternion slashRot = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Euler(0f, -24f, 18f);
+            Color slashCol = Color.Lerp(new Color(0.38f, 0.94f, 1.00f, 0.95f), ToColor(CurrentSpec.SecondaryAccentColor), 0.35f);
+            SpawnCastVfxItem(
+                "HeroFX_StrikeSlash",
+                _castArcMesh,
+                _castArcTex,
+                slashCol,
+                _heroActor.position + Vector3.up * 1.35f + dir * 1.4f,
+                slashRot,
+                new Vector3(2.4f, 1f, 2.4f),
+                new Vector3(6.2f, 1f, 6.2f),
+                0.24f,
+                spinDegPerSec: 210f);
+
+            if (_guardianGo != null)
+            {
+                SpawnCastVfxItem(
+                    "HeroFX_StrikeImpact",
+                    _castArcMesh,
+                    _castRingTex,
+                    new Color(1.00f, 0.92f, 0.62f, 0.92f),
+                    _guardianGo.transform.position + Vector3.up * 1.55f,
+                    Quaternion.LookRotation(Vector3.up, -dir),
+                    new Vector3(1.2f, 1f, 1.2f),
+                    new Vector3(5.6f, 1f, 5.6f),
+                    0.22f);
+            }
+        }
+
+        private void SpawnResonanceBurstVfx(bool interrupted)
+        {
+            if (_heroActor == null) return;
+            EnsureCastVfxAssets();
+
+            Color novaCol = interrupted
+                ? new Color(1.00f, 0.86f, 0.30f, 0.98f)
+                : new Color(0.46f, 0.88f, 1.00f, 0.96f);
+            Color pillarCol = interrupted
+                ? new Color(1.00f, 0.64f, 0.22f, 0.72f)
+                : Color.Lerp(new Color(0.76f, 0.40f, 1.00f, 0.72f), ToColor(CurrentSpec.AccentColor), 0.45f);
+
+            SpawnCastVfxItem(
+                "HeroFX_BurstNova",
+                _castArcMesh,
+                _castRingTex,
+                novaCol,
+                _heroActor.position + Vector3.up * 0.28f,
+                Quaternion.identity,
+                new Vector3(1.6f, 1f, 1.6f),
+                new Vector3(18.0f, 1f, 18.0f),
+                0.46f);
+
+            SpawnCastVfxItem(
+                "HeroFX_BurstPillar",
+                _castPillarMesh,
+                null,
+                pillarCol,
+                _heroActor.position + Vector3.up * 2.2f,
+                Quaternion.identity,
+                new Vector3(0.95f, 4.4f, 0.95f),
+                new Vector3(2.9f, 10.5f, 2.9f),
+                0.42f,
+                spinDegPerSec: 120f,
+                riseSpeedY: 3.6f);
+
+            if (_guardianGo != null)
+            {
+                SpawnCastVfxItem(
+                    "HeroFX_BurstImpact",
+                    _castArcMesh,
+                    _castRingTex,
+                    interrupted ? new Color(1.00f, 0.95f, 0.56f, 1.0f) : new Color(0.84f, 0.48f, 1.00f, 0.95f),
+                    _guardianGo.transform.position + Vector3.up * 0.35f,
+                    Quaternion.identity,
+                    new Vector3(2.4f, 1f, 2.4f),
+                    new Vector3(interrupted ? 13.5f : 10.5f, 1f, interrupted ? 13.5f : 10.5f),
+                    0.40f);
+            }
+        }
+
+        private void EnsureAegisShieldVfx()
+        {
+            if (_aegisShieldGo != null || _worldRoot == null) return;
+            EnsureCastVfxAssets();
+
+            _aegisShieldGo = new GameObject("HeroFX_AegisShield");
+            _aegisShieldGo.transform.SetParent(_worldRoot.transform, false);
+
+            _aegisShieldDomeMat = CreateAdditiveUnlitMaterial("HeroFX_AegisDomeMat", new Color(0.28f, 0.86f, 1.00f, 0.24f), null);
+            CreateMeshObject("Dome", _aegisShieldGo.transform, _castDomeMesh, _aegisShieldDomeMat);
+
+            _aegisShieldRingMat = CreateAdditiveUnlitMaterial("HeroFX_AegisRingMat", new Color(0.66f, 0.96f, 1.00f, 0.86f), _castRingTex);
+            var ringGo = CreateMeshObject("EquatorialRing", _aegisShieldGo.transform, _castArcMesh, _aegisShieldRingMat);
+            ringGo.transform.localScale = new Vector3(3.8f, 1f, 3.8f);
+            _aegisShieldRingTransform = ringGo.transform;
+            _aegisShieldGo.SetActive(false);
+        }
+
+        private void TickCastVfx(float dt)
+        {
+            for (int i = _activeCastVfx.Count - 1; i >= 0; i--)
+            {
+                var v = _activeCastVfx[i];
+                if (v == null || v.Go == null)
+                {
+                    _activeCastVfx.RemoveAt(i);
+                    continue;
+                }
+                v.Elapsed += dt;
+                float t = Mathf.Clamp01(v.Elapsed / v.Duration);
+                if (t >= 1f)
+                {
+                    DestroySafe(v.Go);
+                    if (v.Mat != null)
+                    {
+                        _runtimeMaterials.Remove(v.Mat);
+                        DestroySafe(v.Mat);
+                    }
+                    _activeCastVfx.RemoveAt(i);
+                    continue;
+                }
+                float ease = 1f - (1f - t) * (1f - t);
+                v.Go.transform.localScale = Vector3.Lerp(v.StartScale, v.EndScale, ease);
+                if (Mathf.Abs(v.SpinDegPerSec) > 0.01f)
+                    v.Go.transform.Rotate(Vector3.up, v.SpinDegPerSec * dt, Space.Self);
+                if (Mathf.Abs(v.RiseSpeedY) > 0.01f)
+                    v.Go.transform.position += Vector3.up * (v.RiseSpeedY * dt);
+                if (v.Mat != null)
+                {
+                    Color c = v.BaseColor;
+                    c.a = v.BaseColor.a * (1f - t * t);
+                    SetTransparentColor(v.Mat, c);
+                }
+            }
+
+            bool shieldActive = (_guardBuffTimer > 0f || _recoveryInvulnTimer > 0f) && _heroActor != null;
+            if (shieldActive)
+            {
+                EnsureAegisShieldVfx();
+                if (_aegisShieldGo != null)
+                {
+                    _aegisShieldGo.SetActive(true);
+                    _aegisShieldGo.transform.position = _heroActor.position + Vector3.up * 1.15f;
+                    float pulse = 1.0f + Mathf.Sin(_sceneClock * 8f) * 0.03f;
+                    _aegisShieldGo.transform.localScale = Vector3.one * pulse;
+                    if (_aegisShieldRingTransform != null)
+                        _aegisShieldRingTransform.Rotate(Vector3.up, 72f * dt, Space.Self);
+
+                    bool isRecoveryOnly = _guardBuffTimer <= 0f && _recoveryInvulnTimer > 0f;
+                    float rem = isRecoveryOnly ? _recoveryInvulnTimer : _guardBuffTimer;
+                    float fade = Mathf.Clamp01(rem / 0.45f);
+                    Color domeCol = isRecoveryOnly
+                        ? new Color(1.00f, 0.92f, 0.60f, 0.18f * fade)
+                        : new Color(0.28f, 0.86f, 1.00f, 0.24f * fade);
+                    Color ringCol = isRecoveryOnly
+                        ? new Color(1.00f, 0.94f, 0.66f, 0.72f * fade)
+                        : new Color(0.66f, 0.96f, 1.00f, 0.86f * fade);
+                    SetTransparentColor(_aegisShieldDomeMat, domeCol);
+                    SetTransparentColor(_aegisShieldRingMat, ringCol);
+                }
+            }
+            else if (_aegisShieldGo != null && _aegisShieldGo.activeSelf)
+            {
+                _aegisShieldGo.SetActive(false);
+            }
+        }
+
+        private void ClearCastVfx()
+        {
+            for (int i = 0; i < _activeCastVfx.Count; i++)
+            {
+                if (_activeCastVfx[i]?.Go != null)
+                    DestroySafe(_activeCastVfx[i].Go);
+            }
+            _activeCastVfx.Clear();
+            _aegisShieldGo = null;
+            _aegisShieldDomeMat = null;
+            _aegisShieldRingMat = null;
+            _aegisShieldRingTransform = null;
+            _castRingTex = null;
+            _castArcTex = null;
+            _castArcMesh = null;
+            _castPillarMesh = null;
+            _castDomeMesh = null;
+        }
+
         private void ClearWorldObjects()
         {
+            ClearCastVfx();
             if (_worldRoot != null)
             {
                 DestroySafe(_worldRoot);

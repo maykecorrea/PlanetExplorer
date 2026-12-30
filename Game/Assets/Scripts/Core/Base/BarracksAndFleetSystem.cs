@@ -4,6 +4,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.Base
 {
@@ -119,13 +120,14 @@ namespace PlanetDiscover.Core.Base
 
         public PlanetGarrisonState GetOrCreateGarrison(string planetId)
         {
-            var g = Garrisons.Find(x => x.PlanetId == planetId);
+            if (Garrisons == null) Garrisons = new List<PlanetGarrisonState>();
+            var g = Garrisons.Find(x => x != null && string.Equals(x.PlanetId, planetId, StringComparison.OrdinalIgnoreCase));
             if (g == null)
             {
                 g = new PlanetGarrisonState
                 {
                     PlanetId = planetId,
-                    OutpostEstablished = planetId == MainBasePlanetId
+                    OutpostEstablished = string.Equals(planetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase)
                 };
                 Garrisons.Add(g);
             }
@@ -574,46 +576,178 @@ namespace PlanetDiscover.Core.Base
             return true;
         }
 
+        public static int GetFortificationDefenseContribution(string buildingId)
+        {
+            if (string.IsNullOrWhiteSpace(buildingId)) return 0;
+            switch (buildingId.Trim().ToLowerInvariant())
+            {
+                case "anu_spire_tower": return 4;
+                case "anu_defense_turret": return 2;
+                case "anu_gatehouse": return 2;
+                case "anu_wall_straight": return 1;
+                default: return 0;
+            }
+        }
+
+        public static float GetFortificationSiegeMitigationContribution(string buildingId)
+        {
+            if (string.IsNullOrWhiteSpace(buildingId)) return 0f;
+            switch (buildingId.Trim().ToLowerInvariant())
+            {
+                case "anu_spire_tower": return 0.14f;
+                case "anu_defense_turret": return 0.08f;
+                case "anu_gatehouse": return 0.06f;
+                case "anu_wall_straight": return 0.02f;
+                default: return 0f;
+            }
+        }
+
+        public static int ComputeFortificationDefensePower(BaseFootprintGrid footprint)
+        {
+            if (footprint == null || footprint.Buildings == null) return 0;
+            int total = 0;
+            for (int i = 0; i < footprint.Buildings.Count; i++)
+                total += GetFortificationDefenseContribution(footprint.Buildings[i].BuildingId);
+            return total;
+        }
+
+        public static int ComputeFortificationDefensePower(WorldGrid3D grid, BaseBuildZone zone = null)
+        {
+            if (grid == null) return 0;
+            return ComputeFortificationDefensePower(BaseFootprintGrid.FromWorldGrid(grid, zone ?? BaseBuildZone.Expanded));
+        }
+
+        public static float ComputeFortificationSiegeMitigation(BaseFootprintGrid footprint)
+        {
+            if (footprint == null || footprint.Buildings == null) return 0f;
+            float total = 0f;
+            for (int i = 0; i < footprint.Buildings.Count; i++)
+                total += GetFortificationSiegeMitigationContribution(footprint.Buildings[i].BuildingId);
+            return Math.Max(0f, Math.Min(PlanetConquestManager.MaxDefenseSiegeMitigation, total));
+        }
+
+        public static float ComputeFortificationSiegeMitigation(WorldGrid3D grid, BaseBuildZone zone = null)
+        {
+            if (grid == null) return 0f;
+            return ComputeFortificationSiegeMitigation(BaseFootprintGrid.FromWorldGrid(grid, zone ?? BaseBuildZone.Expanded));
+        }
+
+        private static WorldGrid3D ResolvePlanetGrid(IDictionary<string, WorldGrid3D> planetGrids, string planetId)
+        {
+            if (planetGrids == null || string.IsNullOrWhiteSpace(planetId)) return null;
+            if (planetGrids.TryGetValue(planetId, out var direct)) return direct;
+            foreach (var kv in planetGrids)
+            {
+                if (string.Equals(kv.Key, planetId, StringComparison.OrdinalIgnoreCase))
+                    return kv.Value;
+            }
+            return null;
+        }
+
+        private int ComputeGarrisonDefensePower(PlanetGarrisonState garrison, IList<CombatUnitState> allTroops)
+        {
+            if (garrison == null) return 0;
+            int defendersPower = Math.Max(0, garrison.ProtectingShipsCount);
+            if (garrison.DeployedUnitIds == null || allTroops == null) return defendersPower;
+            foreach (var uid in garrison.DeployedUnitIds)
+            {
+                foreach (var u in allTroops)
+                {
+                    if (u != null && u.UnitId == uid && u.IsAlive)
+                        defendersPower += 2;
+                }
+            }
+            return defendersPower;
+        }
+
+        public int ComputeColonyDefensePower(string planetId, IList<CombatUnitState> allTroops, BaseFootprintGrid footprint = null)
+        {
+            var garrison = GetOrCreateGarrison(planetId);
+            return ComputeGarrisonDefensePower(garrison, allTroops) + ComputeFortificationDefensePower(footprint);
+        }
+
+        public int ComputeColonyDefensePower(string planetId, IList<CombatUnitState> allTroops, WorldGrid3D planetGrid)
+        {
+            var garrison = GetOrCreateGarrison(planetId);
+            return ComputeGarrisonDefensePower(garrison, allTroops) + ComputeFortificationDefensePower(planetGrid, BaseBuildZone.Expanded);
+        }
+
+        /// <summary>
+        /// Calcula a mitigação total da penalidade de cerco (0..MaxDefenseSiegeMitigation) combinando
+        /// naves de escolta, guerreiros vivos destacados e fortificações construídas no Modo Base.
+        /// </summary>
+        public float ComputeColonySiegeMitigation(string planetId, IList<CombatUnitState> allTroops, BaseFootprintGrid footprint = null)
+        {
+            var garrison = GetOrCreateGarrison(planetId);
+            float mitigation = Math.Max(0, garrison.ProtectingShipsCount) * 0.04f;
+            if (garrison.DeployedUnitIds != null && allTroops != null)
+            {
+                foreach (var uid in garrison.DeployedUnitIds)
+                {
+                    foreach (var u in allTroops)
+                    {
+                        if (u != null && u.UnitId == uid && u.IsAlive)
+                            mitigation += 0.06f;
+                    }
+                }
+            }
+            mitigation += ComputeFortificationSiegeMitigation(footprint);
+            return Math.Max(0f, Math.Min(PlanetConquestManager.MaxDefenseSiegeMitigation, mitigation));
+        }
+
+        public float ComputeColonySiegeMitigation(string planetId, IList<CombatUnitState> allTroops, WorldGrid3D planetGrid)
+        {
+            var fp = planetGrid != null ? BaseFootprintGrid.FromWorldGrid(planetGrid, BaseBuildZone.Expanded) : null;
+            return ComputeColonySiegeMitigation(planetId, allTroops, fp);
+        }
+
         /// <summary>
         /// Regra #8: "Sem escudo. Coloca tropas ou perde!"
-        /// Avalia ataques de monstros/invasores aos planetas mineradores: se não houver tropas/naves suficientes
-        /// defendendo o planeta de acordo com a sua raridade, perde parte dos recursos e trabalhadores daquele planeta!
+        /// Avalia ataques de monstros/invasores aos planetas mineradores: se não houver tropas/naves/fortificações
+        /// suficientes defendendo o planeta de acordo com a sua raridade, perde parte dos recursos e trabalhadores daquele planeta!
         /// </summary>
         public List<string> EvaluatePlanetaryDefenseWithoutShields(
             StarGalaxySystem galaxy,
             ResourceMineSystem resourceMine,
             InventorySystem inv,
             IList<CombatUnitState> allTroops)
+            => EvaluatePlanetaryDefenseWithoutShields(galaxy, resourceMine, inv, allTroops, planetGrids: null);
+
+        public List<string> EvaluatePlanetaryDefenseWithoutShields(
+            StarGalaxySystem galaxy,
+            ResourceMineSystem resourceMine,
+            InventorySystem inv,
+            IList<CombatUnitState> allTroops,
+            IDictionary<string, WorldGrid3D> planetGrids)
         {
             var reports = new List<string>();
+            if (galaxy == null || galaxy.Planets == null || resourceMine == null) return reports;
+
             foreach (var planet in galaxy.Planets)
             {
+                if (planet == null) continue;
                 var workers = resourceMine.GetWorkersOnPlanet(planet.PlanetId);
                 var garrison = GetOrCreateGarrison(planet.PlanetId);
-                if (workers.Count == 0 && !garrison.OutpostEstablished) continue;
-                if (planet.PlanetId == MainBasePlanetId) continue; // Base principal é defendida diretamente pelo jogador
+                var grid = ResolvePlanetGrid(planetGrids, planet.PlanetId);
+                int fortificationPower = ComputeFortificationDefensePower(grid, BaseBuildZone.Expanded);
+                if (workers.Count == 0 && !garrison.OutpostEstablished && fortificationPower <= 0) continue;
+                if (string.Equals(planet.PlanetId, MainBasePlanetId, StringComparison.OrdinalIgnoreCase)) continue; // Base principal é defendida diretamente pelo jogador
 
-                // Conta guerreiros vivos destacados neste planeta + naves de escolta
-                int defendersPower = garrison.ProtectingShipsCount;
-                foreach (var uid in garrison.DeployedUnitIds)
-                {
-                    foreach (var u in allTroops)
-                    {
-                        if (u.UnitId == uid && u.IsAlive)
-                            defendersPower += 2;
-                    }
-                }
+                // Conta guerreiros vivos destacados + naves de escolta + fortificações colocadas na colônia
+                int defendersPower = ComputeGarrisonDefensePower(garrison, allTroops) + fortificationPower;
 
                 int requiredPower = planet.Rarity == PlanetRarity.Legendary ? 4 :
                                     planet.Rarity == PlanetRarity.Rare ? 2 : 1;
 
                 if (defendersPower >= requiredPower)
                 {
-                    reports.Add($"Defesa de {planet.Name}: Tropas e naves repeliram os monstros locais com sucesso!");
+                    reports.Add(fortificationPower > 0
+                        ? $"Defesa de {planet.Name}: Tropas, naves e fortificações (+{fortificationPower}) repeliram os monstros locais com sucesso!"
+                        : $"Defesa de {planet.Name}: Tropas e naves repeliram os monstros locais com sucesso!");
                 }
                 else
                 {
-                    // Sem escudo: não colocou tropas suficientes -> perde recursos e 1 minerador!
+                    // Sem escudo: não colocou tropas/fortificações suficientes -> perde recursos e 1 minerador!
                     int lostRes = 2;
                     if (planet.AvailableResources != null && planet.AvailableResources.Count > 0)
                     {

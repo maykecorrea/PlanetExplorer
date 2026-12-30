@@ -255,7 +255,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(soldiersBefore + 1, sim.TerraNovaTutorial.SoldiersTrained,
                 "TryQuickTrainSoldier deve notificar o tutorial exatamente uma vez ao concluir.");
 
-            // 4) ShouldHoldEnemyWaves segura ondas automaticas de AMBAS as faccoes (Void e Expedition)
+            // 4) ShouldHoldEnemyWaves segura ondas inimigas (Void), mantendo ondas aliadas (Expedition) ativas
             sim.TerraNovaTutorial = new TerraNovaRtsTutorialState();
             sim.TerraNovaTutorial.NotifyBaseEstablished();
             Assert.IsTrue(sim.TerraNovaTutorial.ShouldHoldEnemyWaves);
@@ -267,15 +267,13 @@ namespace PlanetDiscover.Tests.EditMode
             int voidWavesBefore = sim.Player(SquadFaction.Void).WaveConfig.WavesDispatched;
 
             SquadLaneWaveSystem.TickWaves(sim, 1.0f);
-            Assert.AreEqual(expWavesBefore, sim.Player(SquadFaction.Expedition).WaveConfig.WavesDispatched,
-                "Ondas ANU devem ficar pausadas enquanto ShouldHoldEnemyWaves=true.");
+            Assert.Greater(sim.Player(SquadFaction.Expedition).WaveConfig.WavesDispatched, expWavesBefore,
+                "Ondas aliadas ANU devem continuar despachando enquanto ShouldHoldEnemyWaves=true.");
             Assert.AreEqual(voidWavesBefore, sim.Player(SquadFaction.Void).WaveConfig.WavesDispatched,
                 "Ondas Arconde devem ficar pausadas enquanto ShouldHoldEnemyWaves=true.");
 
             sim.TerraNovaTutorial.SkipAll();
             SquadLaneWaveSystem.TickWaves(sim, 1.0f);
-            Assert.Greater(sim.Player(SquadFaction.Expedition).WaveConfig.WavesDispatched, expWavesBefore,
-                "Apos encerrar tutorial, ondas ANU devem voltar a despachar.");
             Assert.Greater(sim.Player(SquadFaction.Void).WaveConfig.WavesDispatched, voidWavesBefore,
                 "Apos encerrar tutorial, ondas Arconde devem voltar a despachar.");
         }

@@ -30,6 +30,30 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static Mesh _unitBoxMesh;
         private static Mesh _unitSphereMesh;
 
+        public static void ClearStaticCaches()
+        {
+            foreach (var kv in _cache)
+            {
+                if (kv.Value != null) SafeDestroy(kv.Value);
+            }
+            _cache.Clear();
+
+            foreach (var kv in _transparentCache)
+            {
+                if (kv.Value != null) SafeDestroy(kv.Value);
+            }
+            _transparentCache.Clear();
+
+            if (_ring != null) { SafeDestroy(_ring); _ring = null; }
+            if (_glow != null) { SafeDestroy(_glow); _glow = null; }
+            if (_unitQuadMesh != null) { SafeDestroy(_unitQuadMesh); _unitQuadMesh = null; }
+            if (_unitBoxMesh != null) { SafeDestroy(_unitBoxMesh); _unitBoxMesh = null; }
+            if (_unitSphereMesh != null) { SafeDestroy(_unitSphereMesh); _unitSphereMesh = null; }
+            _lit = null;
+            _unlit = null;
+            _particles = null;
+        }
+
         public static Mesh SharedUnitSphereMesh
         {
             get
@@ -880,8 +904,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     || def.Id == SquadCatalog.ExpBarracks || def.Id == SquadCatalog.VoidBarracks
                     || def.Id == SquadConquestCatalog.ExpMonsterDen || def.Id == SquadConquestCatalog.VoidMonsterPit
                     || def.Id == SquadConquestCatalog.ExpShipHangar || def.Id == SquadConquestCatalog.VoidShipyard;
-                float footprintScale = isImposing ? 1.22f : 0.95f;
-                float heightScale = isImposing ? 1.22f : 1.0f;
+                float footprintScale = isImposing ? 1.0f : 0.95f;
+                float heightScale = isImposing ? 1.12f : 1.0f;
                 FitToFootprint(go.transform, size * footprintScale, def.ModelHeight * heightScale, clampTopZero: false);
             }
             else
@@ -899,10 +923,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 plinth.name = "FactionTrim";
                 foreach (var col in plinth.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
                 plinth.transform.localPosition = Vector3.zero;
-                plinth.transform.localScale = new Vector3(size * 0.98f, 1.0f, size * 0.98f);
-                var mpb = new MaterialPropertyBlock();
-                foreach (var mr in plinth.GetComponentsInChildren<MeshRenderer>(true))
+                plinth.transform.localRotation = Quaternion.identity;
+                float targetPlinthSize = size * 0.98f;
+                var pRenderers = plinth.GetComponentsInChildren<MeshRenderer>(true);
+                if (pRenderers.Length > 0)
                 {
+                    var pb = pRenderers[0].bounds;
+                    for (int ri = 1; ri < pRenderers.Length; ri++) pb.Encapsulate(pRenderers[ri].bounds);
+                    float maxHoriz = Mathf.Max(0.01f, Mathf.Max(pb.size.x, pb.size.z));
+                    float k = targetPlinthSize / maxHoriz;
+                    plinth.transform.localScale = new Vector3(
+                        plinth.transform.localScale.x * k,
+                        plinth.transform.localScale.y,
+                        plinth.transform.localScale.z * k);
+                    pb = pRenderers[0].bounds;
+                    for (int ri = 1; ri < pRenderers.Length; ri++) pb.Encapsulate(pRenderers[ri].bounds);
+                    plinth.transform.position += new Vector3(root.transform.position.x - pb.center.x, root.transform.position.y - pb.min.y, root.transform.position.z - pb.center.z);
+                }
+                else
+                {
+                    plinth.transform.localScale = new Vector3(targetPlinthSize, 1.0f, targetPlinthSize);
+                }
+                var mpb = new MaterialPropertyBlock();
+                for (int ri = 0; ri < pRenderers.Length; ri++)
+                {
+                    var mr = pRenderers[ri];
                     if (mr == null) continue;
                     mr.GetPropertyBlock(mpb);
                     mpb.SetColor("_EmissionColor", teamCol * 1.4f);

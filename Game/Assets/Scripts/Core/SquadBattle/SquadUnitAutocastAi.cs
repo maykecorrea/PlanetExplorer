@@ -442,25 +442,29 @@ namespace PlanetDiscover.Core.SquadBattle
 
                 case SquadAbilityKind.Slow:
                 {
-                    float slowRange = Math.Min(6.0f, castRange);
                     SquadEntity best = null;
-                    float bestDist = slowRange;
+                    float bestScore = float.MinValue;
                     foreach (var e in sim.Entities)
                     {
-                        if (!IsEnemySpellCandidate(sim, caster, ab, e, slowRange, checkMagicImmune: true)) continue;
-                        if (e.SlowTimer > 0.5f || e.Unit == null || e.Unit.IsRanged) continue;
-                        if (!CanHitDomain(caster, e) || !CanHitDomain(e, caster)) continue;
+                        if (!IsEnemySpellCandidate(sim, caster, ab, e, castRange, checkMagicImmune: true)) continue;
+                        if (e.SlowTimer > 0.5f || e.Unit == null) continue;
+                        if (!CanHitDomain(caster, e)) continue;
                         float d = sim.DistanceEdge(caster, e);
-                        if (d < 6.0f && d <= bestDist)
+                        float sc = Math.Max(0f, castRange - d) * 3f;
+                        if (!e.Unit.IsRanged) sc += 18f;
+                        if (d < 6.0f && !e.Unit.IsRanged) sc += (6.0f - d) * 4f;
+                        if (e.IsHero) sc += 20f;
+                        sc += Math.Max(0f, ScoreTargetForRole(caster, e) * 0.1f);
+                        if (sc > bestScore)
                         {
-                            bestDist = d;
+                            bestScore = sc;
                             best = e;
                         }
                     }
                     if (best == null) return false;
                     target = best;
                     point = best.Pos;
-                    utility = 65f + (6.0f - bestDist) * 5f;
+                    utility = 65f + Math.Min(35f, Math.Max(0f, bestScore * 0.5f));
                     return true;
                 }
 
@@ -562,12 +566,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 case SquadAbilityKind.Damage:
                 case SquadAbilityKind.PoisonDoT:
                 {
-                    bool checkImmune = ab.Kind == SquadAbilityKind.PoisonDoT;
                     SquadEntity best = null;
                     float bestScore = PriorityInvalid;
                     foreach (var e in sim.Entities)
                     {
-                        if (!IsEnemySpellCandidate(sim, caster, ab, e, castRange, checkMagicImmune: checkImmune, allowBuildings: ab.Kind == SquadAbilityKind.Damage))
+                        if (!IsEnemySpellCandidate(sim, caster, ab, e, castRange, checkMagicImmune: true, allowBuildings: ab.Kind == SquadAbilityKind.Damage))
                             continue;
                         if (ab.Kind == SquadAbilityKind.PoisonDoT && e.PoisonTimer > 0.5f) continue;
                         float sc = ScoreTargetForRole(caster, e);
@@ -589,7 +592,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     float bestScore = PriorityInvalid;
                     foreach (var e in sim.Entities)
                     {
-                        if (!IsEnemySpellCandidate(sim, caster, ab, e, blinkRange, checkMagicImmune: false)) continue;
+                        if (!IsEnemySpellCandidate(sim, caster, ab, e, blinkRange, checkMagicImmune: true)) continue;
                         float sc = ScoreTargetForRole(caster, e);
                         if (e.Unit != null && (e.Unit.HealPower > 0 || e.Unit.Role == SquadUnitRole.Caster || e.Unit.Role == SquadUnitRole.Siege))
                             sc += 35f;
@@ -616,21 +619,35 @@ namespace PlanetDiscover.Core.SquadBattle
                 case SquadAbilityKind.SiegeToggle:
                 {
                     float baseRange = caster.Unit.AttackRange;
-                    SquadEntity closeThreat = FindNearestVisibleEnemy(sim, caster, 3.5f);
-                    SquadEntity siegeTarget = FindNearestVisibleEnemy(sim, caster, baseRange + 2.5f, requireDomain: true);
-                    if (!caster.SiegeModeActive && siegeTarget != null && closeThreat == null)
+                    const float deploySafeRadius = 5.5f;
+                    const float undeployThreatRadius = 2.8f;
+                    const float emergencyThreatRadius = 2.0f;
+                    if (!caster.SiegeModeActive)
                     {
-                        target = null;
-                        point = caster.Pos;
-                        utility = 45f;
-                        return true;
+                        if (caster.Order.Type == SquadOrderType.Move) return false;
+                        SquadEntity deployDanger = FindNearestVisibleEnemy(sim, caster, deploySafeRadius, requireAttackerDomain: true);
+                        SquadEntity siegeTarget = FindNearestVisibleEnemy(sim, caster, baseRange + 2.0f, requireDomain: true);
+                        if (siegeTarget != null && deployDanger == null)
+                        {
+                            target = null;
+                            point = caster.Pos;
+                            utility = 45f;
+                            return true;
+                        }
                     }
-                    if (caster.SiegeModeActive && (closeThreat != null || FindNearestVisibleEnemy(sim, caster, baseRange + 5f, requireDomain: true) == null))
+                    else
                     {
-                        target = null;
-                        point = caster.Pos;
-                        utility = 48f;
-                        return true;
+                        SquadEntity emergencyThreat = FindNearestVisibleEnemy(sim, caster, emergencyThreatRadius, requireAttackerDomain: true);
+                        if (emergencyThreat == null && !sim.IsSiegeDeployed(caster)) return false;
+                        SquadEntity closeThreat = FindNearestVisibleEnemy(sim, caster, undeployThreatRadius, requireAttackerDomain: true);
+                        bool noTargetInBand = FindNearestVisibleEnemy(sim, caster, baseRange + 6.0f, requireDomain: true) == null;
+                        if (closeThreat != null || noTargetInBand)
+                        {
+                            target = null;
+                            point = caster.Pos;
+                            utility = 48f;
+                            return true;
+                        }
                     }
                     return false;
                 }
@@ -838,7 +855,12 @@ namespace PlanetDiscover.Core.SquadBattle
             return (attacker.EffectiveTargetLayers & candidate.EffectiveAltitudeLayer) != 0;
         }
 
-        private static SquadEntity FindNearestVisibleEnemy(SquadBattleSim sim, SquadEntity caster, float maxEdgeDist, bool requireDomain = false)
+        private static SquadEntity FindNearestVisibleEnemy(
+            SquadBattleSim sim,
+            SquadEntity caster,
+            float maxEdgeDist,
+            bool requireDomain = false,
+            bool requireAttackerDomain = false)
         {
             SquadEntity best = null;
             float bestDist = maxEdgeDist;
@@ -847,6 +869,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (!e.Alive || e.IsResource || !SquadBattleSim.AreEnemies(caster.Faction, e.Faction)) continue;
                 if (!sim.IsVisibleTo(caster.Faction, e)) continue;
                 if (requireDomain && !CanHitDomain(caster, e)) continue;
+                if (requireAttackerDomain && ((e.IsBuilding && (e.Building == null || e.Building.AttackDamage <= 0)) || !CanHitDomain(e, caster))) continue;
                 float d = sim.DistanceEdge(caster, e);
                 if (d <= bestDist)
                 {

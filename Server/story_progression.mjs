@@ -45,6 +45,8 @@ export const CAMPAIGN_RESET_TABLES = Object.freeze([
   'player_space_bounties',
   'player_space_bounty_quotes',
   'player_planet_conquests',
+  'conquest_battle_sessions',
+  'conquest_defeat_cooldowns',
 ]);
 
 const CHAPTER_BY_ID = new Map(MAIN_STORY_CHAPTERS.map((c) => [c.chapterId, c]));
@@ -277,6 +279,7 @@ export function createStoryProgressionStore(db, options = {}) {
   const now = options.now || (() => Date.now());
   const nowIso = () => new Date(now()).toISOString();
   const spaceStore = options.spaceMissionsStore || createSpaceMissionsStore(db, { now });
+  const planetConquestStore = options.planetConquestStore || null;
 
   function tableExists(tableName) {
     const row = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName);
@@ -1098,6 +1101,9 @@ export function createStoryProgressionStore(db, options = {}) {
         if (!tableExists(tbl)) continue;
         db.prepare(`DELETE FROM ${tbl} WHERE account_id = ?`).run(accountId);
         clearedTables.push(tbl);
+      }
+      if (planetConquestStore && typeof planetConquestStore.clearAccountState === 'function') {
+        planetConquestStore.clearAccountState(accountId);
       }
 
       db.prepare('DELETE FROM account_story_progress WHERE account_id = ?').run(accountId);

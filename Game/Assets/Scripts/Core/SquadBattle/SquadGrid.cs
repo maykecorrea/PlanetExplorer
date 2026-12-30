@@ -101,10 +101,10 @@ namespace PlanetDiscover.Core.SquadBattle
 
         // ── Caminho A* ─────────────────────────────────────────────────────
 
-        public Vec2 NearestWalkable(Vec2 p, int maxRing = 12)
+        public bool TryNearestWalkable(Vec2 p, out Vec2 walkable, int maxRing = 12)
         {
             int cx = TileX(p.X), cz = TileZ(p.Z);
-            if (IsWalkable(cx, cz)) return p;
+            if (IsWalkable(cx, cz)) { walkable = p; return true; }
             for (int r = 1; r <= maxRing; r++)
             {
                 float best = float.MaxValue; Vec2 bestP = p; bool found = false;
@@ -117,9 +117,32 @@ namespace PlanetDiscover.Core.SquadBattle
                         float d = Vec2.SqrDistance(c, p);
                         if (d < best) { best = d; bestP = c; found = true; }
                     }
-                if (found) return bestP;
+                if (found) { walkable = bestP; return true; }
             }
-            return p;
+            walkable = p;
+            return false;
+        }
+
+        public Vec2 NearestWalkable(Vec2 p, int maxRing = 12)
+        {
+            return TryNearestWalkable(p, out Vec2 walkable, maxRing) ? walkable : p;
+        }
+
+        /// <summary>Valida folga radial contra paredes e construções ao redor do centro.</summary>
+        public bool IsCircleWalkable(Vec2 center, float radius)
+        {
+            if (!IsWalkableWorld(center)) return false;
+            float r = Math.Max(0.15f, radius);
+            float d = r * 0.70710678f;
+            if (!IsWalkableWorld(new Vec2(center.X + r, center.Z))) return false;
+            if (!IsWalkableWorld(new Vec2(center.X - r, center.Z))) return false;
+            if (!IsWalkableWorld(new Vec2(center.X, center.Z + r))) return false;
+            if (!IsWalkableWorld(new Vec2(center.X, center.Z - r))) return false;
+            if (!IsWalkableWorld(new Vec2(center.X + d, center.Z + d))) return false;
+            if (!IsWalkableWorld(new Vec2(center.X - d, center.Z + d))) return false;
+            if (!IsWalkableWorld(new Vec2(center.X + d, center.Z - d))) return false;
+            if (!IsWalkableWorld(new Vec2(center.X - d, center.Z - d))) return false;
+            return true;
         }
 
         public bool HasLineOfWalk(Vec2 a, Vec2 b) => HasLineOfWalk(a, b, false);
@@ -212,21 +235,27 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             Vec2 clampedTo = ClampToGridWorld(to);
             Vec2 clampedFrom = ClampToGridWorld(from);
-            Vec2 goal = IsWalkableWorld(clampedTo) ? clampedTo : NearestWalkable(clampedTo);
-            Vec2 start = IsWalkableWorld(clampedFrom) ? clampedFrom : NearestWalkable(clampedFrom);
-            if (!IsWalkableWorld(start) || !IsWalkableWorld(goal))
+            Vec2 goal = clampedTo;
+            if (!IsWalkableWorld(goal) && !TryNearestWalkable(clampedTo, out goal))
+                return new List<Vec2>();
+            Vec2 start = clampedFrom;
+            if (!IsWalkableWorld(start) && !TryNearestWalkable(clampedFrom, out start))
                 return new List<Vec2>();
 
+            int remainingBudget = Math.Max(64, maxExpanded);
             if (unitRadius > TileSize * 0.45f)
             {
-                var wide = FindPathCore(start, goal, Math.Min(maxExpanded, 10000), preferClearance: true, out bool reachedWide);
+                int wideBudget = Math.Min(Math.Max(512, remainingBudget / 4), 2500);
+                var wide = FindPathCore(start, goal, wideBudget, preferClearance: true, out bool reachedWide, out int wideUsed);
                 if (reachedWide && wide.Count > 0) return wide;
+                remainingBudget = Math.Max(1024, remainingBudget - wideUsed);
             }
-            return FindPathCore(start, goal, maxExpanded, preferClearance: false, out _);
+            return FindPathCore(start, goal, remainingBudget, preferClearance: false, out _, out _);
         }
 
-        private List<Vec2> FindPathCore(Vec2 start, Vec2 goal, int maxExpanded, bool preferClearance, out bool reached)
+        private List<Vec2> FindPathCore(Vec2 start, Vec2 goal, int maxExpanded, bool preferClearance, out bool reached, out int expanded)
         {
+            expanded = 0;
             var result = new List<Vec2>();
             int sx = TileX(start.X), sz = TileZ(start.Z), gx = TileX(goal.X), gz = TileZ(goal.Z);
             if (!InBounds(sx, sz) || !InBounds(gx, gz) || !IsWalkable(sx, sz) || !IsWalkable(gx, gz))
@@ -263,7 +292,8 @@ namespace PlanetDiscover.Core.SquadBattle
             var open = _open;
             _gScore[sIdx] = 0; _came[sIdx] = -1; _openStamp[sIdx] = _stamp;
             open.Push(sIdx, Heuristic(sx, sz, gx, gz));
-            int expanded = 0, bestIdx = sIdx, bestH = int.MaxValue;
+            int bestIdx = sIdx, bestH = int.MaxValue;
+            expanded = 0;
             reached = false;
             while (open.Count > 0 && expanded < maxExpanded)
             {

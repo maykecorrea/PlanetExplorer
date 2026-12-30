@@ -27,10 +27,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SECRET_IDS = ['planet_secret_aether', 'cosmos_planet_14', 'cosmos_planet_17', 'cosmos_planet_19', 'cosmos_planet_25'];
 
 async function startServer() {
+  let fakeNowMs = Date.parse('2026-12-28T12:00:00Z');
   const db = openAccountDatabase(':memory:');
   const accountStore = createAccountStore(db);
-  const conquestStore = createPlanetConquestStore(db);
-  const storyStore = createStoryProgressionStore(db);
+  const conquestStore = createPlanetConquestStore(db, { now: () => fakeNowMs });
+  const storyStore = createStoryProgressionStore(db, { now: () => fakeNowMs, planetConquestStore: conquestStore });
   const app = createMatchApp(createPvPServerState(), async () => {}, {
     accountHandler: createAccountHttpHandler(accountStore),
     planetConquestHandler: createPlanetConquestHttpHandler(accountStore, conquestStore, {
@@ -44,6 +45,7 @@ async function startServer() {
     db,
     storyStore,
     baseUrl: `http://127.0.0.1:${port}`,
+    advanceSeconds: (sec) => { fakeNowMs += Math.round(sec * 1000); },
     close: () => new Promise((resolve) => app.close(() => { db.close(); resolve(); })),
   };
 }
@@ -135,13 +137,31 @@ test('HTTP /api/conquest/clear-orbit, secret planet report-battle, and upgradeCo
     assert.equal(cleared.body.orbitCleared, true);
     assert.equal(cleared.body.planetId, 'planet_terra_verde');
 
-    // Secret planet battle report succeeds (no 404 planet_not_found)
-    const secWin = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', token, {
+    // Secret planet battle report requires battleId nonce (422 without it) and succeeds with valid session (no 404 planet_not_found)
+    const secNoNonce = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', token, {
       accountId: account.accountId,
       planetId: 'cosmos_planet_14',
       won: true,
       heroLevel: 60,
       durationSeconds: 60,
+    });
+    assert.equal(secNoNonce.status, 422, JSON.stringify(secNoNonce.body));
+    assert.equal(secNoNonce.body.code, 'battle_id_required');
+
+    const secStart = await reqJson(srv.baseUrl, 'POST', '/api/conquest/start-battle', token, {
+      accountId: account.accountId,
+      planetId: 'cosmos_planet_14',
+      heroLevel: 60,
+    });
+    assert.equal(secStart.status, 200, JSON.stringify(secStart.body));
+    srv.advanceSeconds(60);
+
+    const secWin = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', token, {
+      accountId: account.accountId,
+      planetId: 'cosmos_planet_14',
+      won: true,
+      heroLevel: 60,
+      battleId: secStart.body.battleId,
       creepsKilled: 12,
       relaysCaptured: 1,
       generalsDefeated: 1,
@@ -149,6 +169,7 @@ test('HTTP /api/conquest/clear-orbit, secret planet report-battle, and upgradeCo
     });
     assert.equal(secWin.status, 200, JSON.stringify(secWin.body));
     assert.equal(secWin.body.won, true);
+    assert.equal(secWin.body.durationSeconds, 60);
 
     // Found colony on planet_terra_verde, then verify upgradeColony requires wallet
     const founded = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', token, {

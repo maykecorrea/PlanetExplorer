@@ -483,6 +483,31 @@ CREATE TABLE IF NOT EXISTS player_planet_conquests (
     PRIMARY KEY (account_id, planet_id)
 );
 
+CREATE INDEX IF NOT EXISTS idx_planet_conquests_acc_stage ON player_planet_conquests(account_id, stage);
+CREATE INDEX IF NOT EXISTS idx_planet_conquests_siege_exp ON player_planet_conquests(siege_active, siege_expires_at_iso);
+
+CREATE TABLE IF NOT EXISTS conquest_battle_sessions (
+    battle_id                   TEXT PRIMARY KEY,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    planet_id                   TEXT NOT NULL,
+    session_kind                TEXT NOT NULL DEFAULT 'ground', -- ground | siege
+    started_at_ms               INTEGER NOT NULL,
+    expires_at_ms               INTEGER NOT NULL,
+    used                        INTEGER NOT NULL DEFAULT 0,
+    created_at                  TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_conquest_battle_sessions_acc ON conquest_battle_sessions(account_id, planet_id);
+CREATE INDEX IF NOT EXISTS idx_conquest_battle_sessions_exp ON conquest_battle_sessions(expires_at_ms);
+
+CREATE TABLE IF NOT EXISTS conquest_defeat_cooldowns (
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    planet_id                   TEXT NOT NULL,
+    last_reward_at_ms           INTEGER NOT NULL,
+    updated_at                  TEXT NOT NULL,
+    PRIMARY KEY (account_id, planet_id)
+);
+
 CREATE TABLE IF NOT EXISTS player_cosmic_acts (
     account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     act_id                      TEXT NOT NULL,

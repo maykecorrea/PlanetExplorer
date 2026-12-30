@@ -10,7 +10,7 @@ namespace PlanetDiscover.Core.SquadBattle
     /// para Conquista Planetária, RTS SquadBattle, Base Arconde e Planetas Secretos.
     /// Zero dependências de UnityEngine/UnityEditor e zero glifos/emojis Unicode proibidos.
     /// </summary>
-    public static class ConquestLocalization
+    public static partial class ConquestLocalization
     {
         private const int LangCount = 7;
 
@@ -155,7 +155,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private static Dictionary<string, string[]> BuildTable()
         {
-            var d = new Dictionary<string, string[]>(160, StringComparer.Ordinal);
+            var d = new Dictionary<string, string[]>(1152, StringComparer.Ordinal);
 
             // =========================================================================
             // 1. HUD TOP / BARS / RESOURCES
@@ -186,9 +186,9 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "hud.next",
                 "Next", "Próximo", "Seguinte", "下一个", "Suiv.", "Weiter", "التالي");
             Add(d, "hud.free_cam_on",
-                "Free Cam: ON", "Câmera Livre: ON", "Câmara Livre: ON", "自由视角：开", "Caméra libre : ON", "Freie Kamera: EIN", "كاميرا حرة: تشغيل");
+                "Free Cam: ON", "Câmera Livre: ATIVA", "Câmara Livre: ATIVA", "自由视角：开", "Caméra libre : ACTIVÉE", "Freie Kamera: EIN", "كاميرا حرة: تشغيل");
             Add(d, "hud.free_cam_off",
-                "Free Cam: OFF", "Câmera Livre: OFF", "Câmara Livre: OFF", "自由视角：关", "Caméra libre : OFF", "Freie Kamera: AUS", "كاميرا حرة: إيقاف");
+                "Free Cam: OFF", "Câmera Livre: DESATIVADA", "Câmara Livre: DESATIVADA", "自由视角：关", "Caméra libre : DÉSACTIVÉE", "Freie Kamera: AUS", "كاميرا حرة: إيقاف");
             Add(d, "hud.camera",
                 "Camera", "Câmera", "Câmara", "视角", "Caméra", "Kamera", "الكاميرا");
             Add(d, "hud.north",
@@ -280,9 +280,9 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "cmd.siege",
                 "Siege", "Cerco", "Cerco", "攻城", "Siège", "Belagerung", "حصار");
             Add(d, "cmd.autocast_on",
-                "Autocast: ON", "Auto-Conjurar: ON", "Auto-Conjurar: ON", "自动施法：开", "Lancement auto : ON", "Auto-Wirken: EIN", "إلقاء تلقائي: تشغيل");
+                "Autocast: ON", "Auto-Conjurar: ATIVO", "Auto-Conjurar: ATIVO", "自动施法：开", "Lancement auto : ACTIVÉ", "Auto-Wirken: EIN", "إلقاء تلقائي: تشغيل");
             Add(d, "cmd.autocast_off",
-                "Autocast: OFF", "Auto-Conjurar: OFF", "Auto-Conjurar: OFF", "自动施法：关", "Lancement auto : OFF", "Auto-Wirken: AUS", "إلقاء تلقائي: إيقاف");
+                "Autocast: OFF", "Auto-Conjurar: DESATIVADO", "Auto-Conjurar: DESATIVADO", "自动施法：关", "Lancement auto : DÉSACTIVÉ", "Auto-Wirken: AUS", "إلقاء تلقائي: إيقاف");
             Add(d, "cmd.cast",
                 "Cast", "Conjurar", "Conjurar", "施法", "Lancer", "Wirken", "إلقاء");
             Add(d, "cmd.train",
@@ -342,7 +342,7 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "modal.audio_mute",
                 "Mute Audio", "Silenciar Áudio", "Silenciar Áudio", "静音", "Couper le son", "Ton stummschalten", "كتم الصوت");
             Add(d, "modal.audio_on",
-                "Audio: ON", "Áudio: ON", "Áudio: ON", "音频：开", "Audio : ON", "Audio: EIN", "الصوت: تشغيل");
+                "Audio: ON", "Áudio: ATIVO", "Áudio: ATIVO", "音频：开", "Audio : ACTIVÉ", "Audio: EIN", "الصوت: تشغيل");
             Add(d, "modal.edge_pan",
                 "Edge Pan", "Deslize nas Bordas", "Deslocamento nas Bordas", "边缘滚屏", "Défilement bord", "Randbewegung", "تحريك الحواف");
             Add(d, "modal.cam_speed",
@@ -418,7 +418,7 @@ namespace PlanetDiscover.Core.SquadBattle
             Add(d, "archon.generals_altar",
                 "Generals Altar", "Altar dos Generais", "Altar dos Generais", "将军祭坛", "Autel des généraux", "Altar der Generäle", "مذبح القادة");
             Add(d, "archon.return",
-                "Leave Archon Base", "Sair da Base Arconde", "Sair da Base Arconde", "离开执政官基地", "Quitter la base Archonte", "Archon-Basis verlassen", "مغادرة قاعدة الأركون");
+                "Return to Mothership", "Retornar à Nave-Mãe", "Regressar à Nave-Mãe", "返回母舰", "Retourner au vaisseau-mère", "Zum Mutterschiff zurückkehren", "العودة إلى السفينة الأم");
             Add(d, "archon.bonus_claimed",
                 "Bonus Claimed", "Bônus Coletado", "Bónus Recolhido", "已领取奖励", "Bonus récupéré", "Bonus erhalten", "تم استلام المكافأة");
             Add(d, "archon.pedestal_cleared",
@@ -602,6 +602,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 "Votre base est attaquée !",
                 "Ihre Basis wird angegriffen!",
                 "قاعدتك تتعرض لهجوم!");
+
+            PopulateExtended(d);
 
             return d;
         }

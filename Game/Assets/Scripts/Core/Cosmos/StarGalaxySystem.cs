@@ -92,7 +92,7 @@ namespace PlanetDiscover.Core.Cosmos
                 AvailableResources = new List<PlanetResourceType> { PlanetResourceType.OrganicMatter },
                 DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Common, 1),
                 IsColonized = true,
-                OrbitalDefenseCleared = true, // Base Principal já pertence ao jogador
+                OrbitalDefenseCleared = false, // Exige limpeza orbital explícita (paridade com Server/planet_conquest.mjs)
                 SurplusItemIds = new List<string> { "crop_turnip", "prod_milk", "seed_turnip", "res_organic" },
                 HighDemandItemIds = new List<string> { "crop_crystalberry", "ore_crystal", "prod_wool", "res_metals" }
             });
@@ -327,7 +327,12 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         public PlanetNode GetCurrentPlanet() => GetPlanet(Ship.CurrentPlanetId);
-        public PlanetNode GetPlanet(string planetId) => Planets.Find(p => p.PlanetId == planetId);
+        public PlanetNode GetPlanet(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId) || Planets == null) return null;
+            string clean = planetId.Trim();
+            return Planets.Find(p => p != null && string.Equals(p.PlanetId, clean, StringComparison.OrdinalIgnoreCase));
+        }
 
         public float DistanceBetween(PlanetNode a, PlanetNode b)
         {
@@ -385,7 +390,7 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = "Planeta inválido.";
                 return false;
             }
-            if (current.PlanetId == target.PlanetId)
+            if (string.Equals(current.PlanetId, target.PlanetId, StringComparison.OrdinalIgnoreCase))
             {
                 reason = "Você já está neste planeta.";
                 return false;
@@ -600,7 +605,7 @@ namespace PlanetDiscover.Core.Cosmos
                 {
                     PlanetId = SecretPlanetSceneCatalog.NebulaDraconisPlanetId,
                     Name = "Nébula Draconis",
-                    Biome = PlanetBiome.Crystalline,
+                    Biome = PlanetBiome.Volcanic,
                     ControllingFaction = FactionId.CrystalConclave,
                     SurfaceSeed = galaxySeed + 1709,
                     StarX = -34f, StarY = 9f, StarZ = -20f,
@@ -629,14 +634,14 @@ namespace PlanetDiscover.Core.Cosmos
                     ControllingFaction = FactionId.PyroForge,
                     SurfaceSeed = galaxySeed + 1907,
                     StarX = 36f, StarY = 7f, StarZ = 22f,
-                    DangerLevel = 4,
+                    DangerLevel = 3,
                     RequiredMinLevel = 72,
                     RequiredWarpTier = 3,
                     RequiredShieldTier = 2,
                     PlanetaryTimezoneOffsetHours = -9f,
-                    Rarity = PlanetRarity.Legendary,
+                    Rarity = PlanetRarity.Rare,
                     AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.Minerals },
-                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Legendary, 4),
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Rare, 3),
                     IsColonized = false,
                     OrbitalDefenseCleared = true,
                     SurplusItemIds = new List<string> { "ore_meteor", "item_warp_fuel", "res_metals" },
@@ -1140,8 +1145,7 @@ namespace PlanetDiscover.Core.Cosmos
                     Planets.RemoveAt(i);
                     continue;
                 }
-                bool isBase = string.Equals(p.PlanetId, "planet_terra_verde", StringComparison.OrdinalIgnoreCase);
-                p.OrbitalDefenseCleared = isBase || !p.IsColonized;
+                p.OrbitalDefenseCleared = !p.IsColonized;
             }
         }
 

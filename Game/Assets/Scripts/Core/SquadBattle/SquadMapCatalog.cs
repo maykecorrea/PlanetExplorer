@@ -69,7 +69,7 @@ namespace PlanetDiscover.Core.SquadBattle
             var ridge = new List<Vec2[]>
             {
                 new[] { new Vec2(18f, 118f), new Vec2(46f, 100f) },
-                new[] { new Vec2(60f, 58f), new Vec2(66f, 48f) },
+                new[] { new Vec2(64f, 50f), new Vec2(70f, 40f) },
                 new[] { new Vec2(96f, 22f), new Vec2(108f, 40f) },
             };
             foreach (var seg in ridge)
@@ -78,7 +78,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
             }
             // Rochas soltas
-            var rocks = new[] { new Vec2(52f, 20f), new Vec2(20f, 54f), new Vec2(70f, 84f), new Vec2(84f, 70f), new Vec2(44f, 44f) };
+            var rocks = new[] { new Vec2(52f, 20f), new Vec2(20f, 54f), new Vec2(70f, 84f), new Vec2(84f, 70f), new Vec2(48f, 46f) };
             foreach (var r in rocks)
             {
                 AddRock(sim, m, r, 2.4f);
@@ -117,12 +117,12 @@ namespace PlanetDiscover.Core.SquadBattle
                 sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, n + new Vec2(8f, -3f)), 900);
             }
 
-            // Acampamentos de criaturas (XP de campeão) — espelhados.
-            AddCampPair(sim, m, "Charco dos Sapos", new Vec2(60f, 36f), "creep_sapo", "creep_sapo", "creep_sapo");
+            // Acampamentos de criaturas (XP de campeão) — espelhados (>18m de folga entre todos os pares).
+            AddCampPair(sim, m, "Charco dos Sapos", new Vec2(56f, 34f), "creep_sapo", "creep_sapo", "creep_sapo");
             AddCampPair(sim, m, "Ferro-Velho Selvagem", new Vec2(36f, 78f), "creep_guaxinim", "creep_guaxinim", "creep_sapo");
             AddCampPair(sim, m, "Ferro-Velho do Leste", new Vec2(78f, 36f), "creep_guaxinim", "creep_guaxinim", "creep_sapo");
-            AddCampPair(sim, m, "Toca de Obsidiana", new Vec2(58f, 104f), "creep_cao", "creep_cao", "creep_espreitador");
-            AddCampPair(sim, m, "Ninho das Serpes", new Vec2(104f, 58f), "creep_wyvern", "creep_espreitador");
+            AddCampPair(sim, m, "Toca de Obsidiana", new Vec2(56f, 94f), "creep_cao", "creep_cao", "creep_espreitador");
+            AddCampPair(sim, m, "Ninho das Serpes", new Vec2(118f, 52f), "creep_wyvern", "creep_espreitador");
             sim.AddCreepCamp("Trono do Dragão Ancestral", new Vec2(m.WorldSize * 0.5f, m.WorldSize * 0.5f), "creep_dragao");
 
             // Campeões
@@ -445,6 +445,17 @@ namespace PlanetDiscover.Core.SquadBattle
             string edgeDecor = kind == SquadTheaterLayoutKind.CaldeiraVulcanica || kind == SquadTheaterLayoutKind.CanyonDunas ? "rock"
                 : kind == SquadTheaterLayoutKind.LabirintoPrismas || kind == SquadTheaterLayoutKind.CidadelaEclipse ? "ruin"
                 : "tree";
+            GetTheaterExpansionCoords(ws, kind, out var naturals, out var contested);
+            var camps = GetTheaterCampCoords();
+            var bossCenter = new Vec2(ws * 0.5f, ws * 0.5f);
+            var laneWps = new List<Vec2>(30);
+            laneWps.AddRange(SquadLaneWaveSystem.GetWaypoints(m, SquadLaneId.Top, SquadFaction.Expedition));
+            laneWps.AddRange(SquadLaneWaveSystem.GetWaypoints(m, SquadLaneId.Mid, SquadFaction.Expedition));
+            laneWps.AddRange(SquadLaneWaveSystem.GetWaypoints(m, SquadLaneId.Bot, SquadFaction.Expedition));
+            laneWps.AddRange(SquadLaneWaveSystem.GetWaypoints(m, SquadLaneId.Top, SquadFaction.Void));
+            laneWps.AddRange(SquadLaneWaveSystem.GetWaypoints(m, SquadLaneId.Mid, SquadFaction.Void));
+            laneWps.AddRange(SquadLaneWaveSystem.GetWaypoints(m, SquadLaneId.Bot, SquadFaction.Void));
+
             for (int i = 0; i < 72; i++)
             {
                 float t = (float)rng.NextDouble();
@@ -456,11 +467,54 @@ namespace PlanetDiscover.Core.SquadBattle
                     : new Vec2(t * ws, ws - inset);
                 if (Vec2.Distance(p, m.ExpeditionStart) < 30f || Vec2.Distance(p, m.VoidStart) < 30f) continue;
                 if (Vec2.Distance(p, relayA) < 12f || Vec2.Distance(p, relayB) < 12f) continue;
+                if (Vec2.Distance(p, bossCenter) < 14f) continue;
+                bool blocked = false;
+                for (int n = 0; n < naturals.Length; n++)
+                {
+                    if (Vec2.Distance(p, naturals[n]) < 14f || Vec2.Distance(p, Mirror(m, naturals[n])) < 14f)
+                    { blocked = true; break; }
+                }
+                if (blocked) continue;
+                if (Vec2.Distance(p, contested) < 14f || Vec2.Distance(p, Mirror(m, contested)) < 14f) continue;
+                for (int c = 0; c < camps.Length; c++)
+                {
+                    if (Vec2.Distance(p, camps[c]) < 10f || Vec2.Distance(p, Mirror(m, camps[c])) < 10f)
+                    { blocked = true; break; }
+                }
+                if (blocked) continue;
+                for (int w = 0; w < laneWps.Count; w++)
+                {
+                    if (Vec2.Distance(p, laneWps[w]) < 10f)
+                    { blocked = true; break; }
+                }
+                if (blocked) continue;
                 m.Decor.Add(new SquadDecor { Kind = edgeDecor, Pos = p, Scale = 0.85f + (float)rng.NextDouble() * 0.65f, YawDeg = (float)rng.NextDouble() * 360f });
                 sim.Grid.BlockCircle(p, 1.1f);
             }
 
             return (relayA, relayB);
+        }
+
+        private static void GetTheaterExpansionCoords(float ws, SquadTheaterLayoutKind layoutKind, out Vec2[] naturals, out Vec2 contested)
+        {
+            float natOffset = layoutKind == SquadTheaterLayoutKind.CaldeiraVulcanica ? 32f
+                : layoutKind == SquadTheaterLayoutKind.CanyonDunas ? 24f
+                : 28f;
+            naturals = new[] { new Vec2(natOffset, ws * 0.50f), new Vec2(ws * 0.50f, natOffset) };
+            // Expansões disputadas — folga >= 24m (17m+ do arco de minerais) das novas rotas Top[2]/Bot[2]=(19, ws-19)
+            contested = layoutKind == SquadTheaterLayoutKind.CidadelaEclipse
+                ? new Vec2(42f, ws - 42f)
+                : new Vec2(36f, ws - 36f);
+        }
+
+        private static Vec2[] GetTheaterCampCoords()
+        {
+            return new[]
+            {
+                new Vec2(62f, 40f),
+                new Vec2(42f, 94f),
+                new Vec2(94f, 42f),
+            };
         }
 
         // Layout 1: Fenda de Aurora — 3 rotas equilibradas com cordilheiras espelhadas
@@ -610,12 +664,7 @@ namespace PlanetDiscover.Core.SquadBattle
             SquadPlanetTheaterSpec spec)
         {
             float ws = m.WorldSize;
-            float natOffset = layoutKind == SquadTheaterLayoutKind.CaldeiraVulcanica ? 32f
-                : layoutKind == SquadTheaterLayoutKind.CanyonDunas ? 24f
-                : 28f;
-
-            // Expansões naturais (Minerais + Matéria Orgânica + Metais)
-            var naturals = new[] { new Vec2(natOffset, ws * 0.50f), new Vec2(ws * 0.50f, natOffset) };
+            GetTheaterExpansionCoords(ws, layoutKind, out var naturals, out var contested);
             int metBonus = layoutKind == SquadTheaterLayoutKind.CaldeiraVulcanica ? 400 : 0;
             int minBonus = layoutKind == SquadTheaterLayoutKind.LabirintoPrismas ? 400 : 0;
             int orgBonus = layoutKind == SquadTheaterLayoutKind.ArquipelagoAbissal ? 400 : 0;
@@ -632,10 +681,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 sim.SpawnResource(PlanetResourceType.OrganicMatter, Mirror(m, n + new Vec2(3f, 6f)), 1300 + orgBonus);
             }
 
-            // Expansões disputadas de flanco
-            var contested = layoutKind == SquadTheaterLayoutKind.CidadelaEclipse
-                ? new Vec2(42f, ws - 42f)
-                : new Vec2(36f, ws - 36f);
+            // Expansões disputadas de flanco (compartilhadas com edgeDecor)
             AddMineralArc(sim, contested, 7f, 5, 1750 + minBonus, 120f);
             AddMineralArc(sim, Mirror(m, contested), 7f, 5, 1750 + minBonus, 300f);
             sim.SpawnResource(PlanetResourceType.OrganicMatter, contested + new Vec2(5f, 5f), 1500 + orgBonus);
@@ -648,10 +694,11 @@ namespace PlanetDiscover.Core.SquadBattle
                 ? spec.CreepPool
                 : new[] { "creep_sapo", "creep_guaxinim", "creep_cao" };
             string bossId = !string.IsNullOrWhiteSpace(spec?.BossCreepId) ? spec.BossCreepId : "creep_dragao";
+            var camps = GetTheaterCampCoords();
 
-            AddCampPair(sim, m, "Guarda da Fronteira", new Vec2(62f, 40f), pool[0], pool[0], pool[0]);
-            AddCampPair(sim, m, "Covil dos Flancos", new Vec2(42f, 94f), pool[1], pool[1], pool[0]);
-            AddCampPair(sim, m, "Santuário Selvagem", new Vec2(94f, 42f), pool[2], pool[2], pool[1]);
+            AddCampPair(sim, m, "Guarda da Fronteira", camps[0], pool[0], pool[0], pool[0]);
+            AddCampPair(sim, m, "Covil dos Flancos", camps[1], pool[1], pool[1], pool[0]);
+            AddCampPair(sim, m, "Santuário Selvagem", camps[2], pool[2], pool[2], pool[1]);
             Vec2 bossCenter = new Vec2(ws * 0.5f, ws * 0.5f);
             sim.AddCreepCamp("Altar do Guardião Central", bossCenter, bossId);
             m.Decor.Add(new SquadDecor { Kind = "creep_ring", Pos = bossCenter, Scale = 1.65f, YawDeg = 0f });
@@ -790,7 +837,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
             // Recursos da Base Arconde (Minerais, Metais e 3 nódulos de Matéria Orgânica espelhados)
             AddMineralArc(sim, basePos, 14f, 7, 1800, 20f);
-            sim.SpawnResource(PlanetResourceType.Metals, basePos + new Vec2(-3f, 15f), 1500);
+            sim.SpawnResource(PlanetResourceType.Metals, basePos + new Vec2(-3f, 19f), 1500);
             sim.SpawnResource(PlanetResourceType.Metals, basePos + new Vec2(15f, -3f), 1500);
             sim.SpawnResource(PlanetResourceType.OrganicMatter, basePos + new Vec2(13f, 11f), 1400);
             sim.SpawnResource(PlanetResourceType.OrganicMatter, basePos + new Vec2(-8f, 14f), 1400);
