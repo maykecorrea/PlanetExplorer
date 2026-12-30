@@ -191,6 +191,8 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private int[] _gScore, _came, _closedStamp, _openStamp;
         private int _stamp;
+        private MinHeap _open;
+        private List<Vec2> _tiles;
 
         private Vec2 ClampToGridWorld(Vec2 p)
         {
@@ -202,7 +204,7 @@ namespace PlanetDiscover.Core.SquadBattle
         }
 
         /// <summary>Caminho de <paramref name="from"/> até <paramref name="to"/> (lista de pontos, sem o início). Vazio = já está lá ou sem rota.</summary>
-        public List<Vec2> FindPath(Vec2 from, Vec2 to, int maxExpanded = 6000)
+        public List<Vec2> FindPath(Vec2 from, Vec2 to, int maxExpanded = 12000)
             => FindPath(from, to, maxExpanded, 0f);
 
         /// <summary>Caminho A* com dica opcional de folga para unidades grandes (faz fallback para A* padrão de 1 célula em passagens estreitas).</summary>
@@ -212,10 +214,12 @@ namespace PlanetDiscover.Core.SquadBattle
             Vec2 clampedFrom = ClampToGridWorld(from);
             Vec2 goal = IsWalkableWorld(clampedTo) ? clampedTo : NearestWalkable(clampedTo);
             Vec2 start = IsWalkableWorld(clampedFrom) ? clampedFrom : NearestWalkable(clampedFrom);
+            if (!IsWalkableWorld(start) || !IsWalkableWorld(goal))
+                return new List<Vec2>();
 
             if (unitRadius > TileSize * 0.45f)
             {
-                var wide = FindPathCore(start, goal, Math.Min(maxExpanded, 2500), preferClearance: true, out bool reachedWide);
+                var wide = FindPathCore(start, goal, Math.Min(maxExpanded, 10000), preferClearance: true, out bool reachedWide);
                 if (reachedWide && wide.Count > 0) return wide;
             }
             return FindPathCore(start, goal, maxExpanded, preferClearance: false, out _);
@@ -224,6 +228,12 @@ namespace PlanetDiscover.Core.SquadBattle
         private List<Vec2> FindPathCore(Vec2 start, Vec2 goal, int maxExpanded, bool preferClearance, out bool reached)
         {
             var result = new List<Vec2>();
+            int sx = TileX(start.X), sz = TileZ(start.Z), gx = TileX(goal.X), gz = TileZ(goal.Z);
+            if (!InBounds(sx, sz) || !InBounds(gx, gz) || !IsWalkable(sx, sz) || !IsWalkable(gx, gz))
+            {
+                reached = false;
+                return result;
+            }
             if (HasLineOfWalk(start, goal, preferClearance))
             {
                 result.Add(goal);
@@ -235,12 +245,22 @@ namespace PlanetDiscover.Core.SquadBattle
             if (_gScore == null || _gScore.Length != n)
             {
                 _gScore = new int[n]; _came = new int[n]; _closedStamp = new int[n]; _openStamp = new int[n];
+                _stamp = 0;
             }
-            _stamp++;
-            int sx = TileX(start.X), sz = TileZ(start.Z), gx = TileX(goal.X), gz = TileZ(goal.Z);
-            if (!InBounds(sx, sz) || !InBounds(gx, gz)) { reached = false; return result; }
+            if (_stamp == int.MaxValue)
+            {
+                Array.Clear(_closedStamp, 0, _closedStamp.Length);
+                Array.Clear(_openStamp, 0, _openStamp.Length);
+                _stamp = 1;
+            }
+            else
+            {
+                _stamp++;
+            }
             int sIdx = sz * Width + sx, gIdx = gz * Width + gx;
-            var open = new MinHeap(256);
+            if (_open == null) _open = new MinHeap(256);
+            else _open.Clear();
+            var open = _open;
             _gScore[sIdx] = 0; _came[sIdx] = -1; _openStamp[sIdx] = _stamp;
             open.Push(sIdx, Heuristic(sx, sz, gx, gz));
             int expanded = 0, bestIdx = sIdx, bestH = int.MaxValue;
@@ -277,7 +297,9 @@ namespace PlanetDiscover.Core.SquadBattle
                     }
             }
             int endIdx = reached ? gIdx : bestIdx;
-            var tiles = new List<Vec2>();
+            if (_tiles == null) _tiles = new List<Vec2>();
+            else _tiles.Clear();
+            var tiles = _tiles;
             for (int i = endIdx; i != -1 && i != sIdx; i = _came[i]) tiles.Add(TileCenter(i % Width, i / Width));
             tiles.Reverse();
             if (reached) { if (tiles.Count > 0) tiles[tiles.Count - 1] = goal; else tiles.Add(goal); }
@@ -305,6 +327,7 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             private int[] _items; private int[] _prio; public int Count;
             public MinHeap(int cap) { _items = new int[cap]; _prio = new int[cap]; }
+            public void Clear() { Count = 0; }
             public void Push(int item, int prio)
             {
                 if (Count == _items.Length) { Array.Resize(ref _items, Count * 2); Array.Resize(ref _prio, Count * 2); }
@@ -361,18 +384,21 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public void Reveal(SquadFaction f, Vec2 world, float sightMeters)
         {
+            if (sightMeters < 0f) return;
             var s = _state[(int)f];
             float t = SquadGrid.TileSize;
-            int cx = (int)Math.Floor(world.X / t), cz = (int)Math.Floor(world.Z / t);
-            int r = (int)Math.Ceiling(sightMeters / t);
-            float r2 = (sightMeters / t) * (sightMeters / t);
-            for (int z = cz - r; z <= cz + r; z++)
+            float cx = world.X / t, cz = world.Z / t;
+            int centerTileX = (int)Math.Floor(cx), centerTileZ = (int)Math.Floor(cz);
+            float rt = sightMeters / t;
+            int r = (int)Math.Ceiling(rt);
+            float r2 = rt * rt;
+            for (int z = centerTileZ - r; z <= centerTileZ + r; z++)
             {
                 if (z < 0 || z >= Height) continue;
-                for (int x = cx - r; x <= cx + r; x++)
+                for (int x = centerTileX - r; x <= centerTileX + r; x++)
                 {
                     if (x < 0 || x >= Width) continue;
-                    float dx = x - cx, dz = z - cz;
+                    float dx = x + 0.5f - cx, dz = z + 0.5f - cz;
                     if (dx * dx + dz * dz <= r2) s[z * Width + x] = Visible;
                 }
             }

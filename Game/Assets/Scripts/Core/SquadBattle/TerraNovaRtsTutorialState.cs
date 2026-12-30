@@ -20,6 +20,7 @@ namespace PlanetDiscover.Core.SquadBattle
     {
         private bool _justCompleted;
         private int _pendingQueuedMiners;
+        private int _totalPendingQueuedMiners;
 
         public TerraNovaTutorialStep Step { get; private set; } = TerraNovaTutorialStep.Step1_BuildBase;
         public bool Skipped { get; private set; }
@@ -215,6 +216,8 @@ namespace PlanetDiscover.Core.SquadBattle
         /// <summary>Registra um minerador adicionado à fila sem liberar conclusão do Passo 2 antes de concluir.</summary>
         public void NotifyMinerQueued()
         {
+            if (Step >= TerraNovaTutorialStep.Completed) return;
+            _totalPendingQueuedMiners++;
             if (Step != TerraNovaTutorialStep.Step2_BuildMinersAndGather) return;
             _pendingQueuedMiners++;
             MinersQueuedInStep++;
@@ -223,6 +226,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public void NotifyMinerBuilt()
         {
             MinersBuilt++;
+            if (_totalPendingQueuedMiners > 0) _totalPendingQueuedMiners--;
             if (Step == TerraNovaTutorialStep.Step2_BuildMinersAndGather)
             {
                 MinersCompletedInStep++;
@@ -240,7 +244,13 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (_pendingQueuedMiners > 0)
                 {
                     _pendingQueuedMiners--;
+                    if (_totalPendingQueuedMiners > 0) _totalPendingQueuedMiners--;
                     if (MinersQueuedInStep > 0) MinersQueuedInStep--;
+                    return;
+                }
+                if (_totalPendingQueuedMiners > 0)
+                {
+                    _totalPendingQueuedMiners--;
                     return;
                 }
                 if (MinersQueuedInStep > 0) MinersQueuedInStep--;
@@ -250,6 +260,7 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             if (Step < TerraNovaTutorialStep.Completed)
             {
+                if (_totalPendingQueuedMiners > 0) { _totalPendingQueuedMiners--; return; }
                 if (_pendingQueuedMiners > 0) { _pendingQueuedMiners--; return; }
                 MinersBuilt = Math.Max(0, MinersBuilt - 1);
             }

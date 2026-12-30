@@ -2569,16 +2569,139 @@ namespace PlanetDiscover.Presentation
             return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.GetAct(actId);
         }
 
+        private struct QuickConquestEntry
+        {
+            public string PlanetId;
+            public string PlanetName;
+            public bool IsSiege;
+            public bool IsSecret;
+        }
+
+        private static readonly string[] SecretQuickConquestPlanetIds =
+        {
+            SecretPlanetSceneCatalog.ObsidianOrbPlanetId,
+            SecretPlanetSceneCatalog.NebulaDraconisPlanetId,
+            SecretPlanetSceneCatalog.EtherForgePlanetId,
+            SecretPlanetSceneCatalog.ThroneOfStarsPlanetId
+        };
+
+        private static bool IsSecretQuickConquestPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            for (int i = 0; i < SecretQuickConquestPlanetIds.Length; i++)
+            {
+                if (string.Equals(planetId, SecretQuickConquestPlanetIds[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        private void OpenArchonFortressFromMotherShip()
+        {
+            if (_session == null) return;
+            string archonScene = PlanetDiscover.Core.ArchonBase.ArchonBaseWorldData.SceneName;
+            if (!Application.CanStreamedLevelBeLoaded(archonScene))
+            {
+                ShowToast(ConquestLocalization.Format(
+                    "conquest.archon_fortress_missing",
+                    "{0}: cena indisponível no build.",
+                    "{0}: scene unavailable in build.",
+                    ConquestLocalization.T("conquest.archon_fortress", "Fortaleza Arconde", "Archon Fortress")));
+                return;
+            }
+
+            _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            if (_starMapOverlay != null)
+                _starMapOverlay.SetActive(false);
+
+            if (!SquadBattleLauncher.LaunchArchonBase())
+            {
+                if (_starMapOverlay != null)
+                    _starMapOverlay.SetActive(true);
+                ShowToast(ConquestLocalization.Format(
+                    "conquest.archon_fortress_failed",
+                    "Não foi possível abrir {0}.",
+                    "Could not open {0}.",
+                    ConquestLocalization.T("conquest.archon_fortress", "Fortaleza Arconde", "Archon Fortress")));
+            }
+        }
+
         private void LaunchPlanetaryConquestFromMotherShip(string planetId, string planetName)
         {
             if (_session == null || string.IsNullOrWhiteSpace(planetId)) return;
             _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
 
+            _session.PlanetConquest?.EnsureInitializedForGalaxy(_session.Galaxy);
+            bool isUnderSiege = _session.PlanetConquest != null && _session.PlanetConquest.IsPlanetUnderSiege(planetId);
+            bool isSecretPlanet = IsSecretQuickConquestPlanetId(planetId);
+
+            if (isUnderSiege || isSecretPlanet)
+            {
+                var targetNode = _session.Galaxy?.GetPlanetOrSecret(planetId);
+                string resolvedName = !string.IsNullOrWhiteSpace(targetNode?.Name)
+                    ? targetNode.Name
+                    : (!string.IsNullOrWhiteSpace(planetName) ? planetName : planetId);
+                int tier = targetNode != null ? Math.Max(1, targetNode.DangerLevel) : 1;
+
+                ShowToast(isUnderSiege
+                    ? ConquestLocalization.Format(
+                        "conquest.launching_siege_defense",
+                        "Iniciando defesa contra cerco em {0}...",
+                        "Launching siege defense on {0}...",
+                        resolvedName)
+                    : ConquestLocalization.Format(
+                        "conquest.launching_rts",
+                        "Iniciando Conquista Planetária RTS em {0}...",
+                        "Launching Planetary Conquest RTS on {0}...",
+                        resolvedName));
+
+                bool launched = SquadBattleLauncher.LaunchPlanetaryConquest(
+                    _session,
+                    planetId,
+                    resolvedName,
+                    tier,
+                    SquadAiDifficulty.Normal,
+                    onComplete: won =>
+                    {
+                        if (this == null || _session == null) return;
+                        KharDunSceneRuntimeController.SharedPhase1Session = _session;
+                        if (won)
+                        {
+                            ShowToast(isUnderSiege
+                                ? ConquestLocalization.Format(
+                                    "conquest.siege_defended",
+                                    "Cerco repelido em {0}! Tributos restaurados.",
+                                    "Siege repelled on {0}! Tributes restored.",
+                                    resolvedName)
+                                : ConquestLocalization.Format(
+                                    "conquest.victory_return_ship",
+                                    "Vitória em {0}! Retornando à Nave-Mãe.",
+                                    "Victory on {0}! Returning to the MotherShip.",
+                                    resolvedName));
+                        }
+                        else
+                        {
+                            ShowToast(ConquestLocalization.Format(
+                                "conquest.not_completed_retry",
+                                "Batalha em {0} não concluída. Reorganize sua frota e tente novamente.",
+                                "Battle on {0} not completed. Regroup your fleet and try again.",
+                                resolvedName));
+                        }
+                    },
+                    onRefreshAfterConquest: _ => { },
+                    onSaveGame: null,
+                    onShowToast: (msg, style, dur) => { if (this != null) ShowToast(msg); });
+
+                if (launched && _starMapOverlay != null)
+                    _starMapOverlay.SetActive(false);
+                return;
+            }
+
             if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planetId))
             {
                 string terraNovaId = TerraNovaOrbitalEntryRules.TerraNovaPlanetId;
-                _session.PlanetConquest?.EnsureInitializedForGalaxy(_session.Galaxy);
                 var terraNovaNode = _session.Galaxy?.GetPlanet(terraNovaId);
                 var terraNovaRec = _session.PlanetConquest != null && terraNovaNode != null
                     ? _session.PlanetConquest.GetOrCreateRecord(terraNovaNode)
@@ -2672,20 +2795,20 @@ namespace PlanetDiscover.Presentation
                 _spaceFlightBannerTex = Resources.Load<Texture2D>(SpaceFlightBannerResourcePath);
 
             // Moldura externa neon ciano do banner clicável (proporção exata 16:9 sem distorção)
-            // Compactada verticalmente com segurança para exibir Bônus de Império, Cercos e Atalho RTS abaixo.
+            // Compactada verticalmente com segurança para exibir Fortaleza Arconde, Bônus de Império, Cercos e grade RTS rolável abaixo.
             var frameGo = new GameObject("SpaceFlightHeroFrame");
             frameGo.transform.SetParent(_starMapListRoot, false);
             var frameRt = frameGo.AddComponent<RectTransform>();
-            frameRt.anchoredPosition = new Vector2(0f, 82f);
-            frameRt.sizeDelta = new Vector2(720f, 412f);
+            frameRt.anchoredPosition = new Vector2(0f, 100f);
+            frameRt.sizeDelta = new Vector2(656f, 376f);
             CosmicOrnateGraphic.Create(frameGo.transform, "OrnateFrame", CosmicOrnateStyle.Card, 11f);
 
-            // Cartão clicável da arte VOO ESPACIAL (704 x 396 = 16:9 exato)
+            // Cartão clicável da arte VOO ESPACIAL (640 x 360 = 16:9 exato)
             var heroCard = new GameObject("SpaceFlightHeroCard");
             heroCard.transform.SetParent(frameGo.transform, false);
             var cardRt = heroCard.AddComponent<RectTransform>();
             cardRt.anchoredPosition = Vector2.zero;
-            cardRt.sizeDelta = new Vector2(704f, 396f);
+            cardRt.sizeDelta = new Vector2(640f, 360f);
 
             var heroArt = heroCard.AddComponent<RawImage>();
             heroArt.texture = _spaceFlightBannerTex;
@@ -2755,7 +2878,7 @@ namespace PlanetDiscover.Presentation
             scrimRt.anchorMax = new Vector2(1f, 0f);
             scrimRt.pivot = new Vector2(0.5f, 0f);
             scrimRt.anchoredPosition = Vector2.zero;
-            scrimRt.sizeDelta = new Vector2(0f, 102f);
+            scrimRt.sizeDelta = new Vector2(0f, 96f);
             var scrimImg = scrimGo.AddComponent<Image>();
             scrimImg.color = new Color(0.01f, 0.03f, 0.08f, 0.84f);
             scrimImg.raycastTarget = false;
@@ -2774,7 +2897,7 @@ namespace PlanetDiscover.Presentation
 
             string titleLabel = pendingActDef != null ? $"{pendingActDef.CodeLabel}: {pendingActDef.TitlePt}" : "VOO ESPACIAL";
             var heroTitle = CreateText(scrimGo.transform, "SpaceFlightTitle", titleLabel,
-                font, pendingActDef != null ? 21 : 27, new Color(1.00f, 0.95f, 0.80f), new Vector2(0f, 18f), new Vector2(672f, 38f));
+                font, pendingActDef != null ? 20 : 25, new Color(1.00f, 0.95f, 0.80f), new Vector2(0f, 17f), new Vector2(608f, 36f));
             heroTitle.raycastTarget = false;
             var titleShadow = heroTitle.gameObject.AddComponent<Shadow>();
             titleShadow.effectColor = new Color(0.06f, 0.68f, 0.96f, 0.85f);
@@ -2784,16 +2907,16 @@ namespace PlanetDiscover.Presentation
                 ? $"Sair da Nave-Mãe inicia {pendingActDef.CodeLabel} Cósmico. Vença para liberar {revealedNextBody} no Atlas Estelar."
                 : "Clique na imagem ou no botão abaixo para pilotar sua nave pelo Espaço 3D — a única maneira de chegar nos planetas.";
             var heroSub = CreateText(scrimGo.transform, "SpaceFlightSubtitle", subLabel,
-                font, 12, new Color(0.76f, 0.94f, 1.00f), new Vector2(0f, -20f), new Vector2(672f, 34f));
+                font, 11, new Color(0.76f, 0.94f, 1.00f), new Vector2(0f, -19f), new Vector2(608f, 34f));
             heroSub.fontStyle = FontStyle.Normal;
             heroSub.raycastTarget = false;
 
-            // Botão principal de decolagem (mesmo nome LaunchSpaceBtn)
+            // Botão principal de decolagem (mesmo nome LaunchSpaceBtn) + atalho Fortaleza Arconde
             var btnGo = new GameObject("LaunchSpaceBtn");
             btnGo.transform.SetParent(_starMapListRoot, false);
             var btnRt = btnGo.AddComponent<RectTransform>();
-            btnRt.anchoredPosition = new Vector2(0f, -154f);
-            btnRt.sizeDelta = new Vector2(456f, 48f);
+            btnRt.anchoredPosition = new Vector2(-124f, -118f);
+            btnRt.sizeDelta = new Vector2(584f, 46f);
             var btnImg = btnGo.AddComponent<Image>();
             btnImg.color = Color.white;
             var launchBtn = btnGo.AddComponent<Button>();
@@ -2804,11 +2927,27 @@ namespace PlanetDiscover.Presentation
                 ? $"SAIR DA NAVE -> {pendingActDef.CodeLabel} CÓSMICO"
                 : "DECOLAR — VOO ESPACIAL";
             var btnLbl = CreateText(btnGo.transform, "Lbl", btnLabel,
-                font, 16, new Color(1.00f, 0.97f, 0.86f), Vector2.zero, new Vector2(416f, 38f));
+                font, 15, new Color(1.00f, 0.97f, 0.86f), Vector2.zero, new Vector2(544f, 36f));
             btnLbl.raycastTarget = false;
             var btnLblGlow = btnLbl.gameObject.AddComponent<Shadow>();
             btnLblGlow.effectColor = new Color(0.00f, 0.10f, 0.22f, 0.95f);
             btnLblGlow.effectDistance = new Vector2(1.5f, -1.5f);
+
+            string archonLabel = ConquestLocalization.T(
+                "conquest.archon_fortress",
+                "Fortaleza Arconde",
+                "Archon Fortress").ToUpperInvariant();
+            CreateCompactStarMapButton(
+                _starMapListRoot,
+                "BtnArchonFortress",
+                archonLabel,
+                new Color(0.36f, 0.16f, 0.18f, 0.96f),
+                CosmicOrnateStyle.Button,
+                new Vector2(298f, -118f),
+                new Vector2(236f, 46f),
+                font,
+                12,
+                OpenArchonFortressFromMotherShip);
 
             // Faixa de Bônus de Império Galáctico + Alerta de Cerco Arconde
             var conquestMgr = _session.PlanetConquest;
@@ -2828,8 +2967,8 @@ namespace PlanetDiscover.Presentation
             var empireGo = new GameObject("GalacticEmpireSummaryBar");
             empireGo.transform.SetParent(_starMapListRoot, false);
             var empireRt = empireGo.AddComponent<RectTransform>();
-            empireRt.anchoredPosition = new Vector2(0f, -206f);
-            empireRt.sizeDelta = new Vector2(832f, 40f);
+            empireRt.anchoredPosition = new Vector2(0f, -168f);
+            empireRt.sizeDelta = new Vector2(832f, 38f);
             var empireBg = empireGo.AddComponent<Image>();
             bool hasSiege = activeSieges.Count > 0;
             empireBg.color = hasSiege
@@ -2841,70 +2980,339 @@ namespace PlanetDiscover.Presentation
                 : new Color(0.28f, 0.72f, 0.92f, 0.65f);
             empireOutline.effectDistance = new Vector2(1.5f, -1.5f);
 
+            string extraSiegesSuffix = activeSieges.Count > 1 ? $" (+{activeSieges.Count - 1})" : string.Empty;
             string empireText = hasSiege
-                ? $"ALERTA DE CERCO ARCONDE em {activeSieges[0].PlanetName} (Tributo -50%) · Colônias: {empireBonuses.ConqueredColonyCount} · Prod. +{empireBonuses.PassiveProductionBonusPct:0}% · Warp -{empireBonuses.WarpFuelDiscountPct:0}% · RTS +{empireBonuses.InitialRtsSupplyBonus} Supr."
+                ? $"ALERTA DE CERCO ARCONDE em {activeSieges[0].PlanetName}{extraSiegesSuffix} (Tributo -50%) · Colônias: {empireBonuses.ConqueredColonyCount} · Prod. +{empireBonuses.PassiveProductionBonusPct:0}% · Warp -{empireBonuses.WarpFuelDiscountPct:0}% · RTS +{empireBonuses.InitialRtsSupplyBonus} Supr."
                 : $"IMPÉRIO GALÁCTICO · Colônias: {empireBonuses.ConqueredColonyCount} · Prod. Passiva: +{empireBonuses.PassiveProductionBonusPct:0}% · Combustível Warp: -{empireBonuses.WarpFuelDiscountPct:0}% · Supr. RTS Inicial: +{empireBonuses.InitialRtsSupplyBonus}";
             var empireLbl = CreateText(empireGo.transform, "EmpireLbl", empireText,
                 font, 11,
                 hasSiege ? new Color(1.00f, 0.84f, 0.72f) : new Color(0.80f, 0.94f, 1.00f),
-                Vector2.zero, new Vector2(812f, 34f));
+                Vector2.zero, new Vector2(812f, 32f));
+            empireLbl.resizeTextForBestFit = true;
+            empireLbl.resizeTextMinSize = 8;
+            empireLbl.resizeTextMaxSize = 11;
             empireLbl.raycastTarget = false;
 
-            // Atalho rápido de Conquista Planetária RTS para planetas elegíveis com órbita limpa
-            var eligibleConquestPlanets = new List<PlanetNode>();
-            if (_session.Galaxy?.Planets != null && conquestMgr != null)
+            // Atalhos rápidos de Conquista Planetária RTS:
+            // 1) Planetas sob cerco (sempre primeiro, nunca ocultos)
+            // 2) Planetas base da campanha + mundos secretos (cosmos_planet_14/17/19/25) em grade rolável 3 colunas
+            var seenQuickIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var quickEntries = new List<QuickConquestEntry>();
+            var eligibleBase = new List<QuickConquestEntry>();
+            var eligibleSecret = new List<QuickConquestEntry>();
+
+            if (conquestMgr != null)
             {
-                for (int i = 0; i < _session.Galaxy.Planets.Count; i++)
+                for (int i = 0; i < activeSieges.Count; i++)
                 {
-                    var p = _session.Galaxy.Planets[i];
+                    var siege = activeSieges[i];
+                    if (siege == null || string.IsNullOrWhiteSpace(siege.PlanetId)) continue;
+                    if (!seenQuickIds.Add(siege.PlanetId)) continue;
+                    var p = _session.Galaxy?.GetPlanetOrSecret(siege.PlanetId);
+                    string pId = p != null && !string.IsNullOrWhiteSpace(p.PlanetId) ? p.PlanetId : siege.PlanetId;
+                    string pName = p != null && !string.IsNullOrWhiteSpace(p.Name)
+                        ? p.Name
+                        : (!string.IsNullOrWhiteSpace(siege.PlanetName) ? siege.PlanetName : pId);
+                    quickEntries.Add(new QuickConquestEntry
+                    {
+                        PlanetId = pId,
+                        PlanetName = pName,
+                        IsSiege = true,
+                        IsSecret = IsSecretQuickConquestPlanetId(pId)
+                    });
+                }
+
+                if (_session.Galaxy?.Planets != null)
+                {
+                    for (int i = 0; i < _session.Galaxy.Planets.Count; i++)
+                    {
+                        var p = _session.Galaxy.Planets[i];
+                        if (p == null || string.IsNullOrWhiteSpace(p.PlanetId)) continue;
+                        if (seenQuickIds.Contains(p.PlanetId)) continue;
+                        string pName = string.IsNullOrWhiteSpace(p.Name) ? p.PlanetId : p.Name;
+                        if (conquestMgr.IsPlanetUnderSiege(p.PlanetId))
+                        {
+                            seenQuickIds.Add(p.PlanetId);
+                            quickEntries.Add(new QuickConquestEntry
+                            {
+                                PlanetId = p.PlanetId,
+                                PlanetName = pName,
+                                IsSiege = true,
+                                IsSecret = IsSecretQuickConquestPlanetId(p.PlanetId)
+                            });
+                            continue;
+                        }
+                        if (IsSecretQuickConquestPlanetId(p.PlanetId)) continue;
+                        if (!SquadPlanetTheaterCatalog.IsConquerablePlanetId(p.PlanetId)) continue;
+                        var rec = conquestMgr.GetOrCreateRecord(p);
+                        if (rec == null || rec.IsConquered) continue;
+                        bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(p.PlanetId);
+                        bool orbitCleared = isTerraNova
+                            ? (rec.OrbitCleared || rec.IsConquered || DevModeController.IsDevModeEnabled)
+                            : (rec.OrbitCleared || p.OrbitalDefenseCleared || DevModeController.IsDevModeEnabled);
+                        if (orbitCleared)
+                        {
+                            eligibleBase.Add(new QuickConquestEntry
+                            {
+                                PlanetId = p.PlanetId,
+                                PlanetName = pName,
+                                IsSiege = false,
+                                IsSecret = false
+                            });
+                        }
+                    }
+                }
+
+                // Mundos secretos conquistáveis (consulta read-only via GetPlanetOrSecret / GetRecord para não alterar Galaxy.Planets)
+                for (int i = 0; i < SecretQuickConquestPlanetIds.Length; i++)
+                {
+                    string secretId = SecretQuickConquestPlanetIds[i];
+                    if (string.IsNullOrWhiteSpace(secretId) || seenQuickIds.Contains(secretId)) continue;
+                    var p = _session.Galaxy?.GetPlanetOrSecret(secretId);
                     if (p == null || string.IsNullOrWhiteSpace(p.PlanetId)) continue;
-                    if (!PlanetDiscover.Core.SquadBattle.SquadPlanetTheaterCatalog.IsConquerablePlanetId(p.PlanetId)) continue;
-                    var rec = conquestMgr.GetOrCreateRecord(p);
-                    if (rec == null || rec.IsConquered) continue;
-                    bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(p.PlanetId);
-                    bool orbitCleared = isTerraNova
-                        ? (rec.OrbitCleared || rec.IsConquered || DevModeController.IsDevModeEnabled)
-                        : (rec.OrbitCleared || p.OrbitalDefenseCleared || DevModeController.IsDevModeEnabled);
+                    string pName = string.IsNullOrWhiteSpace(p.Name) ? p.PlanetId : p.Name;
+                    if (conquestMgr.IsPlanetUnderSiege(p.PlanetId))
+                    {
+                        seenQuickIds.Add(p.PlanetId);
+                        quickEntries.Add(new QuickConquestEntry
+                        {
+                            PlanetId = p.PlanetId,
+                            PlanetName = pName,
+                            IsSiege = true,
+                            IsSecret = true
+                        });
+                        continue;
+                    }
+                    if (!SquadPlanetTheaterCatalog.IsConquerablePlanetId(p.PlanetId)) continue;
+                    var rec = conquestMgr.GetRecord(p.PlanetId);
+                    if (rec != null && rec.IsConquered) continue;
+                    bool orbitCleared = (rec != null && rec.OrbitCleared) || p.OrbitalDefenseCleared || DevModeController.IsDevModeEnabled;
                     if (orbitCleared)
-                        eligibleConquestPlanets.Add(p);
+                    {
+                        eligibleSecret.Add(new QuickConquestEntry
+                        {
+                            PlanetId = p.PlanetId,
+                            PlanetName = pName,
+                            IsSiege = false,
+                            IsSecret = true
+                        });
+                    }
+                }
+
+                // Intercala para garantir que cercos, campanha base e mundos secretos apareçam logo nas 6 posições visíveis
+                const int visibleSlots = 6;
+                int maxTotalEntries = Math.Max(14, quickEntries.Count);
+                int secretReserve = Math.Min(2, eligibleSecret.Count);
+                int firstBatchBase = Math.Max(0, visibleSlots - quickEntries.Count - secretReserve);
+                int baseIdx = 0;
+                int secretIdx = 0;
+
+                while (baseIdx < eligibleBase.Count && baseIdx < firstBatchBase && quickEntries.Count < maxTotalEntries)
+                {
+                    var e = eligibleBase[baseIdx++];
+                    if (seenQuickIds.Add(e.PlanetId)) quickEntries.Add(e);
+                }
+                while (secretIdx < eligibleSecret.Count && quickEntries.Count < visibleSlots && quickEntries.Count < maxTotalEntries)
+                {
+                    var e = eligibleSecret[secretIdx++];
+                    if (seenQuickIds.Add(e.PlanetId)) quickEntries.Add(e);
+                }
+                while (baseIdx < eligibleBase.Count && quickEntries.Count < maxTotalEntries)
+                {
+                    var e = eligibleBase[baseIdx++];
+                    if (seenQuickIds.Add(e.PlanetId)) quickEntries.Add(e);
+                }
+                while (secretIdx < eligibleSecret.Count && quickEntries.Count < maxTotalEntries)
+                {
+                    var e = eligibleSecret[secretIdx++];
+                    if (seenQuickIds.Add(e.PlanetId)) quickEntries.Add(e);
                 }
             }
 
-            if (eligibleConquestPlanets.Count > 0)
+            if (quickEntries.Count > 0)
             {
-                int showCount = Math.Min(3, eligibleConquestPlanets.Count);
-                float btnW = showCount == 1 ? 360f : (showCount == 2 ? 320f : 262f);
-                float gap = 14f;
-                float totalW = showCount * btnW + (showCount - 1) * gap;
-                float startX = -totalW * 0.5f + btnW * 0.5f;
+                const int cols = 3;
+                const float viewW = 832f;
+                const float viewH = 92f;
+                const float btnH = 38f;
+                const float gapY = 8f;
+                const float topPad = 4f;
 
-                for (int i = 0; i < showCount; i++)
+                int count = quickEntries.Count;
+                int rows = (count + cols - 1) / cols;
+                bool needsScroll = rows > 2;
+                float contentHeight = topPad * 2f + rows * btnH + (rows - 1) * gapY;
+
+                var scrollGo = new GameObject("QuickConquestScrollView");
+                scrollGo.transform.SetParent(_starMapListRoot, false);
+                var scrollRt = scrollGo.AddComponent<RectTransform>();
+                scrollRt.anchoredPosition = new Vector2(0f, -240f);
+                scrollRt.sizeDelta = new Vector2(viewW, viewH);
+
+                var scrollRect = scrollGo.AddComponent<ScrollRect>();
+                scrollRect.horizontal = false;
+                scrollRect.vertical = needsScroll;
+                scrollRect.movementType = ScrollRect.MovementType.Clamped;
+                scrollRect.scrollSensitivity = 24f;
+
+                var viewportGo = new GameObject("Viewport");
+                viewportGo.transform.SetParent(scrollGo.transform, false);
+                var viewportRt = viewportGo.AddComponent<RectTransform>();
+                viewportRt.anchorMin = Vector2.zero;
+                viewportRt.anchorMax = Vector2.one;
+                viewportRt.offsetMin = Vector2.zero;
+                viewportRt.offsetMax = new Vector2(needsScroll ? -14f : 0f, 0f);
+                var viewportImg = viewportGo.AddComponent<Image>();
+                viewportImg.color = new Color(0f, 0f, 0f, 0.01f);
+                viewportImg.raycastTarget = true;
+                viewportGo.AddComponent<RectMask2D>();
+                scrollRect.viewport = viewportRt;
+
+                var contentGo = new GameObject("Content");
+                contentGo.transform.SetParent(viewportGo.transform, false);
+                var contentRt = contentGo.AddComponent<RectTransform>();
+                contentRt.anchorMin = new Vector2(0f, 1f);
+                contentRt.anchorMax = new Vector2(1f, 1f);
+                contentRt.pivot = new Vector2(0.5f, 1f);
+                contentRt.anchoredPosition = Vector2.zero;
+                contentRt.sizeDelta = new Vector2(0f, contentHeight);
+                scrollRect.content = contentRt;
+
+                if (needsScroll)
                 {
-                    var p = eligibleConquestPlanets[i];
-                    string capturedId = p.PlanetId;
-                    string capturedName = string.IsNullOrWhiteSpace(p.Name) ? p.PlanetId : p.Name;
-                    float x = startX + i * (btnW + gap);
-                    CreateButton(
-                        _starMapListRoot,
-                        $"BtnQuickConquest_{capturedId}",
-                        $"CONQUISTA RTS: {capturedName.ToUpperInvariant()}",
-                        new Color(0.10f, 0.28f, 0.42f, 0.96f),
-                        new Vector2(x, -258f),
-                        new Vector2(btnW, 38f),
-                        font,
-                        () => LaunchPlanetaryConquestFromMotherShip(capturedId, capturedName));
+                    var sbGo = new GameObject("Scrollbar");
+                    sbGo.transform.SetParent(scrollGo.transform, false);
+                    var sbRt = sbGo.AddComponent<RectTransform>();
+                    sbRt.anchorMin = new Vector2(1f, 0f);
+                    sbRt.anchorMax = new Vector2(1f, 1f);
+                    sbRt.pivot = new Vector2(1f, 0.5f);
+                    sbRt.anchoredPosition = new Vector2(-2f, 0f);
+                    sbRt.sizeDelta = new Vector2(8f, -4f);
+                    var sbTrack = sbGo.AddComponent<Image>();
+                    sbTrack.color = new Color(0.06f, 0.14f, 0.24f, 0.85f);
+
+                    var slideGo = new GameObject("SlidingArea");
+                    slideGo.transform.SetParent(sbGo.transform, false);
+                    var slideRt = slideGo.AddComponent<RectTransform>();
+                    slideRt.anchorMin = Vector2.zero;
+                    slideRt.anchorMax = Vector2.one;
+                    slideRt.offsetMin = Vector2.zero;
+                    slideRt.offsetMax = Vector2.zero;
+
+                    var handleGo = new GameObject("Handle");
+                    handleGo.transform.SetParent(slideGo.transform, false);
+                    var handleRt = handleGo.AddComponent<RectTransform>();
+                    handleRt.anchorMin = Vector2.zero;
+                    handleRt.anchorMax = Vector2.one;
+                    handleRt.offsetMin = Vector2.zero;
+                    handleRt.offsetMax = Vector2.zero;
+                    var handleImg = handleGo.AddComponent<Image>();
+                    handleImg.color = new Color(0.32f, 0.84f, 0.98f, 0.82f);
+
+                    var sb = sbGo.AddComponent<Scrollbar>();
+                    sb.targetGraphic = handleImg;
+                    sb.handleRect = handleRt;
+                    sb.direction = Scrollbar.Direction.BottomToTop;
+                    scrollRect.verticalScrollbar = sb;
+                    scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
                 }
+
+                string underSiegeTag = ConquestLocalization.T("modal.under_siege", "Sob Cerco", "Under Siege").ToUpperInvariant();
+                string secretTag = ConquestLocalization.T("conquest.secret_tag", "Secreto", "Secret").ToUpperInvariant();
+
+                for (int i = 0; i < count; i++)
+                {
+                    var entry = quickEntries[i];
+                    int row = i / cols;
+                    int col = i % cols;
+                    int itemsInRow = Math.Min(cols, count - row * cols);
+                    float btnW = count == 1 ? 380f : (count == 2 ? 340f : 260f);
+                    float gapX = count == 2 ? 16f : 12f;
+                    float rowW = itemsInRow * btnW + (itemsInRow - 1) * gapX;
+                    float rowStartX = -rowW * 0.5f + btnW * 0.5f;
+                    float x = rowStartX + col * (btnW + gapX);
+                    float y = -topPad - row * (btnH + gapY) - btnH * 0.5f;
+
+                    string capturedId = entry.PlanetId;
+                    string capturedName = entry.PlanetName;
+                    string upperName = capturedName.ToUpperInvariant();
+                    string label = entry.IsSiege
+                        ? $"[{underSiegeTag}] {upperName}"
+                        : (entry.IsSecret
+                            ? $"[{secretTag}] {upperName}"
+                            : $"CONQUISTA RTS: {upperName}");
+                    Color bgCol = entry.IsSiege
+                        ? new Color(0.56f, 0.11f, 0.11f, 0.98f)
+                        : (entry.IsSecret
+                            ? new Color(0.24f, 0.14f, 0.44f, 0.96f)
+                            : new Color(0.10f, 0.28f, 0.42f, 0.96f));
+                    CosmicOrnateStyle style = entry.IsSiege ? CosmicOrnateStyle.DangerButton : CosmicOrnateStyle.Button;
+
+                    var btnRtItem = CreateCompactStarMapButton(
+                        contentGo.transform,
+                        $"BtnQuickConquest_{capturedId}",
+                        label,
+                        bgCol,
+                        style,
+                        new Vector2(x, y),
+                        new Vector2(btnW, btnH),
+                        font,
+                        11,
+                        () => LaunchPlanetaryConquestFromMotherShip(capturedId, capturedName));
+                    btnRtItem.anchorMin = new Vector2(0.5f, 1f);
+                    btnRtItem.anchorMax = new Vector2(0.5f, 1f);
+                    btnRtItem.pivot = new Vector2(0.5f, 0.5f);
+                    btnRtItem.anchoredPosition = new Vector2(x, y);
+                }
+
+                scrollRect.verticalNormalizedPosition = 1f;
             }
             else
             {
                 var hintTxt = CreateText(_starMapListRoot, "SpaceFlightHint",
                     "Aproxime-se de qualquer planeta com a Nave-Mãe no Espaço 3D para limpar a órbita e liberar a Conquista Planetária RTS.",
-                    font, 11, new Color(0.56f, 0.76f, 0.90f, 0.92f), new Vector2(0f, -258f), new Vector2(832f, 24f));
+                    font, 11, new Color(0.56f, 0.76f, 0.90f, 0.92f), new Vector2(0f, -240f), new Vector2(832f, 34f));
                 hintTxt.fontStyle = FontStyle.Normal;
                 hintTxt.raycastTarget = false;
             }
 
             _starMapOverlay.SetActive(true);
+        }
+
+        private static RectTransform CreateCompactStarMapButton(
+            Transform parent,
+            string name,
+            string label,
+            Color bg,
+            CosmicOrnateStyle style,
+            Vector2 pos,
+            Vector2 size,
+            Font font,
+            int maxFontSize,
+            Action onClick)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            var img = go.AddComponent<Image>();
+            img.color = bg;
+            var btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.onClick.AddListener(() => onClick?.Invoke());
+            CosmicOrnateGraphic.DressButton(btn, style);
+            var lbl = CreateText(go.transform, "Lbl", label, font, maxFontSize, new Color(1.00f, 0.93f, 0.74f), Vector2.zero, new Vector2(size.x - 16f, size.y - 6f));
+            lbl.resizeTextForBestFit = true;
+            lbl.resizeTextMinSize = 8;
+            lbl.resizeTextMaxSize = maxFontSize;
+            lbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+            lbl.verticalOverflow = VerticalWrapMode.Truncate;
+            lbl.raycastTarget = false;
+            var lblShadow = lbl.gameObject.AddComponent<Shadow>();
+            lblShadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            lblShadow.effectDistance = new Vector2(1f, -1f);
+            return rt;
         }
 
         private void CloseShipInfoModal()

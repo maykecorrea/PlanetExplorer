@@ -96,7 +96,9 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         }
 
         public WalkGridNavGraph Nav => _nav;
-        public string ZoneTitle => _ctrl != null && _ctrl.CurrentSpec != null ? _ctrl.CurrentSpec.DisplayNamePt : "PLANETA SECRETO";
+        public string ZoneTitle => _ctrl != null && _ctrl.CurrentSpec != null
+            ? _ctrl.GetLocalizedPlanetName()
+            : ConquestLocalization.T(string.Empty, "PLANETA SECRETO", "SECRET PLANET");
         public bool IsCave => false;
         public Transform Hero => _ctrl != null ? _ctrl.HeroTransform : null;
         public Transform Partner => null;
@@ -183,6 +185,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private Light _guardianAuraLight;
         private GameObject _orbitalPortalGo;
         private GameObject _conquestGateGo;
+        private Light _conquestGateGlowLight;
+        private SecretPlanetInteractable _conquestGateInteractable;
         private Transform _skyPlanetSpinTarget;
         private Transform _runicSealTransform;
         private Transform _ambientVfxRoot;
@@ -213,6 +217,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private int _guardianLevel;
         private bool _guardianRewardsGranted;
         private bool _conquestLaunched;
+        private bool _conquestVictoryShown;
+        private GameLanguage _lastRenderedLang = GameLanguage.BR;
         private string _statusLinePt = "";
         private string _statusLineEn = "";
 
@@ -238,6 +244,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private Button _guardBtn;
         private Text _guardBtnTxt;
         private Button _professionsBtn;
+        private Text _professionsBtnTxt;
+        private Text _returnSpaceBtnTxt;
+        private Button _conquestBtn;
+        private Text _conquestBtnTxt;
+        private Image _conquestBtnBgImg;
         private GameObject _toastRootGo;
         private Text _toastText;
         private float _toastTimer;
@@ -245,7 +256,137 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         private readonly Transform[] _heroIgnoreScratch = new Transform[1];
         private static readonly float[] MoveSlideAnglesDeg = { 30f, -30f, 55f, -55f, 75f, -75f };
 
-        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+        private bool IsCurrentPlanetConquered()
+        {
+            if (_conquestVictoryShown) return true;
+            return _session?.PlanetConquest != null
+                && CurrentSpec != null
+                && _session.PlanetConquest.IsPlanetConquered(CurrentSpec.PlanetId);
+        }
+
+        internal string GetLocalizedPlanetName()
+        {
+            if (CurrentSpec == null)
+                return ConquestLocalization.T(string.Empty, "Planeta Secreto", "Secret Planet");
+            return ConquestLocalization.T(string.Empty, CurrentSpec.DisplayNamePt, CurrentSpec.DisplayNameEn);
+        }
+
+        private string GetLocalizedPlanetSubtitle()
+        {
+            if (CurrentSpec == null) return string.Empty;
+            return ConquestLocalization.T(string.Empty, CurrentSpec.SubtitlePt, CurrentSpec.SubtitleEn);
+        }
+
+        private string GetLocalizedGuardianName()
+        {
+            if (CurrentSpec == null)
+                return ConquestLocalization.T("secret.guardian", "Guardião", "Guardian");
+            return ConquestLocalization.T(string.Empty, CurrentSpec.GuardianNamePt, CurrentSpec.GuardianNameEn);
+        }
+
+        private void BuildConquestGateLabels(bool conquered, out string pt, out string en)
+        {
+            string gatePt = ConquestLocalization.Get(GameLanguage.BR, "secret.conquest_gate", "Portão de Conquista", "Conquest Gate");
+            string gateEn = ConquestLocalization.Get(GameLanguage.EN, "secret.conquest_gate", "Portão de Conquista", "Conquest Gate");
+            if (conquered)
+            {
+                string conqPt = ConquestLocalization.Get(GameLanguage.BR, "modal.conquered", "CONQUISTADO", "CONQUERED");
+                string conqEn = ConquestLocalization.Get(GameLanguage.EN, "modal.conquered", "CONQUISTADO", "CONQUERED");
+                string remPt = ConquestLocalization.Get(GameLanguage.BR, "modal.rematch", "Revanche", "Rematch");
+                string remEn = ConquestLocalization.Get(GameLanguage.EN, "modal.rematch", "Revanche", "Rematch");
+                pt = $"{gatePt} [{conqPt} / {remPt}]: {CurrentSpec.DisplayNamePt}";
+                en = $"{gateEn} [{conqEn} / {remEn}]: {CurrentSpec.DisplayNameEn}";
+            }
+            else
+            {
+                pt = $"{gatePt}: {CurrentSpec.DisplayNamePt}";
+                en = $"{gateEn}: {CurrentSpec.DisplayNameEn}";
+            }
+        }
+
+        private string GetInteractableLabel(SecretPlanetInteractable inter)
+        {
+            if (inter == null) return string.Empty;
+            switch (inter.Kind)
+            {
+                case SecretPlanetInteractKind.OrbitalPortal:
+                    return $"{ConquestLocalization.T("secret.orbital_portal", "Portal Orbital", "Orbital Portal")} ({ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map")})";
+                case SecretPlanetInteractKind.ConquestGate:
+                {
+                    string gate = ConquestLocalization.T("secret.conquest_gate", "Portão de Conquista", "Conquest Gate");
+                    string planetName = GetLocalizedPlanetName();
+                    if (IsCurrentPlanetConquered())
+                    {
+                        string conq = ConquestLocalization.T("modal.conquered", "CONQUISTADO", "CONQUERED");
+                        string rem = ConquestLocalization.T("modal.rematch", "Revanche", "Rematch");
+                        return $"{gate} [{conq} / {rem}]: {planetName}";
+                    }
+                    return $"{gate}: {planetName}";
+                }
+                default:
+                    return ConquestLocalization.T(string.Empty, inter.DisplayNamePt, inter.DisplayNameEn);
+            }
+        }
+
+        private void RefreshConquestGateVisualAndLabels()
+        {
+            if (CurrentSpec == null) return;
+            bool conquered = IsCurrentPlanetConquered();
+
+            if (CurrentSpec.SupportsPlanetaryConquestRts)
+            {
+                BuildConquestGateLabels(conquered, out string gatePt, out string gateEn);
+                if (_conquestGateInteractable != null)
+                {
+                    _conquestGateInteractable.DisplayNamePt = gatePt;
+                    _conquestGateInteractable.DisplayNameEn = gateEn;
+                }
+                if (_conquestGateGlowLight != null)
+                {
+                    _conquestGateGlowLight.color = conquered
+                        ? new Color(0.28f, 0.96f, 0.62f)
+                        : new Color(1.00f, 0.38f, 0.20f);
+                    _conquestGateGlowLight.intensity = conquered ? 5.6f : 4.8f;
+                }
+                if (_conquestBtnTxt != null)
+                {
+                    _conquestBtnTxt.text = conquered
+                        ? $"{ConquestLocalization.T("modal.conquered", "CONQUISTADO", "CONQUERED")} (RTS)"
+                        : ConquestLocalization.T("secret.enter_rts", "Entrar em Batalha RTS", "Enter RTS Battle");
+                }
+                if (_conquestBtnBgImg != null)
+                {
+                    _conquestBtnBgImg.color = conquered
+                        ? new Color(0.08f, 0.24f, 0.18f, 0.94f)
+                        : new Color(0.08f, 0.12f, 0.22f, 0.92f);
+                }
+            }
+
+            if (_zoneBannerText != null)
+                _zoneBannerText.text = GetLocalizedPlanetName().ToUpperInvariant();
+
+            if (_zoneSubText != null)
+            {
+                if (CurrentSpec.SupportsPlanetaryConquestRts && conquered)
+                {
+                    _zoneSubText.text = ConquestLocalization.T("secret.conquered_banner", "Planeta Secreto Conquistado", "Secret Planet Conquered");
+                    _zoneSubText.color = new Color(0.44f, 0.98f, 0.72f);
+                    _zoneSubText.fontStyle = FontStyle.Bold;
+                }
+                else
+                {
+                    _zoneSubText.text = GetLocalizedPlanetSubtitle();
+                    _zoneSubText.color = new Color(0.86f, 0.90f, 0.98f);
+                    _zoneSubText.fontStyle = FontStyle.Normal;
+                }
+            }
+
+            if (_returnSpaceBtnTxt != null)
+                _returnSpaceBtnTxt.text = ConquestLocalization.T("secret.orbital_portal", "Portal Orbital", "Orbital Portal");
+            if (_professionsBtnTxt != null)
+                _professionsBtnTxt.text = ConquestLocalization.T(string.Empty, "Profissões", "Professions");
+        }
+
         private bool IsUiBlockingMovement =>
             _modalOpen
             || _conquestLaunched
@@ -316,10 +457,12 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     out _);
             }
 
+            _lastRenderedLang = LocalizationCatalog.ActiveLanguage;
             VisualGuardFailureCount = InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "SecretPlanet_" + CurrentSpec.SceneName);
-            ShowToast(LocalizationCatalog.T(
-                $"{CurrentSpec.DisplayNamePt} - {CurrentSpec.SubtitlePt}",
-                $"{CurrentSpec.DisplayNameEn} - {CurrentSpec.SubtitleEn}"), 4.6f);
+            string entryMsg = (CurrentSpec.SupportsPlanetaryConquestRts && IsCurrentPlanetConquered())
+                ? $"{GetLocalizedPlanetName()} - {ConquestLocalization.T("secret.conquered_banner", "Planeta Secreto Conquistado", "Secret Planet Conquered")}"
+                : $"{GetLocalizedPlanetName()} - {GetLocalizedPlanetSubtitle()}";
+            ShowToast(entryMsg, 4.6f);
         }
 
         private void SyncLiveHeroPoseToSession(GameSession targetSession)
@@ -358,6 +501,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _guardianHitFlashTimer = 0f;
             _guardianRewardsGranted = false;
             _conquestLaunched = false;
+            _conquestVictoryShown = false;
 
             int heroLevel = ResolveMainHeroLevel();
             _guardianLevel = Mathf.Clamp(Mathf.Max(CurrentSpec.GuardianRecommendedLevel, heroLevel + 2), 1, 105);
@@ -404,6 +548,8 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _rotatingVisuals.Clear();
             _auroraRibbons.Clear();
             _aetherInteriorTerrainMat = null;
+            _conquestGateGlowLight = null;
+            _conquestGateInteractable = null;
 
             _worldRoot = new GameObject($"SecretPlanetWorld_{CurrentSpec.SceneName}");
             _worldRoot.transform.SetParent(transform, false);
@@ -603,10 +749,12 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     CurrentSpec.ConquestGateHeightMeters,
                     solidCollider: true,
                     fallbackTint: new Color(1.00f, 0.38f, 0.24f));
-                AddPointLight(_conquestGateGo.transform, "ConquestGateGlow", new Vector3(0f, 4.2f, 0f), new Color(1.00f, 0.38f, 0.20f), 4.8f, 30f);
-                AttachInteractable(_conquestGateGo, SecretPlanetInteractKind.ConquestGate, $"conquest_gate_{CurrentSpec.PlanetId}",
-                    $"Portão de Conquista RTS: {CurrentSpec.DisplayNamePt}",
-                    $"RTS Conquest Gate: {CurrentSpec.DisplayNameEn}", 6.4f);
+                _conquestGateGlowLight = AddPointLight(_conquestGateGo.transform, "ConquestGateGlow", new Vector3(0f, 4.2f, 0f), new Color(1.00f, 0.38f, 0.20f), 4.8f, 30f);
+                BuildConquestGateLabels(IsCurrentPlanetConquered(), out string gatePt, out string gateEn);
+                _conquestGateInteractable = AttachInteractable(_conquestGateGo, SecretPlanetInteractKind.ConquestGate, $"conquest_gate_{CurrentSpec.PlanetId}",
+                    gatePt,
+                    gateEn, 6.4f);
+                RefreshConquestGateVisualAndLabels();
             }
         }
 
@@ -1223,7 +1371,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
         }
 
-        private void AttachInteractable(GameObject go, SecretPlanetInteractKind kind, string id, string namePt, string nameEn, float radius)
+        private SecretPlanetInteractable AttachInteractable(GameObject go, SecretPlanetInteractKind kind, string id, string namePt, string nameEn, float radius)
         {
             var inter = go.AddComponent<SecretPlanetInteractable>();
             inter.Kind = kind;
@@ -1232,6 +1380,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             inter.DisplayNameEn = nameEn;
             inter.SearchRadiusMeters = radius;
             _interactables.Add(inter);
+            return inter;
         }
 
         private static bool IsFloorPlateAsset(string objName, string path)
@@ -1978,7 +2127,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
             if (_nearestInteractable != null)
             {
-                string lbl = IsEnglish ? _nearestInteractable.DisplayNameEn : _nearestInteractable.DisplayNamePt;
+                string lbl = GetInteractableLabel(_nearestInteractable);
                 _worldPrompt.Tick(
                     MainCamera,
                     _nearestInteractable.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset,
@@ -2005,7 +2154,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     break;
                 case SecretPlanetInteractKind.Guardian:
                     if (!GuardianDefeated) PerformStrike();
-                    else ShowToast(IsEnglish ? $"{CurrentSpec.GuardianNameEn} has already been defeated." : $"{CurrentSpec.GuardianNamePt} já foi derrotado.", 2.8f);
+                    else ShowToast($"{ConquestLocalization.T("secret.guardian_defeated", "Guardião Derrotado", "Guardian Defeated")}: {GetLocalizedGuardianName()}", 2.8f);
                     break;
                 case SecretPlanetInteractKind.OrbitalPortal:
                     ReturnToSpaceOrStarMap();
@@ -2024,9 +2173,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (CurrentSpec == null || GuardianDefeated || _strikeCd > 0f) return false;
             if (!IsHeroWithinGuardianRange(StrikeMaxRangeMeters))
             {
-                ShowToast(IsEnglish
-                    ? $"Move closer to {CurrentSpec.GuardianNameEn} to strike (<= {StrikeMaxRangeMeters:0}m)."
-                    : $"Aproxime-se de {CurrentSpec.GuardianNamePt} para golpear (<= {StrikeMaxRangeMeters:0}m).", 2.2f);
+                ShowToast(ConquestLocalization.T(
+                    string.Empty,
+                    $"Aproxime-se de {CurrentSpec.GuardianNamePt} para golpear (<= {StrikeMaxRangeMeters:0}m).",
+                    $"Move closer to {CurrentSpec.GuardianNameEn} to strike (<= {StrikeMaxRangeMeters:0}m)."), 2.2f);
                 return false;
             }
             _strikeCd = 0.85f;
@@ -2039,9 +2189,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (CurrentSpec == null || GuardianDefeated || _burstCd > 0f) return false;
             if (!IsHeroWithinGuardianRange(BurstMaxRangeMeters))
             {
-                ShowToast(IsEnglish
-                    ? $"Move closer to {CurrentSpec.GuardianNameEn} for Resonance Burst (<= {BurstMaxRangeMeters:0}m)."
-                    : $"Aproxime-se de {CurrentSpec.GuardianNamePt} para usar Pulso (<= {BurstMaxRangeMeters:0}m).", 2.2f);
+                ShowToast(ConquestLocalization.T(
+                    string.Empty,
+                    $"Aproxime-se de {CurrentSpec.GuardianNamePt} para usar Pulso (<= {BurstMaxRangeMeters:0}m).",
+                    $"Move closer to {CurrentSpec.GuardianNameEn} for Resonance Burst (<= {BurstMaxRangeMeters:0}m)."), 2.2f);
                 return false;
             }
             _burstCd = 3.8f;
@@ -2110,7 +2261,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     _guardianGo.transform.localScale = Vector3.one * 0.72f;
                 _statusLinePt = $"{CurrentSpec.GuardianNamePt} derrotado! Interaja com {CurrentSpec.AltarTitlePt} [F].";
                 _statusLineEn = $"{CurrentSpec.GuardianNameEn} defeated! Interact with {CurrentSpec.AltarTitleEn} [F].";
-                ShowToast(IsEnglish ? _statusLineEn : _statusLinePt, 4.4f);
+                ShowToast(ConquestLocalization.T(string.Empty, _statusLinePt, _statusLineEn), 4.4f);
             }
             else if (interrupted)
             {
@@ -2173,9 +2324,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             if (CurrentSpec == null) return false;
             if (!GuardianDefeated)
             {
-                string blockMsg = IsEnglish
-                    ? $"{CurrentSpec.GuardianNameEn} blocks the altar. Defeat the Guardian first."
-                    : $"{CurrentSpec.GuardianNamePt} bloqueia o altar. Derrote o Guardião primeiro.";
+                string blockMsg = ConquestLocalization.T(
+                    string.Empty,
+                    $"{CurrentSpec.GuardianNamePt} bloqueia o altar. Derrote o Guardião primeiro.",
+                    $"{CurrentSpec.GuardianNameEn} blocks the altar. Defeat the Guardian first.");
                 ShowToast(blockMsg, 3.6f);
                 return false;
             }
@@ -2226,17 +2378,17 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 _session?.TrySaveAtCheckpoint(out _, out _);
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.LevelUp, 1.0f);
 
-            string title = LocalizationCatalog.T(CurrentSpec.AltarTitlePt, CurrentSpec.AltarTitleEn);
-            string desc = LocalizationCatalog.T(CurrentSpec.AltarDescriptionPt, CurrentSpec.AltarDescriptionEn);
-            string reward = LocalizationCatalog.T(CurrentSpec.RewardTitlePt, CurrentSpec.RewardTitleEn);
+            string title = ConquestLocalization.T(string.Empty, CurrentSpec.AltarTitlePt, CurrentSpec.AltarTitleEn);
+            string desc = ConquestLocalization.T(string.Empty, CurrentSpec.AltarDescriptionPt, CurrentSpec.AltarDescriptionEn);
+            string reward = ConquestLocalization.T(string.Empty, CurrentSpec.RewardTitlePt, CurrentSpec.RewardTitleEn);
             string header = newlyGranted
-                ? LocalizationCatalog.T($"Recompensa Desbloqueada: {reward}", $"Reward Claimed: {reward}")
-                : LocalizationCatalog.T($"Altar já sintonizado: {reward}", $"Already Attuned: {reward}");
+                ? ConquestLocalization.Format(string.Empty, "Recompensa Desbloqueada: {0}", "Reward Claimed: {0}", reward)
+                : $"{ConquestLocalization.T("secret.relic_claimed", "Relíquia Reivindicada", "Relic Claimed")}: {reward}";
 
             var buttons = new List<(string Label, string IconPath, Action OnClick)>();
             if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId))
             {
-                buttons.Add((LocalizationCatalog.T("Abrir Profissões", "Open Professions"), AltarIconPath, () =>
+                buttons.Add((ConquestLocalization.T(string.Empty, "Abrir Profissões", "Open Professions"), AltarIconPath, () =>
                 {
                     CloseModal();
                     _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions);
@@ -2244,13 +2396,16 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             }
             if (CurrentSpec.SupportsPlanetaryConquestRts)
             {
-                buttons.Add((IsEnglish ? "Launch RTS Conquest" : "Lançar Conquista RTS", ConquestIconPath, () =>
+                string rtsBtnLabel = IsCurrentPlanetConquered()
+                    ? $"{ConquestLocalization.T("modal.conquered", "CONQUISTADO", "CONQUERED")} / {ConquestLocalization.T("modal.rematch", "Revanche", "Rematch")}"
+                    : ConquestLocalization.T("secret.enter_rts", "Entrar em Batalha RTS", "Enter RTS Battle");
+                buttons.Add((rtsBtnLabel, ConquestIconPath, () =>
                 {
                     CloseModal();
                     LaunchConquestRts();
                 }));
             }
-            buttons.Add((IsEnglish ? "Return to Space" : "Retornar ao Espaço", PortalIconPath, () =>
+            buttons.Add((ConquestLocalization.T("modal.return_star_map", "Voltar ao Mapa Estelar", "Return to Star Map"), PortalIconPath, () =>
             {
                 CloseModal();
                 ReturnToSpaceOrStarMap();
@@ -2264,9 +2419,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         {
             if (CurrentSpec == null || !CurrentSpec.SupportsPlanetaryConquestRts)
             {
-                ShowToast(IsEnglish
-                    ? "This secret sanctuary is not a planetary RTS conquest theater."
-                    : "Este santuário secreto não possui teatro de Conquista RTS.", 3.2f);
+                ShowToast(ConquestLocalization.T(
+                    string.Empty,
+                    "Este santuário secreto não possui teatro de Conquista RTS.",
+                    "This secret sanctuary is not a planetary RTS conquest theater."), 3.2f);
                 return;
             }
 
@@ -2276,15 +2432,39 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             bool launched = SquadBattleLauncher.LaunchPlanetaryConquest(
                 _session,
                 CurrentSpec.PlanetId,
-                IsEnglish ? CurrentSpec.DisplayNameEn : CurrentSpec.DisplayNamePt,
+                GetLocalizedPlanetName(),
                 CurrentSpec.PlanetTier,
                 diff,
                 onComplete: victory =>
                 {
                     _conquestLaunched = false;
-                    ShowToast(victory
-                        ? (IsEnglish ? $"Victory! {CurrentSpec.DisplayNameEn} conquered!" : $"Vitória! {CurrentSpec.DisplayNamePt} conquistado!")
-                        : (IsEnglish ? "Returned from planetary conquest." : "Retornou da Conquista Planetária."), 4.0f);
+                    if (victory)
+                    {
+                        _conquestVictoryShown = true;
+                        _session?.NotifyStateChanged();
+                        RefreshConquestGateVisualAndLabels();
+                        _minimap?.InvalidateLandmarks();
+                        RefreshHud(0f);
+                        string banner = ConquestLocalization.T("secret.conquered_banner", "Planeta Secreto Conquistado", "Secret Planet Conquered");
+                        string victoryLbl = ConquestLocalization.T("modal.victory", "VITÓRIA", "VICTORY");
+                        ShowToast($"{victoryLbl}! {banner}: {GetLocalizedPlanetName()}", 5.0f);
+                    }
+                    else
+                    {
+                        RefreshConquestGateVisualAndLabels();
+                        _minimap?.InvalidateLandmarks();
+                        RefreshHud(0f);
+                        ShowToast(ConquestLocalization.T(
+                            string.Empty,
+                            "Retornou da Conquista Planetária.",
+                            "Returned from planetary conquest."), 4.0f);
+                    }
+                },
+                onRefreshAfterConquest: _ =>
+                {
+                    RefreshConquestGateVisualAndLabels();
+                    _minimap?.InvalidateLandmarks();
+                    RefreshHud(0f);
                 },
                 onShowToast: (msg, _, dur) => ShowToast(msg, dur));
             if (!launched || !SquadBattleLauncher.IsActive)
@@ -2314,6 +2494,7 @@ namespace PlanetDiscover.Presentation.SecretPlanets
         internal void CollectMinimapMarkers(List<KharDunHudMinimap.Marker> into)
         {
             if (into == null) return;
+            bool conquered = IsCurrentPlanetConquered();
             for (int i = 0; i < _interactables.Count; i++)
             {
                 var st = _interactables[i];
@@ -2326,13 +2507,20 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                         break;
                     case SecretPlanetInteractKind.Guardian:
                         if (!GuardianDefeated)
-                            into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Enemy, WorldX = p.x, WorldZ = p.z, Label = IsEnglish ? "BOSS" : "CHEFE", AlwaysVisible = true });
+                            into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Enemy, WorldX = p.x, WorldZ = p.z, Label = ConquestLocalization.T("secret.guardian", "Guardião", "Guardian").ToUpperInvariant(), AlwaysVisible = true });
                         break;
                     case SecretPlanetInteractKind.OrbitalPortal:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = IsEnglish ? "SPACE" : "ESPAÇO", AlwaysVisible = true });
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = ConquestLocalization.T("secret.orbital_portal", "Portal Orbital", "Orbital Portal"), AlwaysVisible = true });
                         break;
                     case SecretPlanetInteractKind.ConquestGate:
-                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = "RTS", AlwaysVisible = true });
+                        into.Add(new KharDunHudMinimap.Marker
+                        {
+                            Kind = conquered ? KharDunHudMinimap.MarkerKind.Base : KharDunHudMinimap.MarkerKind.Mission,
+                            WorldX = p.x,
+                            WorldZ = p.z,
+                            Label = conquered ? ConquestLocalization.T("modal.conquered", "CONQUISTADO", "CONQUERED") : "RTS",
+                            AlwaysVisible = true
+                        });
                         break;
                 }
             }
@@ -2365,10 +2553,10 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _zoneBannerText = CreateUiText("ZoneTitle", banner.transform, _hudFont, 18, TextAnchor.MiddleCenter,
                 ToColor(CurrentSpec.SecondaryAccentColor), new Vector2(0f, 9f), new Vector2(640f, 28f));
             _zoneBannerText.fontStyle = FontStyle.Bold;
-            _zoneBannerText.text = (IsEnglish ? CurrentSpec.DisplayNameEn : CurrentSpec.DisplayNamePt).ToUpperInvariant();
+            _zoneBannerText.text = GetLocalizedPlanetName().ToUpperInvariant();
             _zoneSubText = CreateUiText("ZoneSubtitle", banner.transform, _hudFont, 12, TextAnchor.MiddleCenter,
                 new Color(0.86f, 0.90f, 0.98f), new Vector2(0f, -13f), new Vector2(640f, 20f));
-            _zoneSubText.text = IsEnglish ? CurrentSpec.SubtitleEn : CurrentSpec.SubtitlePt;
+            _zoneSubText.text = GetLocalizedPlanetSubtitle();
 
             // Painel do Guardião (topo central livre de HeroCard/Minimap/QuestRail/NavBar em 720p..21:9)
             _guardianPanelGo = new GameObject("GuardianPanel", typeof(RectTransform));
@@ -2418,11 +2606,11 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 new Color(0.92f, 0.94f, 0.98f), new Vector2(0f, -32f), new Vector2(448f, 18f));
 
             _strikeBtn = CreateIconButton(_guardianPanelGo.transform, "BtnStrike", StrikeIconPath, FallbackStrikeIconPath,
-                IsEnglish ? "[SPC] Strike" : "[ESP] Golpe", new Vector2(-153f, -61f), new Vector2(142f, 32f), () => PerformStrike(), out _strikeBtnTxt);
+                ConquestLocalization.T(string.Empty, "[ESP] Golpe", "[SPC] Strike"), new Vector2(-153f, -61f), new Vector2(142f, 32f), () => PerformStrike(), out _strikeBtnTxt);
             _burstBtn = CreateIconButton(_guardianPanelGo.transform, "BtnBurst", BurstIconPath, FallbackSpinIconPath,
-                IsEnglish ? "[E] Burst" : "[E] Pulso", new Vector2(0f, -61f), new Vector2(142f, 32f), () => PerformResonanceBurst(), out _burstBtnTxt);
+                ConquestLocalization.T(string.Empty, "[E] Pulso", "[E] Burst"), new Vector2(0f, -61f), new Vector2(142f, 32f), () => PerformResonanceBurst(), out _burstBtnTxt);
             _guardBtn = CreateIconButton(_guardianPanelGo.transform, "BtnGuard", AegisIconPath, FallbackReturnIconPath,
-                IsEnglish ? "[Q] Aegis" : "[Q] Égide", new Vector2(153f, -61f), new Vector2(142f, 32f), () => PerformAegisGuard(), out _guardBtnTxt);
+                ConquestLocalization.T(string.Empty, "[Q] Égide", "[Q] Aegis"), new Vector2(153f, -61f), new Vector2(142f, 32f), () => PerformAegisGuard(), out _guardBtnTxt);
 
             // Barra inferior esquerda de navegação/portais com ícones PNG dedicados
             var navBar = new GameObject("SecretPlanetNavBar", typeof(RectTransform));
@@ -2432,20 +2620,26 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             nrt.anchoredPosition = new Vector2(228f, 44f); nrt.sizeDelta = new Vector2(420f, 52f);
 
             CreateIconButton(navBar.transform, "BtnReturnSpace", PortalIconPath, FallbackReturnIconPath,
-                IsEnglish ? "Return to Space" : "Retornar ao Espaço",
-                new Vector2(-104f, 0f), new Vector2(204f, 42f), ReturnToSpaceOrStarMap, out _);
+                ConquestLocalization.T("secret.orbital_portal", "Portal Orbital", "Orbital Portal"),
+                new Vector2(-104f, 0f), new Vector2(204f, 42f), ReturnToSpaceOrStarMap, out _returnSpaceBtnTxt);
 
+            _conquestBtn = null;
+            _conquestBtnTxt = null;
+            _conquestBtnBgImg = null;
+            _professionsBtn = null;
+            _professionsBtnTxt = null;
             if (CurrentSpec.SupportsPlanetaryConquestRts)
             {
-                CreateIconButton(navBar.transform, "BtnConquestRts", ConquestIconPath, ConquestIconPath,
-                    IsEnglish ? "Conquest RTS" : "Conquista RTS",
-                    new Vector2(108f, 0f), new Vector2(198f, 42f), LaunchConquestRts, out _);
+                _conquestBtn = CreateIconButton(navBar.transform, "BtnConquestRts", ConquestIconPath, ConquestIconPath,
+                    ConquestLocalization.T("secret.enter_rts", "Entrar em Batalha RTS", "Enter RTS Battle"),
+                    new Vector2(108f, 0f), new Vector2(198f, 42f), LaunchConquestRts, out _conquestBtnTxt);
+                _conquestBtnBgImg = _conquestBtn != null ? _conquestBtn.GetComponent<Image>() : null;
             }
             else if (!string.IsNullOrEmpty(CurrentSpec.UnlocksArcanaClassId))
             {
                 _professionsBtn = CreateIconButton(navBar.transform, "BtnProfessions", ProfessionsIconPath, AltarIconPath,
-                    LocalizationCatalog.T("Profissões", "Professions"),
-                    new Vector2(108f, 0f), new Vector2(198f, 42f), () => _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions), out _);
+                    ConquestLocalization.T(string.Empty, "Profissões", "Professions"),
+                    new Vector2(108f, 0f), new Vector2(198f, 42f), () => _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.Professions), out _professionsBtnTxt);
             }
 
             // Minimapa (Altar, Guardiao, Portal Orbital, Portao RTS!)
@@ -2468,34 +2662,43 @@ namespace PlanetDiscover.Presentation.SecretPlanets
             _toastRootGo.SetActive(false);
 
             _worldPrompt.Ensure(_hudCanvas.transform, _hudFont, () => HandleInteractable(_nearestInteractable));
+            RefreshConquestGateVisualAndLabels();
             RefreshHud(0f);
         }
 
         private void RefreshHud(float dt)
         {
             if (_guardianPanelGo == null || CurrentSpec == null) return;
-            bool en = IsEnglish;
+            GameLanguage activeLang = LocalizationCatalog.ActiveLanguage;
+            if (activeLang != _lastRenderedLang)
+            {
+                _lastRenderedLang = activeLang;
+                RefreshConquestGateVisualAndLabels();
+                _minimap?.InvalidateLandmarks();
+            }
+
+            string guardianName = GetLocalizedGuardianName();
             _guardianNameText.text = GuardianDefeated
-                ? (en ? $"{CurrentSpec.GuardianNameEn} (Defeated)" : $"{CurrentSpec.GuardianNamePt} (Derrotado)")
-                : (en ? $"{CurrentSpec.GuardianNameEn} | Lv.{_guardianLevel}" : $"{CurrentSpec.GuardianNamePt} | Nv.{_guardianLevel}");
+                ? $"{guardianName} ({ConquestLocalization.T("archon.defeated", "Derrotado", "Defeated")})"
+                : $"{guardianName} | {ConquestLocalization.Format("hud.level_fmt", "Nv.{0}", "Lv.{0}", _guardianLevel)}";
 
             float hpFrac = GuardianMaxHp > 0 ? Mathf.Clamp01(GuardianHp / (float)GuardianMaxHp) : 0f;
             if (_guardianHpFill != null) _guardianHpFill.fillAmount = hpFrac;
-            if (_guardianHpText != null) _guardianHpText.text = $"HP {GuardianHp}/{GuardianMaxHp}";
+            if (_guardianHpText != null) _guardianHpText.text = $"{ConquestLocalization.T("hud.hp", "Vida", "HP")} {GuardianHp}/{GuardianMaxHp}";
 
             float resFrac = HeroMaxResonance > 0 ? Mathf.Clamp01(HeroResonance / (float)HeroMaxResonance) : 0f;
             if (_heroResonanceFill != null) _heroResonanceFill.fillAmount = resFrac;
-            if (_heroResonanceText != null) _heroResonanceText.text = en ? $"Resonance {HeroResonance}/{HeroMaxResonance}" : $"Ressonância {HeroResonance}/{HeroMaxResonance}";
+            if (_heroResonanceText != null) _heroResonanceText.text = ConquestLocalization.T(string.Empty, $"Ressonância {HeroResonance}/{HeroMaxResonance}", $"Resonance {HeroResonance}/{HeroMaxResonance}");
 
             ResolveGuardianSkillName(out string skillPt, out string skillEn);
-            string activeSkill = en ? skillEn : skillPt;
+            string activeSkill = ConquestLocalization.T(string.Empty, skillPt, skillEn);
             if (_guardianTelegraphBarFill != null && _guardianTelegraphText != null)
             {
                 if (GuardianDefeated)
                 {
                     _guardianTelegraphBarFill.fillAmount = 1f;
                     _guardianTelegraphBarFill.color = new Color(0.18f, 0.62f, 0.42f, 0.92f);
-                    _guardianTelegraphText.text = en ? "PACIFIED - ALTAR READY [F]" : "PACIFICADO - ALTAR PRONTO [F]";
+                    _guardianTelegraphText.text = ConquestLocalization.T(string.Empty, "PACIFICADO - ALTAR PRONTO [F]", "PACIFIED - ALTAR READY [F]");
                 }
                 else if (_guardianTelegraphTimer > 0f)
                 {
@@ -2503,25 +2706,27 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                     float flash = 0.78f + 0.22f * Mathf.Abs(Mathf.Sin(_sceneClock * 14f));
                     _guardianTelegraphBarFill.fillAmount = prog;
                     _guardianTelegraphBarFill.color = new Color(1.0f, 0.24f * flash, 0.14f, 0.98f);
-                    _guardianTelegraphText.text = en
-                        ? $"CAST: {activeSkill} ({_guardianTelegraphTimer:0.0}s) - [Q]/[E]"
-                        : $"ATAQUE: {activeSkill} ({_guardianTelegraphTimer:0.0}s) - [Q]/[E]";
+                    _guardianTelegraphText.text = ConquestLocalization.T(
+                        string.Empty,
+                        $"ATAQUE: {activeSkill} ({_guardianTelegraphTimer:0.0}s) - [Q]/[E]",
+                        $"CAST: {activeSkill} ({_guardianTelegraphTimer:0.0}s) - [Q]/[E]");
                 }
                 else
                 {
                     float readyFrac = 1f - Mathf.Clamp01(_guardianAttackTimer / GuardianAttackIntervalSec);
                     _guardianTelegraphBarFill.fillAmount = readyFrac;
                     _guardianTelegraphBarFill.color = new Color(0.46f, 0.26f, 0.56f, 0.85f);
-                    _guardianTelegraphText.text = en
-                        ? $"Skill: {activeSkill} ({Mathf.Max(0f, _guardianAttackTimer):0.0}s)"
-                        : $"Técnica: {activeSkill} ({Mathf.Max(0f, _guardianAttackTimer):0.0}s)";
+                    _guardianTelegraphText.text = ConquestLocalization.T(
+                        string.Empty,
+                        $"Técnica: {activeSkill} ({Mathf.Max(0f, _guardianAttackTimer):0.0}s)",
+                        $"Skill: {activeSkill} ({Mathf.Max(0f, _guardianAttackTimer):0.0}s)");
                 }
             }
 
             if (_guardianPortraitImg != null)
                 _guardianPortraitImg.color = GuardianDefeated ? new Color(0.62f, 0.85f, 0.70f, 0.85f) : Color.white;
 
-            if (_combatStatusText != null) _combatStatusText.text = en ? _statusLineEn : _statusLinePt;
+            if (_combatStatusText != null) _combatStatusText.text = ConquestLocalization.T(string.Empty, _statusLinePt, _statusLineEn);
 
             if (_strikeBtn != null) _strikeBtn.interactable = !GuardianDefeated && _strikeCd <= 0f;
             if (_burstBtn != null) _burstBtn.interactable = !GuardianDefeated && _burstCd <= 0f;
@@ -2529,16 +2734,16 @@ namespace PlanetDiscover.Presentation.SecretPlanets
 
             if (_strikeBtnTxt != null)
                 _strikeBtnTxt.text = _strikeCd > 0f
-                    ? $"{(en ? "Strike" : "Golpe")} ({_strikeCd:0.0}s)"
-                    : (en ? "[SPC] Strike" : "[ESP] Golpe");
+                    ? $"{ConquestLocalization.T(string.Empty, "Golpe", "Strike")} ({_strikeCd:0.0}s)"
+                    : ConquestLocalization.T(string.Empty, "[ESP] Golpe", "[SPC] Strike");
             if (_burstBtnTxt != null)
                 _burstBtnTxt.text = _burstCd > 0f
-                    ? $"{(en ? "Burst" : "Pulso")} ({_burstCd:0.0}s)"
-                    : (en ? "[E] Burst" : "[E] Pulso");
+                    ? $"{ConquestLocalization.T(string.Empty, "Pulso", "Burst")} ({_burstCd:0.0}s)"
+                    : ConquestLocalization.T(string.Empty, "[E] Pulso", "[E] Burst");
             if (_guardBtnTxt != null)
                 _guardBtnTxt.text = _guardCd > 0f
-                    ? $"{(en ? "Aegis" : "Égide")} ({_guardCd:0.0}s)"
-                    : (en ? "[Q] Aegis" : "[Q] Égide");
+                    ? $"{ConquestLocalization.T(string.Empty, "Égide", "Aegis")} ({_guardCd:0.0}s)"
+                    : ConquestLocalization.T(string.Empty, "[Q] Égide", "[Q] Aegis");
         }
 
         private Image CreateBar(Transform parent, string name, Vector2 pos, Vector2 size, Color bgCol, Color fillCol, out Text label)

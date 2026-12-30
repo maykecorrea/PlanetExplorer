@@ -259,26 +259,46 @@ namespace PlanetDiscover.Core.SquadBattle
                 SummaryPt = "Libera caças Cósmicos e corvetas com GravityPull (derrubam unidades Cósmicas para Ar)"
             });
 
+            var researchBuildingByUpgrade = new Dictionary<string, SquadBuildingDef>(StringComparer.Ordinal);
+            for (int i = 0; i < menu.Length; i++)
+            {
+                var def = SquadCatalog.Building(menu[i]);
+                if (def?.Researches == null) continue;
+                for (int r = 0; r < def.Researches.Length; r++)
+                {
+                    var upId = def.Researches[r];
+                    if (!string.IsNullOrEmpty(upId) && !researchBuildingByUpgrade.ContainsKey(upId))
+                        researchBuildingByUpgrade[upId] = def;
+                }
+            }
+
             string forgeId = SquadCatalog.ForgeOf(f);
-            string sanctumId = SquadCatalog.SanctumOf(f);
             string forgeName = SquadCatalog.Building(forgeId)?.NamePt ?? forgeId;
-            string sanctumName = SquadCatalog.Building(sanctumId)?.NamePt ?? sanctumId;
 
             foreach (var up in SquadCatalog.AllUpgrades)
             {
                 if (up.Faction != f) continue;
-                bool isSanctumTech = up.Effect == SquadUpgradeEffect.CasterPower;
-                string reqBuildingId = isSanctumTech ? sanctumId : forgeId;
+                if (!researchBuildingByUpgrade.TryGetValue(up.Id, out var reqDef))
+                {
+                    foreach (var bDef in SquadCatalog.AllBuildings)
+                    {
+                        if (bDef == null || bDef.Faction != f || bDef.Researches == null) continue;
+                        if (Array.IndexOf(bDef.Researches, up.Id) >= 0) { reqDef = bDef; break; }
+                    }
+                }
+                bool isCasterTech = up.Effect == SquadUpgradeEffect.CasterPower;
+                string reqBuildingId = reqDef != null ? reqDef.Id : forgeId;
+                string reqBuildingName = reqDef != null ? reqDef.NamePt : forgeName;
                 int lv = player.UpgradeLevel(up.Id);
 
                 nodes.Add(new SquadTechNodeInfo
                 {
                     Id = up.Id,
                     NamePt = up.NamePt,
-                    BranchNamePt = isSanctumTech ? "Santuário Arcano" : "Pesquisa Militar",
+                    BranchNamePt = isCasterTech ? "Santuário Arcano" : "Pesquisa Militar",
                     IconKey = up.IconKey,
-                    RequiresTextPt = isSanctumTech ? sanctumName : forgeName,
-                    Tier = isSanctumTech ? 5 : 4,
+                    RequiresTextPt = reqBuildingName,
+                    Tier = isCasterTech ? 5 : 4,
                     Level = lv,
                     MaxLevel = Math.Max(1, up.MaxLevel),
                     IsUnlocked = sim.HasCompleted(f, reqBuildingId),

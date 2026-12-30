@@ -1652,11 +1652,131 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static Gradient _conqueredEmeraldGoldGradient;
+        private static Gradient _solidRingGradient;
+        private static readonly GradientColorKey[] SolidRingColorKeys = new GradientColorKey[2];
+        private static readonly GradientAlphaKey[] SolidRingAlphaKeys = new GradientAlphaKey[2];
+
+        private static Gradient GetConqueredEmeraldGoldGradient()
+        {
+            if (_conqueredEmeraldGoldGradient != null) return _conqueredEmeraldGoldGradient;
+            var g = new Gradient();
+            g.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(0.20f, 0.92f, 0.56f), 0.0f),
+                    new GradientColorKey(new Color(0.98f, 0.82f, 0.30f), 0.5f),
+                    new GradientColorKey(new Color(0.20f, 0.92f, 0.56f), 1.0f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.84f, 0.0f),
+                    new GradientAlphaKey(0.90f, 0.5f),
+                    new GradientAlphaKey(0.84f, 1.0f)
+                });
+            _conqueredEmeraldGoldGradient = g;
+            return g;
+        }
+
+        private static Gradient GetSolidRingGradient()
+        {
+            if (_solidRingGradient != null) return _solidRingGradient;
+            var g = new Gradient();
+            g.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(Color.white, 0.0f),
+                    new GradientColorKey(Color.white, 1.0f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(1.0f, 0.0f),
+                    new GradientAlphaKey(1.0f, 1.0f)
+                });
+            _solidRingGradient = g;
+            return g;
+        }
+
+        private static void ApplySolidRingColor(LineRenderer lr, Color c)
+        {
+            var g = GetSolidRingGradient();
+            SolidRingColorKeys[0].color = c;
+            SolidRingColorKeys[0].time = 0.0f;
+            SolidRingColorKeys[1].color = c;
+            SolidRingColorKeys[1].time = 1.0f;
+            SolidRingAlphaKeys[0].alpha = c.a;
+            SolidRingAlphaKeys[0].time = 0.0f;
+            SolidRingAlphaKeys[1].alpha = c.a;
+            SolidRingAlphaKeys[1].time = 1.0f;
+            g.SetKeys(SolidRingColorKeys, SolidRingAlphaKeys);
+            lr.colorGradient = g;
+        }
+
+        private static Color ResolveUnderSiegePulseColor(float unscaledTime)
+        {
+            float pulse01 = 0.5f + 0.5f * Mathf.Sin(unscaledTime * 6.5f);
+            return Color.Lerp(
+                new Color(0.76f, 0.08f, 0.14f, 0.78f),
+                new Color(1.00f, 0.22f, 0.26f, 1.00f),
+                pulse01);
+        }
+
+        private static Color ResolveConquestRingColor(PlanetConquestRecord rec, bool isUnderSiege, bool isFirstTarget, float unscaledTime, out bool useEmeraldGoldGradient)
+        {
+            useEmeraldGoldGradient = false;
+            if (isUnderSiege)
+                return ResolveUnderSiegePulseColor(unscaledTime);
+
+            if (rec != null && rec.IsFirstBase)
+                return new Color(0.18f, 0.88f, 1.00f, 0.92f); // FirstBase: cyan
+
+            if (rec != null && rec.IsConquered)
+            {
+                useEmeraldGoldGradient = true;
+                return new Color(0.20f, 0.92f, 0.56f, 0.84f); // Conquered: emerald/gold
+            }
+
+            if (rec != null && rec.Stage == PlanetConquestStage.GroundConquestBattle)
+                return new Color(1.00f, 0.64f, 0.16f, 0.88f); // GroundConquestBattle: amber
+
+            if (rec != null && rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
+                return new Color(0.14f, 0.98f, 0.84f, 0.88f); // ReadyForMothershipLanding: bright teal
+
+            if (isFirstTarget)
+                return new Color(0.18f, 0.88f, 1.00f, 0.90f); // Recommended FirstBase: cyan
+
+            if (rec != null && rec.OrbitCleared)
+                return new Color(0.46f, 0.74f, 1.00f, 0.70f); // OrbitCleared: soft blue
+
+            if (rec != null && rec.Stage == PlanetConquestStage.OrbitalContested)
+                return new Color(0.46f, 0.54f, 0.64f, 0.44f); // OrbitalContested: muted slate
+
+            return new Color(0.46f, 0.54f, 0.64f, 0.36f); // Unexplored: muted slate
+        }
+
+        private void TickUnderSiegeConquestRings()
+        {
+            var sieges = _session?.PlanetConquest?.ActiveSieges;
+            if (sieges == null || sieges.Count == 0) return;
+
+            Color siegeCol = ResolveUnderSiegePulseColor(Time.unscaledTime);
+            for (int i = 0; i < sieges.Count; i++)
+            {
+                var siege = sieges[i];
+                if (siege == null || !siege.Active || string.IsNullOrEmpty(siege.PlanetId)) continue;
+                if (!_planetDockRings.TryGetValue(siege.PlanetId, out var ringGo) || ringGo == null) continue;
+                var lr = ringGo.GetComponent<LineRenderer>();
+                if (lr == null) continue;
+                ApplySolidRingColor(lr, siegeCol);
+            }
+        }
+
         public void RefreshConquestRings()
         {
             var conquest = _session?.PlanetConquest;
             if (conquest == null) return;
             bool hasFirst = conquest.HasFirstBase;
+            float now = Time.unscaledTime;
 
             foreach (var kv in _planetDockRings)
             {
@@ -1668,37 +1788,29 @@ namespace PlanetDiscover.Presentation
 
                 if (string.Equals(pid, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
                 {
-                    Color baseCol = new Color(0.24f, 0.96f, 0.88f, 0.90f);
-                    lr.startColor = baseCol;
-                    lr.endColor = baseCol;
+                    ApplySolidRingColor(lr, new Color(0.24f, 0.96f, 0.88f, 0.90f));
                     continue;
                 }
                 if (string.Equals(pid, PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId, StringComparison.OrdinalIgnoreCase))
                 {
-                    Color hubCol = new Color(0.98f, 0.82f, 0.34f, 0.82f);
-                    lr.startColor = hubCol;
-                    lr.endColor = hubCol;
+                    ApplySolidRingColor(lr, new Color(0.98f, 0.82f, 0.34f, 0.82f));
                     continue;
                 }
                 if (TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(pid))
                 {
-                    Color secretCol = new Color(0.84f, 0.46f, 1.00f, 0.78f);
-                    lr.startColor = secretCol;
-                    lr.endColor = secretCol;
+                    ApplySolidRingColor(lr, new Color(0.84f, 0.46f, 1.00f, 0.78f));
                     continue;
                 }
 
                 var rec = conquest.GetRecord(pid);
-                bool isConquered = rec != null && rec.IsConquered;
+                bool isUnderSiege = conquest.IsPlanetUnderSiege(pid);
                 bool isFirstTarget = !hasFirst && string.Equals(pid, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
 
-                Color c = isConquered
-                    ? new Color(0.18f, 0.96f, 0.88f, 0.65f)
-                    : isFirstTarget
-                        ? new Color(1.00f, 0.82f, 0.22f, 0.90f)
-                        : new Color(0.45f, 0.68f, 0.96f, 0.32f);
-                lr.startColor = c;
-                lr.endColor = c;
+                Color c = ResolveConquestRingColor(rec, isUnderSiege, isFirstTarget, now, out bool useEmeraldGoldGradient);
+                if (useEmeraldGoldGradient)
+                    lr.colorGradient = GetConqueredEmeraldGoldGradient();
+                else
+                    ApplySolidRingColor(lr, c);
             }
         }
 
@@ -3371,6 +3483,7 @@ namespace PlanetDiscover.Presentation
             }
             TickPlanetCloudLayers(dt);
             TickSecretPlanetExteriorVisuals(dt);
+            if (dt > 0f) TickUnderSiegeConquestRings();
             for (int i = 0; i < PhysicsWorld.OrbitalHubs.Count; i++)
             {
                 var h = PhysicsWorld.OrbitalHubs[i];

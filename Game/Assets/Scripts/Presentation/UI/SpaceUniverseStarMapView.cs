@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
@@ -69,6 +70,11 @@ namespace PlanetDiscover.Presentation.UI
             public int Enemies;
             public bool Conquered;
             public bool FirstBase;
+            public bool IsFoundedFirstBase;
+            public bool OrbitCleared;
+            public bool UnderSiege;
+            public PlanetConquestStage ConquestStage;
+            public PlanetConquestRecord ConquestRecord;
             public bool Locked;
             public bool Dim;
             public bool IsPlanetHub;
@@ -441,7 +447,8 @@ namespace PlanetDiscover.Presentation.UI
             m.IsRetrograde = false;
             m.Velocity = CosmicVec3.Zero;
             m.Name = ""; m.Subtitle = ""; m.Chapter = ""; m.Section = StarMapSection.Exploration;
-            m.Enemies = 0; m.Conquered = m.FirstBase = m.Locked = m.Dim = m.IsPlanetHub = false; m.VisualIdx = 0;
+            m.Enemies = 0; m.Conquered = m.FirstBase = m.IsFoundedFirstBase = m.OrbitCleared = m.UnderSiege = m.Locked = m.Dim = m.IsPlanetHub = false;
+            m.ConquestStage = PlanetConquestStage.Unexplored; m.ConquestRecord = null; m.VisualIdx = 0;
             return m;
         }
 
@@ -569,6 +576,11 @@ namespace PlanetDiscover.Presentation.UI
                     m.Chapter = entry.ChapterLabel;
                     m.Section = entry.Section;
                     var rec = conquest?.GetRecord(b.BodyId);
+                    m.ConquestRecord = rec;
+                    m.ConquestStage = rec != null ? rec.Stage : PlanetConquestStage.Unexplored;
+                    m.OrbitCleared = rec != null && rec.OrbitCleared;
+                    m.IsFoundedFirstBase = rec != null && rec.IsFirstBase;
+                    m.UnderSiege = conquest != null && conquest.IsPlanetUnderSiege(b.BodyId);
                     m.Conquered = rec != null && rec.IsConquered;
                     m.FirstBase = string.Equals(b.BodyId, firstBaseId, StringComparison.OrdinalIgnoreCase);
                     m.Enemies = ctrl.CountAliveEnemiesNearPlanet(b.BodyId);
@@ -962,6 +974,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (m.IsPlanetHub) return 8;
                     return (IsExpanded && upx > 52f) || upx > 140f ? 2 : -1;
             }
+            if (m.UnderSiege) return 9;
             if (m.FirstBase) return 8;
             if (RealScale)
                 return IsExpanded || _zoom >= 2.4f ? (m.Section == StarMapSection.Story ? 6 : 4) : -1;
@@ -1075,6 +1088,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else _secretRingCaption.style.display = DisplayStyle.None;
 
+            float pulseTime = Time.unscaledTime;
             int used = 0;
             for (int k = 0; k < cnt; k++)
             {
@@ -1083,8 +1097,30 @@ namespace PlanetDiscover.Presentation.UI
                 float fs = IsExpanded ? (Prio[k] >= 10 ? 15f : big ? 13f : 11.5f) : (Prio[k] >= 10 ? 11f : 9f);
                 float bfs = IsExpanded ? 9.5f : 8f;
                 string badge = (m.Kind == KindPlanet || m.Kind == KindHub) ? m.Chapter : (m.Kind == KindBlackHole ? m.Subtitle : "");
-                if (m.Kind == KindPlanet && m.Section == StarMapSection.Secret) badge = en ? "SECRET" : "SECRETO";
-                if (!IsExpanded && Prio[k] < 10) badge = "";
+                Color conquestBadgeCol = Gold;
+                bool hasConquestOverride = false;
+                if (m.Kind == KindPlanet)
+                {
+                    bool showConquestBadge = m.UnderSiege
+                        || m.IsFoundedFirstBase
+                        || m.Conquered
+                        || m.ConquestStage == PlanetConquestStage.GroundConquestBattle
+                        || m.ConquestStage == PlanetConquestStage.ReadyForMothershipLanding
+                        || (m.OrbitCleared && m.Section != StarMapSection.Story)
+                        || (m.ConquestStage == PlanetConquestStage.OrbitalContested && Prio[k] >= 10 && string.IsNullOrEmpty(badge));
+                    if (showConquestBadge && SpaceFlightHudOverlay.TryResolveConquestBadge(
+                        m.ConquestRecord, m.UnderSiege, m.FirstBase && !m.Conquered, compact: true, out string cBadge, out Color cCol))
+                    {
+                        badge = cBadge;
+                        conquestBadgeCol = cCol;
+                        hasConquestOverride = true;
+                    }
+                    else if (m.Section == StarMapSection.Secret)
+                    {
+                        badge = en ? "SECRET" : "SECRETO";
+                    }
+                }
+                if (!IsExpanded && Prio[k] < 10 && !m.UnderSiege) badge = "";
                 float tw = m.Name.Length * fs * 0.63f + 8f;
                 float bw = string.IsNullOrEmpty(badge) ? 0f : badge.Length * bfs * 0.68f + 14f;
                 float boxW = Math.Max(tw, bw);
@@ -1139,20 +1175,35 @@ namespace PlanetDiscover.Presentation.UI
                 if (m.Kind == KindBlackHole) nc = new Color(1.00f, 0.66f, 0.86f);
                 else if (m.Kind == KindHub) nc = new Color(1.00f, 0.86f, 0.46f);
                 else if (m.Kind == KindSun) nc = new Color(1.00f, 0.86f, 0.60f, 0.85f);
+                else if (m.UnderSiege) nc = new Color(1.00f, 0.46f, 0.48f);
+                else if (m.IsFoundedFirstBase) nc = new Color(0.46f, 0.94f, 1.00f);
                 else if (m.FirstBase) nc = new Color(1.00f, 0.90f, 0.50f);
+                else if (m.Conquered) nc = new Color(0.44f, 0.94f, 0.66f);
                 else if (m.Section == StarMapSection.Secret) nc = new Color(0.84f, 0.70f, 1.00f);
                 else if (m.Section == StarMapSection.Story) nc = Color.white;
                 else nc = new Color(0.80f, 0.90f, 1.00f);
                 slot.Name.style.color = nc;
                 if (bw > 0f)
                 {
-                    Color bc = m.Kind == KindBlackHole
-                        ? new Color(0.94f, 0.36f, 0.70f)
-                        : (m.Kind == KindHub ? m.Col : (m.Section == StarMapSection.Secret ? Violet : Gold));
+                    Color bc = hasConquestOverride
+                        ? conquestBadgeCol
+                        : (m.Kind == KindBlackHole
+                            ? new Color(0.94f, 0.36f, 0.70f)
+                            : (m.Kind == KindHub ? m.Col : (m.Section == StarMapSection.Secret ? Violet : Gold)));
+                    if (m.UnderSiege)
+                    {
+                        float p01 = 0.5f + 0.5f * Mathf.Sin(pulseTime * 6.5f);
+                        slot.Badge.style.color = Color.Lerp(new Color(1.00f, 0.78f, 0.80f), Color.white, p01);
+                        slot.Badge.style.backgroundColor = Color.Lerp(new Color(0.40f, 0.04f, 0.06f, 0.94f), new Color(0.68f, 0.07f, 0.10f, 0.98f), p01);
+                        SetBorder(slot.Badge, 1, Color.Lerp(new Color(0.92f, 0.22f, 0.24f, 0.85f), new Color(1.00f, 0.38f, 0.40f, 1.00f), p01));
+                    }
+                    else
+                    {
+                        slot.Badge.style.color = bc;
+                        slot.Badge.style.backgroundColor = new Color(bc.r * 0.25f, bc.g * 0.2f, bc.b * 0.12f, 0.85f);
+                        SetBorder(slot.Badge, 1, new Color(bc.r, bc.g, bc.b, 0.85f));
+                    }
                     slot.Badge.text = badge;
-                    slot.Badge.style.color = bc;
-                    slot.Badge.style.backgroundColor = new Color(bc.r * 0.25f, bc.g * 0.2f, bc.b * 0.12f, 0.85f);
-                    SetBorder(slot.Badge, 1, new Color(bc.r, bc.g, bc.b, 0.85f));
                     slot.Badge.style.display = DisplayStyle.Flex;
                 }
                 else slot.Badge.style.display = DisplayStyle.None;
@@ -1338,9 +1389,13 @@ namespace PlanetDiscover.Presentation.UI
                 string eta = FormatEtaSafe(ComputeMarkerEtaSeconds(m, dist, cruise));
                 string physBlock = FormatMarkerPhysicsBlock(m, en, IsExpanded);
                 string sub = string.IsNullOrEmpty(m.Subtitle) ? "" : $"<color=#9FC8F0>{m.Subtitle}</color>\n";
-                string status = m.FirstBase
-                    ? (en ? "Your 1st base" : "Sua 1ª base")
-                    : (m.Conquered ? (en ? "Conquered colony" : "Colônia conquistada") : (en ? "Unexplored" : "Inexplorado"));
+                string status = SpaceFlightHudOverlay.FormatConquestStageDetails(m.ConquestRecord, m.UnderSiege, m.FirstBase && !m.Conquered);
+                if (string.IsNullOrEmpty(status))
+                {
+                    status = m.FirstBase
+                        ? (en ? "Your 1st base" : "Sua 1ª base")
+                        : (m.Conquered ? (en ? "Conquered colony" : "Colônia conquistada") : (en ? "Unexplored" : "Inexplorado"));
+                }
                 string enemies = m.Enemies > 0
                     ? (en
                         ? (m.Enemies == 1 ? "<color=#FF7A82>1 ship in orbit</color>" : $"<color=#FF7A82>{m.Enemies} ships in orbit</color>")
@@ -1750,11 +1805,53 @@ namespace PlanetDiscover.Presentation.UI
                     DashedCircle(p, c, r + 9f, new Color(Violet.r, Violet.g, Violet.b, 0.6f * dimA), 1.2f, 18);
 
                 if (m.Dim) continue;
+                if (m.Kind == KindPlanet)
+                {
+                    if (m.UnderSiege)
+                    {
+                        float sp01 = 0.5f + 0.5f * Mathf.Sin(t * 6.5f + i);
+                        Color sc = Color.Lerp(new Color(0.76f, 0.08f, 0.14f, 0.72f), new Color(1.00f, 0.22f, 0.26f, 1.00f), sp01);
+                        Circle(p, c, r + 5.2f + sp01 * 2.2f, sc, IsExpanded ? 2.2f : 1.5f);
+                        float sRot = -t * 2.6f;
+                        Arc(p, c, r + 8.5f, sRot, sRot + 1.4f, sc, IsExpanded ? 1.8f : 1.2f);
+                        Arc(p, c, r + 8.5f, sRot + Mathf.PI, sRot + Mathf.PI + 1.4f, sc, IsExpanded ? 1.8f : 1.2f);
+                    }
+                    else if (m.IsFoundedFirstBase)
+                    {
+                        Circle(p, c, r + 4.4f, new Color(0.18f, 0.88f, 1.00f, 0.92f), IsExpanded ? 1.8f : 1.2f);
+                    }
+                    else if (m.Conquered)
+                    {
+                        Circle(p, c, r + 4.2f, new Color(0.20f, 0.92f, 0.56f, 0.86f), IsExpanded ? 1.6f : 1.1f);
+                        Arc(p, c, r + 6.0f, t * 0.4f, t * 0.4f + 2.2f, new Color(0.98f, 0.82f, 0.30f, 0.72f), IsExpanded ? 1.2f : 0.9f);
+                    }
+                    else if (m.ConquestStage == PlanetConquestStage.GroundConquestBattle)
+                    {
+                        Circle(p, c, r + 4.4f, new Color(1.00f, 0.64f, 0.16f, 0.88f), IsExpanded ? 1.7f : 1.1f);
+                    }
+                    else if (m.ConquestStage == PlanetConquestStage.ReadyForMothershipLanding)
+                    {
+                        Circle(p, c, r + 4.2f, new Color(0.14f, 0.98f, 0.84f, 0.88f), IsExpanded ? 1.6f : 1.1f);
+                    }
+                    else if (m.FirstBase)
+                    {
+                        Circle(p, c, r + 4.2f, new Color(0.18f, 0.88f, 1.00f, 0.86f), IsExpanded ? 1.6f : 1.1f);
+                    }
+                    else if (m.OrbitCleared)
+                    {
+                        Circle(p, c, r + 3.8f, new Color(0.46f, 0.74f, 1.00f, 0.68f), IsExpanded ? 1.3f : 0.9f);
+                    }
+                    else if (m.ConquestStage == PlanetConquestStage.OrbitalContested)
+                    {
+                        Circle(p, c, r + 3.4f, new Color(0.46f, 0.54f, 0.64f, 0.46f), IsExpanded ? 1.0f : 0.8f);
+                    }
+                }
                 float iconS = IsExpanded ? Mathf.Clamp(r * 0.42f, 5f, 8f) : 4f;
                 Vector2 tr = c + new Vector2(r * 0.78f, -r * 0.78f) + new Vector2(iconS * 0.6f, -iconS * 0.6f);
                 Vector2 tl = c + new Vector2(-r * 0.78f, -r * 0.78f) + new Vector2(-iconS * 0.6f, -iconS * 0.6f);
-                if (m.FirstBase) Crown(p, tl, iconS, Gold);
-                else if (m.Conquered) Shield(p, tl, iconS, new Color(0.34f, 1.00f, 0.88f, 1f));
+                if (m.UnderSiege && (IsExpanded || r >= 5f)) Triangle(p, tl, iconS, new Color(1.00f, 0.24f, 0.28f, 1f));
+                else if (m.FirstBase) Crown(p, tl, iconS, m.IsFoundedFirstBase ? new Color(0.18f, 0.88f, 1.00f, 1f) : Gold);
+                else if (m.Conquered) Shield(p, tl, iconS, new Color(0.32f, 0.92f, 0.56f, 1f));
                 if (m.Enemies > 0)
                 {
                     float pulse = 0.55f + 0.35f * Mathf.Sin(t * 4f + i);
@@ -1879,10 +1976,15 @@ namespace PlanetDiscover.Presentation.UI
             var r1 = LegendRow(); var r2 = LegendRow();
             box.Add(r1); box.Add(r2);
             bool exp = IsExpanded;
-            LegendItem(r1, 0, Gold, LocalizationCatalog.T("1ª base / capital", "1st base / capital"), exp);
-            LegendItem(r1, 1, new Color(0.34f, 1.00f, 0.88f), LocalizationCatalog.T("Conquistado", "Conquered"), exp);
-            LegendItem(r1, 2, Danger, LocalizationCatalog.T("Hostil (naves)", "Hostile (ships)"), exp);
+            LegendItem(r1, 0, new Color(0.18f, 0.88f, 1.00f), ConquestLocalization.T("conquest.first_base", "1ª base", "1st base"), exp);
+            LegendItem(r1, 1, new Color(0.32f, 0.92f, 0.56f), ConquestLocalization.T("modal.conquered", "Conquistado", "Conquered"), exp);
+            LegendItem(r1, 2, new Color(1.00f, 0.24f, 0.28f), ConquestLocalization.T("modal.under_siege", "Sob cerco", "Under siege"), exp);
+            LegendItem(r1, 4, new Color(1.00f, 0.64f, 0.16f), ConquestLocalization.T("modal.ground_battle", "Batalha terrestre", "Ground battle"), exp);
+            LegendItem(r1, 4, new Color(0.14f, 0.98f, 0.84f), ConquestLocalization.T("modal.ready_landing", "Pronto p/ pouso", "Ready landing"), exp);
+            LegendItem(r1, 4, new Color(0.46f, 0.74f, 1.00f), LocalizationCatalog.T("Órbita limpa", "Orbit clear"), exp);
+            LegendItem(r1, 4, new Color(0.46f, 0.54f, 0.64f), LocalizationCatalog.T("Contestada", "Contested"), exp);
             LegendItem(r1, 3, new Color(1.00f, 0.50f, 0.50f), LocalizationCatalog.T("Bloqueado", "Locked"), exp);
+            LegendItem(r2, 2, Danger, LocalizationCatalog.T("Hostil (naves)", "Hostile (ships)"), exp);
             LegendItem(r2, 4, StoryRingCol, LocalizationCatalog.T("História", "Story"), exp);
             LegendItem(r2, 4, new Color(0.36f, 0.82f, 1.00f), LocalizationCatalog.T("Exploração", "Exploration"), exp);
             LegendItem(r2, 5, Violet, LocalizationCatalog.T("Secreto", "Secret"), exp);

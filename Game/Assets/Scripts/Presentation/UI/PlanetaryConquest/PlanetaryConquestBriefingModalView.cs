@@ -25,7 +25,59 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private const string IconStarPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_star";
         private const string IconClosePath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_close";
 
-        private static bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+        private static GameLanguage ActiveLang => LocalizationCatalog.ActiveLanguage;
+
+        private static string Loc(string key, string pt, string en)
+        {
+            var lang = ActiveLang;
+            if (lang == GameLanguage.BR)
+                return pt ?? en ?? string.Empty;
+            if (!string.IsNullOrEmpty(key))
+            {
+                string fromCat = ConquestLocalization.Get(lang, key, null, null);
+                if (!string.Equals(fromCat, key, StringComparison.Ordinal))
+                    return fromCat;
+            }
+            return LocalizationCatalog.T(pt, en, lang);
+        }
+
+        private static string LocFmt(string key, string ptFmt, string enFmt, params object[] args)
+        {
+            var lang = ActiveLang;
+            if (lang == GameLanguage.BR)
+                return SafeFormat(ptFmt ?? enFmt ?? string.Empty, args);
+            if (!string.IsNullOrEmpty(key))
+            {
+                string fromCat = ConquestLocalization.Get(lang, key, null, null);
+                if (!string.Equals(fromCat, key, StringComparison.Ordinal))
+                    return ConquestLocalization.FormatLang(lang, key, ptFmt, enFmt, args);
+            }
+            return SafeFormat(LocalizationCatalog.T(ptFmt, enFmt, lang), args);
+        }
+
+        private static string LocGenText(string pt, string key = null)
+        {
+            if (string.IsNullOrEmpty(pt))
+                return string.Empty;
+            var lang = ActiveLang;
+            if (lang == GameLanguage.BR || lang == GameLanguage.PT)
+                return pt;
+            if (!string.IsNullOrEmpty(key))
+            {
+                string fromCat = ConquestLocalization.Get(lang, key, null, null);
+                if (!string.Equals(fromCat, key, StringComparison.Ordinal))
+                    return fromCat;
+            }
+            return LocalizationCatalog.TranslateText(pt, lang);
+        }
+
+        private static string SafeFormat(string pattern, params object[] args)
+        {
+            if (string.IsNullOrEmpty(pattern) || args == null || args.Length == 0)
+                return pattern ?? string.Empty;
+            try { return string.Format(pattern, args); }
+            catch (FormatException) { return pattern; }
+        }
 
         private UIDocument _document;
         private PanelSettings _fallbackPanelSettings;
@@ -127,10 +179,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         {
             _root.Clear();
             SquadConquestCatalog.EnsureInitialized();
-            bool en = IsEnglish;
 
             string planetId = _planet != null ? _planet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId;
-            string planetName = _planet != null ? _planet.Name : "Terra Nova";
+            string planetName = _planet != null ? _planet.Name : Loc("conquest.terra_nova", "Terra Nova", "Terra Nova");
             int tier = _planet != null ? Mathf.Max(1, _planet.DangerLevel) : 1;
             var theater = _planet != null
                 ? SquadPlanetTheaterCatalog.GetForPlanet(_planet)
@@ -174,26 +225,47 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             kickerRow.AddToClassList("pc-kicker-row");
             AddPngIcon(kickerRow, IconStarPath, 14f);
             var kicker = new Label(underSiege
-                ? (en ? "COLONY DEFENSE | ACTIVE ARCHON SIEGE" : "DEFESA DE COLÔNIA | CERCO ARCONDE ATIVO")
-                : (en ? "PLANETARY CONQUEST | STARCRAFT + LOL + WARCRAFT" : "CONQUISTA PLANETÁRIA | MODO STARCRAFT + LOL + WARCRAFT"));
+                ? Loc("briefing.kicker_siege",
+                    "DEFESA DE COLÔNIA | CERCO ARCONDE ATIVO",
+                    "COLONY DEFENSE | ACTIVE ARCHON SIEGE")
+                : Loc("briefing.kicker_conquest",
+                    "CONQUISTA PLANETÁRIA | MODO STARCRAFT + LOL + WARCRAFT",
+                    "PLANETARY CONQUEST | STARCRAFT + LOL + WARCRAFT"));
             kicker.AddToClassList("pc-kicker-text");
             kickerRow.Add(kicker);
             AddPngIcon(kickerRow, IconStarPath, 14f);
             hLeft.Add(kickerRow);
 
-            string layoutLabel = theater != null ? FormatLayoutLabel(theater.LayoutKind, en) : (en ? "Aurora Rift" : "Fenda de Aurora");
+            string layoutLabel = theater != null
+                ? FormatLayoutLabel(theater.LayoutKind)
+                : Loc("briefing.layout_aurora", "Fenda de Aurora", "Aurora Rift");
             var title = new Label(underSiege
-                ? (en ? $"DEFEND {planetName.ToUpperInvariant()}  (TIER {tier})  |  {layoutLabel.ToUpperInvariant()}" : $"DEFENDER {planetName.ToUpperInvariant()}  (TIER {tier})  |  {layoutLabel.ToUpperInvariant()}")
-                : (en ? $"INVASION OF {planetName.ToUpperInvariant()}  (TIER {tier})  |  {layoutLabel.ToUpperInvariant()}" : $"INVASÃO DE {planetName.ToUpperInvariant()}  (TIER {tier})  |  {layoutLabel.ToUpperInvariant()}"));
+                ? LocFmt("briefing.title_defend",
+                    "DEFENDER {0}  (TIER {1})  |  {2}",
+                    "DEFEND {0}  (TIER {1})  |  {2}",
+                    planetName.ToUpperInvariant(), tier, layoutLabel.ToUpperInvariant())
+                : LocFmt("briefing.title_invade",
+                    "INVASÃO DE {0}  (TIER {1})  |  {2}",
+                    "INVASION OF {0}  (TIER {1})  |  {2}",
+                    planetName.ToUpperInvariant(), tier, layoutLabel.ToUpperInvariant()));
             title.AddToClassList("pc-title");
             hLeft.Add(title);
 
             string biomeLabel = _planet != null
-                ? (en ? $"{_planet.Biome} | Rarity {_planet.Rarity} | Min Lv. {_planet.RequiredMinLevel}" : $"{_planet.Biome} | Raridade {_planet.Rarity} | Nível Mín. {_planet.RequiredMinLevel}")
-                : (en ? "Frontier Sector" : "Setor Frontier");
+                ? LocFmt("briefing.biome_meta",
+                    "{0} | Raridade {1} | Nível Mín. {2}",
+                    "{0} | Rarity {1} | Min Lv. {2}",
+                    _planet.Biome, _planet.Rarity, _planet.RequiredMinLevel)
+                : Loc("briefing.frontier_sector", "Setor Frontier", "Frontier Sector");
             var sub = new Label(underSiege
-                ? (en ? $"Repel the Archon Generals in {layoutLabel} to restore 100% tribute and earn defense bonuses | {biomeLabel}" : $"Expulse os Generais Arcondes em {layoutLabel} para restaurar 100% dos tributos e garantir bônus de defesa | {biomeLabel}")
-                : (en ? $"Destroy the Archon Citadel in {layoutLabel} to unlock BASE MODE + Warcraft Harvesters on {planetName} | {biomeLabel}" : $"Destrua a Cidadela Arconde em {layoutLabel} para liberar o MODO BASE + Coletores Warcraft em {planetName} | {biomeLabel}"));
+                ? LocFmt("briefing.sub_defend",
+                    "Expulse os Generais Arcondes em {0} para restaurar 100% dos tributos e garantir bônus de defesa | {1}",
+                    "Repel the Archon Generals in {0} to restore 100% tribute and earn defense bonuses | {1}",
+                    layoutLabel, biomeLabel)
+                : LocFmt("briefing.sub_invade",
+                    "Destrua a Cidadela Arconde em {0} para liberar o MODO BASE + Coletores Warcraft em {1} | {2}",
+                    "Destroy the Archon Citadel in {0} to unlock BASE MODE + Warcraft Harvesters on {1} | {2}",
+                    layoutLabel, planetName, biomeLabel));
             sub.AddToClassList("pc-subtitle");
             hLeft.Add(sub);
 
@@ -213,21 +285,26 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             theaterInfoCol.AddToClassList("pc-intel-left");
             intelBar.Add(theaterInfoCol);
 
-            var theaterNameLbl = new Label(en
-                ? $"THEATER: {layoutLabel.ToUpperInvariant()}  |  2 TACTICAL RELAYS (+25% economy / -30% Orbital CD)"
-                : $"TEATRO: {layoutLabel.ToUpperInvariant()}  |  2 RELÉS TÁTICOS (+25% economia / -30% CD Orbital)");
+            var theaterNameLbl = new Label(LocFmt("briefing.theater_bar",
+                "TEATRO: {0}  |  2 RELÉS TÁTICOS (+25% economia / -30% CD Orbital)",
+                "THEATER: {0}  |  2 TACTICAL RELAYS (+25% economy / -30% Orbital CD)",
+                layoutLabel.ToUpperInvariant()));
             theaterNameLbl.AddToClassList("pc-card-title");
             theaterNameLbl.AddToClassList("pc-intel-title");
             theaterInfoCol.Add(theaterNameLbl);
 
             bool hasHazard = theater != null && theater.HazardKind != SquadBiomeHazardKind.None;
             string hazardText = hasHazard
-                ? (en
-                    ? $"[BIOME HAZARD] {FormatHazardLabel(theater.HazardKind, true)} every {theater.HazardIntervalSeconds:0}s (dmg {theater.HazardDamage}, radius {theater.HazardRadius:0.#}m)"
-                    : $"[ALERTA DE BIOMA] {FormatHazardLabel(theater.HazardKind, false)} a cada {theater.HazardIntervalSeconds:0}s (dano {theater.HazardDamage}, raio {theater.HazardRadius:0.#}m)")
-                : (en
-                    ? "Stable climate — no periodic environmental hazard in this theater."
-                    : "Clima estável — sem perigo ambiental periódico neste teatro.");
+                ? LocFmt("briefing.hazard_active",
+                    "[ALERTA DE BIOMA] {0} a cada {1:0}s (dano {2}, raio {3:0.#}m)",
+                    "[BIOME HAZARD] {0} every {1:0}s (dmg {2}, radius {3:0.#}m)",
+                    FormatHazardLabel(theater.HazardKind),
+                    theater.HazardIntervalSeconds,
+                    theater.HazardDamage,
+                    theater.HazardRadius)
+                : Loc("briefing.hazard_none",
+                    "Clima estável — sem perigo ambiental periódico neste teatro.",
+                    "Stable climate — no periodic environmental hazard in this theater.");
             var hazardLbl = new Label(hazardText);
             hazardLbl.AddToClassList("pc-intel-hazard");
             hazardLbl.AddToClassList(hasHazard ? "pc-intel-hazard--warn" : "pc-intel-hazard--safe");
@@ -242,13 +319,17 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             float warpPct = galacticBonuses != null ? galacticBonuses.WarpFuelDiscountPct : 0f;
             int bonusSup = galacticBonuses != null ? galacticBonuses.InitialRtsSupplyBonus : 0;
 
-            var empireHead = new Label(en ? $"GALACTIC EMPIRE ({colCount} COLONIES)" : $"IMPÉRIO GALÁCTICO ({colCount} COLÔNIAS)");
+            var empireHead = new Label(LocFmt("briefing.empire_head",
+                "IMPÉRIO GALÁCTICO ({0} COLÔNIAS)",
+                "GALACTIC EMPIRE ({0} COLONIES)",
+                colCount));
             empireHead.AddToClassList("pc-intel-empire-head");
             empireCol.Add(empireHead);
 
-            var empireVals = new Label(en
-                ? $"+{prodPct:0}% prod  /  -{warpPct:0}% warp  /  +{bonusSup} starting RTS supply"
-                : $"+{prodPct:0}% prod  /  -{warpPct:0}% warp  /  +{bonusSup} sup RTS inicial");
+            var empireVals = new Label(LocFmt("briefing.empire_vals",
+                "+{0:0}% prod  /  -{1:0}% warp  /  +{2} sup RTS inicial",
+                "+{0:0}% prod  /  -{1:0}% warp  /  +{2} starting RTS supply",
+                prodPct, warpPct, bonusSup));
             empireVals.AddToClassList("pc-intel-empire-vals");
             empireCol.Add(empireVals);
 
@@ -262,7 +343,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             colAnu.AddToClassList("pc-briefing-col");
             cols.Add(colAnu);
 
-            var anuHead = new Label(en ? "ANU BASE | SOVEREIGN EXPEDITION (YOUR ARMY)" : "BASE ANU | EXPEDIÇÃO SOBERANA (SEU EXÉRCITO)");
+            var anuHead = new Label(Loc("briefing.anu_head",
+                "BASE ANU | EXPEDIÇÃO SOBERANA (SEU EXÉRCITO)",
+                "ANU BASE | SOVEREIGN EXPEDITION (YOUR ARMY)"));
             anuHead.AddToClassList("pc-section-heading");
             colAnu.Add(anuHead);
 
@@ -273,40 +356,53 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             int extraAnuCount = SquadExpandedRosterCatalog.AnuTacticalUnits.Count + CountLotDByFaction(SquadFaction.Expedition);
             AddModuleSummaryRow(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel",
-                en ? "ANU Citadel + Upgradeable Towers (Lv.1 to Lv.5)" : "Cidadela ANU + Torres Evoluíveis (Nv.1 a Nv.5)",
-                en
-                    ? "Built with Terra Nova & Aurea-Nexo 3D assets. Upgrade Towers (anti-Cosmic at Lv.4!), Citadel, Barracks, Den, Hangar & Mine!"
-                    : "Construída com os assets 3D de Terra Nova e Áurea-Nexo. Evolua Torres (anti-Cósmico no Nv.4!), Cidadela, Quartel, Covil, Hangar e Mina!");
+                Loc("briefing.mod_citadel_title",
+                    "Cidadela ANU + Torres Evoluíveis (Nv.1 a Nv.5)",
+                    "ANU Citadel + Upgradeable Towers (Lv.1 to Lv.5)"),
+                Loc("briefing.mod_citadel_desc",
+                    "Construída com os assets 3D de Terra Nova e Áurea-Nexo. Evolua Torres (anti-Cósmico no Nv.4!), Cidadela, Quartel, Covil, Hangar e Mina!",
+                    "Built with Terra Nova & Aurea-Nexo 3D assets. Upgrade Towers (anti-Cosmic at Lv.4!), Citadel, Barracks, Den, Hangar & Mine!"));
 
             AddModuleSummaryRow(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_barracks_classes",
-                en
-                    ? $"Ground Troops: {SquadConquestCatalog.AnuGroundClasses.Count} Classes + {SquadConquestCatalog.AnuUniqueClasses.Count} Uniques + {extraAnuCount} Tactical/Orbital"
-                    : $"Tropas Terrenas: {SquadConquestCatalog.AnuGroundClasses.Count} Classes + {SquadConquestCatalog.AnuUniqueClasses.Count} Únicos + {extraAnuCount} Táticas/Orbitais",
-                en
-                    ? "All Arcana Classes, Unique Heroes, tactical Detectors/Stealth, and vertical Ground/Air/Cosmic squads across 3 lanes!"
-                    : "Todas as Classes Arcanas, Heróis Únicos, Detectores/Furtivas e tropas verticais Solo/Aérea/Cósmica nas 3 rotas (Topo/Meio/Baixo)!");
+                LocFmt("briefing.mod_barracks_title",
+                    "Tropas Terrenas: {0} Classes + {1} Únicos + {2} Táticas/Orbitais",
+                    "Ground Troops: {0} Classes + {1} Uniques + {2} Tactical/Orbital",
+                    SquadConquestCatalog.AnuGroundClasses.Count,
+                    SquadConquestCatalog.AnuUniqueClasses.Count,
+                    extraAnuCount),
+                Loc("briefing.mod_barracks_desc",
+                    "Todas as Classes Arcanas, Heróis Únicos, Detectores/Furtivas e tropas verticais Solo/Aérea/Cósmica nas 3 rotas (Topo/Meio/Baixo)!",
+                    "All Arcana Classes, Unique Heroes, tactical Detectors/Stealth, and vertical Ground/Air/Cosmic squads across 3 lanes!"));
 
             AddModuleSummaryRow(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_monster_den",
-                en ? $"ANU Monster Sanctuary ({SquadConquestCatalog.AnuMonsters.Count} Allied Creatures)" : $"Santuário de Monstros ANU ({SquadConquestCatalog.AnuMonsters.Count} Criaturas Aliadas)",
-                en
-                    ? "Mecha-Raccoon, Sentinel Bee, Quantum Frog, Magma Wolf, Wyvern, Crystal Guardian, and Mechanical Dragon with active Bestiary skills!"
-                    : "Mecha-Guaxinim, Abelha Sentinela, Sapo Quântico, Lobo Magma, Serpe, Guardião Cristal e Dragão Mecânico usando skills reais do Bestiário!");
+                LocFmt("briefing.mod_monster_title",
+                    "Santuário de Monstros ANU ({0} Criaturas Aliadas)",
+                    "ANU Monster Sanctuary ({0} Allied Creatures)",
+                    SquadConquestCatalog.AnuMonsters.Count),
+                Loc("briefing.mod_monster_desc",
+                    "Mecha-Guaxinim, Abelha Sentinela, Sapo Quântico, Lobo Magma, Serpe, Guardião Cristal e Dragão Mecânico usando skills reais do Bestiário!",
+                    "Mecha-Raccoon, Sentinel Bee, Quantum Frog, Magma Wolf, Wyvern, Crystal Guardian, and Mechanical Dragon with active Bestiary skills!"));
 
             AddModuleSummaryRow(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_ship_hangar",
-                en ? $"ANU Star Hangar ({SquadConquestCatalog.AnuShips.Count} Air/Cosmic Ships)" : $"Hangar Estelar ANU ({SquadConquestCatalog.AnuShips.Count} Naves Aéreas/Cósmicas)",
-                en
-                    ? "Falcon, Phoenix, Aegis Corvette, Enlil Lance, Ark of Anu & Leviathan flying across Air and Cosmic altitude layers!"
-                    : "Falcão, Fênix, Corveta Aegis, Lança de Enlil, Arca de Anu e Leviatã — voam nas camadas Aérea e Cósmica sobre cordilheiras!");
+                LocFmt("briefing.mod_ship_title",
+                    "Hangar Estelar ANU ({0} Naves Aéreas/Cósmicas)",
+                    "ANU Star Hangar ({0} Air/Cosmic Ships)",
+                    SquadConquestCatalog.AnuShips.Count),
+                Loc("briefing.mod_ship_desc",
+                    "Falcão, Fênix, Corveta Aegis, Lança de Enlil, Arca de Anu e Leviatã — voam nas camadas Aérea e Cósmica sobre cordilheiras!",
+                    "Falcon, Phoenix, Aegis Corvette, Enlil Lance, Ark of Anu & Leviathan flying across Air and Cosmic altitude layers!"));
 
             AddModuleSummaryRow(anuModulesScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine",
-                en ? "Warcraft Harvesters (Spider Rover | Hover Drone | Golem)" : "Coletores Warcraft (Rover Aranha | Hover Drone | Golem)",
-                en
-                    ? "Automatically harvest Crystals & Metals to fund Lv.1 to Lv.5 base upgrades (Organic Matter is exclusive for living troops; watch Upkeep tiers 50/80!)."
-                    : "Coletam Cristais e Metais automaticamente para financiar upgrades Nv.1 a 5 da base (Matéria Orgânica é exclusiva para tropas vivas; atenção ao Upkeep 50/80!).");
+                Loc("briefing.mod_worker_title",
+                    "Coletores Warcraft (Rover Aranha | Hover Drone | Golem)",
+                    "Warcraft Harvesters (Spider Rover | Hover Drone | Golem)"),
+                Loc("briefing.mod_worker_desc",
+                    "Coletam Cristais e Metais automaticamente para financiar upgrades Nv.1 a 5 da base (Matéria Orgânica é exclusiva para tropas vivas; atenção ao Upkeep 50/80!).",
+                    "Automatically harvest Crystals & Metals to fund Lv.1 to Lv.5 base upgrades (Organic Matter is exclusive for living troops; watch Upkeep tiers 50/80!)."));
 
             // Right: Base Arconde + Defending Generals
             var colArc = new VisualElement();
@@ -314,7 +410,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             colArc.AddToClassList("pc-briefing-col--archon");
             cols.Add(colArc);
 
-            var arcHead = new Label(en ? "ARCHON BASE | ENEMY FORCE & DEFENDING GENERALS" : "BASE ARCONDE | FORÇA CONTRÁRIA & GENERAIS DEFENSORES");
+            var arcHead = new Label(Loc("briefing.archon_head",
+                "BASE ARCONDE | FORÇA CONTRÁRIA & GENERAIS DEFENSORES",
+                "ARCHON BASE | ENEMY FORCE & DEFENDING GENERALS"));
             arcHead.AddToClassList("pc-section-heading");
             colArc.Add(arcHead);
 
@@ -325,15 +423,21 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             int arcExclusive = SquadExpandedRosterCatalog.ArchonExclusiveUnits.Count + CountLotDByFaction(SquadFaction.Void);
             AddModuleSummaryRow(arcScroll,
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel",
-                en ? "Archon Cathedral Fortress (NE)" : "Fortaleza Catedral Arconde (NE)",
-                en
-                    ? $"Cathedral Citadel, 4 Crimson Spire Towers, Crypt ({arcExclusive} exclusive/Lot D troops), Abyss Pit ({SquadConquestCatalog.ArchonMonsters.Count} Monsters) and Orbital Dock ({SquadConquestCatalog.ArchonShips.Count} Ships)."
-                    : $"Cidadela Catedral, 4 Torres Espinho Carmesim, Cripta ({arcExclusive} exclusivas/Lote D), Fossa Abissal ({SquadConquestCatalog.ArchonMonsters.Count} Monstros) e Doca Orbital ({SquadConquestCatalog.ArchonShips.Count} Naves da Armada Arconde).",
+                Loc("briefing.archon_fortress_title",
+                    "Fortaleza Catedral Arconde (NE)",
+                    "Archon Cathedral Fortress (NE)"),
+                LocFmt("briefing.archon_fortress_desc",
+                    "Cidadela Catedral, 4 Torres Espinho Carmesim, Cripta ({0} exclusivas/Lote D), Fossa Abissal ({1} Monstros) e Doca Orbital ({2} Naves da Armada Arconde).",
+                    "Cathedral Citadel, 4 Crimson Spire Towers, Crypt ({0} exclusive/Lot D troops), Abyss Pit ({1} Monsters) and Orbital Dock ({2} Ships).",
+                    arcExclusive,
+                    SquadConquestCatalog.ArchonMonsters.Count,
+                    SquadConquestCatalog.ArchonShips.Count),
                 isArchon: true);
 
-            var genSection = new Label(en
-                ? $"ARCHON GENERALS ASSIGNED TO {planetName.ToUpperInvariant()} ({generals.Count})"
-                : $"GENERAIS ARCONDE DESIGNADOS PARA {planetName.ToUpperInvariant()} ({generals.Count})");
+            var genSection = new Label(LocFmt("briefing.archon_generals_head",
+                "GENERAIS ARCONDE DESIGNADOS PARA {0} ({1})",
+                "ARCHON GENERALS ASSIGNED TO {0} ({1})",
+                planetName.ToUpperInvariant(), generals.Count));
             genSection.AddToClassList("pc-section-heading");
             arcScroll.Add(genSection);
 
@@ -364,18 +468,26 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 body.AddToClassList("pc-card-body");
                 card.Add(body);
 
-                var gName = new Label($"{gen.NamePt} — {gen.TitlePt}");
+                string genKeyPrefix = string.IsNullOrEmpty(gen.GeneralId) ? null : "general." + gen.GeneralId;
+                string gNameText = LocGenText(gen.NamePt, genKeyPrefix != null ? genKeyPrefix + ".name" : null);
+                string gTitleText = LocGenText(gen.TitlePt, genKeyPrefix != null ? genKeyPrefix + ".title" : null);
+                var gName = new Label($"{gNameText} — {gTitleText}");
                 gName.AddToClassList("pc-card-title");
                 gName.AddToClassList("pc-card-title--archon");
                 body.Add(gName);
 
-                var gMeta = new Label(en
-                    ? $"Archetype: {gen.RolePt}  |  HP {gen.HeroDef.Body.MaxHp:0}  |  DMG {gen.HeroDef.Body.Damage}  |  Range {gen.HeroDef.Body.AttackRange:0.#}m"
-                    : $"Arquétipo: {gen.RolePt}  |  HP {gen.HeroDef.Body.MaxHp:0}  |  Dano {gen.HeroDef.Body.Damage}  |  Alcance {gen.HeroDef.Body.AttackRange:0.#}m");
+                string gRoleText = LocGenText(gen.RolePt, genKeyPrefix != null ? genKeyPrefix + ".role" : null);
+                var gMeta = new Label(LocFmt("briefing.general_meta",
+                    "Arquétipo: {0}  |  HP {1:0}  |  Dano {2}  |  Alcance {3:0.#}m",
+                    "Archetype: {0}  |  HP {1:0}  |  DMG {2}  |  Range {3:0.#}m",
+                    gRoleText,
+                    gen.HeroDef.Body.MaxHp,
+                    gen.HeroDef.Body.Damage,
+                    gen.HeroDef.Body.AttackRange));
                 gMeta.AddToClassList("pc-card-meta");
                 body.Add(gMeta);
 
-                var gLore = new Label(gen.LorePt);
+                var gLore = new Label(LocGenText(gen.LorePt, genKeyPrefix != null ? genKeyPrefix + ".lore" : null));
                 gLore.AddToClassList("pc-card-desc");
                 body.Add(gLore);
 
@@ -387,7 +499,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     chip.AddToClassList("pc-skill-chip-row");
                     chip.AddToClassList("pc-skill-chip-row--archon");
                     AddPngIcon(chip, IconStarPath, 11f);
-                    var chipTxt = new Label(ab.NamePt);
+                    string abKey = string.IsNullOrEmpty(ab.SkillId) ? null : "skill." + ab.SkillId + ".name";
+                    var chipTxt = new Label(LocGenText(ab.NamePt, abKey));
                     chipTxt.AddToClassList("pc-skill-chip-text");
                     chipTxt.AddToClassList("pc-skill-chip-text--archon");
                     chip.Add(chipTxt);
@@ -405,20 +518,22 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             diffRow.AddToClassList("pc-tabs-group");
             footer.Add(diffRow);
 
-            var diffLbl = new Label(en ? "ARCHON AI DIFFICULTY: " : "DIFICULDADE DA IA ARCONDE: ");
+            var diffLbl = new Label(Loc("briefing.ai_difficulty",
+                "DIFICULDADE DA IA ARCONDE: ",
+                "ARCHON AI DIFFICULTY: "));
             diffLbl.AddToClassList("pc-kicker");
             diffLbl.AddToClassList("pc-diff-label");
             diffRow.Add(diffLbl);
 
-            AddDifficultyButton(diffRow, en ? "EASY" : "FÁCIL", SquadAiDifficulty.Easy);
-            AddDifficultyButton(diffRow, "NORMAL", SquadAiDifficulty.Normal);
-            AddDifficultyButton(diffRow, en ? "HARD" : "DIFÍCIL", SquadAiDifficulty.Hard);
+            AddDifficultyButton(diffRow, Loc("briefing.diff_easy", "FÁCIL", "EASY"), SquadAiDifficulty.Easy);
+            AddDifficultyButton(diffRow, Loc("briefing.diff_normal", "NORMAL", "NORMAL"), SquadAiDifficulty.Normal);
+            AddDifficultyButton(diffRow, Loc("briefing.diff_hard", "DIFÍCIL", "HARD"), SquadAiDifficulty.Hard);
 
             var ctaRow = new VisualElement();
             ctaRow.AddToClassList("pc-tabs-group");
             footer.Add(ctaRow);
 
-            var cancelBtn = new Button(Close) { text = en ? "CANCEL" : "CANCELAR" };
+            var cancelBtn = new Button(Close) { text = Loc("hud.cancel", "CANCELAR", "CANCEL").ToUpperInvariant() };
             cancelBtn.AddToClassList("pc-btn");
             cancelBtn.AddToClassList("pc-btn--disabled");
             cancelBtn.AddToClassList("pc-cancel-btn");
@@ -433,8 +548,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             })
             {
                 text = underSiege
-                    ? (en ? "DEFEND COLONY NOW" : "DEFENDER COLÔNIA AGORA")
-                    : (en ? "LAUNCH PLANETARY CONQUEST" : "INICIAR CONQUISTA PLANETÁRIA")
+                    ? Loc("conquest.defend_colony", "DEFENDER COLÔNIA AGORA", "DEFEND COLONY NOW").ToUpperInvariant()
+                    : Loc("briefing.launch_conquest", "INICIAR CONQUISTA PLANETÁRIA", "LAUNCH PLANETARY CONQUEST")
             };
             launchBtn.AddToClassList("pc-cta-launch");
             ctaRow.Add(launchBtn);
@@ -448,28 +563,39 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             return n;
         }
 
-        private static string FormatLayoutLabel(SquadTheaterLayoutKind layout, bool en)
+        private static string FormatLayoutLabel(SquadTheaterLayoutKind layout)
         {
             switch (layout)
             {
-                case SquadTheaterLayoutKind.ArquipelagoAbissal: return en ? "Abyssal Archipelago" : "Arquipélago Abissal";
-                case SquadTheaterLayoutKind.CaldeiraVulcanica: return en ? "Volcanic Caldera" : "Caldeira Vulcânica";
-                case SquadTheaterLayoutKind.LabirintoPrismas: return en ? "Prism Labyrinth" : "Labirinto de Prismas";
-                case SquadTheaterLayoutKind.CanyonDunas: return en ? "Dune Canyon" : "Cânion de Dunas";
-                case SquadTheaterLayoutKind.CidadelaEclipse: return en ? "Eclipse Citadel" : "Cidadela do Eclipse";
-                default: return en ? "Aurora Rift" : "Fenda de Aurora";
+                case SquadTheaterLayoutKind.ArquipelagoAbissal:
+                    return Loc("briefing.layout_archipelago", "Arquipélago Abissal", "Abyssal Archipelago");
+                case SquadTheaterLayoutKind.CaldeiraVulcanica:
+                    return Loc("briefing.layout_caldera", "Caldeira Vulcânica", "Volcanic Caldera");
+                case SquadTheaterLayoutKind.LabirintoPrismas:
+                    return Loc("briefing.layout_prism", "Labirinto de Prismas", "Prism Labyrinth");
+                case SquadTheaterLayoutKind.CanyonDunas:
+                    return Loc("briefing.layout_dunes", "Cânion de Dunas", "Dune Canyon");
+                case SquadTheaterLayoutKind.CidadelaEclipse:
+                    return Loc("briefing.layout_eclipse", "Cidadela do Eclipse", "Eclipse Citadel");
+                default:
+                    return Loc("briefing.layout_aurora", "Fenda de Aurora", "Aurora Rift");
             }
         }
 
-        private static string FormatHazardLabel(SquadBiomeHazardKind hazard, bool en)
+        private static string FormatHazardLabel(SquadBiomeHazardKind hazard)
         {
             switch (hazard)
             {
-                case SquadBiomeHazardKind.MagmaPulse: return en ? "Magma Pulse" : "Pulso de Magma";
-                case SquadBiomeHazardKind.IonicTide: return en ? "Ionic Tide (stun)" : "Maré Iônica (atordoamento)";
-                case SquadBiomeHazardKind.SporeStorm: return en ? "Spore Storm (mana drain)" : "Tempestade de Esporos (dreno de mana)";
-                case SquadBiomeHazardKind.AetherFissure: return en ? "Aether Fissure (stun)" : "Fissura de Éter (atordoamento)";
-                default: return en ? "Stable" : "Estável";
+                case SquadBiomeHazardKind.MagmaPulse:
+                    return Loc("briefing.hazard_magma", "Pulso de Magma", "Magma Pulse");
+                case SquadBiomeHazardKind.IonicTide:
+                    return Loc("briefing.hazard_ionic", "Maré Iônica (atordoamento)", "Ionic Tide (stun)");
+                case SquadBiomeHazardKind.SporeStorm:
+                    return Loc("briefing.hazard_spore", "Tempestade de Esporos (dreno de mana)", "Spore Storm (mana drain)");
+                case SquadBiomeHazardKind.AetherFissure:
+                    return Loc("briefing.hazard_aether", "Fissura de Éter (atordoamento)", "Aether Fissure (stun)");
+                default:
+                    return Loc("briefing.hazard_stable", "Estável", "Stable");
             }
         }
 

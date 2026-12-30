@@ -230,9 +230,12 @@ namespace PlanetDiscover.Tests
             Assert.Greater(SquadCombatRules.ResolveDamageWithTags(
                 100, SquadAttackType.Siege, SquadArmorType.Fortified, 0f,
                 SquadUnitTags.MagicImmune, 0, SquadUnitTags.None, isMagicImmune: true), 0);
-            Assert.AreEqual(70, SquadCombatRules.ResolveDamageWithTags(
+            Assert.AreEqual(0, SquadCombatRules.ResolveDamageWithTags(
                 100, SquadAttackType.Spell, SquadArmorType.Light, 0f,
                 SquadUnitTags.MagicImmune, 0, SquadUnitTags.None, isMagicImmune: true, spellResistanceFactor: 0.7f));
+            Assert.AreEqual(70, SquadCombatRules.ResolveDamageWithTags(
+                100, SquadAttackType.Spell, SquadArmorType.Light, 0f,
+                SquadUnitTags.None, 0, SquadUnitTags.None, isMagicImmune: false, spellResistanceFactor: 0.7f));
         }
 
         // ── 4. CanTargetAir / CanTargetGround ───────────────────────────
@@ -1072,7 +1075,7 @@ namespace PlanetDiscover.Tests
                     SkillId = "g_ens", Kind = SquadAbilityKind.Ensnare, ManaCost = 10, Cooldown = 4f,
                     Range = 12f, DurationSeconds = 5f
                 });
-            Assert.AreEqual(SquadCommandResult.Ok, sim.OrderCast(ensHero, 0, cosmic.Id, cosmic.Pos));
+            Assert.AreEqual(SquadCommandResult.Invalid, sim.OrderCast(ensHero, 0, cosmic.Id, cosmic.Pos));
             Run(sim, 0.35f);
             Assert.AreEqual(0f, cosmic.EnsnareTimer, 1e-3f, "Ensnare nao pode prender Cosmic diretamente.");
             Assert.AreEqual(SquadAltitudeLayer.Cosmic, cosmic.EffectiveAltitudeLayer);

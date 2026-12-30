@@ -42,7 +42,8 @@ namespace PlanetDiscover.Core.SquadBattle
 
         /// <summary>
         /// Resolucao completa WC3+SC2: bonus contra tags aplicado ANTES da armadura e da matriz 7x7;
-        /// imunidade magica bloqueia ataques <see cref="SquadAttackType.Magic"/> (sem bloquear Chaos/Normal/Siege/Spell especial).
+        /// imunidade magica bloqueia ataques <see cref="SquadAttackType.Magic"/> e <see cref="SquadAttackType.Spell"/>
+        /// (sem bloquear Chaos/Normal/Pierce/Siege/Hero).
         /// </summary>
         public static int ResolveDamageWithTags(
             int raw,
@@ -56,7 +57,7 @@ namespace PlanetDiscover.Core.SquadBattle
             float spellResistanceFactor = 1f)
         {
             bool immune = isMagicImmune || (targetTags & SquadUnitTags.MagicImmune) != 0;
-            if (immune && atk == SquadAttackType.Magic) return 0;
+            if (immune && (atk == SquadAttackType.Magic || atk == SquadAttackType.Spell)) return 0;
 
             int totalRaw = Math.Max(0, raw);
             if (bonusDmg > 0 && bonusVsTags != SquadUnitTags.None && (targetTags & bonusVsTags) != 0)

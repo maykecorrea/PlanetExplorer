@@ -62,6 +62,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static System.Action<string, CombatFeedbackStyle, float> _onShowToast;
         private static bool _isPlanetaryConquest;
         private static bool _isSiegeDefense;
+        private static bool _allowAutoFoundBase = true;
+        private static string _callerSceneName;
+        private static bool _suppressFallbackLoadOnExit;
+        private static Scene _standaloneExitingScene;
+        private static float _standaloneExitStartTime;
         private static string _conquestPlanetId;
         private static System.Action<bool> _onConquestComplete;
 
@@ -101,6 +106,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return KharDunSceneRuntimeController.SharedPhase1Session;
         }
 
+        private static bool IsIsolatedCallerScene(string sceneName)
+        {
+            if (string.IsNullOrWhiteSpace(sceneName)) return false;
+            return string.Equals(sceneName, PlanetDiscover.Core.ArchonBase.ArchonBaseWorldData.SceneName, System.StringComparison.OrdinalIgnoreCase)
+                || sceneName.StartsWith("Scene_Secret_", System.StringComparison.OrdinalIgnoreCase);
+        }
+
         private static void EmitToast(string message, CombatFeedbackStyle style, float duration)
         {
             if (string.IsNullOrEmpty(message)) return;
@@ -109,7 +121,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (_onShowToast != null) _onShowToast(message, style, duration);
                 else _boot?.ExclusiveUI?.Feedback?.ShowToast(message, style, duration);
             }
-            catch { }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("[SquadBattle] Falha ao exibir toast: " + ex.Message);
+            }
         }
 
         public static void Launch(SquadAiDifficulty difficulty = SquadAiDifficulty.Normal)
@@ -152,8 +167,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         }
 
         /// <summary>
-        /// Sai com segurança do RTS (restaurando UIInputBlocker, Time.timeScale, cursor, DontDestroyOnLoad e áudio)
-        /// e carrega a cena dedicada da Fortaleza Imperial Arconde (<c>Scene_ArchonBase</c>).
+        /// Sai com segurança do RTS (restaurando UIInputBlocker, Time.timeScale, cursor, DontDestroyOnLoad e áudio),
+        /// salva a sessão ativa antes da transição e carrega a cena dedicada da Fortaleza Imperial Arconde (<c>Scene_ArchonBase</c>).
         /// Retorna false (sem interromper o RTS) se <c>Scene_ArchonBase</c> não estiver carregável no BuildSettings.
         /// </summary>
         public static bool LaunchArchonBase()
@@ -166,10 +181,27 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
 
             GameSession sessionToKeep = ResolveActiveSession();
+            bool wasActive = _active;
+            bool wasConquest = _isPlanetaryConquest;
+            bool wasSiegeDefense = _isSiegeDefense;
+            var saveCb = _onSaveGame;
+            var bootRef = _boot;
 
-            if (_active)
+            if (wasActive)
             {
-                Exit(false, 0, 0, 0, false);
+                string modeLabel = wasSiegeDefense ? "defesa de cerco" : (wasConquest ? "conquista" : "escaramuca");
+                Debug.LogWarning($"[SquadBattle] LaunchArchonBase acionado durante batalha ativa ({modeLabel}) — encerrando sem recompensas e salvando sessao antes de abrir {sceneName}.");
+                EmitToast("Encerrando batalha ativa e salvando progresso antes de abrir a Fortaleza Arconde.", CombatFeedbackStyle.CriticalDamage, 3.0f);
+
+                _suppressFallbackLoadOnExit = true;
+                try
+                {
+                    Exit(false, 0, 0, 0, false);
+                }
+                finally
+                {
+                    _suppressFallbackLoadOnExit = false;
+                }
             }
 
             Time.timeScale = 1f;
@@ -182,6 +214,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 sessionToKeep.CurrentSaveSceneName = sceneName;
                 sessionToKeep.CurrentSaveLocationLabel = "Fortaleza Imperial Arconde";
                 KharDunSceneRuntimeController.SharedPhase1Session = sessionToKeep;
+                PersistSessionSafe(sessionToKeep, bootRef, saveCb, "transicao_archon_base");
             }
 
             if (!MapTransitionLoadingController.TransitionToScene(sceneName, "archon_base", sessionToKeep))
@@ -204,6 +237,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _pendingLoadOp = null;
             _isPlanetaryConquest = isPlanetaryConquest;
             _isSiegeDefense = false;
+            _callerSceneName = null;
+            _allowAutoFoundBase = true;
             PendingStartWithoutPlayerMain = false;
             _conquestPlanetId = planetId;
             _onConquestComplete = onComplete;
@@ -266,6 +301,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _active = false;
                 _isPlanetaryConquest = false;
                 _isSiegeDefense = false;
+                _callerSceneName = null;
+                _allowAutoFoundBase = true;
+                _previousActive = default;
                 PendingStartWithoutPlayerMain = false;
                 _conquestPlanetId = null;
                 _onConquestComplete = null;
@@ -278,7 +316,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         if (failedToast != null) failedToast(gateMessage, CombatFeedbackStyle.CriticalDamage, 3.2f);
                         else failedBoot?.ExclusiveUI?.Feedback?.ShowToast(gateMessage, CombatFeedbackStyle.CriticalDamage, 3.2f);
                     }
-                    catch { }
+                    catch (System.Exception ex)
+                    {
+                        Debug.LogWarning("[SquadBattle] Falha ao exibir toast de bloqueio: " + ex.Message);
+                    }
                     Debug.LogWarning("[SquadBattle] Conquista bloqueada: " + gateMessage);
                 }
                 return false;
@@ -290,6 +331,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 && (session?.PlanetConquest?.TerraNovaRtsTutorialCompleted != true);
 
             _previousActive = SceneManager.GetActiveScene();
+            _callerSceneName = _previousActive.IsValid() ? _previousActive.name : null;
+            _allowAutoFoundBase = !IsIsolatedCallerScene(_callerSceneName);
             _prevCursorLock = UnityEngine.Cursor.lockState;
             _prevCursorVisible = UnityEngine.Cursor.visible;
             CaptureRenderSettings();
@@ -498,7 +541,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
         /// <summary>Volta para a campanha sincronizando relatório completo de batalha ou defesa de cerco de forma offline-safe.</summary>
         public static void Exit(bool applyRewards, int metals, int minerals, int organic, bool victory, SquadMatchReport report, bool autoFoundBase = true)
         {
-            if (!_active) return;
+            if (!_active)
+            {
+                if (!_suppressFallbackLoadOnExit)
+                    TryExitDirectConquestSceneIfStandalone();
+                return;
+            }
             _active = false;
             _launchGeneration++;
             if (_pendingLoadOp != null)
@@ -508,16 +556,37 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             bool wasConquest = _isPlanetaryConquest;
             bool wasSiegeDefense = _isSiegeDefense;
+            bool allowAutoFoundBase = _allowAutoFoundBase;
+            string callerSceneName = _callerSceneName;
             string conquestPlanet = _conquestPlanetId;
             var onDone = _onConquestComplete;
+            Scene previousActive = _previousActive;
             _isPlanetaryConquest = false;
             _isSiegeDefense = false;
+            _allowAutoFoundBase = true;
+            _callerSceneName = null;
+            _previousActive = default;
             PendingStartWithoutPlayerMain = false;
             _conquestPlanetId = null;
             _onConquestComplete = null;
 
             var sceneToUnload = _scene;
             _scene = default;
+
+            bool hasValidPrevious = previousActive.IsValid()
+                && previousActive.isLoaded
+                && !string.IsNullOrWhiteSpace(previousActive.name)
+                && previousActive != sceneToUnload;
+
+            string prevSceneName = !string.IsNullOrWhiteSpace(callerSceneName)
+                ? callerSceneName
+                : (previousActive.IsValid() ? previousActive.name : null);
+            bool isolatedCaller = !allowAutoFoundBase || IsIsolatedCallerScene(prevSceneName);
+            bool effectiveAutoFoundBase = victory && autoFoundBase && !isolatedCaller;
+            if (victory && autoFoundBase && isolatedCaller && wasConquest && !wasSiegeDefense)
+            {
+                Debug.Log($"[SquadBattle] Cena de origem isolada ({prevSceneName ?? "desconhecida"}): autoFoundBase forcado para false.");
+            }
 
             if (sceneToUnload.IsValid() && sceneToUnload.isLoaded)
             {
@@ -527,8 +596,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
             }
 
-            if (_previousActive.IsValid() && _previousActive.isLoaded)
-                SceneManager.SetActiveScene(_previousActive);
+            if (hasValidPrevious)
+                SceneManager.SetActiveScene(previousActive);
 
             RestoreRenderSettings();
             ResumeLoadedScenes();
@@ -538,7 +607,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             UIInputBlocker.CloseModal(InputOwner);
             RestoreEventSystemAndInput();
 
-            if (sceneToUnload.IsValid() && sceneToUnload.isLoaded)
+            if (hasValidPrevious && sceneToUnload.IsValid() && sceneToUnload.isLoaded)
             {
                 var unloadOp = SceneManager.UnloadSceneAsync(sceneToUnload);
                 if (unloadOp != null)
@@ -554,6 +623,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             ClearSessionContext();
 
             bool stageReverted = false;
+            bool shouldPersist = false;
+            string persistLabel = null;
             if (activeSession != null)
             {
                 if (wasConquest)
@@ -579,31 +650,44 @@ namespace PlanetDiscover.Presentation.SquadBattle
                                     if (toastCb != null) toastCb(siegeMsg, CombatFeedbackStyle.AchievementToast, 4.0f);
                                     else bootRef?.ExclusiveUI?.Feedback?.ShowToast(siegeMsg, CombatFeedbackStyle.AchievementToast, 4.0f);
                                 }
-                                catch { }
+                                catch (System.Exception ex)
+                                {
+                                    Debug.LogWarning("[SquadBattle] Falha ao exibir toast de vitoria de cerco: " + ex.Message);
+                                }
                             }
                         }
 
-                        if (applyRewards)
-                            TrySyncSiegeWithBackend(activeSession, conquestPlanet, victory);
+                        // Em derrota de defesa de cerco, NAO limpar siege_active=0 no servidor enquanto ActiveSieges mantem o cerco local.
+                        if (applyRewards && victory)
+                            TrySyncSiegeWithBackend(activeSession, conquestPlanet, true);
+                        else if (applyRewards && !victory)
+                            Debug.Log($"[SquadBattle] Derrota na defesa de cerco em '{conquestPlanet}': cerco mantido ativo localmente e no servidor.");
                     }
                     else
                     {
                         if (applyRewards)
                         {
+                            string resolvedId = !string.IsNullOrWhiteSpace(conquestPlanet)
+                                ? conquestPlanet.Trim()
+                                : (activeSession.ActivePlanet != null ? activeSession.ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId);
+                            bool wasAlreadyConquered = false;
+                            if (activeSession.PlanetConquest != null && !string.IsNullOrEmpty(resolvedId))
+                            {
+                                var preRec = activeSession.PlanetConquest.GetRecord(resolvedId);
+                                wasAlreadyConquered = preRec != null && preRec.IsConquered;
+                            }
+
                             var completeRes = activeSession.CompletePlanetaryConquestBattle(
                                 conquestPlanet,
                                 victory: victory,
                                 bonusMetals: metals,
                                 bonusMinerals: minerals,
                                 bonusOrganic: organic,
-                                autoFoundBase: victory && autoFoundBase);
+                                autoFoundBase: effectiveAutoFoundBase);
 
-                            // Paridade de recompensas: credita delta positivo de SOB/Pó do SquadMatchReport além da base fixa de CompletePlanetaryConquestBattle.
-                            if (victory && completeRes.Ok && report != null)
+                            // Paridade de recompensas: credita delta positivo de SOB/Pó do SquadMatchReport além da base fixa de CompletePlanetaryConquestBattle (somente na primeira conquista).
+                            if (victory && completeRes.Ok && !wasAlreadyConquered && report != null)
                             {
-                                string resolvedId = !string.IsNullOrWhiteSpace(conquestPlanet)
-                                    ? conquestPlanet.Trim()
-                                    : (activeSession.ActivePlanet != null ? activeSession.ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId);
                                 var targetPlanet = activeSession.Galaxy != null ? activeSession.Galaxy.GetPlanetOrSecret(resolvedId) : null;
                                 int danger = targetPlanet != null ? targetPlanet.DangerLevel : 1;
                                 var rarity = targetPlanet != null ? targetPlanet.Rarity : PlanetDiscover.Core.Base.PlanetRarity.Common;
@@ -640,23 +724,39 @@ namespace PlanetDiscover.Presentation.SquadBattle
                                 }
                             }
 
-                            TrySyncBattleReportWithBackend(activeSession, conquestPlanet, victory, report);
-                            if (victory && completeRes.Ok)
+                            if (victory && completeRes.Ok && TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(conquestPlanet))
+                                activeSession.MarkTerraNovaRtsTutorialCompleted();
+
+                            // Encadeia FoundColony somente apos ReportBattle concluir com sucesso (evita corrida HTTP 409 conquest_not_ready).
+                            bool shouldSyncFoundColony = victory && completeRes.Ok && !wasAlreadyConquered && effectiveAutoFoundBase;
+                            string pendingFoundPlanetId = conquestPlanet;
+                            int pendingLandingX = 0;
+                            int pendingLandingZ = 0;
+                            if (shouldSyncFoundColony)
                             {
-                                if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(conquestPlanet))
-                                    activeSession.MarkTerraNovaRtsTutorialCompleted();
-                                if (autoFoundBase)
+                                var foundedRec = activeSession.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet)
+                                    ? activeSession.PlanetConquest.GetRecord(conquestPlanet)
+                                    : null;
+                                if (foundedRec == null && activeSession.PlanetConquest != null && activeSession.ActivePlanet != null)
                                 {
-                                    var foundedRec = activeSession.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet)
-                                        ? activeSession.PlanetConquest.GetRecord(conquestPlanet)
-                                        : null;
-                                    if (foundedRec == null && activeSession.PlanetConquest != null && activeSession.ActivePlanet != null)
-                                        foundedRec = activeSession.PlanetConquest.GetRecord(activeSession.ActivePlanet.PlanetId);
-                                    int landingX = foundedRec != null ? foundedRec.LandingTileX : 0;
-                                    int landingZ = foundedRec != null ? foundedRec.LandingTileZ : 0;
-                                    TrySyncFoundColonyWithBackend(activeSession, conquestPlanet, landingX, landingZ);
+                                    foundedRec = activeSession.PlanetConquest.GetRecord(activeSession.ActivePlanet.PlanetId);
+                                    if (string.IsNullOrEmpty(pendingFoundPlanetId))
+                                        pendingFoundPlanetId = activeSession.ActivePlanet.PlanetId;
                                 }
+                                pendingLandingX = foundedRec != null ? foundedRec.LandingTileX : 0;
+                                pendingLandingZ = foundedRec != null ? foundedRec.LandingTileZ : 0;
                             }
+
+                            TrySyncBattleReportWithBackend(activeSession, conquestPlanet, victory, report, cb: reportRes =>
+                            {
+                                if (!shouldSyncFoundColony) return;
+                                if (reportRes == null || !reportRes.Ok)
+                                {
+                                    Debug.LogWarning($"[SquadBattle] FoundColony ({pendingFoundPlanetId}) nao enviado porque ReportBattle falhou.");
+                                    return;
+                                }
+                                TrySyncFoundColonyWithBackend(activeSession, pendingFoundPlanetId, pendingLandingX, pendingLandingZ);
+                            });
                         }
 
                         // B2: Em Desistência ou Derrota, reverte GroundConquestBattle -> ReadyForMothershipLanding se a órbita já estava livre,
@@ -678,14 +778,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
                     try
                     {
-                        if (refreshCb != null) refreshCb(victory && !wasSiegeDefense && autoFoundBase);
-                        else bootRef?.RefreshAfterPlanetaryConquest(victory && !wasSiegeDefense && autoFoundBase);
+                        bool enterBaseAfterConquest = effectiveAutoFoundBase && !wasSiegeDefense;
+                        if (refreshCb != null) refreshCb(enterBaseAfterConquest);
+                        else bootRef?.RefreshAfterPlanetaryConquest(enterBaseAfterConquest);
                     }
                     catch (System.Exception ex) { Debug.LogWarning("[SquadBattle] RefreshAfterPlanetaryConquest falhou: " + ex.Message); }
 
                     if (applyRewards || stageReverted)
                     {
-                        PersistSessionSafe(activeSession, bootRef, saveCb, "conquista");
+                        shouldPersist = true;
+                        persistLabel = "conquista";
                     }
                 }
                 else if (applyRewards && activeSession.ResourceMine != null)
@@ -694,10 +796,98 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, Mathf.Max(0, metals), activeSession.Inventory);
                     mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, Mathf.Max(0, minerals), activeSession.Inventory);
                     mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, Mathf.Max(0, organic), activeSession.Inventory);
-                    PersistSessionSafe(activeSession, bootRef, saveCb, "recompensa");
+                    shouldPersist = true;
+                    persistLabel = "recompensa";
                 }
             }
-            onDone?.Invoke(victory);
+
+            // Invoca onDone ANTES de PersistSessionSafe para persistir imediatamente flags gravadas pelo callback
+            // (ex.: MarkArchonGeneralDefeated ou bandeiras de Planetas Secretos).
+            if (onDone != null)
+            {
+                try
+                {
+                    onDone.Invoke(victory);
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogWarning("[SquadBattle] Callback onComplete falhou: " + ex.Message);
+                }
+            }
+
+            if (shouldPersist && activeSession != null)
+            {
+                PersistSessionSafe(activeSession, bootRef, saveCb, persistLabel);
+            }
+
+            if (!hasValidPrevious && !_suppressFallbackLoadOnExit)
+            {
+                if (Application.isPlaying)
+                {
+                    if (activeSession != null)
+                        KharDunSceneRuntimeController.SharedPhase1Session = activeSession;
+                    Debug.Log("[SquadBattle] Cena anterior nula/invalida — carregando cena de retorno segura.");
+                    if (!LoadFallbackSceneAfterDirectExit(activeSession) && sceneToUnload.IsValid() && sceneToUnload.isLoaded && SceneManager.sceneCount > 1)
+                    {
+                        var unloadOp = SceneManager.UnloadSceneAsync(sceneToUnload);
+                        if (unloadOp != null)
+                            unloadOp.completed += _ => RestoreEventSystemAndInput();
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning("[SquadBattle] Saida sem cena anterior valida fora de PlayMode — nenhum carregamento de cena executado.");
+                }
+            }
+        }
+
+        private static bool TryExitDirectConquestSceneIfStandalone()
+        {
+            if (!Application.isPlaying) return false;
+            Scene active = SceneManager.GetActiveScene();
+            if (!active.IsValid()
+                || !active.isLoaded
+                || !string.Equals(active.name, SquadBattleSceneBootstrap.SceneName, System.StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (SceneManager.sceneCount != 1)
+                return false;
+            if (_standaloneExitingScene == active && Time.realtimeSinceStartup - _standaloneExitStartTime < 5f)
+                return true;
+
+            _standaloneExitingScene = active;
+            _standaloneExitStartTime = Time.realtimeSinceStartup;
+            Time.timeScale = 1f;
+            UIInputBlocker.CloseModal(InputOwner);
+            UnityEngine.Cursor.lockState = CursorLockMode.None;
+            UnityEngine.Cursor.visible = true;
+            GameSession session = ResolveActiveSession();
+            if (session != null)
+                KharDunSceneRuntimeController.SharedPhase1Session = session;
+            Debug.Log("[SquadBattle] Saida direta de Scene_PlanetaryConquest sem cena anterior — carregando fallback seguro.");
+            bool loaded = LoadFallbackSceneAfterDirectExit(session);
+            if (!loaded)
+            {
+                _standaloneExitingScene = default;
+                _standaloneExitStartTime = 0f;
+            }
+            return loaded;
+        }
+
+        private static bool LoadFallbackSceneAfterDirectExit(GameSession session)
+        {
+            string fallbackScene = SquadBattleSceneBootstrap.ResolveFallbackExitSceneName();
+            if (string.IsNullOrEmpty(fallbackScene))
+            {
+                Debug.LogWarning("[SquadBattle] Nenhuma cena de retorno ('PlanetDiscover' ou 'Scene_MotherShip_Base') disponivel no BuildSettings.");
+                return false;
+            }
+
+            string mapId = string.Equals(fallbackScene, SquadBattleSceneBootstrap.FallbackMotherShipSceneName, System.StringComparison.OrdinalIgnoreCase)
+                ? "mothership_hub"
+                : null;
+            if (!MapTransitionLoadingController.TransitionToScene(fallbackScene, mapId, session))
+                SceneManager.LoadScene(fallbackScene, LoadSceneMode.Single);
+            return true;
         }
 
         private static void PersistSessionSafe(GameSession session, GameBootstrapController bootRef, System.Action saveCb, string label)
@@ -735,8 +925,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 client = new PlanetConquestApiClient(baseUrl);
                 return true;
             }
-            catch
+            catch (System.Exception ex)
             {
+                Debug.LogWarning("[SquadBattle] Falha ao resolver contexto VPS: " + ex.Message);
                 return false;
             }
         }
@@ -766,7 +957,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return status == 0 ? "sem resposta de rede" : $"HTTP {status}";
         }
 
-        private static void TrySyncBattleReportWithBackend(GameSession session, string planetId, bool victory, SquadMatchReport report)
+        private static void TrySyncBattleReportWithBackend(
+            GameSession session,
+            string planetId,
+            bool victory,
+            SquadMatchReport report,
+            System.Action<VpsResult<ConquestReportBattleResponseDto>> cb = null)
         {
             if (string.IsNullOrEmpty(planetId)) return;
             try
@@ -798,6 +994,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             string err = res != null ? FormatVpsErr(res.Status, res.Body?.error, res.Body?.code) : "sem resposta";
                             Debug.LogWarning($"[SquadBattle] ReportBattle ({planetId}, orbitCleared={orbitCleared}, heroLv={heroLevel}) falhou: {err}");
                         }
+                        cb?.Invoke(res);
                     });
             }
             catch (System.Exception ex)
@@ -834,10 +1031,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static void TrySyncSiegeWithBackend(GameSession session, string planetId, bool victory)
         {
             if (string.IsNullOrEmpty(planetId)) return;
+            if (!victory)
+            {
+                Debug.LogWarning($"[SquadBattle] Ignorando ResolveSiege ({planetId}) em derrota para manter cerco ativo no cliente e no servidor.");
+                return;
+            }
             try
             {
                 if (!TryResolveBackendContext(session, out var client, out string token, out string accountId)) return;
-                client.ResolveSiege(token, accountId, planetId, victory, blocking: false, cb: res =>
+                client.ResolveSiege(token, accountId, planetId, true, blocking: false, cb: res =>
                 {
                     if (res == null || !res.Ok)
                     {

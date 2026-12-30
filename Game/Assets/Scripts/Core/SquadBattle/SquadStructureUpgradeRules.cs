@@ -97,6 +97,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 case SquadStructureBranch.MonsterDen: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_monster_den";
                 case SquadStructureBranch.ShipHangar: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_ship_hangar";
                 case SquadStructureBranch.MineRefinery: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine";
+                case SquadStructureBranch.GeneralAltar: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_altar";
                 default: return "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel";
             }
         }
@@ -104,10 +105,12 @@ namespace PlanetDiscover.Core.SquadBattle
         public static UpgradeSpec GetUpgradeSpec(SquadPlayerState player, SquadStructureBranch branch)
         {
             int cur = player != null ? player.GetStructureLevel(branch) : 1;
-            bool maxed = cur >= MaxLevel;
-            int next = maxed ? MaxLevel : cur + 1;
+            bool maxed = branch == SquadStructureBranch.None || cur >= MaxLevel;
+            int next = maxed ? Math.Min(MaxLevel, Math.Max(1, cur)) : cur + 1;
 
             int baseMin, baseMet;
+            float scaleMin = 0.65f;
+            float scaleMet = 0.70f;
             switch (branch)
             {
                 case SquadStructureBranch.Citadel: baseMin = 220; baseMet = 110; break;
@@ -116,13 +119,14 @@ namespace PlanetDiscover.Core.SquadBattle
                 case SquadStructureBranch.MonsterDen: baseMin = 180; baseMet = 90; break;
                 case SquadStructureBranch.ShipHangar: baseMin = 210; baseMet = 120; break;
                 case SquadStructureBranch.MineRefinery: baseMin = 150; baseMet = 60; break;
-                default: baseMin = 160; baseMet = 80; break;
+                case SquadStructureBranch.GeneralAltar: baseMin = 200; baseMet = 100; scaleMin = 0.75f; scaleMet = 0.80f; break;
+                default: baseMin = 0; baseMet = 0; break;
             }
 
             // Escala limpa e justa Nv.2..Nv.5
             int step = Math.Max(0, next - 2);
-            int costMin = maxed ? 0 : (int)Math.Round(baseMin * (1f + step * 0.65f));
-            int costMet = maxed ? 0 : (int)Math.Round(baseMet * (1f + step * 0.70f));
+            int costMin = maxed ? 0 : (int)Math.Round(baseMin * (1f + step * scaleMin));
+            int costMet = maxed ? 0 : (int)Math.Round(baseMet * (1f + step * scaleMet));
             int reqCitadel = branch == SquadStructureBranch.Citadel ? 1 : Math.Max(1, next - 1);
 
             return new UpgradeSpec
@@ -159,8 +163,9 @@ namespace PlanetDiscover.Core.SquadBattle
             var spec = GetUpgradeSpec(p, branch);
             if (spec.IsMaxed) return SquadCommandResult.Invalid;
 
-            // Exige ao menos 1 estrutura concluída desse ramo (exceto Tower, que pode existir ou ser melhorada antes de construir novas)
-            if (branch != SquadStructureBranch.Tower && !HasBuildingOfBranch(sim, faction, branch))
+            // Exige ao menos 1 estrutura concluída desse ramo (incluindo Torres — impede evoluir com 0 torres construídas)
+            int activeCount = CountBuildingsOfBranch(sim, faction, branch);
+            if (activeCount <= 0)
                 return SquadCommandResult.MissingRequirement;
 
             if (branch != SquadStructureBranch.Citadel && p.GetStructureLevel(SquadStructureBranch.Citadel) < spec.RequiredCitadelLevel)
@@ -218,11 +223,15 @@ namespace PlanetDiscover.Core.SquadBattle
         }
 
         public static bool HasBuildingOfBranch(SquadBattleSim sim, SquadFaction faction, SquadStructureBranch branch)
+            => CountBuildingsOfBranch(sim, faction, branch) > 0;
+
+        private static int CountBuildingsOfBranch(SquadBattleSim sim, SquadFaction faction, SquadStructureBranch branch)
         {
+            int count = 0;
             foreach (var e in sim.Entities)
                 if (e.IsCompleteBuilding && e.Faction == faction && e.Building.StructureBranch == branch)
-                    return true;
-            return false;
+                    count++;
+            return count;
         }
 
         private static string BuildBenefitText(SquadStructureBranch b, int next)
@@ -241,6 +250,8 @@ namespace PlanetDiscover.Core.SquadBattle
                     return $"+12% Força na frota aérea e desbloqueio de Naves Tier {next}";
                 case SquadStructureBranch.MineRefinery:
                     return $"+3 Carga/viagem e +14% velocidade nos Coletores Warcraft";
+                case SquadStructureBranch.GeneralAltar:
+                    return $"+35% HP, +2 Armadura e reforça o Altar dos Generais Arconde (Nv.{next})";
                 default:
                     return "+35% resistência estrutural";
             }
@@ -291,6 +302,15 @@ namespace PlanetDiscover.Core.SquadBattle
                         2 => "Libera Drone Coletor Aéreo (ignora obstáculos)",
                         3 => "Libera Golem Coletor Pesado de Koor",
                         _ => "Mais recursos coletados a cada viagem dos bots"
+                    };
+                case SquadStructureBranch.GeneralAltar:
+                    return next switch
+                    {
+                        2 => "Fortifica o Altar dos Generais e amplia sua durabilidade contra cercos",
+                        3 => "Consagra o Altar Nv.3 com blindagem reforçada para invocações",
+                        4 => "Altar Arconde Nv.4 preparado para confrontos de alto risco",
+                        5 => "Altar Supremo dos Generais Arconde (resistência máxima)",
+                        _ => "Altar dos Generais Arconde ativo"
                     };
                 default:
                     return $"Teto tecnológico elevado ao Nível {next}";

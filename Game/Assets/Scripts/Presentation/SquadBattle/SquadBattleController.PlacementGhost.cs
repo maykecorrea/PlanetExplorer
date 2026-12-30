@@ -34,6 +34,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Material _shiftMarkerMat;
 
         private GameObject _ringAttackGo, _ringSplashGo, _ringAuraGo;
+        private GameObject _targetReticleGo, _targetReticleInnerGo;
+        private Material _targetReticleMat, _targetReticleInnerMat;
+        private float _ghostAnimTime;
         private readonly List<LineRenderer> _resourceLinkLines = new List<LineRenderer>();
         private readonly List<GameObject> _shiftQueueMarkers = new List<GameObject>();
         private LineRenderer _rallyBeam;
@@ -64,6 +67,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _ringSplashMat = SquadVisualKit.CreateOwnedTransparent(new Color(1.0f, 0.48f, 0.22f, 0.85f), SquadVisualKit.RingTexture, true, 15);
             if (_ringAuraMat == null)
                 _ringAuraMat = SquadVisualKit.CreateOwnedTransparent(new Color(0.28f, 0.98f, 0.64f, 0.74f), SquadVisualKit.RingTexture, true, 13);
+            if (_targetReticleMat == null)
+                _targetReticleMat = SquadVisualKit.CreateOwnedTransparent(new Color(1.0f, 0.34f, 0.34f, 0.88f), SquadVisualKit.RingTexture, true, 18);
+            if (_targetReticleInnerMat == null)
+                _targetReticleInnerMat = SquadVisualKit.CreateOwnedTransparent(new Color(1.0f, 0.88f, 0.42f, 0.78f), SquadVisualKit.RingTexture, true, 19);
             if (_resourceLinkMat == null)
                 _resourceLinkMat = SquadVisualKit.CreateOwnedTransparent(new Color(0.36f, 0.96f, 1.0f, 0.90f), null, true, 16);
             if (_rallyBeamMat == null)
@@ -106,6 +113,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void UpdateGhost(Vector3? ground)
         {
+            if (!IsMatchPaused)
+                _ghostAnimTime += Mathf.Min(0.1f, Time.unscaledDeltaTime);
+
+            if (_mode == Mode.Target)
+            {
+                DestroyGhost();
+                UpdateTargetReticle(ground);
+                return;
+            }
+
+            SetTargetReticleVisible(false);
+
             if (_mode != Mode.Place || !ground.HasValue || Sim == null)
             {
                 if (_mode != Mode.Place) DestroyGhost();
@@ -201,7 +220,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     : (eval.OverallReason == SquadPlacementFailReason.FogUnexplored || eval.OverallReason == SquadPlacementFailReason.TooCloseToMineralLine) ? GhostAmber
                     : eval.OverallReason == SquadPlacementFailReason.BlockedByEnemyUnit ? GhostMagenta
                     : GhostCrimson;
-                float pulseAlpha = Mathf.Clamp01(baseCol.a + 0.08f * Mathf.Sin(Time.unscaledTime * 4.5f));
+                float pulseAlpha = Mathf.Clamp01(baseCol.a + 0.08f * Mathf.Sin(_ghostAnimTime * 4.5f));
                 var tint = new Color(baseCol.r, baseCol.g, baseCol.b, pulseAlpha);
                 if (activeGhostMat.HasProperty("_BaseColor")) activeGhostMat.SetColor("_BaseColor", tint);
                 activeGhostMat.color = tint;
@@ -226,20 +245,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             // 5. Dica central detalhada com motivo exato e custo (predios nunca exibem Organica)
             string costStr = d.CostMetals > 0
-                ? LocalizationCatalog.T($"{d.CostMinerals} Cristais, {d.CostMetals} Metal", $"{d.CostMinerals} Crystals, {d.CostMetals} Metal")
-                : LocalizationCatalog.T($"{d.CostMinerals} Cristais", $"{d.CostMinerals} Crystals");
+                ? ConquestLocalization.Format("ghost.cost_both", "{0} Minerais, {1} Metais", "{0} Minerals, {1} Metals", d.CostMinerals, d.CostMetals)
+                : ConquestLocalization.Format("ghost.cost_minerals", "{0} Minerais", "{0} Minerals", d.CostMinerals);
             if (eval.CanPlace)
             {
-                _hud.SetCenterHint(LocalizationCatalog.T(
-                    $"{d.NamePt} ({costStr}) - Clique esquerdo confirma | Shift encadeia fila | Botão direito cancela",
-                    $"{d.NamePt} ({costStr}) - Left-click confirms | Shift queues | Right-click cancels"));
+                _hud.SetCenterHint(ConquestLocalization.Format(
+                    "ghost.place_ok",
+                    "{0} ({1}) - Clique esquerdo confirma | Shift encadeia fila | Botão direito cancela",
+                    "{0} ({1}) - Left-click confirms | Shift queues | Right-click cancels",
+                    d.NamePt, costStr));
             }
             else
             {
                 string reasonPt = SquadPlacementRules.FailReasonTextPt(eval.OverallReason);
-                _hud.SetCenterHint(LocalizationCatalog.T(
-                    $"{d.NamePt} ({costStr}) - BLOQUEADO: {reasonPt}",
-                    $"{d.NamePt} ({costStr}) - BLOCKED: {reasonPt}"));
+                _hud.SetCenterHint(ConquestLocalization.Format(
+                    "ghost.place_blocked",
+                    "{0} ({1}) - BLOQUEADO: {2}",
+                    "{0} ({1}) - BLOCKED: {2}",
+                    d.NamePt, costStr, reasonPt));
             }
         }
 
@@ -438,9 +461,139 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        // ── Retícula 3D de alvo para Mode.Target ────────────────────────────
+
+        private void UpdateTargetReticle(Vector3? ground)
+        {
+            if (!ground.HasValue || Sim == null || _world == null)
+            {
+                SetTargetReticleVisible(false);
+                return;
+            }
+
+            EnsureGhostMaterials();
+            if (_targetReticleGo == null)
+            {
+                _targetReticleGo = SquadVisualKit.GroundQuad("TargetReticleOuter", _world, 1f, _targetReticleMat, 0.080f);
+                SetLayerRecursive(_targetReticleGo, WorldLayer);
+            }
+            if (_targetReticleInnerGo == null)
+            {
+                _targetReticleInnerGo = SquadVisualKit.GroundQuad("TargetReticleInner", _world, 1f, _targetReticleInnerMat, 0.085f);
+                SetLayerRecursive(_targetReticleInnerGo, WorldLayer);
+            }
+
+            ResolveTargetReticleVisual(out Color outerCol, out Color innerCol, out float outerRadius, out float innerRadius);
+            float pulse = 1f + 0.06f * Mathf.Sin(_ghostAnimTime * 7.0f);
+            float innerPulse = 1f - 0.08f * Mathf.Sin(_ghostAnimTime * 7.0f);
+
+            Vector3 pos = ground.Value;
+            _targetReticleGo.SetActive(true);
+            _targetReticleGo.transform.position = new Vector3(pos.x, 0.080f, pos.z);
+            float outerDiam = Mathf.Max(1.6f, outerRadius * 2f) * pulse;
+            _targetReticleGo.transform.localScale = new Vector3(outerDiam, outerDiam, 1f);
+            if (_targetReticleMat != null)
+            {
+                Color oc = new Color(outerCol.r, outerCol.g, outerCol.b, Mathf.Clamp01(0.76f + 0.16f * Mathf.Sin(_ghostAnimTime * 7.0f)));
+                if (_targetReticleMat.HasProperty("_BaseColor")) _targetReticleMat.SetColor("_BaseColor", oc);
+                _targetReticleMat.color = oc;
+            }
+
+            _targetReticleInnerGo.SetActive(true);
+            _targetReticleInnerGo.transform.position = new Vector3(pos.x, 0.085f, pos.z);
+            float innerDiam = Mathf.Max(0.9f, innerRadius * 2f) * innerPulse;
+            _targetReticleInnerGo.transform.localScale = new Vector3(innerDiam, innerDiam, 1f);
+            if (_targetReticleInnerMat != null)
+            {
+                Color ic = new Color(innerCol.r, innerCol.g, innerCol.b, 0.85f);
+                if (_targetReticleInnerMat.HasProperty("_BaseColor")) _targetReticleInnerMat.SetColor("_BaseColor", ic);
+                _targetReticleInnerMat.color = ic;
+            }
+        }
+
+        private void ResolveTargetReticleVisual(out Color outerCol, out Color innerCol, out float outerRadius, out float innerRadius)
+        {
+            switch (_targetKind)
+            {
+                case TargetKind.OrbitalStrike:
+                    outerCol = new Color(0.32f, 0.96f, 1.0f);
+                    innerCol = new Color(1.0f, 0.88f, 0.36f);
+                    outerRadius = SquadBattleSim.OrbitalStrikeRadius;
+                    innerRadius = Mathf.Max(1.4f, SquadBattleSim.OrbitalStrikeRadius * 0.34f);
+                    return;
+                case TargetKind.AttackMove:
+                    outerCol = new Color(1.0f, 0.28f, 0.28f);
+                    innerCol = new Color(1.0f, 0.72f, 0.30f);
+                    outerRadius = 2.4f;
+                    innerRadius = 1.0f;
+                    return;
+                case TargetKind.Patrol:
+                    outerCol = new Color(0.42f, 0.80f, 1.0f);
+                    innerCol = new Color(0.82f, 0.94f, 1.0f);
+                    outerRadius = 2.2f;
+                    innerRadius = 0.95f;
+                    return;
+                case TargetKind.Repair:
+                    outerCol = new Color(0.28f, 0.96f, 0.72f);
+                    innerCol = new Color(0.84f, 1.0f, 0.90f);
+                    outerRadius = 2.3f;
+                    innerRadius = 1.05f;
+                    return;
+                case TargetKind.Gather:
+                    outerCol = SquadVisualKit.CrystalColor;
+                    innerCol = new Color(1.0f, 0.92f, 0.45f);
+                    outerRadius = 2.1f;
+                    innerRadius = 0.9f;
+                    return;
+                case TargetKind.Rally:
+                    outerCol = new Color(1.0f, 0.84f, 0.34f);
+                    innerCol = new Color(0.36f, 0.94f, 1.0f);
+                    outerRadius = 2.4f;
+                    innerRadius = 1.0f;
+                    return;
+                case TargetKind.Cast:
+                {
+                    float r = 2.6f;
+                    var caster = Sim != null ? Sim.GetAlive(_castHeroId) : null;
+                    if (caster != null)
+                    {
+                        var ab = Sim.GetAbilityAtSlot(caster, _castSlot);
+                        if (ab != null && ab.Radius > 0.25f) r = ab.Radius;
+                    }
+                    outerCol = new Color(0.82f, 0.42f, 1.0f);
+                    innerCol = new Color(0.40f, 0.96f, 1.0f);
+                    outerRadius = r;
+                    innerRadius = Mathf.Max(0.9f, r * 0.35f);
+                    return;
+                }
+                case TargetKind.Move:
+                default:
+                    outerCol = new Color(0.34f, 1.0f, 0.52f);
+                    innerCol = new Color(0.82f, 1.0f, 0.88f);
+                    outerRadius = 1.9f;
+                    innerRadius = 0.8f;
+                    return;
+            }
+        }
+
+        private void SetTargetReticleVisible(bool visible)
+        {
+            if (_targetReticleGo != null && _targetReticleGo.activeSelf != visible)
+                _targetReticleGo.SetActive(visible);
+            if (_targetReticleInnerGo != null && _targetReticleInnerGo.activeSelf != visible)
+                _targetReticleInnerGo.SetActive(visible);
+        }
+
+        private void DestroyTargetReticle()
+        {
+            if (_targetReticleGo != null) { SquadVisualKit.SafeDestroy(_targetReticleGo); _targetReticleGo = null; }
+            if (_targetReticleInnerGo != null) { SquadVisualKit.SafeDestroy(_targetReticleInnerGo); _targetReticleInnerGo = null; }
+        }
+
         private void DestroyPlacementVisuals()
         {
             DestroyGhost();
+            DestroyTargetReticle();
             foreach (var m in _shiftQueueMarkers) if (m != null) SquadVisualKit.SafeDestroy(m);
             _shiftQueueMarkers.Clear();
             if (_rallyBeam != null) { SquadVisualKit.SafeDestroy(_rallyBeam.gameObject); _rallyBeam = null; }
@@ -456,6 +609,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             DestroyOwnedMat(ref _ringAttackMat);
             DestroyOwnedMat(ref _ringSplashMat);
             DestroyOwnedMat(ref _ringAuraMat);
+            DestroyOwnedMat(ref _targetReticleMat);
+            DestroyOwnedMat(ref _targetReticleInnerMat);
             DestroyOwnedMat(ref _resourceLinkMat);
             DestroyOwnedMat(ref _rallyBeamMat);
             DestroyOwnedMat(ref _shiftMarkerMat);

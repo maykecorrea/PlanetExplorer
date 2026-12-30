@@ -20,6 +20,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public float Zoom = 0.45f; // 0 = perto, 1 = longe
         public float Yaw = DefaultYaw;
         public bool EdgePan = true;
+        public bool EdgePanEnabled { get => EdgePan; set => EdgePan = value; }
+        public float PanSpeedMultiplier { get; set; } = 1f;
+        public bool FreeHeroMoveActive { get; set; }
         public bool FollowHero { get; private set; }
 
         private float _targetZoom = 0.45f;
@@ -28,6 +31,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Vector2 _middleDragLast;
         private bool _middleDragging;
         private Func<Vector3?> _followPosProvider;
+        private float _yawVelocity;
+        private float _shakeIntensity;
+        private float _shakeDuration;
+        private float _shakeTimer;
+        private Vector3 _shakeOffset;
 
         public const float DefaultYaw = 45f;
         public const float MinDist = 26f, MaxDist = 72f;
@@ -93,36 +101,90 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return FollowHero;
         }
 
-        public void ResetYaw() => Yaw = DefaultYaw;
+        public void ResetYaw()
+        {
+            Yaw = DefaultYaw;
+            _yawVelocity = 0f;
+        }
+
+        public void TriggerShake(float intensity, float durationSeconds)
+        {
+            if (intensity <= 0f || durationSeconds <= 0f) return;
+            float clampedIntensity = Mathf.Clamp(intensity, 0.05f, 4f);
+            float clampedDuration = Mathf.Clamp(durationSeconds, 0.05f, 3f);
+            if (_shakeTimer > 0f && _shakeDuration > 0.001f)
+            {
+                float currentAmp = _shakeIntensity * (_shakeTimer / _shakeDuration);
+                _shakeIntensity = Mathf.Max(currentAmp, clampedIntensity);
+                _shakeDuration = Mathf.Max(_shakeTimer, clampedDuration);
+                _shakeTimer = _shakeDuration;
+            }
+            else
+            {
+                _shakeIntensity = clampedIntensity;
+                _shakeDuration = clampedDuration;
+                _shakeTimer = clampedDuration;
+            }
+        }
 
         public void FlyTo(Vector3 p) { FollowHero = false; _flyTo = new Vector3(p.x, 0f, p.z); }
         public void JumpTo(Vector3 p) { FollowHero = false; _flyTo = null; Focus = new Vector3(p.x, 0f, p.z); Apply(); }
 
         public void Tick(float dt, bool pointerOverUi, bool allowKeys)
         {
+            Tick(dt, pointerOverUi, allowKeys, false);
+        }
+
+        public void Tick(float dt, bool pointerOverUi, bool allowKeys, bool freeHeroMove)
+        {
             var kb = Keyboard.current; var mouse = Mouse.current;
             bool allowInput = allowKeys && !SquadBattleController.IsExternalModalOpen();
             bool allowPan = allowInput && !pointerOverUi;
+            bool heroFree = freeHeroMove || FreeHeroMoveActive || FollowHero;
             Vector3 move = Vector3.zero;
+            float targetYawSpeed = 0f;
             if (allowInput && kb != null)
             {
-                // Letras ficam para herói (WASD quando [V] ativo) e comandos: câmera nas setas, como no WC3.
                 if (kb.upArrowKey.isPressed) move.z += 1f;
                 if (kb.downArrowKey.isPressed) move.z -= 1f;
                 if (kb.leftArrowKey.isPressed) move.x -= 1f;
                 if (kb.rightArrowKey.isPressed) move.x += 1f;
+
+                // WASD camera pan and Q/E smooth yaw orbit when free-hero movement is OFF.
+                bool noMod = !kb.ctrlKey.isPressed && !kb.altKey.isPressed;
+                if (!heroFree && noMod)
+                {
+                    if (kb.wKey.isPressed) move.z += 1f;
+                    if (kb.sKey.isPressed) move.z -= 1f;
+                    if (kb.aKey.isPressed) move.x -= 1f;
+                    if (kb.dKey.isPressed) move.x += 1f;
+                    if (kb.qKey.isPressed) targetYawSpeed -= 65f;
+                    if (kb.eKey.isPressed) targetYawSpeed += 65f;
+                }
+
                 if (kb.homeKey.wasPressedThisFrame || (kb.altKey.isPressed && kb.rKey.wasPressedThisFrame))
+                {
                     Yaw = DefaultYaw;
+                    _yawVelocity = 0f;
+                }
             }
-            if (EdgePan && allowPan && mouse != null && Application.isFocused)
+            _yawVelocity = Mathf.Lerp(_yawVelocity, targetYawSpeed, 1f - Mathf.Exp(-Mathf.Max(0f, dt) * 12f));
+            if (Mathf.Abs(_yawVelocity) > 0.05f)
+                Yaw += _yawVelocity * dt;
+
+            if (EdgePanEnabled && allowPan && mouse != null && Application.isFocused)
             {
                 var mp = mouse.position.ReadValue();
-                const float edge = 6f;
-                if (mp.x <= edge) move.x -= 1f; else if (mp.x >= Screen.width - edge) move.x += 1f;
-                if (mp.y <= edge) move.z -= 1f; else if (mp.y >= Screen.height - edge) move.z += 1f;
+                if (mp.x >= 0f && mp.y >= 0f && mp.x <= Screen.width && mp.y <= Screen.height)
+                {
+                    const float edge = 6f;
+                    if (mp.x <= edge) move.x -= 1f; else if (mp.x >= Screen.width - edge) move.x += 1f;
+                    if (mp.y <= edge) move.z -= 1f; else if (mp.y >= Screen.height - edge) move.z += 1f;
+                }
             }
             float dist = Mathf.Lerp(MinDist, MaxDist, Zoom);
-            float speed = dist * 1.25f * (kb != null && kb.shiftKey.isPressed ? 1.8f : 1f);
+            float speedMult = Mathf.Clamp(PanSpeedMultiplier, 0.25f, 3f);
+            float speed = dist * 1.25f * speedMult * (kb != null && kb.shiftKey.isPressed ? 1.8f : 1f);
             if (move.sqrMagnitude > 0.01f)
             {
                 _flyTo = null;
@@ -178,6 +240,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     Focus = Vector3.SmoothDamp(Focus, desired, ref _focusVelocity, 0.14f, Mathf.Infinity, dt);
                 }
             }
+            if (_shakeTimer > 0f && dt > 0f)
+            {
+                _shakeTimer = Mathf.Max(0f, _shakeTimer - dt);
+                float decay = _shakeDuration > 0.001f ? (_shakeTimer / _shakeDuration) : 0f;
+                float amp = _shakeIntensity * decay * decay;
+                float t = Time.unscaledTime * 42f;
+                _shakeOffset = new Vector3(
+                    Mathf.Sin(t * 1.13f) * amp,
+                    Mathf.Cos(t * 1.47f) * amp * 0.5f,
+                    Mathf.Sin(t * 0.91f + 1.3f) * amp);
+            }
+            else if (_shakeTimer <= 0f)
+            {
+                _shakeOffset = Vector3.zero;
+            }
             Zoom = Mathf.Lerp(Zoom, _targetZoom, 1f - Mathf.Exp(-dt * 10f));
             Focus.x = Mathf.Clamp(Focus.x, 8f, MapSize - 8f);
             Focus.z = Mathf.Clamp(Focus.z, 4f, MapSize - 14f);
@@ -189,7 +266,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             float dist = Mathf.Lerp(MinDist, MaxDist, Zoom);
             float pitch = Mathf.Lerp(50f, 62f, Zoom);
             var rot = Quaternion.Euler(pitch, Yaw, 0f);
-            Vector3 pos = Focus + rot * new Vector3(0f, 0f, -dist);
+            Vector3 pos = Focus + rot * new Vector3(0f, 0f, -dist) + _shakeOffset;
             if (pos.y < MinCameraHeight) pos.y = MinCameraHeight;
             transform.position = pos;
             transform.rotation = rot;

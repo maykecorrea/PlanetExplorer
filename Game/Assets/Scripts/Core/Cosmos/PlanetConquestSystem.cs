@@ -86,6 +86,8 @@ namespace PlanetDiscover.Core.Cosmos
         public string AttackerGeneralId = "";
         public string TriggeredTimestampIso = "";
         public float TributePenaltyFactor = PlanetConquestManager.SiegeTributeMultiplier;
+        public PlanetRarity PlanetRarity = PlanetRarity.Common;
+        public int PlanetDangerLevel = 1;
         public bool Active = true;
     }
 
@@ -148,6 +150,13 @@ namespace PlanetDiscover.Core.Cosmos
         public const float DefaultTerraNovaMineralsPerHour = 120f;
         public const float DefaultTerraNovaOrganicPerHour = 80f;
 
+        public const float RepeatSkirmishRewardFactor = 0.20f;
+        public const int RepeatSkirmishMaxSovereigns = 150;
+        public const int RepeatSkirmishMaxCrystalDust = 25;
+        public const int RepeatSkirmishMaxMetals = 12;
+        public const int RepeatSkirmishMaxMinerals = 12;
+        public const int RepeatSkirmishMaxOrganic = 10;
+
         public List<PlanetConquestRecord> Records = new List<PlanetConquestRecord>();
         public List<ColonySiegeAlert> ActiveSieges = new List<ColonySiegeAlert>();
         public string ActiveConquestPlanetId = "";
@@ -163,6 +172,16 @@ namespace PlanetDiscover.Core.Cosmos
         public int TerraNovaTotalPassiveMineralsCredited;
         public int TerraNovaTotalPassiveOrganicCredited;
         public string TerraNovaLastAccrualTimestampIso = "";
+
+        /// <summary>
+        /// Guarda interna (não serializada) marcada por <see cref="TickColonyProduction"/> quando o mesmo tick
+        /// já processou ciclos de produção da colônia de Terra Nova, evitando renda passiva duplicada.
+        /// </summary>
+        [NonSerialized]
+        public bool LastTickCoveredTerraNovaColony;
+
+        public bool IsTerraNovaColonyProductionActive =>
+            TerraNovaConquered && IsPlanetConquered(RecommendedFirstBasePlanetId);
 
         /// <summary>
         /// Indica se o tutorial da Batalha de Conquista RTS de Terra Nova já foi concluído/pulado nesta campanha.
@@ -242,6 +261,7 @@ namespace PlanetDiscover.Core.Cosmos
             TerraNovaTotalPassiveMineralsCredited = 0;
             TerraNovaTotalPassiveOrganicCredited = 0;
             TerraNovaLastAccrualTimestampIso = "";
+            LastTickCoveredTerraNovaColony = false;
             EnsureInitializedForGalaxy(galaxy);
         }
 
@@ -686,7 +706,7 @@ namespace PlanetDiscover.Core.Cosmos
             if (rec == null || !rec.IsConquered || rec.ColonyLevel < MinColonyLevelForSiege)
                 return false;
 
-            var planet = galaxy != null ? galaxy.GetPlanet(planetId) : null;
+            var planet = galaxy != null ? galaxy.GetPlanetOrSecret(planetId) : null;
             string pName = planet != null ? planet.Name : rec.PlanetId;
             string attackerId = !string.IsNullOrEmpty(rec.DefendingArchonGeneralId)
                 ? rec.DefendingArchonGeneralId
@@ -700,6 +720,8 @@ namespace PlanetDiscover.Core.Cosmos
                 AttackerGeneralId = attackerId,
                 TriggeredTimestampIso = DateTime.UtcNow.ToString("O"),
                 TributePenaltyFactor = SiegeTributeMultiplier,
+                PlanetRarity = planet != null ? planet.Rarity : PlanetRarity.Common,
+                PlanetDangerLevel = planet != null ? Math.Max(1, planet.DangerLevel) : 1,
                 Active = true
             };
             ActiveSieges.Add(alert);
@@ -707,9 +729,13 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
-        /// Encerra o cerco da colônia após vitória defensiva e concede recompensas de Soberanos, Pó de Cristal e recursos.
+        /// Encerra o cerco da colônia após vitória defensiva e concede recompensas escaladas por raridade e perigo do planeta
+        /// (mantendo o piso base para Common/Perigo 1).
         /// </summary>
         public bool ResolveColonySiegeVictory(string planetId, out ColonySiegeReward reward, out string reason)
+            => ResolveColonySiegeVictory(planetId, galaxy: null, out reward, out reason);
+
+        public bool ResolveColonySiegeVictory(string planetId, StarGalaxySystem galaxy, out ColonySiegeReward reward, out string reason)
         {
             reward = null;
             var siege = GetActiveSiege(planetId);
@@ -726,15 +752,28 @@ namespace PlanetDiscover.Core.Cosmos
             int lv = rec != null ? Math.Max(1, rec.ColonyLevel) : Math.Max(1, siege.ColonyLevel);
             string pName = !string.IsNullOrWhiteSpace(siege.PlanetName) ? siege.PlanetName : planetId;
 
+            var planet = galaxy != null ? galaxy.GetPlanetOrSecret(siege.PlanetId) : null;
+            var rarity = planet != null ? planet.Rarity : siege.PlanetRarity;
+            int danger = Math.Max(1, planet != null ? planet.DangerLevel : siege.PlanetDangerLevel);
+            int rarityMult = GetRarityMultiplier(rarity);
+            // Common/Danger 1 => 1.0x (piso exato legado); Rare/Legendary e perigo maior escalam acima do piso.
+            float scale = 1f + (rarityMult - 1) * 0.35f + (danger - 1) * 0.15f;
+
+            int baseSov = 260 + lv * 140;
+            int baseDust = 35 + lv * 20;
+            int baseMet = 6 + lv * 4;
+            int baseMin = 6 + lv * 4;
+            int baseOrg = 4 + lv * 3;
+
             reward = new ColonySiegeReward
             {
                 PlanetId = siege.PlanetId,
                 PlanetName = pName,
-                Sovereigns = 260 + lv * 140,
-                CrystalDust = 35 + lv * 20,
-                Metals = 6 + lv * 4,
-                Minerals = 6 + lv * 4,
-                Organic = 4 + lv * 3
+                Sovereigns = Math.Max(baseSov, (int)Math.Round(baseSov * scale)),
+                CrystalDust = Math.Max(baseDust, (int)Math.Round(baseDust * scale)),
+                Metals = Math.Max(baseMet, (int)Math.Round(baseMet * scale)),
+                Minerals = Math.Max(baseMin, (int)Math.Round(baseMin * scale)),
+                Organic = Math.Max(baseOrg, (int)Math.Round(baseOrg * scale))
             };
 
             reason = $"Cerco repelido em {pName}! Tributo integral restaurado (+{reward.Sovereigns} SOB, +{reward.CrystalDust} Pó de Cristal).";
@@ -744,10 +783,12 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>
         /// Acumula produção passiva em tempo real em todos os planetas conquistados.
         /// Aplica o bônus galáctico (+4%/colônia) e a penalidade de 50% caso a colônia esteja sob cerco.
+        /// Marca <see cref="LastTickCoveredTerraNovaColony"/> quando Terra Nova conquistada foi processada neste tick.
         /// Retorna quantos ciclos foram fechados neste tick.
         /// </summary>
         public int TickColonyProduction(float deltaSeconds, StarGalaxySystem galaxy)
         {
+            LastTickCoveredTerraNovaColony = false;
             if (deltaSeconds <= 0f || Records == null || galaxy == null) return 0;
 
             float galacticMult = GetGalacticConquestBonuses().PassiveProductionMultiplier;
@@ -756,6 +797,9 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 var rec = Records[i];
                 if (rec == null || !rec.IsConquered) continue;
+
+                if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(rec.PlanetId))
+                    LastTickCoveredTerraNovaColony = true;
 
                 rec.ProductionTimerSeconds += deltaSeconds;
                 while (rec.ProductionTimerSeconds >= ProductionCycleSeconds)
@@ -788,8 +832,11 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
-        /// Gera renda passiva contínua de Minerais e Matéria Orgânica por hora de gameplay enquanto
+        /// Gera renda passiva contínua legada de Minerais e Matéria Orgânica por hora de gameplay enquanto
         /// Terra Nova estiver conquistada, creditando unidades inteiras com acumulador fracionário preciso.
+        /// Nota: quando <see cref="TickColonyProduction"/> já processa o mesmo tick para Terra Nova
+        /// (<see cref="LastTickCoveredTerraNovaColony"/> == true), chamadores integrados devem pular este método
+        /// para evitar crédito duplo; chamadas isoladas continuam funcionando normalmente.
         /// </summary>
         public bool TickTerraNovaPassiveIncome(float deltaSeconds, out int creditedMinerals, out int creditedOrganic)
         {
@@ -1022,6 +1069,31 @@ namespace PlanetDiscover.Core.Cosmos
                 Minerals = 8 + rarityMult * 5 + relays * 3 + generals * 3,
                 Organic = 6 + rarityMult * 4 + troops / 10,
                 CrystalDust = 25 + rarityMult * 20 + danger * 10 + generals * 25
+            };
+        }
+
+        /// <summary>
+        /// Recompensa reduzida (20% com teto fixo) para vitórias repetidas em planetas já conquistados,
+        /// impedindo farm infinito de espólios de primeira conquista.
+        /// </summary>
+        public static ConquestBattleReward ComputeRepeatSkirmishRewards(
+            PlanetRarity rarity,
+            int dangerLevel,
+            int bonusMetals = 0,
+            int bonusMinerals = 0,
+            int bonusOrganic = 0)
+        {
+            var canonical = ComputeBattleRewards(rarity, dangerLevel, won: true);
+            int baseMet = Math.Max(canonical.Metals, Math.Max(0, bonusMetals));
+            int baseMin = Math.Max(canonical.Minerals, Math.Max(0, bonusMinerals));
+            int baseOrg = Math.Max(canonical.Organic, Math.Max(0, bonusOrganic));
+            return new ConquestBattleReward
+            {
+                Sovereigns = Math.Min(RepeatSkirmishMaxSovereigns, Math.Max(20, (int)Math.Round(canonical.Sovereigns * RepeatSkirmishRewardFactor))),
+                CrystalDust = Math.Min(RepeatSkirmishMaxCrystalDust, Math.Max(5, (int)Math.Round(canonical.CrystalDust * RepeatSkirmishRewardFactor))),
+                Metals = Math.Min(RepeatSkirmishMaxMetals, Math.Max(1, (int)Math.Round(baseMet * RepeatSkirmishRewardFactor))),
+                Minerals = Math.Min(RepeatSkirmishMaxMinerals, Math.Max(1, (int)Math.Round(baseMin * RepeatSkirmishRewardFactor))),
+                Organic = Math.Min(RepeatSkirmishMaxOrganic, Math.Max(1, (int)Math.Round(baseOrg * RepeatSkirmishRewardFactor)))
             };
         }
     }

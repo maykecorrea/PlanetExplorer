@@ -227,7 +227,16 @@ namespace PlanetDiscover.Core.SquadBattle
                     foreach (var e in sim.Entities)
                     {
                         if (!e.Alive || !e.IsUnitLike || !SquadBattleSim.AreEnemies(caster.Faction, e.Faction)) continue;
-                        if (!e.IsCurrentlyCloaked || e.RevealedTimer > 0f) continue;
+                        bool isCloaker = e.Unit != null && (e.Unit.StartsCloaked || (e.Unit.Tags & SquadUnitTags.Cloaked) != 0 || (e.Tags & SquadUnitTags.Cloaked) != 0);
+                        if (!isCloaker) continue;
+                        if (e.RevealedTimer > 0f || sim.IsDetectedBy(caster.Faction, e)) continue;
+                        if (sim.FogEnabled && sim.Grid != null && !sim.IsTileVisible(caster.Faction, sim.Grid.TileX(e.Pos.X), sim.Grid.TileZ(e.Pos.Z)))
+                            continue;
+                        // Nao trapaceia neblina nem camuflagem: so reage a ameaca furtiva visivel (quebra de cloak ou dano recente)
+                        bool visibleThreat = sim.IsVisibleTo(caster.Faction, e)
+                            || e.CloakDelayTimer > 0f
+                            || e.LastDamagedAt >= sim.Time - 2.5f;
+                        if (!visibleThreat) continue;
                         float d = sim.DistanceEdge(caster, e);
                         if (d <= bestDist)
                         {
@@ -307,6 +316,8 @@ namespace PlanetDiscover.Core.SquadBattle
                             if (e.StunTimer > 0.3f) val += 75f;
                             if (e.SilenceTimer > 0.3f) val += 60f;
                             if (e.EnsnareTimer > 0.3f) val += 55f;
+                            if (e.TauntTimer > 0.3f) val += 50f;
+                            if (e.GravityPulledTimer > 0.3f) val += 45f;
                             if (e.PoisonTimer > 0.5f) val += 40f;
                             if (e.ArmorShredTimer > 0.5f) val += 35f;
                             if (e.SlowTimer > 0.5f) val += 30f;

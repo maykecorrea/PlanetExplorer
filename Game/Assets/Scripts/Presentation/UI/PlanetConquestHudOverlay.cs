@@ -1,7 +1,9 @@
 using System;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
@@ -178,6 +180,103 @@ namespace PlanetDiscover.Presentation.UI
                 DestroyImmediate(obj);
         }
 
+        private static GameLanguage ActiveLang => LocalizationCatalog.ActiveLanguage;
+
+        private static string Loc(string key, string pt, string en)
+        {
+            var lang = ActiveLang;
+            if (lang == GameLanguage.BR)
+                return pt ?? en ?? string.Empty;
+            if (!string.IsNullOrEmpty(key))
+            {
+                string fromCat = ConquestLocalization.Get(lang, key, null, null);
+                if (!string.Equals(fromCat, key, StringComparison.Ordinal))
+                    return fromCat;
+            }
+            return LocalizationCatalog.T(pt, en, lang);
+        }
+
+        private static string LocFmt(string key, string ptFmt, string enFmt, params object[] args)
+        {
+            var lang = ActiveLang;
+            if (lang == GameLanguage.BR)
+                return SafeFormat(ptFmt ?? enFmt ?? string.Empty, args);
+            if (!string.IsNullOrEmpty(key))
+            {
+                string fromCat = ConquestLocalization.Get(lang, key, null, null);
+                if (!string.Equals(fromCat, key, StringComparison.Ordinal))
+                    return ConquestLocalization.FormatLang(lang, key, ptFmt, enFmt, args);
+            }
+            return SafeFormat(LocalizationCatalog.T(ptFmt, enFmt, lang), args);
+        }
+
+        private static string SafeFormat(string pattern, params object[] args)
+        {
+            if (string.IsNullOrEmpty(pattern) || args == null || args.Length == 0)
+                return pattern ?? string.Empty;
+            try { return string.Format(pattern, args); }
+            catch (FormatException) { return pattern; }
+        }
+
+        private static string LocStageLabel(PlanetConquestStage stage)
+        {
+            if (ActiveLang == GameLanguage.BR)
+                return PlanetConquestManager.GetStageLabel(stage);
+            switch (stage)
+            {
+                case PlanetConquestStage.OrbitalContested:
+                    return Loc("conquest.stage_orbital", "ÓRBITA HOSTIL", "HOSTILE ORBIT").ToUpperInvariant();
+                case PlanetConquestStage.GroundConquestBattle:
+                    return Loc("modal.ground_battle", "CONQUISTA (RTS)", "GROUND BATTLE").ToUpperInvariant();
+                case PlanetConquestStage.ReadyForMothershipLanding:
+                    return Loc("modal.ready_landing", "POUSAR NAVE-MÃE", "READY FOR LANDING").ToUpperInvariant();
+                case PlanetConquestStage.Conquered:
+                    return Loc("modal.conquered", "CONQUISTADO", "CONQUERED").ToUpperInvariant();
+                default:
+                    return Loc("conquest.stage_unexplored", "INEXPLORADO", "UNEXPLORED").ToUpperInvariant();
+            }
+        }
+
+        private static string LocNextObjective(PlanetNode planet, PlanetConquestRecord record)
+        {
+            if (ActiveLang == GameLanguage.BR)
+                return PlanetConquestManager.GetNextObjectiveText(planet, record);
+            string name = planet != null ? planet.Name : (record != null ? record.PlanetId : Loc("conquest.planet_fallback", "Planeta", "Planet"));
+            if (record == null)
+                return LocFmt("conquest.obj_select",
+                    "Selecione {0} no Mapa Estelar para iniciar a conquista.",
+                    "Select {0} on the Star Map to begin conquest.", name);
+
+            switch (record.Stage)
+            {
+                case PlanetConquestStage.OrbitalContested:
+                    return LocFmt("conquest.obj_orbital",
+                        "Romper bloqueio orbital de {0} no Voo Espacial 3D",
+                        "Break orbital blockade of {0} in 3D Space Flight", name);
+                case PlanetConquestStage.GroundConquestBattle:
+                    return LocFmt("conquest.obj_ground",
+                        "Vencer a Batalha de Conquista Planetária (Base ANU vs Base Arconde) em {0}",
+                        "Win the Planetary Conquest Battle (ANU Base vs Archon Base) on {0}", name);
+                case PlanetConquestStage.ReadyForMothershipLanding:
+                    return record.GroundBattleWon
+                        ? LocFmt("conquest.obj_land",
+                            "Base Arconde derrotada em {0}! Convoque a Nave-Mãe [L] para fundar sua base",
+                            "Archon Base defeated on {0}! Summon the Mothership [L] to found your base", name)
+                        : LocFmt("conquest.obj_orbit_cleared",
+                            "Órbita limpa em {0}! Vença a Batalha de Conquista Planetária [C] para liberar sua base",
+                            "Orbit cleared at {0}! Win the Planetary Conquest Battle [C] to unlock your base", name);
+                case PlanetConquestStage.Conquered:
+                    return LocFmt("conquest.obj_conquered",
+                        "Colônia ativa em {0} (Nv. {1}) — Modo Base e coletores Warcraft ativos",
+                        "Active colony on {0} (Lv. {1}) — Base Mode and Warcraft harvesters active",
+                        name, record.ColonyLevel);
+                default:
+                    return LocFmt("conquest.obj_explore",
+                        "Explorar {0} a partir do Mapa Estelar da Nave-Mãe",
+                        "Explore {0} from the Mothership Star Map", name);
+            }
+        }
+
         public void ShowConquestVictoryBanner(ColonyFoundingReward reward)
         {
             if (reward == null) return;
@@ -185,19 +284,33 @@ namespace PlanetDiscover.Presentation.UI
             if (_victoryBanner == null) return;
 
             _victoryTag.text = reward.IsFirstBase
-                ? "1ª BASE PLANETÁRIA FUNDADA"
-                : $"COLÔNIA #{reward.ConqueredOrder} FUNDADA";
-            string safePlanet = string.IsNullOrWhiteSpace(reward.PlanetName) ? "PLANETA" : reward.PlanetName;
-            _victoryTitle.text = $"{safePlanet.ToUpperInvariant()} CONQUISTADO COM SUCESSO!";
+                ? Loc("conquest.first_base_founded", "1ª BASE PLANETÁRIA FUNDADA", "1ST PLANETARY BASE FOUNDED")
+                : LocFmt("conquest.colony_founded_fmt", "COLÔNIA #{0} FUNDADA", "COLONY #{0} FOUNDED", reward.ConqueredOrder);
+            string safePlanet = string.IsNullOrWhiteSpace(reward.PlanetName)
+                ? Loc("conquest.planet_fallback", "PLANETA", "PLANET")
+                : reward.PlanetName;
+            _victoryTitle.text = LocFmt("conquest.victory_title_fmt",
+                "{0} CONQUISTADO COM SUCESSO!",
+                "{0} CONQUERED!",
+                safePlanet.ToUpperInvariant());
             _victorySubtitle.text = reward.IsFirstBase
-                ? "Quartel General erguido! Aperte [B] ou clique em CONSTRUIR para montar sua colônia."
-                : "Colônia ativa — gerando recursos e SOB automaticamente a cada ciclo!";
+                ? Loc("conquest.victory_sub_first",
+                    "Quartel General erguido! Aperte [B] ou clique em CONSTRUIR para montar sua colônia.",
+                    "Headquarters raised! Press [B] or click BUILD to assemble your colony.")
+                : Loc("conquest.colony_active",
+                    "Colônia ativa — gerando recursos e SOB automaticamente a cada ciclo!",
+                    "Active colony generating resources and SOB automatically.");
+
+            string sobLbl = Loc("res.sovereigns", "SOB", "SOB");
+            string metLbl = Loc("res.metals", "Metal", "Metals");
+            string minLbl = Loc("res.minerals", "Cristal", "Minerals");
+            string dustLbl = Loc("conquest.star_dust", "Pó de Estrela", "Star Dust");
 
             _victoryRewardsList.Clear();
-            AddRewardChip(IconSob, $"+{reward.Sovereigns:N0} SOB", new Color(1.00f, 0.84f, 0.34f));
-            AddRewardChip(IconMetal, $"+{reward.Metals} Metal", new Color(0.76f, 0.88f, 1.00f));
-            AddRewardChip(IconCrystal, $"+{reward.Minerals} Cristal", new Color(0.45f, 0.94f, 1.00f));
-            AddRewardChip(IconStar, $"+{reward.CrystalDust} Pó de Estrela", new Color(0.84f, 0.56f, 1.00f));
+            AddRewardChip(IconSob, $"+{reward.Sovereigns:N0} {sobLbl}", new Color(1.00f, 0.84f, 0.34f));
+            AddRewardChip(IconMetal, $"+{reward.Metals} {metLbl}", new Color(0.76f, 0.88f, 1.00f));
+            AddRewardChip(IconCrystal, $"+{reward.Minerals} {minLbl}", new Color(0.45f, 0.94f, 1.00f));
+            AddRewardChip(IconStar, $"+{reward.CrystalDust} {dustLbl}", new Color(0.84f, 0.56f, 1.00f));
 
             _victoryTimer = 0f;
             _victoryVisible = true;
@@ -251,7 +364,8 @@ namespace PlanetDiscover.Presentation.UI
             bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planet.PlanetId);
             bool showTerraNovaPassive = isTerraNova && _session.PlanetConquest != null && _session.PlanetConquest.TerraNovaConquered;
             int tnPassMin = showTerraNovaPassive ? _session.PlanetConquest.TerraNovaTotalPassiveMineralsCredited : 0;
-            string sig = $"{planet.PlanetId}|{rec.Stage}|{rec.GroundBattleWon}|{rec.ColonyLevel}|{rec.AccumulatedSovereigns}|" +
+            var lang = ActiveLang;
+            string sig = $"{lang}|{planet.PlanetId}|{rec.Stage}|{rec.GroundBattleWon}|{rec.ColonyLevel}|{rec.AccumulatedSovereigns}|" +
                          $"{rec.TotalPendingResources}|{isHovering}|{isLandingFx}|{hasFirstBase}|" +
                          $"{isTerraNova}|{showTerraNovaPassive}|{tnPassMin}|" +
                          $"{builtCount}/{totalPalette}|{gold}|{metals}|{minerals}|" +
@@ -261,9 +375,31 @@ namespace PlanetDiscover.Presentation.UI
 
             _trackerCard.style.display = DisplayStyle.Flex;
 
+            if (_buildModeBtn != null)
+            {
+                string buildTxt = $"{Loc("cmd.build", "CONSTRUIR", "BUILD").ToUpperInvariant()} [B]";
+                CosmicUi.SetButtonIconAndText(_buildModeBtn, IconBuild, buildTxt, 14f, 6f);
+                _buildModeBtn.tooltip = Loc("conquest.build_tooltip",
+                    "Abrir Modo Construção da Base (atalho [B])",
+                    "Open Base Build Mode (hotkey [B])");
+            }
+            if (_shipReturnBtn != null)
+            {
+                CosmicUi.SetButtonIconAndText(_shipReturnBtn, IconMothership,
+                    Loc("conquest.mothership_btn", "NAVE-MÃE", "MOTHERSHIP").ToUpperInvariant(), 14f, 6f);
+            }
+            if (_defendSiegeBtn != null)
+            {
+                CosmicUi.SetButtonIconAndText(_defendSiegeBtn, IconShield,
+                    Loc("conquest.defend_colony", "DEFENDER COLÔNIA", "DEFEND COLONY").ToUpperInvariant(), 14f, 6f);
+            }
+
             if (_empireBonusChip != null)
             {
-                _empireBonusChip.text = $"IMPÉRIO ({colonyCount}): +{prodPct:0}% prod · -{warpPct:0}% warp · +{bonusSup} sup";
+                _empireBonusChip.text = LocFmt("conquest.empire_chip",
+                    "IMPÉRIO ({0}): +{1:0}% prod · -{2:0}% warp · +{3} sup",
+                    "EMPIRE ({0}): +{1:0}% prod · -{2:0}% warp · +{3} sup",
+                    colonyCount, prodPct, warpPct, bonusSup);
                 if (_empireBonusWrap != null) _empireBonusWrap.style.display = DisplayStyle.Flex;
             }
 
@@ -272,7 +408,7 @@ namespace PlanetDiscover.Presentation.UI
                 _siegeBanner.style.display = isUnderSiege ? DisplayStyle.Flex : DisplayStyle.None;
                 if (isUnderSiege && _siegeLabel != null)
                 {
-                    _siegeLabel.text = $"CERCO ARCONDE: {planet.Name.ToUpperInvariant()} sob ataque! Tributos em -50% até defender a colônia.";
+                    _siegeLabel.text = $"{Loc("conquest.siege_alert", "CERCO ARCONDE: Colônia sob ataque!", "ARCHON SIEGE: Colony under attack!")} ({planet.Name.ToUpperInvariant()}) · {Loc("conquest.siege_penalty", "Tributos em -50% até defender a colônia", "Tributes at -50% until defended")}";
                 }
             }
 
@@ -287,50 +423,64 @@ namespace PlanetDiscover.Presentation.UI
                 bool isFirstTarget = !hasFirstBase &&
                                      string.Equals(planet.PlanetId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
 
-                _trackerTag.text = isFirstTarget ? "MISSÃO OFICIAL · 1ª BASE PLANETÁRIA" : "OPERAÇÃO DE CONQUISTA PLANETÁRIA";
-                _trackerTitle.text = $"{planet.Name.ToUpperInvariant()} · {PlanetConquestManager.GetStageLabel(rec.Stage)}";
+                _trackerTag.text = isFirstTarget
+                    ? Loc("conquest.tag_first_target", "MISSÃO OFICIAL · 1ª BASE PLANETÁRIA", "OFFICIAL MISSION · 1ST PLANETARY BASE")
+                    : Loc("conquest.tag_operation", "OPERAÇÃO DE CONQUISTA PLANETÁRIA", "PLANETARY CONQUEST OPERATION");
+                _trackerTitle.text = $"{planet.Name.ToUpperInvariant()} · {LocStageLabel(rec.Stage)}";
                 _levelPill.style.display = DisplayStyle.None;
                 _stepperRow.style.display = DisplayStyle.Flex;
                 _colonyMetaRow.style.display = DisplayStyle.None;
                 _buildModeBtn.style.display = DisplayStyle.None;
 
-                UpdateStepVisual(0, "1. ÓRBITA 3D", rec.OrbitCleared, rec.Stage == PlanetConquestStage.OrbitalContested);
-                UpdateStepVisual(1, "2. CONQUISTA (RTS)", rec.GroundBattleWon, rec.Stage == PlanetConquestStage.GroundConquestBattle || (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding && !rec.GroundBattleWon));
-                UpdateStepVisual(2, "3. MODO BASE", rec.IsConquered, rec.GroundBattleWon || isHovering || isLandingFx);
+                UpdateStepVisual(0, Loc("conquest.step_orbit", "1. ÓRBITA 3D", "1. 3D ORBIT"), rec.OrbitCleared, rec.Stage == PlanetConquestStage.OrbitalContested);
+                UpdateStepVisual(1, Loc("conquest.step_rts", "2. CONQUISTA (RTS)", "2. CONQUEST (RTS)"), rec.GroundBattleWon, rec.Stage == PlanetConquestStage.GroundConquestBattle || (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding && !rec.GroundBattleWon));
+                UpdateStepVisual(2, Loc("conquest.step_base", "3. MODO BASE", "3. BASE MODE"), rec.IsConquered, rec.GroundBattleWon || isHovering || isLandingFx);
 
                 if (isLandingFx)
                 {
-                    _trackerObjective.text = "Nave-Mãe em metamorfose: erguendo Quartel General e liberando Coletores Warcraft...";
+                    _trackerObjective.text = Loc("conquest.obj_landing_fx",
+                        "Nave-Mãe em metamorfose: erguendo Quartel General e liberando Coletores Warcraft...",
+                        "Mothership transforming: raising Headquarters and deploying Warcraft Harvesters...");
                     ConfigureButton(_primaryActionBtn, false, null, "", null, null);
                     ConfigureButton(_secondaryActionBtn, false, null, "", null, null);
                 }
                 else if (isHovering)
                 {
-                    _trackerObjective.text = "Mova o cursor sobre o platô e CLIQUE ESQUERDO (ou [L]) para pousar a Gota d'Água!";
+                    _trackerObjective.text = Loc("conquest.obj_hover",
+                        "Mova o cursor sobre o platô e CLIQUE ESQUERDO (ou [L]) para pousar a Gota d'Água!",
+                        "Move cursor over the plateau and LEFT-CLICK (or [L]) to land the Droplet!");
                     ConfigureButton(_primaryActionBtn, false, null, "", null, null);
-                    ConfigureButton(_secondaryActionBtn, true, IconCancel, "CANCELAR POUSO", "tn-btn--danger", _onCancelMothershipHover);
+                    ConfigureButton(_secondaryActionBtn, true, IconCancel,
+                        Loc("conquest.cancel_landing", "CANCELAR POUSO", "CANCEL LANDING"), "tn-btn--danger", _onCancelMothershipHover);
                 }
                 else if (rec.Stage == PlanetConquestStage.GroundConquestBattle || rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
                 {
                     // Trava estrita: nunca oferecer [L] POUSAR NAVE-MÃE antes de vencer a batalha RTS em solo.
                     if (!rec.GroundBattleWon && !rec.IsConquered)
                     {
-                        _trackerObjective.text = "Base Arconde detectada! Conclua a Conquista Planetária (Modo StarCraft) para destruir a Cidadela e liberar o Modo Base.";
-                        ConfigureButton(_primaryActionBtn, true, IconArmy, "CONQUISTA PLANETÁRIA [C]", "tn-btn--gold", _onLaunchConquestBattle);
+                        _trackerObjective.text = Loc("conquest.obj_need_rts",
+                            "Base Arconde detectada! Conclua a Conquista Planetária (Modo StarCraft) para destruir a Cidadela e liberar o Modo Base.",
+                            "Archon Base detected! Complete Planetary Conquest (StarCraft Mode) to destroy the Citadel and unlock Base Mode.");
+                        ConfigureButton(_primaryActionBtn, true, IconArmy,
+                            $"{Loc("conquest.status_title", "CONQUISTA PLANETÁRIA", "PLANETARY CONQUEST").ToUpperInvariant()} [C]", "tn-btn--gold", _onLaunchConquestBattle);
                         _primaryActionBtn.SetEnabled(_onLaunchConquestBattle != null);
                         ConfigureButton(_secondaryActionBtn, false, null, "", null, null);
                     }
                     else
                     {
-                        _trackerObjective.text = "Órbita e terreno limpos! Pouse a Nave-Mãe (Gota d'Água) [L] para fundar o Quartel General.";
-                        ConfigureButton(_primaryActionBtn, _onSummonMothership != null, IconMothership, "POUSAR NAVE-MÃE [L]", "tn-btn--gold", _onSummonMothership);
+                        _trackerObjective.text = Loc("conquest.obj_ready_land",
+                            "Órbita e terreno limpos! Pouse a Nave-Mãe (Gota d'Água) [L] para fundar o Quartel General.",
+                            "Orbit and ground cleared! Land the Mothership (Droplet) [L] to found Headquarters.");
+                        ConfigureButton(_primaryActionBtn, _onSummonMothership != null, IconMothership,
+                            $"{Loc("conquest.btn_land_mothership", "POUSAR NAVE-MÃE", "LAND MOTHERSHIP").ToUpperInvariant()} [L]", "tn-btn--gold", _onSummonMothership);
                         _primaryActionBtn.SetEnabled(_onSummonMothership != null);
-                        ConfigureButton(_secondaryActionBtn, _onLaunchConquestBattle != null, IconArmy, "BATALHA RTS [C]", "tn-btn--emerald", _onLaunchConquestBattle);
+                        ConfigureButton(_secondaryActionBtn, _onLaunchConquestBattle != null, IconArmy,
+                            Loc("conquest.rts_battle_btn", "BATALHA RTS [C]", "RTS BATTLE [C]"), "tn-btn--emerald", _onLaunchConquestBattle);
                     }
                 }
                 else
                 {
-                    _trackerObjective.text = PlanetConquestManager.GetNextObjectiveText(planet, rec);
+                    _trackerObjective.text = LocNextObjective(planet, rec);
                     ConfigureButton(_primaryActionBtn, false, null, "", null, null);
                     ConfigureButton(_secondaryActionBtn, false, null, "", null, null);
                 }
@@ -338,9 +488,11 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 var (sovCycle, metCycle, minCycle, _) = PlanetConquestManager.ComputeCycleYield(planet, rec.ColonyLevel);
-                _trackerTag.text = rec.IsFirstBase ? "1ª BASE OFICIAL · COLÔNIA ATIVA" : $"COLÔNIA #{rec.ConqueredOrder} · ATIVA";
-                _trackerTitle.text = $"{planet.Name.ToUpperInvariant()} · COLÔNIA";
-                _levelPill.text = $"NV.{rec.ColonyLevel}/{PlanetConquestManager.MaxColonyLevel}";
+                _trackerTag.text = rec.IsFirstBase
+                    ? Loc("conquest.tag_first_active", "1ª BASE OFICIAL · COLÔNIA ATIVA", "1ST OFFICIAL BASE · ACTIVE COLONY")
+                    : LocFmt("conquest.tag_colony_active", "COLÔNIA #{0} · ATIVA", "COLONY #{0} · ACTIVE", rec.ConqueredOrder);
+                _trackerTitle.text = $"{planet.Name.ToUpperInvariant()} · {Loc("conquest.colony_word", "COLÔNIA", "COLONY")}";
+                _levelPill.text = $"{LocFmt("hud.level_fmt", "NV.{0}", "LV.{0}", rec.ColonyLevel)}/{PlanetConquestManager.MaxColonyLevel}".ToUpperInvariant();
                 _levelPill.style.display = DisplayStyle.Flex;
 
                 _stepperRow.style.display = DisplayStyle.None;
@@ -351,20 +503,29 @@ namespace PlanetDiscover.Presentation.UI
                 bool baseComplete = builtCount >= totalPalette;
                 float pct = totalPalette > 0 ? Mathf.Clamp01(builtCount / (float)totalPalette) * 100f : 100f;
                 _buildingsProgressLabel.text = baseComplete
-                    ? $"BASE COMPLETA ({builtCount}/{totalPalette})"
-                    : $"ESTRUTURAS {builtCount}/{totalPalette}";
+                    ? LocFmt("conquest.base_complete", "BASE COMPLETA ({0}/{1})", "BASE COMPLETE ({0}/{1})", builtCount, totalPalette)
+                    : $"{Loc("hud.buildings", "ESTRUTURAS", "BUILDINGS").ToUpperInvariant()} {builtCount}/{totalPalette}";
                 if (_buildingsCompleteIcon != null)
                     _buildingsCompleteIcon.style.display = baseComplete ? DisplayStyle.Flex : DisplayStyle.None;
                 _buildingsProgressFill.style.width = Length.Percent(pct);
 
-                _resSobValue.text = $"{gold:N0} SOB";
-                _resMetValue.text = $"{metals} Metal";
-                _resMinValue.text = $"{minerals} Cristal";
+                string sobLbl = Loc("res.sovereigns", "SOB", "SOB");
+                string metLbl = Loc("res.metals", "Metal", "Metals");
+                string minLbl = Loc("res.minerals", "Cristal", "Minerals");
+
+                _resSobValue.text = $"{gold:N0} {sobLbl}";
+                _resMetValue.text = $"{metals} {metLbl}";
+                _resMinValue.text = $"{minerals} {minLbl}";
 
                 if (rec.HasPendingTribute)
                 {
-                    _trackerObjective.text = $"Tributos prontos: +{rec.AccumulatedSovereigns:N0} SOB · +{rec.AccumulatedMetals} Metal · +{rec.AccumulatedMinerals} Cristal";
-                    ConfigureButton(_primaryActionBtn, true, IconSob, $"COLETAR (+{rec.AccumulatedSovereigns:N0})", "tn-btn--emerald", _onCollectTributes);
+                    _trackerObjective.text = LocFmt("conquest.tributes_ready",
+                        "Tributos prontos: +{0:N0} SOB · +{1} Metal · +{2} Cristal",
+                        "Tributes ready: +{0:N0} SOB · +{1} Metals · +{2} Minerals",
+                        rec.AccumulatedSovereigns, rec.AccumulatedMetals, rec.AccumulatedMinerals);
+                    ConfigureButton(_primaryActionBtn, true, IconSob,
+                        $"{Loc("conquest.collect", "COLETAR", "COLLECT").ToUpperInvariant()} (+{rec.AccumulatedSovereigns:N0})",
+                        "tn-btn--emerald", _onCollectTributes);
                     _primaryActionBtn.SetEnabled(_onCollectTributes != null);
                 }
                 else
@@ -373,20 +534,32 @@ namespace PlanetDiscover.Presentation.UI
                     if (showTerraNovaPassive)
                     {
                         string totalSuffix = tnPassMin > 0
-                            ? $" (total +{tnPassMin} Cristal)"
+                            ? LocFmt("conquest.tn_passive_total", " (total +{0} Cristal)", " (total +{0} Minerals)", tnPassMin)
                             : "";
-                        tnPassiveStr = $"  ·  Terra Nova: +{_session.PlanetConquest.TerraNovaMineralsPerHour:0} Cristal/h{totalSuffix}";
+                        tnPassiveStr = LocFmt("conquest.tn_passive_fmt",
+                            "  ·  Terra Nova: +{0:0} Cristal/h{1}",
+                            "  ·  Terra Nova: +{0:0} Minerals/h{1}",
+                            _session.PlanetConquest.TerraNovaMineralsPerHour, totalSuffix);
                     }
-                    _trackerObjective.text = $"Ciclo: +{sovCycle} SOB · +{metCycle} Metal · +{minCycle} Cristal{tnPassiveStr}";
+                    _trackerObjective.text = LocFmt("conquest.cycle_fmt",
+                        "Ciclo: +{0} SOB · +{1} Metal · +{2} Cristal{3}",
+                        "Cycle: +{0} SOB · +{1} Metals · +{2} Minerals{3}",
+                        sovCycle, metCycle, minCycle, tnPassiveStr);
                     ConfigureButton(_primaryActionBtn, false, null, "", null, null);
                 }
 
                 if (rec.ColonyLevel < PlanetConquestManager.MaxColonyLevel)
                 {
                     var (uSov, uMet, uMin, _) = PlanetConquestManager.GetColonyUpgradeCost(rec.ColonyLevel);
-                    ConfigureButton(_secondaryActionBtn, true, IconUpgrade, $"EVOLUIR NV.{rec.ColonyLevel + 1} ({uSov:N0})", "tn-btn--gold", _onUpgradeColony);
+                    string lvNext = LocFmt("hud.level_fmt", "NV.{0}", "LV.{0}", rec.ColonyLevel + 1).ToUpperInvariant();
+                    ConfigureButton(_secondaryActionBtn, true, IconUpgrade,
+                        $"{Loc("cmd.upgrade", "EVOLUIR", "UPGRADE").ToUpperInvariant()} {lvNext} ({uSov:N0})",
+                        "tn-btn--gold", _onUpgradeColony);
                     _secondaryActionBtn.SetEnabled(_onUpgradeColony != null);
-                    _secondaryActionBtn.tooltip = $"Evoluir colônia para Nv.{rec.ColonyLevel + 1}: {uSov:N0} SOB · {uMet} Metal · {uMin} Cristal";
+                    _secondaryActionBtn.tooltip = LocFmt("conquest.upgrade_tooltip",
+                        "Evoluir colônia para Nv.{0}: {1:N0} SOB · {2} Metal · {3} Cristal",
+                        "Upgrade colony to Lv.{0}: {1:N0} SOB · {2} Metals · {3} Minerals",
+                        rec.ColonyLevel + 1, uSov, uMet, uMin);
                 }
                 else
                 {
@@ -482,7 +655,7 @@ namespace PlanetDiscover.Presentation.UI
             var starIcon = CreateIcon(IconStar, 12f, "tn-tracker-kicker-icon", "planet_conquest_kicker_icon");
             if (starIcon != null) _trackerTagPill.Add(starIcon);
 
-            _trackerTag = new Label("OPERAÇÃO DE CONQUISTA");
+            _trackerTag = new Label(Loc("conquest.tag_operation", "OPERAÇÃO DE CONQUISTA", "CONQUEST OPERATION"));
             _trackerTag.pickingMode = PickingMode.Ignore;
             _trackerTag.AddToClassList("tn-tracker-kicker");
             _trackerTagPill.Add(_trackerTag);
@@ -494,7 +667,10 @@ namespace PlanetDiscover.Presentation.UI
             var empIcon = CreateIcon(IconOrbital, 12f, "tn-empire-chip-icon", "planet_conquest_empire_icon");
             if (empIcon != null) _empireBonusWrap.Add(empIcon);
 
-            _empireBonusChip = new Label("IMPÉRIO (0): +0% prod · -0% warp · +0 sup") { name = "planet_conquest_empire_bonus_chip" };
+            _empireBonusChip = new Label(LocFmt("conquest.empire_chip",
+                "IMPÉRIO ({0}): +{1:0}% prod · -{2:0}% warp · +{3} sup",
+                "EMPIRE ({0}): +{1:0}% prod · -{2:0}% warp · +{3} sup", 0, 0f, 0f, 0))
+            { name = "planet_conquest_empire_bonus_chip" };
             _empireBonusChip.pickingMode = PickingMode.Ignore;
             _empireBonusChip.AddToClassList("tn-empire-chip-label");
             _empireBonusWrap.Add(_empireBonusChip);
@@ -505,12 +681,12 @@ namespace PlanetDiscover.Presentation.UI
             titleRow.AddToClassList("tn-tracker-title-row");
             trackerInner.Add(titleRow);
 
-            _trackerTitle = new Label("TERRA NOVA · COLÔNIA");
+            _trackerTitle = new Label($"{Loc("conquest.terra_nova", "TERRA NOVA", "TERRA NOVA").ToUpperInvariant()} · {Loc("conquest.colony_word", "COLÔNIA", "COLONY")}");
             _trackerTitle.pickingMode = PickingMode.Ignore;
             _trackerTitle.AddToClassList("tn-tracker-title");
             titleRow.Add(_trackerTitle);
 
-            _levelPill = new Label("NV.1/5") { name = "planet_conquest_level_pill" };
+            _levelPill = new Label($"{LocFmt("hud.level_fmt", "NV.{0}", "LV.{0}", 1)}/5".ToUpperInvariant()) { name = "planet_conquest_level_pill" };
             _levelPill.pickingMode = PickingMode.Ignore;
             _levelPill.AddToClassList("tn-level-pill");
             _levelPill.style.display = DisplayStyle.None;
@@ -527,22 +703,24 @@ namespace PlanetDiscover.Presentation.UI
             primaryActionsGroup.AddToClassList("tn-tracker-actions-left");
             btnRow.Add(primaryActionsGroup);
 
-            _buildModeBtn = CreateActionButton(IconBuild, "CONSTRUIR [B]", "tn-btn--aqua");
+            _buildModeBtn = CreateActionButton(IconBuild, $"{Loc("cmd.build", "CONSTRUIR", "BUILD").ToUpperInvariant()} [B]", "tn-btn--aqua");
             _buildModeBtn.name = "planet_conquest_build_btn";
-            _buildModeBtn.tooltip = "Abrir Modo Construção da Base (atalho [B])";
+            _buildModeBtn.tooltip = Loc("conquest.build_tooltip",
+                "Abrir Modo Construção da Base (atalho [B])",
+                "Open Base Build Mode (hotkey [B])");
             _buildModeBtn.clicked += () =>
             {
                 GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.72f);
                 _onOpenBuildMode?.Invoke();
             };
 
-            _primaryActionBtn = CreateActionButton(null, "AÇÃO", "tn-btn--emerald");
+            _primaryActionBtn = CreateActionButton(null, Loc("conquest.action_placeholder", "AÇÃO", "ACTION"), "tn-btn--emerald");
             _primaryActionBtn.name = "planet_conquest_primary_btn";
 
-            _secondaryActionBtn = CreateActionButton(IconUpgrade, "EVOLUIR", "tn-btn--gold");
+            _secondaryActionBtn = CreateActionButton(IconUpgrade, Loc("cmd.upgrade", "EVOLUIR", "UPGRADE").ToUpperInvariant(), "tn-btn--gold");
             _secondaryActionBtn.name = "planet_conquest_secondary_btn";
 
-            _shipReturnBtn = CreateActionButton(IconMothership, "NAVE-MÃE", "tn-btn--neutral");
+            _shipReturnBtn = CreateActionButton(IconMothership, Loc("conquest.mothership_btn", "NAVE-MÃE", "MOTHERSHIP").ToUpperInvariant(), "tn-btn--neutral");
             _shipReturnBtn.name = "planet_conquest_ship_btn";
             _shipReturnBtn.AddToClassList("tn-btn--last");
             _shipReturnBtn.clicked += () =>
@@ -603,7 +781,7 @@ namespace PlanetDiscover.Presentation.UI
             progWrap.pickingMode = PickingMode.Ignore;
             progWrap.AddToClassList("tn-progress-wrap");
 
-            _buildingsProgressLabel = new Label("ESTRUTURAS 0/6");
+            _buildingsProgressLabel = new Label($"{Loc("hud.buildings", "ESTRUTURAS", "BUILDINGS").ToUpperInvariant()} 0/6");
             _buildingsProgressLabel.pickingMode = PickingMode.Ignore;
             _buildingsProgressLabel.AddToClassList("tn-progress-label");
             progWrap.Add(_buildingsProgressLabel);
@@ -629,9 +807,9 @@ namespace PlanetDiscover.Presentation.UI
             var resStrip = new VisualElement();
             resStrip.pickingMode = PickingMode.Ignore;
             resStrip.AddToClassList("tn-resource-strip");
-            resStrip.Add(CreateResIconChip(IconSob, "0 SOB", "tn-res-chip-item--sob", out _resSobValue));
-            resStrip.Add(CreateResIconChip(IconMetal, "0 Metal", "tn-res-chip-item--met", out _resMetValue));
-            resStrip.Add(CreateResIconChip(IconCrystal, "0 Cristal", "tn-res-chip-item--min", out _resMinValue, isLast: true));
+            resStrip.Add(CreateResIconChip(IconSob, $"0 {Loc("res.sovereigns", "SOB", "SOB")}", "tn-res-chip-item--sob", out _resSobValue));
+            resStrip.Add(CreateResIconChip(IconMetal, $"0 {Loc("res.metals", "Metal", "Metals")}", "tn-res-chip-item--met", out _resMetValue));
+            resStrip.Add(CreateResIconChip(IconCrystal, $"0 {Loc("res.minerals", "Cristal", "Minerals")}", "tn-res-chip-item--min", out _resMinValue, isLast: true));
             _colonyMetaRow.Add(resStrip);
             trackerInner.Add(_colonyMetaRow);
 
@@ -648,12 +826,12 @@ namespace PlanetDiscover.Presentation.UI
             var siegeIcon = CreateIcon(IconWarning, 16f, "tn-siege-icon", "planet_conquest_siege_icon");
             if (siegeIcon != null) _siegeBanner.Add(siegeIcon);
 
-            _siegeLabel = new Label("CERCO ARCONDE: Colônia sob ataque! Tributos em -50%.") { name = "planet_conquest_siege_label" };
+            _siegeLabel = new Label(Loc("conquest.siege_alert", "CERCO ARCONDE: Colônia sob ataque!", "ARCHON SIEGE: Colony under attack!")) { name = "planet_conquest_siege_label" };
             _siegeLabel.pickingMode = PickingMode.Ignore;
             _siegeLabel.AddToClassList("tn-siege-label");
             _siegeBanner.Add(_siegeLabel);
 
-            _defendSiegeBtn = CreateActionButton(IconShield, "DEFENDER COLÔNIA", "tn-btn--danger");
+            _defendSiegeBtn = CreateActionButton(IconShield, Loc("conquest.defend_colony", "DEFENDER COLÔNIA", "DEFEND COLONY").ToUpperInvariant(), "tn-btn--danger");
             _defendSiegeBtn.name = "planet_conquest_defend_siege_btn";
             _defendSiegeBtn.AddToClassList("tn-btn--last");
             _defendSiegeBtn.clicked += () =>
