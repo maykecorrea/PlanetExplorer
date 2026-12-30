@@ -23,6 +23,29 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
         private const float DefaultEmissiveClamp = 1.95f;
         private const float ArenaClearRadius = MarDeNevoaWorldData.ArenaRadius + 4.5f;
 
+        private static readonly PlanetaryDriveAssetSpec s_fdShipHullWreckSpec = new PlanetaryDriveAssetSpec(
+            "fd_ship_hull_wreck_a",
+            "Models/EnvironmentKit/Phase7/fd_ship_hull_wreck_a",
+            "fd_ship_hull_wreck_a",
+            PlanetaryDriveAssetCategory.WreckIndustrial,
+            9.50f);
+
+        private static readonly PlanetaryDriveAssetSpec s_weaponRackSpec = new PlanetaryDriveAssetSpec(
+            "clt_battlefield_weapon_rack",
+            "Models/EnvironmentKit/Phase11_SharedArenas/clt_battlefield_weapon_rack",
+            "clt_battlefield_weapon_rack",
+            PlanetaryDriveAssetCategory.PropClutter,
+            2.05f);
+
+        private static readonly PlanetaryDriveAssetSpec s_supplyWagonSpec = new PlanetaryDriveAssetSpec(
+            "clt_wooden_supply_wagon",
+            "Models/EnvironmentKit/Phase11_SharedArenas/clt_wooden_supply_wagon",
+            "clt_wooden_supply_wagon",
+            PlanetaryDriveAssetCategory.PropClutter,
+            2.65f);
+
+        private static readonly PlanetaryDriveAssetSpec[] s_shipHullWreckPool = { s_fdShipHullWreckSpec };
+
         private struct KeepClearPoint
         {
             public float X;
@@ -134,6 +157,10 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             TrySpawn(host, "vm_harbor_lantern", -398f, -388f, deckOrSeaY, 12f, 3.8f, 0.10f);
             TrySpawn(host, "vm_harbor_lantern", -282f, -264f, deckOrSeaY, -28f, 3.8f, 0.10f);
             TrySpawn(host, "aq_shipwreck_ribs_anchor", -448f, -342f, seaY, 48f, 13.0f, 1.1f);
+            TrySpawnSpec(host, s_weaponRackSpec, -404f, -340f, deckOrSeaY, 48f, 2.15f, 0.10f);
+            TrySpawnSpec(host, s_weaponRackSpec, -396f, -264f, deckOrSeaY, 128f, 2.10f, 0.10f);
+            TrySpawnSpec(host, s_supplyWagonSpec, -398f, -372f, deckOrSeaY, 16f, 2.70f, 0.12f);
+            TrySpawnSpec(host, s_supplyWagonSpec, -296f, -374f, deckOrSeaY, -24f, 2.65f, 0.12f);
 
             IReadOnlyList<PlanetaryDriveAssetSpec> prowScatter = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
                 "f9_custom_ionic_salt_reef_spire",
@@ -189,6 +216,10 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 TrySpawn(convoyHost, "vm_harbor_lantern", -174f, 58f, deckOrSeaY, 0f, 3.8f, 0.10f);
                 TrySpawn(convoyHost, "f9_industrial_hazard_barrel", -176f, -108f, deckOrSeaY, 48f, 1.5f, 0.08f);
                 TrySpawn(convoyHost, "f9_industrial_flood_lights", -222f, -108f, deckOrSeaY, 0f, 4.4f, 0.10f);
+                TrySpawnSpec(convoyHost, s_supplyWagonSpec, -366f, -32f, deckOrSeaY, 92f, 2.75f, 0.12f);
+                TrySpawnSpec(convoyHost, s_supplyWagonSpec, -264f, -32f, deckOrSeaY, 84f, 2.65f, 0.12f);
+                TrySpawnSpec(convoyHost, s_supplyWagonSpec, -356f, 74f, deckOrSeaY, -88f, 2.70f, 0.12f);
+                TrySpawnSpec(convoyHost, s_supplyWagonSpec, -142f, 78f, deckOrSeaY, 95f, 2.65f, 0.12f);
 
                 IReadOnlyList<PlanetaryDriveAssetSpec> convoyScatter = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
                     "f9_custom_refugee_cargo_pontoon",
@@ -346,6 +377,9 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             TrySpawn(host, "vm_harbor_lantern", -272f, 352f, deckOrSeaY, 0f, 3.8f, 0.10f);
             TrySpawn(host, "f9_industrial_hazard_barrel", -146f, 340f, deckOrSeaY, -16f, 1.5f, 0.08f);
             TrySpawn(host, "f9_industrial_flood_lights", -378f, 320f, deckOrSeaY, 90f, 4.4f, 0.10f);
+            TrySpawnSpec(host, s_weaponRackSpec, -348f, 248f, deckOrSeaY, 22f, 2.15f, 0.10f);
+            TrySpawnSpec(host, s_weaponRackSpec, -234f, 352f, deckOrSeaY, -172f, 2.10f, 0.10f);
+            TrySpawnSpec(host, s_weaponRackSpec, -142f, 250f, deckOrSeaY, -90f, 2.15f, 0.10f);
 
             IReadOnlyList<PlanetaryDriveAssetSpec> corsairScatter = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
                 "f9_custom_ionic_salt_reef_spire",
@@ -402,6 +436,10 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 for (int i = 0; i < floodAngles.Length; i++)
                     SpawnArenaPolar(host, floodSpec, cx, cz, 63f, floodAngles[i], deckOrSeaY, 5.0f, 0.12f);
             }
+
+            float[] rackAngles = { 14f, 74f, 114f, -44f };
+            for (int i = 0; i < rackAngles.Length; i++)
+                SpawnArenaPolar(host, s_weaponRackSpec, cx, cz, 62.8f, rackAngles[i], deckOrSeaY, 2.25f, 0.10f);
 
             if (MarDeNevoaPhase9DriveAssetCatalog.TryGet("f9_custom_ionic_salt_reef_spire", out PlanetaryDriveAssetSpec spireSpec))
             {
@@ -495,6 +533,10 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     host, trenchProps, 0f, 0f, 466f, 590f, 32, 90702, seaY, keepClear,
                     heightScaleMin: 0.90f, heightScaleMax: 1.50f, embedMeters: 0.85f, maxTiltDeg: 8f);
             }
+
+            PlanetaryDriveKitDresserBase.ScatterRing(
+                host, s_shipHullWreckPool, 0f, 0f, 476f, 588f, 10, 90711, seaY, keepClear,
+                heightScaleMin: 1.05f, heightScaleMax: 1.80f, embedMeters: 1.5f, maxTiltDeg: 9f);
         }
 
         /// <summary>
@@ -532,6 +574,10 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     host, stormProps, 0f, 0f, 926f, 976f, 40, 90802, seaY, keepClear,
                     heightScaleMin: 0.95f, heightScaleMax: 1.65f, embedMeters: 1.0f, maxTiltDeg: 9f);
             }
+
+            PlanetaryDriveKitDresserBase.ScatterRing(
+                host, s_shipHullWreckPool, 0f, 0f, 930f, 980f, 14, 90811, seaY, keepClear,
+                heightScaleMin: 1.25f, heightScaleMax: 2.15f, embedMeters: 1.8f, maxTiltDeg: 10f);
         }
 
         private static Transform EnsureSubGroup(Transform parent, string name)
@@ -553,6 +599,31 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 return null;
 
             if (!MarDeNevoaPhase9DriveAssetCatalog.TryGet(id, out PlanetaryDriveAssetSpec spec))
+                return null;
+
+            return PlanetaryDriveKitDresserBase.SpawnFitted(
+                parent,
+                spec,
+                x,
+                z,
+                sampleY,
+                yawDeg,
+                targetHeightMeters,
+                embedMeters: embedMeters,
+                emissiveClamp: DefaultEmissiveClamp);
+        }
+
+        private static GameObject TrySpawnSpec(
+            Transform parent,
+            PlanetaryDriveAssetSpec spec,
+            float x,
+            float z,
+            Func<float, float, float> sampleY,
+            float yawDeg,
+            float targetHeightMeters,
+            float embedMeters)
+        {
+            if (IsNearBlockingPoint(x, z) || IsOnBridgeCenterline(x, z))
                 return null;
 
             return PlanetaryDriveKitDresserBase.SpawnFitted(

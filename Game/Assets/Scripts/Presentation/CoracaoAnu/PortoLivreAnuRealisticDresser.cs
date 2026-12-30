@@ -22,6 +22,31 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
         private const float DefaultEmissiveClamp = 1.65f;
 
+        private static readonly PlanetaryDriveAssetSpec s_grassTuftSpec = new PlanetaryDriveAssetSpec(
+            "env_grass_tuft_a",
+            "Models/EnvironmentKit/Phase11_SharedArenas/env_grass_tuft_a",
+            "env_grass_tuft_a",
+            PlanetaryDriveAssetCategory.Flora,
+            0.85f,
+            isCustomSculpt: false,
+            isSmallFlora: true);
+
+        private static readonly PlanetaryDriveAssetSpec s_stoneWellSpec = new PlanetaryDriveAssetSpec(
+            "clt_stone_well_cistern",
+            "Models/EnvironmentKit/Phase11_SharedArenas/clt_stone_well_cistern",
+            "clt_stone_well_cistern",
+            PlanetaryDriveAssetCategory.Architecture,
+            3.10f);
+
+        private static readonly PlanetaryDriveAssetSpec s_supplyWagonSpec = new PlanetaryDriveAssetSpec(
+            "clt_wooden_supply_wagon",
+            "Models/EnvironmentKit/Phase11_SharedArenas/clt_wooden_supply_wagon",
+            "clt_wooden_supply_wagon",
+            PlanetaryDriveAssetCategory.PropClutter,
+            2.65f);
+
+        private static readonly PlanetaryDriveAssetSpec[] s_grassTuftPool = { s_grassTuftSpec };
+
         private struct KeepClearPoint
         {
             public float X;
@@ -108,6 +133,9 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SpawnCleared(host, banner, cx + 42f, cz - 28f, groundY, 0f, 5.2f, 0.05f);
             }
 
+            SpawnCleared(host, s_supplyWagonSpec, cx - 48f, cz - 38f, groundY, 18f, 2.70f, 0.12f);
+            SpawnCleared(host, s_supplyWagonSpec, cx + 52f, cz - 42f, groundY, -22f, 2.65f, 0.12f);
+
             IReadOnlyList<PlanetaryDriveAssetSpec> quayLanterns = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
                 "vm_harbor_lantern");
             ScatterAnnulusCleared(host, quayLanterns, cx, cz, 52f, 88f, 8, 110101, groundY, keepClear, 0.85f, 1.15f, 0.06f);
@@ -166,6 +194,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             IReadOnlyList<PlanetaryDriveAssetSpec> plazaTrees = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
                 "vm_banyan_tree", "vm_harbor_lantern");
             ScatterAnnulusCleared(host, plazaTrees, cx, cz, 112f, 152f, 12, 110201, groundY, keepClear, 0.85f, 1.25f, 0.20f);
+            ScatterAnnulusCleared(host, s_grassTuftPool, cx, cz, 54f, 118f, 26, 110211, groundY, keepClear, 0.75f, 1.35f, 0.06f, new Color(0.92f, 1.00f, 0.88f, 1f));
         }
 
         private static void DressMemorialGarden(
@@ -212,6 +241,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SpawnCleared(host, balustrade, cx - 18f, cz + 64f, groundY, 0f, 2.1f, 0.06f);
                 SpawnCleared(host, balustrade, cx + 18f, cz + 64f, groundY, 0f, 2.1f, 0.06f);
             }
+
+            ScatterAnnulusCleared(host, s_grassTuftPool, cx, cz, 34f, 86f, 24, 110311, groundY, keepClear, 0.80f, 1.40f, 0.06f, new Color(0.90f, 1.00f, 0.86f, 1f));
         }
 
         private static void DressSurvivorsVillage(
@@ -245,9 +276,15 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SpawnCleared(host, banyan, cx + 48f, cz - 82f, groundY, -30f, 11.8f, 0.28f);
             }
 
+            SpawnRimCleared(host, s_stoneWellSpec, cx, cz, 48f, 42f, groundY, faceCenter: true, 3.15f, 0.14f);
+            SpawnRimCleared(host, s_stoneWellSpec, cx, cz, 54f, 228f, groundY, faceCenter: true, 3.10f, 0.14f);
+            SpawnCleared(host, s_supplyWagonSpec, cx + 38f, cz + 42f, groundY, 14f, 2.65f, 0.12f);
+            SpawnCleared(host, s_supplyWagonSpec, cx - 36f, cz - 48f, groundY, -110f, 2.70f, 0.12f);
+
             IReadOnlyList<PlanetaryDriveAssetSpec> villageLanterns = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
                 "vm_harbor_lantern");
             ScatterAnnulusCleared(host, villageLanterns, cx, cz, 46f, 92f, 10, 110401, groundY, keepClear, 0.85f, 1.15f, 0.06f);
+            ScatterAnnulusCleared(host, s_grassTuftPool, cx, cz, 38f, 92f, 22, 110411, groundY, keepClear, 0.75f, 1.35f, 0.06f, new Color(0.92f, 1.00f, 0.86f, 1f));
         }
 
         private static void DressShipyard(
@@ -289,6 +326,9 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 SpawnCleared(host, balustrade, cx + 22f, cz + 64f, groundY, 0f, 2.2f, 0.06f);
             }
 
+            SpawnCleared(host, s_supplyWagonSpec, cx - 34f, cz - 42f, groundY, 10f, 2.75f, 0.12f);
+            SpawnCleared(host, s_supplyWagonSpec, cx + 48f, cz + 44f, groundY, -165f, 2.70f, 0.12f);
+
             IReadOnlyList<PlanetaryDriveAssetSpec> yardExtras = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
                 "vm_banyan_tree", "vm_harbor_lantern");
             ScatterAnnulusCleared(host, yardExtras, cx, cz, 82f, 126f, 8, 110501, groundY, keepClear, 0.85f, 1.20f, 0.18f);
@@ -323,6 +363,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             IReadOnlyList<PlanetaryDriveAssetSpec> gardenFlora = CoracaoAnuPhase10DriveAssetCatalog.GetMany(
                 "vm_banyan_tree", "vm_harbor_lantern");
             ScatterAnnulusCleared(host, gardenFlora, cx, cz, 56f, 108f, 10, 110601, groundY, keepClear, 0.80f, 1.25f, 0.18f, lushTint);
+            ScatterAnnulusCleared(host, s_grassTuftPool, cx, cz, 32f, 96f, 28, 110611, groundY, keepClear, 0.80f, 1.45f, 0.06f, lushTint);
         }
 
         private static void DressAstralPinnacle(
@@ -471,6 +512,9 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("f10_custom_porto_livre_fountain_plaza", out PlanetaryDriveAssetSpec fountain))
                 SpawnCleared(host, fountain, cx + 6f, cz + 10f, groundY, 0f, 5.2f, 0.14f, DefaultEmissiveClamp, warmCove);
+
+            SpawnCleared(host, s_stoneWellSpec, cx - 32f, cz - 14f, groundY, 35f, 3.10f, 0.14f, -1f, warmCove);
+            SpawnCleared(host, s_stoneWellSpec, cx - 6f, cz + 46f, groundY, -135f, 3.05f, 0.14f, -1f, warmCove);
 
             if (CoracaoAnuPhase10DriveAssetCatalog.TryGet("vm_banyan_tree", out PlanetaryDriveAssetSpec banyan))
             {

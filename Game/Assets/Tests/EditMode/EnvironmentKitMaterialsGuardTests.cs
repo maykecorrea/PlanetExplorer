@@ -9,7 +9,7 @@ namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Guarda Core EditMode (puro C# / NUnit, sem dependência de UnityEngine) garantindo que:
-    /// - Todos os 230 FBXs de Resources/Models/EnvironmentKit/Phase1..Phase10/ têm externalObjects válidos em .fbx.meta;
+    /// - Todos os 261 FBXs de Resources/Models/EnvironmentKit/Phase1..Phase11_SharedArenas/ têm externalObjects válidos em .fbx.meta;
     /// - Todos os GUIDs de material resolvem para .mat existentes sob Resources/Materials/EnvironmentKit/;
     /// - Todos os .mat usam URP/Lit (933532a4fcc9baf4fa0491de14d08ed7), m_EnableInstancingVariants: 1 e (exceto vm_willow_tree
     ///   e sub-materiais sólidos intencionais) possuem _BaseMap apontando para textura existente;
@@ -128,7 +128,7 @@ namespace PlanetDiscover.Tests.EditMode
             var texGuidMap = BuildGuidMap(envTexDir);
 
             string[] fbxFiles = Directory.GetFiles(envModelsDir, "*.fbx", SearchOption.AllDirectories);
-            Assert.AreEqual(230, fbxFiles.Length, "Esperados exatamente 230 FBXs em EnvironmentKit/Phase1..Phase10.");
+            Assert.AreEqual(261, fbxFiles.Length, "Esperados exatamente 261 FBXs em EnvironmentKit/Phase1..Phase11_SharedArenas.");
 
             var errors = new List<string>();
             var checkedMats = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

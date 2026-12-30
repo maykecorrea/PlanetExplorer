@@ -275,7 +275,7 @@ namespace PlanetDiscover.Tests.EditMode
             AssertCatalogValid(
                 "Phase3-FerrumIX",
                 FerrumIXPhase3DriveAssetCatalog.All,
-                expectedCount: 20,
+                expectedCount: 21,
                 expectedCustomCount: 2,
                 id => (FerrumIXPhase3DriveAssetCatalog.TryGet(id, out var s), s),
                 FerrumIXPhase3DriveAssetCatalog.Get,

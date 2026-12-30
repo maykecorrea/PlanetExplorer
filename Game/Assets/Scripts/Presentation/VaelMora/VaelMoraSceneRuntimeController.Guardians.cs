@@ -135,6 +135,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var alb = Resources.Load<Texture2D>(texBase + "_albedo");
             var nrm = Resources.Load<Texture2D>(texBase + "_normal");
             var ms = Resources.Load<Texture2D>(texBase + "_metallic_smoothness");
+            var emi = Resources.Load<Texture2D>(texBase + "_emissive");
             if (alb != null && m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", alb);
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
             if (nrm != null && m.HasProperty("_BumpMap"))
@@ -155,8 +156,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.15f);
                 if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.45f);
             }
-            // Nota: monster_f2_robo_sentinela_emissive.png tem atlas UV divergente do albedo atual;
-            // nao vincular automaticamente ate o re-bake/re-export UV estar alinhado.
+            if (emi != null && m.HasProperty("_EmissionMap"))
+            {
+                m.SetTexture("_EmissionMap", emi);
+                if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", new Color(2.2f, 2.2f, 2.2f, 1f));
+                m.EnableKeyword("_EMISSION");
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
             _runtimeFase2MatCache[assetId] = m;
             return m;
         }
