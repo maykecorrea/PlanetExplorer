@@ -914,6 +914,8 @@ namespace PlanetDiscover.Presentation
             switch (_openTab)
             {
                 case HudTab.InventoryCraft:
+                    if (s.Inventory == null || s.PlayerSquad == null || s.PlayerSquad.Count == 0) break;
+                    s.Inventory.MigrateHistoricalItemsFromBag();
                     var activeHero = s.PlayerSquad.Find(x => x.UnitId == _ctrl.SelectedJobsUnitId) ?? s.PlayerSquad[0];
                     _drawerTitle.text = $"Inventário ({s.Inventory.Stacks.Count}/{s.Inventory.MaxSlots}) & Equipamentos";
                     AddDrawerLabel($"Mochila Médica Nv.{s.MedicalBackpack.Tier} [{s.MedicalBackpack.UsedCount}/{s.MedicalBackpack.Capacity} itens de cura] · Alvo: {activeHero.Name}");
@@ -928,7 +930,9 @@ namespace PlanetDiscover.Presentation
                     AddDrawerLabel("─── Itens no Inventário ───");
                     foreach (var st in s.Inventory.Stacks)
                     {
+                        if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
                         var def = ItemCatalog.Get(st.ItemId);
+                        if (InventorySystem.IsHistoricalItem(def) || InventorySystem.IsHistoricalItem(st.ItemId)) continue;
                         AddDrawerLabel($"• {def?.Name ?? st.ItemId} [{st.Quality}] ×{st.Quantity}");
                         string sid = st.ItemId;
                         if (def != null && def.EquipSlot == EquipmentSlot.Backpack)
@@ -957,6 +961,37 @@ namespace PlanetDiscover.Presentation
                         {
                             CreateButton(_drawerContent, $"  Guardar 1x na Mochila ({s.MedicalBackpack.UsedCount}/{s.MedicalBackpack.Capacity})",
                                 new Color(0.18f, 0.42f, 0.36f), () => _ctrl.StoreMedicalItem(sid, 1));
+                        }
+                    }
+
+                    if (s.Inventory.HistoricalStacks != null && s.Inventory.HistoricalStacks.Count > 0)
+                    {
+                        bool addedHistoricalHeader = false;
+                        for (int i = 0; i < s.Inventory.HistoricalStacks.Count; i++)
+                        {
+                            var hst = s.Inventory.HistoricalStacks[i];
+                            if (hst == null || hst.Quantity <= 0 || string.IsNullOrEmpty(hst.ItemId)) continue;
+                            var hdef = ItemCatalog.Get(hst.ItemId) ?? ItemCatalog.Get(hst.ItemId.ToLowerInvariant());
+                            if (hdef == null || hdef.Category != ItemCategory.Equipment || hdef.EquipSlot == EquipmentSlot.None) continue;
+
+                            if (!addedHistoricalHeader)
+                            {
+                                AddDrawerLabel("─── Equipamentos Históricos (0 kg · 0 espaços) ───");
+                                addedHistoricalHeader = true;
+                            }
+
+                            AddDrawerLabel($"• {hdef.Name} [{hst.Quality}] ×{hst.Quantity}");
+                            string hsid = hdef.Id;
+                            if (hdef.EquipSlot == EquipmentSlot.Backpack)
+                            {
+                                CreateButton(_drawerContent, $"  Equipar {hdef.Name} ({hdef.BackpackCapacity} itens)",
+                                    new Color(0.28f, 0.42f, 0.24f), () => _ctrl.EquipBackpack(hsid));
+                            }
+                            else
+                            {
+                                CreateButton(_drawerContent, $"  Equipar em {activeHero.Name} [{EquipmentManager.GetSlotDisplayName(hdef.EquipSlot)}]",
+                                    new Color(0.46f, 0.22f, 0.38f), () => _ctrl.EquipUnitItem(activeHero.UnitId, hsid));
+                            }
                         }
                     }
                     AddDrawerLabel("─── Cozinha Unificada (Mesma da Nave-Mãe) ───");

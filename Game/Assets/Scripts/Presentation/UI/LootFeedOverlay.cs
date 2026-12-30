@@ -18,10 +18,14 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Color CrystalDust = new Color(0.45f, 0.86f, 1.00f, 1f);
         public static readonly Color NormalName = new Color(0.84f, 0.90f, 0.96f, 1f);
 
+        public static Color Historical => new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+        public static Color BossUnique => new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f);
+
         public static Color ForRarity(EquipmentRarityTier tier)
         {
             return tier switch
             {
+                EquipmentRarityTier.BossUnique     => BossUnique,
                 EquipmentRarityTier.Unique         => new Color(1.00f, 0.82f, 0.22f, 1f),
                 EquipmentRarityTier.UltraLegendary => new Color(1.00f, 0.56f, 0.24f, 1f),
                 EquipmentRarityTier.Legendary      => new Color(0.98f, 0.76f, 0.28f, 1f),
@@ -29,6 +33,33 @@ namespace PlanetDiscover.Presentation.UI
                 EquipmentRarityTier.Rare           => new Color(0.32f, 0.78f, 1.00f, 1f),
                 _                                  => NormalName
             };
+        }
+
+        public static Color ForRarity(EquipmentRarityTier tier, ItemDefinition def)
+        {
+            if (def != null && def.IsHistorical)
+                return Historical;
+            if (def != null && BossUniqueItemRules.IsBossExclusive(def))
+                return BossUnique;
+            return ForRarity(tier);
+        }
+
+        public static Color ForItem(ItemDefinition def, EquipmentRarityTier fallbackTier = EquipmentRarityTier.Normal)
+        {
+            if (def != null && def.IsHistorical)
+                return Historical;
+            if (def != null && BossUniqueItemRules.IsBossExclusive(def))
+                return BossUnique;
+            EquipmentRarityTier effectiveTier = fallbackTier != EquipmentRarityTier.Normal
+                ? fallbackTier
+                : (def != null ? def.RarityTier : EquipmentRarityTier.Normal);
+            return ForRarity(effectiveTier);
+        }
+
+        public static Color ForItem(string itemId, EquipmentRarityTier fallbackTier = EquipmentRarityTier.Normal)
+        {
+            var def = !string.IsNullOrEmpty(itemId) ? ItemCatalog.Get(itemId) : null;
+            return ForItem(def, fallbackTier);
         }
     }
 
@@ -658,10 +689,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private static Color AccentOf(LootFeedEntry entry)
         {
+            if (entry == null) return LootFeedPalette.NormalName;
             if (entry.Kind == LootFeedEntryKind.Experience) return LootFeedPalette.Experience;
             if (entry.Kind == LootFeedEntryKind.Currency)
                 return entry.Key == LootFeedKeys.CrystalDust ? LootFeedPalette.CrystalDust : LootFeedPalette.Sovereigns;
-            return LootFeedPalette.ForRarity(entry.Rarity);
+            return LootFeedPalette.ForItem(entry.Key, entry.Rarity);
         }
 
         private Texture2D LoadIcon(LootFeedEntry entry)

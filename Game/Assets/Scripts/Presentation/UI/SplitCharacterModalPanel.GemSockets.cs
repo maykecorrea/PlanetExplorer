@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Localization;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -79,6 +80,26 @@ namespace PlanetDiscover.Presentation.UI
             return MultiLanguageTextCatalog.Translate(pt, lang, enHint: en);
         }
 
+        private static string PickGemLang(string br, string pt, string en, string fr, string al, string ch, string ar)
+        {
+            switch (UiLang)
+            {
+                case GameLanguage.PT: return pt;
+                case GameLanguage.EN: return en;
+                case GameLanguage.FR: return fr;
+                case GameLanguage.AL: return al;
+                case GameLanguage.CH: return ch;
+                case GameLanguage.AR: return ar;
+                default: return br;
+            }
+        }
+
+        private static string LocalizedDestinyCrystalName(string crystalId)
+        {
+            var def = ItemCatalog.Get(crystalId);
+            return def != null ? HistoricalInventoryLocalization.GetItemName(def, UiLang) : DestinyCrystalGems.NameOf(crystalId, GemUiPt);
+        }
+
         // =========================================================================
         // 1) Encaixes na linha do equipamento (aba Equipamentos)
         // =========================================================================
@@ -143,13 +164,26 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (v.IsDestiny)
             {
-                string cn = DestinyCrystalGems.NameOf(v.DestinyCrystalId, GemUiPt);
+                string cn = LocalizedDestinyCrystalName(v.DestinyCrystalId);
                 if (!v.DestinyObtained)
-                    return GT($"Encaixe do destino {v.DisplayNumber}/7 — {cn}: ainda não obtido (Fragmento {v.DestinyFragmentNumber}/7 da história).",
-                              $"Destiny socket {v.DisplayNumber}/7 — {cn}: not obtained yet (story Fragment {v.DestinyFragmentNumber}/7).");
+                    return PickGemLang(
+                        $"Encaixe do destino {v.DisplayNumber}/7 — {cn}: ainda não obtido (Fragmento {v.DestinyFragmentNumber}/7 da história).",
+                        $"Encaixe do destino {v.DisplayNumber}/7 — {cn}: ainda não obtido (Fragmento {v.DestinyFragmentNumber}/7 da história).",
+                        $"Destiny socket {v.DisplayNumber}/7 — {cn}: not obtained yet (story Fragment {v.DestinyFragmentNumber}/7).",
+                        $"Châsse du destin {v.DisplayNumber}/7 — {cn} : pas encore obtenu (Fragment {v.DestinyFragmentNumber}/7 de l'histoire).",
+                        $"Schicksalsfassung {v.DisplayNumber}/7 — {cn}: noch nicht erhalten (Story-Fragment {v.DestinyFragmentNumber}/7).",
+                        $"命运镶孔 {v.DisplayNumber}/7 — {cn}：尚未获得（剧情碎片 {v.DestinyFragmentNumber}/7）。",
+                        $"مقبس القدر {v.DisplayNumber}/7 — {cn}: لم يُحصل عليه بعد (شظية القصة {v.DestinyFragmentNumber}/7).");
                 if (v.IsEmpty)
-                    return GT($"Encaixe do destino {v.DisplayNumber}/7 — vazio: clique para engastar o {cn}.", $"Destiny socket {v.DisplayNumber}/7 — empty: click to socket the {cn}.");
-                return $"{cn}\n{string.Join(" · ", DestinyCrystalGems.EffectLines(v.DestinyCrystalId, GemUiPt))}";
+                    return PickGemLang(
+                        $"Encaixe do destino {v.DisplayNumber}/7 — vazio: clique para engastar o {cn}.",
+                        $"Encaixe do destino {v.DisplayNumber}/7 — vazio: clique para engastar o {cn}.",
+                        $"Destiny socket {v.DisplayNumber}/7 — empty: click to socket {cn}.",
+                        $"Châsse du destin {v.DisplayNumber}/7 — vide : cliquez pour sertir {cn}.",
+                        $"Schicksalsfassung {v.DisplayNumber}/7 — leer: klicken zum Einsetzen von {cn}.",
+                        $"命运镶孔 {v.DisplayNumber}/7 — 空闲：点击镶嵌{cn}。",
+                        $"مقبس القدر {v.DisplayNumber}/7 — فارغ: انقر لتركيب {cn}.");
+                return $"{cn}\n{string.Join(" · ", HistoricalInventoryLocalization.GetCrystalEffectLines(v.DestinyCrystalId, UiLang))}";
             }
             if (!v.Unlocked)
                 return GT($"Encaixe {v.Index + 1} bloqueado — desperta no Nv. {v.UnlockLevel}", $"Socket {v.Index + 1} locked — awakens at Lv. {v.UnlockLevel}");
@@ -378,12 +412,24 @@ namespace PlanetDiscover.Presentation.UI
 
                 var col = new VisualElement { pickingMode = PickingMode.Ignore };
                 col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.marginLeft = 4;
-                var nm = new Label($"{EquipmentManager.GetSlotDisplayName(slot)} — {def.Name}") { pickingMode = PickingMode.Ignore };
+                string rawSlotName = EquipmentManager.GetSlotDisplayName(slot);
+                string hostSlotText = def.IsHistorical
+                    ? HistoricalInventoryLocalization.FormatEquipmentCategoryLabel(def, UiLang)
+                    : (UiLang == GameLanguage.BR ? rawSlotName : MultiLanguageTextCatalog.Translate(rawSlotName, UiLang));
+                string hostItemName = def.IsHistorical
+                    ? HistoricalInventoryLocalization.GetItemName(def, UiLang)
+                    : def.Name;
+                var nm = new Label($"{hostSlotText} — {hostItemName}") { pickingMode = PickingMode.Ignore };
+                if (def.IsHistorical) nm.userData = PreLocalizedText.Marker;
                 nm.style.fontSize = 14f;
                 nm.style.unityFontStyleAndWeight = FontStyle.Bold;
-                nm.style.color = GetTierHighlightColor(def.RarityTier);
+                nm.style.color = def.IsHistorical
+                    ? new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f)
+                    : GetTierHighlightColor(def.RarityTier);
                 nm.style.whiteSpace = WhiteSpace.Normal;
                 col.Add(nm);
+                if (def.IsHistorical)
+                    SetBorderColor(row.style, new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 0.72f));
                 var pips = new VisualElement { pickingMode = PickingMode.Ignore };
                 pips.style.flexDirection = FlexDirection.Row;
                 pips.style.marginTop = 5;
@@ -423,10 +469,12 @@ namespace PlanetDiscover.Presentation.UI
                     hint.name = "destiny_needs_sword_hint";
                     hint.style.whiteSpace = WhiteSpace.Normal;
                     hint.style.fontSize = 12.5f;
-                    hint.style.color = CosmicTheme.Gold;
+                    hint.style.color = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
                     hint.style.backgroundColor = GemCardSolidBg;
                     hint.style.paddingLeft = 8; hint.style.paddingRight = 8; hint.style.paddingTop = 6; hint.style.paddingBottom = 6;
                     hint.style.marginBottom = 5;
+                    SetBorderWidth(hint.style, 1f);
+                    SetBorderColor(hint.style, new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 0.60f));
                     SetBorderRadius(hint.style, 6f);
                     parent.Add(hint);
                 }
@@ -453,12 +501,15 @@ namespace PlanetDiscover.Presentation.UI
             int filled = 0, obtained = 0;
             foreach (var v in views) { if (!v.IsEmpty) filled++; if (v.DestinyObtained) obtained++; }
 
+            var histRose = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            var histGold = new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 1f);
+
             var box = new VisualElement { name = "destiny_sockets_row" };
             box.style.backgroundColor = new Color(0.028f, 0.028f, 0.028f, 1f);
             box.style.paddingLeft = 10; box.style.paddingRight = 10; box.style.paddingTop = 7; box.style.paddingBottom = 8;
             box.style.marginTop = -2; box.style.marginBottom = 7; box.style.marginLeft = 18;
             SetBorderWidth(box.style, 1.5f);
-            SetBorderColor(box.style, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.75f));
+            SetBorderColor(box.style, new Color(histRose.r, histRose.g, histRose.b, 0.78f));
             SetBorderRadius(box.style, 8f);
 
             var head = new VisualElement();
@@ -469,12 +520,12 @@ namespace PlanetDiscover.Presentation.UI
             t.name = "destiny_sockets_title";
             t.style.fontSize = 13f;
             t.style.unityFontStyleAndWeight = FontStyle.Bold;
-            t.style.color = CosmicTheme.Gold;
+            t.style.color = histGold;
             t.style.whiteSpace = WhiteSpace.Normal;
             t.style.flexShrink = 1;
             head.Add(t);
             var btn = new Button(() => OpenDestinySocketOverlay(-1)) { name = "destiny_sockets_open", text = GT("CRISTAIS ▸", "CRYSTALS ▸") };
-            StyleGemButton(btn, CosmicTheme.Gold, false);
+            StyleGemButton(btn, histRose, false);
             head.Add(btn);
             box.Add(head);
 
@@ -511,20 +562,23 @@ namespace PlanetDiscover.Presentation.UI
             return box;
         }
 
-        /// <summary>Cristais do Destino na bolsa (lendários, únicos, ligados à história — não combinam, não vendem, não descartam).</summary>
+        /// <summary>Cristais do Destino na bolsa (históricos, únicos, ligados à história — 0 kg, 0 espaços, não combinam, não vendem, não descartam).</summary>
         private void BuildDestinyCrystalBagSection(VisualElement parent)
         {
-            if (parent == null || _inventory?.Stacks == null) return;
+            if (parent == null || _inventory == null) return;
             var owned = new List<PlanetDiscover.Core.Story.DestinyCrystalDefinition>();
             foreach (var cd in DestinyCrystalGems.OrderedBySocket())
                 if (_inventory.GetCount(cd.CrystalId) > 0) owned.Add(cd);
             if (owned.Count == 0) return;
 
+            var histRose = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            var histGold = new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 1f);
+
             var header = new Label(GT($"◆ CRISTAIS DO DESTINO NA BOLSA ({owned.Count})", $"◆ DESTINY CRYSTALS IN BAG ({owned.Count})"));
             header.name = "destiny_bag_title";
             header.style.fontSize = 13.5f;
             header.style.unityFontStyleAndWeight = FontStyle.Bold;
-            header.style.color = CosmicTheme.Gold;
+            header.style.color = histRose;
             header.style.marginTop = 10;
             header.style.marginBottom = 4;
             parent.Add(header);
@@ -532,34 +586,41 @@ namespace PlanetDiscover.Presentation.UI
             bool hasSword = DestinyCrystalGems.IsSwordOfDestiny(EquipmentManager.GetEquippedItemId(_unit, EquipmentSlot.Weapon));
             foreach (var cd in owned)
             {
+                bool isSelected = string.Equals(_selectedGemIdForSocket, cd.CrystalId, StringComparison.OrdinalIgnoreCase);
                 var glow = new Color(cd.GlowR, cd.GlowG, cd.GlowB, 1f);
                 var row = new VisualElement { name = $"destiny_bag_{cd.CrystalId}" };
                 row.style.flexDirection = FlexDirection.Row;
                 row.style.alignItems = Align.Center;
-                row.style.backgroundColor = GemCardSolidBg;
+                row.style.backgroundColor = isSelected ? GemCardHoverBg : GemCardSolidBg;
                 row.style.paddingLeft = 10; row.style.paddingRight = 12; row.style.paddingTop = 9; row.style.paddingBottom = 9;
                 row.style.marginBottom = 7;
-                SetBorderWidth(row.style, 1.5f);
-                SetBorderColor(row.style, new Color(cd.GlowR, cd.GlowG, cd.GlowB, 0.78f));
+                SetBorderWidth(row.style, isSelected ? 2f : 1.5f);
+                SetBorderColor(row.style, isSelected ? CosmicTheme.Gold : new Color(histRose.r, histRose.g, histRose.b, 0.78f));
                 SetBorderRadius(row.style, 9f);
 
                 var tex = Resources.Load<Texture2D>(cd.IconResourcePath);
-                var vitrine = BuildGemShowcaseVitrine(tex, 92f, glow, selected: false, tierBadge: "★", qtyBadge: "×1");
+                var vitrine = BuildGemShowcaseVitrine(tex, 92f, glow, selected: isSelected, tierBadge: "★", qtyBadge: "×1");
                 vitrine.style.marginRight = 12;
                 row.Add(vitrine);
 
                 var col = new VisualElement();
                 col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.minWidth = 0; col.style.marginRight = 10;
-                var nm = new Label(DestinyCrystalGems.NameOf(cd.CrystalId, GemUiPt));
+                var nm = new Label(LocalizedDestinyCrystalName(cd.CrystalId)) { userData = PreLocalizedText.Marker };
                 nm.style.fontSize = 15f; nm.style.unityFontStyleAndWeight = FontStyle.Bold;
-                nm.style.color = new Color(1f, 0.68f, 0.24f, 1f);
+                nm.style.color = histRose;
                 nm.style.whiteSpace = WhiteSpace.Normal;
                 col.Add(nm);
-                var kind = new Label(GT($"Lendário · Único · Cristal do Destino · encaixe {cd.SwordSocketSlotIndex + 1}/7",
-                                        $"Legendary · Unique · Destiny Crystal · socket {cd.SwordSocketSlotIndex + 1}/7"));
-                kind.style.fontSize = 11.5f; kind.style.color = CosmicTheme.TextMuted; kind.style.marginTop = 2; kind.style.whiteSpace = WhiteSpace.Normal;
+                int socketPos = cd.SwordSocketSlotIndex + 1;
+                var kind = new Label(HistoricalInventoryLocalization.FormatCrystalSocketedBadge(socketPos, DestinyCrystalGems.SocketCount, UiLang))
+                {
+                    userData = PreLocalizedText.Marker
+                };
+                kind.style.fontSize = 11.5f; kind.style.color = histGold; kind.style.marginTop = 2; kind.style.whiteSpace = WhiteSpace.Normal;
                 col.Add(kind);
-                var eff = new Label(string.Join(" · ", DestinyCrystalGems.EffectLines(cd.CrystalId, GemUiPt)));
+                var eff = new Label(string.Join(" · ", HistoricalInventoryLocalization.GetCrystalEffectLines(cd.CrystalId, UiLang)))
+                {
+                    userData = PreLocalizedText.Marker
+                };
                 eff.style.fontSize = 12.5f; eff.style.unityFontStyleAndWeight = FontStyle.Bold; eff.style.whiteSpace = WhiteSpace.Normal; eff.style.color = CosmicTheme.Cyan; eff.style.marginTop = 4;
                 col.Add(eff);
                 row.Add(col);
@@ -568,7 +629,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     int pos = cd.SwordSocketSlotIndex;
                     var btn = new Button(() => OpenDestinySocketOverlay(pos)) { text = GT("ENGASTAR ▸", "SOCKET ▸") };
-                    StyleGemButton(btn, CosmicTheme.Gold, false);
+                    StyleGemButton(btn, histGold, false);
                     row.Add(btn);
                 }
                 parent.Add(row);
@@ -760,10 +821,10 @@ namespace PlanetDiscover.Presentation.UI
         private List<(string itemId, ItemDefinition def, int qty, int tier)> CollectBagGems()
         {
             var list = new List<(string, ItemDefinition, int, int)>();
-            if (_inventory?.Stacks == null) return list;
+            if (_inventory == null) return list;
             if (_gemOverlayDestiny)
             {
-                // Encaixe do destino: só o cristal correspondente (se estiver na bolsa).
+                // Encaixe do destino: só o cristal correspondente (se estiver na bolsa / compartimento histórico).
                 var dv = OverlayViews();
                 if (dv.Count > 0)
                 {
@@ -774,10 +835,11 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 return list;
             }
+            if (_inventory.Stacks == null) return list;
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var st in _inventory.Stacks)
             {
-                if (st == null || st.Quantity <= 0 || !GemSocketManager.TryParseGemId(st.ItemId, out _, out int tier)) continue;
+                if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId) || !GemSocketManager.TryParseGemId(st.ItemId, out _, out int tier)) continue;
                 if (!seen.Add(st.ItemId)) continue;
                 var def = ItemCatalog.Get(st.ItemId);
                 if (def != null) list.Add((st.ItemId, def, _inventory.GetCount(st.ItemId), tier));
@@ -824,7 +886,9 @@ namespace PlanetDiscover.Presentation.UI
             title.name = "gem_overlay_title";
             title.style.fontSize = 20f;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.color = CosmicTheme.Gold;
+            title.style.color = destinyMode
+                ? new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f)
+                : CosmicTheme.Gold;
             title.style.letterSpacing = 1.5f;
             header.Add(title);
             var close = new Button(CloseGemSocketOverlay) { name = "gem_overlay_close", text = GT("FECHAR [Esc]", "CLOSE [Esc]") };
@@ -852,13 +916,23 @@ namespace PlanetDiscover.Presentation.UI
             var itemTxt = new VisualElement();
             itemTxt.style.flexShrink = 1;
             itemTxt.style.flexGrow = 1;
-            var itemName = new Label(hostDef != null ? hostDef.Name : GT("Nenhum item equipado", "No item equipped"));
+            var itemName = new Label(hostDef != null
+                ? (hostDef.IsHistorical ? HistoricalInventoryLocalization.GetItemName(hostDef, UiLang) : hostDef.Name)
+                : GT("Nenhum item equipado", "No item equipped"));
+            if (hostDef != null && hostDef.IsHistorical) itemName.userData = PreLocalizedText.Marker;
             itemName.style.fontSize = 16f;
             itemName.style.unityFontStyleAndWeight = FontStyle.Bold;
             itemName.style.whiteSpace = WhiteSpace.Normal;
-            itemName.style.color = hostDef != null ? GetTierHighlightColor(hostDef.RarityTier) : CosmicTheme.TextMuted;
+            itemName.style.color = hostDef != null
+                ? (hostDef.IsHistorical
+                    ? new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f)
+                    : GetTierHighlightColor(hostDef.RarityTier))
+                : CosmicTheme.TextMuted;
             itemTxt.Add(itemName);
-            var slotLbl = new Label(EquipmentManager.GetSlotDisplayName(_gemOverlaySlot));
+            var slotLbl = new Label(hostDef != null && hostDef.IsHistorical
+                ? HistoricalInventoryLocalization.FormatEquipmentCategoryLabel(hostDef, UiLang)
+                : EquipmentManager.GetSlotDisplayName(_gemOverlaySlot));
+            if (hostDef != null && hostDef.IsHistorical) slotLbl.userData = PreLocalizedText.Marker;
             slotLbl.style.fontSize = 12.5f;
             slotLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             slotLbl.style.color = CosmicTheme.TextBody;
@@ -868,8 +942,16 @@ namespace PlanetDiscover.Presentation.UI
             int obtainedCount = 0;
             foreach (var v in views) if (v.DestinyObtained) obtainedCount++;
             var sockCount = new Label(destinyMode
-                ? GT($"Encaixes do destino: {filledCount}/7 engastados · {obtainedCount}/7 obtidos", $"Destiny sockets: {filledCount}/7 socketed · {obtainedCount}/7 obtained")
+                ? PickGemLang(
+                    $"Encaixes do destino: {filledCount}/7 engastados · {obtainedCount}/7 obtidos",
+                    $"Encaixes do destino: {filledCount}/7 engastados · {obtainedCount}/7 obtidos",
+                    $"Destiny sockets: {filledCount}/7 socketed · {obtainedCount}/7 obtained",
+                    $"Châsses du destin : {filledCount}/7 serties · {obtainedCount}/7 obtenus",
+                    $"Schicksalsfassungen: {filledCount}/7 eingesetzt · {obtainedCount}/7 erhalten",
+                    $"命运镶孔：已镶嵌 {filledCount}/7 · 已获得 {obtainedCount}/7",
+                    $"مقابس القدر: {filledCount}/7 مركّبة · {obtainedCount}/7 تم الحصول عليها")
                 : GT($"Encaixes: {filledCount} ocupado(s) · {freeCount} livre(s)", $"Sockets: {filledCount} filled · {freeCount} free"));
+            if (destinyMode) sockCount.userData = PreLocalizedText.Marker;
             sockCount.style.fontSize = 12.5f;
             sockCount.style.color = CosmicTheme.Cyan;
             sockCount.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -911,13 +993,21 @@ namespace PlanetDiscover.Presentation.UI
             var selInfo = new Label(sel != null && sel.IsDestiny
                 ? DescribeDestinySelection(sel)
                 : sel == null
-                ? (destinyMode ? GT("Equipe a Espada do Destino para usar os encaixes do destino.", "Equip the Sword of Destiny to use its Destiny sockets.")
+                ? (destinyMode ? PickGemLang(
+                        "Equipe a Espada do Destino para usar os encaixes do destino.",
+                        "Equipa a Espada do Destino para usar os encaixes do destino.",
+                        "Equip the Sword of Destiny to use its Destiny sockets.",
+                        "Équipez l'Épée du Destin pour utiliser ses châsses du destin.",
+                        "Rüste das Schwert des Schicksals aus, um seine Schicksalsfassungen zu nutzen.",
+                        "请装备命运之剑以使用命运镶孔。",
+                        "جهّز سيف القدر لاستخدام مقابس القدر الخاصة به.")
                                : GT("Este item não possui encaixes.", "This item has no sockets."))
                 : (!sel.Unlocked
                     ? GT($"Encaixe {sel.Index + 1} desperta no Nv. {sel.UnlockLevel} (atual: Nv.{_unit.Level}).", $"Socket {sel.Index + 1} awakens at Lv. {sel.UnlockLevel} (current: Lv.{_unit.Level}).")
                     : (sel.IsEmpty
                         ? GT($"Encaixe {sel.Index + 1}: vazio", $"Socket {sel.Index + 1}: empty")
                         : GT($"Encaixe {sel.Index + 1}: ", $"Socket {sel.Index + 1}: ") + GemSocketRules.GemName(sel.GemItemId, GemUiPt))));
+            if (destinyMode) selInfo.userData = PreLocalizedText.Marker;
             selInfo.name = "gem_overlay_selected_socket";
             selInfo.style.whiteSpace = WhiteSpace.Normal;
             selInfo.style.fontSize = 13.5f;
@@ -929,8 +1019,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var gd = ItemCatalog.Get(sel.GemItemId);
                 var curBonus = new Label(sel.IsDestiny
-                    ? string.Join(" · ", DestinyCrystalGems.EffectLines(sel.GemItemId, GemUiPt))
+                    ? string.Join(" · ", HistoricalInventoryLocalization.GetCrystalEffectLines(sel.GemItemId, UiLang))
                     : (gd != null ? GemSocketManager.BuildGemShortBonusText(gd) : ""));
+                if (sel.IsDestiny) curBonus.userData = PreLocalizedText.Marker;
                 curBonus.style.whiteSpace = WhiteSpace.Normal;
                 curBonus.style.fontSize = 12.5f;
                 curBonus.style.color = CosmicTheme.Gold;
@@ -938,10 +1029,17 @@ namespace PlanetDiscover.Presentation.UI
                 colItem.Add(curBonus);
             }
             var rule = new Label(destinyMode
-                ? GT("Cada encaixe do destino aceita só o seu cristal. Remover é grátis e devolve o cristal à bolsa. Cristais do Destino são únicos e não entram em encaixes comuns.",
-                     "Each Destiny socket only accepts its own crystal. Removing is free and returns the crystal to your bag. Destiny Crystals are unique and never fit normal sockets.")
+                ? PickGemLang(
+                    "Cada encaixe do destino aceita só o seu cristal. Remover é grátis e devolve o cristal à bolsa. Cristais do Destino são únicos e não entram em encaixes comuns.",
+                    "Cada encaixe do destino aceita só o seu cristal. Remover é grátis e devolve o cristal à bolsa. Cristais do Destino são únicos e não entram em encaixes comuns.",
+                    "Each Destiny socket only accepts its own crystal. Removing is free and returns the crystal to your bag. Destiny Crystals are unique and never fit normal sockets.",
+                    "Chaque châsse du destin n'accepte que son propre cristal. Le retrait est gratuit et renvoie le cristal dans votre sac. Les Cristaux du Destin sont uniques et ne s'insèrent jamais dans des châsses ordinaires.",
+                    "Jede Schicksalsfassung akzeptiert nur ihren eigenen Kristall. Das Entfernen ist kostenlos und legt den Kristall zurück in den Rucksack. Schicksalskristalle sind einzigartig und passen nie in normale Fassungen.",
+                    "每个命运镶孔仅接受对应水晶。卸下免费且水晶会回到背包。命运水晶为唯一物品，无法放入普通镶孔。",
+                    "كل مقبس قدر يقبل بلورته الخاصة فقط. الإزالة مجانية وتعيد البلورة إلى الحقيبة. بلورات القدر فريدة ولا تركب في المقابس العادية.")
                 : GT("Remover devolve a gema intacta à bolsa. Trocar devolve a anterior. Desequipar o item devolve todas as gemas dele.",
                      "Removing returns the gem intact to your bag. Replacing returns the previous gem. Unequipping the item returns all its gems."));
+            if (destinyMode) rule.userData = PreLocalizedText.Marker;
             rule.style.whiteSpace = WhiteSpace.Normal;
             rule.style.fontSize = 11.5f;
             rule.style.color = CosmicTheme.TextMuted;
@@ -952,8 +1050,16 @@ namespace PlanetDiscover.Presentation.UI
             // Coluna 2: gemas da bolsa (layout adaptativo AAA para máximo aproveitamento do espaço e arte da gema bem grande)
             var colGems = BuildGemOverlayColumn("gem_overlay_col_gems", 345f, 1.45f);
             var gTitle = new Label(destinyMode
-                ? GT($"CRISTAL PARA ESTE ENCAIXE ({gems.Count})", $"CRYSTAL FOR THIS SOCKET ({gems.Count})")
+                ? PickGemLang(
+                    $"CRISTAL PARA ESTE ENCAIXE ({gems.Count})",
+                    $"CRISTAL PARA ESTE ENCAIXE ({gems.Count})",
+                    $"CRYSTAL FOR THIS SOCKET ({gems.Count})",
+                    $"CRISTAL POUR CETTE CHÂSSE ({gems.Count})",
+                    $"KRISTALL FÜR DIESE FASSUNG ({gems.Count})",
+                    $"此镶孔可用水晶 ({gems.Count})",
+                    $"البلورة لهذا المقبس ({gems.Count})")
                 : GT($"GEMAS NA BOLSA ({gems.Count})", $"GEMS IN BAG ({gems.Count})"));
+            if (destinyMode) gTitle.userData = PreLocalizedText.Marker;
             gTitle.style.fontSize = 14.5f;
             gTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             gTitle.style.color = CosmicTheme.Cyan;
@@ -987,7 +1093,17 @@ namespace PlanetDiscover.Presentation.UI
 
             // Coluna 3: prévia + ações
             var colPrev = BuildGemOverlayColumn("gem_overlay_col_preview", 265f, 1f);
-            var pTitle = new Label(GT("PRÉVIA DE ATRIBUTOS", "STAT PREVIEW"));
+            var pTitle = new Label(PickGemLang(
+                "PRÉVIA DE ATRIBUTOS",
+                "PRÉVIA DE ATRIBUTOS",
+                "STAT PREVIEW",
+                "APERÇU DES STATS",
+                "WERTEVORSCHAU",
+                "属性预览",
+                "معاينة الإحصائيات"))
+            {
+                userData = PreLocalizedText.Marker
+            };
             pTitle.style.fontSize = 14f;
             pTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             pTitle.style.color = CosmicTheme.Cyan;
@@ -1006,7 +1122,17 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (canRemove)
             {
-                var lab = new Label(GT("Se remover:", "If removed:"));
+                var lab = new Label(PickGemLang(
+                    "Se remover:",
+                    "Se remover:",
+                    "If removed:",
+                    "Si retiré :",
+                    "Bei Entfernung:",
+                    "若卸下：",
+                    "عند الإزالة:"))
+                {
+                    userData = PreLocalizedText.Marker
+                };
                 lab.style.fontSize = 12.5f; lab.style.color = CosmicTheme.TextMuted; lab.style.unityFontStyleAndWeight = FontStyle.Bold;
                 colPrev.Add(lab);
                 colPrev.Add(BuildGemPreviewTable(GemSocketRules.PreviewChange(_unit, _gemOverlaySlot, selRealIndex, null), "gem_overlay_preview_table"));
@@ -1014,7 +1140,26 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                var hint = new Label(GT("Escolha um encaixe livre e uma gema para ver o ganho de atributos.", "Pick a free socket and a gem to preview the stat gain."));
+                var hint = new Label(destinyMode
+                    ? PickGemLang(
+                        "Escolha um encaixe livre e um cristal para ver o ganho de atributos.",
+                        "Escolha um encaixe livre e um cristal para ver o ganho de atributos.",
+                        "Pick a free socket and a crystal to preview the stat gain.",
+                        "Choisissez une châsse libre et un cristal pour voir le gain de stats.",
+                        "Wähle eine freie Fassung und einen Kristall für die Wertevorschau.",
+                        "选择一个空闲镶孔和水晶以预览属性加成。",
+                        "اختر مقبساً فارغاً وبلورة لمعاينة زيادة الإحصائيات.")
+                    : PickGemLang(
+                        "Escolha um encaixe livre e uma gema para ver o ganho de atributos.",
+                        "Escolha um encaixe livre e uma gema para ver o ganho de atributos.",
+                        "Pick a free socket and a gem to preview the stat gain.",
+                        "Choisissez une châsse libre et une gemme pour voir le gain de stats.",
+                        "Wähle eine freie Fassung und einen Edelstein für die Wertevorschau.",
+                        "选择一个空闲镶孔和宝石以预览属性加成。",
+                        "اختر مقبساً فارغاً وجوهرة لمعاينة زيادة الإحصائيات."))
+                {
+                    userData = PreLocalizedText.Marker
+                };
                 hint.style.whiteSpace = WhiteSpace.Normal;
                 hint.style.fontSize = 13f;
                 hint.style.color = CosmicTheme.TextBody;
@@ -1025,18 +1170,60 @@ namespace PlanetDiscover.Presentation.UI
             actions.style.flexDirection = FlexDirection.Row;
             actions.style.flexWrap = Wrap.Wrap;
             actions.style.marginTop = 12;
-            string confirmText = sel != null && !sel.IsEmpty && !sel.IsDestiny ? GT("CONFIRMAR TROCA [Enter]", "CONFIRM SWAP [Enter]") : GT("ENGASTAR [Enter]", "SOCKET [Enter]");
-            var confirm = new Button(() => ConfirmGemSocketOverlay()) { name = "gem_overlay_confirm", text = confirmText };
+            string confirmText = sel != null && !sel.IsEmpty && !sel.IsDestiny
+                ? PickGemLang(
+                    "CONFIRMAR TROCA [Enter]",
+                    "CONFIRMAR TROCA [Enter]",
+                    "CONFIRM SWAP [Enter]",
+                    "CONFIRMER ÉCHANGE [Entrée]",
+                    "TAUSCH BESTÄTIGEN [Enter]",
+                    "确认替换 [Enter]",
+                    "تأكيد الاستبدال [Enter]")
+                : PickGemLang(
+                    "ENGASTAR [Enter]",
+                    "ENGASTAR [Enter]",
+                    "SOCKET [Enter]",
+                    "SERTIR [Entrée]",
+                    "EINSETZEN [Enter]",
+                    "镶嵌 [Enter]",
+                    "تركيب [Enter]");
+            var confirm = new Button(() => ConfirmGemSocketOverlay())
+            {
+                name = "gem_overlay_confirm",
+                text = confirmText,
+                userData = PreLocalizedText.Marker
+            };
             StyleGemButton(confirm, CosmicTheme.Gold, true);
             confirm.SetEnabled(canSocket);
             actions.Add(confirm);
-            var remove = new Button(() => RemoveGemInOverlay()) { name = "gem_overlay_remove", text = GT("REMOVER [Del]", "REMOVE [Del]") };
+            var remove = new Button(() => RemoveGemInOverlay())
+            {
+                name = "gem_overlay_remove",
+                text = PickGemLang(
+                    "REMOVER [Del]",
+                    "REMOVER [Del]",
+                    "REMOVE [Del]",
+                    "RETIRER [Suppr]",
+                    "ENTFERNEN [Entf]",
+                    "卸下 [Del]",
+                    "إزالة [Del]"),
+                userData = PreLocalizedText.Marker
+            };
             StyleGemButton(remove, new Color(1f, 0.55f, 0.55f, 1f), false);
             remove.SetEnabled(canRemove);
             actions.Add(remove);
             colPrev.Add(actions);
-            var keys = new Label(GT("←/→ encaixe · ↑/↓ gema · Enter engasta · Del remove · Esc fecha · duplo clique engasta",
-                                    "←/→ socket · ↑/↓ gem · Enter socket · Del remove · Esc close · double-click sockets"));
+            var keys = new Label(PickGemLang(
+                "←/→ encaixe · ↑/↓ gema · Enter engasta · Del remove · Esc fecha · duplo clique engasta",
+                "←/→ encaixe · ↑/↓ gema · Enter engasta · Del remove · Esc fecha · duplo clique engasta",
+                "←/→ socket · ↑/↓ gem · Enter socket · Del remove · Esc close · double-click sockets",
+                "←/→ châsse · ↑/↓ gemme · Entrée sertit · Suppr retire · Échap ferme · double-clic sertit",
+                "←/→ Fassung · ↑/↓ Edelstein · Enter setzt ein · Entf entfernt · Esc schließt · Doppelklick setzt ein",
+                "←/→ 镶孔 · ↑/↓ 宝石 · Enter 镶嵌 · Del 卸下 · Esc 关闭 · 双击镶嵌",
+                "←/→ المقبس · ↑/↓ الجوهرة · Enter تركيب · Del إزالة · Esc إغلاق · النقر المزدوج يركّب"))
+            {
+                userData = PreLocalizedText.Marker
+            };
             keys.style.whiteSpace = WhiteSpace.Normal;
             keys.style.fontSize = 11f;
             keys.style.color = CosmicTheme.TextMuted;
@@ -1078,14 +1265,18 @@ namespace PlanetDiscover.Presentation.UI
             bool singleSpotlight = totalCount == 1;
             bool dualLarge = totalCount == 2;
 
-            Color rarityColor = def != null ? GetTierHighlightColor(def.RarityTier) : CosmicTheme.Gold;
+            Color rarityColor = def != null
+                ? (def.IsHistorical
+                    ? new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f)
+                    : GetTierHighlightColor(def.RarityTier))
+                : CosmicTheme.Gold;
             Color gemAccent = ResolveGemVisualAccent(itemId, def);
             Color activeAccent = isSel ? CosmicTheme.Gold : gemAccent;
             float vitrineHeight = singleSpotlight ? 236f : (dualLarge ? 148f : 104f);
             string tierBadge = isDestiny ? "★" : $"T{Mathf.Clamp(tier, 1, 6)}";
             string qtyBadge = $"×{qty}";
             string bonusText = isDestiny
-                ? string.Join(" · ", DestinyCrystalGems.EffectLines(itemId, GemUiPt))
+                ? string.Join(" · ", HistoricalInventoryLocalization.GetCrystalEffectLines(itemId, UiLang))
                 : (def != null ? GemSocketManager.BuildGemShortBonusText(def) : "");
 
             var row = new VisualElement { name = $"gem_overlay_gem_{itemId}" };
@@ -1112,7 +1303,8 @@ namespace PlanetDiscover.Presentation.UI
                 vitrine.style.marginBottom = 12;
                 row.Add(vitrine);
 
-                var nm = new Label(GemSocketRules.GemName(itemId, GemUiPt)) { pickingMode = PickingMode.Ignore };
+                var nm = new Label(isDestiny ? LocalizedDestinyCrystalName(itemId) : GemSocketRules.GemName(itemId, GemUiPt)) { pickingMode = PickingMode.Ignore };
+                if (isDestiny) nm.userData = PreLocalizedText.Marker;
                 nm.style.fontSize = 18.5f;
                 nm.style.unityFontStyleAndWeight = FontStyle.Bold;
                 nm.style.color = rarityColor;
@@ -1122,12 +1314,23 @@ namespace PlanetDiscover.Presentation.UI
                 nm.style.marginBottom = 8;
                 row.Add(nm);
 
-                var bonusBox = BuildGemBonusPlate(bonusText, activeAccent, 14.5f, centered: true);
+                var bonusBox = BuildGemBonusPlate(bonusText, activeAccent, 14.5f, centered: true, preLocalized: isDestiny);
                 bonusBox.style.width = Length.Percent(100);
                 bonusBox.style.marginBottom = 8;
                 row.Add(bonusBox);
 
-                var hint = new Label(GT("✦ Duplo clique ou [Enter] para engastar", "✦ Double-click or [Enter] to socket")) { pickingMode = PickingMode.Ignore };
+                var hint = new Label(PickGemLang(
+                    "✦ Duplo clique ou [Enter] para engastar",
+                    "✦ Duplo clique ou [Enter] para engastar",
+                    "✦ Double-click or [Enter] to socket",
+                    "✦ Double-clic ou [Entrée] pour sertir",
+                    "✦ Doppelklick oder [Enter] zum Einsetzen",
+                    "✦ 双击或按 [Enter] 镶嵌",
+                    "✦ انقر مرتين أو اضغط [Enter] للتركيب"))
+                {
+                    pickingMode = PickingMode.Ignore,
+                    userData = PreLocalizedText.Marker
+                };
                 hint.style.fontSize = 11.5f;
                 hint.style.unityFontStyleAndWeight = FontStyle.Bold;
                 hint.style.color = isSel ? CosmicTheme.Gold : CosmicTheme.Cyan;
@@ -1155,7 +1358,8 @@ namespace PlanetDiscover.Presentation.UI
                 txt.style.minWidth = 0;
                 txt.style.justifyContent = Justify.Center;
 
-                var nm = new Label(GemSocketRules.GemName(itemId, GemUiPt)) { pickingMode = PickingMode.Ignore };
+                var nm = new Label(isDestiny ? LocalizedDestinyCrystalName(itemId) : GemSocketRules.GemName(itemId, GemUiPt)) { pickingMode = PickingMode.Ignore };
+                if (isDestiny) nm.userData = PreLocalizedText.Marker;
                 nm.style.fontSize = dualLarge ? 16.5f : 15f;
                 nm.style.unityFontStyleAndWeight = FontStyle.Bold;
                 nm.style.color = rarityColor;
@@ -1164,12 +1368,23 @@ namespace PlanetDiscover.Presentation.UI
                 nm.style.marginBottom = dualLarge ? 8 : 6;
                 txt.Add(nm);
 
-                var bonusBox = BuildGemBonusPlate(bonusText, activeAccent, dualLarge ? 14f : 13f, centered: false);
+                var bonusBox = BuildGemBonusPlate(bonusText, activeAccent, dualLarge ? 14f : 13f, centered: false, preLocalized: isDestiny);
                 txt.Add(bonusBox);
 
                 if (isSel)
                 {
-                    var selTag = new Label(GT("✦ SELECIONADA · DUPLO CLIQUE ENGASTA", "✦ SELECTED · DOUBLE-CLICK SOCKETS")) { pickingMode = PickingMode.Ignore };
+                    var selTag = new Label(PickGemLang(
+                        "✦ SELECIONADA · DUPLO CLIQUE ENGASTA",
+                        "✦ SELECIONADA · DUPLO CLIQUE ENGASTA",
+                        "✦ SELECTED · DOUBLE-CLICK SOCKETS",
+                        "✦ SÉLECTIONNÉE · DOUBLE-CLIC SERTIT",
+                        "✦ AUSGEWÄHLT · DOPPELKLICK SETZT EIN",
+                        "✦ 已选中 · 双击镶嵌",
+                        "✦ محددة · النقر المزدوج يركّب"))
+                    {
+                        pickingMode = PickingMode.Ignore,
+                        userData = PreLocalizedText.Marker
+                    };
                     selTag.style.fontSize = 10.5f;
                     selTag.style.unityFontStyleAndWeight = FontStyle.Bold;
                     selTag.style.color = CosmicTheme.Gold;
@@ -1209,7 +1424,7 @@ namespace PlanetDiscover.Presentation.UI
             return row;
         }
 
-        private static VisualElement BuildGemBonusPlate(string bonusText, Color accent, float fontSize, bool centered)
+        private static VisualElement BuildGemBonusPlate(string bonusText, Color accent, float fontSize, bool centered, bool preLocalized = false)
         {
             var box = new VisualElement { pickingMode = PickingMode.Ignore };
             box.style.backgroundColor = new Color(0f, 0f, 0f, 0.96f);
@@ -1222,6 +1437,7 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderRadius(box.style, 6f);
 
             var lbl = new Label(bonusText) { pickingMode = PickingMode.Ignore };
+            if (preLocalized) lbl.userData = PreLocalizedText.Marker;
             lbl.style.fontSize = fontSize;
             lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             lbl.style.color = CosmicTheme.TextTitle;
@@ -1327,8 +1543,10 @@ namespace PlanetDiscover.Presentation.UI
             if (DestinyCrystalGems.IsDestinyCrystal(itemId))
             {
                 var cd = PlanetDiscover.Core.Story.DestinyCrystalCatalog.GetById(itemId);
-                return cd != null ? new Color(cd.GlowR, cd.GlowG, cd.GlowB, 1f) : CosmicTheme.Gold;
+                return cd != null ? new Color(cd.GlowR, cd.GlowG, cd.GlowB, 1f) : new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
             }
+            if (def != null && def.IsHistorical)
+                return new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
             if (GemSocketManager.TryParseGemId(itemId, out var family, out _))
             {
                 switch (family)
@@ -1472,26 +1690,74 @@ namespace PlanetDiscover.Presentation.UI
 
         private string DescribeDestinySelection(GemSocketView v)
         {
-            string cn = DestinyCrystalGems.NameOf(v.DestinyCrystalId, GemUiPt);
+            string cn = LocalizedDestinyCrystalName(v.DestinyCrystalId);
             if (!v.DestinyObtained)
-                return GT($"Encaixe do destino {v.DisplayNumber}/7 — {cn}: ainda não obtido.", $"Destiny socket {v.DisplayNumber}/7 — {cn}: not obtained yet.");
+                return PickGemLang(
+                    $"Encaixe do destino {v.DisplayNumber}/7 — {cn}: ainda não obtido.",
+                    $"Encaixe do destino {v.DisplayNumber}/7 — {cn}: ainda não obtido.",
+                    $"Destiny socket {v.DisplayNumber}/7 — {cn}: not obtained yet.",
+                    $"Châsse du destin {v.DisplayNumber}/7 — {cn} : pas encore obtenu.",
+                    $"Schicksalsfassung {v.DisplayNumber}/7 — {cn}: noch nicht erhalten.",
+                    $"命运镶孔 {v.DisplayNumber}/7 — {cn}：尚未获得。",
+                    $"مقبس القدر {v.DisplayNumber}/7 — {cn}: لم يُحصل عليه بعد.");
             if (v.IsEmpty)
-                return GT($"Encaixe do destino {v.DisplayNumber}/7 — vazio (aceita o {cn})", $"Destiny socket {v.DisplayNumber}/7 — empty (accepts the {cn})");
-            return GT($"Encaixe do destino {v.DisplayNumber}/7: {cn}", $"Destiny socket {v.DisplayNumber}/7: {cn}");
+                return PickGemLang(
+                    $"Encaixe do destino {v.DisplayNumber}/7 — vazio (aceita o {cn})",
+                    $"Encaixe do destino {v.DisplayNumber}/7 — vazio (aceita o {cn})",
+                    $"Destiny socket {v.DisplayNumber}/7 — empty (accepts {cn})",
+                    $"Châsse du destin {v.DisplayNumber}/7 — vide (accepte {cn})",
+                    $"Schicksalsfassung {v.DisplayNumber}/7 — leer (nimmt {cn} auf)",
+                    $"命运镶孔 {v.DisplayNumber}/7 — 空闲（可镶嵌{cn}）",
+                    $"مقبس القدر {v.DisplayNumber}/7 — فارغ (يقبل {cn})");
+            return PickGemLang(
+                $"Encaixe do destino {v.DisplayNumber}/7: {cn}",
+                $"Encaixe do destino {v.DisplayNumber}/7: {cn}",
+                $"Destiny socket {v.DisplayNumber}/7: {cn}",
+                $"Châsse du destin {v.DisplayNumber}/7 : {cn}",
+                $"Schicksalsfassung {v.DisplayNumber}/7: {cn}",
+                $"命运镶孔 {v.DisplayNumber}/7：{cn}",
+                $"مقبس القدر {v.DisplayNumber}/7: {cn}");
         }
 
         private string DescribeDestinyBagEmpty(GemSocketView v)
         {
-            if (v == null) return GT("Equipe a Espada do Destino para engastar os Cristais do Destino.", "Equip the Sword of Destiny to socket Destiny Crystals.");
-            string cn = DestinyCrystalGems.NameOf(v.DestinyCrystalId, GemUiPt);
-            var cd = PlanetDiscover.Core.Story.DestinyCrystalCatalog.GetById(v.DestinyCrystalId);
-            string world = cd != null ? cd.WorldName : "";
+            if (v == null)
+                return PickGemLang(
+                    "Equipe a Espada do Destino para engastar os Cristais do Destino.",
+                    "Equipa a Espada do Destino para engastar os Cristais do Destino.",
+                    "Equip the Sword of Destiny to socket Destiny Crystals.",
+                    "Équipez l'Épée du Destin pour sertir les Cristaux du Destin.",
+                    "Rüste das Schwert des Schicksals aus, um Schicksalskristalle einzusetzen.",
+                    "请装备命运之剑以镶嵌命运水晶。",
+                    "جهّز سيف القدر لتركيب بلورات القدر.");
+            string cn = LocalizedDestinyCrystalName(v.DestinyCrystalId);
+            string origin = HistoricalInventoryLocalization.FormatStoryOriginLabel(v.DestinyCrystalId, UiLang);
             if (!v.DestinyObtained)
-                return GT($"O {cn} ainda não foi obtido. Ele é concedido pela história (Fragmento {v.DestinyFragmentNumber}/7 — {world}).",
-                          $"The {cn} has not been obtained yet. The story grants it (Fragment {v.DestinyFragmentNumber}/7 — {world}).");
+                return PickGemLang(
+                    $"O {cn} ainda não foi obtido. Ele é concedido pela história ({origin}).",
+                    $"O {cn} ainda não foi obtido. Ele é concedido pela história ({origin}).",
+                    $"{cn} has not been obtained yet. The story grants it ({origin}).",
+                    $"{cn} n'a pas encore été obtenu. L'histoire l'octroie ({origin}).",
+                    $"{cn} wurde noch nicht erhalten. Die Geschichte gewährt ihn ({origin}).",
+                    $"{cn} 尚未获得。主线剧情将授予该水晶（{origin}）。",
+                    $"لم يتم الحصول على {cn} بعد. تمنحه القصة ({origin}).");
             if (!v.IsEmpty)
-                return GT($"O {cn} já está engastado neste encaixe.", $"The {cn} is already socketed here.");
-            return GT($"O {cn} não está na bolsa (está engastado na espada de outro herói?).", $"The {cn} is not in your bag (is it socketed on another hero's sword?).");
+                return PickGemLang(
+                    $"O {cn} já está engastado neste encaixe.",
+                    $"O {cn} já está engastado neste encaixe.",
+                    $"{cn} is already socketed here.",
+                    $"{cn} est déjà serti dans cette châsse.",
+                    $"{cn} ist bereits in dieser Fassung eingesetzt.",
+                    $"{cn} 已镶嵌于此镶孔中。",
+                    $"{cn} مركّب بالفعل في هذا المقبس.");
+            return PickGemLang(
+                $"O {cn} não está na bolsa (está engastado na espada de outro herói?).",
+                $"O {cn} não está na bolsa (está engastado na espada de outro herói?).",
+                $"{cn} is not in your bag (is it socketed on another hero's sword?).",
+                $"{cn} n'est pas dans votre sac (est-il serti sur l'épée d'un autre héros ?).",
+                $"{cn} ist nicht im Rucksack (in der Klinge eines anderen Helden eingesetzt?).",
+                $"{cn} 不在背包中（是否镶嵌在其他英雄的剑上？）。",
+                $"{cn} غير موجود في الحقيبة (هل هو مركّب في سيف بطل آخر؟).");
         }
 
         /// <summary>Quadro com os efeitos concretos do cristal (ganho ao engastar / perda ao remover).</summary>
@@ -1504,20 +1770,42 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderWidth(box.style, 1f);
             SetBorderColor(box.style, CosmicTheme.WithAlpha(CosmicTheme.Gold, 0.7f));
             SetBorderRadius(box.style, 6f);
-            var t = new Label(gain ? GT("EFEITOS DE COMBATE DO CRISTAL", "CRYSTAL COMBAT EFFECTS") : GT("EFEITOS QUE SERÃO PERDIDOS", "EFFECTS THAT WILL BE LOST"));
+            var t = new Label(gain
+                ? PickGemLang(
+                    "EFEITOS DE COMBATE DO CRISTAL",
+                    "EFEITOS DE COMBATE DO CRISTAL",
+                    "CRYSTAL COMBAT EFFECTS",
+                    "EFFETS DE COMBAT DU CRISTAL",
+                    "KAMPFEFFEKTE DES KRISTALLS",
+                    "水晶战斗效果",
+                    "تأثيرات البلورة القتالية")
+                : PickGemLang(
+                    "EFEITOS QUE SERÃO PERDIDOS",
+                    "EFEITOS QUE SERÃO PERDIDOS",
+                    "EFFECTS THAT WILL BE LOST",
+                    "EFFETS QUI SERONT PERDUS",
+                    "EFFEKTE, DIE VERLOREN GEHEN",
+                    "将失去的效果",
+                    "التأثيرات التي ستُفقد"))
+            {
+                userData = PreLocalizedText.Marker
+            };
             t.style.fontSize = 12f;
             t.style.unityFontStyleAndWeight = FontStyle.Bold;
             t.style.color = CosmicTheme.Gold;
             box.Add(t);
-            foreach (var line in DestinyCrystalGems.EffectLines(crystalId, GemUiPt))
+            foreach (var line in HistoricalInventoryLocalization.GetCrystalEffectLines(crystalId, UiLang))
             {
-                var l = new Label((gain ? "▲ " : "▼ ") + line);
+                var l = new Label((gain ? "▲ " : "▼ ") + line) { userData = PreLocalizedText.Marker };
                 l.style.fontSize = 12f;
                 l.style.whiteSpace = WhiteSpace.Normal;
                 l.style.color = gain ? new Color(0.45f, 1f, 0.55f, 1f) : new Color(1f, 0.55f, 0.55f, 1f);
                 box.Add(l);
             }
-            var lore = new Label(DestinyCrystalGems.LoreSummary(crystalId, GemUiPt));
+            var lore = new Label(HistoricalInventoryLocalization.GetCrystalLoreSummary(crystalId, UiLang))
+            {
+                userData = PreLocalizedText.Marker
+            };
             lore.style.fontSize = 11f;
             lore.style.whiteSpace = WhiteSpace.Normal;
             lore.style.color = CosmicTheme.TextMuted;

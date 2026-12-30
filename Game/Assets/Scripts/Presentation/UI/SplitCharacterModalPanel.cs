@@ -287,6 +287,7 @@ namespace PlanetDiscover.Presentation.UI
                 _inventory = _session.Inventory;
                 _inventory?.MigratePetsFromBag();
                 _inventory?.MigrateFarmItemsFromBag();
+                _inventory?.MigrateHistoricalItemsFromBag();
             }
             if (ensureSync)
                 _inventory?.EnsureGridSynchronized();
@@ -472,6 +473,23 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     MixHash(ref h, -2);
                 }
+
+                if (inv.HistoricalStacks != null)
+                {
+                    MixHash(ref h, inv.HistoricalStacks.Count);
+                    for (int i = 0; i < inv.HistoricalStacks.Count; i++)
+                    {
+                        var hs = inv.HistoricalStacks[i];
+                        if (hs == null) { MixHash(ref h, -1); continue; }
+                        MixHash(ref h, hs.ItemId);
+                        MixHash(ref h, (int)hs.Quality);
+                        MixHash(ref h, hs.Quantity);
+                    }
+                }
+                else
+                {
+                    MixHash(ref h, -2);
+                }
             }
             else
             {
@@ -543,6 +561,7 @@ namespace PlanetDiscover.Presentation.UI
             SyncInventoryFromSession(ensureSync: true);
             _inventory?.MigratePetsFromBag();
             _inventory?.MigrateFarmItemsFromBag();
+            _inventory?.MigrateHistoricalItemsFromBag();
             SubscribeToSessionState();
             RefreshActiveTabContent();
             _combatPowerPlaque?.PlayOpen(Time.realtimeSinceStartup); // número do Poder de Combate conta de 0 ao valor ao abrir
@@ -568,6 +587,13 @@ namespace PlanetDiscover.Presentation.UI
             _farmVisibleStacks.Clear();
             _farmTabRoot = null;
             _farmInspectorHost = null;
+            _selectedHistoricalItemId = string.Empty;
+            _selectedHistoricalStackKey = null;
+            _activeHistoricalCategoryFilter = HistoricalInventoryCategoryFilter.All;
+            _historicalTabRoot = null;
+            _historicalInspectorHost = null;
+            _historicalCardRefs?.Clear();
+            _historicalVisibleStacks?.Clear();
             RefreshInventoryMultiSelectToggleVisual();
             Item3DInspectionStage.ReleaseOwnerIfExists(HoverTooltip3DOwnerKey);
             Item3DInspectionStage.ReleaseOwnerIfExists(ContextMenu3DOwnerKey);
@@ -770,6 +796,12 @@ namespace PlanetDiscover.Presentation.UI
             _farmVisibleStacks.Clear();
             _farmTabRoot = null;
             _farmInspectorHost = null;
+            _selectedHistoricalItemId = string.Empty;
+            _selectedHistoricalStackKey = null;
+            _historicalTabRoot = null;
+            _historicalInspectorHost = null;
+            _historicalCardRefs?.Clear();
+            _historicalVisibleStacks?.Clear();
             UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _heroStage?.SetStageVisible(false);
@@ -787,6 +819,12 @@ namespace PlanetDiscover.Presentation.UI
             _farmVisibleStacks.Clear();
             _farmTabRoot = null;
             _farmInspectorHost = null;
+            _selectedHistoricalItemId = string.Empty;
+            _selectedHistoricalStackKey = null;
+            _historicalTabRoot = null;
+            _historicalInspectorHost = null;
+            _historicalCardRefs?.Clear();
+            _historicalVisibleStacks?.Clear();
             UnsubscribeFromSessionState();
             SetPartyFormationStageVisible(false);
             _partyFormationStage?.ReleaseBackdropVideoResources();
@@ -1980,6 +2018,11 @@ namespace PlanetDiscover.Presentation.UI
                 _farmInspectorHost = null;
                 _farmCardRefs.Clear();
                 _farmVisibleStacks.Clear();
+                _selectedHistoricalStackKey = null;
+                _historicalTabRoot = null;
+                _historicalInspectorHost = null;
+                _historicalCardRefs?.Clear();
+                _historicalVisibleStacks?.Clear();
             }
             if (tab != CharacterModalTab.Equipment)
             {
@@ -2075,11 +2118,16 @@ namespace PlanetDiscover.Presentation.UI
             _farmInspectorHost = null;
             _farmCardRefs.Clear();
             _farmVisibleStacks.Clear();
+            _historicalTabRoot = null;
+            _historicalInspectorHost = null;
+            _historicalCardRefs?.Clear();
+            _historicalVisibleStacks?.Clear();
             ClearProfessionSilhouetteAuraTarget();
             ClearSkillTreeVfxLayers();
             ClearAstralPassivesViewRefs();
             _inventory?.MigratePetsFromBag();
             _inventory?.MigrateFarmItemsFromBag();
+            _inventory?.MigrateHistoricalItemsFromBag();
             RefreshHeroInfo();
             RefreshHeaderResourceIndicators();
             RefreshPartyRosterSwitcherBar();
@@ -5417,6 +5465,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _inventory?.MigratePetsFromBag();
             _inventory?.MigrateFarmItemsFromBag();
+            _inventory?.MigrateHistoricalItemsFromBag();
             _inventory?.EnsureGridSynchronized();
             _lastRenderedInventoryRef = _inventory;
             _lastRenderedInventoryGridHash = ComputeInventoryGridSignature(_inventory, _session);
@@ -5429,6 +5478,11 @@ namespace PlanetDiscover.Presentation.UI
             if (_activeInventoryCompartment == InventoryCompartment.Farm)
             {
                 BuildFarmInventoryView(root);
+                return;
+            }
+            if (_activeInventoryCompartment == InventoryCompartment.Historical)
+            {
+                BuildHistoricalInventoryView(root);
                 return;
             }
 
@@ -5456,7 +5510,7 @@ namespace PlanetDiscover.Presentation.UI
                 for (int oi = 0; oi < _inventory.OverflowMailbox.Count; oi++)
                 {
                     var st = _inventory.OverflowMailbox[oi];
-                    if (st != null && st.Quantity > 0 && !InventorySystem.IsFarmItem(st.ItemId))
+                    if (st != null && st.Quantity > 0 && !InventorySystem.IsFarmItem(st.ItemId) && !InventorySystem.IsHistoricalItem(st.ItemId))
                         overflowEntryCount++;
                 }
             }
@@ -5633,7 +5687,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var p = _inventory.GridPlacements[i];
                     if (p == null || string.IsNullOrEmpty(p.ItemId)) continue;
-                    if (InventorySystem.IsFarmItem(p.ItemId)) continue;
+                    if (InventorySystem.IsFarmItem(p.ItemId) || InventorySystem.IsHistoricalItem(p.ItemId)) continue;
                     var def = ItemCatalog.Get(p.ItemId);
                     int pw = Mathf.Max(1, p.Width);
                     int ph = Mathf.Max(1, p.Height);
@@ -5778,7 +5832,7 @@ namespace PlanetDiscover.Presentation.UI
                         : GetNeonInventoryBorderColor(def);
                     float idleBorderWidth = isFilteringByType && matchesTypeFilter
                         ? 2.2f
-                        : (def != null && def.RarityTier >= EquipmentRarityTier.Epic ? 2.2f : 1.8f);
+                        : (def != null && (def.IsHistorical || def.RarityTier >= EquipmentRarityTier.Epic) ? 2.2f : 1.8f);
                     if (!isSelected && !isBatchSelected)
                     {
                         SetBorderWidth(itemBox.style, idleBorderWidth);
@@ -5998,7 +6052,7 @@ namespace PlanetDiscover.Presentation.UI
                     var p = _inventory.GridPlacements[i];
                     if (p == null || string.IsNullOrEmpty(p.PlacementId) || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0)
                         continue;
-                    if (InventorySystem.IsFarmItem(p.ItemId))
+                    if (InventorySystem.IsFarmItem(p.ItemId) || InventorySystem.IsHistoricalItem(p.ItemId))
                         continue;
                     if (InventorySystem.MatchesTypeFilter(p.ItemId, filter))
                         _selectedBatchPlacementIds.Add(p.PlacementId);
@@ -6865,10 +6919,14 @@ namespace PlanetDiscover.Presentation.UI
             int ctxWpnLv = (def != null && BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(def))
                 ? (ResolveSession()?.WeaponEnchants?.GetEnhanceLevel(def.Id) ?? 0)
                 : 0;
+            string ctxDisplayName = def != null
+                ? (def.IsHistorical ? HistoricalInventoryLocalization.GetItemName(def, UiLang) : def.Name)
+                : placement.ItemId;
             string ctxNameText = def != null
-                ? (ctxWpnLv > 0 ? $"{def.Name} +{ctxWpnLv}" : def.Name)
+                ? (ctxWpnLv > 0 ? $"{ctxDisplayName} +{ctxWpnLv}" : ctxDisplayName)
                 : placement.ItemId;
             var nameLbl = new Label(ctxNameText) { name = "ctx_item_name" };
+            if (def != null && def.IsHistorical) nameLbl.userData = PreLocalizedText.Marker;
             nameLbl.style.fontSize = 22f;
             nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             nameLbl.style.color = tierCol;
@@ -6876,9 +6934,12 @@ namespace PlanetDiscover.Presentation.UI
             nameLbl.style.marginBottom = 5;
             titleCol.Add(nameLbl);
 
-            string catLabel = FormatItemCategoryPtBr(def);
-            string rarityLabel = def != null ? FormatRarityPtBr(def.RarityTier) : "Comum";
+            string catLabel = HistoricalInventoryLocalization.FormatEquipmentCategoryLabel(def, UiLang);
+            string rarityLabel = (def != null && def.IsHistorical)
+                ? HistoricalItemRules.TierLabel(UiLang)
+                : (def != null ? FormatRarityPtBr(def.RarityTier) : "Comum");
             var subMeta = new Label($"{catLabel}  ·  {rarityLabel}") { name = "ctx_item_category" };
+            if (def != null && def.IsHistorical) subMeta.userData = PreLocalizedText.Marker;
             subMeta.style.fontSize = 14.5f;
             subMeta.style.unityFontStyleAndWeight = FontStyle.Bold;
             subMeta.style.whiteSpace = WhiteSpace.Normal;
@@ -6888,7 +6949,20 @@ namespace PlanetDiscover.Presentation.UI
 
             float totalWeight = def != null ? Mathf.Max(0f, def.Weight) * qty : 0f;
             int sellEach = def != null ? Mathf.Max(1, Mathf.RoundToInt(def.BasePrice * 0.25f)) : 1;
-            var statsMeta = new Label($"Qtd: ×{qty}  ·  {totalWeight:F1} kg  ·  Venda: {sellEach:N0} SOB") { name = "ctx_item_meta" };
+            string qtyPrefix = HistoricalInventoryLocalization.FormatContextMenuQtyLabel(UiLang);
+            string statsMetaText;
+            if (def != null && def.IsSellProtected)
+            {
+                statsMetaText = def.IsHistorical
+                    ? $"{qtyPrefix}: ×{qty}  ·  {HistoricalInventoryLocalization.GetZeroWeightZeroSpaceBadge(UiLang)}"
+                    : $"{qtyPrefix}: ×{qty}  ·  {totalWeight:F1} kg";
+            }
+            else
+            {
+                statsMetaText = $"{qtyPrefix}: ×{qty}  ·  {totalWeight:F1} kg  ·  Venda: {sellEach:N0} SOB";
+            }
+            var statsMeta = new Label(statsMetaText) { name = "ctx_item_meta" };
+            if (def != null && def.IsHistorical) statsMeta.userData = PreLocalizedText.Marker;
             statsMeta.style.fontSize = 14f;
             statsMeta.style.unityFontStyleAndWeight = FontStyle.Bold;
             statsMeta.style.color = new Color(0.92f, 0.84f, 0.58f, 0.96f);
@@ -6950,6 +7024,11 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var (text, color, bold) = effectLines[i];
                 var lineLbl = new Label(text);
+                if (def != null && def.IsHistorical && !string.IsNullOrEmpty(text)
+                    && (text[0] == '★' || DestinyCrystalGems.IsDestinyCrystal(def.Id)))
+                {
+                    lineLbl.userData = PreLocalizedText.Marker;
+                }
                 lineLbl.style.fontSize = 16f;
                 lineLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 lineLbl.style.color = color;
@@ -6979,12 +7058,16 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            if (def != null && !string.IsNullOrWhiteSpace(def.Description))
+            string ctxDesc = def != null
+                ? (def.IsHistorical ? HistoricalInventoryLocalization.GetItemDescription(def, UiLang) : def.Description)
+                : string.Empty;
+            if (def != null && !string.IsNullOrWhiteSpace(ctxDesc))
             {
-                bool alreadyRepeated = effectLines.Count == 1 && string.Equals(effectLines[0].Text, def.Description, StringComparison.OrdinalIgnoreCase);
+                bool alreadyRepeated = effectLines.Count == 1 && string.Equals(effectLines[0].Text, ctxDesc, StringComparison.OrdinalIgnoreCase);
                 if (!alreadyRepeated)
                 {
-                    var descLbl = new Label(def.Description) { name = "ctx_item_description" };
+                    var descLbl = new Label(ctxDesc) { name = "ctx_item_description" };
+                    if (def.IsHistorical) descLbl.userData = PreLocalizedText.Marker;
                     descLbl.style.fontSize = 15f;
                     descLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                     descLbl.style.color = new Color(0.76f, 0.84f, 0.92f, 0.94f);
@@ -7586,8 +7669,8 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Selo da camada HISTÓRICO / ÚNICO (ou do Pet) + "Não pode ser vendido ou descartado".</summary>
         private static VisualElement BuildHistoricalSeal(ItemDefinition def)
         {
-            bool pt = GemUiPt;
-            var teal = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            GameLanguage lang = UiLang;
+            var rose = new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
             var gold = new Color(HistoricalItemRules.AccentR, HistoricalItemRules.AccentG, HistoricalItemRules.AccentB, 1f);
             var seal = new VisualElement { name = "item_historical_seal", pickingMode = PickingMode.Ignore };
             seal.style.flexDirection = FlexDirection.Row;
@@ -7597,11 +7680,16 @@ namespace PlanetDiscover.Presentation.UI
             seal.style.marginBottom = 2;
             if (def != null && def.IsHistorical)
             {
-                var tag = new Label("◆ " + HistoricalItemRules.TierLabel(pt)) { name = "item_historical_tier", pickingMode = PickingMode.Ignore };
+                var tag = new Label("◆ " + HistoricalItemRules.TierLabel(lang))
+                {
+                    name = "item_historical_tier",
+                    pickingMode = PickingMode.Ignore,
+                    userData = PreLocalizedText.Marker
+                };
                 tag.style.fontSize = 11f;
                 tag.style.unityFontStyleAndWeight = FontStyle.Bold;
-                tag.style.color = teal;
-                tag.style.backgroundColor = new Color(0.02f, 0.12f, 0.12f, 1f);
+                tag.style.color = rose;
+                tag.style.backgroundColor = new Color(0.03f, 0.03f, 0.03f, 1f);
                 tag.style.paddingLeft = 6; tag.style.paddingRight = 6; tag.style.paddingTop = 1; tag.style.paddingBottom = 1;
                 tag.style.marginRight = 6;
                 SetBorderWidth(tag.style, 1f);
@@ -7609,7 +7697,12 @@ namespace PlanetDiscover.Presentation.UI
                 SetBorderRadius(tag.style, 4f);
                 seal.Add(tag);
             }
-            var note = new Label("[BLOQ] " + HistoricalItemRules.NoSellNote(pt)) { name = "item_historical_note", pickingMode = PickingMode.Ignore };
+            var note = new Label(HistoricalInventoryLocalization.GetHistoricalSealLockTag(lang) + " " + HistoricalItemRules.NoSellNote(lang))
+            {
+                name = "item_historical_note",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
             note.style.fontSize = 10.5f;
             note.style.color = gold;
             seal.Add(note);
@@ -7804,7 +7897,13 @@ namespace PlanetDiscover.Presentation.UI
                 if (!string.IsNullOrEmpty(def.UniqueArmorAbilityName))
                     lines.Add(($"★ Passiva Única: {def.UniqueArmorAbilityName}", goldCol, true));
                 else if (!string.IsNullOrEmpty(def.SpecialEffect))
-                    lines.Add(($"★ Efeito Especial: {def.SpecialEffect}", goldCol, true));
+                {
+                    string spEff = def.IsHistorical
+                        ? HistoricalInventoryLocalization.GetItemSpecialEffect(def, UiLang)
+                        : def.SpecialEffect;
+                    if (!string.IsNullOrEmpty(spEff))
+                        lines.Add((def.IsHistorical ? $"★ {spEff}" : $"★ Efeito Especial: {spEff}", goldCol, true));
+                }
                 var setPrev = ArmorSetEvaluator.BuildCandidatePreview(s_gemDetailsUnit, def);
                 if (setPrev != null)
                 {
@@ -7822,6 +7921,13 @@ namespace PlanetDiscover.Presentation.UI
                     ? "+ Compatível com a Mochila Médica e a Barra de Uso Rápido."
                     : "+ Uso exclusivo no Inventário ou na aba Atributos (sem Uso Rápido).";
                 lines.Add((medLine, new Color(0.62f, 0.88f, 0.98f, 0.92f), false));
+            }
+
+            if (DestinyCrystalGems.IsDestinyCrystal(def.Id))
+            {
+                string[] crystalEffects = HistoricalInventoryLocalization.GetCrystalEffectLines(def.Id, UiLang);
+                for (int i = 0; i < crystalEffects.Length; i++)
+                    lines.Add(($"✦ {crystalEffects[i]}", goldCol, true));
             }
 
             if (lines.Count == 0 && string.IsNullOrWhiteSpace(def.Description))
@@ -8375,8 +8481,10 @@ namespace PlanetDiscover.Presentation.UI
             string displayName = def != null ? def.Name : itemId;
             if (def != null && !def.CanDiscard)
             {
-                message = HistoricalItemRules.DiscardRefusal(def, GemUiPt);
-                if (!GemUiPt && !string.IsNullOrEmpty(def.Name)) message = message.Replace(def.Name, PlanetDiscover.Core.EnglishTextCatalog.Translate(def.Name));
+                var lang = UiLang;
+                message = HistoricalItemRules.DiscardRefusal(def, lang);
+                if (lang != GameLanguage.BR && !string.IsNullOrEmpty(def.Name))
+                    message = message.Replace(def.Name, MultiLanguageTextCatalog.Translate(def.Name, lang));
                 return false;
             }
 
@@ -8648,7 +8756,19 @@ namespace PlanetDiscover.Presentation.UI
             string titleText = safeRich
                 ? $"{report.CandidateName} <color=#FFE675>+{candWpnLv}</color>"
                 : BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(report.CandidateName, candWpnLv);
+            if (def.IsHistorical)
+            {
+                string locHistName = HistoricalInventoryLocalization.GetItemName(def, UiLang);
+                if (!string.IsNullOrEmpty(locHistName))
+                {
+                    safeRich = candWpnLv > 0 && locHistName.IndexOf('<') < 0;
+                    titleText = safeRich
+                        ? $"{locHistName} <color=#FFE675>+{candWpnLv}</color>"
+                        : BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(locHistName, candWpnLv);
+                }
+            }
             var titleLbl = new Label(titleText) { name = "hover_tooltip_title", pickingMode = PickingMode.Ignore };
+            if (def.IsHistorical) titleLbl.userData = PreLocalizedText.Marker;
             titleLbl.enableRichText = safeRich;
             titleLbl.AddToClassList("pd-tip-title");
             if (!isEquip) titleLbl.AddToClassList("pd-tip-title--compact");
@@ -8659,13 +8779,17 @@ namespace PlanetDiscover.Presentation.UI
             titleLbl.style.flexShrink = 1;
             titleRow.Add(titleLbl);
 
-            if (isEquip || def.RarityTier > EquipmentRarityTier.Normal)
+            if (def.IsHistorical || isEquip || def.RarityTier > EquipmentRarityTier.Normal)
             {
-                var rarityPill = new Label(FormatRarityPtBr(def.RarityTier).ToUpperInvariant())
+                string pillText = def.IsHistorical
+                    ? HistoricalItemRules.TierLabel(UiLang).ToUpperInvariant()
+                    : FormatRarityPtBr(def.RarityTier).ToUpperInvariant();
+                var rarityPill = new Label(pillText)
                 {
                     name = "hover_tooltip_rarity_pill",
                     pickingMode = PickingMode.Ignore
                 };
+                if (def.IsHistorical) rarityPill.userData = PreLocalizedText.Marker;
                 rarityPill.AddToClassList("pd-tip-rarity-pill");
                 rarityPill.style.fontSize = 9.5f;
                 rarityPill.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -8681,19 +8805,34 @@ namespace PlanetDiscover.Presentation.UI
             }
             headerRow.Add(titleRow);
 
-            string slotOrCat = isEquip ? report.TargetSlotDisplayName : FormatItemCategoryPtBr(def);
+            string slotOrCat = (def != null && def.IsHistorical) || !isEquip
+                ? HistoricalInventoryLocalization.FormatEquipmentCategoryLabel(def, UiLang)
+                : report.TargetSlotDisplayName;
             bool sellProtected = def != null && def.IsSellProtected;
             bool isPetTooltip = HistoricalItemRules.IsPet(def);
-            string metaText = isPetTooltip
-                ? PetsTabLocalization.GetMetaWeightSpaceLine(_inventory?.PreferredLanguage ?? GameLanguage.BR)
-                : (sellProtected
-                    ? $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg"
-                    : $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg  ·  Venda: {report.SellPriceSovereigns:N0} SOB");
+            string metaText;
+            if (isPetTooltip)
+            {
+                metaText = PetsTabLocalization.GetMetaWeightSpaceLine(_inventory?.PreferredLanguage ?? GameLanguage.BR);
+            }
+            else if (def != null && def.IsHistorical)
+            {
+                metaText = $"{slotOrCat}  ·  {HistoricalInventoryLocalization.GetTooltipMetaWeightSpaceSuffix(UiLang)}";
+            }
+            else if (sellProtected)
+            {
+                metaText = $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg";
+            }
+            else
+            {
+                metaText = $"{slotOrCat}  ·  {report.TotalWeightKg:F1} kg  ·  Venda: {report.SellPriceSovereigns:N0} SOB";
+            }
             var metaLbl = new Label(metaText)
             {
                 name = "hover_tooltip_meta",
                 pickingMode = PickingMode.Ignore
             };
+            if (def != null && def.IsHistorical) metaLbl.userData = PreLocalizedText.Marker;
             metaLbl.AddToClassList("pd-tip-meta");
             metaLbl.style.fontSize = 11f;
             metaLbl.style.color = new Color(0.66f, 0.78f, 0.89f, 0.95f);
@@ -8746,6 +8885,12 @@ namespace PlanetDiscover.Presentation.UI
                 string eqDisplayName = report.HasEquippedItem
                     ? BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(report.EquippedName, ResolveSession()?.WeaponEnchants, eqDef)
                     : null;
+                if (report.HasEquippedItem && eqDef != null && eqDef.IsHistorical)
+                {
+                    string locEqName = HistoricalInventoryLocalization.GetItemName(eqDef, UiLang);
+                    if (!string.IsNullOrEmpty(locEqName))
+                        eqDisplayName = BlacksmithEnchantAndDismantleSystem.FormatWeaponNameWithEnhance(locEqName, ResolveSession()?.WeaponEnchants, eqDef);
+                }
                 string eqText = report.HasEquippedItem
                     ? $"Equipado atual: {eqDisplayName}"
                     : "Equipado atual: Espaço vazio";
@@ -8869,8 +9014,20 @@ namespace PlanetDiscover.Presentation.UI
 
                 // Cartão dourado compacto para Passiva Única / Descrição do Pet ou Equipamento
                 string passiveText = report.PassiveOrEffectNote;
-                if (string.IsNullOrEmpty(passiveText) && !string.IsNullOrEmpty(def.SpecialEffect))
+                if (def.IsHistorical)
+                {
+                    string locDesc = HistoricalInventoryLocalization.GetItemDescription(def, UiLang);
+                    string locEffect = HistoricalInventoryLocalization.GetItemSpecialEffect(def, UiLang);
+                    if (!string.IsNullOrEmpty(locDesc) && !string.IsNullOrEmpty(locEffect)
+                        && !string.Equals(locDesc, locEffect, StringComparison.OrdinalIgnoreCase))
+                        passiveText = $"{locDesc}\n★ {locEffect}";
+                    else
+                        passiveText = !string.IsNullOrEmpty(locEffect) ? $"★ {locEffect}" : locDesc;
+                }
+                else if (string.IsNullOrEmpty(passiveText) && !string.IsNullOrEmpty(def.SpecialEffect))
+                {
                     passiveText = $"✦ Efeito Especial: {def.SpecialEffect}";
+                }
 
                 if (!string.IsNullOrEmpty(passiveText))
                 {
@@ -8887,6 +9044,7 @@ namespace PlanetDiscover.Presentation.UI
                     passiveBox.style.marginTop = 3;
 
                     var noteLbl = new Label(passiveText) { name = "hover_tooltip_passive", pickingMode = PickingMode.Ignore };
+                    if (def.IsHistorical) noteLbl.userData = PreLocalizedText.Marker;
                     noteLbl.AddToClassList("pd-tip-passive-text");
                     noteLbl.style.fontSize = 11.5f;
                     noteLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -8939,6 +9097,11 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var (txt, col, bold) = effectLines[i];
                     var elLbl = new Label(txt) { pickingMode = PickingMode.Ignore };
+                    if (def.IsHistorical && !string.IsNullOrEmpty(txt)
+                        && (txt[0] == '★' || DestinyCrystalGems.IsDestinyCrystal(def.Id)))
+                    {
+                        elLbl.userData = PreLocalizedText.Marker;
+                    }
                     elLbl.style.fontSize = 11.5f;
                     elLbl.style.unityFontStyleAndWeight = bold ? FontStyle.Bold : FontStyle.Normal;
                     elLbl.style.color = col;
@@ -8947,9 +9110,13 @@ namespace PlanetDiscover.Presentation.UI
                     effectCard.Add(elLbl);
                 }
 
-                if (!string.IsNullOrWhiteSpace(def.Description) && maxPreview < 3)
+                string tipDesc = def.IsHistorical
+                    ? HistoricalInventoryLocalization.GetItemDescription(def, UiLang)
+                    : def.Description;
+                if (!string.IsNullOrWhiteSpace(tipDesc) && maxPreview < 3)
                 {
-                    var descLbl = new Label(def.Description) { pickingMode = PickingMode.Ignore };
+                    var descLbl = new Label(tipDesc) { pickingMode = PickingMode.Ignore };
+                    if (def.IsHistorical) descLbl.userData = PreLocalizedText.Marker;
                     descLbl.style.fontSize = 11f;
                     descLbl.style.color = new Color(0.76f, 0.86f, 0.94f, 0.94f);
                     descLbl.style.whiteSpace = WhiteSpace.Normal;
@@ -10678,9 +10845,13 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (def == null)
                 return new Color(0.18f, 0.92f, 1.00f, 1.00f);
+            if (def.IsHistorical)
+                return new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1.00f);
 
             switch (def.RarityTier)
             {
+                case EquipmentRarityTier.BossUnique:
+                    return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1.00f);
                 case EquipmentRarityTier.Unique:
                     return new Color(0.14f, 1.00f, 0.90f, 1.00f); // Turquesa Prismático Neon
                 case EquipmentRarityTier.UltraLegendary:
@@ -10702,27 +10873,42 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (container == null || def == null || def.Category != ItemCategory.Equipment) return;
 
-            Color accent = GetTierHighlightColor(def.RarityTier);
+            Color accent = def.IsHistorical
+                ? new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1.00f)
+                : GetTierHighlightColor(def.RarityTier);
             float borderW = def.RarityTier >= EquipmentRarityTier.Unique ? 2.5f
                           : (def.RarityTier >= EquipmentRarityTier.Legendary ? 2.0f
                           : (def.RarityTier >= EquipmentRarityTier.Rare ? 1.5f : 1.0f));
+            if (def.IsHistorical)
+                borderW = Mathf.Max(2.0f, borderW);
 
             // Mantém FUNDO PRETO PURO 100% opaco (zero grade cortando o meio de itens 1x2 ou 2x2!)
             container.style.backgroundColor = Color.black;
             SetBorderWidth(container.style, borderW);
             SetBorderColor(container.style, accent);
 
-            if (showTierPill && (def.EquipSlot == EquipmentSlot.Necklace || def.RarityTier >= EquipmentRarityTier.Rare))
+            if (showTierPill && (def.IsHistorical || def.EquipSlot == EquipmentSlot.Necklace || def.RarityTier >= EquipmentRarityTier.Rare))
             {
-                int tierNum = Mathf.Clamp((int)def.RarityTier, 1, 6);
-                string tagText = tierNum == 6 ? "T6★" : $"T{tierNum}";
+                int tierNum = Mathf.Clamp((int)def.RarityTier, 1, 7);
+                string tagText = def.IsHistorical
+                    ? HistoricalItemRules.TierLabel(UiLang)
+                    : (def.RarityTier == EquipmentRarityTier.BossUnique
+                        ? "T7★"
+                        : (tierNum == 6 ? "T6★" : $"T{tierNum}"));
                 var pill = new Label(tagText);
+                if (def.IsHistorical)
+                {
+                    pill.userData = PreLocalizedText.Marker;
+                    pill.style.maxWidth = Length.Percent(96);
+                    pill.style.overflow = Overflow.Hidden;
+                    pill.style.whiteSpace = WhiteSpace.NoWrap;
+                }
                 pill.style.position = Position.Absolute;
                 pill.style.left = 1;
                 pill.style.top = 1;
                 pill.style.fontSize = 8;
                 pill.style.unityFontStyleAndWeight = FontStyle.Bold;
-                pill.style.color = tierNum >= 4 ? new Color(0.06f, 0.06f, 0.10f, 1f) : Color.white;
+                pill.style.color = (tierNum >= 4 || def.IsHistorical) ? new Color(0.06f, 0.06f, 0.06f, 1f) : Color.white;
                 pill.style.backgroundColor = accent;
                 pill.style.paddingLeft = 3;
                 pill.style.paddingRight = 3;

@@ -1180,8 +1180,12 @@ namespace PlanetDiscover.Presentation.UI
         private static Color ResolveRarityAccent(ItemDefinition def)
         {
             if (def == null) return new Color(0.34f, 0.90f, 1.00f, 1f);
+            if (def.IsHistorical)
+                return new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
             return def.RarityTier switch
             {
+                EquipmentRarityTier.BossUnique => new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f),
+                EquipmentRarityTier.Unique => CosmicTheme.RarityColor(EquipmentRarityTier.Unique),
                 EquipmentRarityTier.UltraLegendary => new Color(1.00f, 0.72f, 0.24f, 1f),
                 EquipmentRarityTier.Legendary => new Color(1.00f, 0.80f, 0.34f, 1f),
                 EquipmentRarityTier.Epic => new Color(0.76f, 0.48f, 1.00f, 1f),
@@ -1193,7 +1197,13 @@ namespace PlanetDiscover.Presentation.UI
         private static string BuildMetaLine(ItemDefinition def)
         {
             if (def == null) return "Modelo 3D";
-            var parts = new List<string>(4) { def.RarityTier.ToString(), $"{def.Weight:F1} kg" };
+            string tierPart = def.IsHistorical
+                ? HistoricalItemRules.TierLabel(true)
+                : (def.RarityTier == EquipmentRarityTier.BossUnique ? BossUniqueItemRules.TierLabel(true) : def.RarityTier.ToString());
+            string weightPart = def.IsHistorical
+                ? "0,0 kg · 0 espaços"
+                : $"{def.Weight:F1} kg";
+            var parts = new List<string>(6) { tierPart, weightPart };
             if (def.BonusAtk > 0) parts.Add($"ATQ +{def.BonusAtk}");
             if (def.BonusMag > 0) parts.Add($"MAG +{def.BonusMag}");
             if (def.BonusDef > 0) parts.Add($"DEF +{def.BonusDef}");

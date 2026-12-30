@@ -308,7 +308,7 @@ namespace PlanetDiscover.Presentation
         private float _phase;
         private float _baseRingRadius = 0.42f;
 
-        public Color? PromptAccentColor => ResolvePromptAccent(RarityTier);
+        public Color? PromptAccentColor => ResolvePromptAccent(RarityTier, ItemCatalog.Get(ItemId));
 
         public void Configure(
             GroundDropRecord record,
@@ -322,7 +322,7 @@ namespace PlanetDiscover.Presentation
             Record = record != null ? record.Clone() : new GroundDropRecord();
             ItemDefinition def = ItemCatalog.Get(Record.ItemId);
             DisplayName = def != null && !string.IsNullOrWhiteSpace(def.Name) ? def.Name : Record.ItemId;
-            _accentColor = ResolveRarityColor(Record.RarityTier);
+            _accentColor = ResolveRarityColor(Record.RarityTier, def);
             _phase = (seed & 0xFF) * 0.05f;
 
             _tossStartPos = tossStartPos;
@@ -714,9 +714,19 @@ namespace PlanetDiscover.Presentation
                 : ResolveRarityColor(tier);
         }
 
+        public static Color ResolvePromptAccent(EquipmentRarityTier tier, ItemDefinition def)
+        {
+            if (def != null && def.IsHistorical)
+                return new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            if (def != null && BossUniqueItemRules.IsBossExclusive(def))
+                return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f);
+            return ResolvePromptAccent(tier);
+        }
+
         public static Color ResolveRarityColor(EquipmentRarityTier tier)
         {
-            if ((int)tier >= 7) return new Color(1.00f, 0.24f, 0.38f, 1f); // Carmesim-Ouro Único de Chefe
+            if (tier == EquipmentRarityTier.BossUnique || (int)tier >= 7)
+                return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f); // Carmesim-Ouro Único de Chefe
             switch (tier)
             {
                 case EquipmentRarityTier.Unique:         return new Color(1.00f, 0.84f, 0.22f, 1f);
@@ -726,6 +736,15 @@ namespace PlanetDiscover.Presentation
                 case EquipmentRarityTier.Rare:           return new Color(0.30f, 0.80f, 1.00f, 1f);
                 default:                                 return new Color(0.76f, 0.86f, 0.96f, 1f);
             }
+        }
+
+        public static Color ResolveRarityColor(EquipmentRarityTier tier, ItemDefinition def)
+        {
+            if (def != null && def.IsHistorical)
+                return new Color(HistoricalItemRules.ColorR, HistoricalItemRules.ColorG, HistoricalItemRules.ColorB, 1f);
+            if (def != null && BossUniqueItemRules.IsBossExclusive(def))
+                return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f);
+            return ResolveRarityColor(tier);
         }
     }
 
@@ -1737,6 +1756,9 @@ namespace PlanetDiscover.Presentation
             if (inv == null || quantity <= 0) { reason = InventoryRejectReason.InvalidItem; return false; }
             var def = ItemCatalog.Get(itemId);
             if (def == null) { reason = InventoryRejectReason.InvalidItem; return false; }
+
+            if (HistoricalItemRules.IsHistorical(def) || HistoricalItemRules.IsPet(def) || InventorySystem.IsFarmItem(def))
+                return true;
 
             float addedWeight = Math.Max(0f, def.Weight) * quantity;
             if (inv.CurrentWeight + addedWeight > inv.MaxWeight + 0.0001f)
