@@ -90,7 +90,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = Mathf.Max(PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters, 3600f);
+            MainCamera.farClipPlane = Mathf.Max(PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters, 6400f);
             MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.10f, 0.08f, 0.16f, 1f);
         }

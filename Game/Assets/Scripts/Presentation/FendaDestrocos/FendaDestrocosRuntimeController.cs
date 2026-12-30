@@ -107,7 +107,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = Mathf.Max(MainCamera.farClipPlane, EndlessHorizonVistaRules.MinFarClipMeters);
+            MainCamera.farClipPlane = Mathf.Max(6400f, Mathf.Max(MainCamera.farClipPlane, EndlessHorizonVistaRules.MinFarClipMeters));
             MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.04f, 0.08f, 0.16f, 1f);
         }

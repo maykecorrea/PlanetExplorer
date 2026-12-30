@@ -127,7 +127,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
     }
 
     /// <summary>
-    /// Planta analitica 100% C# puro (zero UnityEngine) da <b>9a Fase - Capitulo IX: Mar de Nevoa Omega</b> (1000m x 1000m):
+    /// Planta analitica 100% C# puro (zero UnityEngine) da <b>9a Fase - Capitulo IX: Mar de Nevoa Omega</b> (2000m x 2000m):
     /// Grande Teatro Aeronaval (<see cref="OpenWorldTopologyKind.ParallelArmadaConvoyReefs"/>):
     /// - Proa da Mare-Sem-Mapa (SO, DefaultSpawn = (-360, -320), Darian Locke 9/9, cp_nevoa_01_proa);
     /// - 3 Conveses Paralelos de Cargueiros Civis dos 180 Refugiados ligados por pontes aereas (Oeste/Centro-Oeste);
@@ -135,13 +135,15 @@ namespace PlanetDiscover.Core.MarDeNevoa
     /// - Farol do Sextante no Olho da Tempestade (Centro (20, 20), enigma gravitacional e Manto de Eclipse);
     /// - Cemiterio de Turbinas / Ilhas-Turbina Partidas (Leste);
     /// - Flanco dos Corsarios da Nevoa (NO);
-    /// - Casco Colossal do Encouracado Imperial ao Norte (ArenaCenter = (180, 340), ArenaRadius = 56m).
+    /// - Casco Colossal do Encouracado Imperial ao Norte (ArenaCenter = (180, 340), ArenaRadius = 56m);
+    /// - Anel Externo dos Recifes do Comboio (esculpido em R = 460..920m, plataforma navegavel em R = 600..920m),
+    ///   4 passarelas/pieres cardeais largos (N/S/L/O) ate ±980m e borda de arquipelago nebuloso (R = 940..1000m).
     /// Todos os FallbackResourcePath reutilizam exclusivamente assets reais ja existentes em Game/Assets/Resources/.
     /// </summary>
     public static class MarDeNevoaWorldData
     {
         public const OpenWorldTopologyKind Topology = OpenWorldTopologyKind.ParallelArmadaConvoyReefs;
-        public const float HalfExtentMeters = 500f;
+        public const float HalfExtentMeters = 1000f; // -1000m .. +1000m (2000m x 2000m)
         public const float DefaultSpawnX = -360f;
         public const float DefaultSpawnZ = -320f;
         public const float LighthouseCenterX = 20f;
@@ -151,6 +153,20 @@ namespace PlanetDiscover.Core.MarDeNevoa
         public const float ArenaCenterZ = 340f;
         public const float ArenaRadius = 56f;
         public const string DropInModelsRoot = "Models/MarDeNevoa";
+
+        // Anel Externo dos Recifes do Comboio (2000x2000m) + 4 pieres cardeais + borda de arquipelago nebuloso
+        public const float OuterReefRingInnerRadius = 460f;
+        public const float OuterReefRingWalkableInnerRadius = 600f;
+        public const float OuterReefRingOuterRadius = 920f;
+        public const float OuterReefRingBaseY = 1.6f;
+        public const float OuterCausewayHalfWidth = 26f;
+        public const float OuterCausewayOuterExtent = 980f;
+        public const float NorthCausewayCenterX = 20f;
+        public const float SouthCausewayCenterX = 0f;
+        public const float WestCausewayCenterZ = 0f;
+        public const float EastCausewayCenterZ = 0f;
+        public const float ArchipelagoRimInnerRadius = 940f;
+        public const float ArchipelagoRimOuterRadius = 1000f;
 
         // 5 Checkpoints oficiais (preserva os 2 IDs canonicos + 3 novos para Fast-Travel [M])
         public const string Checkpoint03Freighters = "cp_nevoa_03_freighters";
@@ -496,21 +512,72 @@ namespace PlanetDiscover.Core.MarDeNevoa
             if (x >= -10f && x <= 260f && z >= 225f && z <= 390f) TryPlate(5.0f);
             if (InCircle(x, z, ArenaCenterX, ArenaCenterZ, ArenaRadius)) TryPlate(5.0f);
 
+            // 8) Anel Externo dos Recifes do Comboio (2000x2000m, R = 600..920m, Y = 1.6m)
+            // Mantem todo o nucleo interno +-480m, Proa (-430..-270,-400..-220), Corsarios e cascos intactos.
+            if (!found)
+            {
+                float rSq = x * x + z * z;
+                if (rSq >= OuterReefRingWalkableInnerRadius * OuterReefRingWalkableInnerRadius
+                    && rSq <= OuterReefRingOuterRadius * OuterReefRingOuterRadius)
+                {
+                    TryPlate(OuterReefRingBaseY);
+                }
+            }
+
+            // 4 passarelas/pieres cardeais largos (N/S/L/O, 52m de largura) ligando o nucleo ao Anel Externo e ate +-980m
+            // Norte (+Z): alinha ao eixo do Farol/Encouracado (X = 20 +- 26 -> [-6..46]), sobrepoe Broadside (Z = 384..390, Y = 5.0m)
+            if (Math.Abs(x - NorthCausewayCenterX) <= OuterCausewayHalfWidth && z >= 384f && z <= OuterCausewayOuterExtent)
+            {
+                float cy = z <= 520f ? Lerp(5.0f, OuterReefRingBaseY, Clamp01((z - 384f) / 136f)) : OuterReefRingBaseY;
+                TryPlate(cy);
+            }
+            // Sul (-Z): eixo X = 0 +- 26 -> [-26..26], sobrepoe ponte ReefW-ReefE (Z = -330, Y ~ 1.3m)
+            if (Math.Abs(x - SouthCausewayCenterX) <= OuterCausewayHalfWidth && z >= -OuterCausewayOuterExtent && z <= -330f)
+            {
+                float cy = z >= -460f ? Lerp(1.3f, OuterReefRingBaseY, Clamp01((-330f - z) / 130f)) : OuterReefRingBaseY;
+                TryPlate(cy);
+            }
+            // Oeste (-X): eixo Z = 0 +- 26 -> [-26..26], sobrepoe Freighter 1 (X = -370, Y = 2.0m)
+            if (Math.Abs(z - WestCausewayCenterZ) <= OuterCausewayHalfWidth && x >= -OuterCausewayOuterExtent && x <= -370f)
+            {
+                float cy = x >= -460f ? Lerp(2.0f, OuterReefRingBaseY, Clamp01((-370f - x) / 90f)) : OuterReefRingBaseY;
+                TryPlate(cy);
+            }
+            // Leste (+X): eixo Z = 0 +- 26 -> [-26..26], sobrepoe Ilha-Turbina (X = 400, Y = 3.0m)
+            if (Math.Abs(z - EastCausewayCenterZ) <= OuterCausewayHalfWidth && x >= 400f && x <= OuterCausewayOuterExtent)
+            {
+                float cy = x <= 520f ? Lerp(3.0f, OuterReefRingBaseY, Clamp01((x - 400f) / 120f)) : OuterReefRingBaseY;
+                TryPlate(cy);
+            }
+
             walkable = found;
             return found ? bestY : SampleCloudSeaVisualY(x, z);
+        }
+
+        public static bool IsOnOuterCauseway(float x, float z)
+        {
+            if (Math.Abs(x - NorthCausewayCenterX) <= OuterCausewayHalfWidth && z >= 384f && z <= OuterCausewayOuterExtent)
+                return true;
+            if (Math.Abs(x - SouthCausewayCenterX) <= OuterCausewayHalfWidth && z >= -OuterCausewayOuterExtent && z <= -330f)
+                return true;
+            if (Math.Abs(z - WestCausewayCenterZ) <= OuterCausewayHalfWidth && x >= -OuterCausewayOuterExtent && x <= -370f)
+                return true;
+            if (Math.Abs(z - EastCausewayCenterZ) <= OuterCausewayHalfWidth && x >= 400f && x <= OuterCausewayOuterExtent)
+                return true;
+            return false;
         }
 
         public static float SampleCloudSeaVisualY(float x, float z)
         {
             float dist = (float)Math.Sqrt(x * x + z * z);
-            float edgeDrop = PlanetaryHabitatSystem.Smoothstep(420f, 520f, dist) * 8.5f;
+            float edgeDrop = PlanetaryHabitatSystem.Smoothstep(920f, 1000f, dist) * 10.5f;
             float wave = (float)(Math.Sin(x * 0.024) * Math.Cos(z * 0.022) * 2.2
                                + Math.Sin((x - z) * 0.015) * 1.4
                                + Math.Cos((x + z) * 0.04) * 0.6);
             return -10.5f + wave - edgeDrop;
         }
 
-        /// <summary>Altura do terreno/mar de nuvens para chunks 1000m x 1000m. Cai abaixo de 0m nas bordas externas.</summary>
+        /// <summary>Altura do terreno/mar de nuvens para chunks 2000m x 2000m. Cai abaixo de 0m nas bordas externas.</summary>
         public static float SampleTerrainVisualY(float x, float z) => SampleCloudSeaVisualY(x, z);
 
         public static List<MarDeNevoaAssetSlotSpec> GetWorldAssetSlots()

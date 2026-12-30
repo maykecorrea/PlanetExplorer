@@ -5,7 +5,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
 {
     /// <summary>
     /// Pure C# 9.0 (zero UnityEngine) terrain sculpting and 6-layer PBR soil blending rules
-    /// for <b>Fase 9 -- Mar de Nevoa Omega</b> (1000m x 1000m oceanic ionic storm theater).
+    /// for <b>Fase 9 -- Mar de Nevoa Omega</b> (2000m x 2000m oceanic ionic storm theater).
     /// </summary>
     public static class MarDeNevoaTerrainSculptRules
     {
@@ -36,6 +36,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
         private const float ArenaZ = MarDeNevoaWorldData.ArenaCenterZ;
 
         // Deterministic offshore basalt sea-stack shelves (cx, cz, radius, peakHeightMeters)
+        // Includes original inner shelves plus outer convoy reef trench (R=460..595m) stacks clear of N/S/E/W causeways
         private static readonly float[] SeaStackShelves =
         {
             -445f,  -75f, 44f, 4.2f,
@@ -47,7 +48,16 @@ namespace PlanetDiscover.Core.MarDeNevoa
              -88f,  438f, 48f, 4.2f,
              392f,  365f, 52f, 4.6f,
              112f, -152f, 36f, 3.2f,
-            -210f, -210f, 38f, 3.0f
+            -210f, -210f, 38f, 3.0f,
+            // Outer convoy reef trench shelves (clear of ±26m causeways & inner ship hulls)
+            -510f, -150f, 48f, 4.6f,
+            -490f,  185f, 46f, 4.4f,
+             515f, -165f, 50f, 4.5f,
+             510f,  195f, 52f, 4.7f,
+            -195f, -495f, 54f, 4.6f,
+             210f, -490f, 52f, 4.5f,
+            -215f,  495f, 54f, 4.6f,
+             355f,  435f, 50f, 4.8f
         };
 
         private const int SeedStormSwell = 9103;
@@ -55,13 +65,15 @@ namespace PlanetDiscover.Core.MarDeNevoa
         private const int SeedSeaStack = 9349;
         private const int SeedSoilMacro = 9473;
         private const int SeedIonicVein = 9619;
+        private const int SeedArchipelagoRim = 9733;
 
         /// <summary>
         /// Wraps <see cref="MarDeNevoaWorldData.SampleTerrainVisualY"/>, sculpting oceanic ionic
-        /// storm swells, salt-reef ridges, and basalt sea-stack shelves off walkable decks while
-        /// guaranteeing EXACT delta == 0 on all walkable convoy decks, bridges, Lighthouse plateau
-        /// (20, 20), Sextant/Corsair deck (-245, 290), Imperial Dreadnought Arena (180, 340, R=56m),
-        /// and outer horizon borders/corners.
+        /// storm swells, the Outer Convoy Reef Ring (R = 460..920m) stitched smoothly from the inner
+        /// +-480m theater, basalt sea-stack shelves, and broken misty archipelago rim islets near
+        /// R = 940..1000m while guaranteeing EXACT delta == 0 on all walkable convoy decks, reefs,
+        /// bridges, pier causeways, Lighthouse plateau (20, 20), Corsair deck (-245, 290),
+        /// Imperial Dreadnought Arena (180, 340, R=56m), and outer horizon borders/corners.
         /// </summary>
         public static float SampleTerrainSculptedY(float x, float z)
         {
@@ -70,7 +82,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
 
             float baseY = MarDeNevoaWorldData.SampleTerrainVisualY(x, z);
 
-            // Hard invariant: keep all walkable convoy decks, reefs, bridges & plateaus exact
+            // Hard invariant: keep all walkable convoy decks, reefs, bridges, outer ring & pier causeways exact
             MarDeNevoaWorldData.SampleWalkableFloorY(x, z, out bool walkable);
             if (walkable)
                 return baseY;
@@ -85,19 +97,19 @@ namespace PlanetDiscover.Core.MarDeNevoa
             if (x >= -14f && x <= 264f && z >= 221f && z <= 394f)
                 return baseY;
 
-            // Hard invariant: keep open storm horizon borders and corners exact
+            // Hard invariant: keep open storm horizon borders and extreme corners exact for seamless vista skirt
             float absX = Math.Abs(x);
             float absZ = Math.Abs(z);
-            if (absX >= 484f || absZ >= 484f)
+            if (absX >= 992f || absZ >= 992f)
                 return baseY;
 
             float cornerDist = (float)Math.Sqrt(x * x + z * z);
-            if (cornerDist >= 640f)
+            if (cornerDist >= 1360f)
                 return baseY;
 
-            // Smooth taper masks to avoid clipping ship deck undersides or sharp edge spikes
-            float borderFade = 1f - Smoothstep(428f, 484f, Math.Max(absX, absZ));
-            float cornerFade = 1f - Smoothstep(555f, 640f, cornerDist);
+            // Smooth taper masks to avoid clipping ship deck undersides or sharp chunk-edge seams
+            float borderFade = 1f - Smoothstep(968f, 992f, Math.Max(absX, absZ));
+            float cornerFade = 1f - Smoothstep(1220f, 1360f, cornerDist);
             if (borderFade <= 0.0005f || cornerFade <= 0.0005f)
                 return baseY;
 
@@ -132,25 +144,46 @@ namespace PlanetDiscover.Core.MarDeNevoa
             float chopSwell = (float)Math.Cos(crossCoord - swellNoise * 1.6f) * 0.95f;
             float stormSwellDelta = (primarySwell + chopSwell) * (0.35f + 0.65f * eyeCalm);
 
-            // 2. Salt-reef ridges (ridged FBM crests strongest around the southern/SE reef belt)
-            float reefInfluence = 0.35f + 0.65f * EllipseInfluence(x, z, SaltReefsX, SaltReefsZ, 260f, 155f);
+            // 2. Salt-reef ridges (ridged FBM crests strongest around southern reefs and Outer Convoy Reef Ring R=460..920m)
+            float innerReefInf = EllipseInfluence(x, z, SaltReefsX, SaltReefsZ, 260f, 155f);
+            float outerReefBand = Smoothstep(440f, 505f, cornerDist) * (1f - Smoothstep(890f, 940f, cornerDist));
+            float reefInfluence = 0.35f + 0.65f * Math.Max(innerReefInf, outerReefBand * 0.88f);
             float ridged = SampleRidged2D(x * 0.016f - 7.4f, z * 0.016f + 5.2f, SeedReefRidge, 3);
             float saltReefDelta = (ridged - 0.32f) * 3.8f * reefInfluence;
 
-            // 3. Sea-stack shelves (stepped basalt/salt shoal plateaus in deep storm basins)
+            // 3. Sea-stack shelves (stepped basalt/salt shoal plateaus in deep storm basins & outer reef trench)
             float shelfNoise = PlanetaryHabitatSystem.SampleFbm2D(x * 0.012f + 11.7f, z * 0.012f - 8.3f, SeedSeaStack, 3);
             float shelfPhase = shelfNoise * 4.6f;
             float shelfStep = (float)(Math.Floor(shelfPhase) + Math.Tanh((shelfPhase - Math.Floor(shelfPhase) - 0.5) * 4.5) * 0.5 + 0.5);
             float seaStackDelta = (shelfStep / 4.6f - 0.5f) * 2.9f + SampleSeaStackShelves(x, z);
 
-            float rawDelta = (stormSwellDelta + saltReefDelta + seaStackDelta) * mask;
-            float clampedDelta = Clamp(rawDelta, -4.2f, 4.8f);
+            // 4. Misty archipelago rim (broken basalt barrier islets near R=940..1000m, tapering cleanly before 992m edge)
+            float archipelagoBand = Smoothstep(926f, 954f, cornerDist) * (1f - Smoothstep(972f, 992f, cornerDist));
+            float archipelagoDelta = 0f;
+            if (archipelagoBand > 0.001f)
+            {
+                float rimRidge = SampleRidged2D(x * 0.0085f + 2.3f, z * 0.0085f - 6.1f, SeedArchipelagoRim, 3);
+                float rimBreak = PlanetaryHabitatSystem.SampleFbm2D(x * 0.0052f - 9.2f, z * 0.0052f + 4.4f, SeedArchipelagoRim + 53, 2);
+                float isletShape = Smoothstep(0.42f, 0.80f, rimBreak) * Smoothstep(0.28f, 0.86f, rimRidge);
+                archipelagoDelta = isletShape * 19.5f * archipelagoBand;
+            }
+
+            float rawDelta = (stormSwellDelta + saltReefDelta + seaStackDelta) * mask + archipelagoDelta * mask;
+            float clampedDelta = Clamp(rawDelta, -4.2f, archipelagoBand > 0.05f ? 21.0f : 5.2f);
             float y = baseY + clampedDelta;
 
-            // Never push off-path terrain above underside clearance of Y=0 ship decks
-            const float maxOffDeckHeight = -2.4f;
-            if (clampedDelta > 0f && y > maxOffDeckHeight)
-                y = Math.Max(baseY, maxOffDeckHeight);
+            // Never push inner/trench off-path terrain above underside clearance of Y=0 ship decks;
+            // outer archipelago rim islets (R >= 928m, clear of decks & causeways via deckFade) may crest above sea fog.
+            if (cornerDist < 928f)
+            {
+                const float maxOffDeckHeight = -2.4f;
+                if (clampedDelta > 0f && y > maxOffDeckHeight)
+                    y = Math.Max(baseY, maxOffDeckHeight);
+            }
+            else if (y > 6.5f)
+            {
+                y = 6.5f;
+            }
 
             return IsFinite(y) ? y : baseY;
         }
@@ -175,13 +208,19 @@ namespace PlanetDiscover.Core.MarDeNevoa
             float macro = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.0082f, sz * 0.0082f, SeedSoilMacro, 3);
             float vein = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.023f + 13.7f, sz * 0.023f - 9.4f, SeedIonicVein, 2);
 
+            float radialDist = (float)Math.Sqrt(sx * sx + sz * sz);
+            float outerReefBeltMask = Smoothstep(460f, 540f, radialDist) * (1f - Smoothstep(890f, 945f, radialDist));
+            float archipelagoMask = Smoothstep(922f, 954f, radialDist) * (1f - Smoothstep(984f, 1000f, radialDist));
+
             float prowMask = RadialInfluence(sx, sz, ProwX, ProwZ, 45f, 145f);
             float freighterMask = EllipseInfluence(sx, sz, FreightersX, FreightersZ, 165f, 195f);
             float reefMask = Math.Max(
-                RadialInfluence(sx, sz, -110f, -315f, 45f, 130f),
                 Math.Max(
-                    RadialInfluence(sx, sz, 145f, -315f, 48f, 136f),
-                    RadialInfluence(sx, sz, 330f, -180f, 38f, 118f)));
+                    RadialInfluence(sx, sz, -110f, -315f, 45f, 130f),
+                    Math.Max(
+                        RadialInfluence(sx, sz, 145f, -315f, 48f, 136f),
+                        RadialInfluence(sx, sz, 330f, -180f, 38f, 118f))),
+                outerReefBeltMask * 0.52f);
             float lighthouseMask = RadialInfluence(sx, sz, LighthouseX, LighthouseZ, 50f, 148f);
             float turbineMask = RadialInfluence(sx, sz, TurbinesX, TurbinesZ, 55f, 152f);
             float corsairMask = EllipseInfluence(sx, sz, CorsairsX, CorsairsZ, 165f, 115f);
@@ -203,7 +242,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
                      + troughFactor * 0.56f
                      + (1f - macro) * 0.30f;
 
-            // L1: Salt-crusted ice/foam (wave crests, Ionic Salt Reefs & frothy wakes)
+            // L1: Salt-crusted ice/foam (wave crests, Ionic Salt Reefs, outer convoy belt & frothy wakes)
             float foamWave = Smoothstep(0.56f, 0.84f, (float)(0.5 + 0.5 * Math.Sin((sx * 0.022f - sz * 0.016f) + vein * 2.1f)));
             float w1 = reefMask * 1.18f
                      + crestFactor * 0.82f
@@ -216,11 +255,12 @@ namespace PlanetDiscover.Core.MarDeNevoa
                      + macro * 0.48f
                      + Smoothstep(0.32f, 0.72f, 1f - Math.Abs(h + 10.2f) * 0.28f) * 0.35f;
 
-            // L3: Dark basalt rock cliff (strongly slope-driven for shader triplanar projection)
-            float outerCliff = Smoothstep(290f, 470f, Math.Max(Math.Abs(sx), Math.Abs(sz)));
+            // L3: Dark basalt rock cliff (strongly slope-driven for shader triplanar projection + archipelago rim)
+            float outerCliff = Smoothstep(680f, 950f, Math.Max(Math.Abs(sx), Math.Abs(sz)));
             float w3 = Smoothstep(0.15f, 0.48f, slope) * 2.65f
                      + Smoothstep(0.08f, 0.22f, slope) * 0.46f * (0.5f + macro * 0.5f)
                      + seaStackMask * 0.72f
+                     + archipelagoMask * 0.95f
                      + outerCliff * 0.32f;
 
             // L4: Asphalt deck apron (under Freighters, Sextant/Corsair flank & Dreadnought broadside)
@@ -230,7 +270,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
                      + prowMask * 0.42f
                      + turbineMask * 0.46f;
 
-            // L5: Ionic crystal vein bedrock (storm current lines, Lighthouse eye ring & reef fractures)
+            // L5: Ionic crystal vein bedrock (storm current lines, Lighthouse eye ring, reef fractures & outer belt)
             float currentMask = ComputeIonicCurrentMask(sx, sz, vein);
             float w5 = currentMask * 1.15f
                      + reefMask * 0.58f
@@ -303,11 +343,13 @@ namespace PlanetDiscover.Core.MarDeNevoa
             float streamA = 1f - Smoothstep(0.0f, 0.085f, Math.Abs(vein - 0.50f));
             float streamB = 1f - Smoothstep(0.0f, 0.060f, Math.Abs((float)Math.Sin((x * 0.011f + z * 0.008f) + vein * 3.2f)));
 
-            // Concentric current halo surrounding the Lighthouse eye
+            // Concentric current halo surrounding the Lighthouse eye and outer convoy reef rim
             float dEye = Dist(x, z, LighthouseX, LighthouseZ);
             float eyeRing = 1f - Smoothstep(3f, 22f, Math.Abs(dEye - (MarDeNevoaWorldData.LighthouseRadius + 24f)));
+            float dOrigin = (float)Math.Sqrt(x * x + z * z);
+            float outerRimRing = 1f - Smoothstep(4f, 28f, Math.Abs(dOrigin - MarDeNevoaWorldData.OuterReefRingOuterRadius));
 
-            return Clamp01(Math.Max(streamA * 0.92f, Math.Max(streamB * 0.55f, eyeRing * 0.85f)));
+            return Clamp01(Math.Max(Math.Max(streamA * 0.92f, streamB * 0.55f), Math.Max(eyeRing * 0.85f, outerRimRing * 0.65f)));
         }
 
         private static float ComputeIonicEmissive(
@@ -319,11 +361,11 @@ namespace PlanetDiscover.Core.MarDeNevoa
             float lighthouseMask,
             float turbineMask)
         {
-            float outerFade = 1f - Smoothstep(420f, 480f, Math.Max(Math.Abs(x), Math.Abs(z)));
+            float outerFade = 1f - Smoothstep(880f, 976f, Math.Max(Math.Abs(x), Math.Abs(z)));
             float glow = currentMask * outerFade * 0.78f;
 
-            // Cracking electric-blue veins across the southern salt reefs
-            glow = Math.Max(glow, reefMask * Smoothstep(0.46f, 0.78f, vein) * 0.88f);
+            // Cracking electric-blue veins across the southern salt reefs & outer convoy belt
+            glow = Math.Max(glow, reefMask * Smoothstep(0.46f, 0.78f, vein) * 0.88f * outerFade);
 
             // Residual arc discharges around Turbine Graveyard
             glow = Math.Max(glow, turbineMask * Smoothstep(0.56f, 0.84f, vein) * 0.76f);

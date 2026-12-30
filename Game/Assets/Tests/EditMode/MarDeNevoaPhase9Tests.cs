@@ -64,7 +64,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void WalkableFloor_1000mArmadaConvoy_ReachesHabitatsShrinesCheckpoint02AndArena()
         {
-            Assert.AreEqual(500f, MarDeNevoaWorldData.HalfExtentMeters, 0.01f);
+            Assert.AreEqual(1000f, MarDeNevoaWorldData.HalfExtentMeters, 0.01f);
             Assert.AreEqual(OpenWorldTopologyKind.ParallelArmadaConvoyReefs, MarDeNevoaWorldData.Topology);
 
             MarDeNevoaWorldData.SampleWalkableFloorY(
@@ -80,7 +80,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(MarDeNevoaWorldData.Checkpoint02Z, cp02.PosZ, 0.01f);
 
             var reached = ComputeReachable(MarDeNevoaWorldData.DefaultSpawnX, MarDeNevoaWorldData.DefaultSpawnZ);
-            Assert.Greater(reached.Count, 800, "Mar de Nevoa 1000x1000m deve possuir malha navegavel extensa.");
+            Assert.Greater(reached.Count, 800, "Mar de Nevoa 2000x2000m deve possuir malha navegavel extensa.");
 
             var habitats = MarDeNevoaWorldData.GetPlanetaryHabitats();
             Assert.AreEqual(7, habitats.Count);

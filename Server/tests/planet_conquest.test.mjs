@@ -617,7 +617,7 @@ test('Planet Conquest hardening: tileX/tileZ validação/clamp/relocate, trigger
     assert.equal(replayNonce.status, 409);
     assert.equal(replayNonce.body.code, 'battle_already_reported');
 
-    // Validação estrita tileX/tileZ (NaN/Infinity/lixo rejeitados; fora de [-250,250] clampados)
+    // Validação estrita tileX/tileZ (NaN/Infinity/lixo rejeitados; fora de [-312,312] clampados)
     const badDirect = srv.conquestStore.foundColony(p1.accountId, {
       planetId: 'planet_terra_verde',
       tileX: NaN,

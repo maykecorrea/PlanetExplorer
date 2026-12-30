@@ -19,7 +19,7 @@ namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Suite EditMode cross-planet (Onda 3 / verifier-worlds-7-10) validando TODOS os 12 mundos
-    /// planetarios na arquitetura 1000m x 1000m &amp; Habitats AAA:
+    /// planetarios na arquitetura 2000m x 2000m (Terra Nova 1000m e Porto Livre compacto 1000m) &amp; Habitats AAA:
     /// - Terra Nova / Colonizaveis (PlanetSurfaceGenerator)
     /// - Khar-Dun Open Frontier (KharDunOpenFrontierWorldData)
     /// - Vael-Mora (VaelMoraLayout)
@@ -27,13 +27,11 @@ namespace PlanetDiscover.Tests.EditMode
     ///   Eclipse Perpetuo, Mar de Nevoa Omega, Coracao de ANU, Porto Livre de ANU
     /// - Topologias, spawns e arenas matematicamente distintos (sem clones em cruz "+")
     /// - Alcance continuo BFS, bordas abertas &lt; 0m, footprints &lt; 24m e 100% dos fallbacks em disco
-    /// - EndlessHorizonVistaRules (12 biomas, farClip 3600m, diagonal 707.11m liberada)
+    /// - EndlessHorizonVistaRules (12 biomas, farClip 6400m, diagonal 1414.21m liberada)
     /// </summary>
     public sealed class OpenWorld1000mHabitatsCompleteTests
     {
-        private const int BfsGridSize = 125;
         private const float BfsTileMeters = 8.0f;
-        private const float BfsOriginMeters = -500.0f;
         private const float MaxBfsStepMeters = 3.2f;
 
         private delegate float WalkableFloorSampler(float x, float z, out bool walkable);
@@ -373,8 +371,14 @@ namespace PlanetDiscover.Tests.EditMode
             return list;
         }
 
+        private static int ComputeBfsGridSize(float halfExtentMeters)
+        {
+            return (int)Math.Round(halfExtentMeters * 2.0f / BfsTileMeters);
+        }
+
         private static bool[,] ComputeBfsReachableFromSpawn(
             WalkableFloorSampler sampleFloor,
+            float halfExtentMeters,
             float spawnX,
             float spawnZ,
             out bool[,] walkableGrid,
@@ -382,17 +386,19 @@ namespace PlanetDiscover.Tests.EditMode
             out int reachableCount,
             out int totalWalkable)
         {
-            walkableGrid = new bool[BfsGridSize, BfsGridSize];
-            heightGrid = new float[BfsGridSize, BfsGridSize];
-            var visited = new bool[BfsGridSize, BfsGridSize];
+            float originMeters = -halfExtentMeters;
+            int gridSize = ComputeBfsGridSize(halfExtentMeters);
+            walkableGrid = new bool[gridSize, gridSize];
+            heightGrid = new float[gridSize, gridSize];
+            var visited = new bool[gridSize, gridSize];
             totalWalkable = 0;
 
-            for (int gz = 0; gz < BfsGridSize; gz++)
+            for (int gz = 0; gz < gridSize; gz++)
             {
-                float wz = BfsOriginMeters + (gz + 0.5f) * BfsTileMeters;
-                for (int gx = 0; gx < BfsGridSize; gx++)
+                float wz = originMeters + (gz + 0.5f) * BfsTileMeters;
+                for (int gx = 0; gx < gridSize; gx++)
                 {
-                    float wx = BfsOriginMeters + (gx + 0.5f) * BfsTileMeters;
+                    float wx = originMeters + (gx + 0.5f) * BfsTileMeters;
                     float y = sampleFloor(wx, wz, out bool ok);
                     heightGrid[gx, gz] = y;
                     walkableGrid[gx, gz] = ok && !float.IsNaN(y) && !float.IsInfinity(y);
@@ -400,13 +406,13 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            int startX = FindNearestWalkableCell(walkableGrid, WorldToCell(spawnX), WorldToCell(spawnZ), 3);
+            int startX = FindNearestWalkableCell(walkableGrid, WorldToCell(spawnX, originMeters, gridSize), WorldToCell(spawnZ, originMeters, gridSize), 3, gridSize);
             int startZ = -1;
             if (startX >= 0)
             {
-                int rawX = WorldToCell(spawnX);
-                int rawZ = WorldToCell(spawnZ);
-                FindNearestWalkableCellPair(walkableGrid, rawX, rawZ, 3, out startX, out startZ);
+                int rawX = WorldToCell(spawnX, originMeters, gridSize);
+                int rawZ = WorldToCell(spawnZ, originMeters, gridSize);
+                FindNearestWalkableCellPair(walkableGrid, rawX, rawZ, 3, gridSize, out startX, out startZ);
             }
 
             reachableCount = 0;
@@ -429,7 +435,7 @@ namespace PlanetDiscover.Tests.EditMode
                 {
                     int nx = cur.x + dx[dir];
                     int nz = cur.z + dz[dir];
-                    if (nx < 0 || nx >= BfsGridSize || nz < 0 || nz >= BfsGridSize) continue;
+                    if (nx < 0 || nx >= gridSize || nz < 0 || nz >= gridSize) continue;
                     if (visited[nx, nz] || !walkableGrid[nx, nz]) continue;
 
                     float ny = heightGrid[nx, nz];
@@ -444,25 +450,25 @@ namespace PlanetDiscover.Tests.EditMode
             return visited;
         }
 
-        private static int WorldToCell(float worldCoord)
+        private static int WorldToCell(float worldCoord, float originMeters, int gridSize)
         {
-            int c = (int)Math.Floor((worldCoord - BfsOriginMeters) / BfsTileMeters);
+            int c = (int)Math.Floor((worldCoord - originMeters) / BfsTileMeters);
             if (c < 0) return 0;
-            if (c >= BfsGridSize) return BfsGridSize - 1;
+            if (c >= gridSize) return gridSize - 1;
             return c;
         }
 
-        private static int FindNearestWalkableCell(bool[,] walkable, int cx, int cz, int maxRadius)
+        private static int FindNearestWalkableCell(bool[,] walkable, int cx, int cz, int maxRadius, int gridSize)
         {
-            FindNearestWalkableCellPair(walkable, cx, cz, maxRadius, out int fx, out _);
+            FindNearestWalkableCellPair(walkable, cx, cz, maxRadius, gridSize, out int fx, out _);
             return fx;
         }
 
-        private static bool FindNearestWalkableCellPair(bool[,] grid, int cx, int cz, int maxRadius, out int foundX, out int foundZ)
+        private static bool FindNearestWalkableCellPair(bool[,] grid, int cx, int cz, int maxRadius, int gridSize, out int foundX, out int foundZ)
         {
             foundX = -1;
             foundZ = -1;
-            if (cx >= 0 && cx < BfsGridSize && cz >= 0 && cz < BfsGridSize && grid[cx, cz])
+            if (cx >= 0 && cx < gridSize && cz >= 0 && cz < gridSize && grid[cx, cz])
             {
                 foundX = cx;
                 foundZ = cz;
@@ -477,7 +483,7 @@ namespace PlanetDiscover.Tests.EditMode
                     {
                         int nx = cx + ox;
                         int nz = cz + oz;
-                        if (nx < 0 || nx >= BfsGridSize || nz < 0 || nz >= BfsGridSize) continue;
+                        if (nx < 0 || nx >= gridSize || nz < 0 || nz >= gridSize) continue;
                         if (!grid[nx, nz]) continue;
                         float d2 = ox * ox + oz * oz;
                         if (d2 < bestDistSq)
@@ -498,13 +504,13 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void TerraNova_OpenWorld1000m_Has7Habitats_SafeCore_AndUnclampedHash2D()
         {
-            Assert.AreEqual(250, PlanetSurfaceGenerator.OpenWorldHalfTiles, "Terra Nova deve cobrir -250..+250 tiles (1000m x 1000m).");
+            Assert.AreEqual(312, PlanetSurfaceGenerator.OpenWorldHalfTiles, "Terra Nova deve cobrir -312..+312 tiles (1000m x 1000m a 1.60m/tile).");
             Assert.AreEqual(16, PlanetSurfaceGenerator.ColonySafeHalfTiles, "Core seguro da colonia deve permanecer -16..+16.");
 
             // Hash2D sem clamp negativo em [0, 1)
-            for (int i = -250; i <= 250; i += 25)
+            for (int i = -312; i <= 312; i += 26)
             {
-                for (int j = -250; j <= 250; j += 25)
+                for (int j = -312; j <= 312; j += 26)
                 {
                     float h = PlanetSurfaceGenerator.Hash2D(i, j, 1337);
                     AssertFinite(h, $"Hash2D({i},{j})");
@@ -525,7 +531,7 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            // Todos os 7 habitats devem aparecer ao longo de -250..+250
+            // Todos os 7 habitats devem aparecer ao longo de -312..+312
             var seen = new HashSet<PlanetarySurfaceHabitatKind>();
             for (int tx = -PlanetSurfaceGenerator.OpenWorldHalfTiles; tx <= PlanetSurfaceGenerator.OpenWorldHalfTiles; tx += 8)
             {
@@ -541,9 +547,13 @@ namespace PlanetDiscover.Tests.EditMode
         public void KharDunOpenFrontier_Has1000mSpan_PreservedCore_7Habitats_6Shrines_AndAllAssetsOnDisk()
         {
             Assert.AreEqual(OpenWorldTopologyKind.DesertCanyonAndDuneSea, KharDunOpenFrontierWorldData.Topology);
-            Assert.AreEqual(1000f, KharDunOpenFrontierWorldData.SpanMeters);
-            Assert.AreEqual(1000f, KharDunOpenFrontierWorldData.MaxX - KharDunOpenFrontierWorldData.MinX);
-            Assert.AreEqual(1000f, KharDunOpenFrontierWorldData.MaxZ - KharDunOpenFrontierWorldData.MinZ);
+            Assert.AreEqual(2000f, KharDunOpenFrontierWorldData.SpanMeters);
+            Assert.AreEqual(-880f, KharDunOpenFrontierWorldData.MinX);
+            Assert.AreEqual(1120f, KharDunOpenFrontierWorldData.MaxX);
+            Assert.AreEqual(-930f, KharDunOpenFrontierWorldData.MinZ);
+            Assert.AreEqual(1070f, KharDunOpenFrontierWorldData.MaxZ);
+            Assert.AreEqual(2000f, KharDunOpenFrontierWorldData.MaxX - KharDunOpenFrontierWorldData.MinX);
+            Assert.AreEqual(2000f, KharDunOpenFrontierWorldData.MaxZ - KharDunOpenFrontierWorldData.MinZ);
 
             // Core do Cenario A preservado
             Assert.IsTrue(KharDunOpenFrontierWorldData.IsInsideCoreCenarioA(0f, 0f));
@@ -659,13 +669,15 @@ namespace PlanetDiscover.Tests.EditMode
 
             foreach (var w in worlds)
             {
-                Assert.AreEqual(500f, w.HalfExtentMeters, $"{w.Name}: HalfExtentMeters deve ser 500f.");
+                float expectedHalfExtent = w.Name == "PortoLivreAnu" ? 500f : 1000f;
+                Assert.AreEqual(expectedHalfExtent, w.HalfExtentMeters, $"{w.Name}: HalfExtentMeters deve ser {expectedHalfExtent}f.");
                 Assert.AreEqual(7, w.Habitats.Count, $"{w.Name}: deve possuir exatamente 7 habitats.");
                 Assert.AreEqual(6, w.Shrines.Count, $"{w.Name}: deve possuir exatamente 6 santuarios de lore.");
                 Assert.AreEqual(5, w.Checkpoints.Count, $"{w.Name}: deve possuir exatamente 5 checkpoints.");
 
-                // Bordas abertas < 0m
-                float[] rim = { -515f, 515f };
+                // Bordas abertas < 0m (F3-F10 expandidos: ±1015m; PortoLivreAnu compacto: ±515m)
+                float rimCoord = expectedHalfExtent + 15f;
+                float[] rim = { -rimCoord, rimCoord };
                 foreach (float x in rim)
                 {
                     foreach (float z in rim)
@@ -697,9 +709,11 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsTrue(ResourceExistsOnDisk(sp.Fallback), $"{w.Name}: spawn '{sp.Id}' fallback ausente: '{sp.Fallback}'.");
                 }
 
-                // BFS continuo a partir do spawn
+                // BFS continuo a partir do spawn nos limites reais de cada mundo
+                float bfsOrigin = -w.HalfExtentMeters;
+                int bfsGridSize = ComputeBfsGridSize(w.HalfExtentMeters);
                 var visited = ComputeBfsReachableFromSpawn(
-                    w.SampleFloor, w.SpawnX, w.SpawnZ,
+                    w.SampleFloor, w.HalfExtentMeters, w.SpawnX, w.SpawnZ,
                     out bool[,] walkableGrid, out _, out int reachableCount, out int totalWalkable);
 
                 Assert.Greater(totalWalkable, 500, $"{w.Name}: area caminhavel muito baixa ({totalWalkable} celulas).");
@@ -707,38 +721,38 @@ namespace PlanetDiscover.Tests.EditMode
 
                 foreach (var h in w.Habitats)
                 {
-                    Assert.IsTrue(FindNearestWalkableCellPair(visited, WorldToCell(h.CenterX), WorldToCell(h.CenterZ), 4, out _, out _),
+                    Assert.IsTrue(FindNearestWalkableCellPair(visited, WorldToCell(h.CenterX, bfsOrigin, bfsGridSize), WorldToCell(h.CenterZ, bfsOrigin, bfsGridSize), 4, bfsGridSize, out _, out _),
                         $"{w.Name}: habitat '{h.Id}' ({h.CenterX},{h.CenterZ}) nao e alcancavel via BFS continuo a partir do spawn.");
                 }
                 foreach (var sh in w.Shrines)
                 {
-                    Assert.IsTrue(FindNearestWalkableCellPair(visited, WorldToCell(sh.PosX), WorldToCell(sh.PosZ), 3, out _, out _),
+                    Assert.IsTrue(FindNearestWalkableCellPair(visited, WorldToCell(sh.PosX, bfsOrigin, bfsGridSize), WorldToCell(sh.PosZ, bfsOrigin, bfsGridSize), 3, bfsGridSize, out _, out _),
                         $"{w.Name}: santuario '{sh.ShrineId}' ({sh.PosX},{sh.PosZ}) nao e alcancavel via BFS continuo.");
                 }
                 foreach (var cp in w.Checkpoints)
                 {
-                    Assert.IsTrue(FindNearestWalkableCellPair(visited, WorldToCell(cp.X), WorldToCell(cp.Z), 3, out _, out _),
+                    Assert.IsTrue(FindNearestWalkableCellPair(visited, WorldToCell(cp.X, bfsOrigin, bfsGridSize), WorldToCell(cp.Z, bfsOrigin, bfsGridSize), 3, bfsGridSize, out _, out _),
                         $"{w.Name}: checkpoint '{cp.Id}' ({cp.X},{cp.Z}) nao e alcancavel via BFS continuo.");
                 }
                 foreach (var it in w.Interactables)
                 {
-                    Assert.IsTrue(FindNearestWalkableCellPair(visited, WorldToCell(it.X), WorldToCell(it.Z), 3, out _, out _),
+                    Assert.IsTrue(FindNearestWalkableCellPair(visited, WorldToCell(it.X, bfsOrigin, bfsGridSize), WorldToCell(it.Z, bfsOrigin, bfsGridSize), 3, bfsGridSize, out _, out _),
                         $"{w.Name}: interagivel '{it.Id}' ({it.X},{it.Z}) nao e alcancavel via BFS continuo.");
                 }
                 foreach (var sp in w.Spawns)
                 {
-                    Assert.IsTrue(FindNearestWalkableCellPair(visited, WorldToCell(sp.X), WorldToCell(sp.Z), 3, out _, out _),
+                    Assert.IsTrue(FindNearestWalkableCellPair(visited, WorldToCell(sp.X, bfsOrigin, bfsGridSize), WorldToCell(sp.Z, bfsOrigin, bfsGridSize), 3, bfsGridSize, out _, out _),
                         $"{w.Name}: spawn '{sp.Id}' ({sp.X},{sp.Z}) nao e alcancavel via BFS continuo.");
                 }
             }
         }
 
-        // ==================== 4. ENDLESS HORIZON VISTA RULES (12 BIOMAS, FARCLIP 3600m) ====================
+        // ==================== 4. ENDLESS HORIZON VISTA RULES (12 BIOMAS, FARCLIP 6400m) ====================
 
         [Test]
         public void EndlessHorizonVistaRules_CoversAll12Biomes_AndClears1000mDiagonal()
         {
-            Assert.AreEqual(3600f, EndlessHorizonVistaRules.MinFarClipMeters);
+            Assert.AreEqual(6400f, EndlessHorizonVistaRules.MinFarClipMeters);
 
             var biomes = (EndlessHorizonBiome[])Enum.GetValues(typeof(EndlessHorizonBiome));
             Assert.AreEqual(12, biomes.Length, "EndlessHorizonBiome deve ter exatamente 12 biomas.");
@@ -748,14 +762,14 @@ namespace PlanetDiscover.Tests.EditMode
                 var spec = EndlessHorizonVistaRules.GetSpec(biome);
                 Assert.IsNotNull(spec, $"Spec nulo para {biome}.");
                 Assert.AreEqual(biome, spec.Biome);
-                Assert.GreaterOrEqual(spec.ExpanseInnerRadiusMeters, 520f, $"{biome}: ExpanseInnerRadiusMeters abaixo de 520m.");
-                Assert.GreaterOrEqual(spec.ExpanseOuterRadiusMeters, 2800f, $"{biome}: ExpanseOuterRadiusMeters abaixo de 2800m.");
+                Assert.GreaterOrEqual(spec.ExpanseInnerRadiusMeters, 1040f, $"{biome}: ExpanseInnerRadiusMeters abaixo de 1040m.");
+                Assert.GreaterOrEqual(spec.ExpanseOuterRadiusMeters, 5600f, $"{biome}: ExpanseOuterRadiusMeters abaixo de 5600m.");
                 Assert.IsNotNull(spec.Layers);
                 Assert.AreEqual(4, spec.Layers.Length, $"{biome}: deve ter 4 camadas panorâmicas.");
-                Assert.GreaterOrEqual(spec.Layers[0].RadiusMeters, 740f,
-                    $"{biome}: Layers[0].RadiusMeters ({spec.Layers[0].RadiusMeters}m) deve liberar a diagonal 707.11m.");
+                Assert.GreaterOrEqual(spec.Layers[0].RadiusMeters, 1480f,
+                    $"{biome}: Layers[0].RadiusMeters ({spec.Layers[0].RadiusMeters}m) deve liberar a diagonal 1414.21m.");
                 Assert.Less(spec.Layers[3].RadiusMeters + 200f, EndlessHorizonVistaRules.MinFarClipMeters,
-                    $"{biome}: Layers[3].RadiusMeters ({spec.Layers[3].RadiusMeters}m) + 200m deve caber dentro do farClipPlane 3600m.");
+                    $"{biome}: Layers[3].RadiusMeters ({spec.Layers[3].RadiusMeters}m) + 200m deve caber dentro do farClipPlane 6400m.");
             }
 
             Assert.IsTrue(ResourceExistsOnDisk(EndlessHorizonVistaRules.PanoramicCloudsTextureResource));

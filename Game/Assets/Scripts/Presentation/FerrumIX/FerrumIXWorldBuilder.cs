@@ -46,11 +46,11 @@ namespace PlanetDiscover.Presentation.FerrumIX
     }
 
     /// <summary>
-    /// Construtor 3D AAA da <b>3ª Fase — Ferrum-IX (1000m × 1000m · Caldeira Vulcânica em Espiral Descendente)</b>:
-    /// terreno particionado 6x6 via <see cref="PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain"/>,
-    /// estradas espirais descendo do NO (Y=+24m) até a Arena SE do General Kargos (Y=0m),
+    /// Construtor 3D AAA da <b>3ª Fase — Ferrum-IX (2000m × 2000m · Caldeira Vulcânica em Espiral Descendente + Anel Externo)</b>:
+    /// terreno particionado 10x10 via <see cref="PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain"/>,
+    /// estradas espirais descendo do NO (Y=+24m) até a Arena SE do General Kargos (Y=0m), 4 rampas/viadutos cardeais para o Anel Externo,
     /// rios e cascatas de ferro líquido, trincheiras ácidas na Cúpula Sul, anéis orbitais colossais,
-    /// tapete procedural GPU de 1000m, dressing AAA via <see cref="FerrumIXRealisticDresser"/> e todos os slots 3D plug-and-play de <see cref="FerrumIXWorldData"/>.
+    /// tapete procedural GPU de 2000m, dressing AAA via <see cref="FerrumIXRealisticDresser"/> e todos os slots 3D plug-and-play de <see cref="FerrumIXWorldData"/>.
     /// </summary>
     public sealed class FerrumIXWorldBuilder
     {
@@ -138,13 +138,12 @@ namespace PlanetDiscover.Presentation.FerrumIX
             result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 root,
                 GroundCarpetBiome.FerrumIXAshAndDome,
-                new Bounds(Vector3.zero, new Vector3(1000f, 64f, 1000f)),
+                new Bounds(Vector3.zero, Vector3.one * 2000f),
                 SampleY,
                 isExcluded: (x, z) =>
                 {
                     if (FerrumIXWorldData.IsMoltenLavaChannel(x, z) || FerrumIXWorldData.IsAcidTrench(x, z)) return true;
-                    FerrumIXWorldData.SampleWalkableFloorY(x, z, out bool walkable);
-                    return walkable;
+                    return FerrumIXWorldData.IsOnInnerDeckOrRoad(x, z) || FerrumIXWorldData.IsOnOuterCauseway(x, z, 2f);
                 },
                 localDensityBoost: (x, z) =>
                 {
@@ -159,7 +158,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.26f, 0.13f, 0.08f, 1f);
-            RenderSettings.fogDensity = 0.0022f;
+            RenderSettings.fogDensity = 0.0011f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.32f, 0.19f, 0.12f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.27f, 0.14f, 0.06f, 1f);
@@ -257,7 +256,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 TriplanarStartSlope = 0.32f,
                 TriplanarSharpness = 4.2f,
                 NormalStrength = 1.15f,
-                SplatResolution = 512,
+                SplatResolution = 1024,
                 WorldSizeMeters = FerrumIXWorldData.HalfExtentMeters * 2f
             };
 
@@ -268,7 +267,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 (wx, wz) => FerrumIXTerrainSculptRules.SampleTerrainSculptedY(wx, wz),
                 (wx, wz, h, slope01) => FerrumIXTerrainSculptRules.ComputeSoilWeights(wx, wz, h, slope01),
                 cfg,
-                chunksPerSide: 6,
+                chunksPerSide: 10,
                 quadsPerChunk: 48,
                 addMeshColliders: false);
         }
@@ -370,6 +369,24 @@ namespace PlanetDiscover.Presentation.FerrumIX
             Ramp("Road_6toAntechamber", new Vector3(112f, 6f, -340f), new Vector3(175f, 3f, -310f), 58f);
             Ramp("Bridge_RefineryGateToArena_A", new Vector3(175f, 3f, -310f), new Vector3(258f, 0f, -258f), 50f, hazardRail: true);
             Ramp("Bridge_RefineryGateToArena_B", new Vector3(258f, 0f, -258f), new Vector3(290f, 0f, -240f), 54f, hazardRail: true);
+
+            // 4 rampas/viadutos cardeais ligando o núcleo interno ao Anel da Caldeira Externa (R = 455..920m)
+            var causeways = FerrumIXWorldData.GetOuterCausewaySegments();
+            string[] causewayNames =
+            {
+                "OuterCauseway_N",
+                "OuterCauseway_E_A",
+                "OuterCauseway_E_B",
+                "OuterCauseway_S",
+                "OuterCauseway_W_A",
+                "OuterCauseway_W_B"
+            };
+            for (int i = 0; i < causeways.Length; i++)
+            {
+                var s = causeways[i];
+                string cname = i < causewayNames.Length ? causewayNames[i] : $"OuterCauseway_{i + 1:00}";
+                Ramp(cname, new Vector3(s[0], s[2], s[1]), new Vector3(s[3], s[5], s[4]), s[6] * 1.9f);
+            }
         }
 
         private void BuildMoltenIronRiversAndWaterfalls(Transform root, FerrumIXBuiltWorld built)

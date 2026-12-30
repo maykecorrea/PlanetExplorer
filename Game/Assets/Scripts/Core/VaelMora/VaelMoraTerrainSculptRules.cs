@@ -185,8 +185,23 @@ namespace PlanetDiscover.Core.VaelMora
             h = FlattenLandmark(p, VaelMoraLayout.RestPoint, 6f, 14f, 0.45f, h);
             h = FlattenLandmark(p, VaelMoraLayout.AureliaEncounterSpot, 7f, 15f, 0.42f, h);
 
-            // Open-horizon AAA edge taper down toward distant valley/acid sea (-1.15 m)
-            float edge = Math.Min(Math.Min(x, VaelMoraLayout.Size - x), Math.Min(z, VaelMoraLayout.Size - z));
+            // Gentle rolling emerald wilds beyond the inner [0..1000] story district (zero impact inside [0..1000])
+            float outsideInnerDist = Math.Max(
+                Math.Max(-x, x - VaelMoraLayout.Size),
+                Math.Max(-z, z - VaelMoraLayout.Size));
+            if (outsideInnerDist > 0f)
+            {
+                float outerW = Smoothstep(0f, 110f, outsideInnerDist);
+                float outerRidge = SampleRidged(wx * 0.0065f, wz * 0.0065f, SeedSurface + 271, 3);
+                float outerRoll = SampleFbm(wx * 0.0042f - 6.1f, wz * 0.0042f + 3.4f, SeedSurface + 283, 3);
+                float outerH = 0.45f + outerRoll * 3.4f + outerRidge * 2.8f + detail;
+                h = Lerp(h, outerH, outerW);
+            }
+
+            // Open-horizon AAA edge taper down toward distant valley/acid sea (-1.15 m) at outer [-500..+1500] rim
+            float edge = Math.Min(
+                Math.Min(x - VaelMoraLayout.OuterWorldOrigin, VaelMoraLayout.OuterWorldMax - x),
+                Math.Min(z - VaelMoraLayout.OuterWorldOrigin, VaelMoraLayout.OuterWorldMax - z));
             if (edge < OpenHorizonTaperWidth)
             {
                 float tEdge = Smoothstep(0f, OpenHorizonTaperWidth, edge);
@@ -525,8 +540,10 @@ namespace PlanetDiscover.Core.VaelMora
                 stone *= Lerp(1f, 0.40f, mudMask);
             }
 
-            // Outer coastal sand & gravel near open horizon edge
-            float edge = Math.Min(Math.Min(x, VaelMoraLayout.Size - x), Math.Min(z, VaelMoraLayout.Size - z));
+            // Outer coastal sand & gravel near open horizon edge [-500..+1500]
+            float edge = Math.Min(
+                Math.Min(x - VaelMoraLayout.OuterWorldOrigin, VaelMoraLayout.OuterWorldMax - x),
+                Math.Min(z - VaelMoraLayout.OuterWorldOrigin, VaelMoraLayout.OuterWorldMax - z));
             if (edge < 46f)
             {
                 float edgeT = 1f - Smoothstep(8f, 46f, edge);

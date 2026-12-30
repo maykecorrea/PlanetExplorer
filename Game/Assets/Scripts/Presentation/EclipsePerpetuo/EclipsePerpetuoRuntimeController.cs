@@ -110,7 +110,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = Mathf.Max(MainCamera.farClipPlane, EndlessHorizonVistaRules.MinFarClipMeters);
+            MainCamera.farClipPlane = Mathf.Max(MainCamera.farClipPlane, Mathf.Max(6400f, EndlessHorizonVistaRules.MinFarClipMeters));
             MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.08f, 0.06f, 0.14f, 1f);
         }

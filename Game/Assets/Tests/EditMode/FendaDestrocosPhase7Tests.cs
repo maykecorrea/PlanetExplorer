@@ -64,7 +64,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void WalkableFloor_1000mDerelictGraveyard_ReachesHabitatsShrinesCheckpointsAndBossArena()
         {
-            Assert.AreEqual(500f, FendaDestrocosWorldData.HalfExtentMeters, 0.01f);
+            Assert.AreEqual(1000f, FendaDestrocosWorldData.HalfExtentMeters, 0.01f);
             Assert.AreEqual(OpenWorldTopologyKind.CurvedZeroGDerelictGraveyard, FendaDestrocosWorldData.TopologyKind);
 
             FendaDestrocosWorldData.SampleWalkableFloorY(
@@ -72,7 +72,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(okSpawn, "Spawn inicial da Fenda dos Destrocos deve ser caminhavel.");
 
             var reached = ComputeReachable(FendaDestrocosWorldData.DefaultSpawnX, FendaDestrocosWorldData.DefaultSpawnZ);
-            Assert.Greater(reached.Count, 1200, "Fenda dos Destrocos 1000x1000m deve ter ampla malha caminhavel continua.");
+            Assert.Greater(reached.Count, 1200, "Fenda dos Destrocos 2000x2000m deve ter ampla malha caminhavel continua.");
 
             var habitats = FendaDestrocosWorldData.GetPlanetaryHabitats();
             Assert.AreEqual(7, habitats.Count);

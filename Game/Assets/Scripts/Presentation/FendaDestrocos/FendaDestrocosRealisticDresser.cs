@@ -68,6 +68,11 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             new BridgeCorridor(   4f,  294f,  184f,  290f, 19f), // Belt -> Airlock
             new BridgeCorridor(  66f,   60f,  182f,  256f, 17f), // Spine -> Airlock
             new BridgeCorridor( 246f,  304f,  296f,  324f, 20f), // Airlock -> Boss Arena (sole entry)
+            // Outer Derelict Fleet Ring cardinal causeways (N/S/W/E out to +/-980m)
+            new BridgeCorridor(FendaDestrocosWorldData.NorthCausewayX,  380f, FendaDestrocosWorldData.NorthCausewayX,  FendaDestrocosWorldData.OuterCausewayEndAbs, 20f),
+            new BridgeCorridor(FendaDestrocosWorldData.SouthCausewayX, -408f, FendaDestrocosWorldData.SouthCausewayX, -FendaDestrocosWorldData.OuterCausewayEndAbs, 20f),
+            new BridgeCorridor(-435f, FendaDestrocosWorldData.WestCausewayZ, -FendaDestrocosWorldData.OuterCausewayEndAbs, FendaDestrocosWorldData.WestCausewayZ, 20f),
+            new BridgeCorridor( 108f, FendaDestrocosWorldData.EastCausewayZ,  FendaDestrocosWorldData.OuterCausewayEndAbs, FendaDestrocosWorldData.EastCausewayZ, 20f),
         };
 
         public static void EnsureDressed(FendaDestrocosBuiltWorld world)
@@ -382,8 +387,9 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
         }
 
         /// <summary>
-        /// Outer zero-G derelict horizon ring surrounding the 1000m x 1000m rift graveyard.
+        /// Outer zero-G derelict fleet ring surrounding the 2000m x 2000m rift graveyard.
         /// Uses IReadOnlyList&lt;PlanetaryDriveAssetSpec&gt; strictly per Wave 0 contract.
+        /// Leaves the walkable OuterFleetRing deck (R = 700..850m) and N/S/E/W causeways unobstructed.
         /// </summary>
         private static void DressOuterZeroGDerelictRing(
             Transform root,
@@ -395,24 +401,63 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 
             IReadOnlyList<PlanetaryDriveAssetSpec> megaWrecks = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
                 "f7_colony_ship_wreck",
-                "f7_custom_split_dreadnought_rib");
-            if (megaWrecks != null && megaWrecks.Count > 0)
-            {
-                PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, megaWrecks, 0f, 0f, 315f, 455f, 16, 70801, voidY, keepClear,
-                    heightScaleMin: 1.10f, heightScaleMax: 1.85f, embedMeters: 1.6f, maxTiltDeg: 11f);
-            }
-
+                "f7_custom_split_dreadnought_rib",
+                "f7_leviathan_hull_arena_arch");
             IReadOnlyList<PlanetaryDriveAssetSpec> shardsAndFlora = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
                 "fd_rock_floating_shard",
                 "fd_crystal_rift_electric",
                 "fd_void_spore_tendril",
                 "sec_aether_plasma_spire");
+            IReadOnlyList<PlanetaryDriveAssetSpec> outerFleetFixtures = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
+                "f7_colony_ship_wreck",
+                "f7_custom_split_dreadnought_rib",
+                "f7_dimensional_anchor_beacon",
+                "fd_cave_hull_corridor",
+                "f7_scifi_container_epsilon");
+
+            // 1. Inner-to-outer derelict transition apron (R = 475..688m)
+            if (megaWrecks != null && megaWrecks.Count > 0)
+            {
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host, megaWrecks, 0f, 0f, 475f, 688f, 28, 70801, voidY, keepClear,
+                    heightScaleMin: 1.15f, heightScaleMax: 1.95f, embedMeters: 1.6f, maxTiltDeg: 11f);
+            }
             if (shardsAndFlora != null && shardsAndFlora.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
-                    host, shardsAndFlora, 0f, 0f, 220f, 468f, 32, 70802, voidY, keepClear,
-                    heightScaleMin: 1.00f, heightScaleMax: 1.95f, embedMeters: 0.7f, maxTiltDeg: 10f);
+                    host, shardsAndFlora, 0f, 0f, 465f, 690f, 56, 70802, voidY, keepClear,
+                    heightScaleMin: 1.05f, heightScaleMax: 2.05f, embedMeters: 0.7f, maxTiltDeg: 10f);
+            }
+
+            // 2. Outer perimeter derelict armada ring (R = 858..936m, strictly outside walkable ring deck R=700..850m)
+            if (outerFleetFixtures != null && outerFleetFixtures.Count > 0)
+            {
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host, outerFleetFixtures, 0f, 0f, 858f, 934f, 34, 70803, voidY, keepClear,
+                    heightScaleMin: 1.10f, heightScaleMax: 2.10f, embedMeters: 1.4f, maxTiltDeg: 10f);
+            }
+            if (shardsAndFlora != null && shardsAndFlora.Count > 0)
+            {
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host, shardsAndFlora, 0f, 0f, 856f, 942f, 68, 70804, voidY, keepClear,
+                    heightScaleMin: 1.10f, heightScaleMax: 2.25f, embedMeters: 0.75f, maxTiltDeg: 11f);
+            }
+
+            // 3. Cardinal causeway flanking beacons (offset +/-28m laterally so 18m half-width causeways stay 100% clear)
+            float innerFlank = FendaDestrocosWorldData.OuterFleetRingInnerRadius - 12f;
+            float outerFlank = FendaDestrocosWorldData.OuterFleetRingOuterRadius + 14f;
+            float[] sides = { -28f, 28f };
+            for (int i = 0; i < sides.Length; i++)
+            {
+                float s = sides[i];
+                TrySpawn(host, "f7_custom_tugboat_dock_pylon", FendaDestrocosWorldData.NorthCausewayX + s,  innerFlank, voidY, 180f, 13.5f, 0.8f);
+                TrySpawn(host, "f7_dimensional_anchor_beacon", FendaDestrocosWorldData.NorthCausewayX + s,  outerFlank, voidY, 180f, 13.0f, 0.8f);
+                TrySpawn(host, "f7_custom_tugboat_dock_pylon", FendaDestrocosWorldData.SouthCausewayX + s, -innerFlank, voidY,   0f, 13.5f, 0.8f);
+                TrySpawn(host, "f7_dimensional_anchor_beacon", FendaDestrocosWorldData.SouthCausewayX + s, -outerFlank, voidY,   0f, 13.0f, 0.8f);
+                TrySpawn(host, "f7_custom_tugboat_dock_pylon", -innerFlank, FendaDestrocosWorldData.WestCausewayZ + s, voidY,  90f, 13.5f, 0.8f);
+                TrySpawn(host, "f7_dimensional_anchor_beacon", -outerFlank, FendaDestrocosWorldData.WestCausewayZ + s, voidY,  90f, 13.0f, 0.8f);
+                TrySpawn(host, "f7_custom_tugboat_dock_pylon",  innerFlank, FendaDestrocosWorldData.EastCausewayZ + s, voidY, -90f, 13.5f, 0.8f);
+                TrySpawn(host, "f7_dimensional_anchor_beacon",  outerFlank, FendaDestrocosWorldData.EastCausewayZ + s, voidY, -90f, 13.0f, 0.8f);
             }
         }
 
@@ -490,6 +535,23 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             float adx = x - FendaDestrocosWorldData.ArenaCenterX;
             float adz = z - FendaDestrocosWorldData.ArenaCenterZ;
             if (adx * adx + adz * adz < ArenaClearRadius * ArenaClearRadius)
+                return true;
+
+            // Protect Outer Derelict Fleet Ring walkable band and inner habitats from scatter overlap
+            float rSq = x * x + z * z;
+            float innerGuard = FendaDestrocosWorldData.OuterFleetRingInnerRadius - 4f;
+            float outerGuard = FendaDestrocosWorldData.OuterFleetRingOuterRadius + 4f;
+            if (rSq >= innerGuard * innerGuard && rSq <= outerGuard * outerGuard)
+                return true;
+
+            FendaDestrocosWorldData.SampleWalkableFloorY(x, z, out bool walkable);
+            if (walkable)
+                return true;
+
+            // Protect Dark Cruiser stern colossus landmark footprint at (432, 432)
+            float cdx = x - 432f;
+            float cdz = z - 432f;
+            if (cdx * cdx + cdz * cdz < 82f * 82f)
                 return true;
 
             if (IsOnBridgeCenterline(x, z))

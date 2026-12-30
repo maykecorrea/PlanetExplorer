@@ -131,6 +131,7 @@ namespace PlanetDiscover.Presentation.NoZero
             DressMiddleRingArcs(root, deckY, keepClear);
             DressOuterRingRampApproaches(root, deckY, keepClear);
             DressAbyssScenicRing(root, abyssY, keepClear);
+            DressOuterOrbitalPatrolRing(root, deckY, abyssY, keepClear);
         }
 
         /// <summary>
@@ -643,6 +644,88 @@ namespace PlanetDiscover.Presentation.NoZero
             }
         }
 
+        /// <summary>
+        /// Outer Orbital Patrol Ring scatter dressing (R = 640..810m, Y = -2m) keeping the 4 cardinal
+        /// patrol bridge mouths and the cruising centerline lane (R = 690..750m) unobstructed.
+        /// </summary>
+        private static void DressOuterOrbitalPatrolRing(
+            Transform root,
+            Func<float, float, float> deckY,
+            Func<float, float, float> abyssY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "OuterOrbitalPatrolRing_Dressed");
+            if (host == null) return;
+
+            var innerDeckSpecs = new List<PlanetaryDriveAssetSpec>
+            {
+                s_specMirrorFrame,
+                s_specMirrorPillar,
+                s_specChronosRelay,
+                s_specMemoryCell,
+                s_specFiberLoom
+            };
+            bool hasPatrolSpire = NoZeroPhase4DriveAssetCatalog.TryGet("nz_crystal_chrono_spire", out var patrolSpire);
+            if (hasPatrolSpire)
+                innerDeckSpecs.Add(patrolSpire);
+            bool hasPatrolTree = NoZeroPhase4DriveAssetCatalog.TryGet("nz_tree_circuit_bonsai", out var patrolTree);
+            if (hasPatrolTree)
+                innerDeckSpecs.Add(patrolTree);
+
+            ScatterAbyssRing(
+                host, innerDeckSpecs,
+                640f, 686f, 28, 40951, deckY, keepClear,
+                heightScaleMin: 0.90f, heightScaleMax: 1.35f,
+                embedMeters: 0.14f, maxTiltDeg: 0f, minSpacing: 22.0f);
+
+            var outerDeckSpecs = new List<PlanetaryDriveAssetSpec>
+            {
+                s_specMirrorFrame,
+                s_specMirrorPillar,
+                s_specPrismPedestal,
+                s_specQuantumNode,
+                s_specChronosRelay
+            };
+            if (hasPatrolSpire) outerDeckSpecs.Add(patrolSpire);
+            if (hasPatrolTree) outerDeckSpecs.Add(patrolTree);
+
+            ScatterAbyssRing(
+                host, outerDeckSpecs,
+                754f, 810f, 36, 40952, deckY, keepClear,
+                heightScaleMin: 0.95f, heightScaleMax: 1.45f,
+                embedMeters: 0.14f, maxTiltDeg: 0f, minSpacing: 22.0f);
+
+            IReadOnlyList<PlanetaryDriveAssetSpec> patrolFlora = NoZeroPhase4DriveAssetCatalog.GetMany(
+                "nz_flower_prism_bloom",
+                "nz_grass_fiber_blades");
+            if (patrolFlora != null && patrolFlora.Count > 0)
+            {
+                float[][] arcQuadrants =
+                {
+                    new[] { 12f, 78f },
+                    new[] { 102f, 168f },
+                    new[] { 192f, 258f },
+                    new[] { 282f, 348f }
+                };
+                for (int q = 0; q < arcQuadrants.Length; q++)
+                {
+                    ScatterArc(host, patrolFlora, 640f, 654f, arcQuadrants[q][0], arcQuadrants[q][1], 6, 40961 + q, deckY, keepClear, 0.85f, 1.35f, 0.05f, minSpacing: 6.0f);
+                    ScatterArc(host, patrolFlora, 794f, 810f, arcQuadrants[q][0], arcQuadrants[q][1], 6, 40971 + q, deckY, keepClear, 0.85f, 1.40f, 0.05f, minSpacing: 6.0f);
+                }
+            }
+
+            var abyssRimSpecs = new List<PlanetaryDriveAssetSpec> { s_specFloatingShardObelisk };
+            if (NoZeroPhase4DriveAssetCatalog.TryGet("nz_cave_obsidian_vault", out var rimVault))
+                abyssRimSpecs.Add(rimVault);
+            if (hasPatrolSpire) abyssRimSpecs.Add(patrolSpire);
+
+            ScatterAbyssRing(
+                host, abyssRimSpecs,
+                845f, 885f, 12, 40981, abyssY, keepClear,
+                heightScaleMin: 1.50f, heightScaleMax: 2.50f,
+                embedMeters: 1.6f, maxTiltDeg: 3.5f, minSpacing: 32.0f);
+        }
+
         private static int ScatterAbyssRing(
             Transform parent,
             IReadOnlyList<PlanetaryDriveAssetSpec> specs,
@@ -875,17 +958,21 @@ namespace PlanetDiscover.Presentation.NoZero
             if (r < ArenaClearRadius)
                 return true;
 
-            // Keep central cardinal ramp & golden bridge corridors unobstructed
+            // Keep central cardinal ramp, golden bridge, and outer patrol bridge corridors unobstructed
             float ax = Mathf.Abs(x);
             float az = Mathf.Abs(z);
             float rampPad = NoZeroWorldData.RampHalfWidth + 4.5f;
-            if (r <= NoZeroWorldData.OuterRingInnerRadius + 8f && (ax < rampPad || az < rampPad))
+            if (r <= NoZeroWorldData.PatrolRingInnerRadius + 16f && (ax < rampPad || az < rampPad))
+                return true;
+            if (r >= NoZeroWorldData.PatrolRingInnerRadius - 4f && r <= NoZeroWorldData.PatrolRingOuterRadius + 4f && (ax < rampPad + 6f || az < rampPad + 6f))
                 return true;
 
-            // Keep primary walkable centerlines on Middle Ring & Outer Ring clear
+            // Keep primary walkable centerlines on Middle Ring, Outer Ring, and 4th Patrol Ring clear
             if (r > 224f && r < 256f)
                 return true;
             if (r > 401f && r < 433f)
+                return true;
+            if (r > 690f && r < 750f)
                 return true;
 
             return IsNearBlockingPoint(x, z);

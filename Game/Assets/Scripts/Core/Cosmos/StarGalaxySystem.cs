@@ -484,7 +484,7 @@ namespace PlanetDiscover.Core.Cosmos
             out string reasonPt,
             out string reasonEn)
         {
-            var target = GetPlanet(targetPlanetId);
+            var target = GetAnyPlanet(targetPlanetId);
             if (target == null)
             {
                 reasonPt = "Planeta não encontrado no setor estelar.";
@@ -672,16 +672,419 @@ namespace PlanetDiscover.Core.Cosmos
             return false;
         }
 
-        /// <summary>
-        /// Resolve um planeta tanto na lista ativa (<see cref="Planets"/> — preservando Count==11 em saves novos)
-        /// quanto entre os 5 planetas secretos dedicados (<c>planet_secret_aether</c> + <c>cosmos_planet_{14,17,19,25}</c>).
-        /// </summary>
-        public PlanetNode GetPlanetOrSecret(string planetId)
+        public static readonly string[] StoryWaypointPlanetIds =
         {
+            TerraNovaOrbitalEntryRules.MarDeNevoaSpacePlanetId,
+            TerraNovaOrbitalEntryRules.PortoLivreSpacePlanetId,
+        };
+
+        public static readonly string[] ExtraCosmosConquestPlanetIds =
+        {
+            "cosmos_planet_12",
+            "cosmos_planet_13",
+            "cosmos_planet_15",
+            "cosmos_planet_16",
+            "cosmos_planet_18",
+            "cosmos_planet_20",
+            "cosmos_planet_21",
+            "cosmos_planet_22",
+            "cosmos_planet_23",
+            "cosmos_planet_24",
+            "cosmos_planet_jupiter",
+        };
+
+        [NonSerialized]
+        private List<PlanetNode> _extraConquestAndWaypointPlanets;
+        [NonSerialized]
+        private int _extraConquestAndWaypointSeed;
+
+        /// <summary>
+        /// Catálogo somente-leitura dos 2 waypoints orbitais de história (<c>planet_mar_nevoa</c>,
+        /// <c>planet_porto_livre</c>) e dos 11 mundos extras não-secretos do Cosmos conquistáveis/colonizáveis,
+        /// mantido fora de <see cref="Planets"/> para preservar <c>Planets.Count == 11</c> em campanhas novas.
+        /// </summary>
+        public IReadOnlyList<PlanetNode> ExtraConquestAndWaypointPlanets
+        {
+            get
+            {
+                if (_extraConquestAndWaypointPlanets == null || _extraConquestAndWaypointSeed != GalaxySeed)
+                {
+                    _extraConquestAndWaypointPlanets = BuildExtraConquestAndWaypointPlanets(GalaxySeed);
+                    _extraConquestAndWaypointSeed = GalaxySeed;
+                }
+                return _extraConquestAndWaypointPlanets.AsReadOnly();
+            }
+        }
+
+        public static bool IsStoryWaypointPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string clean = planetId.Trim();
+            for (int i = 0; i < StoryWaypointPlanetIds.Length; i++)
+                if (string.Equals(clean, StoryWaypointPlanetIds[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
+        }
+
+        public static bool IsExtraCosmosConquestPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string clean = planetId.Trim();
+            for (int i = 0; i < ExtraCosmosConquestPlanetIds.Length; i++)
+                if (string.Equals(clean, ExtraCosmosConquestPlanetIds[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
+        }
+
+        private static List<PlanetNode> BuildExtraConquestAndWaypointPlanets(int seed)
+        {
+            return new List<PlanetNode>
+            {
+                // 2 Waypoints orbitais de história (desbloqueiam o lockout de CanLandOnPlanet fora do DevMode)
+                new PlanetNode
+                {
+                    PlanetId = TerraNovaOrbitalEntryRules.MarDeNevoaSpacePlanetId,
+                    Name = "Mar de Névoa Ômega",
+                    Biome = PlanetBiome.Oceanic,
+                    ControllingFaction = FactionId.AquaGuild,
+                    SurfaceSeed = seed + 901,
+                    StarX = -30f, StarY = -2f, StarZ = 20f,
+                    DangerLevel = 4,
+                    RequiredMinLevel = 85,
+                    RequiredWarpTier = 3,
+                    RequiredShieldTier = 2,
+                    PlanetaryTimezoneOffsetHours = -11f,
+                    Rarity = PlanetRarity.Legendary,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Minerals, PlanetResourceType.OrganicMatter },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Legendary, 4),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "drop_void", "res_minerals" },
+                    HighDemandItemIds = new List<string> { "pot_supreme_anu", "item_warp_fuel" }
+                },
+                new PlanetNode
+                {
+                    PlanetId = TerraNovaOrbitalEntryRules.PortoLivreSpacePlanetId,
+                    Name = "Porto Livre de ANU",
+                    Biome = PlanetBiome.Temperate,
+                    ControllingFaction = FactionId.TerranUnion,
+                    SurfaceSeed = seed + 1103,
+                    StarX = 4f, StarY = 9f, StarZ = 31f,
+                    DangerLevel = 4,
+                    RequiredMinLevel = 92,
+                    RequiredWarpTier = 3,
+                    RequiredShieldTier = 2,
+                    PlanetaryTimezoneOffsetHours = 0f,
+                    Rarity = PlanetRarity.Legendary,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.OrganicMatter, PlanetResourceType.Minerals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Legendary, 4),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "pot_supreme_anu", "pot_phoenix_serum" },
+                    HighDemandItemIds = new List<string> { "ore_crystal", "ore_meteor" }
+                },
+                // 11 Mundos extras não-secretos do Cosmos (paridade 1:1 com SquadPlanetTheaterCatalog e Server/planet_conquest.mjs)
+                new PlanetNode
+                {
+                    PlanetId = "cosmos_planet_12",
+                    Name = "Vespera Prime",
+                    Biome = PlanetBiome.Temperate,
+                    ControllingFaction = FactionId.TerranUnion,
+                    SurfaceSeed = seed + 1201,
+                    StarX = 12f, StarY = 3f, StarZ = 12f,
+                    DangerLevel = 1,
+                    RequiredMinLevel = 10,
+                    RequiredWarpTier = 1,
+                    RequiredShieldTier = 0,
+                    PlanetaryTimezoneOffsetHours = 1f,
+                    Rarity = PlanetRarity.Common,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.OrganicMatter },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Common, 1),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "crop_turnip", "res_organic" },
+                    HighDemandItemIds = new List<string> { "res_metals", "ore_iron" }
+                },
+                new PlanetNode
+                {
+                    PlanetId = "cosmos_planet_13",
+                    Name = "Kaelor Abissal",
+                    Biome = PlanetBiome.Oceanic,
+                    ControllingFaction = FactionId.AquaGuild,
+                    SurfaceSeed = seed + 1301,
+                    StarX = -14f, StarY = -5f, StarZ = 19f,
+                    DangerLevel = 3,
+                    RequiredMinLevel = 40,
+                    RequiredWarpTier = 2,
+                    RequiredShieldTier = 1,
+                    PlanetaryTimezoneOffsetHours = -4f,
+                    Rarity = PlanetRarity.Rare,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Minerals, PlanetResourceType.OrganicMatter },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Rare, 3),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "res_minerals", "res_organic" },
+                    HighDemandItemIds = new List<string> { "ore_meteor", "pot_heal_high" }
+                },
+                new PlanetNode
+                {
+                    PlanetId = "cosmos_planet_15",
+                    Name = "Zefíria IV",
+                    Biome = PlanetBiome.Temperate,
+                    ControllingFaction = FactionId.NomadFreefolk,
+                    SurfaceSeed = seed + 1511,
+                    StarX = 20f, StarY = 6f, StarZ = -4f,
+                    DangerLevel = 2,
+                    RequiredMinLevel = 25,
+                    RequiredWarpTier = 1,
+                    RequiredShieldTier = 0,
+                    PlanetaryTimezoneOffsetHours = 5f,
+                    Rarity = PlanetRarity.Rare,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.OrganicMatter, PlanetResourceType.Minerals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Rare, 2),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "res_organic", "res_minerals" },
+                    HighDemandItemIds = new List<string> { "res_metals", "pot_panacea" }
+                },
+                new PlanetNode
+                {
+                    PlanetId = "cosmos_planet_16",
+                    Name = "Cinturão de Ágata",
+                    Biome = PlanetBiome.Crystalline,
+                    ControllingFaction = FactionId.CrystalConclave,
+                    SurfaceSeed = seed + 1601,
+                    StarX = -20f, StarY = 2f, StarZ = 6f,
+                    DangerLevel = 2,
+                    RequiredMinLevel = 20,
+                    RequiredWarpTier = 1,
+                    RequiredShieldTier = 0,
+                    PlanetaryTimezoneOffsetHours = 7f,
+                    Rarity = PlanetRarity.Common,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Minerals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Common, 2),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "ore_crystal", "res_minerals" },
+                    HighDemandItemIds = new List<string> { "crop_moonwheat", "res_organic" }
+                },
+                new PlanetNode
+                {
+                    PlanetId = "cosmos_planet_18",
+                    Name = "Tálassa Gelada",
+                    Biome = PlanetBiome.Oceanic,
+                    ControllingFaction = FactionId.AquaGuild,
+                    SurfaceSeed = seed + 1801,
+                    StarX = 26f, StarY = -7f, StarZ = 8f,
+                    DangerLevel = 3,
+                    RequiredMinLevel = 48,
+                    RequiredWarpTier = 2,
+                    RequiredShieldTier = 1,
+                    PlanetaryTimezoneOffsetHours = -7f,
+                    Rarity = PlanetRarity.Rare,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Minerals, PlanetResourceType.OrganicMatter },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Rare, 3),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "res_minerals", "res_organic" },
+                    HighDemandItemIds = new List<string> { "drop_magma", "res_metals" }
+                },
+                new PlanetNode
+                {
+                    PlanetId = "cosmos_planet_20",
+                    Name = "Santuário de Jade",
+                    Biome = PlanetBiome.Temperate,
+                    ControllingFaction = FactionId.TerranUnion,
+                    SurfaceSeed = seed + 2003,
+                    StarX = -11f, StarY = 5f, StarZ = -15f,
+                    DangerLevel = 2,
+                    RequiredMinLevel = 30,
+                    RequiredWarpTier = 1,
+                    RequiredShieldTier = 0,
+                    PlanetaryTimezoneOffsetHours = 3f,
+                    Rarity = PlanetRarity.Rare,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.OrganicMatter, PlanetResourceType.Minerals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Rare, 2),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "res_organic", "drop_slime" },
+                    HighDemandItemIds = new List<string> { "ore_iron", "res_metals" }
+                },
+                new PlanetNode
+                {
+                    PlanetId = "cosmos_planet_21",
+                    Name = "Escarpa Carmesim",
+                    Biome = PlanetBiome.Arid,
+                    ControllingFaction = FactionId.PyroForge,
+                    SurfaceSeed = seed + 2111,
+                    StarX = 16f, StarY = -4f, StarZ = -21f,
+                    DangerLevel = 2,
+                    RequiredMinLevel = 22,
+                    RequiredWarpTier = 1,
+                    RequiredShieldTier = 0,
+                    PlanetaryTimezoneOffsetHours = -2f,
+                    Rarity = PlanetRarity.Common,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Common, 2),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "ore_iron", "res_metals" },
+                    HighDemandItemIds = new List<string> { "crop_turnip", "pot_heal" }
+                },
+                new PlanetNode
+                {
+                    PlanetId = "cosmos_planet_22",
+                    Name = "Aurelia Nova",
+                    Biome = PlanetBiome.Crystalline,
+                    ControllingFaction = FactionId.CrystalConclave,
+                    SurfaceSeed = seed + 2207,
+                    StarX = -25f, StarY = 6f, StarZ = -6f,
+                    DangerLevel = 3,
+                    RequiredMinLevel = 52,
+                    RequiredWarpTier = 2,
+                    RequiredShieldTier = 1,
+                    PlanetaryTimezoneOffsetHours = 9f,
+                    Rarity = PlanetRarity.Rare,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Minerals, PlanetResourceType.Metals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Rare, 3),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "ore_crystal", "res_metals" },
+                    HighDemandItemIds = new List<string> { "res_organic", "pot_panacea" }
+                },
+                new PlanetNode
+                {
+                    PlanetId = "cosmos_planet_23",
+                    Name = "Bastião de Quartzo",
+                    Biome = PlanetBiome.Crystalline,
+                    ControllingFaction = FactionId.CrystalConclave,
+                    SurfaceSeed = seed + 2309,
+                    StarX = 29f, StarY = 3f, StarZ = -18f,
+                    DangerLevel = 3,
+                    RequiredMinLevel = 56,
+                    RequiredWarpTier = 2,
+                    RequiredShieldTier = 1,
+                    PlanetaryTimezoneOffsetHours = 10f,
+                    Rarity = PlanetRarity.Rare,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Minerals, PlanetResourceType.Metals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Rare, 3),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "ore_crystal", "res_minerals" },
+                    HighDemandItemIds = new List<string> { "item_warp_fuel", "res_organic" }
+                },
+                new PlanetNode
+                {
+                    PlanetId = "cosmos_planet_24",
+                    Name = "Horizonte Cinza",
+                    Biome = PlanetBiome.Arid,
+                    ControllingFaction = FactionId.NomadFreefolk,
+                    SurfaceSeed = seed + 2411,
+                    StarX = -32f, StarY = -8f, StarZ = -12f,
+                    DangerLevel = 4,
+                    RequiredMinLevel = 78,
+                    RequiredWarpTier = 3,
+                    RequiredShieldTier = 2,
+                    PlanetaryTimezoneOffsetHours = 12f,
+                    Rarity = PlanetRarity.Legendary,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.OrganicMatter, PlanetResourceType.Minerals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Legendary, 4),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "ore_meteor", "drop_void", "res_metals" },
+                    HighDemandItemIds = new List<string> { "pot_heal_high", "pot_supreme_anu" }
+                },
+                new PlanetNode
+                {
+                    PlanetId = "cosmos_planet_jupiter",
+                    Name = "Júpiter Titã",
+                    Biome = PlanetBiome.Oceanic,
+                    ControllingFaction = FactionId.AquaGuild,
+                    SurfaceSeed = seed + 2609,
+                    StarX = 38f, StarY = -10f, StarZ = 28f,
+                    DangerLevel = 4,
+                    RequiredMinLevel = 90,
+                    RequiredWarpTier = 3,
+                    RequiredShieldTier = 2,
+                    PlanetaryTimezoneOffsetHours = -12f,
+                    Rarity = PlanetRarity.Legendary,
+                    AvailableResources = new List<PlanetResourceType> { PlanetResourceType.Metals, PlanetResourceType.OrganicMatter, PlanetResourceType.Minerals },
+                    DefenderMonsterCount = ResourceMineSystem.GetDefenderMonsterCount(PlanetRarity.Legendary, 4),
+                    IsColonized = false,
+                    OrbitalDefenseCleared = true,
+                    SurplusItemIds = new List<string> { "drop_void", "ore_meteor", "item_warp_fuel" },
+                    HighDemandItemIds = new List<string> { "pot_phoenix_serum", "pot_supreme_anu" }
+                }
+            };
+        }
+
+        private static PlanetNode ClonePlanetNode(PlanetNode src)
+        {
+            if (src == null) return null;
+            return new PlanetNode
+            {
+                PlanetId = src.PlanetId,
+                Name = src.Name,
+                Biome = src.Biome,
+                ControllingFaction = src.ControllingFaction,
+                SurfaceSeed = src.SurfaceSeed,
+                StarX = src.StarX,
+                StarY = src.StarY,
+                StarZ = src.StarZ,
+                DangerLevel = src.DangerLevel,
+                RequiredMinLevel = src.RequiredMinLevel,
+                RequiredWarpTier = src.RequiredWarpTier,
+                RequiredShieldTier = src.RequiredShieldTier,
+                PlanetaryTimezoneOffsetHours = src.PlanetaryTimezoneOffsetHours,
+                Rarity = src.Rarity,
+                AvailableResources = src.AvailableResources != null ? new List<PlanetResourceType>(src.AvailableResources) : new List<PlanetResourceType>(),
+                DefenderMonsterCount = src.DefenderMonsterCount,
+                IsColonized = src.IsColonized,
+                OrbitalDefenseCleared = src.OrbitalDefenseCleared,
+                SurplusItemIds = src.SurplusItemIds != null ? new List<string>(src.SurplusItemIds) : new List<string>(),
+                HighDemandItemIds = src.HighDemandItemIds != null ? new List<string>(src.HighDemandItemIds) : new List<string>()
+            };
+        }
+
+        public PlanetNode GetExtraConquestOrWaypointPlanet(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return null;
+            string clean = planetId.Trim();
+            var list = ExtraConquestAndWaypointPlanets;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var p = list[i];
+                if (p != null && string.Equals(p.PlanetId, clean, StringComparison.OrdinalIgnoreCase))
+                    return p;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Resolve um planeta em <see cref="Planets"/>, nos 5 planetas secretos dedicados ou em
+        /// <see cref="ExtraConquestAndWaypointPlanets"/> (preservando <c>Planets.Count == 11</c> em saves novos).
+        /// </summary>
+        public PlanetNode GetAnyPlanet(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return null;
+            string clean = planetId.Trim();
             var found = GetPlanet(planetId);
             if (found != null) return found;
-            return TryCreateSecretCampaignPlanetNode(planetId, GalaxySeed, out var secret) ? secret : null;
+            if (Planets != null)
+            {
+                found = Planets.Find(p => p != null && string.Equals(p.PlanetId, clean, StringComparison.OrdinalIgnoreCase));
+                if (found != null) return found;
+            }
+            if (TryCreateSecretCampaignPlanetNode(clean, GalaxySeed, out var secret))
+                return secret;
+            return GetExtraConquestOrWaypointPlanet(clean);
         }
+
+        /// <summary>
+        /// Resolve um planeta tanto na lista ativa (<see cref="Planets"/> — preservando Count==11 em saves novos)
+        /// quanto entre os 5 planetas secretos dedicados e <see cref="ExtraConquestAndWaypointPlanets"/>.
+        /// </summary>
+        public PlanetNode GetPlanetOrSecret(string planetId) => GetAnyPlanet(planetId);
 
         /// <summary>Registra de forma idempotente qualquer planeta secreto na galaxia ativa quando visitado/conquistado.</summary>
         public PlanetNode EnsureSecretCampaignPlanetRegistered(string planetId)
@@ -693,6 +1096,25 @@ namespace PlanetDiscover.Core.Cosmos
             if (Planets == null) Planets = new List<PlanetNode>();
             Planets.Add(node);
             return node;
+        }
+
+        /// <summary>
+        /// Registra de forma idempotente um dos 11 mundos extras não-secretos do Cosmos na lista ativa
+        /// <see cref="Planets"/> ao iniciar conquista RTS ou reentrar na colônia (limpo em <see cref="ResetShipAndOrbitForNewCampaign"/>).
+        /// </summary>
+        public PlanetNode EnsureExtraConquestPlanetRegistered(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return null;
+            string clean = planetId.Trim();
+            if (!IsExtraCosmosConquestPlanetId(clean)) return null;
+            var existing = GetPlanet(clean);
+            if (existing != null) return existing;
+            var template = GetExtraConquestOrWaypointPlanet(clean);
+            if (template == null) return null;
+            if (Planets == null) Planets = new List<PlanetNode>();
+            var clone = ClonePlanetNode(template);
+            Planets.Add(clone);
+            return clone;
         }
 
         /// <summary>

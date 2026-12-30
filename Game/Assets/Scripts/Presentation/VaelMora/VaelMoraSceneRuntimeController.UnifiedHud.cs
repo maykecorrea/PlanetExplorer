@@ -14,7 +14,7 @@ using UnityEngine.UI;
 namespace PlanetDiscover.Presentation.VaelMora
 {
     /// <summary>
-    /// Fonte de minimapa para o planeta Vael-Mora (1000×1000 m) no mesmo componente oficial
+    /// Fonte de minimapa para o planeta Vael-Mora (2000×2000 m, [-500..+1500]) no mesmo componente oficial
     /// <see cref="KharDunHudMinimap"/> usado em Khar-Dûn — garantindo 100% de paridade UI/UX em solo.
     /// </summary>
     internal sealed class VaelMoraMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource, IKharDunHabitatMapSource, IKharDunFastTravelSource
@@ -25,8 +25,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         public VaelMoraMinimapSceneSource(VaelMoraSceneRuntimeController ctrl)
         {
             _ctrl = ctrl;
-            const int cells = 125;
-            const float tileMeters = VaelMoraLayout.Size / cells; // 8.0 m por célula
+            // Ímpar (251) mantém a célula central (125,125) exatamente em (500,500), preservando as 4 pontes centrais (~7.97 m/célula; <= 2048 px com ppc=7).
+            const int cells = 251;
+            const float origin = VaelMoraLayout.OuterWorldOrigin;
+            const float tileMeters = VaelMoraLayout.OuterWorldSize / cells;
             _nav = new WalkGridNavGraph(
                 cells,
                 cells,
@@ -34,23 +36,25 @@ namespace PlanetDiscover.Presentation.VaelMora
                 0.5f,
                 walkable: (gx, gy) =>
                 {
-                    float wx = (gx + 0.5f) * tileMeters;
-                    float wz = ((cells - 1) - gy + 0.5f) * tileMeters;
+                    float wx = origin + (gx + 0.5f) * tileMeters;
+                    float wz = origin + ((cells - 1) - gy + 0.5f) * tileMeters;
                     var p = new VmVec2(wx, wz);
-                    if (!VaelMoraLayout.IsInsideMap(p)) return false;
+                    if (!VaelMoraLayout.IsInsideOuterWorld(p)) return false;
                     if (VaelMoraLayout.IsAcidWater(p, eastShortcutOpen: _ctrl != null && _ctrl.Progress != null && _ctrl.Progress.EastBridgeShortcutOpen)) return false;
                     if (VaelMoraLayout.IsChasm(p)) return false;
                     return true;
                 },
                 elevationSteps: (gx, gy) =>
                 {
-                    float wx = (gx + 0.5f) * tileMeters;
-                    float wz = ((cells - 1) - gy + 0.5f) * tileMeters;
+                    float wx = origin + (gx + 0.5f) * tileMeters;
+                    float wz = origin + ((cells - 1) - gy + 0.5f) * tileMeters;
                     var p = new VmVec2(wx, wz);
                     if (VmVec2.Distance(p, VaelMoraLayout.TempleHallCenter) <= VaelMoraLayout.TempleHallRadius) return 2;
                     if (VmVec2.Distance(p, VaelMoraLayout.Center) <= VaelMoraLayout.GateIslandRadius) return 1;
                     return 0;
-                });
+                },
+                originX: origin,
+                originZ: origin);
         }
 
         public WalkGridNavGraph Nav => _nav;

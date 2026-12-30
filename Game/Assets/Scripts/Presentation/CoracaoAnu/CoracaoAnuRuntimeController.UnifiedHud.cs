@@ -16,10 +16,10 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
         IKharDunHabitatMapSource,
         IKharDunFastTravelSource
     {
-        private const int GridSize = 125;
-        private const float TileMeters = 8.0f;
+        private const int GridSize = 160;
+        private const float OriginMeters = -CoracaoAnuWorldData.HalfExtentMeters; // -1000m .. +1000m (2000m x 2000m)
+        private const float TileMeters = (CoracaoAnuWorldData.HalfExtentMeters * 2.0f) / GridSize; // 12.5m/cell
         private const float StepMeters = 0.5f;
-        private const float OriginMeters = -500.0f;
 
         private readonly CoracaoAnuRuntimeController _ctrl;
         private readonly WalkGridNavGraph _nav;

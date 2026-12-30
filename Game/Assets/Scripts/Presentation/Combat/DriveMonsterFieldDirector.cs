@@ -1,7 +1,15 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.CoracaoAnu;
+using PlanetDiscover.Core.EclipsePerpetuo;
+using PlanetDiscover.Core.FendaDestrocos;
+using PlanetDiscover.Core.FerrumIX;
+using PlanetDiscover.Core.MarDeNevoa;
+using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.NoZero;
+using PlanetDiscover.Core.SelvaVyr;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
@@ -13,7 +21,8 @@ namespace PlanetDiscover.Presentation.Combat
     /// <summary>
     /// Diretor leve de campo (Presentation, C# 9.0, Unity 6000.7) que gerencia os monstros
     /// do pacote Google Drive (<see cref="DriveMonsterPackCatalog"/>) por fase.
-    /// - Limita a carga ativa (<see cref="DefaultMaxActivePerPhase"/> = 12) em anel deterministico (14..42 m).
+    /// - Limita a carga ativa (<see cref="DefaultMaxActivePerPhase"/> = 20, clamp [1, 32]) distribuida
+    ///   em multi-ancoras por setor (3 a 5 ancoras: primaria + offsets cardinais/externos validados no piso).
     /// - Rotaciona suavemente todo o pool da fase nos respawns (ex.: 41 especies em MarDeNevoa, 21 em SelvaVyr).
     /// - Conecta <see cref="DriveBossAnimationDriver"/> para os 8 clipes Generic (Spawn/Idle/Walk/Attack/Defend/CastMagic/Skill/Death),
     ///   upgrade PBR URP/Lit e fallback procedural opaco sem shaders Built-In nem miniaturas de skill.
@@ -22,13 +31,41 @@ namespace PlanetDiscover.Presentation.Combat
     /// </summary>
     public sealed class DriveMonsterFieldDirector : MonoBehaviour
     {
-        public const int DefaultMaxActivePerPhase = 12;
+        public const int DefaultMaxActivePerPhase = 20;
 
         private const int MinAllowedActiveSlots = 1;
-        private const int MaxAllowedActiveSlots = 24;
+        private const int MaxAllowedActiveSlots = 32;
         private const float RingMinRadiusMeters = 14.0f;
         private const float RingMaxRadiusMeters = 42.0f;
+        private const float OuterSectorRingMinRadiusMeters = 10.0f;
+        private const float OuterSectorRingMaxRadiusMeters = 28.0f;
         private const float MinSlotSpacingMeters = 6.0f;
+        private const int MaxSectorAnchors = 5;
+        private const float MinSectorAnchorSeparationMeters = 28.0f;
+        private const float SectorAnchorEdgeMarginMeters = 6.0f;
+        private const float SlotWalkableEdgeMarginMeters = 2.5f;
+        private const float SectorAnchorMaxHeightDeltaMeters = 2.0f;
+        private const float SlotMaxHeightDeltaMeters = 1.25f;
+        private const float SectorWorldLimitMeters = 992.0f;
+        private const float BossArenaKeepOutRadiusMeters = 90.0f;
+        private const float NoZeroBarrierKeepOutRadiusMeters = 110.0f;
+
+        private static readonly Vector2[] SectorOffsetDirections =
+        {
+            new Vector2(0f, 1f),
+            new Vector2(1f, 0f),
+            new Vector2(0f, -1f),
+            new Vector2(-1f, 0f),
+            new Vector2(0.70710678f, 0.70710678f),
+            new Vector2(0.70710678f, -0.70710678f),
+            new Vector2(-0.70710678f, -0.70710678f),
+            new Vector2(-0.70710678f, 0.70710678f)
+        };
+
+        private static readonly float[] SectorOffsetDistancesMeters =
+        {
+            180f, 130f, 92f, 64f, 44f, 34f
+        };
 
         private const float DeathLingerSeconds = 2.15f;
         private const float DeathFadeStartFraction = 0.62f; // Fica 100% visivel por ~1.33s e esmaece nos ultimos ~0.82s
@@ -38,7 +75,7 @@ namespace PlanetDiscover.Presentation.Combat
         private const float HitFlashCooldownSec = 0.14f;
 
         private const float MaxGameplayDeltaSec = 0.10f;
-        private const float FarCullDistanceMeters = 130.0f;
+        private const float FarCullDistanceMeters = 180.0f;
         private const float GlobalSkillGapSec = 0.75f;
         private const float PostSkillPauseSec = 1.15f;
         private const float MaxWardFractionOfMaxHp = 0.35f;
@@ -163,7 +200,8 @@ namespace PlanetDiscover.Presentation.Combat
         private Action<float, string> _applyHeroDamage;
         private Func<float> _getHeroHp01;
 
-        private readonly List<DriveMonsterDef> _phasePool = new List<DriveMonsterDef>(48);
+        private readonly List<DriveMonsterDef> _phasePool = new List<DriveMonsterDef>(64);
+        private readonly List<Vector3> _sectorAnchors = new List<Vector3>(MaxSectorAnchors);
         private readonly List<MonsterSlotRuntime> _slots = new List<MonsterSlotRuntime>(DefaultMaxActivePerPhase);
         private readonly Dictionary<string, MonsterSlotRuntime> _slotByMonsterId =
             new Dictionary<string, MonsterSlotRuntime>(StringComparer.OrdinalIgnoreCase);
@@ -190,14 +228,23 @@ namespace PlanetDiscover.Presentation.Combat
         private uint _rngState;
         private float _animClock;
         private float _globalSkillGapTimer;
+        private bool _useCoreWalkableCheck;
         private bool _initialized;
         private bool _disposed;
 
         public DriveBossPhaseId PhaseId => _phaseId;
         public int ActiveSlotCount => _slots.Count;
+        public int SectorAnchorCount => _sectorAnchors.Count;
         public int TotalPoolCount => _phasePool.Count;
         public int MaxActivePerPhase => _maxActivePerPhase;
         public bool IsInitialized => _initialized && !_disposed;
+
+        public Vector3 GetSectorAnchor(int index)
+        {
+            if (index < 0 || index >= _sectorAnchors.Count)
+                return _anchorCenter;
+            return _sectorAnchors[index];
+        }
 
         /// <summary>
         /// Disparado uma unica vez ao entrar em estado de morte para um monstro em campo
@@ -491,11 +538,20 @@ namespace PlanetDiscover.Presentation.Combat
             Func<float> getHeroHp01,
             int maxActivePerPhase = -1)
         {
+            Vector3 previousAnchor = _anchorCenter;
+            Func<Vector3, Vector3> previousSampler = _groundSampler;
             _anchorCenter = anchorCenter;
             if (groundSampler != null) _groundSampler = groundSampler;
             if (getHeroPos != null) _getHeroPos = getHeroPos;
             if (applyHeroDamage != null) _applyHeroDamage = applyHeroDamage;
             if (getHeroHp01 != null) _getHeroHp01 = getHeroHp01;
+
+            if (_sectorAnchors.Count == 0
+                || HorizontalDistance(previousAnchor, _anchorCenter) > 1.0f
+                || (groundSampler != null && !ReferenceEquals(previousSampler, groundSampler)))
+            {
+                BuildSectorAnchors(_phaseId, _anchorCenter);
+            }
 
             if (maxActivePerPhase > 0)
             {
@@ -528,6 +584,9 @@ namespace PlanetDiscover.Presentation.Combat
             if (_slots.Count >= targetSlotCount || _monstersRoot == null)
                 return;
 
+            if (_sectorAnchors.Count == 0)
+                BuildSectorAnchors(_phaseId, _anchorCenter);
+
             var placedAnchors = new List<Vector3>(targetSlotCount);
             for (int i = 0; i < _slots.Count; i++)
             {
@@ -541,7 +600,7 @@ namespace PlanetDiscover.Presentation.Combat
                 if (def == null)
                     break;
 
-                Vector3 anchorPos = ComputeDeterministicRingAnchor(_phaseId, i, targetSlotCount, _anchorCenter, placedAnchors);
+                Vector3 anchorPos = ComputeMultiAnchorSlotPosition(_phaseId, i, targetSlotCount, placedAnchors);
                 placedAnchors.Add(anchorPos);
 
                 var slot = new MonsterSlotRuntime
@@ -587,6 +646,7 @@ namespace PlanetDiscover.Presentation.Combat
 
             BuildSharedProceduralAssets();
             PrewarmEmergencePool();
+            BuildSectorAnchors(phase, anchorCenter);
 
             _phasePool.Clear();
             for (int i = 0; i < pool.Count; i++)
@@ -603,7 +663,7 @@ namespace PlanetDiscover.Presentation.Combat
             for (int i = 0; i < slotCount; i++)
             {
                 DriveMonsterDef def = _phasePool[i];
-                Vector3 anchorPos = ComputeDeterministicRingAnchor(phase, i, slotCount, anchorCenter, placedAnchors);
+                Vector3 anchorPos = ComputeMultiAnchorSlotPosition(phase, i, slotCount, placedAnchors);
                 placedAnchors.Add(anchorPos);
 
                 var slot = new MonsterSlotRuntime
@@ -622,69 +682,390 @@ namespace PlanetDiscover.Presentation.Combat
             _disposed = false;
         }
 
-        private Vector3 ComputeDeterministicRingAnchor(
+        private void BuildSectorAnchors(DriveBossPhaseId phase, Vector3 anchorCenter)
+        {
+            _sectorAnchors.Clear();
+            Vector3 primaryGrounded = SampleGroundSafe(anchorCenter);
+            _sectorAnchors.Add(primaryGrounded);
+
+            if (_groundSampler == null)
+            {
+                _useCoreWalkableCheck = false;
+                return;
+            }
+
+            bool samplerSupportsNanSentinel = ProbeSamplerSupportsNanSentinel(primaryGrounded);
+            _useCoreWalkableCheck = ShouldUseCoreWalkableCheck(phase, primaryGrounded);
+
+            for (int dirIdx = 0; dirIdx < SectorOffsetDirections.Length && _sectorAnchors.Count < MaxSectorAnchors; dirIdx++)
+            {
+                Vector2 dir = SectorOffsetDirections[dirIdx];
+                for (int distIdx = 0; distIdx < SectorOffsetDistancesMeters.Length; distIdx++)
+                {
+                    float dist = SectorOffsetDistancesMeters[distIdx];
+                    Vector3 rawCandidate = new Vector3(
+                        primaryGrounded.x + dir.x * dist,
+                        primaryGrounded.y,
+                        primaryGrounded.z + dir.y * dist);
+
+                    if (Mathf.Abs(rawCandidate.x) > SectorWorldLimitMeters
+                        || Mathf.Abs(rawCandidate.z) > SectorWorldLimitMeters)
+                        continue;
+
+                    if (_useCoreWalkableCheck && IsNearBossArenaOrGate(phase, primaryGrounded, rawCandidate))
+                        continue;
+
+                    bool tooClose = false;
+                    for (int a = 0; a < _sectorAnchors.Count; a++)
+                    {
+                        if (HorizontalDistance(rawCandidate, _sectorAnchors[a]) < MinSectorAnchorSeparationMeters)
+                        {
+                            tooClose = true;
+                            break;
+                        }
+                    }
+                    if (tooClose)
+                        continue;
+
+                    if (!TrySampleWalkableSpot(phase, rawCandidate, primaryGrounded.y, samplerSupportsNanSentinel, _useCoreWalkableCheck, out Vector3 grounded))
+                        continue;
+
+                    if (!IsWalkableAreaWithMargin(
+                        phase,
+                        rawCandidate.x,
+                        rawCandidate.z,
+                        grounded.y,
+                        SectorAnchorEdgeMarginMeters,
+                        SectorAnchorMaxHeightDeltaMeters,
+                        samplerSupportsNanSentinel,
+                        _useCoreWalkableCheck))
+                        continue;
+
+                    _sectorAnchors.Add(grounded);
+                    break;
+                }
+            }
+        }
+
+        private Vector3 ComputeMultiAnchorSlotPosition(
             DriveBossPhaseId phase,
             int slotIndex,
             int totalSlots,
-            Vector3 center,
             List<Vector3> existingAnchors)
         {
+            Vector3 primaryGrounded = _sectorAnchors.Count > 0 ? _sectorAnchors[0] : SampleGroundSafe(_anchorCenter);
             if (totalSlots <= 0)
-                return SampleGroundSafe(center);
+                return primaryGrounded;
 
+            int anchorCount = _sectorAnchors.Count > 0 ? _sectorAnchors.Count : 1;
+            int sectorIndex = slotIndex % anchorCount;
+            Vector3 sectorCenter = _sectorAnchors[sectorIndex];
+            int localIndex = slotIndex / anchorCount;
+            int localTotal = Mathf.Max(1, (totalSlots + anchorCount - 1 - sectorIndex) / anchorCount);
+            bool samplerSupportsNanSentinel = _groundSampler != null && ProbeSamplerSupportsNanSentinel(primaryGrounded);
+
+            float minR = sectorIndex == 0 ? RingMinRadiusMeters : OuterSectorRingMinRadiusMeters;
+            float maxR = sectorIndex == 0 ? RingMaxRadiusMeters : OuterSectorRingMaxRadiusMeters;
+
+            if (TryPickWalkableRingSlot(
+                phase,
+                slotIndex,
+                localIndex,
+                localTotal,
+                sectorCenter,
+                primaryGrounded,
+                minR,
+                maxR,
+                samplerSupportsNanSentinel,
+                existingAnchors,
+                out Vector3 chosen))
+            {
+                return chosen;
+            }
+
+            // Fallback limpo para o anel primario se o setor externo nao comportar o slot com piso valido.
+            if (sectorIndex != 0 && TryPickWalkableRingSlot(
+                phase,
+                slotIndex,
+                slotIndex,
+                totalSlots,
+                primaryGrounded,
+                primaryGrounded,
+                RingMinRadiusMeters,
+                RingMaxRadiusMeters,
+                samplerSupportsNanSentinel,
+                existingAnchors,
+                out Vector3 primaryChosen))
+            {
+                return primaryChosen;
+            }
+
+            if (TryPickWalkableRingSlot(
+                phase,
+                slotIndex,
+                slotIndex,
+                totalSlots,
+                primaryGrounded,
+                primaryGrounded,
+                6.0f,
+                18.0f,
+                samplerSupportsNanSentinel,
+                existingAnchors,
+                out Vector3 tightChosen))
+            {
+                return tightChosen;
+            }
+
+            return primaryGrounded;
+        }
+
+        private bool TryPickWalkableRingSlot(
+            DriveBossPhaseId phase,
+            int slotIndex,
+            int localIndex,
+            int localTotal,
+            Vector3 center,
+            Vector3 primaryGrounded,
+            float minRadius,
+            float maxRadius,
+            bool samplerSupportsNanSentinel,
+            List<Vector3> existingAnchors,
+            out Vector3 resolvedPos)
+        {
+            resolvedPos = center;
             uint h = HashSlot(phase, slotIndex);
             float fracA = (h & 0xFFFFu) / 65535f;
             float fracR = ((h >> 16) & 0xFFFFu) / 65535f;
 
-            // 3 faixas radiais intercaladas entre 14 m e 42 m para distribuir sem amontoar.
+            float span = Mathf.Max(2.0f, maxRadius - minRadius);
             int band = slotIndex % 3;
-            float bandMin;
-            float bandMax;
-            if (band == 0)
-            {
-                bandMin = RingMinRadiusMeters + 1.0f;
-                bandMax = 21.5f;
-            }
-            else if (band == 1)
-            {
-                bandMin = 24.0f;
-                bandMax = 32.0f;
-            }
-            else
-            {
-                bandMin = 34.0f;
-                bandMax = RingMaxRadiusMeters - 1.0f;
-            }
+            float bandMin = minRadius + span * (band / 3f);
+            float bandMax = minRadius + span * ((band + 1) / 3f);
 
-            float radius = Mathf.Clamp(Mathf.Lerp(bandMin, bandMax, fracR), RingMinRadiusMeters, RingMaxRadiusMeters);
-            float baseAngle = (slotIndex / (float)totalSlots) * Mathf.PI * 2f;
+            float radius = Mathf.Clamp(Mathf.Lerp(bandMin, bandMax, fracR), minRadius, maxRadius);
+            float baseAngle = (localIndex / (float)Mathf.Max(1, localTotal)) * Mathf.PI * 2f;
             float phaseOffset = ((int)phase * 0.618034f) * Mathf.PI;
             float angleJitter = (fracA * 2f - 1f) * 0.14f;
             float angle = baseAngle + phaseOffset + angleJitter;
 
-            Vector3 candidate = center + new Vector3(Mathf.Sin(angle) * radius, 0f, Mathf.Cos(angle) * radius);
-
-            // Garante separacao minima de outros slots ja posicionados dentro de 14..42 m.
-            for (int attempt = 0; attempt < 4; attempt++)
+            for (int attempt = 0; attempt < 8; attempt++)
             {
+                Vector3 candidate = center + new Vector3(Mathf.Sin(angle) * radius, 0f, Mathf.Cos(angle) * radius);
+
+                bool blockedOrInvalid =
+                    Mathf.Abs(candidate.x) > SectorWorldLimitMeters
+                    || Mathf.Abs(candidate.z) > SectorWorldLimitMeters
+                    || (_useCoreWalkableCheck && IsNearBossArenaOrGate(phase, primaryGrounded, candidate));
+
                 bool tooClose = false;
-                for (int j = 0; j < existingAnchors.Count; j++)
+                if (!blockedOrInvalid)
                 {
-                    if (HorizontalDistance(candidate, existingAnchors[j]) < MinSlotSpacingMeters)
+                    for (int j = 0; j < existingAnchors.Count; j++)
                     {
-                        tooClose = true;
-                        break;
+                        if (HorizontalDistance(candidate, existingAnchors[j]) < MinSlotSpacingMeters)
+                        {
+                            tooClose = true;
+                            break;
+                        }
                     }
                 }
-                if (!tooClose) break;
 
-                angle += 0.27f;
-                radius = Mathf.Clamp(radius + 3.2f, RingMinRadiusMeters, RingMaxRadiusMeters);
-                candidate = center + new Vector3(Mathf.Sin(angle) * radius, 0f, Mathf.Cos(angle) * radius);
+                if (!blockedOrInvalid && !tooClose)
+                {
+                    if (_groundSampler == null)
+                    {
+                        resolvedPos = candidate;
+                        return true;
+                    }
+
+                    if (TrySampleWalkableSpot(phase, candidate, center.y, samplerSupportsNanSentinel, _useCoreWalkableCheck, out Vector3 grounded)
+                        && (!_useCoreWalkableCheck || IsWalkableAreaWithMargin(
+                            phase,
+                            candidate.x,
+                            candidate.z,
+                            grounded.y,
+                            SlotWalkableEdgeMarginMeters,
+                            SlotMaxHeightDeltaMeters,
+                            samplerSupportsNanSentinel,
+                            useCoreWalkableCheck: true)))
+                    {
+                        resolvedPos = grounded;
+                        return true;
+                    }
+                }
+
+                angle += 0.42f;
+                radius = attempt < 4
+                    ? Mathf.Clamp(radius + 3.0f, minRadius, maxRadius)
+                    : Mathf.Clamp(radius - 4.0f, minRadius, maxRadius);
             }
 
-            return SampleGroundSafe(candidate);
+            return false;
         }
+
+        private bool ProbeSamplerSupportsNanSentinel(Vector3 primaryGrounded)
+        {
+            if (_groundSampler == null)
+                return false;
+            Vector3 probe = _groundSampler(new Vector3(primaryGrounded.x, float.NaN, primaryGrounded.z));
+            return IsFiniteVector3(probe);
+        }
+
+        private bool ShouldUseCoreWalkableCheck(DriveBossPhaseId phase, Vector3 primaryGrounded)
+        {
+            if (!TryQueryCoreFloorWalkable(phase, primaryGrounded.x, primaryGrounded.z, out bool coreOk, out float coreY))
+                return false;
+            return coreOk && IsFinite(coreY) && Mathf.Abs(primaryGrounded.y - coreY) <= 1.5f;
+        }
+
+        private bool TrySampleWalkableSpot(
+            DriveBossPhaseId phase,
+            Vector3 rawCandidate,
+            float fallbackY,
+            bool samplerSupportsNanSentinel,
+            bool useCoreWalkableCheck,
+            out Vector3 grounded)
+        {
+            grounded = rawCandidate;
+            if (!IsFinite(rawCandidate.x) || !IsFinite(rawCandidate.z))
+                return false;
+
+            float probeY = samplerSupportsNanSentinel ? float.NaN : fallbackY;
+            if (_groundSampler != null)
+            {
+                Vector3 sampled = _groundSampler(new Vector3(rawCandidate.x, probeY, rawCandidate.z));
+                if (!IsFiniteVector3(sampled))
+                    return false;
+                grounded = sampled;
+            }
+
+            if (useCoreWalkableCheck)
+            {
+                if (!TryQueryCoreFloorWalkable(phase, rawCandidate.x, rawCandidate.z, out bool coreOk, out float coreY))
+                    return false;
+                if (!coreOk || !IsFinite(coreY) || Mathf.Abs(grounded.y - coreY) > 1.5f)
+                    return false;
+                grounded.y = coreY;
+            }
+
+            return true;
+        }
+
+        private bool IsWalkableAreaWithMargin(
+            DriveBossPhaseId phase,
+            float x,
+            float z,
+            float centerY,
+            float marginMeters,
+            float maxHeightDeltaMeters,
+            bool samplerSupportsNanSentinel,
+            bool useCoreWalkableCheck)
+        {
+            float[] ox = { marginMeters, -marginMeters, 0f, 0f };
+            float[] oz = { 0f, 0f, marginMeters, -marginMeters };
+            for (int i = 0; i < 4; i++)
+            {
+                float sx = x + ox[i];
+                float sz = z + oz[i];
+                if (Mathf.Abs(sx) > SectorWorldLimitMeters || Mathf.Abs(sz) > SectorWorldLimitMeters)
+                    return false;
+                if (!TrySampleWalkableSpot(
+                    phase,
+                    new Vector3(sx, centerY, sz),
+                    centerY,
+                    samplerSupportsNanSentinel,
+                    useCoreWalkableCheck,
+                    out Vector3 edgeGrounded))
+                    return false;
+                if (Mathf.Abs(edgeGrounded.y - centerY) > maxHeightDeltaMeters)
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool TryQueryCoreFloorWalkable(
+            DriveBossPhaseId phase,
+            float x,
+            float z,
+            out bool walkable,
+            out float floorY)
+        {
+            switch (phase)
+            {
+                case DriveBossPhaseId.FerrumIX:
+                    floorY = FerrumIXWorldData.SampleWalkableFloorY(x, z, out walkable);
+                    return true;
+                case DriveBossPhaseId.NoZero:
+                    floorY = NoZeroWorldData.SampleWalkableFloorY(x, z, out walkable);
+                    return true;
+                case DriveBossPhaseId.MiragemDeVidro:
+                    floorY = MiragemWorldData.SampleWalkableFloorY(x, z, out walkable);
+                    return true;
+                case DriveBossPhaseId.SelvaVyr:
+                    floorY = SelvaVyrWorldData.SampleWalkableFloorY(x, z, out walkable);
+                    return true;
+                case DriveBossPhaseId.FendaDestrocos:
+                    floorY = FendaDestrocosWorldData.SampleWalkableFloorY(x, z, out walkable);
+                    return true;
+                case DriveBossPhaseId.EclipsePerpetuo:
+                    floorY = EclipsePerpetuoWorldData.SampleWalkableFloorY(x, z, out walkable);
+                    return true;
+                case DriveBossPhaseId.MarDeNevoa:
+                    floorY = MarDeNevoaWorldData.SampleWalkableFloorY(x, z, out walkable);
+                    return true;
+                case DriveBossPhaseId.CoracaoAnu:
+                    floorY = CoracaoAnuWorldData.SampleWalkableFloorY(x, z, out walkable);
+                    return true;
+                default:
+                    floorY = 0f;
+                    walkable = false;
+                    return false;
+            }
+        }
+
+        private static bool IsNearBossArenaOrGate(DriveBossPhaseId phase, Vector3 primaryPos, Vector3 candidatePos)
+        {
+            float cx = candidatePos.x;
+            float cz = candidatePos.z;
+            switch (phase)
+            {
+                case DriveBossPhaseId.FerrumIX:
+                    if (HorizontalDistanceXZ(cx, cz, FerrumIXWorldData.ArenaCenterX, FerrumIXWorldData.ArenaCenterZ) < BossArenaKeepOutRadiusMeters)
+                        return true;
+                    return FerrumIXWorldData.IsCrossingBlastGate(primaryPos.x, primaryPos.z, cx, cz);
+                case DriveBossPhaseId.NoZero:
+                    if (HorizontalDistanceXZ(cx, cz, 0f, 0f) < NoZeroBarrierKeepOutRadiusMeters)
+                        return true;
+                    return NoZeroWorldData.IsCrossingPhaseBarrier(primaryPos.x, primaryPos.z, cx, cz);
+                case DriveBossPhaseId.MiragemDeVidro:
+                    if (HorizontalDistanceXZ(cx, cz, MiragemWorldData.ArenaCenterX, MiragemWorldData.ArenaCenterZ) < BossArenaKeepOutRadiusMeters)
+                        return true;
+                    return MiragemWorldData.IsBlockedByBlindSpotSeal(false, primaryPos.x, primaryPos.z, cx, cz);
+                case DriveBossPhaseId.SelvaVyr:
+                    return HorizontalDistanceXZ(cx, cz, SelvaVyrWorldData.ArenaCenterX, SelvaVyrWorldData.ArenaCenterZ) < BossArenaKeepOutRadiusMeters;
+                case DriveBossPhaseId.FendaDestrocos:
+                    return HorizontalDistanceXZ(cx, cz, FendaDestrocosWorldData.ArenaCenterX, FendaDestrocosWorldData.ArenaCenterZ) < BossArenaKeepOutRadiusMeters;
+                case DriveBossPhaseId.EclipsePerpetuo:
+                    return HorizontalDistanceXZ(cx, cz, EclipsePerpetuoWorldData.ArenaCenterX, EclipsePerpetuoWorldData.ArenaCenterZ) < BossArenaKeepOutRadiusMeters;
+                case DriveBossPhaseId.MarDeNevoa:
+                    return HorizontalDistanceXZ(cx, cz, MarDeNevoaWorldData.ArenaCenterX, MarDeNevoaWorldData.ArenaCenterZ) < BossArenaKeepOutRadiusMeters;
+                case DriveBossPhaseId.CoracaoAnu:
+                    return HorizontalDistanceXZ(cx, cz, CoracaoAnuWorldData.ArenaCenterX, CoracaoAnuWorldData.ArenaCenterZ) < BossArenaKeepOutRadiusMeters;
+                default:
+                    return false;
+            }
+        }
+
+        private static float HorizontalDistanceXZ(float ax, float az, float bx, float bz)
+        {
+            float dx = ax - bx;
+            float dz = az - bz;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        private static bool IsFiniteVector3(Vector3 v) => IsFinite(v.x) && IsFinite(v.y) && IsFinite(v.z);
 
         private void PopulateSlotWithSpecies(
             MonsterSlotRuntime slot,
@@ -2254,6 +2635,8 @@ namespace PlanetDiscover.Presentation.Combat
             _slotByMonsterId.Clear();
             _activeMonsterIds.Clear();
             _phasePool.Clear();
+            _sectorAnchors.Clear();
+            _useCoreWalkableCheck = false;
 
             for (int i = 0; i < _emergencePool.Count; i++)
             {

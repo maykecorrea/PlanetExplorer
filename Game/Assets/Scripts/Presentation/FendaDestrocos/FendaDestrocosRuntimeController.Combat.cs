@@ -610,8 +610,8 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             {
                 float angle = (i / (float)count) * Mathf.PI * 2f;
                 float radius = isBrutal ? 12f + (i % 2) * 4f : 11f;
-                float px = Mathf.Clamp(center.x + Mathf.Cos(angle) * radius, -168f, -102f);
-                float pz = Mathf.Clamp(center.z + Mathf.Sin(angle) * radius, -48f, 52f);
+                float px = Mathf.Clamp(center.x + Mathf.Cos(angle) * radius, FendaDestrocosWorldData.VexDilemmaClampMinX, FendaDestrocosWorldData.VexDilemmaClampMaxX);
+                float pz = Mathf.Clamp(center.z + Mathf.Sin(angle) * radius, FendaDestrocosWorldData.VexDilemmaClampMinZ, FendaDestrocosWorldData.VexDilemmaClampMaxZ);
                 bool isReaper = (i % 2) == 1;
 
                 var sp = new FendaDestrocosEnemySpawnSpec

@@ -85,10 +85,12 @@ namespace PlanetDiscover.Core.MiragemDeVidro
     }
 
     /// <summary>
-    /// Planta analitica 100% C# puro (zero UnityEngine) da <b>5a Fase - Miragem de Vidro (1000m x 1000m)</b>,
+    /// Planta analitica 100% C# puro (zero UnityEngine) da <b>5a Fase - Miragem de Vidro (2000m x 2000m)</b>,
     /// topologia <see cref="OpenWorldTopologyKind.MirroredGlassKaleidoscopeOasis"/>:
-    /// - Grande <b>Mar de Vidro Refletivo diagonal (NO-SE)</b> flanqueado por <b>Terracos Gemeos Espelhados</b>
-    ///   (Mosteiros Dourados SO vs Planicies de Sal e Quartzo Turquesa NE);
+    /// - Nucleo narrativo interno intacto em +/-480m com Grande <b>Mar de Vidro Refletivo diagonal (NO-SE)</b>
+    ///   e <b>Terracos Gemeos Espelhados</b> (Mosteiros Dourados SO vs Planicies de Sal e Quartzo Turquesa NE);
+    /// - Fronteira Externa de Dunas de Vidro (R = 460..920m) com 4 amplas calcadas deserticas cardinais (N/S/L/O)
+    ///   ate +/-980m e leve crista perimetral de dunas entre 940..1000m;
     /// - 7 Habitats planetarios interligados por longas pontes suspensas de correntes e bancos de areia cristalina;
     /// - Ilha santuario central <b>Oasis dos Espelhos Calmos (0, 0)</b>;
     /// - Monumental Tabuleiro de Xadrez 8x8 em (-60, 340), Dilema Moral de Elien em (-330, 80),
@@ -97,7 +99,13 @@ namespace PlanetDiscover.Core.MiragemDeVidro
     public static class MiragemWorldData
     {
         public const OpenWorldTopologyKind Topology = OpenWorldTopologyKind.MirroredGlassKaleidoscopeOasis;
-        public const float HalfExtentMeters = 500f; // -500m .. +500m (1000m x 1000m)
+        public const float HalfExtentMeters = 1000f; // -1000m .. +1000m (2000m x 2000m)
+        public const float InnerCoreHalfExtentMeters = 480f;
+        public const float OuterFrontierInnerRadiusMeters = 460f;
+        public const float OuterFrontierOuterRadiusMeters = 920f;
+        public const float OuterCausewayEndMeters = 980f;
+        public const float OuterCausewayHalfWidthMeters = 24f;
+        public const float OuterRimStartMeters = 940f;
         public const float DefaultSpawnX = -340f;
         public const float DefaultSpawnZ = -340f;
 
@@ -421,8 +429,9 @@ namespace PlanetDiscover.Core.MiragemDeVidro
         }
 
         /// <summary>
-        /// Amostra a altura caminhavel oficial Y em qualquer coordenada (X, Z) do mundo 1000m x 1000m.
-        /// Todos os 7 habitats se conectam por longas pontes suspensas de correntes e bancos de areia sem lacunas.
+        /// Amostra a altura caminhavel oficial Y em qualquer coordenada (X, Z) do mundo 2000m x 2000m.
+        /// Todos os 7 habitats internos (+/-480m) permanecem intactos e se expandem por 4 amplas calcadas
+        /// deserticas cardinais (N/S/L/O, 48m de largura) ate +/-980m.
         /// </summary>
         public static float SampleWalkableFloorY(float x, float z, out bool walkable)
         {
@@ -451,6 +460,13 @@ namespace PlanetDiscover.Core.MiragemDeVidro
                 float dz = z - pz;
                 if (dx * dx + dz * dz <= halfW * halfW)
                     TryPlate(Lerp(yA, yB, t));
+            }
+
+            void TryOuterCauseway(float ax, float az, float bx, float bz, float halfW, float yA, float yB)
+            {
+                if (Math.Abs(x) > OuterCausewayEndMeters || Math.Abs(z) > OuterCausewayEndMeters)
+                    return;
+                TryBridge(ax, az, bx, bz, halfW, yA, yB);
             }
 
             // 1. Terracos & Ilhas dos 7 Habitats
@@ -493,29 +509,69 @@ namespace PlanetDiscover.Core.MiragemDeVidro
             TryBridge(316f, 46f, 240f, 186f, 17f, 2.8f, 4.0f);      // E Quartz Needles <-> NE Antechamber
             TryBridge(252f, 252f, 290f, 290f, 19f, 4.0f, 4.0f);     // NE Antechamber <-> Boss Arena (Seal Gate at 270,270)
 
+            // 3. Quatro amplas calcadas deserticas cardinais (N/S/L/O) estendendo-se ate +/-980m
+            TryOuterCauseway(0f, -410f, 0f, -OuterCausewayEndMeters, OuterCausewayHalfWidthMeters, 1.2f, 0.4f);   // South
+            TryOuterCauseway(0f, 415f, 0f, OuterCausewayEndMeters, OuterCausewayHalfWidthMeters, 2.6f, 0.8f);     // North
+            TryOuterCauseway(-385f, 0f, -OuterCausewayEndMeters, 0f, OuterCausewayHalfWidthMeters, 1.8f, 0.6f);   // West
+            TryOuterCauseway(412f, 0f, OuterCausewayEndMeters, 0f, OuterCausewayHalfWidthMeters, 2.8f, 1.0f);     // East
+
             walkable = found;
             return found ? bestY : SampleTerrainVisualY(x, z);
         }
 
-        /// <summary>Altura visual das dunas vitrificadas, Mar de Vidro diagonal e borda aberta 1000m x 1000m.</summary>
+        /// <summary>
+        /// Verifica se a coordenada (X, Z) repousa sobre uma das 4 calcadas deserticas cardinais (ou sua margem).
+        /// </summary>
+        public static bool IsOnOuterDesertCauseway(float x, float z, float extraMarginMeters = 0f)
+        {
+            float halfW = OuterCausewayHalfWidthMeters + Math.Max(0f, extraMarginMeters);
+            float limit = OuterCausewayEndMeters + Math.Max(0f, extraMarginMeters);
+            if (Math.Abs(x) > limit || Math.Abs(z) > limit)
+                return false;
+
+            if (Math.Abs(x) <= halfW && (z <= -410f + extraMarginMeters || z >= 415f - extraMarginMeters))
+                return true;
+            if (Math.Abs(z) <= halfW && (x <= -385f + extraMarginMeters || x >= 412f - extraMarginMeters))
+                return true;
+            return false;
+        }
+
+        /// <summary>Altura visual das dunas vitrificadas, Mar de Vidro diagonal, fronteira externa R=460..920m e crista perimetral 940..1000m.</summary>
         public static float SampleTerrainVisualY(float x, float z)
         {
-            float baseDrop = 0f;
             float maxAbs = Math.Max(Math.Abs(x), Math.Abs(z));
-            if (maxAbs > 410f)
-                baseDrop = Math.Min(7.5f, (maxAbs - 410f) * 0.085f);
+            float outerEdgeDrop = 0f;
+            if (maxAbs > 978f)
+                outerEdgeDrop = Math.Min(6.5f, (maxAbs - 978f) * 0.28f);
 
             if (IsMirrorAbyssChannel(x, z))
-                return -6.8f - baseDrop * 0.35f;
+                return -6.8f - outerEdgeDrop * 0.25f;
             if (IsPsychicMirageRift(x, z))
-                return -5.0f - baseDrop * 0.4f;
+                return -5.0f - outerEdgeDrop * 0.30f;
 
-            // Terraco SW mais quente/baixo, terraco NE mais cristalino/alto
+            // Terraco SW mais quente/baixo, terraco NE mais cristalino/alto (nucleo interno +/-410m identico ao original)
             float diagSide = PlanetaryHabitatSystem.Smoothstep(-120f, 120f, x + z);
             float terraceBias = Lerp(-0.8f, 1.4f, diagSide);
             float fbm = PlanetaryHabitatSystem.SampleFbm2D(x * 0.0085f, z * 0.0085f, seed: 505, octaves: 4);
             float sandWaves = (float)(Math.Sin(x * 0.028) * Math.Cos(z * 0.028) * 1.45 + Math.Sin((x - z) * 0.015) * 0.95);
-            return -4.2f + terraceBias + (fbm - 0.5f) * 3.4f + sandWaves - baseDrop;
+            float innerY = -4.2f + terraceBias + (fbm - 0.5f) * 3.4f + sandWaves;
+
+            // Costura suave com a Fronteira Externa de Dunas de Vidro (R = 460..920m) e leve crista perimetral (940..1000m)
+            float distCenter = (float)Math.Sqrt(x * x + z * z);
+            float outerBlend = PlanetaryHabitatSystem.Smoothstep(OuterFrontierInnerRadiusMeters, 620f, distCenter)
+                * (1f - PlanetaryHabitatSystem.Smoothstep(OuterFrontierOuterRadiusMeters - 20f, OuterCausewayEndMeters, maxAbs));
+            float outerSweep = (float)(Math.Sin(x * 0.0095 + z * 0.0065) * 1.35 + Math.Cos((x - z) * 0.0072) * 0.95);
+            float causewayClear = IsOnOuterDesertCauseway(x, z, 18f) ? 0f : 1f;
+
+            float rimBell = PlanetaryHabitatSystem.Smoothstep(OuterRimStartMeters, 964f, maxAbs)
+                * (1f - PlanetaryHabitatSystem.Smoothstep(974f, 994f, maxAbs));
+            float rimWave = 0.65f + 0.35f * (float)Math.Sin((x + z) * 0.011);
+            float rimLift = rimBell * rimWave * 2.1f * causewayClear;
+
+            float resultY = innerY + outerSweep * outerBlend * causewayClear + rimLift - outerEdgeDrop;
+            if (maxAbs >= 992f)
+                resultY = Math.Min(resultY, -2.2f);
+            return resultY;
         }
 
         /// <summary>
@@ -531,7 +587,7 @@ namespace PlanetDiscover.Core.MiragemDeVidro
         }
 
         /// <summary>
-        /// Catalogo completo de slots 3D plug-and-play da 5a Fase (Miragem de Vidro - 1000m x 1000m).
+        /// Catalogo completo de slots 3D plug-and-play da 5a Fase (Miragem de Vidro - nucleo +/-480m em mundo 2000m x 2000m).
         /// Todos os Fallbacks existem em Game/Assets/Resources/ e todos os interagiveis [F] tem footprint menor que 24m.
         /// </summary>
         public static List<MiragemAssetSlotSpec> GetWorldAssetSlots()

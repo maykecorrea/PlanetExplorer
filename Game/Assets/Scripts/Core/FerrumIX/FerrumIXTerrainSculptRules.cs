@@ -5,9 +5,9 @@ namespace PlanetDiscover.Core.FerrumIX
 {
     /// <summary>
     /// Pure C# 9.0 volcanic caldera terrain sculpting and 6-layer soil splat rules
-    /// for Fase 3 - Ferrum-IX (1000m x 1000m). Zero UnityEngine dependency.
-    /// Preserves all walkable steel decks/roads, lava/acid channels, South Civic Dome,
-    /// Kargos Boss Arena, and negative open horizon borders.
+    /// for Fase 3 - Ferrum-IX (2000m x 2000m). Zero UnityEngine dependency.
+    /// Preserves all walkable steel decks/roads, outer caldera frontier ring, lava/acid channels,
+    /// South Civic Dome, Kargos Boss Arena, and negative open horizon borders.
     /// </summary>
     public static class FerrumIXTerrainSculptRules
     {
@@ -43,7 +43,7 @@ namespace PlanetDiscover.Core.FerrumIX
         /// <summary>
         /// Wraps <see cref="FerrumIXWorldData.SampleTerrainVisualY"/> with subtle volcanic ridge
         /// and ash-dune micro-relief on non-walkable terrain while preserving all walkable decks,
-        /// spiral roads, lava/acid channels, South Dome plateau, Kargos Arena, and open borders.
+        /// spiral roads, viaducts, outer frontier ring, lava/acid channels, South Dome plateau, Kargos Arena, and open borders.
         /// </summary>
         public static float SampleTerrainSculptedY(float x, float z)
         {
@@ -58,7 +58,7 @@ namespace PlanetDiscover.Core.FerrumIX
 
             float absX = Math.Abs(x);
             float absZ = Math.Abs(z);
-            if (absX >= 488f || absZ >= 488f)
+            if (absX >= 976f || absZ >= 976f)
                 return baseY;
 
             // Preserve Kargos Arena + surrounding moat lip and South Civic Dome plateau
@@ -77,13 +77,13 @@ namespace PlanetDiscover.Core.FerrumIX
             if (PlanetaryHabitatSystem.InEllipse(x, z, PitsX, PitsZ, 128f, 92f))
                 return baseY;
 
-            // Preserve all walkable steel decks, spiral roads, and viaducts verbatim
+            // Preserve all walkable steel decks, spiral roads, viaducts, and outer caldera frontier ring verbatim
             FerrumIXWorldData.SampleWalkableFloorY(x, z, out bool walkable);
             if (walkable)
                 return baseY;
 
             // Smoothly taper relief down to zero near borders, channels, and protected plateaus
-            float borderFade = 1f - Smoothstep(435f, 488f, Math.Max(absX, absZ));
+            float borderFade = 1f - Smoothstep(880f, 976f, Math.Max(absX, absZ));
             if (borderFade <= 0.001f)
                 return baseY;
 
@@ -133,7 +133,7 @@ namespace PlanetDiscover.Core.FerrumIX
             float result = baseY + relief * mask;
 
             // Guarantee negative open border rim stays negative
-            if (absX >= 470f || absZ >= 470f)
+            if (absX >= 965f || absZ >= 965f)
                 result = Math.Min(result, -3.5f);
 
             return result;
@@ -170,10 +170,11 @@ namespace PlanetDiscover.Core.FerrumIX
             float w1 = (ashBelt * 1.45f + northHighland + Math.Max(0f, detailNoise - 0.35f) * 0.65f)
                      * (1f - Smoothstep(0.32f, 0.62f, slope));
 
-            // Layer 2: Scorched Steel/Gravel Plaza aprons around all 7 industrial habitats & roads
-            FerrumIXWorldData.SampleWalkableFloorY(x, z, out bool onWalkable);
+            // Layer 2: Scorched Steel/Gravel Plaza aprons around all 7 industrial habitats, roads & causeways
+            // (Keep the raw Outer Caldera Frontier Ring primarily basalt, ash & slag instead of uniform plaza slate.)
+            bool onInnerPlaza = FerrumIXWorldData.IsOnInnerDeckOrRoad(x, z) || FerrumIXWorldData.IsOnOuterCauseway(x, z);
             float habApron = ComputeIndustrialApronFactor(x, z);
-            float w2 = (onWalkable ? 1.15f : habApron * 0.92f)
+            float w2 = (onInnerPlaza ? 1.15f : habApron * 0.92f)
                      * (1f - Smoothstep(0.28f, 0.52f, slope));
             // Keep civic dome floor slightly cleaner slate/gravel
             float domeInterior = 1f - Smoothstep(0.65f, 1.15f, EllipseNormalizedRadius(x, z, DomeX, DomeZ, 94f, 94f));

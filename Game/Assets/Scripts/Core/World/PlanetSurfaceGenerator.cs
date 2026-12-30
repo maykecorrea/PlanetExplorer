@@ -3,7 +3,7 @@ using System;
 namespace PlanetDiscover.Core.World
 {
     /// <summary>
-    /// Classificação macro de habitats procedurais em superfícies planetárias de 1000m x 1000m (-250..+250 tiles).
+    /// Classificação macro de habitats procedurais em superfícies planetárias de 1000m x 1000m (-312..+312 tiles).
     /// </summary>
     public enum PlanetarySurfaceHabitatKind
     {
@@ -23,7 +23,7 @@ namespace PlanetDiscover.Core.World
     /// </summary>
     public static class PlanetSurfaceGenerator
     {
-        public const int OpenWorldHalfTiles = 250; // 800m x 800m a 1.60m/tile (alinhado a tnb_world.json)
+        public const int OpenWorldHalfTiles = 312; // 1000m x 1000m (625x625 tiles) a 1.60m/tile
         public const int ColonySafeHalfTiles = 16; // Miolo 33x33 preservado 100% intacto
 
         public static float Hash2D(int x, int z, int seed)
@@ -61,7 +61,7 @@ namespace PlanetDiscover.Core.World
         }
 
         /// <summary>
-        /// Classifica deterministicamente o habitat de superfície cobrindo -250..+250 tiles (1000m x 1000m).
+        /// Classifica deterministicamente o habitat de superfície cobrindo -312..+312 tiles (1000m x 1000m).
         /// Preserva a colônia central (-16..+16) como <see cref="PlanetarySurfaceHabitatKind.ColonyHeartland"/>.
         /// </summary>
         public static PlanetarySurfaceHabitatKind ClassifySurfaceHabitat(int tx, int tz, int seed, PlanetBiome biome)
@@ -71,12 +71,12 @@ namespace PlanetDiscover.Core.World
 
             float dist = (float)Math.Sqrt((float)(tx * tx + tz * tz));
             float rimWarp = (ValueNoise2D(tx * 0.018f, tz * 0.018f, seed + 701) - 0.5f) * 34f;
-            if (dist + rimWarp >= 198f)
+            if (dist + rimWarp >= 248f)
                 return PlanetarySurfaceHabitatKind.HorizonOverlook;
 
             // Faixa de fronteira imediata ao redor da colônia (convida a explorar antes de escalar perigo)
             float frontierWarp = (ValueNoise2D(tx * 0.032f, tz * 0.032f, seed + 911) - 0.5f) * 18f;
-            if (dist + frontierWarp < 54f)
+            if (dist + frontierWarp < 68f)
                 return PlanetarySurfaceHabitatKind.FrontierWilds;
 
             // Domínio orgânico com leve viés de bioma para zonas memoráveis

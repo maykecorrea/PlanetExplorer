@@ -94,7 +94,9 @@ namespace PlanetDiscover.Core.Monsters
         public const float MaxLeashMeters = 58.0f;
         public const float EdgeMaxHeightDelta = 1.25f;
 
-        private const float WorldLimitMeters = 496f;
+        private const float WorldLimitMeters = 992f;
+        private const float OuterFrontierMinRadiusMeters = 520f;
+        private const float OuterFrontierMaxRadiusMeters = 955f;
         private const float GoldenAngleRad = 2.39996323f;
         private const float TwoPi = 6.283185307179586f;
         private const float MaxAntiClumpAccel = 96f;
@@ -1372,6 +1374,15 @@ namespace PlanetDiscover.Core.Monsters
             out float candZ,
             out string habTag)
         {
+            // Em mapas 2000x2000m, permite distribuicao na fronteira externa (520..955m)
+            // mantendo intactos os HabitatSector[] internos e o fallback em mapas menores.
+            if ((attempt < 28 && ((uint)globalIdx % 3u) == 2u)
+                || (attempt >= 120 && (attempt & 1) == 1))
+            {
+                SampleOuterFrontierCandidate(ref rng, out candX, out candZ, out habTag);
+                return;
+            }
+
             switch (mapId)
             {
                 case PlanetaryMonsterMapId.FerrumIX:
@@ -1483,6 +1494,12 @@ namespace PlanetDiscover.Core.Monsters
             out float candZ,
             out string habTag)
         {
+            if (k >= 240 && (k & 1) == 1)
+            {
+                SampleOuterFrontierSpiralCandidate(globalIdx, k, out candX, out candZ, out habTag);
+                return;
+            }
+
             int idx = globalIdx * 19 + k;
             float angle = idx * GoldenAngleRad;
 
@@ -1534,6 +1551,41 @@ namespace PlanetDiscover.Core.Monsters
                     break;
                 }
             }
+        }
+
+        private static void SampleOuterFrontierCandidate(
+            ref uint rng,
+            out float candX,
+            out float candZ,
+            out string habTag)
+        {
+            float ang = Next01(ref rng) * TwoPi;
+            float minSq = OuterFrontierMinRadiusMeters * OuterFrontierMinRadiusMeters;
+            float maxSq = OuterFrontierMaxRadiusMeters * OuterFrontierMaxRadiusMeters;
+            float r = (float)Math.Sqrt(minSq + Next01(ref rng) * (maxSq - minSq));
+            float maxCoord = WorldLimitMeters - EdgeSafetyMarginMeters;
+            candX = ClampFloat((float)Math.Cos(ang) * r, -maxCoord, maxCoord);
+            candZ = ClampFloat((float)Math.Sin(ang) * r, -maxCoord, maxCoord);
+            habTag = "OuterFrontier";
+        }
+
+        private static void SampleOuterFrontierSpiralCandidate(
+            int globalIdx,
+            int k,
+            out float candX,
+            out float candZ,
+            out string habTag)
+        {
+            int idx = globalIdx * 19 + k;
+            float angle = idx * GoldenAngleRad;
+            float frac = (float)Math.Sqrt(((k % 60) + 0.5f) / 60f);
+            float minSq = OuterFrontierMinRadiusMeters * OuterFrontierMinRadiusMeters;
+            float maxSq = OuterFrontierMaxRadiusMeters * OuterFrontierMaxRadiusMeters;
+            float r = (float)Math.Sqrt(minSq + frac * (maxSq - minSq));
+            float maxCoord = WorldLimitMeters - EdgeSafetyMarginMeters;
+            candX = ClampFloat((float)Math.Cos(angle) * r, -maxCoord, maxCoord);
+            candZ = ClampFloat((float)Math.Sin(angle) * r, -maxCoord, maxCoord);
+            habTag = "OuterFrontier";
         }
 
         private static void PickNextWanderTarget(

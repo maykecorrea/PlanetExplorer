@@ -105,6 +105,7 @@ namespace PlanetDiscover.Presentation
         public const string BeamButtonName = "BeamToShipButton";
         public const int PadCells = 12;
         public const int PixelsPerCell = 8;
+        public const int MaxBaseTextureSide = 2048;
         public const float RevealMeters = 16f;
         public const float DefaultViewMeters = 84f;
         public const float MinViewMeters = 44f;
@@ -1497,11 +1498,14 @@ namespace PlanetDiscover.Presentation
 
             _texW = nav.Width + 2 * PadCells;
             _texH = nav.Height + 2 * PadCells;
-            int w = _texW * PixelsPerCell, h = _texH * PixelsPerCell;
+            int maxSide = Math.Max(_texW, _texH);
+            // Limita o lado maximo de _baseTex em 2048px para evitar estouro de VRAM e engasgos em grids grandes (500x500+).
+            int pxPerCell = Math.Max(1, Math.Min(PixelsPerCell, MaxBaseTextureSide / Math.Max(1, maxSide)));
+            int w = _texW * pxPerCell, h = _texH * pxPerCell;
             Color32[] px = new Color32[w * h];
             if (budgetMs <= 0)
             {
-                KharDunMapCartography.BakeRows(px, nav, _activePalette, PadCells, PixelsPerCell, 0, h);
+                KharDunMapCartography.BakeRows(px, nav, _activePalette, PadCells, pxPerCell, 0, h);
             }
             else
             {
@@ -1509,13 +1513,13 @@ namespace PlanetDiscover.Presentation
                 for (int y = 0; y < h; )
                 {
                     int y1 = Mathf.Min(h, y + 4);
-                    KharDunMapCartography.BakeRows(px, nav, _activePalette, PadCells, PixelsPerCell, y, y1);
+                    KharDunMapCartography.BakeRows(px, nav, _activePalette, PadCells, pxPerCell, y, y1);
                     y = y1;
                     if (y < h && sw.Elapsed.TotalMilliseconds >= budgetMs) { yield return null; sw.Restart(); }
                 }
             }
             if (_baseTex != null) DestroyTex(_baseTex);
-            _baseTex = new Texture2D(_texW * PixelsPerCell, _texH * PixelsPerCell, TextureFormat.RGBA32, false)
+            _baseTex = new Texture2D(w, h, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp,

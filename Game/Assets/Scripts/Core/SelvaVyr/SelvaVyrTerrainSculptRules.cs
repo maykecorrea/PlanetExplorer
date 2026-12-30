@@ -5,7 +5,7 @@ namespace PlanetDiscover.Core.SelvaVyr
 {
     /// <summary>
     /// Pure C# 9.0 (zero UnityEngine) terrain sculpting and 6-layer PBR soil blending rules
-    /// for <b>Fase 6 -- Selva Venenosa de Vyr</b> (1000m x 1000m two-tier wetland delta and canopy).
+    /// for <b>Fase 6 -- Selva Venenosa de Vyr</b> (2000m x 2000m two-tier wetland delta, canopy, and outer jungle ring).
     /// </summary>
     public static class SelvaVyrTerrainSculptRules
     {
@@ -44,7 +44,7 @@ namespace PlanetDiscover.Core.SelvaVyr
             }
         }
 
-        // All 7 Level-1 perimeter root bridges + 6 SkyRamps to the elevated Mother-Canopy
+        // All 7 Level-1 perimeter root bridges + 6 SkyRamps + 4 broad outer N/S/E/W root trails (+ NW Spring connector)
         private static readonly BridgeSegment[] s_protectedCorridors = new BridgeSegment[]
         {
             // Level-1 perimeter root bridges
@@ -63,13 +63,35 @@ namespace PlanetDiscover.Core.SelvaVyr
             new BridgeSegment(258f, 60f, 98f, 22f, 15f),       // E Nursery -> Canopy
             new BridgeSegment(-212f, 244f, -66f, 76f, 15f),    // NW Spring -> Canopy
             new BridgeSegment(44f, 218f, 22f, 96f, 16f),       // N Antechamber -> Canopy
+
+            // Outer 2000m broad root highways (N/S/E/W out to +-980m) + NW Spring connector
+            new BridgeSegment(
+                SelvaVyrWorldData.TrailNorthConnectorAx, SelvaVyrWorldData.TrailNorthConnectorAz,
+                SelvaVyrWorldData.TrailNorthConnectorBx, SelvaVyrWorldData.TrailNorthConnectorBz,
+                SelvaVyrWorldData.TrailNorthConnectorHalfWidth),
+            new BridgeSegment(
+                SelvaVyrWorldData.TrailNorthAx, SelvaVyrWorldData.TrailNorthAz,
+                SelvaVyrWorldData.TrailNorthBx, SelvaVyrWorldData.TrailNorthBz,
+                SelvaVyrWorldData.OuterTrailHalfWidth),
+            new BridgeSegment(
+                SelvaVyrWorldData.TrailSouthAx, SelvaVyrWorldData.TrailSouthAz,
+                SelvaVyrWorldData.TrailSouthBx, SelvaVyrWorldData.TrailSouthBz,
+                SelvaVyrWorldData.OuterTrailHalfWidth),
+            new BridgeSegment(
+                SelvaVyrWorldData.TrailEastAx, SelvaVyrWorldData.TrailEastAz,
+                SelvaVyrWorldData.TrailEastBx, SelvaVyrWorldData.TrailEastBz,
+                SelvaVyrWorldData.OuterTrailHalfWidth),
+            new BridgeSegment(
+                SelvaVyrWorldData.TrailWestAx, SelvaVyrWorldData.TrailWestAz,
+                SelvaVyrWorldData.TrailWestBx, SelvaVyrWorldData.TrailWestBz,
+                SelvaVyrWorldData.OuterTrailHalfWidth),
         };
 
         /// <summary>
         /// Wraps <see cref="SelvaVyrWorldData.SampleTerrainVisualY"/>, adding organic wetland bank
         /// hummocks, mossy knolls, and stepped root-delta ridges off walkable paths while keeping
-        /// <b>exact delta == 0</b> on all walkable islands, bridges, canopy ramps, boss arena, and
-        /// preserving acid water channel depths.
+        /// <b>exact delta == 0</b> on all walkable islands, bridges, canopy ramps, outer canopy ring,
+        /// outer N/S/E/W root trails, boss arena, and preserving acid water channel depths.
         /// </summary>
         public static float SampleTerrainSculptedY(float x, float z)
         {
@@ -82,7 +104,7 @@ namespace PlanetDiscover.Core.SelvaVyr
             if (SelvaVyrWorldData.IsVenomLagoonOrGorge(sx, sz))
                 return baseY;
 
-            // Preserve exact base elevation on every walkable surface
+            // Preserve exact base elevation on every walkable surface (inner + outer canopy ring + 4 outer root trails)
             float offPathMask = ComputeOffPathSculptMask(sx, sz);
             if (offPathMask <= 0.0001f)
                 return baseY;
@@ -104,15 +126,15 @@ namespace PlanetDiscover.Core.SelvaVyr
             double ridgeWave = Math.Sin(r * 0.052 + Math.Sin(angle * 5.0) * 1.35 + (fbmKnoll - 0.5) * 2.0);
             float steppedRidge = ((float)Math.Tanh(ridgeWave * 2.25) * 0.72f + (float)ridgeWave * 0.28f) * RootRidgeAmp;
 
-            // Fade smoothly before the open 1000m horizon drop past +-420..485m
+            // Fade smoothly before the open 2000m horizon drop past +-910..992m
             float maxAbs = Math.Max(Math.Abs(sx), Math.Abs(sz));
-            float outerAtten = 1f - Smoothstep(418f, 488f, maxAbs);
+            float outerAtten = 1f - Smoothstep(910f, 992f, maxAbs);
 
             float delta = (hummockDelta + knollDelta + steppedRidge) * offPathMask * outerAtten;
             float y = baseY + delta;
 
-            // Ensure outer corners stay strictly open (< 0m) matching SelvaVyr open-border invariant
-            if (maxAbs > 480f)
+            // Ensure outer corners stay strictly open (< 0m) matching SelvaVyr 2000m open-border invariant
+            if (maxAbs > 980f)
                 y = Math.Min(y, baseY);
 
             return SafeFinite(y, baseY);
@@ -153,23 +175,26 @@ namespace PlanetDiscover.Core.SelvaVyr
             float arenaMask = RadialInfluence(sx, sz, SelvaVyrWorldData.ArenaCenterX, SelvaVyrWorldData.ArenaCenterZ, 48f, 138f);
             float canopyRingMask = BandMask(r, 98f, 38f);
 
-            // L0: Rich Jungle Mud (low wetlands, lagoon beds, mangrove floor)
+            // L0: Rich Jungle Mud (low wetlands, lagoon beds, mangrove floor, outer damp canopy floor)
             float lowWet = 1f - Smoothstep(-4.8f, -1.2f, h);
+            float outerRingMask = BandMask(r, 720f, 220f);
             float w0 = 0.45f
                      + lowWet * 0.85f
                      + mangroveMask * 0.65f
                      + (inLagoon ? 0.55f : 0f)
+                     + outerRingMask * 0.25f
                      + (1f - fbmMacro) * 0.35f;
 
-            // L1: Mossy Forest Floor (dominant lush knolls, mushrooms, spring, delta uplands)
+            // L1: Mossy Forest Floor (dominant lush knolls, mushrooms, spring, delta uplands, outer canopy ring)
             float knollMoss = Smoothstep(-2.4f, 0.4f, h);
             float w1 = 0.42f
                      + knollMoss * 0.90f
                      + mushroomMask * 0.72f
                      + springMask * 0.60f
+                     + outerRingMask * 0.42f
                      + fbmMacro * 0.45f;
 
-            // L2: Root-Soil (bridge abutments, canopy projection, root ridges, dredge approach)
+            // L2: Root-Soil (bridge abutments, canopy projection, root ridges, dredge approach, outer root highways)
             float corridorProximity = ComputeCorridorProximityMask(sx, sz, 28f);
             float ridgeCrest = Smoothstep(0.54f, 0.82f, fbmDetail);
             float w2 = 0.16f
@@ -178,18 +203,20 @@ namespace PlanetDiscover.Core.SelvaVyr
                      + ridgeCrest * 0.48f
                      + arenaMask * 0.38f;
 
-            // L3: Steep Rocky Cliff (strongly slope-driven for shader triplanar projection)
-            float outerCliff = Smoothstep(395f, 485f, Math.Max(Math.Abs(sx), Math.Abs(sz)));
+            // L3: Steep Rocky Cliff (strongly slope-driven for shader triplanar projection + outer ridge rim 940..1000m)
+            float outerCliff = Smoothstep(895f, 985f, Math.Max(Math.Abs(sx), Math.Abs(sz)));
+            float ridgeRimCliff = Smoothstep(SelvaVyrWorldData.OuterRingOuterRadius, 962f, r);
             float w3 = Smoothstep(0.14f, 0.48f, slope) * 2.55f
                      + Smoothstep(0.06f, 0.22f, slope) * 0.42f * fbmDetail
-                     + outerCliff * 0.35f;
+                     + outerCliff * 0.35f
+                     + ridgeRimCliff * 0.65f;
 
-            // L4: Bioluminescent Spore-Vein Stone (nursery, acid pools, spore seams, arena moat rim)
+            // L4: Bioluminescent Spore-Vein Stone (nursery, acid pools, spore seams, arena moat rim, outer canopy veins)
             float veinPocket = Smoothstep(0.52f, 0.80f, fbmVein);
             float w4 = nurseryMask * 0.82f
                      + arenaMask * 0.62f
                      + (inAcidPool ? 0.95f : 0f)
-                     + veinPocket * 0.68f
+                     + veinPocket * (0.68f + outerRingMask * 0.22f)
                      + (inLagoon ? 0.35f : 0f);
 
             // L5: Sandy Delta Bank (acid river margins, central lagoon shore, spore delta SW banks)

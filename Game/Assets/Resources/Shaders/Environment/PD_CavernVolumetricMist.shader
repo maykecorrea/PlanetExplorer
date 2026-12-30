@@ -11,7 +11,7 @@ Shader "PlanetDiscover/Environment/CavernVolumetricMist"
         _RadialPower ("Radial Feather Power", Range(0.6, 5.0)) = 2.1
         _SoftDepth ("Depth Soft Blend (m)", Range(0.1, 8.0)) = 1.8
         _NearFade ("Near Camera Fade (m)", Range(0.5, 16.0)) = 4.0
-        _FarFade ("Far Distance Fade (m)", Range(30.0, 420.0)) = 210.0
+        _FarFade ("Far Distance Fade (m)", Range(30.0, 2400.0)) = 210.0
         _PhaseOffset ("Animation Seed", Float) = 0.0
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src Blend", Float) = 5
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst Blend", Float) = 10

@@ -54,11 +54,12 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
     }
 
     /// <summary>
-    /// Construtor 3D do <b>Capitulo IX - Mar de Nevoa Omega</b> (1000m x 1000m):
-    /// Grande Teatro Aeronaval com chunks PBR de mar de nuvens, Proa da Mare-Sem-Mapa,
+    /// Construtor 3D do <b>Capitulo IX - Mar de Nevoa Omega</b> (2000m x 2000m Desktop):
+    /// Grande Teatro Aeronaval com 10x10 chunks PBR de mar de nuvens, Proa da Mare-Sem-Mapa,
     /// 3 conveses paralelos de Cargueiros Civis com pontes aereas, Recifes Flutuantes de Sal Ionico,
-    /// Farol do Sextante no Olho da Tempestade, Ilhas-Turbina Partidas, Flanco dos Corsarios
-    /// e Casco Colossal do Encouracado Imperial.
+    /// Farol do Sextante no Olho da Tempestade, Ilhas-Turbina Partidas, Flanco dos Corsarios,
+    /// Casco Colossal do Encouracado Imperial, Anel Externo dos Recifes do Comboio (R = 600..920m)
+    /// e 4 pieres cardeais (N/S/L/O) ate +-980m.
     /// </summary>
     public sealed class MarDeNevoaWorldBuilder
     {
@@ -87,16 +88,17 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             BuildStormRainAndMistParticles(root.transform, result);
             BuildDeckDeadZoneCargo(root.transform);
 
+            float worldSpan = MarDeNevoaWorldData.HalfExtentMeters * 2f;
             result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 root.transform,
                 GroundCarpetBiome.MiragemCrystalSteppe,
-                new Bounds(Vector3.zero, new Vector3(1000f, 40f, 1000f)),
+                new Bounds(Vector3.zero, new Vector3(worldSpan, 40f, worldSpan)),
                 (x, z) => MarDeNevoaWorldData.SampleWalkableFloorY(x, z, out _),
                 isExcluded: (x, z) =>
                 {
                     MarDeNevoaWorldData.SampleWalkableFloorY(x, z, out bool ok);
                     if (!ok) return true;
-                    // Restringe tapete cristalino apenas aos 3 recifes circulares de sal ionico (exclui Ilha-Turbina e todas as pontes de aco)
+                    // Tapete cristalino nos 3 recifes internos de sal ionico e na faixa do Anel Externo (exclui pieres e pontes de aco)
                     bool inReefW = InCircle2D(x, z, -110f, -315f, 77f);
                     bool inReefE = InCircle2D(x, z, 145f, -315f, 79f);
                     bool inReefSE = InCircle2D(x, z, 330f, -180f, 67f);
@@ -106,9 +108,16 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                                  || (x >= -47f && x <= 82f && z >= -340f && z <= -290f)
                                  || (x >= 203f && x <= 302f && z >= -297f && z <= -213f);
                     bool onSaltReef = (inReefW || inReefE || inReefSE) && !onBridge;
-                    return !onSaltReef;
+
+                    float distSq = x * x + z * z;
+                    float outerMin = MarDeNevoaWorldData.OuterReefRingWalkableInnerRadius + 10f;
+                    float outerMax = MarDeNevoaWorldData.OuterReefRingOuterRadius - 10f;
+                    bool onOuterReef = distSq >= outerMin * outerMin
+                                    && distSq <= outerMax * outerMax
+                                    && !MarDeNevoaWorldData.IsOnOuterCauseway(x, z);
+                    return !(onSaltReef || onOuterReef);
                 },
-                maxTotalInstances: 22000);
+                maxTotalInstances: 32000);
 
             var slotsHost = new GameObject("MarDeNevoa_DropInAssets_3D");
             slotsHost.transform.SetParent(root.transform, false);
@@ -170,7 +179,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 TriplanarStartSlope = 0.30f,
                 TriplanarSharpness = 4.6f,
                 NormalStrength = 1.18f,
-                SplatResolution = 512,
+                SplatResolution = 1024,
                 WorldSizeMeters = MarDeNevoaWorldData.HalfExtentMeters * 2f
             };
 
@@ -181,7 +190,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 sampleVisualY: MarDeNevoaTerrainSculptRules.SampleTerrainSculptedY,
                 sampleSoil: MarDeNevoaTerrainSculptRules.ComputeSoilWeights,
                 cfg: terrainCfg,
-                chunksPerSide: 6,
+                chunksPerSide: 10,
                 quadsPerChunk: 48,
                 addMeshColliders: false);
         }
@@ -191,7 +200,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.08f, 0.16f, 0.25f, 1f);
-            RenderSettings.fogDensity = 0.0022f;
+            RenderSettings.fogDensity = 0.0010f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.24f, 0.42f, 0.60f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.18f, 0.32f, 0.45f, 1f);
@@ -219,6 +228,12 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             AddPointLight(root, "Light_Turbines", new Vector3(310f, 13f, 10f), new Color(0.38f, 0.86f, 1.00f), 4.0f, 82f);
             AddPointLight(root, "Light_Corsairs", new Vector3(-245f, 13f, 290f), new Color(0.52f, 0.76f, 1.00f), 3.8f, 82f);
             AddPointLight(root, "Light_Dreadnought", new Vector3(MarDeNevoaWorldData.ArenaCenterX, 17f, MarDeNevoaWorldData.ArenaCenterZ), new Color(1.00f, 0.38f, 0.26f), 5.4f, 92f);
+
+            // Balizadores luminosos nos 4 entroncamentos e pontas de pier do Anel Externo (2000x2000m)
+            AddPointLight(root, "Light_OuterPier_N", new Vector3(MarDeNevoaWorldData.NorthCausewayCenterX, 14f, 760f), new Color(0.42f, 0.88f, 1.00f), 3.6f, 110f);
+            AddPointLight(root, "Light_OuterPier_S", new Vector3(MarDeNevoaWorldData.SouthCausewayCenterX, 14f, -760f), new Color(0.42f, 0.92f, 1.00f), 3.6f, 110f);
+            AddPointLight(root, "Light_OuterPier_W", new Vector3(-760f, 14f, MarDeNevoaWorldData.WestCausewayCenterZ), new Color(0.48f, 0.82f, 1.00f), 3.6f, 110f);
+            AddPointLight(root, "Light_OuterPier_E", new Vector3(760f, 14f, MarDeNevoaWorldData.EastCausewayCenterZ), new Color(0.36f, 0.86f, 1.00f), 3.6f, 110f);
 
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "MarDeNevoa_PostVolume", BiomePostPreset.MarDeNevoa);
         }
@@ -283,6 +298,50 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             CreateWalkway(host.transform, "Bridge_LighthouseToDreadnought", new Vector3(20f, 4.0f, 100f), new Vector3(20f, 5.0f, 230f), 72f, "ImperialSteel", new Color(0.18f, 0.21f, 0.27f, 1f), 0.72f, 0.50f, "Textures/PBR/mat_gunmetal_steel", railMat, pylonMat);
             CreateDeckPlate(host.transform, "Deck_09d_ImperialBroadside", new Vector3(125f, 4.5f, 307.5f), new Vector3(270f, 1.0f, 165f), "ImperialSteel", new Color(0.18f, 0.21f, 0.27f, 1f), 0.72f, 0.50f, "Textures/PBR/mat_gunmetal_steel", trimGoldMat, bollardMat, pylonMat);
             CreateCylinderDeck(host.transform, "Deck_09d_Arena", new Vector3(MarDeNevoaWorldData.ArenaCenterX, 4.0f, MarDeNevoaWorldData.ArenaCenterZ), MarDeNevoaWorldData.ArenaRadius, 2.0f, "ImperialSteel", new Color(0.18f, 0.21f, 0.27f, 1f), 0.72f, 0.50f, "Textures/PBR/mat_gunmetal_steel", trimGoldMat, bollardMat, isSaltReef: false);
+
+            // 8) Anel Externo dos Recifes do Comboio (R = 600..920m, Y = 1.6m) + 4 pieres/passarelas cardeais (N/S/L/O) ate +-980m
+            float outerY = MarDeNevoaWorldData.OuterReefRingBaseY;
+            float cw = MarDeNevoaWorldData.OuterCausewayHalfWidth * 2f;
+            float rIn = MarDeNevoaWorldData.OuterReefRingWalkableInnerRadius;
+            float rOut = MarDeNevoaWorldData.OuterReefRingOuterRadius;
+            float pierEnd = MarDeNevoaWorldData.OuterCausewayOuterExtent;
+            CreateAnnularReefRingDeck(
+                host.transform,
+                "Ring_OuterConvoyReefs",
+                rIn,
+                rOut,
+                outerY,
+                "IonicSaltReefOuter",
+                new Color(0.40f, 0.62f, 0.74f, 1f),
+                0.18f,
+                0.62f,
+                "Textures/PBR/ground_crystal",
+                trimCyanMat,
+                new Color(0.14f, 0.38f, 0.52f) * 0.24f);
+
+            // Norte (+Z, eixo X = 20)
+            float nx = MarDeNevoaWorldData.NorthCausewayCenterX;
+            CreateWalkway(host.transform, "Causeway_Outer_N_Ramp", new Vector3(nx, 5.0f, 384f), new Vector3(nx, outerY, 520f), cw, "ShipSteel", new Color(0.24f, 0.30f, 0.38f, 1f), 0.62f, 0.46f, "Textures/PBR/mat_slate_armor", railMat, pylonMat);
+            CreateWalkway(host.transform, "Causeway_Outer_N_Approach", new Vector3(nx, outerY - 0.02f, 518f), new Vector3(nx, outerY - 0.02f, rIn + 4f), cw, "IonicSaltReef", new Color(0.46f, 0.68f, 0.80f, 1f), 0.18f, 0.66f, "Textures/PBR/ground_crystal", railMat, pylonMat, emission: new Color(0.16f, 0.42f, 0.56f) * 0.24f);
+            CreateWalkway(host.transform, "Pier_Outer_N_Jetty", new Vector3(nx, outerY - 0.02f, rOut - 4f), new Vector3(nx, outerY, pierEnd), cw, "ImperialSteel", new Color(0.20f, 0.25f, 0.32f, 1f), 0.70f, 0.50f, "Textures/PBR/mat_gunmetal_steel", railMat, pylonMat);
+
+            // Sul (-Z, eixo X = 0)
+            float sx = MarDeNevoaWorldData.SouthCausewayCenterX;
+            CreateWalkway(host.transform, "Causeway_Outer_S_Ramp", new Vector3(sx, 1.3f, -330f), new Vector3(sx, outerY, -460f), cw, "IonicSaltReef", new Color(0.46f, 0.68f, 0.80f, 1f), 0.18f, 0.66f, "Textures/PBR/ground_crystal", railMat, pylonMat, emission: new Color(0.16f, 0.42f, 0.56f) * 0.24f);
+            CreateWalkway(host.transform, "Causeway_Outer_S_Approach", new Vector3(sx, outerY - 0.02f, -458f), new Vector3(sx, outerY - 0.02f, -(rIn + 4f)), cw, "IonicSaltReef", new Color(0.46f, 0.68f, 0.80f, 1f), 0.18f, 0.66f, "Textures/PBR/ground_crystal", railMat, pylonMat, emission: new Color(0.16f, 0.42f, 0.56f) * 0.24f);
+            CreateWalkway(host.transform, "Pier_Outer_S_Jetty", new Vector3(sx, outerY - 0.02f, -(rOut - 4f)), new Vector3(sx, outerY, -pierEnd), cw, "ImperialSteel", new Color(0.20f, 0.25f, 0.32f, 1f), 0.70f, 0.50f, "Textures/PBR/mat_gunmetal_steel", railMat, pylonMat);
+
+            // Oeste (-X, eixo Z = 0)
+            float wz = MarDeNevoaWorldData.WestCausewayCenterZ;
+            CreateWalkway(host.transform, "Causeway_Outer_W_Ramp", new Vector3(-370f, 2.0f, wz), new Vector3(-460f, outerY, wz), cw, "ShipSteel", new Color(0.24f, 0.30f, 0.38f, 1f), 0.62f, 0.46f, "Textures/PBR/mat_slate_armor", railMat, pylonMat);
+            CreateWalkway(host.transform, "Causeway_Outer_W_Approach", new Vector3(-458f, outerY - 0.02f, wz), new Vector3(-(rIn + 4f), outerY - 0.02f, wz), cw, "IonicSaltReef", new Color(0.46f, 0.68f, 0.80f, 1f), 0.18f, 0.66f, "Textures/PBR/ground_crystal", railMat, pylonMat, emission: new Color(0.16f, 0.42f, 0.56f) * 0.24f);
+            CreateWalkway(host.transform, "Pier_Outer_W_Jetty", new Vector3(-(rOut - 4f), outerY - 0.02f, wz), new Vector3(-pierEnd, outerY, wz), cw, "ImperialSteel", new Color(0.20f, 0.25f, 0.32f, 1f), 0.70f, 0.50f, "Textures/PBR/mat_gunmetal_steel", railMat, pylonMat);
+
+            // Leste (+X, eixo Z = 0)
+            float ez = MarDeNevoaWorldData.EastCausewayCenterZ;
+            CreateWalkway(host.transform, "Causeway_Outer_E_Ramp", new Vector3(400f, 3.0f, ez), new Vector3(520f, outerY, ez), cw, "ImperialSteel", new Color(0.18f, 0.21f, 0.27f, 1f), 0.72f, 0.50f, "Textures/PBR/mat_gunmetal_steel", railMat, pylonMat);
+            CreateWalkway(host.transform, "Causeway_Outer_E_Approach", new Vector3(518f, outerY - 0.02f, ez), new Vector3(rIn + 4f, outerY - 0.02f, ez), cw, "IonicSaltReef", new Color(0.46f, 0.68f, 0.80f, 1f), 0.18f, 0.66f, "Textures/PBR/ground_crystal", railMat, pylonMat, emission: new Color(0.16f, 0.42f, 0.56f) * 0.24f);
+            CreateWalkway(host.transform, "Pier_Outer_E_Jetty", new Vector3(rOut - 4f, outerY - 0.02f, ez), new Vector3(pierEnd, outerY, ez), cw, "ImperialSteel", new Color(0.20f, 0.25f, 0.32f, 1f), 0.70f, 0.50f, "Textures/PBR/mat_gunmetal_steel", railMat, pylonMat);
         }
 
         private void BuildInteriorSeaOfMistSheets(Transform root)
@@ -292,13 +351,14 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
             var mistShader = Shader.Find("PlanetDiscover/Environment/CavernVolumetricMist");
             var softGroundShader = mistShader == null ? Shader.Find("PlanetDiscover/Environment/SoftGroundTransition") : null;
-            var sheetMesh = CreateHorizontalMistGridMesh(16, 16);
+            var sheetMesh = CreateHorizontalMistGridMesh(24, 24);
 
+            // Escalonadas >= 2200m para cobrir todo o teatro 2000x2000m e fundir suavemente com a saia/nevoa de horizonte (R >= 980m)
             var layers = new[]
             {
-                (name: "MistSheet_Upper_Y-3", y: -3.0f, size: 1080f, core: new Color(0.24f, 0.44f, 0.62f, 0.40f), edge: new Color(0.10f, 0.22f, 0.34f, 0.14f), density: 0.56f, scale: 1.65f, drift: new Vector4(0.055f, 0.022f, -0.028f, 0.036f), phase: 1.7f, queue: 3012),
-                (name: "MistSheet_Mid_Y-7",   y: -7.0f, size: 1120f, core: new Color(0.16f, 0.34f, 0.52f, 0.66f), edge: new Color(0.07f, 0.17f, 0.28f, 0.30f), density: 0.84f, scale: 2.15f, drift: new Vector4(-0.042f, 0.030f, 0.026f, -0.024f), phase: 5.3f, queue: 3010),
-                (name: "MistSheet_Deep_Y-11", y: -11.0f, size: 1160f, core: new Color(0.09f, 0.20f, 0.34f, 0.86f), edge: new Color(0.04f, 0.10f, 0.18f, 0.56f), density: 1.08f, scale: 2.75f, drift: new Vector4(0.024f, -0.034f, -0.030f, -0.018f), phase: 9.1f, queue: 3008)
+                (name: "MistSheet_Upper_Y-3", y: -3.0f, size: 2200f, core: new Color(0.24f, 0.44f, 0.62f, 0.40f), edge: new Color(0.10f, 0.22f, 0.34f, 0.14f), density: 0.56f, scale: 1.65f, drift: new Vector4(0.055f, 0.022f, -0.028f, 0.036f), phase: 1.7f, queue: 3012),
+                (name: "MistSheet_Mid_Y-7",   y: -7.0f, size: 2360f, core: new Color(0.16f, 0.34f, 0.52f, 0.66f), edge: new Color(0.07f, 0.17f, 0.28f, 0.30f), density: 0.84f, scale: 2.15f, drift: new Vector4(-0.042f, 0.030f, 0.026f, -0.024f), phase: 5.3f, queue: 3010),
+                (name: "MistSheet_Deep_Y-11", y: -11.0f, size: 2520f, core: new Color(0.09f, 0.20f, 0.34f, 0.86f), edge: new Color(0.04f, 0.10f, 0.18f, 0.56f), density: 1.08f, scale: 2.75f, drift: new Vector4(0.024f, -0.034f, -0.030f, -0.018f), phase: 9.1f, queue: 3008)
             };
 
             for (int i = 0; i < layers.Length; i++)
@@ -328,7 +388,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     mat.SetFloat("_RadialPower", 0.85f);
                     mat.SetFloat("_SoftDepth", 2.8f);
                     mat.SetFloat("_NearFade", 2.0f);
-                    mat.SetFloat("_FarFade", 420f);
+                    mat.SetFloat("_FarFade", 1200f);
                     mat.SetFloat("_PhaseOffset", l.phase);
                     mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
                     mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
@@ -968,6 +1028,157 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                         new Vector3(3.4f, spanH * 0.5f, 3.4f), pylonMat);
                 }
             }
+        }
+
+        private void CreateAnnularReefRingDeck(
+            Transform parent,
+            string name,
+            float innerRadius,
+            float outerRadius,
+            float topY,
+            string matKey,
+            Color tint,
+            float metallic,
+            float smoothness,
+            string albedoTexPath,
+            Material rimMat,
+            Color? emission = null,
+            int segments = 96)
+        {
+            float span = outerRadius * 2f;
+            var deckMat = GetTiledMaterial(matKey, tint, metallic, smoothness, albedoTexPath, span, span, 14.0f, 1.15f, emission);
+            var wallMat = GetTiledMaterial("OuterReefBasaltWall", new Color(0.18f, 0.24f, 0.30f, 1f), 0.10f, 0.36f, "Textures/PBR/mat_basalt_ore", outerRadius * Mathf.PI * 2f, Mathf.Abs(topY - HullBottomY), 10.0f, 1.3f);
+
+            var topGo = new GameObject(name);
+            topGo.transform.SetParent(parent, false);
+            var topMesh = CreateAnnularRingTopMesh(innerRadius, outerRadius, topY, segments);
+            topGo.AddComponent<MeshFilter>().sharedMesh = topMesh;
+            var topRen = topGo.AddComponent<MeshRenderer>();
+            topRen.sharedMaterial = deckMat;
+            topRen.receiveShadows = true;
+            var mc = topGo.AddComponent<MeshCollider>();
+            mc.sharedMesh = topMesh;
+
+            var skirtGo = new GameObject(name + "_Substructure");
+            skirtGo.transform.SetParent(parent, false);
+            skirtGo.AddComponent<MeshFilter>().sharedMesh = CreateAnnularRingWallsMesh(innerRadius, outerRadius, topY, HullBottomY, segments);
+            var skirtRen = skirtGo.AddComponent<MeshRenderer>();
+            skirtRen.sharedMaterial = wallMat;
+            skirtRen.shadowCastingMode = ShadowCastingMode.Off;
+
+            // Glowing cyan inner & outer perimeter coping rings matching inner salt reefs
+            float[] rimRadii = { innerRadius, outerRadius };
+            string[] rimNames = { "_InnerRim", "_OuterRim" };
+            for (int i = 0; i < rimRadii.Length; i++)
+            {
+                var rimGo = new GameObject(name + rimNames[i]);
+                rimGo.transform.SetParent(parent, false);
+                rimGo.transform.position = new Vector3(0f, topY + 0.05f, 0f);
+                rimGo.AddComponent<MeshFilter>().sharedMesh = CreateHollowRingMesh(rimRadii[i] - 1.2f, rimRadii[i] + 1.2f, segments);
+                var rr = rimGo.AddComponent<MeshRenderer>();
+                rr.sharedMaterial = rimMat;
+                rr.shadowCastingMode = ShadowCastingMode.Off;
+            }
+        }
+
+        private static Mesh CreateAnnularRingTopMesh(float innerRadius, float outerRadius, float topY, int segments)
+        {
+            var m = new Mesh { name = "MarDeNevoa_OuterReefRingTop" };
+            int stride = segments + 1;
+            var verts = new Vector3[2 * stride];
+            var norms = new Vector3[2 * stride];
+            var uvs = new Vector2[2 * stride];
+            var tris = new int[segments * 6];
+            float invSpan = 1f / Mathf.Max(1f, outerRadius * 2f);
+
+            for (int s = 0; s <= segments; s++)
+            {
+                float ang = (s / (float)segments) * Mathf.PI * 2f;
+                float c = Mathf.Cos(ang);
+                float sn = Mathf.Sin(ang);
+                float ix = c * innerRadius, iz = sn * innerRadius;
+                float ox = c * outerRadius, oz = sn * outerRadius;
+                verts[s] = new Vector3(ix, topY, iz);
+                verts[stride + s] = new Vector3(ox, topY, oz);
+                norms[s] = Vector3.up;
+                norms[stride + s] = Vector3.up;
+                uvs[s] = new Vector2((ix + outerRadius) * invSpan, (iz + outerRadius) * invSpan);
+                uvs[stride + s] = new Vector2((ox + outerRadius) * invSpan, (oz + outerRadius) * invSpan);
+            }
+
+            int ti = 0;
+            for (int s = 0; s < segments; s++)
+            {
+                int i0 = s;
+                int i1 = s + 1;
+                int i2 = stride + s;
+                int i3 = stride + s + 1;
+                tris[ti++] = i0; tris[ti++] = i3; tris[ti++] = i2;
+                tris[ti++] = i0; tris[ti++] = i1; tris[ti++] = i3;
+            }
+            m.vertices = verts;
+            m.normals = norms;
+            m.uv = uvs;
+            m.triangles = tris;
+            m.RecalculateBounds();
+            return m;
+        }
+
+        private static Mesh CreateAnnularRingWallsMesh(float innerRadius, float outerRadius, float topY, float bottomY, int segments)
+        {
+            var m = new Mesh { name = "MarDeNevoa_OuterReefRingWalls" };
+            int stride = segments + 1;
+            var verts = new Vector3[4 * stride];
+            var norms = new Vector3[4 * stride];
+            var uvs = new Vector2[4 * stride];
+            var tris = new int[segments * 12];
+
+            for (int s = 0; s <= segments; s++)
+            {
+                float u = s / (float)segments;
+                float ang = u * Mathf.PI * 2f;
+                float c = Mathf.Cos(ang);
+                float sn = Mathf.Sin(ang);
+                Vector3 outN = new Vector3(c, 0f, sn);
+
+                // Outer wall top & bottom (normal outward)
+                int oT = s;
+                int oB = stride + s;
+                verts[oT] = new Vector3(c * outerRadius, topY, sn * outerRadius);
+                verts[oB] = new Vector3(c * outerRadius, bottomY, sn * outerRadius);
+                norms[oT] = outN;
+                norms[oB] = outN;
+                uvs[oT] = new Vector2(u, 1f);
+                uvs[oB] = new Vector2(u, 0f);
+
+                // Inner wall top & bottom (normal inward toward origin)
+                int iT = 2 * stride + s;
+                int iB = 3 * stride + s;
+                verts[iT] = new Vector3(c * innerRadius, topY, sn * innerRadius);
+                verts[iB] = new Vector3(c * innerRadius, bottomY, sn * innerRadius);
+                norms[iT] = -outN;
+                norms[iB] = -outN;
+                uvs[iT] = new Vector2(u, 1f);
+                uvs[iB] = new Vector2(u, 0f);
+            }
+
+            int ti = 0;
+            for (int s = 0; s < segments; s++)
+            {
+                int oT0 = s, oT1 = s + 1, oB0 = stride + s, oB1 = stride + s + 1;
+                tris[ti++] = oT0; tris[ti++] = oT1; tris[ti++] = oB1;
+                tris[ti++] = oT0; tris[ti++] = oB1; tris[ti++] = oB0;
+
+                int iT0 = 2 * stride + s, iT1 = 2 * stride + s + 1, iB0 = 3 * stride + s, iB1 = 3 * stride + s + 1;
+                tris[ti++] = iT0; tris[ti++] = iB1; tris[ti++] = iT1;
+                tris[ti++] = iT0; tris[ti++] = iB0; tris[ti++] = iB1;
+            }
+            m.vertices = verts;
+            m.normals = norms;
+            m.uv = uvs;
+            m.triangles = tris;
+            m.RecalculateBounds();
+            return m;
         }
 
         private static GameObject AddVisualBox(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)

@@ -25,7 +25,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
     /// <summary>
     /// Controlador Runtime AAA da <b>5ª Fase — Capítulo V: Miragem de Vidro ("Oráculo Silencioso · O Cirurgião das Certezas")</b>
     /// (<c>Scene_MiragemDeVidro.unity</c>):
-    /// - Constrói o deserto vitrificado solar-turquesa e o mosteiro de mármore branco/ouro 400m × 400m via <see cref="MiragemWorldBuilder"/>
+    /// - Constrói o deserto vitrificado solar-turquesa e o mosteiro de mármore branco/ouro 2000m × 2000m via <see cref="MiragemWorldBuilder"/>
     ///   (4 Zonas: 05a Ponte de Correntes → 05b Pátio do Tabuleiro → 05c Cripta Branca → 05d Labirinto Psíquico);
     /// - Recrutamento e combate acompanhado de <b>Lucien Vey (Inquisidor Psiônico)</b> com sua Rapieira Neural única;
     /// - Enigma integrado <b>O Xadrez da Causalidade Invertida</b> (3 Peças: Torre, Bispo e Rei) + <b>Dilema Moral do Noviço Cego Elien</b> (3 vias);
@@ -119,7 +119,9 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = Mathf.Max(3600f, PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters);
+            MainCamera.farClipPlane = Mathf.Max(
+                MainCamera.farClipPlane,
+                Mathf.Max(6400f, PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters));
             MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.05f, 0.14f, 0.22f, 1f);
         }
@@ -149,7 +151,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
             }
 
-            // 1. Constrói o mundo 3D completo de Miragem de Vidro (400m×400m, 4 zonas, tabuleiro 8x8, correntes, armilares e 89 slots)
+            // 1. Constrói o mundo 3D completo de Miragem de Vidro (2000m×2000m, 4 zonas, tabuleiro 8x8, correntes, armilares e 89 slots)
             var builder = new MiragemWorldBuilder();
             _world = builder.Build(transform);
             WireSkyFaunaAnimations();

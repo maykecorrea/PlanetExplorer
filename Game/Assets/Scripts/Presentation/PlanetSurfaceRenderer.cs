@@ -240,7 +240,7 @@ namespace PlanetDiscover.Presentation
         public ScenarioMonumentalBoundaryBuilder.BoundaryBuildReport LastBoundaryReport { get; private set; }
         public bool IsWorldVisible { get; private set; } = true;
 
-        // Open-world 1000m x 1000m (-250..+250 tiles) habitat discovery and subtle fog tint state
+        // Open-world ~1000m x 1000m (-312..+312 tiles) habitat discovery and subtle fog tint state
         public const float SurfaceHabitatPollIntervalSeconds = 0.25f;
         public const float SurfaceFogLerpSpeed = 1.6f;
         public event Action<string> OnSurfaceHabitatChangedToast;
@@ -1061,7 +1061,7 @@ namespace PlanetDiscover.Presentation
                 _outerTerrainPlanetKey = outerKey;
                 int seed = grid.Seed;
                 PlanetBiome biome = grid.Biome;
-                float worldSpanMeters = PlanetSurfaceGenerator.OpenWorldHalfTiles * 2f * TileScale; // 800m x 800m aligned to TileScale=1.60f
+                float worldSpanMeters = PlanetSurfaceGenerator.OpenWorldHalfTiles * 2f * TileScale; // 998.4m x 998.4m (~1000m) aligned to TileScale=1.60f
 
                 string albedoTex = biome == PlanetBiome.Arid ? "Textures/PBR/ground_sand"
                                  : biome == PlanetBiome.Volcanic ? "Textures/PBR/mat_basalt_ore"
@@ -1118,7 +1118,7 @@ namespace PlanetDiscover.Presentation
                 return Mathf.Lerp(-1.8f, targetY, smooth);
             }
 
-            // Nas demais colônias, fica -0.18m abaixo dos blocos ativos para evitar Z-fighting e cobre todo o horizonte 800x800m
+            // Nas demais colônias, fica -0.18m abaixo dos blocos ativos para evitar Z-fighting e cobre todo o horizonte ~1000x1000m
             return tileTopY + macroHill * Mathf.Clamp01((distEdge - 28f) / 80f);
         }
 

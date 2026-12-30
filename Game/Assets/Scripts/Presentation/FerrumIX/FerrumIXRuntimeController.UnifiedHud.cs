@@ -12,7 +12,7 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.FerrumIX
 {
     /// <summary>
-    /// Fonte oficial de minimapa holográfico AAA para <b>Ferrum-IX (1000m × 1000m · Caldeira em Espiral)</b>:
+    /// Fonte oficial de minimapa holográfico AAA para <b>Ferrum-IX (2000m × 2000m · Caldeira em Espiral)</b>:
     /// implementa <see cref="IKharDunHabitatMapSource"/> e <see cref="IKharDunFastTravelSource"/> (5 checkpoints!).
     /// </summary>
     internal sealed class FerrumIXMinimapSceneSource :
@@ -21,10 +21,10 @@ namespace PlanetDiscover.Presentation.FerrumIX
         IKharDunHabitatMapSource,
         IKharDunFastTravelSource
     {
-        private const int GridSize = 125;
-        private const float TileMeters = 8.0f;
+        private const int GridSize = 160;
+        private const float OriginMeters = -FerrumIXWorldData.HalfExtentMeters; // -1000m .. +1000m (2000m × 2000m)
+        private const float TileMeters = (FerrumIXWorldData.HalfExtentMeters * 2.0f) / GridSize; // 12.5m/cell
         private const float StepMeters = 0.5f;
-        private const float OriginMeters = -500.0f; // -500m .. +500m (1000m × 1000m)
 
         private readonly FerrumIXRuntimeController _ctrl;
         private readonly WalkGridNavGraph _nav;

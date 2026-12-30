@@ -44,8 +44,8 @@ namespace PlanetDiscover.Presentation.Combat
         private const float MaxGameplayDeltaSec = 0.10f;
         private const float MaxUnscaledDeltaSec = 0.10f;
         private const float CardIdleVisibleMargin = 1.40f;
-        private const float CardIdleVisibleMinMeters = 34.0f;
-        private const float CardRespawnVisibleMeters = 28.0f;
+        private const float CardIdleVisibleMinMeters = 48.0f;
+        private const float CardRespawnVisibleMeters = 40.0f;
         private const float MultiBossCircleRadiusTwo = 16.0f;
         private const float MultiBossCircleRadiusMany = 24.0f;
         private const int MaxDebuffPills = 6;

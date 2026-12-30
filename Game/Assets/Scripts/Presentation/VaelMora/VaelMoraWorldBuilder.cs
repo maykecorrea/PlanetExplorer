@@ -11,12 +11,12 @@ namespace PlanetDiscover.Presentation.VaelMora
     /// </summary>
     public static class VaelMoraWorldBuilder
     {
-        public const float GroundCell = 2.5f;
+        public const float GroundCell = 4.0f;
         public const float ChannelFloorY = -1.6f;
         public const float AcidSurfaceY = -0.7f;
         public const float RavineY = -40f;
         public static readonly Vector3 LabyrinthOriginWorld = new Vector3(0f, -400f, 0f);
-        public static readonly Vector3 GuardianArenaWorld = new Vector3(500f, 0f, 1280f);
+        public static readonly Vector3 GuardianArenaWorld = new Vector3(500f, 0f, 2400f);
 
         public static VaelMoraWorld Build(Transform parent)
         {
@@ -24,10 +24,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             root.transform.SetParent(parent, false);
             var w = root.AddComponent<VaelMoraWorld>();
             w.Root = root.transform;
-            w.SurfaceRoot = new GameObject("10_Surface_1000x1000").transform; w.SurfaceRoot.SetParent(root.transform, false);
+            w.SurfaceRoot = new GameObject("10_Surface_2000x2000").transform; w.SurfaceRoot.SetParent(root.transform, false);
             var mainCam = Camera.main;
-            if (mainCam != null && mainCam.farClipPlane < PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters)
-                mainCam.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+            float minFarClip = Mathf.Max(6400f, PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters);
+            if (mainCam != null && mainCam.farClipPlane < minFarClip)
+                mainCam.farClipPlane = minFarClip;
             BuildTerrainAndRiver(w);
             BuildBridgesAndRoutes(w);
             BuildMargem(w);
@@ -89,17 +90,19 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private static void BuildTerrainAndRiver(VaelMoraWorld w)
         {
-            int n = Mathf.RoundToInt(VaelMoraLayout.Size / GroundCell) + 1;
+            float origin = VaelMoraLayout.OuterWorldOrigin;
+            float outerSize = VaelMoraLayout.OuterWorldSize;
+            int n = Mathf.RoundToInt(outerSize / GroundCell) + 1;
             var verts = new Vector3[n * n];
             var uvs = new Vector2[n * n];
             var cols = new Color[n * n];
             for (int iz = 0; iz < n; iz++)
                 for (int ix = 0; ix < n; ix++)
                 {
-                    float x = ix * GroundCell, z = iz * GroundCell;
+                    float x = origin + ix * GroundCell, z = origin + iz * GroundCell;
                     float h = GroundHeight(x, z);
                     verts[iz * n + ix] = new Vector3(x, h, z);
-                    uvs[iz * n + ix] = new Vector2(x / 18f, z / 18f);
+                    uvs[iz * n + ix] = new Vector2((x - origin) / 18f, (z - origin) / 18f);
                     var zone = VaelMoraLayout.ZoneAt(new VmVec2(x, z));
                     cols[iz * n + ix] = ZoneTint(zone);
                 }
@@ -149,8 +152,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             var root = new GameObject("VM_OpenHorizon_PerimeterColliders");
             root.transform.SetParent(surfaceRoot, false);
             root.layer = 2; // Ignore Raycast
-            const float size = VaelMoraLayout.Size;
-            const float inset = 10f;
+            const float origin = VaelMoraLayout.OuterWorldOrigin;
+            const float size = VaelMoraLayout.OuterWorldSize;
+            const float centerCoord = origin + size * 0.5f;
+            const float minEdge = VaelMoraLayout.OuterWorldMinWalkable;
+            const float maxEdge = VaelMoraLayout.OuterWorldMaxWalkable;
             const float thick = 6f;
             const float height = 40f;
             void Wall(string n, Vector3 center, Vector3 box)
@@ -161,10 +167,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                 go.transform.position = center;
                 go.AddComponent<BoxCollider>().size = box;
             }
-            Wall("VM_Limit_South", new Vector3(size * 0.5f, height * 0.5f - 6f, inset - thick * 0.5f), new Vector3(size, height, thick));
-            Wall("VM_Limit_North", new Vector3(size * 0.5f, height * 0.5f - 6f, size - inset + thick * 0.5f), new Vector3(size, height, thick));
-            Wall("VM_Limit_West", new Vector3(inset - thick * 0.5f, height * 0.5f - 6f, size * 0.5f), new Vector3(thick, height, size));
-            Wall("VM_Limit_East", new Vector3(size - inset + thick * 0.5f, height * 0.5f - 6f, size * 0.5f), new Vector3(thick, height, size));
+            Wall("VM_Limit_South", new Vector3(centerCoord, height * 0.5f - 6f, minEdge - thick * 0.5f), new Vector3(size, height, thick));
+            Wall("VM_Limit_North", new Vector3(centerCoord, height * 0.5f - 6f, maxEdge + thick * 0.5f), new Vector3(size, height, thick));
+            Wall("VM_Limit_West", new Vector3(minEdge - thick * 0.5f, height * 0.5f - 6f, centerCoord), new Vector3(thick, height, size));
+            Wall("VM_Limit_East", new Vector3(maxEdge + thick * 0.5f, height * 0.5f - 6f, centerCoord), new Vector3(thick, height, size));
         }
 
         private static bool IsRiverWaterMeshCell(float cx, float cz)

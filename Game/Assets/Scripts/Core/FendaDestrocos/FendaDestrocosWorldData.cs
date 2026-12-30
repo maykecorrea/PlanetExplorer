@@ -87,8 +87,10 @@ namespace PlanetDiscover.Core.FendaDestrocos
     }
 
     /// <summary>
-    /// Planta analitica 100% C# puro (zero UnityEngine) da <b>7a Fase — Capitulo VII: Fenda dos Destrocos (1000m x 1000m)</b>.
-    /// Topologia: <see cref="OpenWorldTopologyKind.CurvedZeroGDerelictGraveyard"/> — Cemiterio espacial em curva S:
+    /// Planta analitica 100% C# puro (zero UnityEngine) da <b>7a Fase — Capitulo VII: Fenda dos Destrocos (2000m x 2000m)</b>.
+    /// Topologia: <see cref="OpenWorldTopologyKind.CurvedZeroGDerelictGraveyard"/> — Cemiterio espacial em curva S
+    /// preservando integralmente o nucleo interno (+/-480m) e cercado pelo Anel Externo da Frota Abandonada (R = 700..850m)
+    /// conectado por 4 passarelas/estruturas cardeais (N/S/L/O) ate +/-980m:
     /// SO (Docas dos Rebocadores Civis, Spawn -380,-360) -> Sul (Cemiterio de Fragatas) -> SE (Campo de Conteineres a Deriva)
     /// -> Centro (Espinha Dorsal do Encouracado Partido) -> Oeste (Passarela do Abismo da Piloto Vex)
     /// -> NO/Norte (Cinturao das 3 Ancoras de Realidade) -> NE (Ponte de Comando do Cruzador Negro, Arena 340,340 R=58m).
@@ -96,12 +98,30 @@ namespace PlanetDiscover.Core.FendaDestrocos
     public static class FendaDestrocosWorldData
     {
         public const OpenWorldTopologyKind TopologyKind = OpenWorldTopologyKind.CurvedZeroGDerelictGraveyard;
-        public const float HalfExtentMeters = 500f;
+        public const float HalfExtentMeters = 1000f; // -1000m .. +1000m (2000m x 2000m)
         public const float DefaultSpawnX = -380f;
         public const float DefaultSpawnZ = -360f;
         public const float ArenaCenterX = 340f;
         public const float ArenaCenterZ = 340f;
         public const float ArenaRadius = 58f;
+
+        // Anel Externo da Frota Abandonada (2000x2000m; preserva nucleo interno +/-480m, Colossus NE e bloqueio da Eclusa)
+        public const float OuterFleetRingInnerRadius = 700f;
+        public const float OuterFleetRingOuterRadius = 850f;
+        public const float OuterFleetRingY = 1.0f;
+        public const float OuterCausewayHalfWidth = 18f;
+        public const float OuterCausewayEndAbs = 980f;
+        public const float NorthCausewayX = -110f;
+        public const float SouthCausewayX = -60f;
+        public const float WestCausewayZ = 30f;
+        public const float EastCausewayZ = 0f;
+
+        // Limites seguros 100% caminhaveis dentro de Deck_05_VexCatwalk para ondas do dilema moral de Vex
+        // (corrige o clamp incorreto em FendaDestrocosRuntimeController.Combat.cs:613-614 que usava [-168..-102] x [-48..52])
+        public const float VexDilemmaClampMinX = -410f;
+        public const float VexDilemmaClampMaxX = -260f;
+        public const float VexDilemmaClampMinZ = -40f;
+        public const float VexDilemmaClampMaxZ = 100f;
 
         // 5 Checkpoints oficiais para Fast-Travel [M] (preservando os 3 IDs canonicos de FendaDestrocosIds)
         public const string Checkpoint04CargoDriftId = "cp_fenda_04_cargo";
@@ -481,6 +501,27 @@ namespace PlanetDiscover.Core.FendaDestrocos
             if (InCircle(x, z, ArenaCenterX, ArenaCenterZ, ArenaRadius))
                 TryPlate(6.0f);
 
+            // 18. Anel Externo da Frota Abandonada (360° caminhavel em R = 700..850m, Y = 1.0m)
+            // Totalmente fora do nucleo interno (+/-480m), das Docas/Extracao SO, da Arena NE e do Colossus.
+            float r = (float)Math.Sqrt(x * x + z * z);
+            if (r >= OuterFleetRingInnerRadius && r <= OuterFleetRingOuterRadius)
+                TryPlate(OuterFleetRingY);
+
+            // 19. 4 Passarelas/Estruturas Cardeais de Cascos (N/S/L/O) conectando o nucleo ao Anel Externo e ate +/-980m
+            float spurEnd = OuterCausewayEndAbs - OuterCausewayHalfWidth;
+            // Norte (+Z): Cinturao das 3 Ancoras (-110, 380, Y=4.8m) -> Anel Externo -> Borda +980m
+            TryCapsuleBridge(NorthCausewayX, 380f, NorthCausewayX, 706f, OuterCausewayHalfWidth, 4.8f, OuterFleetRingY);
+            TryCapsuleBridge(NorthCausewayX, 832f, NorthCausewayX, spurEnd, OuterCausewayHalfWidth, OuterFleetRingY, OuterFleetRingY);
+            // Sul (-Z): Cemiterio de Fragatas (-60, -408, Y=1.0m) -> Anel Externo -> Borda -980m
+            TryCapsuleBridge(SouthCausewayX, -408f, SouthCausewayX, -706f, OuterCausewayHalfWidth, 1.0f, OuterFleetRingY);
+            TryCapsuleBridge(SouthCausewayX, -832f, SouthCausewayX, -spurEnd, OuterCausewayHalfWidth, OuterFleetRingY, OuterFleetRingY);
+            // Oeste (-X): Passarela de Vex (-435, 30, Y=4.0m) -> Anel Externo -> Borda -980m
+            TryCapsuleBridge(-435f, WestCausewayZ, -706f, WestCausewayZ, OuterCausewayHalfWidth, 4.0f, OuterFleetRingY);
+            TryCapsuleBridge(-832f, WestCausewayZ, -spurEnd, WestCausewayZ, OuterCausewayHalfWidth, OuterFleetRingY, OuterFleetRingY);
+            // Leste (+X): Espinha do Encouracado (108, 0, Y=3.0m) -> Anel Externo -> Borda +980m
+            TryCapsuleBridge(108f, EastCausewayZ, 706f, EastCausewayZ, OuterCausewayHalfWidth, 3.0f, OuterFleetRingY);
+            TryCapsuleBridge(832f, EastCausewayZ, spurEnd, EastCausewayZ, OuterCausewayHalfWidth, OuterFleetRingY, OuterFleetRingY);
+
             walkable = found;
             return found ? bestY : SampleTerrainVisualY(x, z);
         }
@@ -490,9 +531,9 @@ namespace PlanetDiscover.Core.FendaDestrocos
             float baseDrop = IsAbyssalRiftChasm(x, z) ? -14.5f : -7.5f;
             float ridge = PlanetaryHabitatSystem.SampleFbm2D(x * 0.008f + 11f, z * 0.008f - 7f, 707, 3) * 4.2f - 2.1f;
             float edge = Math.Max(Math.Abs(x), Math.Abs(z));
-            float outerDrop = PlanetaryHabitatSystem.Smoothstep(420f, 520f, edge) * 26.0f;
+            float outerDrop = PlanetaryHabitatSystem.Smoothstep(920f, 1000f, edge) * 26.0f;
             float cornerDist = (float)Math.Sqrt(x * x + z * z);
-            float cornerDrop = PlanetaryHabitatSystem.Smoothstep(560f, 740f, cornerDist) * 14.0f;
+            float cornerDrop = PlanetaryHabitatSystem.Smoothstep(1060f, 1360f, cornerDist) * 14.0f;
             return baseDrop + ridge - outerDrop - cornerDrop;
         }
 
@@ -666,7 +707,7 @@ namespace PlanetDiscover.Core.FendaDestrocos
                 "Abrir Super Bau do Cofre do Cruzador", "Open Dark Cruiser Vault Super Chest");
 
             // =========================================================================
-            // 2. NAVEGACAO MONUMENTAL, FRAGATAS INCLINADAS & CRUZADOR NEGRO (1000m)
+            // 2. NAVEGACAO MONUMENTAL, FRAGATAS INCLINADAS & CRUZADOR NEGRO (nucleo interno em mapa 2000m)
             // =========================================================================
             AddSlot("Landmark_DarkCruiser_Colossus", FendaDestrocosAssetCategory.Wreckage,
                 "Wreckage/ship_dark_cruiser_stern", "Models/AureaNexo/Ships/ship_imperial_merchant_frigate",

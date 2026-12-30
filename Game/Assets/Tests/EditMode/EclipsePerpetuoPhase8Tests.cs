@@ -64,7 +64,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void WalkableFloor_1000mYinYangEclipse_ReachesHabitatsShrinesCheckpointsAndBossArena()
         {
-            Assert.AreEqual(500f, EclipsePerpetuoWorldData.HalfExtentMeters, 0.01f);
+            Assert.AreEqual(1000f, EclipsePerpetuoWorldData.HalfExtentMeters, 0.01f);
             Assert.AreEqual(OpenWorldTopologyKind.YinYangEclipseHemispheres, EclipsePerpetuoWorldData.TopologyKind);
 
             EclipsePerpetuoWorldData.SampleWalkableFloorY(
@@ -72,7 +72,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(okSpawn, "Spawn inicial do Santuario do Eclipse deve ser caminhavel.");
 
             var reached = ComputeReachable(EclipsePerpetuoWorldData.DefaultSpawnX, EclipsePerpetuoWorldData.DefaultSpawnZ);
-            Assert.Greater(reached.Count, 1200, "Santuario do Eclipse 1000x1000m deve ter ampla malha caminhavel continua.");
+            Assert.Greater(reached.Count, 1200, "Santuario do Eclipse 2000x2000m deve ter ampla malha caminhavel continua.");
 
             var habitats = EclipsePerpetuoWorldData.GetPlanetaryHabitats();
             Assert.AreEqual(7, habitats.Count);

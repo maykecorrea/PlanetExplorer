@@ -479,7 +479,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             RenderSettings.ambientEquatorColor = new Color(0.36f, 0.48f, 0.40f);
             RenderSettings.ambientGroundColor = new Color(0.16f, 0.20f, 0.16f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.54f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 68f; RenderSettings.fogEndDistance = 440f;
+            RenderSettings.fogColor = new Color(0.54f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 120f; RenderSettings.fogEndDistance = 920f;
 
             // Volume Global URP AAA (prioridade 1 — abaixo do Abyss local priority 10): ACES Filmic, Bloom HDR, SplitToning 3-tons e Vinheta
             var postGo = new GameObject("VaelMora_GlobalPostVolume");
@@ -569,8 +569,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             RenderSettings.fogMode = FogMode.Linear;
             Color fogCol = Color.Lerp(new Color(0.54f, 0.70f, 0.60f), new Color(0.11f, 0.12f, 0.22f), s);
             RenderSettings.fogColor = fogCol;
-            RenderSettings.fogStartDistance = Mathf.Lerp(68f, 22f, s);
-            RenderSettings.fogEndDistance = Mathf.Lerp(440f, 165f, s);
+            RenderSettings.fogStartDistance = Mathf.Lerp(120f, 22f, s);
+            RenderSettings.fogEndDistance = Mathf.Lerp(920f, 165f, s);
 
             if (_cam != null && s > 0.05f)
                 _cam.backgroundColor = fogCol;
@@ -609,7 +609,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var cgo = new GameObject("Main Camera"); cgo.tag = "MainCamera";
                 _cam = cgo.AddComponent<Camera>(); cgo.AddComponent<AudioListener>();
             }
-            _cam.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters; _cam.nearClipPlane = 0.2f;
+            float farClip = Mathf.Max(6400f, PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters);
+            _cam.farClipPlane = farClip; _cam.nearClipPlane = 0.2f;
             RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(_cam);
 
             // Posiciona o pivô já no spawn do herói na Margem (NUNCA em 0,0,0, onde fica o paredão da borda do mapa!).
@@ -632,7 +633,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _vSurface.transform.SetParent(World.Root, false);
             _vSurface.transform.position = initialPivotPos + initialOffset;
             _vSurface.transform.LookAt(initialPivotPos + Vector3.up * 1.4f);
-            _vSurface.Target.TrackingTarget = _camPivot; _vSurface.Lens = LensSettings.Default; _vSurface.Lens.FieldOfView = 50f; _vSurface.Lens.FarClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+            _vSurface.Target.TrackingTarget = _camPivot; _vSurface.Lens = LensSettings.Default; _vSurface.Lens.FieldOfView = 50f; _vSurface.Lens.FarClipPlane = farClip;
             var fol = _vSurface.gameObject.AddComponent<CinemachineFollow>();
             _vSurfaceFollow = fol;
             fol.FollowOffset = initialOffset;
@@ -1328,7 +1329,6 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
         public void DebugDive() => TryDive();
 
-        private const float OpenHorizonPerimeterInsetMeters = 10f;
         private const float FlightMaxStepUpMeters = 4.5f;
 
         private bool IsHeroMountActive =>
@@ -1342,8 +1342,8 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private static bool WouldEscapeOpenHorizonPerimeter(Vector3 from, Vector3 to)
         {
-            const float min = OpenHorizonPerimeterInsetMeters + HeroRadius;
-            const float max = VaelMoraLayout.Size - OpenHorizonPerimeterInsetMeters - HeroRadius;
+            const float min = VaelMoraLayout.OuterWorldMinWalkable + HeroRadius;
+            const float max = VaelMoraLayout.OuterWorldMaxWalkable - HeroRadius;
             if (to.x < min && to.x < from.x) return true;
             if (to.x > max && to.x > from.x) return true;
             if (to.z < min && to.z < from.z) return true;

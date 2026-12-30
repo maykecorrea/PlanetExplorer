@@ -121,7 +121,7 @@ namespace PlanetDiscover.Core.SelvaVyr
             return "Head North and unlock the Alchemical Spore Barrier [F] to confront the Corrupted Alchemist.";
         }
 
-        /// <summary>Retorna (WorldX, WorldZ, ShortLabel) do próximo alvo cronológico no Minimapa (1000x1000m).</summary>
+        /// <summary>Retorna (WorldX, WorldZ, ShortLabel) do próximo alvo cronológico no Minimapa (2000x2000m).</summary>
         public (float x, float z, string label) GetNextObjectiveWaypoint()
         {
             if (Chapter06Completed || CrystalClaimed)

@@ -256,7 +256,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 RenderSettings.ambientSkyColor = new Color(0.55f, 0.72f, 0.66f);
                 RenderSettings.ambientEquatorColor = new Color(0.36f, 0.48f, 0.40f);
                 RenderSettings.ambientGroundColor = new Color(0.16f, 0.2f, 0.16f);
-                RenderSettings.fogColor = new Color(0.55f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 60f; RenderSettings.fogEndDistance = 420f;
+                RenderSettings.fogColor = new Color(0.55f, 0.70f, 0.60f); RenderSettings.fogStartDistance = 120f; RenderSettings.fogEndDistance = 920f;
             }
         }
 

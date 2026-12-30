@@ -85,17 +85,23 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
     }
 
     /// <summary>
-    /// Planta analitica 100% C# puro (zero UnityEngine) da <b>8a Fase — Capitulo VIII: Santuario do Eclipse Perpetuo (1000m x 1000m)</b>.
+    /// Planta analitica 100% C# puro (zero UnityEngine) da <b>8a Fase — Capitulo VIII: Santuario do Eclipse Perpetuo (2000m x 2000m Full Desktop)</b>.
     /// Topologia: <see cref="OpenWorldTopologyKind.YinYangEclipseHemispheres"/> — Hemisferios Gemeos Yin-Yang divididos pela Crista da Penumbra em S:
     /// Oeste (X &lt; 0): Acropole de Marmore Solar (<see cref="HabitatEnvironmentEffect.SolarHeatPolarity"/>);
     /// Leste (X &gt; 0): Catacumbas de Obsidiana Congelada (<see cref="HabitatEnvironmentEffect.UmbralChillPolarity"/>);
     /// Centro em S: Crista da Penumbra (<see cref="HabitatEnvironmentEffect.PenumbraHarmony"/>);
-    /// Spawn no Portao Sul (0, -390) e convergencia na Catedral do Anel do Eclipse ao Norte (Arena 0, 350, R=58m).
+    /// Spawn no Portao Sul (0, -390) e convergencia na Catedral do Anel do Eclipse ao Norte (Arena 0, 350, R=58m),
+    /// cercados pelo Anel do Horizonte Yin-Yang (R = 460..920m) e 4 grandes calcadas (N/S/L/O) ate ±980m.
     /// </summary>
     public static class EclipsePerpetuoWorldData
     {
         public const OpenWorldTopologyKind TopologyKind = OpenWorldTopologyKind.YinYangEclipseHemispheres;
-        public const float HalfExtentMeters = 500f;
+        public const float HalfExtentMeters = 1000f;
+        public const float InnerCoreHalfExtentMeters = 480f;
+        public const float OuterRingInnerRadiusMeters = 505f;
+        public const float OuterRingOuterRadiusMeters = 920f;
+        public const float CausewayOuterExtentMeters = 980f;
+        public const float CausewayHalfWidthMeters = 36f;
         public const float DefaultSpawnX = 0f;
         public const float DefaultSpawnZ = -390f;
         public const float ArenaCenterX = 0f;
@@ -493,8 +499,81 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
             if (InCircle(x, z, ArenaCenterX, ArenaCenterZ, ArenaRadius))
                 TryPlate(5.0f);
 
+            // 8. 4 Grandes Calcadas Exteriores (N/S/L/O, 72m de largura ate ±980m)
+            if (Math.Abs(x) <= CausewayHalfWidthMeters && z <= -438f && z >= -CausewayOuterExtentMeters)
+                TryPlate(0.0f);
+            if (Math.Abs(z - 10f) <= CausewayHalfWidthMeters && x <= -430f && x >= -CausewayOuterExtentMeters)
+                TryPlate(2.0f);
+            if (Math.Abs(z - 25f) <= CausewayHalfWidthMeters && x >= 430f && x <= CausewayOuterExtentMeters)
+                TryPlate(2.6f);
+            if (Math.Abs(x) <= CausewayHalfWidthMeters && z >= OuterRingInnerRadiusMeters && z <= CausewayOuterExtentMeters)
+                TryPlate(1.8f);
+
+            // 9. Anel do Horizonte Yin-Yang caminhavel (R = 505..920m, fora da pegada da Cidadela Norte)
+            if (IsOuterHorizonRing(x, z))
+                TryPlate(SampleOuterRingBaseY(x, z));
+
             walkable = found;
             return found ? bestY : SampleTerrainVisualY(x, z);
+        }
+
+        public static bool IsOuterCauseway(float x, float z)
+        {
+            float hw = CausewayHalfWidthMeters;
+            return (Math.Abs(x) <= hw && z <= -438f && z >= -CausewayOuterExtentMeters)
+                || (Math.Abs(z - 10f) <= hw && x <= -430f && x >= -CausewayOuterExtentMeters)
+                || (Math.Abs(z - 25f) <= hw && x >= 430f && x <= CausewayOuterExtentMeters)
+                || (Math.Abs(x) <= hw && z >= OuterRingInnerRadiusMeters && z <= CausewayOuterExtentMeters);
+        }
+
+        public static bool IsOuterHorizonRing(float x, float z)
+        {
+            if (PlanetaryHabitatSystem.InEllipse(x, z, 0f, 452f, 54f, 50f))
+                return false;
+            float rSq = x * x + z * z;
+            return rSq >= OuterRingInnerRadiusMeters * OuterRingInnerRadiusMeters
+                && rSq <= OuterRingOuterRadiusMeters * OuterRingOuterRadiusMeters;
+        }
+
+        public static float SampleOuterRingBaseY(float x, float z)
+        {
+            float r = (float)Math.Sqrt(x * x + z * z);
+            float ridgeX = SamplePenumbraRidgeCenterX(z);
+            float signed = x - ridgeX;
+            float solarSide = PlanetaryHabitatSystem.Smoothstep(140f, -140f, signed);
+            float obsidianSide = 1f - solarSide;
+
+            float southLift = PlanetaryHabitatSystem.Smoothstep(-620f, -180f, z);
+            float baseY = southLift * Lerp(2.6f, 2.0f, solarSide);
+
+            float causewayDist = SampleCausewayDistanceAndY(x, z, out float causewayY);
+            float causewayBlend = 1f - PlanetaryHabitatSystem.Smoothstep(CausewayHalfWidthMeters, 118f, causewayDist);
+            baseY = Lerp(baseY, causewayY, causewayBlend);
+
+            float ringInnerFade = PlanetaryHabitatSystem.Smoothstep(OuterRingInnerRadiusMeters, OuterRingInnerRadiusMeters + 43f, r);
+            float ringOuterFade = 1f - PlanetaryHabitatSystem.Smoothstep(OuterRingOuterRadiusMeters - 45f, OuterRingOuterRadiusMeters, r);
+            float causewayClear = PlanetaryHabitatSystem.Smoothstep(CausewayHalfWidthMeters + 4f, 118f, causewayDist);
+            float reliefMask = ringInnerFade * ringOuterFade * causewayClear;
+
+            // Gentle Solar West stepped marble terraces (low grade for smooth mounts and monsters)
+            float solarFbm = PlanetaryHabitatSystem.SampleFbm2D(x * 0.0045f + 2.3f, z * 0.0045f - 1.7f, 811, 3);
+            float terracePhase = (r - 500f) * 0.012f + (solarFbm - 0.5f) * 0.9f;
+            float tFloor = (float)Math.Floor(terracePhase);
+            float tFrac = terracePhase - tFloor;
+            float tStep = PlanetaryHabitatSystem.Smoothstep(0.55f, 0.95f, tFrac);
+            float solarRelief = (float)Math.Sin((tFloor + tStep) * 1.15f) * 0.95f * solarSide;
+
+            // Undulating Obsidian East basalt shelves (low grade for smooth mounts and monsters)
+            float obsFbm = PlanetaryHabitatSystem.SampleFbm2D(x * 0.0062f - 4.1f, z * 0.0062f + 5.3f, 829, 3);
+            float obsWave = (float)Math.Sin((r * 0.014f) + obsFbm * 2.2f) * 0.85f;
+            float obsRelief = ((obsFbm - 0.48f) * 2.1f + obsWave * 0.55f) * obsidianSide;
+
+            // S-curve Penumbra seam channel and twin flanking twilight crests
+            float absRidge = Math.Abs(signed);
+            float seamLip = (1f - PlanetaryHabitatSystem.Smoothstep(0f, 34f, Math.Abs(absRidge - 74f))) * 0.85f;
+            float seamChannel = -(1f - PlanetaryHabitatSystem.Smoothstep(18f, 52f, absRidge)) * 0.55f;
+
+            return baseY + (solarRelief + obsRelief + seamLip + seamChannel) * reliefMask;
         }
 
         public static float SampleTerrainVisualY(float x, float z)
@@ -503,11 +582,75 @@ namespace PlanetDiscover.Core.EclipsePerpetuo
             float ridgeX = SamplePenumbraRidgeCenterX(z);
             float polarWave = (float)(Math.Sin((x - ridgeX) * 0.015f) * 2.2f);
             float noise = PlanetaryHabitatSystem.SampleFbm2D(x * 0.008f - 5f, z * 0.008f + 9f, 808, 3) * 3.8f - 1.9f;
+            float innerY = baseDrop + polarWave + noise;
+
+            float r = (float)Math.Sqrt(x * x + z * z);
+            if (r <= 460f)
+                return innerY;
+
+            // Smooth transition from inner ±460m basin up to the walkable Outer Yin-Yang Horizon Ring
+            float outerRingY = SampleOuterRingBaseY(x, z);
+            float ringBlend = PlanetaryHabitatSystem.Smoothstep(460f, OuterRingInnerRadiusMeters, r);
+            float y = Lerp(innerY, outerRingY, ringBlend);
+
+            // Slight bed recess directly under the 4 paved causeway decks to eliminate z-fighting
+            float causewayDist = SampleCausewayDistanceAndY(x, z, out _);
             float edge = Math.Max(Math.Abs(x), Math.Abs(z));
-            float outerDrop = PlanetaryHabitatSystem.Smoothstep(420f, 520f, edge) * 26.0f;
-            float cornerDist = (float)Math.Sqrt(x * x + z * z);
-            float cornerDrop = PlanetaryHabitatSystem.Smoothstep(560f, 740f, cornerDist) * 14.0f;
-            return baseDrop + polarWave + noise - outerDrop - cornerDrop;
+            if (edge <= CausewayOuterExtentMeters + 6f)
+            {
+                float bedMask = (1f - PlanetaryHabitatSystem.Smoothstep(CausewayHalfWidthMeters, CausewayHalfWidthMeters + 14f, causewayDist))
+                    * PlanetaryHabitatSystem.Smoothstep(450f, OuterRingInnerRadiusMeters, r)
+                    * (1f - PlanetaryHabitatSystem.Smoothstep(CausewayOuterExtentMeters - 6f, CausewayOuterExtentMeters + 6f, edge));
+                y -= bedMask * 0.25f;
+            }
+
+            // Perimeter basalt/solar rim near R = 920..990m (parted cleanly around N/S/E/W causeways)
+            float rimRise = PlanetaryHabitatSystem.Smoothstep(OuterRingOuterRadiusMeters, 962f, r);
+            if (rimRise > 0.001f)
+            {
+                float causewayOpen = PlanetaryHabitatSystem.Smoothstep(CausewayHalfWidthMeters + 2f, 118f, causewayDist);
+                float rimTaper = 1f - PlanetaryHabitatSystem.Smoothstep(962f, 998f, edge);
+                float solarSide = PlanetaryHabitatSystem.Smoothstep(120f, -120f, x - ridgeX);
+                float rimNoise = PlanetaryHabitatSystem.SampleFbm2D(x * 0.009f + 1.5f, z * 0.009f - 3.7f, 853, 3);
+                float rimHeight = Lerp(14.5f + rimNoise * 9.0f, 11.5f + rimNoise * 6.5f, solarSide);
+                y += rimRise * rimTaper * causewayOpen * rimHeight;
+            }
+
+            // Smoothly taper extreme perimeter edges into the EndlessHorizonVista skirt (-2.5m)
+            float edgeTaper = PlanetaryHabitatSystem.Smoothstep(964f, 998f, edge);
+            if (edgeTaper > 0.001f)
+                y = Lerp(y, -2.5f, edgeTaper);
+
+            return y;
+        }
+
+        private static float SampleCausewayDistanceAndY(float x, float z, out float causewayY)
+        {
+            float dS = DistanceToSegment(x, z, 0f, -438f, 0f, -CausewayOuterExtentMeters);
+            float dW = DistanceToSegment(x, z, -430f, 10f, -CausewayOuterExtentMeters, 10f);
+            float dE = DistanceToSegment(x, z, 430f, 25f, CausewayOuterExtentMeters, 25f);
+            float dN = DistanceToSegment(x, z, 0f, OuterRingInnerRadiusMeters, 0f, CausewayOuterExtentMeters);
+
+            float bestD = dS;
+            causewayY = 0.0f;
+            if (dW < bestD) { bestD = dW; causewayY = 2.0f; }
+            if (dE < bestD) { bestD = dE; causewayY = 2.6f; }
+            if (dN < bestD) { bestD = dN; causewayY = 1.8f; }
+            return bestD;
+        }
+
+        private static float DistanceToSegment(float x, float z, float ax, float az, float bx, float bz)
+        {
+            float abx = bx - ax;
+            float abz = bz - az;
+            float lenSq = abx * abx + abz * abz;
+            if (lenSq < 1e-6f) return (float)Math.Sqrt((x - ax) * (x - ax) + (z - az) * (z - az));
+            float t = Clamp01(((x - ax) * abx + (z - az) * abz) / lenSq);
+            float px = ax + abx * t;
+            float pz = az + abz * t;
+            float dx = x - px;
+            float dz = z - pz;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
         public static (float x, float z, string label) GetNextObjectiveWaypoint(EclipsePerpetuoProgress p)

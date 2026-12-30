@@ -85,15 +85,20 @@ namespace PlanetDiscover.Core.FerrumIX
     }
 
     /// <summary>
-    /// Planta analítica 100% C# puro (zero UnityEngine) da <b>3ª Fase — Ferrum-IX (1000m × 1000m)</b>:
+    /// Planta analítica 100% C# puro (zero UnityEngine) da <b>3ª Fase — Ferrum-IX (2000m × 2000m)</b>:
     /// topologia <b>Caldeira Vulcânica em Espiral Descendente</b> (<see cref="OpenWorldTopologyKind.DescendingVolcanicSpiralCaldera"/>),
-    /// descendo do NO (<c>(-360, 340)</c>, <c>Y = +24m</c>) até a Arena SE do General Kargos (<c>(290, -240)</c>, <c>Y = 0m</c>),
-    /// conectada por estradas espirais contínuas, viadutos de ferro sobre rios de lava e 7 habitats distintos.
+    /// preservando integralmente o núcleo interno (<c>±480m</c>) do NO (<c>(-360, 340)</c>, <c>Y = +24m</c>) até a Arena SE do General Kargos (<c>(290, -240)</c>, <c>Y = 0m</c>),
+    /// cercado por um Anel da Caldeira Externa caminhável (<c>R = 455..920m</c>) conectado por 4 rampas/viadutos cardeais.
     /// </summary>
     public static class FerrumIXWorldData
     {
         public const OpenWorldTopologyKind Topology = OpenWorldTopologyKind.DescendingVolcanicSpiralCaldera;
-        public const float HalfExtentMeters = 500f; // -500m .. +500m (1000m × 1000m)
+        public const float HalfExtentMeters = 1000f; // -1000m .. +1000m (2000m × 2000m)
+
+        // Anel da Caldeira Externa caminhável (fronteira basáltica 2000x2000m preservando todo o núcleo ±480m)
+        public const float OuterRingInnerRadius = 455f;
+        public const float OuterRingOuterRadius = 920f;
+        public const float OuterRingBaseElevationY = 3.0f;
 
         public const float DefaultSpawnX = -360f;
         public const float DefaultSpawnZ = 340f;
@@ -147,6 +152,22 @@ namespace PlanetDiscover.Core.FerrumIX
             // Antecâmara SE -> Arena Kargos SE (Rampa do Portão Blindado)
             new[] {  175f,-310f,  3f,   258f,-258f,  0f,  26f },
             new[] {  258f,-258f,  0f,   290f,-240f,  0f,  28f }
+        };
+
+        // 4 rampas/viadutos cardeais conectando o núcleo interno ao Anel da Caldeira Externa (R = 455..920m)
+        // Formato: (ax, az, ay, bx, bz, byOrNaN, halfWidth) — NaN resolve dinamicamente via SampleOuterRingHeight(bx, bz)
+        private static readonly float[][] OuterCausewaySegments =
+        {
+            // Norte (+Z): H2 Deserto de Cinzas -> Anel Externo
+            new[] {    0f,  454f, 20.0f,    0f,  574f, float.NaN, 20f },
+            // Leste (+X): Espiral Leste -> Viaduto sobre lava -> Anel Externo
+            new[] {  292f,   28f, 12.0f,  440f,    0f, 8.0f,      20f },
+            new[] {  440f,    0f,  8.0f,  560f,    0f, float.NaN, 20f },
+            // Sul (-Z): H6 Fossas de Escavação (25m a leste da AcidPit_South) -> Anel Externo
+            new[] {   60f, -434f,  6.0f,   60f, -564f, float.NaN, 20f },
+            // Oeste (-X): H4 Aquedutos -> Anel Externo
+            new[] { -266f,   40f, 14.0f, -420f,   40f, 9.0f,      20f },
+            new[] { -420f,   40f,  9.0f, -560f,   40f, float.NaN, 20f }
         };
 
         public static string GetZoneDisplayName(FerrumIXZoneId zone, bool english = false)
@@ -228,19 +249,77 @@ namespace PlanetDiscover.Core.FerrumIX
         }
 
         /// <summary>
-        /// Amostra a altura caminhável oficial <c>Y</c> em qualquer coordenada do mundo 1000m × 1000m.
-        /// Todas as 7 áreas/habitats se conectam por estradas espirais e viadutos contínuos sem lacunas.
+        /// Retorna <c>true</c> quando (x, z) cai em uma das 8 plataformas elevadas ou estradas espirais internas originais.
         /// </summary>
-        public static float SampleWalkableFloorY(float x, float z, out bool walkable)
+        public static bool IsOnInnerDeckOrRoad(float x, float z)
+        {
+            return TrySampleInnerDeckOrRoadY(x, z, out _);
+        }
+
+        /// <summary>
+        /// Retorna <c>true</c> quando (x, z) cai sobre uma das 4 rampas/viadutos cardeais de acesso ao Anel Externo.
+        /// </summary>
+        public static bool IsOnOuterCauseway(float x, float z, float extraMarginMeters = 0f)
+        {
+            float margin = Math.Max(0f, extraMarginMeters);
+            for (int i = 0; i < OuterCausewaySegments.Length; i++)
+            {
+                var s = OuterCausewaySegments[i];
+                float endY = float.IsNaN(s[5]) ? SampleOuterRingHeight(s[3], s[4]) : s[5];
+                if (TrySampleSegment(x, z, s[0], s[1], s[2], s[3], s[4], endY, s[6] + margin, out _))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Retorna <c>true</c> quando (x, z) está no Anel da Caldeira Externa basáltico (R = 455..920m),
+        /// fora de canais de lava e trincheiras ácidas.
+        /// </summary>
+        public static bool IsOnOuterCalderaRing(float x, float z)
+        {
+            float radial = (float)Math.Sqrt(x * x + z * z);
+            if (radial < OuterRingInnerRadius || radial > OuterRingOuterRadius)
+                return false;
+            return !IsMoltenLavaChannel(x, z) && !IsAcidTrench(x, z);
+        }
+
+        /// <summary>
+        /// Altura suave e ondulada do Anel da Caldeira Externa (faixa garantida [0.0m, 6.0m]),
+        /// ficando sempre abaixo dos decks internos e rampas cardeais (zero clipping).
+        /// </summary>
+        public static float SampleOuterRingHeight(float x, float z)
+        {
+            float macro = PlanetaryHabitatSystem.SampleFbm2D(x * 0.0032f, z * 0.0032f, seed: 307, octaves: 3);
+            float detail = PlanetaryHabitatSystem.SampleFbm2D(x * 0.011f, z * 0.011f, seed: 311, octaves: 2);
+            return OuterRingBaseElevationY + (macro - 0.5f) * 4.5f + (detail - 0.5f) * 1.5f;
+        }
+
+        /// <summary>
+        /// Retorna os 6 segmentos (ax, az, ay, bx, bz, by, halfWidth) das 4 rampas/viadutos cardeais com Y final já resolvido.
+        /// </summary>
+        public static float[][] GetOuterCausewaySegments()
+        {
+            var resolved = new float[OuterCausewaySegments.Length][];
+            for (int i = 0; i < OuterCausewaySegments.Length; i++)
+            {
+                var s = OuterCausewaySegments[i];
+                float endY = float.IsNaN(s[5]) ? SampleOuterRingHeight(s[3], s[4]) : s[5];
+                resolved[i] = new[] { s[0], s[1], s[2], s[3], s[4], endY, s[6] };
+            }
+            return resolved;
+        }
+
+        private static bool TrySampleInnerDeckOrRoadY(float x, float z, out float bestY)
         {
             bool found = false;
-            float bestY = -12f;
+            float accY = -12f;
 
             void TryPlate(float y)
             {
-                if (!found || y > bestY)
+                if (!found || y > accY)
                 {
-                    bestY = y;
+                    accY = y;
                     found = true;
                 }
             }
@@ -285,46 +364,103 @@ namespace PlanetDiscover.Core.FerrumIX
                     TryPlate(segY);
             }
 
+            bestY = accY;
+            return found;
+        }
+
+        private static float ApplyDeckClearanceClamps(float x, float z, float y)
+        {
+            if (PlanetaryHabitatSystem.InEllipse(x, z, ArenaCenterX, ArenaCenterZ, ArenaRadius + 24f, ArenaRadius + 24f))
+                y = Math.Min(y, -4.5f);
+            if (PlanetaryHabitatSystem.InEllipse(x, z, 60f, -360f, 128f, 92f))
+                y = Math.Min(y, 2.0f);
+            return y;
+        }
+
+        private static float Smoothstep01(float edge0, float edge1, float value)
+        {
+            float span = edge1 - edge0;
+            if (Math.Abs(span) < 1e-6f) return value >= edge1 ? 1f : 0f;
+            float t = Clamp01((value - edge0) / span);
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>
+        /// Amostra a altura caminhável oficial <c>Y</c> em qualquer coordenada do mundo 2000m × 2000m.
+        /// Todas as 7 áreas/habitats internas permanecem intactas e conectadas via 4 rampas cardeais ao Anel da Caldeira Externa (R = 455..920m).
+        /// </summary>
+        public static float SampleWalkableFloorY(float x, float z, out bool walkable)
+        {
+            bool found = TrySampleInnerDeckOrRoadY(x, z, out float bestY);
+
+            void TryPlate(float y)
+            {
+                if (!found || y > bestY)
+                {
+                    bestY = y;
+                    found = true;
+                }
+            }
+
+            // 4 rampas/viadutos cardeais conectando o núcleo interno ao Anel da Caldeira Externa
+            for (int i = 0; i < OuterCausewaySegments.Length; i++)
+            {
+                var s = OuterCausewaySegments[i];
+                float endY = float.IsNaN(s[5]) ? SampleOuterRingHeight(s[3], s[4]) : s[5];
+                if (TrySampleSegment(x, z, s[0], s[1], s[2], s[3], s[4], endY, s[6], out float segY))
+                    TryPlate(segY);
+            }
+
+            // Anel da Caldeira Externa basáltico (R = 455..920m, fora de lava e trincheiras ácidas)
+            if (IsOnOuterCalderaRing(x, z))
+            {
+                float ringY = ApplyDeckClearanceClamps(x, z, SampleOuterRingHeight(x, z));
+                TryPlate(ringY);
+            }
+
             walkable = found;
             return found ? bestY : SampleTerrainVisualY(x, z);
         }
 
         /// <summary>
         /// Altura visual do relevo vulcânico fora das plataformas.
-        /// Borda aberta em declive suave sem paredão: em (±515, ±515), Y é bem negativo (&lt; 0m).
+        /// Preserva a caldeira interna, transiciona suavemente para o Anel da Caldeira Externa (R = 455..920m)
+        /// e abre em declive suave além de 920m..985m para o Horizonte Sem Fim (zero paredão!).
         /// </summary>
         public static float SampleTerrainVisualY(float x, float z)
         {
             if (IsMoltenLavaChannel(x, z)) return -9.2f;
             if (IsAcidTrench(x, z)) return -5.6f;
 
-            // Inclinação macro da caldeira descendo do NO (+16m) para SE (-6m)
-            float nx = Math.Max(-1f, Math.Min(1f, x / HalfExtentMeters));
-            float nz = Math.Max(-1f, Math.Min(1f, z / HalfExtentMeters));
-            float calderaSlope = (-nx + nz) * 7.5f + 4.0f;
+            // Inclinação macro da caldeira interna preservada na faixa ±500m (+16m NO -> -6m SE)
+            float innerNx = Math.Max(-1f, Math.Min(1f, x / 500f));
+            float innerNz = Math.Max(-1f, Math.Min(1f, z / 500f));
+            float calderaSlope = (-innerNx + innerNz) * 7.5f + 4.0f;
 
             float fbm = PlanetaryHabitatSystem.SampleFbm2D(x * 0.0085f, z * 0.0085f, seed: 303, octaves: 4);
             float ridge = (fbm - 0.5f) * 14f;
+            float innerY = calderaSlope + ridge;
 
-            // Depressão aberta suave nas bordas para o Horizonte Sem Fim (zero paredão!)
-            float edgeX = Math.Max(0f, Math.Abs(x) - 390f);
-            float edgeZ = Math.Max(0f, Math.Abs(z) - 390f);
-            float edgeDist = Math.Max(edgeX, edgeZ);
+            // Anel da Caldeira Externa basáltico plano-ondulado (R = 455..920m)
             float radial = (float)Math.Sqrt(x * x + z * z);
-            float cornerDrop = Math.Max(0f, radial - 470f) * 0.11f;
-            float openDrop = edgeDist * 0.16f + cornerDrop;
+            float outerY = SampleOuterRingHeight(x, z);
+            float ringBlend = Smoothstep01(415f, OuterRingInnerRadius, radial);
+            float y = ringBlend >= 1f ? outerY : Lerp(innerY, outerY, ringBlend);
 
-            float y = calderaSlope + ridge - openDrop;
+            // Depressão aberta suave nas bordas 920..985m+ para o Horizonte Sem Fim (zero paredão!)
+            float edgeDist = Math.Max(0f, Math.Max(Math.Abs(x), Math.Abs(z)) - OuterRingOuterRadius);
+            float radialBeyond = Math.Max(0f, radial - OuterRingOuterRadius);
+            float openDrop = Math.Min(radialBeyond, 65f) * 0.22f
+                           + Math.Max(0f, radialBeyond - 65f) * 0.08f
+                           + edgeDist * 0.14f;
+            y -= openDrop;
 
             // Mantém a malha abaixo dos pisos caminháveis mais próximos para evitar clipping
-            if (PlanetaryHabitatSystem.InEllipse(x, z, ArenaCenterX, ArenaCenterZ, ArenaRadius + 24f, ArenaRadius + 24f))
-                y = Math.Min(y, -4.5f);
-            if (PlanetaryHabitatSystem.InEllipse(x, z, 60f, -360f, 128f, 92f))
-                y = Math.Min(y, 2.0f);
+            y = ApplyDeckClearanceClamps(x, z, y);
 
-            // Rebaixo garantido nas extremidades além de ±490m
-            if (Math.Abs(x) >= 490f || Math.Abs(z) >= 490f)
-                y = Math.Min(y, -8.5f - openDrop * 0.25f);
+            // Rebaixo garantido nas extremidades além de ±985m
+            if (Math.Abs(x) >= 985f || Math.Abs(z) >= 985f)
+                y = Math.Min(y, -8.5f - openDrop * 0.20f);
 
             return y;
         }

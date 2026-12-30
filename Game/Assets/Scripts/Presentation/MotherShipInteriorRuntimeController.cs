@@ -2596,6 +2596,12 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        private static bool IsQuickConquestDisabledBySecretCatalog(string planetId)
+        {
+            return SecretPlanetSceneCatalog.TryGetByPlanetId(planetId, out var spec)
+                && !spec.SupportsPlanetaryConquestRts;
+        }
+
         private void OpenArchonFortressFromMotherShip()
         {
             if (_session == null) return;
@@ -2635,6 +2641,15 @@ namespace PlanetDiscover.Presentation
 
             _session.PlanetConquest?.EnsureInitializedForGalaxy(_session.Galaxy);
             bool isUnderSiege = _session.PlanetConquest != null && _session.PlanetConquest.IsPlanetUnderSiege(planetId);
+            if (!isUnderSiege && IsQuickConquestDisabledBySecretCatalog(planetId))
+            {
+                ShowToast(ConquestLocalization.Format(
+                    "conquest.not_supported_secret",
+                    "{0} não suporta Conquista Planetária RTS.",
+                    "{0} does not support Planetary Conquest RTS.",
+                    !string.IsNullOrWhiteSpace(planetName) ? planetName : planetId));
+                return;
+            }
             bool isSecretPlanet = IsSecretQuickConquestPlanetId(planetId);
 
             if (isUnderSiege || isSecretPlanet)
@@ -3042,7 +3057,7 @@ namespace PlanetDiscover.Presentation
                             });
                             continue;
                         }
-                        if (IsSecretQuickConquestPlanetId(p.PlanetId)) continue;
+                        if (IsSecretQuickConquestPlanetId(p.PlanetId) || IsQuickConquestDisabledBySecretCatalog(p.PlanetId)) continue;
                         if (!SquadPlanetTheaterCatalog.IsConquerablePlanetId(p.PlanetId)) continue;
                         var rec = conquestMgr.GetOrCreateRecord(p);
                         if (rec == null || rec.IsConquered) continue;
@@ -3067,7 +3082,7 @@ namespace PlanetDiscover.Presentation
                 for (int i = 0; i < SecretQuickConquestPlanetIds.Length; i++)
                 {
                     string secretId = SecretQuickConquestPlanetIds[i];
-                    if (string.IsNullOrWhiteSpace(secretId) || seenQuickIds.Contains(secretId)) continue;
+                    if (string.IsNullOrWhiteSpace(secretId) || seenQuickIds.Contains(secretId) || IsQuickConquestDisabledBySecretCatalog(secretId)) continue;
                     var p = _session.Galaxy?.GetPlanetOrSecret(secretId);
                     if (p == null || string.IsNullOrWhiteSpace(p.PlanetId)) continue;
                     string pName = string.IsNullOrWhiteSpace(p.Name) ? p.PlanetId : p.Name;

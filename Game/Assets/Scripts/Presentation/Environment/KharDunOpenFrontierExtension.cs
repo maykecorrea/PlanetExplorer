@@ -9,7 +9,7 @@ using UnityEngine.Rendering;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Extensao de mundo aberto 1000m x 1000m de Khar-Dun ao redor do Cenario A preservado (0..230m x 0..141m).
+    /// Extensao de mundo aberto 2000m x 2000m de Khar-Dun ao redor do Cenario A preservado (0..230m x 0..141m).
     /// Constroi o anel desertico em chunks sem z-fighting sob o nucleo, instancia marcos 3D verificados em disco
     /// (sem MeshCollider pesado) e anexa o <see cref="PlanetaryHabitatRuntimeDirector"/> com os 7 habitats e 6 santuarios.
     /// </summary>
@@ -20,8 +20,14 @@ namespace PlanetDiscover.Presentation
         public const string BaseCraterCheckpointId = "cp_kd_base_crater";
         public const string BaseCraterHabitatId = "khardun_cratera_nave";
         public const string FrontierShaderName = "PlanetDiscover/Environment/OpenWorldFrontierTerrain";
-        public const int FrontierChunksPerSide = 6;
+        public const int FrontierChunksPerSide = 10;
         public const int FrontierQuadsPerChunk = 48;
+        /// <summary>
+        /// Resolucao desktop reservada (parity com os demais mundos 2000m). O shader PD_OpenWorldFrontierTerrain
+        /// consome splat RGBA por vertice atualmente, evitando alocacao ociosa de textura GPU.
+        /// </summary>
+        public const int SplatResolution = 1024;
+        private const float MinDesktopFarClipMeters = 6400f;
 
         public const string FrontierSandAlbedoPath = "Textures/ScenarioPhase1/sand_01_diff_2k";
         public const string FrontierSandNormalPath = "Textures/ScenarioPhase1/sand_01_nor_gl_2k";
@@ -67,7 +73,7 @@ namespace PlanetDiscover.Presentation
             Action<string, float> toastCallback = null,
             bool isEnglish = false)
         {
-            var host = new GameObject("KharDun_OpenFrontier_1000x1000");
+            var host = new GameObject("KharDun_OpenFrontier_2000x2000");
             if (parent != null)
                 host.transform.SetParent(parent, false);
 
@@ -262,8 +268,9 @@ namespace PlanetDiscover.Presentation
             _isEnglish = isEnglish;
 
             var cam = Camera.main;
-            if (cam != null && cam.farClipPlane < EndlessHorizonVistaRules.MinFarClipMeters)
-                cam.farClipPlane = EndlessHorizonVistaRules.MinFarClipMeters;
+            float requiredFarClip = Mathf.Max(EndlessHorizonVistaRules.MinFarClipMeters, MinDesktopFarClipMeters);
+            if (cam != null && cam.farClipPlane < requiredFarClip)
+                cam.farClipPlane = requiredFarClip;
 
             Material frontierMaterial = CreateFrontierTerrainMaterial(out bool usesSplatShader);
 
@@ -354,7 +361,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // 1 ProceduralFoliageCarpetController por habitat externo (6) garante cobertura uniforme
-            // em todos os 1000×1000 m sem truncar o orçamento no sul antes de chegar ao norte.
+            // nos 6 habitats principais da fronteira 2000x2000 m sem truncar o orcamento no sul antes de chegar ao norte.
             for (int i = 0; i < habitats.Count; i++)
             {
                 var hab = habitats[i];
