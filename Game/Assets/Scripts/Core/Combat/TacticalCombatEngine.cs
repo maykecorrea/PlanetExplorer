@@ -782,7 +782,7 @@ namespace PlanetDiscover.Core.Combat
             out string reason)
         {
             var reports = new List<CombatHitReport>();
-            var skill = JobCatalog.GetSkill(skillId);
+            var skill = MonsterTacticalAI.ResolveSkill(skillId);
             if (attacker == null || !attacker.IsAlive || skill == null || skill.Kind != SkillKind.Active)
             {
                 reason = "Unidade ou habilidade inválida.";
@@ -880,21 +880,39 @@ namespace PlanetDiscover.Core.Combat
             int attackerH = Grid.PeekTile(attacker.Position.X, attacker.Position.Z).Height;
             var affected = GetAffectedTiles(targetCenter, skill);
 
+            bool isFriendlySupport = IsFriendlySupportSkill(skill);
             foreach (var pos in affected)
             {
                 var target = GetUnitAt(pos);
                 if (target == null && skill.IsHeal)
                     target = GetDownedUnitAt(pos); // Permite reviver aliado ou monstro caído dentro dos 3 rounds!
                 if (target == null) continue;
+                if (isFriendlySupport ? target.IsPlayerTeam != attacker.IsPlayerTeam : target.IsPlayerTeam == attacker.IsPlayerTeam)
+                    continue;
 
                 var report = ResolveTargetHit(attacker, target, skill, attackerH);
-                reports.Add(report);
+                if (report != null)
+                    reports.Add(report);
+            }
+
+            // Alinhamento com a descrição de [★★ T2] Ruptura Tática (JobAndProgressionSystem / SkillPlayerTooltipText): concede Escudo ao conjurador.
+            if (string.Equals(skill.Id, "skill_grad_tier2", StringComparison.OrdinalIgnoreCase) && attacker.IsAlive)
+            {
+                ApplyStatus(attacker, StatusEffectType.Shield, skill.StatusDuration > 0f ? skill.StatusDuration : 6f);
             }
 
             reason = reports.Count > 0
                 ? $"{attacker.DisplayNameWithStars} usou {skill.Name}!"
                 : $"{attacker.DisplayNameWithStars} usou {skill.Name}, mas não atingiu ninguém.";
             return reports;
+        }
+
+        private static bool IsFriendlySupportSkill(SkillDefinition skill)
+        {
+            if (skill == null) return false;
+            return skill.IsHeal
+                || skill.QuantumTimeEffect == QuantumTimeEffectKind.ApplyQuantumRollback
+                || skill.QuantumTimeEffect == QuantumTimeEffectKind.AccelerateClockReset;
         }
 
         private List<CombatHitReport> ExecuteTacticalVoidSpecterSummon(
@@ -1252,6 +1270,11 @@ namespace PlanetDiscover.Core.Combat
 
         private CombatHitReport ResolveTargetHit(CombatUnitState attacker, CombatUnitState target, SkillDefinition skill, int attackerH)
         {
+            if (attacker == null || target == null || skill == null) return null;
+            bool isFriendlySupport = IsFriendlySupportSkill(skill);
+            if (isFriendlySupport ? target.IsPlayerTeam != attacker.IsPlayerTeam : target.IsPlayerTeam == attacker.IsPlayerTeam)
+                return null;
+
             int targetH = Grid.PeekTile(target.Position.X, target.Position.Z).Height;
             int heightDelta = attackerH - targetH;
             var arc = WorldMath.ComputeAttackArc(attacker.Position, target.Position, target.Facing);

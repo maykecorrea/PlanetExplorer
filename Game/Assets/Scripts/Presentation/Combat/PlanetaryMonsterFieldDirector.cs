@@ -37,6 +37,7 @@ namespace PlanetDiscover.Presentation.Combat
         private const float ConeBreathHalfAngleDeg = 22.0f;
         private const float HitFlashCooldownSec = 0.18f;
         private const float MaxCombatLineYDelta = 3.5f;
+        private const float ReflectDamageRatio = 0.25f;
 
         private static readonly float ConeBreathCosHalfAngle = Mathf.Cos(ConeBreathHalfAngleDeg * Mathf.Deg2Rad);
         private static Mesh _coneTelegraphMesh;
@@ -143,6 +144,7 @@ namespace PlanetDiscover.Presentation.Combat
         private int _respawnCounter;
         private bool _initialized;
         private bool _disposed;
+        private bool _lastIsPortuguese = true;
 
         public void Initialize(
             PlanetaryMonsterMapId mapId,
@@ -226,32 +228,23 @@ namespace PlanetDiscover.Presentation.Combat
             if (!_initialized || _disposed) return;
 
             dt = Mathf.Clamp(dt, 0f, 0.1f);
+            _lastIsPortuguese = isPortuguese;
             bool overlaySuppressed = uiBlocked || MenuOpenState.BigMapOpen || UIInputBlocker.IsModalOpen;
 
-            if (uiBlocked)
+            if (overlaySuppressed)
             {
                 for (int i = 0; i < _instances.Count; i++)
                 {
                     var inst = _instances[i];
-                    if (inst == null) continue;
-                    if (!combatAllowed && (inst.CastingSkillIndex >= 0 || inst.TelegraphRingGo != null))
-                        CancelActiveCast(inst);
-                    else if (inst.TelegraphRingGo != null && inst.TelegraphRingGo.activeSelf)
+                    if (inst != null && inst.TelegraphRingGo != null && inst.TelegraphRingGo.activeSelf)
                         inst.TelegraphRingGo.SetActive(false);
                 }
                 HideOverlay();
                 return;
             }
 
-            if (overlaySuppressed)
-            {
-                HideOverlay();
-            }
-            else
-            {
-                EnsureOverlayMounted();
-                _uiOverlay?.SetVisible(true);
-            }
+            EnsureOverlayMounted();
+            _uiOverlay?.SetVisible(true);
 
             TickActiveDebuffs(dt);
 
@@ -392,11 +385,13 @@ namespace PlanetDiscover.Presentation.Combat
                     _keepOuts,
                     _sampleFloor,
                     _isGateBlocked,
+                    _mapId,
                     ref _rngState);
             }
 
             PlanetaryMonsterMovementRules.EnforcePlanetaryPairwiseSeparation(
                 _motionAgents,
+                _keepOuts,
                 _sampleFloor,
                 _isGateBlocked,
                 iterations: 6);
@@ -709,10 +704,34 @@ namespace PlanetDiscover.Presentation.Combat
             rootGo.transform.SetParent(_rosterRoot, false);
             bool isGrounded = species.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded;
             float spawnY = isGrounded ? rec.FloorY : rec.Y;
+            Quaternion spawnRot = Quaternion.Euler(0f, rec.YawRad * Mathf.Rad2Deg, 0f);
             rootGo.transform.position = new Vector3(rec.X, spawnY, rec.Z);
-            rootGo.transform.rotation = Quaternion.Euler(0f, rec.YawRad * Mathf.Rad2Deg, 0f);
+            rootGo.transform.rotation = Quaternion.identity;
 
-            Transform modelRoot = BuildVisualModel(species, rootGo.transform, primary, secondary);
+            Transform modelRoot = BuildVisualModel(species, rootGo.transform, primary, secondary, normalize: false);
+
+            var smrs = modelRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            Bounds[] origSmrBounds = new Bounds[smrs.Length];
+            for (int i = 0; i < smrs.Length; i++)
+                origSmrBounds[i] = smrs[i] != null ? smrs[i].localBounds : default;
+
+            var driver = rootGo.AddComponent<PlanetaryMonsterAnimationDriver>();
+            driver.Initialize(species, modelRoot);
+
+            Bounds[] postDriverSmrBounds = new Bounds[smrs.Length];
+            for (int i = 0; i < smrs.Length; i++)
+                postDriverSmrBounds[i] = smrs[i] != null ? smrs[i].localBounds : default;
+
+            NormalizeVisualScaleAndGround(
+                modelRoot.gameObject,
+                species.ScaleMeters,
+                isGrounded,
+                smrs,
+                origSmrBounds,
+                postDriverSmrBounds);
+            driver.RefreshBaseTransform();
+            driver.TriggerSpawn();
+            rootGo.transform.rotation = spawnRot;
 
             // Colisor generoso para clique esquerdo preciso em combate
             var cap = rootGo.AddComponent<CapsuleCollider>();
@@ -721,10 +740,6 @@ namespace PlanetDiscover.Presentation.Combat
             cap.radius = colRadius;
             cap.height = colHeight;
             cap.center = new Vector3(0f, colHeight * 0.5f, 0f);
-
-            var driver = rootGo.AddComponent<PlanetaryMonsterAnimationDriver>();
-            driver.Initialize(species, modelRoot);
-            driver.TriggerSpawn();
 
             PlanetaryMonsterVfxFactory.SpawnEmergenceRing(
                 _rosterRoot,
@@ -796,7 +811,8 @@ namespace PlanetDiscover.Presentation.Combat
             PlanetaryMonsterSpeciesDef species,
             Transform parent,
             Color primary,
-            Color secondary)
+            Color secondary,
+            bool normalize = true)
         {
             GameObject prefab = !string.IsNullOrEmpty(species.ModelResourcePath)
                 ? Resources.Load<GameObject>(species.ModelResourcePath)
@@ -839,49 +855,142 @@ namespace PlanetDiscover.Presentation.Combat
             visualGo.transform.localRotation = Quaternion.identity;
             visualGo.transform.localScale = Vector3.one;
 
-            NormalizeVisualScaleAndGround(visualGo, species.ScaleMeters, species.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded);
+            if (normalize)
+                NormalizeVisualScaleAndGround(visualGo, species.ScaleMeters, species.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded);
             return visualGo.transform;
         }
 
-        private static void NormalizeVisualScaleAndGround(GameObject visualGo, float targetScaleMeters, bool plantFeetAtZero)
+        private static void NormalizeVisualScaleAndGround(
+            GameObject visualGo,
+            float targetScaleMeters,
+            bool plantFeetAtZero,
+            SkinnedMeshRenderer[] smrs = null,
+            Bounds[] origSmrBounds = null,
+            Bounds[] postDriverSmrBounds = null)
         {
             var renderers = visualGo.GetComponentsInChildren<Renderer>(true);
             if (renderers == null || renderers.Length == 0) return;
 
-            Bounds combined = default;
+            Transform parent = visualGo.transform.parent;
+            Quaternion prevParentRot = parent != null ? parent.rotation : Quaternion.identity;
+            if (parent != null)
+                parent.rotation = Quaternion.identity;
+
+            try
+            {
+                if (!TryMeasureVisualWorldBounds(renderers, smrs, origSmrBounds, postDriverSmrBounds, out Bounds combined))
+                    return;
+
+                float refExtent = Mathf.Max(combined.size.y, Mathf.Max(combined.size.x, combined.size.z) * 0.55f);
+                if (refExtent < 0.05f) return;
+
+                float scale = Mathf.Clamp(targetScaleMeters / refExtent, 0.05f, 40f);
+                visualGo.transform.localScale = Vector3.one * scale;
+
+                if (TryMeasureVisualWorldBounds(renderers, smrs, origSmrBounds, postDriverSmrBounds, out combined) && parent != null)
+                {
+                    float parentY = parent.position.y;
+                    float deltaY = plantFeetAtZero
+                        ? (parentY - combined.min.y)
+                        : ((parentY + targetScaleMeters * 0.5f) - combined.center.y);
+                    visualGo.transform.localPosition += new Vector3(0f, deltaY, 0f);
+                }
+            }
+            finally
+            {
+                if (parent != null)
+                    parent.rotation = prevParentRot;
+            }
+        }
+
+        private static bool TryMeasureVisualWorldBounds(
+            Renderer[] renderers,
+            SkinnedMeshRenderer[] smrs,
+            Bounds[] origSmrBounds,
+            Bounds[] postDriverSmrBounds,
+            out Bounds combined)
+        {
+            combined = default;
             bool hasBounds = false;
-            for (int i = 0; i < renderers.Length; i++)
+            Mesh baked = null;
+            try
             {
-                var r = renderers[i];
-                if (r == null) continue;
-                if (!hasBounds) { combined = r.bounds; hasBounds = true; }
-                else combined.Encapsulate(r.bounds);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    var r = renderers[i];
+                    if (r == null) continue;
+
+                    Bounds b = default;
+                    bool gotBounds = false;
+                    var smr = r as SkinnedMeshRenderer;
+                    if (smr != null)
+                    {
+                        if (smr.sharedMesh != null && smr.sharedMesh.isReadable)
+                        {
+                            try
+                            {
+                                if (baked == null) baked = new Mesh { hideFlags = HideFlags.HideAndDontSave };
+                                else baked.Clear();
+                                smr.BakeMesh(baked, true);
+                                Vector3[] verts = baked.vertices;
+                                if (verts != null && verts.Length > 0)
+                                {
+                                    Matrix4x4 l2w = smr.transform.localToWorldMatrix;
+                                    int stride = Mathf.Max(1, verts.Length / 2000);
+                                    for (int v = 0; v < verts.Length; v += stride)
+                                    {
+                                        Vector3 w = l2w.MultiplyPoint3x4(verts[v]);
+                                        if (!gotBounds) { b = new Bounds(w, Vector3.zero); gotBounds = true; }
+                                        else b.Encapsulate(w);
+                                    }
+                                    Vector3 lastW = l2w.MultiplyPoint3x4(verts[verts.Length - 1]);
+                                    if (!gotBounds) { b = new Bounds(lastW, Vector3.zero); gotBounds = true; }
+                                    else b.Encapsulate(lastW);
+                                }
+                            }
+                            catch
+                            {
+                                gotBounds = false;
+                            }
+                        }
+
+                        if (!gotBounds)
+                        {
+                            int smrIdx = smrs != null ? Array.IndexOf(smrs, smr) : -1;
+                            if (smrIdx >= 0 && origSmrBounds != null && smrIdx < origSmrBounds.Length)
+                            {
+                                smr.localBounds = origSmrBounds[smrIdx];
+                                b = smr.bounds;
+                                if (postDriverSmrBounds != null && smrIdx < postDriverSmrBounds.Length)
+                                    smr.localBounds = postDriverSmrBounds[smrIdx];
+                            }
+                            else
+                            {
+                                b = smr.bounds;
+                            }
+                            gotBounds = b.size.sqrMagnitude > 1e-6f;
+                        }
+                    }
+                    else
+                    {
+                        b = r.bounds;
+                        gotBounds = b.size.sqrMagnitude > 1e-6f;
+                    }
+
+                    if (!gotBounds) continue;
+                    if (!hasBounds) { combined = b; hasBounds = true; }
+                    else combined.Encapsulate(b);
+                }
             }
-
-            if (!hasBounds) return;
-            float refExtent = Mathf.Max(combined.size.y, Mathf.Max(combined.size.x, combined.size.z) * 0.55f);
-            if (refExtent < 0.05f) return;
-
-            float scale = Mathf.Clamp(targetScaleMeters / refExtent, 0.05f, 40f);
-            visualGo.transform.localScale = Vector3.one * scale;
-
-            hasBounds = false;
-            for (int i = 0; i < renderers.Length; i++)
+            finally
             {
-                var r = renderers[i];
-                if (r == null) continue;
-                if (!hasBounds) { combined = r.bounds; hasBounds = true; }
-                else combined.Encapsulate(r.bounds);
+                if (baked != null)
+                {
+                    if (Application.isPlaying) Destroy(baked);
+                    else DestroyImmediate(baked);
+                }
             }
-
-            if (hasBounds && visualGo.transform.parent != null)
-            {
-                float parentY = visualGo.transform.parent.position.y;
-                float deltaY = plantFeetAtZero
-                    ? (parentY - combined.min.y)
-                    : ((parentY + targetScaleMeters * 0.5f) - combined.center.y);
-                visualGo.transform.localPosition += new Vector3(0f, deltaY, 0f);
-            }
+            return hasBounds;
         }
 
         private bool TickInstanceCombatAi(
@@ -1025,14 +1134,24 @@ namespace PlanetDiscover.Presentation.Combat
                 inst.AnimDriver?.TriggerDefend(defendDur);
                 float wardBoost = inst.MaxWard * Mathf.Max(0.20f, skill.GrantsWardPct);
                 inst.Ward = Mathf.Min(inst.MaxWard, inst.Ward + wardBoost);
+                if (skill.StatusEffect != StatusEffectType.None
+                    && skill.StatusDurationSec > 0.05f
+                    && !EnemyCombatBarRules.IsDebuffStatus(skill.StatusEffect))
+                {
+                    MapStatusRules.ApplyOrRefresh(inst.Statuses, skill.StatusEffect, skill.StatusDurationSec);
+                }
                 inst.DefendTimer = Mathf.Max(inst.DefendTimer, defendDur);
                 inst.Agent.Defending = true;
                 CleanupWardDome(inst);
+                float scaleMeters = inst.Species != null ? inst.Species.ScaleMeters : 2.5f;
+                float hitRadius = inst.Species != null ? inst.Species.HitRadiusMeters : 1.5f;
+                float domeRadius = Mathf.Max(1.8f, hitRadius * 1.25f, scaleMeters * 0.62f);
                 inst.ActiveWardDomeGo = PlanetaryMonsterVfxFactory.SpawnWardDome(
                     inst.Root,
-                    Mathf.Max(1.8f, inst.Species.HitRadiusMeters * 1.25f),
+                    domeRadius,
                     sec,
-                    defendDur);
+                    defendDur,
+                    domeCenterYOverride: scaleMeters * 0.50f);
             }
             else if (skill.AnimState == PlanetaryMonsterAnimState.CastMagic)
             {
@@ -1188,9 +1307,12 @@ namespace PlanetDiscover.Presentation.Combat
             inst.TimeSinceDamaged = 0f;
             inst.SustainedFocusTimer += 1.0f;
 
-            // 1. Mitigacao defensiva reativa (-40%)
+            // 1. Mitigacao defensiva reativa (-40%) e buffs de WardBastion (Protect/Shell)
             bool defended = inst.DefendTimer > 0f;
             float dmg = defended ? rawDamage * DefendMitigationMult : rawDamage;
+            bool isPhysicalHit = element == ElementType.Physical;
+            dmg *= MapStatusRules.IncomingDamageMultiplier(inst.Statuses, isPhysicalHit);
+            bool hasReflect = MapStatusRules.Has(inst.Statuses, StatusEffectType.Reflect);
             int finalDmg = Mathf.Max(1, Mathf.RoundToInt(dmg));
 
             // 2. Absorcao pela barra de Ward antes do HP
@@ -1205,6 +1327,12 @@ namespace PlanetDiscover.Presentation.Combat
 
             if (hpDmg > 0)
                 inst.Hp = Mathf.Max(0f, inst.Hp - hpDmg);
+
+            if (hasReflect && inst.Alive && inst.Hp > 0f && finalDmg > 0 && !InvulnerabilityGuard.IsInvulnerable)
+            {
+                int reflectDmg = Mathf.Max(1, Mathf.RoundToInt(finalDmg * ReflectDamageRatio));
+                _onDamageHero?.Invoke(reflectDmg, _lastIsPortuguese ? "REFLEXO" : "REFLECT", StatusEffectType.None, 0f, null);
+            }
 
             // 3. Feedback visual (HitFlash + HitSpark + FloatingDamageNumber)
             inst.AnimDriver?.TriggerHitFlash();
@@ -1245,11 +1373,15 @@ namespace PlanetDiscover.Presentation.Combat
                 CleanupWardDome(inst);
                 if (inst.Root != null)
                 {
+                    float scaleMeters = inst.Species != null ? inst.Species.ScaleMeters : 2.5f;
+                    float hitRadius = inst.Species != null ? inst.Species.HitRadiusMeters : 1.5f;
+                    float domeRadius = Mathf.Max(1.8f, hitRadius * 1.25f, scaleMeters * 0.62f);
                     inst.ActiveWardDomeGo = PlanetaryMonsterVfxFactory.SpawnWardDome(
                         inst.Root,
-                        Mathf.Max(1.8f, inst.Species.HitRadiusMeters * 1.25f),
+                        domeRadius,
                         new Color(0.32f, 0.92f, 1.0f),
-                        DefendStanceDurationSec);
+                        DefendStanceDurationSec,
+                        domeCenterYOverride: scaleMeters * 0.50f);
                 }
             }
 
@@ -1325,6 +1457,9 @@ namespace PlanetDiscover.Presentation.Combat
             inst.AggroHoldTimer = 0f;
             inst.SustainedFocusTimer = 0f;
             inst.DefendTimer = 0f;
+            inst.ReactiveDefendCooldown = 0f;
+            inst.AttackCooldown = 0.8f + NextFloat01() * 0.9f;
+            inst.HitSparkCooldown = 0f;
             inst.TimeSinceDamaged = 999f;
             inst.Statuses.Clear();
             CancelActiveCast(inst);
@@ -1334,11 +1469,14 @@ namespace PlanetDiscover.Presentation.Combat
 
             bool isGrounded = inst.Species.LocomotionMode == PlanetaryMonsterLocomotionMode.Grounded;
             float spawnY = isGrounded ? outFloorY : outY;
+            float spawnYawRad = NextFloat01() * Mathf.PI * 2f;
             inst.HomePos = new Vector3(outX, spawnY, outZ);
             inst.Agent.X = outX;
             inst.Agent.Y = spawnY;
             inst.Agent.Z = outZ;
             inst.Agent.FloorY = outFloorY;
+            inst.Agent.YawRad = spawnYawRad;
+            inst.Agent.RollDeg = 0f;
             inst.Agent.Vx = 0f;
             inst.Agent.Vz = 0f;
             inst.Agent.AnchorX = outX;
@@ -1352,6 +1490,7 @@ namespace PlanetDiscover.Presentation.Combat
             if (inst.Root != null)
             {
                 inst.Root.position = inst.HomePos;
+                inst.Root.rotation = Quaternion.Euler(0f, spawnYawRad * Mathf.Rad2Deg, 0f);
                 inst.Root.gameObject.SetActive(true);
             }
 
@@ -1426,13 +1565,36 @@ namespace PlanetDiscover.Presentation.Combat
 
         private void TickStatuses(PlanetaryMonsterInstance inst, float dt)
         {
+            bool regenTicked = false;
+            bool alive = inst.Alive && inst.Hp > 0f;
             for (int i = inst.Statuses.Count - 1; i >= 0; i--)
             {
                 var st = inst.Statuses[i];
                 if (st == null) { inst.Statuses.RemoveAt(i); continue; }
                 st.RemainingSeconds -= dt;
+                if (alive && st.Type == StatusEffectType.Regen)
+                {
+                    st.TickTimer += dt;
+                    if (st.TickTimer >= MapStatusRules.StatusTickSeconds)
+                    {
+                        st.TickTimer -= MapStatusRules.StatusTickSeconds;
+                        regenTicked = true;
+                    }
+                }
                 if (st.RemainingSeconds <= 0f)
                     inst.Statuses.RemoveAt(i);
+            }
+
+            if (regenTicked && alive && inst.Hp < inst.MaxHp)
+            {
+                int heal = Mathf.Max(1, Mathf.RoundToInt(inst.MaxHp * MapStatusRules.RegenMaxHpFractionPerTick));
+                inst.Hp = Mathf.Min(inst.MaxHp, inst.Hp + heal);
+                if (inst.Root != null)
+                {
+                    float scaleMeters = inst.Species != null ? inst.Species.ScaleMeters : 2.5f;
+                    Vector3 popPos = inst.Root.position + Vector3.up * (scaleMeters + 0.4f);
+                    FloatingDamageNumberSystem.Spawn(popPos, heal, DamagePopupKind.Heal, false, false, "REGEN");
+                }
             }
         }
 
@@ -1743,17 +1905,7 @@ namespace PlanetDiscover.Presentation.Combat
 
         private static bool IsBeneficialStatus(StatusEffectType effect)
         {
-            return effect == StatusEffectType.Protect
-                   || effect == StatusEffectType.Shell
-                   || effect == StatusEffectType.Regen
-                   || effect == StatusEffectType.Reflect
-                   || effect == StatusEffectType.Berserk
-                   || effect == StatusEffectType.Haste
-                   || effect == StatusEffectType.Shield
-                   || effect == StatusEffectType.Reraise
-                   || effect == StatusEffectType.Float
-                   || effect == StatusEffectType.Invisible
-                   || effect == StatusEffectType.Faith;
+            return effect != StatusEffectType.None && !EnemyCombatBarRules.IsDebuffStatus(effect);
         }
 
         private static MonsterCombatRank ResolveRank(PlanetaryMonsterSpeciesDef species)

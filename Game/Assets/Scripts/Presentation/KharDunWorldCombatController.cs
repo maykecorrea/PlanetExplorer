@@ -1289,8 +1289,6 @@ namespace PlanetDiscover.Presentation
             if (_heroDeathTimer <= 0f && TryTriggerCenarioCMiniBossBuffWarning(HeroPos))
                 return;
 
-            TickHeroCooldownsAndBuffs(dt);
-
             if (_heroDeathTimer > 0f)
             {
                 ExitEngagedCombat();
@@ -1304,6 +1302,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            TickHeroCooldownsAndBuffs(dt);
             UpdateHover();
             TickSkillRuntime(dt);
             HandleCombatInput();
@@ -1596,7 +1595,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            if (IsSupportSlot(s))
+            if (IsSupportSlot(s) && !IsOffensiveHybridSkillSlot(s))
             {
                 var ha = _scene.HeroAnimator;
                 bool canCancelBasic = ha != null && CombatFluidityRules.CanSkillCancelBasicRecovery(
@@ -1652,6 +1651,21 @@ namespace PlanetDiscover.Presentation
             _queuedFreeCast = null;
             _queuedSupport = null;
             _queuedSlot = slotIndex;
+        }
+
+        private static bool IsOffensiveHybridSkillSlot(ClassSkillBarSlotData s)
+        {
+            if (s == null || VoidSpecterSummonRules.IsVoidSpecterSkill(s.SkillId)) return false;
+            if (!string.IsNullOrEmpty(s.SkillId) && s.SkillId.StartsWith("inv_", StringComparison.OrdinalIgnoreCase)) return false;
+            if (ClonePathCatalog.TryGetSkill(s.SkillId, out var csk))
+                return !csk.IsPureSupport;
+            if (SkillDamageTypeRules.Classify(s.SkillId, s.Element, false, s.IsHeal, s.IsSelfOrPartyBuff, null, s.DisplayName, s.Description).DealsDamage())
+                return true;
+            string desc = (s.Description ?? string.Empty).ToLowerInvariant();
+            return desc.IndexOf("ferindo inimig", StringComparison.Ordinal) >= 0
+                || desc.IndexOf("empal", StringComparison.Ordinal) >= 0
+                || desc.IndexOf("cega os inimig", StringComparison.Ordinal) >= 0
+                || desc.IndexOf("cega inimig", StringComparison.Ordinal) >= 0;
         }
 
         private void ExecuteSupportSkill(ClassSkillBarSlotData s, bool alreadyPaid = false)
@@ -1727,7 +1741,7 @@ namespace PlanetDiscover.Presentation
             }
             if (TryApplyClonePathSupportSkill(s)) return;
             ApplySupportSkillStatuses(s); // Haste/Regen/Protect/Shell do registro e remove debuffs
-            if (!s.IsHeal) { _scene.Toast($"{s.DisplayName} ativado."); return; }
+            if (!s.IsHeal || IsOffensiveHybridSkillSlot(s)) { _scene.Toast($"{s.DisplayName} ativado."); return; }
 
             // Mesma fórmula da Arena 360° (24% do HP máx. × poder), sem o piso de 180 HP do late game.
             int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.24f * HeroHealPower(s)));
@@ -1745,11 +1759,11 @@ namespace PlanetDiscover.Presentation
             if (amount < 0)
             {
                 u.CurrentHp = Mathf.Max(1, u.CurrentHp + amount);
-                if (t != null) FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.4f, -amount, DamagePopupKind.IncomingEnemyDamage);
+                if (t != null) FloatingDamageNumberSystem.SpawnAtWorldAnchor(t.position + Vector3.up * 1.4f, -amount, DamagePopupKind.IncomingEnemyDamage, anchorIsFeet: false);
                 return;
             }
             u.CurrentHp = Mathf.Min(u.MaxHp, u.CurrentHp + amount);
-            if (t != null) FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.4f, amount, DamagePopupKind.Heal);
+            if (t != null) FloatingDamageNumberSystem.SpawnAtWorldAnchor(t.position + Vector3.up * 1.4f, amount, DamagePopupKind.Heal, anchorIsFeet: false);
         }
 
         private WeaponBasicAttackProfile ResolveHeroBasicWeaponProfile()
@@ -2241,6 +2255,15 @@ namespace PlanetDiscover.Presentation
                 ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
                 return;
             }
+            Vector3 hp = HeroPos;
+            Vector3 ep = EnemyPos(e);
+            int defendProbe = 1000;
+            bool armedBlocked = false;
+            if (!e.IsBoss && !(e.IsJackpotGoblin && e.JackpotActor != null) && e.Armed != null)
+            {
+                if (TryArmedDefend(e, hp, ref defendProbe)) return;
+                armedBlocked = defendProbe < 1000;
+            }
             var hero = Hero;
             if (hero != null)
             {
@@ -2250,13 +2273,11 @@ namespace PlanetDiscover.Presentation
             bool hadCounter = _combatFlow.IsPerfectDodgeCounterActive;
             power *= _combatFlow.ComputeFlowWeaveMultiplier(finisher, consumeCounter: true);
 
-            Vector3 hp = HeroPos;
-            Vector3 ep = EnemyPos(e);
             float heroY = _scene.CurrentHeroGroundY;
             float eY = e.IsBoss ? _bossGroundY : e.GroundY;
             float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(heroY, eY);
             var arc = TacticalTerrainRules.ComputeArc(hp.x, hp.z, ep.x, ep.z, e.T != null ? e.T.eulerAngles.y : 0f);
-            float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
+            float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, hero != null ? hero.Dexterity : 0, Session.Rng);
             var formProfile = Session != null ? Session.ActivePartyFormationProfile : null;
             if (formProfile != null)
             {
@@ -2267,7 +2288,7 @@ namespace PlanetDiscover.Presentation
             bool crit = UnityEngine.Random.value < critChance;
             if (!isSkill) _combatFlow.RegisterBasicHit(_comboStep, crit);
             if (hadCounter)
-                FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (Mathf.Min(e.Height, 3.2f) + 0.95f), 0, DamagePopupKind.Status, false, false, "CONTRA-ATAQUE +25%!");
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(ep + Vector3.up * (Mathf.Min(e.Height, 3.2f) + 0.95f), 0, DamagePopupKind.Status, false, false, "CONTRA-ATAQUE +25%!", anchorIsFeet: false);
             int offense = ResolveHeroOffenseStat(hero, element, forceMagicStat);
 
             int dealt;
@@ -2305,7 +2326,8 @@ namespace PlanetDiscover.Presentation
             {
                 dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, offense, e.Def, crit, heightMult * arcMult, power);
                 dealt = WetEnvironmentElementalRules.ApplyToDamage(dealt, element, tag, WorldWeatherCombatContext.EffectiveWetness01, out wetMod);
-                if (TryArmedDefend(e, hp, ref dealt)) return;
+                if (armedBlocked && e.Armed != null && e.Armed.Weapon != null)
+                    dealt = Mathf.Max(1, Mathf.RoundToInt(dealt * e.Armed.Weapon.BlockDamageFactor));
                 if (e.IsStrategicMiniBoss)
                     ApplyStrategicMiniBossDamageMitigation(e, ref dealt, crit, isSkill);
                 e.Hp = Mathf.Max(0, e.Hp - dealt);
@@ -2333,11 +2355,11 @@ namespace PlanetDiscover.Presentation
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Hero, hp, dealt);
 
             Vector3 popAt = ep + Vector3.up * Mathf.Min(e.Height, 3.2f);
-            FloatingDamageNumberSystem.Spawn(popAt, dealt, FloatingDamageNumberSystem.ResolveKindFromHit(isSkill ? tag : null, element, forceMagicStat), crit, attackArc: arc);
+            FloatingDamageNumberSystem.SpawnAtWorldAnchor(popAt, dealt, FloatingDamageNumberSystem.ResolveKindFromHit(isSkill ? tag : null, element, forceMagicStat), crit, attackArc: arc, anchorIsFeet: false);
             if (wetMod.IsModified && !string.IsNullOrEmpty(wetMod.ShortTagPt))
-                FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 1.15f, 0,
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(popAt + Vector3.up * 1.15f, 0,
                     wetMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
-                    false, false, wetMod.ShortTagPt);
+                    false, false, wetMod.ShortTagPt, anchorIsFeet: false);
             var bloodArch = ResolveEnemyBloodArchetype(e);
             VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: isSkill ? 1.25f : (finisher ? 1.12f : 1f), bloodArchetype: bloodArch);
             if (e.Hp > 0 && Application.isPlaying)
@@ -2511,6 +2533,7 @@ namespace PlanetDiscover.Presentation
                 if (shotScale < 0.99f) dmg = Mathf.Max(1, Mathf.RoundToInt(dmg * shotScale));
                 if (Mathf.Abs(formOffenseMult - 1f) > 0.001f) dmg = Mathf.Max(1, Mathf.RoundToInt(dmg * formOffenseMult));
                 dmg = WetEnvironmentElementalRules.ApplyToDamage(dmg, el, null, WorldWeatherCombatContext.EffectiveWetness01, out _);
+                if (!(e.IsJackpotGoblin && e.JackpotActor != null) && TryArmedDefend(e, pt.position, ref dmg)) return;
                 if (!TryApplyJackpotEnemyDamage(e, dmg))
                 {
                     if (e.IsStrategicMiniBoss)
@@ -2530,8 +2553,8 @@ namespace PlanetDiscover.Presentation
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Partner, pt.position, dmg);
             if (dmg > 0 && e == _headerShownEnemy && _targetHeader != null)
                 _targetHeader.TriggerHitFeedback(dmg, false);
-            FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
-                FloatingDamageNumberSystem.ResolveKindFromHit(null, el, partnerProfile != null && partnerProfile.UsesMagicStat));
+            FloatingDamageNumberSystem.SpawnAtWorldAnchor(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
+                FloatingDamageNumberSystem.ResolveKindFromHit(null, el, partnerProfile != null && partnerProfile.UsesMagicStat), anchorIsFeet: false);
             if (e.Hp <= 0) OnEnemyKilled(e, p); // o parceiro matou: o drop usa a Sorte DELE
         }
 
@@ -2564,7 +2587,7 @@ namespace PlanetDiscover.Presentation
                     e.Awareness = MonsterAwareness.Engaged;
                     e.UnseenSeconds = 0f;
                     UpdateCombatStanceFlag(e);
-                    FloatingDamageNumberSystem.Spawn(e.T.position + Vector3.up * (e.Height + 0.3f), 0, DamagePopupKind.Status, false, false, "!");
+                    FloatingDamageNumberSystem.SpawnAtWorldAnchor(e.T.position + Vector3.up * (e.Height + 0.3f), 0, DamagePopupKind.Status, false, false, "!", anchorIsFeet: false);
                 }
                 else if (e.Awareness != MonsterAwareness.Engaged)
                 {
@@ -2743,6 +2766,7 @@ namespace PlanetDiscover.Presentation
                             AbortStrategicMiniBossCast(e, clearDefend: true);
                             e.MiniBossSustainedFocusTimer = 0f;
                             e.Hp = e.MaxHp;
+                            if (_enemyStatus.TryGetValue(e, out var retStatus)) DropEnemyStatus(e, retStatus);
                             e.LastTargetTransform = null;
                             e.AttackTargetKind = EnemyPriorityTargetKind.None;
                             e.AttackOnPartner = false;
@@ -2846,7 +2870,7 @@ namespace PlanetDiscover.Presentation
                 {
                     ResolveEnemyAttack(e);
                     // Combo duplo: o 2º golpe sai colado no impacto do 1º (passo de entrada curto)
-                    if (!e.IsRangedFireWolf && e.ComboHitsLeft > 0 && IsAlive(e) && e.State == EnemyState.Attack && _heroDeathTimer <= 0f)
+                    if (!e.IsRangedFireWolf && e.ComboHitsLeft > 0 && IsAlive(e) && e.State == EnemyState.Attack && _heroDeathTimer <= 0f && !IsCrowdControlled(e))
                     {
                         e.ComboHitsLeft--;
                         e.StrikeTraveled = 0f;
@@ -3052,7 +3076,7 @@ namespace PlanetDiscover.Presentation
             bool repositioning = AttackShuffleOrBrake(e, tp, dt); // troca de flanco entre golpes / freia em guarda
             if (!repositioning) FaceTowards(e, tp, dt);           // em guarda: encara o alvo sem parar
 
-            if (e.AttackCd > 0f) return;
+            if (e.AttackCd > 0f || IsCrowdControlled(e)) return;
             BeginEnemyStrike(e, tp, targetPartner, false, targetKind);
         }
 
@@ -3110,9 +3134,9 @@ namespace PlanetDiscover.Presentation
             if (useBarrage)
             {
                 e.WolfSpecialSkillCd = KharDunLavaWolfRules.MagmaBarrageCooldownSeconds;
-                FloatingDamageNumberSystem.Spawn(
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(
                     e.T.position + Vector3.up * (e.Height + 0.45f),
-                    0, DamagePopupKind.Fire, false, false, "RAJADA DE MAGMA!");
+                    0, DamagePopupKind.Fire, false, false, "RAJADA DE MAGMA!", anchorIsFeet: false);
             }
             e.Wolf?.PlayFireSpit(useBarrage);
             e.AttackImpactTimer = KharDunLavaWolfRules.FireSpitWindupSeconds;
@@ -3196,8 +3220,8 @@ namespace PlanetDiscover.Presentation
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, unit.Level, e.Atk, unit.EffectiveDef, false, mult);
             ApplyDamageToParty(unit, tpOk, dmg, e.T != null ? e.T.position : impactPos, element: ElementType.Fire);
 
-            // Habilidade Rajada de Magma tem chance de aplicar Queimadura (Burn) — agora respeita resistência a Fogo, imunidade e equipamento.
-            if (isBarrage && isCenterBolt && e.Rng != null)
+            // Habilidade Rajada de Magma tem chance de aplicar Queimadura (Burn) — agora respeita resistência a Fogo, imunidade, equipamento e acerto real.
+            if (_lastPartyHitLanded && isBarrage && isCenterBolt && e.Rng != null)
             {
                 var burn = new WorldMonsterStatusRules.Offer
                 {
@@ -3221,7 +3245,7 @@ namespace PlanetDiscover.Presentation
                     appliedBurn = InflictOfferOnParty(burn, unit, tpOk, e.Rng);
                 }
                 if (appliedBurn)
-                    FloatingDamageNumberSystem.Spawn(tt.position + Vector3.up * 2.1f, 0, DamagePopupKind.Fire, false, false, "QUEIMADURA!");
+                    FloatingDamageNumberSystem.SpawnAtWorldAnchor(tt.position + Vector3.up * 2.1f, 0, DamagePopupKind.Fire, false, false, "QUEIMADURA!", anchorIsFeet: false);
             }
         }
 
@@ -3234,6 +3258,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Começa golpe parado (passo de entrada curto) ou bote (avanço rápido); ambos com antecipação legível.</summary>
         private void BeginEnemyStrike(WorldEnemy e, Vector3 tp, bool targetPartner, bool lunge, EnemyPriorityTargetKind targetKind = EnemyPriorityTargetKind.None)
         {
+            if (e == null || IsCrowdControlled(e)) return;
             EnemyPriorityTargetKind effectiveKind = targetKind != EnemyPriorityTargetKind.None
                 ? targetKind
                 : (targetPartner ? EnemyPriorityTargetKind.Partner : EnemyPriorityTargetKind.Hero);
@@ -3484,7 +3509,7 @@ namespace PlanetDiscover.Presentation
                         unit.CurrentHp = reraiseHp;
                         if (t != null)
                         {
-                            FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.4f, reraiseHp, DamagePopupKind.Heal);
+                            FloatingDamageNumberSystem.SpawnAtWorldAnchor(t.position + Vector3.up * 1.4f, reraiseHp, DamagePopupKind.Heal, anchorIsFeet: false);
                             StatusPopup(t.position, StatusEffectType.Reraise, 2.2f);
                             SkillWorldVfx.Impact(t.position + Vector3.up * 1.0f, t.position.y, new Color(1f, 0.96f, 0.85f), new Color(1f, 0.75f, 0.35f), 1.2f, 1.6f, 1f);
                         }
@@ -3502,11 +3527,11 @@ namespace PlanetDiscover.Presentation
             {
                 var popupKind = DamagePopupKind.IncomingEnemyDamage;
                 bool merge = FloatingDamageNumberSystem.ShouldMergeTinyTick(dmg, false, false, null);
-                FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, dmg, popupKind, mergeTicks: merge);
+                FloatingDamageNumberSystem.SpawnAtWorldAnchor(t.position + Vector3.up * 1.6f, dmg, popupKind, mergeTicks: merge, anchorIsFeet: false);
                 if (partyWetMod.IsModified && !string.IsNullOrEmpty(partyWetMod.ShortTagPt))
-                    FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 2.15f, 0,
+                    FloatingDamageNumberSystem.SpawnAtWorldAnchor(t.position + Vector3.up * 2.15f, 0,
                         partyWetMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
-                        false, false, partyWetMod.ShortTagPt);
+                        false, false, partyWetMod.ShortTagPt, anchorIsFeet: false);
                 VisceralCombatImpactController.PlayStaggeredHitSequence(t.position, fromPos, element, false, spawnBlood: element == ElementType.Physical, intensity: 0.8f, allowHitStop: hitStop);
                 TargetHitFlash.Flash(t, TargetHitFlash.HeroHurtColor, 0.14f, 1.1f);
             }
@@ -3601,7 +3626,10 @@ namespace PlanetDiscover.Presentation
                     IsHeroInSafeArea))
             {
                 if (_target == null || !IsTargetable(_target))
+                {
                     _target = attacker;
+                    _explicitClickedTarget = false;
+                }
                 _autoHuntChainActive = true;
                 _autoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
                 EnterEngagedCombat();
@@ -4072,7 +4100,7 @@ namespace PlanetDiscover.Presentation
             }
 
             Session.Bestiary.RecordKill(e.SpeciesId, 1);
-            Session.NotifyWorldEnemyDefeated(1, isBoss: e.IsBoss);
+            Session.NotifyWorldEnemyDefeated(1, isBoss: e.IsBoss || e.IsStrategicMiniBoss);
             bool isCrystalBeetleMiniBoss = KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(e.SocketName)
                                            || KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(e.SpeciesId);
             bool hasPendingAlphaChest = false;
@@ -4089,7 +4117,7 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
-            bool guaranteedMiniBossChest = isCrystalBeetleMiniBoss && !hasPendingAlphaChest;
+            bool guaranteedMiniBossChest = grantsRewards && isCrystalBeetleMiniBoss && !hasPendingAlphaChest;
             // Garante que o Chefe e o Mini-Chefe Besouro de Cristal Alfa sempre dropem o Super Baú se não houver um pendente
             bool bossNeedsSuperChest = e.IsBoss && (Session.TreasureChests == null
                 || Session.TreasureChests.GetPendingDynamicChestsForPlanet("planet_khardun").Count == 0);

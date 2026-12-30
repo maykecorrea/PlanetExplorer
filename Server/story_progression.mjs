@@ -87,7 +87,13 @@ async function readJsonBody(req) {
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   if (!raw) return {};
-  return JSON.parse(raw);
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    const err = new Error('Corpo JSON deve ser um objeto.');
+    err.status = 400;
+    throw err;
+  }
+  return parsed;
 }
 
 export function getUtcDayString(nowMs = Date.now()) {
@@ -552,7 +558,7 @@ export function createStoryProgressionStore(db, options = {}) {
     const scene = SCENE_BY_ID.get(String(body.sceneId || ''));
     if (!scene) return { status: 404, body: { ok: false, code: 'scene_not_found', error: 'Cena não encontrada.' } };
     const st = hydrateStoryState(accountId);
-    if (scene.rule === 'chapter' && scene.requiredChapter > 0 && st.currentChapterIndex <= scene.requiredChapter) {
+    if (scene.rule === 'chapter' && scene.requiredChapter > 0) {
       const ch = CHAPTER_BY_INDEX.get(scene.requiredChapter);
       if (!ch || !st.completedChapterIds.includes(ch.chapterId)) {
         return { status: 403, body: { ok: false, code: 'scene_locked', error: 'Avance na campanha para liberar esta cena.' } };
@@ -564,7 +570,7 @@ export function createStoryProgressionStore(db, options = {}) {
     if (scene.rule === 'any_anchor_fallen' && st.fallenMemorial.length === 0) {
       return { status: 403, body: { ok: false, code: 'scene_locked', error: 'Requer 1 entrada no Memorial de ANU.' } };
     }
-    if (scene.rule === 'epilogue' && !st.chroniclesCompleted) {
+    if (scene.rule === 'epilogue' && (!st.chroniclesCompleted || !st.completedChapterIds.includes('anu_11_epilogo'))) {
       return { status: 403, body: { ok: false, code: 'scene_locked', error: 'Conclua o Epílogo para liberar esta cena.' } };
     }
     const existing = db.prepare('SELECT 1 FROM account_crew_scenes WHERE account_id = ? AND scene_id = ?').get(accountId, scene.sceneId);

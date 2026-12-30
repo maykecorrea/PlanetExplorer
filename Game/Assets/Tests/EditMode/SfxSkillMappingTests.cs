@@ -9,7 +9,7 @@ using PlanetDiscover.Presentation.Audio;
 namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
-    /// Skill → som: as 184 skills do SKILL_SFX_MAP.csv (SkillSfxCatalog) e todos os nomes que o SfxEventRouter
+    /// Skill → som: as 268 skills do SkillSfxCatalog (SKILL_SFX_MAP.csv e novas) e todos os nomes que o SfxEventRouter
     /// monta (monstros, Boss, armas, status, herói) resolvem para um WAV que existe em Resources/Audio/SFX.
     /// </summary>
     public class SfxSkillMappingTests
@@ -26,7 +26,7 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void Catalog_HasAll184SkillsOfTheCsv()
         {
-            Assert.AreEqual(184, SkillSfxCatalog.ExpectedCount);
+            Assert.AreEqual(268, SkillSfxCatalog.ExpectedCount);
             Assert.AreEqual(SkillSfxCatalog.ExpectedCount, SkillSfxCatalog.All.Count);
         }
 

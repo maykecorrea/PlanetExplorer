@@ -1528,6 +1528,23 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        private static string BiomeHazardTelegraphMessage(SquadBiomeHazardKind kind)
+        {
+            switch (kind)
+            {
+                case SquadBiomeHazardKind.MagmaPulse:
+                    return LocalizationCatalog.T("[PERIGO DE BIOMA] Pulso de Magma iminente! Afaste suas unidades.", "[BIOME HAZARD] Magma Pulse incoming! Move units clear.");
+                case SquadBiomeHazardKind.IonicTide:
+                    return LocalizationCatalog.T("[PERIGO DE BIOMA] Maré Iônica iminente! Afaste suas unidades.", "[BIOME HAZARD] Ionic Tide incoming! Move units clear.");
+                case SquadBiomeHazardKind.SporeStorm:
+                    return LocalizationCatalog.T("[PERIGO DE BIOMA] Tempestade de Esporos iminente! Afaste suas unidades.", "[BIOME HAZARD] Spore Storm incoming! Move units clear.");
+                case SquadBiomeHazardKind.AetherFissure:
+                    return LocalizationCatalog.T("[PERIGO DE BIOMA] Fissura de Éter iminente! Afaste suas unidades.", "[BIOME HAZARD] Aether Fissure incoming! Move units clear.");
+                default:
+                    return LocalizationCatalog.T("[PERIGO DE BIOMA] Anomalia iminente! Afaste suas unidades.", "[BIOME HAZARD] Anomaly incoming! Move units clear.");
+            }
+        }
+
         private void SpawnRtsLaneFlagstones()
         {
             var anuFloor = Resources.Load<GameObject>(SquadVisualKit.AnuFloorTilePath);
@@ -1679,7 +1696,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (!_ended) TickInput(dt);
             RefreshQueuedBuildMarkers();
             UpdateRallyBeam();
-            _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !AnyModalOpen);
+            _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !AnyModalOpen && !IsExternalModalOpen());
             RefreshHud(dt);
             _conquestModalWasOpen = _conquestModal != null && _conquestModal.IsOpen;
         }
@@ -1696,7 +1713,6 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     SpawnRing(at, col, Mathf.Max(6f, ev.Radius * 1.4f), 0.9f);
                     _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), col);
                     _lastAlertPos = at;
-                    if (!string.IsNullOrEmpty(ev.Text)) _hud?.PushAlert(ev.Text, col);
                     break;
                 }
                 case SquadTacticalEventType.RelayNeutralized:
@@ -1704,7 +1720,6 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     Color col = new Color(1f, 0.84f, 0.30f);
                     SpawnRing(at, col, Mathf.Max(5f, ev.Radius), 0.75f);
                     _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), col);
-                    if (!string.IsNullOrEmpty(ev.Text)) _hud?.PushAlert(ev.Text, col);
                     break;
                 }
                 case SquadTacticalEventType.OrbitalStrikeTelegraph:
@@ -1729,7 +1744,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     Color hc = HazardColor(ev.HazardKind);
                     _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z), hc);
-                    if (!string.IsNullOrEmpty(ev.Text)) _hud?.PushAlert(ev.Text, hc);
+                    _hud?.PushAlert(BiomeHazardTelegraphMessage(ev.HazardKind), hc);
                     break;
                 }
                 case SquadTacticalEventType.BiomeHazardStrike:
@@ -1851,7 +1866,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadEventType.Cast:
                 {
                     var src = Sim.Get(ev.SourceId);
-                    if (src == null) break;
+                    if (src == null)
+                    {
+                        if (ev.AbilityKind == SquadAbilityKind.SuicideDetonate)
+                        {
+                            bool seenBlast = ev.Faction == Human || !Sim.FogEnabled || Sim.IsTileVisible(Human, Sim.Grid.TileX(ev.Point.X), Sim.Grid.TileZ(ev.Point.Z));
+                            if (seenBlast)
+                            {
+                                var blastGround = ToWorld(ev.Point);
+                                var blastCenter = blastGround + Vector3.up * 1.1f;
+                                SpawnAbilityKindVfx(null, SquadAbilityKind.SuicideDetonate, 3.0f, blastGround, blastCenter, blastGround, blastCenter);
+                            }
+                        }
+                        break;
+                    }
                     var atGround = ToWorld(ev.Point);
                     var srcPos = ToWorld(src.Pos);
                     var srcCenter = ResolveEntityCenter(src.Id, src.Pos, 1.4f);
@@ -1925,7 +1953,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     SpawnBurst(targetCenter, new Color(1f, 0.7f, 0.3f), Mathf.Max(2.0f, radius * 1.1f), 0.55f);
                     break;
                 case SquadAbilityKind.Heal:
-                    SpawnRing(srcPos, new Color(0.35f, 1f, 0.55f), Mathf.Max(2.6f, r), 0.8f);
+                    SpawnRing(atGround, new Color(0.35f, 1f, 0.55f), Mathf.Max(2.6f, r), 0.8f);
                     SpawnBurst(targetCenter, new Color(0.42f, 1f, 0.62f), 2.2f, 0.5f);
                     break;
                 case SquadAbilityKind.Rally:
@@ -2652,10 +2680,39 @@ namespace PlanetDiscover.Presentation.SquadBattle
             };
             _terraNovaHud.OnTroopsFollowHero = () =>
             {
-                int leadId = ActiveHeroIds.Count > 0 ? ActiveHeroIds[0] : 0;
+                SquadEntity targetHero = null;
+                if (ActiveSelection != null)
+                {
+                    var prim = ActiveSelection.Primary(Sim, _subgroup);
+                    if (prim != null && prim.Alive && prim.IsHero && prim.Faction == Human)
+                        targetHero = prim;
+                    else
+                    {
+                        foreach (var id in ActiveSelection.Selected)
+                        {
+                            var e = Sim.GetAlive(id);
+                            if (e != null && e.IsHero && e.Faction == Human) { targetHero = e; break; }
+                        }
+                    }
+                }
+                if (targetHero == null && ActiveHeroIds != null)
+                {
+                    for (int i = 0; i < ActiveHeroIds.Count; i++)
+                    {
+                        var e = Sim.GetAlive(ActiveHeroIds[i]);
+                        if (e != null && e.Faction == Human) { targetHero = e; break; }
+                    }
+                }
+                if (targetHero == null)
+                {
+                    foreach (var e in Sim.Entities)
+                    {
+                        if (e.Alive && e.IsHero && e.Faction == Human) { targetHero = e; break; }
+                    }
+                }
+                int leadId = targetHero != null ? targetHero.Id : 0;
                 Sim.CommandBaseTroopsFollowHero(Human, leadId);
-                var h = Sim.GetAlive(leadId);
-                if (h != null) SpawnOrderMarker(ToWorld(h.Pos), new Color(0.88f, 0.65f, 1f));
+                if (targetHero != null) SpawnOrderMarker(ToWorld(targetHero.Pos), new Color(0.88f, 0.65f, 1f));
             };
             _terraNovaHud.OnToggleHeroFreeMove = ToggleHeroFreeMove;
             _terraNovaHud.OnToggleHeroGuardStance = ToggleHeroGuardStance;

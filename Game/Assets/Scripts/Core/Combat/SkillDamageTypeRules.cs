@@ -73,7 +73,7 @@ namespace PlanetDiscover.Core.Combat
                 ["anu_terceiro_olho"] = SkillDamageType.Support,
                 ["sol_manto_solar"] = SkillDamageType.Support,
                 ["alq_eter_cell"] = SkillDamageType.Support,
-                ["psi_petrify"] = SkillDamageType.Support,
+                ["psi_petrify"] = SkillDamageType.Magical,
                 ["sin_ether_wave"] = SkillDamageType.Support,
                 ["emi_attune"] = SkillDamageType.Support,
                 ["nuc_star_forge"] = SkillDamageType.Support,

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Party;
 using UnityEngine;
@@ -318,12 +319,15 @@ namespace PlanetDiscover.Presentation
             Vector3 heroPos = HeroPos;
             var partner = PartnerUnit;
             bool partnerOk = partner != null && !partner.IsDowned && partner.CurrentHp > 0;
+            var extra = _scene != null ? _scene.ExtraAllyUnit : null;
+            bool extraOk = extra != null && !extra.IsDowned && extra.CurrentHp > 0
+                && _scene.ExtraAllyTransform != null && _scene.ExtraAllyTransform.gameObject.activeInHierarchy;
             for (int i = -1; i < _enemies.Count; i++)
             {
                 var e = i < 0 ? _boss : _enemies[i];
-                if (!IsAlive(e) || (e.IsBoss && !_bossEngaged)) continue;
+                if (!IsTargetable(e) || (e.IsBoss && !_bossEngaged)) continue;
                 bool engaged = e.IsBoss ? _bossEngaged : (e.State == EnemyState.Chase || e.State == EnemyState.Attack);
-                string top = engaged ? e.Enmity.GetTopHateUnitId(id => id == HeroUnitId || (id == PartnerUnitId && partnerOk)) : null;
+                string top = engaged ? e.Enmity.GetTopHateUnitId(id => id == HeroUnitId || (id == PartnerUnitId && partnerOk) || (id == ExtraAllyThreatId && extraOk)) : null;
                 Vector3 ep = EnemyPos(e);
                 _partnerCandidates.Add(new PartnerTargetCandidate
                 {
@@ -331,8 +335,8 @@ namespace PlanetDiscover.Presentation
                     Alive = true,
                     IsBoss = e.IsBoss,
                     IsHeroTarget = e == _target,
-                    ThreatensParty = engaged && (top == HeroUnitId || top == PartnerUnitId || e.AttackOnPartner),
-                    AttackingPartner = engaged && (top == PartnerUnitId || e.AttackOnPartner),
+                    ThreatensParty = engaged && (top == HeroUnitId || top == PartnerUnitId || top == ExtraAllyThreatId || e.AttackOnPartner || e.AttackTargetKind == EnemyPriorityTargetKind.ExtraAlly),
+                    AttackingPartner = engaged && (top == PartnerUnitId || e.AttackOnPartner || e.AttackTargetKind == EnemyPriorityTargetKind.Partner),
                     DistToPartner = FlatDist(partnerPos, ep),
                     DistToHero = FlatDist(heroPos, ep),
                     Hp = e.Hp,
@@ -458,6 +462,8 @@ namespace PlanetDiscover.Presentation
             _partnerLatchedBossRetreat = false;
             _partnerEvadingHazard = false;
             _partnerAttackTimer = Mathf.Min(_partnerAttackTimer, 0.35f);
+            _extraAttackTimer = Mathf.Min(_extraAttackTimer, 0.35f);
+            _extraLastUnit = _scene != null ? _scene.ExtraAllyUnit : null;
             // t804u: Coroa/Sobrecarga e invocacoes/efeitos da Raiz do Clone nao atravessam a troca de heroi
             ResetClonePathEffectsOnHeroDeath();
 
@@ -465,6 +471,8 @@ namespace PlanetDiscover.Presentation
             var partner = PartnerUnit;
             if (partner != null) _appliedPartnerCurveLevel = partner.Level;
             bool partnerAlive = partner != null && !partner.IsDowned && partner.CurrentHp > 0;
+            var extra = _scene != null ? _scene.ExtraAllyUnit : null;
+            bool extraAlive = extra != null && !extra.IsDowned && extra.CurrentHp > 0 && !ReferenceEquals(extra, Hero) && !ReferenceEquals(extra, partner);
             bool swapPair = PartyBodySwapRules.ShouldSwapHeroAndPartnerEnmity(prevLeaderBecamePartner, prevPartnerBecameLeader, partnerAlive);
 
             for (int i = -1; i < _enemies.Count; i++)
@@ -474,23 +482,40 @@ namespace PlanetDiscover.Presentation
                 bool engaged = e.IsBoss ? _bossEngaged : (e.State == EnemyState.Chase || e.State == EnemyState.Attack);
                 if (!engaged) continue;
 
+                if (!extraAlive)
+                    e.Enmity.TransferEnmity(ExtraAllyThreatId, HeroUnitId, 1f);
+
                 if (swapPair)
                 {
                     e.Enmity.SwapUnitIds(HeroUnitId, PartnerUnitId);
                     e.AttackOnPartner = !e.AttackOnPartner;
+                    if (e.AttackTargetKind == EnemyPriorityTargetKind.Hero)
+                        e.AttackTargetKind = EnemyPriorityTargetKind.Partner;
+                    else if (e.AttackTargetKind == EnemyPriorityTargetKind.Partner)
+                        e.AttackTargetKind = EnemyPriorityTargetKind.Hero;
                 }
                 else if (!partnerAlive)
                 {
                     e.Enmity.TransferEnmity(PartnerUnitId, HeroUnitId, 1f);
                     e.AttackOnPartner = false;
+                    if (e.AttackTargetKind == EnemyPriorityTargetKind.Partner)
+                        e.AttackTargetKind = EnemyPriorityTargetKind.Hero;
                 }
                 else
                 {
                     e.Enmity.HalveEnmity(PartnerUnitId);
-                    string top = e.Enmity.GetTopHateUnitId(id => id == HeroUnitId || id == PartnerUnitId);
+                    string top = e.Enmity.GetTopHateUnitId(id => id == HeroUnitId || id == PartnerUnitId || (id == ExtraAllyThreatId && extraAlive));
                     e.AttackOnPartner = string.Equals(top, PartnerUnitId, StringComparison.Ordinal);
+                    if (string.Equals(top, ExtraAllyThreatId, StringComparison.Ordinal))
+                        e.AttackTargetKind = EnemyPriorityTargetKind.ExtraAlly;
+                    else if (e.AttackOnPartner)
+                        e.AttackTargetKind = EnemyPriorityTargetKind.Partner;
+                    else
+                        e.AttackTargetKind = EnemyPriorityTargetKind.Hero;
                 }
             }
+
+            RebuildMiniBossDebuffsForUnit(Hero);
         }
 
         // ===== QA / capturas em EditMode (sem Update): engaja um inimigo e roda o golpe do parceiro =====

@@ -101,9 +101,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void Tick(float dt, bool pointerOverUi, bool allowKeys)
         {
             var kb = Keyboard.current; var mouse = Mouse.current;
-            bool allowPan = allowKeys && !pointerOverUi;
+            bool allowInput = allowKeys && !SquadBattleController.IsExternalModalOpen();
+            bool allowPan = allowInput && !pointerOverUi;
             Vector3 move = Vector3.zero;
-            if (allowKeys && kb != null)
+            if (allowInput && kb != null)
             {
                 // Letras ficam para herói (WASD quando [V] ativo) e comandos: câmera nas setas, como no WC3.
                 if (kb.upArrowKey.isPressed) move.z += 1f;

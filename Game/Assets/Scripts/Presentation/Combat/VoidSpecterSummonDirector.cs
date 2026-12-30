@@ -59,6 +59,8 @@ namespace PlanetDiscover.Presentation.Combat
             public Vector3 Pos;
             public float GroundY;
             public Vector3 LookTarget;
+            public bool HasTargetId;
+            public int LastTargetId;
             public ClonePathWorldEffectsController.VoidSpecterVisualHandle Visual;
             public bool IsAscended;
         }
@@ -331,23 +333,67 @@ namespace PlanetDiscover.Presentation.Combat
                     if (sim.HasTarget)
                     {
                         lookAt = new Vector3(sim.LastTargetX, sp.GroundY, sim.LastTargetZ);
-                        if (_proxyById.Count > 0)
+                        bool resolvedById = false;
+                        if (sp.HasTargetId)
                         {
+                            if (_proxyById.TryGetValue(sp.LastTargetId, out var lockedProxy))
+                            {
+                                float ldx = lockedProxy.Position.x - sim.LastTargetX;
+                                float ldz = lockedProxy.Position.z - sim.LastTargetZ;
+                                if (ldx * ldx + ldz * ldz <= 1.0f)
+                                {
+                                    lookAt = lockedProxy.Position;
+                                    resolvedById = true;
+                                }
+                            }
+                            else if (adapter != null && adapter.ResolveLiveTargetPos != null)
+                            {
+                                Vector3? liveTarget = adapter.ResolveLiveTargetPos(sp.LastTargetId);
+                                if (liveTarget.HasValue && IsFiniteVec3(liveTarget.Value))
+                                {
+                                    float ldx = liveTarget.Value.x - sim.LastTargetX;
+                                    float ldz = liveTarget.Value.z - sim.LastTargetZ;
+                                    if (ldx * ldx + ldz * ldz <= 1.0f)
+                                    {
+                                        lookAt = liveTarget.Value;
+                                        resolvedById = true;
+                                    }
+                                }
+                                else
+                                {
+                                    sp.HasTargetId = false;
+                                }
+                            }
+                        }
+
+                        if (!resolvedById && _proxyBuffer.Count > 0)
+                        {
+                            int bestIdx = -1;
+                            float bestDistSq = float.MaxValue;
                             for (int pIdx = 0; pIdx < _proxyBuffer.Count; pIdx++)
                             {
                                 var candidateProxy = _proxyBuffer[pIdx];
                                 float ddx = candidateProxy.Position.x - sim.LastTargetX;
                                 float ddz = candidateProxy.Position.z - sim.LastTargetZ;
-                                if (ddx * ddx + ddz * ddz <= 0.04f)
+                                float dSq = ddx * ddx + ddz * ddz;
+                                if (dSq < bestDistSq)
                                 {
-                                    lookAt = candidateProxy.Position;
-                                    break;
+                                    bestDistSq = dSq;
+                                    bestIdx = pIdx;
                                 }
+                            }
+                            if (bestIdx >= 0)
+                            {
+                                var matched = _proxyBuffer[bestIdx];
+                                sp.LastTargetId = matched.Id;
+                                sp.HasTargetId = true;
+                                lookAt = matched.Position;
                             }
                         }
                     }
                     else
                     {
+                        sp.HasTargetId = false;
                         float distToHero = Vector2.Distance(new Vector2(sp.Pos.x, sp.Pos.z), new Vector2(heroFeet.x, heroFeet.z));
                         lookAt = distToHero > VoidSpecterSummonRules.FollowOrbitRadiusMeters + 1.5f
                             ? heroFeet
@@ -359,7 +405,16 @@ namespace PlanetDiscover.Presentation.Combat
                 }
 
                 for (int i = 0; i < _fireCommands.Count; i++)
-                    LaunchSpecterBolt(_fireCommands[i], heroFeet, heroForward, adapter);
+                {
+                    var cmd = _fireCommands[i];
+                    var spFire = FindSpecterRuntime(cmd.SpecterId);
+                    if (spFire != null)
+                    {
+                        spFire.LastTargetId = cmd.TargetId;
+                        spFire.HasTargetId = true;
+                    }
+                    LaunchSpecterBolt(cmd, heroFeet, heroForward, adapter);
+                }
             }
 
             SyncHudBadge();
@@ -575,6 +630,7 @@ namespace PlanetDiscover.Presentation.Combat
                 var bolt = _bolts[i];
                 bolt.ElapsedSeconds += dt;
 
+                bool targetResolvedLive = true;
                 if (adapter != null && adapter.ResolveLiveTargetPos != null)
                 {
                     Vector3? livePos = adapter.ResolveLiveTargetPos(bolt.TargetId);
@@ -584,6 +640,10 @@ namespace PlanetDiscover.Presentation.Combat
                         bolt.TargetFeetY = liveFeet.y;
                         bolt.TargetProxy.Position = liveFeet;
                         bolt.LastKnownTargetAimPos = liveFeet + Vector3.up * bolt.AimHeightOffset;
+                    }
+                    else
+                    {
+                        targetResolvedLive = false;
                     }
                 }
 
@@ -601,18 +661,27 @@ namespace PlanetDiscover.Presentation.Combat
 
                 float hitRadius = Mathf.Max(0.45f, bolt.TargetProxy.BodyRadius * 0.75f);
                 float remainingDist = (targetAim - bolt.CurrentPos).magnitude;
-                bool arrived = remainingDist <= hitRadius || bolt.ElapsedSeconds >= MaxBoltFlightSeconds;
+                bool reachedSpot = remainingDist <= hitRadius;
+                bool arrived = reachedSpot || bolt.ElapsedSeconds >= MaxBoltFlightSeconds;
                 if (!arrived)
                     continue;
 
                 if (bolt.Vfx != null)
                     SkillWorldVfx.EndProjectile(bolt.Vfx);
 
-                Vector3 arrivalAimPos = remainingDist <= hitRadius ? targetAim : bolt.CurrentPos;
+                _bolts.RemoveAt(i);
+
+                bool hitLive = reachedSpot && targetResolvedLive;
+                bool allowOverchargeSplashAtLastSpot = bolt.IsOvercharge && reachedSpot && !targetResolvedLive;
+                if (!hitLive && !allowOverchargeSplashAtLastSpot)
+                    continue;
+
+                Vector3 arrivalAimPos = reachedSpot ? targetAim : bolt.CurrentPos;
                 float impactGroundY = ResolveGroundY(arrivalAimPos, adapter, bolt.TargetFeetY);
                 Vector3 impactFeetPos = new Vector3(arrivalAimPos.x, impactGroundY, arrivalAimPos.z);
 
-                VoidPathSkillsChoreographyController.PlaySpecterStrike(impactFeetPos);
+                if (hitLive)
+                    VoidPathSkillsChoreographyController.PlaySpecterStrike(impactFeetPos);
 
                 if (bolt.IsOvercharge)
                 {
@@ -641,8 +710,6 @@ namespace PlanetDiscover.Presentation.Combat
                     SfxSkillResolver.SummonBoltImpactRefs(bolt.IsOvercharge),
                     impactFeetPos,
                     0.92f);
-
-                _bolts.RemoveAt(i);
 
                 if (adapter != null && adapter.OnBoltImpact != null)
                 {

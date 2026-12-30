@@ -196,15 +196,30 @@ namespace PlanetDiscover.Core.SquadBattle
             }
         }
 
+        /// <summary>Opcional: consulta o nível atual do ramo na facção para manter EffectiveTargetLayers alinhado a upgrades globais.</summary>
+        public Func<SquadStructureBranch, int> StructureLevelResolver;
+
         /// <summary>Camadas de altitude atingiveis pela entidade (torres Nv.4+ incluem Cosmic).</summary>
         public SquadAltitudeLayer EffectiveTargetLayers
         {
             get
             {
-                if (Building != null) return Building.ResolveDefaultTargetLayers(StructureLevel);
+                if (Building != null)
+                {
+                    int branchLv = StructureLevelResolver != null ? StructureLevelResolver(Building.StructureBranch) : 1;
+                    return Building.ResolveDefaultTargetLayers(Math.Max(StructureLevel, branchLv));
+                }
                 if (Unit != null) return Unit.ResolveDefaultTargetLayers();
                 return SquadAltitudeLayer.None;
             }
+        }
+
+        /// <summary>Camadas de altitude atingiveis considerando o maior nivel entre a estrutura e o ramo da faccao.</summary>
+        public SquadAltitudeLayer ResolveEffectiveTargetLayers(int branchStructureLevel)
+        {
+            if (Building != null) return Building.ResolveDefaultTargetLayers(Math.Max(StructureLevel, branchStructureLevel));
+            if (Unit != null) return Unit.ResolveDefaultTargetLayers();
+            return SquadAltitudeLayer.None;
         }
 
         public bool IsEffectivelyFlying => EffectiveAltitudeLayer != SquadAltitudeLayer.Ground;

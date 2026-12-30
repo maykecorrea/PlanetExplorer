@@ -387,35 +387,15 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (s != null)
             {
-                if (s.Journey != null && s.Journey.IsDwarfForgeMissionActive)
+                var main = HudQuestTrackerModel.BuildMain(s, _missionsFallbackObjective);
+                if (!string.IsNullOrWhiteSpace(main.Objective))
                 {
-                    switch (s.Journey.DwarfForgeMission)
-                    {
-                        case DwarfForgeMissionStage.TalkToDwarfOnShip:
-                            return "◆ Missão Ativa na Nave-Mãe: Fale com o Ferreiro Anão na Sala de Máquinas (Deck 2).";
-                        case DwarfForgeMissionStage.OpenDwarfItemShop:
-                            return "◆ Missão Ativa na Nave-Mãe: Abra a vitrine de itens do Ferreiro Anão.";
-                        case DwarfForgeMissionStage.GoToForgeAndLearn:
-                            return "◆ Missão Ativa na Nave-Mãe: Visite a Forja Estelar e aprenda a evoluir equipamentos.";
-                    }
+                    if (string.Equals(main.SourceId, "scene_live_objective", StringComparison.Ordinal))
+                        return "◆ " + LocalizationCatalog.T("Objetivo Atual: ", "Current Objective: ") + main.Objective.Trim();
+                    if (!string.IsNullOrWhiteSpace(main.Title))
+                        return $"◆ {main.Title}: {main.Objective.Trim()}";
+                    return "◆ " + main.Objective.Trim();
                 }
-
-                bool phase1Done = (s.Journey != null && s.Journey.Chapter01Completed)
-                    || (s.Chapter01Trilogy != null && s.Chapter01Trilogy.Phase1Completed);
-                if (!phase1Done && s.Chapter01Trilogy != null && !string.IsNullOrWhiteSpace(s.Chapter01Trilogy.ActiveObjectiveText))
-                    return "◆ Khar-Dûn (Capítulo I): " + s.Chapter01Trilogy.ActiveObjectiveText.Trim();
-
-                bool ch2Done = s.Journey != null && s.Journey.Chapter02Completed;
-                if (!ch2Done && !string.IsNullOrWhiteSpace(s.VaelMoraProgressSerialized))
-                {
-                    var vm = VaelMoraProgress.FromSaveString(s.VaelMoraProgressSerialized);
-                    if (vm != null && !vm.Chapter02Completed && !vm.VaelDefeated)
-                        return "◆ Vael-Mora (Capítulo II): " + vm.GetChronologicalObjectiveSummaryPt();
-                }
-
-                var ch = s.MainStory != null ? MainStoryChroniclesCatalog.GetCurrentChapter(s.MainStory) : null;
-                if (ch != null && !string.IsNullOrWhiteSpace(ch.ObjectiveSummary))
-                    return $"◆ {ch.ActLabel} ({ch.WorldName}): {ch.ObjectiveSummary}";
             }
 
             if (!string.IsNullOrWhiteSpace(_missionsFallbackObjective))
@@ -996,6 +976,7 @@ namespace PlanetDiscover.Presentation.UI
                         p.PressureGridSolved ? LocalizationCatalog.T("PRESSÃO OK", "PRESSURE OK") : LocalizationCatalog.T("CAPÍTULO III", "CHAPTER III"),
                         LocalizationCatalog.T("Refinaria Cinética de Ferrum-IX", "Ferrum-IX Kinetic Refinery"),
                         LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
+                    return;
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter04Completed) && !string.IsNullOrWhiteSpace(s.NoZeroProgressSerialized))
@@ -1009,6 +990,7 @@ namespace PlanetDiscover.Presentation.UI
                         p.SymphonySolved ? LocalizationCatalog.T("SINFONIA OK", "SYMPHONY OK") : LocalizationCatalog.T("CAPÍTULO IV", "CHAPTER IV"),
                         LocalizationCatalog.T("Servidores do Loop de Nó-Zero", "Node-Zero Loop Servers"),
                         LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
+                    return;
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter05Completed) && !string.IsNullOrWhiteSpace(s.MiragemProgressSerialized))
@@ -1022,6 +1004,7 @@ namespace PlanetDiscover.Presentation.UI
                         p.ChessPuzzleSolved ? LocalizationCatalog.T("XADREZ OK", "CHESS OK") : LocalizationCatalog.T("CAPÍTULO V", "CHAPTER V"),
                         LocalizationCatalog.T("Mosteiro Espelhado de Miragem de Vidro", "Glass Mirage Mirror Monastery"),
                         LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
+                    return;
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter06Completed) && !string.IsNullOrWhiteSpace(s.SelvaVyrProgressSerialized))
@@ -1035,6 +1018,7 @@ namespace PlanetDiscover.Presentation.UI
                         p.CanopyBreathSolved ? LocalizationCatalog.T("COPA OK", "CANOPY OK") : LocalizationCatalog.T("CAPÍTULO VI", "CHAPTER VI"),
                         LocalizationCatalog.T("Copa-Mãe Venenosa de Vyr", "Venomous Mother-Canopy of Vyr"),
                         LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
+                    return;
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter07Completed) && !string.IsNullOrWhiteSpace(s.FendaDestrocosProgressSerialized))
@@ -1048,6 +1032,7 @@ namespace PlanetDiscover.Presentation.UI
                         p.RealityAnchorsSolved ? LocalizationCatalog.T("ÂNCORAS OK", "ANCHORS OK") : LocalizationCatalog.T("CAPÍTULO VII", "CHAPTER VII"),
                         LocalizationCatalog.T("Cemitério Orbital · Kieran Ashvale", "Orbital Graveyard · Kieran Ashvale"),
                         LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
+                    return;
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter08Completed) && !string.IsNullOrWhiteSpace(s.EclipsePerpetuoProgressSerialized))
@@ -1061,6 +1046,7 @@ namespace PlanetDiscover.Presentation.UI
                         p.BalanceEnigmaSolved ? LocalizationCatalog.T("PENUMBRA OK", "PENUMBRA OK") : LocalizationCatalog.T("CAPÍTULO VIII", "CHAPTER VIII"),
                         LocalizationCatalog.T("Polaridade 7A+7B · Selene & Noxian", "Polarity 7A+7B · Selene & Noxian"),
                         LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
+                    return;
                 }
             }
             if ((s.Journey == null || !s.Journey.Chapter09Completed) && !string.IsNullOrWhiteSpace(s.MarDeNevoaProgressSerialized))
@@ -1074,6 +1060,7 @@ namespace PlanetDiscover.Presentation.UI
                         p.GravitySextantSolved ? LocalizationCatalog.T("SEXTANTE OK", "SEXTANT OK") : LocalizationCatalog.T("CAPÍTULO IX", "CHAPTER IX"),
                         LocalizationCatalog.T("Tempestade Iônica · Darian Locke", "Ionic Storm · Darian Locke"),
                         LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
+                    return;
                 }
             }
             if ((s.Journey == null || !s.Journey.EpilogueCompleted) && !string.IsNullOrWhiteSpace(s.CoracaoAnuProgressSerialized))
@@ -1095,6 +1082,7 @@ namespace PlanetDiscover.Presentation.UI
                             ? LocalizationCatalog.T("Celebração no Porto Livre de ANU", "Celebration at the Free Port of ANU")
                             : LocalizationCatalog.T("Trono da Convergência · Arquiteto Malakor", "Throne of Convergence · Architect Malakor"),
                         LocalizationCatalog.T(p.GetChronologicalObjectiveSummaryPt(), p.GetChronologicalObjectiveSummaryEn()));
+                    return;
                 }
             }
         }

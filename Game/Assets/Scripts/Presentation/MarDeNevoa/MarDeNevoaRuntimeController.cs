@@ -118,7 +118,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
             _session.CurrentSaveSceneName = MarDeNevoaIds.SceneName;
             _session.CurrentSaveLocationLabel = "Mar de Nevoa Omega — 09a Proa";
-            _session.NotifyWorldPlanetVisited(MarDeNevoaIds.SpaceAnchorPlanetId);
+            _session.NotifyWorldPlanetVisited(MarDeNevoaIds.SectorId);
 
             if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
             {
@@ -151,7 +151,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             if (Application.isPlaying)
             {
                 _session.TryAutoSaveOnFirstPlanetEntry(
-                    MarDeNevoaIds.SpaceAnchorPlanetId,
+                    MarDeNevoaIds.SectorId,
                     "Mar de Nevoa Omega · 09a Proa",
                     MarDeNevoaIds.SceneName,
                     out _);
@@ -168,9 +168,23 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             }
         }
 
+        private const string GravitySextantEnigmaFlagId = "mar_nevoa_gravity_sextant_enigma";
+
         private void SyncEnigmaFromProgress()
         {
             if (_progress == null) return;
+            bool flagSolved = _session != null && _session.IsPhaseEnigmaSolved(GravitySextantEnigmaFlagId);
+            if (flagSolved && !_progress.GravitySextantSolved)
+            {
+                _progress.CurrentAlphaAligned = true;
+                _progress.CurrentBetaAligned = true;
+                _progress.CurrentGammaAligned = true;
+                _progress.ConvoyMaskedByEclipse = true;
+            }
+            else if (_progress.GravitySextantSolved && _session != null && !flagSolved)
+            {
+                _session.MarkPhaseEnigmaSolved(GravitySextantEnigmaFlagId);
+            }
             if (_progress.CurrentAlphaAligned) _sextantEnigma.AlignCurrent(0);
             if (_progress.CurrentBetaAligned) _sextantEnigma.AlignCurrent(1);
             if (_progress.CurrentGammaAligned) _sextantEnigma.AlignCurrent(2);
@@ -792,6 +806,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 return;
             }
             _sextantEnigma.ApplyToProgress(_progress);
+            if (_progress.GravitySextantSolved)
+                _session?.MarkPhaseEnigmaSolved(GravitySextantEnigmaFlagId);
             UpdateSextantBeacon(MarDeNevoaInteractKind.EclipseMaskConsole, true);
             if (_world?.EclipseShieldDome != null) _world.EclipseShieldDome.SetActive(true);
             PersistProgress();
@@ -851,21 +867,22 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             }
 
             _progress.DilemmaChoice = choice;
+            bool rewardGranted = _session != null && _session.TryMarkDilemmaRewardPaid(9);
             ChapterConsequenceStance stance;
             if (choice == MarDeNevoaDilemmaChoice.ShortcutCalmRift)
             {
                 stance = ChapterConsequenceStance.ShortcutAtCost;
-                if (_session?.Inventory != null) _session.Inventory.Gold += 900;
+                if (rewardGranted && _session.Inventory != null) _session.Inventory.Gold += 900;
             }
             else if (choice == MarDeNevoaDilemmaChoice.CompassionFullTide)
             {
                 stance = ChapterConsequenceStance.CompassionBrutalHorde;
-                if (_session != null) _session.CrystalDust += 240;
+                if (rewardGranted) _session.CrystalDust += 240;
             }
             else
             {
                 stance = ChapterConsequenceStance.AwakenedThirdWay;
-                if (_session != null) _session.CrystalDust += 200;
+                if (rewardGranted) _session.CrystalDust += 200;
             }
 
             if (_session?.MainStory != null)
@@ -884,8 +901,12 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                         "PROVACAO DA MARE INTEIRA! Horda brutal de 9 inimigos e Capitao em furia no conves!",
                         "FULL TIDE TRIAL! Brutal horde of 9 enemies and an enraged Captain on deck!")
                     : LocalizationCatalog.T(
-                        "ATALHO DA FENDA CALMA (+900 SOB). O silencio dos cargueiros fica gravado no Memorial.",
-                        "CALM RIFT SHORTCUT (+900 SOB). The silence of the freighters is etched onto the Memorial.");
+                        rewardGranted
+                            ? "ATALHO DA FENDA CALMA (+900 SOB). O silencio dos cargueiros fica gravado no Memorial."
+                            : "ATALHO DA FENDA CALMA (recompensa ja resgatada). O silencio dos cargueiros fica gravado no Memorial.",
+                        rewardGranted
+                            ? "CALM RIFT SHORTCUT (+900 SOB). The silence of the freighters is etched onto the Memorial."
+                            : "CALM RIFT SHORTCUT (reward already claimed). The silence of the freighters is etched onto the Memorial.");
             ShowToast(msg, 5.0f);
         }
 

@@ -38,16 +38,28 @@ namespace PlanetDiscover.Presentation.Dream
         {
             var ticket = DreamWorldState.Ticket;
             bool wasDreaming = DreamWorldState.IsDreaming;
-            DreamWorldState.End();
             LastWakeReason = reason;
-            if (!wasDreaming || !ticket.IsValid) return false;
+            if (!wasDreaming || !ticket.IsValid)
+            {
+                DreamWorldState.End();
+                return false;
+            }
             KharDunSceneRuntimeController.PendingDreamReturn = ticket;
             if (Session != null) KharDunSceneRuntimeController.SharedPhase1Session = Session;
-            if (!MapTransitionLoadingController.TransitionToScene(ticket.SceneName, DreamWorldRules.MapIdWake, Session))
+            if (MapTransitionLoadingController.TransitionToScene(ticket.SceneName, DreamWorldRules.MapIdWake, Session))
             {
-                if (Application.CanStreamedLevelBeLoaded(ticket.SceneName)) SceneManager.LoadScene(ticket.SceneName);
+                DreamWorldState.End();
+                return true;
             }
-            return true;
+            if (Application.CanStreamedLevelBeLoaded(ticket.SceneName))
+            {
+                DreamWorldState.End();
+                SceneManager.LoadScene(ticket.SceneName);
+                return true;
+            }
+            KharDunSceneRuntimeController.PendingDreamReturn = default;
+            Debug.LogWarning($"[Dream] Cena de retorno '{ticket.SceneName}' indisponível no BuildSettings — mantendo estado para retry.");
+            return false;
         }
     }
 }

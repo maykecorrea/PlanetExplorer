@@ -5,6 +5,7 @@ using System.Reflection;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Presentation.Combat;
 using PlanetDiscover.Presentation.Dream;
 using PlanetDiscover.Presentation.Input;
@@ -261,12 +262,14 @@ namespace PlanetDiscover.Presentation.Monsters
                 out Func<Vector3, bool> walkableCheck,
                 out Func<Vector3, Vector3, bool> navCanMove,
                 out Func<Vector3, Vector3, bool> pathReachableCheck,
+                out Func<Vector3, bool> forbiddenZoneCheck,
+                out Transform[] allyTransforms,
                 out Action<string, float> toastCb,
                 out bool isEnglish);
 
             if (hero == null) return null;
 
-            if (!TryFindValidGroundSpawnPoint(hero, groundSampler, walkableCheck, navCanMove, pathReachableCheck, out Vector3 spawnPos))
+            if (!TryFindValidGroundSpawnPoint(hero, groundSampler, walkableCheck, navCanMove, pathReachableCheck, forbiddenZoneCheck, out Vector3 spawnPos))
                 return null;
 
             var actor = JackpotGoblinRuntimeActor.SpawnInScene(
@@ -278,7 +281,9 @@ namespace PlanetDiscover.Presentation.Monsters
                 walkableCheck,
                 toastCb,
                 isEnglish,
-                navCanMove);
+                navCanMove,
+                forbiddenZoneCheck,
+                allyTransforms);
 
             if (actor != null && actor != existing)
             {
@@ -301,6 +306,7 @@ namespace PlanetDiscover.Presentation.Monsters
             Func<Vector3, bool> walkableCheck,
             Func<Vector3, Vector3, bool> navCanMove,
             Func<Vector3, Vector3, bool> pathReachableCheck,
+            Func<Vector3, bool> forbiddenZoneCheck,
             out Vector3 found)
         {
             found = Vector3.zero;
@@ -318,6 +324,7 @@ namespace PlanetDiscover.Presentation.Monsters
                     heroPos.y,
                     heroPos.z + Mathf.Sin(angle) * dist);
 
+                if (forbiddenZoneCheck != null && forbiddenZoneCheck(cand)) continue;
                 if (walkableCheck != null && !walkableCheck(cand)) continue;
                 float gy = groundSampler != null ? groundSampler(cand, heroPos.y) : heroPos.y;
                 if (Mathf.Abs(gy - heroPos.y) > 4.0f) continue;
@@ -339,6 +346,7 @@ namespace PlanetDiscover.Presentation.Monsters
                     Vector3 portalBack = cand - toHero * 2.6f;
                     float py = groundSampler != null ? groundSampler(portalBack, gy) : gy;
                     portalBack.y = py;
+                    if (forbiddenZoneCheck != null && forbiddenZoneCheck(portalBack)) continue;
                     if (Mathf.Abs(py - gy) > 1.8f) continue;
                     if (walkableCheck != null && !walkableCheck(portalBack)) continue;
                     if (navCanMove != null && !navCanMove(portalBack, cand)) continue;
@@ -353,6 +361,35 @@ namespace PlanetDiscover.Presentation.Monsters
             return false;
         }
 
+        private static WalkGridNavGraph ResolveWalkGridNav(MonoBehaviour controller)
+        {
+            if (controller == null) return null;
+            var prop = controller.GetType().GetProperty("Nav", BindingFlags.Public | BindingFlags.Instance)
+                ?? controller.GetType().GetProperty("NavGraph", BindingFlags.Public | BindingFlags.Instance);
+            return prop != null ? prop.GetValue(controller) as WalkGridNavGraph : null;
+        }
+
+        private static void BuildNavReachabilityChecks(
+            WalkGridNavGraph nav,
+            out Func<Vector3, Vector3, bool> navCanMove,
+            out Func<Vector3, Vector3, bool> pathReachableCheck)
+        {
+            navCanMove = null;
+            pathReachableCheck = null;
+            if (nav == null) return;
+            navCanMove = (a, b) => nav.CanMoveWorld(a.x, a.z, b.x, b.z);
+            pathReachableCheck = (a, b) =>
+            {
+                var path = new List<PlanetDiscover.Core.Navigation.NavPoint>(64);
+                if (!nav.FindPathWorld(a.x, a.z, b.x, b.z, path, snapRadius: 2) || path.Count == 0)
+                    return false;
+                var last = path[path.Count - 1];
+                float dx = last.X - b.x;
+                float dz = last.Z - b.z;
+                return (dx * dx + dz * dz) <= 2.2f * 2.2f;
+            };
+        }
+
         private void ResolveSceneContext(
             Scene scene,
             out Transform hero,
@@ -361,6 +398,8 @@ namespace PlanetDiscover.Presentation.Monsters
             out Func<Vector3, bool> walkableCheck,
             out Func<Vector3, Vector3, bool> navCanMove,
             out Func<Vector3, Vector3, bool> pathReachableCheck,
+            out Func<Vector3, bool> forbiddenZoneCheck,
+            out Transform[] allyTransforms,
             out Action<string, float> toastCb,
             out bool isEnglish)
         {
@@ -372,6 +411,8 @@ namespace PlanetDiscover.Presentation.Monsters
             walkableCheck = null;
             navCanMove = null;
             pathReachableCheck = null;
+            forbiddenZoneCheck = null;
+            allyTransforms = null;
             toastCb = null;
             isEnglish = LocalizationCatalog.ActiveLanguage == GameLanguage.EN;
             _nearbyLevelsScratch.Clear();
@@ -387,6 +428,20 @@ namespace PlanetDiscover.Presentation.Monsters
                 hero = kd.HeroTransform;
                 Transform heroRef = hero;
                 Transform partnerRef = kd.PartnerTransform;
+                Transform extraAllyRef = kd.ExtraAllyTransform;
+                if (partnerRef != null && extraAllyRef != null)
+                    allyTransforms = new[] { partnerRef, extraAllyRef };
+                else if (partnerRef != null)
+                    allyTransforms = new[] { partnerRef };
+                else if (extraAllyRef != null)
+                    allyTransforms = new[] { extraAllyRef };
+                var kdRef = kd;
+                forbiddenZoneCheck = p =>
+                {
+                    var wc = kdRef != null ? kdRef.WorldCombat : null;
+                    return wc != null && wc.SafeAreaEnabled
+                        && SafeAreaRules.IsInside(p.x, p.z, wc.SafeAreaCenter.x, wc.SafeAreaCenter.z, wc.SafeAreaRadius);
+                };
                 CollectKharDunNearbyMonsterLevels(kd.WorldCombat, hero.position, _nearbyLevelsScratch);
                 int heroLevel = ResolveHeroLevelFromSession(kd.Session, Mathf.Max(1, kd.MinEnemyLevel));
                 int sectorLevel = JackpotGoblinRules.ResolveSectorMonsterLevel(sceneName, _nearbyLevelsScratch, heroLevel);
@@ -397,17 +452,7 @@ namespace PlanetDiscover.Presentation.Monsters
                 var nav = kd.NavGraph;
                 if (nav != null)
                 {
-                    navCanMove = (a, b) => nav.CanMoveWorld(a.x, a.z, b.x, b.z);
-                    pathReachableCheck = (a, b) =>
-                    {
-                        var path = new List<PlanetDiscover.Core.Navigation.NavPoint>(64);
-                        if (!nav.FindPathWorld(a.x, a.z, b.x, b.z, path, snapRadius: 2) || path.Count == 0)
-                            return false;
-                        var last = path[path.Count - 1];
-                        float dx = last.X - b.x;
-                        float dz = last.Z - b.z;
-                        return (dx * dx + dz * dz) <= 2.2f * 2.2f;
-                    };
+                    BuildNavReachabilityChecks(nav, out navCanMove, out pathReachableCheck);
                     walkableCheck = p =>
                     {
                         int gx = Mathf.FloorToInt((p.x - nav.OriginX) / nav.TileSize);
@@ -447,6 +492,8 @@ namespace PlanetDiscover.Presentation.Monsters
                     mapLevel = JackpotGoblinRules.ComputeGoblinLevelForSector(sectorLevel);
                     _nearbyLevelsScratch.Clear();
                     isEnglish = host.IsEnglish;
+                    var hostNav = ResolveWalkGridNav(monos[i]);
+                    BuildNavReachabilityChecks(hostNav, out navCanMove, out pathReachableCheck);
                     walkableCheck = p =>
                     {
                         float y = host.SampleGroundY(p, out bool w);
@@ -467,6 +514,15 @@ namespace PlanetDiscover.Presentation.Monsters
             if (TryResolveVaelMoraContext(monos, sceneName, out hero, out mapLevel, out toastCb))
             {
                 isEnglish = LocalizationCatalog.ActiveLanguage == GameLanguage.EN;
+                for (int i = 0; i < monos.Length; i++)
+                {
+                    var m = monos[i];
+                    if (m != null && string.Equals(m.GetType().FullName, VaelMoraControllerTypeName, StringComparison.Ordinal))
+                    {
+                        BuildNavReachabilityChecks(ResolveWalkGridNav(m), out navCanMove, out pathReachableCheck);
+                        break;
+                    }
+                }
             }
             else
             {
@@ -478,6 +534,7 @@ namespace PlanetDiscover.Presentation.Monsters
                     int heroLevel = ResolveHeroLevelFromSession(session, 1);
                     int sectorLevel = JackpotGoblinRules.ResolveSectorMonsterLevel(sceneName, _nearbyLevelsScratch, heroLevel);
                     mapLevel = JackpotGoblinRules.ComputeGoblinLevelForSector(sectorLevel);
+                    BuildNavReachabilityChecks(dream.Nav, out navCanMove, out pathReachableCheck);
                     var dreamHud = FindFirstObjectByType<DreamHud>();
                     if (dreamHud != null) toastCb = (msg, dur) => dreamHud.Toast(msg, dur);
                     isEnglish = LocalizationCatalog.ActiveLanguage == GameLanguage.EN;

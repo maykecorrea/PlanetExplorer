@@ -17,12 +17,7 @@ namespace PlanetDiscover.Core.Combat
         public const int CurrentVersion = 1;
 
         public static bool IsUnlockedFor(CombatUnitState unit, ArcanaSkillEntry sk, int poolIndex)
-        {
-            if (sk == null || string.IsNullOrEmpty(sk.Id)) return false;
-            if (ClassSkillBarAndCooldownSystem.IsBasicFreeSkill(sk.Id, poolIndex, sk.MpCost)) return true;
-            if (GenesisRootsSkill.IsSkillId(sk.Id)) return GenesisRootsSkill.IsUnlocked(unit);
-            return unit != null && unit.GetSkillRank(sk.Id) > 0;
-        }
+            => ClassSkillBarAndCooldownSystem.IsSkillUnlocked(unit, sk, poolIndex);
 
         public static int IndexOfSkill(List<ArcanaSkillEntry> pool, string skillId)
         {

@@ -283,12 +283,12 @@ namespace PlanetDiscover.Presentation.UI
             if (!CanTriggerForBossInternal(session, bossId, isBossDefeated, ignoreAlreadyShown: !markShownBeforeInvoke))
                 return false;
 
-            if (markShownBeforeInvoke)
-                session.MarkBossBuffWarningShown(bossId);
-
             var inst = EnsureInstance();
             if (inst == null)
                 return false;
+
+            if (markShownBeforeInvoke)
+                session.MarkBossBuffWarningShown(bossId);
 
             inst.OpenInternal(
                 session,

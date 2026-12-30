@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Runtime.CompilerServices;
 
 namespace PlanetDiscover.Core.Combat
 {
@@ -213,6 +212,17 @@ namespace PlanetDiscover.Core.Combat
             return mult;
         }
 
+        /// <summary>Alinhado com MapStatusRules.FaithMagicMultiplier (+20% poder mágico sob Faith = 100).</summary>
+        public const float FaithMagicMultiplier = 1.20f;
+
+        private static float ScaleFaithFactor(int faith)
+        {
+            int f = Math.Max(0, Math.Min(100, faith));
+            if (f <= 0) return 0f;
+            if (f <= 70) return f / 70f;
+            return 1.0f + ((f - 70f) / 30f) * (FaithMagicMultiplier - 1.0f);
+        }
+
         public static float GetMagicalDamageMultiplier(CombatUnitState attacker, CombatUnitState defender)
         {
             int atkFaith = attacker != null ? attacker.EffectiveFaith : 70;
@@ -221,8 +231,8 @@ namespace PlanetDiscover.Core.Combat
             // Atheist (Corte de Sinal) força Sintonia 0 -> imunidade mágica total
             if (atkFaith <= 0 || defFaith <= 0) return 0f;
 
-            // Normalizado em torno de 70x70 = 1.0; Super-Sintonia (100x100) maximiza!
-            float faithScale = (atkFaith / 70f) * (defFaith / 70f);
+            // Normalizado em torno de 70x70 = 1.0; Super-Sintonia (100) aplica FaithMagicMultiplier (1.20x)!
+            float faithScale = ScaleFaithFactor(atkFaith) * ScaleFaithFactor(defFaith);
             if (defender != null && defender.HasStatus(StatusEffectType.Shell))
                 faithScale *= 0.67f;
             return faithScale;
@@ -398,7 +408,15 @@ namespace PlanetDiscover.Core.Combat
             bool isAoeOrUlt = reqLv >= 45 || mp >= 24 ||
                 (mech != null && (mech.IndexOf("área", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                   mech.IndexOf("Ultimate", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                  mech.IndexOf("cruz", StringComparison.OrdinalIgnoreCase) >= 0));
+                                  mech.IndexOf("cruz", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                  mech.IndexOf("cone", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                  mech.IndexOf("leque", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                  mech.IndexOf("cadeia", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                  mech.IndexOf("diamante", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                  mech.IndexOf("em linha", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                  mech.IndexOf("ao redor", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                  mech.IndexOf("adjacentes", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                  mech.IndexOf("360", StringComparison.OrdinalIgnoreCase) >= 0));
             float cd = Math.Max(
                 ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds,
                 ClassSkillBarAndCooldownSystem.ComputeScaledCooldownSeconds(id, reqLv, mp, 1.0f + (reqLv / 85f) * 1.2f, isAoeOrUlt));
@@ -1212,25 +1230,8 @@ namespace PlanetDiscover.Core.Combat
         // =========================================================================
         // PASSIVAS FUNCIONAIS REAIS (22 Classes Arcanas + Herdeiro + Arconte)
         // =========================================================================
-        private sealed class AppliedArcanaPassiveLedger
-        {
-            public string AppliedClassId = "";
-            public int AppliedLevel;
-            public int DeltaAtk;
-            public int DeltaMag;
-            public int DeltaDef;
-            public int DeltaJump;
-            public int LastObservedAtk;
-            public int LastObservedMag;
-            public int LastObservedDef;
-            public int LastObservedJump;
-        }
-
         private static readonly Dictionary<string, ArcanaClassPassiveSpec> _classPassives =
             new Dictionary<string, ArcanaClassPassiveSpec>(StringComparer.OrdinalIgnoreCase);
-
-        private static readonly ConditionalWeakTable<CombatUnitState, AppliedArcanaPassiveLedger> _appliedPassiveLedgers =
-            new ConditionalWeakTable<CombatUnitState, AppliedArcanaPassiveLedger>();
 
         public static IReadOnlyDictionary<string, ArcanaClassPassiveSpec> AllClassPassiveSpecs
         {
@@ -1268,11 +1269,50 @@ namespace PlanetDiscover.Core.Combat
                 var byProp = GetClassPassiveSpecInternal(unit.ArcanaClassId);
                 if (byProp != null) return byProp;
             }
-            if (_appliedPassiveLedgers.TryGetValue(unit, out var ledger) && !string.IsNullOrEmpty(ledger.AppliedClassId))
+            if (!string.IsNullOrEmpty(unit.AppliedArcanaPassiveClassId))
             {
-                return GetClassPassiveSpecInternal(ledger.AppliedClassId);
+                return GetClassPassiveSpecInternal(unit.AppliedArcanaPassiveClassId);
             }
             return null;
+        }
+
+        /// <summary>
+        /// Cálculo somente-leitura (sem mutação nem persistência) dos deltas de atributos das passivas da Classe Arcana.
+        /// </summary>
+        public static void ComputePassiveStatDeltas(
+            CombatUnitState unit,
+            out int atk,
+            out int mag,
+            out int def,
+            out int jump)
+        {
+            atk = 0; mag = 0; def = 0; jump = 0;
+            if (unit == null) return;
+            var spec = ResolveEffectivePassiveSpecForUnit(unit);
+            if (spec == null) return;
+            ComputePassiveStatDeltas(spec.ClassId, unit.Level, out atk, out mag, out def, out jump);
+        }
+
+        /// <summary>
+        /// Cálculo somente-leitura dos deltas de atributos das passivas para uma classe e nível específicos.
+        /// </summary>
+        public static void ComputePassiveStatDeltas(
+            string arcanaClassId,
+            int heroLevel,
+            out int atk,
+            out int mag,
+            out int def,
+            out int jump)
+        {
+            atk = 0; mag = 0; def = 0; jump = 0;
+            var spec = GetClassPassiveSpecInternal(arcanaClassId);
+            if (spec == null) return;
+
+            int lv = Math.Max(1, Math.Min(200, heroLevel));
+            atk = Math.Max(0, spec.BaseAtkBonus + (int)Math.Round(lv * (double)spec.AtkPerLevel));
+            mag = Math.Max(0, spec.BaseMagBonus + (int)Math.Round(lv * (double)spec.MagPerLevel));
+            def = Math.Max(0, spec.BaseDefBonus + (int)Math.Round(lv * (double)spec.DefPerLevel));
+            jump = Math.Max(0, spec.BonusJump);
         }
 
         private static void AddPassive(ArcanaClassPassiveSpec spec)
@@ -1462,9 +1502,10 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>
-        /// Aplica as passivas da Classe Arcana de forma 100% idempotente via ConditionalWeakTable:
-        /// chamar 1x ou 1000x produz exatamente os mesmos stats, trocar A -> B -> A restaura com exatidão
-        /// e preserva tanto bônus externos somados quanto sobrescritas externas (ex.: GameSession).
+        /// Aplica as passivas da Classe Arcana de forma 100% idempotente inclusive após save/reload:
+        /// o ledger é gravado nos campos serializados <c>unit.AppliedArcanaPassive*</c>, impedindo
+        /// empilhamento infinito ao desserializar, enquanto preserva sobrescritas e bônus externos.
+        /// Para leitura pura sem mutação, use <see cref="ComputePassiveStatDeltas(CombatUnitState, out int, out int, out int, out int)"/>.
         /// </summary>
         public static ArcanaClassPassiveSpec ApplyArcanaClassPassives(CombatUnitState unit, string arcanaClassId, int heroLevel)
         {
@@ -1477,55 +1518,55 @@ namespace PlanetDiscover.Core.Combat
             var spec = GetClassPassiveSpecInternal(resolvedId);
             if (spec == null) return null;
 
-            int lv = Math.Max(1, Math.Min(200, heroLevel));
-            int rawAtk = Math.Max(0, spec.BaseAtkBonus + (int)Math.Round(lv * (double)spec.AtkPerLevel));
-            int rawMag = Math.Max(0, spec.BaseMagBonus + (int)Math.Round(lv * (double)spec.MagPerLevel));
-            int rawDef = Math.Max(0, spec.BaseDefBonus + (int)Math.Round(lv * (double)spec.DefPerLevel));
-            int rawJump = Math.Max(0, spec.BonusJump);
+            ComputePassiveStatDeltas(spec.ClassId, heroLevel, out int rawAtk, out int rawMag, out int rawDef, out int rawJump);
 
             int dAtk = ApplySaturatedBonus(ref unit.BonusFlatAtk, rawAtk, out int obsAtk);
             int dMag = ApplySaturatedBonus(ref unit.BonusFlatMag, rawMag, out int obsMag);
             int dDef = ApplySaturatedBonus(ref unit.BonusFlatDef, rawDef, out int obsDef);
             int dJump = ApplySaturatedBonus(ref unit.BonusJump, rawJump, out int obsJump);
 
-            var ledger = _appliedPassiveLedgers.GetOrCreateValue(unit);
-            ledger.AppliedClassId = spec.ClassId;
-            ledger.AppliedLevel = lv;
-            ledger.DeltaAtk = dAtk;
-            ledger.DeltaMag = dMag;
-            ledger.DeltaDef = dDef;
-            ledger.DeltaJump = dJump;
-            ledger.LastObservedAtk = obsAtk;
-            ledger.LastObservedMag = obsMag;
-            ledger.LastObservedDef = obsDef;
-            ledger.LastObservedJump = obsJump;
+            unit.AppliedArcanaPassiveClassId = spec.ClassId;
+            unit.AppliedArcanaPassiveAtk = dAtk;
+            unit.AppliedArcanaPassiveMag = dMag;
+            unit.AppliedArcanaPassiveDef = dDef;
+            unit.AppliedArcanaPassiveJump = dJump;
+            unit.AppliedArcanaPassiveObsAtk = obsAtk;
+            unit.AppliedArcanaPassiveObsMag = obsMag;
+            unit.AppliedArcanaPassiveObsDef = obsDef;
+            unit.AppliedArcanaPassiveObsJump = obsJump;
             return spec.Clone();
         }
 
         /// <summary>
-        /// Remove exclusivamente a parcela da passiva ainda presente sobre o baseline observado,
+        /// Remove exclusivamente a parcela da passiva registrada em <c>unit.AppliedArcanaPassive*</c>,
         /// preservando bônus externos somados e sobrescritas feitas por GameSession.
         /// </summary>
         public static void RemoveArcanaClassPassives(CombatUnitState unit)
         {
             if (unit == null) return;
-            if (!_appliedPassiveLedgers.TryGetValue(unit, out var ledger)) return;
+            if (string.IsNullOrEmpty(unit.AppliedArcanaPassiveClassId)
+                && unit.AppliedArcanaPassiveAtk <= 0
+                && unit.AppliedArcanaPassiveMag <= 0
+                && unit.AppliedArcanaPassiveDef <= 0
+                && unit.AppliedArcanaPassiveJump <= 0)
+            {
+                return;
+            }
 
-            RemoveTrackedBonus(ref unit.BonusFlatAtk, ledger.DeltaAtk, ledger.LastObservedAtk);
-            RemoveTrackedBonus(ref unit.BonusFlatMag, ledger.DeltaMag, ledger.LastObservedMag);
-            RemoveTrackedBonus(ref unit.BonusFlatDef, ledger.DeltaDef, ledger.LastObservedDef);
-            RemoveTrackedBonus(ref unit.BonusJump, ledger.DeltaJump, ledger.LastObservedJump);
+            RemoveTrackedBonus(ref unit.BonusFlatAtk, unit.AppliedArcanaPassiveAtk, unit.AppliedArcanaPassiveObsAtk);
+            RemoveTrackedBonus(ref unit.BonusFlatMag, unit.AppliedArcanaPassiveMag, unit.AppliedArcanaPassiveObsMag);
+            RemoveTrackedBonus(ref unit.BonusFlatDef, unit.AppliedArcanaPassiveDef, unit.AppliedArcanaPassiveObsDef);
+            RemoveTrackedBonus(ref unit.BonusJump, unit.AppliedArcanaPassiveJump, unit.AppliedArcanaPassiveObsJump);
 
-            ledger.AppliedClassId = "";
-            ledger.AppliedLevel = 0;
-            ledger.DeltaAtk = 0;
-            ledger.DeltaMag = 0;
-            ledger.DeltaDef = 0;
-            ledger.DeltaJump = 0;
-            ledger.LastObservedAtk = 0;
-            ledger.LastObservedMag = 0;
-            ledger.LastObservedDef = 0;
-            ledger.LastObservedJump = 0;
+            unit.AppliedArcanaPassiveClassId = "";
+            unit.AppliedArcanaPassiveAtk = 0;
+            unit.AppliedArcanaPassiveMag = 0;
+            unit.AppliedArcanaPassiveDef = 0;
+            unit.AppliedArcanaPassiveJump = 0;
+            unit.AppliedArcanaPassiveObsAtk = 0;
+            unit.AppliedArcanaPassiveObsMag = 0;
+            unit.AppliedArcanaPassiveObsDef = 0;
+            unit.AppliedArcanaPassiveObsJump = 0;
         }
 
         public static int ComputePassiveEffectiveMpCost(CombatUnitState caster, int rawMpCost)

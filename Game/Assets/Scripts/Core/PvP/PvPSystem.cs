@@ -216,7 +216,16 @@ namespace PlanetDiscover.Core.PvP
                 BonusFlatAtk = src.BonusFlatAtk,
                 BonusFlatMag = src.BonusFlatMag,
                 BonusFlatDef = src.BonusFlatDef,
-                BonusJump = src.BonusJump
+                BonusJump = src.BonusJump,
+                AppliedArcanaPassiveClassId = src.AppliedArcanaPassiveClassId ?? "",
+                AppliedArcanaPassiveAtk = src.AppliedArcanaPassiveAtk,
+                AppliedArcanaPassiveMag = src.AppliedArcanaPassiveMag,
+                AppliedArcanaPassiveDef = src.AppliedArcanaPassiveDef,
+                AppliedArcanaPassiveJump = src.AppliedArcanaPassiveJump,
+                AppliedArcanaPassiveObsAtk = src.AppliedArcanaPassiveObsAtk,
+                AppliedArcanaPassiveObsMag = src.AppliedArcanaPassiveObsMag,
+                AppliedArcanaPassiveObsDef = src.AppliedArcanaPassiveObsDef,
+                AppliedArcanaPassiveObsJump = src.AppliedArcanaPassiveObsJump
             };
             if (!clone.UnlockedSkillIds.Contains("skill_basic_strike"))
                 clone.UnlockedSkillIds.Add("skill_basic_strike");

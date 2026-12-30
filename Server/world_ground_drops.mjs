@@ -87,14 +87,22 @@ async function readJsonBody(req, maxBytes = MAX_BODY_BYTES) {
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   if (!raw) return {};
+  let parsed;
   try {
-    return JSON.parse(raw);
+    parsed = JSON.parse(raw);
   } catch {
     const err = new Error('JSON inválido.');
     err.status = 400;
     err.code = 'invalid_json';
     throw err;
   }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    const err = new Error('Corpo JSON deve ser um objeto.');
+    err.status = 400;
+    err.code = 'invalid_body';
+    throw err;
+  }
+  return parsed;
 }
 
 export function ensureGroundDropsSchema(db) {
@@ -125,9 +133,6 @@ export function ensureGroundDropsSchema(db) {
       claimed_at_ms INTEGER,
       revision INTEGER NOT NULL DEFAULT 1
     );
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_wgd_idem
-      ON world_ground_drops(owner_account_id, idempotency_key)
-      WHERE idempotency_key IS NOT NULL AND idempotency_key != '';
     CREATE INDEX IF NOT EXISTS idx_wgd_zone_status
       ON world_ground_drops(zone_instance_id, status, expires_at_ms);
     CREATE INDEX IF NOT EXISTS idx_wgd_owner_zone_status
@@ -151,6 +156,16 @@ export function ensureGroundDropsSchema(db) {
       updated_at_ms INTEGER NOT NULL
     );
   `);
+
+  const idxCols = db.prepare(`PRAGMA index_info('idx_wgd_idem')`).all();
+  if (idxCols.length > 0 && !idxCols.some((c) => c.name === 'zone_instance_id')) {
+    db.exec(`DROP INDEX IF EXISTS idx_wgd_idem;`);
+  }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_wgd_idem
+      ON world_ground_drops(owner_account_id, zone_instance_id, idempotency_key)
+      WHERE idempotency_key IS NOT NULL AND idempotency_key != '';
+  `);
 }
 
 export function createGroundDropsStore(db, options = {}) {
@@ -167,6 +182,8 @@ export function createGroundDropsStore(db, options = {}) {
       INSERT INTO world_zone_revisions (zone_instance_id, is_private_instance, owner_account_id, revision, updated_at_ms)
       VALUES (?, ?, ?, 1, ?)
       ON CONFLICT(zone_instance_id) DO UPDATE SET
+        is_private_instance = excluded.is_private_instance,
+        owner_account_id = excluded.owner_account_id,
         revision = world_zone_revisions.revision + 1,
         updated_at_ms = excluded.updated_at_ms
     `),
@@ -183,7 +200,7 @@ export function createGroundDropsStore(db, options = {}) {
 
     findByIdempotency: db.prepare(`
       SELECT * FROM world_ground_drops
-      WHERE owner_account_id = ? AND idempotency_key = ?
+      WHERE owner_account_id = ? AND zone_instance_id = ? AND idempotency_key = ?
       LIMIT 1
     `),
     findByIdInZone: db.prepare(`
@@ -211,10 +228,17 @@ export function createGroundDropsStore(db, options = {}) {
       WHERE zone_instance_id = ? AND status = 'active'
       ORDER BY created_at_ms ASC LIMIT 1
     `),
+    oldestEvictableInZone: db.prepare(`
+      SELECT drop_id FROM world_ground_drops
+      WHERE zone_instance_id = ?
+        AND status = 'active'
+        AND owner_protected_until_ms <= ?
+      ORDER BY created_at_ms ASC LIMIT ?
+    `),
     oldestActiveByOwnerInZone: db.prepare(`
       SELECT drop_id FROM world_ground_drops
       WHERE zone_instance_id = ? AND owner_account_id = ? AND status = 'active'
-      ORDER BY created_at_ms ASC LIMIT 1
+      ORDER BY created_at_ms ASC LIMIT ?
     `),
     insertDrop: db.prepare(`
       INSERT INTO world_ground_drops (
@@ -261,6 +285,13 @@ export function createGroundDropsStore(db, options = {}) {
       SET status = 'cleared', revision = ?
       WHERE zone_instance_id = ? AND status = 'active'
     `),
+    clearAllUnprotectedOrOwnedInZone: db.prepare(`
+      UPDATE world_ground_drops
+      SET status = 'cleared', revision = ?
+      WHERE zone_instance_id = ?
+        AND status = 'active'
+        AND (owner_account_id = ? OR owner_protected_until_ms <= ?)
+    `),
     clearOwnerInZone: db.prepare(`
       UPDATE world_ground_drops
       SET status = 'cleared', revision = ?
@@ -276,8 +307,17 @@ export function createGroundDropsStore(db, options = {}) {
     `),
   };
 
-  function bumpRevision(zoneId, isPrivate, ownerAccountId, nowMs) {
-    st.upsertZoneMeta.run(zoneId, isPrivate ? 1 : 0, ownerAccountId || null, nowMs);
+  function resolveZonePolicy(zoneId) {
+    const parsedOwner = parsePrivateZoneOwner(zoneId);
+    if (parsedOwner !== null) {
+      return { isPrivate: true, ownerAccountId: parsedOwner };
+    }
+    return { isPrivate: false, ownerAccountId: null };
+  }
+
+  function bumpRevision(zoneId, _isPrivate, _ownerAccountId, nowMs) {
+    const policy = resolveZonePolicy(zoneId);
+    st.upsertZoneMeta.run(zoneId, policy.isPrivate ? 1 : 0, policy.ownerAccountId, nowMs);
     return Number(st.getZoneMeta.get(zoneId)?.revision || 1);
   }
 
@@ -318,28 +358,34 @@ export function createGroundDropsStore(db, options = {}) {
     };
   }
 
-  function validatePrivateZoneAccess(zoneId, accountId, declaredPrivate) {
-    const meta = st.getZoneMeta.get(zoneId);
-    const parsedOwner = parsePrivateZoneOwner(zoneId);
-    const isPrivate = meta
-      ? meta.is_private_instance === 1
-      : (parsedOwner !== null || declaredPrivate === true);
-
-    if (!isPrivate) return { ok: true, isPrivate: false };
-
-    const expectedOwner = meta?.owner_account_id || parsedOwner;
-    if (expectedOwner && expectedOwner !== accountId) {
-      return {
-        ok: false,
-        status: 403,
-        body: {
+  function validatePrivateZoneAccess(zoneId, accountId) {
+    if (zoneId.startsWith('priv:')) {
+      const parsedOwner = parsePrivateZoneOwner(zoneId);
+      if (!parsedOwner) {
+        return {
           ok: false,
-          code: 'private_zone_forbidden',
-          error: 'Esta instância de mapa é privada e pertence a outro jogador.',
-        },
-      };
+          status: 400,
+          body: {
+            ok: false,
+            code: 'invalid_zone',
+            error: 'ZoneInstanceId privado inválido.',
+          },
+        };
+      }
+      if (parsedOwner !== accountId) {
+        return {
+          ok: false,
+          status: 403,
+          body: {
+            ok: false,
+            code: 'private_zone_forbidden',
+            error: 'Esta instância de mapa é privada e pertence a outro jogador.',
+          },
+        };
+      }
+      return { ok: true, isPrivate: true, ownerAccountId: parsedOwner };
     }
-    return { ok: true, isPrivate: true };
+    return { ok: true, isPrivate: false, ownerAccountId: null };
   }
 
   function purgeExpiredDrops(zoneId = null) {
@@ -356,17 +402,13 @@ export function createGroundDropsStore(db, options = {}) {
       return { status: 400, body: { ok: false, code: 'invalid_zone', error: 'ZoneInstanceId inválido.' } };
     }
     const nowMs = now();
-    const declaredPrivate = query.isPrivate !== undefined
-      ? parseBool(query.isPrivate, zoneId.startsWith('priv:'))
-      : zoneId.startsWith('priv:');
-
-    const access = validatePrivateZoneAccess(zoneId, auth.account.id, declaredPrivate);
+    const access = validatePrivateZoneAccess(zoneId, auth.account.id);
     if (!access.ok) return { status: access.status, body: access.body };
 
     const tx = db.transaction(() => {
       st.pruneStalePresence.run(nowMs - PRESENCE_STALE_MS);
       const expired = st.markExpiredInZone.run(zoneId, nowMs).changes;
-      if (expired > 0) bumpRevision(zoneId, access.isPrivate, access.isPrivate ? auth.account.id : null, nowMs);
+      if (expired > 0) bumpRevision(zoneId, access.isPrivate, access.ownerAccountId, nowMs);
 
       st.touchPresence.run(zoneId, auth.account.id, access.isPrivate ? 1 : 0, nowMs);
       const meta = st.getZoneMeta.get(zoneId);
@@ -424,11 +466,7 @@ export function createGroundDropsStore(db, options = {}) {
       return { status: 400, body: { ok: false, code: 'invalid_quantity', error: 'Quantidade inválida (1..9999).' } };
     }
 
-    const declaredPrivate = body.isPrivateInstance !== undefined
-      ? parseBool(body.isPrivateInstance, zoneId.startsWith('priv:'))
-      : zoneId.startsWith('priv:');
-
-    const access = validatePrivateZoneAccess(zoneId, auth.account.id, declaredPrivate);
+    const access = validatePrivateZoneAccess(zoneId, auth.account.id);
     if (!access.ok) return { status: access.status, body: access.body };
 
     const nowMs = now();
@@ -458,15 +496,62 @@ export function createGroundDropsStore(db, options = {}) {
       st.markExpiredInZone.run(zoneId, nowMs);
 
       if (idempotencyKey) {
-        const existing = st.findByIdempotency.get(auth.account.id, idempotencyKey);
+        const existing = st.findByIdempotency.get(auth.account.id, zoneId, idempotencyKey);
         if (existing) {
+          const effectiveStatus = (existing.status === 'active' && existing.expires_at_ms > 0 && nowMs >= existing.expires_at_ms)
+            ? 'expired'
+            : existing.status;
+          if (effectiveStatus === 'active') {
+            return {
+              status: 200,
+              body: {
+                ok: true,
+                idempotentReplay: true,
+                status: 'active',
+                revision: existing.revision,
+                drop: formatDrop(existing, auth.account.id, nowMs),
+              },
+            };
+          }
+          const replayStatusMap = {
+            claimed: { http: 409, code: 'already_claimed', error: 'Este item descartado já foi coletado.' },
+            cleared: { http: 410, code: 'zone_cleared', error: 'Este item descartado já foi limpo da zona.' },
+            expired: { http: 410, code: 'expired', error: 'Este item descartado já expirou.' },
+          };
+          const info = replayStatusMap[effectiveStatus] || { http: 409, code: `drop_${effectiveStatus}`, error: 'Item descartado não está mais ativo.' };
           return {
-            status: 200,
+            status: info.http,
             body: {
-              ok: true,
+              ok: false,
               idempotentReplay: true,
+              code: info.code,
+              status: effectiveStatus,
+              error: info.error,
               revision: existing.revision,
               drop: formatDrop(existing, auth.account.id, nowMs),
+            },
+          };
+        }
+      }
+
+      const ownerOverflow = Math.max(0, Number(st.countActiveByOwnerInZone.get(zoneId, auth.account.id)?.cnt || 0) - maxDropsPerPlayer + 1);
+      const ownerEvictRows = ownerOverflow > 0
+        ? st.oldestActiveByOwnerInZone.all(zoneId, auth.account.id, ownerOverflow)
+        : [];
+      const ownerEvictSet = new Set(ownerEvictRows.map((r) => r.drop_id));
+      const zoneCountAfterOwner = Number(st.countActiveInZone.get(zoneId)?.cnt || 0) - ownerEvictRows.length;
+      const globalOverflow = Math.max(0, zoneCountAfterOwner - maxDropsPerZone + 1);
+      let globalEvictRows = [];
+      if (globalOverflow > 0) {
+        const candidates = st.oldestEvictableInZone.all(zoneId, nowMs, globalOverflow + ownerEvictRows.length);
+        globalEvictRows = candidates.filter((r) => !ownerEvictSet.has(r.drop_id)).slice(0, globalOverflow);
+        if (globalEvictRows.length < globalOverflow) {
+          return {
+            status: 429,
+            body: {
+              ok: false,
+              code: 'zone_full_protected',
+              error: 'A zona atingiu o limite de itens ativos protegidos. Aguarde alguns instantes.',
             },
           };
         }
@@ -475,20 +560,14 @@ export function createGroundDropsStore(db, options = {}) {
       st.touchPresence.run(zoneId, auth.account.id, access.isPrivate ? 1 : 0, nowMs);
 
       let evictedCount = 0;
-      while (Number(st.countActiveByOwnerInZone.get(zoneId, auth.account.id)?.cnt || 0) >= maxDropsPerPlayer) {
-        const oldest = st.oldestActiveByOwnerInZone.get(zoneId, auth.account.id);
-        if (!oldest) break;
-        st.clearSingleDrop.run(oldest.drop_id);
-        evictedCount++;
+      for (const row of ownerEvictRows) {
+        evictedCount += st.clearSingleDrop.run(row.drop_id).changes;
       }
-      while (Number(st.countActiveInZone.get(zoneId)?.cnt || 0) >= maxDropsPerZone) {
-        const oldest = st.oldestActiveInZone.get(zoneId);
-        if (!oldest) break;
-        st.clearSingleDrop.run(oldest.drop_id);
-        evictedCount++;
+      for (const row of globalEvictRows) {
+        evictedCount += st.clearSingleDrop.run(row.drop_id).changes;
       }
 
-      const revision = bumpRevision(zoneId, access.isPrivate, access.isPrivate ? auth.account.id : null, nowMs);
+      const revision = bumpRevision(zoneId, access.isPrivate, access.ownerAccountId, nowMs);
       const dropId = crypto.randomUUID();
       const ownerProtectedUntilMs = access.isPrivate || ownerProtectionSec <= 0
         ? nowMs
@@ -542,6 +621,7 @@ export function createGroundDropsStore(db, options = {}) {
     }
 
     const nowMs = now();
+    const policy = resolveZonePolicy(zoneId);
     const claimerPos = body.claimerPos && typeof body.claimerPos === 'object' ? body.claimerPos : null;
     const requestedRange = body.maxRangeMeters !== undefined && body.maxRangeMeters !== null
       ? Math.max(0.5, Math.min(MAX_CLAIM_DISTANCE_METERS, finiteNumber(body.maxRangeMeters, MAX_CLAIM_DISTANCE_METERS)))
@@ -575,7 +655,7 @@ export function createGroundDropsStore(db, options = {}) {
       }
 
       const isOwner = row.owner_account_id === auth.account.id;
-      const isPrivate = row.is_private_instance === 1;
+      const isPrivate = policy.isPrivate || row.is_private_instance === 1;
 
       if (isPrivate && !isOwner) {
         return {
@@ -602,26 +682,40 @@ export function createGroundDropsStore(db, options = {}) {
         };
       }
 
-      if (claimerPos) {
-        const dx = finiteNumber(claimerPos.x, 0) - row.pos_x;
-        const dz = finiteNumber(claimerPos.z, 0) - row.pos_z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > requestedRange + 0.05) {
-          return {
-            status: 422,
-            body: {
-              ok: false,
-              code: 'out_of_range',
-              distanceMeters: Number(dist.toFixed(2)),
-              maxRangeMeters: requestedRange,
-              error: 'Você está longe demais para coletar este item.',
-            },
-          };
-        }
+      const hasValidClaimerPos =
+        claimerPos !== null &&
+        Number.isFinite(Number(claimerPos.x)) &&
+        Number.isFinite(Number(claimerPos.z)) &&
+        (claimerPos.y === undefined || claimerPos.y === null || Number.isFinite(Number(claimerPos.y)));
+      if (!hasValidClaimerPos) {
+        return {
+          status: 400,
+          body: {
+            ok: false,
+            code: 'claimer_pos_required',
+            error: 'Posição do jogador (claimerPos.x, claimerPos.z) obrigatória para coletar o item.',
+          },
+        };
+      }
+
+      const dx = Number(claimerPos.x) - row.pos_x;
+      const dz = Number(claimerPos.z) - row.pos_z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > requestedRange + 0.05) {
+        return {
+          status: 422,
+          body: {
+            ok: false,
+            code: 'out_of_range',
+            distanceMeters: Number(dist.toFixed(2)),
+            maxRangeMeters: requestedRange,
+            error: 'Você está longe demais para coletar este item.',
+          },
+        };
       }
 
       // Commit atômico single-winner: WHERE status = 'active' impede 100% qualquer race/dupe!
-      const revision = bumpRevision(zoneId, isPrivate, isPrivate ? row.owner_account_id : null, nowMs);
+      const revision = bumpRevision(zoneId, policy.isPrivate, policy.ownerAccountId, nowMs);
       const upd = st.atomicClaim.run(auth.account.id, nowMs, revision, dropId, zoneId, nowMs);
       if (upd.changes !== 1) {
         return {
@@ -654,12 +748,9 @@ export function createGroundDropsStore(db, options = {}) {
       return { status: 400, body: { ok: false, code: 'invalid_zone', error: 'ZoneInstanceId inválido.' } };
     }
     const nowMs = now();
-    const declaredPrivate = body.isPrivateInstance !== undefined
-      ? parseBool(body.isPrivateInstance, zoneId.startsWith('priv:'))
-      : zoneId.startsWith('priv:');
     const clearOwnerDrops = parseBool(body.clearOwnerDrops, false);
 
-    const access = validatePrivateZoneAccess(zoneId, auth.account.id, declaredPrivate);
+    const access = validatePrivateZoneAccess(zoneId, auth.account.id);
     if (!access.ok) return { status: access.status, body: access.body };
 
     const tx = db.transaction(() => {
@@ -669,18 +760,23 @@ export function createGroundDropsStore(db, options = {}) {
 
       const remainingPlayers = Number(st.countActivePlayers.get(zoneId)?.cnt || 0);
       const shouldWipeAll = access.isPrivate || remainingPlayers === 0;
-      const revision = bumpRevision(zoneId, access.isPrivate, access.isPrivate ? auth.account.id : null, nowMs);
+      const revision = bumpRevision(zoneId, access.isPrivate, access.ownerAccountId, nowMs);
 
       let clearedCount = 0;
       let releasedOwnershipCount = 0;
 
-      if (shouldWipeAll) {
+      if (access.isPrivate) {
         clearedCount = st.clearAllInZone.run(revision, zoneId).changes;
+      } else if (remainingPlayers === 0) {
+        clearedCount = st.clearAllUnprotectedOrOwnedInZone.run(revision, zoneId, auth.account.id, nowMs).changes;
       } else if (clearOwnerDrops) {
         clearedCount = st.clearOwnerInZone.run(revision, zoneId, auth.account.id).changes;
       } else {
         releasedOwnershipCount = st.releaseOwnerLockInZone.run(nowMs, revision, zoneId, auth.account.id, nowMs).changes;
       }
+
+      const remainingActiveCount = shouldWipeAll ? Number(st.countActiveInZone.get(zoneId)?.cnt || 0) : 0;
+      const zoneCleared = shouldWipeAll && remainingActiveCount === 0;
 
       return {
         status: 200,
@@ -688,9 +784,10 @@ export function createGroundDropsStore(db, options = {}) {
           ok: true,
           zoneInstanceId: zoneId,
           isPrivateInstance: access.isPrivate,
-          zoneCleared: shouldWipeAll,
+          zoneCleared,
           clearedCount,
           releasedOwnershipCount,
+          remainingProtectedCount: remainingActiveCount,
           remainingPlayers,
           revision,
           serverTimeMs: nowMs,

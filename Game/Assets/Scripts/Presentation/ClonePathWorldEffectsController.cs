@@ -29,7 +29,68 @@ namespace PlanetDiscover.Presentation
         private static readonly Dictionary<string, Texture2D> _voidTexCache = new Dictionary<string, Texture2D>(24, StringComparer.Ordinal);
         private static readonly Dictionary<string, Material> _voidMatCache = new Dictionary<string, Material>(32, StringComparer.Ordinal);
         private static readonly Dictionary<Material, Material> _specterMatCache = new Dictionary<Material, Material>();
+        private static readonly Dictionary<GlowMatKey, Material> _glowMatCache = new Dictionary<GlowMatKey, Material>(32);
         private static Material _specterFallbackLitMat;
+
+        private readonly struct GlowMatKey : IEquatable<GlowMatKey>
+        {
+            public readonly Color Color;
+            public readonly bool Additive;
+
+            public GlowMatKey(Color color, bool additive)
+            {
+                Color = color;
+                Additive = additive;
+            }
+
+            public bool Equals(GlowMatKey other) => Additive == other.Additive && Color.Equals(other.Color);
+            public override bool Equals(object obj) => obj is GlowMatKey other && Equals(other);
+            public override int GetHashCode() => HashCode.Combine(Color, Additive);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticsOnDomainReload()
+        {
+            ResetAll();
+        }
+
+        public static void ResetAll()
+        {
+            foreach (var kv in _voidMatCache)
+                DestroyCachedObject(kv.Value);
+            _voidMatCache.Clear();
+
+            foreach (var kv in _specterMatCache)
+                DestroyCachedObject(kv.Value);
+            _specterMatCache.Clear();
+
+            foreach (var kv in _glowMatCache)
+                DestroyCachedObject(kv.Value);
+            _glowMatCache.Clear();
+
+            if (_specterFallbackLitMat != null)
+            {
+                DestroyCachedObject(_specterFallbackLitMat);
+                _specterFallbackLitMat = null;
+            }
+
+            if (_sharedQuadMesh != null)
+            {
+                DestroyCachedObject(_sharedQuadMesh);
+                _sharedQuadMesh = null;
+            }
+
+            _voidTexCache.Clear();
+            _voidSpriteShader = null;
+            _cachedShader = null;
+        }
+
+        private static void DestroyCachedObject(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(obj);
+            else UnityEngine.Object.DestroyImmediate(obj);
+        }
 
         internal sealed class VoidQuadLayer
         {
@@ -821,11 +882,14 @@ namespace PlanetDiscover.Presentation
                 if (_scytheLayer != null)
                 {
                     float slashBoost = Mathf.Sin(castFlash * Mathf.PI);
-                    float scytheScale = Mathf.Lerp(1.65f, 2.85f, slashBoost);
+                    float scytheScale = _modelRoot != null
+                        ? Mathf.Lerp(1.20f, 2.65f, slashBoost)
+                        : Mathf.Lerp(1.65f, 2.85f, slashBoost);
                     _scytheLayer.T.localPosition = new Vector3(0f, 0.08f, 0.42f);
                     _scytheLayer.T.localRotation = Quaternion.Euler(78f, 0f, 0f);
                     _scytheLayer.T.localScale = new Vector3(scytheScale, scytheScale, 1f);
-                    float scytheAlpha = fadeIn * Mathf.Lerp(0.36f, 0.96f, slashBoost);
+                    float idleAlpha = _modelRoot != null ? 0.06f : 0.36f;
+                    float scytheAlpha = fadeIn * Mathf.Lerp(idleAlpha, 0.96f, slashBoost);
                     Color scytheCol = Color.Lerp(new Color(0.76f, 0.30f, 1.0f, 1f), new Color(0.36f, 0.96f, 1.0f, 1f), slashBoost);
                     scytheCol.a = scytheAlpha;
                     _scytheLayer.SetColor(scytheCol);
@@ -937,13 +1001,21 @@ namespace PlanetDiscover.Presentation
 
         private static Material CreateGlowMaterial(Color color, bool additive = true)
         {
+            var key = new GlowMatKey(color, additive);
+            if (_glowMatCache.TryGetValue(key, out Material cached) && cached != null)
+                return cached;
+
             if (_cachedShader == null)
             {
                 _cachedShader = Shader.Find("Universal Render Pipeline/Unlit")
                     ?? Shader.Find("Sprites/Default")
                     ?? Shader.Find("Unlit/Color");
             }
-            var mat = new Material(_cachedShader);
+            var mat = new Material(_cachedShader)
+            {
+                name = additive ? "Mat_ClonePathGlow_Add" : "Mat_ClonePathGlow_Solid",
+                hideFlags = HideFlags.HideAndDontSave
+            };
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
             if (additive)
@@ -959,6 +1031,7 @@ namespace PlanetDiscover.Presentation
                 mat.EnableKeyword("_BLENDMODE_ADD");
                 mat.renderQueue = 3100;
             }
+            _glowMatCache[key] = mat;
             return mat;
         }
 
@@ -1498,10 +1571,11 @@ namespace PlanetDiscover.Presentation
 
                 if (TryComputeModelRendererBounds(modelInst, out Bounds scaledBounds))
                 {
-                    modelInst.transform.localPosition += new Vector3(
+                    Vector3 modelDelta = new Vector3(
                         centerPos.x - scaledBounds.center.x,
                         centerPos.y - scaledBounds.center.y,
                         centerPos.z - scaledBounds.center.z);
+                    modelInst.transform.localPosition += root.transform.InverseTransformVector(modelDelta);
                 }
 
                 modelRenderers = ConfigureSpecterModelRenderers(modelInst);
@@ -1533,10 +1607,11 @@ namespace PlanetDiscover.Presentation
                         wingInst.transform.localScale = Vector3.one * Mathf.Clamp(1.55f / maxSpan, 0.04f, 4.0f);
                     if (TryComputeModelRendererBounds(wingInst, out Bounds wingScaled))
                     {
-                        wingInst.transform.localPosition += new Vector3(
+                        Vector3 wingDelta = new Vector3(
                             wingPivot.position.x - wingScaled.center.x,
                             wingPivot.position.y - wingScaled.center.y,
                             wingPivot.position.z - wingScaled.center.z);
+                        wingInst.transform.localPosition += wingPivot.InverseTransformVector(wingDelta);
                     }
                 }
 
@@ -1567,7 +1642,10 @@ namespace PlanetDiscover.Presentation
                     if (maxDim > 0.01f)
                         orbInst.transform.localScale = Vector3.one * Mathf.Clamp(0.36f / maxDim, 0.04f, 4.0f);
                     if (TryComputeModelRendererBounds(orbInst, out Bounds orbScaled))
-                        orbInst.transform.localPosition += castingOrbPivot.position - orbScaled.center;
+                    {
+                        Vector3 orbDelta = castingOrbPivot.position - orbScaled.center;
+                        orbInst.transform.localPosition += castingOrbPivot.InverseTransformVector(orbDelta);
+                    }
                 }
 
                 castingOrbRenderers = ConfigureSpecterVfxAttachmentRenderers(orbInst);
@@ -1583,7 +1661,9 @@ namespace PlanetDiscover.Presentation
 
             var scythePivot = new GameObject("ScythePivot").transform;
             scythePivot.SetParent(root.transform, false);
-            var scytheLayer = CreateVoidQuadLayer(scythePivot, "ScytheArc", "specter_a5_scythe_arc", true, new Vector3(1.65f, 1.65f, 1f), new Color(0.76f, 0.30f, 1f, 0.40f));
+            float initialScytheScale = modelRoot != null ? 1.20f : 1.65f;
+            float initialScytheAlpha = modelRoot != null ? 0.06f : 0.40f;
+            var scytheLayer = CreateVoidQuadLayer(scythePivot, "ScytheArc", "specter_a5_scythe_arc", true, new Vector3(initialScytheScale, initialScytheScale, 1f), new Color(0.76f, 0.30f, 1f, initialScytheAlpha));
             scytheLayer.T.localPosition = new Vector3(0f, 0.08f, 0.42f);
             scytheLayer.T.localRotation = Quaternion.Euler(78f, 0f, 0f);
 

@@ -108,12 +108,39 @@ namespace PlanetDiscover.Presentation
         public CombatFlowTracker CombatFlow => _combatFlow;
         public CombatInputBuffer FluidInputBuffer => _fluidBuffer;
 
+        private static bool IsPureHealSlot(ClassSkillBarSlotData s)
+        {
+            if (s == null || !s.IsHeal) return false;
+            if (ClonePathCatalog.TryGetSkill(s.SkillId, out var csk))
+                return csk.IsPureSupport && csk.IsSupportHeal;
+            var node = SkillTreeSystem.GetNode(s.SkillId);
+            if (node != null && node.DamageType.DealsDamage())
+                return false;
+            if (SkillDeliveryRules.IsOffensiveDespiteBuffFlag(isHeal: false, isBuff: true, s.Description, s.SkillId))
+                return false;
+            string desc = (s.Description ?? "").ToLowerInvariant();
+            if (desc.Contains("ferindo") || desc.Contains("empala") || desc.Contains("castiga")
+                || desc.Contains("impale") || desc.Contains("damaging"))
+                return false;
+            var dmgType = SkillDamageTypeRules.Classify(
+                s.SkillId, s.Element, isPassive: false, isHeal: s.IsHeal, isBuff: s.IsSelfOrPartyBuff,
+                catalogIsMagical: null, titlePt: s.DisplayName, descriptionPt: s.Description);
+            return !dmgType.DealsDamage();
+        }
+
         private bool IsSupportSlot(ClassSkillBarSlotData s)
-            => s != null
-               && !PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(s.SkillId)
-               && (s.IsHeal
-                   || VoidSpecterSummonRules.IsVoidSpecterSkill(s.SkillId)
-                   || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description, s.SkillId)));
+        {
+            if (s == null || PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(s.SkillId))
+                return false;
+            if (ClonePathCatalog.TryGetSkill(s.SkillId, out var csk))
+                return csk.IsPureSupport;
+            if (VoidSpecterSummonRules.IsVoidSpecterSkill(s.SkillId))
+                return true;
+            if (IsPureHealSlot(s))
+                return true;
+            return s.IsSelfOrPartyBuff
+                   && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(false, s.IsSelfOrPartyBuff, s.Description, s.SkillId);
+        }
 
         private static bool IsSelfOrGroundPhysicsSpell(string skillId)
         {
@@ -338,6 +365,7 @@ namespace PlanetDiscover.Presentation
                     || !string.Equals(_passiveHeroClassId, cls, StringComparison.OrdinalIgnoreCase)
                     || _passiveHeroLevel != hero.Level)
                 {
+                    // Usa ledger serializado em CombatUnitState (sb-core-skills-2 #4039) — zero re-stack em save/reload.
                     _activeHeroPassiveSpec = AetherChroniclesCatalog.ApplyArcanaClassPassives(hero, cls, hero.Level);
                     _passiveHeroRef = hero;
                     _passiveHeroClassId = cls ?? "";
@@ -452,14 +480,14 @@ namespace PlanetDiscover.Presentation
                     if (monsterHit.IsBoss)
                     {
                         var brain = monsterHit.Boss != null ? monsterHit.Boss.Brain : null;
-                        if (brain != null && !brain.IsVanishedInSpecial)
-                        {
-                            cDmg = brain.TakeDamage(cDmg, 0f, 0f, ResolveHeroBossZone());
-                            monsterHit.Hp = brain.CurrentHp;
-                        }
+                        if (brain == null || brain.IsVanishedInSpecial) return;
+                        cDmg = brain.TakeDamage(cDmg, 0f, 0f, ResolveHeroBossZone());
+                        monsterHit.Hp = brain.CurrentHp;
                     }
                     else if (!TryApplyJackpotEnemyDamage(monsterHit, cDmg, true))
                     {
+                        if (monsterHit.IsStrategicMiniBoss)
+                            ApplyStrategicMiniBossDamageMitigation(monsterHit, ref cDmg, isCrit: true, isSkill: false);
                         monsterHit.Hp = Mathf.Max(0, monsterHit.Hp - cDmg);
                     }
                     if (Application.isPlaying)

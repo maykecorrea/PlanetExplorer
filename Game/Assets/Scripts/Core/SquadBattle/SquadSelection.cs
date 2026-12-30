@@ -234,6 +234,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 }
                 if (clicked != null && clicked.IsResource && e.IsWorker) { sim.IssueOrder(e, SquadOrder.Gather(clicked.Id), queue); result = SquadOrderType.Gather; continue; }
                 if (clicked != null && clicked.IsBuilding && clicked.Faction == owner && e.IsWorker && e.Carry > 0 && clicked.Building.IsDropoff) { sim.IssueOrder(e, SquadOrder.Return(), queue); result = SquadOrderType.ReturnCargo; continue; }
+                if (clicked != null && clicked.IsBuilding && clicked.Faction == owner && e.IsWorker && e.Carry == 0 && clicked.Building != null && (clicked.UnderConstruction || clicked.Hp < clicked.MaxHp - 0.01f)) { sim.IssueOrder(e, SquadOrder.Repair(clicked.Id), queue); result = SquadOrderType.Repair; continue; }
                 if (clicked != null && !clicked.IsResource && SquadBattleSim.AreEnemies(owner, clicked.Faction))
                 {
                     if (sim.CanHitDomain(e, clicked))

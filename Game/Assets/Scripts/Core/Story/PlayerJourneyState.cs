@@ -492,7 +492,10 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>Passo 6 -> Passo 7: ao obter o 2º Cristal do Destino em Vael-Mora, revela Terra Nova e libera a missão.</summary>
-        public void OnPlanet2DestinyCrystalObtained()
+        public void OnPlanet2DestinyCrystalObtained() => OnPlanet2DestinyCrystalObtained(false);
+
+        /// <summary>Passo 6 -> Passo 7: ao obter o 2º Cristal do Destino em Vael-Mora, revela Terra Nova e libera a missão (respeitando o dilema de Korr).</summary>
+        public void OnPlanet2DestinyCrystalObtained(bool korrCityAbandoned)
         {
             Chapter02Completed = true;
             MotherShipDiscovered = true;
@@ -503,7 +506,7 @@ namespace PlanetDiscover.Core.Story
             DiscoverRadarBody(MotherShipRadarId);
             DiscoverRadarBody(Planet2VaelMoraId);
             DiscoverRadarBody(TerraNovaRadarId);
-            EnsureDwarfForgeMissionStartedAfterChapter02();
+            EnsureDwarfForgeMissionStartedAfterChapter02(korrCityAbandoned);
         }
 
         public bool DiscoverRadarBody(string bodyId)

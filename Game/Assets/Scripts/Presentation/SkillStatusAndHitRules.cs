@@ -39,6 +39,8 @@ namespace PlanetDiscover.Presentation
         public const int DefaultEscalatedStopTurns = 2;
         public const float DefaultEscalatedStopSeconds = DefaultEscalatedStopTurns * StatusTickSeconds; // Slow→Stop sem valor no doc: 2 turnos (8 s)
 
+        public const float ShieldDamageMultiplier = 0.70f;        // Shield: -30% dano recebido (paridade com TacticalCombatEngine)
+
         /// <summary>Status resolvidos no mapa. Toad (fora por decisão) e Atheist (sem regra de mapa) não entram.</summary>
         public static bool IsSupportedOnMap(StatusEffectType t)
         {
@@ -47,7 +49,6 @@ namespace PlanetDiscover.Presentation
                 case StatusEffectType.None:
                 case StatusEffectType.Toad:
                 case StatusEffectType.Atheist:
-                case StatusEffectType.Shield:
                     return false;
                 default:
                     return true;
@@ -178,7 +179,11 @@ namespace PlanetDiscover.Presentation
             => !CanMove(list) ? 0f : (Has(list, StatusEffectType.Slow) ? SlowActionMultiplier : 1f);
 
         public static float IncomingDamageMultiplier(List<ActiveStatusEffect> list, bool physical)
-            => Has(list, physical ? StatusEffectType.Protect : StatusEffectType.Shell) ? ProtectShellDamageMultiplier : 1f;
+        {
+            float mult = Has(list, physical ? StatusEffectType.Protect : StatusEffectType.Shell) ? ProtectShellDamageMultiplier : 1f;
+            if (Has(list, StatusEffectType.Shield)) mult *= ShieldDamageMultiplier;
+            return mult;
+        }
 
         /// <summary>
         /// Dano físico recebido: acorda do Sleep (CODEX) e cura Confuse/Charm (registro: "cura com dano físico").
@@ -372,7 +377,10 @@ namespace PlanetDiscover.Presentation
     public static class SkillHitRules
     {
         private static readonly Regex ExactCount = new Regex(
-            @"\b(\d+|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove)\s+(cortes|golpes|disparos|impactos|cometas|socos|tiros|estocadas)\b",
+            @"\b(\d+|duplo|dupla|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove)\s+(cortes?|golpes?|disparos?|impactos?|cometas?|socos?|tiros?|estocadas?)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex SuffixDoubleCount = new Regex(
+            @"\b(corte|golpe|disparo|impacto|cometa|soco|tiro|estocada)\s+(duplo|dupla)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex RangeCount = new Regex(@"\b(\d+)\s+a\s+(\d+)\s+(cortes|golpes|disparos|impactos|cometas|socos|tiros)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -386,6 +394,7 @@ namespace PlanetDiscover.Presentation
         {
             switch (w.ToLowerInvariant())
             {
+                case "duplo": case "dupla":
                 case "dois": case "duas": return 2;
                 case "três": case "tres": return 3;
                 case "quatro": return 4;
@@ -429,13 +438,14 @@ namespace PlanetDiscover.Presentation
             return min + (int)Math.Round((r - 1) * (max - min) / (double)(maxRank - 1), MidpointRounding.AwayFromZero);
         }
 
-        /// <summary>Contagem exata do texto ("3 cortes", "Três cortes", "4 disparos", "6 cometas"); 1 se não houver.</summary>
+        /// <summary>Contagem exata do texto ("3 cortes", "Três cortes", "duplo golpe", "corte duplo", "4 disparos", "6 cometas"); 1 se não houver.</summary>
         public static int ParseExactHitCount(string mechanics)
         {
             if (string.IsNullOrEmpty(mechanics) || HasHitCountRange(mechanics)) return 1;
             var m = ExactCount.Match(mechanics);
-            if (!m.Success) return 1;
-            return Mathf.Clamp(WordToInt(m.Groups[1].Value), 1, 12);
+            if (m.Success) return Mathf.Clamp(WordToInt(m.Groups[1].Value), 1, 12);
+            if (SuffixDoubleCount.IsMatch(mechanics)) return 2;
+            return 1;
         }
 
         public static int ParseChainTargets(string mechanics)

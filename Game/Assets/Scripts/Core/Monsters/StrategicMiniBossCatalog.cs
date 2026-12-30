@@ -535,7 +535,7 @@ namespace PlanetDiscover.Core.Monsters
             var species = new PlanetaryMonsterSpeciesDef
             {
                 SpeciesId = speciesId,
-                MapId = PlanetaryMonsterMapId.FerrumIX,
+                MapId = PlanetaryMonsterMapId.KharDun,
                 PlanetId = "planet_khardun",
                 NamePt = namePt,
                 NameEn = nameEn,

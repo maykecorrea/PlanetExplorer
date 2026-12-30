@@ -219,6 +219,7 @@ namespace PlanetDiscover.Presentation.Vfx
             public float TriggerUnscaledTime;
             public int LastEclipseMeteorTriggered = -1;
             public bool EclipseClosingSweepTriggered;
+            public float SpecterDurationSeconds;
             public readonly List<SpriteLayer> Layers = new List<SpriteLayer>(20);
             public readonly List<EnemyBind> EnemyBinds = new List<EnemyBind>(12);
             public readonly List<MeteorSlot> Meteors = new List<MeteorSlot>(5);
@@ -393,6 +394,18 @@ namespace PlanetDiscover.Presentation.Vfx
             Transform heroFollow,
             IList<VoidAffectedEnemy> affectedEnemies)
         {
+            return TriggerSupremeEclipse(casterPos, centerPos, radiusMeters, explicitGroundY, heroFollow, affectedEnemies, -1f);
+        }
+
+        public static bool TriggerSupremeEclipse(
+            Vector3 casterPos,
+            Vector3 centerPos,
+            float radiusMeters,
+            float? explicitGroundY,
+            Transform heroFollow,
+            IList<VoidAffectedEnemy> affectedEnemies,
+            float specterDurationSeconds)
+        {
             if (!Application.isPlaying && !AllowEditModeForTests) return false;
             var inst = EnsureInstance();
             inst.StartOrReplace(
@@ -403,7 +416,8 @@ namespace PlanetDiscover.Presentation.Vfx
                 explicitGroundY,
                 heroFollow,
                 radiusMeters,
-                affectedEnemies);
+                affectedEnemies,
+                specterDurationSeconds);
             return true;
         }
 
@@ -499,7 +513,8 @@ namespace PlanetDiscover.Presentation.Vfx
             float? explicitGroundY,
             Transform followTarget,
             float radiusOverride,
-            IList<VoidAffectedEnemy> affectedEnemies)
+            IList<VoidAffectedEnemy> affectedEnemies,
+            float specterDurationSeconds = -1f)
         {
             float now = Application.isPlaying ? Time.unscaledTime : 0f;
 
@@ -589,6 +604,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 case VoidPathSkillKind.SupremeEclipse:
                     cast.Duration = 5.80f;
                     cast.ArenaRadius = radiusOverride > 0.5f ? radiusOverride : 8.0f;
+                    cast.SpecterDurationSeconds = specterDurationSeconds > 0f
+                        ? specterDurationSeconds
+                        : VoidSpecterSummonRules.ResolveDurationSeconds(false);
                     BuildSupremeEclipseLayers(cast, affectedEnemies);
                     CompactSceneVitalsAndClassBarHud.TriggerVoidEclipseHudSequence(5.0f);
                     break;
@@ -619,6 +637,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private void Update()
         {
             if (_active.Count == 0 && _bursts.Count == 0) return;
+            if (Application.isPlaying && MenuOpenState.IsAnyFullMenuOpen) return;
             float dt = Mathf.Min(0.05f, Time.unscaledDeltaTime);
 
             for (int i = _active.Count - 1; i >= 0; i--)
@@ -1617,11 +1636,14 @@ namespace PlanetDiscover.Presentation.Vfx
                 }
             }
 
-            // Ato IV: sweep de fechamento na HUD (espectro por 12.0s)
+            // Ato IV: sweep de fechamento na HUD com duracao resolvida dos espectros
             if (!c.EclipseClosingSweepTriggered && t >= 4.95f)
             {
                 c.EclipseClosingSweepTriggered = true;
-                CompactSceneVitalsAndClassBarHud.TriggerVoidEclipseClosingSweep(12.0f);
+                float resolvedSpecterDur = c.SpecterDurationSeconds > 0f
+                    ? c.SpecterDurationSeconds
+                    : VoidSpecterSummonRules.ResolveDurationSeconds(false);
+                CompactSceneVitalsAndClassBarHud.TriggerVoidEclipseClosingSweep(resolvedSpecterDur);
             }
 
             // --- ATO I (0.00s - 5.20s) ---

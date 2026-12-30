@@ -158,7 +158,8 @@ namespace PlanetDiscover.Presentation
             {
                 if (KharDunCrabRules.IsEnemyVisualName(t.name)
                     || KharDunCrabRules.IsBossCrabName(t.name)
-                    || t.name.StartsWith("StrategicMiniBoss_", StringComparison.OrdinalIgnoreCase))
+                    || t.name.StartsWith("StrategicMiniBoss_", StringComparison.OrdinalIgnoreCase)
+                    || t.name.IndexOf("JackpotGoblin", StringComparison.OrdinalIgnoreCase) >= 0)
                     return true;
             }
             return false;
@@ -472,7 +473,13 @@ namespace PlanetDiscover.Presentation
                 Vector3 p = e.T.position;
                 Vector3 feet = GroundAt(e);
                 bool prox = MonsterPerceptionRules.InProximity(senses, p.x, p.z, tp.x, tp.z);
-                bool isHeroTarget = targetTf == null || (_scene != null && targetTf == _scene.HeroTransform);
+                bool isHeroTarget;
+                if (targetTf != null && _scene != null)
+                    isHeroTarget = targetTf == _scene.HeroTransform;
+                else if (e.AttackTargetKind == EnemyPriorityTargetKind.Partner || e.AttackTargetKind == EnemyPriorityTargetKind.ExtraAlly || e.AttackOnPartner)
+                    isHeroTarget = false;
+                else
+                    isHeroTarget = true;
                 bool invisible = isHeroTarget && HeroInvisibleToSight();
                 bool inRange = FlatDist(p, tp) <= senses.SightRange * 1.5f;
                 bool physicalLos = HasLineOfSight(e, tp) && HasFullBodyLineOfSight(e, feet, tp, targetTf);

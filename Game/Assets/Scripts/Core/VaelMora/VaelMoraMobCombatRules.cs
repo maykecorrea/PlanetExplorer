@@ -158,7 +158,7 @@ namespace PlanetDiscover.Core.VaelMora
                 CooldownSeconds = 5.4f,
                 MinRangeMeters = 3.6f,
                 MaxRangeMeters = 12.5f,
-                RadiusOrWidthMeters = 11.5f,
+                RadiusOrWidthMeters = 12.5f,
                 ConeHalfAngleDeg = 28f,
                 DamageMultiplier = 1.12f,
                 StatusEffect = StatusEffectType.Slow,
@@ -210,7 +210,7 @@ namespace PlanetDiscover.Core.VaelMora
                 CooldownSeconds = 3.4f,
                 MinRangeMeters = 2.0f,
                 MaxRangeMeters = 14.5f,
-                RadiusOrWidthMeters = 13.5f,
+                RadiusOrWidthMeters = 14.5f,
                 ConeHalfAngleDeg = 20f,
                 DamageMultiplier = 1.15f,
                 StatusEffect = StatusEffectType.Pressagio,
@@ -262,7 +262,7 @@ namespace PlanetDiscover.Core.VaelMora
                 CooldownSeconds = 6.8f,
                 MinRangeMeters = 0f,
                 MaxRangeMeters = 6.6f,
-                RadiusOrWidthMeters = 6.2f,
+                RadiusOrWidthMeters = 6.6f,
                 ConeHalfAngleDeg = 0f,
                 DamageMultiplier = 1.88f,
                 StatusEffect = StatusEffectType.Burn,
@@ -374,6 +374,8 @@ namespace PlanetDiscover.Core.VaelMora
                 return new VaelMoraMobPbrProfile(0.50f, 1.25f, 0.85f, 0.42f, 0.58f, 0.72f);
             if (n.Contains("fossa"))
                 return new VaelMoraMobPbrProfile(0.50f, 1.22f, 0.85f, 0.38f, 0.62f, 0.58f);
+            if (n.Contains("aracnideo"))
+                return new VaelMoraMobPbrProfile(0.46f, 1.28f, 0.88f, 0.44f, 0.84f, 0.58f);
             return new VaelMoraMobPbrProfile(0.48f, 1.15f, 0.80f, 0.35f, 0.38f, 0.38f);
         }
 

@@ -103,6 +103,15 @@ namespace PlanetDiscover.Core.Dream
             return remainingSeconds + add;
         }
 
+        /// <summary>Extensão lúcida do sono ajustando <paramref name="sleepTotal"/> para [Max(sleepTotal, sleepRemaining), MaxSleepSeconds] evitando queda na barra.</summary>
+        public static float ApplyLucidExtension(DreamTier tier, float remainingSeconds, ref float sleepTotal, ref float totalExtendedSoFar)
+        {
+            if (tier != DreamTier.Lucido) return remainingSeconds;
+            float nextRemaining = ApplyLucidExtension(tier, remainingSeconds, ref totalExtendedSoFar);
+            sleepTotal = Math.Min(MaxSleepSeconds, Math.Max(sleepTotal, nextRemaining));
+            return nextRemaining;
+        }
+
         /// <summary>Alfa da vinheta de aviso nos últimos 8 s (pulsa; 0 fora da janela).</summary>
         public static float WakeWarningAlpha(float remainingSeconds, float timeSeconds)
         {

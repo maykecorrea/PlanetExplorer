@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.SelvaVyr;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
@@ -254,6 +256,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 TickHeroLocomotionAndGroundClick(dt);
                 TickNyraCompanionFollowAndBreath(dt);
                 TickCombatAndEnemies(dt);
+                TickDilemmaHordeCompletionParity();
                 TickPlanetaryMonsters(dt, uiBlocked: hideTargetUi);
                 TickInteractionProximityAndPrompt(dt);
             }
@@ -968,26 +971,117 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             }
 
             _progress.DilemmaChoice = choice;
-            if (choice == SelvaVyrDilemmaChoice.ShortcutDirectHunt && _session?.Inventory != null)
-                _session.Inventory.Gold += 450;
-            else if (choice == SelvaVyrDilemmaChoice.CompassionFragileLife && _session != null)
-                _session.CrystalDust += 155;
-            else if (choice == SelvaVyrDilemmaChoice.ThirdWayContainmentSpores && _session != null)
-                _session.CrystalDust += 130;
+            ChapterConsequenceStance stance;
+            bool canPayBonus = choice != SelvaVyrDilemmaChoice.ShortcutDirectHunt || _session?.Inventory != null;
+            bool paidBonus = _session != null && canPayBonus && _session.TryMarkDilemmaRewardPaid(6);
+            if (choice == SelvaVyrDilemmaChoice.ShortcutDirectHunt)
+            {
+                stance = ChapterConsequenceStance.ShortcutAtCost;
+                if (paidBonus) _session.Inventory.Gold += 450;
+            }
+            else if (choice == SelvaVyrDilemmaChoice.CompassionFragileLife)
+            {
+                stance = ChapterConsequenceStance.CompassionBrutalHorde;
+                if (paidBonus) _session.CrystalDust += 155;
+            }
+            else
+            {
+                stance = ChapterConsequenceStance.AwakenedThirdWay;
+                if (paidBonus) _session.CrystalDust += 130;
+            }
+
+            if (_session?.MainStory != null)
+            {
+                if (_session.MainStory.CurrentChapterIndex == 6)
+                    _session.MainStory.SelectedChapterStance = stance;
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(_session.MainStory, 6, stance);
+            }
 
             SpawnDilemmaHordeReinforcementsIfNeeded();
+            if (_session?.MainStory != null && _session.MainStory.CurrentChapterIndex == 6)
+            {
+                if (stance == ChapterConsequenceStance.AwakenedThirdWay && !HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+                else if (stance == ChapterConsequenceStance.CompassionBrutalHorde
+                    && _dilemmaHordeSpawned
+                    && HasAnySpawnedDilemmaWaveEnemy()
+                    && !HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+            }
             PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
             CloseNarrativeModal();
 
+            string shortcutSuffixPt = paidBonus ? "(+450 SOB)" : "(bônus já resgatado)";
+            string shortcutSuffixEn = paidBonus ? "(+450 SOB)" : "(bonus already claimed)";
             string msg = choice == SelvaVyrDilemmaChoice.ThirdWayContainmentSpores
                 ? Tr("✦ TERCEIRA VIA ATIVADA! Esporos de Contenção salvaram a Cria Albina e abriram o acesso à Draga!",
                      "✦ THIRD WAY ACTIVATED! Containment Spores saved the Albino Hatchling and opened access to the Dredge!")
                 : choice == SelvaVyrDilemmaChoice.CompassionFragileLife
                     ? Tr("PROVAÇÃO DA VIDA FRÁGIL! Cria Albina protegida — reforços tóxicos avançam no Santuário da Draga!",
                          "TRIAL OF FRAGILE LIFE! Albino Hatchling protected — toxic reinforcements advance at the Dredge Sanctuary!")
-                    : Tr("ATALHO DA CAÇADA DIRETA (+450 SOB). O bloqueio da Comporta Alquímica foi forçado.",
-                         "DIRECT HUNT SHORTCUT (+450 SOB). The Alchemical Floodgate blockade has been forced open.");
+                    : Tr($"ATALHO DA CAÇADA DIRETA {shortcutSuffixPt}. O bloqueio da Comporta Alquímica foi forçado.",
+                         $"DIRECT HUNT SHORTCUT {shortcutSuffixEn}. The Alchemical Floodgate blockade has been forced open.");
             ShowToast(msg, 4.6f);
+        }
+
+        public bool HasAliveDilemmaWaveEnemies()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    return true;
+            }
+            return false;
+        }
+
+        public int CountAliveDilemmaWaveEnemies()
+        {
+            int count = 0;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    count++;
+            }
+            return count;
+        }
+
+        private bool HasAnySpawnedDilemmaWaveEnemy()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    return true;
+            }
+            return false;
+        }
+
+        private void TickDilemmaHordeCompletionParity()
+        {
+            if (_session?.MainStory == null || _progress == null) return;
+            if (_progress.DilemmaChoice == SelvaVyrDilemmaChoice.None) return;
+            if (_session.MainStory.CurrentChapterIndex != 6 || _session.MainStory.ChapterHordeCleared) return;
+            if (_progress.DilemmaChoice == SelvaVyrDilemmaChoice.ThirdWayContainmentSpores)
+            {
+                if (!HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+                return;
+            }
+            if (_progress.DilemmaChoice == SelvaVyrDilemmaChoice.CompassionFragileLife
+                && _dilemmaHordeSpawned
+                && HasAnySpawnedDilemmaWaveEnemy()
+                && !HasAliveDilemmaWaveEnemies())
+            {
+                _session.MainStory.ChapterHordeCleared = true;
+                ShowToast(Tr(
+                    "Horda do dilema derrotada! Provação concluída — o Cristal da Vida poderá ser reivindicado após o chefe.",
+                    "Dilemma horde cleared! Trial complete — the Life Crystal can be claimed after defeating the boss."), 4.4f);
+                _questTracker?.Refresh(_session);
+            }
         }
 
         private readonly SelvaVyrPollinationEnigma _pollinationEnigma = new SelvaVyrPollinationEnigma();
@@ -1204,6 +1298,14 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 ShowToast(Tr("Derrote o Alquimista Corrompido da Ordem primeiro!", "Defeat the Corrupted Order Alchemist first!"), 3.0f);
                 return;
             }
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                int left = CountAliveDilemmaWaveEnemies();
+                ShowToast(Tr(
+                    $"Horda do dilema ainda ativa! Derrote os {left} inimigos restantes primeiro.",
+                    $"Dilemma horde still active! Defeat the remaining {left} enemies first."), 3.6f);
+                return;
+            }
             if (_progress.CrystalClaimed) return;
 
             _progress.CrystalClaimed = true;
@@ -1211,7 +1313,14 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (_world?.LifeCrystalAltarRoot != null)
                 _world.LifeCrystalAltarRoot.SetActive(false);
 
-            _session?.CompleteChapter06SelvaVyr(out _);
+            if (_session != null)
+            {
+                if (_session.MainStory != null && _session.MainStory.CurrentChapterIndex == 6 && _progress.DilemmaChoice != SelvaVyrDilemmaChoice.None)
+                    _session.MainStory.ChapterHordeCleared = true;
+                _session.CompleteChapter06SelvaVyr(out _);
+                if (_session.Journey == null || (!_session.Journey.CosmicAct07Completed && !_session.Journey.Chapter07Completed))
+                    _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act7Id;
+            }
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
@@ -1316,6 +1425,9 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             PersistProgress();
             if (_session != null)
             {
+                if (_progress != null && (_progress.Chapter06Completed || _progress.CrystalClaimed)
+                    && (_session.Journey == null || (!_session.Journey.CosmicAct07Completed && !_session.Journey.Chapter07Completed)))
+                    _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act7Id;
                 _session.EnterMotherShipDeck(PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit);
                 KharDunSceneRuntimeController.SharedPhase1Session = _session;
             }

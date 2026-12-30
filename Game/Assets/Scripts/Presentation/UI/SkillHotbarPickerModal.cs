@@ -295,6 +295,7 @@ namespace PlanetDiscover.Presentation.UI
             string id = d.SkillId;
             btn.onClick.AddListener(() =>
             {
+                if (!IsUnitStillActive()) { Close(); return; }
                 var res = _session.AssignHotbarSlot(_slot, id, _unit);
                 if (res.Ok) Changed();
                 Close();
@@ -362,14 +363,16 @@ namespace PlanetDiscover.Presentation.UI
 
             var row1 = ChipRow(col);
             Chip(row1, L("hotbar.picker.lvl", d.RequiredLevel), new Color(0.10f, 0.24f, 0.42f), Cyan);
-            string cost = d.TpCost > 0 ? d.TpCost + " TP" : (d.MpCost > 0 ? d.MpCost + " MP" : L("hotbar.picker.nocost"));
+            int effMpCost = _unit != null && d.MpCost > 0
+                ? AetherChroniclesCatalog.ComputePassiveEffectiveMpCost(_unit, d.MpCost)
+                : d.MpCost;
+            string cost = d.TpCost > 0 ? d.TpCost + " TP" : (effMpCost > 0 ? effMpCost + " MP" : L("hotbar.picker.nocost"));
             Chip(row1, cost, new Color(0.10f, 0.20f, 0.48f), new Color(0.62f, 0.78f, 1f));
             string cd = d.CooldownTotalSeconds > 0.01f ? L("hotbar.picker.cd", $"{d.CooldownTotalSeconds:0.#}s") : L("hotbar.picker.cd_none");
             Chip(row1, cd, new Color(0.20f, 0.17f, 0.34f), new Color(0.82f, 0.74f, 1f));
 
             var row2 = ChipRow(col);
-            string el = ElementDisplayNames.Pt(d.Element);
-            if (en) el = LocalizationCatalog.TranslateText(el);
+            string el = LocalizeElement(d.Element, LocalizationCatalog.ActiveLanguage);
             Chip(row2, el, ElementTint(d.Element) * 0.35f, Color.Lerp(ElementTint(d.Element), Color.white, 0.35f));
             if (d.IsHeal) Chip(row2, L("hotbar.picker.heal"), new Color(0.07f, 0.28f, 0.20f), Emerald);
             else if (d.IsSelfOrPartyBuff) Chip(row2, L("hotbar.picker.buff"), new Color(0.28f, 0.24f, 0.07f), GoldHi);
@@ -384,6 +387,108 @@ namespace PlanetDiscover.Presentation.UI
             hover.Glow = glow; hover.Border = border; hover.Fill = fill; hover.Rect = cellRt;
             hover.TierColor = tc; hover.IsCurrent = isCurrent;
             hover.BorderBase = border.color; hover.FillBase = fill.color; hover.GlowBase = glow.color;
+        }
+
+        private static string LocalizeElement(ElementType e, GameLanguage lang)
+        {
+            if (LocalizationCatalog.IsPortuguese(lang))
+                return ElementDisplayNames.Pt(e);
+
+            switch (e)
+            {
+                case ElementType.Physical:
+                    return lang switch
+                    {
+                        GameLanguage.FR => "Physique",
+                        GameLanguage.AL => "Physisch",
+                        GameLanguage.CH => "物理",
+                        GameLanguage.AR => "جسدي",
+                        _ => "Physical"
+                    };
+                case ElementType.Fire:
+                    return lang switch
+                    {
+                        GameLanguage.FR => "Feu",
+                        GameLanguage.AL => "Feuer",
+                        GameLanguage.CH => "火焰",
+                        GameLanguage.AR => "النار",
+                        _ => "Fire"
+                    };
+                case ElementType.Water:
+                    return lang switch
+                    {
+                        GameLanguage.FR => "Eau",
+                        GameLanguage.AL => "Wasser",
+                        GameLanguage.CH => "水",
+                        GameLanguage.AR => "ماء",
+                        _ => "Water"
+                    };
+                case ElementType.Lightning:
+                    return lang switch
+                    {
+                        GameLanguage.FR => "Foudre",
+                        GameLanguage.AL => "Blitz",
+                        GameLanguage.CH => "雷电",
+                        GameLanguage.AR => "البرق",
+                        _ => "Lightning"
+                    };
+                case ElementType.Cosmic:
+                    return lang switch
+                    {
+                        GameLanguage.FR => "Cosmique",
+                        GameLanguage.AL => "Kosmisch",
+                        GameLanguage.CH => "宇宙",
+                        GameLanguage.AR => "كوني",
+                        _ => "Cosmic"
+                    };
+                case ElementType.Ice:
+                    return lang switch
+                    {
+                        GameLanguage.FR => "Glace",
+                        GameLanguage.AL => "Eis",
+                        GameLanguage.CH => "寒冰",
+                        GameLanguage.AR => "الجليد",
+                        _ => "Ice"
+                    };
+                case ElementType.Earth:
+                    return lang switch
+                    {
+                        GameLanguage.FR => "Terre",
+                        GameLanguage.AL => "Erde",
+                        GameLanguage.CH => "大地",
+                        GameLanguage.AR => "الأرض",
+                        _ => "Earth"
+                    };
+                case ElementType.Wind:
+                    return lang switch
+                    {
+                        GameLanguage.FR => "Vent",
+                        GameLanguage.AL => "Wind",
+                        GameLanguage.CH => "风",
+                        GameLanguage.AR => "رياح",
+                        _ => "Wind"
+                    };
+                case ElementType.Light:
+                    return lang switch
+                    {
+                        GameLanguage.FR => "Lumière",
+                        GameLanguage.AL => "Licht",
+                        GameLanguage.CH => "光明",
+                        GameLanguage.AR => "نور",
+                        _ => "Light"
+                    };
+                case ElementType.Dark:
+                    return lang switch
+                    {
+                        GameLanguage.FR => "Ténèbres",
+                        GameLanguage.AL => "Dunkelheit",
+                        GameLanguage.CH => "暗影",
+                        GameLanguage.AR => "ظلام",
+                        _ => "Dark"
+                    };
+                default:
+                    return LocalizationCatalog.TranslateText(ElementDisplayNames.Pt(e), lang);
+            }
         }
 
         private static Color ElementTint(ElementType e)
@@ -447,7 +552,13 @@ namespace PlanetDiscover.Presentation.UI
             if (hasCurrent)
             {
                 var clear = StyledButton(rt, L("hotbar.picker.clear"), new Color(0.36f, 0.08f, 0.11f), new Color(0.97f, 0.44f, 0.44f), new Color(1f, 0.72f, 0.68f), 220f);
-                clear.onClick.AddListener(() => { _session.ClearHotbarSlot(_slot, _unit); Changed(); Close(); });
+                clear.onClick.AddListener(() =>
+                {
+                    if (!IsUnitStillActive()) { Close(); return; }
+                    _session.ClearHotbarSlot(_slot, _unit);
+                    Changed();
+                    Close();
+                });
             }
             var cancel = StyledButton(rt, L("hotbar.assign.cancel"), new Color(0.07f, 0.19f, 0.36f), new Color(0.90f, 0.74f, 0.32f), Gold, 240f);
             cancel.onClick.AddListener(Close);
@@ -540,6 +651,21 @@ namespace PlanetDiscover.Presentation.UI
             return t;
         }
 
+        private bool IsUnitStillActive()
+        {
+            if (_session == null || _unit == null)
+                return false;
+            var squad = _session.PlayerSquad;
+            if (squad == null || squad.Count == 0)
+                return false;
+            for (int i = 0; i < squad.Count; i++)
+            {
+                if (ReferenceEquals(squad[i], _unit))
+                    return _unit.IsAlive;
+            }
+            return false;
+        }
+
         // ------------------------------------------------------------------------------------ ciclo
         private void Update()
         {
@@ -549,6 +675,11 @@ namespace PlanetDiscover.Presentation.UI
                 _t = Mathf.Max(0f, _t - dt / (OpenSeconds * 0.7f));
                 Apply();
                 if (_t <= 0f) Destroy(gameObject);
+                return;
+            }
+            if (!IsUnitStillActive())
+            {
+                Close();
                 return;
             }
             _t = Mathf.Min(1f, _t + dt / OpenSeconds);

@@ -70,7 +70,7 @@ namespace PlanetDiscover.Presentation.Vfx
             public MaterialPropertyBlock DistortionMpb;
 
             public ParticleSystem MicroWeatherPs;
-            public readonly List<DebrisPiece> Debris = new List<DebrisPiece>(18);
+            public readonly List<DebrisPiece> Debris = new List<DebrisPiece>(SkillAscensionConstants.SafeTotalDebrisCap);
             public bool DebrisSlammed;
         }
 
@@ -100,10 +100,36 @@ namespace PlanetDiscover.Presentation.Vfx
             public float BloomInt;
         }
 
+        private readonly struct CastDedupeKey : IEquatable<CastDedupeKey>
+        {
+            public readonly int CasterCellX;
+            public readonly int CasterCellY;
+            public readonly int CasterCellZ;
+            public readonly string SkillId;
+
+            public CastDedupeKey(Vector3 casterPos, string skillId)
+            {
+                CasterCellX = Mathf.RoundToInt(casterPos.x * 2f);
+                CasterCellY = Mathf.RoundToInt(casterPos.y * 2f);
+                CasterCellZ = Mathf.RoundToInt(casterPos.z * 2f);
+                SkillId = skillId != null ? skillId.ToLowerInvariant() : string.Empty;
+            }
+
+            public bool Equals(CastDedupeKey other) =>
+                CasterCellX == other.CasterCellX
+                && CasterCellY == other.CasterCellY
+                && CasterCellZ == other.CasterCellZ
+                && string.Equals(SkillId, other.SkillId, StringComparison.Ordinal);
+
+            public override bool Equals(object obj) => obj is CastDedupeKey other && Equals(other);
+
+            public override int GetHashCode() => HashCode.Combine(CasterCellX, CasterCellY, CasterCellZ, SkillId);
+        }
+
         private static SkillMultiStageChoreographyDirector _instance;
         private static int _sequenceCounter;
-        private static string _lastTriggeredSkillId = "";
-        private static float _lastTriggeredUnscaledTime = -99f;
+        private static readonly Dictionary<CastDedupeKey, float> _lastTriggeredByCasterSkill =
+            new Dictionary<CastDedupeKey, float>(32);
         public static bool AllowEditModeForTests;
 
         private readonly List<ActiveSequence> _active = new List<ActiveSequence>(6);
@@ -165,8 +191,7 @@ namespace PlanetDiscover.Presentation.Vfx
             }
             _instance = null;
             _sequenceCounter = 0;
-            _lastTriggeredSkillId = "";
-            _lastTriggeredUnscaledTime = -99f;
+            _lastTriggeredByCasterSkill.Clear();
             TotalTriggeredCount = 0;
             FeaturedSnapshot = default;
             AllowEditModeForTests = false;
@@ -190,8 +215,7 @@ namespace PlanetDiscover.Presentation.Vfx
         {
             ClearAllSequences();
             FeaturedSnapshot = default;
-            _lastTriggeredSkillId = "";
-            _lastTriggeredUnscaledTime = -99f;
+            _lastTriggeredByCasterSkill.Clear();
         }
 
         public static SkillMultiStageChoreographyDirector EnsureInstance()
@@ -256,9 +280,11 @@ namespace PlanetDiscover.Presentation.Vfx
                 }
             }
 
+            var dedupeKey = new CastDedupeKey(casterPos, trimmed);
+            float nowUnscaled = Application.isPlaying ? Time.unscaledTime : 0f;
             if (Application.isPlaying &&
-                string.Equals(_lastTriggeredSkillId, trimmed, StringComparison.OrdinalIgnoreCase) &&
-                Time.unscaledTime - _lastTriggeredUnscaledTime < 0.14f)
+                _lastTriggeredByCasterSkill.TryGetValue(dedupeKey, out float lastTriggerTime) &&
+                nowUnscaled - lastTriggerTime < 0.14f)
                 return;
 
             var profile = SkillCinematicsAndUxCatalog.GetProfile(trimmed);
@@ -272,8 +298,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (extended != null) profile = extended;
             }
 
-            _lastTriggeredSkillId = trimmed;
-            _lastTriggeredUnscaledTime = Application.isPlaying ? Time.unscaledTime : 0f;
+            if (_lastTriggeredByCasterSkill.Count > 64)
+                _lastTriggeredByCasterSkill.Clear();
+            _lastTriggeredByCasterSkill[dedupeKey] = nowUnscaled;
 
             var inst = EnsureInstance();
             inst.StartSequence(profile, casterPos, targetPos, explicitGroundY, isAscended, legProfile);
@@ -1149,7 +1176,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private void SpawnLevitatingDebris(ActiveSequence seq)
         {
             var g = seq.Profile.Ground;
-            int count = Mathf.Clamp(g.LevitatingDebrisCount, 0, 18);
+            int count = Mathf.Clamp(g.LevitatingDebrisCount, 0, SkillAscensionConstants.SafeTotalDebrisCap);
             float baseRad = Mathf.Clamp(g.RadiusMeters * 0.72f, 1.4f, 5.4f);
 
             for (int i = 0; i < count; i++)

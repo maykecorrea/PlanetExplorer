@@ -60,6 +60,7 @@ namespace PlanetDiscover.Core.Monsters
         public float AnchorZ;
         public float WanderTargetX;
         public float WanderTargetZ;
+        public bool HasWanderTarget;
         public float WanderTimerSec;
         public float IdlePauseSec;
         public float SeparationRadius = 3.8f;
@@ -126,6 +127,23 @@ namespace PlanetDiscover.Core.Monsters
             new HabitatSector("Road_InnerCaldera", -18f, -192f, 20f, 66f),
             new HabitatSector("Road_EastSpiral", 292f, 28f, 18f, 68f),
             new HabitatSector("Road_WestDescent", -254f, 166f, 24f, 58f)
+        };
+
+        private static readonly HabitatSector[] NoZeroSectors =
+        {
+            new HabitatSector("OuterRing_N", 0f, 417f, 18f, 18f),
+            new HabitatSector("OuterRing_S", 0f, -417f, 18f, 18f),
+            new HabitatSector("OuterRing_E", 417f, 0f, 18f, 18f),
+            new HabitatSector("OuterRing_W", -417f, 0f, 18f, 18f),
+            new HabitatSector("MiddleRing_N", 0f, 240f, 14f, 14f),
+            new HabitatSector("MiddleRing_NE", 170f, 170f, 14f, 14f),
+            new HabitatSector("MiddleRing_NW", -170f, 170f, 14f, 14f),
+            new HabitatSector("MiddleRing_SE", 170f, -170f, 14f, 14f),
+            new HabitatSector("MiddleRing_SW", -170f, -170f, 14f, 14f),
+            new HabitatSector("OuterChronoRamp_N", 0f, 327f, 10f, 48f),
+            new HabitatSector("OuterChronoRamp_S", 0f, -327f, 10f, 48f),
+            new HabitatSector("OuterChronoRamp_E", 327f, 0f, 48f, 10f),
+            new HabitatSector("OuterChronoRamp_W", -327f, 0f, 48f, 10f)
         };
 
         private static readonly HabitatSector[] MiragemSectors =
@@ -619,13 +637,17 @@ namespace PlanetDiscover.Core.Monsters
                         }
                     }
 
-                    // 3) Garantia final de ponto caminhável válido
+                    // 3) Garantia final de ponto caminhável válido (mantendo bloqueio de portões e keep-outs)
                     if (!placed)
                     {
                         for (int k = 0; k < 480; k++)
                         {
                             SampleSpiralCandidate(mapId, globalIdx + 37, k, out float candX, out float candZ, out string habTag);
                             if (IsCandidateBlockedByMapRules(mapId, candX, candZ))
+                                continue;
+                            if (isGateBlocked != null && isGateBlocked(heroStartX, heroStartZ, candX, candZ))
+                                continue;
+                            if (IsInsideKeepOut(candX, candZ, keepOuts, KeepOutClearanceMargin))
                                 continue;
                             float fy = sampleFloor(candX, candZ, out bool ok);
                             if (!ok || !IsFinite(fy)) continue;
@@ -838,6 +860,44 @@ namespace PlanetDiscover.Core.Monsters
             PlanetaryBoundaryBlocker isGateBlocked,
             ref uint rngState)
         {
+            StepPlanetaryLocomotionCore(
+                agents, index, dt, heroX, heroZ, combatActive, isAggroed,
+                keepOuts, sampleFloor, isGateBlocked, mapId: null, ref rngState);
+        }
+
+        public static void StepPlanetaryLocomotion(
+            IList<PlanetaryMotionAgent> agents,
+            int index,
+            float dt,
+            float heroX,
+            float heroZ,
+            bool combatActive,
+            bool isAggroed,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked,
+            PlanetaryMonsterMapId mapId,
+            ref uint rngState)
+        {
+            StepPlanetaryLocomotionCore(
+                agents, index, dt, heroX, heroZ, combatActive, isAggroed,
+                keepOuts, sampleFloor, isGateBlocked, mapId, ref rngState);
+        }
+
+        private static void StepPlanetaryLocomotionCore(
+            IList<PlanetaryMotionAgent> agents,
+            int index,
+            float dt,
+            float heroX,
+            float heroZ,
+            bool combatActive,
+            bool isAggroed,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked,
+            PlanetaryMonsterMapId? mapId,
+            ref uint rngState)
+        {
             if (agents == null || index < 0 || index >= agents.Count) return;
             var a = agents[index];
             if (a == null || !a.Alive) return;
@@ -856,6 +916,7 @@ namespace PlanetDiscover.Core.Monsters
 
             float desiredVx = 0f;
             float desiredVz = 0f;
+            bool retreating = false;
 
             if (a.Casting || a.Defending)
             {
@@ -924,7 +985,7 @@ namespace PlanetDiscover.Core.Monsters
                 {
                     a.WanderTimerSec -= dt;
                     float dTarget = Dist2D(a.X, a.Z, a.WanderTargetX, a.WanderTargetZ);
-                    if (a.WanderTimerSec <= 0f || dTarget < 2.2f || (Math.Abs(a.WanderTargetX) < 0.01f && Math.Abs(a.WanderTargetZ) < 0.01f))
+                    if (a.WanderTimerSec <= 0f || dTarget < 2.2f || !a.HasWanderTarget)
                     {
                         if (a.WanderTimerSec <= 0f && dTarget < 8f)
                         {
@@ -932,7 +993,7 @@ namespace PlanetDiscover.Core.Monsters
                             a.IdlePauseSec = 2.2f + Next01(ref rngState) * 2.6f;
                         }
 
-                        PickNextWanderTarget(a, keepOuts, sampleFloor, isGateBlocked, ref rngState);
+                        PickNextWanderTarget(a, mapId, keepOuts, sampleFloor, isGateBlocked, ref rngState);
                         a.WanderTimerSec = 5.0f + Next01(ref rngState) * 6.0f;
                     }
 
@@ -954,6 +1015,7 @@ namespace PlanetDiscover.Core.Monsters
                 float dAnchor = Dist2D(a.X, a.Z, a.AnchorX, a.AnchorZ);
                 if (dAnchor > MaxLeashMeters && dAnchor > 0.001f)
                 {
+                    retreating = true;
                     float lx = (a.AnchorX - a.X) / dAnchor;
                     float lz = (a.AnchorZ - a.Z) / dAnchor;
                     float leashForce = Math.Min(18f, (dAnchor - MaxLeashMeters) * 0.8f);
@@ -1049,7 +1111,7 @@ namespace PlanetDiscover.Core.Monsters
                         a.Vx *= -0.35f;
                         a.Vz *= -0.35f;
                         if (!isAggroed)
-                            PickNextWanderTarget(a, keepOuts, sampleFloor, isGateBlocked, ref rngState);
+                            PickNextWanderTarget(a, mapId, keepOuts, sampleFloor, isGateBlocked, ref rngState);
                     }
                 }
             }
@@ -1068,7 +1130,8 @@ namespace PlanetDiscover.Core.Monsters
             // Rotação suave de orientação (Yaw) e inclinação lateral (RollDeg) ao curvar
             float prevYaw = a.YawRad;
             float targetYaw = prevYaw;
-            if (combatActive && isAggroed && speed < 0.8f)
+            bool faceHeroWhileKiting = combatActive && isAggroed && !retreating && a.PreferredRange > 5.5f;
+            if ((combatActive && isAggroed && speed < 0.8f) || faceHeroWhileKiting)
             {
                 float hx = heroX - a.X;
                 float hz = heroZ - a.Z;
@@ -1099,6 +1162,16 @@ namespace PlanetDiscover.Core.Monsters
 
         public static void EnforcePlanetaryPairwiseSeparation(
             IList<PlanetaryMotionAgent> agents,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked,
+            int iterations = 6)
+        {
+            EnforcePlanetaryPairwiseSeparation(agents, null, sampleFloor, isGateBlocked, iterations);
+        }
+
+        public static void EnforcePlanetaryPairwiseSeparation(
+            IList<PlanetaryMotionAgent> agents,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
             PlanetaryFloorSampler sampleFloor,
             PlanetaryBoundaryBlocker isGateBlocked,
             int iterations = 6)
@@ -1151,8 +1224,8 @@ namespace PlanetDiscover.Core.Monsters
                         float bNextX = b.X - nx * half;
                         float bNextZ = b.Z - nz * half;
 
-                        bool aOk = CanRelaxTo(a.X, a.Z, aNextX, aNextZ, sampleFloor, isGateBlocked, out float aFy);
-                        bool bOk = CanRelaxTo(b.X, b.Z, bNextX, bNextZ, sampleFloor, isGateBlocked, out float bFy);
+                        bool aOk = CanRelaxTo(a.X, a.Z, aNextX, aNextZ, keepOuts, sampleFloor, isGateBlocked, out float aFy);
+                        bool bOk = CanRelaxTo(b.X, b.Z, bNextX, bNextZ, keepOuts, sampleFloor, isGateBlocked, out float bFy);
 
                         if (aOk && bOk)
                         {
@@ -1163,7 +1236,7 @@ namespace PlanetDiscover.Core.Monsters
                         {
                             float aFullX = a.X + nx * overlap;
                             float aFullZ = a.Z + nz * overlap;
-                            if (CanRelaxTo(a.X, a.Z, aFullX, aFullZ, sampleFloor, isGateBlocked, out float aFullFy))
+                            if (CanRelaxTo(a.X, a.Z, aFullX, aFullZ, keepOuts, sampleFloor, isGateBlocked, out float aFullFy))
                                 ApplyRelaxedPosition(a, aFullX, aFullZ, aFullFy);
                             else
                                 ApplyRelaxedPosition(a, aNextX, aNextZ, aFy);
@@ -1172,7 +1245,7 @@ namespace PlanetDiscover.Core.Monsters
                         {
                             float bFullX = b.X - nx * overlap;
                             float bFullZ = b.Z - nz * overlap;
-                            if (CanRelaxTo(b.X, b.Z, bFullX, bFullZ, sampleFloor, isGateBlocked, out float bFullFy))
+                            if (CanRelaxTo(b.X, b.Z, bFullX, bFullZ, keepOuts, sampleFloor, isGateBlocked, out float bFullFy))
                                 ApplyRelaxedPosition(b, bFullX, bFullZ, bFullFy);
                             else
                                 ApplyRelaxedPosition(b, bNextX, bNextZ, bFy);
@@ -1199,9 +1272,11 @@ namespace PlanetDiscover.Core.Monsters
 
             int count = Math.Min(3, species.Skills.Count);
             bool[] ready = new bool[3];
+            bool[] isWard = new bool[3];
             int readyCount = 0;
             int ultimateIdx = -1;
             int defendIdx = -1;
+            float maxEngagementDist = species.AggroRangeMeters > 0f ? species.AggroRangeMeters : 0f;
 
             for (int i = 0; i < count; i++)
             {
@@ -1209,13 +1284,24 @@ namespace PlanetDiscover.Core.Monsters
                 if (sk == null) continue;
                 float cd = (cooldowns != null && i < cooldowns.Length) ? cooldowns[i] : 0f;
                 if (cd > 0.001f) continue;
-                if (distToHero > sk.RangeMeters) continue;
+
+                bool selfWard = sk.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion || sk.GrantsWardPct > 0f;
+                if (selfWard)
+                {
+                    float wardLimit = maxEngagementDist > 0f ? Math.Max(maxEngagementDist, sk.RangeMeters) : sk.RangeMeters;
+                    if (distToHero > wardLimit) continue;
+                }
+                else if (distToHero > sk.RangeMeters)
+                {
+                    continue;
+                }
 
                 ready[i] = true;
+                isWard[i] = selfWard;
                 readyCount++;
                 if (sk.IsUltimate || i == 2)
                     ultimateIdx = i;
-                if (sk.AnimState == PlanetaryMonsterAnimState.Defend || sk.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion)
+                if (selfWard || sk.AnimState == PlanetaryMonsterAnimState.Defend)
                     defendIdx = i;
             }
 
@@ -1232,16 +1318,16 @@ namespace PlanetDiscover.Core.Monsters
             if (ultimateIdx >= 0 && ready[ultimateIdx] && hpPct <= 0.65f)
                 return ultimateIdx;
 
-            // Prefere skill tática (slot 1) sobre abertura (slot 0)
+            // Prefere skill tática (slot 1) sobre abertura (slot 0), sem desperdiçar ward em HP alto (> 72%)
             for (int i = count - 1; i >= 0; i--)
             {
-                if (ready[i] && i != ultimateIdx)
+                if (ready[i] && i != ultimateIdx && !(isWard[i] && hpPct > 0.72f))
                     return i;
             }
 
             for (int i = 0; i < count; i++)
             {
-                if (ready[i]) return i;
+                if (ready[i] && !(isWard[i] && hpPct > 0.72f)) return i;
             }
 
             return -1;
@@ -1267,6 +1353,7 @@ namespace PlanetDiscover.Core.Monsters
             switch (mapId)
             {
                 case PlanetaryMonsterMapId.FerrumIX: return FerrumSectors;
+                case PlanetaryMonsterMapId.NoZero: return NoZeroSectors;
                 case PlanetaryMonsterMapId.MiragemDeVidro: return MiragemSectors;
                 case PlanetaryMonsterMapId.SelvaVyr: return SelvaVyrSectors;
                 case PlanetaryMonsterMapId.FendaDestrocos: return FendaDestrocosSectors;
@@ -1306,7 +1393,8 @@ namespace PlanetDiscover.Core.Monsters
                     if (bucket < 6)
                     {
                         float r = 396f + Next01(ref rng) * (438f - 396f);
-                        float ang = (((globalIdx + 0.5f) / 19f) * TwoPi) + (attempt >= 24 ? Next01(ref rng) * TwoPi : NextSigned01(ref rng) * 0.45f);
+                        float noZeroSlots = Math.Max(1f, (float)PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.NoZero));
+                        float ang = (((globalIdx + 0.5f) / noZeroSlots) * TwoPi) + (attempt >= 24 ? Next01(ref rng) * TwoPi : NextSigned01(ref rng) * 0.45f);
                         candX = (float)Math.Cos(ang) * r;
                         candZ = (float)Math.Sin(ang) * r;
                         habTag = "OuterRing";
@@ -1450,6 +1538,7 @@ namespace PlanetDiscover.Core.Monsters
 
         private static void PickNextWanderTarget(
             PlanetaryMotionAgent a,
+            PlanetaryMonsterMapId? mapId,
             IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
             PlanetaryFloorSampler sampleFloor,
             PlanetaryBoundaryBlocker isGateBlocked,
@@ -1462,6 +1551,8 @@ namespace PlanetDiscover.Core.Monsters
                 float tx = a.AnchorX + (float)Math.Cos(ang) * radius;
                 float tz = a.AnchorZ + (float)Math.Sin(ang) * radius;
 
+                if (mapId.HasValue && IsCandidateBlockedByMapRules(mapId.Value, tx, tz))
+                    continue;
                 if (isGateBlocked != null && isGateBlocked(a.X, a.Z, tx, tz))
                     continue;
                 if (!IsSafeWalkableSpot(tx, tz, keepOuts, sampleFloor, out _))
@@ -1469,12 +1560,14 @@ namespace PlanetDiscover.Core.Monsters
 
                 a.WanderTargetX = tx;
                 a.WanderTargetZ = tz;
+                a.HasWanderTarget = true;
                 return;
             }
 
             // Fallback seguro: retorna em direção à âncora
             a.WanderTargetX = a.AnchorX;
             a.WanderTargetZ = a.AnchorZ;
+            a.HasWanderTarget = true;
         }
 
         private static bool IsCandidateBlockedByMapRules(PlanetaryMonsterMapId mapId, float x, float z)
@@ -1568,6 +1661,7 @@ namespace PlanetDiscover.Core.Monsters
             float curZ,
             float nextX,
             float nextZ,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
             PlanetaryFloorSampler sampleFloor,
             PlanetaryBoundaryBlocker isGateBlocked,
             out float floorY)
@@ -1575,6 +1669,10 @@ namespace PlanetDiscover.Core.Monsters
             floorY = 0f;
             if (!IsFinite(nextX) || !IsFinite(nextZ)) return false;
             if (isGateBlocked != null && isGateBlocked(curX, curZ, nextX, nextZ)) return false;
+            if (keepOuts != null
+                && IsInsideKeepOut(nextX, nextZ, keepOuts, KeepOutClearanceMargin)
+                && !IsInsideKeepOut(curX, curZ, keepOuts, KeepOutClearanceMargin))
+                return false;
             if (sampleFloor == null) return true;
             return IsWalkableWithMargin(nextX, nextZ, sampleFloor, out floorY);
         }

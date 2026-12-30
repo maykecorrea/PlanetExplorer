@@ -174,6 +174,7 @@ namespace PlanetDiscover.Core.World
         public string DescriptionEn = "";
         public int RewardSob;
         public int RewardXp;
+        public int RewardCrystalDust;
         public int MinLevel;
         public bool Accepted;
         public bool Completed;
@@ -504,6 +505,7 @@ namespace PlanetDiscover.Core.World
                     DescriptionEn = "Deliver 3 Aether Crystals to the Imperial Docks to stabilize the 8 energy rings.",
                     RewardSob = 650,
                     RewardXp = 320,
+                    RewardCrystalDust = 120,
                     MinLevel = 1,
                     RequiredItems = new List<AureaNexoContractItemRequirement>
                     {
@@ -521,6 +523,7 @@ namespace PlanetDiscover.Core.World
                     DescriptionEn = "Visit Khar-Dûn and defeat 2 hostiles to secure the merchant convoys.",
                     RewardSob = 920,
                     RewardXp = 480,
+                    RewardCrystalDust = 120,
                     MinLevel = 3,
                     RequiredVisits = new List<AureaNexoContractVisitRequirement>
                     {
@@ -542,6 +545,7 @@ namespace PlanetDiscover.Core.World
                     DescriptionEn = "Visit Vael-Mora and deliver 2 Biological Gels to the Lyceum Living Archive.",
                     RewardSob = 1450,
                     RewardXp = 780,
+                    RewardCrystalDust = 120,
                     MinLevel = 12,
                     RequiredVisits = new List<AureaNexoContractVisitRequirement>
                     {
@@ -563,6 +567,7 @@ namespace PlanetDiscover.Core.World
                     DescriptionEn = "Visit Terra Nova and deliver 1 Warp Cell to track orbital anomalies.",
                     RewardSob = 1100,
                     RewardXp = 550,
+                    RewardCrystalDust = 120,
                     MinLevel = 5,
                     RequiredVisits = new List<AureaNexoContractVisitRequirement>
                     {
@@ -584,6 +589,7 @@ namespace PlanetDiscover.Core.World
                     DescriptionEn = "Deliver 3 Iron Ore and 10 Imperial Metals to calibrate the Forge conduits.",
                     RewardSob = 840,
                     RewardXp = 410,
+                    RewardCrystalDust = 120,
                     MinLevel = 2,
                     RequiredItems = new List<AureaNexoContractItemRequirement>
                     {
@@ -605,6 +611,7 @@ namespace PlanetDiscover.Core.World
                     DescriptionEn = "Provide 10 Star Dust and 1 Aether Crystal to audit the Quantum Bank reserve.",
                     RewardSob = 1280,
                     RewardXp = 620,
+                    RewardCrystalDust = 120,
                     MinLevel = 4,
                     RequiredResources = new List<AureaNexoContractResourceRequirement>
                     {

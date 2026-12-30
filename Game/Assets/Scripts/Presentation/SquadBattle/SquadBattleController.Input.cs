@@ -211,57 +211,40 @@ namespace PlanetDiscover.Presentation.SquadBattle
             bool altHeld = Keyboard.current.altKey.isPressed;
             // SquadBattleLauncher mantém UIInputBlocker.OpenModal("squad-battle") durante toda a partida RTS;
             // por isso, só aplicamos AreGameplayKeysBlocked puro quando fora desse dono e checamos modais externos acima do RTS.
-            bool externalModalOpen =
-                PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor("split-character-item-context-menu")
-                || PlanetDiscover.Presentation.UI.Item3DFullInspectorModal.IsAnyOpen
-                || PlanetDiscover.Presentation.UI.PotionActivationAlertModal.IsAnyOpen
-                || Time.frameCount <= PlanetDiscover.Presentation.UI.PotionActivationAlertModal.LastDismissedFrame
-                || PlanetDiscover.Presentation.UI.ClanManagementModalPanel.IsAnyOpen
-                || PlanetDiscover.Presentation.UI.DeathRewindNoticeDriver.ConsumesCancelNow
-                || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor(PlanetDiscover.Presentation.UI.SpaceDeathModalOverlay.InputGateOwner)
-                || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor(PlanetDiscover.Presentation.UI.CosmicMapPathMinigameOverlay.ModalOwnerKey)
-                || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor("GlobalOnlineChatInput")
-                || PlanetDiscover.Presentation.UI.HudShortcutsMenu.IsAnyBlockingInput
-                || (!PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor(SquadBattleLauncher.InputOwner)
-                    && PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked)
-                || PlanetDiscover.Presentation.Input.GameInputBindings.IsListening
-                || PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused();
-            if (!externalModalOpen)
+            if (AnyModalOpen || IsExternalModalOpen()) return;
+            if (altHeld && !Ctrl)
             {
-                if (altHeld && !Ctrl)
+                // Alt+1..4 conjura slots de habilidade do herói/unidade selecionada em qualquer modo.
+                for (int s = 0; s < 4; s++)
                 {
-                    // Alt+1..4 conjura slots de habilidade do herói/unidade selecionada em qualquer modo.
-                    for (int s = 0; s < 4; s++)
+                    if (!KeyDown(Key.Digit1 + s)) continue;
+                    var primAlt = ActiveSelection.Primary(Sim, _subgroup);
+                    if (primAlt != null && primAlt.Alive && primAlt.Faction == Human)
                     {
-                        if (!KeyDown(Key.Digit1 + s)) continue;
-                        var primAlt = ActiveSelection.Primary(Sim, _subgroup);
-                        if (primAlt != null && primAlt.Alive && primAlt.Faction == Human)
-                        {
-                            if (primAlt.IsHero && primAlt.Hero != null && s < primAlt.Hero.Abilities.Count)
-                                CastAbility(primAlt.Id, s);
-                            else if (primAlt.Unit != null && primAlt.Unit.UnitAbilities != null && s < primAlt.Unit.UnitAbilities.Length)
-                                CastUnitAbility(primAlt.Id, s);
-                        }
+                        if (primAlt.IsHero && primAlt.Hero != null && s < primAlt.Hero.Abilities.Count)
+                            CastAbility(primAlt.Id, s);
+                        else if (primAlt.Unit != null && primAlt.Unit.UnitAbilities != null && s < primAlt.Unit.UnitAbilities.Length)
+                            CastUnitAbility(primAlt.Id, s);
                     }
                 }
-                for (int g = 1; g <= 9; g++)
+            }
+            for (int g = 1; g <= 9; g++)
+            {
+                if (altHeld && g <= 4) continue;
+                if (!KeyDown(Key.Digit1 + (g - 1))) continue;
+                if (Ctrl)
                 {
-                    if (altHeld && g <= 4) continue;
-                    if (!KeyDown(Key.Digit1 + (g - 1))) continue;
-                    if (Ctrl)
-                    {
-                        ActiveSelection.AssignGroup(g, Sim);
-                        int cnt = ActiveSelection.Group(g).Count;
-                        _hud.PushAlert(cnt > 0 ? $"Grupo [{g}] salvo ({cnt} un.)." : $"Grupo [{g}] limpo.", new Color(0.8f, 0.9f, 1f));
-                    }
-                    else if (Shift)
-                    {
-                        ActiveSelection.AddToGroup(g, Sim);
-                    }
-                    else
-                    {
-                        RecallControlGroup(g);
-                    }
+                    ActiveSelection.AssignGroup(g, Sim);
+                    int cnt = ActiveSelection.Group(g).Count;
+                    _hud.PushAlert(cnt > 0 ? $"Grupo [{g}] salvo ({cnt} un.)." : $"Grupo [{g}] limpo.", new Color(0.8f, 0.9f, 1f));
+                }
+                else if (Shift)
+                {
+                    ActiveSelection.AddToGroup(g, Sim);
+                }
+                else
+                {
+                    RecallControlGroup(g);
                 }
             }
             for (int h = 0; h < 3; h++)
@@ -297,18 +280,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (KeyDown(Key.F4)) SelectAllCombatArmy();
             if (Ctrl) return; // Ctrl+letra fica livre para o SO/editor
             bool handledCommand = false;
-            if (!altHeld && !_buildMenu)
-            {
-                if (KeyDown(Key.V)) { ToggleHeroFreeMove(); handledCommand = true; }
-                else if (KeyDown(Key.Y)) { ToggleCameraFollow(); handledCommand = true; }
-                else if (KeyDown(Key.G)) { ToggleHeroGuardStance(); handledCommand = true; }
-            }
-            if (!handledCommand && KeyDown(Key.O))
-            {
-                BeginOrbitalStrikeMode();
-                handledCommand = true;
-            }
-            if (!handledCommand && !altHeld)
+            if (!altHeld)
             {
                 foreach (var c in _currentCommands)
                 {
@@ -321,6 +293,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     handledCommand = true;
                     break;
                 }
+            }
+            if (!handledCommand && !altHeld && !_buildMenu)
+            {
+                if (KeyDown(Key.V)) { ToggleHeroFreeMove(); handledCommand = true; }
+                else if (KeyDown(Key.Y)) { ToggleCameraFollow(); handledCommand = true; }
+                else if (KeyDown(Key.G)) { ToggleHeroGuardStance(); handledCommand = true; }
+            }
+            if (!handledCommand && KeyDown(Key.O))
+            {
+                BeginOrbitalStrikeMode();
+                handledCommand = true;
             }
             if (!handledCommand && !altHeld)
             {
@@ -335,6 +318,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 else if (KeyDown(Key.L)) OpenConquestCommandModal(5);
             }
         }
+
+        internal static bool IsExternalModalOpen() =>
+            PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor("split-character-item-context-menu")
+            || PlanetDiscover.Presentation.UI.Item3DFullInspectorModal.IsAnyOpen
+            || PlanetDiscover.Presentation.UI.PotionActivationAlertModal.IsAnyOpen
+            || Time.frameCount <= PlanetDiscover.Presentation.UI.PotionActivationAlertModal.LastDismissedFrame
+            || PlanetDiscover.Presentation.UI.ClanManagementModalPanel.IsAnyOpen
+            || PlanetDiscover.Presentation.UI.DeathRewindNoticeDriver.ConsumesCancelNow
+            || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor(PlanetDiscover.Presentation.UI.SpaceDeathModalOverlay.InputGateOwner)
+            || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor(PlanetDiscover.Presentation.UI.CosmicMapPathMinigameOverlay.ModalOwnerKey)
+            || PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor("GlobalOnlineChatInput")
+            || PlanetDiscover.Presentation.UI.HudShortcutsMenu.IsAnyBlockingInput
+            || (!PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpenFor(SquadBattleLauncher.InputOwner)
+                && PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked)
+            || PlanetDiscover.Presentation.Input.GameInputBindings.IsListening
+            || PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused();
 
         private static string FirstLine(string s) { int i = s.IndexOf('\n'); return i < 0 ? s : s.Substring(0, i); }
 
@@ -1037,24 +1036,59 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 case SquadAbilityKind.AreaDamage: return "Causa " + a.Power + " de dano em área.";
                 case SquadAbilityKind.Heal: return "Cura aliados próximos em " + a.Power + ".";
-                case SquadAbilityKind.Rally: return "Grito de guerra: aliados próximos causam mais dano por " + a.Duration.ToString("0") + " s.";
-                case SquadAbilityKind.Stun: return "Atordoa o alvo por " + a.Duration.ToString("0.#") + " s e causa " + a.Power + " de dano.";
-                case SquadAbilityKind.Slow: return "Reduz velocidade de movimento/ataque por " + a.Duration.ToString("0.#") + " s e causa " + a.Power + " de dano.";
-                case SquadAbilityKind.ArmorShred: return "Quebra a armadura inimiga por " + a.Duration.ToString("0.#") + " s (-" + a.Power + " de proteção).";
-                case SquadAbilityKind.Silence: return "Silencia inimigos em área por " + a.Duration.ToString("0.#") + " s, bloqueando conjurações.";
-                case SquadAbilityKind.Shield: return "Concede escudo protetor absorvendo até " + a.Power + " de dano.";
-                case SquadAbilityKind.Taunt: return "Provoca inimigos próximos por " + a.Duration.ToString("0.#") + " s para focarem esta unidade.";
-                case SquadAbilityKind.Ensnare: return "Prende o alvo (traz voadores ao solo) por " + a.Duration.ToString("0.#") + " s.";
-                case SquadAbilityKind.Reveal: return "Pulso detector: revela unidades furtivas na área por " + a.Duration.ToString("0.#") + " s.";
+                case SquadAbilityKind.Rally:
+                    return "Grito de guerra: aliados próximos causam mais dano por " + SquadBattleSim.GetAbilityDuration(a, 8f).ToString("0.#") + " s.";
+                case SquadAbilityKind.Stun:
+                    return "Atordoa o alvo por " + SquadBattleSim.GetAbilityDuration(a, 1.5f).ToString("0.#") + " s e causa " + a.Power + " de dano.";
+                case SquadAbilityKind.Slow:
+                    return "Reduz velocidade de movimento/ataque por " + SquadBattleSim.GetAbilityDuration(a, 4f).ToString("0.#") + " s" + (a.Power > 0 ? " e causa " + a.Power + " de dano." : ".");
+                case SquadAbilityKind.ArmorShred:
+                {
+                    float dur = SquadBattleSim.GetAbilityDuration(a, 6f);
+                    float shred = a.EffectValue > 0f ? Mathf.Abs(a.EffectValue) : (a.Power > 0 ? Mathf.Min(12f, Mathf.Max(2f, a.Power * 0.1f)) : 4f);
+                    string bonusDmg = a.Power > 0 && a.EffectValue > 0f ? " e causa " + a.Power + " de dano" : "";
+                    return "Quebra a armadura inimiga por " + dur.ToString("0.#") + " s (-" + shred.ToString("0.#") + " de proteção)" + bonusDmg + ".";
+                }
+                case SquadAbilityKind.Silence:
+                    return "Silencia inimigos em área por " + SquadBattleSim.GetAbilityDuration(a, 3.5f).ToString("0.#") + " s, bloqueando conjurações.";
+                case SquadAbilityKind.Shield:
+                {
+                    float dur = SquadBattleSim.GetAbilityDuration(a, 8f);
+                    float shieldAmt = a.EffectValue > 0f ? a.EffectValue : Mathf.Max(40f, a.Power);
+                    return "Concede escudo protetor absorvendo até " + shieldAmt.ToString("0") + " de dano por " + dur.ToString("0.#") + " s.";
+                }
+                case SquadAbilityKind.Taunt:
+                    return "Provoca inimigos próximos por " + SquadBattleSim.GetAbilityDuration(a, 3.0f).ToString("0.#") + " s para focarem esta unidade.";
+                case SquadAbilityKind.Ensnare:
+                    return "Prende o alvo (traz voadores ao solo) por " + SquadBattleSim.GetAbilityDuration(a, 4.5f).ToString("0.#") + " s.";
+                case SquadAbilityKind.Reveal:
+                    return "Pulso detector: revela unidades furtivas na área por " + SquadBattleSim.GetAbilityDuration(a, 8f).ToString("0.#") + " s.";
                 case SquadAbilityKind.Dispel: return "Purifica efeitos negativos em aliados e remove escudos/buffs inimigos.";
-                case SquadAbilityKind.ManaBurn: return "Queima até " + a.Power + " de mana do alvo e converte em dano.";
-                case SquadAbilityKind.Summon: return "Invoca reforço aliado no campo de batalha.";
+                case SquadAbilityKind.ManaBurn:
+                {
+                    float burnAmt = a.EffectValue > 0f ? a.EffectValue : Mathf.Max(20f, a.Power);
+                    return "Queima até " + burnAmt.ToString("0") + " de mana do alvo e converte em dano.";
+                }
+                case SquadAbilityKind.Summon:
+                    return "Invoca reforço aliado por " + SquadBattleSim.GetAbilityDuration(a, 25f).ToString("0.#") + " s.";
                 case SquadAbilityKind.BlinkStrike: return "Salta até o alvo e desfere golpe surpresa de " + a.Power + " de dano.";
-                case SquadAbilityKind.SuicideDetonate: return "Detona em sacrifício causando " + a.Power + " de dano explosivo em área.";
+                case SquadAbilityKind.SuicideDetonate:
+                {
+                    int blastDmg = a.Power > 0 ? a.Power : Mathf.RoundToInt(a.EffectValue);
+                    return "Detona em sacrifício causando " + blastDmg + " de dano explosivo em área.";
+                }
                 case SquadAbilityKind.SiegeToggle: return "Alterna Modo de Cerco: imobiliza para ganhar longo alcance e dano em área.";
-                case SquadAbilityKind.PoisonDoT: return "Aplica veneno causando " + a.Power + " de dano contínuo por " + a.Duration.ToString("0.#") + " s.";
-                case SquadAbilityKind.Stimpack: return "Sobrecarga: aumenta velocidade de ataque e movimento por " + a.Duration.ToString("0.#") + " s.";
-                case SquadAbilityKind.GravityPull: return "Feixe gravitacional: puxa naves Cósmicas para camada Aérea por " + a.Duration.ToString("0.#") + " s.";
+                case SquadAbilityKind.PoisonDoT:
+                {
+                    float dur = SquadBattleSim.GetAbilityDuration(a, 6f);
+                    float dps = a.EffectValue > 0f ? a.EffectValue : Mathf.Max(4f, a.Power / Mathf.Max(1f, dur));
+                    string bonusDmg = a.Power > 0 && a.EffectValue > 0f ? " e causa " + a.Power + " de dano inicial" : "";
+                    return "Aplica veneno causando " + dps.ToString("0.#") + " de dano/s por " + dur.ToString("0.#") + " s" + bonusDmg + ".";
+                }
+                case SquadAbilityKind.Stimpack:
+                    return "Sobrecarga: aumenta velocidade de ataque e movimento por " + SquadBattleSim.GetAbilityDuration(a, 8f).ToString("0.#") + " s.";
+                case SquadAbilityKind.GravityPull:
+                    return "Feixe gravitacional: puxa naves Cósmicas para camada Aérea por " + SquadBattleSim.GetAbilityDuration(a, 5.5f).ToString("0.#") + " s.";
                 case SquadAbilityKind.Damage:
                 default: return "Causa " + a.Power + " de dano ao alvo.";
             }

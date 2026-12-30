@@ -447,6 +447,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _acceptedContractIds.Add(offer.ContractId);
             if (_session?.Inventory != null)
                 _session.Inventory.Gold = (int)Math.Min((long)int.MaxValue, (long)_session.Inventory.Gold + Math.Max(0, offer.RewardSob));
+            if (_session != null && offer.RewardCrystalDust > 0)
+                _session.CrystalDust = (int)Math.Min((long)int.MaxValue, (long)_session.CrystalDust + offer.RewardCrystalDust);
             if (_session?.PlayerSquad != null)
             {
                 int jp = Math.Max(20, offer.RewardXp / 2);
@@ -458,7 +460,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     levelsGained += award.levelsGained;
                 }
             }
-            // Persiste e notifica somente APOS conceder SOB e XP (evita auto-save prematuro com recompensa zero).
+            // Persiste e notifica somente APOS conceder SOB, Po de Estrela e XP (evita auto-save prematuro com recompensa zero).
             bool markedCompleted = _session != null && _session.MarkAureaNexoContractCompleted(offer.ContractId);
             if (!markedCompleted)
             {
@@ -4548,7 +4550,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 leftHead.Add(tLbl);
                 headRow.Add(leftHead);
 
-                var rewLbl = new UITK.Label($"+{c.RewardSob} SOB · +{c.RewardXp} XP · {factionName}") { pickingMode = UITK.PickingMode.Ignore };
+                string dustSuffix = c.RewardCrystalDust > 0
+                    ? $" · +{c.RewardCrystalDust} {(lang == GameLanguage.BR ? "Pó" : "Dust")}"
+                    : "";
+                var rewLbl = new UITK.Label($"+{c.RewardSob} SOB{dustSuffix} · +{c.RewardXp} XP · {factionName}") { pickingMode = UITK.PickingMode.Ignore };
                 rewLbl.style.fontSize = 11.5f;
                 rewLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 rewLbl.style.color = GoldAccent;

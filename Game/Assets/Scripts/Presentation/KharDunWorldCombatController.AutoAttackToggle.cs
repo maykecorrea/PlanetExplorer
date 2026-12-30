@@ -28,7 +28,17 @@ namespace PlanetDiscover.Presentation
             }
             if (!AutoAttackToggleState.Enabled)
             {
-                if (_autoAttackWasOn) { _autoAttackWasOn = false; _autoHuntChainActive = false; _explicitClickedTarget = false; _target = null; _queuedSlot = -1; _scene?.ClearClickMove(); }
+                if (_autoAttackWasOn)
+                {
+                    _autoAttackWasOn = false;
+                    _autoHuntChainActive = false;
+                    if (!_explicitClickedTarget && _target != null)
+                    {
+                        _target = null;
+                        _queuedSlot = -1;
+                        _scene?.ClearClickMove();
+                    }
+                }
                 return;
             }
             _autoAttackWasOn = true;

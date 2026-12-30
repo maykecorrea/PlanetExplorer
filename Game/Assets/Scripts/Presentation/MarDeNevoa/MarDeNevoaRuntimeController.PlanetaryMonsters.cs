@@ -17,6 +17,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
         private IWorldCombatTarget _selectedPlanetaryEnemy;
         private bool _heroStatusesTickedThisUpdate;
 
+        private const float SelectedPlanetaryMaxKeepDistanceMeters = 14f;
+
         public PlanetaryMonsterFieldDirector PlanetaryMonsterDirector => _planetaryDirector;
 
         private void InitializePlanetaryMonsters()
@@ -50,8 +52,13 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 return;
             }
 
-            if (_selectedPlanetaryEnemy != null && !_selectedPlanetaryEnemy.Alive)
+            if (_selectedPlanetaryEnemy != null &&
+                (!_selectedPlanetaryEnemy.Alive
+                 || _selectedPlanetaryEnemy.Transform == null
+                 || Vector3.Distance(_heroActor.position, _selectedPlanetaryEnemy.Transform.position) > SelectedPlanetaryMaxKeepDistanceMeters))
+            {
                 _selectedPlanetaryEnemy = null;
+            }
 
             // Mantem _heroUnit.Statuses sincronizado com a cadencia de debuffs mesmo se chamado sem UnifiedWorldCombatService.Tick
             if (!uiBlocked && !_isRewindingDeath && !_heroStatusesTickedThisUpdate)
@@ -153,6 +160,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             if (_heroActor == null || _selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null)
                 return false;
 
+            _selectedEnemy = null;
+
             if (!svc.IsPlanetTargetValidForAutoAttack(_selectedPlanetaryEnemy, AutoAttackToggleRules.LeashMeters))
             {
                 _selectedPlanetaryEnemy = null;
@@ -250,11 +259,14 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
         {
             if (species == null) return;
 
-            int xp = Mathf.Max(20, species.BaseXpReward + Mathf.Max(0, level - species.MinLevel) * 18);
-            int jp = Mathf.Max(10, species.BaseJpReward + Mathf.Max(0, level - species.MinLevel) * 8);
-            int sov = Mathf.Max(20, species.BaseSovereignsReward + Mathf.Max(0, level - species.MinLevel) * 12);
+            // Pisos e inclinacoes de recompensa de F9 (Lv 86-92) escalonados acima de Eclipse Perpetuo (76/36/84 e +44/+22/+34)
+            int xp = Mathf.Max(90, species.BaseXpReward + Mathf.Max(0, level - species.MinLevel) * 50);
+            int jp = Mathf.Max(42, species.BaseJpReward + Mathf.Max(0, level - species.MinLevel) * 25);
+            int sov = Mathf.Max(100, species.BaseSovereignsReward + Mathf.Max(0, level - species.MinLevel) * 40);
 
             List<RolledDropResult> drops = null;
+            List<RolledDropResult> deliveredDrops = null;
+            int overflowedTotal = 0;
             if (_session != null)
             {
                 var squad = _session.PlayerSquad;
@@ -285,31 +297,48 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
                 if (drops != null && _session.Inventory != null)
                 {
+                    deliveredDrops = new List<RolledDropResult>(drops.Count);
                     for (int i = 0; i < drops.Count; i++)
                     {
                         var d = drops[i];
-                        if (d != null && !string.IsNullOrWhiteSpace(d.ItemId) && d.Quantity > 0)
-                            _session.Inventory.AddItem(d.ItemId, d.Quantity);
+                        if (d != null && !string.IsNullOrWhiteSpace(d.ItemId) && d.Quantity > 0
+                            && _session.TryAddItemOrOverflow(d.ItemId, d.Quantity, out int added, out int overflowed))
+                        {
+                            overflowedTotal += overflowed;
+                            int deliveredQty = added + overflowed;
+                            if (deliveredQty > 0)
+                            {
+                                deliveredDrops.Add(new RolledDropResult
+                                {
+                                    ItemId = d.ItemId,
+                                    Quantity = deliveredQty,
+                                    RarityTier = d.RarityTier
+                                });
+                            }
+                        }
                     }
                 }
 
                 _session.Bestiary?.RecordKill(species.SpeciesId, 1);
                 _session.NotifyWorldEnemyDefeated(1, isBoss: species.ThreatTier == PlanetaryMonsterThreatTier.Apex);
-                LootFeedOverlay.PresentKill(drops, xp, sov);
+                LootFeedOverlay.PresentKill(deliveredDrops, xp, sov);
             }
 
             string mName = IsEnglish ? species.NameEn : species.NamePt;
             string dropSuffix = string.Empty;
-            if (drops != null && drops.Count > 0)
+            if (deliveredDrops != null && deliveredDrops.Count > 0)
             {
-                var firstDef = ItemCatalog.Get(drops[0].ItemId);
-                string firstName = firstDef != null && !string.IsNullOrEmpty(firstDef.Name) ? firstDef.Name : drops[0].ItemId;
-                dropSuffix = drops.Count > 1
-                    ? $" · {firstName} +{drops.Count - 1}"
+                var firstDef = ItemCatalog.Get(deliveredDrops[0].ItemId);
+                string firstName = firstDef != null && !string.IsNullOrEmpty(firstDef.Name) ? firstDef.Name : deliveredDrops[0].ItemId;
+                dropSuffix = deliveredDrops.Count > 1
+                    ? $" · {firstName} +{deliveredDrops.Count - 1}"
                     : $" · {firstName}";
             }
+            string overflowSuffix = overflowedTotal > 0
+                ? (IsEnglish ? $" · {overflowedTotal} Overflow" : $" · {overflowedTotal} Transbordo")
+                : string.Empty;
 
-            ShowToast($"✦ {mName} · +{xp} XP · +{jp} JP · +{sov} SOB{dropSuffix}", 3.8f);
+            ShowToast($"✦ {mName} · +{xp} XP · +{jp} JP · +{sov} SOB{dropSuffix}{overflowSuffix}", overflowedTotal > 0 ? 4.8f : 3.8f);
 
             if (ReferenceEquals(_selectedPlanetaryEnemy, target))
                 _selectedPlanetaryEnemy = null;

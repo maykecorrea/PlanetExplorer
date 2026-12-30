@@ -38,7 +38,7 @@ namespace PlanetDiscover.Presentation
         private CrabGenesisMechanics _genesisBound;
         private CrabHitZone _bossFocusZone = CrabHitZone.Body;
         private CrabHitZone _hoverBossZone = CrabHitZone.Body;
-        private float _heroPoolCarry, _partnerPoolCarry, _partnerCutTimer;
+        private float _heroPoolCarry, _partnerPoolCarry, _extraPoolCarry, _partnerCutTimer;
         private readonly List<WorldEnemy> _genesisNodeEnemies = new List<WorldEnemy>();
 
         public bool IsTacticalPaused => false;
@@ -62,6 +62,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Herói preso pelas Raízes Sísmicas (não anda nem esquiva; ainda ataca).</summary>
         public bool IsHeroRooted => Genesis != null && IsBossActive && Genesis.IsRooted(HeroUnitId);
         public bool IsPartnerRooted => Genesis != null && IsBossActive && Genesis.IsRooted(PartnerUnitId);
+        public bool IsExtraAllyRooted => Genesis != null && IsBossActive && Genesis.IsRooted(ExtraAllyThreatId);
         /// <summary>Parceiro parado no lugar (raízes) — usado pelo PartyCompanionDirector.</summary>
         public bool IsPartnerHeldInPlace => IsPartnerRooted;
 
@@ -77,7 +78,10 @@ namespace PlanetDiscover.Presentation
                 var nav = Nav;
                 _genesisVfx = KharDunGenesisArenaVfx.Create(brain.Genesis, (x, z) => nav != null && nav.WorldToCell(x, z, out int cx, out int cy) ? nav.CellWorldY(cx, cy) : _bossGroundY);
                 _genesisVfx.transform.SetParent(transform, true);
-                _genesisVfx.UnitPosition = id => id == HeroUnitId ? HeroPos : (id == PartnerUnitId && _scene.PartnerTransform != null ? _scene.PartnerTransform.position : (Vector3?)null);
+                _genesisVfx.UnitPosition = id =>
+                    id == HeroUnitId ? HeroPos
+                    : (id == PartnerUnitId && _scene.PartnerTransform != null ? _scene.PartnerTransform.position
+                    : (id == ExtraAllyThreatId && _scene.ExtraAllyTransform != null ? _scene.ExtraAllyTransform.position : (Vector3?)null));
                 _genesisVfx.BossCorePosition = () => _genesisVisuals != null ? _genesisVisuals.CoreWorldPos : _boss.T.position + Vector3.up * 3.5f;
             }
             if (_genesisBound != brain.Genesis)
@@ -95,6 +99,9 @@ namespace PlanetDiscover.Presentation
             yield return (HeroUnitId, h.x, h.z);
             var p = PartnerUnit; var pt = _scene.PartnerTransform;
             if (p != null && pt != null && !p.IsDowned && p.CurrentHp > 0) yield return (PartnerUnitId, pt.position.x, pt.position.z);
+            var ea = _scene.ExtraAllyUnit; var et = _scene.ExtraAllyTransform;
+            if (ea != null && et != null && et.gameObject.activeInHierarchy && !ReferenceEquals(ea, Hero) && !ReferenceEquals(ea, p) && !ea.IsDowned && ea.CurrentHp > 0)
+                yield return (ExtraAllyThreatId, et.position.x, et.position.z);
         }
 
         /// <summary>Alvo do Boss neste frame: o parceiro quando a investida de punição é nele (preso nas raízes).</summary>
@@ -104,7 +111,7 @@ namespace PlanetDiscover.Presentation
             return brain != null && brain.DesiredTargetUnitId == PartnerUnitId && p != null && !p.IsDowned && p.CurrentHp > 0 && _scene.PartnerTransform != null;
         }
 
-        /// <summary>Resolve golpes da Gênese (raízes / investida no parceiro). true = o TickBoss não trata este resultado.</summary>
+        /// <summary>Resolve golpes da Gênese (raízes / investida no parceiro ou 3º aliado). true = o TickBoss não trata este resultado.</summary>
         private bool HandleGenesisOutcome(CrabBossHitOutcome outcome, CrabBossCombatBrain brain, bool targetedPartner)
         {
             if (outcome == null) return false;
@@ -113,21 +120,26 @@ namespace PlanetDiscover.Presentation
             {
                 foreach (var id in brain.LastRootedUnitIds)
                 {
+                    bool isExtra = id == ExtraAllyThreatId;
                     bool isPartner = id == PartnerUnitId;
-                    var u = isPartner ? PartnerUnit : Hero;
+                    var u = isExtra ? _scene?.ExtraAllyUnit : (isPartner ? PartnerUnit : Hero);
                     if (u == null) continue;
                     ApplyDamageToParty(u, isPartner, outcome.DamageDealt, from, hitStop: false);
-                    if (!isPartner) _scene.ClearClickMove(); // mantém o alvo: depois das raízes o herói retoma o ataque (antes soltava o Colosso)
+                    if (!isPartner && !isExtra) _scene.ClearClickMove(); // mantém o alvo: depois das raízes o herói retoma o ataque (antes soltava o Colosso)
                 }
                 DesktopInputRouter.TriggerRumble(0.55f, 0.75f, 0.3f);
                 HD2DCameraRig.TriggerGlobalMicroShake(0.22f, 0.35f);
                 return true;
             }
-            if (targetedPartner && outcome.DamageDealt > 0)
+            bool targetedExtra = brain.DesiredTargetUnitId == ExtraAllyThreatId
+                && _scene?.ExtraAllyUnit != null && !_scene.ExtraAllyUnit.IsDowned && _scene.ExtraAllyUnit.CurrentHp > 0
+                && _scene.ExtraAllyTransform != null && _scene.ExtraAllyTransform.gameObject.activeInHierarchy;
+            if ((targetedPartner || targetedExtra) && outcome.DamageDealt > 0)
             {
                 bool landed = !BossStrikeMissedByBlind(outcome.IsMassiveSpecialHit);
                 if (outcome.Move == CrabBossMoveKind.Charge) _boss.Boss.RaiseChargeImpact(landed);
-                if (landed) ApplyDamageToParty(PartnerUnit, true, outcome.DamageDealt, from);
+                if (landed)
+                    ApplyDamageToParty(targetedExtra ? _scene.ExtraAllyUnit : PartnerUnit, !targetedExtra, outcome.DamageDealt, from);
                 return true;
             }
             return false;
@@ -143,10 +155,8 @@ namespace PlanetDiscover.Presentation
             TickGenesisPools(dt, g);
             TickPartnerRootRescue(dt, g);
             if (IsHeroRooted) _scene.ClearClickMove();
-            // ataque do herói perto do aliado preso também corta as raízes (golpe nas raízes)
-            if (g.IsRooted(PartnerUnitId) && _scene.PartnerTransform != null && DesktopInputRouter.WasPrimaryAttackPressed()
-                && FlatDist(HeroPos, _scene.PartnerTransform.position) <= CrabGenesisTuning.RootCutReachMeters
-                && (_target == null || !IsAlive(_target) || FlatDist(HeroPos, EnemyPos(_target)) > 3f))
+            // ataque do herói perto do aliado preso também corta as raízes (mesmo com inimigo em alcance corpo a corpo ≤ 3 m)
+            if (DesktopInputRouter.WasPrimaryAttackPressed() && CanCutAllyRootsNow)
                 TryCutAllyRoots();
         }
 
@@ -307,27 +317,50 @@ namespace PlanetDiscover.Presentation
                 int heal = g.PoolHealFor(pt.position.x, pt.position.z, p.MaxHp, dt, ref _partnerPoolCarry);
                 if (heal > 0 && p.CurrentHp < p.MaxHp) HealUnit(p, heal, pt);
             }
+            var ea = _scene.ExtraAllyUnit; var et = _scene.ExtraAllyTransform;
+            if (ea != null && et != null && et.gameObject.activeInHierarchy && !ReferenceEquals(ea, hero) && !ReferenceEquals(ea, p) && !ea.IsDowned && ea.CurrentHp > 0)
+            {
+                int heal = g.PoolHealFor(et.position.x, et.position.z, ea.MaxHp, dt, ref _extraPoolCarry);
+                if (heal > 0 && ea.CurrentHp < ea.MaxHp) HealUnit(ea, heal, et);
+            }
         }
 
-        /// <summary>IA do parceiro: corre até o herói preso e corta as raízes (0,6 s no alcance).</summary>
+        /// <summary>IA do parceiro: corre até o herói preso (ou 3º aliado perto) e corta as raízes (0,6 s no alcance).</summary>
         private void TickPartnerRootRescue(float dt, CrabGenesisMechanics g)
         {
             var p = PartnerUnit; var pt = _scene.PartnerTransform;
-            if (!g.IsRooted(HeroUnitId) || p == null || pt == null || p.IsDowned || p.CurrentHp <= 0 || g.IsRooted(PartnerUnitId))
+            if (p == null || pt == null || p.IsDowned || p.CurrentHp <= 0 || g.IsRooted(PartnerUnitId))
             { _partnerCutTimer = 0f; return; }
-            if (FlatDist(pt.position, HeroPos) > CrabGenesisTuning.RootCutReachMeters) { _partnerCutTimer = 0f; return; }
+
+            string rescueId = null;
+            Vector3 rescuePos = Vector3.zero;
+            string rescueName = null;
+            if (g.IsRooted(HeroUnitId) && FlatDist(pt.position, HeroPos) <= CrabGenesisTuning.RootCutReachMeters)
+            {
+                rescueId = HeroUnitId;
+                rescuePos = HeroPos;
+            }
+            else if (g.IsRooted(ExtraAllyThreatId) && _scene.ExtraAllyTransform != null && _scene.ExtraAllyUnit != null
+                     && FlatDist(pt.position, _scene.ExtraAllyTransform.position) <= CrabGenesisTuning.RootCutReachMeters)
+            {
+                rescueId = ExtraAllyThreatId;
+                rescuePos = _scene.ExtraAllyTransform.position;
+                rescueName = _scene.ExtraAllyUnit.Name;
+            }
+
+            if (rescueId == null) { _partnerCutTimer = 0f; return; }
             _partnerCutTimer += dt;
             if (_partnerCutTimer < PartnerCutSeconds) return;
             _partnerCutTimer = 0f;
-            if (g.TryCutRoots(HeroUnitId, pt.position.x, pt.position.z))
+            if (g.TryCutRoots(rescueId, pt.position.x, pt.position.z))
             {
                 var pa = _scene.PartnerAnimator;
                 var clip = pa != null ? pa.GetLoadedClip(HeroMotionState.MeleeDownwardAttack) : null;
                 if (clip != null) pa.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(clip), HeroMotionState.MeleeDownwardAttack,
-                    0.28f, "partner_cut_roots", HeroPos, 0.07f, 0.8f, 2.2f, 0.8f);
-                _scene.Toast(IsGenesisEnglish
-                    ? $"{p.Name} cut the roots! Dodge the charge!"
-                    : $"{p.Name} cortou as raízes! Saia da investida!");
+                    0.28f, "partner_cut_roots", rescuePos, 0.07f, 0.8f, 2.2f, 0.8f);
+                _scene.Toast(rescueId == HeroUnitId
+                    ? (IsGenesisEnglish ? $"{p.Name} cut the roots! Dodge the charge!" : $"{p.Name} cortou as raízes! Saia da investida!")
+                    : (IsGenesisEnglish ? $"{p.Name} freed {rescueName} from the roots!" : $"{p.Name} libertou {rescueName} das raízes!"));
             }
         }
 
@@ -335,18 +368,33 @@ namespace PlanetDiscover.Presentation
         public bool TryCutAllyRoots()
         {
             var g = Genesis;
-            var pt = _scene != null ? _scene.PartnerTransform : null;
-            if (g == null || pt == null || !g.IsRooted(PartnerUnitId)) return false;
+            if (g == null || _scene == null) return false;
             Vector3 h = HeroPos;
-            if (!g.TryCutRoots(PartnerUnitId, h.x, h.z)) return false;
-            _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.MeleeDownwardAttack, 0.5f);
-            _scene.Toast(IsGenesisEnglish ? "Roots cut! Your ally is free." : "Raízes cortadas! Seu aliado está livre.");
-            return true;
+            var pt = _scene.PartnerTransform;
+            if (pt != null && g.IsRooted(PartnerUnitId) && g.TryCutRoots(PartnerUnitId, h.x, h.z))
+            {
+                _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.MeleeDownwardAttack, 0.5f);
+                _scene.Toast(IsGenesisEnglish ? "Roots cut! Your ally is free." : "Raízes cortadas! Seu aliado está livre.");
+                return true;
+            }
+            var et = _scene.ExtraAllyTransform;
+            if (et != null && et.gameObject.activeInHierarchy && g.IsRooted(ExtraAllyThreatId) && g.TryCutRoots(ExtraAllyThreatId, h.x, h.z))
+            {
+                _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.MeleeDownwardAttack, 0.5f);
+                _scene.Toast(IsGenesisEnglish ? "Roots cut! Your ally is free." : "Raízes cortadas! Seu aliado está livre.");
+                return true;
+            }
+            return false;
         }
 
         /// <summary>Prompt de interação quando há um aliado preso no alcance.</summary>
-        public bool CanCutAllyRootsNow => IsBossActive && Genesis != null && _scene?.PartnerTransform != null && Genesis.IsRooted(PartnerUnitId)
-                                          && FlatDist(HeroPos, _scene.PartnerTransform.position) <= CrabGenesisTuning.RootCutReachMeters;
+        public bool CanCutAllyRootsNow =>
+            IsBossActive && Genesis != null && _scene != null
+            && ((_scene.PartnerTransform != null && Genesis.IsRooted(PartnerUnitId)
+                 && FlatDist(HeroPos, _scene.PartnerTransform.position) <= CrabGenesisTuning.RootCutReachMeters)
+                || (_scene.ExtraAllyTransform != null && _scene.ExtraAllyTransform.gameObject.activeInHierarchy
+                    && Genesis.IsRooted(ExtraAllyThreatId)
+                    && FlatDist(HeroPos, _scene.ExtraAllyTransform.position) <= CrabGenesisTuning.RootCutReachMeters));
 
         // ===================== Zonas de acerto =====================
 
@@ -370,24 +418,30 @@ namespace PlanetDiscover.Presentation
                 int i = _bossFocusZone == CrabHitZone.LeftClaw ? 0 : 1;
                 if (g.Claws[i].State != CrabClawState.Severed && FlatDist(h, ClawPos(i)) <= ClawFocusReachMeters) return _bossFocusZone;
             }
-            int best = -1; float bd = ClawAutoReachMeters;
+            int best = -1;
+            float bestScore = float.MaxValue;
             for (int i = 0; i < 2; i++)
             {
                 if (g.Claws[i].State == CrabClawState.Severed) continue;
                 float d = FlatDist(h, ClawPos(i));
                 // pinça em regeneração "puxa" os golpes de um pouco mais longe (ponto fraco grande)
                 float reach = g.Claws[i].IsWeakPoint ? ClawAutoReachMeters + 0.8f : ClawAutoReachMeters;
-                if (d <= reach && d < bd + (g.Claws[i].IsWeakPoint ? 0.8f : 0f)) { bd = d; best = i; }
+                if (d > reach) continue;
+                float score = d - (g.Claws[i].IsWeakPoint ? 0.8f : 0f);
+                if (score < bestScore) { bestScore = score; best = i; }
             }
             return best >= 0 ? ZoneOfClaw(best) : CrabHitZone.Body;
         }
 
         private CrabHitZone ResolvePartnerBossZone()
+            => ResolveCompanionBossZone(_scene != null ? _scene.PartnerTransform : null);
+
+        private CrabHitZone ResolveCompanionBossZone(Transform companionTransform)
         {
-            var g = Genesis; var pt = _scene.PartnerTransform;
-            if (g == null || pt == null || _boss?.T == null) return CrabHitZone.Body;
+            var g = Genesis;
+            if (g == null || companionTransform == null || _boss?.T == null) return CrabHitZone.Body;
             for (int i = 0; i < 2; i++)
-                if (g.Claws[i].IsWeakPoint && FlatDist(pt.position, ClawPos(i)) <= PartnerClawReachMeters) return ZoneOfClaw(i);
+                if (g.Claws[i].IsWeakPoint && FlatDist(companionTransform.position, ClawPos(i)) <= PartnerClawReachMeters) return ZoneOfClaw(i);
             return CrabHitZone.Body;
         }
 
@@ -514,7 +568,8 @@ namespace PlanetDiscover.Presentation
                 if (!IsAlive(e) || e.T == null) continue;
                 if (e.IsBoss && (!_bossEngaged || e.Boss.Brain.IsVanishedInSpecial)) continue;
                 Vector3 p = EnemyPos(e);
-                if (!GenesisRootsSkill.IsInWave(origin.x, origin.z, dir.x, dir.z, p.x, p.z, e.IsBoss ? BossBodyExtra : 0.4f)) continue;
+                float pad = e.IsBoss ? BossBodyExtra : Mathf.Max(0.4f, e.Radius);
+                if (!GenesisRootsSkill.IsInWave(origin.x, origin.z, dir.x, dir.z, p.x, p.z, pad)) continue;
                 if (!SkillLineClear(origin, GroundAt(e))) continue;
                 hits.Add(e);
             }

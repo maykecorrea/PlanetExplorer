@@ -51,7 +51,7 @@ namespace PlanetDiscover.Presentation
         {
             if (e == null) return true;
             if (!_engagedBlacklist.TryGetValue(e, out float until)) return false;
-            if (Time.unscaledTime >= until)
+            if (Time.time >= until)
             {
                 _engagedBlacklist.Remove(e);
                 return false;
@@ -62,7 +62,7 @@ namespace PlanetDiscover.Presentation
         private void PruneExpiredEngagedBlacklist()
         {
             if (_engagedBlacklist.Count == 0) return;
-            float now = Time.unscaledTime;
+            float now = Time.time;
             _engagedBlacklistPruneScratch.Clear();
             foreach (var kv in _engagedBlacklist)
             {
@@ -86,12 +86,12 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Skill na fila ou alvo vivo (clicado/travado/escolhido): o TickHeroEngage existente cuida de aproximar e golpear.
-            if (_queuedSlot >= 0 || (_target != null && IsAlive(_target))) { _engagedEmptySeconds = 0f; return; }
+            // Skill na fila ou alvo golpeável (clicado/travado/escolhido): o TickHeroEngage existente cuida de aproximar e golpear.
+            if (_queuedSlot >= 0 || (_target != null && IsTargetable(_target))) { _engagedEmptySeconds = 0f; return; }
 
-            // Alvo escolhido por nós que sumiu vivo (caminho impossível): fica na lista negra temporária para evitar oscilação A <-> B.
-            if (_engagedLastPick != null && IsAlive(_engagedLastPick))
-                _engagedBlacklist[_engagedLastPick] = Time.unscaledTime + EngagedCombatRules.UnreachableBlacklistSeconds;
+            // Alvo escolhido por nós que sumiu vivo e golpeável (caminho impossível): fica na lista negra temporária para evitar oscilação A <-> B.
+            if (_engagedLastPick != null && IsTargetable(_engagedLastPick))
+                _engagedBlacklist[_engagedLastPick] = Time.time + EngagedCombatRules.UnreachableBlacklistSeconds;
             _engagedLastPick = null;
 
             var next = FindEngagedTarget();

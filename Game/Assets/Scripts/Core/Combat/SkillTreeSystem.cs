@@ -1029,11 +1029,12 @@ namespace PlanetDiscover.Core.Combat
                     AddIfMatch(n);
             }
 
-            // Garante que nós do Job ativo/secundário apareçam mesmo que tenham ArcanaClassId (ex: VoidChronomancer + ora_*)
-            // Nunca vaza caminhos do Clone (Sol/Vazio/Eterno) que não pertençam à Tier Base da unidade.
+            // Garante que nós genéricos do Job ativo/secundário apareçam sem vazar skills de outra Classe Arcana,
+            // Lendária, Secreta, Herdeiro ou Caminho do Clone.
             foreach (var n in _nodes)
             {
                 if (ClonePathCatalog.IsClonePathId(n.ArcanaClassId)) continue;
+                if (!string.IsNullOrEmpty(n.ArcanaClassId) || !string.IsNullOrEmpty(n.LegendaryId)) continue;
                 if (n.JobOwner == unit.ActiveJob || n.JobOwner == unit.SecondaryJob)
                     AddIfMatch(n);
             }
@@ -1263,7 +1264,15 @@ namespace PlanetDiscover.Core.Combat
             bool isOwnArcana = !string.IsNullOrEmpty(node.ArcanaClassId) &&
                                string.Equals(unit.ArcanaClassId, node.ArcanaClassId, StringComparison.OrdinalIgnoreCase);
             bool isOwnBaseTier = IsBaseTierNodeForUnit(unit, node);
-            bool isLegendary = !string.IsNullOrEmpty(node.LegendaryId);
+            bool isLegendary = MatchesNodeLegendary(unit, node);
+
+            if (!string.IsNullOrEmpty(node.LegendaryId) && !isLegendary && !isOwnBaseTier)
+            {
+                reason = LocalizationCatalog.IsPortuguese(language)
+                    ? "Exclusiva de outro Herói Lendário."
+                    : "Exclusive to another Legendary Hero.";
+                return false;
+            }
 
             if (!isOwnArcana && !isOwnBaseTier && !isLegendary && !ExperienceSystem.IsJobUnlocked(unit, node.JobOwner, out string missingJob))
             {
@@ -1290,6 +1299,15 @@ namespace PlanetDiscover.Core.Combat
             return true;
         }
 
+        private static bool MatchesNodeLegendary(CombatUnitState unit, SkillTreeNodeDefinition node)
+        {
+            if (unit == null || node == null || string.IsNullOrEmpty(node.LegendaryId))
+                return false;
+            return string.Equals(unit.ArcanaClassId, node.LegendaryId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(unit.BaseLineageId, node.LegendaryId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ResolveUniqueLegendaryIdFromUnit(unit), node.LegendaryId, StringComparison.OrdinalIgnoreCase);
+        }
+
         private static int GetAvailableJpPool(CombatUnitState unit, SkillTreeNodeDefinition node, out JobType poolJob)
         {
             JobType targetJob = node.JobOwner;
@@ -1302,7 +1320,7 @@ namespace PlanetDiscover.Core.Combat
                 (!string.IsNullOrEmpty(node.ArcanaClassId) &&
                  string.Equals(unit.ArcanaClassId, node.ArcanaClassId, StringComparison.OrdinalIgnoreCase))
                 || IsBaseTierNodeForUnit(unit, node)
-                || !string.IsNullOrEmpty(node.LegendaryId);
+                || MatchesNodeLegendary(unit, node);
 
             if (pool < node.JpCostPerRank && eligibleForActivePool && targetJob != unit.ActiveJob)
             {
@@ -1433,17 +1451,31 @@ namespace PlanetDiscover.Core.Combat
             }
             else
             {
+                bool isAoeKeyword = ClassSkillBarAndCooldownSystem.HasAoeKeyword((node.DescriptionPt ?? "").ToLowerInvariant());
                 string tooltipDelivery = SkillCastRules.InferDeliveryKind(
                     node.SkillId, node.DescriptionPt, node.RangeMax,
                     node.DamageType == SkillDamageType.Heal,
                     node.DamageType == SkillDamageType.Support,
-                    false);
+                    isAoeKeyword);
                 var castSpec = SkillCastRules.ResolveSpec(node.SkillId, node.RequiredLevel, node.MpCost, tooltipDelivery);
                 effectiveCastSec = unit != null
                     ? SkillCastRules.ComputeEffectiveCastSeconds(unit, castSpec.BaseCastSeconds)
                     : castSpec.BaseCastSeconds;
                 castMovementMode = castSpec.MovementMode;
             }
+
+            int effectiveMp = unit != null ? GetEffectiveMpCost(unit, node.SkillId, node.MpCost) : node.MpCost;
+            float effectiveCd = unit != null ? GetEffectiveCooldown(unit, node.SkillId, node.CooldownSeconds) : node.CooldownSeconds;
+            float basePower = node.Kind == SkillKind.Passive
+                ? node.BasePowerMultiplier
+                : ClassSkillBarAndCooldownSystem.ResolveCombatPowerMultiplier(node.SkillId);
+            float currentEffectiveMult = unit != null
+                ? GetEffectiveSkillPowerMultiplier(unit, node.SkillId)
+                : GetRankPowerMultiplier(Math.Max(1, rank));
+            float ascensionMul = unit != null && unit.IsSkillTranscended(node.SkillId)
+                ? SkillAscensionConstants.LegendaryPowerMultiplier
+                : 1.0f;
+            float nextEffectiveMult = GetRankPowerMultiplier(Math.Min(node.MaxRank, rank + 1)) * ascensionMul;
 
             return new SkillTreeTooltipData
             {
@@ -1456,14 +1488,14 @@ namespace PlanetDiscover.Core.Combat
                 IsUnlocked = rank > 0,
                 CanUpgrade = canUpgrade,
                 JpCostForNextRank = rank >= node.MaxRank ? 0 : node.JpCostPerRank,
-                MpCost = node.MpCost,
-                CooldownSeconds = node.CooldownSeconds,
+                MpCost = effectiveMp,
+                CooldownSeconds = effectiveCd,
                 RangeMin = node.RangeMin,
                 RangeMax = node.RangeMax,
                 Element = node.Element,
                 InflictsStatus = node.InflictsStatus,
-                CurrentPowerMultiplier = node.BasePowerMultiplier * GetRankPowerMultiplier(Math.Max(1, rank)),
-                NextRankPowerMultiplier = node.BasePowerMultiplier * GetRankPowerMultiplier(Math.Min(node.MaxRank, rank + 1)),
+                CurrentPowerMultiplier = basePower * currentEffectiveMult,
+                NextRankPowerMultiplier = basePower * nextEffectiveMult,
                 RequiredLevel = node.RequiredLevel,
                 MissingPrerequisiteNames = missingNames,
                 LockReason = canUpgrade ? string.Empty : lockReason,

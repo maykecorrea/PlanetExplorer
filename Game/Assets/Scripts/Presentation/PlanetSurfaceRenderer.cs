@@ -137,7 +137,9 @@ namespace PlanetDiscover.Presentation
         private readonly Dictionary<string, MonsterAnimationController> _arenaMonsterAnimators = new Dictionary<string, MonsterAnimationController>();
         private readonly Dictionary<string, Vector3> _combatUnitPositions = new Dictionary<string, Vector3>();
         private readonly Dictionary<string, Vector3> _arenaPrevPositions = new Dictionary<string, Vector3>();
+        private readonly HashSet<Material> _ownedGroundMaterials = new HashSet<Material>();
         private readonly HashSet<string> _arenaDeathFluidTriggered = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> _arenaDeathAnimTriggered = new HashSet<string>(StringComparer.Ordinal);
 
         private void OnEnable()
         {
@@ -750,7 +752,10 @@ namespace PlanetDiscover.Presentation
                                     && session.ActivePlanet != null
                                     && !string.Equals(session.ActivePlanet.PlanetId, PlanetDiscover.Core.Cosmos.PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
 
-                if (isColonySurface && session.ActivePlanet.PlanetId == "planet_terra_verde")
+                bool isColonizedPlanet = session.ActivePlanet.PlanetId == "planet_terra_verde"
+                    || session.ActivePlanet.IsColonized
+                    || (session.PlanetConquest != null && session.PlanetConquest.IsPlanetConquered(session.ActivePlanet.PlanetId));
+                if (isColonySurface && isColonizedPlanet && session.Livestock?.Animals != null && session.Livestock.Animals.Count > 0)
                 {
                     for (int i = 0; i < session.Livestock.Animals.Count; i++)
                     {
@@ -787,6 +792,7 @@ namespace PlanetDiscover.Presentation
             _combatUnitPositions.Clear();
             _arenaCombatantObjects.Clear();
             _arenaDeathFluidTriggered.Clear();
+            _arenaDeathAnimTriggered.Clear();
             // Nova arena / fim de luta: descarta dano e números segurados (sem herança para a próxima luta)
             ArenaHpDisplay.Clear();
             _arenaDeferredPopups.Clear();
@@ -2009,7 +2015,11 @@ namespace PlanetDiscover.Presentation
                 if (_groundMaterials.TryGetValue(waterKey, out var cachedWater) && cachedWater != null)
                     return cachedWater;
                 var unifiedWater = RealisticWaterSurfaceLibrary.CreateWaterMaterial(_activeWaterPreset, $"Ground_{waterKey}");
-                if (unifiedWater != null) unifiedWater.enableInstancing = true;
+                if (unifiedWater != null)
+                {
+                    unifiedWater.enableInstancing = true;
+                    _ownedGroundMaterials.Add(unifiedWater);
+                }
                 _groundMaterials[waterKey] = unifiedWater;
                 return unifiedWater;
             }
@@ -2043,6 +2053,7 @@ namespace PlanetDiscover.Presentation
                 mat.SetColor("_EmissionColor", new Color(0.08f, 0.25f, 0.38f));
             }
 
+            _ownedGroundMaterials.Add(mat);
             _groundMaterials[key] = mat;
             return mat;
         }
@@ -2082,7 +2093,7 @@ namespace PlanetDiscover.Presentation
 
         private void AttachUnitBars(Transform parent, CombatUnitState unit)
         {
-            float hpPct = Mathf.Clamp01((float)unit.CurrentHp / unit.MaxHp);
+            float hpPct = Mathf.Clamp01((float)unit.CurrentHp / Mathf.Max(1, unit.MaxHp));
             float ctPct = Mathf.Clamp01(unit.ChargeTime / 100f);
 
             CreateMiniBar(parent, "HP", new Vector3(0f, 0.62f, -0.02f), hpPct,
@@ -2172,6 +2183,8 @@ namespace PlanetDiscover.Presentation
             return mat;
         }
 
+        // DEFERRED(arch): Moving enemy profile/stat assignment (AttackRange, MoveSpeed, Senses, Statuses) into Core
+        // ArenaCombat setup requires modifying Core files outside this task's ownership; left intact to preserve EditMode tests.
         private static void SyncArenaEnemiesToActivePlanetNativeMonsters(GameSession session, bool isWhitebox)
         {
             if (isWhitebox || session?.ArenaCombat?.Combatants == null || session.ActivePlanet == null) return;
@@ -2570,17 +2583,25 @@ namespace PlanetDiscover.Presentation
                 if (_arenaMonsterAnimators.TryGetValue(ev.MonsterUnitId, out var mAnim) && mAnim != null)
                 {
                     // Morto por um golpe que ainda não conectou: a animação de morte espera o quadro do impacto
-                    if (ev.AnimationClip == "Death" && ArenaHpDisplay.PendingOf(ev.MonsterUnitId) > 0)
-                        _arenaHeldDeaths.Add(ev.MonsterUnitId);
+                    if (ev.AnimationClip == "Death")
+                    {
+                        if (ArenaHpDisplay.PendingOf(ev.MonsterUnitId) > 0)
+                            _arenaHeldDeaths.Add(ev.MonsterUnitId);
+                        else if (!string.IsNullOrEmpty(ev.MonsterUnitId) && _arenaDeathAnimTriggered.Add(ev.MonsterUnitId))
+                            mAnim.TriggerAction(ev.AnimationClip);
+                    }
                     else
                         mAnim.TriggerAction(ev.AnimationClip);
                 }
 
                 if (_combatUnitPositions.TryGetValue(ev.MonsterUnitId, out var srcPos))
                 {
+                    Vector3 srcForward = (_arenaCombatantObjects.TryGetValue(ev.MonsterUnitId, out var srcGo) && srcGo != null)
+                        ? srcGo.transform.forward
+                        : Vector3.forward;
                     Vector3 dstPos = (!string.IsNullOrEmpty(ev.TargetUnitId) && _combatUnitPositions.TryGetValue(ev.TargetUnitId, out var tPos))
                         ? tPos
-                        : srcPos + Vector3.forward * 2f;
+                        : srcPos + srcForward * 2f;
                     MonsterSpellVfxAndTelegraphController.PlayMonsterCombatEvent(ev, srcPos, dstPos, this);
                 }
             }
@@ -2620,7 +2641,8 @@ namespace PlanetDiscover.Presentation
                         uAnim.TriggerActionAnimation(HeroMotionState.BlockReactLarge, 0.55f);
                         break;
                     case CharacterMotionEventKind.Death:
-                        uAnim.TriggerDeath();
+                        if (string.IsNullOrEmpty(ce.UnitId) || _arenaDeathAnimTriggered.Add(ce.UnitId))
+                            uAnim.TriggerDeath();
                         break;
                 }
             }
@@ -2654,22 +2676,32 @@ namespace PlanetDiscover.Presentation
                         Vector3 deathPos = go.transform.position;
                         float floorY = ComputeArenaWorldY(grid, c.PositionX, c.PositionZ, 0f);
                         deathPos.y = floorY;
-                        bool isBossMob = c.MaxHp >= 4500 || (c.Name != null && (c.Name.IndexOf("Chefe", StringComparison.OrdinalIgnoreCase) >= 0 || c.Name.IndexOf("Soberan", StringComparison.OrdinalIgnoreCase) >= 0 || c.Name.IndexOf("Hidra", StringComparison.OrdinalIgnoreCase) >= 0 || c.Name.IndexOf("Leviat", StringComparison.OrdinalIgnoreCase) >= 0));
+                        var mobProf = !string.IsNullOrEmpty(c.MonsterProfileId) ? MonsterBattleCatalog.Get(c.MonsterProfileId) : null;
+                        var bestiary = !string.IsNullOrEmpty(c.MonsterProfileId) ? MonsterBestiaryCodex.GetMonster(c.MonsterProfileId) : null;
+                        bool isBossMob = (mobProf != null && mobProf.IsPlanetBoss)
+                            || (bestiary != null && (bestiary.IsBoss || bestiary.Rank == MonsterCombatRank.UniqueBoss));
+                        bool isEliteMob = !isBossMob && bestiary != null && bestiary.Rank == MonsterCombatRank.General;
                         EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerDeathFluidExplosion(
                             deathPos,
                             isBossMob ? 3.2f : 1.95f,
                             c.MonsterProfileId,
                             c.Name,
                             isBoss: isBossMob,
-                            isElite: c.MaxHp >= 2600,
+                            isElite: isEliteMob,
                             hitDirection: Vector3.forward,
                             groundYSampler: (pt, defY) => ComputeArenaWorldY(grid, pt.x / TileScale, pt.z / TileScale, 0f),
                             assetHint: go.name);
                     }
                     if (_arenaMonsterAnimators.TryGetValue(c.UnitId, out var deadAnim) && deadAnim != null)
-                        deadAnim.TriggerAction("Death");
+                    {
+                        if (!string.IsNullOrEmpty(c.UnitId) && _arenaDeathAnimTriggered.Add(c.UnitId))
+                            deadAnim.TriggerAction("Death");
+                    }
                     else if (c.IsPlayerTeam && _combatUnitAnimators.TryGetValue(c.UnitId, out var deadHeroAnim) && deadHeroAnim != null)
-                        deadHeroAnim.TriggerDeath();
+                    {
+                        if (!string.IsNullOrEmpty(c.UnitId) && _arenaDeathAnimTriggered.Add(c.UnitId))
+                            deadHeroAnim.TriggerDeath();
+                    }
                     else if (go.activeSelf)
                         go.SetActive(false);
                     continue;
@@ -2956,6 +2988,9 @@ namespace PlanetDiscover.Presentation
             _spriteMaterials.Clear();
             foreach (var kv in _highlightMaterials) SafeDestroy(kv.Value);
             _highlightMaterials.Clear();
+            foreach (var mat in _ownedGroundMaterials) SafeDestroy(mat);
+            _ownedGroundMaterials.Clear();
+            _groundMaterials.Clear();
             foreach (var kv in _tacticalObsidianMats) SafeDestroy(kv.Value);
             _tacticalObsidianMats.Clear();
             foreach (var kv in _ringMaterials) SafeDestroy(kv.Value);
@@ -2969,6 +3004,13 @@ namespace PlanetDiscover.Presentation
             _tileSlotMaterials.Clear();
             _tileMeshCache.Clear();
             _terraNovaPropMeshCache.Clear();
+            _arenaDeferredPopups.Clear();
+            _arenaDeferredActions.Clear();
+            _arenaHeldDeaths.Clear();
+            _arenaImpactDeferFrame.Clear();
+            _arenaImpactReleaseAt.Clear();
+            _arenaDeathFluidTriggered.Clear();
+            _arenaDeathAnimTriggered.Clear();
         }
 
         private void ClearDynamicObjects()
@@ -3010,12 +3052,18 @@ namespace PlanetDiscover.Presentation
             for (int k = 0; k < popups.Count; k++)
             {
                 var pe = popups[k];
-                if (pe != null && !string.IsNullOrEmpty(pe.AttackerUnitId)
+                bool isBasicAttackPopup = pe != null
+                    && !pe.IsHeal
+                    && !pe.IsPoison
+                    && string.IsNullOrEmpty(pe.SkillId)
+                    && string.IsNullOrEmpty(pe.CustomLabel);
+                if (isBasicAttackPopup
+                    && !string.IsNullOrEmpty(pe.AttackerUnitId)
                     && _arenaImpactDeferFrame.TryGetValue(pe.AttackerUnitId, out var deferFrame) && deferFrame == Time.frameCount
                     && _arenaImpactReleaseAt.TryGetValue(pe.AttackerUnitId, out var releaseAt) && releaseAt > nowT)
                 {
                     _arenaDeferredPopups.Add(new ArenaDeferredPopup { At = releaseAt, Ev = pe });
-                    if (!pe.IsHeal && !pe.IsDodge && pe.Amount > 0) ArenaHpDisplay.AddPending(pe.TargetUnitId, pe.Amount); // barra cai no impacto
+                    if (!pe.IsDodge && pe.Amount > 0) ArenaHpDisplay.AddPending(pe.TargetUnitId, pe.Amount); // barra cai no impacto
                 }
                 else
                     _arenaPopupWork.Add(pe);
@@ -3113,8 +3161,13 @@ namespace PlanetDiscover.Presentation
                     {
                         if (tgtU.CurrentHp <= 0 || tgtU.IsDowned)
                         {
+                            var mobProf = !string.IsNullOrEmpty(tgtU.MonsterSpeciesId) ? MonsterBattleCatalog.Get(tgtU.MonsterSpeciesId) : null;
+                            var bestiary = !string.IsNullOrEmpty(tgtU.MonsterSpeciesId) ? MonsterBestiaryCodex.GetMonster(tgtU.MonsterSpeciesId) : null;
+                            bool isBoss = (bestiary != null && (bestiary.IsBoss || bestiary.Rank == MonsterCombatRank.UniqueBoss))
+                                || (mobProf != null && mobProf.IsPlanetBoss);
+                            bool isElite = !isBoss && bestiary != null && bestiary.Rank == MonsterCombatRank.General;
                             EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerDeathFluidExplosionByArchetype(
-                                pos, 1.9f, bloodArch, isBoss: false, isElite: false, hitDirection: pos - attackerPos,
+                                pos, isBoss ? 3.2f : 1.9f, bloodArch, isBoss: isBoss, isElite: isElite, hitDirection: pos - attackerPos,
                                 groundYSampler: (pt, defY) => GetWorldSurfaceY(session.ActiveCombatOrSurfaceGrid, Mathf.RoundToInt(pt.x / TileScale), Mathf.RoundToInt(pt.z / TileScale)));
                         }
                         else
@@ -3140,7 +3193,9 @@ namespace PlanetDiscover.Presentation
                 string id = _arenaHeldDeaths[k];
                 if (ArenaHpDisplay.PendingOf(id) > 0) { k++; continue; }
                 _arenaHeldDeaths.RemoveAt(k);
-                if (_arenaMonsterAnimators.TryGetValue(id, out var dAnim) && dAnim != null) dAnim.TriggerAction("Death");
+                if (_arenaMonsterAnimators.TryGetValue(id, out var dAnim) && dAnim != null
+                    && !string.IsNullOrEmpty(id) && _arenaDeathAnimTriggered.Add(id))
+                    dAnim.TriggerAction("Death");
             }
             float now = Time.time;
             for (int k = 0; k < _arenaDeferredActions.Count; )

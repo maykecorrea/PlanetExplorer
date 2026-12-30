@@ -1219,10 +1219,10 @@ namespace PlanetDiscover.Core.Combat
                 SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.KineticCraterSlash,
                 "Concentração de Chi Dourado", "Cratera de Impulso", "Rajada Quádrupla de Punhos", "Impacto Crítico da Vitória", "Skillchain Light + Fragmentation", "Aura Solar Ascendente");
 
-            AddCustom6("ws_torcleaver", "Fenda Torcleaver", "Torcleaver", "Weapon Skill · Light/Distortion", SkillUiUxStyle.WeaponSkillChainPrism,
+            AddCustom6("ws_torcleaver", "Fenda Torcleaver", "Torcleaver", "Weapon Skill · Darkness", SkillUiUxStyle.WeaponSkillChainPrism,
                 "#7E38FF", "#52E8FF", "#FFD859", "stage_ground_void_abyss_rift", "stage_gravity_lensing_vortex",
                 SkillWeatherMode.AbyssalSkyEclipse, SkillGroundMode.VoidAbyssChasm,
-                "Sobrecarga da Lâmina Pesada", "Fissura Abissal Sob o Alvo", "Compressão do Ar", "Corte Torcleaver Vertical", "Skillchain Light + Distortion", "Brilho Violeta Residual");
+                "Sobrecarga da Lâmina Pesada", "Fissura Abissal Sob o Alvo", "Compressão do Ar", "Corte Torcleaver Vertical", "Skillchain Darkness + Distortion", "Brilho Violeta Residual");
         }
 
         // =========================================================================

@@ -381,15 +381,44 @@ namespace PlanetDiscover.Core.Monsters
             bundle.Items.Add(new RolledDropResult { ItemId = rarePots[rng.Next(rarePots.Length)], Quantity = rng.Next(1, 3), RarityTier = (EquipmentRarityTier)3 });
             bundle.Items.Add(new RolledDropResult { ItemId = "pot_ct", Quantity = rng.Next(1, 3), RarityTier = (EquipmentRarityTier)2 });
 
-            // Itens/equipamentos de destaque (Jackpot)
-            string[] gearPool = lv >= 6
-                ? new[] { "eq_t2_md_vanguarda", "ring_prot_t2", "ring_dex_t2", "eq_t2_hv_colosso", "pot_phoenix_serum" }
-                : new[] { "eq_t1_md_explorador", "eq_t2_md_vanguarda", "ring_prot_t2", "ring_dex_t2", "item_medkit" };
+            // Itens/equipamentos de destaque (Jackpot) escalando de T1/T2 até T6 nos planetas de nível alto (Lv 85–100)
+            string[] gearPool;
+            EquipmentRarityTier gearRarity;
+            if (lv >= 85)
+            {
+                gearPool = new[] { "eq_t6_md_soberano", "eq_t6_hv_deus_muralha", "eq_t6_lt_luz_zero", "ring_prot_t6", "ring_dex_t6", "pot_supreme_anu" };
+                gearRarity = EquipmentRarityTier.Unique;
+            }
+            else if (lv >= 75)
+            {
+                gearPool = new[] { "eq_t5_md_infinito", "eq_t5_hv_leviata", "eq_t5_lt_taquion", "ring_prot_t5", "ring_dex_t5", "pot_supreme_anu" };
+                gearRarity = EquipmentRarityTier.UltraLegendary;
+            }
+            else if (lv >= 55)
+            {
+                gearPool = new[] { "eq_t4_md_constelacao", "eq_t4_hv_tita_solar", "eq_t4_lt_eclipse", "ring_prot_t4", "ring_dex_t4", "pot_supreme_anu" };
+                gearRarity = EquipmentRarityTier.Legendary;
+            }
+            else if (lv >= 35)
+            {
+                gearPool = new[] { "eq_t3_md_arconte", "eq_t3_hv_fortaleza", "eq_t3_lt_lamina_luz", "ring_prot_t3", "ring_dex_t3", "pot_phoenix_serum" };
+                gearRarity = EquipmentRarityTier.Epic;
+            }
+            else if (lv >= 6)
+            {
+                gearPool = new[] { "eq_t2_md_vanguarda", "ring_prot_t2", "ring_dex_t2", "eq_t2_hv_colosso", "pot_phoenix_serum" };
+                gearRarity = EquipmentRarityTier.Epic;
+            }
+            else
+            {
+                gearPool = new[] { "eq_t1_md_explorador", "eq_t2_md_vanguarda", "ring_prot_t2", "ring_dex_t2", "item_medkit" };
+                gearRarity = EquipmentRarityTier.Epic;
+            }
             string gear1 = gearPool[rng.Next(gearPool.Length)];
             string gear2 = gearPool[rng.Next(gearPool.Length)];
-            bundle.Items.Add(new RolledDropResult { ItemId = gear1, Quantity = 1, RarityTier = (EquipmentRarityTier)3 });
+            bundle.Items.Add(new RolledDropResult { ItemId = gear1, Quantity = 1, RarityTier = gearRarity });
             if (gear2 != gear1)
-                bundle.Items.Add(new RolledDropResult { ItemId = gear2, Quantity = 1, RarityTier = (EquipmentRarityTier)3 });
+                bundle.Items.Add(new RolledDropResult { ItemId = gear2, Quantity = 1, RarityTier = gearRarity });
 
             return bundle;
         }

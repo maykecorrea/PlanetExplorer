@@ -214,9 +214,7 @@ namespace PlanetDiscover.Core.Combat
             }
 
             string fallbackProbe = $"{fallbackWeaponResourcePath} {unit?.UnitId} {unit?.ArcanaClassId}".ToLowerInvariant();
-            if (fallbackProbe.Contains("paladina_solar") || fallbackProbe.Contains("aurelia_solis")
-                || fallbackProbe.Contains("party_aurelia") || fallbackProbe.Contains("angelica_solis")
-                || fallbackProbe.Contains("party_angelica"))
+            if (IsMeleeTridentProbe(fallbackProbe))
             {
                 return BuildMeleeProfile(WeaponKind.Trident, rangeBonus: 1, twoHanded: true);
             }
@@ -227,8 +225,8 @@ namespace PlanetDiscover.Core.Combat
 
             if (fallbackKind != WeaponKind.None)
             {
-                var fallbackCategory = InferDefaultCategory(fallbackKind);
-                int fallbackBonus = InferDefaultBonusRange(fallbackKind);
+                var fallbackCategory = InferDefaultCategoryForClass(fallbackKind, fallbackProbe);
+                int fallbackBonus = InferDefaultBonusRangeForClass(fallbackKind, fallbackProbe);
                 bool fallbackTwoHanded = fallbackCategory == WeaponCombatCategory.TwoHandRanged || fallbackCategory == WeaponCombatCategory.TwoHandMelee;
                 return ResolveForWeaponKind(fallbackKind, fallbackCategory, fallbackBonus, fallbackTwoHanded);
             }
@@ -637,11 +635,13 @@ namespace PlanetDiscover.Core.Combat
                     case "emissario":
                     case "atirador_sideral":
                     case "sniper_estelar":
+                    case "bio_alquimista": // Rifle de Pulso / Injetor Etéreo (OneHandRanged, sem feixe carmesim 2M)
                         return WeaponKind.Rifle;
 
                     case "cacador_estelar":
                     case "arqueiro_cosmico":
                     case "patrulheiro_solar":
+                    case "atirador_fotons":
                         return WeaponKind.Bow;
 
                     case "luminar":
@@ -652,19 +652,29 @@ namespace PlanetDiscover.Core.Combat
                     case "selene_vaelor":
                     case "noxian_vaelor":
                     case "arcanista_estelar":
+                    case "arcanista_plasma":
+                    case "cronomante_estelar":
+                    case "invocador_cosmico":
+                    case "sintetizador":
                     case "mago_cosmico":
                     case "aurelia_vance":
                         return WeaponKind.Staff;
 
+                    case "oraculo_quantico":
+                        return WeaponKind.Spellbook;
+
+                    case "arconte_eter":
+                        return WeaponKind.AntimatterOrb;
+
                     case "hibrida_draconica":
                     case "nyra_astria":
                     case "party_nyra":
-                    case "bio_alquimista":
                         return WeaponKind.WarFans;
 
                     case "paladina_solar":
                     case "angelica_solis":
                     case "party_angelica":
+                    case "aurelia":
                     case "aurelia_solis":
                     case "party_aurelia":
                     case "party_aurelia_solis":
@@ -677,6 +687,36 @@ namespace PlanetDiscover.Core.Combat
             }
 
             return WeaponKind.None;
+        }
+
+        private static bool IsMeleeTridentProbe(string lowerProbe)
+        {
+            if (string.IsNullOrEmpty(lowerProbe)) return false;
+            return lowerProbe.Contains("paladina_solar")
+                || lowerProbe.Contains("aurelia_solis")
+                || lowerProbe.Contains("party_aurelia")
+                || lowerProbe.Contains("angelica_solis")
+                || lowerProbe.Contains("party_angelica")
+                || lowerProbe.Contains("lancador_orbital")
+                || lowerProbe.Contains("lanca_lendaria");
+        }
+
+        private static WeaponCombatCategory InferDefaultCategoryForClass(WeaponKind kind, string lowerProbe)
+        {
+            if (kind == WeaponKind.Rifle && !string.IsNullOrEmpty(lowerProbe) && lowerProbe.Contains("bio_alquimista"))
+                return WeaponCombatCategory.OneHandRanged;
+            if (kind == WeaponKind.Trident && !string.IsNullOrEmpty(lowerProbe)
+                && (lowerProbe.Contains("corsario_estelar") || lowerProbe.Contains("darian_locke") || lowerProbe.Contains("party_darian") || lowerProbe.Contains("wpn_leg_corsario")))
+                return WeaponCombatCategory.TwoHandRanged;
+            return InferDefaultCategory(kind);
+        }
+
+        private static int InferDefaultBonusRangeForClass(WeaponKind kind, string lowerProbe)
+        {
+            if (kind == WeaponKind.Trident && !string.IsNullOrEmpty(lowerProbe)
+                && (lowerProbe.Contains("corsario_estelar") || lowerProbe.Contains("darian_locke") || lowerProbe.Contains("party_darian") || lowerProbe.Contains("wpn_leg_corsario")))
+                return 2;
+            return InferDefaultBonusRange(kind);
         }
 
         private static WeaponBasicAttackProfile BuildMeleeProfile(WeaponKind kind, int rangeBonus, bool twoHanded)
@@ -705,7 +745,6 @@ namespace PlanetDiscover.Core.Combat
                 case WeaponKind.Bow:
                 case WeaponKind.Rifle:
                 case WeaponKind.Staff:
-                case WeaponKind.Trident:
                     return WeaponCombatCategory.TwoHandRanged;
                 case WeaponKind.DualPistols:
                 case WeaponKind.Spellbook:
@@ -713,6 +752,7 @@ namespace PlanetDiscover.Core.Combat
                 case WeaponKind.Chakram:
                 case WeaponKind.Whip:
                     return WeaponCombatCategory.OneHandRanged;
+                case WeaponKind.Trident:
                 case WeaponKind.Axe:
                 case WeaponKind.Scythe:
                 case WeaponKind.AnchorBlade:
@@ -733,7 +773,7 @@ namespace PlanetDiscover.Core.Combat
                 case WeaponKind.DualPistols: return 2;
                 case WeaponKind.Spellbook: return 2;
                 case WeaponKind.Chakram: return 2;
-                case WeaponKind.Trident: return 2;
+                case WeaponKind.Trident: return 1;
                 case WeaponKind.Whip: return 1;
                 default: return 0;
             }

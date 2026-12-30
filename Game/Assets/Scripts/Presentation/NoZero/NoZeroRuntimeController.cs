@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.NoZero;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
@@ -254,6 +256,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 TickHeroLocomotionAndGroundClick(dt);
                 TickRheaCompanionFollowAndStrike(dt);
                 TickCombatAndEnemies(dt);
+                TickDilemmaHordeCompletionParity();
                 TickPlanetaryMonsters(dt, uiBlocked: ShouldHideCombatTargetOverlays);
                 TickInteractionProximityAndPrompt(dt);
             }
@@ -994,40 +997,128 @@ namespace PlanetDiscover.Presentation.NoZero
             }
 
             _progress.DilemmaChoice = choice;
-            if (choice == NoZeroDilemmaChoice.ShortcutBruteCut && _session?.PlayerSquad != null)
+            ChapterConsequenceStance stance;
+            bool canPayBonus = choice != NoZeroDilemmaChoice.ShortcutBruteCut || _session?.PlayerSquad != null;
+            bool paidBonus = _session != null && canPayBonus && _session.TryMarkDilemmaRewardPaid(4);
+            if (choice == NoZeroDilemmaChoice.ShortcutBruteCut)
             {
-                bool spilloverApplied = false;
-                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                stance = ChapterConsequenceStance.ShortcutAtCost;
+                if (paidBonus)
                 {
-                    var u = _session.PlayerSquad[i];
-                    if (u == null) continue;
-                    bool grantSpillover = !spilloverApplied;
-                    if (grantSpillover) spilloverApplied = true;
-                    ExperienceSystem.AwardExperience(u, 0, 240, grantSpillover ? _session.PlayerSquad : null);
+                    bool spilloverApplied = false;
+                    for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                    {
+                        var u = _session.PlayerSquad[i];
+                        if (u == null) continue;
+                        bool grantSpillover = !spilloverApplied;
+                        if (grantSpillover) spilloverApplied = true;
+                        ExperienceSystem.AwardExperience(u, 0, 240, grantSpillover ? _session.PlayerSquad : null);
+                    }
                 }
             }
-            else if (choice == NoZeroDilemmaChoice.CompassionBrokenSymphony && _session != null)
+            else if (choice == NoZeroDilemmaChoice.CompassionBrokenSymphony)
             {
-                _session.CrystalDust += 125;
+                stance = ChapterConsequenceStance.CompassionBrutalHorde;
+                if (paidBonus) _session.CrystalDust += 125;
             }
-            else if (choice == NoZeroDilemmaChoice.ThirdWaySurgicalDissonance && _session != null)
+            else
             {
-                _session.CrystalDust += 105;
+                stance = ChapterConsequenceStance.AwakenedThirdWay;
+                if (paidBonus) _session.CrystalDust += 105;
+            }
+
+            if (_session?.MainStory != null)
+            {
+                if (_session.MainStory.CurrentChapterIndex == 4)
+                    _session.MainStory.SelectedChapterStance = stance;
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(_session.MainStory, 4, stance);
             }
 
             SpawnDilemmaHordeReinforcementsIfNeeded();
+            if (_session?.MainStory != null && _session.MainStory.CurrentChapterIndex == 4)
+            {
+                if (stance == ChapterConsequenceStance.AwakenedThirdWay && !HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+                else if (stance == ChapterConsequenceStance.CompassionBrutalHorde
+                    && _dilemmaHordeSpawned
+                    && HasAnySpawnedDilemmaWaveEnemy()
+                    && !HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+            }
             PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
             CloseNarrativeModal();
 
+            string shortcutSuffixPt = paidBonus ? "(+240 JP)" : "(bônus já resgatado)";
+            string shortcutSuffixEn = paidBonus ? "(+240 JP)" : "(bonus already claimed)";
             string msg = choice == NoZeroDilemmaChoice.ThirdWaySurgicalDissonance
                 ? Tr("✦ TERCEIRA VIA ATIVADA! Dissonância Cirúrgica libertou Solenne viva e liberou a Barreira do Metrônomo!",
                      "✦ THIRD WAY ACTIVATED! Surgical Dissonance freed Solenne alive and unlocked the Metronome Barrier!")
                 : choice == NoZeroDilemmaChoice.CompassionBrokenSymphony
                     ? Tr("SINFONIA QUEBRADA! Solenne libertada — horda de sentinelas detectada no Santuário Sul!",
                          "BROKEN SYMPHONY! Solenne freed — sentinel horde detected at the South Sanctuary!")
-                    : Tr("CORTE BRUTO EXECUTADO (+240 JP). A Barreira de Fase do Metrônomo foi forçada.",
-                         "BRUTE CUT EXECUTED (+240 JP). The Metronome Phase Barrier has been forced open.");
+                    : Tr($"CORTE BRUTO EXECUTADO {shortcutSuffixPt}. A Barreira de Fase do Metrônomo foi forçada.",
+                         $"BRUTE CUT EXECUTED {shortcutSuffixEn}. The Metronome Phase Barrier has been forced open.");
             ShowToast(msg, 4.5f);
+        }
+
+        public bool HasAliveDilemmaWaveEnemies()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    return true;
+            }
+            return false;
+        }
+
+        public int CountAliveDilemmaWaveEnemies()
+        {
+            int count = 0;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    count++;
+            }
+            return count;
+        }
+
+        private bool HasAnySpawnedDilemmaWaveEnemy()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Spec != null && e.Spec.IsHordeReinforcement)
+                    return true;
+            }
+            return false;
+        }
+
+        private void TickDilemmaHordeCompletionParity()
+        {
+            if (_session?.MainStory == null || _progress == null) return;
+            if (_progress.DilemmaChoice == NoZeroDilemmaChoice.None) return;
+            if (_session.MainStory.CurrentChapterIndex != 4 || _session.MainStory.ChapterHordeCleared) return;
+            if (_progress.DilemmaChoice == NoZeroDilemmaChoice.ThirdWaySurgicalDissonance)
+            {
+                if (!HasAliveDilemmaWaveEnemies())
+                    _session.MainStory.ChapterHordeCleared = true;
+                return;
+            }
+            if (_progress.DilemmaChoice == NoZeroDilemmaChoice.CompassionBrokenSymphony
+                && _dilemmaHordeSpawned
+                && HasAnySpawnedDilemmaWaveEnemy()
+                && !HasAliveDilemmaWaveEnemies())
+            {
+                _session.MainStory.ChapterHordeCleared = true;
+                ShowToast(Tr(
+                    "Horda do dilema derrotada! Provação concluída — o Cristal do Passado poderá ser reivindicado após o chefe.",
+                    "Dilemma horde cleared! Trial complete — the Past Crystal can be claimed after defeating the boss."), 4.4f);
+                _questTracker?.Refresh(_session);
+            }
         }
 
         private void HandleFrequencyTowerInteraction(NoZeroInteractKind kind)
@@ -1220,6 +1311,14 @@ namespace PlanetDiscover.Presentation.NoZero
                 ShowToast(Tr("Derrote a Sentinela do Ontem primeiro!", "Defeat the Sentinel of Yesterday first!"), 3.0f);
                 return;
             }
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                int left = CountAliveDilemmaWaveEnemies();
+                ShowToast(Tr(
+                    $"Horda do dilema ainda ativa! Derrote os {left} inimigos restantes primeiro.",
+                    $"Dilemma horde still active! Defeat the remaining {left} enemies first."), 3.6f);
+                return;
+            }
             if (_progress.CrystalClaimed) return;
 
             _progress.CrystalClaimed = true;
@@ -1227,7 +1326,14 @@ namespace PlanetDiscover.Presentation.NoZero
             if (_world?.PastCrystalAltarRoot != null)
                 _world.PastCrystalAltarRoot.SetActive(false);
 
-            _session?.CompleteChapter04NoZero(out _);
+            if (_session != null)
+            {
+                if (_session.MainStory != null && _session.MainStory.CurrentChapterIndex == 4 && _progress.DilemmaChoice != NoZeroDilemmaChoice.None)
+                    _session.MainStory.ChapterHordeCleared = true;
+                _session.CompleteChapter04NoZero(out _);
+                if (_session.Journey == null || (!_session.Journey.CosmicAct05Completed && !_session.Journey.Chapter05Completed))
+                    _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act5Id;
+            }
             PersistProgress();
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
@@ -1385,6 +1491,9 @@ namespace PlanetDiscover.Presentation.NoZero
             PersistProgress();
             if (_session != null)
             {
+                if (_progress != null && (_progress.Chapter04Completed || _progress.CrystalClaimed)
+                    && (_session.Journey == null || (!_session.Journey.CosmicAct05Completed && !_session.Journey.Chapter05Completed)))
+                    _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act5Id;
                 _session.EnterMotherShipDeck(PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit);
                 KharDunSceneRuntimeController.SharedPhase1Session = _session;
             }

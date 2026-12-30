@@ -538,7 +538,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 Type = SquadEventType.Cast,
                 SourceId = caster.Id,
                 TargetId = target?.Id ?? 0,
-                Point = target != null ? target.Pos : point,
+                Point = a.Kind == SquadAbilityKind.SuicideDetonate ? caster.Pos : (target != null ? target.Pos : point),
                 Text = a.SkillId,
                 Amount = slot,
                 Faction = caster.Faction,
@@ -1828,14 +1828,6 @@ namespace PlanetDiscover.Core.SquadBattle
                     HazardKind = ActiveHazardKind,
                     Text = "biome_hazard_telegraph"
                 });
-                Emit(new SquadEvent
-                {
-                    Type = SquadEventType.Alert,
-                    Faction = HumanFaction,
-                    Point = BiomeHazardTelegraphPos,
-                    Amount = ActiveHazardDamage,
-                    Text = "biome_hazard_telegraph"
-                });
             }
         }
 
@@ -1859,14 +1851,6 @@ namespace PlanetDiscover.Core.SquadBattle
                 Radius = ActiveHazardRadius,
                 Amount = ActiveHazardDamage,
                 HazardKind = ActiveHazardKind,
-                Text = "biome_hazard_strike"
-            });
-            Emit(new SquadEvent
-            {
-                Type = SquadEventType.Alert,
-                Faction = HumanFaction,
-                Point = BiomeHazardTelegraphPos,
-                Amount = ActiveHazardDamage,
                 Text = "biome_hazard_strike"
             });
 

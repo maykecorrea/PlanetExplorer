@@ -72,14 +72,14 @@ namespace PlanetDiscover.Presentation
         private void MarkAutoTargetUnreachable(WorldEnemy e)
         {
             if (e == null) return;
-            _autoUnreachableUntil[e] = Time.unscaledTime + AutoAttackToggleRules.UnreachableCooldownSeconds;
+            _autoUnreachableUntil[e] = Time.time + AutoAttackToggleRules.UnreachableCooldownSeconds;
             _autoReachCache.Remove(e);
         }
 
         private bool IsAutoTargetOnUnreachableCooldown(WorldEnemy e)
         {
             if (e == null) return true;
-            return _autoUnreachableUntil.TryGetValue(e, out float until) && Time.unscaledTime < until;
+            return _autoUnreachableUntil.TryGetValue(e, out float until) && Time.time < until;
         }
 
         private void PruneAutoReachCache(float now)
@@ -115,7 +115,7 @@ namespace PlanetDiscover.Presentation
 
             float bodyR = TargetBodyRadius(e);
             float heroReach = Mathf.Max(2.4f, HeroBasicReachMeters());
-            float now = Time.unscaledTime;
+            float now = Time.time;
             if (_autoReachCache.TryGetValue(e, out var cached)
                 && now < cached.ExpiresAt
                 && Mathf.Abs(cached.HeroReach - heroReach) <= 0.1f
@@ -355,8 +355,15 @@ namespace PlanetDiscover.Presentation
             float standoff = AutoCombatRules.StandoffSurface(reachSurface);
             foreach (var c in AutoCombatRules.ApproachCandidates(center, radius, reachSurface, Flat2(HeroPos), _autoCandidateSkip))
             {
-                if (nav != null && (!nav.WorldToCell(c.x, c.y, out int gx, out int gy) || !nav.IsWalkable(gx, gy))) continue;
-                if (_scene.SetClickMoveDestination(new Vector3(c.x, tp.y, c.y), 0.3f)) return true;
+                float candGridY = tp.y;
+                if (nav != null)
+                {
+                    if (!nav.WorldToCell(c.x, c.y, out int gx, out int gy) || !nav.IsWalkable(gx, gy)) continue;
+                    candGridY = nav.CellWorldY(gx, gy);
+                }
+                float candGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                    new Vector3(c.x, candGridY, c.y), candGridY, _scene.HeroTransform, _scene.PartnerTransform, 1.2f);
+                if (_scene.SetClickMoveDestination(new Vector3(c.x, candGroundY, c.y), 0.3f)) return true;
             }
             // Só aceita o fallback se o A* realmente chegar perto do alvo (jamais anda até a beira de um abismo longe!)
             if (nav != null)
@@ -369,7 +376,10 @@ namespace PlanetDiscover.Presentation
                 if (endDist > reachSurface + 1.35f)
                     return false;
             }
-            return _scene.SetClickMoveDestination(tp, radius + standoff);
+            float fallbackGridY = nav != null && nav.WorldToCell(tp.x, tp.z, out int tgx, out int tgy) ? nav.CellWorldY(tgx, tgy) : tp.y;
+            float fallbackGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                new Vector3(tp.x, fallbackGridY, tp.z), fallbackGridY, _scene.HeroTransform, _scene.PartnerTransform, 1.2f);
+            return _scene.SetClickMoveDestination(new Vector3(tp.x, fallbackGroundY, tp.z), radius + standoff);
         }
 
         private void TickAutoToastCooldown(float dt)
