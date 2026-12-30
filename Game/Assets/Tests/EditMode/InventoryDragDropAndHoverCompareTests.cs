@@ -172,5 +172,110 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(ItemStatComparisonDirection.Downgrade, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(armorT1, unit));
             Assert.AreEqual(ItemStatComparisonDirection.Neutral, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(armorT4, unit));
         }
+
+        [Test]
+        public void InventoryComparisonType_ReturnsBetterWorseEqualAndNone_WhilePreservingArrowCompatibility()
+        {
+            var unit = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(10);
+            var inv = new InventorySystem { MaxWeight = 500f };
+            var armorT1 = ItemCatalog.Get("eq_t1_md_explorador");
+            var armorT4 = ItemCatalog.Get("eq_t4_hv_tita_solar");
+            var pot = ItemCatalog.Get("pot_heal");
+            var food = ItemCatalog.Get("food_reactor_biscuit");
+            var ore = ItemCatalog.Get("ore_iron");
+            var seed = ItemCatalog.Get("seed_turnip");
+            var backpack = ItemCatalog.Get("eq_backpack_t1");
+            Assert.IsNotNull(armorT1);
+            Assert.IsNotNull(armorT4);
+            Assert.IsNotNull(pot);
+            Assert.IsNotNull(food);
+            Assert.IsNotNull(ore);
+            Assert.IsNotNull(seed);
+            Assert.IsNotNull(backpack);
+
+            // Null / não-equipáveis / Mochila -> ItemComparisonType.None
+            Assert.AreEqual(ItemComparisonType.None, ItemHoverComparisonEngine.ResolveInventoryComparisonType(null, unit));
+            Assert.AreEqual(ItemComparisonType.None, ItemHoverComparisonEngine.ResolveInventoryComparisonType(armorT1, null));
+            Assert.AreEqual(ItemComparisonType.None, ItemHoverComparisonEngine.ResolveInventoryComparisonType(pot, unit));
+            Assert.AreEqual(ItemComparisonType.None, ItemHoverComparisonEngine.ResolveInventoryComparisonType(food, unit));
+            Assert.AreEqual(ItemComparisonType.None, ItemHoverComparisonEngine.ResolveInventoryComparisonType(ore, unit));
+            Assert.AreEqual(ItemComparisonType.None, ItemHoverComparisonEngine.ResolveInventoryComparisonType(seed, unit));
+            Assert.AreEqual(ItemComparisonType.None, ItemHoverComparisonEngine.ResolveInventoryComparisonType(backpack, unit));
+
+            // Slot vazio com atributos positivos -> Better
+            Assert.AreEqual(ItemComparisonType.Better, ItemHoverComparisonEngine.ResolveInventoryComparisonType(armorT1, unit));
+            Assert.AreEqual(ItemStatComparisonDirection.Upgrade, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(armorT1, unit));
+
+            // T1 equipada: T4 -> Better, T1 (igual) -> Equal (mas seta clássica segue Neutral)
+            Assert.IsTrue(inv.AddItem(armorT1.Id, 1));
+            Assert.IsTrue(EquipmentManager.EquipItem(unit, armorT1.Id, inv, out _));
+            Assert.AreEqual(ItemComparisonType.Better, ItemHoverComparisonEngine.ResolveInventoryComparisonType(armorT4, unit));
+            Assert.AreEqual(ItemComparisonType.Equal, ItemHoverComparisonEngine.ResolveInventoryComparisonType(armorT1, unit));
+            Assert.AreEqual(ItemStatComparisonDirection.Neutral, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(armorT1, unit));
+
+            var repEqT1 = ItemHoverComparisonEngine.BuildComparison(armorT1, unit);
+            Assert.IsNotNull(repEqT1);
+            Assert.AreEqual(ItemComparisonType.Equal, repEqT1.ComparisonType);
+            Assert.IsTrue(repEqT1.IsExactStatMatch);
+
+            // T4 equipada: T1 -> Worse, T4 (igual) -> Equal (mas seta clássica segue Neutral)
+            Assert.IsTrue(inv.AddItem(armorT4.Id, 1));
+            Assert.IsTrue(EquipmentManager.EquipItem(unit, armorT4.Id, inv, out _));
+            Assert.AreEqual(ItemComparisonType.Worse, ItemHoverComparisonEngine.ResolveInventoryComparisonType(armorT1, unit));
+            Assert.AreEqual(ItemComparisonType.Equal, ItemHoverComparisonEngine.ResolveInventoryComparisonType(armorT4, unit));
+            Assert.AreEqual(ItemStatComparisonDirection.Neutral, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(armorT4, unit));
+
+            var repDown = ItemHoverComparisonEngine.BuildComparison(armorT1, unit);
+            Assert.IsNotNull(repDown);
+            Assert.AreEqual(ItemComparisonType.Worse, repDown.ComparisonType);
+            Assert.IsFalse(repDown.IsExactStatMatch);
+        }
+
+        [Test]
+        public void InventoryComparisonType_ForcedWeaponSlotAndBalancedTradeoff_WorkCleanly()
+        {
+            var unit = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(10);
+            var inv = new InventorySystem { MaxWeight = 500f };
+            var swordIron = ItemCatalog.Get("eq_sword_iron");
+            var plasmaBlade = ItemCatalog.Get("eq_plasmablade");
+            Assert.IsNotNull(swordIron);
+            Assert.IsNotNull(plasmaBlade);
+
+            Assert.IsTrue(inv.AddItem(swordIron.Id, 1));
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, swordIron.Id, EquipmentSlot.Weapon, inv, out _));
+
+            // Comparação explícita contra Mão Principal (Weapon)
+            Assert.AreEqual(ItemComparisonType.Better,
+                ItemHoverComparisonEngine.ResolveInventoryComparisonType(plasmaBlade, unit, EquipmentSlot.Weapon));
+            Assert.AreEqual(ItemComparisonType.Equal,
+                ItemHoverComparisonEngine.ResolveInventoryComparisonType(swordIron, unit, EquipmentSlot.Weapon));
+
+            // Item sintético com troca tática balanceada (+10 MAG / -10 ATQ => NetScoreDelta == 0)
+            var balancedStaff = new ItemDefinition
+            {
+                Id = "syn_test_balanced_weapon",
+                Name = "Cajado Tático Equivalente",
+                Category = ItemCategory.Equipment,
+                EquipSlot = EquipmentSlot.Weapon,
+                IsTwoHanded = true,
+                BonusAtk = 0,
+                BonusMag = swordIron.BonusAtk
+            };
+            var repBalanced = ItemHoverComparisonEngine.BuildComparison(balancedStaff, unit, 1, EquipmentSlot.Weapon);
+            Assert.IsNotNull(repBalanced);
+            Assert.AreEqual(ItemComparisonVerdict.Sidegrade, repBalanced.Verdict);
+            Assert.AreEqual(ItemComparisonType.Equal, repBalanced.ComparisonType);
+            Assert.IsFalse(repBalanced.IsExactStatMatch);
+            Assert.AreEqual(ItemComparisonType.Equal,
+                ItemHoverComparisonEngine.ResolveInventoryComparisonType(balancedStaff, unit, EquipmentSlot.Weapon));
+            Assert.AreEqual(ItemStatComparisonDirection.Neutral,
+                ItemHoverComparisonEngine.ResolveInventoryArrowDirection(balancedStaff, unit, EquipmentSlot.Weapon));
+
+            // Troca para Lâmina de Plasma na Mão Principal: Espada de Liga Orbital passa a ser Worse
+            Assert.IsTrue(inv.AddItem(plasmaBlade.Id, 1));
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, plasmaBlade.Id, EquipmentSlot.Weapon, inv, out _));
+            Assert.AreEqual(ItemComparisonType.Worse,
+                ItemHoverComparisonEngine.ResolveInventoryComparisonType(swordIron, unit, EquipmentSlot.Weapon));
+        }
     }
 }
