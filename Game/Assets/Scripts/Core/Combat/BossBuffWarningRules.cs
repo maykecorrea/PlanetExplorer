@@ -588,6 +588,7 @@ namespace PlanetDiscover.Core
                 "Sternenstaub",
                 "星尘",
                 "غبار النجوم");
+            string sobLbl = Pick(lang, "SOB", "SOB", "SOB", "SOB", "SOB", "主权币", "سيادي");
             string secSuffix = Pick(lang, "s", "s", "s", "s", "s", "秒", "ث");
 
             var buffDef = PotionBuffSystem.Get(itemId);
@@ -654,7 +655,7 @@ namespace PlanetDiscover.Core
                 if (parts.Count < MaxSummaryParts && buffDef.CrystalDustMultiplierBonus > 0f)
                     parts.Add($"+{buffDef.CrystalDustMultiplierBonus * 100f:0}% {starDustLbl}");
                 if (parts.Count < MaxSummaryParts && buffDef.GoldMultiplierBonus > 0f)
-                    parts.Add($"+{buffDef.GoldMultiplierBonus * 100f:0}% SOB");
+                    parts.Add($"+{buffDef.GoldMultiplierBonus * 100f:0}% {sobLbl}");
 
                 return string.Join(" · ", parts);
             }

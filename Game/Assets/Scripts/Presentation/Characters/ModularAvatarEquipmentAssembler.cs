@@ -64,6 +64,14 @@ namespace PlanetDiscover.Presentation.Characters
         private readonly Dictionary<EquipmentSlot, List<GameObject>> _conformalProxiesBySlot =
             new Dictionary<EquipmentSlot, List<GameObject>>();
         private readonly List<GameObject> _allConformalProxies = new List<GameObject>();
+        private readonly Dictionary<Transform, Matrix4x4> _boneRestRootToLocalByBone =
+            new Dictionary<Transform, Matrix4x4>();
+        private readonly Dictionary<Transform, Matrix4x4> _boneInitialRootToLocalByBone =
+            new Dictionary<Transform, Matrix4x4>();
+
+        // Peso pulso/mao vs antebraco ao unificar o deslocamento da luva (elimina cisalhamento de 10.9-14.1mm no punho).
+        private const float GloveUnifiedHandOffsetWeight = 0.60f;
+        private const float GloveFullPairHalfWidthThresholdMeters = 0.35f;
 
         private float _baseVisualLocalY;
         private bool _baseVisualYCaptured;
@@ -267,10 +275,81 @@ namespace PlanetDiscover.Presentation.Characters
             if (_hipsBone == null && _baseBodySmr != null)
                 _hipsBone = _baseBodySmr.rootBone;
 
+            CacheRestRootToBoneLocalMatrices();
+
             _weaponController = GetComponent<CharacterWeaponAttachmentController>();
             _bodyMpb ??= new MaterialPropertyBlock();
             _skeletonIndexed = true;
         }
+
+        private void CacheRestRootToBoneLocalMatrices()
+        {
+            _boneRestRootToLocalByBone.Clear();
+            if (_baseBodySmr == null || _baseBodySmr.sharedMesh == null) return;
+
+            Transform[] bones = _baseBodySmr.bones;
+            Matrix4x4[] bindposes = _baseBodySmr.sharedMesh.bindposes;
+            if (bones == null || bindposes == null) return;
+
+            Matrix4x4 rootToMesh = _baseBodySmr.transform.worldToLocalMatrix * transform.localToWorldMatrix;
+            int count = Mathf.Min(bones.Length, bindposes.Length);
+            for (int i = 0; i < count; i++)
+            {
+                Transform b = bones[i];
+                if (b == null || _boneRestRootToLocalByBone.ContainsKey(b)) continue;
+                Matrix4x4 restRootToBone = bindposes[i] * rootToMesh;
+                if (IsValidLinearTransformMatrix(restRootToBone))
+                    _boneRestRootToLocalByBone[b] = restRootToBone;
+            }
+        }
+
+        private Vector3 TransformRootOffsetToBoneRestLocal(
+            Transform targetBone,
+            Vector3 rootOffset,
+            bool hasPieceRestRootToBone,
+            Matrix4x4 pieceRestRootToBone)
+        {
+            if (targetBone == null) return Vector3.zero;
+
+            Matrix4x4 mat;
+            if (_boneRestRootToLocalByBone.TryGetValue(targetBone, out var bodyRest))
+            {
+                mat = bodyRest;
+            }
+            else if (hasPieceRestRootToBone && IsValidLinearTransformMatrix(pieceRestRootToBone))
+            {
+                mat = pieceRestRootToBone;
+            }
+            else if (_boneInitialRootToLocalByBone.TryGetValue(targetBone, out var initialFallback))
+            {
+                mat = initialFallback;
+            }
+            else
+            {
+                mat = targetBone.worldToLocalMatrix * transform.localToWorldMatrix;
+            }
+
+            Vector3 result = mat.MultiplyVector(rootOffset);
+            if (!IsFinite(result.x) || !IsFinite(result.y) || !IsFinite(result.z))
+                return Vector3.zero;
+            return result;
+        }
+
+        private static bool IsValidLinearTransformMatrix(Matrix4x4 m)
+        {
+            Vector3 c0 = new Vector3(m.m00, m.m10, m.m20);
+            Vector3 c1 = new Vector3(m.m01, m.m11, m.m21);
+            Vector3 c2 = new Vector3(m.m02, m.m12, m.m22);
+            float l0 = c0.sqrMagnitude;
+            float l1 = c1.sqrMagnitude;
+            float l2 = c2.sqrMagnitude;
+            return IsFinite(l0) && IsFinite(l1) && IsFinite(l2)
+                && l0 > 1e-6f && l0 < 1e12f
+                && l1 > 1e-6f && l1 < 1e12f
+                && l2 > 1e-6f && l2 < 1e12f;
+        }
+
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 
         private bool IsSpawnedModularObject(Transform t)
         {
@@ -293,6 +372,12 @@ namespace PlanetDiscover.Presentation.Characters
             if (t == null) return;
             if (!string.IsNullOrEmpty(t.name) && t.name.StartsWith(ConformalProxyPrefix, StringComparison.Ordinal))
                 return;
+            if (!_boneInitialRootToLocalByBone.ContainsKey(t))
+            {
+                Matrix4x4 initRootToBone = t.worldToLocalMatrix * transform.localToWorldMatrix;
+                if (IsValidLinearTransformMatrix(initRootToBone))
+                    _boneInitialRootToLocalByBone[t] = initRootToBone;
+            }
             string clean = AvatarCoverageRules.NormalizeBoneName(t.name);
             if (!string.IsNullOrEmpty(clean) && !_bonesByCleanName.ContainsKey(clean))
                 _bonesByCleanName[clean] = t;
@@ -722,7 +807,9 @@ namespace PlanetDiscover.Presentation.Characters
             bool applyOffset,
             Dictionary<Transform, Transform> slotProxyMap,
             bool hasRootOffsetOverride = false,
-            Vector3 rootOffsetOverride = default)
+            Vector3 rootOffsetOverride = default,
+            bool hasPieceRestRootToBone = false,
+            Matrix4x4 pieceRestRootToBone = default)
         {
             if (targetBone == null || (fit.IsIdentity && !hasRootOffsetOverride)) return targetBone;
 
@@ -747,12 +834,21 @@ namespace PlanetDiscover.Presentation.Characters
             }
 
             proxyTr.localRotation = Quaternion.identity;
-            proxyTr.localScale = new Vector3(fit.ScaleX, fit.ScaleY, fit.ScaleZ);
+            // Luvas escalam apenas radialmente (X/Z); eixo axial Y do osso Mixamo fica em 1.0f
+            // para nao encurtar antebraco/mao nem puxar o punho da luva para frente.
+            float scaleY = slot == EquipmentSlot.Gloves ? 1f : fit.ScaleY;
+            proxyTr.localScale = new Vector3(fit.ScaleX, scaleY, fit.ScaleZ);
             proxyTr.localPosition = Vector3.zero;
 
             if (hasRootOffsetOverride)
             {
-                proxyTr.localPosition = targetBone.InverseTransformVector(transform.TransformVector(rootOffsetOverride));
+                // Converte o offset medido em T-pose usando a matriz bindpose/rest-pose do osso
+                // (nunca a rotacao animada atual, evitando torcao de ate 38mm entre frames/poses).
+                proxyTr.localPosition = TransformRootOffsetToBoneRestLocal(
+                    targetBone,
+                    rootOffsetOverride,
+                    hasPieceRestRootToBone,
+                    pieceRestRootToBone);
             }
             else if (applyOffset && (Mathf.Abs(fit.OffsetY) > 1e-5f || Mathf.Abs(fit.OffsetZ) > 1e-5f))
             {
@@ -763,6 +859,70 @@ namespace PlanetDiscover.Presentation.Characters
             }
 
             return proxyTr;
+        }
+
+        private static bool TryComputeCohesiveGloveSideOffset(
+            string bodyPresetId,
+            AvatarGenderArchetype gender,
+            bool isLeftSide,
+            out Vector3 cohesiveRootOffset)
+        {
+            bool hasHand = ArmorBodyConformalFitter.TryGetGloveOffsetRootSpace(
+                bodyPresetId, gender, isLeftSide, out float hx, out float hy, out float hz);
+            bool hasForearm = ArmorBodyConformalFitter.TryGetGloveForearmOffsetRootSpace(
+                bodyPresetId, gender, isLeftSide, out float fx, out float fy, out float fz);
+
+            if (!hasHand && !hasForearm)
+            {
+                cohesiveRootOffset = Vector3.zero;
+                return false;
+            }
+
+            Vector3 handOffset = hasHand ? new Vector3(hx, hy, hz) : Vector3.zero;
+            Vector3 forearmOffset = hasForearm ? new Vector3(fx, fy, fz) : Vector3.zero;
+
+            if (hasHand && hasForearm)
+                cohesiveRootOffset = Vector3.Lerp(forearmOffset, handOffset, GloveUnifiedHandOffsetWeight);
+            else if (hasHand)
+                cohesiveRootOffset = handOffset;
+            else
+                cohesiveRootOffset = forearmOffset;
+
+            if (Mathf.Abs(cohesiveRootOffset.x) + Mathf.Abs(cohesiveRootOffset.y) + Mathf.Abs(cohesiveRootOffset.z) <= 0.0005f)
+            {
+                cohesiveRootOffset = Vector3.zero;
+                return false;
+            }
+
+            return true;
+        }
+
+        private static float ComputeGloveShieldThicknessOffset(
+            Mesh mesh,
+            ArmorConformalFitResult conformalFit,
+            bool isSingleSide,
+            bool isLeftSide)
+        {
+            if (mesh == null) return 0f;
+            // O escudo acopla no antebraco esquerdo; malha apenas da mao direita nao deve afastar o escudo.
+            if (isSingleSide && !isLeftSide) return 0f;
+
+            Bounds b = mesh.bounds;
+            float radialScale = Mathf.Clamp(Mathf.Max(conformalFit.ScaleX, conformalFit.ScaleZ), 0.91f, 1.11f);
+            float clearanceFallback = Mathf.Clamp(conformalFit.TargetClearanceMeters * radialScale, 0.008f, 0.045f);
+
+            if (isSingleSide)
+            {
+                // Malha de um unico lado: mede a espessura radial direto dos bounds dessa mao ativa.
+                float singleHalfThickness = Mathf.Min(Mathf.Abs(b.extents.y), Mathf.Abs(b.extents.z));
+                if (singleHalfThickness <= 1e-4f || !IsFinite(singleHalfThickness))
+                    return clearanceFallback;
+                return Mathf.Clamp(singleHalfThickness * radialScale * 0.18f, 0.008f, 0.045f);
+            }
+
+            // Malha combinada de par completo (isReadable=0: nunca le mesh.vertices):
+            // usa a folga conformal por lado escalada radialmente, sem inflacao pela assimetria L/R do par.
+            return clearanceFallback;
         }
 
         private bool TryMountEquipmentPiece(ModularEquipmentVisualSpec spec, AvatarGenderArchetype gender, string bodyPresetId, ref float pieceGloveOffset)
@@ -797,28 +957,18 @@ namespace PlanetDiscover.Presentation.Characters
             int mountedCount = 0;
             Transform targetRootBone = _hipsBone != null ? _hipsBone : transform;
             Bounds compensatedBounds = ComputeAntiCullingLocalBounds(targetRootBone);
-            bool hasGloveHandOffsetL = false;
-            bool hasGloveHandOffsetR = false;
-            bool hasGloveForearmOffsetL = false;
-            bool hasGloveForearmOffsetR = false;
-            Vector3 gloveHandOffsetRootL = Vector3.zero;
-            Vector3 gloveHandOffsetRootR = Vector3.zero;
-            Vector3 gloveForearmOffsetRootL = Vector3.zero;
-            Vector3 gloveForearmOffsetRootR = Vector3.zero;
+            bool hasGloveSideOffsetL = false;
+            bool hasGloveSideOffsetR = false;
+            Vector3 gloveSideOffsetRootL = Vector3.zero;
+            Vector3 gloveSideOffsetRootR = Vector3.zero;
             if (spec.Slot == EquipmentSlot.Gloves)
             {
-                hasGloveHandOffsetL = ArmorBodyConformalFitter.TryGetGloveOffsetRootSpace(bodyPresetId, gender, true, out float lx, out float ly, out float lz);
-                if (hasGloveHandOffsetL) gloveHandOffsetRootL = new Vector3(lx, ly, lz);
-                hasGloveHandOffsetR = ArmorBodyConformalFitter.TryGetGloveOffsetRootSpace(bodyPresetId, gender, false, out float rx, out float ry, out float rz);
-                if (hasGloveHandOffsetR) gloveHandOffsetRootR = new Vector3(rx, ry, rz);
-                hasGloveForearmOffsetL = ArmorBodyConformalFitter.TryGetGloveForearmOffsetRootSpace(bodyPresetId, gender, true, out float flx, out float fly, out float flz);
-                if (hasGloveForearmOffsetL) gloveForearmOffsetRootL = new Vector3(flx, fly, flz);
-                hasGloveForearmOffsetR = ArmorBodyConformalFitter.TryGetGloveForearmOffsetRootSpace(bodyPresetId, gender, false, out float frx, out float fry, out float frz);
-                if (hasGloveForearmOffsetR) gloveForearmOffsetRootR = new Vector3(frx, fry, frz);
+                // Unifica antebraco e pulso por lado para eliminar cisalhamento de 10.9-14.1mm na faixa de 4.2cm do punho.
+                hasGloveSideOffsetL = TryComputeCohesiveGloveSideOffset(bodyPresetId, gender, true, out gloveSideOffsetRootL);
+                hasGloveSideOffsetR = TryComputeCohesiveGloveSideOffset(bodyPresetId, gender, false, out gloveSideOffsetRootR);
             }
             bool needsConformalProxies = !conformalFit.IsIdentity
-                || hasGloveHandOffsetL || hasGloveHandOffsetR
-                || hasGloveForearmOffsetL || hasGloveForearmOffsetR;
+                || hasGloveSideOffsetL || hasGloveSideOffsetR;
             Dictionary<Transform, Transform> slotProxyMap = needsConformalProxies
                 ? new Dictionary<Transform, Transform>(6)
                 : null;
@@ -829,6 +979,8 @@ namespace PlanetDiscover.Presentation.Characters
                 if (smr == null || smr.sharedMesh == null) continue;
 
                 Transform[] srcBones = smr.bones;
+                Matrix4x4[] srcBindposes = smr.sharedMesh.bindposes;
+                Matrix4x4 pieceRootToMesh = smr.transform.worldToLocalMatrix * tempRoot.transform.localToWorldMatrix;
                 Transform[] remapped = new Transform[srcBones != null ? srcBones.Length : 0];
                 for (int b = 0; b < remapped.Length; b++)
                 {
@@ -840,19 +992,22 @@ namespace PlanetDiscover.Presentation.Characters
                         {
                             bool hasGloveOffset = false;
                             Vector3 gloveRootDelta = Vector3.zero;
+                            bool hasPieceRestMatrix = false;
+                            Matrix4x4 pieceRestMatrix = default;
                             if (spec.Slot == EquipmentSlot.Gloves)
                             {
                                 bool isLeftSide = canon.IndexOf("Left", StringComparison.OrdinalIgnoreCase) >= 0;
-                                bool isForeArmBone = canon.IndexOf("ForeArm", StringComparison.OrdinalIgnoreCase) >= 0;
-                                if (isForeArmBone)
+                                hasGloveOffset = isLeftSide ? hasGloveSideOffsetL : hasGloveSideOffsetR;
+                                gloveRootDelta = isLeftSide ? gloveSideOffsetRootL : gloveSideOffsetRootR;
+                                if (hasGloveOffset && srcBones[b] != null && srcBindposes != null && b < srcBindposes.Length
+                                    && string.Equals(EquipmentFitRules.CanonicalBoneName(srcBones[b].name), canon, StringComparison.OrdinalIgnoreCase))
                                 {
-                                    hasGloveOffset = isLeftSide ? hasGloveForearmOffsetL : hasGloveForearmOffsetR;
-                                    gloveRootDelta = isLeftSide ? gloveForearmOffsetRootL : gloveForearmOffsetRootR;
-                                }
-                                else
-                                {
-                                    hasGloveOffset = isLeftSide ? hasGloveHandOffsetL : hasGloveHandOffsetR;
-                                    gloveRootDelta = isLeftSide ? gloveHandOffsetRootL : gloveHandOffsetRootR;
+                                    Matrix4x4 candidate = srcBindposes[b] * pieceRootToMesh;
+                                    if (IsValidLinearTransformMatrix(candidate))
+                                    {
+                                        hasPieceRestMatrix = true;
+                                        pieceRestMatrix = candidate;
+                                    }
                                 }
                             }
                             resolved = GetOrCreateConformalBoneProxy(
@@ -863,7 +1018,9 @@ namespace PlanetDiscover.Presentation.Characters
                                 applyOffset,
                                 slotProxyMap,
                                 hasGloveOffset,
-                                gloveRootDelta);
+                                gloveRootDelta,
+                                hasPieceRestMatrix,
+                                pieceRestMatrix);
                         }
                     }
                     remapped[b] = resolved;
@@ -882,10 +1039,29 @@ namespace PlanetDiscover.Presentation.Characters
 
                 ConfigureMountedRendererLighting(smr, spec.ResourceBasePath, spec.Slot);
 
-                // Se for Luva/Manopla, usa Mesh.bounds.extents (legível mesmo com isReadable=0) para refinar offset do escudo
+                // Se for Luva/Manopla, calcula offset do escudo pela mao esquerda ativa (isReadable=0 safe)
                 if (spec.Slot == EquipmentSlot.Gloves && smr.sharedMesh != null)
                 {
-                    float extentsThickness = Mathf.Clamp(smr.sharedMesh.bounds.extents.z * 0.18f, 0.008f, 0.045f);
+                    bool hasLeftGloveBone = false;
+                    bool hasRightGloveBone = false;
+                    if (srcBones != null)
+                    {
+                        for (int b = 0; b < srcBones.Length; b++)
+                        {
+                            if (srcBones[b] == null) continue;
+                            string c = EquipmentFitRules.CanonicalBoneName(srcBones[b].name);
+                            if (c.IndexOf("LeftHand", StringComparison.OrdinalIgnoreCase) >= 0
+                                || c.IndexOf("LeftForeArm", StringComparison.OrdinalIgnoreCase) >= 0)
+                                hasLeftGloveBone = true;
+                            else if (c.IndexOf("RightHand", StringComparison.OrdinalIgnoreCase) >= 0
+                                     || c.IndexOf("RightForeArm", StringComparison.OrdinalIgnoreCase) >= 0)
+                                hasRightGloveBone = true;
+                        }
+                    }
+                    bool isFullPair = (hasLeftGloveBone && hasRightGloveBone)
+                        || smr.sharedMesh.bounds.extents.x > GloveFullPairHalfWidthThresholdMeters;
+                    bool isLeftSide = hasLeftGloveBone || !hasRightGloveBone;
+                    float extentsThickness = ComputeGloveShieldThicknessOffset(smr.sharedMesh, conformalFit, !isFullPair, isLeftSide);
                     if (extentsThickness > pieceGloveOffset)
                         pieceGloveOffset = extentsThickness;
                 }
@@ -982,17 +1158,19 @@ namespace PlanetDiscover.Presentation.Characters
             }
 
             Vector3 compScale = ComputeBoneCompensatedScale(socket, uniformScale);
+            float rigidScaleY = isGauntletProp ? 1f : conformalFit.ScaleY;
             compScale = new Vector3(
-                compScale.x * conformalFit.ScaleX,
-                compScale.y * conformalFit.ScaleY,
-                compScale.z * conformalFit.ScaleZ);
-            if (isMirroredLeft)
-                compScale.x = -Mathf.Abs(compScale.x);
-
+                Mathf.Abs(compScale.x * conformalFit.ScaleX),
+                Mathf.Abs(compScale.y * rigidScaleY),
+                Mathf.Abs(compScale.z * conformalFit.ScaleZ));
+            // Mantem escala estritamente positiva no lado esquerdo (nunca -X) para evitar inversao de winding/normais
+            // e faces internas pretas em malhas isReadable=0.
+            // Nos ossos Mixamo LeftHand/RightHand, +Y aponta distalmente e +Z para baixo em ambos os lados,
+            // entao Quaternion.identity preserva palma para baixo e placa dorsal para cima sem giro de 180 deg.
             inst.transform.localScale = compScale;
             if (isGauntletProp)
             {
-                float invY = Mathf.Abs(socket.lossyScale.y) > 0.0001f ? 1f / socket.lossyScale.y : 1f;
+                float invY = Mathf.Abs(socket.lossyScale.y) > 0.0001f ? 1f / Mathf.Abs(socket.lossyScale.y) : 1f;
                 float rootScale = Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
                 inst.transform.localPosition = new Vector3(0f, (0.04f + conformalFit.OffsetY) * invY * rootScale, conformalFit.OffsetZ * invY * rootScale);
                 inst.transform.localRotation = Quaternion.identity;
@@ -1018,15 +1196,18 @@ namespace PlanetDiscover.Presentation.Characters
 
             if (spec.Slot == EquipmentSlot.Gloves)
             {
+                string socketCanon = EquipmentFitRules.CanonicalBoneName(socket.name);
+                bool isLeftSocket = isMirroredLeft
+                    || socketCanon.IndexOf("Left", StringComparison.OrdinalIgnoreCase) >= 0;
                 var mfs = inst.GetComponentsInChildren<MeshFilter>(true);
                 for (int i = 0; i < mfs.Length; i++)
                 {
-                    if (mfs[i] != null && mfs[i].sharedMesh != null)
-                    {
-                        float extentsThickness = Mathf.Clamp(mfs[i].sharedMesh.bounds.extents.z * 0.18f, 0.008f, 0.045f);
-                        if (extentsThickness > pieceGloveOffset)
-                            pieceGloveOffset = extentsThickness;
-                    }
+                    var sharedMesh = mfs[i] != null ? mfs[i].sharedMesh : null;
+                    if (sharedMesh == null) continue;
+                    bool isSingleSide = sharedMesh.bounds.extents.x <= GloveFullPairHalfWidthThresholdMeters;
+                    float extentsThickness = ComputeGloveShieldThicknessOffset(sharedMesh, conformalFit, isSingleSide, isLeftSocket);
+                    if (extentsThickness > pieceGloveOffset)
+                        pieceGloveOffset = extentsThickness;
                 }
             }
 

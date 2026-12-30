@@ -552,11 +552,13 @@ namespace PlanetDiscover.Core.Characters
                         + 0.30f * (canonical.ForearmRadiusRatio > 1e-4f ? canonical.ForearmRadiusRatio : 1f)
                         + 0.25f * (canonical.PalmWidthRatio > 1e-4f ? canonical.PalmWidthRatio : 1f);
                     float radialRatio = canonicalRadialRatio > 1e-4f ? targetRadialRatio / canonicalRadialRatio : 1f;
-                    // Piso 0.96f evita recuar o punho para tras sobre o antebraco sem encolhimento (M02/M05/M06/M07/F06),
+                    // Escala apenas radial (X/Z); mantem Y (eixo axial do osso Mixamo) em 1.0f
+                    // para nao encurtar o antebraco/mao nem puxar o punho da luva para frente.
+                    // Piso radial 0.96f evita clipping sem encolhimento de mao (M02/M05/M06/M07/F06),
                     // preservando identidade exata em M01/F01 e M07.ScaleX < M03.ScaleX.
                     float gloveScale = Clamp(1f + (radialRatio - 1f) * 0.55f, 0.96f, MaxConformalScale);
                     sx = gloveScale;
-                    sy = gloveScale;
+                    sy = 1f;
                     sz = gloveScale;
                     break;
 

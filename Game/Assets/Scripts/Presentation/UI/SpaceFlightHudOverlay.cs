@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
@@ -313,12 +314,17 @@ namespace PlanetDiscover.Presentation.UI
         private GameLanguage _lastInvulnLang = (GameLanguage)(-1);
 
         // Bottom-Center Vitals Cradle + Left Tactical Dock + Bottom-Right Ornate Hex Skills Wing
+        private const float LeftTacticalDockHeightPx = 136f;
         private VisualElement _centerWrap;
         private VisualElement _combatDock;
         private VisualElement _leftTacticalDock;
+        private VisualElement _storyHudCard;
         private bool _lastLeftTacticalChatOpen;
+        private float _lastLeftTacticalBottom = -1f;
         private float _lastRightRailRadioTop = -1f;
         private float _lastBottomScalePanelW = -1f;
+        private float _lastBottomScalePanelH = -1f;
+        private float _lastBottomScale = 1f;
         private VisualElement _skillsRightDock;
         private readonly Button[] _fleetOrderBtns = new Button[3];
         private AnunnakiPlasmaBarElement _fleetSupremacyBar;
@@ -534,8 +540,10 @@ namespace PlanetDiscover.Presentation.UI
                 _missileBtnPointerId = -1;
                 _flightCtrl?.SetHudMissileHeld(false);
                 _rwrFxRoot?.EnableInClassList("rwr-lock-overlay-root--active", false);
+                if (_rwrFxRoot != null) _rwrFxRoot.style.display = DisplayStyle.None;
                 _rwrBanner?.EnableInClassList("rwr-lock-banner--active", false);
                 _rwrBanner?.EnableInClassList("rwr-lock-banner--launched", false);
+                if (_rwrBanner != null) _rwrBanner.style.opacity = 0f;
                 if (_rwrVignetteImg != null) _rwrVignetteImg.style.opacity = 0f;
                 if (_shipCollisionFlashBorder != null)
                 {
@@ -581,13 +589,21 @@ namespace PlanetDiscover.Presentation.UI
             return 478f;
         }
 
-        private void ApplyBottomResponsiveScale(float panelW)
+        private void ApplyBottomResponsiveScale(float panelW, float panelH)
         {
             if (float.IsNaN(panelW) || panelW <= 10f) panelW = 1920f;
-            if (Mathf.Abs(panelW - _lastBottomScalePanelW) <= 0.5f) return;
+            if (float.IsNaN(panelH) || panelH <= 10f) panelH = 1080f;
+            if (Mathf.Abs(panelW - _lastBottomScalePanelW) <= 0.5f
+                && Mathf.Abs(panelH - _lastBottomScalePanelH) <= 0.5f)
+                return;
             _lastBottomScalePanelW = panelW;
-            float scale = Mathf.Clamp((panelW * 0.5f - 24f) / (390f + 546f), 0.72f, 1f);
+            _lastBottomScalePanelH = panelH;
+            float rightBoundScale = (panelW * 0.5f - 24f) / (390f + 546f);
+            float leftBoundScale = (panelW * 0.5f - 26f) / (390f + 428f);
+            float scale = Mathf.Clamp(Mathf.Min(rightBoundScale, leftBoundScale), 0.55f, 1f);
+            _lastBottomScale = scale;
             var styleScale = new StyleScale(new Scale(new Vector3(scale, scale, 1f)));
+            var bottomLeftOrigin = new TransformOrigin(Length.Percent(0f), Length.Percent(100f));
             if (_combatDock != null)
             {
                 _combatDock.style.transformOrigin = new TransformOrigin(Length.Percent(50f), Length.Percent(100f));
@@ -598,6 +614,29 @@ namespace PlanetDiscover.Presentation.UI
                 _skillsRightDock.style.transformOrigin = new TransformOrigin(Length.Percent(100f), Length.Percent(100f));
                 _skillsRightDock.style.scale = styleScale;
             }
+            if (_leftTacticalDock != null)
+            {
+                _leftTacticalDock.style.transformOrigin = bottomLeftOrigin;
+                _leftTacticalDock.style.scale = styleScale;
+            }
+            _propulsionControl?.ApplyResponsiveScale(scale, panelH);
+            bool chatOpen = _telCard != null && _telCard.ClassListContains("pd-sp-hud-card--chat-open");
+            UpdateLeftTacticalDockBottom(panelH, scale, chatOpen, force: true);
+        }
+
+        private void UpdateLeftTacticalDockBottom(float panelH, float scale, bool chatOpen, bool force = false)
+        {
+            if (_leftTacticalDock == null) return;
+            if (float.IsNaN(panelH) || panelH <= 10f) panelH = 1080f;
+            float propBottom = SpacePropulsionControlView.ComputeHudBottomClearancePx(scale, chatOpen, panelH);
+            float desiredBottom = propBottom + 228f * scale;
+            float maxSafeBottom = Mathf.Max(28f, panelH - LeftTacticalDockHeightPx * scale - 58f);
+            float clampedBottom = Mathf.Clamp(desiredBottom, 28f, maxSafeBottom);
+            if (!force && chatOpen == _lastLeftTacticalChatOpen && Mathf.Abs(clampedBottom - _lastLeftTacticalBottom) <= 0.5f)
+                return;
+            _lastLeftTacticalChatOpen = chatOpen;
+            _lastLeftTacticalBottom = clampedBottom;
+            _leftTacticalDock.style.bottom = clampedBottom;
         }
 
         private bool ShouldSuppressSpaceMonsterOverlay()
@@ -678,7 +717,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_isBuilt || !_isVisible) return;
             float panelW = _container != null ? _container.resolvedStyle.width : 1920f;
-            ApplyBottomResponsiveScale(panelW);
+            float panelH = _container != null ? _container.resolvedStyle.height : 1080f;
+            ApplyBottomResponsiveScale(panelW, panelH);
             RefreshInvulnerableBadge();
             if (_flightCtrl != null && _flightCtrl.IsSpaceShipDead)
             {
@@ -707,11 +747,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_leftTacticalDock != null)
             {
                 bool chatOpen = _telCard != null && _telCard.ClassListContains("pd-sp-hud-card--chat-open");
-                if (chatOpen != _lastLeftTacticalChatOpen)
-                {
-                    _lastLeftTacticalChatOpen = chatOpen;
-                    _leftTacticalDock.style.bottom = chatOpen ? 742f : 282f;
-                }
+                UpdateLeftTacticalDockBottom(panelH, _lastBottomScale, chatOpen);
             }
             if (!_starMapExpandedOpen)
             {
@@ -771,8 +807,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _lastHullInt = curHullI; _lastMaxHullInt = maxHullI; _lastHullRegenTenths = hullRegT;
                 _hullLbl.text = LocalizationCatalog.T(
-                    $"CASCO {curHullI}/{maxHullI}  +{hullRegT * 0.1f:0.#}/s",
-                    $"HULL {curHullI}/{maxHullI}  +{hullRegT * 0.1f:0.#}/s");
+                    string.Format(CultureInfo.InvariantCulture, "CASCO {0:N0}/{1:N0}  +{2:0.#}/s", curHullI, maxHullI, hullRegT * 0.1f),
+                    string.Format(CultureInfo.InvariantCulture, "HULL {0:N0}/{1:N0}  +{2:0.#}/s", curHullI, maxHullI, hullRegT * 0.1f),
+                    GameSettingsManager.CurrentLanguage);
             }
 
             int curShieldI = Mathf.RoundToInt(combat.CurrentShieldHp);
@@ -782,8 +819,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _lastShieldInt = curShieldI; _lastMaxShieldInt = maxShieldI; _lastShieldOvercharged = shOver;
                 _shieldLbl.text = LocalizationCatalog.T(
-                    $"CAMPO DE FORÇA {curShieldI}/{maxShieldI}{(shOver ? " · 50% RED" : "")}",
-                    $"FORCE FIELD {curShieldI}/{maxShieldI}{(shOver ? " · 50% RED" : "")}");
+                    string.Format(CultureInfo.InvariantCulture, "CAMPO DE FORÇA {0:N0}/{1:N0}{2}", curShieldI, maxShieldI, shOver ? " · 50% RED" : ""),
+                    string.Format(CultureInfo.InvariantCulture, "FORCE FIELD {0:N0}/{1:N0}{2}", curShieldI, maxShieldI, shOver ? " · 50% RED" : ""),
+                    GameSettingsManager.CurrentLanguage);
             }
 
             int curEnI = Mathf.RoundToInt(combat.CurrentAttackEnergy);
@@ -793,8 +831,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _lastEnergyInt = curEnI; _lastMaxEnergyInt = maxEnI; _lastEnergyRegenTenths = enRegT;
                 _energyLbl.text = LocalizationCatalog.T(
-                    $"ENERGIA {curEnI}/{maxEnI}  +{enRegT * 0.1f:0.#}/s",
-                    $"ENERGY {curEnI}/{maxEnI}  +{enRegT * 0.1f:0.#}/s");
+                    string.Format(CultureInfo.InvariantCulture, "ENERGIA {0:N0}/{1:N0}  +{2:0.#}/s", curEnI, maxEnI, enRegT * 0.1f),
+                    string.Format(CultureInfo.InvariantCulture, "ENERGY {0:N0}/{1:N0}  +{2:0.#}/s", curEnI, maxEnI, enRegT * 0.1f),
+                    GameSettingsManager.CurrentLanguage);
             }
 
             int atkI = Mathf.RoundToInt(stats.Attack);
@@ -806,8 +845,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _lastStatsSignature = statsSig;
                 _statsStripLbl.text = LocalizationCatalog.T(
-                    $"ATQ {atkI}  ·  DEF {defI}  ·  VEL {spdI} m/s  ·  PODER {pwrI:N0}",
-                    $"ATK {atkI}  ·  DEF {defI}  ·  SPD {spdI} m/s  ·  PWR {pwrI:N0}");
+                    string.Format(CultureInfo.InvariantCulture, "ATQ {0:N0}  ·  DEF {1:N0}  ·  VEL {2:N0} m/s  ·  PODER {3:N0}", atkI, defI, spdI, pwrI),
+                    string.Format(CultureInfo.InvariantCulture, "ATK {0:N0}  ·  DEF {1:N0}  ·  SPD {2:N0} m/s  ·  PWR {3:N0}", atkI, defI, spdI, pwrI),
+                    GameSettingsManager.CurrentLanguage);
             }
 
             // --- Faixa de Frota Orbital ([F1]/[F2]/[F3]) + Barra de Supremacia Orbital ---
@@ -908,7 +948,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 UpdateSlotOverloadVfx(sw.OverloadVfx, sw.Id, vfxTime, vfxDt, isChargeWeapon, isOverloaded, chargePct, activeNow);
 
-                string baseTag = LocalizationCatalog.T(def.ShortTagPt, def.ShortTagEn);
+                string baseTag = LocalizationCatalog.T(def.ShortTagPt, def.ShortTagEn, currentSkillLang);
                 if (sw.NameLbl != null)
                     ApplySlotNamePillState(sw.NameLbl, sw.Id, baseTag, isChargeWeapon && isOverloaded, overloadPulse);
 
@@ -1017,8 +1057,9 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     Color skillTone = GetSkillSignatureTone(sw.Id);
                     bool mineReadyRemote = isChargeWeapon && sw.Id == MothershipSkillId.CosmicMine && playerCapMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines;
+                    bool isMineEmpty = isChargeWeapon && sw.Id == MothershipSkillId.CosmicMine && chargeCh != null && chargeCh.ReadyShots <= 0 && !mineReadyRemote;
                     bool isRecharging = isChargeWeapon
-                        ? (!isOverloaded && !mineReadyRemote && (!enoughEnergy || (chargePct < 99.5f && !isLaserStreaming && cd > 0.04f)))
+                        ? (!isOverloaded && (isMineEmpty || (!mineReadyRemote && (!enoughEnergy || (chargePct < 99.5f && !isLaserStreaming && cd > 0.04f)))))
                         : (cd > 0.04f || !enoughEnergy);
 
                     if (isOverloaded)
@@ -1292,11 +1333,14 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (combat.WeaponCharges.TryGetMostUrgentOverload(out var overloadedCh))
             {
+                var ovLang = GameSettingsManager.CurrentLanguage;
+                string ovTag = SpaceDockOverloadVfxRules.ResolveOverloadShortTag(ovLang.ToString());
                 float ovPulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 11f);
                 Color wc = Color.Lerp(new Color(1.00f, 0.24f, 0.18f), new Color(1.00f, 0.72f, 0.26f), ovPulse);
                 ApplyWarningPillStyle(wc, 0.80f, LocalizationCatalog.T(
-                    $"SOBRECARGA NA ARMA: {SpaceWeaponChargeBank.WeaponNamePt(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — RESFRIAMENTO LENTO ATÉ 100%!",
-                    $"WEAPON OVERLOAD: {SpaceWeaponChargeBank.WeaponNameEn(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — SLOW THERMAL COOLDOWN TO 100%!"));
+                    $"{ovTag} NA ARMA: {SpaceWeaponChargeBank.WeaponNamePt(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — RESFRIAMENTO LENTO ATÉ 100%!",
+                    $"WEAPON {ovTag}: {SpaceWeaponChargeBank.WeaponNameEn(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — SLOW THERMAL COOLDOWN TO 100%!",
+                    ovLang));
             }
             else if (tel.IsWarpFuelDepleted)
             {
@@ -1385,7 +1429,15 @@ namespace PlanetDiscover.Presentation.UI
                     warnTop = Mathf.Max(warnTop, bossClear);
                 }
                 if (storyVis)
-                    warnTop = Mathf.Max(warnTop, 260f);
+                {
+                    if (_storyHudCard == null || _storyHudCard.panel == null)
+                        _storyHudCard = _container?.Q<VisualElement>(className: "story-hud-card");
+                    float storyH = _storyHudCard != null ? _storyHudCard.resolvedStyle.height : float.NaN;
+                    float storyClear = (!float.IsNaN(storyH) && storyH > 20f)
+                        ? (54f + storyH + 8f)
+                        : 268f;
+                    warnTop = Mathf.Max(warnTop, storyClear);
+                }
                 _warningPillWrap.style.top = warnTop;
             }
 
@@ -1508,7 +1560,7 @@ namespace PlanetDiscover.Presentation.UI
             if (chargeCh != null)
             {
                 string ovTag = chargeCh.IsOverloaded
-                    ? LocalizationCatalog.T(" · SOBRECARGA!", " · OVERLOAD!")
+                    ? $" · {SpaceDockOverloadVfxRules.ResolveOverloadShortTag(GameSettingsManager.CurrentLanguage.ToString())}!"
                     : "";
                 if (def.Id == MothershipSkillId.LaserTwin)
                 {
@@ -1701,10 +1753,15 @@ namespace PlanetDiscover.Presentation.UI
                 && (mSnap.IsAcquiring || mSnap.IsLocked)
                 && cam != null
                 && TryProjectWorldToPanel(cam, mSnap.TargetWorldPos, out mPx);
+            bool hasEitherTargetId = !string.IsNullOrEmpty(mSnap.TargetId) || !string.IsNullOrEmpty(lockInfo.TargetId);
+            bool sameTypedTarget = mSnap.TargetKind == lockInfo.TargetKind
+                && (hasEitherTargetId
+                    ? string.Equals(mSnap.TargetId, lockInfo.TargetId, StringComparison.Ordinal)
+                    : mSnap.TargetIndex == lockInfo.TargetIndex);
             bool missileCoversSameTarget = hasMissileProj
                 && lockInfo.HasTarget
                 && ((mSnap.TargetKind != SpaceMissileTargetKind.None && lockInfo.TargetKind != SpaceMissileTargetKind.None)
-                    ? (mSnap.TargetKind == lockInfo.TargetKind && mSnap.TargetIndex == lockInfo.TargetIndex)
+                    ? sameTypedTarget
                     : Vector3.Distance(mSnap.TargetWorldPos, lockInfo.WorldPos) < 6f);
 
             if (_lockBoxRoot != null && _leadPip != null)
@@ -2010,6 +2067,7 @@ namespace PlanetDiscover.Presentation.UI
             _missileBtnPointerId = -1;
             _flightCtrl?.SetHudMissileHeld(false);
             _rwrFxRoot = null;
+            _storyHudCard = null;
             _missileLockStageRoot = null;
             InvulnerabilityGuard.Changed -= HandleInvulnerabilityChanged;
             GameSettingsManager.OnSettingsChanged -= HandleInvulnSettingsChanged;
@@ -2240,6 +2298,13 @@ namespace PlanetDiscover.Presentation.UI
             _lastSkillLang = (GameLanguage)(-1);
             _lastDockVfxUnscaledTime = -1f;
             _dockCrystalVfx = null;
+            _storyHudCard = null;
+            _missileBtnPointerId = -1;
+            _flightCtrl?.SetHudMissileHeld(false);
+            _lastBottomScalePanelW = -1f;
+            _lastBottomScalePanelH = -1f;
+            _lastLeftTacticalBottom = -1f;
+            _lastBottomScale = 1f;
             _reticleWeaponGauge?.Reset();
             _reticleWeaponGauge = null;
             _propulsionControl?.Dispose();
@@ -2853,7 +2918,7 @@ namespace PlanetDiscover.Presentation.UI
             _centerWrap = new VisualElement();
             _centerWrap.pickingMode = PickingMode.Ignore;
             _centerWrap.style.position = Position.Absolute;
-            _centerWrap.style.bottom = 6;
+            _centerWrap.style.bottom = 2;
             _centerWrap.style.left = 0;
             _centerWrap.style.right = 0;
             _centerWrap.style.alignItems = Align.Center;
@@ -3216,21 +3281,24 @@ namespace PlanetDiscover.Presentation.UI
                 lblOut.style.unityFontStyleAndWeight = FontStyle.Bold;
                 lblOut.style.color = Color.white;
                 lblOut.style.whiteSpace = WhiteSpace.NoWrap;
+                lblOut.style.maxWidth = slotW + 24f;
+                lblOut.style.overflow = Overflow.Hidden;
+                lblOut.style.textOverflow = TextOverflow.Ellipsis;
                 lblOut.style.unityTextAlign = TextAnchor.MiddleCenter;
                 lblOut.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2.5f, color = Color.black };
                 lblAnchor.Add(lblOut);
                 vitalLabelAnchors.Add(lblAnchor);
             }
 
-            MountCrystalVitalChannel(135.0f, 52.8f, 207.4f, 34.0f, 12.26f, CosmicBarEmeraldArtResource, CosmicFxLightningEmeraldResource,
+            MountCrystalVitalChannel(135.0f, 50.5f, 207.4f, 34.0f, 12.26f, CosmicBarEmeraldArtResource, CosmicFxLightningEmeraldResource,
                 new Color(0.14f, 0.84f, 0.50f), new Color(0.58f, 1.00f, 0.78f),
                 out _hullPlasmaBar, out _hullCrystalFill, out _hullLightningImg, out _hullSparkTip, out _hullLbl);
 
-            MountCrystalVitalChannel(390.2f, 88.5f, 218.6f, 33.5f, 0.12f, CosmicBarCyanArtResource, CosmicFxLightningCyanResource,
+            MountCrystalVitalChannel(390.2f, 86.4f, 218.6f, 33.5f, 0.12f, CosmicBarCyanArtResource, CosmicFxLightningCyanResource,
                 new Color(0.16f, 0.78f, 1.00f), new Color(0.66f, 0.98f, 1.00f),
                 out _shieldPlasmaBar, out _shieldCrystalFill, out _shieldLightningImg, out _shieldSparkTip, out _shieldLbl);
 
-            MountCrystalVitalChannel(645.1f, 52.8f, 207.8f, 34.1f, -12.30f, CosmicBarEnergyArtResource, CosmicFxLightningEnergyResource,
+            MountCrystalVitalChannel(645.1f, 50.5f, 207.8f, 34.1f, -12.30f, CosmicBarEnergyArtResource, CosmicFxLightningEnergyResource,
                 new Color(0.72f, 0.34f, 0.96f), new Color(1.00f, 0.82f, 0.38f),
                 out _energyPlasmaBar, out _energyCrystalFill, out _energyLightningImg, out _energySparkTip, out _energyLbl);
 
@@ -3252,23 +3320,36 @@ namespace PlanetDiscover.Presentation.UI
                 vitalsCradle.Add(vitalLabelAnchors[vi]);
 
             // ==================== LEFT TACTICAL DOCK: ATRIBUTOS + ORDENS DE FROTA + SUPREMACIA ORBITAL ====================
-            // Reposicionado à esquerda acima da asa de propulsão (bottom: 267) e abaixo de .mine-remote-dock (bottom: 400).
+            // Reposicionado à esquerda acima da asa de propulsão (bottom: 264, height: 136 -> top: 400) e abaixo de .mine-remote-dock (bottom: 400).
             _leftTacticalDock = new VisualElement { name = "SpaceLeftTacticalDock" };
             _leftTacticalDock.style.position = Position.Absolute;
             _leftTacticalDock.style.left = 14;
-            _leftTacticalDock.style.bottom = 282;
+            _leftTacticalDock.style.bottom = 264;
             _leftTacticalDock.style.width = 428;
-            _leftTacticalDock.style.height = 108;
+            _leftTacticalDock.style.height = LeftTacticalDockHeightPx;
             _leftTacticalDock.style.flexDirection = FlexDirection.Column;
             _leftTacticalDock.style.justifyContent = Justify.SpaceBetween;
             _leftTacticalDock.style.paddingLeft = 30;
             _leftTacticalDock.style.paddingRight = 30;
-            _leftTacticalDock.style.paddingTop = 16;
-            _leftTacticalDock.style.paddingBottom = 16;
+            _leftTacticalDock.style.paddingTop = 18;
+            _leftTacticalDock.style.paddingBottom = 18;
             _leftTacticalDock.style.overflow = Overflow.Hidden;
-            _leftTacticalDock.style.transitionProperty = new List<StylePropertyName> { new StylePropertyName("bottom") };
-            _leftTacticalDock.style.transitionDuration = new List<TimeValue> { new TimeValue(0.22f, TimeUnit.Second) };
-            _leftTacticalDock.style.transitionTimingFunction = new List<EasingFunction> { new EasingFunction(EasingMode.EaseOut) };
+            _leftTacticalDock.style.transformOrigin = new TransformOrigin(Length.Percent(0f), Length.Percent(100f));
+            _leftTacticalDock.style.transitionProperty = new List<StylePropertyName>
+            {
+                new StylePropertyName("bottom"),
+                new StylePropertyName("scale")
+            };
+            _leftTacticalDock.style.transitionDuration = new List<TimeValue>
+            {
+                new TimeValue(0.22f, TimeUnit.Second),
+                new TimeValue(0.18f, TimeUnit.Second)
+            };
+            _leftTacticalDock.style.transitionTimingFunction = new List<EasingFunction>
+            {
+                new EasingFunction(EasingMode.EaseOut),
+                new EasingFunction(EasingMode.EaseOut)
+            };
             var leftTacTex = LoadSpaceArt(CosmicLeftTacticalPanelArtResource);
             if (leftTacTex != null)
             {
@@ -3284,6 +3365,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             _container.Add(_leftTacticalDock);
             _lastLeftTacticalChatOpen = false;
+            _lastLeftTacticalBottom = 264f;
 
             _statsStripLbl = new Label("ATQ 28  ·  DEF 14  ·  VEL 85 m/s");
             _statsStripLbl.pickingMode = PickingMode.Ignore;
@@ -3321,7 +3403,7 @@ namespace PlanetDiscover.Presentation.UI
                 fb.name = "SpaceFleetOrderBtn_" + capturedOrder;
                 fb.style.flexGrow = 1;
                 fb.style.flexBasis = 0;
-                fb.style.height = 22;
+                fb.style.height = 25;
                 fb.style.fontSize = 9.5f;
                 fb.style.paddingLeft = 4;
                 fb.style.paddingRight = 4;
@@ -3339,7 +3421,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var supWrap = new VisualElement { name = "SpaceOrbitalSupremacyWrap" };
             supWrap.pickingMode = PickingMode.Ignore;
-            supWrap.style.height = 18;
+            supWrap.style.height = 20;
             supWrap.style.backgroundColor = new Color(0f, 0f, 0f, 0.94f);
             SetBorder(supWrap, 1f, new Color(120f / 255f, 200f / 255f, 240f / 255f, 0.45f));
             SetRadius(supWrap, 9f);
@@ -3401,19 +3483,19 @@ namespace PlanetDiscover.Presentation.UI
             _skillsRightDock.Add(skillsBarRoot);
             AttachDockCrystalLightVfx(_skillsRightDock);
 
-            // Coordenadas exatas (cx%, cy%) medidas diretamente dos 7 encaixes octogonais em hud_cosmic_wing_right.png reconstruída (1280x740)
+            // Coordenadas exatas (cx%, cy%) centradas nos 7 encaixes octogonais em hud_cosmic_wing_right.png (1280x740 -> 546x316)
             Vector2[] socketCentersPct =
             {
-                new Vector2(23.79f, 50.38f), // [1] LaserTwin
-                new Vector2(38.66f, 39.96f), // [2] MissileSalvo
-                new Vector2(53.15f, 30.49f), // [3] ForceFieldOvercharge
-                new Vector2(76.06f, 36.98f), // [4] WarpSurge
-                new Vector2(34.05f, 77.53f), // [5] RegenAiPulse
-                new Vector2(49.03f, 67.65f), // [TAB] QuantumWarp
-                new Vector2(63.39f, 55.20f)  // [7] CosmicMine
+                new Vector2(23.62f, 49.60f), // [1] LaserTwin
+                new Vector2(38.51f, 39.19f), // [2] MissileSalvo
+                new Vector2(52.97f, 29.66f), // [3] ForceFieldOvercharge
+                new Vector2(75.91f, 36.16f), // [4] WarpSurge
+                new Vector2(33.90f, 76.69f), // [5] RegenAiPulse
+                new Vector2(48.85f, 66.81f), // [TAB] QuantumWarp
+                new Vector2(63.21f, 54.42f)  // [7] CosmicMine
             };
-            const float octW = 68f;
-            const float octH = 71f;
+            const float octW = 60f;
+            const float octH = 62f;
 
             var allSkills = MothershipLoadoutSystem.GetAllSkills();
             for (int i = 0; i < allSkills.Count; i++)
@@ -3464,8 +3546,8 @@ namespace PlanetDiscover.Presentation.UI
                 btn.style.borderTopWidth = 0; btn.style.borderBottomWidth = 0;
                 btn.style.borderLeftWidth = 0; btn.style.borderRightWidth = 0;
                 btn.style.overflow = Overflow.Hidden;
-                btn.style.borderTopLeftRadius = 18; btn.style.borderTopRightRadius = 18;
-                btn.style.borderBottomLeftRadius = 18; btn.style.borderBottomRightRadius = 18;
+                btn.style.borderTopLeftRadius = 16; btn.style.borderTopRightRadius = 16;
+                btn.style.borderBottomLeftRadius = 16; btn.style.borderBottomRightRadius = 16;
 
                 if (capturedId == MothershipSkillId.LaserTwin)
                 {
@@ -3486,9 +3568,9 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         if (evt.button == 0)
                         {
+                            UIInputBlocker.SwallowPointer();
                             _missileBtnPointerId = evt.pointerId;
-                            if (evt.target is VisualElement capVe) capVe.CapturePointer(evt.pointerId);
-                            else btn.CapturePointer(evt.pointerId);
+                            btn.CapturePointer(evt.pointerId);
                             _flightCtrl?.SetHudMissileHeld(true);
                         }
                     }, TrickleDown.TrickleDown);
@@ -3496,9 +3578,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         if (_missileBtnPointerId == evt.pointerId && evt.button == 0)
                         {
-                            if (evt.target is VisualElement relVe && relVe.HasPointerCapture(evt.pointerId))
-                                relVe.ReleasePointer(evt.pointerId);
-                            else if (btn.HasPointerCapture(evt.pointerId))
+                            if (btn.HasPointerCapture(evt.pointerId))
                                 btn.ReleasePointer(evt.pointerId);
                             _missileBtnPointerId = -1;
                             _flightCtrl?.SetHudMissileHeld(false);
@@ -3506,9 +3586,7 @@ namespace PlanetDiscover.Presentation.UI
                     }, TrickleDown.TrickleDown);
                     btn.RegisterCallback<PointerCancelEvent>(evt =>
                     {
-                        if (evt.target is VisualElement relVe && relVe.HasPointerCapture(evt.pointerId))
-                            relVe.ReleasePointer(evt.pointerId);
-                        else if (btn.HasPointerCapture(evt.pointerId))
+                        if (btn.HasPointerCapture(evt.pointerId))
                             btn.ReleasePointer(evt.pointerId);
                         _missileBtnPointerId = -1;
                         _flightCtrl?.SetHudMissileHeld(false);
@@ -3558,12 +3636,12 @@ namespace PlanetDiscover.Presentation.UI
                 iconImg.style.top = 0; iconImg.style.bottom = 0;
                 btn.Add(iconImg);
 
-                // 8 pips de fase contidos dentro do chanfro reto superior do octógono
+                // 8 pips de fase / carga contidos dentro do chanfro reto superior do octógono
                 var pipsRow = new VisualElement();
                 pipsRow.pickingMode = PickingMode.Ignore;
                 pipsRow.style.position = Position.Absolute;
-                pipsRow.style.left = 21; pipsRow.style.right = 21;
-                pipsRow.style.top = 9;
+                pipsRow.style.left = 10; pipsRow.style.right = 10;
+                pipsRow.style.top = 8;
                 pipsRow.style.flexDirection = FlexDirection.Row;
                 pipsRow.style.height = 2.5f;
                 btn.Add(pipsRow);
@@ -3589,14 +3667,14 @@ namespace PlanetDiscover.Presentation.UI
                 keyLbl.style.translate = new Translate(Length.Percent(-50f), 0f);
                 keyLbl.style.marginLeft = 0;
                 keyLbl.style.marginRight = 0;
-                keyLbl.style.top = 12.5f;
-                keyLbl.style.paddingLeft = 5;
-                keyLbl.style.paddingRight = 5;
+                keyLbl.style.top = 11.5f;
+                keyLbl.style.paddingLeft = 4;
+                keyLbl.style.paddingRight = 4;
                 keyLbl.style.paddingTop = 0;
                 keyLbl.style.paddingBottom = 0;
                 keyLbl.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.86f);
                 SetRadius(keyLbl, 5f);
-                keyLbl.style.fontSize = 8.5f;
+                keyLbl.style.fontSize = 8f;
                 keyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 keyLbl.style.color = new Color(1.00f, 0.92f, 0.56f);
                 keyLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -3620,15 +3698,15 @@ namespace PlanetDiscover.Presentation.UI
                 costLbl.style.translate = new Translate(Length.Percent(-50f), 0f);
                 costLbl.style.marginLeft = 0;
                 costLbl.style.marginRight = 0;
-                costLbl.style.bottom = 10.5f;
-                costLbl.style.maxWidth = 56;
-                costLbl.style.paddingLeft = 4;
-                costLbl.style.paddingRight = 4;
+                costLbl.style.bottom = 9f;
+                costLbl.style.maxWidth = 76;
+                costLbl.style.paddingLeft = 2;
+                costLbl.style.paddingRight = 2;
                 costLbl.style.paddingTop = 0;
                 costLbl.style.paddingBottom = 0;
-                costLbl.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.86f);
-                SetRadius(costLbl, 5f);
-                costLbl.style.fontSize = 7.2f;
+                costLbl.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.88f);
+                SetRadius(costLbl, 4f);
+                costLbl.style.fontSize = 8f;
                 costLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 costLbl.style.color = new Color(0.84f, 0.96f, 1.00f);
                 costLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -3636,15 +3714,14 @@ namespace PlanetDiscover.Presentation.UI
                 costLbl.style.whiteSpace = WhiteSpace.NoWrap;
                 costLbl.style.overflow = Overflow.Hidden;
                 costLbl.style.textOverflow = TextOverflow.Ellipsis;
-                btn.Add(costLbl);
 
                 // Trilha contida da barra de carga/buff na base do octógono (zero vazamento lateral!)
                 var buffBarTrack = new VisualElement();
                 buffBarTrack.pickingMode = PickingMode.Ignore;
                 buffBarTrack.style.position = Position.Absolute;
-                buffBarTrack.style.left = 21;
-                buffBarTrack.style.right = 21;
-                buffBarTrack.style.bottom = 6;
+                buffBarTrack.style.left = 10;
+                buffBarTrack.style.right = 10;
+                buffBarTrack.style.bottom = 5.5f;
                 buffBarTrack.style.height = 3;
                 buffBarTrack.style.backgroundColor = new Color(0f, 0f, 0f, 0.65f);
                 buffBarTrack.style.overflow = Overflow.Hidden;
@@ -3692,24 +3769,26 @@ namespace PlanetDiscover.Presentation.UI
 
                 var overloadVfx = AttachSlotOverloadVfx(slotAnchor, btn, sk.Id);
                 cdBigLbl.BringToFront();
+                // Montado no slotAnchor (Overflow.Visible) para que maxWidth=76 nunca seja recortado pelo btn 60x62
+                slotAnchor.Add(costLbl);
 
-                // Rótulo curto em cápsula escura dourada logo abaixo do octógono (sobre o rodapé da arte reconstruída)
-                var nameLbl = new Label(LocalizationCatalog.T(sk.ShortTagPt, sk.ShortTagEn));
+                // Rótulo curto em cápsula escura dourada logo abaixo do octógono (zero sobreposição entre slots!)
+                var nameLbl = new Label(LocalizationCatalog.T(sk.ShortTagPt, sk.ShortTagEn, GameSettingsManager.CurrentLanguage));
                 nameLbl.pickingMode = PickingMode.Ignore;
                 nameLbl.style.position = Position.Absolute;
                 nameLbl.style.left = Length.Percent(50f);
                 nameLbl.style.translate = new Translate(Length.Percent(-50f), 0f);
                 nameLbl.style.marginLeft = 0;
                 nameLbl.style.marginRight = 0;
-                nameLbl.style.top = octH - 1;
-                nameLbl.style.paddingLeft = 6;
-                nameLbl.style.paddingRight = 6;
+                nameLbl.style.top = octH - 3;
+                nameLbl.style.paddingLeft = 5;
+                nameLbl.style.paddingRight = 5;
                 nameLbl.style.paddingTop = 1;
                 nameLbl.style.paddingBottom = 1;
                 nameLbl.style.backgroundColor = new Color(0.020f, 0.020f, 0.020f, 0.92f);
                 SetBorder(nameLbl, 1f, new Color(0.84f, 0.68f, 0.34f, 0.45f));
                 SetRadius(nameLbl, 5f);
-                nameLbl.style.fontSize = 8.5f;
+                nameLbl.style.fontSize = 8f;
                 nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 nameLbl.style.color = new Color(0.98f, 0.94f, 0.82f);
                 nameLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -3754,12 +3833,14 @@ namespace PlanetDiscover.Presentation.UI
                 _smDebuffScreenFx.PlaceBehind(smRoot);
             else if (_tacticalLayer != null && _smDebuffScreenFx.parent == _container && _tacticalLayer.parent == _container)
                 _smDebuffScreenFx.PlaceBehind(_tacticalLayer);
-            _propulsionControl?.ModalScrim?.BringToFront();
             _tutorialOverlay = new SpaceFlightTutorialOverlay(
                 _container,
                 onOpenSettings: () => _onOpenSettings?.Invoke(),
                 onClosed: () => _flightCtrl?.NotifySpaceFlightTutorialClosed());
             BuildCosmicTacticalStripAndModals();
+            // Mantém o alarme RWR acima da camada tática, warning pill, radar e doca de habilidades
+            _rwrFxRoot?.BringToFront();
+            _propulsionControl?.ModalScrim?.BringToFront();
             _isBuilt = true;
         }
 
@@ -6194,6 +6275,7 @@ namespace PlanetDiscover.Presentation.UI
             _rwrFxRoot = new VisualElement { name = "SpaceRwrLockWarningLayer" };
             _rwrFxRoot.pickingMode = PickingMode.Ignore;
             _rwrFxRoot.AddToClassList("rwr-lock-overlay-root");
+            _rwrFxRoot.style.display = DisplayStyle.None;
             _container.Add(_rwrFxRoot);
 
             _rwrVignetteImg = new Image
@@ -6221,7 +6303,7 @@ namespace PlanetDiscover.Presentation.UI
             _rwrBannerIcon.AddToClassList("rwr-lock-banner-icon");
             _rwrBanner.Add(_rwrBannerIcon);
 
-            _rwrBannerLbl = new Label(LocalizationCatalog.T("ALERTA: VOCÊ ESTÁ NA MIRA!", "LOCK-ON WARNING!"))
+            _rwrBannerLbl = new Label(LocalizationCatalog.T("ALERTA: VOCÊ ESTÁ NA MIRA!", "LOCK-ON WARNING!", GameSettingsManager.CurrentLanguage))
             {
                 name = "SpaceRwrWarningLabel",
                 pickingMode = PickingMode.Ignore
@@ -6244,10 +6326,13 @@ namespace PlanetDiscover.Presentation.UI
             if (!rwrActive)
             {
                 if (_rwrVignetteImg != null) _rwrVignetteImg.style.opacity = 0f;
+                if (_rwrBanner != null) _rwrBanner.style.opacity = 0f;
                 _rwrBanner?.EnableInClassList("rwr-lock-banner--active", false);
                 _rwrBanner?.EnableInClassList("rwr-lock-banner--launched", false);
+                _rwrFxRoot.style.display = DisplayStyle.None;
                 return;
             }
+            _rwrFxRoot.style.display = DisplayStyle.Flex;
 
             if (_rwrVignetteTex == null)
             {
@@ -6277,9 +6362,10 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (_rwrBannerLbl != null)
             {
+                var rwrLang = GameSettingsManager.CurrentLanguage;
                 _rwrBannerLbl.text = launched
-                    ? LocalizationCatalog.T("MÍSSIL INIMIGO A CAMINHO!", "MISSILE INCOMING!")
-                    : LocalizationCatalog.T("ALERTA: VOCÊ ESTÁ NA MIRA!", "LOCK-ON WARNING!");
+                    ? LocalizationCatalog.T("MÍSSIL INIMIGO A CAMINHO!", "MISSILE INCOMING!", rwrLang)
+                    : LocalizationCatalog.T("ALERTA: VOCÊ ESTÁ NA MIRA!", "LOCK-ON WARNING!", rwrLang);
             }
         }
 

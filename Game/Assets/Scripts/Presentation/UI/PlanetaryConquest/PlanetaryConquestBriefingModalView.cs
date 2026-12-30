@@ -305,8 +305,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine",
                 en ? "Warcraft Harvesters (Spider Rover | Hover Drone | Golem)" : "Coletores Warcraft (Rover Aranha | Hover Drone | Golem)",
                 en
-                    ? "Automatically harvest Crystals, Metals & Organic Matter to fund Lv.1 to Lv.5 upgrades and armies (watch Upkeep tiers 50/80!)."
-                    : "Coletam Cristais, Metais e Matéria Orgânica automaticamente para financiar upgrades Nv.1 a 5 e tropas (atenção ao Upkeep 50/80!).");
+                    ? "Automatically harvest Crystals & Metals to fund Lv.1 to Lv.5 base upgrades (Organic Matter is exclusive for living troops; watch Upkeep tiers 50/80!)."
+                    : "Coletam Cristais e Metais automaticamente para financiar upgrades Nv.1 a 5 da base (Matéria Orgânica é exclusiva para tropas vivas; atenção ao Upkeep 50/80!).");
 
             // Right: Base Arconde + Defending Generals
             var colArc = new VisualElement();

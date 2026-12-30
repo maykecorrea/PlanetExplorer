@@ -679,10 +679,12 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _showcaseBurstImg = new Image { image = burstTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 _showcaseBurstImg.AddToClassList("sf-showcase-burst");
+                _showcaseBurstImg.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
                 iconWrap.Add(_showcaseBurstImg);
             }
             _showcaseIconImg = new Image { scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
             _showcaseIconImg.AddToClassList("sf-showcase-icon");
+            _showcaseIconImg.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
             iconWrap.Add(_showcaseIconImg);
 
             var showcaseInfo = new VisualElement();
@@ -1092,10 +1094,6 @@ namespace PlanetDiscover.Presentation.UI
                 case 8: // Zigue-zague temporal
                     p.BeginPath(); p.MoveTo(T(-0.42f, -0.52f)); p.LineTo(T(0.40f, -0.22f)); p.LineTo(T(-0.38f, 0.16f)); p.LineTo(T(0.42f, 0.54f)); p.Stroke();
                     break;
-                case 9: // Arco sagrado aberto
-                    p.BeginPath(); p.Arc(c, s * 0.46f, Angle.Degrees(Mathf.Rad2Deg * rotRad + 30f), Angle.Degrees(Mathf.Rad2Deg * rotRad + 310f)); p.Stroke();
-                    p.BeginPath(); p.MoveTo(T(0f, -0.22f)); p.LineTo(T(0f, 0.24f)); p.Stroke();
-                    break;
                 case 10: // Asa geométrica ANU
                     p.BeginPath(); p.MoveTo(T(-0.54f, -0.34f)); p.LineTo(T(-0.14f, 0.30f)); p.LineTo(T(0.14f, 0.30f)); p.LineTo(T(0.54f, -0.34f)); p.Stroke();
                     p.BeginPath(); p.MoveTo(T(-0.30f, -0.50f)); p.LineTo(T(0.30f, -0.50f)); p.Stroke();
@@ -1441,34 +1439,61 @@ namespace PlanetDiscover.Presentation.UI
             var p = ctx.painter2D;
             float t = _vfxAnimTime;
 
-            // Brilho radial suave atrás do pedestal do ícone (padding-left 24 + metade de 136 = 92px)
+            // Anéis orbitais sutis e partículas estritamente FORA dos limites do ícone (136x136 em x=24..160, centro=92px)
             Vector2 center = new Vector2(92f, rect.height * 0.5f);
             float breath = 0.85f + 0.15f * Mathf.Sin(t * 2.1f);
             Color glowRgb = _showcaseSelectedIsHolo
                 ? new Color(0.24f, 0.88f, 1.00f, 1f)
                 : new Color(1.00f, 0.76f, 0.28f, 1f);
+            float maxSafeOrbit = Mathf.Min(center.x - 4f, center.y - 4f);
+            p.lineCap = LineCap.Round;
             for (int ring = 0; ring < 3; ring++)
             {
-                float rad = 64f - ring * 16f;
-                float a = (0.028f + ring * 0.014f) * breath;
-                p.fillColor = new Color(glowRgb.r, glowRgb.g, glowRgb.b, a);
+                float rad = 74f + ring * 6f;
+                if (rad > maxSafeOrbit) continue;
+                float a = (0.11f - ring * 0.025f) * breath;
+                float startDeg = (t * (14f + ring * 7f) * (ring % 2 == 0 ? 1f : -1f) + ring * 55f) % 360f;
+                p.lineWidth = ring == 0 ? 1.35f : 1.0f;
+                p.strokeColor = new Color(glowRgb.r, glowRgb.g, glowRgb.b, a);
                 p.BeginPath();
-                p.Arc(center, rad, Angle.Degrees(0f), Angle.Degrees(360f));
-                p.Fill();
+                p.Arc(center, rad, Angle.Degrees(startDeg), Angle.Degrees(startDeg + 110f));
+                p.Stroke();
+                p.BeginPath();
+                p.Arc(center, rad, Angle.Degrees(startDeg + 180f), Angle.Degrees(startDeg + 290f));
+                p.Stroke();
             }
 
-            // Partículas sutis flutuando no fundo atrás do ícone
+            // Micro-partículas orbitando nos anéis externos (fora do canhão)
+            for (int i = 0; i < 6; i++)
+            {
+                float orbitR = 74f + (i % 3) * 6f;
+                if (orbitR > maxSafeOrbit) continue;
+                float ang = t * (0.45f + (i % 3) * 0.14f) * (i % 2 == 0 ? 1f : -1f) + i * 1.047f;
+                Vector2 opos = center + new Vector2(Mathf.Cos(ang) * orbitR, Mathf.Sin(ang) * orbitR);
+                float oa = (0.20f + 0.12f * Mathf.Sin(t * 2.6f + i)) * breath;
+                p.fillColor = _showcaseSelectedIsHolo
+                    ? new Color(0.45f, 0.96f, 1.00f, oa)
+                    : new Color(1.00f, 0.80f + (i % 2) * 0.12f, 0.36f, oa);
+                p.BeginPath(); p.Arc(opos, 1.2f + (i % 2) * 0.45f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
+            }
+
+            // Partículas sutis flutuando no fundo longe da área do ícone (raio livre = 88px cobre cantos de 124x124)
+            const float showcaseClearRadius = 88f;
+            float showcaseClearSq = showcaseClearRadius * showcaseClearRadius;
             for (int i = 0; i < 10; i++)
             {
                 float phase = (t * (0.18f + (i % 4) * 0.045f) + i * 0.157f) % 1f;
                 float px = 22f + ((i * 73.7f) % Mathf.Max(40f, rect.width - 44f)) + Mathf.Sin(t * 1.4f + i * 1.7f) * 6f;
                 float py = rect.height * (1.0f - phase);
-                float alpha = Mathf.Sin(phase * Mathf.PI) * 0.26f;
+                Vector2 pos = new Vector2(px, py);
+                if ((pos - center).sqrMagnitude < showcaseClearSq) continue;
+
+                float alpha = Mathf.Sin(phase * Mathf.PI) * 0.24f;
                 float r = 1.1f + (i % 2) * 0.55f;
                 p.fillColor = _showcaseSelectedIsHolo
                     ? new Color(0.45f, 0.96f, 1.00f, alpha)
                     : new Color(1.00f, 0.78f + (i % 2) * 0.14f, 0.34f, alpha);
-                p.BeginPath(); p.Arc(new Vector2(px, py), r, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
+                p.BeginPath(); p.Arc(pos, r, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
             }
         }
 
@@ -1489,9 +1514,9 @@ namespace PlanetDiscover.Presentation.UI
 
             bool isSplit = isConfirmForge || isBlueprintUnlock || isDecodeResult;
             Vector2 iconCenter = isSplit
-                ? new Vector2(rect.width * 0.255f, rect.height * 0.50f)
+                ? new Vector2(rect.width * 0.222f, rect.height * 0.50f)
                 : new Vector2(rect.width * 0.5f, rect.height * 0.43f);
-            float clearRadius = isSplit ? 148f : 120f;
+            float clearRadius = isSplit ? 184f : 120f;
 
             // Poeira cósmica discreta flutuando longe do ícone (zero arcos meia-lua, zero scanline)
             int count = (isResult || isDecodeSuccess || isConfirmForge || isBlueprintUnlock) ? 14 : 10;
@@ -1738,6 +1763,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                     img.AddToClassList("sf-card-icon");
+                    img.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
                     iconBox.Add(img);
                 }
                 top.Add(iconBox);
@@ -1840,7 +1866,7 @@ namespace PlanetDiscover.Presentation.UI
                 _showcaseFrameImg.style.display = DisplayStyle.None;
             }
             if (_showcaseBurstImg != null)
-                _showcaseBurstImg.style.opacity = unlocked ? 0.50f : 0.25f;
+                _showcaseBurstImg.style.opacity = unlocked ? 0.16f : 0.10f;
 
             string iconPath = !string.IsNullOrEmpty(def.ThumbnailResourcePath)
                 ? def.ThumbnailResourcePath
@@ -2232,7 +2258,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var burst = new Image { image = burstTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 burst.AddToClassList("sf-sub-stage-burst");
-                burst.style.opacity = 0.20f;
+                burst.style.opacity = 0.16f;
+                burst.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
                 stage.Add(burst);
             }
             string iconPath = !string.IsNullOrEmpty(def.ThumbnailResourcePath) ? def.ThumbnailResourcePath : MothershipLoadoutSystem.GetSlotDefaultIconPath(recipe.Slot);
@@ -2280,7 +2307,6 @@ namespace PlanetDiscover.Presentation.UI
 
             var costs = new VisualElement();
             costs.AddToClassList("sf-sub-cost-grid");
-            costs.style.flexWrap = Wrap.NoWrap;
             costs.Add(StyleSubCostTileThird(MakeSubCostTile(MetalsIconPath, LocalizationCatalog.T($"-{recipe.MetalsCost} Metais", $"-{recipe.MetalsCost} Metals"), isHolo: false), isLast: false));
             costs.Add(StyleSubCostTileThird(MakeSubCostTile(MineralsIconPath, LocalizationCatalog.T($"-{recipe.MineralsCost} Minerais", $"-{recipe.MineralsCost} Minerals"), isHolo: false), isLast: false));
             costs.Add(StyleSubCostTileThird(MakeSubCostTile(SovereignsIconPath, $"-{recipe.SovereignsCost:N0} SOB", isHolo: false), isLast: true));
@@ -2380,11 +2406,14 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var burst = new Image { image = burstTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 burst.AddToClassList("sf-sub-burst-bg");
+                burst.style.opacity = 0.16f;
+                burst.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
                 heroRow.Add(burst);
             }
             string iconPath = !string.IsNullOrEmpty(def.ThumbnailResourcePath) ? def.ThumbnailResourcePath : MothershipLoadoutSystem.GetSlotDefaultIconPath(recipe.Slot);
             var icon = new Image { image = LoadTex(iconPath), scaleMode = ScaleMode.ScaleToFit };
             icon.AddToClassList("sf-sub-icon");
+            icon.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
             heroRow.Add(icon);
 
             var currentStats = MothershipLoadoutSystem.ComputeStats(_session?.GetOrCreateMothershipLoadout());
@@ -2487,7 +2516,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var burst = new Image { image = burstTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 burst.AddToClassList("sf-sub-stage-burst");
-                burst.style.opacity = 0.20f;
+                burst.style.opacity = 0.16f;
+                burst.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
                 stage.Add(burst);
             }
 
@@ -2520,6 +2550,7 @@ namespace PlanetDiscover.Presentation.UI
             bpIcon.AddToClassList("sf-sub-bp-inset-img");
             bpIcon.style.width = 44f;
             bpIcon.style.height = 44f;
+            bpIcon.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
             bpInset.Add(bpIcon);
             bpHeaderRow.Add(bpInset);
 
@@ -2550,7 +2581,6 @@ namespace PlanetDiscover.Presentation.UI
 
             var costPreview = new VisualElement();
             costPreview.AddToClassList("sf-sub-cost-grid");
-            costPreview.style.flexWrap = Wrap.NoWrap;
             costPreview.Add(StyleSubCostTileThird(MakeSubCostTile(MetalsIconPath, LocalizationCatalog.T($"{recipe.MetalsCost} Metais", $"{recipe.MetalsCost} Metals"), isHolo: true), isLast: false));
             costPreview.Add(StyleSubCostTileThird(MakeSubCostTile(MineralsIconPath, LocalizationCatalog.T($"{recipe.MineralsCost} Minerais", $"{recipe.MineralsCost} Minerals"), isHolo: true), isLast: false));
             costPreview.Add(StyleSubCostTileThird(MakeSubCostTile(SovereignsIconPath, $"{recipe.SovereignsCost:N0} SOB", isHolo: true), isLast: true));
@@ -2801,20 +2831,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var aura = new Image { image = auraTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 aura.AddToClassList("sf-sub-aura-bg");
-                aura.style.opacity = 0.32f;
-                aura.style.backgroundColor = Color.clear;
+                aura.style.opacity = 0.16f;
+                aura.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
                 stage.Add(aura);
-            }
-            if (success)
-            {
-                var burstTex = LoadTex(ResultBurstResourcePath);
-                if (burstTex != null)
-                {
-                    var burst = new Image { image = burstTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                    burst.AddToClassList("sf-sub-stage-burst");
-                    burst.style.opacity = 0.20f;
-                    stage.Add(burst);
-                }
             }
 
             if (def != null && recipe != null)
@@ -2861,6 +2880,7 @@ namespace PlanetDiscover.Presentation.UI
                 crestImg.AddToClassList("sf-sub-crest-inset-img");
                 crestImg.style.width = 36f;
                 crestImg.style.height = 36f;
+                crestImg.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
                 crestInset.Add(crestImg);
                 statusRow.Add(crestInset);
             }
@@ -2875,6 +2895,7 @@ namespace PlanetDiscover.Presentation.UI
             statusPill.style.marginBottom = 0f;
             statusPill.style.alignSelf = Align.Center;
             statusPill.style.flexShrink = 1f;
+            statusPill.style.whiteSpace = WhiteSpace.Normal;
             statusRow.Add(statusPill);
             infoCol.Add(statusRow);
 
@@ -2913,7 +2934,6 @@ namespace PlanetDiscover.Presentation.UI
                     var have = ShipForgeBlueprintSystem.ReadMaterials(_session?.ResourceMine, _session?.Inventory);
                     var costPreview = new VisualElement();
                     costPreview.AddToClassList("sf-sub-cost-grid");
-                    costPreview.style.flexWrap = Wrap.NoWrap;
                     costPreview.Add(StyleSubCostTileThird(MakeSubCostTile(MetalsIconPath,
                         LocalizationCatalog.T($"{recipe.MetalsCost} Metais", $"{recipe.MetalsCost} Metals"),
                         isHolo: true, isMissing: have.HaveMetals < recipe.MetalsCost), isLast: false));
@@ -3150,6 +3170,7 @@ namespace PlanetDiscover.Presentation.UI
             string iconPath = !string.IsNullOrEmpty(def.ThumbnailResourcePath) ? def.ThumbnailResourcePath : MothershipLoadoutSystem.GetSlotDefaultIconPath(recipe.Slot);
             var icon = new Image { image = LoadTex(iconPath), scaleMode = ScaleMode.ScaleToFit };
             icon.AddToClassList("sf-sub-icon");
+            icon.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
             heroRow.Add(icon);
 
             var body = new Label(LocalizationCatalog.T(
@@ -3271,9 +3292,10 @@ namespace PlanetDiscover.Presentation.UI
 
         private static void StyleSplitStageIcon(Image icon)
         {
-            icon.style.width = 200f;
-            icon.style.height = 200f;
-            icon.style.backgroundColor = Color.clear;
+            icon.style.width = 256f;
+            icon.style.height = 256f;
+            icon.style.maxWidth = Length.Percent(100f);
+            icon.style.backgroundColor = new Color(0f, 0f, 0f, 0f);
             icon.style.flexShrink = 1f;
         }
 
@@ -3287,9 +3309,6 @@ namespace PlanetDiscover.Presentation.UI
 
         private static void StyleInlineInset(VisualElement inset, float size, float pad)
         {
-            inset.style.position = Position.Relative;
-            inset.style.left = StyleKeyword.Auto;
-            inset.style.top = StyleKeyword.Auto;
             inset.style.width = size;
             inset.style.height = size;
             inset.style.paddingLeft = pad;
@@ -3297,19 +3316,22 @@ namespace PlanetDiscover.Presentation.UI
             inset.style.paddingTop = pad;
             inset.style.paddingBottom = pad;
             inset.style.marginRight = 10f;
+            inset.style.alignItems = Align.Center;
+            inset.style.justifyContent = Justify.Center;
             inset.style.flexShrink = 0f;
         }
 
         private static VisualElement StyleSubCostTileThird(VisualElement tile, bool isLast)
         {
-            tile.style.width = Length.Percent(32f);
-            tile.style.flexGrow = 0f;
-            tile.style.flexShrink = 0f;
-            tile.style.flexBasis = StyleKeyword.Auto;
-            tile.style.marginRight = 0f;
-            tile.style.marginBottom = 0f;
-            tile.style.paddingLeft = 8f;
-            tile.style.paddingRight = 8f;
+            tile.style.width = StyleKeyword.Auto;
+            tile.style.minWidth = 132f;
+            tile.style.flexGrow = 1f;
+            tile.style.flexShrink = 1f;
+            tile.style.flexBasis = 0f;
+            tile.style.marginRight = isLast ? 0f : 10f;
+            tile.style.marginBottom = 4f;
+            tile.style.paddingLeft = 10f;
+            tile.style.paddingRight = 10f;
             return tile;
         }
 

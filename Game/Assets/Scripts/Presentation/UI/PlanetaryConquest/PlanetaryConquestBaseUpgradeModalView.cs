@@ -27,9 +27,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
     ///   (1) GroundClasses (22 Classes + 13 Unicos + taticas/orbitais terrestres ANU, busca e filtros dinamicos),
     ///   (2) MonstersAndShips (Monstros ANU + Taticas + Naves + Lote D Orbital + 3 Coletores),
     ///   (3) ArchonIntel (6 Generais + 13 Exclusivas Arconde + 4 Lote D Arconde + 11 Monstros + 5 Naves),
-    ///   (4) TechTreeAndBases (economia/min incl. Organico/Upkeep, 5 Wave Presets, grafo Tier 1->5 e Ghost Build),
+    ///   (4) TechTreeAndBases (economia/min incl. Upkeep, 5 Wave Presets, grafo Tier 1->5 e Ghost Build),
     ///   (5) Bestiary (todos os 60 creeps neutros/planetarios por tier Verde/Laranja/Vermelho/Boss!).
-    /// - Badges reais PNG para camada (SOLO/AEREA/COSMICA), SquadUnitTags, Spell/Divine, Upkeep e Organico.
+    /// - Badges reais PNG para camada (SOLO/AEREA/COSMICA), SquadUnitTags, Spell/Divine e Upkeep.
     /// - Localizacao PT/EN e zero emojis/glifos Unicode de icone.
     /// </summary>
     public sealed class PlanetaryConquestBaseUpgradeModalView : MonoBehaviour
@@ -40,7 +40,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         public const string IconCrystal = IconsBasePath + "icon_pc_crystal";
         public const string IconMetal = IconsBasePath + "icon_pc_metal";
-        public const string IconOrganic = IconsBasePath + "icon_pc_organic";
         public const string IconSupply = IconsBasePath + "icon_pc_supply";
         public const string IconWave = IconsBasePath + "icon_pc_wave";
         public const string IconUpgrade = IconsBasePath + "icon_pc_upgrade";
@@ -88,7 +87,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
         private string _lastStructQueueSignature = "";
 
         // Referencias ao vivo para evitar perda de foco/scroll/hover
-        private Label _liveCrystalLbl, _liveMetalLbl, _liveOrganicLbl, _liveSupplyLbl, _liveUpkeepLbl, _liveWaveLbl;
+        private Label _liveCrystalLbl, _liveMetalLbl, _liveSupplyLbl, _liveUpkeepLbl, _liveWaveLbl;
         private VisualElement _liveUpkeepRow, _liveUpkeepIcon;
         private VisualElement _liveQueueList;
         private VisualElement _liveGridContainer;
@@ -215,7 +214,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             bool en = IsEnglish;
             if (_liveCrystalLbl != null) _liveCrystalLbl.text = en ? $"Crystals: {p.Minerals}" : $"Cristais: {p.Minerals}";
             if (_liveMetalLbl != null) _liveMetalLbl.text = $"Metal: {p.Metals}";
-            if (_liveOrganicLbl != null) _liveOrganicLbl.text = en ? $"Organic: {p.Organic}" : $"Org.: {p.Organic}";
             if (_liveSupplyLbl != null) _liveSupplyLbl.text = en ? $"Supply: {p.SupplyUsed}/{p.SupplyCap}" : $"Sup.: {p.SupplyUsed}/{p.SupplyCap}";
             if (_liveUpkeepLbl != null)
             {
@@ -284,7 +282,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             frame.pickingMode = PickingMode.Ignore;
             shell.Add(frame);
 
-            // Header + Resources (100% PNG icons incl. Organic + Upkeep)
+            // Header + Resources (100% PNG icons incl. Upkeep)
             var header = new VisualElement();
             header.AddToClassList("pc-header-bar");
             shell.Add(header);
@@ -317,7 +315,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
             _liveCrystalLbl = AddResPillWithIcon(resStrip, IconCrystal, en ? $"Crystals: {p.Minerals}" : $"Cristais: {p.Minerals}", "pc-res-pill-row--crystal", "pc-res-pill-text--crystal");
             _liveMetalLbl = AddResPillWithIcon(resStrip, IconMetal, $"Metal: {p.Metals}", "pc-res-pill-row--metal", "pc-res-pill-text--metal");
-            _liveOrganicLbl = AddResPillWithIcon(resStrip, IconOrganic, en ? $"Organic: {p.Organic}" : $"Org.: {p.Organic}", "pc-res-pill-row--organic", "pc-res-pill-text--organic");
             _liveSupplyLbl = AddResPillWithIcon(resStrip, IconSupply, en ? $"Supply: {p.SupplyUsed}/{p.SupplyCap}" : $"Sup.: {p.SupplyUsed}/{p.SupplyCap}", "pc-res-pill-row--supply", "pc-res-pill-text--supply");
 
             float upkeepMult = SquadCombatRules.UpkeepMultiplier(p.SupplyUsed, _sim.UpkeepEnabled);
@@ -512,7 +509,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 (SquadStructureBranch.MineRefinery, _human == SquadFaction.Void ? SquadConquestCatalog.VoidMineExtractor : SquadConquestCatalog.ExpMineRefinery,
                     en ? "REFINERY & WARCRAFT HARVESTERS" : "REFINARIA & COLETORES WARCRAFT",
                     "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine",
-                    en ? "Increases carry capacity and harvest speed for Crystals, Metals & Organic." : "Aumenta carga e velocidade dos Rovers, Drones e Golens em Cristais, Metais e Orgânicos.")
+                    en ? "Increases carry capacity and harvest speed for Crystals & Metals (Organic is for living troops only)." : "Aumenta carga e velocidade dos Rovers, Drones e Golens em Cristais e Metais (Orgânica é exclusiva para tropas vivas).")
             };
 
             foreach (var item in branches)
@@ -1011,7 +1008,6 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
             AddEconCard(econGrid, IconCrystal, $"{econ.MineralsPerMin}/min", en ? "EST. CRYSTALS" : "CRISTAIS ESTIM.", false);
             AddEconCard(econGrid, IconMetal, $"{econ.MetalsPerMin}/min", en ? "EST. METAL" : "METAL ESTIM.", false);
-            AddEconCard(econGrid, IconOrganic, $"{econ.OrganicPerMin}/min", en ? "EST. ORGANIC" : "ORGÂNICO ESTIM.", false);
             AddEconCard(econGrid, upIcon, $"{upPct}%", upLabel, upMult < 0.99f);
             AddEconCard(econGrid, IconWorker, $"{econ.ActiveMiners}", en ? "ACTIVE MINERS" : "COLETORES ATIVOS", false);
             AddEconCard(econGrid, econ.IdleWorkers > 0 ? IconWarning : IconWorker, $"{econ.IdleWorkers}", en ? "IDLE [.]" : "OCIOSOS [.]", econ.IdleWorkers > 0);

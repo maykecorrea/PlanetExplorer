@@ -104,7 +104,7 @@ namespace PlanetDiscover.Core.Base
             new BaseBuildingDefinition
             {
                 Id = "barn_building", NamePt = "Biodomo Celeiro", NameEn = "Biodome Barn",
-                RolePt = "Abriga os animais e a produção orgânica.", RoleEn = "Houses animals and organic production.",
+                RolePt = "Abriga os animais da fazenda e recursos para tropas vivas.", RoleEn = "Houses farm animals and supplies for living troops.",
                 Width = 2, Depth = 2, Cost = new BaseBuildCost(320, 6, 3, 0), MaxCount = 1,
                 ModelResourcePath = "Models/Stage01Props/base_cosmic_bonsai", ModelScale = 1.05f,
                 ThumbnailResourcePath = ThumbnailFolder + "thumb_barn_building", RevealRadiusTiles = 5
@@ -173,7 +173,7 @@ namespace PlanetDiscover.Core.Base
             new BaseBuildingDefinition
             {
                 Id = "anu_astral_shrine", NamePt = "Santuário Astral", NameEn = "Astral Shrine",
-                RolePt = "Potencializa bio-ressonância orgânica e moral do esquadrão.", RoleEn = "Boosts organic bio-resonance and squad morale.",
+                RolePt = "Potencializa moral e vitalidade das tropas vivas do esquadrão.", RoleEn = "Boosts morale and vitality of living squad troops.",
                 Width = 2, Depth = 2, Cost = new BaseBuildCost(420, 8, 10, 0), MaxCount = 2,
                 ModelResourcePath = RtsBaseModelFolder + "anu_astral_shrine", ModelScale = 1.0f,
                 ThumbnailResourcePath = RtsModuleIconFolder + "icon_mod_anu_astral_shrine", RevealRadiusTiles = 8

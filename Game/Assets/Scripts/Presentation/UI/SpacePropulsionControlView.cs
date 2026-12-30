@@ -284,6 +284,10 @@ namespace PlanetDiscover.Presentation.UI
         public const string CosmicFxLightningLeftWarpResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_lightning_left_warp";
         public const string CosmicFxSparkTipResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_spark_tip";
         private const float WingBaseWidthPx = 428f;
+        public const float WingBaseHeightPx = 239f;
+        public const float WingFooterOverhangPx = 23f;
+        public const float WingBottomScreenClearancePx = 13f;
+        public const float WingChatOpenBaseBottomPx = 488f;
 
         private sealed class CurvedChannelFx
         {
@@ -314,6 +318,12 @@ namespace PlanetDiscover.Presentation.UI
         public VisualElement ModalScrim { get; private set; }
         public bool IsModalOpen { get; private set; }
         public bool HasWarpFuelBar => _hudWarpFuelBar != null && _hudWarpFuelCaption != null;
+        public float CurrentHudScale => _currentHudScale;
+
+        private float _currentHudScale = 1f;
+        private float _lastPanelHeight;
+        private bool _lastChatOpen;
+        private float _lastAppliedBottomPx = -1f;
 
         private Label _hudSpeedLabel;
         private Label _hudGForceLabel;
@@ -432,10 +442,63 @@ namespace PlanetDiscover.Presentation.UI
             GameCursorTheme.SetUiPointerRequired("space-propulsion-modal", false);
         }
 
+        /// <summary>
+        /// Calcula a distância bottom (em px) da asa esquerda mantendo o rodapé de atalhos
+        /// acima da borda inferior (12..14px) e impedindo que o card saia do topo quando o chat está aberto.
+        /// </summary>
+        public static float ComputeHudBottomClearancePx(float scale, bool chatOpen, float panelHeight = 0f)
+        {
+            float safeScale = float.IsNaN(scale) || scale <= 0f ? 1f : Mathf.Clamp(scale, 0.5f, 1.5f);
+            float closedBottom = Mathf.Round(WingFooterOverhangPx * safeScale + WingBottomScreenClearancePx);
+            if (!chatOpen)
+                return closedBottom;
+
+            float chatBottom = WingChatOpenBaseBottomPx;
+            if (!float.IsNaN(panelHeight) && panelHeight > 120f)
+            {
+                float maxBottom = Mathf.Max(closedBottom, Mathf.Round(panelHeight - WingBaseHeightPx * safeScale - 16f));
+                chatBottom = Mathf.Min(chatBottom, maxBottom);
+            }
+            return chatBottom;
+        }
+
+        /// <summary>
+        /// Aplica escala responsiva ancorada no canto inferior esquerdo (0%, 100%) com folga inferior segura.
+        /// </summary>
+        public void ApplyResponsiveScale(float scale, float panelHeight = 0f)
+        {
+            if (HudCard == null) return;
+            float safeScale = float.IsNaN(scale) || scale <= 0f ? 1f : Mathf.Clamp(scale, 0.5f, 1.5f);
+            _currentHudScale = safeScale;
+            if (!float.IsNaN(panelHeight) && panelHeight > 120f)
+                _lastPanelHeight = panelHeight;
+
+            HudCard.style.transformOrigin = new TransformOrigin(Length.Percent(0f), Length.Percent(100f));
+            HudCard.style.scale = new StyleScale(new Scale(new Vector3(safeScale, safeScale, 1f)));
+            ApplyHudBottomClearance(_lastChatOpen);
+        }
+
+        private void ApplyHudBottomClearance(bool chatOpen, float livePanelHeight = 0f)
+        {
+            if (HudCard == null) return;
+            _lastChatOpen = chatOpen;
+            if (!float.IsNaN(livePanelHeight) && livePanelHeight > 120f)
+                _lastPanelHeight = livePanelHeight;
+
+            float targetBottom = ComputeHudBottomClearancePx(_currentHudScale, chatOpen, _lastPanelHeight);
+            if (Mathf.Abs(targetBottom - _lastAppliedBottomPx) > 0.25f)
+            {
+                _lastAppliedBottomPx = targetBottom;
+                HudCard.style.bottom = targetBottom;
+            }
+        }
+
         private void BuildHudCard(VisualElement host)
         {
             HudCard = new VisualElement { name = "SpaceTelemetryCard", pickingMode = PickingMode.Position };
             HudCard.AddToClassList("pd-sp-hud-card");
+            HudCard.style.transformOrigin = new TransformOrigin(Length.Percent(0f), Length.Percent(100f));
+            ApplyHudBottomClearance(chatOpen: false);
             host.Add(HudCard);
 
             var bg = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -1165,6 +1228,8 @@ namespace PlanetDiscover.Presentation.UI
                 && !GlobalOnlineChatOverlay.Instance.IsCollapsed
                 && GlobalOnlineChatOverlay.Instance.IsOccupyingDefaultBottomLeft;
             HudCard.EnableInClassList("pd-sp-hud-card--chat-open", chatOpen);
+            float livePanelH = HudCard.panel?.visualTree != null ? HudCard.panel.visualTree.resolvedStyle.height : 0f;
+            ApplyHudBottomClearance(chatOpen, livePanelH);
 
             var combat = flightCtrl.CombatState;
             string speedText = tel.WarpActive

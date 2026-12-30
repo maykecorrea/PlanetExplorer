@@ -418,7 +418,7 @@ namespace PlanetDiscover.Presentation.UI
 
             Action proceedCb = invokeProceed ? _onProceed : null;
             Action invCb = invokeInventory ? _onOpenInventory : null;
-            Action cancelCb = !invokeProceed ? _onCancel : null;
+            Action cancelCb = (!invokeProceed && !invokeInventory) ? _onCancel : null;
             _onProceed = null;
             _onOpenInventory = null;
             _onCancel = null;
@@ -451,7 +451,6 @@ namespace PlanetDiscover.Presentation.UI
 
             if (invokeInventory)
             {
-                cancelCb?.Invoke();
                 if (invCb != null)
                 {
                     invCb.Invoke();

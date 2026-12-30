@@ -187,6 +187,16 @@ namespace PlanetDiscover.Presentation
         private Text _bossDebuffSummary;
         private readonly List<EnemyDebuffBadgeSlot> _bossDebuffSlots = new List<EnemyDebuffBadgeSlot>(EnemyCombatBarRules.MaxHeaderDebuffSlots);
         private readonly List<ActiveStatusEffect> _uiStatusScratch = new List<ActiveStatusEffect>(EnemyCombatBarRules.MaxHeaderDebuffSlots);
+
+        public static bool IsEpicBossBarVisible { get; private set; }
+        public static float ActiveEpicBossBarBottomReferenceY { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticEpicBossBarState()
+        {
+            IsEpicBossBarVisible = false;
+            ActiveEpicBossBarBottomReferenceY = 0f;
+        }
         private LineRenderer _hoverRing;
         private LineRenderer _targetRing;
         private LineRenderer _targetHalo; // brilho suave largo sob o anel fino do alvo (visual encantado)
@@ -285,6 +295,7 @@ namespace PlanetDiscover.Presentation
             GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
             _targetHeader?.Hide();
             _headerShownEnemy = null;
+            ResetStaticEpicBossBarState();
             CancelActiveCastSilently();
             CleanupAllPhysicsDefyingSpells(restoreGround: true);
             ResetClonePathEffectsOnHeroDeath();
@@ -294,6 +305,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            ResetStaticEpicBossBarState();
             CancelActiveCastSilently();
             CleanupAllPhysicsDefyingSpells(restoreGround: true);
             ResetClonePathEffectsOnHeroDeath();
@@ -1242,6 +1254,12 @@ namespace PlanetDiscover.Presentation
             var kbDev = UnityEngine.InputSystem.Keyboard.current;
             if (kbDev != null && kbDev.f9Key.wasPressedThisFrame) ToggleNavOverlay();
 #endif
+
+            if (BossBuffWarningModalOverlay.IsAnyOpen)
+                return;
+
+            if (_heroDeathTimer <= 0f && TryTriggerCenarioCMiniBossBuffWarning(HeroPos))
+                return;
 
             TickHeroCooldownsAndBuffs(dt);
 
@@ -2536,12 +2554,77 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private const float CrystalBeetleAlphaWarningRadiusMeters = 20f;
+        private const float CenarioCMiniBossWarningRadiusMeters = 18f;
+
+        private string ResolveCenarioCMiniBossWarningId(WorldEnemy e)
+        {
+            if (e == null || e.IsBoss || e.IsStrategicMiniBoss) return null;
+            if (_scene == null || _scene.SceneKind != KharDunSceneKind.CenarioC_CidadeDoKoorEColosso) return null;
+
+            string sock = e.SocketName ?? string.Empty;
+            if (KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(sock)
+                || KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(e.SpeciesId))
+                return BossBuffWarningCatalog.CrystalBeetleAlphaId;
+            if (string.Equals(sock, BossBuffWarningCatalog.CenarioCDeepGolemId, StringComparison.OrdinalIgnoreCase))
+                return BossBuffWarningCatalog.CenarioCDeepGolemId;
+            if (string.Equals(sock, BossBuffWarningCatalog.CenarioCAbyssScarabId, StringComparison.OrdinalIgnoreCase))
+                return BossBuffWarningCatalog.CenarioCAbyssScarabId;
+            if (string.Equals(sock, KharDunCrabRules.ScarabGeneralSocketName, StringComparison.OrdinalIgnoreCase)
+                || KharDunCrabRules.IsScarabGeneralName(e.SpeciesId))
+                return BossBuffWarningCatalog.ScarabGeneralId;
+            if (string.Equals(sock, "Socket_MiniBoss_C_Gate", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(e.SpeciesId, BossBuffWarningCatalog.StoneColossusGeneralId, StringComparison.OrdinalIgnoreCase))
+                return BossBuffWarningCatalog.StoneColossusGeneralId;
+
+            return null;
+        }
+
+        private bool TryTriggerCenarioCMiniBossBuffWarning(Vector3 heroPos)
+        {
+            if (_scene == null || _scene.SceneKind != KharDunSceneKind.CenarioC_CidadeDoKoorEColosso) return false;
+            if (_heroDeathTimer > 0f || _heroInSafeArea || ShouldSuppressMiniBossOverlay()) return false;
+            if (BossBuffWarningModalOverlay.IsAnyOpen || Session == null) return false;
+
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || e.T == null || !IsAlive(e)) continue;
+                if (e.State == EnemyState.Dead || e.State == EnemyState.Dying || !e.T.gameObject.activeInHierarchy) continue;
+
+                string warningId = ResolveCenarioCMiniBossWarningId(e);
+                if (string.IsNullOrEmpty(warningId)) continue;
+
+                bool isAlpha = string.Equals(warningId, BossBuffWarningCatalog.CrystalBeetleAlphaId, StringComparison.OrdinalIgnoreCase);
+                float triggerRadius = isAlpha ? CrystalBeetleAlphaWarningRadiusMeters : CenarioCMiniBossWarningRadiusMeters;
+                bool engaged = e.State == EnemyState.Chase || e.State == EnemyState.Attack;
+                if (!engaged && FlatDist(heroPos, e.T.position) > triggerRadius) continue;
+
+                if (!BossBuffWarningModalOverlay.CanTriggerForBoss(Session, warningId, false)) continue;
+
+                if (BossBuffWarningModalOverlay.TryShowForBoss(
+                        Session,
+                        warningId,
+                        fallbackDisplayName: e.Name,
+                        fallbackLevel: e.Level,
+                        isFinalBoss: false,
+                        isBossDefeated: false,
+                        isKoorCenarioC: true))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         // ===== IA dos inimigos comuns / Generais =====
         private void TickEnemies(float dt)
         {
+            if (BossBuffWarningModalOverlay.IsAnyOpen) return;
             Vector3 heroPos = HeroPos;
-            var hero = Hero;
             bool heroDead = _heroDeathTimer > 0f;
+            if (!heroDead && TryTriggerCenarioCMiniBossBuffWarning(heroPos)) return;
+            var hero = Hero;
             bool heroTeleported = DetectHeroTeleport(heroPos);
             BeginEnemyMovementTick(dt); // escalonamento do repath, agentes de separação e slots do cerco
 
@@ -3882,6 +3965,7 @@ namespace PlanetDiscover.Presentation
             _deathRewindApplied = false;
             if (_bossBarRoot != null)
                 _bossBarRoot.SetActive(false);
+            ResetStaticEpicBossBarState();
             RebuildEnemiesAfterRewindCore();
         }
 
@@ -4485,6 +4569,7 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
+            SyncStaticEpicBossBarBounds();
 
             if (bossBar || miniBossOwnsHud || menuOpen)
             {
@@ -4495,6 +4580,48 @@ namespace PlanetDiscover.Presentation
             {
                 UpdateTargetHeaderHud();
             }
+        }
+
+        private void SyncStaticEpicBossBarBounds()
+        {
+            bool vis = _bossBarRoot != null
+                && _bossBarRoot.activeInHierarchy
+                && (!_epicBossBuilt || (_epicBossGroup != null && _epicBossGroup.alpha > 0.01f));
+            if (!vis)
+            {
+                IsEpicBossBarVisible = false;
+                ActiveEpicBossBarBottomReferenceY = 0f;
+                return;
+            }
+
+            float rootTop = _epicBossBuilt ? Mathf.Abs(EnemyCombatBarRules.EpicBossRootTopOffset) : 44f;
+            float rootHeight = _epicBossBuilt ? EnemyCombatBarRules.EpicBossRootHeight : 44f;
+            float rootBottom = rootTop + rootHeight;
+            float bottom = rootBottom;
+
+            if (_epicBossBuilt)
+            {
+                float postureTopY = EnemyCombatBarRules.ComputeEpicBossPostureTopOffsetY();
+                bool postureOn = _postureRoot != null && _postureRoot.activeSelf;
+                if (postureOn)
+                    bottom = Mathf.Max(bottom, rootBottom - postureTopY + 27.5f);
+
+                float debuffY = postureOn ? (postureTopY - 32f) : (postureTopY - 2f);
+                if (_bossDebuffRow != null && _bossDebuffRow.activeSelf)
+                    bottom = Mathf.Max(bottom, rootBottom - debuffY + 24f);
+                if (_bossDebuffSummary != null && _bossDebuffSummary.gameObject.activeSelf && !string.IsNullOrEmpty(_bossDebuffSummary.text))
+                    bottom = Mathf.Max(bottom, rootBottom - (debuffY - 28f) + 18f);
+            }
+            else
+            {
+                if (_bossDebuffRow != null && _bossDebuffRow.activeSelf)
+                    bottom = Mathf.Max(bottom, rootBottom + 32f + 24f);
+                if (_bossDebuffSummary != null && _bossDebuffSummary.gameObject.activeSelf && !string.IsNullOrEmpty(_bossDebuffSummary.text))
+                    bottom = Mathf.Max(bottom, rootBottom + 60f + 18f);
+            }
+
+            IsEpicBossBarVisible = true;
+            ActiveEpicBossBarBottomReferenceY = bottom;
         }
 
         private void UpdateTargetHeaderHud()

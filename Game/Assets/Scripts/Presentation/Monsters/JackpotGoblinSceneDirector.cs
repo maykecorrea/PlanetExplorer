@@ -9,6 +9,7 @@ using PlanetDiscover.Presentation.Combat;
 using PlanetDiscover.Presentation.Dream;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.SquadBattle;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -55,6 +56,8 @@ namespace PlanetDiscover.Presentation.Monsters
         private bool _cachedSceneEligible;
         private System.Random _rng;
         private JackpotGoblinRuntimeActor _pendingKharDunRegistration;
+        private KharDunSceneRuntimeController _cachedKharDun;
+        private float _kharDunLookupCooldown;
 
         private readonly List<int> _nearbyLevelsScratch = new List<int>(24);
         private readonly List<KharDunWorldCombatController.SfxEnemyView> _kdEnemiesScratch =
@@ -124,8 +127,32 @@ namespace PlanetDiscover.Presentation.Monsters
                 _sceneElapsed = 0f;
                 _checkTimer = 0f;
                 _pendingKharDunRegistration = null;
+                _cachedKharDun = null;
+                _kharDunLookupCooldown = 0f;
                 _lastActiveSceneName = loadedName;
             }
+        }
+
+        private KharDunSceneRuntimeController ResolveCachedKharDun(Scene scene)
+        {
+            if (!scene.IsValid() || scene.name == null
+                || !scene.name.StartsWith("Scene_KharDun_", StringComparison.OrdinalIgnoreCase))
+            {
+                _cachedKharDun = null;
+                return null;
+            }
+            if (_cachedKharDun != null && _cachedKharDun.gameObject.scene != scene)
+                _cachedKharDun = null;
+            if (_cachedKharDun == null)
+            {
+                _kharDunLookupCooldown -= Time.unscaledDeltaTime;
+                if (_kharDunLookupCooldown <= 0f)
+                {
+                    _kharDunLookupCooldown = 0.5f;
+                    _cachedKharDun = FindFirstObjectByType<KharDunSceneRuntimeController>();
+                }
+            }
+            return _cachedKharDun;
         }
 
         private void Update()
@@ -141,12 +168,17 @@ namespace PlanetDiscover.Presentation.Monsters
                 _sceneElapsed = 0f;
                 _checkTimer = 0f;
                 _pendingKharDunRegistration = null;
+                _cachedKharDun = null;
+                _kharDunLookupCooldown = 0f;
                 _eligibilityCacheValid = false;
             }
 
             if (!IsSceneEligibleCached(scene)) return;
 
             EnsurePendingKharDunRegistration(scene);
+
+            if (JackpotGoblinRuntimeActor.ShouldPauseJackpotWorld(ResolveCachedKharDun(scene)))
+                return;
 
             float dt = Time.deltaTime;
             _sceneElapsed += dt;

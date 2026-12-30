@@ -57,9 +57,18 @@ namespace PlanetDiscover.Presentation
         private static Font _cachedEvacCjkFont;
         private static Font _cachedEvacArabicFont;
 
+        private const float EvacBannerPreferredWidth = 730f;
+        private const float EvacBannerHeight = 114f;
+        private const float EvacBannerTopOffsetY = -14f;
+
         private bool _evacHudShown;
         private Font _activeEvacFont;
         private float _evacFade;
+        private RectTransform _evacBannerRt;
+        private RectTransform _evacPillRt;
+        private RectTransform _evacBarBgRt;
+        private float _lastEvacCanvasW = -1f;
+        private float _lastEvacRightInset = -1f;
 
         public static bool IsAnyEvacuationHudVisible { get; private set; }
         public bool IsActive => _active;
@@ -118,11 +127,13 @@ namespace PlanetDiscover.Presentation
             }
 
             EnsureEvacuationHud();
-            if (!_evacBannerGo.activeSelf)
+            bool justShown = !_evacBannerGo.activeSelf;
+            if (justShown)
             {
                 _evacBannerGo.SetActive(true);
                 _evacFade = 0f;
             }
+            RefreshEvacuationBannerSafeArea(force: justShown);
             _evacHudShown = true;
             IsAnyEvacuationHudVisible = true;
 
@@ -227,8 +238,11 @@ namespace PlanetDiscover.Presentation
                 if (!_evacShimmerRt.gameObject.activeSelf)
                     _evacShimmerRt.gameObject.SetActive(true);
                 float sweep = Mathf.Repeat(t * 0.85f, 1.35f) - 0.18f;
-                float barWidth = 656f * Mathf.Max(0.05f, ratio);
-                _evacShimmerRt.anchoredPosition = new Vector2(-328f + sweep * barWidth, 0f);
+                float innerBarW = _evacBarBgRt != null && _evacBarBgRt.rect.width > 10f
+                    ? Mathf.Max(40f, _evacBarBgRt.rect.width - 8f)
+                    : 656f;
+                float barWidth = innerBarW * Mathf.Max(0.05f, ratio);
+                _evacShimmerRt.anchoredPosition = new Vector2(-innerBarW * 0.5f + sweep * barWidth, 0f);
             }
         }
 
@@ -480,11 +494,12 @@ namespace PlanetDiscover.Presentation
             _evacBannerGo = new GameObject("EvacuationCountdownBanner");
             _evacBannerGo.transform.SetParent(canvasGo.transform, false);
             var rt = _evacBannerGo.AddComponent<RectTransform>();
+            _evacBannerRt = rt;
             rt.anchorMin = new Vector2(0.5f, 1f);
             rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -14f);
-            rt.sizeDelta = new Vector2(730f, 114f);
+            rt.anchoredPosition = new Vector2(0f, EvacBannerTopOffsetY);
+            rt.sizeDelta = new Vector2(EvacBannerPreferredWidth, EvacBannerHeight);
             _evacGroup = _evacBannerGo.AddComponent<CanvasGroup>();
 
             var glass = HudRightRailStyle.AddImage(rt, "EvacGlassFrame", HudRightRailStyle.GlassPanel, new Color(0.94f, 0.97f, 1f, 0.96f));
@@ -495,11 +510,18 @@ namespace PlanetDiscover.Presentation
             // Faixa superior ornamentada com ícone de alerta cósmico
             var pill = HudRightRailStyle.AddImage(rt, "EvacPill", HudRightRailStyle.MissionPill, Color.white);
             var pillRt = pill.rectTransform;
+            _evacPillRt = pillRt;
             pillRt.anchorMin = pillRt.anchorMax = pillRt.pivot = new Vector2(0.5f, 1f);
             pillRt.anchoredPosition = new Vector2(0f, -8f);
             pillRt.sizeDelta = new Vector2(320f, 22f);
             string initKicker = FormatEvacBadge(KoorDwarfEvacuationDialogueCatalog.GetEvacuationAlertKicker(lang), lang);
-            _evacBadgeText = CreateStyledText(pillRt, "EvacBadge", initKicker, font, 10, CosmicTheme.Gold, Vector2.zero, new Vector2(304f, 20f));
+            _evacBadgeText = CreateStyledText(pillRt, "EvacBadge", initKicker, font, 10, CosmicTheme.Gold, Vector2.zero, new Vector2(-16f, 20f));
+            var badgeRt = _evacBadgeText.rectTransform;
+            badgeRt.anchorMin = new Vector2(0f, 0.5f);
+            badgeRt.anchorMax = new Vector2(1f, 0.5f);
+            badgeRt.pivot = new Vector2(0.5f, 0.5f);
+            badgeRt.anchoredPosition = Vector2.zero;
+            badgeRt.sizeDelta = new Vector2(-16f, 20f);
             _evacBadgeText.resizeTextForBestFit = true;
             _evacBadgeText.resizeTextMinSize = 8;
             _evacBadgeText.resizeTextMaxSize = 10;
@@ -510,27 +532,41 @@ namespace PlanetDiscover.Presentation
                 FormatCountdownTimer(KharDunCenarioCBossDilemmaState.EvacuationEscapeTimeLimitSeconds),
                 paused: false);
             _evacTimerText = CreateStyledText(rt, "EvacTimer", initTimer,
-                font, 26, CosmicTheme.Gold, new Vector2(0f, 12f), new Vector2(690f, 34f));
+                font, 26, CosmicTheme.Gold, new Vector2(0f, 12f), new Vector2(-40f, 34f));
+            _evacTimerRt = _evacTimerText.rectTransform;
+            _evacTimerRt.anchorMin = new Vector2(0f, 0.5f);
+            _evacTimerRt.anchorMax = new Vector2(1f, 0.5f);
+            _evacTimerRt.pivot = new Vector2(0.5f, 0.5f);
+            _evacTimerRt.anchoredPosition = new Vector2(0f, 12f);
+            _evacTimerRt.sizeDelta = new Vector2(-40f, 34f);
             _evacTimerText.resizeTextForBestFit = true;
-            _evacTimerText.resizeTextMinSize = 16;
+            _evacTimerText.resizeTextMinSize = 14;
             _evacTimerText.resizeTextMaxSize = 26;
             _evacTimerText.raycastTarget = false;
-            _evacTimerRt = _evacTimerText.rectTransform;
 
             string initSub = KoorDwarfEvacuationDialogueCatalog.GetEvacuationRunSubtitle(lang, awaitingDwarfTalk: false);
             _evacSubtitleText = CreateStyledText(rt, "EvacSubtitle", initSub,
-                font, 14, CosmicTheme.TextBody, new Vector2(0f, -16f), new Vector2(690f, 22f));
+                font, 14, CosmicTheme.TextBody, new Vector2(0f, -16f), new Vector2(-40f, 22f));
+            var subRt = _evacSubtitleText.rectTransform;
+            subRt.anchorMin = new Vector2(0f, 0.5f);
+            subRt.anchorMax = new Vector2(1f, 0.5f);
+            subRt.pivot = new Vector2(0.5f, 0.5f);
+            subRt.anchoredPosition = new Vector2(0f, -16f);
+            subRt.sizeDelta = new Vector2(-40f, 22f);
             _evacSubtitleText.resizeTextForBestFit = true;
-            _evacSubtitleText.resizeTextMinSize = 10;
+            _evacSubtitleText.resizeTextMinSize = 9;
             _evacSubtitleText.resizeTextMaxSize = 14;
             _evacSubtitleText.raycastTarget = false;
 
             // Barra de tempo cósmica com moldura de vidro e brilho deslizante
             var barTrack = HudRightRailStyle.AddImage(rt, "EvacBarBg", HudRightRailStyle.SlotWell, Color.white);
             var barBgRt = barTrack.rectTransform;
-            barBgRt.anchorMin = barBgRt.anchorMax = barBgRt.pivot = new Vector2(0.5f, 0.5f);
+            _evacBarBgRt = barBgRt;
+            barBgRt.anchorMin = new Vector2(0f, 0.5f);
+            barBgRt.anchorMax = new Vector2(1f, 0.5f);
+            barBgRt.pivot = new Vector2(0.5f, 0.5f);
             barBgRt.anchoredPosition = new Vector2(0f, -40f);
-            barBgRt.sizeDelta = new Vector2(664f, 16f);
+            barBgRt.sizeDelta = new Vector2(-66f, 16f);
 
             var barMaskGo = new GameObject("EvacBarMask", typeof(RectTransform), typeof(RectMask2D));
             barMaskGo.transform.SetParent(barBgRt, false);
@@ -553,6 +589,25 @@ namespace PlanetDiscover.Presentation
             var shimmerImg = shimmerGo.AddComponent<Image>();
             shimmerImg.color = new Color(1f, 1f, 1f, 0.30f);
             shimmerImg.raycastTarget = false;
+
+            RefreshEvacuationBannerSafeArea(force: true);
+        }
+
+        private void RefreshEvacuationBannerSafeArea(bool force)
+        {
+            if (_evacBannerRt == null) return;
+            float canvasW = HudUiKit.CanvasWidth(_evacBannerRt);
+            float rightInset = HudSafeArea.RightInset;
+            if (!force && Mathf.Abs(canvasW - _lastEvacCanvasW) <= 0.5f && Mathf.Abs(rightInset - _lastEvacRightInset) <= 0.5f)
+                return;
+            _lastEvacCanvasW = canvasW;
+            _lastEvacRightInset = rightInset;
+            HudUiKit.ApplyTopCenterSafeArea(_evacBannerRt, EvacBannerPreferredWidth, EvacBannerHeight, EvacBannerTopOffsetY);
+            if (_evacPillRt != null)
+            {
+                float pillW = Mathf.Min(320f, Mathf.Max(180f, _evacBannerRt.sizeDelta.x - 24f));
+                _evacPillRt.sizeDelta = new Vector2(pillW, 22f);
+            }
         }
 
         private static string FormatEvacBadge(string kicker, GameLanguage lang)

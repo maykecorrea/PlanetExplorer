@@ -170,19 +170,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _enemyHpFill.color = Crimson;
             _enemyHpFill.fillAmount = 1f;
 
-            // 2. Card do Tutorial Guiado Interativo (rail direito abaixo da TopBar: right 16px, top 64px, width 390px)
+            // 2. Card do Tutorial Guiado Interativo (rail direito abaixo da TopBar: right 16px, top 64px, width 420px)
             _tutorialCard = MakePanel(root, "TerraNovaTutorialCard",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-16f, -64f), new Vector2(390f, 204f), new Color(0.028f, 0.028f, 0.028f, 0.95f));
+                new Vector2(-16f, -64f), new Vector2(420f, 204f), new Color(0.028f, 0.028f, 0.028f, 0.95f));
             AddBorder(_tutorialCard.gameObject, Gold);
 
             _tutTitle = MakeText(_tutorialCard, "TutTitle",
                 Loc("PASSO 1/4 | MONTAR A BASE", "STEP 1/4 | BUILD BASE"), 14, TextAnchor.MiddleLeft,
-                new Vector2(16f, -10f), new Vector2(280f, 24f), Gold, FontStyle.Bold);
+                new Vector2(16f, -10f), new Vector2(310f, 24f), Gold, FontStyle.Bold);
             _tutTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
             _tutTitle.verticalOverflow = VerticalWrapMode.Overflow;
 
-            var skipBtn = MakeButton(_tutorialCard, "SkipBtn", new Vector2(304f, -10f), new Vector2(70f, 24f),
+            var skipBtn = MakeButton(_tutorialCard, "SkipBtn", new Vector2(334f, -10f), new Vector2(70f, 24f),
                 new Color(0.16f, 0.19f, 0.27f, 0.95f), SkipAll);
             AddPngIcon((RectTransform)skipBtn.transform, "SkipIcon", IconClosePath, new Vector2(5f, -5f), 14f);
             _tutSkipTxt = MakeText((RectTransform)skipBtn.transform, "Txt", Loc("Pular", "Skip"), 11, TextAnchor.MiddleCenter,
@@ -190,21 +190,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _tutSkipBtn = skipBtn.gameObject;
 
             _tutBody = MakeText(_tutorialCard, "TutBody", "", 13, TextAnchor.UpperLeft,
-                new Vector2(16f, -40f), new Vector2(358f, 100f), new Color(0.92f, 0.95f, 1f), FontStyle.Normal);
+                new Vector2(16f, -42f), new Vector2(388f, 100f), new Color(0.92f, 0.95f, 1f), FontStyle.Normal);
             _tutBody.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _tutBody.verticalOverflow = VerticalWrapMode.Overflow;
+            _tutBody.verticalOverflow = VerticalWrapMode.Truncate;
             _tutBody.lineSpacing = 1.15f;
 
             _tutProgress = MakeText(_tutorialCard, "TutProg", "", 13, TextAnchor.MiddleLeft,
-                new Vector2(16f, -148f), new Vector2(358f, 24f), Emerald, FontStyle.Bold);
+                new Vector2(16f, -152f), new Vector2(388f, 24f), Emerald, FontStyle.Bold);
             _tutProgress.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _tutProgress.verticalOverflow = VerticalWrapMode.Overflow;
+            _tutProgress.verticalOverflow = VerticalWrapMode.Truncate;
 
             for (int i = 0; i < 4; i++)
             {
                 var dot = MakePanel(_tutorialCard, "Dot" + i,
                     new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                    new Vector2(16f + i * 91f, 12f), new Vector2(83f, 7f), new Color(0.036f, 0.036f, 0.036f, 1f));
+                    new Vector2(16f + i * 99f, 12f), new Vector2(91f, 7f), new Color(0.036f, 0.036f, 0.036f, 1f));
                 _tutDots[i] = dot.GetComponent<Image>();
             }
             _tutorialCard.gameObject.SetActive(false);
@@ -519,15 +519,34 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void LayoutTutorialCardHeight()
         {
             if (_tutorialCard == null || _tutBody == null || _tutProgress == null) return;
-            const float bodyWidth = 358f;
-            float bodyH = Mathf.Max(84f, Mathf.Ceil(_tutBody.preferredHeight));
-            float targetH = Mathf.Clamp(bodyH + 104f, 190f, 320f);
-            if (Mathf.Abs(targetH - _lastTutorialHeight) > 1f || Mathf.Abs(_tutBody.rectTransform.sizeDelta.y - bodyH) > 1f)
+            const float cardWidth = 420f;
+            const float bodyWidth = 388f;
+            const float topPad = 10f;
+            const float titleToBodyGap = 8f;
+            const float bodyToProgressGap = 10f;
+            const float progressToDotsGap = 10f;
+            const float dotsHeight = 7f;
+            const float bottomPad = 12f;
+
+            float titleH = _tutTitle != null ? Mathf.Max(24f, Mathf.Ceil(_tutTitle.preferredHeight)) : 24f;
+            float bodyH = Mathf.Max(72f, Mathf.Ceil(_tutBody.preferredHeight));
+            float progH = Mathf.Max(22f, Mathf.Ceil(_tutProgress.preferredHeight));
+            float targetH = Mathf.Max(190f, topPad + titleH + titleToBodyGap + bodyH + bodyToProgressGap + progH + progressToDotsGap + dotsHeight + bottomPad);
+
+            if (Mathf.Abs(targetH - _lastTutorialHeight) > 1f
+                || Mathf.Abs(_tutBody.rectTransform.sizeDelta.y - bodyH) > 1f
+                || Mathf.Abs(_tutProgress.rectTransform.sizeDelta.y - progH) > 1f)
             {
                 _lastTutorialHeight = targetH;
-                _tutorialCard.sizeDelta = new Vector2(390f, targetH);
-                _tutBody.rectTransform.sizeDelta = new Vector2(bodyWidth, Mathf.Min(bodyH, targetH - 96f));
-                _tutProgress.rectTransform.anchoredPosition = new Vector2(16f, -(targetH - 52f));
+                _tutorialCard.sizeDelta = new Vector2(cardWidth, targetH);
+                if (_tutTitle != null)
+                    _tutTitle.rectTransform.sizeDelta = new Vector2(310f, titleH);
+                float bodyY = topPad + titleH + titleToBodyGap;
+                _tutBody.rectTransform.anchoredPosition = new Vector2(16f, -bodyY);
+                _tutBody.rectTransform.sizeDelta = new Vector2(bodyWidth, bodyH);
+                float progY = bodyY + bodyH + bodyToProgressGap;
+                _tutProgress.rectTransform.anchoredPosition = new Vector2(16f, -progY);
+                _tutProgress.rectTransform.sizeDelta = new Vector2(bodyWidth, progH);
             }
         }
 

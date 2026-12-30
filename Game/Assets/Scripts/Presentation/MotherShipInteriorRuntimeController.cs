@@ -6,6 +6,7 @@ using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Dream;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Loading;
+using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
@@ -13,6 +14,7 @@ using PlanetDiscover.Presentation.AureaNexo;
 using PlanetDiscover.Presentation.Dream;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Loading;
+using PlanetDiscover.Presentation.SquadBattle;
 using PlanetDiscover.Presentation.UI;
 using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
@@ -2543,6 +2545,75 @@ namespace PlanetDiscover.Presentation
             if (_session == null || string.IsNullOrWhiteSpace(planetId)) return;
             _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
+
+            if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planetId))
+            {
+                string terraNovaId = TerraNovaOrbitalEntryRules.TerraNovaPlanetId;
+                _session.PlanetConquest?.EnsureInitializedForGalaxy(_session.Galaxy);
+                var terraNovaNode = _session.Galaxy?.GetPlanet(terraNovaId);
+                var terraNovaRec = _session.PlanetConquest != null && terraNovaNode != null
+                    ? _session.PlanetConquest.GetOrCreateRecord(terraNovaNode)
+                    : _session.PlanetConquest?.GetRecord(terraNovaId);
+
+                bool mustLaunchConquestFirst = terraNovaRec != null
+                    ? (!terraNovaRec.GroundBattleWon && !terraNovaRec.IsConquered)
+                    : _session.ShouldLaunchTerraNovaConquestFirst();
+
+                if (mustLaunchConquestFirst)
+                {
+                    if (_starMapOverlay != null)
+                        _starMapOverlay.SetActive(false);
+
+                    string tnName = !string.IsNullOrWhiteSpace(terraNovaNode?.Name)
+                        ? terraNovaNode.Name
+                        : (!string.IsNullOrWhiteSpace(planetName) ? planetName : "Terra Nova");
+                    int tnTier = terraNovaNode != null ? Math.Max(1, terraNovaNode.DangerLevel) : 1;
+
+                    ShowToast($"Iniciando Conquista Planetária RTS em {tnName}...");
+                    SquadBattleLauncher.LaunchPlanetaryConquest(
+                        _session,
+                        terraNovaId,
+                        tnName,
+                        tnTier,
+                        SquadAiDifficulty.Normal,
+                        onComplete: won =>
+                        {
+                            if (_session == null) return;
+                            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+                            var postRec = _session.PlanetConquest?.GetRecord(terraNovaId);
+                            if (won && postRec != null && postRec.IsConquered)
+                            {
+                                _session.IsInsideMotherShip = false;
+                                _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                                _session.CurrentMode = GameModeState.FarmAndExplore;
+                                if (_session.Galaxy?.Ship != null)
+                                    _session.Galaxy.Ship.CurrentPlanetId = terraNovaId;
+                                GameBootstrapController.PendingCrossScenePlanetResume = true;
+                                GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = false;
+                                GameBootstrapController.PendingCrossSceneOrbitalCombatLaunch = false;
+                                GameBootstrapController.PendingCrossSceneConquestPlanetId = null;
+                                if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+                                {
+                                    if (!MapTransitionLoadingController.TransitionToScene("PlanetDiscover", terraNovaId, _session))
+                                        UnityEngine.SceneManagement.SceneManager.LoadScene("PlanetDiscover", UnityEngine.SceneManagement.LoadSceneMode.Single);
+                                }
+                            }
+                            else if (won)
+                            {
+                                ShowToast($"Vitória em {tnName}! Retornando à Nave-Mãe.");
+                            }
+                            else
+                            {
+                                ShowToast($"Conquista de {tnName} não concluída. Reorganize sua frota e tente novamente.");
+                            }
+                        },
+                        onRefreshAfterConquest: _ => { },
+                        onSaveGame: null,
+                        onShowToast: (msg, style, dur) => ShowToast(msg));
+                    return;
+                }
+            }
+
             _session.CurrentMode = GameModeState.FarmAndExplore;
             if (_session.Galaxy?.Ship != null)
                 _session.Galaxy.Ship.CurrentPlanetId = planetId;

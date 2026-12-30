@@ -16,7 +16,11 @@ namespace PlanetDiscover.Core.Cosmos
         public const float BlastRadius = 46f;
         public const float Lifetime = 48f;
         public const float PlayerSafeRadius = 16f;
-        public const float EjectSpeed = 28f;
+        public const float EjectSpeed = 48f;
+        public const float LiveTriggerRadius = 36f;
+        public const float MagneticTriggerRadius = 60f;
+        public const float CritDamageMultiplier = 1.45f;
+        public const float SafeRepulsionDamping = 1.35f;
         public const float VisualPlayerClearance = 3.5f;
         public const float VisualMinRadius = 3.5f;
         public const float VisualMaxRadius = 24.5f;
@@ -26,6 +30,11 @@ namespace PlanetDiscover.Core.Cosmos
 
         private const float SafeRepulsionExtraMargin = 2f;
         private const float SafeRepulsionMaxSpeed = 14f;
+        private const float DefaultLiveOwnerClearance = 9.5f;
+        private const float MagneticOwnerClearance = 8.0f;
+        private const float LiveVisualPlayerClearance = 2.0f;
+        private const float LiveVisualOuterShellFactor = 1.15f;
+        private const float LiveVisualStrictEpsilon = 0.01f;
 
         /// <summary>
         /// Determina se uma mina armada deve detonar por proximidade de inimigo.
@@ -113,6 +122,63 @@ namespace PlanetDiscover.Core.Cosmos
             float t = 1f - d / outerRadius;
             float smooth = t * t * (3f - 2f * t);
             return SafeRepulsionMaxSpeed * smooth;
+        }
+
+        /// <summary>
+        /// Variante de combate ao vivo: detona minas armadas com inimigo dentro de <see cref="LiveTriggerRadius"/>
+        /// respeitando folga mínima da Nave-Mãe (<paramref name="minOwnerClearance"/>) para evitar estouro à queima-roupa.
+        /// Rejeita NaN, infinito e distâncias negativas.
+        /// </summary>
+        public static bool ShouldMineProximityDetonateLive(
+            bool isArmed,
+            float nearestEnemyDistance,
+            float playerDistance,
+            float minOwnerClearance = DefaultLiveOwnerClearance)
+        {
+            if (!isArmed) return false;
+            if (float.IsNaN(nearestEnemyDistance) || float.IsInfinity(nearestEnemyDistance) || nearestEnemyDistance < 0f)
+                return false;
+            if (float.IsNaN(playerDistance) || float.IsInfinity(playerDistance) || playerDistance < 0f)
+                return false;
+
+            float safeClearance = float.IsNaN(minOwnerClearance) || float.IsInfinity(minOwnerClearance)
+                ? DefaultLiveOwnerClearance
+                : Math.Max(0f, minOwnerClearance);
+
+            return nearestEnemyDistance <= LiveTriggerRadius && playerDistance >= safeClearance;
+        }
+
+        /// <summary>
+        /// Indica se uma mina armada deve ativar atração magnética contra um inimigo dentro de
+        /// <see cref="MagneticTriggerRadius"/> mantendo distância mínima de 8 m da Nave-Mãe.
+        /// </summary>
+        public static bool ShouldMineMagneticLatch(bool isArmed, float nearestEnemyDistance, float playerDistance)
+        {
+            if (!isArmed) return false;
+            if (float.IsNaN(nearestEnemyDistance) || float.IsInfinity(nearestEnemyDistance) || nearestEnemyDistance < 0f)
+                return false;
+            if (float.IsNaN(playerDistance) || float.IsInfinity(playerDistance) || playerDistance < 0f)
+                return false;
+
+            return nearestEnemyDistance <= MagneticTriggerRadius && playerDistance >= MagneticOwnerClearance;
+        }
+
+        /// <summary>
+        /// Raio visual dramático para explosões ao vivo, limitado a [<see cref="VisualMinRadius"/>,
+        /// <see cref="VisualMaxRadius"/>] e sempre estritamente menor que (playerDistance - 2.0) / 1.15
+        /// quando acima do piso mínimo (atinge &gt;= 11.5 m a partir de ~15.24 m da nave).
+        /// </summary>
+        public static float ComputeMineBlastVisualRadiusLive(float playerDistance)
+        {
+            if (float.IsNaN(playerDistance) || float.IsNegativeInfinity(playerDistance) || playerDistance <= 0f)
+                return VisualMinRadius;
+            if (float.IsPositiveInfinity(playerDistance))
+                return VisualMaxRadius;
+
+            float maxByPlayer = (Math.Max(0f, playerDistance) - LiveVisualPlayerClearance) / LiveVisualOuterShellFactor - LiveVisualStrictEpsilon;
+            if (maxByPlayer < VisualMinRadius) return VisualMinRadius;
+            if (maxByPlayer > VisualMaxRadius) return VisualMaxRadius;
+            return maxByPlayer;
         }
     }
 }

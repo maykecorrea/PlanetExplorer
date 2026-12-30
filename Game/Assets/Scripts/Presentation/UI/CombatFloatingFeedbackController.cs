@@ -122,7 +122,44 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<ActiveToast> _activeItems = new List<ActiveToast>();
         private readonly Dictionary<string, Texture2D> _iconCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
+        private VisualElement _cachedSpaceHudRoot;
+        private VisualElement _cachedStoryUxRoot;
+        private VisualElement _cachedStoryHudWrap;
+        private VisualElement _cachedStoryHudCard;
+        private VisualElement _cachedCosmicStrip;
+        private VisualElement _cachedAutopilotPill;
+        private VisualElement _cachedBossBar;
+        private VisualElement _cachedKillHudModal;
+        private VisualElement _cachedWarningPill;
+        private int _lastSpaceHudChildCount = -1;
+        private float _lastAppliedTopPx = -1f;
+
+        private const float SpaceStoryFallbackBottomPx = 264f;
+        private const float SpaceTopObstacleGapPx = 12f;
+        private const float SpaceMaxToastTopPx = 400f;
+        private const int MaxSpaceStoryVisibleToasts = 2;
+
         public int ActiveFeedbackCount => _activeItems.Count;
+
+        public static float ComputeToastTopOffsetPx(
+            bool spaceHudVisible,
+            bool storyHudVisible,
+            float spaceTopObstacleBottomY,
+            bool skillStageBannerVisible = false,
+            float skillStageBannerBottomY = 0f)
+        {
+            if (!spaceHudVisible)
+                return CosmicNotificationToastModel.DefaultTopSafeOffsetPx;
+
+            float top = CosmicNotificationToastModel.DefaultTopSafeOffsetPx;
+            if (storyHudVisible)
+                top = Mathf.Max(top, SpaceStoryFallbackBottomPx + SpaceTopObstacleGapPx);
+            if (spaceTopObstacleBottomY > 0f)
+                top = Mathf.Max(top, spaceTopObstacleBottomY + SpaceTopObstacleGapPx);
+            if (skillStageBannerVisible && skillStageBannerBottomY > 0f)
+                top = Mathf.Max(top, skillStageBannerBottomY + 8f);
+            return Mathf.Min(top, SpaceMaxToastTopPx);
+        }
 
         public void Initialize(UIThemeAndPanelManager uiManager)
         {
@@ -140,6 +177,7 @@ namespace PlanetDiscover.Presentation.UI
             _toastHost.style.left = 0;
             _toastHost.style.right = 0;
             _toastHost.style.top = CosmicNotificationToastModel.DefaultTopSafeOffsetPx;
+            _lastAppliedTopPx = CosmicNotificationToastModel.DefaultTopSafeOffsetPx;
             _toastHost.style.flexDirection = FlexDirection.Column;
             _toastHost.style.alignItems = Align.Center;
 
@@ -170,6 +208,8 @@ namespace PlanetDiscover.Presentation.UI
             string localized = LocalizationCatalog.TranslateText(message, GameSettingsManager.CurrentLanguage);
             if (string.IsNullOrWhiteSpace(localized)) return;
 
+            bool spaceStoryVisible = RefreshSpaceHudTopOffset();
+
             float safeDuration = Mathf.Max(1.6f, duration);
             string dedupKey = $"{(int)style}|{localized}";
 
@@ -191,8 +231,11 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            // Mantém a tela limpa com no máximo MaxVisibleToasts (3) mini-modais simultâneos
-            while (_activeItems.Count >= CosmicNotificationToastModel.MaxVisibleToasts)
+            // Mantém a tela limpa com no máximo MaxVisibleToasts (3) mini-modais (ou 2 com ATO I ativo no espaço)
+            int maxToasts = spaceStoryVisible
+                ? Mathf.Min(MaxSpaceStoryVisibleToasts, CosmicNotificationToastModel.MaxVisibleToasts)
+                : CosmicNotificationToastModel.MaxVisibleToasts;
+            while (_activeItems.Count >= maxToasts)
             {
                 var oldest = _activeItems[0];
                 oldest.Card?.RemoveFromHierarchy();
@@ -327,6 +370,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_activeItems.Count == 0) return;
 
+            RefreshSpaceHudTopOffset();
+
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.10f);
             for (int i = _activeItems.Count - 1; i >= 0; i--)
             {
@@ -343,6 +388,144 @@ namespace PlanetDiscover.Presentation.UI
                 var frame = CosmicNotificationToastModel.EvaluateAnimation(item.ElapsedSeconds, item.DurationSeconds);
                 ApplyAnimationFrame(item.Card, item.LifeFill, frame);
             }
+        }
+
+        private bool RefreshSpaceHudTopOffset()
+        {
+            if (_toastHost == null) return false;
+
+            EnsureSpaceHudRefs();
+            bool spaceHudVisible = _cachedSpaceHudRoot != null
+                && IsElementVisibleInHierarchy(_cachedSpaceHudRoot, _ui?.Root);
+
+            bool storyHudVisible = false;
+            float obstacleBottomY = 0f;
+
+            if (spaceHudVisible)
+            {
+                float rootTopY = float.IsNaN(_cachedSpaceHudRoot.worldBound.yMin) ? 0f : _cachedSpaceHudRoot.worldBound.yMin;
+                storyHudVisible = _cachedStoryHudWrap != null
+                    && _cachedStoryHudWrap.style.display != DisplayStyle.None
+                    && (_cachedStoryUxRoot == null || _cachedStoryUxRoot.style.display != DisplayStyle.None)
+                    && IsElementVisibleInHierarchy(_cachedStoryHudWrap, _cachedSpaceHudRoot);
+
+                if (storyHudVisible)
+                {
+                    float storyBottom = MeasureElementBottomY(_cachedStoryHudCard, _cachedSpaceHudRoot, rootTopY);
+                    if (storyBottom <= 0f)
+                        storyBottom = MeasureElementBottomY(_cachedStoryHudWrap, _cachedSpaceHudRoot, rootTopY);
+                    obstacleBottomY = Mathf.Max(obstacleBottomY, storyBottom > 0f ? storyBottom : SpaceStoryFallbackBottomPx);
+                }
+
+                AccumulateElementBottomY(_cachedCosmicStrip, _cachedSpaceHudRoot, rootTopY, ref obstacleBottomY);
+                AccumulateElementBottomY(_cachedAutopilotPill, _cachedSpaceHudRoot, rootTopY, ref obstacleBottomY);
+                AccumulateElementBottomY(_cachedBossBar, _cachedSpaceHudRoot, rootTopY, ref obstacleBottomY);
+                AccumulateElementBottomY(_cachedKillHudModal, _cachedSpaceHudRoot, rootTopY, ref obstacleBottomY);
+                AccumulateElementBottomY(_cachedWarningPill, _cachedSpaceHudRoot, rootTopY, ref obstacleBottomY);
+            }
+
+            float targetTop = ComputeToastTopOffsetPx(
+                spaceHudVisible,
+                storyHudVisible,
+                obstacleBottomY,
+                SkillStageLegendaryHudOverlay.IsBannerVisible,
+                SkillStageLegendaryHudOverlay.ActiveBannerBottomPx);
+
+            if (Mathf.Abs(targetTop - _lastAppliedTopPx) > 0.5f)
+            {
+                _lastAppliedTopPx = targetTop;
+                _toastHost.style.top = targetTop;
+            }
+            return spaceHudVisible && storyHudVisible;
+        }
+
+        private void EnsureSpaceHudRefs()
+        {
+            var hostRoot = _ui?.Root;
+            if (hostRoot == null)
+            {
+                ClearSpaceHudRefs();
+                return;
+            }
+
+            if (_cachedSpaceHudRoot == null || _cachedSpaceHudRoot.parent != hostRoot)
+            {
+                _cachedSpaceHudRoot = hostRoot.Q("space_flight_hud_root");
+                _lastSpaceHudChildCount = -1;
+            }
+
+            if (_cachedSpaceHudRoot == null)
+            {
+                ClearSpaceHudRefs();
+                return;
+            }
+
+            if (_cachedSpaceHudRoot.childCount == _lastSpaceHudChildCount)
+                return;
+
+            _lastSpaceHudChildCount = _cachedSpaceHudRoot.childCount;
+            _cachedStoryUxRoot = _cachedSpaceHudRoot.Q("ArmadaUniqueSkillUxRoot");
+            _cachedStoryHudWrap = _cachedStoryUxRoot?.Q(className: "story-hud-wrap");
+            _cachedStoryHudCard = _cachedStoryHudWrap?.Q(className: "story-hud-card");
+            _cachedCosmicStrip = _cachedSpaceHudRoot.Q("CosmicActTacticalStrip");
+            _cachedAutopilotPill = _cachedSpaceHudRoot.Q("SpaceAutopilotPill");
+            _cachedBossBar = _cachedSpaceHudRoot.Q("SpaceOrbitalBossBar");
+            _cachedKillHudModal = _cachedSpaceHudRoot.Q("SpaceHardcoreKillHudModal");
+            _cachedWarningPill = _cachedSpaceHudRoot.Q("SpaceWarningPill");
+        }
+
+        private void ClearSpaceHudRefs()
+        {
+            _cachedSpaceHudRoot = null;
+            _cachedStoryUxRoot = null;
+            _cachedStoryHudWrap = null;
+            _cachedStoryHudCard = null;
+            _cachedCosmicStrip = null;
+            _cachedAutopilotPill = null;
+            _cachedBossBar = null;
+            _cachedKillHudModal = null;
+            _cachedWarningPill = null;
+            _lastSpaceHudChildCount = -1;
+        }
+
+        private static bool IsElementVisibleInHierarchy(VisualElement el, VisualElement stopAt)
+        {
+            VisualElement cur = el;
+            while (cur != null)
+            {
+                if (cur.style.display == DisplayStyle.None)
+                    return false;
+                if (cur.panel != null && cur.resolvedStyle.display == DisplayStyle.None)
+                    return false;
+                if (cur == stopAt)
+                    break;
+                cur = cur.parent;
+            }
+            return true;
+        }
+
+        private static void AccumulateElementBottomY(VisualElement el, VisualElement spaceRoot, float rootTopY, ref float maxBottomY)
+        {
+            if (el == null || !IsElementVisibleInHierarchy(el, spaceRoot)) return;
+            float bottom = MeasureElementBottomY(el, spaceRoot, rootTopY);
+            if (bottom > maxBottomY)
+                maxBottomY = bottom;
+        }
+
+        private static float MeasureElementBottomY(VisualElement el, VisualElement spaceRoot, float rootTopY)
+        {
+            if (el == null || el.panel == null) return 0f;
+            Rect wb = el.worldBound;
+            if (float.IsNaN(wb.yMax) || float.IsNaN(wb.height) || wb.height < 8f) return 0f;
+            float bottom = wb.yMax - rootTopY;
+            if (bottom <= 0f) return 0f;
+
+            // Converte para escala do painel do toast caso ambos estejam em resoluções diferentes
+            float spacePanelH = spaceRoot.resolvedStyle.height;
+            float ownPanelH = spaceRoot.parent != null ? spaceRoot.parent.resolvedStyle.height : float.NaN;
+            if (!float.IsNaN(ownPanelH) && ownPanelH > 200f && !float.IsNaN(spacePanelH) && spacePanelH > 200f)
+                return bottom * (ownPanelH / spacePanelH);
+            return bottom;
         }
 
         private static void ApplyAnimationFrame(VisualElement card, VisualElement lifeFill, CosmicToastAnimationFrame frame)

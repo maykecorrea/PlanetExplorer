@@ -552,6 +552,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _boot = null;
             ClearSessionContext();
 
+            bool stageReverted = false;
             if (activeSession != null)
             {
                 if (wasConquest)
@@ -639,18 +640,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             }
 
                             TrySyncBattleReportWithBackend(activeSession, conquestPlanet, victory, report);
-                            if (victory && autoFoundBase && completeRes.Ok)
+                            if (victory && completeRes.Ok)
                             {
                                 if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(conquestPlanet))
                                     activeSession.MarkTerraNovaRtsTutorialCompleted();
-                                var foundedRec = activeSession.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet)
-                                    ? activeSession.PlanetConquest.GetRecord(conquestPlanet)
-                                    : null;
-                                if (foundedRec == null && activeSession.PlanetConquest != null && activeSession.ActivePlanet != null)
-                                    foundedRec = activeSession.PlanetConquest.GetRecord(activeSession.ActivePlanet.PlanetId);
-                                int landingX = foundedRec != null ? foundedRec.LandingTileX : 0;
-                                int landingZ = foundedRec != null ? foundedRec.LandingTileZ : 0;
-                                TrySyncFoundColonyWithBackend(activeSession, conquestPlanet, landingX, landingZ);
+                                if (autoFoundBase)
+                                {
+                                    var foundedRec = activeSession.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet)
+                                        ? activeSession.PlanetConquest.GetRecord(conquestPlanet)
+                                        : null;
+                                    if (foundedRec == null && activeSession.PlanetConquest != null && activeSession.ActivePlanet != null)
+                                        foundedRec = activeSession.PlanetConquest.GetRecord(activeSession.ActivePlanet.PlanetId);
+                                    int landingX = foundedRec != null ? foundedRec.LandingTileX : 0;
+                                    int landingZ = foundedRec != null ? foundedRec.LandingTileZ : 0;
+                                    TrySyncFoundColonyWithBackend(activeSession, conquestPlanet, landingX, landingZ);
+                                }
                             }
                         }
 
@@ -666,6 +670,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                             {
                                 rec.GroundBattleWon = false;
                                 rec.Stage = PlanetDiscover.Core.Cosmos.PlanetConquestStage.ReadyForMothershipLanding;
+                                stageReverted = true;
                             }
                         }
                     }
@@ -677,7 +682,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                     catch (System.Exception ex) { Debug.LogWarning("[SquadBattle] RefreshAfterPlanetaryConquest falhou: " + ex.Message); }
 
-                    if (applyRewards || !victory)
+                    if (applyRewards || stageReverted)
                     {
                         PersistSessionSafe(activeSession, bootRef, saveCb, "conquista");
                     }

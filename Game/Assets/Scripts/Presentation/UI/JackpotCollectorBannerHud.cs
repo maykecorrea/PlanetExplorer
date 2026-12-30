@@ -25,10 +25,10 @@ namespace PlanetDiscover.Presentation.UI
         public const int BannerSortingOrder = 140;
 
         private const float DefaultTopPx = 66f;
-        private const float BelowTargetHudTopPx = 114f;
+        private const float TargetHeaderClearancePx = 26f;
         private const float BelowPlanetaryCardTopPx = 240f;
-        private const float BelowEvacuationTopPx = 148f;
-        private const float BelowEvacuationWithToastTopPx = 228f;
+        private const float BelowEvacuationTopPx = 168f;
+        private const float BelowEvacuationWithToastTopPx = 248f;
 
         private UIDocument _document;
         private PanelSettings _panelSettings;
@@ -49,7 +49,6 @@ namespace PlanetDiscover.Presentation.UI
         private Label _lootChipLbl;
 
         private UIThemeAndPanelManager _uiTheme;
-        private CombatTargetHeaderHud _targetHud;
         private float _lookupCooldown;
 
         // Estado ao vivo alimentado por JackpotGoblinRuntimeActor
@@ -67,6 +66,8 @@ namespace PlanetDiscover.Presentation.UI
         private float _reveal01;
         private float _hitFlash;
         private float _currentTopPx = DefaultTopPx;
+        private bool _wasTargetHeaderVisible;
+        private bool _wasEpicBossBarVisible;
         private bool _isBuilt;
         private bool _needsDestroy;
         private bool _dismissing;
@@ -268,11 +269,11 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _lookupCooldown = 0.5f;
                 if (_uiTheme == null) _uiTheme = FindFirstObjectByType<UIThemeAndPanelManager>();
-                if (_targetHud == null) _targetHud = FindFirstObjectByType<CombatTargetHeaderHud>();
             }
 
             bool hiddenByModal = UIInputBlocker.AreGameplayKeysBlocked
                 || SpeechBalloonDialogueOverlay.AnyActive
+                || BossBuffWarningModalOverlay.IsAnyOpen
                 || (_uiTheme != null && _uiTheme.ActivePanel != ExclusivePanelId.None);
 
             float targetReveal = (_activeVisible && !hiddenByModal && !_dismissing) ? 1f : 0f;
@@ -291,8 +292,27 @@ namespace PlanetDiscover.Presentation.UI
             if (justShown)
                 _anchor.style.display = DisplayStyle.Flex;
 
-            float targetTop = (_targetHud != null && _targetHud.IsVisible) ? BelowTargetHudTopPx : DefaultTopPx;
+            bool targetHeaderVisible = CombatTargetHeaderHud.AnyHeaderVisible;
+            bool epicBossBarVisible = KharDunWorldCombatController.IsEpicBossBarVisible;
+            float targetTop = DefaultTopPx;
             bool snapTop = justShown;
+            if (targetHeaderVisible)
+            {
+                float headerClearTop = CombatTargetHeaderHud.ActiveHeaderBottomReferenceY + TargetHeaderClearancePx;
+                targetTop = Mathf.Max(targetTop, headerClearTop);
+                if (!_wasTargetHeaderVisible || headerClearTop > _currentTopPx + 1f)
+                    snapTop = true;
+            }
+            if (epicBossBarVisible)
+            {
+                float epicBossClearTop = KharDunWorldCombatController.ActiveEpicBossBarBottomReferenceY + TargetHeaderClearancePx;
+                targetTop = Mathf.Max(targetTop, epicBossClearTop);
+                if (!_wasEpicBossBarVisible || epicBossClearTop > _currentTopPx + 1f)
+                    snapTop = true;
+            }
+            _wasTargetHeaderVisible = targetHeaderVisible;
+            _wasEpicBossBarVisible = epicBossBarVisible;
+
             if (PlanetaryMonsterSkillUxOverlay.IsAnyTargetCardVisible)
             {
                 targetTop = Mathf.Max(targetTop, BelowPlanetaryCardTopPx);
@@ -304,7 +324,7 @@ namespace PlanetDiscover.Presentation.UI
                 bool toastVisible = KharDunSceneRuntimeController.IsAnyToastVisible;
                 float evacTop = toastVisible ? BelowEvacuationWithToastTopPx : BelowEvacuationTopPx;
                 targetTop = Mathf.Max(targetTop, evacTop);
-                if (toastVisible && evacTop > _currentTopPx)
+                if (evacTop > _currentTopPx + 1f)
                     snapTop = true;
             }
             _currentTopPx = snapTop ? targetTop : Mathf.Lerp(_currentTopPx, targetTop, Mathf.Clamp01(dt * 8f));

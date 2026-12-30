@@ -26,7 +26,7 @@ namespace PlanetDiscover.Presentation
         private const string MineExplodeCosmicSfxResource = "Audio/SFX/skills/sfx_skills_area_cosmic_01";
         private const string MineExplodeBoomSfxResource = "Audio/SFX/boss/sfx_boss_crab_orb_explode_01";
         private const float MineAlertSfxCooldownSeconds = 0.45f;
-        private const float MineMagneticPullMaxSpeed = 12f;
+        private const float MineMagneticPullMaxSpeed = 22f;
 
         public const int MaxActiveCosmicMines = SpaceWeaponChargeBank.MineMaxConsecutiveShots; // 7 minas = 100% carga
         public const float CosmicMineArmDelay = SpaceCosmicMineRules.ArmDelay;
@@ -42,7 +42,7 @@ namespace PlanetDiscover.Presentation
         /// parecendo que a nave do jogador explodia mesmo com Casco cheio.
         /// </summary>
         public const float CosmicMinePlayerSafeRadius = SpaceCosmicMineRules.PlayerSafeRadius;
-        /// <summary>Velocidade de ejeção para trás: a mina se afasta ~20 m da popa em ~1 s (amortecimento 1,85/s).</summary>
+        /// <summary>Velocidade de ejeção para trás: a mina ultrapassa o raio de segurança de 16 m em ~0,55 s (amortecimento 1,25/s).</summary>
         public const float CosmicMineEjectSpeed = SpaceCosmicMineRules.EjectSpeed;
         /// <summary>Folga visual mínima (m) entre a casca externa da explosão e o casco da nave do jogador.</summary>
         public const float CosmicMineVisualPlayerClearance = SpaceCosmicMineRules.VisualPlayerClearance;
@@ -338,7 +338,7 @@ namespace PlanetDiscover.Presentation
                 mat.DisableKeyword("_BLENDMODE_PREMULTIPLY");
                 mat.DisableKeyword("_BLENDMODE_MULTIPLY");
                 mat.DisableKeyword("_ALPHATEST_ON");
-                mat.renderQueue = (int)RenderQueue.Transparent + 22;
+                mat.renderQueue = (int)RenderQueue.Transparent + 38;
                 _mineBlastParticleMat = mat;
             }
         }
@@ -722,9 +722,9 @@ namespace PlanetDiscover.Presentation
         // =====================================================================
         // MINAS CÓSMICAS FLUTUANTES (PROXIMIDADE + DETONAÇÃO REMOTA [H])
         // =====================================================================
-        private void DeployCosmicMine()
+        private bool DeployCosmicMine()
         {
-            if (_shipRoot == null || _worldRoot == null) return;
+            if (_shipRoot == null || _worldRoot == null) return false;
             EnsureSpaceOrdnanceAssets();
 
             Transform st = _shipRoot.transform;
@@ -760,6 +760,7 @@ namespace PlanetDiscover.Presentation
                 CosmicMineArmDelay,
                 countsTowardPlayerCap: true,
                 updateSkillPhase: true);
+            return true;
         }
 
         internal void DeployUniqueProximityMine(Vector3 worldPos, Vector3 initialVelocity, float damage, float blastRadius, float armDelay = 0.35f)
@@ -827,8 +828,8 @@ namespace PlanetDiscover.Presentation
                     secondaryResourcePath: "Models/SpaceProps/space_orbital_bomb");
             }
 
-            // Anel holo-radar de proximidade próximo à zona real de gatilho
-            var ringGo = BuildRingLine(mineGo.transform, "MineProximityRadarRing", CosmicMineTriggerRadius * 0.85f,
+            // Anel holo-radar de proximidade calibrado ao alcance real de gatilho ao vivo (LiveTriggerRadius = 36 m)
+            var ringGo = BuildRingLine(mineGo.transform, "MineProximityRadarRing", SpaceCosmicMineRules.LiveTriggerRadius * 0.72f,
                 new Color(0.18f, 0.90f, 1.00f, 0.38f), 0.14f);
             var ringLr = ringGo.GetComponent<LineRenderer>();
 
@@ -916,9 +917,11 @@ namespace PlanetDiscover.Presentation
             // Detona a primeira imediatamente para resposta instantânea (inclusive em testes)
             for (int i = _activeCosmicMines.Count - 1; i >= 0; i--)
             {
+                if (i >= _activeCosmicMines.Count) continue;
                 if (_activeCosmicMines[i].PendingRemoteDetonate && _activeCosmicMines[i].RemoteDetonateDelay <= 0.001f)
                 {
                     DetonateCosmicMineAtIndex(i, triggeredByRemote: true);
+                    if (i >= _activeCosmicMines.Count) continue;
                 }
             }
             return queued > 0;
@@ -963,9 +966,9 @@ namespace PlanetDiscover.Presentation
             enemiesKilled += mechKilled;
 
             // Explosão 3D Orgânica: Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto Pequeno -> Some!
-            // Raio visual limitado pela distância da Nave-Mãe: a bola de fogo nunca envolve a nave do jogador.
+            // Raio visual dramático em combate ao vivo (mantém folga da Nave-Mãe sem parecer detonação falhada).
             float playerDistToBlast = _shipRoot != null ? Vector3.Distance(_shipRoot.transform.position, blastPos) : float.MaxValue;
-            SpawnCosmicMineChromaticExplosion(blastPos, maxRadius: ComputeMineBlastVisualRadius(playerDistToBlast));
+            SpawnCosmicMineChromaticExplosion(blastPos, maxRadius: SpaceCosmicMineRules.ComputeMineBlastVisualRadiusLive(playerDistToBlast));
 
             EnsureMineAudioAssets();
             PlayMineSfx(_mineExplodeCosmicClip, 0.65f);
@@ -1174,10 +1177,11 @@ namespace PlanetDiscover.Presentation
             bool anyAlert = false;
             Vector3 shipPosForMines = _shipRoot != null ? _shipRoot.transform.position : Vector3.zero;
             bool hasShipForMines = _shipRoot != null;
-            float velDamp = 1f - Mathf.Exp(-1.85f * dt);
+            float velDamp = 1f - Mathf.Exp(-1.25f * dt);
 
             for (int i = _activeCosmicMines.Count - 1; i >= 0; i--)
             {
+                if (i >= _activeCosmicMines.Count) continue;
                 var m = _activeCosmicMines[i];
                 if (m.Go == null)
                 {
@@ -1270,30 +1274,36 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                m.InProximityAlert = m.IsArmed && nearestEdgeDist <= CosmicMineWarningRadius;
+                bool magneticLatch = hasNearestTarget &&
+                    SpaceCosmicMineRules.ShouldMineMagneticLatch(m.IsArmed, nearestEdgeDist, playerDist);
+                m.InProximityAlert = m.IsArmed && (nearestEdgeDist <= Mathf.Max(CosmicMineWarningRadius, SpaceCosmicMineRules.LiveTriggerRadius) || magneticLatch);
                 if (m.InProximityAlert) anyAlert = true;
 
-                // Atração magnética suave em alerta fora do raio seguro da Nave-Mãe
-                if (m.InProximityAlert && hasNearestTarget && playerDist >= CosmicMinePlayerSafeRadius)
+                // Atração magnética agressiva contra inimigos em MagneticTriggerRadius
+                // (permite engajamento mesmo com a Nave-Mãe orbitando dentro de 16 m, mantendo 8 m do casco).
+                if (magneticLatch)
                 {
                     Vector3 toTarget = nearestTargetPos - pos;
                     float distToTarget = toTarget.magnitude;
                     if (distToTarget > 0.1f)
                     {
                         Vector3 pullDir = toTarget / distToTarget;
-                        Vector3 candidatePos = pos + pullDir * Mathf.Min(MineMagneticPullMaxSpeed * dt, distToTarget);
-                        if (!hasShipForMines || Vector3.Distance(shipPosForMines, candidatePos) >= CosmicMinePlayerSafeRadius)
+                        float pullStep = Mathf.Min(MineMagneticPullMaxSpeed * dt, distToTarget);
+                        Vector3 candidatePos = pos + pullDir * pullStep;
+                        if (!hasShipForMines || Vector3.Distance(shipPosForMines, candidatePos) >= 8.0f)
                         {
                             pos = candidatePos;
+                            nearestEdgeDist = Mathf.Max(0f, nearestEdgeDist - pullStep);
                             m.Velocity = Vector3.Lerp(m.Velocity, pullDir * MineMagneticPullMaxSpeed, 1f - Mathf.Exp(-4.0f * dt));
+                            playerDist = hasShipForMines ? Vector3.Distance(shipPosForMines, pos) : float.MaxValue;
                         }
                     }
                 }
 
                 m.Go.transform.position = pos;
 
-                // Detonação automática por aproximação — só fora do raio de segurança da Nave-Mãe!
-                if (ShouldMineProximityDetonate(m.IsArmed, nearestEdgeDist, playerDist))
+                // Detonação automática por aproximação em combate real (folga mínima de 9,5 m da Nave-Mãe!)
+                if (SpaceCosmicMineRules.ShouldMineProximityDetonateLive(m.IsArmed, nearestEdgeDist, playerDist))
                 {
                     DetonateCosmicMineAtIndex(i, triggeredByRemote: false);
                     continue;

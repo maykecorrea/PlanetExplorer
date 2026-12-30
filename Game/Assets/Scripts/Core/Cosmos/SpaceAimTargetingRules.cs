@@ -512,8 +512,8 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
-        /// Fonte unica de verdade para o destino de misseis guiados:
-        /// mira direta na reticula vence travamento antigo; depois lock confirmado; depois alvo ativo vivo.
+        /// Fonte unica de verdade para o destino de misseis guiados (fluxo estilo caca):
+        /// lock confirmado vivo vence sempre; sem lock valido, usa mira direta na reticula e depois alvo ativo vivo.
         /// </summary>
         public static int ResolveMissileDestinationIndex(
             IReadOnlyList<SpaceAimCandidate> candidates,
@@ -528,13 +528,6 @@ namespace PlanetDiscover.Core.Cosmos
                 return -1;
             }
 
-            if (activeTarget.HasTarget &&
-                activeTarget.Source == SpaceTargetSource.CrosshairAim &&
-                IsAliveCandidateAt(candidates, activeTarget.CandidateListIndex))
-            {
-                return activeTarget.CandidateListIndex;
-            }
-
             if (missileLockConfirmed)
             {
                 int lockIdx = FindCandidateIndex(candidates, missileLockKind, missileLockId, missileLockIndex);
@@ -542,6 +535,13 @@ namespace PlanetDiscover.Core.Cosmos
                 {
                     return lockIdx;
                 }
+            }
+
+            if (activeTarget.HasTarget &&
+                activeTarget.Source == SpaceTargetSource.CrosshairAim &&
+                IsAliveCandidateAt(candidates, activeTarget.CandidateListIndex))
+            {
+                return activeTarget.CandidateListIndex;
             }
 
             if (activeTarget.HasTarget && IsAliveCandidateAt(candidates, activeTarget.CandidateListIndex))

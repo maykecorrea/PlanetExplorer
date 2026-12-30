@@ -220,10 +220,11 @@ namespace PlanetDiscover.Presentation.UI
 
             pillsRow.Add(BuildFarmTelemetryPill(
                 "farm_pill_silo",
-                "Textures/UI/panels/icon_resource_organic",
+                "Textures/UI/Items/crop_moonwheat",
                 FarmInventoryLocalization.GetSiloLevelPill(lang, siloLv),
                 new Color(0.176f, 0.831f, 0.749f, 0.56f),
-                new Color(0.680f, 0.960f, 0.920f, 1f)));
+                new Color(0.680f, 0.960f, 0.920f, 1f),
+                fallbackIcon: "Textures/UI/Items/crop_turnip"));
 
             pillsRow.Add(BuildFarmTelemetryPill(
                 "farm_pill_stock",

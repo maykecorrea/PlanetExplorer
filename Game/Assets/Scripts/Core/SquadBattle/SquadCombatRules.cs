@@ -142,13 +142,33 @@ namespace PlanetDiscover.Core.SquadBattle
         public static SquadHeroDef BuildFromParty(string memberId, SquadFaction faction, string protagonistName = null,
             Func<string, int, List<ClassSkillBarSlotData>> skillProvider = null)
         {
+            return BuildFromParty(memberId, faction, protagonistName, skillProvider, leaderModelPathOverride: null);
+        }
+
+        public static SquadHeroDef BuildFromParty(string memberId, SquadFaction faction, string protagonistName,
+            Func<string, int, List<ClassSkillBarSlotData>> skillProvider, string leaderModelPathOverride)
+        {
             var spec = PartyRosterCatalog.Get(memberId);
             if (spec == null) return null;
             string classId = spec.IsLeader ? ClassSkillBarAndCooldownSystem.ProtagonistClassId : spec.ArcanaClassId;
             string name = HeroDisplayName(spec, protagonistName);
+            string modelPath = spec.ModelResourcePath;
+            if (spec.IsLeader)
+            {
+                if (!string.IsNullOrWhiteSpace(leaderModelPathOverride))
+                {
+                    modelPath = leaderModelPathOverride;
+                }
+                else
+                {
+                    modelPath = PlanetDiscover.Core.Story.CharacterPortraitCatalog.ActiveHeroIsFemale
+                        ? "Models/Characters/Hero_Female_Base"
+                        : (!string.IsNullOrWhiteSpace(spec.ModelResourcePath) ? spec.ModelResourcePath : "Models/Characters/Hero_Male_Base");
+                }
+            }
             var hero = BuildHero(memberId, name, classId, faction, spec.IsRanged, spec.AttackRange, spec.BaseMaxHp, spec.BaseMaxMp,
                 spec.WeaponDamage, spec.IsRanged ? spec.Int : spec.Str, spec.Defense, spec.WeaponDelay,
-                spec.IsLeader ? "Models/Characters/Hero_Male_Base" : spec.ModelResourcePath, skillProvider);
+                modelPath, skillProvider);
             return hero;
         }
 

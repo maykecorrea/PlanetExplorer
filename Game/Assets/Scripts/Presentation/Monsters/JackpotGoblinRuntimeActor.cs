@@ -135,6 +135,9 @@ namespace PlanetDiscover.Presentation.Monsters
         private Light _beaconLight;
         private ParticleSystem _fleeTrail;
         private readonly List<Material> _runtimeMaterials = new List<Material>(4);
+        private KharDunSceneRuntimeController _cachedKharDun;
+        private float _kharDunLookupCooldown;
+        private bool _isWorldPaused;
 
         private JackpotCollectorBannerHud _bannerHud;
 
@@ -475,8 +478,67 @@ namespace PlanetDiscover.Presentation.Monsters
                 _legacyAnim.CrossFade(clipName, fadeSeconds);
         }
 
+        internal static bool ShouldPauseJackpotWorld(KharDunSceneRuntimeController kharDun)
+        {
+            if (SpeechBalloonDialogueOverlay.AnyActive) return true;
+            if (BossBuffWarningModalOverlay.IsAnyOpen) return true;
+            if (MapTransitionLoadingController.IsAnyTransitioning) return true;
+            if (kharDun != null && !MenuWorldRules.ShouldTickWorld(kharDun.MenuWorld)) return true;
+            return false;
+        }
+
+        private bool IsWorldPausedForActor()
+        {
+            if (SpeechBalloonDialogueOverlay.AnyActive
+                || BossBuffWarningModalOverlay.IsAnyOpen
+                || MapTransitionLoadingController.IsAnyTransitioning)
+                return true;
+
+            if (_registeredScene.IsValid() && _registeredScene.name != null
+                && _registeredScene.name.StartsWith("Scene_KharDun_", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_cachedKharDun != null && _cachedKharDun.gameObject.scene != _registeredScene)
+                    _cachedKharDun = null;
+                if (_cachedKharDun == null)
+                {
+                    _kharDunLookupCooldown -= Time.unscaledDeltaTime;
+                    if (_kharDunLookupCooldown <= 0f)
+                    {
+                        _kharDunLookupCooldown = 0.5f;
+                        _cachedKharDun = FindFirstObjectByType<KharDunSceneRuntimeController>();
+                    }
+                }
+                if (_cachedKharDun != null && !MenuWorldRules.ShouldTickWorld(_cachedKharDun.MenuWorld))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void SetWorldPaused(bool paused)
+        {
+            if (_isWorldPaused == paused) return;
+            _isWorldPaused = paused;
+            if (_legacyAnim != null)
+                _legacyAnim.enabled = !paused;
+            if (_fleeTrail != null)
+            {
+                if (paused) _fleeTrail.Pause(true);
+                else if (Alive && Phase != JackpotGoblinPhase.Dead && Phase != JackpotGoblinPhase.Escaped)
+                    _fleeTrail.Play(true);
+            }
+        }
+
         private void Update()
         {
+            bool paused = IsWorldPausedForActor();
+            SetWorldPaused(paused);
+            if (paused)
+            {
+                SyncBannerHud();
+                return;
+            }
+
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             _animClock += dt;

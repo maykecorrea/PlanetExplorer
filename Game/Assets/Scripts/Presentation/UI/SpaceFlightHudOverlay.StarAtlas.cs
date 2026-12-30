@@ -486,14 +486,27 @@ namespace PlanetDiscover.Presentation.UI
             {
                 int visiblePlanets = planetCount - (secretTotal - secretFound);
                 int anomalyCount = pw.BlackHoles != null ? pw.BlackHoles.Count : 0;
-                _radarTitle.style.paddingLeft = 16;
-                _radarTitle.text = en
-                    ? $"ATLAS · {visiblePlanets} PLANETS · {anomalyCount} ANOM."
-                    : $"ATLAS · {visiblePlanets} PLANETAS · {anomalyCount} ANOM.";
+                float headerW = _radarTitle.parent != null ? _radarTitle.parent.resolvedStyle.width : 0f;
+                bool compactHeader = float.IsNaN(headerW) || headerW <= 10f || headerW <= 320f;
+                _radarTitle.text = FormatAtlasHeaderTitle(visiblePlanets, anomalyCount, compactHeader, en);
+                _radarTitle.tooltip = FormatAtlasHeaderTitle(visiblePlanets, anomalyCount, compact: false, en);
+                _radarTitle.style.paddingLeft = compactHeader ? 10f : 16f;
+                _radarTitle.style.paddingRight = 0f;
+                _radarTitle.style.marginRight = compactHeader ? 2f : 4f;
+                _radarTitle.style.fontSize = compactHeader ? 9.5f : 10f;
             }
 
             ApplyAtlasListFilter();
             UpdateRadarDistances();
+        }
+
+        public static string FormatAtlasHeaderTitle(int visiblePlanets, int anomalyCount, bool compact, bool en)
+        {
+            if (compact)
+                return $"ATLAS · {visiblePlanets}P · {anomalyCount}A";
+            return en
+                ? $"ATLAS · {visiblePlanets} PLANETS · {anomalyCount} ANOM."
+                : $"ATLAS · {visiblePlanets} PLANETAS · {anomalyCount} ANOM.";
         }
 
         private static Color SectionColor(StarMapSection s)

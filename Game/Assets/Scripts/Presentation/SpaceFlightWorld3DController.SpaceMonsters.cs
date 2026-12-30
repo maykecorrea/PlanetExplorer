@@ -2676,11 +2676,20 @@ namespace PlanetDiscover.Presentation
         }
 
         // ===================== DANO, MORTE & RECOMPENSAS DO JOGADOR =====================
-        private void DamageSingleSpaceMonster(int monsterIndex, float damage, bool isCrit, Vector3 hitWorldPos, bool ignoresShield = false)
+        private void DamageSingleSpaceMonster(
+            int monsterIndex,
+            float damage,
+            bool isCrit,
+            Vector3 hitWorldPos,
+            bool ignoresShield = false,
+            bool applyCritMultiplier = false)
         {
             if (monsterIndex < 0 || monsterIndex >= _spaceMonsters.Count) return;
             var m = _spaceMonsters[monsterIndex];
-            if (m == null || !m.IsAlive || damage <= 0f) return;
+            if (m == null || !m.IsAlive || float.IsNaN(damage) || float.IsInfinity(damage) || damage <= 0f) return;
+
+            if (isCrit && applyCritMultiplier)
+                damage *= SpaceCosmicMineRules.CritDamageMultiplier;
 
             m.PlayerTagged = true;
             m.ShieldRegenDelay = 5.0f;
@@ -2701,7 +2710,8 @@ namespace PlanetDiscover.Presentation
 
             // Defesa mitiga suavemente dano bruto
             float defFactor = 100f / (100f + Mathf.Max(0f, m.Species.Defense * 0.6f));
-            float remaining = Mathf.Max(1f, damage * defFactor);
+            float mitigatedDamage = Mathf.Max(1f, damage * defFactor);
+            float remaining = mitigatedDamage;
             bool shieldAbsorbed = false;
 
             if (!ignoresShield && m.Shield > 0f)
@@ -2729,7 +2739,7 @@ namespace PlanetDiscover.Presentation
 
             if (!killed)
             {
-                PushDamagePopup(hitWorldPos, isCrit ? $"{damage * defFactor:0}!" : $"{damage * defFactor:0}", hitCol, isCrit, isBig: isCrit);
+                PushDamagePopup(hitWorldPos, isCrit ? $"{mitigatedDamage:0}!" : $"{mitigatedDamage:0}", hitCol, isCrit, isBig: isCrit);
                 NotifyPlayerHitHostile(SpaceMissileTargetKind.SpaceMonster, monsterIndex, BuildSpaceMonsterAimId(monsterIndex, m));
                 return;
             }
@@ -3008,6 +3018,13 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static float ResolveSpaceMonsterMineHitRadius(SpaceMonsterEntity m)
+        {
+            if (m?.Species == null) return 16f;
+            float hitR = m.Species.HitRadiusMeters;
+            return (float.IsNaN(hitR) || float.IsInfinity(hitR)) ? 16f : Mathf.Max(hitR, 16f);
+        }
+
         private int ApplyAreaDamageToSpaceMonstersWithFalloff(Vector3 centerWorld, float radius, float baseDamage, out int killedCount)
         {
             killedCount = 0;
@@ -3019,12 +3036,12 @@ namespace PlanetDiscover.Presentation
             {
                 var m = _spaceMonsters[i];
                 if (m == null || !m.IsAlive || m.Root == null) continue;
-                float hitR = m.Species != null ? m.Species.HitRadiusMeters : 16f;
+                float hitR = ResolveSpaceMonsterMineHitRadius(m);
                 float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(centerWorld, m.Root.position), hitR);
                 if (edge > radius) continue;
                 float falloff = SpaceCosmicMineRules.EvaluateMineDamageFalloff(edge, radius, out bool isCrit);
                 bool wasAlive = m.IsAlive;
-                DamageSingleSpaceMonster(i, baseDamage * falloff, isCrit, m.Root.position);
+                DamageSingleSpaceMonster(i, baseDamage * falloff, isCrit, m.Root.position, ignoresShield: false, applyCritMultiplier: true);
                 hits++;
                 if (wasAlive && !m.IsAlive) killedCount++;
             }
@@ -3085,7 +3102,7 @@ namespace PlanetDiscover.Presentation
             {
                 var m = _spaceMonsters[i];
                 if (m == null || !m.IsAlive || m.Root == null) continue;
-                float hitR = m.Species != null ? m.Species.HitRadiusMeters : 16f;
+                float hitR = ResolveSpaceMonsterMineHitRadius(m);
                 float edge = SpaceCosmicMineRules.ComputeEdgeDistance(Vector3.Distance(worldPos, m.Root.position), hitR);
                 if (edge < edgeDist)
                 {

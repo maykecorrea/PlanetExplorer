@@ -1256,8 +1256,40 @@ namespace PlanetDiscover.Presentation
                 var nav = Nav;
                 float gridY = nav != null && nav.WorldToCell(p.x, p.z, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
                 float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(p.x, gridY, p.z), gridY, e.T, _scene != null ? _scene.HeroTransform : null, 0.6f);
+                float targetX = p.x;
+                float targetZ = p.z;
+                GetEnemyBodyCapsule(e, out float bodyR, out float bodyH);
+                Transform hero = _scene != null ? _scene.HeroTransform : null;
+                Transform partner = _scene != null ? _scene.PartnerTransform : null;
+                Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
+                bool blockedByNav = nav != null && (!nav.WorldToCell(targetX, targetZ, out int scx, out int scy) || !nav.IsWalkable(scx, scy));
+                bool blockedBySolid = CharacterCollisionSweep.IsBlockedAt(
+                    new Vector3(targetX, groundY, targetZ), groundY, bodyR, bodyH,
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner, extraAlly);
+                if (blockedByNav || blockedBySolid)
+                {
+                    if (TryFindClearSpawnPosition(e.T, targetX, targetZ, groundY, bodyR, bodyH, out float clearX, out float clearZ, out float clearGroundY))
+                    {
+                        targetX = clearX;
+                        targetZ = clearZ;
+                        groundY = clearGroundY;
+                    }
+                    else if (nav == null || (nav.WorldToCell(e.Home.x, e.Home.z, out int hx, out int hy) && nav.IsWalkable(hx, hy)))
+                    {
+                        float hGridY = nav != null && nav.WorldToCell(e.Home.x, e.Home.z, out int hgx, out int hgy) ? nav.CellWorldY(hgx, hgy) : e.Home.y;
+                        float hGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(e.Home.x, hGridY, e.Home.z), hGridY, e.T, hero, 0.6f);
+                        if (!CharacterCollisionSweep.IsBlockedAt(
+                                new Vector3(e.Home.x, hGroundY, e.Home.z), hGroundY, bodyR, bodyH,
+                                CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner, extraAlly))
+                        {
+                            targetX = e.Home.x;
+                            targetZ = e.Home.z;
+                            groundY = hGroundY;
+                        }
+                    }
+                }
                 e.GroundY = groundY;
-                e.T.position = new Vector3(p.x, groundY + e.FootOffsetY, p.z);
+                e.T.position = new Vector3(targetX, groundY + e.FootOffsetY, targetZ);
                 e.T.rotation = Quaternion.Euler(0f, e.T.eulerAngles.y, 0f);
                 SyncSteerAgent(e);
             }

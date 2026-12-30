@@ -229,6 +229,80 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public static bool SuppressWorldRefreshDuringManualSlotLoad;
 
+        internal static CombatFeedbackStyle ClassifySpaceFlightToastStyle(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message))
+                return CombatFeedbackStyle.SkillchainBurst;
+
+            string lower = message.ToLowerInvariant();
+
+            // 1. Avisos operacionais: sobrecarga, falta de munição/combustível, bloqueios, dicas e impactos
+            if (lower.Contains("sobrecarga") || lower.Contains("overload")
+                || lower.Contains("resfriamento") || lower.Contains("cooling down") || lower.Contains("cooldown")
+                || lower.Contains("esgotado") || lower.Contains("depleted")
+                || lower.Contains("insuficiente") || lower.Contains("insufficient")
+                || lower.Contains("nenhuma mina") || lower.Contains("no active cosmic mines")
+                || lower.Contains("segure [2]") || lower.Contains("hold [2]")
+                || lower.Contains("aproxime-se") || lower.Contains("approach ")
+                || lower.Contains("selado") || lower.Contains("sealed")
+                || lower.Contains("bloquead") || lower.Contains("blocked")
+                || lower.Contains("falh") || lower.Contains("fail")
+                || lower.Contains("expirou") || lower.Contains("expiraram") || lower.Contains("expired")
+                || lower.Contains("mina gravitacional detonada") || lower.Contains("gravity mine")
+                || lower.Contains("colisão") || lower.Contains("collision")
+                || lower.Contains("impacto físico") || lower.Contains("physical impact")
+                || lower.Contains("aguarde ") || lower.Contains("wait ")
+                || lower.Contains("não é possível") || lower.Contains("cannot ")
+                || lower.Contains("sem combustível") || lower.Contains("out of fuel")
+                || lower.Contains("em recarga"))
+            {
+                return CombatFeedbackStyle.NormalDamage;
+            }
+
+            // 2. Conquistas genuínas: recompensas, vitórias, desbloqueios, projetos e checkpoints concluídos
+            bool isWarpExitComplete = lower.Contains("buraco de minhoca") || lower.Contains("wormhole");
+            bool isDockPrompt = lower.Contains("para retornar e consolidar") || lower.Contains("to dock & consolidate");
+            if (!isWarpExitComplete && !isDockPrompt && (
+                lower.Contains("xp consolidado") || lower.Contains("xp consolidated")
+                || lower.Contains("checkpoint salvo") || lower.Contains("checkpoint saved")
+                || lower.Contains("progresso salvo") || lower.Contains("progress auto-saved")
+                || lower.Contains("contrato concluído") || lower.Contains("contract complete")
+                || lower.Contains("concluído!") || lower.Contains("concluída!") || lower.Contains("completed!")
+                || lower.Contains("conquist") || lower.Contains("conquered")
+                || lower.Contains("vitória") || lower.Contains("victory")
+                || lower.Contains("desbloque") || lower.Contains("unlocked")
+                || lower.Contains("recompensa") || lower.Contains("reward")
+                || lower.Contains("projeto") || lower.Contains("blueprint")
+                || lower.Contains("pó estelar") || lower.Contains("star dust")
+                || lower.Contains("pó de cristal") || lower.Contains("crystal dust")
+                || (lower.Contains("+") && (lower.Contains(" sob") || lower.Contains(" xp")))
+                || lower.Contains("subiu de nível") || lower.Contains("level up")
+                || lower.Contains("bestiário") || lower.Contains("bestiary")))
+            {
+                return CombatFeedbackStyle.AchievementToast;
+            }
+
+            // 3. Ações rotineiras de combate: disparos, minas, detonações, alvo travado, ordens de frota e abates
+            if (lower.Contains("míssil") || lower.Contains("missile")
+                || lower.Contains("disparado") || lower.Contains("launched")
+                || lower.Contains("mina cósmica") || lower.Contains("cosmic mine")
+                || lower.Contains("detonação") || lower.Contains("detonation")
+                || lower.Contains("canhão laser") || lower.Contains("twin laser")
+                || lower.Contains("abate confirmado") || lower.Contains("kill confirmed")
+                || lower.Contains("alvo da armada") || lower.Contains("target locked")
+                || lower.Contains("frota anu") || lower.Contains("anu fleet")
+                || lower.Contains("escudo repulsor") || lower.Contains("repulsor shield")
+                || lower.Contains("proteja a nave-mãe") || lower.Contains("protect the mothership")
+                || lower.Contains("destruído!") || lower.Contains("destroyed!")
+                || lower.Contains("prontos)") || lower.Contains("ready)"))
+            {
+                return CombatFeedbackStyle.CriticalDamage;
+            }
+
+            // 4. Informações de voo, habilidades, navegação e status (cartão cósmico discreto, não "CONQUISTA")
+            return CombatFeedbackStyle.SkillchainBurst;
+        }
+
         private void Start()
         {
             bool openMainMenuOnBoot = PendingOpenMainMenuOnBoot;
@@ -305,7 +379,12 @@ namespace PlanetDiscover.Presentation
 
             _spaceFlightWorld = gameObject.AddComponent<SpaceFlightWorld3DController>();
             _spaceFlightWorld.Initialize(Session, _art);
-            _spaceFlightWorld.OnToastMessage += msg => ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast);
+            _spaceFlightWorld.OnToastMessage += msg =>
+            {
+                var style = ClassifySpaceFlightToastStyle(msg);
+                float duration = style == CombatFeedbackStyle.AchievementToast ? 3.2f : 2.1f;
+                ExclusiveUI?.Feedback?.ShowToast(msg, style, duration);
+            };
             _spaceFlightWorld.OnRequestLandOrConquerPlanet += LandOrConquerFromSpaceFlight;
             _spaceFlightWorld.OnRequestPlanetaryConquestBattle += OpenPlanetaryConquestBriefing;
             _spaceFlightWorld.OnRequestReturnToMotherShip += HandleSpaceFlightReturnOrCloseMenu;
@@ -464,19 +543,52 @@ namespace PlanetDiscover.Presentation
                     }
                     else
                     {
-                        _hud?.SetGameplayHudVisible(true);
-                        _surfaceRenderer?.SetWorldVisible(true);
-                        _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);
-                        _conquestHud?.SetVisible(Session.CurrentMode == GameModeState.FarmAndExplore && !Session.IsInChapter01KharDun);
-                        if (Session.ConsumePendingRestoreExactSavedPose())
+                        bool launchTerraNovaConquestDirectly = false;
+                        if (!string.IsNullOrWhiteSpace(pendingConquestPlanetId)
+                            && TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(pendingConquestPlanetId))
                         {
-                            string activePid = Session.ActivePlanet?.PlanetId ?? "planet_terra_verde";
-                            var nearDisc = Session.CheckpointVault?.FindNearestActiveDisc(activePid, new CosmicVec3(Session.HeroWorldX, 0f, Session.HeroWorldZ));
-                            if (nearDisc != null)
-                                _activeTerraNovaAutoCheckpointDiscId = nearDisc.DiscId;
+                            Session.PlanetConquest?.EnsureInitializedForGalaxy(Session.Galaxy);
+                            var pendingTnNode = Session.Galaxy?.GetPlanet(TerraNovaOrbitalEntryRules.TerraNovaPlanetId);
+                            var pendingTnRec = Session.PlanetConquest != null && pendingTnNode != null
+                                ? Session.PlanetConquest.GetOrCreateRecord(pendingTnNode)
+                                : Session.PlanetConquest?.GetRecord(TerraNovaOrbitalEntryRules.TerraNovaPlanetId);
+                            launchTerraNovaConquestDirectly = pendingTnRec != null
+                                ? (!pendingTnRec.GroundBattleWon && !pendingTnRec.IsConquered)
+                                : Session.ShouldLaunchTerraNovaConquestFirst();
                         }
-                        if (!string.IsNullOrWhiteSpace(pendingConquestPlanetId))
-                            OpenPlanetaryConquestBriefing(pendingConquestPlanetId);
+
+                        if (launchTerraNovaConquestDirectly)
+                        {
+                            _hud?.SetGameplayHudVisible(false);
+                            _surfaceRenderer?.SetWorldVisible(false);
+                            _conquestHud?.SetVisible(false);
+                            LandOrConquerFromSpaceFlight(pendingConquestPlanetId);
+                            if (PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.IsActive)
+                                return;
+                            if (Session.CurrentMode != GameModeState.SpaceFlight3D && Session.CurrentMode != GameModeState.OrbitalCombat)
+                            {
+                                _hud?.SetGameplayHudVisible(true);
+                                _surfaceRenderer?.SetWorldVisible(true);
+                                _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);
+                                _conquestHud?.SetVisible(Session.CurrentMode == GameModeState.FarmAndExplore && !Session.IsInChapter01KharDun);
+                            }
+                        }
+                        else
+                        {
+                            _hud?.SetGameplayHudVisible(true);
+                            _surfaceRenderer?.SetWorldVisible(true);
+                            _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);
+                            _conquestHud?.SetVisible(Session.CurrentMode == GameModeState.FarmAndExplore && !Session.IsInChapter01KharDun);
+                            if (Session.ConsumePendingRestoreExactSavedPose())
+                            {
+                                string activePid = Session.ActivePlanet?.PlanetId ?? "planet_terra_verde";
+                                var nearDisc = Session.CheckpointVault?.FindNearestActiveDisc(activePid, new CosmicVec3(Session.HeroWorldX, 0f, Session.HeroWorldZ));
+                                if (nearDisc != null)
+                                    _activeTerraNovaAutoCheckpointDiscId = nearDisc.DiscId;
+                            }
+                            if (!string.IsNullOrWhiteSpace(pendingConquestPlanetId))
+                                OpenPlanetaryConquestBriefing(pendingConquestPlanetId);
+                        }
                     }
                 }
                 RefreshVisualsNow();
@@ -5457,7 +5569,21 @@ namespace PlanetDiscover.Presentation
                                 if (!won) return;
                                 completedSynchronouslyWithVictory = true;
                             }
-                            ApplyTerraNovaSurfaceVisuals(allowFirstEntryAutoSave: won);
+                            if (won && Session != null && !Session.IsActivePlanetConquered)
+                            {
+                                Session.CurrentMode = GameModeState.SpaceFlight3D;
+                                Session.CurrentSaveLocationLabel = !string.IsNullOrWhiteSpace(prevSaveLocationLabel)
+                                    ? prevSaveLocationLabel
+                                    : "Mapa Espacial 3D — Sistema Hélios-ANU";
+                                var lang = Session.ActiveLanguage;
+                                string returnMsg = LocalizationCatalog.T(
+                                    $"Vitória em {tnName}! Retornando ao Mapa Estelar.",
+                                    $"Victory on {tnName}! Returning to the Star Map.",
+                                    lang);
+                                ExclusiveUI?.Feedback?.ShowToast(returnMsg, CombatFeedbackStyle.AchievementToast);
+                                Session.Log("[Conquista] " + returnMsg);
+                            }
+                            ApplyTerraNovaSurfaceVisuals(allowFirstEntryAutoSave: won && Session != null && Session.IsActivePlanetConquered);
                         });
                     launchCallReturned = true;
 

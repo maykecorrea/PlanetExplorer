@@ -167,6 +167,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             // Entregas antes do Step 2 e ataque antes do Step 4 nao podem avancar passos prematuramente
             tut.NotifyResourceDelivered(PlanetResourceType.Minerals, 50);
+            tut.NotifyResourceDelivered(PlanetResourceType.Metals, 20);
             tut.NotifyResourceDelivered(PlanetResourceType.OrganicMatter, 30);
             tut.NotifyAttackCommandIssued();
             Assert.IsFalse(tut.AttackCommandIssued);
@@ -177,6 +178,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(TerraNovaTutorialStep.Step2_BuildMinersAndGather, tut.Step);
             Assert.IsTrue(tut.ShouldHoldEnemyWaves);
             Assert.AreEqual(0, tut.MineralsDeliveredInStep);
+            Assert.AreEqual(0, tut.MetalsDeliveredInStep);
             Assert.AreEqual(0, tut.OrganicDeliveredInStep);
 
             tut.NotifyMinerBuilt();
@@ -184,8 +186,10 @@ namespace PlanetDiscover.Tests.EditMode
                 "Entregas previas ao Step 2 nao podem concluir o Step 2 prematuramente.");
 
             tut.NotifyResourceDelivered(PlanetResourceType.Minerals, 8);
-            Assert.AreEqual(TerraNovaTutorialStep.Step2_BuildMinersAndGather, tut.Step, "Falta entrega de Organica no Step 2.");
+            Assert.AreEqual(TerraNovaTutorialStep.Step2_BuildMinersAndGather, tut.Step, "Faltam entregas de Metal e Organica no Step 2.");
             tut.NotifyResourceDelivered(PlanetResourceType.OrganicMatter, 6);
+            Assert.AreEqual(TerraNovaTutorialStep.Step2_BuildMinersAndGather, tut.Step, "Falta entrega de Metal no Step 2.");
+            tut.NotifyResourceDelivered(PlanetResourceType.Metals, 5);
             Assert.AreEqual(TerraNovaTutorialStep.Step3_TrainSoldiers, tut.Step);
             Assert.IsTrue(tut.ShouldHoldEnemyWaves);
 

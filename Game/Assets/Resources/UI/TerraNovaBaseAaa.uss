@@ -27,7 +27,7 @@
 
 .tn-tracker-card {
     min-width: 600px;
-    max-width: 820px;
+    max-width: 880px;
     padding: 2px;
     background-color: rgba(0, 0, 0, 0.94);
     border-width: 1.5px;
@@ -411,7 +411,7 @@
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     margin-top: 6px;
     padding-top: 6px;
     border-top-width: 1px;
@@ -423,8 +423,9 @@
     align-items: center;
     flex-grow: 1;
     flex-shrink: 1;
-    min-width: 0;
+    min-width: 180px;
     margin-right: 12px;
+    margin-bottom: 2px;
 }
 
 .tn-progress-label {
@@ -467,8 +468,10 @@
 .tn-resource-strip {
     flex-direction: row;
     align-items: center;
-    flex-wrap: nowrap;
-    flex-shrink: 0;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-top: 2px;
 }
 
 /* Mantido para compatibilidade com BaseBuildModeController.cs */
@@ -496,6 +499,7 @@
     flex-shrink: 0;
     padding: 2px 7px 2px 5px;
     margin-right: 6px;
+    margin-bottom: 2px;
     background-color: rgba(9, 9, 9, 0.92);
     border-width: 1px;
     border-color: rgba(60, 180, 216, 0.38);
