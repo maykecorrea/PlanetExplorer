@@ -296,19 +296,19 @@ namespace PlanetDiscover.Presentation
                 {
                     holoMat.EnableKeyword("_NORMALMAP");
                     holoMat.SetTexture("_BumpMap", lockedNormal);
-                    if (holoMat.HasProperty("_BumpScale")) holoMat.SetFloat("_BumpScale", 1.0f);
+                    if (holoMat.HasProperty("_BumpScale")) holoMat.SetFloat("_BumpScale", 0.78f);
                 }
                 if (lockedMetallic != null && holoMat.HasProperty("_MetallicGlossMap"))
                 {
                     holoMat.EnableKeyword("_METALLICSPECGLOSSMAP");
                     holoMat.SetTexture("_MetallicGlossMap", lockedMetallic);
                     if (holoMat.HasProperty("_Metallic")) holoMat.SetFloat("_Metallic", 0.90f);
-                    if (holoMat.HasProperty("_Smoothness")) holoMat.SetFloat("_Smoothness", 0.78f);
+                    if (holoMat.HasProperty("_Smoothness")) holoMat.SetFloat("_Smoothness", 0.64f);
                 }
                 else
                 {
                     if (holoMat.HasProperty("_Metallic")) holoMat.SetFloat("_Metallic", 0.72f);
-                    if (holoMat.HasProperty("_Smoothness")) holoMat.SetFloat("_Smoothness", 0.70f);
+                    if (holoMat.HasProperty("_Smoothness")) holoMat.SetFloat("_Smoothness", 0.60f);
                 }
                 if (holoMat.HasProperty("_EmissionColor"))
                 {
@@ -316,7 +316,7 @@ namespace PlanetDiscover.Presentation
                     if (lockedEmissive != null && holoMat.HasProperty("_EmissionMap"))
                     {
                         holoMat.SetTexture("_EmissionMap", lockedEmissive);
-                        holoMat.SetColor("_EmissionColor", Color.Lerp(new Color(0.32f, 0.84f, 1.00f), accent, 0.40f) * 0.95f);
+                        holoMat.SetColor("_EmissionColor", Color.Lerp(new Color(0.32f, 0.84f, 1.00f), accent, 0.40f) * 0.68f);
                     }
                     else
                     {
@@ -425,26 +425,26 @@ namespace PlanetDiscover.Presentation
                            : new Color(0.22f, 0.26f, 0.33f, 1f);
             Color canopyCol = new Color(0.06f, 0.24f, 0.38f, 1f);
 
-            var matHull = MakeAceMat(litShader, $"Mat_{def.ShipId}_Hull", hullCol, 0.80f, 0.74f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
+            var matHull = MakeAceMat(litShader, $"Mat_{def.ShipId}_Hull", hullCol, 0.80f, 0.62f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
             var matArmor = MakeAceMat(litShader, $"Mat_{def.ShipId}_Armor", armorCol, 0.88f, 0.62f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
-            var matCanopy = MakeAceMat(litShader, $"Mat_{def.ShipId}_Canopy", canopyCol, 0.22f, 0.84f, new Color(0.14f, 0.72f, 1.00f), 0.55f, createdMaterialsOut);
-            var matAccent = MakeAceMat(litShader, $"Mat_{def.ShipId}_Accent", accent, 0.65f, 0.74f, accent, 0.75f, createdMaterialsOut);
-            var matNozzle = MakeAceMat(litShader, $"Mat_{def.ShipId}_Nozzle", new Color(0.10f, 0.12f, 0.16f, 1f), 0.92f, 0.68f, Color.Lerp(new Color(0.18f, 0.86f, 1.00f), accent, 0.45f), 0.80f, createdMaterialsOut, withHullDetail: true);
+            var matCanopy = MakeAceMat(litShader, $"Mat_{def.ShipId}_Canopy", canopyCol, 0.22f, 0.78f, new Color(0.14f, 0.72f, 1.00f), 0.55f, createdMaterialsOut);
+            var matAccent = MakeAceMat(litShader, $"Mat_{def.ShipId}_Accent", accent, 0.65f, 0.64f, accent, 0.62f, createdMaterialsOut);
+            var matNozzle = MakeAceMat(litShader, $"Mat_{def.ShipId}_Nozzle", new Color(0.10f, 0.12f, 0.16f, 1f), 0.92f, 0.58f, Color.Lerp(new Color(0.18f, 0.86f, 1.00f), accent, 0.45f), 0.65f, createdMaterialsOut, withHullDetail: true);
 
             // Materiais dedicados para Lança-Trilho Hélios (ANU) e Foice do Vazio (Arconte)
-            var matIvory = MakeAceMat(litShader, $"Mat_{def.ShipId}_Ivory", new Color(0.84f, 0.86f, 0.90f, 1f), 0.38f, 0.72f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
-            var matBrass = MakeAceMat(litShader, $"Mat_{def.ShipId}_Brass", new Color(0.90f, 0.70f, 0.26f, 1f), 0.94f, 0.76f, new Color(1.00f, 0.78f, 0.26f), 0.18f, createdMaterialsOut, withHullDetail: true);
-            var matSteel = MakeAceMat(litShader, $"Mat_{def.ShipId}_Steel", new Color(0.48f, 0.52f, 0.60f, 1f), 0.90f, 0.74f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
+            var matIvory = MakeAceMat(litShader, $"Mat_{def.ShipId}_Ivory", new Color(0.84f, 0.86f, 0.90f, 1f), 0.38f, 0.58f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
+            var matBrass = MakeAceMat(litShader, $"Mat_{def.ShipId}_Brass", new Color(0.90f, 0.70f, 0.26f, 1f), 0.94f, 0.66f, new Color(1.00f, 0.78f, 0.26f), 0.18f, createdMaterialsOut, withHullDetail: true);
+            var matSteel = MakeAceMat(litShader, $"Mat_{def.ShipId}_Steel", new Color(0.48f, 0.52f, 0.60f, 1f), 0.90f, 0.64f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
             var matGraphite = MakeAceMat(litShader, $"Mat_{def.ShipId}_Graphite", new Color(0.12f, 0.14f, 0.19f, 1f), 0.82f, 0.58f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
-            var matIonCyan = MakeAceMat(litShader, $"Mat_{def.ShipId}_IonCyan", new Color(0.18f, 0.88f, 1.00f, 1f), 0.20f, 0.76f, new Color(0.16f, 0.84f, 1.00f), 0.82f, createdMaterialsOut);
-            var matCoreGold = MakeAceMat(litShader, $"Mat_{def.ShipId}_CoreGold", new Color(1.00f, 0.80f, 0.28f, 1f), 0.18f, 0.76f, new Color(1.00f, 0.76f, 0.24f), 0.85f, createdMaterialsOut);
+            var matIonCyan = MakeAceMat(litShader, $"Mat_{def.ShipId}_IonCyan", new Color(0.18f, 0.88f, 1.00f, 1f), 0.20f, 0.76f, new Color(0.16f, 0.84f, 1.00f), 0.70f, createdMaterialsOut);
+            var matCoreGold = MakeAceMat(litShader, $"Mat_{def.ShipId}_CoreGold", new Color(1.00f, 0.80f, 0.28f, 1f), 0.18f, 0.76f, new Color(1.00f, 0.76f, 0.24f), 0.72f, createdMaterialsOut);
 
-            var matAmethystGlass = MakeAceMat(litShader, $"Mat_{def.ShipId}_Amethyst", new Color(0.32f, 0.10f, 0.56f, 1f), 0.28f, 0.84f, new Color(0.68f, 0.22f, 1.00f), 0.72f, createdMaterialsOut);
+            var matAmethystGlass = MakeAceMat(litShader, $"Mat_{def.ShipId}_Amethyst", new Color(0.32f, 0.10f, 0.56f, 1f), 0.28f, 0.78f, new Color(0.68f, 0.22f, 1.00f), 0.72f, createdMaterialsOut);
             var matCarbonCeramic = MakeAceMat(litShader, $"Mat_{def.ShipId}_Carbon", new Color(0.08f, 0.08f, 0.12f, 1f), 0.72f, 0.56f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
-            var matTitaniumViolet = MakeAceMat(litShader, $"Mat_{def.ShipId}_TitanViolet", new Color(0.28f, 0.20f, 0.40f, 1f), 0.90f, 0.74f, new Color(0.48f, 0.16f, 0.78f), 0.14f, createdMaterialsOut, withHullDetail: true);
-            var matSatinPlatinum = MakeAceMat(litShader, $"Mat_{def.ShipId}_Platinum", new Color(0.78f, 0.78f, 0.86f, 1f), 0.92f, 0.76f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
-            var matIonViolet = MakeAceMat(litShader, $"Mat_{def.ShipId}_IonViolet", new Color(0.72f, 0.24f, 1.00f, 1f), 0.20f, 0.76f, new Color(0.78f, 0.20f, 1.00f), 0.82f, createdMaterialsOut);
-            var matCoronaCrimson = MakeAceMat(litShader, $"Mat_{def.ShipId}_Corona", new Color(1.00f, 0.28f, 0.72f, 1f), 0.15f, 0.76f, new Color(1.00f, 0.22f, 0.68f), 0.85f, createdMaterialsOut);
+            var matTitaniumViolet = MakeAceMat(litShader, $"Mat_{def.ShipId}_TitanViolet", new Color(0.28f, 0.20f, 0.40f, 1f), 0.90f, 0.64f, new Color(0.48f, 0.16f, 0.78f), 0.14f, createdMaterialsOut, withHullDetail: true);
+            var matSatinPlatinum = MakeAceMat(litShader, $"Mat_{def.ShipId}_Platinum", new Color(0.78f, 0.78f, 0.86f, 1f), 0.92f, 0.66f, Color.black, 0f, createdMaterialsOut, withHullDetail: true);
+            var matIonViolet = MakeAceMat(litShader, $"Mat_{def.ShipId}_IonViolet", new Color(0.72f, 0.24f, 1.00f, 1f), 0.20f, 0.76f, new Color(0.78f, 0.20f, 1.00f), 0.70f, createdMaterialsOut);
+            var matCoronaCrimson = MakeAceMat(litShader, $"Mat_{def.ShipId}_Corona", new Color(1.00f, 0.28f, 0.72f, 1f), 0.15f, 0.76f, new Color(1.00f, 0.22f, 0.68f), 0.72f, createdMaterialsOut);
 
             foreach (var r in model.GetComponentsInChildren<Renderer>(true))
             {

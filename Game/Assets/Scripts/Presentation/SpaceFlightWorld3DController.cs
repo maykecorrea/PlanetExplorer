@@ -85,7 +85,7 @@ namespace PlanetDiscover.Presentation
         private MotherShipThrusterVfxController _playerArkThrusters;
         private Light _mothershipEngineLight;
         private Color _mothershipEngineBaseColor = new Color(0.14f, 0.78f, 1.00f, 1f);
-        private float _mothershipEngineBaseIntensity = 26.0f;
+        private float _mothershipEngineBaseIntensity = 11.5f;
         private int _lastEngineDriveMode = 1;
         private int _lastEngineThrusterPips = 4;
         private float _lastEngineThermalLoad01 = 0.35f;
@@ -127,8 +127,10 @@ namespace PlanetDiscover.Presentation
         private Color _prevAmbientSkyColor;
         private Color _prevAmbientEquatorColor;
         private Color _prevAmbientGroundColor;
+        private float _prevAmbientIntensity = 1.0f;
         private DefaultReflectionMode _prevDefaultReflectionMode;
         private Texture _prevCustomReflectionTexture;
+        private float _prevReflectionIntensity = 1.0f;
         private CameraClearFlags _prevCamClearFlags;
         private Color _prevCamBgColor;
         private float _prevCamFarClip;
@@ -363,8 +365,10 @@ namespace PlanetDiscover.Presentation
                     _prevAmbientSkyColor = RenderSettings.ambientSkyColor;
                     _prevAmbientEquatorColor = RenderSettings.ambientEquatorColor;
                     _prevAmbientGroundColor = RenderSettings.ambientGroundColor;
+                    _prevAmbientIntensity = RenderSettings.ambientIntensity;
                     _prevDefaultReflectionMode = RenderSettings.defaultReflectionMode;
                     _prevCustomReflectionTexture = RenderSettings.customReflectionTexture;
+                    _prevReflectionIntensity = RenderSettings.reflectionIntensity;
                     _savedRenderEnv = true;
                 }
 
@@ -375,6 +379,8 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.ambientSkyColor = new Color(0.04f, 0.06f, 0.11f, 1f);
                 RenderSettings.ambientEquatorColor = new Color(0.03f, 0.04f, 0.07f, 1f);
                 RenderSettings.ambientGroundColor = new Color(0.015f, 0.018f, 0.03f, 1f);
+                RenderSettings.ambientIntensity = 1.0f;
+                RenderSettings.reflectionIntensity = 0.78f;
                 var envCube = BuildOrGetSpaceStudioEnvironmentCubemap();
                 if (envCube != null)
                 {
@@ -587,8 +593,10 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.ambientSkyColor = _prevAmbientSkyColor;
                 RenderSettings.ambientEquatorColor = _prevAmbientEquatorColor;
                 RenderSettings.ambientGroundColor = _prevAmbientGroundColor;
+                RenderSettings.ambientIntensity = _prevAmbientIntensity;
                 RenderSettings.defaultReflectionMode = _prevDefaultReflectionMode;
                 RenderSettings.customReflectionTexture = _prevCustomReflectionTexture;
+                RenderSettings.reflectionIntensity = _prevReflectionIntensity;
                 _savedRenderEnv = false;
             }
             if (_flightCamera != null)
@@ -2397,7 +2405,7 @@ namespace PlanetDiscover.Presentation
             var key = keyGo.AddComponent<Light>();
             key.type = LightType.Directional;
             key.color = new Color(1.00f, 0.96f, 0.88f);
-            key.intensity = 1.65f;
+            key.intensity = 1.25f;
             key.shadows = LightShadows.Soft;
             key.shadowStrength = 0.72f;
             key.shadowBias = 0.05f;
@@ -2832,7 +2840,7 @@ namespace PlanetDiscover.Presentation
             var shipFill = shipFillGo.AddComponent<Light>();
             shipFill.type = LightType.Point;
             shipFill.color = new Color(0.82f, 0.92f, 1.00f);
-            shipFill.intensity = 2.6f;
+            shipFill.intensity = 1.15f;
             shipFill.range = 18f;
             shipFill.shadows = LightShadows.None;
 
@@ -2850,7 +2858,7 @@ namespace PlanetDiscover.Presentation
             _shipEngineLight = engLightGo.AddComponent<Light>();
             _shipEngineLight.type = LightType.Point;
             _shipEngineLight.color = new Color(0.22f, 0.86f, 1.00f);
-            _shipEngineLight.intensity = 3.6f;
+            _shipEngineLight.intensity = 1.8f;
             _shipEngineLight.range = 18f;
             _shipEngineLight.shadows = LightShadows.None;
 
@@ -3574,7 +3582,7 @@ namespace PlanetDiscover.Presentation
                     if (_shipEngineLight != null)
                     {
                         _shipEngineLight.range = 18f + _thrusterBoostBlend * 10.5f;
-                        _shipEngineLight.intensity = 2.8f + throttle * 4.2f + _thrusterBoostBlend * 4.4f;
+                        _shipEngineLight.intensity = 1.6f + throttle * 2.2f + _thrusterBoostBlend * 2.2f;
                         _shipEngineLight.color = Color.Lerp(new Color(0.18f, 0.88f, 1.00f), new Color(1.00f, 0.78f, 0.30f), _thrusterBoostBlend * 0.72f);
                     }
                     SyncTrailColor(_shipTrail, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.46f, 0.96f, _thrusterBoostBlend));
@@ -4072,8 +4080,8 @@ namespace PlanetDiscover.Presentation
 
                         // Disco solar HDR + corona para reflexos especulares nitidos nos cascos PBR
                         float sunDot = Mathf.Max(0f, Vector3.Dot(d, sunDir));
-                        float sunCorona = Mathf.Pow(sunDot, 22f) * 0.85f;
-                        float sunDisc = Mathf.Pow(sunDot, 420f) * 8.5f;
+                        float sunCorona = Mathf.Pow(sunDot, 22f) * 0.24f;
+                        float sunDisc = Mathf.Pow(sunDot, 420f) * 1.15f;
                         r += (sunCorona + sunDisc) * 1.00f;
                         g += (sunCorona + sunDisc) * 0.92f;
                         b += (sunCorona + sunDisc) * 0.74f;
@@ -4085,13 +4093,16 @@ namespace PlanetDiscover.Presentation
                         h ^= h >> 16;
                         if ((h & 0x3FFu) == 0u)
                         {
-                            float starBoost = 1.2f + ((h >> 10) & 0xFFu) / 140f;
+                            float starBoost = 0.35f + (((h >> 10) & 0xFFu) / 255f) * 0.43f;
                             float temp = ((h >> 18) & 0xFFu) / 255f;
                             r += starBoost * Mathf.Lerp(0.75f, 1.00f, temp);
                             g += starBoost * Mathf.Lerp(0.88f, 0.94f, temp);
                             b += starBoost * Mathf.Lerp(1.00f, 0.78f, temp);
                         }
 
+                        r = Mathf.Clamp(r, 0f, 1.35f);
+                        g = Mathf.Clamp(g, 0f, 1.35f);
+                        b = Mathf.Clamp(b, 0f, 1.35f);
                         pixels[y * size + x] = new Color(r, g, b, 1f);
                     }
                 }

@@ -823,7 +823,7 @@ namespace PlanetDiscover.Presentation
             {
                 mat.SetTexture("_BaseMap", albedo);
                 mat.SetTexture("_MainTex", albedo);
-                mat.SetColor("_BaseColor", Color.white);
+                mat.SetColor("_BaseColor", new Color(0.90f, 0.92f, 0.95f, 1f));
             }
             else
             {
@@ -832,15 +832,15 @@ namespace PlanetDiscover.Presentation
             if (normal != null)
             {
                 mat.SetTexture("_BumpMap", normal);
-                mat.SetFloat("_BumpScale", 1.0f);
+                mat.SetFloat("_BumpScale", 0.78f);
                 mat.EnableKeyword("_NORMALMAP");
             }
             if (metallic != null)
             {
                 mat.SetTexture("_MetallicGlossMap", metallic);
                 mat.EnableKeyword("_METALLICSPECGLOSSMAP");
-                mat.SetFloat("_Metallic", 1.0f);
-                mat.SetFloat("_Smoothness", 0.92f);
+                mat.SetFloat("_Metallic", 0.90f);
+                mat.SetFloat("_Smoothness", 0.62f);
             }
             else
             {
@@ -851,7 +851,7 @@ namespace PlanetDiscover.Presentation
             {
                 mat.SetTexture("_EmissionMap", emissive);
                 mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", Color.white * 1.65f);
+                mat.SetColor("_EmissionColor", Color.white * 0.65f);
             }
 
             var renderers = model.GetComponentsInChildren<Renderer>(true);
@@ -1092,7 +1092,7 @@ namespace PlanetDiscover.Presentation
                     var mat = new Material(_litTemplate);
                     mat.SetColor("_BaseColor", isBoss ? new Color(0.95f, 0.24f, 0.55f) : new Color(0.86f, 0.22f, 0.24f));
                     mat.EnableKeyword("_EMISSION");
-                    mat.SetColor("_EmissionColor", new Color(0.95f, 0.18f, 0.14f) * 1.4f);
+                    mat.SetColor("_EmissionColor", new Color(0.95f, 0.18f, 0.14f) * 0.75f);
                     for (int ri = 0; ri < mrList.Length; ri++)
                         mrList[ri].sharedMaterial = mat;
                 }
